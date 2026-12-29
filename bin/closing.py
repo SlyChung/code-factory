@@ -1380,10 +1380,11 @@ def _keeper(config, rec, n, repository):
         here = set(of(rec).tasks(n))
         last = max((t for t in rec.tasks if rec.tasks[t]["front"].get("component") == repository),
                    key=lambda t: (t in here, naming.number_in("tasks", t) or 0), default=None)
-        if last and naming.owner(last):
-            return naming.owner(last)
         import fleetkit
+        its = naming.owner(last) if last else None
         keep = sorted(s for repo, _, s in fleetkit.crew(config) if os.path.basename(repo) == repository)
+        if its in (keep or config.agents):
+            return its
         if not keep:
             raise
         return keep[0]                              # two keep it: the planner gives it to the other with `set <task> owner=`

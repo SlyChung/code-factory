@@ -945,6 +945,12 @@ def _pages(vault):
 RENAMED = "Renamed:"           # a line of the commit that gives a thing its new name: the names in the specs change, no requirement does
 
 
+def is_renaming(message):
+    """Whether a commit's message is the one _renaming gives: a commit by hand with a line that begins alike is none."""
+    m = re.search(r"^%s (\S+), (\S+)$" % RENAMED, message, re.M)
+    return bool(m) and message.startswith("board: %s is %s now, " % m.groups())
+
+
 def _renaming(vault, rec, old, new, changed, who, now, fields):
     """v2.0.0 (K2): old is new from now on: in the record, the board's notes, their folders and every page of the vault, in one
     commit, as any write is (stopped half way, the next writer puts every file back). changed: [(kind, item)] written with

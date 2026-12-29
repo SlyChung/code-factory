@@ -191,6 +191,11 @@ class TheFloorsCommands(S.VaultSpec):
             h.write("It ticks.\n")
         self.board.git(self.vault, "commit", "-qam", "a word")
         self.assertEqual([j["hand"] for j in floor.spec_jobs(config, seen)], [1])
+        seen = floor.vault_head(config)
+        with open(page, "a") as h:
+            h.write("It ticks twice.\n")
+        self.board.git(self.vault, "commit", "-qam", "the tick\n\nRenamed: the tick section, and its limit")
+        self.assertEqual([j["hand"] for j in floor.spec_jobs(config, seen)], [1])
 
     def test_an_order_is_named_in_either_form(self):
         import factory_config
@@ -304,6 +309,11 @@ class ATaskGivenAwayWithItsOrders(S.VaultSpec):
             self.assertEqual(closing._keeper(self.conf, rec, "1", "two"), "builders")
             with self.assertRaises(self.board.Refused):
                 closing._keeper(self.conf, rec, "1", "none")
+            for last, who in (("p1-t1999-gone", "builders"), ("p1-t1999-keeper", "builders"), ("p1-t1999-readers", "readers")):
+                rec.tasks = {last: dict(rec.tasks["p1-t2-builders"] if "p1-t2-builders" in rec.tasks else t, id=last)}
+                t = rec.tasks[last]
+                t["front"] = dict(t["front"], component="two")
+                self.assertEqual(closing._keeper(self.conf, rec, "1", "two"), who)
 
     def test_a_list_is_no_owner(self):
         self.order()

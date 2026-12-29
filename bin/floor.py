@@ -1497,7 +1497,7 @@ def spec_jobs(config, seen, now=None):
         if len(parts) < 4:
             continue
         sha, t, body, names = parts[0], int(parts[1]), parts[2], [n for n in parts[3].split("\n") if n.strip()]
-        if any(line.startswith(board.RENAMED) for line in body.splitlines()):
+        if board.is_renaming(body):
             continue                          # v2.0.0 (K2): the kit gave a goal or a task its new name in a spec's page
         moved, replaces = ([m.strip() for line in body.splitlines() if line.startswith(key)
                             for m in line[len(key):].split(",") if m.strip() and m.strip() != "none"]

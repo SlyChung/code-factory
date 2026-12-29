@@ -134,3 +134,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K2 and K3, the sixteenth review: 4 findings, all real, each fixed (4 checks failing on the code before): a five-word
   order's tests order is filed; `init` offers and takes only a mailbox the settings take, and `new` refuses an agent named like
   `r1` before it makes anything; a finished letter named for a task is not held open by a goal in its words.
+- 2026-12-29 K2 and K3, the seventeenth review: 2 findings, both real, each fixed (2 tests failing on the code before): a phase check's
+  finding goes to an agent that keeps its repository now; only the kit's own rename commit is no change of a spec.
