@@ -119,3 +119,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   versions pass that a halt keeps from running is not failing; an environment being built is no failed start, and one that fails says
   why; claude started by hand in the shell its session was left with is known by its process; `--dry-run` counts as an option alone. The
   fence's lines are 3,310.
+- 2026-12-29 v2.0.0 part 2, K2 and K3, the twelfth review (5 findings, all real, 4 tests and a fence line failing before the fixes): a room newer
+  than the set gone back to is built before its session is restarted, and no session is closed with nothing to start it on; an environment
+  factory.toml names is never taken away; a housekeeping run is not cut short; pip's own file run by python is pip. The fence's lines
+  are 3,312.

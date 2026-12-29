@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v2.0.0 (part 2, K2): what the eighth and eleventh reviews of the versions found.
+"""v2.0.0 (part 2, K2): what the eighth, eleventh and twelfth reviews of the versions found.
 
     python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_versions_more.py'
 """
@@ -128,6 +128,66 @@ class ReviewEleven(Made):
         os.makedirs(os.path.join(self.root, "_tools", "launch"), exist_ok=True)
         versions.versions_pass(self.config(), NOW, start=lambda c: None, running=lambda s: s == "builders")
         self.assertEqual(versions.session_env(self.config(), "builders"), env)
+
+
+class ReviewTwelve(Made):
+    """The twelfth review of K2."""
+
+    def on(self, stem, env):
+        os.makedirs(os.path.join(self.root, "_tools", "launch"), exist_ok=True)
+        with open(os.path.join(self.root, "_tools", "launch", stem + ".env"), "w") as h:
+            h.write(versions.prefix(self.config(), env) + "\n")
+
+    def turn(self, begun, restarted):
+        import fleetfresh
+        with mock.patch.object(fleetfresh, "read_lanes", lambda config, now: {"readers": {"state": "idle"}}):
+            versions.versions_pass(self.config(), NOW, start=begun.append, running=lambda s: s == "readers", restart=restarted.append)
+
+    def test_going_back_to_a_set_of_before_a_room_was(self):
+        self.start()
+        self.asked("clock==2.0", "--why", "a")
+        versions.work(self.config(), NOW)
+        state = versions.read_state(self.config())
+        self.on("readers", state["now"]["rooms"]["readers"])
+        del state["before"]["rooms"]["readers"]
+        versions.write_state(self.config(), state)
+        versions.go_back(self.config(), NOW)
+        begun, restarted = [], []
+        self.turn(begun, restarted)
+        self.assertEqual((len(begun), restarted), (1, []))
+        versions.work(self.config(), NOW)
+        self.turn(begun, restarted)
+        self.assertEqual((len(begun), restarted), (1, ["readers"]))
+
+    def test_a_housekeeping_run_is_not_cut_short(self):
+        import housekeep
+        self.start()
+        self.on("readers", versions.read_state(self.config())["now"]["rooms"]["readers"])
+        self.asked("clock==2.0", "--why", "a")
+        versions.work(self.config(), NOW)
+        restarted = []
+        with mock.patch.object(housekeep, "open_run", lambda config, stem: {"since": NOW}):
+            self.turn([], restarted)
+        self.assertEqual(restarted, [])
+        self.turn([], restarted)
+        self.assertEqual(restarted, ["readers"])
+
+    def test_an_environment_factory_toml_names_is_never_taken_away(self):
+        self.start()
+        config = self.config()
+        env = versions.read_state(config)["now"]["rooms"]["readers"].replace("__1", "__9")
+        os.makedirs(versions.prefix(config, env))
+        config.agents["planner"]["env"] = env
+        self.assertEqual(versions.tidy(config), [])
+
+    def test_a_session_is_not_closed_with_no_environment_to_start_it_on(self):
+        import fleetfresh
+        begun = []
+        with mock.patch.object(versions, "start_work", begun.append):
+            self.assertIn("being built", fleetfresh.no_environment(self.config(), "builders"))
+            self.start()
+            self.assertIsNone(fleetfresh.no_environment(self.config(), "builders"))
+        self.assertEqual(len(begun), 1)
 
 
 if __name__ == "__main__":

@@ -671,6 +671,7 @@ def review_43b_owner_shell():
                           ("python -mpip", "python3 -mpip install numpy"), ("python -Im pip", "python -Im pip install numpy"),
                           ("python -W past a value", "python -W ignore -m pip install numpy"),
                           ("a throwaway pip with --prefix", TMP + "/try/bin/pip install --prefix ~/miniconda3 numpy"),
+                          ("pip's own file by python", "python3 ~/miniconda3/bin/pip install numpy"),
                           ("--dry-run as another option's value", "pip install --log --dry-run numpy"),
                           ("a link to another's pip", TMP + "/pip install numpy"),
                           ("a throwaway pip with --root", TMP + "/try/bin/pip install --root=/srv numpy"),
@@ -3145,7 +3146,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           review_48b_disguised, review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3310
+CHECKS = 3312
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

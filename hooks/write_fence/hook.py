@@ -1352,7 +1352,8 @@ class Fence:
             if re.fullmatch(r"python[0-9.]*", name):
                 if any(os.path.basename(a) == "setup.py" and {"install", "develop"} & set(args[i:]) for i, a in enumerate(args)):
                     refuse(name, args)
-                args = module_run(args)
+                file = next((i for i, a in enumerate(args) if not a.startswith("-")), None)
+                args = module_run(args) or (args[file:] if file is not None else [])       # pip's own file, or a module
                 if args:
                     judge(args, "", cwd)
                 return

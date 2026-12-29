@@ -1033,7 +1033,7 @@ def tidy(config, kept=()):
     -> [those removed]."""
     state, top = read_state(config), envs_dir(config)
     named = {e for part in ("now", "before") for e in ((state.get(part) or {}).get("rooms") or {}).values()} | set(kept) | set(
-        (state.get("making") or {}).get("envs") or [])
+        (state.get("making") or {}).get("envs") or []) | {a["env"] for a in config.agents.values()}
     own = re.compile(re.escape(config.naming["env_prefix"]) + r"(%s)__\d+" % "|".join(map(re.escape, set(config.agents) | set(state.get("built") or []))))
     out = []
     for room in set(state.get("built") or []) - set(rooms(config)):          # a room that is gone, or has an environment of its own now
@@ -1323,6 +1323,7 @@ def versions_pass(config, now, start=start_work, restart=None, running=None):
     import fleetfresh
     import fleetwatch
     import halt
+    import housekeep
     out = []
     if not board.exists(config.vault_dir):
         return out
@@ -1347,7 +1348,7 @@ def versions_pass(config, now, start=start_work, restart=None, running=None):
     running = running or (lambda stem: fleetfresh.is_running(config, stem))
 
     def at_rest(stem):                                   # read again for each: starting one takes a while, and others go on meanwhile
-        if not free_to_restart(config, board.load(config.vault_dir), stem):
+        if not free_to_restart(config, board.load(config.vault_dir), stem) or housekeep.open_run(config, stem):
             return False
         at = now + time.monotonic() - began
         lanes = fleetfresh.read_lanes(config, at)
@@ -1361,7 +1362,7 @@ def versions_pass(config, now, start=start_work, restart=None, running=None):
             floor.find(config, "versions", "%s's session is on the versions of before, and is started again once it is in no turn: neither the "
                        "monitor nor its pane says whether it is" % stem, now, cause={"kind": "behind", "agent": stem})
         return lane is not None and fleetwatch.idle(lane, at)
-    began = time.monotonic()
+    began, lack = time.monotonic(), []
     kept = [o["env"] for o in rec.orders.values() if o.get("env") and (
         begun(o) or o.get("status") == "stuck" and o.get("stuck_from") == "reported")]       # it goes back to its inspection
     for stem in rooms(config):
@@ -1378,10 +1379,15 @@ def versions_pass(config, now, start=start_work, restart=None, running=None):
                 if halt.elapsed(config, os.stat(said).st_mtime, now) > 300:
                     os.remove(said)
         if up:
-            if behind(config, stem) and at_rest(stem):
+            if behind(config, stem) and not has_its_own(config, stem):       # the set gone back to is of before this room was
+                lack.append(stem)
+            elif behind(config, stem) and at_rest(stem):
                 failed = restart(stem)
                 out.append((stem, "stopped, and not started again: %s" % failed if failed else "started again on the new versions"))
             kept.append(env)
+    if lack and not any(p.poll() is None for p in RUNNING):
+        start(config)
+        out.append((lack[0], "its environment is being built"))
     if state.get("now"):
         with only_one(config) as mine:
             if mine:
