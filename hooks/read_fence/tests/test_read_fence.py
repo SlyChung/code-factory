@@ -477,12 +477,18 @@ class TheTrackersKey(ReadFence):
                                     "ls %s | while read f; do cat $f; done"):
                         code, err = self.run_hook(agent, "Bash", {"command": command % os.path.dirname(path)})
                         self.assertEqual(code, 2, command)
-                    for command in ("for f in %s/*/*; do cat $f; done", "for d in %s/*; do cat $d/*; done"):
+                    for command in (
+                            "for f in %s/*/*; do cat $f; done", "for d in %s/*; do cat $d/*; done",
+                            "for d in %s/*; do cd $d; cat *; done", "for d in %s/*/; do cat $d*; done",
+                            "for f in %s/*/*; do while read l; do echo $l; done < $f; done", "for f in %s/{,x}*/*; do echo $(<$f); done",
+                            "cd %s; for f in */*; do cat $f; done", "ls -d %s/*/* | xargs cat"):
                         code, err = self.run_hook(agent, "Bash", {"command": command % self.P("_tools")})
                         self.assertEqual(code, 2, command)
             tools = self.P("_tools")
             for command in ("for f in docs/*; do cat $f; done", "for f in %s/kit/*; do cat $f; done" % tools,
-                            "n=3; ls %s/*; head -$n x" % tools):
+                            "n=3; ls %s/zz*; head -$n x" % tools,
+                            "echo '[%s]'" % ",".join('{"id":%d,"n":%d}' % (n, n) for n in range(12)), "ls {,*}",
+                            "grep -E '{,[a-z]}' docs/x", "ls %s/*" % tools, "ls $HOME/x %s/*" % tools):
                 code, err = self.run_hook("planner", "Bash", {"command": command})
                 self.assertEqual(code, 0, err)
 

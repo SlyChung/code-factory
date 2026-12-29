@@ -1671,6 +1671,32 @@ class TheSixteenthReview(Base):
                 self.settings(more='key_file = "%s"' % where)
 
 
+class TheSeventeenthReview(Base):
+    """What the seventeenth review of it found."""
+
+    def test_an_answer_that_is_no_text(self):
+        rows = [{"id": "A", "notes": "ref abcdef"}]
+
+        def says(**got):
+            with tracker.client(self.config) as session, mock.patch.object(session, "ask", lambda *a: got):
+                return session.call("find_tasks", {})
+        for path in ("0.id", "result.0.id"):
+            self.assertEqual(tracker._found(says(content=[], structuredContent=rows), path, "abcdef"), "A")
+            with self.assertRaises(trackermcp.Refused):
+                tracker._found(says(content=[{"type": "resource", "resource": {}}]), path, "abcdef")
+            self.assertIs(tracker._found(says(content=[], structuredContent=[]), path, "abcdef"), tracker.NOTHING)
+
+    def test_a_search_that_does_not_say_which(self):
+        self.settings(find=trackers.FIND)
+        self.far.lose = 1
+        self.ask()
+        self.pass_()
+        for t in self.far.tasks:
+            t["id"] = ""
+        self.pass_(NOW + 11 * MIN)
+        self.assertEqual(self.cards("q1", up=True), [])
+
+
 class WithNoTracker(Base):
     def test_the_notices_go_to_the_owner_s_mailbox_and_health_says_since_when(self):
         self.settings(tables="")

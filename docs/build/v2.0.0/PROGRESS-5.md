@@ -76,3 +76,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   failing on the commit before). The read hook refuses a loop whose pattern takes in one of the owner's files, from whatever
   folder above it; the key's file has a folder of its own and is no other secret's; a blank id is none; a list that a
   library sends as a text for each row, or as none, is read as one.
+- 2026-12-29 K1, the seventeenth review: 5 findings, all real, each fixed (3 of 3 tests, one of them the read fence's own,
+  failing on the commit before). The read hook's look at patterns is replaced by one plain refusal: a pattern in the tools
+  folder that takes in the key's folder, in a command with a word worked out as it runs, and only where there is such a
+  key; an answer in neither text nor structure is not an empty list; a found notice with no usable id is not up; the page every
+  agent reads says that the owner's keys and records are never opened (39 words, recorded in v19.7's files).

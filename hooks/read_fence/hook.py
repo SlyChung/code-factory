@@ -82,6 +82,7 @@ OWNER_LINES = re.compile(r"lines-\d{4}-\d\d-\d\d\.log")    # v21.4 (K5): the wat
 # ... named, or their folder, in a text whose rest is worked out as it runs
 NAMES_LINES = re.compile(r"(?<![\w-])lines-(?=\d{4}-|(?:20\d{0,2})?(?:[$*?`\[]|\{\d))")      # in the text with its quotes out
 NAMES_FOLDER = r"/%s(?![\w.-])|(?<![\w.-])%s/|\b(?:cd|pushd)\s+[\"']?%s(?![\w.-])"      # watch/, and the tracker's key's
+WORKED_OUT = re.compile(r"\$(?!\{?HOME\b)\{?[A-Za-z_]|\$\(|`|\bxargs\b")
 LETTER_READERS = {"cat", "head", "tail", "less", "more", "bat", "sed", "awk", "grep", "nl", "view"}   # print a file
 READS = os.path.join("watch", "reads.jsonl")      # v16.8 (K2): a letter's first read, by the agent whose mailbox holds it
 READ_TOOLS = ("Read", "Grep", "Glob", "LS", "Bash")
@@ -385,7 +386,8 @@ class Reader:
                 self.owner_files.append(own)
         key = os.path.realpath(config.at_root((getattr(config, "tracker", None) or {}).get("key_file") or
                                               os.path.join(tools, "tracker", "tracker.key")))
-        self.folders = [self.watch, os.path.dirname(key)]      # whose files no command may be given by a word worked out
+        self.tools, self.key = tools, key if os.path.exists(key) else None
+        self.folders = [self.watch] + ([os.path.dirname(key)] if self.key else [])     # given by no word worked out
         self.handoffs = sorted(os.path.join(os.path.realpath(config.at_root(a["dir"])), HANDOFF_NOTE)
                                for stem, a in config.agents.items() if stem != agent)
         self.inbox = os.path.realpath(os.path.join(config.correspondence, config.mailbox(agent)))
@@ -610,7 +612,7 @@ class Reader:
         if self.kind not in ("vault", "trade"):    # v16.4: the planner, the inspector, the millwright: only that file
             if self.kind == "inspector" and self.own:
                 self.judge_inspector_bash(scan)
-            self.judge_worked_out(scan, command, bs.brace_expand)
+            self.judge_worked_out(scan, command)
             for access in scan.accesses:
                 literal = os.path.normpath(access.path)
                 self.judge_path(literal, os.path.realpath(literal), access.recursive or access.operation == "search",
@@ -625,7 +627,7 @@ class Reader:
         else:
             for seen in scan.commands:
                 self.judge_trade_command(seen)
-            self.judge_worked_out(scan, command, bs.brace_expand)
+            self.judge_worked_out(scan, command)
         for access in scan.accesses:
             content = access.operation in ("read", "search", "maybe_read")
             recursive = access.recursive or access.operation == "search"
@@ -642,28 +644,29 @@ class Reader:
             any(c and under(os.path.realpath(c), os.path.dirname(self.watch)) for c in (self.cwd, *cwds)) or
             any(re.search(r"(?<![\w.-])%s(?![\w.-])" % re.escape(name), command) for name in self.tools_names)))
 
-    def patterns_reach(self, command, cwds, expand):
-        """v2.0.0: whether a pattern in the command's text (`_tools/*/*`) takes in one of the owner's files, or a folder on
-        the way to one where the text goes on below it (`$d/*`)."""
+    def loops_to_key(self, command, cwds):
+        """v2.0.0: whether a command that works a word out as it runs has a pattern in the tools folder that takes in the
+        folder of the tracker's key (`for d in _tools/*`). Asked only where there is such a key."""
         text = command.replace('"', "").replace("'", "")
-        below = re.search(r"\$\{?\w+\}?/", text)
-        owned = [f.split(os.sep) for f in self.owner_files if os.path.exists(f)]
-        for word in {w for part in re.split(r"[\s;|&()<>]+", text) if re.search(r"[*?\[]", part) for w in expand(part)}:
-            for base in {self.cwd, *(c for c in cwds if c)}:
-                parts = self.resolve(word, base)[1].split(os.sep)
-                deep = parts.index("**") if "**" in parts else None
-                for file in owned:
-                    whole = len(parts) == len(file) or below and len(parts) < len(file)
-                    if (whole or deep is not None) and all(fnmatch.fnmatchcase(f, p) for f, p in zip(file, parts[:deep])):
-                        return True
-        return False
+        if not self.key or not WORKED_OUT.search(text):
+            return False
+        first = [m.group(1) for name in self.tools_names for m in
+                 re.finditer(r"(?<![\w.-])%s/+(?:\./+)*([^\s/;|&()<>]*)" % re.escape(name), text)]
+        if any(c and os.path.realpath(c) == self.tools for c in (self.cwd, *cwds)):
+            first += re.findall(r"(?:^|[\s=(;&|<])(?:\./+)*([^\s/;|&()<>$]*[*?][^\s/;|&()<>]*)", text)
+        folder = os.path.relpath(self.key, self.tools).split(os.sep)[0]
+        return any(re.search(r"[*?\[{]", word) and fnmatch.fnmatchcase(folder, re.sub(r"\{[^}]*\}?", "*", word))
+                   for word in first)
 
-    def judge_worked_out(self, scan, command, expand):
+    def judge_worked_out(self, scan, command):
         """v21.4 (K5): the watcher's files are named by their day, so a reading command given a word worked out as it runs,
         or run in a folder that is, is refused where the text names them (near_watch) or it runs in their folder. It
         closes the ordinary ways to such a file, not one built to pass: the CHANGELOG says what it does not see."""
         cwds = [seen.cwd for seen in scan.commands]
-        near = self.near_watch(command, cwds) or self.patterns_reach(command, cwds, expand)
+        if self.loops_to_key(command, cwds):
+            raise Refusal("OWNER_FILE", "the command has a pattern that takes in the folder of the tracker's key, the owner's, "
+                          "and a word worked out as it runs, so what it opens cannot be checked; name the folder")
+        near = self.near_watch(command, cwds)
         for seen in scan.commands:
             here = near or any(under(os.path.realpath(seen.cwd or self.cwd), f) for f in self.folders)
             if seen.name not in TRADE_READERS or not here:

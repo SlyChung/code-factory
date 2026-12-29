@@ -211,7 +211,8 @@ anywhere else.
 - **What leaves is read first** (`bin/outgoing.py`): a secret, a person's or a host's address, a path into this machine or
   rows of data keep a notice in the factory.
 - **Limits.** The key's file is refused every agent by the read hook, in what a hook can read: agents run as the owner's
-  user, and a program one starts by a way no hook sees could open it. The scan reads shapes and the factory's own secret
+  user, and a program one starts by a way no hook sees could open it. `method/how-the-factory-works.md` carries the
+  rule for the rest: the owner's keys and records are never opened. The scan reads shapes and the factory's own secret
   files: a secret in plain words passes. A tracker that only takes a browser sign-in is not supported.
 
 ### Defaults one edit can undo

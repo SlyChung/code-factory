@@ -309,6 +309,8 @@ LATER_WORDS["method/inspection.md"].append(("v21.11", 13))
 LATER_WORDS.setdefault("agents/inspector/test-runner.md", []).append(("v21.11", 17))
 # v2.0.0 (part 1, K1): the orders of a chore of the owner's whose run an agent asks for
 LATER_WORDS["method/planning.md"].append(("v2.0.0", 89))
+# v2.0.0 (part 5, K1): the owner's keys and records are never opened, where the read hook cannot see it either
+LATER_WORDS["method/how-the-factory-works.md"].append(("v2.0.0", 39))
 # Files a later release changes outside the signed table's rows, with the release: v20.6 renders every hook command under
 # the factory's own interpreter ({{python}}), so every type's settings template changes.
 LATER_FILES = {"agents/%s/settings.template.json" % t: "v20.6"

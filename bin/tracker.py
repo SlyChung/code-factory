@@ -449,11 +449,15 @@ def _put_up(config, session, key, post, clock):
             ref = pick(answer, op["id"])
         except Refused:
             pass
-        ref = ref if isinstance(ref, (str, int)) and not isinstance(ref, bool) and str(ref).strip() else None
+        ref = ref if _is_id(ref) else None
     if ref is None and "id" in places(config.tracker["takedown"]["args"]) and post.get("to") != "kit":
         raise Lost("the tracker took the notice and did not say which it is", 0)
     _card(config, key, card["token"], up=True, id=ref)
     return "%s: up" % key
+
+
+def _is_id(ref):
+    return isinstance(ref, (str, int)) and not isinstance(ref, bool) and bool(str(ref).strip())
 
 
 def _count(config, key, card):
@@ -528,6 +532,8 @@ def _look(config, session, key, post, card):
     try:
         answer = ask(config, session, find, {"key": card["token"]})
         ref = _found(answer, find["id"], card["token"])
+        if ref is not NOTHING and not _is_id(ref):
+            raise Refused("the search found the notice and does not say which it is")
     except (Refused, Lost):                       # a search that never answers is given up too: the tracker did, just now
         _count(config, key, card)
         raise

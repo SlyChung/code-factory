@@ -381,8 +381,10 @@ class Client:
             if set(whole) != {"result"} or not isinstance(whole["result"], str):
                 return whole
             text = whole["result"]                # a tool that answers in one text, wrapped by its library
-        elif not texts:
-            return {"text": "", "result": []}     # a library's empty list: it sends a list as a text for each row
+        elif whole is not None:
+            return {"result": whole}
+        elif not texts:                           # a library's empty list (it sends a text for each row); else no answer
+            return {} if got.get("content") else {"text": "", "result": []}         # that can be read: no path is in it
         read = _read(text)
         if read is None and len(texts) > 1:
             rows = [_read(t) for t in texts]
