@@ -86,6 +86,11 @@ def _tests(tree, path):
         return n.name.startswith("Test") or any(not (isinstance(b, ast.Name) and (b.id in classes or b.id in PLAIN))
                                                 for c in held(n) for b in c.bases)
 
+    def put(where, t):
+        """A name defined twice, in the two branches of an `if`: one test that does what each says."""
+        had = out.get(where)
+        out[where] = t if had is None else Test(where, had.tags | t.tags, had.body + "\n" + t.body, had.line)
+
     def walk(body, prefix, tags, above):
         for n in body:
             if isinstance(n, ast.ClassDef) and collected(n):
@@ -98,9 +103,14 @@ def _tests(tree, path):
                 where, line = "::".join([path] + prefix + [n.name]), n.lineno
                 got = tags | of(n.decorator_list)
                 n = _Untagged(names, marked).visit(copy.deepcopy(n))        # a class may share it with another
-                out[where] = Test(where, frozenset(got), "\n".join(above + [ast.dump(n)]), line)
-            elif isinstance(n, (ast.If, ast.Try)):
-                walk(n.body + n.orelse, prefix, tags, above)
+                put(where, Test(where, frozenset(got), "\n".join(above + [ast.dump(n)]), line))
+            elif not isinstance(n, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):          # under a condition, a `try`, a `with` or a loop: which, and where in it, is its own
+                on = [type(n).__name__] + [ast.dump(x) for x in (getattr(n, "test", None), getattr(n, "iter", None)) if x is not None] + [
+                    ast.dump(x.context_expr) for x in getattr(n, "items", []) if isinstance(x, ast.withitem)]
+                for part in ("body", "handlers", "orelse", "finalbody", "cases"):
+                    for x in [getattr(n, part, None)] if part not in ("handlers", "cases") else [h.body for h in getattr(n, part, [])]:
+                        if isinstance(x, list):
+                            walk(x, prefix, tags, above + [" ".join(on + [part])])
     walk(tree.body, [], _tags_in(tree.body, of), marks(_pytestmark(tree.body)))
     return out
 
@@ -209,9 +219,9 @@ def changes(repo, sha, commits, beside=(), since=None):
             if not t.tags:
                 continue
             n = now.get(w)
-            if n is not None and n.body == t.body and n.tags >= t.tags:
+            if n is not None and stands(t, n):
                 continue
-            to = next((m for m in moved if m[0] == w.split("::", 1)[1] and m[1].body == t.body and m[1].tags >= t.tags), None)
+            to = next((m for m in moved if m[0] == w.split("::", 1)[1] and stands(t, m[1])), None)
             if n is None and to:
                 moved.remove(to)
                 continue
@@ -225,6 +235,16 @@ def changes(repo, sha, commits, beside=(), since=None):
         seen = new if seen is None else seen & new
         wrote.update({w: now[w] for w in new})
     return {"frozen": [frozen[w] for w in sorted(frozen)], "wrote": [wrote[w] for w in sorted(seen or ())], "unread": sorted(unread)}
+
+
+def stands(was, now):
+    """Whether a frozen test proves what it did: it does the same, keeps its tags, and has at most a tag more that covers what the
+    code does already. Any other tag more could keep it from running: `run="owner"`, or one on the pending list."""
+    return now.body == was.body and now.tags >= was.tags and only_more(was, now)
+
+
+def only_more(was, now):
+    return all(existing and run is None for _, existing, run in now.tags - was.tags)
 
 
 def _same(a, b):

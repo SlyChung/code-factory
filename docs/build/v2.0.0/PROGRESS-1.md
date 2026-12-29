@@ -152,3 +152,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   classes sharing a base, a tag by a name, a file too deep to walk or that cannot be read; an order reported at an accepted commit; one built
   here and dropped since is owed an order; a code order keeps the words its tests were accepted on; what was said met follows its words, a
   merge and a move between pages; no requirement leaves a task while any order is judged by it.
+- 2026-12-29 K4 and K5, the third review: 13 findings, all real, each fixed (12 tests failing on the code before): a tag more that could keep a
+  frozen test from running, a condition put around one, a test in a handler; new words only tested are not proven; the check of one said met
+  accepts no tests; an order that names none is held to what it was judged by; a change order gives no old tag's name; a merge brings nothing
+  retired; one closed with its goal goes on a new task. A faulty frozen test changes with the spec's words or by the owner (OPEN Q42).

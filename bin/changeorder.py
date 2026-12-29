@@ -359,7 +359,7 @@ def _pend(lines, block, callout):
     _put_block(lines, j, callout)
 
 
-def _apply_section(lines, s, page, problems, moved, done=None):
+def _apply_section(lines, s, page, problems, moved, done=None, old_tags=()):
     where = "^%s (%s)" % (s["block"], page)
     done = done if done is not None else {}
     for k in ("added", "changed", "removed", "prose"):
@@ -444,11 +444,17 @@ def _apply_section(lines, s, page, problems, moved, done=None):
         for item in s["added"]:
             rid = item_id(item)
             if rid is None:
-                rid = "%s-r%d" % (s["block"], max(taken + [0]) + 1)
+                n = max(taken + [0]) + 1
+                while "%s-r%d" % (s["block"], n) in old_tags:          # v2.0.0 (K5): an old test's tag is no new requirement's name
+                    n += 1
+                rid = "%s-r%d" % (s["block"], n)
                 taken.append(_rnum(rid))
                 item = ["%s ^%s" % (item[0].rstrip(), rid)] + item[1:]
             elif rid in have or any(l.rstrip().endswith("^" + rid) for l in lines):
                 problems.append("%s: %s, to add, is already in the page" % (where, rid))
+                continue
+            elif rid in old_tags:
+                problems.append("%s: %s, to add, is an old test's tag (Board/Old tags.md): take another number" % (where, rid))
                 continue
             block += item
             moved["added"].append(rid)
@@ -468,7 +474,8 @@ def plan(vault, order, mode="refuse", name="(this change order)"):
     that does not apply, or a requirement out of the form while mode is "refuse", raises Refused with every reason.
     The owner's ruling (2026-12-04): every delta is tried in place (the checks, the IDs, the form); a built section's
     are then written as a pending callout instead, and its changed and removed requirements are `replaces`."""
-    pages = spec_pages(vault)
+    import specreqs
+    pages, old = spec_pages(vault), specreqs.listed_old(vault)
     problems, texts, old_items, eols, first = [], {}, {}, {}, {}
     moved = {"added": [], "changed": [], "removed": []}
     tried = []
@@ -492,7 +499,7 @@ def plan(vault, order, mode="refuse", name="(this change order)"):
             old_items.update({rid: it["lines"] for rid, it in reqform.items(texts[rel]).items()})
         lines = texts[rel].splitlines()
         done = {}
-        _apply_section(lines, s, s["page"], problems, moved, done)
+        _apply_section(lines, s, s["page"], problems, moved, done, old)
         texts[rel] = "\n".join(lines) + "\n"
         tried.append((s, rel, done))
     warnings = []
@@ -515,7 +522,7 @@ def plan(vault, order, mode="refuse", name="(this change order)"):
             _pend(lines, s["block"], _callout(name, done))
             replaces += [rid for rid, _ in done["changed"]] + list(done["removed"])
         else:
-            _apply_section(lines, s, s["page"], [], {"added": [], "changed": [], "removed": []})
+            _apply_section(lines, s, s["page"], [], {"added": [], "changed": [], "removed": []}, None, old)
     texts = {r: ("\n".join(real[r]) + "\n").replace("\n", eols[r]) for r in texts}
     result = {k: _sorted(v) for k, v in moved.items()}
     result["replaces"] = _sorted(replaces)

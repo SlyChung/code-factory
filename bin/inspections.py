@@ -586,7 +586,7 @@ def tests_wrong(config, rec, o, asked, commit, path):
     for was, now in got["frozen"]:
         tags = specreqs.meant(was.tags, old)
         of = {t[0] for t in tags}
-        dropped = now is not None and now.body == was.body and {t for t in tags if t[0] not in may} <= specreqs.meant(now.tags, old)
+        dropped = now is not None and now.body == was.body and testtags.only_more(was, now) and {t for t in tags if t[0] not in may} <= specreqs.meant(now.tags, old)
         if not (of <= set(may) or dropped):
             wrong.append("the frozen test %s (%s) is %s, which this order may not do" % (
                 was.where, ", ".join(sorted(of)), "deleted" if now is None else "changed"))
@@ -701,6 +701,10 @@ def _task_for(rec, o, f, taken, repo=None):
     body = "\n\n## Found by the inspector\n\nFound ruling on %s, in a part that did not change since its first look. For " \
            "%s, %s, at %s: %s\n" % (o["id"], f["requirement"] or "no requirement", f["question"], plain(f["where"]),
                                     plain(f["what"]))
+    r = next((r for r in board.requirements(rec.tasks[o["task"]]) if r["id"] == f["requirement"]), {})
+    if kind_of(o) == TESTS and specreqs.is_spec(r):        # v2.0.0 (K4): no order of this task may change its test
+        body += "\nThe tests of ^%s are frozen: one changes only once the spec changes its words, by a change order, or by the owner's own " \
+                "commit. Ask the vault for the change.\n" % r["id"]
     item = board._note_item("tasks", tid, front, title, body)
     item["from_order"] = o["id"]
     if st.brought(o["task"]):                     # found on what came from another goal: brought along as that was

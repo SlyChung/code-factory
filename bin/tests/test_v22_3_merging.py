@@ -76,6 +76,19 @@ class WhatLeaves(C.Checking):
         r, = [r for r in self.board.requirements(self.t(self.b)) if r["id"] == "bills-r1"]
         self.assertEqual((r["lines"], "says" in r), (["  met:: x:1"], True))
 
+    def test_one_whose_tests_are_retired_goes_nowhere(self):
+        """v2.0.0 (K4)."""
+        import closing
+        import specreqs
+        self.of_spec(self.a, "bills-r1")
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            self.board.requirements(rec.tasks[self.a])[0]["lines"] = [specreqs.REMOVED]
+            self.board._save_many(self.vault, rec, [("tasks", rec.tasks[self.a])], "test", P.NOW, "set", {})
+        with mock.patch.object(closing, "finished", lambda rec, tid, r: tid == self.a):
+            self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
+        self.assertNotIn("bills-r1", [r["id"] for r in self.board.requirements(self.t(self.b))])
+
     def test_no_requirement_a_merge_makes_takes_an_old_tag_s_name(self):
         """v2.0.0 (K5)."""
         with self.board.locked(self.vault):

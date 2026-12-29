@@ -360,6 +360,9 @@ K4 and K5, tests and the spec:
 - **It is proven for each task that lists it,** and the newest task's row is the one the screens count.
 - **The kit refuses the confirm itself** for a Python test. A helper, a fixture or another language stays the inspector's reading.
 - **A commit of the owner's own that changes a frozen test** is taken once a merge order has checked it.
+- **A frozen test found faulty, its requirement's words unchanged, has no order that may change it,** as the brief lets a test change only with
+  the spec. The vault changes the words, or the owner commits the repair. The task the kit files for such a fault says so. The other way: let
+  an order for a fault the inspector filed change the tests of the requirement it names.
 - **The old tags are in `Board/Old tags.md`,** a row a pair, and one bad row or one clash refuses the whole list.
 - **A spec requirement comes off a task only while no order covers it.** A goal lists none of the spec's.
 

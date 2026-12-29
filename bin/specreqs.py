@@ -215,7 +215,7 @@ def accepted(rec, rid, repo=None, besides=None):
     """The order whose tests of this requirement were accepted last, in one repository (None: in any), or None. Its `says`
     holds what the spec said then. besides: an order that does not count, the one being asked about."""
     import places
-    held = [o for o in rec.orders.values() if rid in (o.get("says") or {}) and o["id"] != besides
+    held = [o for o in rec.orders.values() if o.get("kind") != "met" and rid in (o.get("says") or {}) and o["id"] != besides
             and (repo is None or places.repo_of(rec, o) in (repo, None))]
     return max(held, key=lambda o: (o.get("said_at") or 0, o["id"]), default=None)
 
@@ -295,8 +295,8 @@ def record(rec, rid, spec, conf=None):
                 tests[src[rid]] = o["id"]
     row = next((conf[t][rid] for t in reversed(tasks) if rid in (conf or {}).get(t, {})), None)
     state, now = "proven" if built and not left else "not proven", spec.get(rid)
-    said_then = [(x.get("said_at") or 0, d) for x in rec.orders.values() for d in [(x.get("says") or {}).get(rid)] if d] + [
-        (e.get("said_at") or 0, e["says"]) for e in entry.values() if e.get("says")]      # by an order's tests, or met
+    said_then = [(o.get("said_at") or 0, o["says"][rid]) for o in orders if o["task"] in built and (o.get("says") or {}).get(rid)] + [
+        (entry[t].get("said_at") or 0, entry[t]["says"]) for t in built if entry[t].get("says")]      # by its tests, or met
     if state == "proven" and said_then and now is not None and now.how != "removed" and max(said_then)[1] != digest(now):
         state = "not proven since the spec changed it"
     if digest(now) == "" and is_spec(entry[tasks[-1]]):       # the spec dropped it

@@ -1379,7 +1379,7 @@ def owner_chores_at(vault_dir):
         if props.get("type") == "chore" and props.get("component") == "owner" and props.get("state") != "done":
             under = [[]]
             for line in body:
-                if vaultnotes.REQ_LINE_RE.match(line):
+                if vaultnotes.REQ_LINE_RE.match(line) or vaultnotes.spec_line(line):
                     under.append([])
                 else:
                     under[-1].append(line)

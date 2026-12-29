@@ -1755,6 +1755,8 @@ def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reo
                                                 **dict({"failed": failed} if verdict == "deny" else {},
                                                        **more.get("ruling", {}))))
         extra = list(more.get("extra", []))
+        if verdict == "confirm" and not o.get("covers") and o.get("kind") in ("tests", "code", "one"):
+            o["covers"] = coverable(rec, o)       # v2.0.0 (K4): what it was judged by, whatever its task lists later
         if verdict == "confirm":                  # v2.0.0 (K4): what the spec said when these tests were accepted
             _says(vault, rec, o, now)
         if verdict == "confirm" and o.get("kind") == "tests":                  # the tests freeze onto the code order
@@ -1774,7 +1776,7 @@ def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reo
 def _says(vault, rec, o, now):
     """Keeps on an order whose tests or whose met requirements were confirmed what the spec said of each then (`says`, short):
     a frozen test changes only once the spec says otherwise (specreqs.may_change). A code order's came with its tests, where it had a tests order."""
-    if o.get("kind") not in ("tests", "code", "one", "met", None) or o.get("says"):
+    if o.get("kind") not in ("tests", "code", "one", None) or o.get("says"):
         return
     import places
     now_said, repo = _digests(vault, rec, o), places.repo_of(rec, o)
@@ -2098,7 +2100,7 @@ def owed(rec, task):
     if not item.get("gained"):
         return retire
     import unplanned
-    covered = {c for o in task_orders(rec, task) for c in o.get("covers") or []}
+    covered = {c for o in task_orders(rec, task) if o.get("kind") != "met" for c in o.get("covers") or []}     # a check builds nothing
     return [r["id"] for r in requirements(item) if r["id"] in item["gained"] and r["id"] not in covered and not unplanned._met(r)] + retire
 
 
@@ -2427,6 +2429,12 @@ def _listed(vault, rec, item, rid):
     if had is not None and (not gone or specreqs.is_removed(had)):
         raise Refused("add requirement: %s lists %s already" % (item["id"], rid))
     if had is not None:
+        import closing
+        st = closing.of(rec)
+        if st.phases.get(st.phase(item["id"]), {}).get("closed") or (
+                (rec.goals.get(st.homes.get(item["id"])) or {}).get("front") or {}).get("state") == "accomplished":
+            raise Refused("add requirement: %s is done, and its goal or its phase with it: a new task lists %s to retire its tests "
+                          "(`factory board add task`)" % (item["id"], rid))
         specreqs.drop(rec, item["id"], had)
         return None
     return {"id": rid, "text": "", "spec": True, "lines": [specreqs.REMOVED] if gone else []}
