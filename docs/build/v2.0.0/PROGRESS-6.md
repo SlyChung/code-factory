@@ -45,3 +45,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   machine that stopped leaves none behind, and are matched by parents, so the kit's own worker goes on beside them; a repair's test
   that would leave its parents is refused as it is filed; an existing test file gains nothing that runs a call as it is read; what
   writes agents' settings for a model trial is out of reach; the owner's stop is never taken away by the way back, even part way.
+- 2026-12-29 part 6, K1, review 8: 8 findings, all fixed, 12 checks failing first. On Linux whatever a repair's tests start stays under the
+  kit's process, a double fork too, and is ended with them (a Mac: only by the words of the test); what the hooks import from `bin/` is
+  out of reach, held by a test that reads the hooks; a kit half written is put back before anything starts; a factory with no watcher has
+  its work begun by the timer; a restart the owner's down ended holds no agent; a down typed during a start is seen by it; the way back
+  takes a half-applied repair's new files off; the project's name inside a longer word keeps a report back.

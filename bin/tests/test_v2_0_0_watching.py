@@ -301,6 +301,56 @@ class WhoWatchesIt(R.Base):
             self.assertEqual(self.look(w, now), "")
             self.assertEqual((w.calls, self.spawned), ([], []))
 
+    def test_a_repair_half_way_is_put_back_before_anything_starts(self):
+        import restarts
+        now = time.time()
+        with World(self) as w:
+            self.ran(w)
+            for on_record in (False, True):
+                with self.subTest(on_record=on_record):
+                    del self.spawned[:]
+                    w.up.clear()
+                    repair.write_json(repair.applying_path(self.config()), {"repair": "p1"})
+                    if on_record:
+                        restarts.begin(self.config(), "settle", [])
+                    self.look(w, now)
+                    self.assertEqual((w.calls, self.spawned, restarts.quiet(self.config())), ([], ["repairs"], on_record))
+                    self.assertEqual(restarts.pending(self.config(), now), ["repairs"])
+
+    def test_with_no_watcher_the_look_begins_the_work(self):
+        import restarts
+        now = time.time()
+        with World(self, watcher=False) as w, mock.patch.object(restarts, "watcher_on", lambda c: False):
+            w.up.discard(self.config().session("builders"))
+            restarts.ask(self.config(), "builders", "it is down", by="wright")
+            self.look(w, now)
+            self.assertEqual(self.spawned, ["restarts"])
+            with mock.patch.object(restarts, "stopped", lambda c, name=None: True):
+                self.look(w, now)
+            self.assertEqual(self.spawned, ["restarts"])
+
+    def test_a_down_typed_as_the_watcher_is_started_is_seen(self):
+        import restarts
+        path = self.P("_tools/launch/+all.owner")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+
+        def down(*a, **k):
+            with open(path, "w") as h:
+                h.write("8-8-8\n")
+        with World(self, watcher=False) as w, mock.patch.object(restarts, "factory_up", w.run):
+            restarts.ask(self.config(), "watcher", "it is down", by="wright")
+            with mock.patch.object(repair, "note_try", down):
+                restarts.work(self.config(), "restarts")
+            marks = [e["FACTORY_ASKED"] for a, e in w.calls if a == ["begin", "watch"]]
+            self.assertTrue(restarts.down_since(self.config(), marks[0], restarts.EVERYONE), "factory-up starts nothing on them")
+
+    def test_one_the_owner_s_down_ended_holds_no_agent(self):
+        import restarts
+        restarts.begin(self.config(), "settle", [])
+        self.assertTrue(restarts.quiet(self.config()))
+        with mock.patch.object(restarts, "stopped", lambda c, name=None: True):
+            self.assertFalse(restarts.quiet(self.config()))
+
     def test_the_look_leaves_it_to_whatever_starts_things_now(self):
         import restarts
         with World(self) as w:

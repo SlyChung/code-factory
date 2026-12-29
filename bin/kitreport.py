@@ -69,6 +69,11 @@ def names(config):
     return {w: what for w, what in out.items() if len(w) >= SHORTEST}
 
 
+def inside_another(word, text):
+    """The longer words of the text that hold this one."""
+    return {w.lower() for w in re.findall(r"[A-Za-z0-9]+", text) if word in w.lower() and word != w.lower()}
+
+
 def says_it(word, text):
     return re.search(r"(?<![A-Za-z0-9])%s(?![A-Za-z0-9])" % re.escape(word), text, re.I) is not None
 
@@ -143,6 +148,9 @@ def refusal(config, text, kit=KIT):
     for word, what in sorted(names(config).items()):
         if says_it(word, said) and not of_the_kit(word, kit):
             return "it holds %s, %r" % (what, word)
+        longer = sorted(w for w in inside_another(word, said) if not of_the_kit(w, kit)) if what == "the project's name" else []
+        if longer:
+            return "it holds %s, in %r" % (what, longer[0])
     return None
 
 

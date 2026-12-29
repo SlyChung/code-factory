@@ -332,6 +332,15 @@ class Install(Base):
         with open(os.path.join(said[0].split(" in ")[-1], "bin", "toy.py")) as h:
             self.assertIn("return 42", h.read())
 
+    def test_the_way_back_takes_one_stopped_half_way_off_whole(self):
+        import wayback
+        self.write_diff(DIFF + "--- /dev/null\n+++ b/bin/tests/test_toy_two.py\n@@ -0,0 +1,1 @@\n+import test_toy  # noqa\n")
+        p = self.applied()
+        os.remove(repair.record_path(self.config()))
+        repair.write_json(repair.applying_path(self.config()), {"repair": p["id"], "at": 1.0})
+        wayback.as_released({"kit": self.kit, "tools": self.P("_tools")}, os.path.join(self.tmp, "way-back"), lambda line: None)
+        self.assertFalse(os.path.exists(os.path.join(self.kit, "bin", "tests", "test_toy_two.py")))
+
     def test_a_file_the_release_brings_under_a_repair_s_name_is_the_release_s(self):
         self.write_diff(DIFF + "--- /dev/null\n+++ b/bin/tests/test_toy_two.py\n@@ -0,0 +1,1 @@\n+import test_toy  # noqa\n")
         self.applied()

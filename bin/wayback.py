@@ -686,6 +686,11 @@ def as_released(point, folder, out=print):
             live = [r["proposal"] for r in json.load(h)["repairs"] if r.get("state") == "applied"]
     except (OSError, ValueError, KeyError, TypeError):
         live = []
+    try:                                          # one stopped half way is on no record yet (repair.added_files)
+        with open(os.path.join(repairs or "", "applying.json"), encoding="utf-8") as h:
+            live.append(str(json.load(h)["repair"]))
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
     added = []
     for pid in live:
         try:

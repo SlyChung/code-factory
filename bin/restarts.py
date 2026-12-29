@@ -457,8 +457,9 @@ def under_way(config):
 
 
 def quiet(config):
-    """Whether the watcher tells nobody anything now: a whole restart is under way."""
-    return under_way(config) is not None
+    """Whether the watcher tells nobody anything now: a whole restart is under way. Not one the owner's down ended: the next
+    worker, or the next install, takes it off the record, and an agent the owner starts meanwhile works."""
+    return under_way(config) is not None and not stopped(config)
 
 
 def begin(config, phase, agents, request=None, now=None):
@@ -601,6 +602,7 @@ def do(config, r, now=None):
     target = r["target"]
     if halt.door(config):
         return ["%s waits for the resume" % r["id"]]
+    marks = asked(config)                         # before the check: a down typed after it is seen by the start
     try:
         judge(config, r, now)
     except repair.Refused as problem:
@@ -609,7 +611,6 @@ def do(config, r, now=None):
     save(config, r)
     if r.get("by") != "kit":
         repair.note_try(config, "restart", [cause(target)], r["id"], now)
-    marks = asked(config)
     if target == "factory":
         begin(config, "settle", (was_running(config) or {}).get("agents") or [
             s for s in config.agents if config.session(s) in up_now() and s not in config.on_demand()], r["id"], now)
@@ -653,6 +654,8 @@ def pending(config, now=None):
     now = time.time() if now is None else now
     out = []
     halted, installing = halt.door(config), repair.installing(config, now)
+    if os.path.lexists(repair.applying_path(config)) and not repair.not_whole(config):
+        return ["repairs"]                        # half applied, or being applied: nothing is started on that kit
     if os.path.lexists(repair.applying_path(config)) or not installing and any(
             p.get("state") == "undo" or p.get("state") == "read" and not halted for p in repair.filed(config)):
         out.append("repairs")

@@ -66,20 +66,25 @@ def looked(config, now, later, start, sessions):
     import fleetagent
     import fleetkit
     now = time.time() if now is None else now
-    start = start or (lambda: restarts.restart_watcher(config, restarts.asked(config), wait=lambda check: None))
+    start = start or (lambda: restarts.restart_watcher(config, marks, wait=lambda check: None))
     st = repair.read_json(state_path(config), None) or {}
     st["t"] = now
+    marks = restarts.asked(config)                # before every check: a down typed after one is seen by the start
     out = []
     ran = restarts.was_running(config)
     sessions = fleetagent.tmux_sessions() if sessions is None else sessions
     down = restarts.watcher_down(config, now, sessions) if restarts.watcher_on(config) else None
     window = fleetkit.open_window(config)
-    if ran is None or down is None or restarts.no_start(config) or (window is not None and window[3] > now):
+    half = os.path.lexists(repair.applying_path(config)) and not repair.not_whole(config)
+    if not restarts.watcher_on(config):           # nobody else begins the kit's work here
+        if not restarts.no_start(config) or half:
+            later += [(kind, None) for kind in restarts.pending(config, now)]
+    elif half and down is not None:               # first of all: nothing is started on a kit half written
+        later.append(("repairs", "a repair the machine stopped half way is put back"))
+    elif ran is None or down is None or restarts.no_start(config) or (window is not None and window[3] > now):
         st.pop("stuck", None)
         if down is None and st.get("told") and now - max(st.get("starts") or [0]) > HOUR:
             st.pop("told")
-        if os.path.lexists(repair.applying_path(config)) and down is not None:        # halted or stopped: the kit is made whole
-            later.append(("repairs", "a repair the machine stopped half way is put back"))
     elif restarts.quiet(config):
         later.append(("restarts", "the restart under way goes on"))
     elif restarts.watcher_session(config) in sessions and now - st.setdefault("stuck", now) < STUCK_LOOKS:

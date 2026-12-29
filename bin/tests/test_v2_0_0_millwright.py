@@ -176,9 +176,43 @@ class TheList(R.Base):
             tell()
 
 
+    def test_what_a_hook_reads_with_is_out_of_reach(self):
+        import re
+        bin_ = {n[:-3] for n in os.listdir(BIN) if n.endswith(".py")}
+        own = {n[:-3] for _, _, names in os.walk(os.path.join(KIT, "hooks")) for n in names if n.endswith(".py")}
+        used = set()
+        for top, folders, names in os.walk(os.path.join(KIT, "hooks")):
+            folders[:] = [d for d in folders if d != "tests"]
+            for n in names:
+                with open(os.path.join(top, n), encoding="utf-8", errors="replace") as h:
+                    text = h.read()
+                used |= set(re.findall(r"^\s*(?:import|from) (\w+)", text, re.M)) if n.endswith(".py") else set()
+                used |= set(re.findall(r"\$KIT/bin/(\w+)\.py", text)) if n.endswith(".sh") else set()
+        used = used & bin_ - own
+        self.assertIn("vaultnotes", used)
+        for name in sorted(used):
+            with self.subTest(name=name):
+                self.assertIsNotNone(repair.never("bin/%s.py" % name))
+
+
 class ItsTest(R.Base):
+    @unittest.skipUnless(sys.platform.startswith("linux"), "a Mac has no such list of processes")
+    def test_what_it_starts_and_leaves_is_ended_with_it(self):
+        import signal
+        note = os.path.join(self.tmp, "pid")
+        with open(os.path.join(self.tmp, "test_left.py"), "w") as h:
+            h.write("import os, subprocess, sys, unittest\n\n\nclass T(unittest.TestCase):\n    def test_x(self):\n"
+                    "        subprocess.run([sys.executable, '-c', %r])\n" % (
+                        "import os, subprocess\nif os.fork() == 0:\n    os.setsid()\n    p = subprocess.Popen(['sleep', '60'])\n"
+                        "    open(%r, 'w').write(str(p.pid))\n" % note))
+        with mock.patch.dict(os.environ, {"FACTORY_TOML": self.toml}):
+            self.assertEqual(repair.run_tests(self.tmp, ["test_left"])[0], 0)
+        with open(note) as h, self.assertRaises(ProcessLookupError):
+            os.kill(int(h.read()), signal.SIGCONT)
+
     def test_one_that_leaves_its_parents_is_refused(self):
-        for line in ("subprocess.Popen(x, start_new_session=True)", "os.environ.pop('FACTORY_REPAIR_TESTS')", "sh('setsid x &')"):
+        for line in ("subprocess.Popen(x, start_new_session=True)", "os.environ.pop('FACTORY_REPAIR_TESTS')", "sh('setsid x &')",
+                     "run([sys.executable, 'tests/run_detached.py', 'x'])"):
             with self.subTest(line=line), self.assertRaises(repair.Refused) as got:
                 self.write_diff(DIFF + "--- /dev/null\n+++ b/bin/tests/test_more.py\n@@ -0,0 +1,1 @@\n+%s\n" % line)
                 self.proposal()
@@ -452,7 +486,7 @@ class TheReport(R.Base):
             text = h.read()
         with open(self.toml, "w") as h:
             h.write(text.replace('name = "Toyworks"', 'name = "Pelican"').replace('name = "Owner"', 'name = "Quillon Marsh"'))
-        for said in ("the pelican's trade", "for Quillon", "see /%s/someone/x" % "home", "ask a.person@mail.test", "at 10.2.3.4",
+        for said in ("the pelican's trade", "the floor pass fails on pelicandb", "for Quillon", "see /%s/someone/x" % "home", "ask a.person@mail.test", "at 10.2.3.4",
                      "https://internal.site/x", "cannot read /data/bigclient/patients.csv", "see /opt/bigclient-data/ledger.db",
                      "at ~/bigclient/x", "db1.bigclient.internal is down", "from git@bigclient:repo", "at fe80::12ab:1",
                      "in '/root/bigclient/x'", "ask on box.bigclient.com."):

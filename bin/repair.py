@@ -66,6 +66,9 @@ NEVER = (
     ("bin/restarts.py", "the code that carries out the millwright's requests"),
     ("bin/lookout.py", "what starts the watcher again"),
     ("bin/kitreport.py", "what a report to kit development may hold"),
+    ("bin/vaultnotes.py", "what the write fence reads a note with"),
+    ("bin/runnumbers.py", "what the write fence reads a run request with"),
+    ("bin/mailclosed.py", "what the hooks read the mail with"),
     ("bin/tracker.py", "the way out to the owner's tracker"),
     ("bin/outgoing.py", "the scan of what leaves the factory"),
     ("bin/fleetwatch.py", "the watcher, which holds the factory to its usage limits and runs the millwright's requests"),
@@ -437,7 +440,7 @@ def never(rel, kit=KIT):
 
 # what a repair's own test may not do: put itself out of the reach of the check that it is not the owner
 LEAVES = re.compile(r"FACTORY_REPAIR_TESTS|\bsetsid\b|\bstart_new_session\b|\bprocess_group\b|\bpreexec_fn\b|\bos\.fork|\bforkpty\b|\bnohup\b|"
-                    r"\bdisown\b|\bsystemd-run\b|\bcrontab\b|\bnew-session\b")
+                    r"\bdisown\b|\brun_detached\b|\bdaemon\b|\bsystemd-run\b|\bcrontab\b|\bnew-session\b")
 
 
 def refuse_never(files, kit=KIT):
@@ -464,7 +467,9 @@ def clean_env():
 @contextlib.contextmanager
 def tests_on_record():
     """While a repair's tests run, a file of this process's, locked, says so: a test that dropped its environment is still known
-    by its parents (fleetlib.in_repair_tests). The lock goes with the process, however it ends."""
+    by its parents (fleetlib.in_repair_tests). The lock goes with the process, however it ends. Whatever a test starts stays
+    under this process, a double fork too, and is ended with the tests: on Linux (`orphans_come_here`); on a Mac, only what
+    LEAVES finds in the test's own words is kept from leaving."""
     import factory_config
     try:
         path = os.path.join(testing_dir(factory_config.load()), str(os.getpid()))
@@ -476,11 +481,54 @@ def tests_on_record():
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "a", encoding="utf-8") as h:
         fcntl.flock(h, fcntl.LOCK_EX)
+        before = children()
+        orphans_come_here(True)
         try:
             yield
         finally:
+            end_all(before)
+            orphans_come_here(False)
             if os.path.lexists(path):
                 os.remove(path)
+
+
+def orphans_come_here(on):
+    """Linux's PR_SET_CHILD_SUBREAPER: a process below this one whose parent ends becomes this one's child, not the system's."""
+    if not sys.platform.startswith("linux"):
+        return
+    import ctypes
+    if ctypes.CDLL(None, use_errno=True).prctl(36, 1 if on else 0, 0, 0, 0) != 0 and on:
+        raise lib().Failed("a repair's tests cannot be kept under the kit's own process (%s)" % os.strerror(ctypes.get_errno()))
+
+
+def children():
+    """This process's own children, by /proc; none where there is none."""
+    me, out = os.getpid(), set()
+    try:
+        pids = [int(n) for n in os.listdir("/proc") if n.isdigit()]
+    except FileNotFoundError:
+        return out
+    for pid in pids:
+        entry = lib()._proc_entry(pid, "/proc")
+        if entry and entry[0] == me:
+            out.add(pid)
+    return out
+
+
+def end_all(but):
+    """Every process the tests left, ended: each one's own children come here as it ends, so it is looked again until none is."""
+    import signal
+    for _ in range(1000):
+        left = children() - set(but)
+        if not left:
+            return
+        for pid in left:
+            try:
+                os.kill(pid, signal.SIGKILL)
+                os.waitpid(pid, 0)
+            except (ProcessLookupError, ChildProcessError):
+                pass
+    raise lib().Failed("what a repair's tests left behind cannot be ended")
 
 
 def testing_dir(config):
@@ -575,14 +623,34 @@ def has_a_test(path):
         return False
 
 
+def end_group(pid):
+    import signal
+    try:
+        os.killpg(pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
+def in_a_group(command, cwd, env):
+    """subprocess.run in a session of its own, all of it ended with the command, whichever way that ends."""
+    with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as h:
+        p = subprocess.Popen(command, cwd=cwd, stdout=h, stderr=h, env=env, stdin=subprocess.DEVNULL, start_new_session=True)
+        try:
+            p.wait(timeout=TEST_TIMEOUT)
+        finally:
+            end_group(p.pid)
+            p.wait()
+        h.seek(0)
+        return subprocess.CompletedProcess(command, p.returncode, h.read(), "")
+
+
 def run_tests(cwd, tests):
     """-> (exit code, the last lines of the output); 125 when no test ran, or each was skipped."""
     tmp = tempfile.mkdtemp(prefix="rt-")          # its own, a tmux server's place with it: never the factory's
     env = dict(clean_env(), TMPDIR=tmp, TMUX_TMPDIR=tmp)
     try:
         with tests_on_record():                   # a session of its own: no terminal of the owner's is in it
-            r = subprocess.run([sys.executable, "-B", "-m", "unittest"] + list(tests), cwd=cwd, capture_output=True,
-                               text=True, timeout=TEST_TIMEOUT, env=env, stdin=subprocess.DEVNULL, start_new_session=True)
+            r = in_a_group([sys.executable, "-B", "-m", "unittest"] + list(tests), cwd, env)
     except subprocess.TimeoutExpired:
         return 124, "timed out after %d s" % TEST_TIMEOUT
     finally:
@@ -621,6 +689,8 @@ def run_suites(cwd, base):
                 os.killpg(p.pid, signal.SIGKILL)
                 p.wait()
             return 124, "stopped after %d minutes" % (SUITES_TIMEOUT // 60)
+        finally:
+            end_group(p.pid)
         h.seek(0)
         lines = [ln.strip() for ln in h if ln.strip()]
     said = [ln for ln in lines if ln.startswith(("FAILED ", "total ", "quick: ", "passed: ", "run_tests.py: "))] or lines
