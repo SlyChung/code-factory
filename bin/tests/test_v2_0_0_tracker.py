@@ -1232,6 +1232,64 @@ class TheEighthReview(Base):
         self.assertIn("secret files", outgoing.refusal(self.config, "it is plainwords") or "")
 
 
+class TheNinthReview(Base):
+    """What the ninth review of it found."""
+
+    def test_the_one_that_shows_the_reference_wherever_it_is(self):
+        own, ours = {"id": "OWN", "notes": "x"}, {"id": "OURS", "notes": "ref abcdef"}
+        found = lambda answer, path: tracker._found(answer, path, "abcdef")          # noqa: E731
+        self.assertEqual(found({"projects": [{"tasks": [own]}, {"tasks": [own, ours]}]}, "projects.0.tasks.0.id"), "OURS")
+        self.assertEqual(found([own, ours], "0.id"), "OURS")
+        self.assertEqual(found({"query": "ref abcdef", "task": ours}, "task.id"), "OURS")
+        with self.assertRaises(trackermcp.Refused):
+            found({"query": "ref abcdef", "task": own}, "task.id")
+        for answer, path in (({"tasks": []}, "tasks.0.id"), ({"tasks": None}, "tasks.0.id"), ({"task": None}, "task.id"),
+                             ({"task": {"id": None}}, "task.id"), ({"projects": [{"tasks": []}]}, "projects.0.tasks.0.id")):
+            self.assertIs(found(answer, path), tracker.NOTHING, answer)
+
+    def lost_one(self):
+        self.settings(find=trackers.FIND)
+        self.far.lose = 1
+        self.ask()
+        self.pass_()
+
+    def test_a_search_s_refusals_are_not_the_takedown_s(self):
+        self.lost_one()
+        self.far.refuse = "no"
+        for h in range(1, 5):
+            self.pass_(NOW + h * HOUR)
+        self.far.refuse = None
+        self.pass_(NOW + 5 * HOUR)
+        tracker.settled(self.config, "q1", NOW)
+        self.far.refuse = "not now"
+        self.pass_(NOW + 6 * HOUR)
+        self.far.refuse = None
+        self.pass_(NOW + 7 * HOUR)
+        self.assertEqual(self.far.open_tasks(), [])
+
+    def test_a_search_that_answers_with_too_much_is_given_up(self):
+        self.lost_one()
+        tracker.settled(self.config, "q1", NOW)
+        with mock.patch.object(trackermcp, "CAP", 150):
+            for h in range(1, 7):
+                self.pass_(NOW + h * HOUR)
+        self.assertIn("yours to take down", "".join(self.letters()))
+        self.assertEqual(self.health()["tone"], "green")
+
+    def test_a_caller_s_notice_is_mailed_as_the_tracker_is_taken_out(self):
+        self.assertTrue(tracker.notice(self.config, "d1", "The kit was mended", "x", now=NOW))
+        self.settings(tables="")
+        self.pass_(NOW + 1)
+        self.assertIn("The kit was mended", "".join(self.letters()))
+
+    def test_a_caller_s_notice_that_does_not_come_down_shows(self):
+        self.assertTrue(tracker.notice(self.config, "d1", "t", "x", now=NOW))
+        tracker.settled(self.config, "d1", NOW)
+        self.far.fails = {"finish_task": (500, -1)}
+        self.pass_(NOW + 1)
+        self.assertEqual(self.health()["tone"], "red")
+
+
 class WithNoTracker(Base):
     def test_the_notices_go_to_the_owner_s_mailbox_and_health_says_since_when(self):
         self.settings(tables="")

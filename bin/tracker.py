@@ -457,24 +457,34 @@ def _take_down(config, session, key, card):
     return "%s: taken down" % key
 
 
-def _found(answer, path, token):
-    """The id at `path` in what a search found, in the row that shows the notice's own reference: a search that is loose
-    finds others too, and one of those is never taken for it. NOTHING when it found none; Refused when it cannot be told."""
-    steps = path.split(".")
-    at = next((n for n, s in enumerate(steps) if s.isdigit()), None)
+def _rows(at, steps):
+    """Every row the last number of a path may mean, each number before it taken for every place of its list."""
+    if not steps:
+        return [at]
     if at is None:
-        rows, rest = [answer], path
-    else:
-        rows, rest = pick(answer, ".".join(steps[:at])) if at else answer, ".".join(steps[at + 1:])
-    if rows is NOTHING or rows == []:
-        return NOTHING
-    for row in rows if isinstance(rows, list) else ():
+        return []
+    step, rest = steps[0], steps[1:]
+    if isinstance(at, list) and step.isdigit():
+        return [row for one in at for row in _rows(one, rest)]
+    if isinstance(at, dict) and step in at:
+        return _rows(at[step], rest)
+    raise Refused("the search's answer has no %s" % step)
+
+
+def _found(answer, path, token):
+    """The id at `path` in what a search found, taken only from the row that shows the notice's own reference (with no
+    number in the path, from the object the id is in): a loose search finds others too, and none of those is ever taken for it.
+    NOTHING when it found none; Refused when it cannot be told."""
+    steps = path.split(".")
+    cut = max([n + 1 for n, s in enumerate(steps) if s.isdigit()] or [len(steps) - 1])
+    rows = [row for row in _rows(answer, steps[:cut]) if row is not None]
+    for row in rows:
         if token in json.dumps(row):
-            ref = pick(row, rest) if rest else row
+            ref = pick(row, ".".join(steps[cut:])) if steps[cut:] else row
             if ref is NOTHING:
                 raise Refused("the search found the notice and does not say which it is")
             return ref
-    if at is None and pick(answer, path) is NOTHING:
+    if not rows or cut == len(steps) - 1 and not any(s.isdigit() for s in steps) and pick(answer, path) is NOTHING:
         return NOTHING
     raise Refused("nothing the search found shows the notice's reference")
 
@@ -484,13 +494,13 @@ def _look(config, session, key, post, card):
     try:
         answer = ask(config, session, find, {"key": card["token"]})
         ref = _found(answer, find["id"], card["token"])
-    except Refused:
+    except (Refused, Lost):                       # a search that never answers is given up too: the tracker did, just now
         _count(config, key, card)
         raise
     if ref is NOTHING:
         _card(config, key, card["token"], gone=True)
         return "%s: looked for, and not there" % key
-    _card(config, key, card["token"], up=True, id=ref)
+    _card(config, key, card["token"], up=True, id=ref, refused=0)
     return "%s: found" % key
 
 
@@ -578,11 +588,21 @@ def _when(config, t):
     return datetime.datetime.fromtimestamp(t, zone(config)).strftime("%Y-%m-%d %H:%M")
 
 
+def _shown(post):
+    """Whether what is wanted is up, as far as the record knows."""
+    return any(c.get("up") and c["digest"] == digest(post) for c in post["cards"])
+
+
 def _moved(config, r, now):
     """Another tracker than the one the record is of: nothing is up there, and no id of the old one's means anything.
     `untried` until it has answered."""
     here = place(config)
-    if here is None or r.get("place") == here:
+    if here is None:                              # none any more: what a caller was told is up is mailed with the rest
+        for p in r["posts"].values():
+            if p.get("own") and p.get("to") != "kit" and _shown(p):
+                p["own"] = False
+        return
+    if r.get("place") == here:
         return
     if r.get("place"):
         for key, p in list(r["posts"].items()):
@@ -592,7 +612,7 @@ def _moved(config, r, now):
                 del r["posts"][key]               # that place stays with the old one
             elif p["op"] == "notice":
                 p["since"] = now                  # its wait for this tracker begins; one its caller has been told is up
-                p["own"] = bool(p.get("own") and not any(c.get("up") and c["digest"] == digest(p) for c in p["cards"]))
+                p["own"] = bool(p.get("own") and not _shown(p))
                 p["cards"] = []
                 _tidy(r, key)
         r.pop("down", None)
@@ -749,7 +769,8 @@ def health_at(path, tz=None):
                 % (at(down["since"]).strftime("%Y-%m-%d %H:%M"), down["why"])}
     if r.get("untried"):
         return {"tone": "", "since": None, "text": "the tracker: set, and not tried yet"}
-    refused = [p for p in posts if p.get("refusals") and not p.get("own") and not p.get("done") and (
+    refused = [p for p in posts if p.get("refusals") and not p.get("done") and (not p.get("own") or any(
+        c.get("up") for c in p["cards"])) and (
         not p.get("mailed") or any(c.get("up") for c in p["cards"]))]     # what is still to be done and is refused
     if refused:
         return {"tone": "red", "since": None, "text": "the tracker refuses %d post%s: %s" % (

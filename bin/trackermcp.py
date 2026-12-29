@@ -175,7 +175,7 @@ class Client:
                 return
             size += len(chunk)
             if size > CAP:
-                raise Lost("the tracker's answer is larger than %d bytes" % CAP)
+                raise Lost("the tracker's answer is larger than %d bytes" % CAP, status=got.status)
             yield chunk
 
     def _answer(self, conn, got, want):
@@ -194,7 +194,7 @@ class Client:
                     return found
         found = self._event(kept, want)
         if found is None:
-            raise Lost("the tracker closed its answer before it was whole")
+            raise Lost("the tracker closed its answer before it was whole", status=got.status)
         return found
 
     def _event(self, event, want):

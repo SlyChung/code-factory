@@ -43,3 +43,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K1, the eighth review: 10 findings, all real, each fixed (10 of 10 new tests failing on the commit before).
   Settings that cannot be sent, or hold the key itself, are refused; what is up as the tracker is taken out of the settings is
   mailed; a letter filed is filed once, whatever fails after it; lines of progress and notices keep their keys apart.
+- 2026-12-29 K1, the ninth review: 5 findings, all real, each fixed (5 of 5 new tests failing on the commit before). The
+  reference is asked of the very row an id is taken from, in lists within lists too; a search's refusals are not counted as
+  the takedown's; a caller's own notice is mailed when the tracker is taken out, and shows on Health when it will not come down.
