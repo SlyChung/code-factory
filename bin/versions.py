@@ -752,6 +752,8 @@ def _source(config, got, name, commits, parts=None, at=None):
         s = config.spaces.get(got["own"][name])
         if s is None:
             raise Red("%s is built from %s, which is no space of this factory" % (name, got["own"][name]))
+        if name not in commits:
+            raise Red("%s has no commit to build %s from" % (got["own"][name], name))
         where = s["dir"]
         if at and re.search(r"[^\w./+~-]", where):
             where = os.path.join(at, "own-" + got["own"][name])
@@ -792,7 +794,7 @@ def build(config, env, room, got, brought, commits, log, python_):
         with tempfile.TemporaryDirectory(prefix="versions-") as tmp:
             for part, lines in (("asked", [_source(config, got, n, commits, parts, tmp) for n in names]),
                                 ("held", [_source(config, got, n, commits, None, tmp) for n in got["libraries"]
-                                          if n not in names and (n not in got["own"] or got["own"][n] in config.spaces)]
+                                          if n not in names and (n not in got["own"] or n in commits and got["own"][n] in config.spaces)]
                                  + ["%s==%s" % kv for kv in brought.items()])):
                 with open(os.path.join(tmp, part), "w", encoding="utf-8") as h:
                     h.write("\n".join(lines) + "\n")
@@ -945,8 +947,13 @@ def change(config, order, what, say=lambda line: None, now=None, only=None):
     if not touched and got == was["list"]:
         return []
     room_on_disk(config, touched, was)
-    commits = {n: commit_of(config, got, n, was) for n, space in got["own"].items()        # one of a space that is gone stops the rooms that have it
-               if space in config.spaces or n in (was.get("commits") or {}) or any(n in got["rooms"].get(r, []) for r in touched)}
+    commits = {}
+    for name in got["own"]:
+        try:
+            commits[name] = commit_of(config, got, name, was)
+        except Red:                                       # it stops the rooms that have it, and no other
+            if any(name in got["rooms"].get(r, []) for r in touched):
+                raise
     n = (state.get("last") or 0) + 1
     logs = os.path.join(folder(config), "logs")
     os.makedirs(logs, exist_ok=True)
@@ -1494,6 +1501,11 @@ def has_its_own(config, stem):
     return bool(env) and os.path.isfile(python(config, env))
 
 
+def in_a_session():
+    """Why the one who asks may have nothing built: a session's own, or a space's code. None: they may."""
+    return "CLAUDECODE is set" if "CLAUDECODE" in os.environ else lib().owner_shell_refusal()
+
+
 def env_for_start(config, stem):
     """factory-up's: the environment a session is started on, built if the room has none. -> its folder."""
     if config.agents[stem]["env"] != "auto":
@@ -1504,6 +1516,9 @@ def env_for_start(config, stem):
         if o.get("agent") == stem and o.get("env") and begun(o) and os.path.isfile(python(config, o["env"])):
             return prefix(config, o["env"])                   # an order under way ends on the environment it began on
     if not has_its_own(config, stem):
+        why = in_a_session()
+        if why:
+            raise Red("refused: %s: only the owner and the kit have one built" % why)
         if os.environ.get("FACTORY_START_WAIT") == "0":       # the watcher's: it stands still for no build
             why = begin(config)
             if why:
@@ -1550,12 +1565,11 @@ def body(argv, ctx):
 
 
 def main(argv):
-    if argv[:1] in (["work"], ["env"]):                       # the watcher's own, and factory-up's
-        why = "CLAUDECODE is set" if "CLAUDECODE" in os.environ else lib().owner_shell_refusal()
+    if argv[:1] == ["work"]:                                  # the watcher's own
+        why = in_a_session()
         if why:
             print("factory versions: refused: %s: the kit builds the environments" % why, file=sys.stderr)
             return lib().EXIT_REFUSED
-    if argv[:1] == ["work"]:
         config = lib().config()
         for oid, what in work(config, say=lambda line: print(line, flush=True)):
             print("%s %s" % (oid, what), flush=True)

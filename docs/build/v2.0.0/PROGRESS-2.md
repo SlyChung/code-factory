@@ -150,3 +150,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 v2.0.0 part 2, K2 and K3, the twentieth review (3 findings, all real, 2 tests and 8 fence checks failing before the fixes): a
   process of another user's that a suite leaves ends no suite red; a change of version that is stuck is the planner's, and no longer a line
   to the owner on Health; `parallel pip`, `ipython -m pip`, `pixi add` and `ensurepip` are refused (the fence's count is 3,336).
+- 2026-12-29 v2.0.0 part 2, K2 and K3, the twenty-first review (3 findings, all real, 3 tests failing before the fixes): a restart asked
+  for in a session finds the environment that is there, and only a build is refused it; one of the project's own libraries with no commit
+  stops only the rooms that have it; every `factory` command is refused to a space's own code, `down` and `restart` too.

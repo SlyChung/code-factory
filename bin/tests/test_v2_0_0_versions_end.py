@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v2.0.0 (part 2, K2): what the seventeenth to twentieth reviews of the versions found.
+"""v2.0.0 (part 2, K2): what the seventeenth to twenty-first reviews of the versions found.
 
     python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_versions_end.py'
 """
@@ -42,8 +42,12 @@ class ReviewSeventeen(Made):
         self.assertEqual([line.split(" ")[0] for rule, line in versions.check(self.config()) if rule == "version.link"], [link])
 
     def test_an_agent_builds_no_environment_itself(self):
-        with mock.patch.object(versions, "env_for_start", self.fail), mock.patch.dict(os.environ, CLAUDECODE="1"):
-            self.assertEqual(versions.main(["env", "builders"]), versions.lib().EXIT_REFUSED)
+        with mock.patch.dict(os.environ, CLAUDECODE="1"):
+            with mock.patch.object(versions, "first", lambda *a: self.fail("built")), self.assertRaisesRegex(versions.Red, "CLAUDECODE is set"):
+                versions.env_for_start(self.config(), "builders")
+        self.start()
+        with mock.patch.dict(os.environ, CLAUDECODE="1"):                 # one that is there is said: a restart asks for it
+            self.assertTrue(os.path.isdir(versions.env_for_start(self.config(), "builders")))
 
 
 class ReviewEighteen(Made):
@@ -148,6 +152,28 @@ class ReviewTwenty(Made):
         versions.work(self.config(), NOW)
         self.assertEqual(self.order(oid)["status"], "stuck")
         self.assertEqual(self.board.for_owner(self.board.load(self.vault), NOW), [])
+
+
+class ReviewTwentyOne(Made):
+    """The twenty-first review of K2."""
+
+    def test_a_library_with_no_commit_stops_only_the_rooms_that_have_it(self):
+        with open(versions.list_path(self.config()), "w") as h:
+            h.write(versions.list_text({"libraries": {"clock": "1.0", "partslib": "1.0"}, "own": {"partslib": "parts"}, "brought": {},
+                                        "rooms": {"builders": ["clock", "partslib"], "readers": ["clock"]}}))
+        config = self.config()
+        config.spaces["parts"]["branch"] = "nowhere"
+        self.assertTrue(os.path.isdir(versions.env_for_start(config, "readers")))
+        with self.assertRaisesRegex(versions.Red, "partslib"):
+            versions.env_for_start(config, "builders")
+
+    def test_a_suite_closes_no_session(self):
+        log = os.path.join(self.root, "log")
+        code = versions._run([sys.executable, os.path.join(HERE, "..", "factory"), "down", "builders"], log, cwd=self.root,
+                             env=dict(os.environ))
+        with open(log) as h:
+            self.assertIn("nobody in the factory", h.read())
+        self.assertEqual(code, 2)
 
 
 if __name__ == "__main__":

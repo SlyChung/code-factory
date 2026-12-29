@@ -315,4 +315,8 @@ def main(argv):
     if not argv:
         print(USAGE, file=sys.stderr)
         return 2
+    import fleetlib
+    if fleetlib.under_a_space():                              # v2.0.0 (part 2, K2): `factory down` asks nobody who runs it
+        print("factory %s: refused: a space's own code, run by the kit, asks: it is nobody in the factory" % argv[0], file=sys.stderr)
+        return fleetlib.EXIT_REFUSED
     return run(argv[0], argv[1:])
