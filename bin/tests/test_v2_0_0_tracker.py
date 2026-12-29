@@ -1666,7 +1666,8 @@ class TheSixteenthReview(Base):
         self.assertEqual([c["id"] for c in self.cards("q1", up=True)], ["T-1"])
 
     def test_a_key_file_in_no_other_s_place(self):
-        for where in ("_tools/his.key", "_tools/monitor/front-door.key", "_tools/mcp/secret.env"):
+        for where in ("_tools/his.key", "_tools/monitor/front-door.key", "_tools/mcp/secret.env", "_tools/kit/t.key",
+                      "_tools/tracker/in/t.key"):
             with self.subTest(where=where), self.assertRaises(factory_config.ConfigError):
                 self.settings(more='key_file = "%s"' % where)
 
@@ -1752,6 +1753,16 @@ class TheNineteenthReview(Base):
             h.write("x")
         tracker.put_key(self.config, trackers.KEY)
         self.assertEqual([n for n in os.listdir(os.path.dirname(path)) if "tmp" in n], [])
+
+
+class TheTwentiethReview(Base):
+    """What the twentieth review of it found."""
+
+    def test_a_path_into_the_data_as_the_project_writes_it(self):
+        for text in ("see data/orders/2026.csv", "in ./data/x", "`data/a`"):
+            self.assertIn("folders", outgoing.refusal(self.config, text) or "", text)
+        for text in ("the input/output data / figures", "docs/data/x", "metadata/x", "data/ is full"):
+            self.assertIsNone(outgoing.refusal(self.config, text), text)
 
 
 class WithNoTracker(Base):
@@ -1935,7 +1946,7 @@ class TheSettings(Base):
         self.refused("is no setting of the tracker's", "[tracker.takedown]", "[tracker.takedwon]")
         self.refused("must use {key} for find", 'ref {key}", labels', '", labels', find=trackers.FIND)
         self.refused("come together", "x", "x", rest=trackers.INBOX.split("[tracker.close]")[0])
-        self.refused("under layout.tools_dir", 'adapter = "mcp"', 'adapter = "mcp"\nkey_file = "%s/mail/key"' % self.tmp)
+        self.refused("<layout.tools_dir>/tracker", 'adapter = "mcp"', 'adapter = "mcp"\nkey_file = "%s/mail/key"' % self.tmp)
         self.refused("timeout_seconds", 'adapter = "mcp"', 'adapter = "mcp"\ntimeout_seconds = 0')
 
     def test_a_key_in_the_address(self):

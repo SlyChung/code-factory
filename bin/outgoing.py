@@ -156,7 +156,9 @@ def refusal(config, text):
         return "a phone number"
     folders = {config.root, os.path.realpath(config.root), config.at_root(config.data_dir),
                os.path.realpath(config.at_root(config.data_dir)), os.path.expanduser("~")}
-    if HOME_RE.search(text) or any(len(f) > 3 and f in text for f in folders):
+    data = os.path.relpath(os.path.realpath(config.at_root(config.data_dir)), os.path.realpath(config.root))
+    if HOME_RE.search(text) or any(len(f) > 3 and f in text for f in folders) or not data.startswith("..") and data != "." and (
+            re.search(r"(?:(?<![\w./-])|(?<![\w.])\./)%s/[\w.-]" % re.escape(data), text)):       # as the project's own paths go
         return "a path into this machine's folders"
     if _rows(text):
         return "rows of data"

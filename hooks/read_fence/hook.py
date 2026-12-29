@@ -82,7 +82,8 @@ OWNER_LINES = re.compile(r"lines-\d{4}-\d\d-\d\d\.log")    # v21.4 (K5): the wat
 # ... named, or their folder, in a text whose rest is worked out as it runs
 NAMES_LINES = re.compile(r"(?<![\w-])lines-(?=\d{4}-|(?:20\d{0,2})?(?:[$*?`\[]|\{\d))")      # in the text with its quotes out
 NAMES_WATCH = re.compile(r"/watch(?![\w.-])|(?<![\w.-])watch/|\b(?:cd|pushd)\s+[\"']?watch(?![\w.-])")
-WORKED_OUT = re.compile(r"\$(?!\{?HOME\b)\{?[A-Za-z_]|\$\(|`|\bxargs\b")
+NAMES_TRACKER = re.compile(r"(?<![\w.-])tracker/|/tracker(?![\w.-])")      # v2.0.0: the folder of the tracker's key
+ENTERS = re.compile(r"(?<!\S)(?:cd|pushd|-C\S*|--directory|--chdir)(?![\w.-])")
 CLOSED = ("the command names, or takes in, a folder of the tracker's, where its key is: it is the owner's, and no agent "
           "opens it")
 LETTER_READERS = {"cat", "head", "tail", "less", "more", "bat", "sed", "awk", "grep", "nl", "view"}   # print a file
@@ -381,15 +382,12 @@ class Reader:
         self.watch = os.path.join(tools, "watch")
         self.tools_names = {os.path.basename(tools), os.path.basename(os.path.normpath(config.at_root(
             config.layout["tools_dir"])))}
-        for own in ((getattr(config, "monitor", None) or {}).get("front_door_secret_file"),     # v21.1 (K1), and
-                    (getattr(config, "tracker", None) or {}).get("key_file")):   # v2.0.0: wherever each is set
-            own = os.path.realpath(config.at_root(own)) if own else None
-            if own and own not in self.owner_files:
-                self.owner_files.append(own)
-        key = (getattr(config, "tracker", None) or {}).get("key_file")
-        self.tools = tools                             # v2.0.0: closed whole, to every agent and every command
-        self.closed = {os.path.join(tools, "tracker")} | (
-            {os.path.dirname(os.path.realpath(config.at_root(key)))} if key else set())
+        door = (getattr(config, "monitor", None) or {}).get("front_door_secret_file")
+        if door:                                       # v21.1 (K1): the front door's secret, wherever it is set
+            door = os.path.realpath(config.at_root(door))
+            if door not in self.owner_files:
+                self.owner_files.append(door)
+        self.tools, self.closed = tools, os.path.join(tools, "tracker")     # v2.0.0: closed whole, to every agent
         self.handoffs = sorted(os.path.join(os.path.realpath(config.at_root(a["dir"])), HANDOFF_NOTE)
                                for stem, a in config.agents.items() if stem != agent)
         self.inbox = os.path.realpath(os.path.join(config.correspondence, config.mailbox(agent)))
@@ -432,10 +430,9 @@ class Reader:
                 raise Refusal("OWNER_FILE", "%s is the watcher's own lines, an owner's record" % path)
             if content and recursive and (path == self.watch or under(self.watch, path)) and self.holds_lines():
                 raise Refusal("OWNER_FILE", "%s holds the watcher's own lines, an owner's record" % path)
-            for folder in self.closed:                 # v2.0.0
-                if under(path, folder) or content and recursive and under(folder, path) and os.path.isdir(folder):
-                    raise Refusal("OWNER_FILE", "%s %s %s, where the tracker's key is: it is the owner's" % (
-                        path, "is in" if under(path, folder) else "holds", folder))
+            if under(path, self.closed) or content and recursive and under(self.closed, path) and os.path.isdir(self.closed):
+                raise Refusal("OWNER_FILE", "%s %s %s, where the tracker's key is: it is the owner's" % (
+                    path, "is in" if under(path, self.closed) else "holds", self.closed))
             for owned in self.owner_files:             # v16.4: every agent, whatever its kind
                 if path == owned or (content and recursive and under(owned, path) and os.path.exists(owned)):
                     raise Refusal("OWNER_FILE", "%s %s %s, an owner's record" % (
@@ -581,9 +578,12 @@ class Reader:
             literal, real = self.resolve(inp.get("path") or self.cwd)
             self.judge_path(literal, real, recursive=os.path.isdir(real))
         elif tool == "Glob":
-            if self.kind != "vault":       # a name in a listing is not the file's text
-                return  # a trade may see an overlay's name; only its text is refused
             pattern = inp.get("pattern")
+            if self.kind != "vault":       # a name in a listing is not the file's text
+                base = inp.get("path") if isinstance(inp.get("path"), str) else ""
+                if isinstance(pattern, str) and self.names_closed("%s %s" % (pattern, os.path.join(base, pattern))):
+                    raise Refusal("OWNER_FILE", CLOSED)
+                return  # a trade may see an overlay's name; only its text is refused
             if not isinstance(pattern, str) or not pattern:
                 raise Refusal("FAIL_CLOSED", "a Glob call carries no pattern")
             fixed = []
@@ -646,26 +646,27 @@ class Reader:
         self.saw(scan, bs.brace_expand)
 
     def names_closed(self, command, cwds=()):
-        """v2.0.0: whether a command's text names a folder of the tracker's (its key, its record), runs in one, or has a
-        pattern in the tools folder that takes one in and a word worked out as it runs (`for d in _tools/*`)."""
+        """v2.0.0: whether a command's text names the tracker's folder (its key, its record) and the tools folder, however
+        the two are joined, or runs in it, or has a pattern that takes it in. Asked only where there is such a folder."""
+        if not os.path.isdir(self.closed):
+            return False
         text = re.sub(r"[\"'\\]", "", command)
         cwds = {os.path.realpath(c) for c in (self.cwd, *cwds) if c}
-        inside, loops = self.tools in cwds, WORKED_OUT.search(text)
-        for folder in self.closed:
-            rel = os.path.relpath(folder, self.tools)
-            named = [r"(?<![\w.-])%s/+(?:\./+)*%s(?![\w.-])" % (re.escape(n), re.escape(rel)) for n in self.tools_names]
-            if inside:
-                named.append(r"(?<!factory)(?:^|[\s=@(;&|<])(?:\./+)*%s(?![\w.-])" % re.escape(rel))
-            if any(under(c, folder) for c in cwds) or any(re.search(n, text) for n in named):
-                return True
-            if not loops or not os.path.isdir(folder):
-                continue
-            words = [m.group(1) for n in self.tools_names for m in
-                     re.finditer(r"(?<![\w.-])%s/+(?:\./+)*([^\s/;|&()<>]*)" % re.escape(n), text)]
-            if inside:
-                words += re.findall(r"(?:^|[\s=(;&|<])(?:\./+)*([^\s/;|&()<>$]*[*?][^\s/;|&()<>]*)", text)
-            if any(re.search(r"[*?\[{]", w) and fnmatch.fnmatchcase(rel.split(os.sep)[0], re.sub(r"\{[^}]*\}?", "*", w))
-                   for w in words):
+        if any(under(c, self.closed) for c in cwds):
+            return True
+        inside = {c for c in cwds if under(c, self.tools)}
+        tools = r"(?<![\w.-])(?:%s)(?![\w.-])" % "|".join(map(re.escape, sorted(self.tools_names)))
+        if (inside or re.search(tools, text)) and (NAMES_TRACKER.search(text) or
+                                                   ENTERS.search(text) and re.search(r"(?<![\w.-])tracker(?![\w.-])", text)):
+            return True
+        words = [w for w in re.split(r"[\s=;|&()<>@,]+", text) if re.search(r"[*?\[{]", w)]
+        paths = [os.path.join(self.tools, m.group(1)) for w in words for m in re.finditer(tools + r"/+(.*)", w)]
+        paths += [os.path.join(c, w) for w in words for c in inside]
+        whole = self.closed.split(os.sep)
+        for path in paths:
+            parts = os.path.normpath(re.sub(r"\{[^}]*\}?", "*", path)).split(os.sep)
+            parts = parts[:parts.index("**")] if "**" in parts else parts if len(parts) >= len(whole) else [""]
+            if all(fnmatch.fnmatchcase(f, part) for f, part in zip(whole, parts)):
                 return True
         return False
 

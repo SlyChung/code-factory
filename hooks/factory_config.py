@@ -1069,16 +1069,9 @@ class Config:
         tools = self.at_root(self.layout["tools_dir"])
         # a refusal never repeats what may be the key itself, put in the wrong place
         t.setdefault("key_file", self.layout["tools_dir"] + "/tracker/tracker.key")
-        if not (isinstance(t["key_file"], str) and t["key_file"] and os.path.realpath(
-                self.at_root(t["key_file"])).startswith(os.path.realpath(tools) + os.sep)):
-            no("key_file is a path under layout.tools_dir, where no agent's lane reaches")
-        key = os.path.realpath(self.at_root(t["key_file"]))
-        if os.path.dirname(key) == os.path.realpath(tools):
-            no("key_file is in a folder of its own under layout.tools_dir: the read hook keeps agents out of the whole of it")
-        for table, name in (("monitor", "front_door_secret_file"), ("mcp", "secret_file")):
-            other = getattr(self, table).get(name)
-            if other and os.path.realpath(self.at_root(other)) == key:
-                no("key_file is %s.%s too: factory tracker key would write over it" % (table, name))
+        if not (isinstance(t["key_file"], str) and os.path.dirname(os.path.realpath(self.at_root(t["key_file"]))) ==
+                os.path.join(os.path.realpath(tools), "tracker")):
+            no("key_file is a file in <layout.tools_dir>/tracker, the folder the read hook closes to every agent")
         import never_served
         if not never_served.secret_name(os.path.basename(t["key_file"])):
             no("key_file is a name the factory's MCP server never serves, like tracker.key")

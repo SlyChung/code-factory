@@ -89,3 +89,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   command that names it, runs in it or takes it in, whatever the command is (so `ls _tools/*` is refused once there is one,
   and `ls _tools` is not); a letter about a notice to take down names it as it was posted, with its id; a password in an
   address is looked for as it is as well as it is spelled; what a stopped `factory tracker key` left is cleared.
+- 2026-12-29 K1, the twentieth review: 5 findings, all real, each fixed (failing on the commit before: 22 commands and calls of
+  the read fence's tests, 2 places for the key's file, and a path into the data). The key's file is in the tracker's folder
+  and nowhere else, so one folder is closed; a command that names the tools folder, or runs in it, and that folder is
+  refused however the two are joined, and so is any pattern there that takes it in; Glob too; a path into the data folder
+  is held as the project writes it.
