@@ -2,8 +2,8 @@
 
 It follows the phases: closing phase 3 makes 0.3.0. The owner's signed close writes it in the board's record
 (Board/record/versions/0.3.0.json) with the commit each repository of the crews stood at, in the one write that closes the phase, and
-the kit then tags each of them v0.3.0 at that commit. A tag that could not be made is owed: the record says which repositories have
-it, and the watcher's pass makes the rest, always at the commit recorded, however far the branch has gone since. No tag is ever moved.
+the kit then tags each of them v0.3.0 at that commit. A tag that is not there is owed, one that could not be made and one that is lost
+alike: the watcher's pass looks, and makes it at the commit recorded, however far the branch has gone since. No tag is ever moved.
 
 1.0.0 is the owner's own command, `factory board sign 1.0.0`: it shows what factory.toml's project.version_one asks of it and what
 of that is not proven, and he decides.
@@ -103,11 +103,23 @@ def _count(n):
 
 # ---------------------------------------------------------------- the tags
 
+def _tags(repo):
+    """{tag: the commit it is at} as the repository has them; none where git cannot read it."""
+    try:
+        got = board.git(repo, "for-each-ref", "--format=%(refname:strip=2) %(objectname) %(*objectname)", "refs/tags")
+    except OSError:
+        return {}
+    return {words[0]: words[-1] for words in (line.split() for line in got.stdout.splitlines()) if words}
+
+
 def _owed(config, rec):
-    """[(version, its repository, its folder)]: each tag not made yet, in a repository the crews still have."""
-    owed = [(v, r) for v in made(rec) for r in v["repositories"] if r["commit"] and not r["tagged"]]
-    crews = _crews(config) if owed else {}
-    return [(v, r, crews[r["path"]][0]) for v, r in owed if r["path"] in crews]
+    """[(version, its repository, its folder)]: each tag that is not there at the commit recorded, or not said on the board to be, in a
+    repository the crews still have."""
+    versions = [(v, r) for v in made(rec) for r in v["repositories"] if r["commit"]]
+    crews = _crews(config) if versions else {}
+    there = {path: _tags(crews[path][0]) for path in {r["path"] for _, r in versions} if path in crews}
+    return [(v, r, crews[r["path"]][0]) for v, r in versions if r["path"] in crews
+            and not (r["tagged"] and there[r["path"]].get(naming.version_tag(v["id"])) == r["commit"])]
 
 
 def _tag(v, r, repo):
@@ -129,15 +141,16 @@ def _tag(v, r, repo):
 def _make(config, now, who="kit"):
     """Makes every tag that is owed, and records those that are there. -> ({version: the repositories tagged}, {version: [(repository,
     why it is not)]})."""
-    vault, done, failed = config.vault_dir, {}, {}
+    vault, done, failed, new = config.vault_dir, {}, {}, False
     owed = _owed(config, board.load(vault))
     for v, r, repo in owed:
         why = _tag(v, r, repo)
         if why is None:
             done.setdefault(v["id"], []).append(r["path"])
+            new = new or not r["tagged"]
         else:
             failed.setdefault(v["id"], []).append((r["path"], why))
-    if done:
+    if new:
         with board.locked(vault):
             rec, items = board.load(vault), []
             for version, paths in done.items():
@@ -207,7 +220,7 @@ def needs(config, rec):
     for words in config.version_one:
         rid = words.strip().lstrip("^")
         owner = naming.requirement_of(rid)
-        if owner:                                 # a goal renamed since he wrote it down is found by its former name
+        if owner and naming.kind_of(owner[0]) == "goals":         # a goal renamed since he wrote it down is found by its former name
             rid = rid.replace(owner[0], rec.known().now(owner[0]), 1)
         got = specreqs.record(rec, rid, spec, conf, before)
         if got is not None:

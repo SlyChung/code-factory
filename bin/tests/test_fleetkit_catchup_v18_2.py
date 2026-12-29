@@ -62,7 +62,7 @@ class InFlight(V18.CatchUpV18):
         code, out = self.kit_cmd("v2.18.0", "--yes")
         self.assertEqual(code, 0, out)
         self.assertIn("work orders in flight: %s at tests out" % ORDER_A, out)
-        self.assertIn("%s the orchestrator places (factory order place)" % ORDER_C, out)
+        self.assertRegex(out, r"(?m)^  %s \(.*\): no stage the kit can read .*opens it on" % ORDER_C)
         self.assertEqual(self.floor_record(), {ORDER_A: "tests out", ORDER_C: "unplaced"})
         self.assertEqual(self.release(), "v2.18.0")
 

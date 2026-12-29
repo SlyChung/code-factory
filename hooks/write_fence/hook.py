@@ -146,6 +146,10 @@ INSPECTOR_SUBAGENT_GIT = ("commit", "push", "tag", "notes", "update-ref", "am", 
 # v2.0.0 (part 1, K7): `git tag` that only reads: options that make it a list or a check of names, and those that only shape a list
 TAG_LISTS = re.compile(r"-l|--list|-v|--verify|-n[0-9]*|--(?:no-)?(?:contains|merged)(?:=.*)?|--points-at(?:=.*)?")
 TAG_SHAPES = re.compile(r"-i|--ignore-case|--(?:sort|format)(?:=.*)?|--(?:no-)?column(?:=.*)?", re.S)
+# the options that stand for tags without naming one: (the verbs, the shortest git takes for it there, the option)
+TAG_ALL = ((("update-ref", "send-pack"), "--s", "--stdin"), (("push", "send-pack"), "--m", "--mirror"),
+           (("push", "fetch", "pull"), "--ta", "--tags"), (("push",), "--fol", "--follow-tags"),
+           (("fetch", "pull"), "--prune-", "--prune-tags"))
 HOUSEKEEPER_GIT = ("status", "diff", "log", "show", "ls-files", "grep", "blame", "rev-parse", "describe", "shortlog")
 VAULT_WORKERS = ("scribe", "mail-clerk")                       # v18.3 (K2): the vault's two writing subagents
 WITHDRAWN = "withdrawn"      # v16.8 (K6): <runs>/withdrawn/, a requester's own waiting requests, withdrawn
@@ -400,7 +404,7 @@ class Fence:
             raise Refusal("HOOKS_PATH", "%s is a crew repository's .git, which holds the merge trigger's hook path; lane "
                           "missed: none, a crew repository is never removed by an agent" % real)
         # v2.0.0 (part 1, K7): nor a tag's own file, or the list git packs them in
-        if any(re.search(r"/\.git/(?:refs/tags(?:/|$)|packed-refs$)", x) for x in (literal, real)):
+        if any(re.search(r"/\.git/(?:refs/tags(?:/|$)|packed-refs$%s)" % ("|refs$" if op == "delete" else ""), x) for x in (literal, real)):
             raise Refusal("NO_TAG", "%s holds a repository's tags; lane missed: none, a tag is the kit's, made when the owner signs a "
                           "version of the project" % real)
         # 0f. v17.7 (K4): an installed generated file is closed to every agent
@@ -1134,14 +1138,17 @@ class Fence:
             return False
         for a in rest:                             # any word that names a tag, or that git takes for all of them
             if a.startswith("--"):
-                if a[:4] == "--st" and verb in ("update-ref", "send-pack") or a[:5] in ("--tag", "--mir") or a[:4] == "--ta":
+                if any(a.startswith(least) and whole.startswith(a) for verbs, least, whole in TAG_ALL if verb in verbs):
                     return True
                 continue
-            if a.startswith("-") and verb in ("fetch", "pull") and "t" in a[1:] and a[1:].isalpha():
-                return True
+            if a.startswith("-"):                  # letters in one word, up to the first that takes the rest for its value
+                if verb in ("fetch", "pull") and set(re.split(r"[Xsoj]", a[1:])[0]) & {"t", "P"}:
+                    return True
+                continue
             for ref in a.lstrip("+").split(":"):
                 bare = ref[1:] if ref[:1] == "v" else ref
-                if ref == "tag" or ref.startswith(("refs/tags", "tags/")) or factory_config.naming.version_key(bare) is not None:
+                if ref == "tag" or ref.startswith(("refs/tags", "tags/")) or factory_config.naming.version_key(bare) is not None or (
+                        "*" in ref and "refs/tags/".startswith(ref.partition("*")[0])):
                     return True
         return False
 

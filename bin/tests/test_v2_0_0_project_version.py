@@ -221,6 +221,19 @@ class StoppedPartWay(Versions):
             shutil.rmtree(self.repo(r))
         self.assertEqual(projectversion.tag_pass(self.config(), P.NOW), [])
 
+    def test_a_tag_lost_since_is_put_back_and_one_moved_is_named(self):
+        import projectversion
+        self.close("3")
+        at = self.tags("bells")
+        self.assertEqual(projectversion.tag_pass(self.config(), P.NOW), [])
+        self.git("bells", "tag", "-d", "v0.3.0")
+        self.commit("bells")
+        self.git("cases", "tag", "-f", "v0.3.0", self.commit("cases"))
+        self.assertEqual(projectversion.tag_pass(self.config(), P.NOW),
+                         [("0.3.0", "tagged in smiths/bells"), ("0.3.0", "not tagged in smiths/cases")])
+        self.assertEqual(self.tags("bells"), at)
+        self.assertIn("smiths/cases: it has a tag v0.3.0 at another commit", self.floor.findings(self.config())[0]["what"])
+
     def test_the_watcher_makes_them(self):
         import fleetwatch
         import projectversion
@@ -261,6 +274,10 @@ class One(Versions):
             rec.goals["p5-shop1"]["front"]["state"] = "accomplished"
             self.board._save(self.vault, rec, "goals", rec.goals["p5-shop1"], "test", P.NOW, "set", {})
         self.assertIn("proven: p5-shop1-r1", self.cmd("owner", "sign", "1.0.0").splitlines())
+
+    def test_a_task_s_own_requirement_is_known(self):
+        self.set_project('version_one = ["t1001-r1"]')
+        self.assertIn("not proven: t1001-r1 (not proven)", self.cmd("owner", "sign", "1.0.0"))
 
     def test_a_goal_renamed_since_is_found_by_the_name_he_wrote(self):
         self.set_project('version_one = ["p6-shop2-r1"]')

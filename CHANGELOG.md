@@ -40,8 +40,8 @@ released and is part of it.
 - **A close is refused while a repository has that tag at another commit.** A tag git could not make is made by the watcher's next
   pass, at the commit recorded; Health names it until then.
 - **No agent tags:** the fence refuses `git tag` but to read, a `push`, `fetch`, `pull` or `update-ref` that names one, and a write of git's own files for
-  them. A tag made by a program an agent runs is not
-  seen by the fence; `method/naming.md` carries the rule.
+  them. It reads command text, so a tag made by a program, an alias or a git setting is not seen. **So the kit looks too:** at each pass a
+  version's tag that is gone is made again at the commit recorded, and one that was moved is named on Health.
 - **The Roadmap** shows the version now, the one each phase made and the one each will make.
 
 ### Substantial completion

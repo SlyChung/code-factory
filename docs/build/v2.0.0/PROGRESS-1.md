@@ -329,3 +329,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   a command of those that names a tag, or takes all of them, is refused; and a goal renamed since the owner wrote it down for 1.0.0. The
   fence: 100 checks for it, 3,272 in all. The first full run found the simulated days and one installer test still asking for what the
   installer no longer does (the orchestrator's letters listed, the order gaps, an anchor at a later install): put right.
+- 2026-12-29 K6 and K7, the third review: 6 findings, all real and fixed (each failing on the code before): four more ways past NO_TAG, one
+  refusal of an ordinary pull (`-Xtheirs`), and a task's own requirement asked for of 1.0.0. Decided: reading a command cannot see every way
+  a tag is made or lost, so the watcher's pass compares the tags with the record and puts a lost one back. The fence: 122 checks for it,
+  3,294 in all. The first full run's other failures were tests that still used first-generation names: put right.

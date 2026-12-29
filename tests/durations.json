@@ -568,6 +568,8 @@
  "fence:v20_5_repair": 2.2,
  "fence:v20_halt": 5.5,
  "fence:v21_1_front_door": 2.4,
+ "fence:v2_0_0_tag_files": 0.9,
+ "fence:v2_0_0_tags": 9.9,
  "fence:wrapper": 17.5,
  "kit:hooks/capcheck/tests/test_capcheck.py": 1.2,
  "kit:hooks/drain_inbox/tests/test_drain_inbox.py": 13.1,

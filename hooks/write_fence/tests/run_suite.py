@@ -436,12 +436,15 @@ def v2_0_0_tags():
                 "git fetch . HEAD:refs/tags/v0.4.0", "git push . HEAD:refs/tags/v0.4.0", "git push origin :refs/tags/v0.3.0",
                 "git push origin --delete v0.3.0", "git pull . HEAD:refs/tags/v0.4.0", "git symbolic-ref refs/tags/v0.4.0 refs/heads/main",
                 "git update-ref --std", "git push . --del v0.4.0", "git push origin -fd v0.3.0", "git fetch origin tag v0.3.0",
-                "git fetch -f --tags", "git fetch -ft", "git push -f --tags", "git push --mirror", "git push -f origin refs/tags/v0.3.0"):
+                "git fetch -f --tags", "git fetch -ft", "git push -f --tags", "git push --mirror", "git push -f origin refs/tags/v0.3.0",
+                "git fetch --prune --prune-tags origin", "git fetch -pP origin", "git fetch origin '+refs/*:refs/*'",
+                "git push --follow-tags origin main", "git update-ref --s", "git push --m origin"):
         for agent in ("builders", "vault", "millwright"):
             B("v2.0.0: no agent tags: %s" % cmd[:48], agent, cmd, 2, "NO_TAG")
     for cmd in ("git tag", "git tag --list 'v0*'", "git tag -l", "git tag --contains HEAD", "git tag --sort=-creatordate", "git tag -l --sort refname 'v0*'",
                 "git tag -n3 v0.3.0", "git push origin main", "git push origin HEAD:refs/heads/work", "git fetch origin",
                 "git pull --rebase origin main", "git symbolic-ref HEAD", "git push -u origin HEAD", "git fetch --prune origin",
+                "git pull -s recursive -Xtheirs origin main", "git push --force-with-lease origin work", "git push --set-upstream origin work",
                 "git show v0.3.0", "git update-ref refs/heads/work HEAD"):
         B("v2.0.0: a tag is read: %s" % cmd[:48], "builders", "cd %s && %s" % (repo, cmd), 0)
 
@@ -452,6 +455,7 @@ def v2_0_0_tag_files():
         W("v2.0.0: no agent writes %s" % rel, "builders", P("builders/" + rel), 2, "NO_TAG")
         B("v2.0.0: nor by bash, %s" % rel, "builders", "echo x > %s" % P("builders/" + rel), 2, "NO_TAG")
     B("v2.0.0: nor removes a tag's file", "builders", "rm %s" % P("builders/.git/refs/tags/v0.4.0"), 2, "NO_TAG")
+    B("v2.0.0: nor the folder above them", "builders", "rm -r %s" % P("builders/.git/refs"), 2, "NO_TAG")
     W("v2.0.0: a branch's own file is git's", "builders", P("builders/.git/refs/heads/work"), 0)
 
 
@@ -3119,7 +3123,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           review_48b_disguised, review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3272
+CHECKS = 3294
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

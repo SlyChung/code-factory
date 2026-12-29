@@ -410,6 +410,8 @@ K7, the project's version:
   and what was not proven when he signed is kept with the version.
 - **`factory board sign 1.0.0` may be signed with a phase still open;** it says which.
 - **A repository a crew no longer has owes no tag.**
+- **The fence refuses the commands that name a tag or take all of them;** what goes past it by a program or a setting, the watcher's pass
+  puts right.
 
 Until decided: as built.
 

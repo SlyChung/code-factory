@@ -26,11 +26,11 @@ class ApplyKit(K.Kit):
             h.write(old)
         with open(self.P("vault/_roots/readers.md"), "w") as h:
             h.write("# readers\n\nNo table here.\n")
-        code, out = self.kit_cmd("v1", "--yes")
+        code, out = self.kit_cmd("v2.1.0", "--yes")
         self.assertEqual(code, 0, out)
         with open(self.P("vault/_roots/builders.md")) as h:
             text = h.read()
-        self.assertIn("release v1.", ob.block_of(text), "the release on the page is the one installed")
+        self.assertIn("release v2.1.0.", ob.block_of(text), "the release on the page is the one installed")
         self.assertTrue(text.endswith("## What you own\n\nThe clock.\n"), "the project's text kept")
         self.assertIn("page builders:", out)
         self.assertIn("page readers: NOT placed", out)
@@ -39,7 +39,7 @@ class ApplyKit(K.Kit):
 
 
     def test_verify_warns_of_a_block_that_differs_and_a_page_with_none(self):
-        code, out = self.kit_cmd("v1", "--yes")
+        code, out = self.kit_cmd("v2.1.0", "--yes")
         self.assertEqual(code, 0, out)
         self.do_the_changes()
         with open(self.P("vault/_roots/readers.md"), "w") as h:
