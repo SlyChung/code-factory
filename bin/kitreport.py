@@ -75,6 +75,10 @@ def inside_another(word, text):
     return {w.lower() for w in re.findall(r"[A-Za-z0-9]+", text) if word in w.lower() and word != w.lower()}
 
 
+class CannotTell(Exception):
+    """The text could not be judged now: it does not go, and is judged again later."""
+
+
 def says_it(word, text):
     """Whether the text names it, its words parted by whatever sign, or by none."""
     parts = [re.escape(x) for x in re.split(r"[\s_-]+", word) if x]
@@ -95,8 +99,10 @@ def ipv6(line):
 
 def of_the_kit(word, kit=KIT):
     """Whether the release's own files, which are public, use the word already. Not the installed files, which a repair may
-    have changed. False when git cannot say (fails closed)."""
+    have changed. Raises CannotTell when git cannot say."""
     r = subprocess.run(["git", "-C", kit, "grep", "-qwiF", "-e", word, "HEAD"], capture_output=True)
+    if r.returncode not in (0, 1):
+        raise CannotTell("git cannot say what the release holds")
     return r.returncode == 0
 
 
@@ -128,7 +134,9 @@ def not_the_kits(lines, kit=KIT):
 def refusal(config, text, kit=KIT):
     """None when the text may go to the public kit; else one line saying what kind of thing is in it, and its line. The
     thing itself is said only where it is a name, which the writer needs to find it. In a diff, a line that stands in the
-    release's own file, which is public, is not judged; any other is, whatever the diff says it is."""
+    release's own file, which is public, is not judged; any other is, whatever the diff says it is. Raises CannotTell."""
+    if subprocess.run(["git", "-C", kit, "cat-file", "-e", "HEAD^{commit}"], capture_output=True).returncode:
+        raise CannotTell("git cannot say what the release holds")
     lines = not_the_kits(text.split("\n"), kit)
     said = "\n".join(lines)
     import closing
@@ -137,10 +145,13 @@ def refusal(config, text, kit=KIT):
         try:
             import outgoing
         except Exception as problem:
-            return "the factory's own scan of what leaves it cannot be loaded (%s)" % type(problem).__name__
+            raise CannotTell("the factory's own scan of what leaves it cannot be loaded (%s)" % type(problem).__name__)
     if closing.SECRET_RE.search(said):
         return "it holds what looks like a password, a key or a token"
-    why = outgoing.refusal(config, said) if outgoing else None
+    try:
+        why = outgoing.refusal(config, said) if outgoing else None
+    except Exception as problem:
+        raise CannotTell("the factory's own scan of what leaves it failed (%s)" % type(problem).__name__)
     if why:
         return why
     for n, line in enumerate(lines, 1):
@@ -236,9 +247,13 @@ def put(config, key, title, text, now=None):
     path = os.path.join(folder(config), key + ".json")
     if os.path.exists(path):
         return
-    why = refusal(config, title + "\n" + text)
+    try:
+        why = refusal(config, title + "\n" + text)
+        state = "held" if why else "waiting"
+    except CannotTell as problem:                 # judged again as it goes
+        why, state = str(problem), "waiting"
     repair.write_json(path, {"key": key, "title": title[:200], "text": text, "at": time.time() if now is None else now,
-                             "state": "held" if why else "waiting", "why": why})
+                             "state": state, "why": why})
 
 
 def send(config, now=None, notice=None):
@@ -254,21 +269,26 @@ def send(config, now=None, notice=None):
             return []                             # v2.0.0's part 5 brings it: the reports wait
     out = []
     for r in due(config, now):
-        why = refusal(config, r["title"] + "\n" + r["text"])      # judged again: the scan may know more than when it was kept
+        unsure = why = None
+        try:
+            why = refusal(config, r["title"] + "\n" + r["text"])      # judged again: the scan may know more than when it was kept
+        except CannotTell as problem:
+            unsure = str(problem)
         if why:
             r.update(state="held", why=why)
             repair.write_json(os.path.join(folder(config), r["key"] + ".json"), r)
             out.append("the report %s is kept back: %s" % (r["key"], why))
             continue
         r["tries"] = (r.get("tries") or 0) + 1
+        r["why"] = unsure
         try:
-            took = notice(config, r["key"], r["title"], r["text"], to="kit") is True
+            took = not unsure and notice(config, r["key"], r["title"], r["text"], to="kit") is True
         except Exception as problem:
             took, r["why"] = False, type(problem).__name__
         r.update({"state": "sent", "sent_at": now, "why": None} if took else {"next": now + min(
             AGAIN_MOST, AGAIN_SECONDS * 2 ** min(r["tries"] - 1, 10))})
         repair.write_json(os.path.join(folder(config), r["key"] + ".json"), r)
-        out.append("the report %s %s" % (r["key"], "went to kit development" if took else "waits: the tracker did not take it"))
+        out.append("the report %s %s" % (r["key"], "went to kit development" if took else "waits: " + (unsure or "the tracker did not take it")))
     return out
 
 

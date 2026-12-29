@@ -660,7 +660,27 @@ class TheReport(R.Base):
             h.write("import a_module_that_is_not_there\n")
         with mock.patch.object(kitreport, "BIN", self.tmp), mock.patch.object(sys, "path", [self.tmp] + sys.path), mock.patch.dict(sys.modules):
             sys.modules.pop("outgoing", None)
-            self.assertIn("cannot be loaded", self.refusal("bin/toy.py answers 41") or "")
+            with self.assertRaises(kitreport.CannotTell):
+                self.refusal("bin/toy.py answers 41")
+
+    def test_one_that_cannot_be_judged_waits_and_is_judged_again(self):
+        import kitreport
+        took, real = [], kitreport.refusal
+        notice = lambda config, key, *a, **k: took.append(key) or True       # noqa: E731
+        with open(os.path.join(self.tmp, "outgoing.py"), "w") as h:
+            h.write("import a_module_that_is_not_there\n")
+        kitreport.put(self.config(), "one", "a fault", "bin/toy.py answers 41", now=1000)
+        with mock.patch.object(kitreport, "BIN", self.tmp), mock.patch.object(sys, "path", [self.tmp] + sys.path), mock.patch.dict(sys.modules):
+            sys.modules.pop("outgoing", None)
+            kitreport.put(self.config(), "two", "a fault", "bin/toy.py answers 41", now=1001)
+            for line in kitreport.send(self.config(), 1002, notice):
+                self.assertIn("waits: the factory's own scan", line)
+        self.assertEqual(([r["state"] for r in kitreport.kept(self.config())], took), (["waiting"] * 2, []))
+        with mock.patch.object(kitreport, "refusal", lambda config, text: real(config, text, "/nowhere")):
+            kitreport.send(self.config(), 10 ** 6, notice)               # nor when git cannot say
+        self.assertEqual(took, [])
+        kitreport.send(self.config(), 10 ** 7, notice)
+        self.assertEqual(took, ["one", "two"])
 
     def test_a_name_written_with_another_sign_between_its_words(self):
         import kitreport

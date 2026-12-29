@@ -110,3 +110,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   folder are out of a repair's reach; an inspector started again in a phase's check is told that check's own ending; a repair's own
   test ends for an install or an undo, as its suites do; an install over files that may be another factory's repairs is refused while
   that factory's settings cannot be read; a report holds no key, and none goes while the factory's own scan cannot be loaded.
+- 2026-12-29 part 6, K1, review 27: 1 finding, fixed, its test failing first. A report that cannot be judged now, the scan not
+  loading or git not answering, waits and is judged again; before, it was kept back for good.
