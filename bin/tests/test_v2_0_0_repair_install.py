@@ -3,6 +3,7 @@
 of test_v20_5_repair.py."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import unittest
@@ -104,9 +105,14 @@ class Install(Release2):
                 code, out = self.kit_cmd("v2", "--yes")
                 self.assertEqual((code, self.toy()), (0, TOY), out)
                 self.assertNotIn("nothing written", out)
-                kept = subprocess.run(["grep", "-rl", "# by hand", self.P("way-back")], capture_output=True, text=True).stdout
-                self.assertNotEqual(kept, "", out)
+                # beside a way back that was there, which `back.py` takes away once it is used; else in the one made now
+                there = [d.path for d in os.scandir(self.P(".")) if d.name.startswith("way-back" if forget else "way-back-kit-")]
+                self.assertNotEqual(there, [], out)
+                self.assertEqual(subprocess.run(["grep", "-rq", "# by hand"] + there).returncode, 0, out)
                 self.assertEqual(self.kit_cmd("verify")[0], 0)
+                for d in os.scandir(self.P(".")):
+                    if d.name.startswith("way-back-kit"):
+                        shutil.rmtree(d.path)
 
     def test_the_way_back_takes_a_repair_made_since_off_first(self):
         import wayback

@@ -261,7 +261,7 @@ class ItsTest(R.Base):
             os.kill(int(h.read()), signal.SIGCONT)
 
     def test_one_that_leaves_its_parents_is_refused(self):
-        for line in ("subprocess.Popen(x, start_new_session=True)", "os.environ.pop('FACTORY_REPAIR_TESTS')", "sh('setsid x &')",
+        for line in ("subprocess.Popen(x, start_new_session=True)", "os.setpgid(0, 0)", "spawn('sh', [], {detached: true})", "sh('set -m; x &')", "os.environ.pop('FACTORY_REPAIR_TESTS')", "sh('setsid x &')",
                      "run([sys.executable, 'tests/run_detached.py', 'x'])"):
             with self.subTest(line=line), self.assertRaises(repair.Refused) as got:
                 self.write_diff(DIFF + "--- /dev/null\n+++ b/bin/tests/test_more.py\n@@ -0,0 +1,1 @@\n+%s\n" % line)

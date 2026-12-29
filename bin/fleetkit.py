@@ -1636,12 +1636,7 @@ def install_release(argv, ctx, config, held):
     except (RuntimeError, OSError) as problem:
         raise lib().Failed("the way back could not be made (%s); nothing has been written" % problem)
     if not way_made and (kit_changed or kit_added):      # one from before these changed: it holds no copy of them
-        top = os.path.join(way, "kit-changed", time.strftime("%Y-%m-%d-%H%M%S"))
-        for rel in kit_changed + kit_added:
-            if os.path.isfile(os.path.join(KIT, rel)):
-                os.makedirs(os.path.dirname(os.path.join(top, rel)), exist_ok=True)
-                shutil.copy2(os.path.join(KIT, rel), os.path.join(top, rel))
-        print("what this install replaces is in %s" % top)
+        print("what this install replaces is in %s" % wayback.keep_beside(KIT, kit_changed + kit_added, way))
     print("the way back, should this stop part way or be undone: %s (%s)" % (
         wayback.command(way), "made now" if way_made else "kept from the run that stopped"))
     sys.stdout.flush()

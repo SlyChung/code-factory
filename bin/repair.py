@@ -475,7 +475,7 @@ def never(rel, kit=KIT):
 
 # what a repair's own test may not do: put itself out of the reach of the check that it is not the owner
 LEAVES = re.compile(r"FACTORY_REPAIR_TESTS|\bsetsid\b|\bstart_new_session\b|\bprocess_group\b|\bpreexec_fn\b|\bos\.fork|\bforkpty\b|\bnohup\b|"
-                    r"\bdisown\b|\brun_detached\b|\bdaemon\b|\bsystemd-run\b|\bcrontab\b|\bnew-session\b")
+                    r"\bdisown\b|\bset(?:pgid|pgrp)\b|\bdetached\b|\bset\s+-\w*m|\bset\s+-o\s+monitor\b|\brun_detached\b|\bdaemon\b|\bsystemd-run\b|\bcrontab\b|\bnew-session\b")
 
 
 def refuse_never(files, kit=KIT):

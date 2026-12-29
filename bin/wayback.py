@@ -703,15 +703,7 @@ def as_released(point, folder, out=print):
     if not files and not added and not new:
         return
     added += [f for f in new if f not in added and os.path.lexists(os.path.join(kit, f))]
-    base = os.path.join(os.path.dirname(folder), KIT_KEPT + datetime.date.today().isoformat())
-    kept, n = base, 1
-    while os.path.lexists(kept):
-        n += 1
-        kept = "%s-%d" % (base, n)
-    for rel in files + added:
-        if os.path.isfile(os.path.join(kit, rel)):
-            os.makedirs(os.path.dirname(os.path.join(kept, rel)), exist_ok=True)
-            shutil.copy2(os.path.join(kit, rel), os.path.join(kept, rel))
+    kept = keep_beside(kit, files + added, folder)
     if files:
         r = _git(kit, "checkout", "--quiet", "HEAD", "--", *files)
         if r.returncode != 0:
@@ -724,6 +716,20 @@ def as_released(point, folder, out=print):
         if _git(kit, "ls-files", "--error-unmatch", "--", rel).returncode != 0:
             os.remove(os.path.join(kit, rel))
     out("kept: the kit's files changed since the install (%s), in %s" % (", ".join(files + added), kept))
+
+
+def keep_beside(kit, rels, folder):
+    """Copies of the kit's files in a folder of their own beside the point, which goes with it no more. -> that folder."""
+    base = os.path.join(os.path.dirname(folder), KIT_KEPT + datetime.date.today().isoformat())
+    kept, n = base, 1
+    while os.path.lexists(kept):
+        n += 1
+        kept = "%s-%d" % (base, n)
+    for rel in rels:
+        if os.path.isfile(os.path.join(kit, rel)):
+            os.makedirs(os.path.dirname(os.path.join(kept, rel)), exist_ok=True)
+            shutil.copy2(os.path.join(kit, rel), os.path.join(kept, rel))
+    return kept
 
 
 def _repairs_folder(point):

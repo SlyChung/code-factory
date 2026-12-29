@@ -97,3 +97,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 part 6, K1, review 22: 2 findings, both fixed, 2 tests failing first. What shows the owner a request, their sign-in page and
   `factory init` are out of a repair's reach; an install of the same release over a changed kit keeps what it replaces, also where a
   way back from before the change is there (a third fault, found by the test).
+- 2026-12-29 part 6, K1, review 23: 2 findings, both fixed, 2 tests failing first. A repair's test that leaves its process group (a Mac's
+  way out of the check) is refused by its words; what an install of the same release replaces is kept beside the way back, not in it.
