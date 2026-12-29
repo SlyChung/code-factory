@@ -1697,6 +1697,22 @@ class TheSeventeenthReview(Base):
         self.assertEqual(self.cards("q1", up=True), [])
 
 
+class TheEighteenthReview(Base):
+    """What the eighteenth review of it found."""
+
+    def test_a_server_s_own_error_may_come_after_the_work(self):
+        for code, times in ((-32001, 1), (-32000, 1), (7, 1), (None, 1), (-32602, 3)):
+            with self.subTest(code=code):
+                self.far.asked.clear()
+                self.far.fails = {"add_task": (200, code), "log": (200, code)}
+                self.ask(key="q%s" % code)
+                tracker.want_progress(self.config, "day%s" % code, "A.", NOW)
+                for n in range(3):
+                    self.pass_(NOW + n * 6 * MIN)
+                self.assertEqual(sum(m == "tools/call" for m, _ in self.far.asked), 2 * times)
+                tracker.settled(self.config, "q%s" % code, NOW)
+
+
 class WithNoTracker(Base):
     def test_the_notices_go_to_the_owner_s_mailbox_and_health_says_since_when(self):
         self.settings(tables="")

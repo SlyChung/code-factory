@@ -81,3 +81,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   folder that takes in the key's folder, in a command with a word worked out as it runs, and only where there is such a
   key; an answer in neither text nor structure is not an empty list; a found notice with no usable id is not up; the page every
   agent reads says that the owner's keys and records are never opened (39 words, recorded in v19.7's files).
+- 2026-12-29 K1, the eighteenth review: 1 finding, real, fixed (its test failing for 4 of its 5 codes on the commit before,
+  the fifth being the one that is still tried again). A server's own error to a tool's call counts as an answer lost, but for
+  the codes that say the tool never ran.

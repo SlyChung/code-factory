@@ -29,6 +29,7 @@ UNSENT = (401, 403, 404, 405, 406, 408, 413, 415, 429, 503)      # the server sa
 BUSY = (408, 429, 503)                   # ... for now, whatever its answer's body says
 MISMATCH = -32020                        # 2026-07-28: a parameter wanted in a header too
 INTERNAL = -32603
+UNRUN = (-32700, -32600, -32601, -32602) + tuple(range(-32029, -32019))      # said before a tool runs; any other may be after
 KEY_SHOWN = "(the key)"
 
 
@@ -354,6 +355,9 @@ class Client:
             if problem.status is None or problem.status == 401 or problem.status in BUSY:
                 raise
             raise Refused("%s, for the tool %s" % (problem, name), 0, problem.status) from None
+        except Refused as problem:
+            problem.ran = problem.status < 300 and problem.code not in UNRUN
+            raise
 
     def call(self, name, args):
         """One tool's answer, a table: its structured content, else its text read as JSON, else {"text": it, "result": it}. Each call has
