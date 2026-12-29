@@ -347,6 +347,20 @@ class FactoryMode(Mailroom):
         self.assertEqual(m.CONFIG.timezone, "Europe/Paris")
         self.assertEqual(str(m.CONFIG.projects["toyworks"].root), os.path.join(self.root, "correspondence"))
 
+    def test_the_first_call_shows_an_agent_made_since_the_start(self):
+        m = self.load_factory()
+        name = next(iter(m.CONFIG.projects))
+        m._project(name)
+        os.makedirs(os.path.join(self.root, "correspondence", "pipes"))
+        with open(self.toml, "a") as h:
+            h.write('\n[agents.pipes]\ntype = "trade"\ndir = "pipes"\n')
+        os.utime(self.toml, (2000000000, 2000000000))
+        self.assertIn("pipes", m.list_projects()[name]["mailboxes"])
+        with open(self.toml, "a") as h:
+            h.write("[broken")
+        os.utime(self.toml, (2000000001, 2000000001))
+        self.assertIn("cannot be read now", m.list_projects()[name]["refused"])
+
     def test_the_old_table_is_named_once(self):
         m = self.load_factory()
         self.assertEqual(len([l for l in m.RENAMED if "[mailroom]" in l and "[mcp]" in l]), 1, m.RENAMED)

@@ -168,3 +168,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   dashboard off, each card says how it is answered instead: the command for its kind, and for a note of the vault's that none does.
 - 2026-12-29 K3 and K5, the eleventh review: 1 finding, real, fixed (2 page tests fail on the commit before). A send whose answer
   was lost says so, and the next read of the list says what became of it: it still waits and his words are kept, or it waits no more.
+- 2026-12-29 K3 and K5, the twelfth review: 4 findings, all real, fixed (each with a test that fails on the commit before). A gap is "with
+  the vault" only by a read made after it was raised; `list_projects` reads a changed factory.toml; his answer to a gap goes on in a
+  pace hold; an answer on its way is found under the title a renaming gave its question.

@@ -11,6 +11,7 @@ import re
 
 import letterfile
 import mailnames                     # hooks/, on the path once letterfile is read
+import names as naming
 
 LINK_RE = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]")
 FIELD_RE = re.compile(r"^([a-z_]+)::[ \t]*(.*)$", re.M)        # a blank field is blank, not the next line
@@ -88,14 +89,23 @@ def waiting(config):
     """What a letter of the owner's still waiting in the vault's mailbox settles: {"questions": titles, "decisions":
     titles, "gaps": ids}. An answer on its way is not asked for again; another's letter takes no question from him."""
     out = {"questions": set(), "decisions": set(), "gaps": set()}
+    import board
+    known = board.names_now(config.vault_dir)          # a goal or a task renamed since he wrote took its pages' titles with it
     his = (config.owner_mailbox.lower(), "owner")
     for name, text in _letters(config):               # his by its name, which the fence holds to the writer, and by From:
         if (mailnames.parse(name) or {}).get("sender") not in his or str((FROM_RE.search(text) or [None, ""])[1]).lower() not in his:
             continue
-        out["questions"].update(RULES_RE.findall(text))
-        out["decisions"].update(SETTLES_RE.findall(text))
+        out["questions"].update(_title_now(known, t) for t in RULES_RE.findall(text))
+        out["decisions"].update(_title_now(known, t) for t in SETTLES_RE.findall(text))
         out["gaps"].update(g.strip() for line in GAP_RE.findall(text) for g in line.split(",") if g.strip())
     return out
+
+
+def _title_now(known, title):
+    """A page's title as the board's renaming left it: each goal and task it names by the name it has now."""
+    moves = {f: g for f, g in known.goals.items() if f != g}
+    moves.update((n, known.get("tasks", n) or n) for n in naming.in_text(title) if naming.TASK_RE.fullmatch(n))
+    return naming.renamed(title, {f: g for f, g in moves.items() if f != g})
 
 
 def in_his_change_order(config, rec):

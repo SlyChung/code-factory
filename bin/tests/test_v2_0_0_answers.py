@@ -296,6 +296,8 @@ class TheReviews(Answers):
         self.give("gap", gid, "Within a tick.")
         self.run_pass(NOW + MIN)
         o = next(o for o in self.rec().orders.values() if o.get("gap") == gid)
+        import theloop
+        self.assertTrue(theloop.goes_on(o), "his answer goes on in a pace hold, as his letter does")
         self.assertEqual(self.board.subject(o), "%s, answered by the owner: write his answer in" % gid)
         self.assertIn("answered by the owner", self.run_board("jobs", "keeper", where="vault").stdout)
 
@@ -446,6 +448,17 @@ class AVaultNote(Answers):
             if sender == "owner":
                 self.assertIsNone(mailclosed.closed("2026-12-29-sam-x.md", dict(hd, **{"from": "sam"}), done, "sam"))
             self.assertEqual(mailclosed.closed("2026-12-29-%s-x.md" % sender, hd, done), why, (sender, ask))
+
+    def test_a_name_in_its_title_changed_while_his_answer_waits(self):
+        folder = os.path.join(self.vault, "Questions", "p1-clock1")
+        os.rename(os.path.join(folder, "Which clock rings.md"), os.path.join(folder, "What p1-clock1 and p1-t2-builders show.md"))
+        self.board.git(self.vault, "add", "-A")
+        self.board.git(self.vault, "commit", "-qm", "a question")
+        self.give("vault", "What p1-clock1 and p1-t2-builders show", "The tick clock.")
+        self.board.rename(self.vault, "p1-clock1", "p1-clock-face", "keeper", NOW + 9)
+        import rulings
+        self.assertEqual([q["title"] for q in rulings.questions(self.config())], ["What p1-clock-face and p1-t2-builders show"])
+        self.assertEqual(self.rows(), {}, "his answer is on its way still")
 
     def test_two_windows_at_once_file_one(self):
         got, gate = [], threading.Barrier(2)

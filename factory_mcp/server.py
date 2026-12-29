@@ -372,10 +372,15 @@ def tool():
 @tool()
 def list_projects() -> dict:
     """List the factories this server serves: each one's mailboxes and file roots."""
-    return {
-        name: {"mailboxes": _mailboxes(p), "file_roots": sorted(p.file_roots)}
-        for name, p in CONFIG.projects.items()
-    }
+    out = {}
+    for name in list(CONFIG.projects):
+        try:
+            p = _project(name)                 # as its factory.toml says now
+        except MailError as e:
+            out[name] = {"refused": str(e)}
+            continue
+        out[name] = {"mailboxes": _mailboxes(p), "file_roots": sorted(p.file_roots)}
+    return out
 
 
 @tool()

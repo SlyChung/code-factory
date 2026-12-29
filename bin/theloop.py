@@ -495,10 +495,10 @@ PACE_REFUSED = ("the factory holds to its pace (%s); an order picked before the 
 def goes_on(o):
     """v19.6 (K1): what a hold lets go on: an order picked before it (its verdict, its fix after a denial), one waiting
     for its verdict, and a merge order (an accepted order's merge). The owner's decision on #49 (V20): an answer order
-    (a question put to the agent), and an order made from the owner's own letter. Anything else is new work, and
+    (a question put to the agent), and an order made from the owner's own letter, or from his answer to a gap (v2.0.0). Anything else is new work, and
     waits."""
     return (bool(o.get("picked_at")) or o.get("status") in ("picked", "reported")
-            or o.get("kind") in ("merge", "question") or bool(o.get("owner")))
+            or o.get("kind") in ("merge", "question") or bool(o.get("owner") or o.get("answered")))
 
 
 def pace_refused(config, oid, now=None):

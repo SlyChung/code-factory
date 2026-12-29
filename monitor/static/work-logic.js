@@ -742,7 +742,8 @@
   var BOARD_COUNTS = "Counts the phase's work orders only; the kit's own orders (merge, mail, answer, gap) are counted on Health.";
   var OWNER_COUNTS = "Counts every order held on you or stuck, the kit's own too, and each gap with you.";
   var HEALTH_COUNTS = "Counts every order, the kit's own (merge, mail, answer, gap) too.";
-  // asked: GET /api/answers, once read: a gap it leaves out is answered, or in a change order of his that waits
+  // asked: GET /api/answers, once read: a gap it leaves out is answered, or in a change order of his that waits, unless it was
+  // raised after that read; with no items, a read that failed, which says nothing of any gap
   function ownerView(w, asked) {
     var open = asked && asked.items ? asked.items.map(answerKey) : null;
     var items = ((w && w.orders) || []).filter(function (o) { return o.hold && MINE.indexOf(o.hold.kind) >= 0; })
@@ -750,7 +751,7 @@
       .concat((((w && w.unplanned) || {}).with_you || []).map(function (r) {
         return { order: r.gap, task: null, href: "#/board/:unplanned", tone: "you", kind: "gap",
           what: "gap: " + readableLinks(r.missing || "what is missing is not recorded"), age: dur(r.age),
-          action: open && open.indexOf("gap:" + r.gap) < 0 ? "with the vault: your answer or change order waits for it"
+          action: open && open.indexOf("gap:" + r.gap) < 0 && !(asked.now < r.since) ? "with the vault: your answer or change order waits for it"
             : asked && !asked.enabled ? byHand({ kind: "gap", id: r.gap }) : "answer it here", seconds: r.age || 0 };
       }))
       .sort(function (a, b) { return OWNER_ORDER.indexOf(a.kind) - OWNER_ORDER.indexOf(b.kind) || b.seconds - a.seconds; });

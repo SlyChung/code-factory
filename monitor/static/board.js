@@ -275,7 +275,7 @@
 
   // the review of #47 (screens 6): each run request, question and stuck order of the owner's, linked to its task
   function ownerPanel(w) {
-    var v = W.ownerView(w, S.answers);
+    var v = W.ownerView(w, S.answers && S.answersError ? { enabled: S.answers.enabled } : S.answers);
     var n = el("section", "wk-you" + (v.items.length ? " some" : ""));
     n.setAttribute("aria-label", "What needs you");
     n.appendChild(el("h3", "wk-th", v.title));
