@@ -494,6 +494,10 @@ def judge(config, rec, o, answer):
                     i, f["where"]))
     if answer["later"] and not (o.get("task") and (rec.tasks.get(o["task"]) or {}).get("front")):
         raise Wrong("`later`: %s has no task to file beside; say it in `vault`" % oid)
+    gone = {r["id"] for r in board.requirements(rec.tasks.get(o.get("task") or "") or {}) if specreqs.is_removed(r)}
+    retired = [r["requirement"] for r in answer["rows"] if r["requirement"] in gone]
+    if retired:
+        raise Wrong("a row names %s, which the spec dropped: its tests are retired, and it has no row" % retired[0])
     unknown = [r["requirement"] for r in answer["rows"] if may and r["requirement"] not in may]
     if unknown:
         raise Wrong("a row names %s, no requirement %s covers (%s)" % (unknown[0], oid, ", ".join(may)))
@@ -513,7 +517,7 @@ def judge(config, rec, o, answer):
             r.pop("run", None)
     if answer["verdict"] == "confirm":
         rows = {r["requirement"] for r in answer["rows"]}
-        missing = [r for r in may if r not in rows]
+        missing = [r for r in may if r not in rows and r not in gone]
         if missing:
             raise Wrong("it confirms with no row for %s: every requirement has its row" % ", ".join(missing))
         unproved = [] if asked == TESTS else [r for r in answer["rows"] if r["result"] not in PROVED]
@@ -551,17 +555,34 @@ def may_change(rec, spec, o, asked):
     return out
 
 
+def may_lines(rec, spec, o, asked):
+    """What an order's agent and its inspector are told of the frozen tests it may change, [line]."""
+    return ["frozen tests it may change: %s" % ("; ".join("those of ^%s (%s)" % kv for kv in sorted(may_change(rec, spec, o, asked).items()))
+                                                or "none")]
+
+
+def beside(rec, o, name):
+    """The commits other orders of the repository were reported at and are not ruled on yet, or were sent back at: what they did to
+    the tests is theirs to answer for, not that of an order whose commit stands on them."""
+    import places
+    out = []
+    for x in rec.orders.values():
+        if x["id"] != o["id"] and x.get("status") not in ("done", "withdrawn") and (name is None or places.repo_of(rec, x) in (name, None)):
+            out += [(x.get("report") or {}).get("commit")] + [r.get("commit") for r in x.get("rulings") or []]
+    return [c for c in dict.fromkeys(out) if c]
+
+
 def tests_wrong(config, rec, o, asked, commit, path):
     """v2.0.0 (K4): what the kit reads itself of the tests a report changed. -> ([what the brief says], [what no confirm passes])."""
     import testtags
     spec = specreqs.read(config.vault_dir)
     may, name = may_change(rec, spec, o, asked), repository(config, rec, o)[0]
-    said = ["frozen tests it may change: %s" % ("; ".join("those of ^%s (%s)" % kv for kv in sorted(may.items())) or "none")]
-    got = testtags.changes(path, commit, accepted_at(rec, o, name))
+    said = may_lines(rec, spec, o, asked)
+    got = testtags.changes(path, commit, accepted_at(rec, o, name), beside(rec, o, name), o.get("picked_at"))
     if got is None:
         return said + ["the kit could not read what it did to the tests: find it yourself"], []
     known, wrong = specreqs.known(rec, spec), []
-    old = specreqs.old_tags(config.vault_dir, known)
+    old = specreqs.old_tags(config.vault_dir, known, specreqs.dropped(rec))
     for was, now in got["frozen"]:
         tags = specreqs.meant(was.tags, old)
         of = {t[0] for t in tags}
@@ -860,8 +881,7 @@ def brief(config, oid, now=None, start=False):
     if report.get("commit") and path and asked != MET:
         out += tests_wrong(config, rec, o, asked, report["commit"], path)[0]
     else:
-        out.append("frozen tests it may change: %s" % ("; ".join("those of ^%s (%s)" % kv for kv in sorted(may_change(
-            rec, spec, o, asked).items())) or "none"))
+        out += may_lines(rec, spec, o, asked)
     if o.get("text"):
         out.append("the order's text: %s" % o["text"])
     if why:
@@ -875,7 +895,7 @@ def brief(config, oid, now=None, start=False):
     if n > 1:
         out += _second(config, rec, o)
     if asked == TESTS:
-        out.append("rows: each reads `pending`, its code not written; `passing` only with \"existing\": true, for a test "
+        out.append("rows: each reads `pending`, its code not written (one the spec dropped has none); `passing` only with \"existing\": true, for a test "
                    "marked as covering what the code does already")
     out += ["questions: " + "; ".join("%s (%s%s)" % (q, w, ", strict only" if strict else "")
                                       for q, (kinds, strict, w) in QUESTIONS.items() if asked in kinds),

@@ -9,12 +9,12 @@ takes it. A test in another language, a helper or a fixture is read by nobody he
 import ast
 import collections
 import re
-
-import board
+import subprocess
 
 # where: path::Class::name. tags: {(requirement, existing, run)}. body: what the test does, its tags apart. line: its first
 Test = collections.namedtuple("Test", "where tags body line")
 FILE_RE = re.compile(r"(?:^|/)(?:test_[^/]*|[^/]*_test)\.py$")
+PLAIN = ("object", "dict", "list", "set", "tuple", "str", "int", "Exception", "ValueError", "RuntimeError")     # a base that is no case
 UNREAD = "?"                                              # a tag that is no plain text in the file
 
 
@@ -65,12 +65,26 @@ def tests(text, path):
         """What else is on a class or a file for all its tests (a skip), as text: a part of what each does."""
         return [ast.dump(_Untagged(names).visit(n)) for n in nodes if _req(n, names) is None]
 
+    classes = {n.name: n for n in ast.walk(tree) if isinstance(n, ast.ClassDef)}
+
+    def held(n, seen=()):
+        """The classes of this file a class takes tests from, itself first."""
+        return [n] + [c for b in n.bases if isinstance(b, ast.Name) and b.id in classes and b.id not in seen + (n.name,)
+                      for c in held(classes[b.id], seen + (n.name,))]
+
+    def collected(n):
+        """Whether its tests are run: named Test*, or a unittest case, through a class of this file or one from elsewhere."""
+        return n.name.startswith("Test") or any(not (isinstance(b, ast.Name) and (b.id in classes or b.id in PLAIN))
+                                                for c in held(n) for b in c.bases)
+
     def walk(body, prefix, tags, above):
         for n in body:
-            if isinstance(n, ast.ClassDef) and (n.name.startswith("Test") or any(
-                    ast.unparse(b).endswith("TestCase") for b in n.bases)):
-                walk(n.body, prefix + [n.name], tags | of(n.decorator_list) | _tags_in(n.body, of), above + marks(n.decorator_list)
-                     + marks(_pytestmark(n.body)))
+            if isinstance(n, ast.ClassDef) and collected(n):
+                for c in held(n):                 # what it takes from a class that is run by itself too is read there
+                    if c is n or not collected(c):
+                        walk([x for x in c.body if c is n or "::".join([path] + prefix + [n.name, getattr(x, "name", "")]) not in out],
+                             prefix + [n.name], tags.union(*[of(x.decorator_list) | _tags_in(x.body, of) for x in held(n)]),
+                             above + [m for x in held(n) for m in marks(x.decorator_list) + marks(_pytestmark(x.body))])
             elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name.startswith("test"):
                 where, line = "::".join([path] + prefix + [n.name]), n.lineno
                 got = tags | of(n.decorator_list)
@@ -93,14 +107,19 @@ def _tags_in(body, of):
     return of(_pytestmark(body))
 
 
-def _git(repo, *args):
-    got = board.git(repo, *args)
+def _run(repo, *args):
+    got = subprocess.run(["git", "-C", repo] + list(args), capture_output=True)
     return got.stdout if got.returncode == 0 else None
 
 
+def _git(repo, *args):
+    got = _run(repo, *args)                                   # a path need not be UTF-8, and goes back to git as it came
+    return None if got is None else got.decode("utf-8", "surrogateescape")
+
+
 def at(repo, sha, path):
-    """The tests of one file at a commit; {} where there is none."""
-    text = _git(repo, "show", "%s:%s" % (sha, path))
+    """The tests of one file at a commit; {} where there is none. Read as Python reads it, by its coding line."""
+    text = _run(repo, "show", "%s:%s" % (sha, path))
     return {} if text is None else tests(text, path)
 
 
@@ -118,21 +137,34 @@ def bases(repo, sha, commits):
     return (_git(repo, "merge-base", "--independent", *held) or "").split() if len(held) > 1 else held
 
 
-def changes(repo, sha, commits):
-    """What a commit did to the tests, against each of the commits whose tests stand accepted (`commits`) that it stands on, or its
-    own parent where it stands on none. -> {"frozen": [(Test as it was, as it is now or None)], "wrote": [Test], "unread": [path]},
+def _before(repo, sha, since):
+    """The commit work picked at `since` started from: the newest under sha from before it; None for none. With no time, or
+    where sha itself is older, its parent."""
+    parent = (_git(repo, "rev-parse", "--verify", "--quiet", sha + "^") or "").strip() or None
+    if since is None:
+        return parent
+    got = (_git(repo, "rev-list", "-1", "--before=%d" % since, sha) or "").strip() or None
+    return parent if got == (_git(repo, "rev-parse", "--verify", "--quiet", sha + "^{commit}") or "").strip() else got
+
+
+def changes(repo, sha, commits, beside=(), since=None):
+    """What a commit did to the tests, against each of the commits whose tests stand accepted (`commits`) that it stands on; where it
+    stands on none, against the one its work started from (since: when it was picked). beside: the commits of other orders not
+    ruled on yet: what one of them that this stands on did is that order's, read when it is ruled on. -> {"frozen": [(Test as it was, as it is now or None)], "wrote": [Test], "unread": [path]},
     or None when git cannot tell. A frozen test that reads as another accepted commit has it was changed there, and a test moved to
     another file, or given one more tag, is not changed."""
     stand = bases(repo, sha, commits)
     if not stand:
-        parent = (_git(repo, "rev-parse", "--verify", "--quiet", sha + "^") or "").strip()
-        stand = [parent] if parent else []
-    if not stand:                                             # a repository's first commit
+        first = _before(repo, sha, since)
+        stand = [first] if first else []
+    if not stand:                                             # a repository's first work
         files = _files(repo, "ls-tree", "-r", "-z", "--name-only", sha)
         if files is None:
             return None
         got = {f: at(repo, sha, f) for f in files}
-        return {"frozen": [], "wrote": [t for f in got.values() for t in (f or {}).values()], "unread": [f for f in got if got[f] is None]}
+        theirs = [at(repo, c, f) or {} for c in bases(repo, sha, beside) for f in files]
+        return {"frozen": [], "wrote": [t for f in got.values() for t in (f or {}).values() if not any(
+            _same(t, x.get(t.where)) for x in theirs)], "unread": [f for f in got if got[f] is None]}
     frozen, wrote, unread, kept = {}, {}, set(), {}
 
     def read(commit, path):
@@ -146,7 +178,8 @@ def changes(repo, sha, commits):
         return bool(parted) and _same(then, n) and not _same((read(parted, path) or {}).get(w), then)
     under = set((_git(repo, "rev-list", *stand) or "").split())
     full = [(_git(repo, "rev-parse", "--verify", "--quiet", c + "^{commit}") or "").strip() for c in dict.fromkeys(commits)]
-    others = stand + [c for c in dict.fromkeys(full) if c and c not in under]
+    others = stand + [c for c in dict.fromkeys(full) if c and c not in under and _run(repo, "merge-base", "--is-ancestor", sha, c) is None]
+    theirs = [c for c in bases(repo, sha, beside) if c not in under]
     seen = None
     for base in stand:
         files = _files(repo, "diff", "--no-renames", "--name-only", "-z", base, sha)
@@ -174,9 +207,10 @@ def changes(repo, sha, commits):
                 moved.remove(to)
                 continue
             path = w.split("::", 1)[0]
-            if any(there(base, c, path, w, n) for c in others if c != base):
+            if any(there(base, c, path, w, n) for c in others + theirs if c != base):
                 continue
             frozen[w] = (t, n)
+        new = {w for w in new if not any(_same(now[w], (read(c, w.split("::", 1)[0]) or {}).get(w)) for c in theirs)}
         seen = new if seen is None else seen & new
         wrote.update({w: now[w] for w in new})
     return {"frozen": [frozen[w] for w in sorted(frozen)], "wrote": [wrote[w] for w in sorted(seen or ())], "unread": sorted(unread)}

@@ -716,6 +716,9 @@ class Check:
                 self.fail(note.rel, h + 2, "spec.state-line", "not `state:: planned|built|pending ... ^block-id`: %s" % nxt.strip())
                 continue
             state = m.group(1)
+            if naming.requirement_of(m.group(2) + "-r1"):
+                self.fail(note.rel, h + 2, "spec.state-line", "^%s reads as a goal's or a task's name: no task could list its requirements"
+                          % m.group(2))
             named = [t.split("#")[0] for t in field_links(nxt, "tasks")]
             callouts = [j for j in range(h + 2, end) if CALLOUT_RE.match(note.plain[j])]
             if state == "pending" and not callouts:
@@ -1209,7 +1212,7 @@ def check_tags(config):
         rec = board.load(config.vault_dir)
         known, out = specreqs.known(rec, specreqs.read(config.vault_dir)), []
         text = board._read_text(os.path.join(config.vault_dir, specreqs.OLD_TAGS))
-        old, wrong, _ = ({}, [], False) if text is None else specreqs.parse_old_tags(text, known)
+        old, wrong, _ = ({}, [], False) if text is None else specreqs.parse_old_tags(text, known, specreqs.dropped(rec))
         out += [("tests.old", "%s:%d: %s" % (specreqs.OLD_TAGS, n, why)) for n, why in wrong]
     except Exception as problem:
         return [("tests.unread", "the requirements could not be read: %s" % type(problem).__name__)]

@@ -144,3 +144,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   the old tags, `bin/testtags.py` the tests' tags at a commit; the confirm is refused where a frozen test changed that may not.
   `test_v2_0_0_spec_tests.py`: 27 tests, all 27 failing on the code before; the monitor's 2, likewise. Signed rules of v19.7 that these replace are
   named in `tests/test_v19_7_step2.py` with the words that say them now. Choices: OPEN Q42.
+- 2026-12-29 K4 and K5, the first review: 18 findings, all real, each fixed (17 tests failing on the code before): the record of a
+  dropped requirement; the words kept are those the tests were reported on; a case through another class, a file in another coding and the
+  first order of a repository are read; what another order not ruled on did is that order's; lines under a requirement go with it; an order
+  says which frozen tests it may change; a merge keeps `removed::` and takes no old tag's name; a section's ID never reads as a goal's.

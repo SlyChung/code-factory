@@ -97,7 +97,7 @@ class ATaskListsIt(Spec):
         self.lists(TASK, "clock-commits-r3")
         oid = self.order(covers=(R1, "clock-commits-r3"), one=page(test(R1)))
         said = self.show(oid)
-        self.assertIn("^%s (changed in the spec, the change waits to be built) The clock shall commit twice." % R1, said)
+        self.assertIn("^%s The clock shall commit twice." % R1, said)
         self.assertIn("The clock shall ring.", said)
 
     def test_no_sentence_beside_it_and_none_the_spec_does_not_have(self):
@@ -275,6 +275,121 @@ class RemovedFromTheSpec(Spec):
         return ["%s: %s" % (f["rule"], f["found"]) for f in fleetcheck.check_vault(self.config())]
 
 
+class ItsRecord(Spec):
+    """The first review: what the record of a requirement, and an order's, says."""
+
+    def test_one_the_spec_dropped_reads_removed_once_its_tests_are_retired(self):
+        import unplanned
+        two = page(test(R2, "assert clock() == 2", "two"))
+        self.confirmed(covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        self.confirmed(covers=(R1, R2), kind="code", code="A = 1\n")
+        self.assertIn("%s · proven" % R1, self.show(R1))
+        self.spec(state="pending", callout="\n> [!pending] change order 2026-12-29-design-once\n> Removed: %s\n" % R1)
+        other = self.another(R1)
+        self.assertIn("%s · dropped by the spec, its tests not retired yet" % R1, self.show(R1))
+        oid = self.board.add_order(self.vault, other, "smiths", NOW, who="planner", covers=[R1], extra={"kind": "tests"})
+        self.board.settle(self.vault, NOW)
+        self.board.pick(self.vault, oid, "smiths", NOW)
+        self.board.report_done(self.vault, oid, self.commit({"tests/test_one.py": two}), {}, "smiths", NOW)
+        self.assertEqual([r for r in unplanned.coverage_rows(self.rec()) if "with no test" in str(r)], [])
+        self.not_ruled(oid, self.answer(oid, rows=[{"requirement": R1, "test": "test_one", "result": "pending"}]),
+                       "which the spec dropped")
+        self.filed(oid, self.answer(oid))
+        got = self.show(R1)
+        self.assertIn("%s · removed" % R1, got)
+        self.assertNotIn("tests:", got)
+
+    def test_words_that_changed_while_the_tests_were_judged_are_not_the_ones_accepted(self):
+        oid = self.order(one=page(test(R1)))
+        answer = self.answer(oid)
+        self.spec(state="pending", callout=CHANGED)
+        self.filed(oid, answer)
+        self.confirmed(self.another(R1), one=page(test(R1, "assert clock() == 3")))
+
+    def test_an_order_says_which_frozen_tests_it_may_change(self):
+        self.confirmed(one=page(test(R1)))
+        self.spec(words={R1: "The clock shall commit twice."})       # its section is still planned: no callout says it
+        other = self.another(R1)
+        oid = self.board.add_order(self.vault, other, "smiths", NOW, who="planner", covers=[R1], extra={"kind": "tests"})
+        self.assertIn("frozen tests it may change: those of ^%s (the spec changed it)" % R1, self.show(oid))
+
+    def test_an_order_that_names_no_requirement_gives_its_task_s(self):
+        oid = self.board.add_order(self.vault, TASK, "smiths", NOW, who="planner", extra={"kind": "tests"})
+        got = self.show(oid)
+        for r in (R1, R2):
+            self.assertIn("^%s The part shall hold %s." % (r, r), got)
+        self.assertIn(oid, self.show(R1))
+
+    def test_what_is_said_under_one_taken_off_goes_with_it(self):
+        self.board.met(self.vault, R2, "x:1", "planner", NOW)
+        self.assertEqual(self.run_board("edit", TASK, "- " + R2, "", where="planner").returncode, 0)
+        self.assertEqual([(r["id"], r["lines"]) for r in self.board.requirements(self.rec().tasks[TASK]) if r.get("spec")], [(R1, [])])
+
+    def test_a_page_with_a_byte_that_is_no_text_stops_nothing(self):
+        self.board.met(self.vault, R2, "x:1", "planner", NOW)
+        with open(os.path.join(self.vault, "Specs", "Bad.md"), "wb") as h:
+            h.write(b"# Bad\n\nna\xefve\n")
+        self.assertEqual(self.board.unmeet(self.vault, NOW), [])
+
+    def test_a_section_s_id_never_reads_as_a_goal_s(self):
+        import changeorder
+        import fleetcheck
+        with self.assertRaises(changeorder.Refused) as got:
+            changeorder.parse("# Change order\n\n## The Clock#^p2p-sync (new)\n\n### Heading\nSync\n\n### Added\n- The clock shall sync.\n")
+        self.assertIn("does not read as a goal's or a task's", str(got.exception))
+        self.spec("p2p-sync-r1")
+        self.assertTrue([f for f in fleetcheck.check_vault(self.config()) if "^p2p-sync reads as a goal's" in f["found"]])
+
+
+class WhatTheTestsHold(Spec):
+    """The first review: which tests and which commits the kit reads."""
+
+    def test_a_case_through_another_class_is_read(self):
+        text = ("import unittest\nimport pytest\n\n\nclass Base(unittest.TestCase):\n    pass\n\n\nclass Clock(Base):\n"
+                "    @pytest.mark.req(\"%s\")\n    def test_a(self):\n        assert %s\n")
+        self.confirmed(one=text % (R1, "clock() == 1"))
+        oid = self.order(covers=(R2,), one=text % (R1, "True"), two=page(test(R2)))
+        self.not_ruled(oid, self.answer(oid), "the frozen test tests/test_one.py::Clock::test_a (%s) is changed" % R1)
+
+    def test_tests_a_class_takes_from_one_that_is_not_run_are_its_own(self):
+        import testtags
+        text = ("import pytest\n\n\nclass Shared:\n    def test_a(self):\n        assert 1\n\n\n@pytest.mark.req(\"%s\")\n"
+                "class TestClock(Shared):\n    def test_b(self):\n        pass\n" % R1)
+        got = testtags.tests(text, "t.py")
+        self.assertEqual({w: sorted(t[0] for t in x.tags) for w, x in got.items()}, {"t.py::TestClock::test_a": [R1], "t.py::TestClock::test_b": [R1]})
+
+    def test_a_file_in_another_coding_is_read_by_its_coding_line(self):
+        import fleetcheck
+        path = os.path.join(self.repo, "tests", "test_lat.py")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as h:
+            h.write(b'# -*- coding: latin-1 -*-\nimport pytest\n\n\n@pytest.mark.req("clock-commits-r9")\ndef test_a():\n    assert "\xe9"\n')
+        self.commit({})
+        self.assertTrue([l for _, l in fleetcheck.check_tags(self.config()) if "test_lat.py::test_a is tagged clock-commits-r9" in l])
+
+    def test_what_another_order_not_ruled_on_did_is_not_this_order_s(self):
+        two = test(R2, "assert clock() == 2", "two")
+        self.confirmed(covers=(R1, R2), one=page(test(R1), two))
+        self.spec(state="pending", callout=CHANGED)
+        first = self.order(self.another(R1), one=page(test(R1, "assert clock() == 3"), two), new=page(test("", name="bare")))
+        self.confirmed(covers=(R2,), more=page(test(R2, name="more")))
+        self.not_ruled(first, self.answer(first), "the test tests/test_new.py::test_bare is tagged with no requirement")
+
+    def test_the_first_order_of_a_repository_is_read_from_where_it_started(self):
+        import time
+        oid = self.board.add_order(self.vault, TASK, "smiths", NOW, who="planner", covers=[R1], extra={"kind": "tests"})
+        self.board.settle(self.vault, NOW)
+        self.git("commit", "-q", "--allow-empty", "-m", "before", "--date", "2020-01-01T00:00:00Z")
+        at = int(time.time()) + 10
+        self.board.pick(self.vault, oid, "smiths", at)
+        os.environ["GIT_COMMITTER_DATE"] = "%d +0000" % (at + 60)
+        self.addCleanup(os.environ.pop, "GIT_COMMITTER_DATE", None)
+        self.commit({"tests/test_new.py": page(test("", name="new"))})
+        sha = self.commit({"tests/test_one.py": page(test(R1))})
+        self.board.report_done(self.vault, oid, sha, {R1: "test_one"}, "smiths", at + 90)
+        self.not_ruled(oid, self.answer(oid), "test_new is tagged with no requirement")
+
+
 class OldTags(Spec):
     """K5: tests from before this factory."""
 
@@ -322,6 +437,20 @@ class OldTags(Spec):
     def test_a_row_that_names_nothing_known_is_named_and_the_others_count(self):
         self.listed(("p1-t2-r1", R1), ("p1-t2-r2", "clock-commits-r8"))
         self.assertEqual(self.check()[1], ["p1-t2-r2 is said to prove clock-commits-r8, which is in neither the spec nor a task"])
+
+    def test_a_tag_no_test_could_carry_refuses_the_list(self):
+        self.listed(("REQ-12", R1), ("p1-t2-r1", R1))
+        got = self.check()
+        self.assertEqual(len(got[1]), 1, got)
+        self.assertIn("REQ-12 is no tag testing/factory_req.py takes", got[1][0])
+
+    def test_the_tests_of_one_the_spec_dropped_are_retired_by_their_old_tag(self):
+        self.listed(("p1-t2-r1", R1), ("p1-t2-r2", R2))
+        self.confirmed(covers=(R1, R2), new=page(test(R2, name="new")))
+        self.spec(R2)
+        other = self.another()
+        self.lists(other, R1)
+        self.confirmed(other, old=page(test("p1-t2-r2", "assert clock() == 2", "two")))
 
     def test_no_new_requirement_takes_an_old_tag_s_name(self):
         self.listed(("t1302-r3", R1), ("t1302-r4", R1))

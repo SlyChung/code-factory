@@ -36,6 +36,7 @@ Spec = collections.namedtuple("Spec", "id page path text lines how")
 CALLOUT_RE = re.compile(r"^>\s*\[!pending\]")
 SAYS_RE = re.compile(r"^(?:(?P<added>Added, as) (?P<a>[a-z0-9-]+-r[0-9]+):|(?P<changed>Changed,) (?P<c>[a-z0-9-]+-r[0-9]+), to read:"
                      r"|(?P<removed>Removed:) (?P<r>[a-z0-9-]+-r[0-9]+)|Prose(?: removed)?(?:, (?:to read|added))?:)\s*$")
+REQ_ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*-r[0-9]+")
 OLD_TAGS = "Board/Old tags.md"                            # K5: tests written before this factory, by the tags they carry
 REMOVED = "  removed:: the spec drops it: its tests are retired"
 
@@ -90,18 +91,23 @@ def of_page(text, page, path=""):
 
 def read(vault):
     """{id: Spec} of every spec page under Specs/, first page first where two hold one ID."""
-    import board
     import changeorder
     out = {}
     for rel in sorted(p for got in changeorder.spec_pages(vault).values() for p in got):
-        for rid, s in of_page((board._read_text(os.path.join(vault, rel)) or "").replace("\r\n", "\n"),
+        try:                                                 # a byte that is no UTF-8 is `factory check vault`'s to name
+            with open(os.path.join(vault, rel), encoding="utf-8", errors="replace") as h:
+                text = h.read()
+        except FileNotFoundError:
+            continue
+        for rid, s in of_page(text,
                               os.path.basename(rel)[:-3], rel).items():
             out.setdefault(rid, s)
     return out
 
 
-def parse_old_tags(text, known):
-    """The list, read. known: every requirement's own ID now. -> ({old tag: {requirement}}, [(line, what is wrong)], whether it is
+def parse_old_tags(text, known, dropped=()):
+    """The list, read. known: every requirement's own ID now. dropped: those the spec dropped and a task still lists, whose tests
+    a row still names. -> ({old tag: {requirement}}, [(line, what is wrong)], whether it is
     refused whole). A row that names no requirement of today is wrong and counts for nothing; the others do."""
     out, wrong, refused, header = {}, [], False, False
     for n, line in enumerate(text.split("\n"), 1):
@@ -123,7 +129,10 @@ def parse_old_tags(text, known):
             wrong.append((n, "%s is a requirement's own name now, and here an old tag for %s: a test tagged so cannot be told from a "
                           "new one, and the whole list is refused until this is put right" % (cells[0], cells[1])))
             refused = True
-        elif cells[1] not in known:
+        elif not REQ_ID_RE.fullmatch(cells[0]):
+            wrong.append((n, "%s is no tag testing/factory_req.py takes (like p1-t2-r1): tag its tests anew" % cells[0]))
+            refused = True
+        elif cells[1] not in known and cells[1] not in dropped:
             wrong.append((n, "%s is said to prove %s, which is in neither the spec nor a task" % (cells[0], cells[1])))
         else:
             out.setdefault(cells[0], set()).add(cells[1])
@@ -132,11 +141,17 @@ def parse_old_tags(text, known):
     return ({} if refused else out), wrong, refused
 
 
-def old_tags(vault, known):
+def dropped(rec):
+    """The spec requirements a task of the board lists, whether the spec has them still or not."""
+    import board
+    return {r["id"] for t in rec.tasks.values() for r in board.requirements(t) if is_spec(r)}
+
+
+def old_tags(vault, known, dropped=()):
     """{old tag: {requirement}}: what the vault's list says, {} with no list or one that is refused."""
     import board
     text = board._read_text(os.path.join(vault, OLD_TAGS))
-    return {} if text is None else parse_old_tags(text, known)[0]
+    return {} if text is None else parse_old_tags(text, known, dropped)[0]
 
 
 def listed_old(vault):
@@ -167,7 +182,7 @@ def is_spec(r):
 
 def is_removed(r):
     """Whether a task lists it to retire its tests: the spec dropped it."""
-    return any(l.strip().startswith("removed::") for l in r.get("lines") or [])
+    return bool(r.get("removed")) or any(l.strip().startswith("removed::") for l in r.get("lines") or [])
 
 
 def said(r, spec):
@@ -177,7 +192,7 @@ def said(r, spec):
     got = spec.get(r["id"])
     if is_removed(r):
         return "removed from the spec%s: retire its tests" % (" (it read: %s)" % got.text if got and got.text else "")
-    return got.text if got else "in no spec page: it is a gap (factory board gap add)"
+    return got.text if got else "in no spec page"
 
 
 def under(r, spec):
@@ -236,15 +251,17 @@ def conformance(vault, rec):
 
 
 def of_order(rec, o, spec):
-    """What an order covers, word for word, [lines]: each requirement by its ID, the examples under it."""
-    task, out = rec.tasks.get(o.get("task") or ""), []
+    """What an order covers, word for word, [lines]: each requirement by its ID, the examples under it, and the frozen tests it
+    may change, as the inspector is told them."""
     import board
+    import inspections
+    task, out, covers = rec.tasks.get(o.get("task") or ""), [], board.coverable(rec, o)
     for r in board.requirements(task) if task else []:
-        if r["id"] in (o.get("covers") or []):
-            how = getattr(spec.get(r["id"]), "how", None) if is_spec(r) and not is_removed(r) else None
-            out.append("^%s%s %s" % (r["id"], " (%s in the spec, the change waits to be built)" % how if how else "", said(r, spec)))
+        if r["id"] in covers:
+            gap = " (a gap: factory board gap add)" if is_spec(r) and not is_removed(r) and r["id"] not in spec else ""
+            out.append("^%s %s%s" % (r["id"], said(r, spec), gap))
             out += ["  " + l for l in under(r, spec)]
-    return out
+    return out + (inspections.may_lines(rec, spec, o, inspections.kind_of(o)) if out else [])
 
 
 def record(rec, rid, spec, conf=None):
@@ -257,7 +274,7 @@ def record(rec, rid, spec, conf=None):
     if not tasks:
         return None
     entry = {t: next(r for r in board.requirements(rec.tasks[t]) if r["id"] == rid) for t in tasks}
-    orders = sorted((o for o in rec.orders.values() if o.get("task") in entry and rid in (o.get("covers") or [])
+    orders = sorted((o for o in rec.orders.values() if o.get("task") in entry and rid in board.coverable(rec, o)
                      and o.get("status") != "withdrawn"), key=lambda o: naming.sort_key(o["id"]))
     built = [t for t in tasks if closing.finished(rec, t, entry[t])]
     left = [t for t in tasks if t not in built and not rec.tasks[t].get("left") and board.task_state(rec, t) != "done"]
@@ -270,8 +287,9 @@ def record(rec, rid, spec, conf=None):
     state, last, now = "proven" if built and not left else "not proven", accepted(rec, rid), spec.get(rid)
     if state == "proven" and last and now is not None and now.how != "removed" and last["says"][rid] not in ("", digest(now)):
         state = "not proven since the spec changed it"
-    if state == "proven" and is_removed(entry[built[-1]]):
-        state = "removed"
+    if digest(now) == "" and is_spec(entry[tasks[-1]]):       # the spec dropped it
+        gone = [t for t in built if is_removed(entry[t])]
+        state, tests = ("removed", {}) if gone and not left else ("dropped by the spec, its tests not retired yet", tests)
     elif state == "proven" and row and row["result"] in ("failing", "owner run"):
         state = {"failing": "failing", "owner run": "waits on the owner's run"}[row["result"]]
     return {"id": rid, "state": state, "tests": sorted(tests), "tasks": tasks, "open": left, "orders": [o["id"] for o in orders],

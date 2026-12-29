@@ -156,6 +156,8 @@ def parse(text):
         where = "^%s" % s["block"]
         raw = s.pop("raw")
         s["heading"] = None
+        if s["new"] and naming.requirement_of(s["block"] + "-r1"):      # v2.0.0 (K4): its requirements would read as the board's own
+            problems.append("%s: a new section's ID does not read as a goal's or a task's (p3-clock, t212)" % where)
         if s["new"]:
             heading = [l.strip() for l in raw.get("heading", []) if l.strip()]
             if len(heading) != 1:

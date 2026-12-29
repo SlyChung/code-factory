@@ -254,6 +254,8 @@ def title_and_requirements(body, nid):
             reqs.append({"id": m.group(2), "text": m.group(1), "owner_run": False, "check": None})
         elif inside and spec_line(line):
             reqs.append({"id": spec_line(line), "text": "", "spec": True, "owner_run": False, "check": None})
+        elif reqs and reqs[-1].get("spec") and re.match(r"^\s+removed::", line):
+            reqs[-1]["removed"] = True
         elif reqs and re.match(r"^\s+run::\s*owner\b", line):
             reqs[-1]["owner_run"] = True
         elif reqs and CHECK_RE.match(line):

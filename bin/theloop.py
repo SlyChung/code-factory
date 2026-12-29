@@ -1554,7 +1554,11 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         board.unpick_reported(vault, now)         # took is reported again, where a ruling reaches it
         state0["v20_3_unpicked"] = now
         write_state(config, state0)
-    board.unmeet(vault, now)                      # v2.0.0 (K4): what the spec says otherwise now is met no more
+    spec_said = None
+    try:
+        board.unmeet(vault, now)                  # v2.0.0 (K4): what the spec says otherwise now is met no more
+    except (OSError, ValueError) as problem:      # a page of the spec that cannot be read stops no pass: met stays as it is
+        spec_said = "not: the spec could not be read for what it says of a met requirement (%s: %s)" % (type(problem).__name__, problem)
     freed = [oid for oid, frm, to in board.settle(vault, now) if (frm, to) == ("held", "open")]
     resolve_runs(config, vault, now)              # an order it frees is freed on the pass after
     resolve_kit_links(config, vault, now)
@@ -1565,7 +1569,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         o = rec.orders[oid]
         tells.append({"agent": o.get("agent"), "order": oid, "task": o.get("task")})
     agents = state.setdefault("agents", {})
-    settled, sent_at_start, boxes = [], {}, {}
+    settled, sent_at_start, boxes = [("*", spec_said)] if spec_said else [], {}, {}
     if settle:                                    # v20.3 (K1): a box holding the kit's own unsent text, put right
         import fleetwatch
         import typist

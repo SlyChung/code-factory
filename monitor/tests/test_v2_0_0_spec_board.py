@@ -58,6 +58,16 @@ class OneRequirementOnTwoTasks(unittest.TestCase):
             r, = got["tasks"]["p1-t%d-builders" % n]["requirements"]
             self.assertEqual((r["id"], r["text"]), (RID, "When a tick has observations, the store shall make one commit."))
 
+    def test_one_the_spec_dropped_is_said_so(self):
+        import board_source
+        path = os.path.join(self.vault, "Board", "Tasks", "p1-t10-builders.md")
+        with open(path, "a") as h:
+            h.write("  removed:: the spec drops it: its tests are retired\n")
+        self.write("Specs/The Clock.md", "# The Clock\n")
+        got = board_source.read_vault(self.vault)["tasks"]
+        self.assertEqual(got["p1-t10-builders"]["requirements"][0]["text"], "removed from the spec: retire its tests")
+        self.assertEqual(got["p1-t2-builders"]["requirements"][0]["text"], "in no spec page")
+
     def test_the_figures_read_the_newest_task_s_row(self):
         """t10 after t2, by number: its row counts, not the one written last."""
         import efficiency_records

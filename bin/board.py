@@ -1666,6 +1666,9 @@ def report_done(vault, oid, commit, tests, who, now):
         # v19.2 (K9): a `built` order (the vault marks a done task's sections built) is done on its form: no ruling
         _move(o, "done" if o.get("kind") == "built" else "reported", "done", now)
         o["report"] = {"commit": commit, "tests": dict(tests or {}), "at": now, "by": who}
+        said = _digests(vault, rec, o)             # v2.0.0 (K4): the words its tests were written on
+        if said:
+            o["report"]["said"] = said
     _order_change(vault, oid, who, now, "done", apply)
 
 
@@ -1773,12 +1776,18 @@ def _says(vault, rec, o, now):
     a frozen test changes only once the spec says otherwise (specreqs.may_change). A code order's came with its tests, where it had a tests order."""
     if o.get("kind") not in ("tests", "code", "one", "met", None) or o.get("says"):
         return
+    now_said = _digests(vault, rec, o)
+    if now_said:                                  # as it stood at the report: the spec may have changed while it was judged
+        o["says"] = dict(now_said, **{r: d for r, d in ((o.get("report") or {}).get("said") or {}).items() if r in now_said})
+        o["said_at"] = now
+
+
+def _digests(vault, rec, o):
+    """{requirement of the spec's an order is judged by: what the spec says of it now, short}"""
     may, task = coverable(rec, o), rec.tasks.get(o.get("task") or "") or {}
     mine = [r for r in requirements(task) if r["id"] in may and specreqs.is_spec(r)]
-    if mine:
-        spec = specreqs.read(vault)
-        o["says"] = {r["id"]: "" if specreqs.is_removed(r) else specreqs.digest(spec.get(r["id"])) for r in mine}
-        o["said_at"] = now
+    spec = specreqs.read(vault) if mine else {}
+    return {r["id"]: "" if specreqs.is_removed(r) else specreqs.digest(spec.get(r["id"])) for r in mine}
 
 
 def stuck(vault, oid, why, who, now, where=None, unruled=False):
@@ -2521,7 +2530,10 @@ def edit_line(vault, nid, old, new, who, now):
         if len(hits) != 1:
             raise Refused("edit: %r is %s in %s's note" % (old, "not found" if not hits else "found %d times" % len(hits), nid))
         before, listed = vaultnotes.REQ_LINE_RE.match(old), vaultnotes.spec_line(old)
-        lines[hits[0]:hits[0] + 1] = new.split("\n") if new else []
+        end = hits[0] + 1
+        while listed and not new and end < len(lines) and lines[end][:1].isspace() and lines[end].strip():
+            end += 1                               # v2.0.0 (K4): what is said under a requirement goes with it
+        lines[hits[0]:end] = new.split("\n") if new else []
         after = [vaultnotes.REQ_LINE_RE.match(l) for l in (new.split("\n") if new else [])]
         if before and vaultnotes.REQ_ID_RE.fullmatch(before.group(2)):
             ids = [m.group(2) for m in after if m]

@@ -193,6 +193,8 @@ def coverage_rows(rec, log=None):
         covered = {c for o in orders for c in o.get("covers") or []}
         tested = {r for o in orders for src in ((o.get("report") or {}).get("tests"), (o.get("frozen") or {}).get("tests"))
                   for r, t in (src or {}).items() if str(t or "").strip()}
+        retired = {r["id"] for r in board.requirements(rec.tasks[tid]) if any(       # v2.0.0 (K4): the spec dropped it, and its tests go
+            l.strip().startswith("removed::") for l in r.get("lines") or [])}
         first = min((added.get(o["id"]) for o in orders if added.get(o["id"]) is not None), default=None)
         for r in board.requirements(rec.tasks[tid]):
             if r["id"] not in covered and not _met(r):
@@ -203,7 +205,7 @@ def coverage_rows(rec, log=None):
         for o in orders:
             if o.get("report"):
                 for r in o.get("covers") or []:
-                    if r not in tested:
+                    if r not in tested and r not in retired:
                         row("untested", tid, "%s: reported done by %s with no test" % (r, o["id"]), o["report"].get("at"))
     return out
 

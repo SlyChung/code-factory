@@ -701,7 +701,11 @@ def _built(rec, tid, requirement):
 
 
 def finished(rec, tid, r):
-    """Whether a requirement of a task is in the code: an order that ended built it, or it was met already."""
+    """Whether a requirement of a task is in the code: an order that ended built it, or it was met already. One the spec dropped
+    (v2.0.0, K4) is finished once its tests are retired, which a tests order does alone."""
+    if specreqs.is_removed(r):
+        covering = [o for o in board.task_orders(rec, tid) if r["id"] in board.coverable(rec, o)]
+        return bool(covering) and all(o["status"] == "done" for o in covering)
     return bool(_built(rec, tid, r["id"])) or any(re.match(r"^\s*met::", l) for l in r.get("lines") or [])
 
 
@@ -803,19 +807,24 @@ def merge(vault, tid, into, why, who, now, ticked=()):
         if block is None:
             block = {"requirements": []}
             target["body"] += [{"text": ["", "## Requirements", ""]}, block]
+        old = specreqs.listed_old(vault)          # no new requirement takes an old tag's name (v2.0.0, K5)
         if not board.requirements(target):        # its own fault first
             n += 1
+            while naming.requirement(into, n) in old:
+                n += 1
             block["requirements"].insert(0, _said_as_one(target, naming.requirement(into, n)))
         own = [r["id"] for r in board.requirements(target)]       # what an order that covers none was written for, and is judged by
         orders = [("orders", dict(o, covers=own)) for o in board.task_orders(rec, into) if o["status"] != "withdrawn" and not o.get("covers")]
         listed = {r["id"]: r for r in board.requirements(target)}
-        old = specreqs.listed_old(vault)
         for r in moved:
             if r["id"] in listed:                 # v2.0.0 (K4): one of the spec's, on both: it stands once
                 had = listed[r["id"]]
                 had["lines"] += [l for l in r.get("lines") or [] if l.strip().startswith("run::") and l not in had["lines"]]
+                if specreqs.is_removed(r) and not specreqs.is_removed(had):          # the spec dropped it: its tests are to retire
+                    had["lines"] = [l for l in had["lines"] if not l.strip().startswith("met::")] + [specreqs.REMOVED]
+                    had.pop("says", None)
                 by = _built(rec, tid, r["id"])
-                if by and not finished(rec, into, had):
+                if by and not finished(rec, into, had) and not specreqs.is_removed(had):
                     had.update(lines=had["lines"] + ["  met:: built by %s, before the merge" % by], **_said_by(rec, by, had))
                 continue
             n += not r.get("spec")

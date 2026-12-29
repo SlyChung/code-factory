@@ -54,6 +54,33 @@ class WhatLeaves(C.Checking):
         front = self.t(self.b)["front"]
         self.assertEqual((front["type"], front["builds"]), ("task", ["[[Shop#^a]]"]))
 
+    def test_one_the_spec_dropped_stays_said_so(self):
+        """v2.0.0 (K4)."""
+        import specreqs
+        for t in (self.a, self.b):
+            self.of_spec(t, "bills-r1")
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            self.board.requirements(rec.tasks[self.a])[0]["lines"] = [specreqs.REMOVED]
+            self.board._save_many(self.vault, rec, [("tasks", rec.tasks[self.a])], "test", P.NOW, "set", {})
+        self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
+        r, = [r for r in self.board.requirements(self.t(self.b)) if r["id"] == "bills-r1"]
+        self.assertTrue(specreqs.is_removed(r))
+
+    def test_no_requirement_a_merge_makes_takes_an_old_tag_s_name(self):
+        """v2.0.0 (K5)."""
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            for b in rec.tasks[self.b]["body"]:
+                b.pop("requirements", None) and b.update(text=[""])
+            rec.tasks[self.b].pop("last", None)
+            self.board._save_many(self.vault, rec, [("tasks", rec.tasks[self.b])], "test", P.NOW, "set", {})
+        whose = self.b.split("-")[1]
+        with open(os.path.join(self.vault, "Board", "Old tags.md"), "w") as h:
+            h.write("# Old tags\n\n| Old tag | Requirement |\n| --- | --- |\n| %s-r1 | bills-r1 |\n" % whose)
+        self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
+        self.assertNotIn(whose + "-r1", [r["id"] for r in self.board.requirements(self.t(self.b))])
+
     def test_a_fault_with_no_requirement_yet_is_not_lost_in_a_merge(self):
         with self.board.locked(self.vault):
             rec = self.rec()
