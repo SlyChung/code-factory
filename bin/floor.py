@@ -1060,27 +1060,19 @@ def place(config, now, dry=False):
     return found
 
 
-def plan_lines(found, resume=(), retired=False):
-    """The install plan's lines for in_flight()'s list, and the tasks to resume (to_resume). retired (V20, K2): the
-    release installed retires the orchestrator (factory_config.RETIRED_TYPES), so the board takes an order with no
-    stage as new and opens it on its trade's list, and a claimed task with no order is the planner's `order` gap."""
+def plan_lines(found, resume=()):
+    """The install plan's lines for in_flight()'s list, and the tasks to resume (to_resume): the board takes an
+    order with no stage as new and opens it on its trade's list, and a claimed task with no order is a job of the planner's."""
     placed = ["%s at %s" % (p["order"], p["stage"]) for p in found if p["stage"]]
     out = ["work orders in flight: %s (placed by the install; nothing sent about them)" % ", ".join(placed)] if placed else []
     for p in found:
         if p["stage"]:
             continue
-        if retired:
-            out.append("%s (%s, %s): no stage the kit can read (%s); the board takes it as new, and the kit's first "
-                       "pass opens it on %s' job list, or holds it on what it waits for"
-                       % (p["order"], p["task"], p["trade"], p["why"], p["trade"]))
-        else:
-            out.append("%s the orchestrator places (factory order place), once: %s" % (p["order"], p["why"]))
-    if resume and retired:
-        out.append("tasks claimed with no work order: %s (each an `order` gap the planner fills, with the tasks "
-                   "below)" % ", ".join(resume))
-    elif resume:                             # the review of #35 (item 3)
-        out.append("tasks claimed with no work order: %s (first on the orchestrator's job list, "
-                   "before any open task; a held one once its hold lifts)" % ", ".join(resume))
+        out.append("%s (%s, %s): no stage the kit can read (%s); the board takes it as new, and the kit's first "
+                   "pass opens it on %s' job list, or holds it on what it waits for"
+                   % (p["order"], p["task"], p["trade"], p["why"], p["trade"]))
+    if resume:                               # the review of #35 (item 3)
+        out.append("tasks claimed with no work order: %s (the planner writes their orders)" % ", ".join(resume))
     return out
 
 
@@ -1599,9 +1591,7 @@ def order_jobs(rec):
     for o in rec.orders.values():
         if o.get("task") and o.get("status") != "withdrawn":
             by_task.setdefault(o["task"], []).append(o)
-    import plannerinstall           # the install's own gaps (K10) leave the task on the list: they are this job's
-    gapped = {h for g in rec.gaps.values() if not g.get("closed") and not plannerinstall.kit_gap(g)
-              for h in g.get("holds") or []}
+    gapped = {h for g in rec.gaps.values() if not g.get("closed") for h in g.get("holds") or []}
     out = []
 
     import closing                  # v22.3 (K1, K4, K7): goal work first; a carried task is its receiving goal's; one
@@ -1980,12 +1970,18 @@ def carriers(rec, spec_ids):
     return want
 
 
+def first_phases(rec):
+    """The phases not yet open that no goal names. A phase with goals is planned."""
+    named = {str((g.get("front") or {}).get("phase") or "") for g in rec.goals.values()}
+    return [p["number"] for p in sorted(rec.phases.values(), key=lambda p: (p.get("order") or 0, naming.phase_key(p["number"])))
+            if not p.get("opened") and str(p["number"]) not in named]
+
+
 def phase_jobs(rec, first):
-    """K10: each phase the install found not yet open with no goals, until a goal names it or it opens. The review of
+    """K10: each phase of first (the planner's first jobs) not yet open with no goals, until a goal names it or it opens. The review of
     #45 (planner 6): and each phase not closed with a goal not yet open that has no task and no open gap holding it (a
     phase job that ended half planned)."""
-    import plannerinstall
-    still = set(plannerinstall.first_phases(rec))
+    still = set(first_phases(rec))
     out = [n for n in first if n in still]
     bare = {}
     for phase, gid in taskless_goals(rec):
@@ -2156,8 +2152,6 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
         st["seen"] = vault_head(config)
         save()
     open_waits(config, now)
-    import plannerinstall
-    plannerinstall.close_filled(config, now)    # K10: the install's gaps whose orders the planner has written
     cur = st.get("job")
     up = running(stem)
     if cur:

@@ -372,12 +372,12 @@
     return n;
   }
 
-  // v14.2 (K1): a kit release is vN or vN.M, ordered by part: v14 < v14.2 < v14.10 < v15 (bin/fleetkit.py's number()).
+  // v2.0.0 (K6): a kit release is vN.N.N, ordered by part: v2.0.0 < v2.0.1 < v2.1.0 < v2.10.0 (bin/fleetkit.py's number()).
   // A name that is no release sorts first.
   function releaseOrder(a, b) {
     var num = function (s) {
-      var m = /^v([0-9]{1,4})(?:\.([0-9]{1,4}))?$/.exec(s || "");
-      return m ? [+m[1]].concat(m[2] === undefined ? [] : [+m[2]]) : [-1];
+      var m = /^v(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})$/.exec(s || "");
+      return m ? [+m[1], +m[2], +m[3]] : [-1];
     };
     var x = num(a), y = num(b);
     for (var i = 0; i < Math.max(x.length, y.length); i++) {

@@ -74,7 +74,7 @@ class MidFlight(unittest.TestCase):
     def test_every_tmux_call_is_of_a_form_the_stand_in_is_compared_on(self):
         with open(self.day.tmux_log) as h:
             forms = {D.form(json.loads(line)) for line in h}
-        self.assertEqual(forms - D.DAYS_CALLS, set(), "v22.1 (K2): add it to day.py's DAYS_CALLS and to test_v22_1_standins")
+        self.assertEqual(forms - D.DAYS_CALLS, set(), "v2.22.1 (K2): add it to day.py's DAYS_CALLS and to test_v22_1_standins")
 
     def test_the_orchestrator_was_never_started_and_its_letters_are_listed(self):
         self.assertNotIn("conductor", self.day.started_by_up)

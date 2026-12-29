@@ -39,6 +39,13 @@
   its slug with the goal's name.
 - **No other word of a slug looks like a number,** `t3` or `wo7`: write `t-3`. The fence refuses a letter of another shape.
 
+## The kit's version
+
+**A release of the kit is three numbers, always: `v2.0.0`.** `v2.0` is refused. The first number says a fresh install or work of
+the owner's, the second that something was added and `factory apply kit` installs it, the third that it only fixes. They are
+counted, not read as decimals: v2.10.0 comes after v2.9.0. The first generation, `v1` to `v21.11`, is no release any more: its tags stay,
+and nothing is installed over a factory that runs one.
+
 ## One stem per agent
 
 **Every name an agent has derives from one stem:** the agent's table name in `factory.toml`.

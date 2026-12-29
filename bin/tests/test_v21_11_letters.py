@@ -252,14 +252,6 @@ class ThePlannersList(P.Planner):
         self.assertIn(("p1-t5-builders", "open"), floor.opens_pass(self.config(), NOW))
         self.assertIn(("p1-t5-builders", "working"), [(t, g) for _, t, _, g in floor.board_tasks(self.config())])
 
-    def test_the_install_files_a_gap_for_a_task_carried_to_an_open_phase(self):
-        import plannerinstall
-        self.carried(["p1-clock1", "p8-clock8"], g1="accomplished", g8="working")
-        self.board.sign(self.vault, "1", "close", "owner", NOW)
-        rec = self.board.load(self.vault)
-        self.assertIn("p1-t5-builders", plannerinstall.tasks_to_gap(rec))
-        self.assertEqual(plannerinstall.phase_of(rec, "p1-t5-builders"), "8")
-
     def test_a_carried_task_s_coverage_row_is_in_its_receiving_goal_s_phase(self):
         import unplanned
         self.board.add_order(self.vault, "p1-t5-builders", "builders", NOW, "planner")

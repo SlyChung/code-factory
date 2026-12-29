@@ -59,30 +59,30 @@ class InFlight(V18.CatchUpV18):
         return [n for n in names if "-factory-upgrade-" in n]          # one per release in the walk
 
     def test_the_plan_lists_them_and_the_install_places_them(self):
-        code, out = self.kit_cmd("v18", "--yes")
+        code, out = self.kit_cmd("v2.18.0", "--yes")
         self.assertEqual(code, 0, out)
         self.assertIn("work orders in flight: %s at tests out" % ORDER_A, out)
         self.assertIn("%s the orchestrator places (factory order place)" % ORDER_C, out)
         self.assertEqual(self.floor_record(), {ORDER_A: "tests out", ORDER_C: "unplaced"})
-        self.assertEqual(self.release(), "v18")
+        self.assertEqual(self.release(), "v2.18.0")
 
     def test_an_install_that_cannot_place_them_stops_before_the_release_line_and_runs_again_whole(self):
         os.makedirs(self.P("_tools"), exist_ok=True)
         with open(self.P("_tools/floor"), "w") as h:          # where the record goes, taken by a file: placing fails
             h.write("not a folder\n")
-        code, out = self.kit_cmd("v18", "--yes")
+        code, out = self.kit_cmd("v2.18.0", "--yes")
         self.assertNotEqual(code, 0, out)
         self.assertIn("placing the work orders in flight failed", out)
-        self.assertIn("run kit v18 again", out)
-        self.assertEqual(self.release(), "v17", "the release line is not written")
+        self.assertIn("run kit v2.18.0 again", out)
+        self.assertEqual(self.release(), "v2.17.0", "the release line is not written")
         self.assertFalse(os.path.exists(self.P("_tools/fleet/applied.json")), "no install pending a read-back")
         sent = self.vault_letters()
         self.assertTrue(sent, "the walk's letters went before the stop")
 
         os.remove(self.P("_tools/floor"))
-        code, out = self.kit_cmd("v18", "--yes")
+        code, out = self.kit_cmd("v2.18.0", "--yes")
         self.assertEqual(code, 0, out)
-        self.assertEqual(self.release(), "v18")
+        self.assertEqual(self.release(), "v2.18.0")
         self.assertEqual(self.floor_record(), {ORDER_A: "tests out", ORDER_C: "unplaced"})
         self.assertEqual(self.vault_letters(), sent, "each vault letter once: the run continued, it did not resend")
 

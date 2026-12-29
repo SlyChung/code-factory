@@ -339,8 +339,8 @@
   // still working; offsetMin: the factory's offset east of UTC (its days). -> {bands, ticks, partial}: bands and ticks in
   // % across the window; one day's releases share a tick, in release order; where the ledger starts, when it does in it.
   function releaseKey(name) {
-    var m = /^v([0-9]{1,4})(?:\.([0-9]{1,4}))?$/.exec(name || "");
-    return m ? [+m[1], m[2] === undefined ? -1 : +m[2]] : [-1, -1];
+    var m = /^v(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})$/.exec(name || "");
+    return m ? [+m[1], +m[2], +m[3]] : [-1, -1, -1];
   }
   var LABEL_PX = 6.6, LABEL_PAD = 10, LABEL_ROWS = 3;
   // widthPx (the chart's width, optional): each tick's label goes on the lowest of LABEL_ROWS rows where it does not
@@ -384,7 +384,7 @@
       if (t < fromMs || t >= toMs) return;
       var rs = byDay[d].slice().sort(function (x, y) {
         var a = releaseKey(x.short), b = releaseKey(y.short);
-        return a[0] - b[0] || a[1] - b[1];
+        return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
       });
       out.ticks.push({ kind: "release", pct: pctOf(t), label: rs.map(function (r) { return r.short; }).join(" \u00b7 "),
         title: d + " \u00b7 " + rs.map(function (r) { return r.short + " " + (r.name || "") + carrying(r.carried); }).join(" \u00b7 ") });

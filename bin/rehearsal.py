@@ -2,7 +2,7 @@
 """rehearsal.py -- V20 (K4): a throwaway factory to rehearse a release on, beside any real one, and the checklist read
 off its own records. The owner's, from his own shell. Standard library only.
 
-  factory rehearsal make [--dir D] [--prefix P] [--port N] [--release vN] [--no-start] [--apply] [--yes]
+  factory rehearsal make [--dir D] [--prefix P] [--port N] [--release vN.N.N] [--no-start] [--apply] [--yes]
   factory rehearsal remove [--dir D] [--apply]
   factory rehearsal read [--dir D]
 
@@ -49,7 +49,7 @@ MARKER = ".rehearsal.json"
 DEFAULT_DIR = "~/factory-rehearsal"
 DEFAULT_PREFIX = "rehearsal-"
 DEFAULT_PORT = 8776
-DEFAULT_RELEASE = "v20"
+DEFAULT_RELEASE = "v2.0.0"
 CHEAPEST = "haiku"
 TRADE = "workshop"
 V19_7_SIGNED = os.path.join(KIT, "docs", "build", "v19.7", "files.sha256")   # the charters v19.7 signed, by hash

@@ -104,8 +104,8 @@ const TL = {
   goals: [{ id: "p1-clock1", phase: "1", title: "The clock ticks", started: "2026-11-02", accomplished: "2026-11-05" },
           { id: "p1-clock2", phase: null, title: "The store commits", started: "2026-11-06", accomplished: null },
           { id: "p1-ledger1", phase: "2", title: "Not started", started: null, accomplished: null }],
-  releases: [{ d: "2026-11-04", short: "v14.2", name: "Point releases" }, { d: "2026-11-04", short: "v14", name: "The owner designs" },
-             { d: "2026-11-08", short: "v15", name: "Token efficiency" }],
+  releases: [{ d: "2026-11-04", short: "v2.14.2", name: "Point releases" }, { d: "2026-11-04", short: "v2.14.0", name: "The owner designs" },
+             { d: "2026-11-08", short: "v2.15.0", name: "Token efficiency" }],
   marks: [{ kind: "trial", t: "2026-11-07T12:00:00Z", label: "trial: builders.review on haiku" },
           { kind: "model", t: "2026-11-09T00:00:00Z", label: "builders: Sonnet → Haiku" }],
   ledger_since: "2026-11-03T00:00:00Z",
@@ -123,8 +123,8 @@ test("K9: phases are bands, from started to accomplished or now, labelled as the
 test("K9: releases are ticks; two on one day share one, in release order; trials and model changes have their own", () => {
   const g = E.timeline(TL, T, T + 10 * DAYMS, T + 9.5 * DAYMS, 0);
   const rel = g.ticks.filter((t) => t.kind === "release");
-  assert.deepEqual(rel.map((t) => [t.label, Math.round(t.pct)]), [["v14 · v14.2", 30], ["v15", 70]]);
-  assert.equal(rel[0].title, "2026-11-04 · v14 The owner designs · v14.2 Point releases");
+  assert.deepEqual(rel.map((t) => [t.label, Math.round(t.pct)]), [["v2.14.0 · v2.14.2", 30], ["v2.15.0", 70]]);
+  assert.equal(rel[0].title, "2026-11-04 · v2.14.0 The owner designs · v2.14.2 Point releases");
   assert.deepEqual(g.ticks.filter((t) => t.kind !== "release").map((t) => [t.kind, t.label]),
     [["trial", "trial: builders.review on haiku"], ["model", "builders: Sonnet → Haiku"]]);
   assert.deepEqual([Math.round(g.partial.pct), g.partial.text], [20, "the ledger starts here: before it, the meter and the base measures only"]);
@@ -143,7 +143,7 @@ test("the 4-week window ends on the factory's today, from the synced clock; ‹ 
 });
 
 test("K9: labels of ticks close together stack in rows, past three rows hover only, and a label at the right edge turns left", () => {
-  const tl = { releases: [{ d: "2026-11-02", short: "v9", name: "a" }, { d: "2026-11-03", short: "v9.1", name: "b" }],
+  const tl = { releases: [{ d: "2026-11-02", short: "v2.9.0", name: "a" }, { d: "2026-11-03", short: "v2.9.1", name: "b" }],
     marks: [{ kind: "model", t: "2026-11-02T06:00:00Z", label: "builders: Sonnet → Haiku" },
             { kind: "trial", t: "2026-11-02T12:00:00Z", label: "trial: builders.review on haiku" },
             { kind: "trial", t: "2026-11-09T12:00:00Z", label: "trial ends: builders.review" },
@@ -152,9 +152,9 @@ test("K9: labels of ticks close together stack in rows, past three rows hover on
   const by = (l) => g.ticks.filter((t) => t.label === l);
   const rows = g.ticks.slice().sort((a, b) => a.pct - b.pct).map((t) => [t.label, t.row]);
   // 800 px: a label is about 6.6 px a character; each goes on the lowest row it fits, else hover only
-  assert.deepEqual(rows, [["v9", 0], ["builders: Sonnet → Haiku", 1], ["trial: builders.review on haiku", 0],
-    ["trial ends: builders.review", 2], ["v9.1", null], ["trial ends: builders.review", 0]]);
-  assert.equal(by("v9")[0].flip, false);
+  assert.deepEqual(rows, [["v2.9.0", 0], ["builders: Sonnet → Haiku", 1], ["trial: builders.review on haiku", 2],
+    ["trial ends: builders.review", 0], ["v2.9.1", null], ["trial ends: builders.review", 0]]);
+  assert.equal(by("v2.9.0")[0].flip, false);
   assert.equal(g.ticks.find((t) => t.pct > 80).flip, true, "a label that would run past the right edge sits left of its tick");
   assert.equal(g.rows, 3);
   const plain = E.timeline(tl, T, T + 10 * DAYMS, T + 10 * DAYMS, 0);
@@ -172,14 +172,14 @@ test("the agents measured against the whole fleet's requirements are named in on
 });
 
 test("v15.3 K2: an install's tick reads the release installed, and its hover lists the point releases it carried", () => {
-  const tl = { goals: [], marks: [], releases: [{ d: "2026-11-05", short: "v16", name: "The whole version", carried: [
-    { release: "v15.1", title: "The Efficiency source survives" }, { release: "v15.2", title: "A vault you can browse" },
-    { release: "v15.3", title: "The installed version on every screen" }] }] };
+  const tl = { goals: [], marks: [], releases: [{ d: "2026-11-05", short: "v2.16.0", name: "The whole version", carried: [
+    { release: "v2.15.1", title: "The Efficiency source survives" }, { release: "v2.15.2", title: "A vault you can browse" },
+    { release: "v2.15.3", title: "The installed version on every screen" }] }] };
   const g = E.timeline(tl, T, T + 10 * DAYMS, T + 9.5 * DAYMS, 0);
   const rel = g.ticks.filter((t) => t.kind === "release");
-  assert.equal(rel[0].label, "v16");
-  assert.equal(rel[0].title, "2026-11-05 · v16 The whole version, carrying v15.1 The Efficiency source survives; " +
-    "v15.2 A vault you can browse; v15.3 The installed version on every screen");
+  assert.equal(rel[0].label, "v2.16.0");
+  assert.equal(rel[0].title, "2026-11-05 · v2.16.0 The whole version, carrying v2.15.1 The Efficiency source survives; " +
+    "v2.15.2 A vault you can browse; v2.15.3 The installed version on every screen");
 });
 
 // ---------------------------------------------------------------- v16.1 (K2): where the tokens went, how much and on what

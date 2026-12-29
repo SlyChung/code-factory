@@ -157,13 +157,13 @@ class Asks(unittest.TestCase):
 
     def test_a_yes_to_the_question_starts_it(self):
         self.assertEqual(self.run_make("--apply", ask=lambda q: "y"), 0, self.err)
-        self.assertEqual(self.calls, ["apply kit v20", "up"])
+        self.assertEqual(self.calls, ["apply kit v2.20.0", "up"])
 
     def test_yes_on_the_command_line_asks_nothing(self):
         def never(q):
             raise AssertionError("asked: " + q)
         self.assertEqual(self.run_make("--apply", "--yes", ask=never), 0, self.err)
-        self.assertEqual(self.calls, ["apply kit v20", "up"])
+        self.assertEqual(self.calls, ["apply kit v2.20.0", "up"])
         self.assertIn("the usage gate:", "\n".join(self.out))
 
 
@@ -249,11 +249,11 @@ class OneLetter(V20Install):
         return sorted(n for n in os.listdir(box) if "-factory-upgrade-" in n)
 
     def test_one_letter_lists_each_release_walked_and_where_its_notes_are(self):
-        code, out = self.kit_cmd("v20", "--yes")
+        code, out = self.kit_cmd("v2.20.0", "--yes")
         self.assertEqual(code, 0, out[-3000:])
         letters = self.upgrades()
         self.assertEqual(len(letters), 1, letters)
-        self.assertTrue(letters[0].endswith("-factory-upgrade-v20.md"), letters)
+        self.assertTrue(letters[0].endswith("-factory-upgrade-v2-20-0.md"), letters)
         with open(self.P("correspondence/keeper/" + letters[0])) as h:
             body = h.read()
         for r in self.walk:
@@ -263,15 +263,15 @@ class OneLetter(V20Install):
         self.assertIn("a decision note", body)
 
     def test_the_plan_says_one_letter(self):
-        code, out = self.kit_cmd("v20")
+        code, out = self.kit_cmd("v2.20.0")
         self.assertIn("one letter for the walk", out)
         self.assertNotIn("one per release", out)
 
     def test_a_run_stopped_before_it_files_it_once(self):
-        code, out = self.kit_cmd("v20", "--yes", env_extra={"FACTORY_TEST_FAIL_LETTER": "v19.2"})
+        code, out = self.kit_cmd("v2.20.0", "--yes", env_extra={"FACTORY_TEST_FAIL_LETTER": "v2.19.2"})
         self.assertEqual(code, 1, out[-2000:])
         self.assertEqual(self.upgrades(), [])
-        code, out = self.kit_cmd("v20", "--yes")
+        code, out = self.kit_cmd("v2.20.0", "--yes")
         self.assertEqual(code, 0, out[-3000:])
         self.assertEqual(len(self.upgrades()), 1)
 
@@ -284,7 +284,7 @@ class Loss(WayBackBase):
 
     def setUp(self):
         super().setUp()
-        code, out = self.kit_cmd("v20", "--yes")
+        code, out = self.kit_cmd("v2.20.0", "--yes")
         self.assertEqual(code, 0, out[-3000:])
 
     def vgit(self, *args):
@@ -315,11 +315,11 @@ class Loss(WayBackBase):
         self.record = os.path.relpath(records[0], self.P("vault"))
         with open(records[0]) as h:
             data = json.load(h)
-        data["notes"] = (data.get("notes") or []) + ["v20 work"]
+        data["notes"] = (data.get("notes") or []) + ["v2.20.0 work"]
         with open(records[0], "w") as h:
             json.dump(data, h)
         self.vgit("add", self.record)
-        self.vgit("commit", "-q", "-m", "v20 work on the board")
+        self.vgit("commit", "-q", "-m", "v2.20.0 work on the board")
 
     def token(self, said):
         m = re.search(r"--accept-loss ([0-9a-f]{10})", said)
@@ -347,7 +347,7 @@ class Loss(WayBackBase):
             self.assertEqual(self.differ(before, self.state()), [], args)
         code, said = self.back("--apply", "--accept-loss", self.token(self.back()[1]))
         self.assertEqual(code, 0, said[-3000:])
-        self.assertEqual(self.release_now(), "v18")
+        self.assertEqual(self.release_now(), "v2.18.0")
 
     def test_a_changed_list_changes_its_token(self):
         self.work()
@@ -384,7 +384,7 @@ class Loss(WayBackBase):
         self.assertNotIn("--accept-loss", said)
         code, said = self.back("--apply")
         self.assertEqual(code, 0, said[-3000:])
-        self.assertEqual(self.release_now(), "v18")
+        self.assertEqual(self.release_now(), "v2.18.0")
 
 
 if __name__ == "__main__":
