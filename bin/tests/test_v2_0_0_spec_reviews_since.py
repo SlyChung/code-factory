@@ -317,5 +317,27 @@ class TheTwentyFifthReview(S.Spec):
             self.not_ruled(oid, self.answer(oid), "shop/tests.py::test_shop (%s) is" % R1)
 
 
+class TheTwentySixthReview(S.Spec):
+    def judged(self, files, covers=(R2,)):
+        oid = self.order(covers=covers, again=page(test(R2, name="again")))
+        E.TheTwelfthReview.no(self, oid, R2)
+        self.board.report_done(self.vault, oid, self.commit(files), {R2: "test_again"}, "smiths", NOW)
+        return oid
+
+    def test_a_frozen_test_moved_where_pytest_does_not_look_is_refused(self):
+        self.confirmed(covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        with open(os.path.join(self.repo, "tests", "test_one.py")) as h:
+            text = h.read()
+        self.git("rm", "-q", "tests/test_one.py")
+        oid = self.judged({"tests/clock_checks.py": text})
+        self.not_ruled(oid, self.answer(oid), "tests/test_one.py::")
+
+    def test_a_helper_called_req_makes_no_file_of_tests(self):
+        self.confirmed(covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        oid = self.judged({"tests/conftest.py": "import pytest\n\n\ndef req(app, path):\n    return app(path)\n\n\n"
+                                                "@pytest.fixture\ndef test_user():\n    return req(str, 'a')\n"})
+        self.filed(oid, self.answer(oid))
+
+
 if __name__ == "__main__":
     unittest.main()

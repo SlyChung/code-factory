@@ -227,3 +227,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K4 and K5, the twenty-fifth review: 4 findings, all real and fixed (5 tests failing on the code before): a file of any name that
   holds a tag holds tests; a code order keeps the repository its tests order was read in; a task in work shows no other's result; a
   requirement built again after a merge counts for the task that built it.
+- 2026-12-29 K4 and K5, the twenty-sixth review: 3 findings, all real and fixed (3 tests failing on the code before): a frozen test moved to a
+  file not named as a test file is refused, since pytest does not look there; a file of another name holds tests only while a test in
+  it is tagged, not when it calls something `req`; a task given away keeps the result under its old name.

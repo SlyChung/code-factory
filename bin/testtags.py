@@ -201,9 +201,10 @@ def at(repo, sha, path):
 
 
 def _is_tests(repo, path, commits):
-    """Whether a file holds tests: by its name, or by a tag in it at one of the commits."""
+    """Whether a file holds tests: by its name, or because a test in it is tagged at one of the commits."""
     return bool(FILE_RE.search(path) or path.endswith(".py") and any(
-        TAG_RE.search(_run(repo, "show", "%s:%s" % (c, path)) or b"") for c in commits))
+        TAG_RE.search(_run(repo, "show", "%s:%s" % (c, path)) or b"") and any(t.tags for t in (at(repo, c, path) or {}).values())
+        for c in commits))
 
 
 def _files(repo, commits, *args):
@@ -249,7 +250,7 @@ def changes(repo, sha, commits, beside=(), since=None):
     stands on none, against what the repository had before any order's work (since: the first pick). beside: the commits other orders
     were reported at: a test one of them wrote is not this one's. -> {"frozen": [(Test as it was, as it is now or None)], "wrote": [Test],
     "unread": [path]}, or None when git cannot tell. A tagged test that reads as another accepted commit has it was changed there, and a
-    test moved to another file, or given one more tag, is not changed."""
+    test moved to another file named as a test file is, or given one more tag, is not changed."""
     stand, own = bases(repo, sha, commits), full(repo, sha)
     beside = [c for c in beside if not own.startswith(c)]      # another order's report at this same commit excuses nothing
     if not stand:
@@ -302,7 +303,8 @@ def changes(repo, sha, commits, beside=(), since=None):
             n = now.get(w)
             if n is not None and stands(t, n):
                 continue
-            to = next((m for m in moved if m[0] == w.split("::", 1)[1] and stands(t, m[1])), None)
+            to = next((m for m in moved if m[0] == w.split("::", 1)[1] and stands(t, m[1]) and (     # not to where pytest may not look
+                FILE_RE.search(m[1].where.split("::", 1)[0]) or not FILE_RE.search(w.split("::", 1)[0]))), None)
             if n is None and to:
                 moved.remove(to)
                 continue

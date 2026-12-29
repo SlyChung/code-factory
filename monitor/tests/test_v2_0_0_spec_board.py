@@ -123,6 +123,16 @@ class OneRequirementOnTwoTasks(unittest.TestCase):
         derive = board_source.Derive(board_source.read_vault(self.vault))
         self.assertEqual([derive.task_row(derive.v["tasks"]["p1-t%d-builders" % n])["requirements"][0]["result"] for n in (2, 10)], ["passing", None])
 
+    def test_a_task_given_away_keeps_the_result_of_its_old_name(self):
+        import board_source
+        self.write("Conformance/p1-t10-builders.md", note("p1-t10-builders", "failing"))
+        old = os.path.join(self.vault, "Board", "Tasks", "p1-t10-builders.md")
+        with open(old) as h:
+            self.write("Board/Tasks/p1-t10-smiths.md", h.read().replace("p1-t10-builders", "p1-t10-smiths"))
+        os.unlink(old)
+        derive = board_source.Derive(board_source.read_vault(self.vault))
+        self.assertEqual(derive.task_row(derive.v["tasks"]["p1-t10-smiths"])["requirements"][0]["result"], "failing")
+
     def test_the_figures_read_the_newest_task_s_row(self):
         """t10 after t2, by number: its row counts, not the one written last."""
         import efficiency_records

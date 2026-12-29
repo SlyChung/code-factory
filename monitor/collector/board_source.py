@@ -626,7 +626,9 @@ class Derive:
         """A requirement as a goal's card shows it, or a task's row (t): by its own note while it is in work."""
         row = self.results.get(r["id"])
         if row and t and t["state"] != "done":
-            row = ((self.v["conformance"].get(t["id"]) or {}).get("rows") or {}).get(r["id"])
+            notes = self.v["conformance"]         # a task given away has a note under each name: its own now first
+            row = next((notes[n]["rows"][r["id"]] for n in sorted(notes, key=lambda n: (n != t["id"], n)) if naming.short(n) == naming.short(
+                t["id"]) and r["id"] in (notes[n].get("rows") or {})), None)
         return {"id": r["id"], "text": r["text"], "owner_run": r["owner_run"], "check": r["check"],
                 "result": row["result"] if row else None, "replaced_by": row["by"] if row else [],
                 "commit": row["commit"] if row else None}
