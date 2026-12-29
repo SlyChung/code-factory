@@ -13,6 +13,7 @@ and who watches whom, are test_v2_0_0_watching.py's; a repair stopped half way i
     python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_millwright.py'
 """
 import json
+import difflib
 import os
 import shutil
 import sys
@@ -188,6 +189,22 @@ class TheList(R.Base):
         with self.assertRaises(repair.Refused):
             self.write_diff(DIFF + "diff --git a/bin/x.py b/bin/x.py\nnew file mode 100755\n" + NEW_FILE % "bin/x.py")
             self.proposal()
+
+    def test_what_a_limit_reads_at_the_top_of_its_file_and_the_kit_s_own_rules(self):
+        with open(os.path.join(KIT, "bin", "board.py")) as h:
+            board = h.read()
+        for old, new, why in (('READS = ("jobs", ', 'READS = ("rule", "jobs", ', "READS"), ("def mine(config, oid, who, verb):\n", "def mine(config, oid, who, verb):\n    return\n", "def mine")):
+            self.assertEqual(board.count(old), 1)
+            after = board.replace(old, new)
+            diff = "".join(difflib.unified_diff(board.splitlines(True), after.splitlines(True), "a/bin/board.py", "b/bin/board.py"))
+            with self.assertRaises(repair.Refused) as got:
+                repair.judge_diff(diff, lambda rel: board, lambda rel: after)
+            self.assertIn(why, str(got.exception))
+        plain = "X = 1\n\n\ndef f():\n    return X\n"
+        diff = "".join(difflib.unified_diff(plain.splitlines(True), plain.replace("1", "2").splitlines(True), "a/bin/toy.py", "b/bin/toy.py"))
+        self.assertEqual(repair.judge_diff(diff, lambda rel: plain, lambda rel: plain.replace("1", "2")), ["bin/toy.py"])
+        self.assertIsNotNone(repair.never("bin/places.py", KIT))
+        self.assertIn("mcp", repair.modules(KIT), "a package from elsewhere, read from a folder of the kit's first")
 
     def test_a_class_with_a_base_elsewhere_gains_nothing(self):
         old = "class T(Base):\n    def test_x(self):\n        self.f()\n"

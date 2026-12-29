@@ -99,3 +99,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   way back from before the change is there (a third fault, found by the test).
 - 2026-12-29 part 6, K1, review 23: 2 findings, both fixed, 2 tests failing first. A repair's test that leaves its process group (a Mac's
   way out of the check) is refused by its words; what an install of the same release replaces is kept beside the way back, not in it.
+- 2026-12-29 part 6, K1, review 24: 3 findings, all fixed, 1 test failing first. What a limit's function reads at the top of its file is
+  as far out of reach as the function; `bin/places.py` holds a usage limit, so no repair touches it; a new file takes the name of no
+  package from elsewhere that the kit imports.

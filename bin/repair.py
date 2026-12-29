@@ -75,6 +75,7 @@ NEVER = (
     ("bin/outgoing.py", "the scan of what leaves the factory"),
     ("bin/fleetwatch.py", "the watcher, which holds the factory to its usage limits and runs the millwright's requests"),
     ("bin/usagecheck.py", "the usage check before a hold lifts"),
+    ("bin/places.py", "the usage limit on extra places"),
     ("bin/typist.py", "the kit's one sender, which asks the halt before every line"),
     ("bin/fleetlib.py", "the code that tells the owner from an agent"),
     ("bin/agentup.py", "the code that tells what runs, and what the owner stopped"),
@@ -117,7 +118,7 @@ NEVER = (
 SENSITIVE = re.compile(r"\b(?:gate_is_shut|gate_shut|usage_gate|starts_held|pace_\w+|holding|owner_shell_refusal|owner_only|"
                        r"owners_alone|may_run|run_script|owner_restart\w*|agents_run_it|session_agent|never_served|sudo|_signed_in|_cookie|_cookie_ok|_origin_ok|"
                        r"_guard|_login|_allowed_host|_public|_origins|_secure|_protected|"
-                       r"_unauthorized|secret|_never|_served|may_act_as|compare_digest|\w+_refused|\w+_refusal|_device_post|token_matches|cookie_values|announce_login|devices_path|front_door|FrontDoor)\b|CLAUDECODE|CLAUDE_CODE_|"
+                       r"_unauthorized|secret|_never|_served|may_act_as|compare_digest|\w+_refused|\w+_refusal|_device_post|token_matches|cookie_values|announce_login|devices_path|front_door|FrontDoor)\b|\bdef\s+(?:mine|caller)\b|CLAUDECODE|CLAUDE_CODE_|"
                        r"\bconfig\.(?:gate|halt|repair)\b|\[[\"']may[\"']\]|\bfrom\s+(?:halt|repair|restarts|lookout)\s+import\b|"
                        r"\bimport\s+(?:[\w.]+(?:\s+as\s+\w+)?\s*,\s*)*(?:halt|repair|restarts|lookout)\b|"
                        r"\b(?:import_module|__import__)\s*\(\s*[\"'](?:halt|repair|restarts|lookout)\b|"
@@ -420,11 +421,13 @@ def judge_diff(text, old_of, new_of, kit=KIT):
         for at, to, sign, words in changes:
             told = SENSITIVE.search(words) or whole     # a script of another language: its functions are not read, so all of it
             where, line = (was or [], at) if sign == "-" else (now, to)
-            for first, last, name, body in where:
-                if first <= line <= last:
-                    if name not in mine:
-                        mine.append(name)
-                    told = told or SENSITIVE.search(body)
+            inside = [f for f in where if f[0] <= line <= f[1]]
+            for _, _, name, body in inside:
+                if name not in mine:
+                    mine.append(name)
+                told = told or SENSITIVE.search(body)
+            if python and not inside and not told:
+                told = read_by_a_limit(both[0] if sign == "-" else both[1], line, was or now)
             if told:
                 raise Refused("%s asks the usage limits, the halt or who the owner is where the diff changes it (%s): no repair "
                               "may touch that; it changes only by a release, so the fix is reported, not made: factory "
@@ -436,14 +439,35 @@ def judge_diff(text, old_of, new_of, kit=KIT):
     return causes
 
 
+def read_by_a_limit(text, line, functions_there):
+    """For a line outside every function: whether what it sets there is read by a function no repair may change. -> a match, or
+    None."""
+    held = [body for _, _, _, body in functions_there if SENSITIVE.search(body)]
+    for node in ast.parse(text).body if held else []:
+        if node.lineno <= line <= node.end_lineno:
+            for x in ast.walk(node):
+                names = [x.id] if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store) else [
+                    (n.asname or n.name).split(".")[0] for n in x.names] if isinstance(x, (ast.Import, ast.ImportFrom)) else [
+                    x.name] if isinstance(x, ast.ClassDef) else []
+                for body in held if names else []:
+                    found = re.search(r"\b(?:%s)\b" % "|".join(map(re.escape, names)), body)
+                    if found:
+                        return found
+    return None
+
+
 def modules(kit=KIT):
-    """Every name a Python file of the kit's imports: the standard library's, and each module of the kit, the installed one
-    and this. One made beside it under the same name, a package's folder too, would be read in its place."""
+    """Every name a Python file of the kit's imports: the standard library's, each module of the kit, the installed one
+    and this, and each package from elsewhere that one of them names. One made beside it under the same name, a package's folder too, would be read in its place."""
     out = {n.lower() for n in sys.stdlib_module_names}
     for top in {kit, KIT}:
         for where, folders, names in os.walk(top):
             folders[:] = [d for d in folders if d not in (".git", "node_modules", "__pycache__", "tests", ".test-run")]
             out |= {n[:-3].lower() for n in names if n.endswith(".py")}
+            for n in names:
+                if n.endswith(".py"):
+                    with open(os.path.join(where, n), encoding="utf-8", errors="replace") as h:
+                        out |= {x.lower() for x in re.findall(r"^\s*(?:import|from)\s+(\w+)", h.read(), re.M)}
     return out
 
 
