@@ -818,7 +818,7 @@ def merge(vault, tid, into, why, who, now, ticked=()):
         orders = [("orders", dict(o, covers=own)) for o in board.task_orders(rec, into) if o["status"] != "withdrawn" and not o.get("covers")]
         listed = {r["id"]: r for r in board.requirements(target)}
         for r in moved:
-            tests = specreqs.is_removed(r) and specreqs.tests_left(vault, rec, r["id"], target)          # whichever task they were accepted on
+            tests = specreqs.is_removed(r) and specreqs.to_retire(vault, rec, r["id"], target)          # whichever task they were accepted on
             if specreqs.is_removed(r) and finished(rec, tid, r) and r["id"] not in listed and not tests:          # nothing to bring
                 continue
             if r["id"] in listed:                 # v2.0.0 (K4): one of the spec's, on both: it stands once

@@ -215,7 +215,7 @@ class TheAnswer(Inspected):
     def test_two_reports_whose_answers_come_back_out_of_order(self):
         self.give(3)
         first = self.report()
-        second = self.reported("beta")
+        second = self.report()
         a, b = self.answer(first, "deny", failed=["t1302-r1"]), self.answer(second)
         self.not_ruled(first, b, "it is the answer for %s, not %s" % (second, first))
         self.filed(second, b)

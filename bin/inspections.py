@@ -151,13 +151,25 @@ def repository(config, rec, o):
     name = places.repo_of(rec, o)
     if name == "vault":
         return name, config.vault_dir
-    paths = [p for p, _ in fleetkit.crew_repositories(config) if name is None or os.path.basename(p) == name]
+    crews = [p for p, _ in fleetkit.crew_repositories(config)]
+    paths = [p for p in crews if name is None or os.path.basename(p) == name]
     sha = (o.get("report") or {}).get("commit")
-    if sha and (name is None or len(paths) > 1):          # its task names none, or two share its name: the commit tells
+    if sha and not paths:                                 # a component that is no repository's name: the commit tells, and names it
+        name, paths = None, crews
+    if sha and (name is None or len(paths) > 1):          # its task names none, or two share its name: the same
         paths = [p for p in paths if _holds(p, sha)]
     if len(paths) != 1:
         return name, None
     return name or os.path.basename(paths[0]), paths[0]
+
+
+def _no_repository(config, rec, o):
+    """[why nothing of an order can be accepted]: what it did to the tests is read in a repository, and none is known (v2.0.0, K4). []
+    for a check, which has no commit, and in a factory whose crews have no repository yet."""
+    import fleetkit
+    if kind_of(o) == MET or not fleetkit.crew_repositories(config):
+        return []
+    return ["the kit finds no one repository of the crews' that holds that commit: the order is reported again at the commit its work is in"]
 
 
 def _holds(path, sha):
@@ -524,7 +536,7 @@ def judge(config, rec, o, answer):
         if unproved:
             raise Wrong("it confirms, and its row for %s reads %s: a requirement confirmed is %s" % (
                 unproved[0]["requirement"], unproved[0]["result"], " or ".join(PROVED)))
-        wrong = tests_wrong(config, rec, o, asked, now, at)[1] if now and at and asked != MET else []
+        wrong = tests_wrong(config, rec, o, asked, now, at)[1] if now and at and asked != MET else _no_repository(config, rec, o) if now else []
         if wrong:
             raise Wrong("it confirms, and at %s %s" % (now, "; ".join(wrong)))
     had = set(o.get("risk") or []) | set(o.get("raised") or [])
@@ -532,13 +544,18 @@ def judge(config, rec, o, answer):
     return {"raised": [r for r in answer["touches"] if r not in had], "why": [w for _, w in why]}
 
 
-def accepted_at(rec, o, name):
+def _elsewhere(theirs, name, crews):
+    """Whether an order works in another repository than name: by a name some crew's repository has. crews: those names."""
+    return theirs != name and theirs in crews
+
+
+def accepted_at(rec, o, name, crews=()):
     """The commits of a repository whose tests stand accepted: each tests and code order's the inspector confirmed, and each merge
     he checked; o's own tests, where it is the code order of them."""
     import places
     out = [(o.get("frozen") or {}).get("commit")]
     for x in rec.orders.values():
-        if x["id"] == o["id"] or name is not None and places.repo_of(rec, x) not in (name, None):
+        if x["id"] == o["id"] or name is not None and _elsewhere(places.repo_of(rec, x), name, crews):
             continue
         out.append((x.get("frozen") or {}).get("commit"))
         if x.get("status") == "done" and x.get("kind") != "built":
@@ -561,24 +578,27 @@ def may_lines(rec, spec, o, asked):
                                                 or "none")]
 
 
-def beside(rec, o, name):
+def beside(rec, o, name, crews=()):
     """The commits other orders of the repository were reported at and are not ruled on yet, or were sent back at: what they did to
     the tests is theirs to answer for, not that of an order whose commit stands on them."""
     import places
     out = []
     for x in rec.orders.values():
-        if x["id"] != o["id"] and x.get("status") not in ("done", "withdrawn") and (name is None or places.repo_of(rec, x) in (name, None)):
+        if x["id"] != o["id"] and x.get("status") not in ("done", "withdrawn") and (name is None or not _elsewhere(
+                places.repo_of(rec, x), name, crews)):
             out += [(x.get("report") or {}).get("commit")] + [r.get("commit") for r in x.get("rulings") or []]
     return [c for c in dict.fromkeys(out) if c]
 
 
 def tests_wrong(config, rec, o, asked, commit, path):
     """v2.0.0 (K4): what the kit reads itself of the tests a report changed. -> ([what the brief says], [what no confirm passes])."""
+    import fleetkit
     import testtags
     spec = specreqs.read(config.vault_dir)
     may, name = may_change(rec, spec, o, asked), repository(config, rec, o)[0]
+    crews = {os.path.basename(p) for p, _ in fleetkit.crew_repositories(config)} | {"vault"}
     said = may_lines(rec, spec, o, asked)
-    got = testtags.changes(path, commit, accepted_at(rec, o, name), beside(rec, o, name), o.get("picked_at"))
+    got = testtags.changes(path, commit, accepted_at(rec, o, name, crews), beside(rec, o, name, crews), o.get("picked_at"))
     if got is None:
         why = "the kit could not read what it did to the tests" if _holds(path, commit) else "the repository holds no such commit"
         return said + ["refused as it stands: " + why], [why + ": the order is reported again at the commit its work is in"]
@@ -878,10 +898,13 @@ def brief(config, oid, now=None, start=False):
         board.ended(x), datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")) for x in board.runs_ended_well(rec, o.get("task"))]
     for r in board.requirements(task) if task else []:
         if r["id"] in may:
+            if specreqs.is_removed(r) and asked != TESTS:
+                out.append("- ^%s %s: it has no row" % (r["id"], specreqs.said(r, spec) if specreqs.settled(r) else specreqs.NO_ROW))
+                continue
             out.append("- ^%s %s%s%s" % (r["id"], specreqs.said(r, spec), " [test: %s]" % tests[r["id"]] if tests.get(r["id"]) else "",
                                          " [met at: %s]" % report["met"][r["id"]] if (report.get("met") or {}).get(r["id"])
                                          else ""))
-            out += _marks(r, asked, report.get("ran"), ran, r["id"] in (report.get("met") or {})) + [
+            out += [] if specreqs.is_removed(r) else _marks(r, asked, report.get("ran"), ran, r["id"] in (report.get("met") or {})) + [
                 "  " + l for l in specreqs.under(r, spec)] + _section(config, r, spec)
     if not may:
         out.append("- none: a chore; its text is what it is judged by")
@@ -889,6 +912,7 @@ def brief(config, oid, now=None, start=False):
     if report.get("commit") and path and asked != MET:
         out += tests_wrong(config, rec, o, asked, report["commit"], path)[0]
     else:
+        out += ["refused as it stands: " + w for w in _no_repository(config, rec, o)] if report.get("commit") else []
         out += may_lines(rec, spec, o, asked)
     if o.get("text"):
         out.append("the order's text: %s" % o["text"])

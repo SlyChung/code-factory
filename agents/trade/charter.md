@@ -83,7 +83,7 @@ itself, not a summary.** It also states:
   worktree base explicitly. **If the tree is dirty, report it and stop.**
 - **The repository's prohibitions, verbatim.**
 - **What not to run, as a command exclusion, not as prose.**
-- **For an order with `replaces:`, the replaced IDs and the frozen tests tagged with them.**
+- **The requirements whose frozen tests it may change (`show` names them), and those tests.**
 - **For the code order, the frozen test files.**
 
 **You write each repository's state; a subagent never does.**

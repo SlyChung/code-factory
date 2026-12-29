@@ -2018,12 +2018,16 @@ def unmeet(vault, now, who="kit"):
         for tid in sorted(rec.tasks, key=naming.sort_key):
             t = rec.tasks[tid]
             if t.get("left") or t["front"].get("state") == "done" or task_state(rec, tid) == "done" or not any(
-                    "says" in r for r in requirements(t)):
+                    "says" in r or specreqs.is_removed(r) for r in requirements(t)):
                 continue
             spec = specreqs.read(vault) if spec is None else spec
             item, ids = json.loads(json.dumps(t)), []
             for r in requirements(item):
-                if "says" in r and r["id"] in spec and r["says"] != specreqs.digest(spec[r["id"]]):     # on no page: it may be on its
+                if specreqs.is_removed(r) and specreqs.is_spec(r) and specreqs.digest(spec.get(r["id"])):          # the drop was taken back
+                    r["lines"] = [l for l in r.get("lines") or [] if not l.strip().startswith("removed::")]
+                    r["past"] = specreqs.newest(rec, tid)
+                    ids.append(r["id"])
+                elif "says" in r and r["id"] in spec and r["says"] != specreqs.digest(spec[r["id"]]):     # on no page: it may be on its
                     for k in specreqs.KEPT:                                                   # way to another, and the check names it
                         r.pop(k, None)
                     r["lines"] = [l for l in r.get("lines") or [] if not l.strip().startswith("met::")]
@@ -2446,11 +2450,11 @@ def _listed(vault, rec, item, rid):
                 (rec.goals.get(st.homes.get(item["id"])) or {}).get("front") or {}).get("state") == "accomplished":
             raise Refused("add requirement: %s is done, and its goal or its phase with it: a new task lists %s to retire its tests "
                           "(`factory board add task`)" % (item["id"], rid))
-        specreqs.drop(rec, item, had, tests=specreqs.tests_left(vault, rec, rid, item))
+        specreqs.drop(rec, item, had, tests=specreqs.to_retire(vault, rec, rid, item))
         return None
     entry = {"id": rid, "text": "", "spec": True, "lines": []}
     if gone:                                      # an order written before it was listed was not written to retire its tests
-        specreqs.drop(rec, item, entry, tests=specreqs.tests_left(vault, rec, rid, item))
+        specreqs.drop(rec, item, entry, tests=specreqs.to_retire(vault, rec, rid, item))
     return entry
 
 
@@ -3099,7 +3103,7 @@ def run(argv, config, who, now, out=print):
     if name == "show" and len(a) == 2:
         rec, rid = load(vault), a[1].lstrip("^")
         if vaultnotes.REQ_ID_RE.fullmatch(rid) and rec.find(a[1])[1] is None:        # v2.0.0 (K4): a requirement's own record
-            lines = specreqs.show(rec, rid, specreqs.read(vault), specreqs.conformance(vault, rec))
+            lines = specreqs.show(rec, rid, specreqs.read(vault), specreqs.conformance(vault, rec), specreqs.proved_before(vault))
             if not lines:
                 raise Refused("%s is no requirement of the spec, nor of a task" % rid)
         else:

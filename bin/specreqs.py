@@ -39,6 +39,7 @@ SAYS_RE = re.compile(r"^(?:(?P<added>Added, as) (?P<a>[a-z0-9-]+-r[0-9]+):|(?P<c
 REQ_ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*-r[0-9]+")
 OLD_TAGS = "Board/Old tags.md"                            # K5: tests written before this factory, by the tags they carry
 KEPT = ("says", "said_at", "past")        # what the record keeps of a task's entry and its note does not show
+NO_ROW = "removed from the spec: its tests order retires its tests, and nothing of it is judged here"
 NO_TESTS = "it had no test to retire"
 SETTLED = "  removed:: the spec drops it: " + NO_TESTS
 REMOVED = "  removed:: the spec drops it: its tests are retired"
@@ -271,24 +272,28 @@ def accepted(rec, rid, repo=None, besides=None):
     return max(held, key=lambda o: (o.get("said_at") or 0, o["id"]), default=None)
 
 
-def tests_left(vault, rec, rid, item):
-    """Whether tests of a requirement the spec dropped are there still, in the repository a task (item) works in: accepted there, or
-    from before this factory (Board/Old tags.md), and retired there by no order since. A code order accepts no test, but may have come
-    without a tests order, so its words count as older than any retiring. A task of the owner's works in none: any repository counts."""
+def tests_left(rec, rid, before):
+    """The repositories that hold tests of a requirement still: {name}, None for one not known. There they were accepted, and retired
+    by no order since. A code order accepts none, but may have come without a tests order, so its words count as older than any retiring;
+    so do tests from before this factory (before: proved_before, Board/Old tags.md), wherever they are."""
     import places
-    name = (item.get("front") or {}).get("component")
-    accepted_at, retired_at = {}, {}
+    held, retired = {}, {}
     for o in rec.orders.values():
-        repo = places.repo_of(rec, o)
-        if rid in (o.get("says") or {}):
-            accepted_at[repo] = max(accepted_at.get(repo, 0), 0 if o.get("kind") == "code" else o.get("said_at") or 0)
+        repo, at = places.repo_of(rec, o), o.get("said_at") or 0
         if rid in (o.get("retired") or []):
-            retired_at[repo] = max(retired_at.get(repo, 0), o.get("said_at") or 0)
-    names = {name} if name and name != "owner" else set(accepted_at) | set(retired_at) | {None}
+            retired[repo] = max(retired.get(repo, 0), at)
+        elif rid in (o.get("says") or {}):
+            held[repo] = max(held.get(repo, 0), 0 if o.get("kind") == "code" else at)
+    if rid in before:
+        held.setdefault(None, 0)
+    return {r for r, at in held.items() if at > max([t for x, t in retired.items() if r is None or x in (r, None)], default=-1)}
 
-    def newest(at, repo):
-        return max([t for r, t in at.items() if r in (repo, None)], default=-1)
-    return any(newest(retired_at, n) < max(newest(accepted_at, n), 0 if rid in proved_before(vault) else -1) for n in names)
+
+def to_retire(vault, rec, rid, item):
+    """Whether a task (item) that lists a requirement the spec dropped has tests of it to retire: those of its own repository; for one of the
+    owner's, which works in none, any."""
+    left, name = tests_left(rec, rid, proved_before(vault)), (item.get("front") or {}).get("component")
+    return bool(left & {name, None}) if name and name != "owner" else bool(left)
 
 
 def may_change(rec, spec, o):
@@ -304,7 +309,8 @@ def may_change(rec, spec, o):
             continue
         now, last = spec.get(r["id"]), accepted(rec, r["id"], places.repo_of(rec, o), o["id"])
         if is_removed(r):
-            out[r["id"]] = "removed"
+            if now is None or now.how == "removed":          # or the change that dropped it was taken back (board.unmeet)
+                out[r["id"]] = "removed"
         elif now is not None and (last["says"][r["id"]] != digest(now) if last else now.how == "changed"):
             out[r["id"]] = "changed"
     return out
@@ -340,15 +346,15 @@ def of_order(rec, o, spec):
     for r in board.requirements(task) if task else []:
         if r["id"] in covers:
             gap = " (a gap: factory board gap add)" if is_spec(r) and not is_removed(r) and r["id"] not in spec else ""
-            out.append("^%s %s%s" % (r["id"], said(r, spec), gap))
+            out.append("^%s %s%s" % (r["id"], said(r, spec) if inspections.kind_of(o) == inspections.TESTS or not is_removed(r) or settled(r) else NO_ROW, gap))
             out += ["  " + l for l in under(r, spec)]
     return out + (inspections.may_lines(rec, spec, o, inspections.kind_of(o)) if out else [])
 
 
-def record(rec, rid, spec, conf=None):
+def record(rec, rid, spec, conf=None, before=()):
     """What the board knows of a requirement: {"id", "state", "tests", "tasks", "open", "orders"}, or None for one no task
     lists. It is `proven` only when a task has built it as the spec says it now, and every open task that lists it has. conf: {task: its conformance
-    rows}: a row that reads failing or waits on the owner says so, that of the newest task that has one."""
+    rows}: a row that reads failing or waits on the owner says so, that of the newest task that has one. before: proved_before(vault)."""
     import board
     import closing
     tasks = sorted((t for t in rec.tasks if any(r["id"] == rid for r in board.requirements(rec.tasks[t]))), key=naming.sort_key)
@@ -357,7 +363,8 @@ def record(rec, rid, spec, conf=None):
     entry = {t: next(r for r in board.requirements(rec.tasks[t]) if r["id"] == rid) for t in tasks}
     orders = sorted((o for o in rec.orders.values() if o.get("task") in entry and rid in board.coverable(rec, o)
                      and o.get("status") != "withdrawn"), key=lambda o: naming.sort_key(o["id"]))
-    built = [t for t in tasks if closing.finished(rec, t, entry[t])]
+    dropped_now = digest(spec.get(rid)) == "" and is_spec(entry[tasks[-1]])
+    built = [t for t in tasks if closing.finished(rec, t, entry[t]) and (dropped_now or not is_removed(entry[t]))]
     left = [t for t in tasks if t not in built and not rec.tasks[t].get("left") and board.task_state(rec, t) != "done"]
     tests = {}
     for o in orders:
@@ -370,19 +377,23 @@ def record(rec, rid, spec, conf=None):
         (entry[t].get("said_at") or 0, entry[t]["says"]) for t in built if entry[t].get("says")]      # by its tests, or met
     if state == "proven" and said_then and now is not None and now.how != "removed" and max(said_then)[1] != digest(now):
         state = "not proven since the spec changed it"
-    if digest(now) == "" and is_spec(entry[tasks[-1]]):       # the spec dropped it
+    held = tests_left(rec, rid, before)
+    if state == "proven" and not dropped_now and not held and any(rid in (o.get("retired") or []) for o in rec.orders.values()):
+        state = "not proven: its tests were retired"          # the spec dropped it, and has it again
+    if dropped_now:
         gone = [t for t in built if is_removed(entry[t])]
-        state, tests = ("removed", {}) if gone and not left else ("dropped by the spec, its tests not retired yet", tests)
+        state, tests = ("removed", {}) if gone and not left and not held else ("dropped by the spec, its tests not retired yet%s" % (
+            " in " + ", ".join(sorted(r for r in held if r)) if held - {None} else ""), tests)
     elif state == "proven" and row and row["result"] in ("failing", "owner run"):
         state = {"failing": "failing", "owner run": "waits on the owner's run"}[row["result"]]
     return {"id": rid, "state": state, "tests": sorted(tests), "tasks": tasks, "open": left, "orders": [o["id"] for o in orders],
             "commit": row["commit"] if row else None}
 
 
-def show(rec, rid, spec, conf=None):
+def show(rec, rid, spec, conf=None, before=()):
     """`factory board show <requirement>`: its state, its words, its tests and what touched it, [lines]; [] for none known."""
     import board
-    got, now = record(rec, rid, spec, conf), spec.get(rid)
+    got, now = record(rec, rid, spec, conf, before), spec.get(rid)
     if got is None and now is None:
         return []
     got = got or {"state": "on no task", "tests": [], "tasks": [], "open": [], "orders": [], "commit": None}

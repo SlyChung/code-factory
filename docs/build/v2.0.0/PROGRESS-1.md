@@ -176,3 +176,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   one way: an order keeps the requirements whose tests it retired (`retired`), apart from the words tests were accepted on (`says`), and a
   dropped one owes a retirement while the newest of the two in the task's repository is an acceptance. The task's line says which it is
   (`removed:: ... it had no test to retire`), so the screens and the record say the same. A check order keeps the words it was judged on.
+- 2026-12-29 K4 and K5, the ninth review: 7 findings, all real, each fixed (5 tests failing on the code before). The eighth's commit held two test
+  files a bad split had broken, so their tests did not run there; they are whole again, and a commit now waits for the files it changes to pass.
+  A dropped requirement reads removed once every repository that held its tests retired them; a drop taken back is owed again; an order
+  whose repository the kit cannot tell is not accepted; no row and no run is asked for a dropped one; three pages still named `replaces:`
+  alone.

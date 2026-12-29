@@ -268,12 +268,13 @@ def title_and_requirements(body, nid):
 def retired(tasks):
     """v2.0.0 (K4): the spec's requirements whose tests are gone: a task that lists each to retire them is done, and no open one lists it.
     Nothing waits on a run of one, whatever an older task's conformance note says. tasks: {id: a parsed task}."""
-    gone, left = set(), set()
+    gone, left = set(), set()                     # {(requirement, the repository its task works in)}
     for t in tasks.values():
         for r in t.get("requirements") or []:
             if r.get("spec"):
-                (left if t["state"] != "done" else gone if r.get("removed") else set()).add(r["id"])
-    return gone - left
+                (gone if t["state"] == "done" and r.get("removed") else left if t["state"] != "done" else set()).add((r["id"], t.get("component")))
+    built = {(r["id"], t.get("component")) for t in tasks.values() for r in t.get("requirements") or [] if t.get("component") != "owner"}
+    return {rid for rid, _ in gone} - {rid for rid, _ in left} - {rid for rid, _ in built - gone}          # each repository's own
 
 
 def check_paths(value):
