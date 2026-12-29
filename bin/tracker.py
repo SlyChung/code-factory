@@ -246,11 +246,11 @@ def settled(config, key, now=None):
             post = r["posts"].get(k)
             if post is None or post["op"] == "progress":
                 continue
-            if post["cards"]:
+            if not post["cards"]:
+                del r["posts"][k]
+            elif not post.get("down"):
                 post["down"] = True
                 post.pop("tried", None)
-            else:
-                del r["posts"][k]
 
 
 # ---------------------------------------------------------------- what is to be done now
@@ -443,15 +443,12 @@ def _take_down(config, session, key, card):
     try:
         ask(config, session, config.tracker["takedown"], {"id": card.get("id"), "key": card["token"]})
     except Lost as problem:
-        with record(config) as r:                 # with no answer at all it may have been done: a no from now on says it was
+        with record(config) as r:                 # with no answer at all it may be down already: it is no more counted as up
             for c in r["posts"][key]["cards"]:
                 if c["token"] == card["token"] and _is_down(problem):
                     c["asked"] = True
         raise
     except Refused as problem:
-        if card.get("asked"):
-            _card(config, key, card["token"], gone=True)
-            return "%s: taken down" % key
         if _count(config, key, card) < REFUSALS:
             raise
         _tell(config, key, card, "It is settled or has changed, and your tracker will not take the notice down (%s). If it "
@@ -474,7 +471,10 @@ def _found(answer, path, token):
         return NOTHING
     for row in rows if isinstance(rows, list) else ():
         if token in json.dumps(row):
-            return pick(row, rest) if rest else row
+            ref = pick(row, rest) if rest else row
+            if ref is NOTHING:
+                raise Refused("the search found the notice and does not say which it is")
+            return ref
     if at is None and pick(answer, path) is NOTHING:
         return NOTHING
     raise Refused("nothing the search found shows the notice's reference")
@@ -567,7 +567,7 @@ def _when(config, t):
     return datetime.datetime.fromtimestamp(t, zone(config)).strftime("%Y-%m-%d %H:%M")
 
 
-def _moved(config, r):
+def _moved(config, r, now):
     """Another tracker than the one the record is of: nothing is up there, and no id of the old one's means anything.
     `untried` until it has answered."""
     here = place(config)
@@ -578,6 +578,8 @@ def _moved(config, r):
             for name in ("tried", "refusals", "why"):
                 p.pop(name, None)
             if p["op"] == "notice":
+                p["since"] = now                  # its wait for this tracker begins; one its caller has been told is up
+                p["own"] = bool(p.get("own") and not p["cards"])        # ... is the pass's to put up here
                 p["cards"] = []
                 _tidy(r, key)
         r.pop("down", None)
@@ -610,7 +612,7 @@ def flush(config, now=None, open_client=client):
             return out
         with record(config) as r:
             now = clock()
-            _moved(config, r)
+            _moved(config, r, now)
             for key in list(r["posts"]):
                 _tidy(r, key, own=True)
             if is_set(config):
@@ -683,7 +685,7 @@ def notice(config, key, title, text, to="owner", now=None):
             if not mine or _halted(config):
                 return False
             with record(config) as r:
-                _moved(config, r)
+                _moved(config, r, clock())
                 post = _want(r, key, title, text, clock(), own=True, to=to)
             try:
                 if _next(config, post, clock(), asked=True)[0]:

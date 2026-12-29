@@ -989,9 +989,10 @@ class TheFifthReview(Base):
         self.ask(text="B", now=NOW + 1)
         self.pass_(NOW + 1)
         self.far.before = lambda name: setattr(self.far, "refuse", "already done" if name == "finish_task" else None)
-        self.pass_(NOW + 6 * MIN)
+        for h in range(1, 6):                     # a no may mean that it is done, or not now: five of them
+            self.pass_(NOW + h * 6 * MIN)
         self.assertEqual([t["notes"].split("\n")[0] for t in self.far.open_tasks()], ["B"])
-        self.assertEqual(self.letters(), [])
+        self.assertIn("If it is still there", self.letters()[0])
 
     def test_a_line_that_stays_in_the_factory_is_told(self):
         tracker.want_progress(self.config, "day-1", "write to ann@example.invalid", NOW)
@@ -1011,8 +1012,9 @@ class TheSixthReview(Base):
         self.pass_(NOW + 1)
         self.ask(now=NOW + 2)
         self.far.before = lambda name: setattr(self.far, "refuse", "already done" if name == "finish_task" else None)
-        self.pass_(NOW + 6 * MIN)
-        self.assertEqual((len(self.far.open_tasks()), self.letters()), (1, []))
+        for h in range(1, 7):
+            self.pass_(NOW + h * HOUR)
+        self.assertEqual(len(self.far.open_tasks()), 1)
 
     def test_a_halt_between_two_steps(self):
         import halt
@@ -1078,6 +1080,72 @@ class TheSixthReview(Base):
             self.ask(text=str(n // 4), now=NOW + n * 5 * MIN)
             self.pass_(NOW + n * 5 * MIN)
         self.assertGreater(len(self.far.tasks), 1)
+
+
+class TheSeventhReview(Base):
+    """What the seventh review of it found."""
+
+    def moved(self):
+        self.far.stop()
+        self.far = trackers.Tracker().start()
+        self.addCleanup(self.far.stop)
+        self.settings()
+
+    def test_another_tracker_whose_key_comes_later(self):
+        self.ask()
+        self.pass_()
+        self.put_key(self.config, "another-key")
+        self.moved()
+        self.pass_(NOW + 5 * HOUR)
+        self.assertEqual(self.letters(), [])
+        self.put_key(self.config)
+        self.pass_(NOW + 5 * HOUR + 6 * MIN)
+        self.assertEqual(len(self.far.tasks), 1)
+
+    def test_a_caller_s_notice_goes_along_to_another_tracker(self):
+        self.assertTrue(tracker.notice(self.config, "d1", "The kit was mended", "x", now=NOW))
+        self.moved()
+        self.pass_(NOW + 1)
+        self.assertEqual([t["title"] for t in self.far.tasks], ["The kit was mended"])
+
+    def test_a_takedown_not_done_is_not_called_done(self):
+        self.ask()
+        self.pass_()
+        tracker.settled(self.config, "q1", NOW)
+        self.settings(more="timeout_seconds = 1")
+        run = self.far.run
+        self.far.run = lambda name, a: 1 / 0 if name == "finish_task" else run(name, a)
+        self.pass_(NOW + 1)
+        self.far.run, self.far.refuse = run, "try again in a minute"
+        self.pass_(NOW + 10 * MIN)
+        self.far.refuse = None
+        self.pass_(NOW + 20 * MIN)
+        self.assertEqual((self.far.open_tasks(), self.letters()), ([], []))
+
+    def test_one_found_with_no_number_yet_is_not_sent_again(self):
+        self.settings(find=trackers.FIND)
+        self.far.lose, run = 1, self.far.run
+        self.ask()
+        self.pass_()
+        self.far.run = lambda name, a: {"tasks": [dict(t, id=None) for t in run(name, a)["tasks"]]} if name == "find_tasks" else run(name, a)
+        self.pass_(NOW + 11 * MIN)
+        self.assertEqual(len(self.far.tasks), 1)
+
+    def test_settled_said_at_every_turn_changes_no_wait(self):
+        self.ask()
+        self.pass_()
+        self.far.refuse = "busy"
+        for n in range(8):
+            tracker.settled(self.config, "q1", NOW + n * MIN)
+            self.pass_(NOW + n * MIN)
+        self.far.refuse = None
+        self.pass_(NOW + HOUR)
+        self.assertEqual((self.far.open_tasks(), self.letters()), ([], []))
+
+    def test_a_server_s_address_listed_with_a_port(self):
+        for port in (":8443", ":*"):
+            self.settings(rest='\n[mcp]\npublic_hosts = ["mcp.shop.example.invalid%s"]\n' % port)
+            self.assertIn("address", outgoing.refusal(self.config, "see https://mcp.shop.example.invalid/x") or "")
 
 
 class WithNoTracker(Base):

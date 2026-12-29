@@ -79,7 +79,7 @@ The other settings, with their defaults, are in [the settings reference](build/f
 - **An answer lost:** the notice may be up. It is looked for (`find`) after 10 minutes, or you are told; it is never
   just sent again.
 - **Not taken down:** a tracker that fails at it is asked until it does it. One that refuses five times is asked no more,
-  and a letter says the notice is yours to take down.
+  and a letter says that the notice, if it is still there, is yours to take down.
 - **A notice changed:** the old one is taken down and the new one put up, so there is one for each thing.
 
 ## What leaves the factory

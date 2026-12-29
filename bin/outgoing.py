@@ -107,7 +107,8 @@ def refusal(config, text):
     if IPV4_RE.search(text) or _ipv6(text):
         return "a host's address"
     for host in [config.monitor.get("public_host")] + list(config.mcp.get("public_hosts") or ()):
-        if isinstance(host, str) and host and host.lower() in text.lower():
+        host = re.sub(r":(?:\d+|\*)$", "", host) if isinstance(host, str) else ""
+        if host and host.lower() in text.lower():
             return "the address of one of the factory's own servers"
     if PHONE_RE.search(text):
         return "a phone number"

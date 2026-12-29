@@ -37,3 +37,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   lost notice is taken only for a task that shows its own reference, so a loose search never closes one of the owner's;
   a search refused five times is given up and he is told; a halt stops a pass between two steps; the three commands
   refuse a caller that left its session, by `CLAUDECODE`.
+- 2026-12-29 K1, the seventh review: 6 findings, all real, each fixed (6 of 6 new tests failing on the commit before). What
+  is up goes along to a tracker newly set, its wait begun again, a caller's own included. The fifth review's reading of a
+  takedown refused after a lost answer is taken back: a no may mean "not now", so it is asked five times like any other.
