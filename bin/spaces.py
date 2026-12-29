@@ -33,8 +33,8 @@ def has_branch(path, branch):
 
 
 def found(config):
-    """[(name, its settings)] for each space whose folder is a repository, as factory.toml lists them."""
-    return [(n, s) for n, s in config.spaces.items() if is_repository(s["dir"])]
+    """[(name, its settings)] for each space whose folder is a repository, as factory.toml lists them; never a link."""
+    return [(n, s) for n, s in config.spaces.items() if is_repository(s["dir"]) and os.path.realpath(s["dir"]) == s["dir"]]
 
 
 def name_of(config, path):
@@ -54,6 +54,9 @@ def why_not(config, name):
     if s is None:
         return "%s is no space of this factory: the owner adds it with `factory repo-new`, or writes [spaces.%s] for a repository " \
                "that is there" % (name, name)
+    if os.path.realpath(s["dir"]) != s["dir"]:
+        return "the folder of the space %s is a link, or in one, to %s: a space's repository is in its room's own folder (%s)" % (
+            name, os.path.realpath(s["dir"]), s["dir"])
     if not os.path.isdir(s["dir"]):
         return "the folder of the space %s is missing: %s" % (name, s["dir"])
     if not is_repository(s["dir"]):

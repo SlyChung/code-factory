@@ -228,12 +228,30 @@ class NewTests(Factory):
     def test_a_room_kept_in_git_gives_the_repositories_in_it(self):
         self.repository("store")
         self.repository("store/alpha")
-        code, out = self.run_cmd("fleet-agent-new", "trade", "store", "--dir", "store", "--apply")
+        new = ("fleet-agent-new", "trade", "store", "--dir", "store", "--apply")
+        code, out = self.run_cmd(*new)                  # which of them is the product's, only the owner can say
+        self.assertEqual((code, "it holds others: store/alpha" in out, "--repositories" in out), (2, True, True), out)
+        self.assertFalse(os.path.exists(self.P("store/CLAUDE.md")))
+        code, out = self.run_cmd(*new, "--repositories", "inside")
         self.assertEqual(code, 0, out)
         with open(self.toml, "rb") as h:
             self.assertEqual(list(tomllib.load(h)["spaces"]), ["alpha"])
         self.assertTrue(os.path.isfile(self.P("store/alpha/CLAUDE.md")))
-        self.assertIn("store is a repository too, and no space, as it holds others: it takes no order", out)
+
+    def test_a_repository_that_holds_a_clone_is_the_space_when_the_owner_says_so(self):
+        self.repository("store")
+        self.repository("store/vendor/lib")
+        code, out = self.run_cmd("fleet-agent-new", "trade", "store", "--dir", "store", "--apply", "--repositories", "itself")
+        self.assertEqual(code, 0, out)
+        with open(self.toml, "rb") as h:
+            self.assertEqual(list(tomllib.load(h)["spaces"]), ["store"])
+        self.assertFalse(os.path.exists(self.P("store/vendor/lib/CLAUDE.md")))
+
+    def test_a_repository_whose_path_no_install_would_take_is_refused(self):
+        self.repository("store/front end/parts")
+        code, out = self.run_cmd("fleet-agent-new", "trade", "store", "--dir", "store", "--apply")
+        self.assertEqual((code, "a path the merge trigger cannot carry" in out), (2, True), out)
+        self.assertFalse(os.path.exists(self.P("store/CLAUDE.md")))
 
     def test_a_worktree_of_a_repository_is_no_space(self):
         self.repository("store/alpha")

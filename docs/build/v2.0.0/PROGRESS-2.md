@@ -22,3 +22,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   a repository that is made no space, as it holds others, and makes a linked worktree none; an order whose space takes none is
   listed after those that can be picked, and says it waits for its space; its replacement is no job of the planner's while it does;
   the Work screen says what such a task waits for; a task that names no space is on the planner's list, to be given one.
+- 2026-12-29, K1, review 4: 3 findings, all real, 4 tests failing before the fixes. Decided: in a folder that is a repository and
+  holds others, `factory new trade` asks which are the product's (`--repositories itself|inside`), as no rule of the kit's can tell
+  a vendored clone from a room; a space's folder that is a link stops that space, never the reading of `factory.toml`; a path no
+  install would take is refused when the trade is made.

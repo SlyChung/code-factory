@@ -192,6 +192,23 @@ class Orders(Wd.Board):
         self.assertIn("the folder of the space store is missing", r.stdout + r.stderr)
         self.assertIn("space.missing", [rule for rule, _ in self.check()])
 
+    def test_a_link_out_of_its_room_stops_that_space_alone(self):
+        _, oid = self.ordered()
+        store = os.path.join(self.root, "builders", "store")
+        for to in (os.path.join(self.root, "elsewhere"), self.vault, os.path.join(self.root, "builders", "gauge")):
+            with self.subTest(to=to):
+                shutil.rmtree(store) if not os.path.islink(store) else os.unlink(store)
+                if not os.path.isdir(to):
+                    W.make_repository(to)
+                os.symlink(to, store)
+                code, said = self.pick(oid)
+                self.assertNotEqual(code, 0)
+                self.assertIn("the folder of the space store is a link", said)
+                import spaces
+                self.assertEqual(spaces.why_not(self.config(), "gauge"), None)
+                self.assertNotIn("store", [n for n, _ in spaces.found(self.config())])
+                self.assertIn("space.missing", [rule for rule, _ in self.check()])
+
     def test_a_repository_with_no_entry_takes_no_order_and_is_named(self):
         _, oid = self.ordered()
         del self.spaces["store"]
