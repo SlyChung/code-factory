@@ -60,7 +60,8 @@ existing) and everything else stays green. **Commit the tests and the list alone
 
 **Brief the implementation subagent,** which did not write the tests, to write the code until the frozen
 tests pass. **The brief lists the frozen test files, and it never edits them.** If a test looks wrong, it
-says so and stops; a change to a frozen test goes back through the inspector, never around it.
+says so and stops; a change to a frozen test goes back through the inspector, never around it. A branch
+that holds accepted tests is never rebased or squashed.
 
 **Then take the order's IDs off the pending list,** and: the whole suite green, the frozen tests unchanged
 since the accepted commit, committed, the tree clean. Report the commit SHA by the done form, naming the frozen tests.

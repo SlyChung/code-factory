@@ -153,33 +153,19 @@ class TheTwentiethReview(S.Spec):
         with dated(day + 120):
             E.TheTwelfthReview.again(self, first, one=page(test(R1, E.TheTwelfthReview.MEND)))
 
-    def rebased(self, **files):
-        """The branch as it was before the tests, with these on it. -> the commit"""
-        self.git("checkout", "-q", "-B", "again", self.start)
-        return self.commit({"tests/test_%s.py" % k: v for k, v in files.items()})
-
-    def test_a_rebased_branch_keeps_the_accepted_tests(self):
+    def test_a_code_order_stands_on_its_accepted_tests(self):
         self.confirmed(covers=(R2,), two=page(test(R2, "assert clock() == 2", "two")))
-        self.start = self.git("rev-parse", "HEAD")
-        task = self.another(R1)
-        oid = self.order(task, kind="one", one=page(test(R1)))
+        start = self.git("rev-parse", "HEAD")
+        oid = self.order(self.another(R1), kind="one", one=page(test(R1)))
         self.filed(oid, self.answer(oid))
-        self.board.report_done(self.vault, oid, self.rebased(one=page(test(R1, "pass"))), {R1: "test_one"}, "smiths", NOW)
-        self.not_ruled(oid, self.answer(oid), "test_one (%s) is changed" % R1)
-        self.board.rule(self.vault, oid, "deny", "a test is changed", "owner", NOW, failed=[R1])
-        self.board.free(self.vault, oid, "owner", NOW) if self.o(oid)["status"] == "stuck" else None
-        self.board.report_done(self.vault, oid, self.rebased(one=page(test(R1)), x="x = 1\n"), {R1: "test_one"}, "smiths", NOW)
+        accepted = self.git("rev-parse", "HEAD")
+        self.git("checkout", "-q", "-B", "again", start)
+        self.board.report_done(self.vault, oid, self.commit({"tests/test_one.py": page(test(R1, "pass"))}), {R1: "test_one"}, "smiths", NOW)
+        self.not_ruled(oid, self.answer(oid), "does not stand on the one its tests were accepted at, " + accepted[:12])
+        self.board.rule(self.vault, oid, "deny", "put it back", "owner", NOW, failed=[R1])
+        self.git("checkout", "-q", accepted)
+        self.board.report_done(self.vault, oid, self.commit({"x.py": "x = 1\n"}), {R1: "test_one"}, "smiths", NOW)
         self.filed(oid, self.answer(oid))
-        other = self.order(covers=(R2,), one=page(test(R1, "pass")))
-        self.not_ruled(other, self.answer(other), "test_one (%s) is changed" % R1)
-
-    def test_and_another_s_order_keeps_them_there_too(self):
-        self.confirmed(covers=(R2,), two=page(test(R2, "assert clock() == 2", "two")))
-        self.start = self.git("rev-parse", "HEAD")
-        self.confirmed(one=page(test(R1)))
-        self.rebased(one=page(test(R1)))
-        oid = self.order(covers=(R2,), one=page(test(R1, "pass")))
-        self.not_ruled(oid, self.answer(oid), "test_one (%s) is changed" % R1)
 
 
 if __name__ == "__main__":

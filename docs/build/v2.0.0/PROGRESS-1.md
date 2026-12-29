@@ -212,4 +212,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   order of a task that names no repository counts among a repository's; `met` reads the spec for a dropped requirement, not the task's line;
   method/planning.md says how a dropped one is listed again on a task not done.
 - 2026-12-29 K4 and K5, the twentieth review: 2 findings, both real and fixed (3 tests failing on the code before): an owner's chore counts
-  its own pick; an accepted test stays frozen on a branch that was rebased or squashed since.
+  its own pick; an accepted test on a branch that was rebased or squashed since.
+- 2026-12-29 K4 and K5, the twenty-first review: 5 findings, all real, 4 of them in the twentieth's reading of rewritten branches, which is gone
+  for one refusal (1 test failing on the code before): a code order stands on the commit its tests were accepted at. Decided, in OPEN Q42.

@@ -314,7 +314,7 @@ for _f, _n in {
     "agents/inspector/test-inspector.md": -3,
     "agents/planner/charter.md": 24,
     "agents/planner/task-drafter.md": -4,
-    "agents/trade/charter.md": -14,
+    "agents/trade/charter.md": -3,
     "agents/trade/test-maker.md": 18,
     "method/board.md": 3,
     "method/change-orders.md": 3,

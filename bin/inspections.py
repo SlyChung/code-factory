@@ -626,11 +626,15 @@ def tests_wrong(config, rec, o, asked, commit, path):
     # its first tests or code order: a task that names no repository counts (_here), another's chore of the owner's does not
     first = min((x["picked_at"] for x in here if x.get("picked_at") and x.get("kind") in ("tests", "code", "one", None) and (x["id"] == o["id"] or (
         (rec.tasks.get(x.get("task") or "") or {}).get("front") or {}).get("component") != "owner")), default=None)
-    got = testtags.changes(path, commit, stand, beside(rec, o, name, crews), first, (o.get("frozen") or {}).get("commit"))
+    got = testtags.changes(path, commit, stand, beside(rec, o, name, crews), first)
     if got is None:
         why = "the kit could not read what it did to the tests" if _holds(path, commit) else "the repository holds no such commit"
         return said + ["refused as it stands: " + why], [why + ": the order is reported again at the commit its work is in"]
     known, wrong = specreqs.known(rec, spec), []
+    mine = testtags.full(path, (o.get("frozen") or {}).get("commit") or "HEAD") if asked == CODE and o.get("frozen") else ""
+    if mine and mine not in testtags.under(path, commit):
+        wrong.append("the commit does not stand on the one its tests were accepted at, %s: a branch that holds accepted tests is never rebased or "
+                     "squashed; the work is put back on top of that commit" % mine[:12])
     old = specreqs.old_tags(config.vault_dir, known, specreqs.dropped(rec))
 
     changing = in_change(rec, spec, o, path, commit, name, crews) | set(may) if got["frozen"] else set()

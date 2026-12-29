@@ -367,6 +367,8 @@ K4 and K5, tests and the spec:
 - **A test is frozen from the first confirm of an order for a requirement it is tagged with** (or if the repository had it before its first
   order), not from any confirm whose commit holds it. And while one order may rewrite a requirement's tests, an order that stands on its
   work is not refused for them: the first one's own inspection reads what they became. A withdrawn order has none, so what it did to a frozen test is taken out again.
+- **A branch that holds accepted tests is never rebased or squashed.** The kit refuses a code order that does not stand on its own accepted tests;
+  after such a rewrite it cannot name what became of another order's. Part 3's own merges keep every commit.
 - **What stands around a frozen test counts as part of it:** a mark on its class or file, a condition or a `try` it is under, and a
   statement that can stop the file's tests (`pytest.skip(...)`, `raise`, `__test__`, the test's name given to something else). A new test
   that needs one goes in a file of its own. A file that holds a frozen test and no longer reads as Python is refused too, where v2.0.0's
