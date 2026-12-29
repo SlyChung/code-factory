@@ -818,13 +818,14 @@ def merge(vault, tid, into, why, who, now, ticked=()):
         orders = [("orders", dict(o, covers=own)) for o in board.task_orders(rec, into) if o["status"] != "withdrawn" and not o.get("covers")]
         listed = {r["id"]: r for r in board.requirements(target)}
         for r in moved:
-            if specreqs.is_removed(r) and finished(rec, tid, r) and r["id"] not in listed:          # nothing to bring: no test, or retired
+            tests = specreqs.is_removed(r) and specreqs.tests_left(vault, rec, r["id"])          # whichever task they were accepted on
+            if specreqs.is_removed(r) and finished(rec, tid, r) and r["id"] not in listed and not tests:          # nothing to bring
                 continue
             if r["id"] in listed:                 # v2.0.0 (K4): one of the spec's, on both: it stands once
                 had = listed[r["id"]]
                 had["lines"] += [l for l in r.get("lines") or [] if l.strip().startswith("run::") and l not in had["lines"]]
-                if specreqs.is_removed(r) and not specreqs.is_removed(had):          # the spec dropped it: its tests are to retire
-                    specreqs.drop(rec, target, had, tests="past" in r and not finished(rec, tid, r))
+                if specreqs.is_removed(r) and (not specreqs.is_removed(had) or tests and specreqs.settled(had)):
+                    specreqs.drop(rec, target, had, tests=tests)          # the spec dropped it: its tests are to retire
                 by = _built(rec, tid, r["id"])
                 if by and not finished(rec, into, had) and not specreqs.is_removed(had):
                     had.update(lines=had["lines"] + ["  met:: built by %s, before the merge" % by], **_said_by(rec, by, had))
@@ -838,7 +839,7 @@ def merge(vault, tid, into, why, who, now, ticked=()):
             at = max([i + 1 for i, x in enumerate(block["requirements"]) if "id" in x] or [0])
             by = _built(rec, tid, r["id"])
             r = dict(_copy(r), id=r["id"] if r.get("spec") else naming.requirement(into, n))
-            if r.pop("past", None) is not None and specreqs.is_removed(r):
+            if r.pop("past", None) is not None and specreqs.is_removed(r) or tests:
                 r["past"] = specreqs.newest(rec, into)
             if by:
                 r.update(lines=list(r.get("lines") or []) + ["  met:: built by %s, before the merge" % by], **_said_by(rec, by, r))

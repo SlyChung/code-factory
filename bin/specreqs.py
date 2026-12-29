@@ -265,6 +265,16 @@ def accepted(rec, rid, repo=None, besides=None):
     return max(held, key=lambda o: (o.get("said_at") or 0, o["id"]), default=None)
 
 
+def tests_left(vault, rec, rid):
+    """Whether tests of a requirement the spec dropped are there still: accepted in a repository and retired there by no order since; or
+    from before this factory (Board/Old tags.md), and retired by none at all. An order that retires them says "" of it."""
+    import places
+    last, held = {}, [o for o in rec.orders.values() if o.get("kind") != "met" and rid in (o.get("says") or {})]
+    for o in sorted(held, key=lambda o: (o.get("said_at") or 0, o["id"])):
+        last[places.repo_of(rec, o)] = o["says"][rid]
+    return any(last.values()) if last else rid in proved_before(vault)
+
+
 def may_change(rec, spec, o):
     """The spec requirements whose frozen tests this order may change: those it is given whose words the spec changed since
     their tests were accepted in its repository, and those the spec drops; where no acceptance is on record, those a pending

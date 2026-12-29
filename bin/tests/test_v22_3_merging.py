@@ -90,6 +90,21 @@ class WhatLeaves(C.Checking):
         self.assertTrue(specreqs.settled(r))
         self.assertNotIn("bills-r1", self.board.owed(self.rec(), self.b))
 
+    def test_the_tests_accepted_on_the_task_that_takes_it_are_owed(self):
+        """v2.0.0 (K4): the one that goes says the spec dropped it, and never had a test of it."""
+        import specreqs
+        for t in (self.a, self.b):
+            self.of_spec(t, "bills-r1")
+        self.board.add_order(self.vault, self.b, "smiths", P.NOW, who="planner", covers=["bills-r1"], extra={
+            "kind": "tests", "status": "done", "says": {"bills-r1": "abc"}, "said_at": 1})
+        self.board.add_order(self.vault, self.b, "smiths", P.NOW, who="planner", covers=["bills-r1"], extra={"kind": "code"})
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            self.board.requirements(rec.tasks[self.a])[0].update(lines=[specreqs.REMOVED])
+            self.board._save_many(self.vault, rec, [("tasks", rec.tasks[self.a])], "test", P.NOW, "set", {})
+        self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
+        self.assertIn("bills-r1", self.board.owed(self.rec(), self.b))
+
     def test_one_whose_tests_are_retired_goes_nowhere(self):
         """v2.0.0 (K4)."""
         import closing

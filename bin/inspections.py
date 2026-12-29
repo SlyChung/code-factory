@@ -580,7 +580,8 @@ def tests_wrong(config, rec, o, asked, commit, path):
     said = may_lines(rec, spec, o, asked)
     got = testtags.changes(path, commit, accepted_at(rec, o, name), beside(rec, o, name), o.get("picked_at"))
     if got is None:
-        return said + ["the kit could not read what it did to the tests: find it yourself"], []
+        why = "the kit could not read what it did to the tests" if _holds(path, commit) else "the repository holds no such commit"
+        return said + ["refused as it stands: " + why], [why + ": the order is reported again at the commit its work is in"]
     known, wrong = specreqs.known(rec, spec), []
     old = specreqs.old_tags(config.vault_dir, known, specreqs.dropped(rec))
     for was, now in got["frozen"]:

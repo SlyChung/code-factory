@@ -168,3 +168,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   the same in the page as in the answer; one dropped with no test asks for no order, on any list; a merge says so on the task that takes it; a
   mark put on by a call changes a frozen test; an old tag alone lets its dropped requirement be retired, and holds its name; the owner is
   asked for nothing the spec dropped.
+- 2026-12-29 K4 and K5, the seventh review: 5 findings, all real, each fixed (4 tests failing on the code before): whether a dropped
+  requirement has tests left is read from what was accepted and retired in each repository, for every task and merge; an order reported at a
+  commit the repository does not hold is not accepted; a constructor in a test class, or an inherited test's name given away, changes its
+  frozen tests.

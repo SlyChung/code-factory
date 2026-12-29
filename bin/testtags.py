@@ -63,10 +63,13 @@ def _stops(f):
         getattr(f, "value", None), "id", None)) != "mark"
 
 
-def _switches(body):
+def _switches(body, tests=(), plain=False):
     """The statements of a file or a class, apart from its tests, that can keep a test in it from running, as text: a skip of the whole
-    file, `__test__ = False`, a test's name given to something else. They are part of what each of its tests does."""
+    file, `__test__ = False`, a test's name given to something else. They are part of what each of its tests does. tests: the names a
+    class has from another; plain: a class that is no unittest case, which pytest leaves out once it has a constructor."""
     out, defined = [], {x.name for n in body for x in ast.walk(n) if isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
+    out += [ast.dump(n) for n in body if plain and getattr(n, "name", None) in ("__init__", "__new__")]
+    defined |= set(tests)
     for n in body:
         inside = list(_outside(n))
         if _pytestmark([n]) or isinstance(n, ast.If) and any(isinstance(x, ast.Name) and x.id == "__name__" for x in ast.walk(n.test)):
@@ -123,10 +126,13 @@ def _tests(tree, path):
         return [n] + [c for b in n.bases if isinstance(b, ast.Name) and b.id in classes and b.id not in seen + (n.name,)
                       for c in held(classes[b.id], seen + (n.name,))]
 
+    def cased(n):
+        """Whether it may be a unittest case, through a class of this file or one from elsewhere."""
+        return any(not (isinstance(b, ast.Name) and (b.id in classes or b.id in PLAIN)) for c in held(n) for b in c.bases)
+
     def collected(n):
-        """Whether its tests are run: named Test*, or a unittest case, through a class of this file or one from elsewhere."""
-        return n.name.startswith("Test") or any(not (isinstance(b, ast.Name) and (b.id in classes or b.id in PLAIN))
-                                                for c in held(n) for b in c.bases)
+        """Whether its tests are run: named Test*, or a case."""
+        return n.name.startswith("Test") or cased(n)
 
     def put(where, t):
         """A name defined twice, in the two branches of an `if`: one test that does what each says, and tagged only where both are."""
@@ -144,7 +150,8 @@ def _tests(tree, path):
                     if c is n or not collected(c):
                         walk([x for x in c.body if c is n or "::".join([path] + prefix + [n.name, getattr(x, "name", "")]) not in out],
                              prefix + [n.name], tags.union(*[of(x.decorator_list) | _tags_in(x.body, of) for x in held(n)]),
-                             above + [m for x in held(n) for m in marks(x.decorator_list) + marks(_pytestmark(x.body)) + _switches(x.body)])
+                             above + [m for x in held(n) for m in marks(x.decorator_list) + marks(_pytestmark(x.body)) + _switches(
+                                 x.body, {getattr(y, "name", "") for z in held(n) for y in z.body}, not cased(n))])
             elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name.startswith("test"):
                 where, line = "::".join([path] + prefix + [n.name]), n.lineno
                 got = tags | of(n.decorator_list)

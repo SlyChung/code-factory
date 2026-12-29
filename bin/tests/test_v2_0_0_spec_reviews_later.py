@@ -362,5 +362,34 @@ class TheSixthReview(S.Spec):
         self.assertIsNone(floor._asks([dict(gone, lines=["  run:: owner", "  removed:: x"])]))
 
 
+class TheSeventhReview(S.Spec):
+    refused = TheThirdReview.refused
+
+    def test_what_stops_a_class_s_tests_changes_them(self):
+        head = "class Base:\n    @pytest.mark.req(\"%s\")\n    def test_one(self):\n        assert 1\n" % R1
+        mine, two = "class TestB(Base):\n    step = 1\n", test(R2, "assert clock() == 2", "two")
+        self.confirmed(covers=(R1, R2), one=page(head, mine, two))
+        for more in ("    test_one = None\n", "\n    def __init__(self):\n        self.step = 1\n"):
+            self.refused("TestB::test_one (%s) is changed" % R1, covers=(R2,), one=page(head, mine + more, two))
+
+    def test_tests_one_task_retired_are_not_owed_by_another(self):
+        self.confirmed(one=page(test(R1)))
+        other, last = self.another(R1), self.another(R1)
+        self.spec(R2)
+        self.lists(other, R1)
+        self.assertEqual(self.board.owed(self.rec(), other), [R1])
+        self.confirmed(other, one="A = 1\n")
+        self.lists(last, R1)
+        self.assertEqual(self.board.owed(self.rec(), last), [])
+        self.assertIn("%s · removed" % R1, self.show(R1))
+
+    def test_a_commit_the_repository_does_not_hold_is_not_accepted(self):
+        oid = self.board.add_order(self.vault, TASK, "smiths", NOW, who="planner", covers=[R1], extra={"kind": "tests"})
+        self.board.settle(self.vault, NOW)
+        self.board.pick(self.vault, oid, "smiths", NOW)
+        self.board.report_done(self.vault, oid, "a" * 40, {R1: "test_one"}, "smiths", NOW)
+        self.not_ruled(oid, self.answer(oid), "the repository holds no such commit")
+
+
 if __name__ == "__main__":
     unittest.main()
