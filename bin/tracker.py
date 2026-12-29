@@ -327,6 +327,8 @@ def due(config, now, r=None):
     """Whether a pass has anything to do."""
     r = read(posts_path(config)) if r is None else r
     posts = r["posts"].values()
+    if r.get("look_why") and not _delivers(config):
+        return True
     if r.get("broke") or r.get("tell") or r.get("place") != (place(config) or r.get("place")) or bool(r.get("unset")) == is_set(config) or any(_to_mail(config, p, now) for p in posts):
         return True
     if not is_set(config):                        # one settled since, still up on the tracker taken out: to be told
@@ -336,9 +338,13 @@ def due(config, now, r=None):
     return bool(r.get("down") or r.get("untried")) or looks(config, r, now) or any(_next(config, p, now)[0] for p in posts)
 
 
+def _delivers(config):
+    return is_set(config) and bool(config.tracker.get("deliveries"))
+
+
 def looks(config, r, now):
     """Whether it is time to look at the deliveries."""
-    return bool(config.tracker.get("deliveries")) and now - (r.get("looked") or 0) >= LOOKS
+    return _delivers(config) and now - (r.get("looked") or 0) >= LOOKS
 
 
 # ---------------------------------------------------------------- one step
@@ -711,6 +717,8 @@ def flush(config, now=None, open_client=client):
         with record(config) as r:
             now = clock()
             _moved(config, r, now)
+            if not _delivers(config):
+                r.pop("look_why", None)
             for key in list(r["posts"]):
                 _tidy(r, key, own=True)
             if is_set(config):
@@ -980,7 +988,7 @@ def deliveries(config, session):
                 said = pick(row, op[name]) if op.get(name) else NOTHING
             except Refused:
                 said = NOTHING                    # who posted it is not known, and it is treated so
-            got[name] = None if said is NOTHING else str(said)
+            got[name] = None if said is NOTHING else str(said).encode("utf-8", "replace").decode("utf-8")
         out.append(got)
     return out
 
@@ -995,7 +1003,10 @@ def fetch(config, session, ref):
     got = said[0] if said and op["document"] == "result" else pick(answer, op["document"])
     if not isinstance(got, str):
         raise Refused("the delivery holds no document")
-    return got.encode("utf-8")
+    try:
+        return got.encode("utf-8")
+    except UnicodeEncodeError:
+        raise Refused("it holds a broken character, half of an emoji most often") from None
 
 
 def close(config, session, ref, line):

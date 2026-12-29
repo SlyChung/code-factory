@@ -689,8 +689,8 @@ def apply(config, name, now=None, dry=False):
             raise
         result["commit"] = _git(vault, "rev-parse", "HEAD").stdout.strip()
         close_gaps(config, order, rel, result, now)
-        if order.get("owners"):
-            desk.applied(config, rel, order["delivery"])
+    if order.get("owners"):                      # not under the board's lock: the watcher takes the two the other way round
+        desk.applied(config, rel, order["delivery"])
     if result.get("gaps"):
         import resolutions
         resolutions.write(config, now)

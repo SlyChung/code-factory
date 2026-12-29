@@ -215,3 +215,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   Among them: only the vault's own order, and one alone, is the owner's by a document; a yes lets in the text he was shown and no other
   (`factory desk accept d1 <mark>`); one document that cannot be read stops no other; a task opened again brings another text; another
   tracker's ids are not the old one's; the desk's words are of what it was shown.
+- 2026-12-29 K2 and K4, a quick run of the first commit found 4 tests of the kit to bring up: the README's list without `help`, the fence
+  group's recorded time, the types' windows, two subtractions named as no wait. (52 more failures were of the test folder: it held a file the
+  tree has not had since round 24.)
+- 2026-12-29 K2 and K4, the second review: 8 findings, all real, fixed; 9 tests fail on the commit before (8 of 50, 1 of 32). The worst: the board's
+  lock and the desk's taken in two orders, which could stop the factory; and half an emoji in a document's title stopped every notice.

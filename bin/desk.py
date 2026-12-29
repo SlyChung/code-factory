@@ -134,9 +134,9 @@ def _runs(config):
     return out
 
 
-def _held_documents(got):
+def _held_documents(config, got):
     out = []
-    for did, d in got["deliveries"].items():
+    for did, d in got["deliveries"].items() if tracker._delivers(config) else ():
         about = "\"%s\"%s" % (d["title"] or "no title", ", posted by %s" % d["by"] if d["by"] else ", from someone your tracker does not name")
         if d["state"] == "held":
             out.append(_item("delivery " + did, "delivery", did, "%s, waits%s. It goes to the vault as a request of yours for the spec "
@@ -159,7 +159,7 @@ def _held_documents(got):
 
 def items(config, got):
     """What waits on the owner now: {key: item}."""
-    return {i["key"]: i for i in _asked(config) + _runs(config) + _held_documents(got)}
+    return {i["key"]: i for i in _asked(config) + _runs(config) + _held_documents(config, got)}
 
 
 def digest(item):
@@ -287,7 +287,10 @@ def _line_due(config, got, now_, now):
         return None
     if now_["goals"] or now_["closed"]:
         return "moved %d %s" % (told.get("n") or 0, hashlib.sha256(json.dumps([now_["goals"], now_["closed"]]).encode()).hexdigest()[:12])
-    return "day " + day if hour and at.strftime("%H:%M") >= hour and told.get("day") != day else None
+    if hour and at.strftime("%H:%M") >= hour and told.get("day") != day:
+        return "day " + day
+    before = (got.get("line") or {}).get("key") or ""      # one still waiting for its words at midnight goes out yet
+    return before if hour and before.startswith("day ") and before != "day " + (told.get("day") or "") else None
 
 
 # ---------------------------------------------------------------- the desk's words, taken
@@ -481,7 +484,7 @@ def look(config, session, clock):
     """The tracker's pass: the deliveries as they are now, each brought one step on. -> [(who, a line)]. Raises tracker.Trouble
     when the tracker does not answer; what one delivery alone is refused is kept on it."""
     rows = tracker.deliveries(config, session)
-    now, out, here = clock(), [], tracker.place(config)
+    now, out, here, broke = clock(), [], tracker.place(config), None
     with record(config) as got:
         if got.setdefault("place", here) != here:       # another tracker: none of the old one's ids means anything
             got["place"] = here
@@ -498,7 +501,7 @@ def look(config, session, clock):
             d["at"] = now
             if d["state"] == "gone":              # it is back: what was decided of that text stands
                 d["state"] = d.pop("prior", None) or "new"
-            elif d["state"] in ("closed", "declined") and d.pop("off", None):
+            elif d["state"] == "closed" and d.pop("off", None):
                 d["again"] = True                 # opened again: another text is another delivery
             if d["state"] == "new":
                 d.update(title=_one_line(row["title"]), by=_one_line(row["by"]))
@@ -530,8 +533,15 @@ def look(config, session, clock):
             if tracker._is_down(why):
                 raise
             line = "not known yet: %s" % why
+        except tracker.Trouble:
+            raise
+        except Exception as fault_:                # the kit's own with this one: no other waits on it
+            broke = type(fault_).__name__
+            line = "the kit failed on it (%s)" % broke
         if line:
             out.append(("desk", "%s: %s" % (did, line)))
+    if broke:
+        raise RuntimeError(broke)                 # on Health, the rest seen to
     return out
 
 
@@ -565,7 +575,7 @@ def _step(config, session, did, row, clock):
     d = read(config)["deliveries"][did]
     state = d["state"]
     was = d.get("prior") if state == "unread" else state
-    if state in ("new", "held", "accepted", "unread", "refused") or d.get("again"):
+    if state in ("new", "held", "accepted", "unread", "refused", "declined") or d.get("again"):
         try:
             data = tracker.fetch(config, session, d["id"])
             if not data.strip():
@@ -574,6 +584,8 @@ def _step(config, session, did, row, clock):
             if tracker._is_down(why) and (d.get("silent") or 0) < SILENT - 1:       # the tracker's fault, until it is this one alone
                 _now(config, did, state, silent=(d.get("silent") or 0) + 1)
                 raise
+            if was in ("refused", "closed", "declined"):       # it is over, until another text is there
+                return None
             return "not taken: %s" % why if _now(config, did, state, state="unread", prior=was, why=str(why)) and state != "unread" else None
         sha = hashlib.sha256(data).hexdigest()
         by, title = _one_line(row["by"]), _one_line(row["title"])      # who it is now: a task may have changed hands
@@ -669,7 +681,7 @@ def owners_words(config, rel, delivery=None, sender=None):
     except (OSError, ValueError):
         return False
     if len(parts) >= 3 and parts[-1] == DOCUMENT and parts[0] == config.mailbox(config.vault_stem):
-        return any(d.get("package") == parts[-2] and d["state"] in ("filed", "taken", "unclosed", "closed") and _same(
+        return any(d.get("package") == parts[-2] and d.get("order") in (None, DOCUMENT) and d["state"] in ("filed", "taken", "unclosed", "closed") and _same(
             os.path.join(config.correspondence, rel), d["digest"]) for d in all_.values())
     d, his = all_.get((delivery or "").strip()), {config.vault_stem.lower(), config.mailbox(config.vault_stem).lower()}
     return bool(d and d.get("package") and d["state"] in ("filed", "taken", "unclosed", "closed") and (sender or "").strip().lower() in his
@@ -677,11 +689,12 @@ def owners_words(config, rel, delivery=None, sender=None):
 
 
 def applied(config, rel, delivery):
-    """The change order written from this delivery is in the spec: no other counts as the owner's by it."""
-    if delivery and not rel.endswith("/" + DOCUMENT):
-        with record(config) as got:
-            if delivery.strip() in got["deliveries"]:
-                got["deliveries"][delivery.strip()]["order"] = os.path.basename(rel)
+    """The document itself, or the change order written from it, is in the spec: no other counts as the owner's by it."""
+    parts = rel.split("/")
+    with record(config) as got:
+        for did, d in got["deliveries"].items():
+            if d.get("package") == parts[-2] if parts[-1] == DOCUMENT and len(parts) > 2 else did == (delivery or "").strip():
+                d["order"] = parts[-1]
 
 
 def document_of(config, letter):
@@ -752,6 +765,8 @@ def refuse(config, did, words, now):
 def answer(config, did, yes, now, since=None, mark=None):
     """The owner's word on a document held, as he read it: since, when that text was held; mark, the start of its digest.
     Raises Refused."""
+    if not tracker._delivers(config):
+        raise Refused("factory.toml names no tracker that delivers documents now: put its tables back first")
     with record(config) as got:
         d = _delivery(got, did, "held")
         if since not in (None, d.get("held")) or mark is not None and mark != d["digest"][:MARK]:
@@ -768,7 +783,7 @@ def held(config):
     except (OSError, ValueError):
         return []
     return [dict(i, since=got["deliveries"][i["name"]].get("held"), mark=got["deliveries"][i["name"]]["digest"][:MARK])
-            for i in _held_documents(got) if i["choices"]]
+            for i in _held_documents(config, got) if i["choices"]]
 
 
 def _close(config, session, did, d):

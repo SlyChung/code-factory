@@ -81,6 +81,8 @@ WALL = {
     ("bin/tracker.py", "_next", "now - card['t']"): "how long a post whose answer was lost may still be landing",
     ("bin/tracker.py", "due", "now - r['down']['last']"): "the spacing of two tries of a tracker that is down",
     ("bin/tracker.py", "flush", "now - down['last']"): "the same",
+    ("bin/tracker.py", "looks", "now - (r.get('looked') or 0)"): "the spacing of two looks at the deliveries waiting",
+    ("bin/desk.py", "look", "now - d['at']"): "the days a delivery that is over is remembered",
     ("bin/tracker.py", "flush", "now - p['done']"): "the days a line of progress sent is remembered",
     # v21.6 (K1): the usage check, which never runs in a halt; no order waits on any of these
     ("bin/usagecheck.py", "due", "now - came"): "how old the stored reading is: a halt makes it older too",

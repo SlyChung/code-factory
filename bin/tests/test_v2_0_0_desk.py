@@ -351,6 +351,17 @@ class Progress(Desk):
         self.turn(NOW + 26 * HOUR + MIN)
         self.assertEqual(len(self.far.lines), 2, "the next day's, in the kit's words")
 
+    def test_a_line_that_waits_past_midnight_goes_out_yet(self):
+        self.settings(rest='\n[desk]\nday_line = "23:30"\n')
+        self.turn()
+        late = NOW + 15 * HOUR + 30 * MIN
+        for m in (0, 20, 40, 61, 62):
+            self.turn(late + m * MIN, shut=True)
+        self.assertEqual(len(self.far.lines), 1)
+        self.turn(late + 24 * HOUR, shut=True)
+        self.turn(late + 25 * HOUR + MIN, shut=True)
+        self.assertEqual(len(self.far.lines), 2)
+
     def test_the_desks_own_estimate_is_refused(self):
         self.turn()
         self.turn(NOW + HOUR)

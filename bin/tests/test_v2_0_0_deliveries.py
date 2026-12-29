@@ -308,6 +308,39 @@ class Applied(Delivered):
         changeorder.apply(config, name, now=NOW)
         self.assertEqual(self.rec().gaps[gid]["settled_by"], "owner")
 
+    def test_a_document_applied_itself_leaves_no_second_order(self):
+        import changeorder
+        self.task(text=CO.letter(CO.section(added=[CO.ADDED]), sender="someone"))
+        self.look()
+        self.apply("keeper/%s/document.md" % self.letters()[0][:-3])
+        other = CO.ADDED.replace("r4", "r5").replace("last commit", "newest commit")
+        with self.assertRaises(changeorder.Refused):
+            self.apply("keeper/" + self.order(self.from_it("**Delivery:** d1", added=other)))
+
+    def test_nor_is_the_document_the_owners_once_an_order_was_written_from_it(self):
+        self.task()
+        self.look()
+        self.apply("keeper/" + self.order(self.from_it("**Delivery:** d1")))
+        self.assertFalse(self.D.owners_words(self.config(), "keeper/%s/document.md" % self.letters()[0][:-3]))
+
+    def test_the_desks_lock_is_never_taken_under_the_boards(self):
+        self.task()
+        self.look()
+        held, real, lock = [], self.D.record, self.board.locked
+        import contextlib
+
+        @contextlib.contextmanager
+        def locked(*a, **k):
+            with lock(*a, **k) as got:
+                held.append(1)
+                try:
+                    yield got
+                finally:
+                    held.pop()
+        with mock.patch.object(self.board, "locked", locked), mock.patch.object(
+                self.D, "record", lambda c: self.assertEqual(held, [], "the watcher takes them the other way round") or real(c)):
+            self.apply("keeper/" + self.order(self.from_it("**Delivery:** d1")))
+
     def test_a_built_sections_callout_names_the_delivery(self):
         import changeorder
         self.task(text=CO.letter(CO.section(added=[CO.ADDED]), sender="someone"))
@@ -399,6 +432,39 @@ class AnotherAgents(Delivered):
         self.task(by="A Stranger")
         self.look()
         self.assertIn(self.D.YES, self.refused("delivery", "d1", "perhaps"))
+
+    def test_declined_and_then_changed_it_is_asked_about_again(self):
+        self.task(by="A Stranger")
+        self.look()
+        self.give("delivery", "d1", self.D.NO)
+        self.look(NOW + LOOK)
+        self.far.fails["get_task"] = (400, -32602)
+        self.look(NOW + 2 * LOOK)
+        self.assertEqual((self.state(), self.notices()), ("declined", []))
+        self.far.fails.clear()
+        self.far.tasks[0]["notes"] = "another text"
+        self.look(NOW + 3 * LOOK)
+        self.look(NOW + 3 * LOOK + MIN)
+        self.assertEqual((self.state(), len(self.notices())), ("held", 1))
+
+    def test_with_no_tracker_any_more_he_is_asked_nothing_a_yes_could_not_do(self):
+        self.task(by="A Stranger")
+        self.look()
+        mark = self.mark()
+        self.write_config('\n[agents.inspector]\ntype = "inspector"\ndir = "inspector"\n' + self.desk_table)
+        self.assertEqual(self.A.waiting(self.config()), [])
+        self.assertIn("no tracker that delivers", self.no("accept", "d1", mark, kind=None))
+
+    def test_a_broken_character_in_a_title_or_a_text_stops_nothing_else(self):
+        self.task(by="A Stranger", title="Nice \ud83d")
+        self.task(text="Half \ud83d")
+        self.task(text="a good one", title="Good \ud83d")
+        self.ask("--default", "the tick clock")
+        self.look()
+        self.look(NOW + MIN)
+        self.assertEqual([self.state("d%d" % n) for n in (1, 2, 3)], ["held", "unread", "filed"])
+        self.assertEqual(self.document(), b"a good one")
+        self.assertEqual(len([n for n in self.cards() if "d1" in n[0] or "d2" in n[0]]), 2)
 
     def test_taken_off_the_tracker_it_is_no_more_asked_about(self):
         self.task(by="A Stranger")
@@ -510,7 +576,7 @@ class TheTrackerFails(Delivered):
         self.look(NOW + LOOK)
         self.far.fails["get_task"] = (400, -32602)
         self.look(NOW + 2 * LOOK)
-        self.assertEqual(self.state(), "unread")
+        self.assertEqual(self.notices(), [n for n in self.notices() if "names no page" in n[1]])
         self.far.fails.clear()
         self.look(NOW + 3 * LOOK)
         self.assertEqual((self.state(), len(self.letters())), ("refused", 1))
@@ -552,6 +618,25 @@ class TheTrackerFails(Delivered):
                 with self.T.record(self.config()) as got:
                     got["looked"] = 0
                 self.far.tasks[:] = []
+
+    def test_the_kits_own_fault_with_one_stops_no_other_and_is_on_health(self):
+        self.task()
+        self.task(text="the second")
+        real = self.D._file
+        with mock.patch.object(self.D, "_file", lambda c, did, now: 1 / 0 if did == "d1" else real(c, did, now)):
+            self.look()
+        self.assertEqual(self.state("d2"), "filed")
+        health = lambda: self.T.health_at(self.T.posts_path(self.config()))["text"]  # noqa: E731
+        self.assertIn("the kit failed on them", health())
+
+    def test_health_forgets_it_with_the_tables(self):
+        self.far.fails["find_tasks"] = (400, -32602)
+        self.look()
+        health = lambda: self.T.health_at(self.T.posts_path(self.config()))["text"]  # noqa: E731
+        self.assertIn("documents delivered cannot be read", health())
+        K.Desk.settings(self)
+        self.look(NOW + LOOK)
+        self.assertNotIn("documents delivered", health())
 
     def test_down_nothing_is_lost(self):
         self.task()
