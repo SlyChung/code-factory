@@ -1054,6 +1054,8 @@ def main(argv, out=None, err=None, ask_key=None):
         if argv == ["afresh"]:
             with record(config) as r:
                 r["place"] = "another"            # than the one the settings name: _moved sees to the rest
+            import desk
+            desk.forget(config)
             print("What was up is forgotten: the next pass puts up what is still wanted.", file=out)
             return 0
         if ask_key is None:

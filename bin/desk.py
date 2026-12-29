@@ -46,9 +46,11 @@ LINE_MAX = 60                            # words of a line of progress
 SHOWN = 1500                             # characters of an item's own text that go out
 AGAIN = 15 * 60                          # seconds before the desk is started again after a session that left work
 KEPT = 30 * 86400                        # a delivery over is remembered this long after it left the tracker's list
+SILENT = 3                               # looks at which one document gets no answer before it is told as unread
 CLOSES = 5                               # a task the tracker will not close is his after this many
 YES, NO = "Deliver it to the vault", "Do not deliver it"
 DOCUMENT = "document.md"
+MARK = 8                                 # characters of a document's digest that name its text to the owner
 FIGURE_RE = re.compile(r"\d+(?:[.,:]\d+)*")
 
 
@@ -140,7 +142,7 @@ def _held_documents(got):
             out.append(_item("delivery " + did, "delivery", did, "%s, waits%s. It goes to the vault as a request of yours for the spec "
                              "only if you say so." % (about, ", changed since you were asked" if d.get("changed") else ""), plain=True,
                              choices=[YES, NO], where="on the factory's dashboard, or in your own terminal: factory desk accept %s "
-                                                      "(or decline)" % did, title="A document for the vault waits for your word"))
+                                                      "%s (or decline)" % (did, d["digest"][:MARK]), title="A document for the vault waits for your word"))
         elif d["state"] == "unread":
             out.append(_item("delivery " + did, "delivery", did, "%s, could not be taken whole: %s. It was not delivered; the kit "
                              "looks at it again." % (about, d.get("why")), plain=True, where="on the task itself",
@@ -276,15 +278,15 @@ def _local(config, now):
 
 
 def _line_due(config, got, now_, now):
-    """Whether a line of progress is wanted, and its key: one a day from desk.day_line, and one when a goal or a phase ends.
-    The first look tells nothing of what was over already."""
+    """Whether a line of progress is wanted, and its key: one a day from desk.day_line, and one when a goal or a phase
+    ends. The first look tells nothing of what was over already."""
     told, at = got.get("told"), _local(config, now)
     day, hour = at.strftime("%Y-%m-%d"), config.desk["day_line"]
     if told is None:
         got["told"] = dict(now_["ids"], day=day if hour and at.strftime("%H:%M") >= hour else None)
         return None
     if now_["goals"] or now_["closed"]:
-        return "moved " + hashlib.sha256(json.dumps([now_["goals"], now_["closed"]]).encode()).hexdigest()[:12]
+        return "moved %d %s" % (told.get("n") or 0, hashlib.sha256(json.dumps([now_["goals"], now_["closed"]]).encode()).hexdigest()[:12])
     return "day " + day if hour and at.strftime("%H:%M") >= hour and told.get("day") != day else None
 
 
@@ -320,19 +322,22 @@ def notice(config, name, title, words, now):
         why = fault(config, words, facts(item) + [item["name"]], title)
         if why:
             raise Refused("not taken: " + why)
-        entry = got["items"].setdefault(item["key"], {"raised": now})
+        entry = got["items"].get(item["key"]) or {}
+        if entry.get("shown") != digest(item):
+            raise Refused("%s is not what you were shown, or was not shown to you: factory desk jobs shows it as it is now" % name)
         entry.update(digest=digest(item), said={"title": title.strip(), "text": words.strip(), "by": name_of(config)})
         _post(config, entry, item, now)
 
 
 def progress(config, words, now):
     """The desk's line of progress. Raises Refused."""
-    import board
     with record(config) as got:
         line = got.get("line")
         if not line:
             raise Refused("no line of progress is wanted now")
-        now_ = standing(board.load(config.vault_dir), got["told"])
+        now_ = line.get("shown")                  # what it read: more may have finished since, for the next line to tell
+        if not now_:
+            raise Refused("more has moved, or it was not shown to you: factory desk jobs shows the board as it is now")
         why = fault(config, words, progress_facts(now_), most=LINE_MAX)
         if why:
             raise Refused("not taken: " + why)
@@ -353,7 +358,7 @@ def _say(config, got, now_, words, now):
     at = _local(config, now)
     if config.desk["day_line"] and at.strftime("%H:%M") >= config.desk["day_line"]:
         day = at.strftime("%Y-%m-%d")            # it is the day's too
-    got["told"] = dict(now_["ids"], day=day)
+    got["told"] = dict(now_["ids"], day=day, n=(got["told"].get("n") or 0) + 1)
     got.pop("line")
 
 
@@ -374,7 +379,8 @@ def keep_up(config, now):
     """What is said of each item brought up to what waits now; what has waited too long for the desk said by the kit."""
     import board
     mine = not staffed(config)
-    late = lambda t: mine or halt.elapsed(config, t, now) >= config.desk["wait_minutes"] * 60  # noqa: E731
+    past = lambda t, name: halt.elapsed(config, t, now) >= config.desk[name] * 60  # noqa: E731
+    late = lambda t: mine or past(t, "wait_minutes")  # noqa: E731
     out = []
     with record(config) as got:
         here = items(config, got)
@@ -385,9 +391,10 @@ def keep_up(config, now):
         for key, item in here.items():
             entry = got["items"].setdefault(key, {"raised": now})
             if entry.get("digest") != digest(item):
+                entry.pop("shown", None)
                 entry.pop("said", None)           # the notice up stays until the new words are there
                 entry.update(digest=digest(item), raised=now)
-            if not entry.get("said") and (item["plain"] or late(entry["raised"])):
+            if not entry.get("said") and past(entry["raised"], "settle_minutes") and (item["plain"] or late(entry["raised"])):
                 entry["said"] = dict(draft(item), by="kit")
                 out.append(("desk", "%s: said in the kit's own words" % key))
             if entry.get("said"):
@@ -474,8 +481,12 @@ def look(config, session, clock):
     """The tracker's pass: the deliveries as they are now, each brought one step on. -> [(who, a line)]. Raises tracker.Trouble
     when the tracker does not answer; what one delivery alone is refused is kept on it."""
     rows = tracker.deliveries(config, session)
-    now, out = clock(), []
+    now, out, here = clock(), [], tracker.place(config)
     with record(config) as got:
+        if got.setdefault("place", here) != here:       # another tracker: none of the old one's ids means anything
+            got["place"] = here
+            for d in got["deliveries"].values():
+                d["ref"] = None
         for row in rows:
             ref = str(row["id"])
             did = next((k for k, d in got["deliveries"].items() if d["ref"] == ref), None)
@@ -485,6 +496,10 @@ def look(config, session, clock):
                 got["deliveries"][did] = {"ref": ref, "id": row["id"], "state": "new", "seen": now}
             d = got["deliveries"][did]
             d["at"] = now
+            if d["state"] == "gone":              # it is back: what was decided of that text stands
+                d["state"] = d.pop("prior", None) or "new"
+            elif d["state"] in ("closed", "declined") and d.pop("off", None):
+                d["again"] = True                 # opened again: another text is another delivery
             if d["state"] == "new":
                 d.update(title=_one_line(row["title"]), by=_one_line(row["by"]))
         there = {str(row["id"]): row for row in rows}
@@ -493,8 +508,11 @@ def look(config, session, clock):
                 continue
             if d["state"] in ("taken", "unclosed", "refusing"):       # its close landed, or he closed it
                 d["state"] = "closed"
-            elif d["state"] not in ("filed", "filing", "closed", "gone", "declined"):
-                d["state"] = "gone"               # he took it off the tracker before it was delivered
+            elif d["state"] in ("closed", "declined"):
+                d["off"] = True
+                d.pop("again", None)
+            elif d["state"] not in ("filed", "filing", "gone"):       # he took it off the tracker before it was delivered
+                d.update(state="gone", prior=d.get("prior") if d["state"] == "unread" else d["state"] if d["state"] != "deliver" else None)
             if d["state"] in ("closed", "gone", "declined") and now - d["at"] > KEPT:
                 del got["deliveries"][did]
         todo = [did for did, d in got["deliveries"].items() if d["ref"] in there or d["state"] in ("filing",)]
@@ -502,11 +520,26 @@ def look(config, session, clock):
             if d["state"] in ("closed", "gone", "declined"):
                 with contextlib.suppress(FileNotFoundError):
                     os.unlink(_doc_path(config, did))
+        todo.sort(key=lambda did: got["deliveries"][did].get("lost") or 0)      # one that never answers goes last
     for did in todo:
-        line = _step(config, session, did, there.get(read(config)["deliveries"][did]["ref"]), clock)
+        try:
+            line = _step(config, session, did, there.get(read(config)["deliveries"][did]["ref"]), clock)
+        except tracker.Lost as why:
+            with record(config) as got:
+                got["deliveries"][did]["lost"] = clock()
+            if tracker._is_down(why):
+                raise
+            line = "not known yet: %s" % why
         if line:
             out.append(("desk", "%s: %s" % (did, line)))
     return out
+
+
+def forget(config):
+    """`factory tracker afresh`: another account at the same address, where an id is another task's."""
+    if os.path.exists(path(config)):
+        with record(config) as got:
+            got["place"] = "another"
 
 
 def _one_line(text):
@@ -531,23 +564,28 @@ def _now(config, did, was, **new):
 def _step(config, session, did, row, clock):
     d = read(config)["deliveries"][did]
     state = d["state"]
-    if state in ("new", "held", "accepted", "unread", "refused"):
+    was = d.get("prior") if state == "unread" else state
+    if state in ("new", "held", "accepted", "unread", "refused") or d.get("again"):
         try:
             data = tracker.fetch(config, session, d["id"])
             if not data.strip():
                 raise tracker.Refused("it holds no document")
-        except tracker.Refused as why:
-            return "not taken: %s" % why if _now(config, did, state, state="unread", why=str(why)) and state != "unread" else None
+        except (tracker.Refused, tracker.Lost) as why:
+            if tracker._is_down(why) and (d.get("silent") or 0) < SILENT - 1:       # the tracker's fault, until it is this one alone
+                _now(config, did, state, silent=(d.get("silent") or 0) + 1)
+                raise
+            return "not taken: %s" % why if _now(config, did, state, state="unread", prior=was, why=str(why)) and state != "unread" else None
         sha = hashlib.sha256(data).hexdigest()
-        if state in ("held", "refused") and sha == d.get("digest"):
-            return None
         by, title = _one_line(row["by"]), _one_line(row["title"])      # who it is now: a task may have changed hands
         mine = _his(config, by)
-        yes = state == "accepted" and sha == d.get("digest")          # what he said yes to, and no other text
+        if sha == d.get("digest") and (was in ("refused", "closed", "declined") or was == "held" and not mine):       # read again, and no other text
+            _now(config, did, state, state=was, prior=None, why=None, silent=None)
+            return None
+        yes = was == "accepted" and sha == d.get("digest")            # what he said yes to, and no other text
         _put(_doc_path(config, did), data)
         if not _now(config, did, state, state="deliver" if mine or yes else "held", digest=sha, size=len(data), by=by, title=title, why=None,
-                    said=None, words=None, package=None, let_in=yes and not mine or None,
-                    changed=True if not mine and not yes and state in ("held", "accepted") else None):
+                    said=None, words=None, package=None, let_in=yes and not mine or None, prior=None, silent=None, again=None, order=None, made=None, tries=None,
+                    held=None if mine or yes else clock(), changed=True if not mine and not yes and was in ("held", "accepted") else None):
             return None                           # he answered meanwhile: seen to at the next look
         if not (mine or yes):
             return "held: posted by %s" % (by or "no one the tracker names")
@@ -620,9 +658,11 @@ def is_delivery(config, letter):
         return False
 
 
-def owners_words(config, rel, delivery=None):
+def owners_words(config, rel, delivery=None, sender=None):
     """Whether a change order is the owner's by a document delivered: it is the document itself (rel: its place in the mail
-    folder), or the vault wrote it from the one its `**Delivery:**` names."""
+    folder), or the vault, by the letter's name and its From: (sender), wrote it from the one its `**Delivery:**` names, and
+    no other was applied from that one."""
+    import mailnames
     parts = rel.split("/")
     try:
         all_ = read(config)["deliveries"]
@@ -631,8 +671,29 @@ def owners_words(config, rel, delivery=None):
     if len(parts) >= 3 and parts[-1] == DOCUMENT and parts[0] == config.mailbox(config.vault_stem):
         return any(d.get("package") == parts[-2] and d["state"] in ("filed", "taken", "unclosed", "closed") and _same(
             os.path.join(config.correspondence, rel), d["digest"]) for d in all_.values())
-    d = all_.get((delivery or "").strip())
-    return bool(d and d.get("package") and d["state"] in ("filed", "taken", "unclosed", "closed"))
+    d, his = all_.get((delivery or "").strip()), {config.vault_stem.lower(), config.mailbox(config.vault_stem).lower()}
+    return bool(d and d.get("package") and d["state"] in ("filed", "taken", "unclosed", "closed") and (sender or "").strip().lower() in his
+                and (mailnames.parse(parts[-1]) or {}).get("sender") in his and d.get("order") in (None, parts[-1]))
+
+
+def applied(config, rel, delivery):
+    """The change order written from this delivery is in the spec: no other counts as the owner's by it."""
+    if delivery and not rel.endswith("/" + DOCUMENT):
+        with record(config) as got:
+            if delivery.strip() in got["deliveries"]:
+                got["deliveries"][delivery.strip()]["order"] = os.path.basename(rel)
+
+
+def document_of(config, letter):
+    """The text of the document a letter of these brings (its name in the vault's mailbox), or None."""
+    if not is_delivery(config, letter):
+        return None
+    try:
+        with open(os.path.join(config.correspondence, config.mailbox(config.vault_stem), letter[:-3], DOCUMENT),
+                  encoding="utf-8", errors="replace") as h:
+            return h.read()
+    except OSError:
+        return None
 
 
 def _same(at, sha):
@@ -656,6 +717,9 @@ WORDS = {"new": "not read yet", "held": "held for the owner's word", "accepted":
          "deliver": "on its way to the vault", "filing": "on its way to the vault", "filed": "with the vault", "taken": "taken by the vault",
          "closed": "over", "unclosed": "taken by the vault", "refusing": "sent back by the vault", "refused": "sent back by the vault",
          "unread": "not taken: it could not be read whole", "gone": "off the tracker", "declined": "declined by the owner"}
+
+
+HAS = ("filed", "taken", "unclosed", "closed", "refusing", "refused")      # the states of one the vault was sent
 
 
 def took(config, did, order, now):
@@ -685,10 +749,13 @@ def refuse(config, did, words, now):
         d.update(state="refusing", words=words.strip())
 
 
-def answer(config, did, yes, now):
-    """The owner's word on a document held. Raises Refused."""
+def answer(config, did, yes, now, since=None, mark=None):
+    """The owner's word on a document held, as he read it: since, when that text was held; mark, the start of its digest.
+    Raises Refused."""
     with record(config) as got:
         d = _delivery(got, did, "held")
+        if since not in (None, d.get("held")) or mark is not None and mark != d["digest"][:MARK]:
+            raise Refused("%s is not the document you were asked about: it was changed since. Read it again, then answer" % did)
         d.update(state="accepted" if yes else "declined", answered=now)
         d.pop("changed", None)
 
@@ -700,7 +767,8 @@ def held(config):
         got = read(config)
     except (OSError, ValueError):
         return []
-    return [dict(i, since=got["deliveries"][i["name"]].get("seen")) for i in _held_documents(got) if i["choices"]]
+    return [dict(i, since=got["deliveries"][i["name"]].get("held"), mark=got["deliveries"][i["name"]]["digest"][:MARK])
+            for i in _held_documents(got) if i["choices"]]
 
 
 def _close(config, session, did, d):
@@ -709,7 +777,9 @@ def _close(config, session, did, d):
     more = line + (" It became the change order \"%s\"." % d["made"] if d.get("made") else " The vault has it.")
     try:
         tracker.close(config, session, d["id"], line if outgoing.refusal(config, more) else more)
-    except tracker.Refused as why:
+    except (tracker.Refused, tracker.Lost) as why:
+        if tracker._is_down(why):
+            raise
         n = (d.get("tries") or 0) + 1
         _now(config, did, "taken", tries=n, why=str(why), state="unclosed" if n >= CLOSES else "taken")
         return "its task was not closed: %s" % why
@@ -735,14 +805,27 @@ def _send_back(config, session, did, d):
 
 USAGE = ("usage: factory desk jobs | factory desk notice <name> --title \"<title>\" --text \"<words>\" | factory desk progress --text "
          "\"<one line>\" | factory desk idle | factory desk took <d1> [--order <change order>] | factory desk refuse <d1> --why "
-         "\"<what is wrong>\" | factory desk accept <d1> | factory desk decline <d1>")
+         "\"<what is wrong>\" | factory desk accept|decline <d1> <its mark, as the notice "
+         "gives it>")
 MAY = {"desk": ("jobs", "notice", "progress", "idle"), "vault": ("jobs", "took", "refuse"), None: ("jobs", "accept", "decline")}
 
 
-def shown(config, now):
-    """`factory desk jobs`: what waits for words, with the facts and the command for each."""
+def show(config):
+    """`factory desk jobs` run by the desk: what it is shown is kept, for its words are of that and of nothing newer."""
     import board
-    got = read(config)
+    with record(config) as got:
+        for key, item in items(config, got).items():
+            entry = got["items"].get(key)
+            if entry is not None and not item["plain"]:
+                entry["shown"] = digest(item)
+        if got.get("line"):
+            got["line"]["shown"] = standing(board.load(config.vault_dir), got["told"])
+        return shown(config, got)
+
+
+def shown(config, got):
+    """What waits for words, with the facts and the command for each."""
+    import board
     here, out = items(config, got), []
     for key, item in here.items():
         if item["plain"] or (got["items"].get(key) or {}).get("said") and got["items"][key].get("digest") == digest(item):
@@ -750,7 +833,7 @@ def shown(config, now):
         out += ["%s, %s" % (item["name"], KINDS[item["kind"]])] + ["  " + l.replace("\n", "\n    ") for l in facts(item)] + [
             "  say it: factory desk notice %s --title \"...\" --text \"...\"" % (item["name"] if " " not in item["name"] else "\"%s\"" % item["name"]), ""]
     if got.get("line"):
-        now_ = standing(board.load(config.vault_dir), got["told"])
+        now_ = got["line"].get("shown") or standing(board.load(config.vault_dir), got["told"])
         out += ["the line of progress"] + ["  " + l for l in progress_facts(now_)] + ["  say it: factory desk progress --text \"...\"", ""]
     return out or ["nothing waits for words"]
 
@@ -778,15 +861,16 @@ def run(argv, config, kind, now, out=print):
         whose = " or the ".join(k or "owner" for k, names in MAY.items() if name in names)
         raise Refused("`factory desk %s` is the %s's" % (name, whose))
     opts, rest = _options(argv[1:], "--title", "--text", "--order", "--why")
-    want = {"jobs": 0, "progress": 0, "idle": 0}.get(name, 1)
+    want = {"jobs": 0, "progress": 0, "idle": 0, "accept": 2, "decline": 2}.get(name, 1)
     need = {"notice": ("--title", "--text"), "progress": ("--text",), "refuse": ("--why",)}.get(name, ())
     if len(rest) != want or any(n not in opts for n in need) or set(opts) - set(need) - ({"--order"} if name == "took" else set()):
         raise Refused(USAGE)
     if name == "jobs":
-        for line in shown(config, now):
+        got = read(config)
+        for line in show(config) if kind == "desk" else shown(config, got):
             out(line)
-        if kind != "desk":
-            for did, d in read(config)["deliveries"].items():
+        for did, d in got["deliveries"].items() if kind != "desk" else ():
+            if kind is None or d.get("package") and d["state"] in HAS:      # the vault: what it was sent, and no stranger's title
                 out("%s, \"%s\": %s" % (did, d.get("title") or "no title", WORDS[d["state"]]))
     elif name == "notice":
         notice(config, rest[0], opts["--title"], opts["--text"], now)
@@ -805,7 +889,7 @@ def run(argv, config, kind, now, out=print):
         refuse(config, rest[0], opts["--why"], now)
         out("%s goes back with your words" % rest[0])
     else:
-        answer(config, rest[0], name == "accept", now)
+        answer(config, rest[0], name == "accept", now, mark=rest[1])
         out("%s: %s" % (rest[0], WORDS["accepted" if name == "accept" else "declined"]))
 
 

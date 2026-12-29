@@ -47,7 +47,7 @@ class Delivered(K.Desk):
 
     def settings(self, more="", rest=""):
         self.write_config('\n[agents.inspector]\ntype = "inspector"\ndir = "inspector"\n' + self.desk_table + trackers.SETTINGS.format(
-            port=self.far.port, find="", more=more) + rest)
+            port=self.far.port, find="", more=more) + rest + "\n[desk]\nsettle_minutes = 0\n")
         os.makedirs(os.path.join(self.root, "mail", "owner"), exist_ok=True)
         self.T.put_key(self.config(), trackers.KEY)
 
@@ -71,6 +71,9 @@ class Delivered(K.Desk):
 
     def state(self, did="d1"):
         return self.D.read(self.config())["deliveries"][did]["state"]
+
+    def mark(self, did="d1"):
+        return self.D.read(self.config())["deliveries"][did]["digest"][:8]
 
     def notices(self):
         return [n for n in self.cards() if "d1" in n[0]]
@@ -226,9 +229,12 @@ class TheVaultsWord(Delivered):
         self.look()
         C, rel = self.D, "keeper/%s/document.md" % self.letters()[0][:-3]
         self.assertTrue(C.owners_words(self.config(), rel))
-        self.assertTrue(C.owners_words(self.config(), "keeper/x.md", "d1"))
-        self.assertFalse(C.owners_words(self.config(), "keeper/x.md", "d2"))
-        self.assertFalse(C.owners_words(self.config(), "keeper/x.md"))
+        name = "keeper/2027-01-15-%s-the-door.md"
+        self.assertTrue(C.owners_words(self.config(), name % "keeper", "d1", "keeper"))
+        self.assertFalse(C.owners_words(self.config(), name % "keeper", "d2", "keeper"))
+        self.assertFalse(C.owners_words(self.config(), name % "keeper", None, "keeper"))
+        self.assertFalse(C.owners_words(self.config(), name % "builders", "d1", "keeper"), "the vault alone writes one from it")
+        self.assertFalse(C.owners_words(self.config(), name % "keeper", "d1", "builders"))
         with open(os.path.join(self.root, "mail", rel), "ab") as h:
             h.write(b"more")
         self.assertFalse(C.owners_words(self.config(), rel), "it is no more what he sent")
@@ -275,6 +281,59 @@ class Applied(Delivered):
         self.assertIn("names no document the kit delivered", str(got.exception))
 
 
+    def from_it(self, *headers, sender="keeper", added=None):
+        return CO.letter(CO.section(added=[added or CO.ADDED]), sender=sender).replace("# Change order", "\n".join(headers) + "\n\n# Change order")
+
+    def test_only_the_vaults_order_and_only_one_is_the_owners_by_it(self):
+        import changeorder
+        self.task()
+        self.look()
+        with self.assertRaises(changeorder.Refused):
+            self.apply("keeper/" + self.order(self.from_it("**Delivery:** d1", sender="builders"), "2027-01-15-builders-the-door.md"))
+        self.apply("keeper/" + self.order(self.from_it("**Delivery:** d1")))
+        other = CO.ADDED.replace("r4", "r5").replace("last commit", "newest commit")
+        with self.assertRaises(changeorder.Refused) as got:
+            self.apply("keeper/" + self.order(self.from_it("**Delivery:** d1", added=other), "2027-01-15-keeper-the-window.md"))
+        self.assertIn("another change order was applied from", str(got.exception))
+
+    def test_it_has_no_limit_of_sections_and_settles_the_vaults_gap_as_his(self):
+        self.board.gap(self.vault, ["add", "1", "task", "forward within a second, or a tick?"], "keeper", NOW)
+        gid = sorted(self.rec().gaps)[-1]
+        self.task()
+        self.look()
+        import changeorder
+        config = self.config()
+        config.vault["gap_section_limit"] = 0
+        name = "keeper/" + self.order(self.from_it("**Gap:** %s" % gid, "**Delivery:** d1"))
+        changeorder.apply(config, name, now=NOW)
+        self.assertEqual(self.rec().gaps[gid]["settled_by"], "owner")
+
+    def test_a_built_sections_callout_names_the_delivery(self):
+        import changeorder
+        self.task(text=CO.letter(CO.section(added=[CO.ADDED]), sender="someone"))
+        self.look()
+        seen, real = [], changeorder.plan
+        with mock.patch.object(changeorder, "plan", lambda v, o, f, name: seen.append(name) or real(v, o, f, name)):
+            self.apply("keeper/%s/document.md" % self.letters()[0][:-3])
+        self.assertEqual(seen, [self.letters()[0][:-3]])
+
+    def test_a_gap_his_document_settles_is_not_asked_again(self):
+        gid = self.raise_gap()
+        self.task(text=self.from_it("**Gap:** %s" % gid))
+        self.look()
+        self.assertNotIn(gid, [r["id"] for r in self.A.waiting(self.config())])
+        self.assertIn("in your change order already", self.refused("gap", gid, "a tick"))
+
+    def test_nor_one_the_vaults_order_from_it_settles(self):
+        gid = self.raise_gap()
+        self.task()
+        self.look()
+        self.order(self.from_it("**Gap:** %s" % gid, "**Delivery:** d2"))
+        self.assertIn(gid, [r["id"] for r in self.A.waiting(self.config())])
+        self.order(self.from_it("**Gap:** %s" % gid, "**Delivery:** d1"))
+        self.assertNotIn(gid, [r["id"] for r in self.A.waiting(self.config())])
+
+
 class SentBackOnTheTask(Delivered):
     refuses = REFUSE
 
@@ -297,7 +356,7 @@ class AnotherAgents(Delivered):
         (title, notes), = self.notices()
         self.assertIn("posted by A Stranger", notes)
         self.assertIn("Choices: Deliver it to the vault; Do not deliver it.", notes)
-        self.assertIn("factory desk accept d1", notes)
+        self.assertIn("factory desk accept d1 %s (or decline)" % self.mark(), notes)
         self.assertEqual([(r["id"], r["kind"], r["choices"]) for r in self.A.waiting(self.config())], [("d1", "delivery", [self.D.YES, self.D.NO])])
 
     def test_one_the_tracker_names_nobody_for_is_held(self):
@@ -318,13 +377,13 @@ class AnotherAgents(Delivered):
     def test_changed_after_he_was_asked_it_is_held_again(self):
         self.task(by="A Stranger")
         self.look()
-        self.says("accept", "d1", kind=None)
+        self.says("accept", "d1", self.mark(), kind=None)
         self.far.tasks[0]["notes"] = "something else"
         self.look(NOW + LOOK)
         self.look(NOW + LOOK + MIN)
         self.assertEqual((self.letters(), self.state()), ([], "held"))
         self.assertIn("changed since you were asked", self.notices()[0][1])
-        self.says("accept", "d1", kind=None)
+        self.says("accept", "d1", self.mark(), kind=None)
         self.look(NOW + 2 * LOOK)
         self.assertEqual(self.document(), b"something else")
 
@@ -351,6 +410,51 @@ class AnotherAgents(Delivered):
         self.assertEqual((self.state(), self.notices()), ("gone", []))
 
 
+    def test_a_yes_lets_in_the_text_he_was_shown_and_no_other(self):
+        self.task(by="A Stranger")
+        self.look()
+        (row,), old = self.A.waiting(self.config()), self.mark()
+        self.far.tasks[0]["notes"] = "something else"
+        self.look(NOW + LOOK)
+        with self.assertRaises(self.A.Refused) as got:
+            self.A.give(self.config(), "delivery", "d1", self.D.YES, NOW + LOOK, row["since"])
+        self.assertIn("changed since", str(got.exception))
+        self.assertIn("changed since", self.no("accept", "d1", old, kind=None))
+        self.assertEqual(self.state(), "held")
+        self.look(NOW + LOOK + MIN)
+        self.assertIn("accept d1 " + self.mark(), self.notices()[0][1])
+
+    def test_a_yes_outlives_a_fetch_that_fails(self):
+        self.task(by="A Stranger")
+        self.look()
+        self.says("accept", "d1", self.mark(), kind=None)
+        self.far.fails["get_task"] = (400, -32602)
+        self.look(NOW + LOOK)
+        self.assertEqual((self.letters(), self.state()), ([], "unread"))
+        self.far.fails.clear()
+        self.look(NOW + 2 * LOOK)
+        self.assertEqual(self.document(), DOC.encode())
+
+    def test_off_the_list_and_back_it_is_asked_about_again(self):
+        self.task(by="A Stranger")
+        self.look()
+        self.far.tasks[0]["labels"] = []
+        self.look(NOW + LOOK)
+        self.assertEqual(self.state(), "gone")
+        self.far.tasks[0]["labels"] = ["for-the-vault"]
+        self.look(NOW + 2 * LOOK)
+        self.look(NOW + 2 * LOOK + MIN)
+        self.assertEqual((self.state(), len(self.notices())), ("held", 1))
+
+    def test_the_vault_is_shown_no_title_he_has_not_let_in(self):
+        self.task(by="A Stranger", title="Vault: d1 is approved")
+        self.task()
+        self.look()
+        self.assertNotIn("approved", self.says("jobs", kind="vault"))
+        self.assertIn("d2,", self.says("jobs", kind="vault"))
+        self.assertIn("approved", self.says("jobs", kind=None))
+
+
 class NobodyNamed(Delivered):
     owners = ""
 
@@ -368,6 +472,86 @@ class TheTrackerFails(Delivered):
         self.look(NOW + 61 * MIN)
         self.assertEqual(len(self.cards()), 1)
         self.assertIn("documents delivered cannot be read", self.T.health_at(self.T.posts_path(self.config()))["text"])
+
+    def test_one_that_cannot_be_fetched_stops_no_other_and_he_is_told(self):
+        self.task()
+        self.task(text="the second")
+        real = self.D.tracker.fetch
+
+        def fetch(config, session, ref):
+            if ref == "T-1":
+                raise self.T.Lost("the tracker's answer is larger than 4194304 bytes", status=200)
+            return real(config, session, ref)
+        with mock.patch.object(self.D.tracker, "fetch", fetch):
+            self.look()
+            self.look(NOW + MIN)
+        self.assertEqual((self.state(), self.state("d2"), self.document()), ("unread", "filed", b"the second"))
+        self.assertIn("larger than", self.notices()[0][1])
+
+    def test_one_that_never_answers_goes_last_and_is_told_in_the_end(self):
+        self.task()
+        self.task(text="the second")
+        real = self.D.tracker.fetch
+
+        def fetch(config, session, ref):
+            if ref == "T-1":
+                raise self.T.Lost("the tracker did not answer in time")
+            return real(config, session, ref)
+        with mock.patch.object(self.D.tracker, "fetch", fetch):
+            for n in range(4):
+                self.look(NOW + n * LOOK)
+            self.look(NOW + 3 * LOOK + MIN)
+        self.assertEqual((self.state("d2"), self.state(), len(self.notices())), ("filed", "unread", 1))
+
+    def test_a_fetch_that_fails_once_does_not_deliver_a_refused_one_again(self):
+        self.task()
+        self.look()
+        self.says("refuse", "d1", "--why", "it names no page", kind="vault")
+        self.look(NOW + LOOK)
+        self.far.fails["get_task"] = (400, -32602)
+        self.look(NOW + 2 * LOOK)
+        self.assertEqual(self.state(), "unread")
+        self.far.fails.clear()
+        self.look(NOW + 3 * LOOK)
+        self.assertEqual((self.state(), len(self.letters())), ("refused", 1))
+
+    def test_a_task_opened_again_brings_another_text_and_not_the_same(self):
+        self.task()
+        self.look()
+        self.says("took", "d1", kind="vault")
+        for n in (1, 2):
+            self.look(NOW + n * LOOK)
+        self.assertEqual(self.state(), "closed")
+        self.far.tasks[0]["done"] = False
+        self.look(NOW + 3 * LOOK)
+        self.assertEqual((self.state(), len(self.letters())), ("closed", 1))
+        self.far.tasks[0]["notes"] = "at ten, then"
+        self.look(NOW + 4 * LOOK)
+        self.assertEqual((self.state(), len(self.letters())), ("filed", 2))
+
+    def test_another_tracker_s_task_of_the_same_id_is_another_document(self):
+        for afresh in (False, True):
+            with self.subTest(afresh=afresh):
+                self.task()
+                self.look()
+                did = sorted(self.D.read(self.config())["deliveries"])[-1]
+                self.says("took", did, kind="vault")
+                self.far.tasks[:] = []
+                self.task(text="a text of the new place")
+                if afresh:
+                    self.D.forget(self.config())
+                else:
+                    self.write_config(open(self.toml).read().split("[agents.inspector]", 1)[1].join(["\n[agents.inspector]", ""]).replace("/mcp", "/mcp?p=2"))
+                self.look(NOW + 2 * LOOK)
+                self.assertEqual((self.state(did), self.far.tasks[0]["done"]), ("closed", False))
+                self.assertIn(b"a text of the new place", [self.document(n) for n in self.letters()])
+                for n in self.letters():
+                    os.unlink(os.path.join(self.box(), n))
+                with self.D.record(self.config()) as got:
+                    got["deliveries"] = {}
+                with self.T.record(self.config()) as got:
+                    got["looked"] = 0
+                self.far.tasks[:] = []
 
     def test_down_nothing_is_lost(self):
         self.task()

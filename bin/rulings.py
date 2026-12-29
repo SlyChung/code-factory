@@ -97,13 +97,22 @@ def waiting(config):
     out = {"questions": set(), "decisions": set(), "gaps": set()}
     import board
     import changeorder
+    import desk
+    gaps = lambda text: {g.strip() for g in (changeorder.headers(text).get("gap") or "").split(",") if g.strip()}  # noqa: E731
     known = board.names_now(config.vault_dir)          # a goal or a task renamed since he wrote took its pages' titles with it: both are his
     his = (config.owner_mailbox.lower(), "owner")
     for name, text in _letters(config):               # his by its name, which the fence holds to the writer, and by From:
+        brought = desk.document_of(config, name)           # v2.0.0 (part 5, K4): a document of his, or the vault's order from one
+        given = changeorder.headers(text) if changeorder.is_change_order(text) else {}
+        if brought is not None or given.get("delivery") and desk.owners_words(config, "%s/%s" % (
+                config.mailbox(config.vault_stem), name), given["delivery"], given.get("from")):
+            text = text if brought is None else brought
+            out["gaps"].update(gaps(text) if changeorder.is_change_order(text) else ())
+            continue
         if (mailnames.parse(name) or {}).get("sender") not in his or str((FROM_RE.search(text) or [None, ""])[1]).lower() not in his:
             continue
         if changeorder.is_change_order(text):              # its gaps, as the vault's command reads them
-            out["gaps"].update(g.strip() for g in (changeorder.headers(text).get("gap") or "").split(",") if g.strip())
+            out["gaps"].update(gaps(text))
             continue
         text = FENCED_RE.sub("", text)
         out["questions"].update(n for t in RULES_RE.findall(text) for n in (t, _title_now(known, t)))

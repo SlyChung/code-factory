@@ -81,7 +81,7 @@ The other settings, with their defaults, are in [the settings reference](build/f
   own default, and where to answer. **One for each thing:** changed, it is replaced; settled, it is taken down. One settled
   within `desk.settle_minutes` never goes up.
 - **A line of progress,** once a day at `desk.day_line` and when a goal or a phase finishes: what finished, what is under
-  way, what is next, and how the phase stands in the board's own figures. A day on which nothing moved has none.
+  way, what is next, and how the phase stands in the board's own figures. A day on which nothing moved says so.
 
 ## Give it a desk
 
@@ -116,8 +116,8 @@ else a notice) and it stays open: change the document there, and it is delivered
 owners = ["Sam Doe"]
 ```
 
-A document from any other name, or none, waits for your word: a notice, and the Board's "To answer", or `factory desk accept
-d1` and `factory desk decline d1`. **With no names every document waits.** The name is the tracker's word: whoever can post there as you is
+A document from any other name, or none, waits for your word: a notice, and the Board's "To answer", or the command the notice names,
+`factory desk accept d1 <mark>` or `decline`; the mark stands for the text you were asked about, so a yes never lets in another. **With no names every document waits.** The name is the tracker's word: whoever can post there as you is
 you to the factory. `factory desk jobs` lists them all.
 
 **Whole or not at all:** a document of any size up to 4 MB arrives whole. One the tracker cuts or gives in parts is not taken, and

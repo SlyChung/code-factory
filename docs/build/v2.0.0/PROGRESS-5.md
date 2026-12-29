@@ -206,3 +206,12 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   words for possible files. Decided: OPEN Q43. Next: a quick run, the reviews, a full run, one real run.
 - 2026-12-29 K3 and K5, the full run of abf11469 as an ordinary user, 4 workers: 10,629 run, 10,624 passed, 0 failed, 5 skipped (the
   retired verdict template; no real CLI; `/usr/bin/python3` found by its path; no Python 3.10; no Playwright). Pull request 83, on top of 81.
+- 2026-12-29 K2 and K4, a real run against an invented tracker, the watcher in a process of its own, real tmux, a stand-in for the
+  model that runs the desk's commands: a gap raised to the owner was up in 5 seconds in the desk's words, answered, and down 73 seconds later;
+  his document reached the vault byte for byte at the next look; a stranger's was held, asked about, and declined; the vault's session
+  was refused the owner's word on it. To be run again on the commit to merge.
+- 2026-12-29 K2 and K4, the first review: 14 findings, all real, 13 fixed in the code, each with a test that fails on the commit before (18 of
+  42 of the deliveries', 6 of 31 of the desk's), and one in the pages: the day's line goes out on a quiet day too, as the brief says.
+  Among them: only the vault's own order, and one alone, is the owner's by a document; a yes lets in the text he was shown and no other
+  (`factory desk accept d1 <mark>`); one document that cannot be read stops no other; a task opened again brings another text; another
+  tracker's ids are not the old one's; the desk's words are of what it was shown.

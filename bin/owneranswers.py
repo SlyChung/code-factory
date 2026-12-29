@@ -77,7 +77,7 @@ def in_vault(config, his=False):
 def delivered(config):
     """The documents from someone else that wait for his word before they go to the vault (bin/desk.py, K4)."""
     import desk
-    return [_row("delivery", d["name"], d["what"], choices=d["choices"], since=d["since"]) for d in desk.held(config)]
+    return [_row("delivery", d["name"], d["what"], choices=d["choices"], since=d["since"], mark=d["mark"]) for d in desk.held(config)]
 
 
 def waiting(config):
@@ -114,7 +114,7 @@ def give(config, kind, nid, text, now, since=None):
             if text.strip() not in (desk.YES, desk.NO):
                 raise Refused("say \"%s\" or \"%s\"" % (desk.YES, desk.NO))
             try:
-                desk.answer(config, nid, text.strip() == desk.YES, now)
+                desk.answer(config, nid, text.strip() == desk.YES, now, since)
             except desk.Refused as why:
                 raise Refused(str(why))
         elif board.exists(vault):

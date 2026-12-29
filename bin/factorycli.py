@@ -129,7 +129,7 @@ USAGE = """usage: factory <command> [arguments]
                                     keeps it where no agent reads it; check tries every tool the settings name and
                                     posts nothing; status says what is up; afresh forgets what is up, for another
                                     account at the same address; never from a Claude session
-  desk jobs | accept <d1> | decline <d1>
+  desk jobs | accept|decline <d1> <mark>
                                     what waits for the desk's words, and each document that came by your tracker (v2.0.0);
                                     let one that someone else posted go to the vault as a request of yours, or not
   halt [--now] [--why "..."]        the owner halts the factory and keeps it up (V20): nothing is typed into a

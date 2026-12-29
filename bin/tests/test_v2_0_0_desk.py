@@ -66,6 +66,7 @@ class Desk(A.Answers):
         return str(got.exception)
 
     def word(self, name, title="Which clock should the store read?", text="The store reads one of two clocks.", now=NOW):
+        self.says("jobs", now=now)
         return self.says("notice", name, "--title", title, "--text", text, now=now)
 
     def cards(self):
@@ -150,6 +151,15 @@ class OneNoticeAThing(Desk):
         (title, notes), = self.cards()
         self.assertIn("A second, or a tick?", title)
         self.assertIn("a second (the asker's default)", notes)
+
+    def test_words_for_what_it_asked_before_are_not_taken(self):
+        gap = self.raise_gap("--default", "a tick")
+        self.turn()
+        self.says("jobs")
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            self.board._save_many(self.vault, rec, [("gaps", dict(rec.gaps[gap], default="a second"))], "keeper", NOW + 9, "gap", {})
+        self.assertIn("not what you were shown", self.no("notice", gap, "--title", "A tick?", "--text", "They ask for a tick."))
 
     def test_what_it_holds_changes_with_no_new_words(self):
         q = self.ask("--default", "the tick clock")
@@ -282,12 +292,23 @@ class TheSession(Desk):
 class NoDesk(Desk):
     desk_table = ""
 
-    def test_the_kits_own_words_go_up_at_once(self):
+    def test_the_kits_own_words_go_up_once_it_has_settled(self):
         self.ask("--default", "the tick clock")
         self.turn()
+        self.turn(NOW + MIN)
+        self.assertEqual(self.cards(), [])
+        self.turn(NOW + 2 * MIN)
         (title, notes), = self.cards()
         self.assertIn("Which clock does the store read?", title)
         self.assertIn("Why: the first read", notes)
+
+    def test_one_settled_within_the_time_never_goes_up(self):
+        q = self.ask("--default", "the tick clock")
+        self.turn()
+        self.give("question", q, "the tick clock")
+        for m in (1, 2, 3):
+            self.turn(NOW + m * MIN)
+        self.assertEqual(self.far.calls, [])
 
 
 class NoTracker(Desk):
@@ -333,16 +354,45 @@ class Progress(Desk):
     def test_the_desks_own_estimate_is_refused(self):
         self.turn()
         self.turn(NOW + HOUR)
+        self.assertIn("not shown to you", self.no("progress", "--text", "The phase is about 80% there."))
+        self.says("jobs")
         self.assertIn("80", self.no("progress", "--text", "The phase is about 80% there."))
+
+    def goal(self, state, gid="p1-clock1"):
+        with self.board.locked(self.vault):
+            rec = self.board.load(self.vault)
+            g = rec.goals[gid]
+            self.board._save_many(self.vault, rec, [("goals", dict(g, front=dict(g["front"], state=state)))], "kit", NOW, "set", {})
+
+    def test_a_goal_finished_a_second_time_is_told_again(self):
+        self.turn()
+        for n, state in enumerate(("ready for review", "open", "ready for review")):
+            self.goal(state)
+            at = NOW + n * 25 * HOUR + MIN
+            self.turn(at)
+            self.assertIn("goals finished: ", self.says("jobs"))
+            self.says("progress", "--text", "The clock is told of.", now=at)
+            self.turn(at + MIN)
+        self.assertEqual(len(self.far.lines), 3)
+
+    def test_what_finishes_while_the_line_is_written_is_told_in_the_next(self):
+        self.turn()
+        self.goal("ready for review")
+        self.turn(NOW + MIN)
+        self.says("jobs")
+        with self.board.locked(self.vault):
+            rec = self.board.load(self.vault)
+            self.board._save_many(self.vault, rec, [("goals", dict(rec.goals["p1-clock1"], id="p1-door"))], "kit", NOW, "set", {})
+        self.says("progress", "--text", "The clock is finished.", now=NOW + 2 * MIN)
+        self.turn(NOW + 3 * MIN)
+        self.assertIn("(p1-door), which waits", self.says("jobs"))
 
     def test_a_goal_finished_is_told_at_once_and_once(self):
         self.turn()
-        with self.board.locked(self.vault):
-            rec = self.board.load(self.vault)
-            g = rec.goals["p1-clock1"]
-            self.board._save_many(self.vault, rec, [("goals", dict(g, front=dict(g["front"], state="ready for review")))], "kit", NOW, "set", {})
+        self.goal("ready for review")
         self.turn(NOW + MIN)
         self.assertRegex(self.says("jobs"), r"goals finished: .*p1-clock1\), which waits for your sign-off")
+        self.says("jobs")
         self.says("progress", "--text", "The clock is finished and waits for your sign-off.")
         for m in (2, 3, 4):
             self.turn(NOW + m * MIN)

@@ -634,10 +634,11 @@ def apply(config, name, now=None, dry=False):
     except Refused as why:
         raise Refused(refusal(rel, why.args[0]))
     import desk
-    if desk.owners_words(config, rel, order["delivery"]):      # v2.0.0 (part 5, K4): a document delivered, or written from one
-        order["from"] = config.owner_mailbox
+    if desk.owners_words(config, rel, order["delivery"], order["from"]):      # v2.0.0 (part 5, K4): a document delivered, or written from one
+        order.update({"from": config.owner_mailbox, "owners": True})
     elif order["delivery"]:
-        raise Refused(refusal(rel, "**Delivery:** %s names no document the kit delivered to you" % order["delivery"]))
+        raise Refused(refusal(rel, "**Delivery:** %s names no document the kit delivered to you, or one that another change order was applied from: it is for a "
+                                   "change order the vault writes from that document" % order["delivery"]))
     if not os.path.isdir(os.path.join(vault, ".git")):
         raise Refused(refusal(rel, "the vault has no git repository to commit the change order in"))
     import board
@@ -654,7 +655,8 @@ def apply(config, name, now=None, dry=False):
                                         for p in dirty]))
         try:
             texts, result, warnings = plan(vault, order, config.spec["requirement_form"],
-                                           os.path.basename(rel)[:-3] if rel.endswith(".md") else os.path.basename(rel))
+                                           os.path.basename(os.path.dirname(rel) if rel.endswith("/" + desk.DOCUMENT) and rel.count("/") > 1
+                                                            else rel[:-3] if rel.endswith(".md") else rel))
             result["gaps"] = gap_check(config, board.load(vault), order, result)        # v19.3 (K8)
         except Refused as why:
             raise Refused(refusal(rel, why.args[0]))
@@ -687,6 +689,8 @@ def apply(config, name, now=None, dry=False):
             raise
         result["commit"] = _git(vault, "rev-parse", "HEAD").stdout.strip()
         close_gaps(config, order, rel, result, now)
+        if order.get("owners"):
+            desk.applied(config, rel, order["delivery"])
     if result.get("gaps"):
         import resolutions
         resolutions.write(config, now)
@@ -707,7 +711,7 @@ def gap_check(config, rec, order, result):
             problems.append("**Gap:** %s closed already (by %s)" % (gid, g.get("closed_by") or "-"))
     limit = config.vault["gap_section_limit"]
     # the review of #45 (spec 8): a gap not escalated is the vault's to settle, whatever the letter's From says
-    own = [g for g in gaps if g in rec.gaps and not rec.gaps[g].get("escalated")]
+    own = [g for g in gaps if g in rec.gaps and not rec.gaps[g].get("escalated") and not order.get("owners")]
     if own and len(result["sections"]) > limit:
         problems.append("it touches %d spec sections (%s) to close %s, past vault.gap_section_limit (%d): a change that "
                         "large is the owner's. Escalate it: %s" % (
@@ -727,7 +731,7 @@ def close_gaps(config, order, rel, result, now):
     rec = board.load(config.vault_dir)
     items = [("gaps", dict(rec.gaps[g], closed=now, closed_by="change order " + rel,
                            settled_by=rec.gaps[g].get("answered_by")        # the owner's, whoever writes it in
-                           or (order.get("from") or "-") if rec.gaps[g].get("escalated")
+                           or (order.get("from") or "-") if rec.gaps[g].get("escalated") or order.get("owners")
                            else config.vault_stem)) for g in result["gaps"]]
     board._save_many(config.vault_dir, rec, items, "kit", now, "gap close",
                      {"gaps": result["gaps"], "by": rel})

@@ -253,7 +253,7 @@ anywhere else.
   says what is wanted and why, what it holds up, the choices with the asker's default, and where to answer. One settled
   within two minutes never goes up. With no tracker, all of it goes to his mailbox.
 - **A line of progress once a day, and when a goal or a phase finishes:** what finished, what is under way, what is next, and the
-  phase's figures from the board. None on a day when nothing moved, and none without a tracker.
+  phase's figures from the board. None without a tracker.
 - **A new type of agent, `desk`, words them** (`agents/desk/`). A factory has one when its `factory.toml` names it, like the
   millwright. The kit starts it when there is something to word, on the cheapest model, and stops it after; it has no mail
   and no standing session. It sees the board's facts and nothing else (`factory desk jobs`).

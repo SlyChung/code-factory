@@ -769,7 +769,7 @@
     delivery: "Document for the vault" };
   // with answering here off: how each kind is answered instead
   function byHand(it) {
-    if (it.kind === "delivery") return "factory desk accept " + it.id + " (or decline)";
+    if (it.kind === "delivery") return "factory desk accept " + it.id + " " + it.mark + " (or decline)";
     return it.kind === "vault" ? "No command answers a note of the vault's: set monitor.handled on, or send the vault a ruling"
       : "factory board " + (it.kind === "gap" ? "gap answer " : "answer ") + it.id + " \"<your answer>\"";
   }
