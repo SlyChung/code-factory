@@ -29,11 +29,15 @@ SCRIPTS = {
 COMMANDS = ("init", "help") + tuple(SCRIPTS) + ("new", "retire", "runs", "run", "deny", "check", "trial", "monitor",
                                                "fresh", "watch", "mail", "table", "window", "order", "floor", "here",
                                                "poke", "standing", "mailbox", "mcp", "board", "ledger", "spec",
-                                               "housekeep", "rehearsal", "probe", "halt", "resume", "repair", "usage")
+                                               "housekeep", "rehearsal", "probe", "halt", "resume", "repair", "usage", "put-together", "step")
 
 USAGE = """usage: factory <command> [arguments]
 
   init [--yes] [--dry-run]          ask the setup questions, then write factory.toml and every agent's files
+  put-together <plan.toml> [--yes] [--dry-run] | put-together --example
+                                    a whole factory from one plan file (v2.0.0): what needs root, a key or your shell, then
+                                    the millwright does the rest step by step; run again, it goes on where it stopped
+  step [next | <name>]              the millwright's: that list, its next step, or one step again; the kit does each
   new trade [name] [--dir D] [--apply]
                                     add a trade, of one repository or several (directory: here; name: the
                                     directory's); a dry run unless --apply
@@ -63,6 +67,8 @@ USAGE = """usage: factory <command> [arguments]
   check vault [path ...] [--json]   check the vault, or those notes, against method/spec-system.md; read-only
   check vault --provisional         the provisional decisions each design session is to confirm; read-only
   check citations [--json]          the vault's citations in every crew repository's tracked files; read-only
+  check reach                       what in a room's environment, tests, programs and links leads to a closed path or to
+                                    another factory of the machine, and what cannot be proved; read-only
   table make <page>#^<id> --into <package folder> | table install <file> <destination> | table check <file>
                                     a marked spec table as a generated file: made into an unsent package, installed
                                     byte for byte, checked against the spec (method/generated-files.md)
@@ -158,6 +164,9 @@ def run(command, argv, prog=None):
     if command not in COMMANDS:
         print("factory: unknown command %r\n\n%s" % (command, USAGE), file=sys.stderr)
         return 2
+    if command == "put-together":        # v2.0.0 (part 6, K2): the factory it is about is made by it, so it locates none
+        import together
+        return together.put_together_main(argv, prog or "factory put-together")
     if command == "rehearsal":           # V20 (K4): never inside a factory, so it locates none
         why = "CLAUDECODE is set" if "CLAUDECODE" in os.environ else fleetagent.lib().owner_shell_refusal()
         if why:
@@ -232,6 +241,9 @@ def run(command, argv, prog=None):
     if command == "repair":              # v2.0.0 (part 6, K1): the millwright asks, the kit does; undo, scout, again are the owner's
         import repair
         return fleetagent.main(prog or "factory repair", repair.body, argv, agents_run_it=("millwright",))
+    if command == "step":                # v2.0.0 (part 6, K2): the millwright asks for the list's next step, the kit does it
+        import together
+        return fleetagent.main(prog or "factory step", together.step_body, argv, agents_run_it=("millwright",))
     if command == "window":              # v18.1 (K4): the millwright's read-back of the open update window
         import fleetkit
         return fleetagent.main(prog or "factory window", fleetkit.window_body, argv,

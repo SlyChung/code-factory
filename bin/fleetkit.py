@@ -1297,7 +1297,10 @@ def repaired_by(entry, changed=()):
 def install_release(argv, ctx, config, held):
     refuse = lib().refuse
     yes, downgrade = "--yes" in argv, "--downgrade" in argv
-    args = [a for a in argv if a not in ("--yes", "--downgrade")]
+    first = "--first" in argv                    # v2.0.0 (part 6, K2): `factory put-together`'s, before the agents have folders
+    args = [a for a in argv if a not in ("--yes", "--downgrade", "--first")]
+    if first and (downgrade or config.kit_release and config.kit_release != args[:1][0]):
+        refuse("--first is `factory put-together`'s, for a factory with no release yet; this one is at %s" % config.kit_release)
     if len(args) != 1 or not RELEASE.match(args[0]):
         refuse("usage: kit vN or vN.M [--yes] [--downgrade]  |  kit verify")
     release = args[0]
@@ -1383,13 +1386,14 @@ def install_release(argv, ctx, config, held):
         manifest = manifests[r]
         closes.extend(s for s in closes_at(r, manifest) if s not in closes)     # v17.3 (K3)
         return expand(config, manifest, r) if manifest and r not in carried else []
-    changes = merge(releases, changes_of, left_out.append)
+    changes = [] if first else merge(releases, changes_of, left_out.append)      # each agent is made at this release
     new_files = rollup.new_files_lines(config, changes)     # V20 (K1): before anything is left out as in place
     # v18.1 (K3): every agent's settings are the kit's to write, as `factory apply settings` writes them, before the
     # window is worked out: a settings change factory.toml gives is then in place, and the window never lists it. A
     # file edited by hand is kept, and the checks that fail because of it are named
     import fleetsettings
-    plan_settings = [fleetsettings.status(config, stem) for stem in config.agents]
+    plan_settings = [fleetsettings.status(config, stem) for stem, a in config.agents.items() if not first or os.path.isdir(
+        config.at_root(a["dir"]))]
     will = {s["path"]: fleetsettings.text_of(s["want"]) for s in plan_settings if s["state"] == "toml"}
     kept = [s for s in plan_settings if s["state"] == "hand"]
     # the files the kit writes or keeps (a record says what it wrote); a file with no record, missing or unreadable
@@ -1400,7 +1404,7 @@ def install_release(argv, ctx, config, held):
     changes = [c for c in changes if read_back(c, will.get(c["path"])) is not None]
     # v19.3 (K10): a factory with no planner's folder gets one at the install, as `factory new` makes an agent: its
     # files are the kit's to write then, never the window's
-    new_agents = planner_to_make(config, releases)
+    new_agents = {} if first else planner_to_make(config, releases)
     if new_agents:
         changes = [c for c in changes if c["agent"] not in new_agents]
     hand_files = {s["path"] for s in kept}
@@ -1480,7 +1484,7 @@ def install_release(argv, ctx, config, held):
         for line in rollup.repository_lines(repos, hooks_path_of, trigger_dir(config)):   # V20 (K1): each that changes
             print("  " + line)
     print("  kit_release in %s: %s" % (config.path, release))
-    upgrade = config.kit_release != release
+    upgrade = config.kit_release != release and not first
     if upgrade and one_letter(release):          # the owner's rulings of 2026-12-05 on #48
         print("  letter to %s: factory upgrade %s, one letter for the walk, listing %s with each one's decision line "
               "and where its notes are" % (config.vault_stem, release, ", ".join(brought)))
@@ -1788,7 +1792,7 @@ def install_release(argv, ctx, config, held):
     pages = rerender_pages(config, release)
     wayback.step("pages")
     # V20 (K1): the installed release applied again with nothing due changes nothing, the record included
-    idle = (not upgrade and not older and not changes and not pages and not new_agents and not kit_changed and not kit_added and not (
+    idle = (not first and not upgrade and not older and not changes and not pages and not new_agents and not kit_changed and not kit_added and not (
         pin_due or dispatcher_due or registry_due or settings_due or seal_due or trigger_due or hooks_moved)
         and not any(st["state"] == "toml" for st in plan_settings))
     # v15.3 (K1): the install is pending until a read-back passes; only then does the record take its line
@@ -1812,9 +1816,11 @@ def install_release(argv, ctx, config, held):
             repairs_replaced(config, release, closes)
         print("window open until %s. When the millwright reports, run: kit verify" % time.strftime("%Y-%m-%d %H:%M", time.localtime(window["expires_at"])))
     else:
-        print("installed %s; reading it back" % release)
+        print("installed %s; %s" % (release, "read back once the agents are there" if first else "reading it back"))
         wayback.stamp_installed(config)
         config.kit_release = release
+        if first:                              # its last step reads it back, once the agents are there (together.step_release)
+            return
         try:
             verify([], ctx, config)
             if closes:

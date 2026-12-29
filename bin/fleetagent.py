@@ -795,8 +795,8 @@ The vault keeps it.
 """
 
 
-def plan_init(config):
-    """Every file a factory's agents need, for each one that is missing. -> (steps, kept): steps as plan_new's; kept lists
+def plan_init(config, stems=None):
+    """stems: only these agents (none: []), beside what is the factory's; left out, all of them. Every file a factory's agents need, for each one that is missing. -> (steps, kept): steps as plan_new's; kept lists
     what exists and is left alone. Nothing is ever overwritten."""
     steps, kept = [], []
 
@@ -874,6 +874,8 @@ def plan_init(config):
     folder_step("the run-request queue's withdrawn/ (v16.8)",            # a requester's own requests, withdrawn
                 os.path.join(config.correspondence, config.layout["runs"], "withdrawn"))
     for stem, entry in config.agents.items():
+        if stems is not None and stem not in stems:
+            continue
         kind = entry["type"]
         directory = config.at_root(entry["dir"])
         values = values_for(config, stem, kind, directory, entry["model"], entry["context"])

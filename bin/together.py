@@ -235,6 +235,8 @@ class Plan:
         agents = {stem: {"model": d["models"][stem]} for stem in factory_config.CORE if stem in d["models"]}
         agents["millwright"] = dict({"type": "millwright", "dir": os.path.join(layout["factory"], "millwright")},
                                     **({"model": d["models"]["millwright"]} if "millwright" in d["models"] else {}))
+        if d["tracker"] and "desk" in factory_config.TYPES and "desk" not in d["rooms"]:       # who reads the tracker for the owner
+            agents["desk"] = {"type": "desk"}
         for stem, room in d["rooms"].items():
             if stem in agents or stem in factory_config.CORE:
                 self.wrong.append("the room %s has the name of an agent every factory has" % stem)
@@ -533,8 +535,10 @@ def make_spaces(config, sources, kit=KIT):
 
 def install(config, release, yes):
     """The release and its root parts, by the installer itself, in the owner's terminal: sudo may ask them for a password."""
-    if config.kit_release == release and not os.path.exists(os.path.join(folder(config), "installing")):
-        return
+    import fleetkit
+    if config.kit_release == release and not os.path.exists(os.path.join(folder(config), "installing")) and all(
+            fleetkit.hooks_path_of(s["dir"]) == fleetkit.trigger_dir(config) for s in config.spaces.values()):
+        return                                    # else a repository made since then has no merge trigger yet
     os.makedirs(folder(config), mode=0o700, exist_ok=True)
     mark = os.path.join(folder(config), "installing")
     open(mark, "w").close()

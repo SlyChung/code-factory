@@ -67,6 +67,8 @@ NEVER = (
     ("bin/repair.py", "the code that holds a repair to its limits"),
     ("bin/restarts.py", "the code that carries out the millwright's requests"),
     ("bin/lookout.py", "what starts the watcher again"),
+    ("bin/together.py", "what puts a factory together"),
+    ("bin/reachcheck.py", "the check of what is closed to every agent"),
     ("bin/kitreport.py", "what a report to kit development may hold"),
     ("bin/vaultnotes.py", "what the write fence reads a note with"),
     ("bin/runnumbers.py", "what the write fence reads a run request with"),

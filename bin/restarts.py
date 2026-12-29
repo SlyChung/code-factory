@@ -39,7 +39,7 @@ import agentup  # noqa: E402
 import halt  # noqa: E402
 import repair  # noqa: E402
 
-KINDS = ("repairs", "restarts", "reports")
+KINDS = ("repairs", "restarts", "reports", "together")
 SERVICES = ("monitor", "watcher", "factory")
 EVERYONE = "+all"              # factory-up's name for a bare `factory down`
 COMES_UP = 180                 # seconds a watcher or a monitor started again has to show a sign of life
@@ -804,6 +804,9 @@ def pending(config, now=None):
         out.append("repairs")
     if not halted and not installing and (quiet(config) or any(r["state"] in ("asked", "doing") for r in requests(config))):
         out.append("restarts")
+    import together
+    if not halted and not installing and together.waiting(config):
+        out.append("together")
     try:
         import tracker
         if tracker and kitreport.due(config, now):
@@ -939,6 +942,9 @@ def work(config, kind):
                         out += unable(config, r, "%s: %s" % (type(problem).__name__, problem))
         elif kind == "reports":
             out += kitreport.send(config)
+        elif kind == "together" and not repair.installing(config):
+            import together
+            out += together.work(config)
         return out
 
 

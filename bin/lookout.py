@@ -24,6 +24,7 @@ if __name__ == "__main__":
 
 import repair  # noqa: E402
 import restarts  # noqa: E402
+import together  # noqa: E402
 
 HOUR = 3600
 STARTS_AN_HOUR = 3
@@ -37,7 +38,8 @@ def state_path(config):
 
 def take_env(config):
     """The search path and places the watcher ran with: a timer's own are bare, and an agent's environment needs conda."""
-    for k, v in ((restarts.was_running(config) or {}).get("env") or {}).items():
+    kept = restarts.was_running(config) or together.read_state(config) or {}       # before its first start: the owner's command's
+    for k, v in (kept.get("env") or {}).items():
         if k in restarts.ENV_KEPT and isinstance(v, str):
             os.environ[k] = v
 
@@ -81,6 +83,8 @@ def looked(config, now, later, start, sessions):
             later += [(kind, None) for kind in restarts.pending(config, now)]
     elif half and down is not None:               # first of all: nothing is started on a kit half written
         later.append(("repairs", "a repair the machine stopped half way is put back"))
+    elif ran is None and together.going(config) and not restarts.no_start(config):       # being put together: no watcher yet
+        later += [(kind, None) for kind in restarts.pending(config, now)]
     elif ran is None or down is None or restarts.no_start(config) or (window is not None and window[3] > now):
         st.pop("stuck", None)
         if down is None and st.get("told") and now - max(st.get("starts") or [0]) > HOUR:
