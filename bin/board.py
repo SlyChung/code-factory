@@ -2104,7 +2104,7 @@ def owed(rec, task):
     for o in task_orders(rec, task):
         covered.update({c: max(covered.get(c, 0), order_number(o["id"])) for c in o.get("covers") or []})
     return [r["id"] for r in requirements(item) if r["id"] in item["gained"] and covered.get(r["id"], -1) <= r.get("past", -1)
-            and not unplanned._met(r) and r["id"] not in retire] + retire
+            and not unplanned._met(r) and not specreqs.is_removed(r)] + retire
 
 
 def rollup(rec, task):
@@ -2438,11 +2438,11 @@ def _listed(vault, rec, item, rid):
                 (rec.goals.get(st.homes.get(item["id"])) or {}).get("front") or {}).get("state") == "accomplished":
             raise Refused("add requirement: %s is done, and its goal or its phase with it: a new task lists %s to retire its tests "
                           "(`factory board add task`)" % (item["id"], rid))
-        specreqs.drop(rec, item["id"], had, tests=specreqs.accepted(rec, rid) is not None or specreqs.has_old_tag(vault, rid))
+        specreqs.drop(rec, item, had, tests=specreqs.accepted(rec, rid) is not None or specreqs.has_old_tag(vault, rid))
         return None
     entry = {"id": rid, "text": "", "spec": True, "lines": []}
     if gone:                                      # an order written before it was listed was not written to retire its tests
-        specreqs.drop(rec, item["id"], entry)
+        specreqs.drop(rec, item, entry)
     return entry
 
 

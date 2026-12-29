@@ -695,7 +695,8 @@ def _reaches(waits, start, end):
 
 def _built(rec, tid, requirement):
     """The order that built a requirement, once it and every other order covering it are done; its tests alone build nothing."""
-    covering = [o for o in board.task_orders(rec, tid) if requirement in (o.get("covers") or [])]
+    past = next((r.get("past", -1) for r in board.requirements(rec.tasks.get(tid) or {}) if r["id"] == requirement), -1)
+    covering = [o for o in board.task_orders(rec, tid) if requirement in (o.get("covers") or []) and board.order_number(o["id"]) > past]
     done = [o["id"] for o in covering if o.get("kind") != "tests"]
     return done[-1] if done and all(o["status"] == "done" for o in covering) else None
 
@@ -705,7 +706,7 @@ def finished(rec, tid, r):
     (v2.0.0, K4) is finished once its tests are retired, which a tests order does alone."""
     if specreqs.is_removed(r):
         covering = [o for o in board.task_orders(rec, tid) if r["id"] in board.coverable(rec, o)]
-        return bool(specreqs.retiring(rec, tid, r) if "past" in r else covering) and all(o["status"] == "done" for o in covering)
+        return "past" not in r or bool(specreqs.retiring(rec, tid, r)) and all(o["status"] == "done" for o in covering)
     return bool(_built(rec, tid, r["id"])) or any(re.match(r"^\s*met::", l) for l in r.get("lines") or [])
 
 
@@ -823,7 +824,7 @@ def merge(vault, tid, into, why, who, now, ticked=()):
                 had = listed[r["id"]]
                 had["lines"] += [l for l in r.get("lines") or [] if l.strip().startswith("run::") and l not in had["lines"]]
                 if specreqs.is_removed(r) and not specreqs.is_removed(had):          # the spec dropped it: its tests are to retire
-                    specreqs.drop(rec, into, had, tests="past" in r)
+                    specreqs.drop(rec, target, had, tests="past" in r)
                 by = _built(rec, tid, r["id"])
                 if by and not finished(rec, into, had) and not specreqs.is_removed(had):
                     had.update(lines=had["lines"] + ["  met:: built by %s, before the merge" % by], **_said_by(rec, by, had))

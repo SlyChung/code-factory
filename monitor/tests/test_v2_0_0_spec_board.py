@@ -68,6 +68,19 @@ class OneRequirementOnTwoTasks(unittest.TestCase):
         self.assertEqual(got["p1-t10-builders"]["requirements"][0]["text"], "removed from the spec: retire its tests")
         self.assertEqual(got["p1-t2-builders"]["requirements"][0]["text"], "in no spec page")
 
+    def test_one_whose_tests_are_retired_neither_fails_nor_waits(self):
+        import board_source
+        self.write("Conformance/p1-t2-builders.md", note("p1-t2-builders", "failing"))
+        os.unlink(os.path.join(self.vault, "Conformance", "p1-t10-builders.md"))
+        for tid, more in (("p1-t2-builders", ""), ("p1-t10-builders", "  removed:: the spec drops it: its tests are retired\n")):
+            path = os.path.join(self.vault, "Board", "Tasks", tid + ".md")
+            with open(path) as h:
+                text = h.read().replace("state: open", "state: done")
+            with open(path, "w") as h:
+                h.write(text + more)
+        vault = board_source.read_vault(self.vault)
+        self.assertNotIn(RID, board_source.Derive(vault).results)
+
     def test_the_figures_read_the_newest_task_s_row(self):
         """t10 after t2, by number: its row counts, not the one written last."""
         import efficiency_records

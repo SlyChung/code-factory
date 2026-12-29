@@ -197,7 +197,7 @@ def coverage_rows(rec, log=None):
             l.strip().startswith("removed::") for l in r.get("lines") or [])}
         first = min((added.get(o["id"]) for o in orders if added.get(o["id"]) is not None), default=None)
         for r in board.requirements(rec.tasks[tid]):
-            if r["id"] not in covered and not _met(r):
+            if r["id"] not in covered and not _met(r) and not (r["id"] in retired and "past" not in r):
                 row("uncovered", tid, "%s: no order covers it" % r["id"], first)
         for o in orders:
             if not o.get("covers"):

@@ -266,14 +266,14 @@ def title_and_requirements(body, nid):
 
 
 def retired(tasks):
-    """v2.0.0 (K4): the spec's requirements whose tests are gone: the newest task that lists each does so to retire them, and is done.
+    """v2.0.0 (K4): the spec's requirements whose tests are gone: a task that lists each to retire them is done, and no open one lists it.
     Nothing waits on a run of one, whatever an older task's conformance note says. tasks: {id: a parsed task}."""
-    out = {}
-    for tid in sorted(tasks, key=names.sort_key):
-        for r in tasks[tid].get("requirements") or []:
+    gone, left = set(), set()
+    for t in tasks.values():
+        for r in t.get("requirements") or []:
             if r.get("spec"):
-                out[r["id"]] = bool(r.get("removed")) and tasks[tid]["state"] == "done"
-    return {rid for rid, gone in out.items() if gone}
+                (left if t["state"] != "done" else gone if r.get("removed") else set()).add(r["id"])
+    return gone - left
 
 
 def check_paths(value):

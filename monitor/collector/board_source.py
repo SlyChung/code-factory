@@ -571,13 +571,14 @@ class Derive:
                       and history_store.display_state(a, self.now) == "stale"}
         self.floor = floor_orders()
         self.record = floor_log()                   # v18.5 (K7): the floor's log, for a task's hours
-        self.retired = vaultnotes.retired(vault["tasks"])
         self.results = {}
         # v2.0.0 (K2): a task given away can have a note under each name: the one under the name it has now is read last
         for nid, note in sorted(vault["conformance"].items(), key=lambda n: (
                 n[0] in vault["tasks"] or n[0] in vault["goals"], naming.sort_key(n[0]))):      # and of a spec requirement's, the
             for rid, row in note["rows"].items():                                               # newest task's (v2.0.0, K4)
                 self.results[rid] = row
+        for rid in vaultnotes.retired(vault["tasks"]):          # its tests are gone: it neither fails nor waits on a run
+            self.results.pop(rid, None)
 
     def owners(self, t):
         if t["component"] == "vault" and site.SITE.types:    # the vault's own chore (the owner's call, 2026-11-01)
@@ -728,7 +729,7 @@ class Derive:
         """v17.6 (K4): the requirements, the goal's own and its tasks', waiting on the owner's run (`owner run`): counted,
         never as proven."""
         ids = [r["id"] for r in g["requirements"]] + [r["id"] for t in rows for r in t["requirements"]]
-        return sorted(i for i in dict.fromkeys(ids) if i not in self.retired and (self.results.get(i) or {}).get("result") == "owner run")
+        return sorted(i for i in dict.fromkeys(ids) if (self.results.get(i) or {}).get("result") == "owner run")
 
     def week_change(self, gid, p):
         then = self.week.get(gid)

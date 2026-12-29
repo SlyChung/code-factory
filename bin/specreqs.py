@@ -170,6 +170,15 @@ def has_old_tag(vault, rid):
                for l in (board._read_text(os.path.join(vault, OLD_TAGS)) or "").split("\n"))
 
 
+def gone(vault):
+    """The requirements the spec dropped that a task lists still, or whose tests were accepted once: no new one takes such a name."""
+    import board
+    if not board.exists(vault):
+        return set()
+    rec = board.load(vault)
+    return (dropped(rec) | {r for o in rec.orders.values() for r in o.get("says") or {}}) - set(read(vault))
+
+
 def meant(tags, old):
     """A test's tags with each old one as the requirements it proves."""
     return {(rid, existing, run) for t, existing, run in tags for rid in old.get(t, (t,))}
@@ -193,13 +202,18 @@ def is_removed(r):
     return bool(r.get("removed")) or any(l.strip().startswith("removed::") for l in r.get("lines") or [])
 
 
-def drop(rec, task, r, tests=True):
-    """Says on a task's entry that the spec dropped it. tests: whether any test of it is there to retire; with none, nothing is owed."""
+def drop(rec, item, r, tests=True):
+    """Says on an entry of a task (item) that the spec dropped it. tests: whether any test of it is there to retire, which the task then
+    owes; with none, nothing is."""
     r["lines"] = [l for l in r.get("lines") or [] if not l.strip().startswith("met::")] + [REMOVED]
     for k in KEPT:
         r.pop(k, None)
+    owes = set(item.get("gained") or []) - {r["id"]}
     if tests:
-        r["past"] = newest(rec, task)
+        r["past"] = newest(rec, item["id"])
+        owes.add(r["id"])                         # which may open it again, with no report refused
+    if owes or item.get("gained"):
+        item["gained"] = sorted(owes)
 
 
 def newest(rec, task):

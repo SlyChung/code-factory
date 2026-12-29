@@ -359,7 +359,7 @@ def _pend(lines, block, callout):
     _put_block(lines, j, callout)
 
 
-def _apply_section(lines, s, page, problems, moved, done=None, old_tags=()):
+def _apply_section(lines, s, page, problems, moved, done=None, old_tags=(), gone=()):
     where = "^%s (%s)" % (s["block"], page)
     done = done if done is not None else {}
     for k in ("added", "changed", "removed", "prose"):
@@ -445,7 +445,7 @@ def _apply_section(lines, s, page, problems, moved, done=None, old_tags=()):
             rid = item_id(item)
             if rid is None:
                 n = max(taken + [0]) + 1
-                while "%s-r%d" % (s["block"], n) in old_tags:          # v2.0.0 (K5): an old test's tag is no new requirement's name
+                while "%s-r%d" % (s["block"], n) in old_tags or "%s-r%d" % (s["block"], n) in gone:          # v2.0.0 (K5): an old test's tag is no new requirement's name
                     n += 1
                 rid = "%s-r%d" % (s["block"], n)
                 taken.append(_rnum(rid))
@@ -455,6 +455,10 @@ def _apply_section(lines, s, page, problems, moved, done=None, old_tags=()):
                 continue
             elif rid in old_tags:
                 problems.append("%s: %s, to add, is an old test's tag (Board/Old tags.md): take another number" % (where, rid))
+                continue
+            elif rid in gone:
+                problems.append("%s: %s, to add, is one the spec dropped, and a task or a test bears its name still: take another number" % (
+                    where, rid))
                 continue
             block += item
             moved["added"].append(rid)
@@ -475,7 +479,7 @@ def plan(vault, order, mode="refuse", name="(this change order)"):
     The owner's ruling (2026-12-04): every delta is tried in place (the checks, the IDs, the form); a built section's
     are then written as a pending callout instead, and its changed and removed requirements are `replaces`."""
     import specreqs
-    pages, old = spec_pages(vault), specreqs.listed_old(vault)
+    pages, old, gone = spec_pages(vault), specreqs.listed_old(vault), specreqs.gone(vault)
     problems, texts, old_items, eols, first = [], {}, {}, {}, {}
     moved = {"added": [], "changed": [], "removed": []}
     tried = []
@@ -499,7 +503,7 @@ def plan(vault, order, mode="refuse", name="(this change order)"):
             old_items.update({rid: it["lines"] for rid, it in reqform.items(texts[rel]).items()})
         lines = texts[rel].splitlines()
         done = {}
-        _apply_section(lines, s, s["page"], problems, moved, done, old)
+        _apply_section(lines, s, s["page"], problems, moved, done, old, gone)
         texts[rel] = "\n".join(lines) + "\n"
         tried.append((s, rel, done))
     warnings = []

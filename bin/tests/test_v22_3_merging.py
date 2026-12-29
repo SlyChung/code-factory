@@ -61,7 +61,7 @@ class WhatLeaves(C.Checking):
             self.of_spec(t, "bills-r1")
         with self.board.locked(self.vault):
             rec = self.rec()
-            self.board.requirements(rec.tasks[self.a])[0]["lines"] = [specreqs.REMOVED]
+            self.board.requirements(rec.tasks[self.a])[0].update(lines=[specreqs.REMOVED], past=0)
             self.board._save_many(self.vault, rec, [("tasks", rec.tasks[self.a])], "test", P.NOW, "set", {})
         self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
         r, = [r for r in self.board.requirements(self.t(self.b)) if r["id"] == "bills-r1"]
@@ -83,7 +83,7 @@ class WhatLeaves(C.Checking):
         self.of_spec(self.a, "bills-r1")
         with self.board.locked(self.vault):
             rec = self.rec()
-            self.board.requirements(rec.tasks[self.a])[0]["lines"] = [specreqs.REMOVED]
+            self.board.requirements(rec.tasks[self.a])[0].update(lines=[specreqs.REMOVED], past=0)
             self.board._save_many(self.vault, rec, [("tasks", rec.tasks[self.a])], "test", P.NOW, "set", {})
         with mock.patch.object(closing, "finished", lambda rec, tid, r: tid == self.a):
             self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")

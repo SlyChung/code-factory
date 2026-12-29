@@ -39,7 +39,11 @@ def _tags(nodes, names):
 
 def _meant(node, marked):
     """A mark that is a name in the file (`@clock`), as what the name stands for there."""
-    return marked.get(node.id, node) if isinstance(node, ast.Name) else node
+    for _ in marked:
+        if not (isinstance(node, ast.Name) and node.id in marked):
+            break
+        node = marked[node.id]
+    return node
 
 
 STOPS = ("skip", "importorskip", "exit", "fail", "xfail", "SkipTest")
@@ -53,6 +57,12 @@ def _outside(node):
             yield from _outside(x)
 
 
+def _stops(f):
+    """Whether what is called stops the file (`pytest.skip`), and does not make a mark (`pytest.mark.skip`), which stops only what bears it."""
+    return getattr(f, "attr", getattr(f, "id", None)) in STOPS and getattr(getattr(f, "value", None), "attr", getattr(
+        getattr(f, "value", None), "id", None)) != "mark"
+
+
 def _switches(body):
     """The statements of a file or a class, apart from its tests, that can keep a test in it from running, as text: a skip of the whole
     file, `__test__ = False`, a test's name given to something else. They are part of what each of its tests does."""
@@ -63,9 +73,10 @@ def _switches(body):
             continue                              # read as a mark; and what runs only when the file is run by itself
         bound = {x.id for x in inside if isinstance(x, ast.Name) and not isinstance(x.ctx, ast.Load)} | {
             a.asname or a.name for x in inside if isinstance(x, (ast.Import, ast.ImportFrom)) for a in x.names}
-        if "__test__" in bound or any(b.lower().startswith("test") for b in bound & defined) or any(
-                isinstance(x, ast.Raise) or isinstance(x, ast.Call) and getattr(x.func, "attr", getattr(x.func, "id", None)) in STOPS
-                for x in inside):
+        bound |= {name for x in inside if isinstance(x, ast.Attribute) and not isinstance(x.ctx, ast.Load)          # test_a.__test__ = False
+                  for name in (x.attr, getattr(x.value, "id", ""))}
+        if bound & {"__test__", "pytestmark"} or any(b.lower().startswith("test") for b in bound & defined) or any(
+                isinstance(x, ast.Raise) or isinstance(x, ast.Call) and _stops(x.func) for x in inside):
             out.append(ast.dump(n))
     return out
 
@@ -77,7 +88,7 @@ class _Untagged(ast.NodeTransformer):
         self.names, self.marked = names, marked
 
     def _strip(self, node):
-        node.decorator_list = [d for d in node.decorator_list if _req(_meant(d, self.marked), self.names) is None]
+        node.decorator_list = [d for d in (_meant(x, self.marked) for x in node.decorator_list) if _req(d, self.names) is None]
         return self.generic_visit(node)
     visit_FunctionDef = visit_AsyncFunctionDef = visit_ClassDef = _strip
 
@@ -102,7 +113,7 @@ def _tests(tree, path):
 
     def marks(nodes):
         """What else is on a class or a file for all its tests (a skip), as text: a part of what each does."""
-        return [ast.dump(n) for n in nodes if _req(_meant(n, marked), names) is None]
+        return [ast.dump(n) for n in (_meant(x, marked) for x in nodes) if _req(n, names) is None]
 
     classes = {n.name: n for n in ast.walk(tree) if isinstance(n, ast.ClassDef)}
 

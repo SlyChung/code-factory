@@ -161,3 +161,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   requirement's; one dropped before it had tests is only said so; nothing waits on the owner's run of one retired; of two tests of one name
   the last counts; a tag worked out as it runs is no tag; a statement that stops a file's tests changes the frozen ones in it; an old tag
   gives way to what it proves.
+- 2026-12-29 K4 and K5, the fifth review: 9 findings, all real, each fixed (9 tests failing on the code before): a dropped requirement with no
+  test settles at once; one changed since its check is not built by it; a mark by a name, or one under a condition, is part of the frozen
+  test, and one made for another test is not; no new requirement takes a dropped one's ID; one retired neither fails nor waits on a screen.
