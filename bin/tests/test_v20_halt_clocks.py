@@ -72,10 +72,10 @@ TIMER = ("a timer that starts work: what comes due in a halt is told once after 
          "for each time it was missed")
 WALL = {
     # v2.0.0 (part 6, K1): what is down is told by real time, and nothing of these is started or told in a halt
-    ("bin/lookout.py", "look", "now - max(st.get('starts') or [0])"): "an hour with no start of the watcher: a new spell",
-    ("bin/lookout.py", "look", "now - st.setdefault('stuck', now)"): "two looks at a watcher that looks stuck, not one",
-    ("bin/lookout.py", "look", "now - starts[-1]"): "the spacing of the watcher's starts, which are none in a halt",
-    ("bin/lookout.py", "look", "now - t"): "the watcher's starts of the last hour: a count, not a wait",
+    ("bin/lookout.py", "looked", "now - max(st.get('starts') or [0])"): "an hour with no start of the watcher: a new spell",
+    ("bin/lookout.py", "looked", "now - st.setdefault('stuck', now)"): "two looks at a watcher that looks stuck, not one",
+    ("bin/lookout.py", "looked", "now - starts[-1]"): "the spacing of the watcher's starts, which are none in a halt",
+    ("bin/lookout.py", "looked", "now - t"): "the watcher's starts of the last hour: a count, not a wait",
     ("bin/repair.py", "health", "now - (r.get('at') or now)"): "a repair's age on the calendar: a release is due, halt or not",
     ("bin/repair.py", "refuse_tried", "now - told[-1]['t']"): "the days the tries are counted over",
     ("bin/repair.py", "tried", "now - e['t']"): "the days the tries are counted over",
@@ -87,6 +87,7 @@ WALL = {
     # v21.4 (K3, K5): records and freshness, no wait
     ("bin/fleetwatch.py", "keep_line", "now - (LINES_DAYS - 1) * DAY"): "the days the watcher's own lines are kept",
     ("bin/statusfile.py", "_collectors", "now - float(meta.get('beat') or 0)"): "whether the monitor's collector runs now",
+    ("bin/repair.py", "readers_own", "now - (note.get('t') or 0)"): "how old the fence's note of a second reader's call is",
     # v21.6 (K1): the usage check, which never runs in a halt; no order waits on any of these
     ("bin/usagecheck.py", "due", "now - came"): "how old the stored reading is: a halt makes it older too",
     ("bin/usagecheck.py", "settled", "now - t"): "the spacing of two checks, a call to Claude each: real time",
