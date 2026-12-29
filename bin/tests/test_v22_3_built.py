@@ -120,6 +120,21 @@ class Built(C.Checking):
         self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
         self.assertEqual(self.floor.carriers(self.rec(), ["cart-r0"]), {"cart-r0": [self.b]})
 
+    def test_what_was_checked_and_then_said_otherwise_is_built_again(self):
+        """v2.0.0 (K4), the fifty-eighth review of part 1: a check keeps the spec's words as `checked_on`."""
+        specpages.put(self.vault, "cart-r0", "cart-r1")
+        self.part_built()
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            for o in [o for o in rec.orders.values() if o.get("task") == self.a and "cart-r0" in (o.get("says") or {})]:
+                o = dict(o, kind="met", checked_on=o["says"])
+                o.pop("says")
+                self.board._save(self.vault, rec, "orders", o, "test", P.NOW, "set", {})
+        self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
+        self.assertEqual(self.board.unmeet(self.vault, P.NOW), [])
+        specpages.put(self.vault, "cart-r0", "cart-r1", words={"cart-r0": "The page shall say so in other words."})
+        self.assertEqual(self.board.unmeet(self.vault, P.NOW), [(self.b, "cart-r0")])
+
     def test_what_was_built_and_then_said_otherwise_is_built_again(self):
         specpages.put(self.vault, "cart-r0", "cart-r1")
         self.part_built()

@@ -765,9 +765,9 @@ def _said_as_one(item, rid):
 
 
 def _said_by(rec, oid, r):
-    """What the spec said of a requirement when that order's tests of it were accepted, for the task it is met on (board.unmeet)."""
-    says = (rec.orders[oid].get("says") or {}).get(r["id"])
-    return {} if says is None else {"says": says, "said_at": rec.orders[oid].get("said_at") or 0}
+    """What the spec said of a requirement (r, as its task has it) when that order proved it, for the task it is met on (board.unmeet)."""
+    says = specreqs.judged_on(rec.orders[oid]).get(r["id"])
+    return {k: r[k] for k in ("says", "said_at") if k in r} if says is None else {"says": says, "said_at": rec.orders[oid].get("said_at") or 0}
 
 
 def merge(vault, tid, into, why, who, now, ticked=()):
@@ -828,7 +828,7 @@ def merge(vault, tid, into, why, who, now, ticked=()):
                     specreqs.drop(rec, target, had, tests=tests)          # the spec dropped it: its tests are to retire
                 by = _built(rec, tid, r["id"])
                 if by and not finished(rec, into, had) and not specreqs.is_removed(had):
-                    had.update(lines=had["lines"] + ["  met:: built by %s, before the merge" % by], **_said_by(rec, by, had))
+                    had.update(lines=had["lines"] + ["  met:: built by %s, before the merge" % by], **_said_by(rec, by, r))
                 elif not finished(rec, into, had) and not specreqs.is_removed(had):          # what the planner said met there is met here
                     had["lines"] += [l for l in r.get("lines") or [] if l.strip().startswith("met::")]
                     had.update({k: r[k] for k in specreqs.KEPT if k in r and k != "past"})
