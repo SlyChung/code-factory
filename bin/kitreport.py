@@ -19,7 +19,8 @@ import subprocess
 import time
 
 BIN = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.dirname(BIN)
+# an install runs from its release's code in a temporary folder with no git (fleetkit.py's HANDOVER): the checkout, then, as there
+KIT = (os.environ.get("FACTORY_KIT_HANDOVER") and os.environ.get("FACTORY_KIT_CHECKOUT")) or os.path.dirname(BIN)
 AGAIN_SECONDS = 600            # a report the tracker did not take is tried again after this long, then twice as long, ...
 AGAIN_MOST = 6 * 3600
 SHORTEST = 3                  # a name shorter than this says nothing by itself
@@ -27,7 +28,7 @@ SHORTEST = 3                  # a name shorter than this says nothing by itself
 SHAPES = (
     ("an e-mail address", re.compile(r"[\w.+-]+@(?!example\.|[\w-]+\.invalid\b|localhost\b)[\w-]+\.[\w.-]+")),
     ("a network address", re.compile(r"\b(?!127\.0\.0\.1\b|0\.0\.0\.0\b)(?:\d{1,3}\.){3}\d{1,3}\b"
-                                     r"|://(?!localhost\b|127\.0\.0\.1\b|example\.|[\w.-]*\.invalid\b)\w[\w-]*\.\w", re.I)),
+                                     r"|://(?!localhost\b|127\.0\.0\.1\b|example\.|[\w.-]*\.invalid\b)\w", re.I)),
     ("a path outside the kit", re.compile(r"(?<![\w./*-])/(?:home|Users|mnt|media|srv|Volumes)/\w")),
 )
 # ... and these, but where the public kit itself writes the very same one
@@ -69,8 +70,19 @@ def names(config):
     return {w: what for w, what in out.items() if len(w) >= SHORTEST}
 
 
+def inside_another(word, text):
+    """The longer words of the text that hold this one."""
+    return {w.lower() for w in re.findall(r"[A-Za-z0-9]+", text) if word in w.lower() and word != w.lower()}
+
+
+class CannotTell(Exception):
+    """The text could not be judged now: it does not go, and is judged again later."""
+
+
 def says_it(word, text):
-    return re.search(r"(?<![A-Za-z0-9])%s(?![A-Za-z0-9])" % re.escape(word), text, re.I) is not None
+    """Whether the text names it, its words parted by whatever sign, or by none."""
+    parts = [re.escape(x) for x in re.split(r"[\s_-]+", word) if x]
+    return bool(parts) and re.search(r"(?<![A-Za-z0-9])%s(?![A-Za-z0-9])" % r"[\s_-]*".join(parts), text, re.I) is not None
 
 
 def ipv6(line):
@@ -87,8 +99,10 @@ def ipv6(line):
 
 def of_the_kit(word, kit=KIT):
     """Whether the release's own files, which are public, use the word already. Not the installed files, which a repair may
-    have changed. False when git cannot say (fails closed)."""
+    have changed. Raises CannotTell when git cannot say."""
     r = subprocess.run(["git", "-C", kit, "grep", "-qwiF", "-e", word, "HEAD"], capture_output=True)
+    if r.returncode not in (0, 1):
+        raise CannotTell("git cannot say what the release holds")
     return r.returncode == 0
 
 
@@ -120,14 +134,27 @@ def not_the_kits(lines, kit=KIT):
 def refusal(config, text, kit=KIT):
     """None when the text may go to the public kit; else one line saying what kind of thing is in it, and its line. The
     thing itself is said only where it is a name, which the writer needs to find it. In a diff, a line that stands in the
-    release's own file, which is public, is not judged; any other is, whatever the diff says it is."""
+    release's own file, which is public, is not judged; any other is, whatever the diff says it is. Raises CannotTell."""
+    if subprocess.run(["git", "-C", kit, "cat-file", "-e", "HEAD^{commit}"], capture_output=True).returncode:
+        raise CannotTell("git cannot say what the release holds")
     lines = not_the_kits(text.split("\n"), kit)
     said = "\n".join(lines)
     try:
-        import outgoing
-    except ImportError:
-        outgoing = None                           # v2.0.0's part 5 brings it: until then the checks below stand alone
-    why = outgoing.refusal(config, said) if outgoing else None
+        import closing
+    except Exception as problem:                  # a fault in what it reads is the very one that is to be told
+        raise CannotTell("the kit's own shapes of a secret cannot be loaded (%s)" % type(problem).__name__)
+    outgoing = None                               # v2.0.0's part 5 brings it: until then the checks below stand alone
+    if os.path.exists(os.path.join(BIN, "outgoing.py")):
+        try:
+            import outgoing
+        except Exception as problem:
+            raise CannotTell("the factory's own scan of what leaves it cannot be loaded (%s)" % type(problem).__name__)
+    if closing.SECRET_RE.search(said):
+        return "it holds what looks like a password, a key or a token"
+    try:
+        why = outgoing.refusal(config, said) if outgoing else None
+    except Exception as problem:
+        raise CannotTell("the factory's own scan of what leaves it failed (%s)" % type(problem).__name__)
     if why:
         return why
     for n, line in enumerate(lines, 1):
@@ -143,7 +170,19 @@ def refusal(config, text, kit=KIT):
     for word, what in sorted(names(config).items()):
         if says_it(word, said) and not of_the_kit(word, kit):
             return "it holds %s, %r" % (what, word)
+        longer = sorted(w for w in inside_another(word, said) if not of_the_kit(w, kit)) if what == "the project's name" else []
+        if longer:
+            return "it holds %s, in %r" % (what, longer[0])
     return None
+
+
+def refusal_now(config, text, kit=KIT):
+    """refusal, for the writer who can still reword it. None too while it cannot be told: the report is judged again as it
+    goes, and what it reports waits for no scan."""
+    try:
+        return refusal(config, text, kit)
+    except CannotTell:
+        return None
 
 
 # ---------------------------------------------------------------- the texts
@@ -220,9 +259,13 @@ def put(config, key, title, text, now=None):
     path = os.path.join(folder(config), key + ".json")
     if os.path.exists(path):
         return
-    why = refusal(config, title + "\n" + text)
+    try:
+        why = refusal(config, title + "\n" + text)
+        state = "held" if why else "waiting"
+    except CannotTell as problem:                 # judged again as it goes
+        why, state = str(problem), "waiting"
     repair.write_json(path, {"key": key, "title": title[:200], "text": text, "at": time.time() if now is None else now,
-                             "state": "held" if why else "waiting", "why": why})
+                             "state": state, "why": why})
 
 
 def send(config, now=None, notice=None):
@@ -238,21 +281,26 @@ def send(config, now=None, notice=None):
             return []                             # v2.0.0's part 5 brings it: the reports wait
     out = []
     for r in due(config, now):
-        why = refusal(config, r["title"] + "\n" + r["text"])      # judged again: the scan may know more than when it was kept
+        unsure = why = None
+        try:
+            why = refusal(config, r["title"] + "\n" + r["text"])      # judged again: the scan may know more than when it was kept
+        except CannotTell as problem:
+            unsure = str(problem)
         if why:
             r.update(state="held", why=why)
             repair.write_json(os.path.join(folder(config), r["key"] + ".json"), r)
             out.append("the report %s is kept back: %s" % (r["key"], why))
             continue
         r["tries"] = (r.get("tries") or 0) + 1
+        r["why"] = unsure
         try:
-            took = notice(config, r["key"], r["title"], r["text"], to="kit") is True
+            took = not unsure and notice(config, r["key"], r["title"], r["text"], to="kit") is True
         except Exception as problem:
             took, r["why"] = False, type(problem).__name__
         r.update({"state": "sent", "sent_at": now, "why": None} if took else {"next": now + min(
             AGAIN_MOST, AGAIN_SECONDS * 2 ** min(r["tries"] - 1, 10))})
         repair.write_json(os.path.join(folder(config), r["key"] + ".json"), r)
-        out.append("the report %s %s" % (r["key"], "went to kit development" if took else "waits: the tracker did not take it"))
+        out.append("the report %s %s" % (r["key"], "went to kit development" if took else "waits: " + (unsure or "the tracker did not take it")))
     return out
 
 

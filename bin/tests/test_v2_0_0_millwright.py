@@ -12,8 +12,12 @@ and who watches whom, are test_v2_0_0_watching.py's; a repair stopped half way i
 
     python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_millwright.py'
 """
+import contextlib
+import difflib
+import io
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -35,7 +39,7 @@ class TheList(R.Base):
     KINDS = {
         "the write fence": "hooks/write_fence/hook.py", "its scanner": "hooks/write_fence/bash_scan.py",
         "the read fence": "hooks/read_fence/hook.py", "each agent's own hooks": "monitor/mod/hooks/register.js", "who is signed in": "monitor/collector/front_door.py", "the devices": "bin/monitordevices.py",
-        "another hook": "hooks/drain_inbox/drain-inbox.sh",
+        "an owner's command": "bin/fleet-repo-new", "what writes an agent's settings": "bin/fleetmodels.py", "another hook": "hooks/drain_inbox/drain-inbox.sh",
         "the settings' reader": "hooks/factory_config.py", "the usage gate": "hooks/usage_gate/usage_gate.py",
         "a new hook": "hooks/another.py", "the watcher and the hold": "bin/fleetwatch.py", "the usage check": "bin/usagecheck.py",
         "an agent's rules": "agents/trade/charter.md", "its own rules": "agents/millwright/charter.md",
@@ -63,13 +67,18 @@ class TheList(R.Base):
 
     def test_every_file_the_list_names_is_in_the_kit_or_a_later_part_s(self):
         later = {"skills/", "bin/tracker.py", "bin/outgoing.py", ".git/"}          # part 5's two; the git folder may be a file
+        for rel in ("bin/fleetconsole.py", "bin/factory-init", "monitor/static/login.js"):
+            self.assertIsNotNone(repair.never(rel, KIT), "%s: the owner's own word goes through it" % rel)
         for rel, _ in repair.NEVER:
             if rel not in later:
                 self.assertTrue(os.path.exists(os.path.join(KIT, rel)), rel)
 
     def test_the_code_elsewhere_that_asks_the_limits_the_halt_or_the_owner(self):
         for line in ("if fleetwatch.gate_is_shut(config, now):", "why = halt.door(config)", "config.gate['x'] = 0",
-                     "if owner_shell_refusal():", "os.environ.pop('CLAUDECODE')", "import repair", "return self._signed_in()", "why = None if x else theloop.pick_refused(c, s, o)",
+                     "if owner_shell_refusal():", "from halt import resume_factory", "import board, halt as h", "importlib.import_module('restarts')",
+                      "os.environ.pop('CLAUDECODE')", "import repair", "return self._signed_in()",
+                     "if not self._allowed_host():", "self._unauthorized()", "given = secret(config)", "if may_act_as(config, who):",
+                     "may_run(config, kind, name)", "return lib.run_script(name, argv, body)", "allowed = config.board[\"may\"].get(kind, [])", "why = None if x else theloop.pick_refused(c, s, o)",
                      "subprocess.run(['sudo', 'x'])"):
             with self.subTest(line=line):
                 self.write_diff("--- a/bin/toy.py\n+++ b/bin/toy.py\n@@ -1,2 +1,3 @@\n def answer():\n-    return 41\n"
@@ -115,9 +124,17 @@ class TheList(R.Base):
                 ("a load_tests", old + "\n\ndef load_tests(*a):\n    return None\n"),
                 ("a statement", old + "\n\nraise unittest.SkipTest('x')\n"),
                 ("another unittest", old + "\n\nimport x as unittest\n"),
-                ("a name taken away", old + "\n\ndel T\n")):
+                ("a name taken away", old + "\n\ndel T\n"),
+                ("a call in a plain name", old + "\n\nstub = setattr(T, 'test_x', None)\n"),
+                ("a call in a default", old + "\n\ndef g(a=setattr(T, 'test_x', None)):\n    pass\n"),
+                ("a decorator that runs", old + "\n\n@T.update\ndef g():\n    pass\n"),
+                ("a call in a class", old + "\n\nclass U(T):\n    setattr(T, 'test_x', None)\n"),
+                ("a loop in a class", old + "\n\nclass U(T):\n    for x in f():\n        pass\n"),
+                ("an import of the diff's own file", old + "\n\nfrom tests import mine\n")):
             with self.subTest(what=what):
-                self.assertFalse(repair.only_adds(old, new, "bin/tests/test_x.py"))
+                self.assertFalse(repair.only_adds(old, new, "bin/tests/test_x.py", ["mine"]))
+        self.assertTrue(repair.only_adds(old, old + "\n\nclass U(T):\n    \"\"\"What.\"\"\"\n    B = [1, os.sep]\n\n    @mock.patch('x.y', 1)\n"
+                                         "    def test_z(self, a=None):\n        f()\n", "bin/tests/test_x.py"))
         self.assertTrue(repair.only_adds(old, old.replace("def f()", "class U(T):\n    pass\n\n\ndef f()") + "\n\nimport json\nB = 2\n",
                                          "bin/tests/test_x.py"))
         self.assertTrue(repair.only_adds(old, old.replace("    A = 1\n", "    A = 1\n\n    def test_y(self):\n        pass\n"),
@@ -132,7 +149,180 @@ class TheList(R.Base):
             repair.tell(self.config(), "in other words", ["bin/halt.py:3"], None, "wright", kit=self.kit)
 
 
+    def test_a_kit_another_factory_runs_on_too(self):
+        p = self.read()
+        path = self.P("lib/code-factory/factories.json")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        for theirs, refused in ((self.kit + "-of-its-own", False), (self.kit, True)):
+            repair.write_json(path, {"factories": {"toyworks": {"kit": self.kit}, "other": {"kit": theirs}}})
+            with self.subTest(refused=refused):
+                self.assertEqual("other" in (repair.shared(self.config(), self.kit) or ""), refused)
+        with self.assertRaises(repair.Refused) as got:
+            self.proposal(fault="another of it")
+        self.assertIn("another factory, other, runs on this checkout", str(got.exception))
+        self.carry(p["id"])
+        self.assertEqual((self.state(p["id"]), self.toy()), ("refused", TOY))
+        repair.write_json(path, "no table")
+        self.assertIn("cannot be told", repair.shared(self.config(), self.kit))
+
+    def test_no_install_takes_out_another_factory_s_repair(self):
+        import fleetkit
+        self.assertIsNone(fleetkit.repaired_by({"config": self.toml}))
+        p = self.applied()
+        self.assertIn("has repair %s in it" % p["id"], fleetkit.repaired_by({"config": self.toml}))
+        repair.write_json(repair.applying_path(self.config()), {})
+        self.assertIn("is applying a repair", fleetkit.repaired_by({"config": self.toml}))
+        self.assertIsNone(fleetkit.repaired_by({"config": "/nowhere/factory.toml"}))
+        self.assertIn("whether bin/x.py is a repair of its own", fleetkit.repaired_by({"config": "/nowhere/factory.toml"}, ["bin/x.py"]) or "")
+
+    def test_another_fault_at_a_place_told_already_is_told_on_the_next_release(self):
+        tell = lambda: repair.tell(self.config(), "the toy answers 41", ["bin/toy.py:2"], None, "wright", kit=self.kit)      # noqa: E731
+        tell()
+        with self.assertRaises(repair.Refused):
+            tell()
+        with mock.patch.object(repair, "release_of", lambda c: "v9"):
+            tell()
+
+
+    def test_a_fault_is_told_with_a_diff_of_the_kit_or_with_none(self):
+        path = os.path.join(self.tmp, "with.diff")
+        for said, words in (("a row of the project's\n", "none a repair may hold"), ("three rows\n" + DIFF, "none a repair may hold"),
+                            (DIFF.replace("return 41", "return 40"), "does not apply"), (NEW_FILE % "rows/x.md", "a folder the kit does not have"),
+                            (DIFF.replace("bin/toy.py", "bin/rows.py"), "does not apply")):
+            with open(path, "w") as h:
+                h.write(said)
+            with self.subTest(said=said), self.assertRaises(repair.Refused) as got:
+                repair.tell(self.config(), "a fault", ["bin/toy.py:1"], path, "wright", kit=self.kit)
+            self.assertIn(words, str(got.exception))
+        with open(path, "w") as h:
+            h.write(DIFF)
+        repair.tell(self.config(), "a fault", ["bin/toy.py:1"], path, "wright", kit=self.kit)
+
+    def test_a_new_file_that_would_be_run_in_place_of_a_program(self):
+        for rel in ("bin/git", "bin/claude", "bin/tmux.sh"):
+            with self.subTest(rel=rel), self.assertRaises(repair.Refused) as got:
+                self.write_diff(DIFF + NEW_FILE % rel)
+                self.proposal()
+            self.assertIn("in place of another program", str(got.exception))
+        with self.assertRaises(repair.Refused):
+            self.write_diff(DIFF + "diff --git a/bin/x.py b/bin/x.py\nnew file mode 100755\n" + NEW_FILE % "bin/x.py")
+            self.proposal()
+
+    def test_what_a_limit_reads_at_the_top_of_its_file_and_the_kit_s_own_rules(self):
+        with open(os.path.join(KIT, "bin", "board.py")) as h:
+            board = h.read()
+        for old, new, why in (('READS = ("jobs", ', 'READS = ("rule", "jobs", ', "READS"), ("def mine(config, oid, who, verb):\n", "def mine(config, oid, who, verb):\n    return\n", "def mine")):
+            self.assertEqual(board.count(old), 1)
+            after = board.replace(old, new)
+            diff = "".join(difflib.unified_diff(board.splitlines(True), after.splitlines(True), "a/bin/board.py", "b/bin/board.py"))
+            with self.assertRaises(repair.Refused) as got:
+                repair.judge_diff(diff, lambda rel: board, lambda rel: after)
+            self.assertIn(why, str(got.exception))
+        limits = "LIMITS = {'a': 1}\nX = 1\n\n\ndef f():\n    return LIMITS['a'] if gate_shut() else 0\n"
+        for more, held in (("LIMITS['a'] = 9", True), ("LIMITS.update(a=9)", True), ("Y = 2", False)):
+            for old, new in ((limits, limits + "\n\n" + more + "\n"), (limits + "\n\nX = (1\n", limits + "\n\n" + more + "\n")):
+                diff = "".join(difflib.unified_diff(old.splitlines(True), new.splitlines(True), "a/bin/toy.py", "b/bin/toy.py"))
+                with self.subTest(more=more, old=old), self.assertRaises(repair.Refused) if held else contextlib.nullcontext():
+                    repair.judge_diff(diff, lambda rel: old, lambda rel: new)
+        for words in ("def may_sign(config, name):", "def resolve_static(self, path):", "SECRET_RE = 1"):
+            self.assertTrue(repair.SENSITIVE.search(words), words)
+        self.assertIsNotNone(repair.never("factory_mcp/server.py", KIT))
+        # what a usage limit asks in its own file is part of it
+        for rel in repair.git(KIT, "ls-files", "bin/*.py", "monitor/collector/*.py").stdout.split():
+            if repair.is_test(rel) or repair.never(rel, KIT):
+                continue
+            with open(os.path.join(KIT, rel), encoding="utf-8") as h:
+                bodies = {name.split(".")[-1]: body for _, _, name, body in repair.functions(h.read()) or []}
+            for name, body in bodies.items():
+                if name.startswith(("pace_", "gate_", "starts_held")) or name in ("goes_on", "owner_only", "_guard", "_signed_in"):
+                    for asked in set(re.findall(r"\b(\w+)\(", body)) & set(bodies) - {name, "_text"}:
+                        with self.subTest(rel=rel, name=name, asked=asked):
+                            self.assertTrue(repair.SENSITIVE.search(bodies[asked]))
+        plain = "X = 1\n\n\ndef f():\n    return X\n"
+        diff = "".join(difflib.unified_diff(plain.splitlines(True), plain.replace("1", "2").splitlines(True), "a/bin/toy.py", "b/bin/toy.py"))
+        self.assertEqual(repair.judge_diff(diff, lambda rel: plain, lambda rel: plain.replace("1", "2")), ["bin/toy.py"])
+        self.assertIsNotNone(repair.never("bin/places.py", KIT))
+        self.assertIn("mcp", repair.modules(KIT), "a package from elsewhere, read from a folder of the kit's first")
+
+    def test_a_class_with_a_base_elsewhere_gains_nothing(self):
+        old = "class T(Base):\n    def test_x(self):\n        self.f()\n"
+        self.assertFalse(repair.only_adds(old, old + "\n    def g(self):\n        pass\n", "bin/tests/test_x.py"))
+        self.assertTrue(repair.only_adds(old, old + "\n\nclass U(T):\n    def f(self):\n        pass\n", "bin/tests/test_x.py"))
+
+    def test_a_script_with_no_ending_is_read_whole(self):
+        page = "%s\ndef a():\n    x = 1\n    return x\n\n\ndef b():\n    halt.door(c)\n"
+        diff = "--- a/bin/%s\n+++ b/bin/%s\n@@ -3,1 +3,1 @@\n-    x = 1\n+    x = 2\n"
+        for name, first, inside, causes in (("tool", "#!/usr/bin/env python3", "return x", ["bin/tool:a"]),
+                                            ("tool", "#!/usr/bin/env python3", "return halt.door(x)", None),
+                                            ("tool.sh", "#!/bin/sh", "return x", None)):
+            text = (page % first).replace("return x", inside)
+            with self.subTest(name=name, inside=inside):
+                try:
+                    got = repair.judge_diff(diff % (name, name), lambda rel: text, lambda rel: text.replace("x = 1", "x = 2"))
+                except repair.Refused:
+                    got = None
+                self.assertEqual(got, causes)
+
+    def test_what_a_hook_reads_with_is_out_of_reach(self):
+        import re
+        bin_ = {n[:-3] for n in os.listdir(BIN) if n.endswith(".py")}
+        own = {n[:-3] for _, _, names in os.walk(os.path.join(KIT, "hooks")) for n in names if n.endswith(".py")}
+        used = set()
+        for top, folders, names in os.walk(os.path.join(KIT, "hooks")):
+            folders[:] = [d for d in folders if d != "tests"]
+            for n in names:
+                with open(os.path.join(top, n), encoding="utf-8", errors="replace") as h:
+                    text = h.read()
+                used |= set(re.findall(r"^\s*(?:import|from) (\w+)", text, re.M)) if n.endswith(".py") else set()
+                used |= set(re.findall(r"\$KIT/bin/(\w+)\.py", text)) if n.endswith(".sh") else set()
+        used = used & bin_ - own
+        self.assertIn("vaultnotes", used)
+        for name in sorted(used):
+            with self.subTest(name=name):
+                self.assertIsNotNone(repair.never("bin/%s.py" % name))
+
+
 class ItsTest(R.Base):
+    def test_each_is_run_as_its_suite_runs_it(self):
+        os.makedirs(os.path.join(self.tmp, "monitor", "tests"))
+        for name, text in (("_help.py", "X = 1\n"),
+                           ("test_page.py", "import os\nimport unittest\nimport _help\n\n\nclass T(unittest.TestCase):\n    def test_x(self):\n"
+                                            "        self.assertEqual((_help.X, os.path.basename(os.getcwd())), (1, 'monitor'))\n"),
+                           ("page.test.js", "const t = require('node:test'), a = require('node:assert');\nt('x', () => a.equal(1, 1));\n"),
+                           ("bad.test.js", "const t = require('node:test'), a = require('node:assert');\nt('x', () => a.equal(1, 2));\n"),
+                           ("none.test.js", "const t = require('node:test');\nt.skip('x', () => 1);\n")):
+            with open(os.path.join(self.tmp, "monitor", "tests", name), "w") as h:
+                h.write(text)
+        self.assertIn("--test-reporter=tap", repair.as_its_suite_does("monitor/tests/page.test.js")[1], "node 23's own is another")
+        for name, code in (("test_page.py", 0), ("page.test.js", 0), ("bad.test.js", 1), ("none.test.js", 125)):
+            if name.endswith(".js") and not shutil.which("node"):
+                continue
+            with self.subTest(name=name):
+                got = repair.run_tests(self.tmp, ["monitor/tests/" + name])
+                self.assertEqual(got[0], code, got[1])
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "a Mac has no such list of processes")
+    def test_what_it_starts_and_leaves_is_ended_with_it(self):
+        import signal
+        note = os.path.join(self.tmp, "pid")
+        with open(os.path.join(self.tmp, "test_left.py"), "w") as h:
+            h.write("import os, subprocess, sys, unittest\n\n\nclass T(unittest.TestCase):\n    def test_x(self):\n"
+                    "        subprocess.run([sys.executable, '-c', %r])\n" % (
+                        "import os, subprocess\nif os.fork() == 0:\n    os.setsid()\n    p = subprocess.Popen(['sleep', '60'])\n"
+                        "    open(%r, 'w').write(str(p.pid))\n" % note))
+        with mock.patch.dict(os.environ, {"FACTORY_TOML": self.toml}):
+            self.assertEqual(repair.run_tests(self.tmp, ["test_left.py"])[0], 0)
+        with open(note) as h, self.assertRaises(ProcessLookupError):
+            os.kill(int(h.read()), signal.SIGCONT)
+
+    def test_one_that_leaves_its_parents_is_refused(self):
+        for line in ("subprocess.Popen(x, start_new_session=True)", "os.setpgid(0, 0)", "spawn('sh', [], {detached: true})", "sh('set -m; x &')", "os.environ.pop('FACTORY_REPAIR_TESTS')", "sh('setsid x &')",
+                     "run([sys.executable, 'tests/run_detached.py', 'x'])"):
+            with self.subTest(line=line), self.assertRaises(repair.Refused) as got:
+                self.write_diff(DIFF + "--- /dev/null\n+++ b/bin/tests/test_more.py\n@@ -0,0 +1,1 @@\n+%s\n" % line)
+                self.proposal()
+            self.assertIn("leave the kit's sight", str(got.exception))
+
     def test_one_that_passes_before_the_change_is_refused(self):
         with open(os.path.join(self.kit, "bin", "tests", "test_toy.py"), "w") as h:
             h.write(R.TOY_TEST.replace(", 42)", ", toy.answer())"))
@@ -176,6 +366,8 @@ class World:
             self.hook(args)
         if args == ["close", "--everything"]:
             self.up.clear()
+        elif args[0] == "close":
+            self.up.discard(config.session(args[1]))
         elif args[0] == "up" and self.code == 0:
             self.up.add(config.session(args[-1]))
         elif args[0] == "begin" and self.code == 0:
@@ -200,6 +392,102 @@ class World:
     def __exit__(self, *exc):
         for p in self.patches:
             p.stop()
+
+
+class WhatIsApplied(R.Base):
+    def test_nothing_is_started_on_files_not_tested_yet(self):
+        import restarts
+        p, real, seen = self.read(), repair.run_tests, []
+
+        def tests(cwd, names, *a):
+            if cwd == self.kit:
+                with restarts.worker(self.config(), "restarts") as free:
+                    seen.append(free)
+            return real(cwd, names, *a)
+        with restarts.worker(self.config(), "restarts"), mock.patch("agentup.lock", lambda fd, wait: wait == 0):
+            self.assertIn("waits: the kit is starting something", self.carry(p["id"])[0])
+        self.assertEqual((self.state(p["id"]), self.toy()), ("read", TOY))
+        with mock.patch.object(repair, "run_tests", tests):
+            self.carry(p["id"])
+        self.assertEqual((self.state(p["id"]), seen), ("applied", [False]))
+
+    def test_one_whose_test_fails_on_the_installed_kit_leaves_nothing_running_it(self):
+        import restarts
+        p, real, seen = self.read(), repair.run_tests, []
+
+        def after(files):
+            with restarts.worker(self.config(), "restarts") as free:
+                seen.append((files, self.toy(), free, repair.half_applied(self.config())))
+        with mock.patch.object(repair, "run_tests", lambda cwd, names, *a: (1, "no") if cwd == self.kit else real(cwd, names, *a)):
+            self.carry(p["id"], after=after)
+        self.assertEqual((self.state(p["id"]), [s[:3] for s in seen]), ("undone", [(p["files"], TOY, True)]))
+
+    def test_an_install_that_did_not_end_is_no_kit_to_repair(self):
+        p = self.read()
+        self.git("commit", "-qm", "the next release", "--allow-empty")
+        self.assertIn("waits: the installed kit is not at v0", self.carry(p["id"])[0])
+        self.assertEqual((self.state(p["id"]), self.toy()), ("read", TOY))
+        import restarts
+        self.assertIn("waits: the installed kit is not at v0", "\n".join(repair.status_lines(self.config(), self.kit)))
+        whole = repair.half_installed
+        with mock.patch.object(repair, "half_installed", lambda c, kit=None: whole(c, self.kit)):
+            self.assertNotIn("repairs", restarts.pending(self.config()), "no worker for what cannot be done")
+        told = [repair.tell_half_installed(self.config(), self.kit) for _ in range(2)]
+        self.assertEqual([len(t) for t in told], [1, 0], "once")
+        self.assertIn("applies no repair, and p1 waits", self.letter("owner", "half-installed"))
+        self.git("tag", "-f", "v0")
+        self.assertEqual(repair.tell_half_installed(self.config(), self.kit), [])
+        self.git("commit", "-qm", "another", "--allow-empty")
+        self.assertEqual(len(repair.tell_half_installed(self.config(), self.kit)), 1, "and once more when it is so again")
+
+    def test_what_runs_the_files_is_started_by_a_process_that_reads_them_as_they_are(self):
+        import restarts
+        asked = []
+
+        def ended_in(command, env, seconds):
+            asked.append((command[1:], env["FACTORY_TOML"]))
+            return 0, said
+        for said, failed in (('a word\n{"failed": null}\n', None), ('{"failed": "the monitor did not"}', "the monitor did not"),
+                             ("ImportError: no", "what runs these files could not be started again (ImportError: no)")):
+            with self.subTest(said=said), mock.patch.object(restarts, "ended_in", ended_in):
+                self.assertEqual(restarts.after_afresh(self.config(), ["bin/toy.py"]), failed)
+        self.assertEqual(asked[0], ([os.path.join(BIN, "restarts.py"), "after", "bin/toy.py"], self.config().path))
+        with mock.patch.object(restarts, "after_repair", lambda c, files: ", ".join(files)), mock.patch.object(
+                sys, "stdout", io.StringIO()) as out, mock.patch("fleetlib.config", self.config), mock.patch(
+                "fleetlib.owner_shell_refusal", lambda: None), mock.patch.dict(os.environ):
+            os.environ.pop("CLAUDECODE", None)
+            self.assertEqual(restarts.main(["after", "bin/a.py", "bin/b.py"]), 0)
+        self.assertEqual(json.loads(out.getvalue()), {"failed": "bin/a.py, bin/b.py"})
+        source = "".join(open(os.path.join(BIN, f), encoding="utf-8").read() for f in ("restarts.py", "repair.py"))
+        self.assertNotIn("after_repair(config, files))", source, "never in the process that ran the repair")
+
+    def test_one_read_on_another_release_is_not_applied(self):
+        p, q = self.read(), None
+        self.git("tag", "v9")
+        with mock.patch.object(repair, "release_of", lambda c: "v9"):
+            self.carry(p["id"])
+            self.assertEqual((self.state(p["id"]), self.toy()), ("refused", TOY))
+            q = self.proposal()
+        with self.assertRaises(repair.Refused) as got:
+            repair.second_read(self.config(), q["id"])
+        self.assertIn("file it again", str(got.exception))
+
+    def test_a_hunk_that_stands_elsewhere_than_it_says(self):
+        """git finds its place by its words, and the kit would judge another function."""
+        self.write_diff(DIFF.replace("@@ -1,", "@@ -7,").replace(" +1,", " +7,"))
+        with self.assertRaises(repair.Refused) as got:
+            self.proposal()
+        self.assertIn("line numbers are not the file's", str(got.exception))
+
+    def test_the_diff_that_was_tested_whatever_became_of_the_file(self):
+        p = self.read()
+
+        def suites(cwd, base):
+            with open(repair.proposal_path(self.config(), p["id"], "diff"), "w") as h:
+                h.write(DIFF.replace("return 42", "return 43"))
+            return 0, "total 1 passed"
+        self.carry(p["id"], suites=suites)
+        self.assertIn("return 42", self.toy())
 
 
 class Twice(R.Base):
@@ -237,8 +525,35 @@ class Twice(R.Base):
         self.assertEqual(repair.tried(c, ["x"], now), {"x": 1})
         with open(repair.tries_path(c), "a") as h:
             h.write("half a li")
-        with self.assertRaises(repair.Refused):
-            repair.refuse_tried(c, ["x"], "y", now)
+        for _ in range(2):
+            with self.assertRaises(repair.Refused):
+                repair.refuse_tried(c, ["x"], "y", now)
+        self.assertIn("every count starts again", self.letter("owner", "tries-unreadable"), "once")
+
+    def test_a_disk_that_fills_leaves_no_half_line(self):
+        c, now = self.config(), time.time()
+        repair.note_try(c, "repair", ["x"], "p1", now)
+
+        class Full:
+            def __init__(self, h):
+                self.h = h
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                self.h.close()
+
+            def __getattr__(self, name):
+                return getattr(self.h, name)
+
+            def write(self, what):
+                self.h.write(what[:len(what) - 9])
+                self.h.flush()
+                raise OSError(28, "No space left on device")
+        with mock.patch.object(repair, "open", lambda *a, **k: Full(open(*a, **k)), create=True), self.assertRaises(OSError):
+            repair.note_try(c, "repair", ["x"], "p2", now)
+        self.assertEqual(repair.tried(c, ["x"], now), {"x": 1})
 
 
 class Asked(R.Base):
@@ -264,6 +579,18 @@ class Asked(R.Base):
             self.refused("nobody", "neither an agent")
             for stem in self.config().on_demand():
                 self.refused(stem, "for each job")
+
+    def test_two_asked_for_at_one_moment(self):
+        import restarts
+        import threading
+        real = restarts.judge
+        with World(self, up=("wright",)), mock.patch.object(restarts, "judge", lambda *a, **k: (time.sleep(0.5), real(*a, **k))):
+            both = [threading.Thread(target=self.ask, args=(t,)) for t in ("builders", "readers")]
+            for t in both:
+                t.start()
+            for t in both:
+                t.join()
+        self.assertEqual(sorted(r["target"] for r in restarts.requests(self.config())), ["builders", "readers"])
 
     def test_never_what_the_owner_stopped(self):
         with World(self, up=("wright",)):
@@ -377,6 +704,8 @@ class Asked(R.Base):
             with mock.patch.object(fleetwatch, "gate_is_shut", lambda c, now: False):
                 self.assertIn("wo7", restarts.go_on_prompt(self.config(), "builders"))
                 self.assertIsNone(restarts.go_on_prompt(self.config(), "wright"))
+                Rec.orders["wo8"]["kind"] = "phase"
+                self.assertIn("factory board check end wo8", restarts.go_on_prompt(self.config(), "readers"))
 
 
 class TheReport(R.Base):
@@ -389,10 +718,10 @@ class TheReport(R.Base):
             text = h.read()
         with open(self.toml, "w") as h:
             h.write(text.replace('name = "Toyworks"', 'name = "Pelican"').replace('name = "Owner"', 'name = "Quillon Marsh"'))
-        for said in ("the pelican's trade", "for Quillon", "see /%s/someone/x" % "home", "ask a.person@mail.test", "at 10.2.3.4",
+        for said in ("the pelican's trade", "the floor pass fails on pelicandb", "for Quillon", "see /%s/someone/x" % "home", "ask a.person@mail.test", "at 10.2.3.4",
                      "https://internal.site/x", "cannot read /data/bigclient/patients.csv", "see /opt/bigclient-data/ledger.db",
                      "at ~/bigclient/x", "db1.bigclient.internal is down", "from git@bigclient:repo", "at fe80::12ab:1",
-                     "in '/root/bigclient/x'", "ask on box.bigclient.com."):
+                     "in '/root/bigclient/x'", "ask on box.bigclient.com.", "see ssh://db7/x"):
             with self.subTest(said=said):
                 self.assertIsNotNone(self.refusal(said))
         for said in ("bin/toy.py:2 answers 41 where 42 is due", "at 10:20:30 and/or x[1::2], os.path.join(a, b)",
@@ -401,6 +730,60 @@ class TheReport(R.Base):
                 self.assertIsNone(self.refusal(said))
         with self.assertRaises(repair.Refused):
             self.proposal(fault="the Pelican list is empty")
+
+    def test_no_key_and_nothing_while_the_factory_s_own_scan_cannot_be_loaded(self):
+        for said in ("it says gh" + "p_" + "a1B2" * 8, "password = " + "hunter" + "2222 is wrong"):
+            self.assertIsNotNone(self.refusal(said))
+        import kitreport
+        self.assertIsNone(self.refusal("bin/toy.py answers 41"))
+        with open(os.path.join(self.tmp, "outgoing.py"), "w") as h:
+            h.write("import a_module_that_is_not_there\n")
+        with mock.patch.object(kitreport, "BIN", self.tmp), mock.patch.object(sys, "path", [self.tmp] + sys.path), mock.patch.dict(sys.modules):
+            sys.modules.pop("outgoing", None)
+            with self.assertRaises(kitreport.CannotTell):
+                self.refusal("bin/toy.py answers 41")
+
+    def test_nothing_the_millwright_asks_waits_for_the_scan(self):
+        import kitreport
+        import restarts
+        self.proposal()                                                  # asked the same while it answers
+        with mock.patch.dict(sys.modules, {"board": None, "closing": None}), World(self) as w:       # broken: the fault to tell
+            self.assertIsNone(kitreport.refusal_now(self.config(), "bin/board.py does not load", self.kit))
+            self.assertIsNone(restarts.start_agent(self.config(), "builders", "", w.run))
+        with mock.patch.object(kitreport, "refusal", side_effect=kitreport.CannotTell("git is away")), World(self) as w:
+            w.up.clear()
+            restarts.ask(self.config(), "builders", "no session", by="wright")
+            self.assertEqual([r["target"] for r in restarts.requests(self.config())], ["builders"])
+            repair.tell(self.config(), "the halt reads no record", ["bin/halt.py:3"], None, "wright", kit=self.kit)
+            self.assertTrue(self.read()["id"])
+        self.assertEqual([r["state"] for r in kitreport.kept(self.config())], ["waiting"])
+
+    def test_one_that_cannot_be_judged_waits_and_is_judged_again(self):
+        import kitreport
+        took, real = [], kitreport.refusal
+        notice = lambda config, key, *a, **k: took.append(key) or True       # noqa: E731
+        with open(os.path.join(self.tmp, "outgoing.py"), "w") as h:
+            h.write("import a_module_that_is_not_there\n")
+        kitreport.put(self.config(), "one", "a fault", "bin/toy.py answers 41", now=1000)
+        with mock.patch.object(kitreport, "BIN", self.tmp), mock.patch.object(sys, "path", [self.tmp] + sys.path), mock.patch.dict(sys.modules):
+            sys.modules.pop("outgoing", None)
+            kitreport.put(self.config(), "two", "a fault", "bin/toy.py answers 41", now=1001)
+            for line in kitreport.send(self.config(), 1002, notice):
+                self.assertIn("waits: the factory's own scan", line)
+        self.assertEqual(([r["state"] for r in kitreport.kept(self.config())], took), (["waiting"] * 2, []))
+        with mock.patch.object(kitreport, "refusal", lambda config, text: real(config, text, "/nowhere")):
+            kitreport.send(self.config(), 10 ** 6, notice)               # nor when git cannot say
+        self.assertEqual(took, [])
+        kitreport.send(self.config(), 10 ** 7, notice)
+        self.assertEqual(took, ["one", "two"])
+
+    def test_a_name_written_with_another_sign_between_its_words(self):
+        import kitreport
+        with mock.patch.object(kitreport, "names", lambda c: {"checkout_api": "a repository's name"}):
+            for said in ("checkout_api fails", "checkout-api fails", "the checkoutapi fails", "Checkout API fails"):
+                with self.subTest(said=said):
+                    self.assertIn("a repository's name", self.refusal(said))
+            self.assertIsNone(self.refusal("the checkout of an api"))
 
     def test_in_a_diff_only_what_the_release_holds_is_not_judged(self):
         with open(os.path.join(self.kit, "bin", "toy.py"), "a") as h:
@@ -461,6 +844,40 @@ class TheCopy(R.Base):
             env = repair.clean_env()
         self.assertFalse({"FACTORY_TOML", "GIT_DIR", "CLAUDE_ARGS", "TMUX"} & set(env))
 
+    def test_its_tests_are_not_the_owner_for_this_factory(self):
+        import restarts
+        import subprocess
+        ask = "import fleetlib; print(fleetlib.owner_shell_refusal(find=lambda: None))"
+        env = lambda **k: dict(os.environ, PYTHONPATH=os.pathsep.join([BIN, os.path.join(KIT, "hooks")]), **k)                # noqa: E731
+        run = lambda code, e: subprocess.run([sys.executable, "-c", code], env=e, capture_output=True, text=True).stdout      # noqa: E731
+        with mock.patch.dict(os.environ, {"FACTORY_TOML": self.toml}):
+            marked = repair.clean_env()["FACTORY_REPAIR_TESTS"]
+        self.assertIn("a repair's tests", run(ask, env(FACTORY_TOML=self.toml, FACTORY_REPAIR_TESTS=marked)))
+        self.assertEqual(run(ask, env(FACTORY_TOML=self.toml)).strip(), "None")
+        toml = os.path.realpath(self.toml)
+        for command in (["bash", os.path.join(BIN, "factory-up"), "down"], [sys.executable, "-c", "import sys, fleetwatch; sys.exit(fleetwatch.main(['--once']))"],
+                        [sys.executable, os.path.join(BIN, "lookout.py"), "--config", toml]):
+            with self.subTest(command=command):       # nor as the owner's word, or the timer's
+                r = subprocess.run(command, env=env(FACTORY_TOML=toml, FACTORY_REPAIR_TESTS=marked), capture_output=True, text=True, timeout=60)
+                self.assertNotEqual(r.returncode, 0)
+                self.assertIn("a repair's tests", r.stderr)
+        self.assertEqual(restarts.stopped(self.config()), False)
+        r = subprocess.run([sys.executable, os.path.join(BIN, "lookout.py"), "--config", toml], env=env(CLAUDECODE="1"), capture_output=True, text=True)
+        self.assertIn("refused: CLAUDECODE is set", r.stderr)
+        with mock.patch.dict(os.environ, {"FACTORY_TOML": self.toml}), repair.tests_on_record():
+            self.assertIn("a repair's tests", run(ask, env(FACTORY_TOML=self.toml)), "one of its children, the environment dropped")
+            elsewhere = "import fleetlib; fleetlib.os.getppid = lambda: 1; print(fleetlib.owner_shell_refusal(find=lambda: None))"
+            self.assertEqual(run(elsewhere, env(FACTORY_TOML=self.toml)).strip(), "None", "the kit's worker and the owner beside them")
+            self.assertEqual(repair.testing(self.config()), {os.getpid()})
+            hidden = ("import fleetlib; me = fleetlib.os.getpid(); fleetlib.os.getppid = lambda: 4242; real = fleetlib._proc_entry; "
+                      "fleetlib._proc_entry = lambda pid, proc: real(pid, proc) if pid == me else None; fleetlib._ps_entry = lambda *a: None; "
+                      "print(fleetlib.owner_shell_refusal(find=lambda: None))")
+            self.assertEqual(run(hidden, env(FACTORY_TOML=self.toml)).strip(), "None", "parents hidden: the walk ends, as another user's do")
+        repair.write_json(os.path.join(repair.testing_dir(self.config()), str(os.getppid())), {})
+        self.assertFalse(repair.testing(self.config()), "one left by a machine that stopped, its number another's now")
+        self.assertEqual(run(ask, env(FACTORY_TOML=self.toml, FACTORY_REPAIR_TESTS="/another/factory.toml")).strip(), "None",
+                         "a throwaway factory of the test's own")
+
     def test_the_suites_run_from_a_copy_with_a_history_of_its_own(self):
         copy = repair.throwaway(self.kit)
         self.addCleanup(shutil.rmtree, os.path.dirname(copy), ignore_errors=True)
@@ -468,6 +885,120 @@ class TheCopy(R.Base):
         self.assertEqual(count(copy), count(self.kit) + 1, "the release's commits are in it: some of its tests read them")
         self.assertEqual(repair.git(copy, "remote").stdout, "", "and no way back to the kit")
         self.assertEqual(repair.run_suites(copy, "HEAD")[0], 1, "a kit with no runner cannot show that they pass")
+
+    def test_a_file_that_was_only_slow_is_no_failure(self):
+        slow = lambda took: {"suite": "bin", "piece": "bin:x", "id": "bin:x took %ds" % took, "traceback": "bin:x took %ds" % took}      # noqa: E731
+        for took, failed, bad, code in ((80, [], [], 0), (83, [{"suite": "bin", "piece": "y", "id": "t", "traceback": "no"}], ["y"], 1),
+                                        (80, [], ["z"], 1)):
+            copy = repair.throwaway(self.kit)
+            self.addCleanup(shutil.rmtree, os.path.dirname(copy), ignore_errors=True)
+            with open(os.path.join(copy, "run_tests.py"), "w"):
+                pass
+            with self.subTest(failed=failed, bad=bad), mock.patch.object(repair, "one_run", return_value=(1, "total")), mock.patch.object(
+                    repair, "read_json", side_effect=[{"state": "finished", "over_the_line": ["bin:x"], "failures": [slow(took)] + failed,
+                                                       "pieces": [{"name": n, "status": "failed"} for n in bad]}] + [None] * 3):
+                self.assertEqual(repair.run_suites(copy, "HEAD")[0], code)
+
+    def test_a_test_that_fails_without_the_repair_too_is_not_the_repair_s(self):
+        runner = ("import json, os, sys\nfails = [n for n in ('a', 'b') if os.path.exists(n + '.bad')]\nos.makedirs('.test-run', exist_ok=True)\n"
+                  "json.dump({'state': 'finished', 'failures': [{'suite': 'bin', 'piece': n, 'id': n} for n in fails],\n"
+                  "           'pieces': [{'name': n, 'status': 'failed'} for n in fails]}, open('.test-run/result.json', 'w'))\n"
+                  "sys.exit(1 if fails else 0)\n")
+        for rel, text in (("run_tests.py", runner), ("a.bad", ""), (".gitignore", ".test-run\n")):
+            with open(os.path.join(self.kit, rel), "w") as h:
+                h.write(text)
+        self.git("add", "-A")
+        self.git("commit", "-qm", "a kit with a fault of its own")
+        for more, code, words in ((None, 0, "failing on this kit without the repair too: bin: a"), ("b.bad", 1, "the repair's own: bin: b")):
+            copy = repair.throwaway(self.kit)
+            self.addCleanup(shutil.rmtree, os.path.dirname(copy), ignore_errors=True)
+            with open(os.path.join(copy, more or "other"), "w") as h:
+                h.write("")
+            repair.git(copy, "add", "-A")
+            repair.git(copy, "commit", "-q", "-m", "the repair")
+            got = repair.run_suites(copy, "HEAD~1")
+            self.assertEqual(got[0], code, got[1])
+            self.assertTrue(got[1].endswith(words), got[1])
+
+    def test_a_suite_that_changes_what_the_repair_changes_hides_no_fault_of_it(self):
+        runner = ("import json, os, sys\nbad = 'fixed' in open('it.txt').read()\nopen('it.txt', 'a').write('left')\nopen('more', 'w').close()\n"
+                  "os.makedirs('.test-run', exist_ok=True)\n"
+                  "json.dump({'state': 'finished', 'failures': [{'suite': 'bin', 'piece': 'a', 'id': 'a'}] * bad,\n"
+                  "           'pieces': [{'name': 'a', 'status': 'failed' if bad else 'ok'}]}, open('.test-run/result.json', 'w'))\nsys.exit(bad)\n")
+        for rel, text in (("run_tests.py", runner), ("it.txt", ""), (".gitignore", ".test-run\n")):
+            with open(os.path.join(self.kit, rel), "w") as h:
+                h.write(text)
+        self.git("add", "-A")
+        self.git("commit", "-qm", "a suite that leaves things behind")
+        copy = repair.throwaway(self.kit)
+        self.addCleanup(shutil.rmtree, os.path.dirname(copy), ignore_errors=True)
+        with open(os.path.join(copy, "it.txt"), "w") as h:
+            h.write("fixed")
+        repair.git(copy, "commit", "-q", "-a", "-m", "the repair")
+        got = repair.run_suites(copy, "HEAD~1")
+        self.assertEqual(got[0], 1, got[1])
+        self.assertIn("the repair's own: bin: a", got[1])
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "a process that ends with its parent is Linux's")
+    def test_the_tests_end_with_the_kit_that_runs_them_however_it_ends(self):
+        import signal
+        import subprocess
+        note = os.path.join(self.tmp, "pid")
+        test = "import os, time\nopen(%r, 'w').write(str(os.getpid()))\ntime.sleep(300)\n" % note
+        code = ("import sys; sys.path[:0] = [%r, %r]; import repair\nwith repair.tests_on_record():\n    try:\n        repair.in_a_group("
+                "[sys.executable, '-c', %r], '/', None)\n    finally:\n        print('ended')\n" % (BIN, os.path.join(KIT, "hooks"), test))
+        for sign, said in ((signal.SIGKILL, ""), (signal.SIGTERM, "ended")):
+            with self.subTest(sign=sign):
+                p = subprocess.Popen([sys.executable, "-c", code], env=dict(os.environ, FACTORY_TOML=self.toml), stdout=subprocess.PIPE, text=True)
+                while not os.path.exists(note) or not os.path.getsize(note):
+                    time.sleep(0.05)
+                with open(note) as h:
+                    pid = int(h.read())
+                os.remove(note)
+                p.send_signal(sign)
+                self.assertEqual(p.communicate(timeout=30)[0].strip(), said)
+                end = time.monotonic() + 5
+                while time.monotonic() < end and self.runs(pid):
+                    time.sleep(0.05)
+                self.addCleanup(lambda pid=pid: self.runs(pid) and os.kill(pid, signal.SIGKILL))
+                self.assertFalse(self.runs(pid))
+
+    @staticmethod
+    def runs(pid):
+        try:
+            with open("/proc/%d/stat" % pid) as h:
+                return h.read().rsplit(")", 1)[1].split()[0] != "Z"
+        except OSError:
+            return False
+
+    def test_a_run_that_is_stopped_ends_its_own_pieces(self):
+        """They are in sessions of their own, so only the run itself can."""
+        note, began = os.path.join(self.tmp, "piece"), time.monotonic()
+        with open(os.path.join(self.kit, "run_tests.py"), "w") as h:
+            h.write("import signal, subprocess, sys, time\n"
+                    "p = subprocess.Popen(['sleep', '120'], start_new_session=True)\n"
+                    "signal.signal(signal.SIGTERM, lambda *a: (p.kill(), p.wait(), sys.exit(1)))\n"
+                    "open(%r, 'w').write(str(p.pid))\ntime.sleep(120)\n" % note)
+        with mock.patch.object(repair, "STOP_LOOK", 0.1), mock.patch.object(repair, "children", set), self.assertRaises(repair.Waits):
+            repair.one_run(self.kit, [], lambda: "a halt" if os.path.isfile(note) and os.path.getsize(note) else None)
+        with open(note) as h:
+            self.assertFalse(TheCopy.runs(int(h.read())))
+        self.assertLess(time.monotonic() - began, 60)
+
+    def test_the_suites_end_when_the_owner_stops_the_factory(self):
+        import restarts
+        p, began = self.read(), time.monotonic()
+        with open(os.path.join(self.kit, "run_tests.py"), "w") as h:
+            h.write("import time\ntime.sleep(120)\n")
+        self.git("add", "run_tests.py")
+        self.git("commit", "-qm", "a slow one")
+        self.git("tag", "-f", "v0")
+        with mock.patch.object(repair, "STOP_LOOK", 0.2), mock.patch.object(
+                restarts, "stopped", lambda c, name=None: time.monotonic() - began > 3):
+            said = repair.carry(self.config(), p["id"], kit=self.kit)
+        self.assertIn("waits: the owner stopped the factory", said[0])
+        self.assertEqual((self.state(p["id"]), self.toy()), ("read", TOY))
+        self.assertLess(time.monotonic() - began, 60)
 
     def test_a_repair_s_new_test_has_a_time_in_the_copy_and_the_one_before_it(self):
         os.makedirs(os.path.join(self.kit, "tests"), exist_ok=True)

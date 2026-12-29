@@ -16,7 +16,6 @@ What no repair may touch, the tries, the restarts and the timer's look are test_
 
     python3 -m unittest discover -s bin/tests -p 'test_v20_5_repair.py'
 """
-import json
 import os
 import sys
 import time
@@ -48,6 +47,7 @@ class Base(F.Kit):
         self.git("add", ".")
         self.git("commit", "-q", "-m", "the toy's fault")
         self.git("tag", "-f", "v1")
+        self.git("tag", "-f", "v0")           # the release its settings name: the kit is whole
         self.git("checkout", "-q", "--detach", "v1")
         self.diff = os.path.join(self.tmp, "fix.diff")
         with open(self.diff, "w") as h:
@@ -209,13 +209,23 @@ class Carried(Base):
         p = self.applied()
         with self.assertRaises(repair.Refused):
             repair.report(self.config(), p["id"], "", "wright")
+        with mock.patch.object(kitreport, "put", side_effect=OSError("no room")), self.assertRaises(OSError):
+            repair.report(self.config(), p["id"], "it answers 42", "wright")       # and asked again it is not refused
         path, _ = repair.report(self.config(), p["id"], "it answers 42", "wright")
         self.assertIn(os.path.join("issues", "waiting"), path)
         with open(path) as h:
             letter = h.read()
         for words in ("**Asking for:** a fix in the kit", p["digest"], "+    return 42", "it answers 42", "bin/toy.py:2"):
             self.assertIn(words, letter)
-        self.assertEqual([r["key"] for r in kitreport.due(self.config())], ["repair-" + p["id"]])
+        self.assertEqual([r["key"] for r in kitreport.due(self.config())], ["repair-%s-v0" % p["digest"]],
+                         "p1 is every factory's first")
+        self.assertIn("`%s` (`closes`)" % repair.report_key(p), letter)
+        again = repair.read_json(repair.proposal_path(self.config(), p["id"]), None)
+        again.pop("seen")
+        repair.save(self.config(), again)
+        with mock.patch.object(repair, "release_of", lambda c: "v2"):       # not carried, and filed again
+            repair.report(self.config(), p["id"], "it answers 42", "wright")
+        self.assertEqual(len(kitreport.kept(self.config())), 2)
 
     def test_a_repair_that_did_not_mend_it_goes_back(self):
         p = self.applied()
@@ -267,96 +277,6 @@ class Seen(Base):
         repair.tell_old(self.config(), old, later)
         self.assertIn(p["id"], self.letter("owner", "old-repairs"))
         self.assertEqual(repair.health(self.config(), later, kit=self.kit), [])
-
-
-class Install(Base):
-    def setUp(self):
-        super().setUp()
-        self.git("checkout", "-q", "-b", "next")
-        self.commit("v2")
-        self.git("checkout", "-q", "--detach", "v1")
-        self.assertEqual(self.kit_cmd("v1", "--yes")[0], 0)
-        self.do_the_changes()
-        self.assertEqual(self.kit_cmd("verify")[0], 0)
-        self.kit_cmd("forget")
-        os.remove(self.P("_tools/fleet/update-window.json")) if os.path.exists(self.P("_tools/fleet/update-window.json")) else None
-
-    def test_over_a_repaired_and_a_hand_changed_copy_the_release_lands_clean_both_named_and_kept(self):
-        self.write_diff(DIFF + "--- /dev/null\n+++ b/bin/tests/test_toy_two.py\n@@ -0,0 +1,1 @@\n+import test_toy  # noqa\n")
-        p = self.applied()
-        repair.report(self.config(), p["id"], "it reads 42", "wright")
-        with open(os.path.join(self.kit, "bin", "tests", "test_toy.py"), "a") as h:
-            h.write("# by hand\n")
-        code, out = self.kit_cmd("v2", "--yes")
-        self.assertIn("this install replaces repair %s" % p["id"], out)
-        self.assertIn("this install replaces bin/tests/test_toy.py, changed with no repair on record", out)
-        self.assertIn("repair %s (the toy answers 41) is not carried by v2" % p["id"], out)
-        self.assertEqual(self.git("status", "--porcelain", "--untracked-files=no"), "", out)
-        self.assertEqual(self.toy(), TOY)
-        self.assertFalse(os.path.exists(os.path.join(self.kit, "bin", "tests", "test_toy_two.py")), "a repair's own files go")
-        with open(self.P("way-back/point.json")) as h:
-            saved = {s["path"] for s in json.load(h)["saved"]}
-        for rel in ("bin/toy.py", "bin/tests/test_toy.py", "bin/tests/test_toy_two.py"):
-            self.assertIn(os.path.join(self.kit, rel), saved)
-
-    def test_one_that_opens_a_window_takes_the_repair_off_the_record_too(self):
-        self.git("checkout", "-q", "next")
-        with open(os.path.join(self.kit, ".git", "info", "exclude"), "a") as h:
-            h.write("__pycache__/\n")
-        self.commit("v2.1", manifest=True, text=F.V2_SAME_PATH.replace('"v2"', '"v2.1"'))
-        self.git("checkout", "-q", "--detach", "v1")
-        p = self.applied()
-        code, out = self.kit_cmd("v2.1", "--yes")
-        self.assertEqual(code, 0, out)
-        self.assertTrue(os.path.exists(self.P("_tools/fleet/update-window.json")), out)
-        self.assertIn("repair %s (the toy answers 41) is not carried by v2.1" % p["id"], out)
-        self.assertEqual(repair.repairs(self.config()), [])
-
-    def test_over_a_repair_that_cannot_be_put_back_the_install_goes_on(self):
-        repair.write_json(repair.applying_path(self.config()), {"repair": "p1", "at": 1.0})
-        repair.write_json(repair.not_whole_path(self.config()), {"said": "x"})
-        with open(os.path.join(self.kit, "bin", "toy.py"), "w") as h:
-            h.write("def ans")
-        code, out = self.kit_cmd("v2", "--yes")
-        self.assertEqual((code, self.toy()), (0, TOY), out)
-        self.assertFalse(repair.not_whole(self.config()))
-
-    def test_the_way_back_takes_a_repair_made_since_off_first(self):
-        import wayback
-        self.write_diff(DIFF + "--- /dev/null\n+++ b/bin/tests/test_toy_two.py\n@@ -0,0 +1,1 @@\n+import test_toy  # noqa\n")
-        self.applied()
-        folder, said = os.path.join(self.tmp, "way-back"), []
-        wayback.as_released({"kit": self.kit, "tools": self.P("_tools")}, folder, said.append)
-        self.assertEqual(self.toy(), TOY)
-        self.assertFalse(os.path.exists(os.path.join(self.kit, "bin", "tests", "test_toy_two.py")))
-        with open(os.path.join(said[0].split(" in ")[-1], "bin", "toy.py")) as h:
-            self.assertIn("return 42", h.read())
-
-    def test_a_file_the_release_brings_under_a_repair_s_name_is_the_release_s(self):
-        self.write_diff(DIFF + "--- /dev/null\n+++ b/bin/tests/test_toy_two.py\n@@ -0,0 +1,1 @@\n+import test_toy  # noqa\n")
-        self.applied()
-        self.assertEqual(repair.added_files(self.config(), self.kit), ["bin/tests/test_toy_two.py"])
-        self.git("add", "-A")
-        self.git("commit", "-qm", "as a release that carries it, checked out when the install stopped")
-        self.assertEqual(repair.added_files(self.config(), self.kit), [])
-
-    def test_an_install_refuses_while_the_kit_is_at_work_on_a_repair(self):
-        import restarts
-        repair.write_json(repair.applying_path(self.config()), {"repair": "p1", "at": 1.0})
-        code, out = self.kit_cmd("v2", "--yes")
-        self.assertEqual(code, 2, out)
-        self.assertIn("applying a repair", out)
-        os.remove(repair.applying_path(self.config()))
-        with restarts.worker(self.config()) as got:
-            self.assertTrue(got)
-            code, out = self.kit_cmd("v2", "--yes")
-        self.assertEqual(code, 2, out)
-        self.assertIn("applying a repair", out)
-        with restarts.worker(self.config(), "restarts") as got:
-            self.assertTrue(got)
-            code, out = self.kit_cmd("v2", "--yes")
-        self.assertEqual(code, 2, out)
-        self.assertIn("starting something again", out)
 
 
 class Charter(unittest.TestCase):

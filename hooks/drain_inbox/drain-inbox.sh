@@ -93,8 +93,10 @@ if [ -e "$HALT_RECORD" ] || [ -L "$HALT_RECORD" ]; then
 fi
 
 # v2.0.0 (part 6, K1): while the kit starts the whole factory again (bin/restarts.py's record is there), each turn is let
-# end: the session started after it reads the mail.
-if [ -e "${RESTART_RECORD:-}" ]; then
+# end: the session started after it reads the mail. Not once the owner's factory down has ended it (restarts.quiet).
+launch="$(dirname "$(dirname "${RESTART_RECORD:-/x/x}")")/launch"
+owner_down="$(cat "$launch/+all.owner" 2>/dev/null || true)"
+if [ -e "${RESTART_RECORD:-}" ] && { [ -z "$owner_down" ] || [ "$owner_down" = "$(cat "$launch/+all.undone" 2>/dev/null || true)" ]; }; then
   echo "The kit is starting the factory again: mail held until it is up." >&2
   exit 0
 fi

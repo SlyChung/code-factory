@@ -1366,11 +1366,11 @@ def repair_pass(config, now, loop=True):
     try:
         import repair
         import restarts
-        old, out = repair.health(config, now), []
+        out = [("repair", line) for line in restarts.watch_over(config, now, loop=loop)]      # first: a letter that cannot be written
+        old = repair.health(config, now)          # holds up no start and no repair
         if old:
             with restarts.worker(config) as got:          # it writes the record the worker writes
                 out += [("repair", line) for line in repair.tell_old(config, old, now)] if got else []
-        out += [("repair", line) for line in restarts.watch_over(config, now, loop=loop)]
         own_failure("repair")
         return out
     except Exception as problem:
@@ -1554,7 +1554,23 @@ def turns_every(every):
     places.GAP = max(places.GAP, 2 * every)
 
 
+def the_one_watcher(say):
+    """v2.0.0 (part 6): (the settings, the lock held until this process ends), or (.., None): another watcher runs. No pass runs
+    before that is known."""
+    import restarts
+    while True:
+        try:
+            config = lib().config()
+            return config, restarts.one_watcher(config)
+        except Exception as problem:
+            say("watch: waits, as it cannot tell whether another watcher runs: %s" % type(problem).__name__)
+            time.sleep(30)
+
+
 def main(argv):
+    if lib().in_repair_tests():
+        print("factory watch: refused: a repair's tests start and stop nothing of the factory", file=sys.stderr)
+        return 2
     args = list(argv)
     dry = "--dry-run" in args
     every = MAIL_EVERY
@@ -1615,14 +1631,13 @@ def main(argv):
         for stem, outcome in done:
             if every_line or not outcome.startswith("not:"):
                 say("%s %s %-14s %s" % (time.strftime("%H:%M"), name, stem, outcome))
+    import restarts
+    config, alone = the_one_watcher(lambda line: say(line, err=True))
+    if alone is None:
+        say("watch: another watcher runs: in its own session (tmux session %s), or in a shell of yours; end that one first"
+            % restarts.watcher_session(config), err=True)
+        return 2
     try:                                  # the review of #41: the idle count starts from this loop's start
-        config = lib().config()
-        import restarts
-        alone = restarts.one_watcher(config)      # v2.0.0 (part 6): held until this process ends
-        if alone is None:
-            say("watch: another watcher runs: in its own session (tmux session %s), or in a shell of yours; end that one first"
-                % restarts.watcher_session(config), err=True)
-            return 2
         mark_loop_started(config, time.time())
     except Exception as problem:
         say("watch: cannot record the loop's start: %s" % type(problem).__name__, err=True)
@@ -1630,32 +1645,33 @@ def main(argv):
         try:
             now = time.time()
             config = take_config(now)
-            beat(config, now, FRESH_EVERY)
-            said("monitor", monitor_pass(config, now))           # K1 (first-day faults): halted or not
-            said("repair", repair_pass(config, now), every_line=True)     # v20.5, v2.0.0: halted or not
-            halted = halt.read(config) is not None    # V20, the halt (H2): no pass runs, the fresh pass included
-            wait = False
-            if not halted and not gate_is_shut(config, now):         # v21.6 (K1): a hold due to lift is checked first
-                lines, wait = check_pass(config, now)
-                said("usage", lines)
-                if lines:                    # a check takes up to gate.check_wait_seconds: the turn goes on from now
-                    now, halted = time.time(), halt.read(config) is not None
-            if wait:
-                pass
-            elif not halted and gate_is_shut(config, now):
-                shut_letter(config, now)  # V20, the owner's decision on #49 (gate 2): one letter for a five-hour shut
-                offers_back(config, now)
-                failed = None
-            else:
-                if not halted and not settling(config):
-                    done = fresh().pass_once(config, now, silent=silent_agents(config, now))
-                    said("fresh", done)
-                    now = time.time() if done else now    # v21.8: a restart waits for its note and for claude
-                if now - last_mail >= every:      # halted, turn() runs the halt's own pass alone
-                    last_mail = now
-                    for name, done in turn(config, now):
-                        said(name, done)
-                    failed = None         # every pass ran: a failure stands until then
+            with restarts.worker(config, "turn", wait=60):      # v2.0.0 (part 6): the kit ends no watcher in the middle of a turn
+                beat(config, now, FRESH_EVERY)
+                said("monitor", monitor_pass(config, now))           # K1 (first-day faults): halted or not
+                said("repair", repair_pass(config, now), every_line=True)     # v20.5, v2.0.0: halted or not
+                halted = halt.read(config) is not None    # V20, the halt (H2): no pass runs, the fresh pass included
+                wait = False
+                if not halted and not gate_is_shut(config, now):         # v21.6 (K1): a hold due to lift is checked first
+                    lines, wait = check_pass(config, now)
+                    said("usage", lines)
+                    if lines:                    # a check takes up to gate.check_wait_seconds: the turn goes on from now
+                        now, halted = time.time(), halt.read(config) is not None
+                if wait:
+                    pass
+                elif not halted and gate_is_shut(config, now):
+                    shut_letter(config, now)  # V20, the owner's decision on #49 (gate 2): one letter for a five-hour shut
+                    offers_back(config, now)
+                    failed = None
+                else:
+                    if not halted and not settling(config):
+                        done = fresh().pass_once(config, now, silent=silent_agents(config, now))
+                        said("fresh", done)
+                        now = time.time() if done else now    # v21.8: a restart waits for its note and for claude
+                    if now - last_mail >= every:      # halted, turn() runs the halt's own pass alone
+                        last_mail = now
+                        for name, done in turn(config, now):
+                            said(name, done)
+                        failed = None         # every pass ran: a failure stands until then
         except Exception as problem:          # a pass that fails is said, and the watcher carries on
             failed = type(problem).__name__
             say("%s watch: a pass failed: %s" % (time.strftime("%H:%M"), type(problem).__name__), err=True)

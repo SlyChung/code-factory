@@ -30,3 +30,106 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   kit whose half-applied repair cannot be put back; the way back takes off repairs made since the install, first, keeping them
   beside the point. One watcher at a time, wherever it runs. What does not come up after a repair is taken out is told to the
   owner. A report is judged again as it is sent.
+- 2026-12-29 (15:52 UTC): K1, the wide quick run (650 pieces): three failures, all tests of ours. Two older tests stood in for `repair_pass`
+  without its new `loop`; the new clocks were listed under a function renamed since; the watching test ran the drain hook with the
+  real state folder and left a file there, which failed `test_v19_2_told` on any code after it. The three pass now, with clean homes.
+- 2026-12-29 part 6, K1, review 5: 6 findings, all fixed, 12 checks failing first. A repair's tests are never the owner of the factory the
+  repair is of (`fleetlib.in_repair_tests`), so no owner's command runs from one; the monitor's and the MCP server's own access checks
+  are out of a repair's reach; a kit two factories run on is not repaired, and one's install refuses while the other has a repair in
+  it; an install ends a restart the owner's down left behind; the MCP server is asked for again after a whole restart; a fault at a
+  place told already can be told again on the next release.
+- 2026-12-29 part 6, K1, review 6: 4 findings, all fixed, 9 checks failing first. Who may run which command (`board.may`, `run_script`, the four
+  owner-only scripts) is out of a repair's reach; a repair's tests are on record while they run, so one that left its parents is no
+  owner either; no letter wakes an agent while the whole factory is started again; the diff applied is the text that was tested.
+- 2026-12-29 part 6, K1, review 7: 5 findings, all fixed, 9 checks failing first. Tests on record as running are held by a lock, so a
+  machine that stopped leaves none behind, and are matched by parents, so the kit's own worker goes on beside them; a repair's test
+  that would leave its parents is refused as it is filed; an existing test file gains nothing that runs a call as it is read; what
+  writes agents' settings for a model trial is out of reach; the owner's stop is never taken away by the way back, even part way.
+- 2026-12-29 part 6, K1, review 8: 8 findings, all fixed, 12 checks failing first. On Linux whatever a repair's tests start stays under the
+  kit's process, a double fork too, and is ended with them (a Mac: only by the words of the test); what the hooks import from `bin/` is
+  out of reach, held by a test that reads the hooks; a kit half written is put back before anything starts; a factory with no watcher has
+  its work begun by the timer; a restart the owner's down ended holds no agent; a down typed during a start is seen by it; the way back
+  takes a half-applied repair's new files off; the project's name inside a longer word keeps a report back.
+- 2026-12-29 part 6, K1, review 9: 6 findings, all fixed, 7 checks failing first. A hunk whose numbers are not the file's is refused; a
+  repair read on one release is not applied on another; two restarts asked for at one moment each get a number; a whole restart costs a
+  try once it ends the sessions; the watcher runs no pass before it holds its lock; the Stop hook holds mail by the same rule as `quiet`.
+- 2026-12-29 part 6, K1, review 10: 2 findings, both fixed, 4 checks failing first. Nothing is started by the kit while a repair's files are in
+  and not tested yet; the Places screen names a whole restart as it names a halt and a shut gate, never a watcher at fault.
+- 2026-12-29 part 6, K1, review 11: 6 findings, all fixed, 7 checks failing first. The reader's note is written once its whole command is let
+  through (3,215 fence checks); a start that only waits its turn is no try; another user's parent ends the look at who runs a command;
+  each start has a bound, and a whole restart that keeps failing is given up and told; a not-fixed repair whose undo was cut short is
+  told as put back; the owner's halt or down ends the suites within seconds.
+- 2026-12-29 part 6, K1, review 12: 3 findings, all fixed, 8 checks failing first. Every form of an import of the halt or of the repairs' own
+  modules is refused; a repair's test is run as its suite runs it, the monitor's from `monitor/` and a page's by node; a report to kit
+  development goes under the diff's digest (`repair-<digest>`), as every factory counts its repairs from p1.
+- 2026-12-29 part 6, K1, review 13: 3 findings, all fixed, 3 checks failing first. A repair filed again on the next release is reported
+  again; the kit ends no watcher in the middle of a turn (a stuck one it does); an install holds the kit from the owner's yes on, not while the
+  plan is read, and refuses where the kit's files changed meanwhile.
+- 2026-12-29 part 6, K1, review 14: 4 findings, all fixed, 8 checks failing first. A whole restart ends the sessions only between two
+  turns of the watcher, looking again at who works; a start another one holds up is no agent up; a repair an install replaced is reported
+  no more; a Python script with no ending is read by its functions, any other script whole (a page's `.js` by its lines: Q45).
+- 2026-12-29 part 6, K1, review 15: 6 findings, all fixed, 7 checks failing first. A new file ends in a known extension and is no
+  program; a test that fails on the kit without the repair too counts against no repair; an install ends a repair's suites; one put back
+  is on record as undone before its restarts are tried; a class with a base elsewhere gains nothing; a watcher whose turn does not end
+  within 31 minutes is not ended, and that is said.
+- 2026-12-29 part 6, K1, review 16: 3 findings, all fixed, 3 tests failing first. No agent is down for its silence while the monitor
+  says nothing or its turn runs; a restart that cannot be carried out for a fault of the kit's ends as failed after three looks and
+  holds up no other; a repair's files go back whatever became of what was filed.
+- 2026-12-29 part 6, K1, review 17: 5 findings, all fixed, 7 tests failing first. The kit without the repair is a clean checkout, or the
+  repair is refused; an undo of the owner's ends a repair's suites, as an install does; a `factory down` whose mark cannot be written
+  says so and exits 1; a letter that cannot be written holds up no repair and no start; a repair's tests end with the kit that runs
+  them, killed or not (Linux). `test_v20_5_repair.py` is three files now, each under 30 s.
+- 2026-12-29 part 6, K1, review 18: 3 findings, all fixed, 4 tests failing first. What ran before a repair is on record while it is
+  applied, so it is started again on the files put back though the repair ended it; a letter of the kit's that cannot be written is
+  kept and written at a later turn, and no work waits for it; the record of what was tried is written whole, and one that cannot be
+  read is told to the owner, once.
+- 2026-12-29 part 6, K1, review 19: 4 findings, all fixed, 3 tests failing first. A repair the machine stopped with is put back and no
+  more: the timer brings back all that ran; an MCP server that hangs is ended before each new try; a repair stopped half way with
+  nobody at work on it is named by `factory repair status` and a refused install, with the undo that puts it back, and that undo
+  keeps it off.
+- 2026-12-29 part 6, K1, review 20: 4 findings, all fixed, 3 tests and 2 fence checks failing first (CHECKS 3217). A session started as
+  the repair's reader (`claude --agent`) is no reader; a page's test is read by node's tap reporter, whatever its version's own;
+  after a machine's restart what is up is started again on the files put back, and no more; the way back takes off a file that was
+  only staged.
+- 2026-12-29 part 6, K1, review 21: 4 findings, all fixed, 4 tests failing first. A whole restart starts what the owner started while it
+  waited too; a look that a repair broke holds up no undo of it; a folder on a mount that takes no locks stops nothing; a report made
+  from an install's exported code reads the checkout.
+- 2026-12-29 part 6, K1, review 22: 2 findings, both fixed, 2 tests failing first. What shows the owner a request, their sign-in page and
+  `factory init` are out of a repair's reach; an install of the same release over a changed kit keeps what it replaces, also where a
+  way back from before the change is there (a third fault, found by the test).
+- 2026-12-29 part 6, K1, review 23: 2 findings, both fixed, 2 tests failing first. A repair's test that leaves its process group (a Mac's
+  way out of the check) is refused by its words; what an install of the same release replaces is kept beside the way back, not in it.
+- 2026-12-29 part 6, K1, review 24: 3 findings, all fixed, 1 test failing first. What a limit's function reads at the top of its file is
+  as far out of reach as the function; `bin/places.py` holds a usage limit, so no repair touches it; a new file takes the name of no
+  package from elsewhere that the kit imports.
+- 2026-12-29 part 6, K1, review 25: 5 findings, all fixed, 4 tests failing first. What a limit reads is out of reach when it is changed in
+  place too; who may sign and every `may_` and `refus` function are; a file that is no Python any more can be repaired; the monitor is
+  started again after a repair of `factory_mcp/`, whose letter writer it uses; a report names no repository by another sign between its
+  words, and no host of one word.
+- 2026-12-29 part 6, K1, review 26: 5 findings, all fixed, 5 checks failing first. The MCP server's file and the monitor's guard of its
+  folder are out of a repair's reach; an inspector started again in a phase's check is told that check's own ending; a repair's own
+  test ends for an install or an undo, as its suites do; an install over files that may be another factory's repairs is refused while
+  that factory's settings cannot be read; a report holds no key, and none goes while the factory's own scan cannot be loaded.
+- 2026-12-29 part 6, K1, review 27: 1 finding, fixed, its test failing first. A report that cannot be judged now, the scan not
+  loading or git not answering, waits and is judged again; before, it was kept back for good.
+- 2026-12-29 part 6, K1, review 28: 3 findings, all fixed, their tests failing first (3). What the millwright files, tells or asks to be
+  started waits for no scan of its words, which are judged as the report goes; a whole restart that leaves agents down is a letter to
+  the owner whoever asked for it; a session that did not end in it is named as the one from before, not counted as started again.
+- 2026-12-29 part 6, K1, review 29: 7 findings, all fixed, their tests failing first (7). What was started while a repair's test failed
+  on the installed kit is started again on the files put back, by a process that reads them as they are; a whole restart held before
+  anything was ended waits for the turns again, and one that ended is finished once, though the kit stops there; an agent whose
+  session does not end is not told as up again; no repair goes onto a kit whose install did not end; a report is kept before the
+  repair is marked as reported.
+- 2026-12-29 part 6, K1, review 30: 3 findings, all fixed, their tests failing first (3). A board that does not load stops neither the
+  millwright's report of it nor any agent's start; suites that are stopped end their own pieces, which run in sessions of their own.
+- 2026-12-29 part 6, K1, review 31: 3 findings, all fixed, their tests failing first (2 tests, 5 checks). A repair's test that types
+  `factory up`, `down`, `restart` or `watch` for the real factory is refused, and the timer's look is refused to an agent; a repair
+  that waits for a half installed kit starts no worker each minute, and the owner is told once.
+- 2026-12-29 part 6, K1, review 32: 2 findings, both fixed, their tests failing first (2). What a pace hold lets through is out of a
+  repair's reach, and a test reads what each usage limit asks in its own file; an agent the monitor has no word of counts as in a
+  turn. An early full run beside the reviews: 10,501 of 10,508 passed, 5 skipped, 2 failed, both old tests of what K1 changed (one
+  more definition of a subagent; how a start is run), brought up to date.
+- 2026-12-29 part 6, K1, review 33: 1 finding, fixed, its test failing first (5 cases). A fault is told with a diff that applies to the
+  installed kit, or with none: any other text went out as it was.
+- 2026-12-29 part 6, K1, review 34: 1 finding, fixed, its test failing first. A test file that passed and only took too long, on a busy
+  machine, fails no repair.

@@ -31,7 +31,9 @@ that fails leaves the kit as it was. A machine that stops half way: the next loo
 Everything here lives in <tools_dir>/repair/, written by these commands alone.
 """
 import ast
+import contextlib
 import datetime
+import fcntl
 import hashlib
 import json
 import os
@@ -46,7 +48,9 @@ BIN = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.dirname(BIN)
 
 TEST_TIMEOUT = 900             # a repair's own tests, on a throwaway copy or the installed kit, at most this long
+UNDO_SECONDS = 60                # the owner's undo waits this long for a repair's suites to stop (held)
 SUITES_TIMEOUT = 3 * 3600      # the suites of what it touches: all of them, where the kit cannot tell which cover it
+STOP_LOOK = 5                  # seconds between two looks at whether the owner stopped the factory while the suites run
 CARRY_TRIES = 2                # how often a repair the machine stopped half way is begun again
 DAY = 86400.0
 
@@ -64,10 +68,15 @@ NEVER = (
     ("bin/restarts.py", "the code that carries out the millwright's requests"),
     ("bin/lookout.py", "what starts the watcher again"),
     ("bin/kitreport.py", "what a report to kit development may hold"),
+    ("bin/vaultnotes.py", "what the write fence reads a note with"),
+    ("bin/runnumbers.py", "what the write fence reads a run request with"),
+    ("bin/mailclosed.py", "what the hooks read the mail with"),
     ("bin/tracker.py", "the way out to the owner's tracker"),
     ("bin/outgoing.py", "the scan of what leaves the factory"),
     ("bin/fleetwatch.py", "the watcher, which holds the factory to its usage limits and runs the millwright's requests"),
     ("bin/usagecheck.py", "the usage check before a hold lifts"),
+    ("factory_mcp/server.py", "what the MCP server serves, and to whom"),
+    ("bin/places.py", "the usage limit on extra places"),
     ("bin/typist.py", "the kit's one sender, which asks the halt before every line"),
     ("bin/fleetlib.py", "the code that tells the owner from an agent"),
     ("bin/agentup.py", "the code that tells what runs, and what the owner stopped"),
@@ -78,15 +87,24 @@ NEVER = (
     ("bin/own_factory.py", "the check of which kit an agent runs"),
     ("bin/fleetagent.py", "what writes an agent's settings and rules"),
     ("bin/fleetsettings.py", "what writes an agent's settings"),
+    ("bin/fleetmodels.py", "what writes an agent's settings"),
     ("bin/kitskills.py", "what writes an agent's skills"),
     ("bin/standing.py", "the owner's standing approvals"),
     ("bin/monitordevices.py", "the devices the owner is signed in from"),
     ("monitor/collector/front_door.py", "what tells the owner's requests from another's"),
     ("monitor/collector/devices.py", "the devices the owner is signed in from"),
     ("bin/fleetruns.py", "what runs a request on the owner's word"),
+    ("bin/fleetconsole.py", "what shows the owner a request and asks for their word"),
+    ("monitor/static/login.html", "where the owner signs in"),
+    ("monitor/static/login.js", "where the owner signs in"),
+    ("bin/factory-init", "a command that is the owner's alone"),
     ("bin/fleet-seal", "a command that runs as root"),
     ("bin/fleetkit.py", "the installer"),
     ("bin/fleet-apply", "the installer"),
+    ("bin/fleet-env-promote", "a command that is the owner's alone"),
+    ("bin/fleet-repo-new", "a command that is the owner's alone"),
+    ("bin/fleet-agent-new", "a command that is the owner's alone"),
+    ("bin/fleet-agent-retire", "a command that is the owner's alone"),
     ("install.sh", "the installer"),
     ("bin/wayback.py", "the way back"),
     ("bin/halt.py", "the halt"),
@@ -98,11 +116,18 @@ NEVER = (
 )
 # ... and, in any other file, the code that asks one of these: a changed line that names one, or a line inside a function
 # that does
-SENSITIVE = re.compile(r"\b(?:gate_is_shut|gate_shut|usage_gate|starts_held|pace_\w+|holding|owner_shell_refusal|owner_only|"
-                       r"owners_alone|owner_restart\w*|agents_run_it|session_agent|never_served|sudo|_signed_in|_cookie|_cookie_ok|_origin_ok|"
-                       r"_guard|_login|\w+_refused|\w+_refusal|_device_post|token_matches|cookie_values|announce_login|devices_path|front_door|FrontDoor)\b|CLAUDECODE|CLAUDE_CODE_|"
-                       r"\bconfig\.(?:gate|halt|repair)\b|\bimport (?:halt|repair|restarts|lookout)\b|"
+SENSITIVE = re.compile(r"\b(?:gate_is_shut|gate_shut|usage_gate|starts_held|pace_\w+|goes_on|winding_down|finishing_since|holding|owner_shell_refusal|owner_only|"
+                       r"owners_alone|may_run|run_script|owner_restart\w*|agents_run_it|session_agent|never_served|sudo|_signed_in|_cookie|_cookie_ok|_origin_ok|"
+                       r"_guard|_login|_allowed_host|_public|_origins|_secure|_protected|"
+                       r"_unauthorized|secret|_never|_served|may_act_as|compare_digest|\w+_refused|\w+_refusal|_device_post|token_matches|cookie_values|announce_login|devices_path|front_door|FrontDoor)\b|\b(?:may_sign|resolve_static|SECRET_RE)\b|\bdef\s+(?:mine|caller|may_\w+|refus\w+)\b|CLAUDECODE|CLAUDE_CODE_|"
+                       r"\bconfig\.(?:gate|halt|repair)\b|\[[\"']may[\"']\]|\bfrom\s+(?:halt|repair|restarts|lookout)\s+import\b|"
+                       r"\bimport\s+(?:[\w.]+(?:\s+as\s+\w+)?\s*,\s*)*(?:halt|repair|restarts|lookout)\b|"
+                       r"\b(?:import_module|__import__)\s*\(\s*[\"'](?:halt|repair|restarts|lookout)\b|"
                        r"\b(?:halt|repair|restarts|lookout)\.\w")
+
+
+NEW_FILES = (".py", ".js", ".css", ".html", ".md", ".json")
+PAGES = (".js", ".css", ".html", ".md", ".txt", ".json", ".toml")      # no code that holds a limit is in one but those of NEVER
 
 
 class Refused(Exception):
@@ -176,9 +201,9 @@ def digest_of(diff_bytes):
 
 # ---------------------------------------------------------------- the diff
 
-def parse(text):
+def parse(text, context=False):
     """A unified diff -> [(old path or None, new path or None, [(old line, new line, sign, words)])], a file each, in order;
-    the lines are those that change. Read by each hunk's own counts, as git reads it, so a changed line that looks like a
+    the lines are those that change, and with context every line of a hunk. Read by each hunk's own counts, as git reads it, so a changed line that looks like a
     header is a line. Refused: what a repair has no use for and a reader could miss (a rename, a mode, a link, a binary),
     a path outside the kit, and anything between the hunks that is none of a diff's lines."""
     def path(word):
@@ -214,7 +239,7 @@ def parse(text):
                     continue
                 if sign not in " +-":
                     raise Refused("the diff's line %d is none of its hunk's" % (n + 1))
-                if sign != " ":
+                if sign != " " or context:
                     old.append((at, to, sign, words))
                 if sign != "+":
                     at, left = at + 1, left - 1
@@ -225,7 +250,7 @@ def parse(text):
                 raise Refused("the diff ends inside a hunk")
             continue
         if ln.strip() and not re.match(r"^(?:diff --git a/\S+ b/\S+$|index [0-9a-f]+\.\.[0-9a-f]+(?: 100644| 100755)?$|"
-                                       r"new file mode 100(?:644|755)$|deleted file mode 100(?:644|755)$|"
+                                       r"new file mode 100644$|deleted file mode 100(?:644|755)$|"
                                        r"\\ No newline at end of file$)", ln):
             raise Refused("the diff's line %d is none a repair may hold (a rename, a mode, a link, a binary file or words "
                           "of its own): %s" % (n + 1, ln[:80]))
@@ -270,16 +295,41 @@ def functions(text):
     return out
 
 
-def only_adds(old, new, rel):
+def only_adds(old, new, rel, brought=()):
     """Whether a test file there already keeps every statement it had, in its place, and gains only what runs none of it
     differently: functions, classes, imports and plain names, each under a name not there yet, and none that unittest calls
-    around the others."""
+    around the others. Nothing it gains runs a call as the file is read, nor reads a file of the diff's own (brought: their
+    modules' names)."""
     if not rel.endswith(".py"):
         return False
     try:
         was, now = ast.parse(old or ""), ast.parse(new or "")
     except (SyntaxError, ValueError):
         return False
+
+    def plain(node):
+        return node is None or all(isinstance(n, (ast.Constant, ast.Name, ast.Attribute, ast.Tuple, ast.List, ast.Set, ast.Dict, ast.UnaryOp,
+                                                  ast.BinOp, ast.expr_context, ast.operator, ast.unaryop)) for n in ast.walk(node))
+
+    def patches(d):
+        """mock's own decorators, the one kind a test needs, with plain arguments."""
+        call = d if isinstance(d, ast.Call) else None
+        return ast.unparse(call.func if call else d) in ("mock.patch", "mock.patch.object", "mock.patch.dict", "staticmethod", "classmethod") and (
+            call is None or all(plain(x) for x in call.args + [k.value for k in call.keywords]))
+
+    def runs_nothing(node):
+        if isinstance(node, ast.ClassDef):
+            return not node.decorator_list and not node.keywords and all(map(plain, node.bases)) and all(
+                (names(x) or isinstance(x, (ast.Pass, ast.Expr)) and plain(getattr(x, "value", None))) and runs_nothing(x) for x in node.body)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            a = node.args
+            every = a.posonlyargs + a.args + a.kwonlyargs + [x for x in (a.vararg, a.kwarg) if x]
+            return all(map(patches, node.decorator_list)) and all(
+                map(plain, a.defaults + a.kw_defaults + [x.annotation for x in every] + [node.returns]))
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            return not {p for x in ([node.module or ""] if isinstance(node, ast.ImportFrom) else []) + [x.name for x in node.names]
+                        for p in x.split(".")} & set(brought) and not getattr(node, "level", 0)
+        return plain(getattr(node, "value", None))
 
     def names(node):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
@@ -299,10 +349,13 @@ def only_adds(old, new, rel):
 
     def same(a, b):
         if isinstance(a, ast.ClassDef) and isinstance(b, ast.ClassDef):
-            return head(a) == head(b) and grown(a.body, b.body)
+            return head(a) == head(b) and grown(a.body, b.body, a)
         return ast.dump(a) == ast.dump(b)
 
-    def grown(before, after):
+    def grown(before, after, kind=None):
+        # a base in another file has names of its own, a helper or a test that one added here would take the place of
+        if kind is not None and [ast.unparse(x) for x in kind.bases] not in (["unittest.TestCase"], ["TestCase"]):
+            return len(before) == len(after) and all(map(same, before, after))
         there = {n for x in before for n in names(x) or ()} | {
             n.id for x in before for n in ast.walk(x) if isinstance(n, ast.Name)}
         left = list(before)
@@ -311,44 +364,71 @@ def only_adds(old, new, rel):
                 left.pop(0)
                 continue
             new_names = names(node)
-            if not new_names or any(n in there or around(n) for n in new_names):
+            if not new_names or any(n in there or around(n) for n in new_names) or not runs_nothing(node):
                 return False
         return not left
     return grown(was.body, now.body)
+
+
+def misplaced(text, old_of, new_of):
+    """The first line of a hunk that does not stand where the hunk's own numbers put it, or None: git finds a hunk's place by
+    its words and says nothing of other numbers, and the kit and the reader would look at another function than it changes."""
+    for a, b, every in parse(text, context=True):
+        sides = [(old_of(b or a) or "").split("\n"), (new_of(b or a) or "").split("\n")]
+        for at, to, sign, words in every:
+            for lines, n, there in ((sides[0], at, sign != "+"), (sides[1], to, sign != "-")):
+                if there and (not 0 < n <= len(lines) or lines[n - 1].rstrip("\r") != words.rstrip("\r")):
+                    return "%s:%d" % (b or a, n)
+    return None
 
 
 def judge_diff(text, old_of, new_of, kit=KIT):
     """What the diff may not do, and which code it is about. old_of, new_of(path): the file's text before and after, or
     None. -> its causes: `<file>:<function>` for each function it changes, the file where it changes none, the tests left
     out. The kit reads them off the diff, so one fault has one cause whatever words it is filed in."""
-    causes = []
+    wrong = misplaced(text, old_of, new_of)
+    if wrong:
+        raise Refused("the diff's line numbers are not the file's at %s: make it with git diff, on the installed kit's file" % wrong)
+    causes, brought = [], [os.path.basename(b).split(".")[0] for a, b, _ in parse(text) if a is None]
     for a, b, changes in parse(text):
         rel = b or a
         refuse_never([rel], kit)
         if a is None:
             stem = os.path.basename(rel).split(".")[0].lower()
+            if not rel.endswith(NEW_FILES):       # bin/ is first on every agent's PATH: a `git` or a `claude` of its own would be run
+                raise Refused("%s could be run in place of another program: a new file a repair makes ends in one of %s" % (
+                    rel, ", ".join(NEW_FILES)))
             if stem in modules(kit) or not os.path.isdir(os.path.join(kit, os.path.dirname(rel))):
                 raise Refused("%s could be read in place of another %s: a repair makes no file of a module's name, and no "
                               "folder" % (rel, stem))
         if is_test(rel):
-            if a is not None and (any(sign == "-" for _, _, sign, _ in changes) or not only_adds(old_of(rel), new_of(rel), rel)):
+            for _, _, sign, words in changes:
+                told = LEAVES.search(words) if sign == "+" else None
+                if told:
+                    raise Refused("%s would leave the kit's sight as it runs (%s): a repair's test starts nothing that outlives its "
+                                  "parents" % (rel, told.group(0)))
+            if a is not None and (any(sign == "-" for _, _, sign, _ in changes) or not only_adds(old_of(rel), new_of(rel), rel, brought)):
                 raise Refused("the diff changes what is in %s already: a repair adds tests of its own to a file, new functions and "
                               "classes, and changes none there" % rel)
             continue
-        python = rel.endswith(".py")
+        both = [old_of(rel) or "", new_of(rel) or ""]
+        python = rel.endswith(".py") or any(re.match(r"#!.*\bpython", text_) for text_ in both)
+        whole = None if python or rel.endswith(PAGES) else SENSITIVE.search(both[0]) or SENSITIVE.search(both[1])
         was = functions(old_of(rel) or "") if python else []
         now = functions(new_of(rel) or "") if python else []
         if python and now is None:
             raise Refused("%s cannot be read as Python after the diff" % rel)
         mine = []
         for at, to, sign, words in changes:
-            told = SENSITIVE.search(words)
+            told = SENSITIVE.search(words) or whole     # a script of another language: its functions are not read, so all of it
             where, line = (was or [], at) if sign == "-" else (now, to)
-            for first, last, name, body in where:
-                if first <= line <= last:
-                    if name not in mine:
-                        mine.append(name)
-                    told = told or SENSITIVE.search(body)
+            inside = [f for f in where if f[0] <= line <= f[1]]
+            for _, _, name, body in inside:
+                if name not in mine:
+                    mine.append(name)
+                told = told or SENSITIVE.search(body)
+            if python and not inside and not told:
+                told = read_by_a_limit(both[0] if sign == "-" else both[1], line, was or now)
             if told:
                 raise Refused("%s asks the usage limits, the halt or who the owner is where the diff changes it (%s): no repair "
                               "may touch that; it changes only by a release, so the fix is reported, not made: factory "
@@ -360,14 +440,41 @@ def judge_diff(text, old_of, new_of, kit=KIT):
     return causes
 
 
+def read_by_a_limit(text, line, functions_there):
+    """For a line outside every function: whether what it sets there, or changes in place, is read by a function no repair may
+    change. -> a match, or None."""
+    held = [body for _, _, _, body in functions_there if SENSITIVE.search(body)]
+    try:
+        top = ast.parse(text).body if held else []
+    except (SyntaxError, ValueError):             # a file broken before the repair: the line it puts there is judged
+        return None
+    of_the_file = {x.id for node in top for x in ast.walk(node) if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store)
+                   and not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
+    for node in top:
+        if node.lineno <= line <= node.end_lineno:
+            for x in ast.walk(node):
+                names = [x.id] if isinstance(x, ast.Name) and x.id in of_the_file else [
+                    (n.asname or n.name).split(".")[0] for n in x.names] if isinstance(x, (ast.Import, ast.ImportFrom)) else [
+                    x.name] if isinstance(x, ast.ClassDef) else []
+                for body in held if names else []:
+                    found = re.search(r"\b(?:%s)\b" % "|".join(map(re.escape, names)), body)
+                    if found:
+                        return found
+    return None
+
+
 def modules(kit=KIT):
-    """Every name a Python file of the kit's imports: the standard library's, and each module of the kit, the installed one
-    and this. One made beside it under the same name, a package's folder too, would be read in its place."""
+    """Every name a Python file of the kit's imports: the standard library's, each module of the kit, the installed one
+    and this, and each package from elsewhere that one of them names. One made beside it under the same name, a package's folder too, would be read in its place."""
     out = {n.lower() for n in sys.stdlib_module_names}
     for top in {kit, KIT}:
         for where, folders, names in os.walk(top):
             folders[:] = [d for d in folders if d not in (".git", "node_modules", "__pycache__", "tests", ".test-run")]
             out |= {n[:-3].lower() for n in names if n.endswith(".py")}
+            for n in names:
+                if n.endswith(".py"):
+                    with open(os.path.join(where, n), encoding="utf-8", errors="replace") as h:
+                        out |= {x.lower() for x in re.findall(r"^\s*(?:import|from)\s+(\w+)", h.read(), re.M)}
     return out
 
 
@@ -397,6 +504,11 @@ def never(rel, kit=KIT):
     return None
 
 
+# what a repair's own test may not do: put itself out of the reach of the check that it is not the owner
+LEAVES = re.compile(r"FACTORY_REPAIR_TESTS|\bsetsid\b|\bstart_new_session\b|\bprocess_group\b|\bpreexec_fn\b|\bos\.fork|\bforkpty\b|\bnohup\b|"
+                    r"\bdisown\b|\bset(?:pgid|pgrp)\b|\bdetached\b|\bset\s+-\w*m|\bset\s+-o\s+monitor\b|\brun_detached\b|\bdaemon\b|\bsystemd-run\b|\bcrontab\b|\bnew-session\b")
+
+
 def refuse_never(files, kit=KIT):
     for rel in files:
         why = never(rel, kit)
@@ -409,8 +521,137 @@ def clean_env():
     """What a repair's git and tests run with: nothing of this factory, of git's own settings or of an agent's session."""
     env = {k: v for k, v in os.environ.items()
            if not k.startswith(("GIT_", "CLAUDE", "FACTORY_", "TMUX"))}
+    import factory_config
+    try:                                         # its tests are an agent's, whoever runs them: no owner's command of this factory
+        env["FACTORY_REPAIR_TESTS"] = os.path.realpath(factory_config.load().path)       # (fleetlib.in_repair_tests)
+    except factory_config.ConfigError:
+        pass
     # -B: a fix that keeps a file's size, made in the same second, would otherwise run the cached bytecode
     return dict(env, PYTHONDONTWRITEBYTECODE="1")
+
+
+@contextlib.contextmanager
+def tests_on_record():
+    """While a repair's tests run, a file of this process's, locked, says so: a test that dropped its environment is still known
+    by its parents (fleetlib.in_repair_tests). The lock goes with the process, however it ends. Whatever a test starts stays
+    under this process, a double fork too, and is ended with the tests: on Linux (`orphans_come_here`); on a Mac, only what
+    LEAVES finds in the test's own words is kept from leaving."""
+    import agentup
+    import factory_config
+    try:
+        path = os.path.join(testing_dir(factory_config.load()), str(os.getpid()))
+    except factory_config.ConfigError:
+        path = None
+    if path is None:
+        yield
+        return
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "a", encoding="utf-8") as h, a_stop_is_an_end():
+        agentup.lock(h.fileno(), 60)
+        before = children()
+        orphans_come_here(True)
+        try:
+            yield
+        finally:
+            end_all(before)
+            orphans_come_here(False)
+            if os.path.lexists(path):
+                os.remove(path)
+
+
+def orphans_come_here(on):
+    """Linux's PR_SET_CHILD_SUBREAPER: a process below this one whose parent ends becomes this one's child, not the system's."""
+    if not sys.platform.startswith("linux"):
+        return
+    import ctypes
+    if ctypes.CDLL(None, use_errno=True).prctl(36, 1 if on else 0, 0, 0, 0) != 0 and on:
+        raise lib().Failed("a repair's tests cannot be kept under the kit's own process (%s)" % os.strerror(ctypes.get_errno()))
+
+
+def ends_with_this(by="SIGKILL"):
+    """For a Popen: on Linux, PR_SET_PDEATHSIG: the tests end with this process, a SIGKILL of it included."""
+    if not sys.platform.startswith("linux"):
+        return None
+    import ctypes
+    import signal
+    prctl, me = ctypes.CDLL(None).prctl, os.getpid()
+
+    def begin():
+        prctl(1, int(getattr(signal, by)), 0, 0, 0)
+        if os.getppid() != me:                    # it ended before the line above
+            os._exit(1)
+    return begin
+
+
+@contextlib.contextmanager
+def a_stop_is_an_end():
+    """A SIGTERM ends this process by its `finally` blocks, which end the tests and take their folders away."""
+    import signal
+    import threading
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+    before = signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGTERM, before)
+
+
+def children():
+    """This process's own children, by /proc; none where there is none."""
+    me, out = os.getpid(), set()
+    try:
+        pids = [int(n) for n in os.listdir("/proc") if n.isdigit()]
+    except FileNotFoundError:
+        return out
+    for pid in pids:
+        entry = lib()._proc_entry(pid, "/proc")
+        if entry and entry[0] == me:
+            out.add(pid)
+    return out
+
+
+def end_all(but):
+    """Every process the tests left, ended: each one's own children come here as it ends, so it is looked again until none is."""
+    import signal
+    for _ in range(1000):
+        left = children() - set(but)
+        if not left:
+            return
+        for pid in left:
+            try:
+                os.kill(pid, signal.SIGKILL)
+                os.waitpid(pid, 0)
+            except (ProcessLookupError, ChildProcessError):
+                pass
+    raise lib().Failed("what a repair's tests left behind cannot be ended")
+
+
+def testing_dir(config):
+    return os.path.join(folder(config), "testing")
+
+
+def testing(config):
+    """The processes that run a repair's tests now on this factory: each holds its file's lock."""
+    out = set()
+    try:
+        names = [n for n in os.listdir(testing_dir(config)) if n.isdigit()]
+    except FileNotFoundError:
+        return out
+    for n in names:
+        try:
+            with open(os.path.join(testing_dir(config), n), encoding="utf-8") as h:
+                fcntl.flock(h, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            out.add(int(n))
+        except FileNotFoundError:
+            pass
+        except OSError:                           # a filesystem that takes no locks: whether that process is there
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.kill(int(n), 0)
+                out.add(int(n))
+    return out
 
 
 def git(cwd, *args):
@@ -483,13 +724,49 @@ def has_a_test(path):
         return False
 
 
-def run_tests(cwd, tests):
+def end_group(pid):
+    import signal
+    try:
+        os.killpg(pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
+def in_a_group(command, cwd, env, stop=lambda: None):
+    """subprocess.run in a session of its own, all of it ended with the command, whichever way that ends; stop as run_suites'."""
+    with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as h:
+        p = subprocess.Popen(command, cwd=cwd, stdout=h, stderr=h, env=env, stdin=subprocess.DEVNULL, start_new_session=True,
+                             preexec_fn=ends_with_this())
+        try:
+            wait_for(p, TEST_TIMEOUT, stop)
+        finally:
+            end_group(p.pid)
+            p.wait()
+        h.seek(0)
+        return subprocess.CompletedProcess(command, p.returncode, h.read(), "")
+
+
+def wait_for(p, seconds, stop):
+    """-> its exit code. Raises Waits where stop() says why it ends now, TimeoutExpired once its time is up."""
+    end = time.monotonic() + seconds
+    while True:
+        try:
+            return p.wait(timeout=min(STOP_LOOK, max(0, end - time.monotonic())))
+        except subprocess.TimeoutExpired:
+            why = stop()
+            if why:
+                raise Waits(why)
+            if time.monotonic() >= end:
+                raise
+
+
+def run_tests(cwd, tests, stop=lambda: None):
     """-> (exit code, the last lines of the output); 125 when no test ran, or each was skipped."""
     tmp = tempfile.mkdtemp(prefix="rt-")          # its own, a tmux server's place with it: never the factory's
     env = dict(clean_env(), TMPDIR=tmp, TMUX_TMPDIR=tmp)
     try:
-        r = subprocess.run([sys.executable, "-B", "-m", "unittest"] + list(tests), cwd=cwd, capture_output=True,
-                           text=True, timeout=TEST_TIMEOUT, env=env, stdin=subprocess.DEVNULL)
+        with tests_on_record():                   # a session of its own: no terminal of the owner's is in it
+            r = [in_a_group(command, os.path.join(cwd, where), env, stop) for where, command in map(as_its_suite_does, tests)]
     except subprocess.TimeoutExpired:
         return 124, "timed out after %d s" % TEST_TIMEOUT
     finally:
@@ -498,43 +775,95 @@ def run_tests(cwd, tests):
         except (OSError, subprocess.SubprocessError):
             pass
         shutil.rmtree(tmp, ignore_errors=True)
-    said = (r.stdout + r.stderr).strip()
-    tail = " / ".join([ln for ln in said.splitlines() if ln.strip()][-3:])
-    ran = re.findall(r"^Ran (\d+) tests? in", said, re.M)
-    skipped = re.findall(r"\bskipped=(\d+)", said)
-    if r.returncode in (0, 5) and int(ran[-1] if ran else 0) <= int(skipped[-1] if skipped else 0):
-        return 125, "no test ran: " + tail
-    return r.returncode, tail
+    code, tails, ran = 0, [], 0
+    for one in r:
+        said = one.stdout.strip()
+        tails.append(" / ".join([ln for ln in said.splitlines() if ln.strip()][-3:]))
+        # unittest's last lines, or node's: # tests 3 (its reporter's sign before it differs)
+        count = lambda shape: int((re.findall(shape, said, re.M) or [0])[-1])                                   # noqa: E731
+        ran += count(r"^Ran (\d+) tests? in") + count(r"^\S+ tests (\d+)$") - count(r"\bskipped=(\d+)") - count(r"^\S+ skipped (\d+)$")
+        code = code or (0 if one.returncode == 5 else one.returncode)
+    tail = " / ".join(tails)
+    return (125, "no test ran: " + tail) if code == 0 and ran <= 0 else (code, tail)
 
 
-def run_suites(cwd, base):
+def as_its_suite_does(test):
+    """(the folder, the command) one test file is run with, as run_tests.py runs its suite: the monitor's from monitor/, and a
+    page's by node."""
+    where, rel = ("monitor", test[len("monitor/"):]) if test.startswith("monitor/") else ("", test)
+    if test.endswith(".js"):
+        return where, ["node", "--test", "--test-reporter=tap", rel]       # its own choice differs by its version
+    return where, [sys.executable, "-B", "-m", "unittest", "discover", "-s", os.path.dirname(rel) or ".", "-p", os.path.basename(rel)]
+
+
+class Waits(Exception):
+    """What stops a repair's suites part way: the owner's halt or down, or an install."""
+
+
+def run_suites(cwd, base, stop=lambda: None):
     """The suites of what changed since base: the kit's own quick run, which runs everything where it cannot tell what
-    covers a file. -> (exit code, the lines that say how it went)."""
+    covers a file. stop(): why the run ends now, asked every few seconds, or None: the owner going back to an older release
+    waits for no suite. -> (exit code, the lines that say how it went)."""
     if not os.path.isfile(os.path.join(cwd, "run_tests.py")):
         return 1, "the kit has no run_tests.py: its suites cannot be run"
+    code, said = one_run(cwd, ["--changed", base], stop)
+    fails = failing(cwd)
+    if code != 1 or fails is None:
+        return code, said
+    if not fails:
+        return 0, "%s / every test passed: a file was only slow" % said
+    # what failed, run on the kit without the repair: only what the repair breaks counts. A run may have left files of its own
+    there = git(cwd, "rev-parse", base + "^{commit}").stdout.strip()
+    for step in (["checkout", "--quiet", "--force", "--detach", base], ["clean", "-ffdq", "-e", ".test-run"]):
+        if git(cwd, *step).returncode != 0:
+            return code, said
+    if not there or git(cwd, "rev-parse", "HEAD").stdout.strip() != there or git(cwd, "status", "--porcelain").stdout.strip():
+        return code, said
+    again, _ = one_run(cwd, ["--failed"], stop)
+    before = again in (0, 1) and failing(cwd) or set()
+    if fails - before:
+        return code, "%s / the repair's own: %s" % (said, ", ".join(sorted(fails - before)))
+    return 0, "%s / failing on this kit without the repair too: %s" % (said, ", ".join(sorted(fails)))
+
+
+def failing(cwd):
+    """"<suite>: <test>" of each the last run of the suites names as failed, None when it does not name every failure. A
+    file whose tests passed and took too long is none: that says how busy the machine is."""
+    got = read_json(os.path.join(cwd, ".test-run", "result.json"), None)
+    if not isinstance(got, dict) or got.get("state") != "finished" or got.get("suites_failed") or not got.get("failures"):
+        return None
+    slow = set(got.get("over_the_line") or [])
+    named = {(f.get("piece"), "%s: %s" % (f.get("suite"), f.get("id"))) for f in got["failures"] if f.get("piece") not in slow or
+             f.get("id") != f.get("traceback")}
+    bad = {p.get("name") for p in got.get("pieces") or [] if p.get("status") != "ok"}
+    return {name for _, name in named} if bad <= {piece for piece, _ in named} else None
+
+
+def one_run(cwd, args, stop):
+    import signal
     log = os.path.join(os.path.dirname(cwd), "suites.txt")
-    with open(log, "w+", encoding="utf-8", errors="replace") as h:
-        # a session of its own, ended whole: a run that is stopped leaves nothing behind it
-        p = subprocess.Popen([sys.executable, "-B", "run_tests.py", "--changed", base, "--quiet"], cwd=cwd, stdout=h, stderr=h,
-                             stdin=subprocess.DEVNULL, env=clean_env(), start_new_session=True)
+    with open(log, "w+", encoding="utf-8", errors="replace") as h, tests_on_record():
+        # a session of its own, ended by a SIGTERM: each piece of a run has a session too, and only the run ends those
+        p = subprocess.Popen([sys.executable, "-B", "run_tests.py"] + args + ["--quiet"], cwd=cwd, stdout=h, stderr=h,
+                             stdin=subprocess.DEVNULL, env=clean_env(), start_new_session=True, preexec_fn=ends_with_this("SIGTERM"))
         try:
-            code = p.wait(timeout=SUITES_TIMEOUT)
+            code = wait_for(p, SUITES_TIMEOUT, stop)
         except subprocess.TimeoutExpired:
-            import signal
-            os.killpg(p.pid, signal.SIGTERM)
-            try:
-                p.wait(timeout=60)
-            except subprocess.TimeoutExpired:
-                os.killpg(p.pid, signal.SIGKILL)
-                p.wait()
             return 124, "stopped after %d minutes" % (SUITES_TIMEOUT // 60)
+        finally:
+            with contextlib.suppress(subprocess.TimeoutExpired, ProcessLookupError):
+                if p.poll() is None:
+                    os.kill(p.pid, signal.SIGTERM)
+                    p.wait(timeout=60)
+            end_group(p.pid)
+            p.wait()
         h.seek(0)
         lines = [ln.strip() for ln in h if ln.strip()]
     said = [ln for ln in lines if ln.startswith(("FAILED ", "total ", "quick: ", "passed: ", "run_tests.py: "))] or lines
     return code, " / ".join(said[-8:])
 
 
-def shown(raw, tests, kit=KIT, suites=None):
+def shown(raw, tests, kit=KIT, suites=None, stop=lambda: None):
     """The diff tried on a throwaway copy of the installed kit. -> {causes, files, before, after, suites}: `before` with
     the diff's tests and without its fix, `after` with both; suites: a function to run them with, or None. Refused: a diff
     that does not apply, changes another file than it says, or whose test passes before or fails after."""
@@ -573,7 +902,7 @@ def shown(raw, tests, kit=KIT, suites=None):
             r = git(copy, *step)
             if r.returncode != 0:
                 raise lib().Failed("git %s failed on the throwaway copy: %s" % (step[0], r.stderr.strip()[:200]))
-        after = run_tests(copy, tests)
+        after = run_tests(copy, tests, stop)
         if after[0] != 0:
             raise Refused("the test fails with the fix (exit %d: %s)" % after)
         for rel in files:                         # the fix out, its tests left in: what fails now shows the fault
@@ -585,7 +914,7 @@ def shown(raw, tests, kit=KIT, suites=None):
                     os.makedirs(os.path.dirname(os.path.join(copy, rel)), exist_ok=True)
                     with open(os.path.join(copy, rel), "wb") as h:
                         h.write(was)
-        before = run_tests(copy, tests)
+        before = run_tests(copy, tests, stop)
         if before[0] == 0:
             raise Refused("the test passes before the fix (%s): it does not show the fault" % before[1])
         if before[0] in (124, 125):
@@ -622,12 +951,21 @@ def note_try(config, kind, causes, what, now):
 
 
 def append(config, entry):
+    """One line more, the file written whole: half a line would make how often a fault was tried unknown (tries)."""
+    import agentup
     path = tries_path(config)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "a", encoding="utf-8") as h:
-        h.write(json.dumps(entry, sort_keys=True) + "\n")
-        h.flush()
-        os.fsync(h.fileno())
+    with open(path + ".lock", "a", encoding="utf-8") as lock:
+        agentup.lock(lock.fileno(), 60)
+        before = b""
+        if os.path.lexists(path):
+            with open(path, "rb") as h:
+                before = h.read()
+        with open(path + ".new", "wb") as h:
+            h.write(before + json.dumps(entry, sort_keys=True).encode() + b"\n")
+            h.flush()
+            os.fsync(h.fileno())
+        os.replace(path + ".new", path)
 
 
 def tries(config):
@@ -671,7 +1009,17 @@ def tried(config, causes, now=None, but=None):
 def refuse_tried(config, causes, what, now=None, but=None):
     """Twice for one fault, then the kit stops and tells the owner, once for that stop. but: the one asked for itself."""
     now = time.time() if now is None else now
-    over = [c for c, n in sorted(tried(config, causes, now, but).items()) if n >= setting(config, "tries")]
+    said = tries_path(config) + ".unreadable"
+    try:
+        over = [c for c, n in sorted(tried(config, causes, now, but).items()) if n >= setting(config, "tries")]
+    except Refused as problem:
+        if not os.path.exists(said):              # once: nothing else says that the kit repairs and restarts nothing any more
+            write_json(said, {"t": now})
+            tell_owner(config, "tries-unreadable", "The kit cannot read what it tried", "%s.\n\nTake the line that is no JSON out of "
+                       "it, or the whole file away: then every count starts again." % problem)
+        raise
+    if os.path.exists(said):
+        os.remove(said)
     if not over:
         return
     told = [e for e in tries(config) if e.get("told") in over or e.get("again") in over]
@@ -696,11 +1044,41 @@ def again(config, cause, now=None):
 
 # ---------------------------------------------------------------- who is told
 
-def tell_owner(config, slug, subject, text):
-    """One letter to the owner, from the factory. -> its path."""
+def letter(config, *what):
+    """One letter of the kit's own. -> its path, or None where it could not be written: no work of the kit's waits for a letter,
+    so it is kept, and written at a later turn (send_unsent)."""
     import fleetagent
-    return fleetagent.file_letter(config, config.owner_mailbox, slug, subject, "awareness, no action", text, next_free=True,
-                                  sender="factory")
+    try:
+        return fleetagent.file_letter(config, *what, next_free=True, sender="factory")
+    except Exception as problem:
+        try:
+            write_json(os.path.join(folder(config), "unsent", "%d.json" % time.time_ns()), list(what))
+        except OSError:
+            pass
+        print("a letter could not be written (%s: %s): %s" % (type(problem).__name__, problem, what[2]), file=sys.stderr)
+        return None
+
+
+def send_unsent(config):
+    """The letters that could not be written, oldest first, until one still cannot. -> lines."""
+    import fleetagent
+    out, d = [], os.path.join(folder(config), "unsent")
+    for n in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+        what = read_json(os.path.join(d, n), None) if n.endswith(".json") else None
+        if not isinstance(what, list) or len(what) != 5:
+            continue
+        try:
+            fleetagent.file_letter(config, *what, next_free=True, sender="factory")
+            os.remove(os.path.join(d, n))
+        except Exception as problem:
+            return out + ["a letter still cannot be written: %s: %s" % (type(problem).__name__, problem)]
+        out.append("a letter that could not be written is there now: %s" % what[2])
+    return out
+
+
+def tell_owner(config, slug, subject, text):
+    """One letter to the owner, from the factory. -> its path (letter)."""
+    return letter(config, config.owner_mailbox, slug, subject, "awareness, no action", text)
 
 
 def millwright(config):
@@ -710,11 +1088,8 @@ def millwright(config):
 
 def tell_millwright(config, slug, subject, text, asking="a reply: your report, by its command"):
     """One letter in `issues`, which is an order on the millwright's list at once. -> its path, or None with none."""
-    import fleetagent
     stem = millwright(config)
-    if stem is None:
-        return None
-    return fleetagent.file_letter(config, stem, slug, subject, asking, text, next_free=True, sender="factory")
+    return None if stem is None else letter(config, stem, slug, subject, asking, text)
 
 
 # ---------------------------------------------------------------- repairs filed
@@ -745,6 +1120,12 @@ def load(config, pid):
                       % (pid, digest_of(raw), p.get("digest")))
     p["diff_text"] = raw.decode("utf-8", "replace")
     return p
+
+
+def on_file(config, pid):
+    """A repair without its diff, for what puts its files back: they go back whatever became of what was filed."""
+    p = read_json(proposal_path(config, pid), None)
+    return {"fault": "its record is lost", "files": [], **(p if isinstance(p, dict) else {}), "id": pid}
 
 
 def save(config, p):
@@ -780,7 +1161,10 @@ def file_proposal(config, fault, diff_path, tests, letter=None, by="owner", now=
     except ValueError:
         raise Refused("the diff is not UTF-8 text")
     import kitreport
-    why = kitreport.refusal(config, fault, kit) or kitreport.refusal(config, raw.decode("utf-8"), kit)
+    why = shared(config, kit)
+    if why:
+        raise Refused(why)
+    why = kitreport.refusal_now(config, fault, kit) or kitreport.refusal_now(config, raw.decode("utf-8"), kit)
     if why:                                       # the report goes to the public kit: said now, while it can be reworded
         raise Refused("the fault or the diff could not be reported to kit development as it is: %s" % why)
     got = shown(raw, tests, kit)
@@ -813,11 +1197,16 @@ def readers_own(config, pid, nothing, now=None):
                       "--nothing")
 
 
+OTHER_RELEASE = "was made on %s, and the kit is %s now: file it again where the fault is still there"
+
+
 def second_read(config, pid, wrong=None, now=None):
     """The second reader's answer. -> lines."""
     p = load(config, pid)
     if p.get("state") != "filed":
         raise Refused("%s is %s: a second reader answers for one just filed" % (pid, p.get("state")))
+    if p.get("release") != release_of(config):
+        raise Refused("%s %s" % (pid, OTHER_RELEASE % (p.get("release"), release_of(config))))
     p["read"] = {"wrong": wrong, "at": time.time() if now is None else now, "digest": p["digest"]}
     p["state"] = "refused" if wrong else "read"
     if wrong:
@@ -908,13 +1297,72 @@ def installing(config, now=None):
     return "an install's window is open" if w is not None and w[3] > (time.time() if now is None else now) else None
 
 
+def shared(config, kit=KIT):
+    """Why the installed kit is not this factory's alone, or None: another factory of the machine runs on the same checkout, and a
+    repair would change it under that one."""
+    import fleetkit
+    try:
+        for slug, entry in sorted(fleetkit.read_registry(fleetkit.registry_path(config))["factories"].items()):
+            theirs = entry.get("kit") if isinstance(entry, dict) else None
+            if slug != config.slug and isinstance(theirs, str) and os.path.realpath(theirs) == os.path.realpath(kit):
+                return "another factory, %s, runs on this checkout of the kit too, and a repair would change it there: report it " \
+                       "(factory repair tell)" % slug
+    except (lib().Refused, lib().Failed, OSError, ValueError, KeyError, TypeError) as problem:
+        return "whether another factory runs on this checkout of the kit cannot be told (%s)" % problem
+    return None
+
+
+def half_installed(config, kit=KIT):
+    """Why the kit is no whole install of the release the settings name, or None: an install that failed after its checkout is
+    in no window, and a repair would be judged and applied on another release's files."""
+    r = subprocess.run(["git", "-C", kit, "rev-parse", "HEAD^{commit}", "%s^{commit}" % release_of(config)], capture_output=True, text=True)
+    at = r.stdout.split()
+    return None if r.returncode == 0 and len(at) == 2 and at[0] == at[1] else (
+        "the installed kit is not at %s, the release the settings name: an install did not end" % release_of(config))
+
+
+def tell_half_installed(config, kit=KIT):
+    """The owner told, once while it lasts, that a repair waits for a kit that is no whole install. -> lines."""
+    path = os.path.join(folder(config), "half-installed.json")
+    waits = [p["id"] for p in filed(config) if p.get("state") == "read"]
+    why = half_installed(config, kit) if waits else None
+    if not why:
+        if os.path.exists(path):
+            os.remove(path)
+        return []
+    if os.path.exists(path):
+        return []
+    tell_owner(config, "half-installed", "A repair waits for an install to end", "%s. Until it is, the kit applies no repair, and %s "
+               "waits. Install the release again, or go back to the one before (`factory apply kit <release>`)." % (why[0].upper() + why[1:], ", ".join(waits)))
+    write_json(path, {"why": why})
+    return ["%s: the owner is told" % why]
+
+
 def held(config, now=None):
     """Why no repair is applied now, or None: a halt, an owner's down (they may be going back to an older release), an
     install."""
     import halt
     import restarts
     return halt.door(config) or ("the owner stopped the factory (factory down)" if restarts.stopped(config) else
-                                 installing(config, now))
+                                 installing(config, now) or waits_for_it(config))
+
+
+def waits_for_it(config):
+    """What the kit's work on a repair makes way for: an install the owner said yes to and an undo of theirs hold a lock while
+    they wait for it (fleetkit.hold_kit, main); a repair said not to mend its fault is taken out before another is tried."""
+    import restarts
+    for kind, what in (("install", "an install"), ("undo", "an undo")):
+        with restarts.worker(config, kind) as free:
+            if not free:
+                return what + " waits for it"
+    return next(("%s is taken out first" % p["id"] for p in filed(config) if p.get("state") == "undo"), None)
+
+
+def tell_undone(config, p):
+    if p.get("not_fixed"):                        # else the owner's own undo: it is no order
+        tell_millwright(config, "repair-%s-undone" % p["id"], "Repair %s is put back" % p["id"],
+                        "You said repair %s did not mend the fault (%s). Its files are as they were. Look for the cause again." % (
+                            p["id"], p["fault"]))
 
 
 def recover(config, kit=KIT, after=None, now=None):
@@ -929,25 +1377,34 @@ def recover(config, kit=KIT, after=None, now=None):
         return []
     pid = j["repair"]
     back = put_back(config, pid, kit)
-    p = load(config, pid)
+    p = on_file(config, pid)
     p["begun"] = p.get("begun") or 0
-    p["state"] = "undone" if j.get("undo") else "read" if p["begun"] < CARRY_TRIES else "refused"
+    failed = p.get("state") == "undone" and not j.get("undo")        # it was put back, and nobody was told yet (told_back)
+    p["state"] = "undone" if j.get("undo") or failed else "read" if p["begun"] < CARRY_TRIES else "refused"
     rec = read_json(record_path(config), {"repairs": []})
     for r in rec.get("repairs") or []:
         if r.get("proposal") == pid and r.get("state") == "applied":
             r["state"] = "undone"
     write_json(record_path(config), rec)
     save(config, p)
-    os.remove(applying_path(config))
     out = ["%s was half applied: put back %s" % (pid, ", ".join(back))]
+    if failed:
+        out += refused(config, p, p.get("why") or "it was put back", time.time() if now is None else now, back=True)
+    if j.get("undo"):
+        tell_undone(config, p)
     if p["state"] == "refused":
         out += refused(config, p, "it was stopped half way %d times" % p["begun"], time.time() if now is None else now)
-    return out + still_down(config, after, back)
+    out += still_down(config, after, back)        # it reads there what ran when the repair came (restarts.after_repair)
+    os.remove(applying_path(config))
+    return out
 
 
 def still_down(config, after, files):
     """What runs these files, put back, started again; what does not come up is told to the owner. -> lines."""
-    failed = after(files) if after else None
+    try:
+        failed = after(files) if after else None
+    except Exception as problem:                  # the files are back: what runs them is the owner's to look at
+        failed = "what runs them could not be started again (%s: %s)" % (type(problem).__name__, problem)
     if not failed:
         return []
     tell_owner(config, "not-up-again", "After a repair was taken out, something is still down",
@@ -972,17 +1429,28 @@ def carry(config, pid, now=None, kit=KIT, suites=None, after=None):
     """A repair a second reader passed, from its checks to the kit running it. after(files) starts again what runs those
     files, and says what did not come up (restarts.after_repair). Only under the worker's lock. -> lines."""
     clock = time.time if now is None else (lambda: now)
-    suites = suites or run_suites
+    stop = lambda: held(config, clock())          # noqa: E731
+    suites = suites or (lambda cwd, base: run_suites(cwd, base, stop=stop))
+    held = lambda config, now: globals()["held"](config, now) or half_installed(config, kit)      # noqa: E731
     p = load(config, pid)
     if p.get("state") != "read" or (p.get("read") or {}).get("digest") != p["digest"] or p["read"].get("wrong"):
         raise Refused("%s is %s: only a repair a second reader found nothing wrong with is applied" % (pid, p.get("state")))
     why = held(config, clock())
     if why:
         return ["%s waits: %s" % (pid, why)]
-    diff_file = proposal_path(config, pid, "diff")
+    own = tempfile.NamedTemporaryFile("wb", prefix="repair-", suffix=".diff")      # the text that was read and is tested, not the
+    own.write(p["diff_text"].encode("utf-8"))     # file on disk, which may be another by the time the suites are done
+    own.flush()
+    diff_file = own.name
+    why = shared(config, kit) or (
+        "it " + OTHER_RELEASE % (p.get("release"), release_of(config)) if p.get("release") != release_of(config) else None)
+    if why:
+        return refused(config, p, why, clock())
     try:
         refuse_tried(config, p.get("causes") or [], p["fault"], clock(), but=pid)
-        got = shown(p["diff_text"].encode("utf-8"), p["tests"], kit, suites)
+        got = shown(p["diff_text"].encode("utf-8"), p["tests"], kit, suites, stop)
+    except Waits as why:
+        return ["%s waits: %s" % (pid, why)]
     except Refused as problem:
         return refused(config, p, str(problem), clock())
     p.update(got)
@@ -996,16 +1464,17 @@ def carry(config, pid, now=None, kit=KIT, suites=None, after=None):
     if git_apply(kit, diff_file, check=True).returncode != 0:
         return refused(config, p, "the diff does not apply to the installed kit any more", clock())
     expect = expected(p["files"], diff_file, kit)
-    keep(config, pid, p["files"], kit)
-    write_json(applying_path(config), {"repair": pid, "at": clock()})
-    note_try(config, "repair", p["causes"], pid, clock())
-    r = git_apply(kit, diff_file)
-    wrong = [rel for rel in p["files"] if sha(os.path.join(kit, rel)) != expect[rel]]
-    if r.returncode != 0 or wrong:
-        return undone_at_once(config, p, "the diff did not read back (%s)" % (", ".join(wrong) or r.stderr.strip()[:300]), kit, clock())
-    code, said = run_tests(kit, p["tests"])
-    if code != 0:
-        return undone_at_once(config, p, "its test fails on the installed kit (exit %d: %s)" % (code, said), kit, clock())
+    import restarts
+    with restarts.worker(config, "restarts", wait=30) as alone:         # nothing is started on files that are not tested yet
+        if not alone:
+            p["begun"] -= 1
+            save(config, p)
+            return ["%s waits: the kit is starting something" % pid]
+        failed = put_in(config, p, diff_file, expect, kit, clock)
+        if failed:
+            taken_back(config, p, failed, kit, clock())
+    if failed:                                    # what was started, or read a file, while its test ran is started again too
+        return told_back(config, p, failed, clock(), after)
     rec = read_json(record_path(config), {"repairs": []})
     rec.setdefault("repairs", []).append({
         "proposal": pid, "digest": p["digest"], "fault": p["fault"], "at": clock(), "by": p.get("by"), "tests": p["tests"],
@@ -1025,6 +1494,22 @@ def carry(config, pid, now=None, kit=KIT, suites=None, after=None):
     return ["applied %s (digest %s): %s" % (pid, p["digest"], ", ".join(p["files"]))]
 
 
+def put_in(config, p, diff_file, expect, kit, clock):
+    """The repair's files written into the installed kit, read back and tested there. -> None, or why it goes back."""
+    pid = p["id"]
+    keep(config, pid, p["files"], kit)
+    write_json(applying_path(config), {"repair": pid, "at": clock()})
+    note_try(config, "repair", p["causes"], pid, clock())
+    r = git_apply(kit, diff_file)
+    wrong = [rel for rel in p["files"] if sha(os.path.join(kit, rel)) != expect[rel]]
+    if r.returncode != 0 or wrong:
+        return "the diff did not read back (%s)" % (", ".join(wrong) or r.stderr.strip()[:300])
+    code, said = run_tests(kit, p["tests"])
+    if code != 0:
+        return "its test fails on the installed kit (exit %d: %s)" % (code, said)
+    return None
+
+
 def expected(files, diff_file, kit):
     """{path: digest} each file must read after: the diff applied to a copy of just those files."""
     top = tempfile.mkdtemp(prefix="repair-expect-")
@@ -1041,17 +1526,33 @@ def expected(files, diff_file, kit):
         shutil.rmtree(top, ignore_errors=True)
 
 
-def undone_at_once(config, p, why, kit, now, after=None):
-    """after: given where what runs the files was started on the repair, so it is started on the old ones again."""
+def undone_at_once(config, p, why, kit, now, after):
+    taken_back(config, p, why, kit, now)
+    return told_back(config, p, why, now, after)
+
+
+def taken_back(config, p, why, kit, now):
     put_back(config, p["id"], kit)
     rec = read_json(record_path(config), {"repairs": []})
     for r in rec.get("repairs") or []:
         if r.get("proposal") == p["id"] and r.get("state") == "applied":
             r["state"], r["undone_at"] = "undone", now
     write_json(record_path(config), rec)
-    os.remove(applying_path(config))
+    p["state"], p["why"] = "undone", why          # before what may take minutes: a machine that stops in it applies it no more
+    save(config, p)
+
+
+def told_back(config, p, why, now, after):
+    """What runs the files is started on the old ones again, and the millwright told. Not under the restarts' lock. -> lines."""
     still = still_down(config, after, p["files"])
-    return refused(config, p, "; ".join([why] + still), now, back=True) + still
+    out = refused(config, p, "; ".join([why] + still), now, back=True) + still
+    os.remove(applying_path(config))
+    return out
+
+
+def report_key(p):
+    """What a repair's report goes under, and a release names it by: its diff's, as each factory counts its own from p1."""
+    return "repair-%s" % p["digest"]
 
 
 def report(config, pid, seen, stem, not_fixed=False, now=None):
@@ -1066,7 +1567,9 @@ def report(config, pid, seen, stem, not_fixed=False, now=None):
     if p.get("state") != "applied" or p.get("seen"):
         raise Refused("%s is %s%s: a report is for a repair the kit has applied, once" % (
             pid, p.get("state"), ", and reported" if p.get("seen") else ""))
-    why = kitreport.refusal(config, seen)
+    if not any(r["proposal"] == pid for r in repairs(config)):
+        raise Refused("%s is on the kit no more: an install replaced it. Where the fault is still there, file it again" % pid)
+    why = kitreport.refusal_now(config, seen)
     if why:
         raise Refused("--seen could not be reported to kit development as it is: %s" % why)
     p["seen"], p["not_fixed"] = seen, bool(not_fixed)
@@ -1076,11 +1579,13 @@ def report(config, pid, seen, stem, not_fixed=False, now=None):
         return None, ["%s did not mend it: the kit puts its files back at its next look" % pid]
     body = "\n".join([
         "A repair of the installed kit, on this factory only and until a release carries it: the release should say it carries",
-        "`repair-%s` (`closes`)." % pid, "", kitreport.repair_text(config, p)])
-    path = fleetagent.file_letter(config, os.path.join("issues", "waiting"), "repair-%s" % pid,
+        "`%s` (`closes`)." % report_key(p), "", kitreport.repair_text(config, p)])
+    # its release too: filed again on the next one, it says that one does not carry it. First, as it is kept once a key: where the
+    # command stops before the repair is saved as reported, it is typed again
+    kitreport.put(config, "%s-%s" % (report_key(p), release_of(config)), "Repair: %s" % p["fault"], kitreport.repair_text(config, p), now)
+    path = fleetagent.file_letter(config, os.path.join("issues", "waiting"), report_key(p),
                                   "Repair %s: %s" % (pid, p["fault"]), "a fix in the kit", body, next_free=True, sender=stem)
     save(config, p)
-    kitreport.put(config, "repair-%s" % pid, "Repair: %s" % p["fault"], kitreport.repair_text(config, p), now)
     return path, ["reported: %s; kit development is told through the tracker" % path]
 
 
@@ -1101,13 +1606,22 @@ def tell(config, fault, places, diff_path, stem, now=None, kit=KIT):
                 diff = h.read()
         except (OSError, ValueError) as e:
             raise Refused("the diff %s cannot be read (%s)" % (diff_path, e))
+        for a, b, _ in parse(diff):               # it goes out verbatim: a diff of the kit's own files, and nothing else
+            if a is None and not os.path.isdir(os.path.join(kit, os.path.dirname(b))):
+                raise Refused("the diff makes %s, in a folder the kit does not have" % b)
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".diff") as h:
+            h.write(diff)
+            h.flush()
+            applied = git_apply(kit, h.name, check=True)
+        if applied.returncode != 0:
+            raise Refused("the diff does not apply to the installed kit: %s" % applied.stderr.strip()[:400])
     text = kitreport.fault_text(config, fault, places, diff)
-    why = kitreport.refusal(config, text, kit)
+    why = kitreport.refusal_now(config, text, kit)
     if why:
         raise Refused("it could not be reported to kit development as it is: %s" % why)
-    key = "fault-%s" % hashlib.sha256("\n".join(sorted(places)).encode()).hexdigest()[:8]
+    key = "fault-%s" % hashlib.sha256("\n".join([release_of(config)] + sorted(places)).encode()).hexdigest()[:8]
     if any(r["key"] == key for r in kitreport.kept(config)):
-        raise Refused("this fault (%s) was told already" % ", ".join(places))
+        raise Refused("this fault (%s) was told already on this release" % ", ".join(places))
     path = fleetagent.file_letter(config, os.path.join("issues", "waiting"), key, "Fault: %s" % fault, "a fix in the kit", text,
                                   next_free=True, sender=stem)
     tell_owner(config, key, "A fault in the kit no repair may touch: %s" % fault,
@@ -1143,11 +1657,10 @@ def undo(config, pid, now=None, kit=KIT, after=None):
         raise
     mine[0]["state"], mine[0]["undone_at"] = "undone", now
     write_json(record_path(config), rec)
-    p = load(config, pid)
-    p["state"] = "undone"
-    save(config, p)
+    save(config, dict(on_file(config, pid), state="undone"))
+    out = ["undone %s: %s are as they were before it" % (pid, ", ".join(back))] + still_down(config, after, files)
     os.remove(applying_path(config))
-    return ["undone %s: %s are as they were before it" % (pid, ", ".join(back))] + still_down(config, after, files)
+    return out
 
 
 # ---------------------------------------------------------------- what differs from the release
@@ -1176,6 +1689,18 @@ def not_whole(config):
     """Whether a repair stopped half way could not be put back (restarts.whole_again told the owner): only an install, which
     checks the release out over it, makes the kit whole."""
     return os.path.exists(not_whole_path(config)) and os.path.lexists(applying_path(config))
+
+
+def half_applied(config):
+    """What to say of a repair the machine stopped half way, nobody at work on it; or None. The watcher or the timer has the kit put
+    it back, and with neither (the factory is down) the owner's undo does."""
+    import restarts
+    j = read_json(applying_path(config), None)
+    if not isinstance(j, dict) or not_whole(config):
+        return None
+    with restarts.worker(config) as free:
+        return "repair %s was stopped half way, and its files are still to go back: factory repair undo %s puts them back now" % (
+            j.get("repair"), j.get("repair")) if free else None
 
 
 def made_whole(config):
@@ -1220,17 +1745,19 @@ def differences(config, kit=KIT):
 def status_lines(config, kit=KIT):
     """K4: the installed release, every repair on it, and each file that differs from it with no repair on record."""
     live, unrecorded = differences(config, kit)
-    out = []
+    half = half_applied(config)
+    out = [half] if half else []
     for r in live:
         out.append("repair %s on %s: %s (%s), %s, digest %s" % (
             r["proposal"], r.get("release"), ", ".join(f["rel"] for f in r.get("files") or []), r.get("fault"),
             stamp(r.get("at")), r.get("digest")))
     for rel in unrecorded:
         out.append("changed with no repair on record: %s" % rel)
+    half = half_installed(config, kit)
     for p in filed(config):
         if p.get("state") in ("filed", "read", "undo"):
             out.append("repair %s %s: %s" % (p["id"], {
-                "filed": "waits for its second reader", "read": "is the kit's to apply",
+                "filed": "waits for its second reader", "read": "waits: %s" % half if half else "is the kit's to apply",
                 "undo": "did not mend it: its files go back"}[p["state"]], p.get("fault")))
     try:
         causes = {c for e in tries(config) for c in e.get("causes") or []}
@@ -1401,11 +1928,16 @@ def body(argv, ctx):
         elif cmd == "undo" and len(rest) == 1:
             owner_only("undo")
             import restarts
-            with restarts.worker(config, wait=30) as got:
+            with restarts.worker(config, "undo", wait=30), restarts.worker(config, wait=UNDO_SECONDS) as got:
                 if not got:
                     refuse("the kit is at work on a repair or a restart (factory repair status): try again when it is done")
-                after = (lambda files: restarts.after_repair(config, files))
-                lines = recover(config, after=after) + undo(config, rest[0], after=after)
+                after = (lambda files: restarts.after_afresh(config, files))
+                half = read_json(applying_path(config), None)
+                if isinstance(half, dict) and half.get("repair") == rest[0]:       # stopped half way: off, and not in line again
+                    write_json(applying_path(config), dict(half, undo=True))
+                    lines = recover(config, after=after)
+                else:
+                    lines = recover(config, after=after) + undo(config, rest[0], after=after)
         elif cmd == "again" and rest:
             owner_only("again")
             lines = again(config, " ".join(rest))

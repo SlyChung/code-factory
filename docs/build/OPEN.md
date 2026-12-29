@@ -400,7 +400,9 @@ K1, what the millwright may do:
   may.
 - **Limits:** the kit's checks read a diff's text, so a repair could still reach a limit by a road no name shows; the second
   reader looks for that. The fence reads command text, so a program of the millwright's own that wrote the kit's files would be
-  named on Health as a change with no record, not stopped. The second reader's
+  named on Health as a change with no record, not stopped. A page's script (`.js`) is
+  looked at by its changed lines alone. On a Mac a repair's test that leaves its parents is found only by its
+  own words. The second reader's
   answer rests on a note the write fence leaves in the factory's own folder: a program that forged the note would pass too.
 
 Until decided: as built.

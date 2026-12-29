@@ -140,11 +140,19 @@ def _locks(point):
     return [os.path.join(os.path.realpath(folder), k + ".lock") for k in WORK] if folder else []
 
 
+def stop_marks(point):
+    """v2.0.0 (part 6, K1): what the owner stopped (factory-up's marks) stays where it is, never taken away and never put back
+    from the point: the point's own are from before the install, and with them, or with none for a moment, the timer would
+    start a factory the owner has down."""
+    top = os.path.join(os.path.realpath(point["tools"]), "launch") if point.get("tools") else None
+    return [os.path.join(top, n) for n in os.listdir(top) if n.endswith((".owner", ".undone"))] if top and os.path.isdir(top) else []
+
+
 def _kept_under(point, top):
     """v21.1: the live owner records under a folder (or the record itself): each a plain file at its own stored path,
     no link on the way (owner_problems refuses the way back before anything else)."""
     real_top = os.path.realpath(top)
-    return {p for p in list(point.get("owner_records") or ()) + _locks(point)
+    return {p for p in list(point.get("owner_records") or ()) + _locks(point) + stop_marks(point)
             if (p == real_top or p.startswith(real_top + os.sep)) and os.path.isfile(p) and not os.path.islink(p)
             and os.path.realpath(p) == p}
 
@@ -671,13 +679,20 @@ def as_released(point, folder, out=print):
     """v2.0.0 (part 6, K1): the kit's files a repair changed or added since the install, off it before its checkout, which git
     refuses over them; kept beside the point as they were."""
     kit = point["kit"]
-    files = [f for f in _git(kit, "diff", "--name-only", "-z", "HEAD").stdout.split("\0") if f]
+    listed = lambda *more: [f for f in _git(kit, "diff", "--no-renames", "--name-only", "-z", *more, "HEAD").stdout.split("\0") if f]   # noqa: E731
+    new = listed("--cached", "--diff-filter=A")   # by `git add`: HEAD has none of them to put back
+    files = [f for f in listed() if f not in new]
     repairs = _repairs_folder(point)
     try:
         with open(os.path.join(repairs or "", "record.json"), encoding="utf-8") as h:
             live = [r["proposal"] for r in json.load(h)["repairs"] if r.get("state") == "applied"]
     except (OSError, ValueError, KeyError, TypeError):
         live = []
+    try:                                          # one stopped half way is on no record yet (repair.added_files)
+        with open(os.path.join(repairs or "", "applying.json"), encoding="utf-8") as h:
+            live.append(str(json.load(h)["repair"]))
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
     added = []
     for pid in live:
         try:
@@ -685,25 +700,36 @@ def as_released(point, folder, out=print):
                 added += [e["rel"] for e in json.load(h) if e.get("copy") is None and os.path.isfile(os.path.join(kit, e["rel"]))]
         except (OSError, ValueError, KeyError, TypeError):
             continue
-    if not files and not added:
+    if not files and not added and not new:
         return
+    added += [f for f in new if f not in added and os.path.lexists(os.path.join(kit, f))]
+    kept = keep_beside(kit, files + added, folder)
+    if files:
+        r = _git(kit, "checkout", "--quiet", "HEAD", "--", *files)
+        if r.returncode != 0:
+            raise RuntimeError("the kit's changed files could not be put back to its release: %s" % r.stderr.strip())
+    if new:
+        r = _git(kit, "rm", "--quiet", "--cached", "--force", "--", *new)
+        if r.returncode != 0:
+            raise RuntimeError("the files added to the kit's index could not be taken out of it: %s" % r.stderr.strip())
+    for rel in added:
+        if _git(kit, "ls-files", "--error-unmatch", "--", rel).returncode != 0:
+            os.remove(os.path.join(kit, rel))
+    out("kept: the kit's files changed since the install (%s), in %s" % (", ".join(files + added), kept))
+
+
+def keep_beside(kit, rels, folder):
+    """Copies of the kit's files in a folder of their own beside the point, which goes with it no more. -> that folder."""
     base = os.path.join(os.path.dirname(folder), KIT_KEPT + datetime.date.today().isoformat())
     kept, n = base, 1
     while os.path.lexists(kept):
         n += 1
         kept = "%s-%d" % (base, n)
-    for rel in files + added:
+    for rel in rels:
         if os.path.isfile(os.path.join(kit, rel)):
             os.makedirs(os.path.dirname(os.path.join(kept, rel)), exist_ok=True)
             shutil.copy2(os.path.join(kit, rel), os.path.join(kept, rel))
-    if files:
-        r = _git(kit, "checkout", "--quiet", "HEAD", "--", *files)
-        if r.returncode != 0:
-            raise RuntimeError("the kit's changed files could not be put back to its release: %s" % r.stderr.strip())
-    for rel in added:
-        if _git(kit, "ls-files", "--error-unmatch", "--", rel).returncode != 0:
-            os.remove(os.path.join(kit, rel))
-    out("kept: the kit's files changed since the install (%s), in %s" % (", ".join(files + added), kept))
+    return kept
 
 
 def _repairs_folder(point):
@@ -723,20 +749,14 @@ def kits_work_held(point):
                 held.append(h)
                 try:
                     fcntl.flock(h, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                except BlockingIOError:
+                except (BlockingIOError, PermissionError):
                     got = False
+                except OSError:                   # a filesystem that takes no locks: gone on without, as agentup.lock does
+                    pass
         yield got
     finally:
         for h in held:
             h.close()
-
-
-def stop_marks(point):
-    """v2.0.0 (part 6, K1): {path: text} of what the owner stopped (factory-up's marks). The point's own are from before the
-    install: put back over these, the timer would start a factory the owner has down."""
-    top = os.path.join(point["tools"], "launch") if point.get("tools") else None
-    names = [n for n in os.listdir(top) if n.endswith((".owner", ".undone"))] if top and os.path.isdir(top) else []
-    return {os.path.join(top, n): _text(os.path.join(top, n)) for n in names}
 
 
 def restore(point, folder, out=print, lost=()):
@@ -755,12 +775,7 @@ def restore(point, folder, out=print, lost=()):
     for s in point["saved"]:
         copy = os.path.join(folder, "files", s["copy"])
         if s["tree"]:
-            marks = stop_marks(point) if s["path"] == point.get("tools") else {}
             put_back_tree(point, s["path"], copy)      # v21.1: the live devices and secrets stay as they are
-            for path, text in marks.items():
-                os.makedirs(os.path.dirname(path), exist_ok=True)
-                with open(path, "w", encoding="utf-8") as h:
-                    h.write(text or "")
         else:
             shutil.copy2(copy, s["path"])
         out("put back: %s" % s["path"])
@@ -902,6 +917,9 @@ def main(argv):
         return 2
     if point is None:
         print("way back: refused: %s holds no point.json" % folder, file=sys.stderr)
+        return 2
+    if os.environ.get("FACTORY_REPAIR_TESTS") == os.path.realpath(str(point.get("config"))):
+        print("way back: refused: a repair's tests run it: this runs only from the owner's own shell", file=sys.stderr)
         return 2
     up = sessions_up(point)
     if up:

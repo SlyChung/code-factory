@@ -479,13 +479,13 @@ class TheKitsRestart(Forms_.Forms):
     def test_a_model_left_over_in_the_shell_is_not_the_millwright_s(self):
         import restarts
         with mock.patch.dict(os.environ, FACTORY_START_MODEL="haiku", CLAUDE_ARGS="'left over'"), \
-                mock.patch.object(restarts.subprocess, "run") as run, mock.patch("halt.door", return_value=None), \
+                mock.patch.object(restarts, "ended_in", return_value=(0, "")) as run, mock.patch("halt.door", return_value=None), \
                 mock.patch.object(restarts, "go_on_prompt", lambda c, s: "the job"):
-            run.return_value.configure_mock(returncode=0, stdout="", stderr="")
             self.assertIsNone(restarts.start_agent(self.config(), "wright", ""))
-        self.assertEqual(run.call_args.kwargs["env"]["CLAUDE_ARGS"], "'the job'")
-        self.assertEqual(run.call_args.args[0][1:], ["up", "--job", "wright"])
-        self.assertNotIn("FACTORY_START_MODEL", run.call_args.kwargs["env"])
+        command, env = run.call_args.args[:2]
+        self.assertEqual(env["CLAUDE_ARGS"], "'the job'")
+        self.assertEqual(command[1:], ["up", "--job", "wright"])
+        self.assertNotIn("FACTORY_START_MODEL", env)
 
 
 class TheRunForm(RF.RunForm):

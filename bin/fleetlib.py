@@ -335,9 +335,36 @@ def _folder(pid, proc="/proc", lsof="lsof"):
     return None
 
 
+def in_repair_tests(proc="/proc", ps="ps"):
+    """Whether a repair's tests on this very factory run this (repair.clean_env says so): in this process's environment; or, a
+    test having dropped it, one of its parents runs them (repair.testing). Another factory, a test's own throwaway one, is not
+    it. A test that leaves its parents too is refused as it is filed (repair.LEAVES)."""
+    try:
+        config_ = config()
+    except factory_config.ConfigError:
+        return False                             # no factory's settings here: no command of the factory the repair is of
+    if os.environ.get("FACTORY_REPAIR_TESTS") == os.path.realpath(config_.path):
+        return True
+    import repair
+    run = repair.testing(config_)
+    seen, pid = {os.getpid()}, os.getppid() if run else 0
+    while pid > 0 and pid not in seen and len(seen) < 256:
+        if pid in run:
+            return True
+        seen.add(pid)
+        entry = _proc_entry(pid, proc) or _ps_entry(pid, ps)
+        if entry is None:                        # another user's, past which none is the kit's (as claude_ancestor's walk ends); with
+            return pid == os.getppid() and _proc_entry(os.getpid(), proc) is None and _ps_entry(os.getpid(), ps) is None
+        pid = entry[0]                           # nothing readable at all, whether this is one of them cannot be told
+    return False
+
+
 def owner_shell_refusal(find=None):
     """-> why a command with no CLAUDECODE is still not the owner's own shell, or None: a Claude Code process among its
-    parents (an agent that dropped the variable), or parents that cannot be read (fails closed)."""
+    parents (an agent that dropped the variable), or parents that cannot be read (fails closed). v2.0.0 (part 6, K1): a
+    repair's tests, which the kit runs for the millwright, are not the owner either, for the factory the repair is of."""
+    if in_repair_tests():
+        return "a repair's tests run it"
     try:
         found = (find or claude_ancestor)()
     except AncestryUnknown as unknown:

@@ -55,8 +55,8 @@ if HOOKS_DIR not in sys.path:
 import importline  # noqa: E402  v18.1 (K2): one reading of an import line, the whole kit's
 # v16 (K1): run handed over, this code is the target release's, exported from its tag to a temporary folder; the kit
 # it installs, and every path a setting or a manifest names, is still the checkout it was handed over from
+HOLD_SECONDS = 60                # an install waits this long for a repair's tests to stop
 HANDOVER, CHECKOUT = "FACTORY_KIT_HANDOVER", "FACTORY_KIT_CHECKOUT"
-HOLDS = "FACTORY_KIT_HELD_BY"       # v2.0.0: the process that holds the installed kit for this one (apply_release)
 KIT = os.environ[CHECKOUT] if os.environ.get(HANDOVER) and os.environ.get(CHECKOUT) else os.path.dirname(BIN)
 # a release is vN or vN.M (v14.2), each part 1 to 4 digits; \Z, so a name with a newline after it is no release
 RELEASE = re.compile(r"^v([0-9]{1,4})(?:\.([0-9]{1,4}))?\Z")
@@ -1242,21 +1242,59 @@ def pace_install(config, release, now):
 
 
 def apply_release(argv, ctx, config):
-    """The install, the one hand on the installed kit while it runs: the kit's own worker applies no repair beside it, and
-    starts nothing again on a kit half checked out."""
+    """The install, the one hand on the installed kit while it writes: from the owner's yes on (hold_kit), the kit's own worker
+    applies no repair beside it, and starts nothing again on a kit half checked out. Not while the plan is read: a watcher
+    that dies meanwhile is started again."""
+    with contextlib.ExitStack() as held:
+        return install_release(argv, ctx, config, held)
+
+
+def kits_state(config, broken=False):
+    """What an install's plan says of the kit's files and work: none of it may be another once the owner has said yes."""
     import repair
     import restarts
-    if not os.path.isdir(repair.folder(config)) or os.environ.get(HOLDS) == str(os.getppid()):      # no worker ever ran here,
-        # or the release's own installer, handed over to by the one that holds it
-        return install_release(argv, ctx, config)
-    with restarts.worker(config) as got, restarts.worker(config, "restarts") as still:
-        if not got or not still:
-            lib().refuse("the kit is applying a repair or starting something again (factory repair status): nothing has been written; run this again when it "
-                         "is done")
-        return install_release(argv, ctx, config)
+    half = repair.half_applied(config)
+    if half and not broken:
+        lib().refuse("%s: nothing has been written; run this again when it is off" % half)
+    if os.path.lexists(repair.applying_path(config)) and not broken or restarts.quiet(config) and not restarts.held_up(config):
+        lib().refuse("the kit is applying a repair or starting the factory again (factory repair status): nothing has been written; "
+                     "run this again when it is done")
+    return {rel: repair.sha(os.path.join(KIT, rel)) for rel in (repair.changed_files(KIT) or []) + repair.added_files(config, KIT)}
 
 
-def install_release(argv, ctx, config):
+def hold_kit(config, held, planned, broken):
+    import repair
+    import restarts
+    if os.path.isdir(repair.folder(config)):     # else no worker ever ran here
+        held.enter_context(restarts.worker(config, "install", wait=5))   # a repair's suites end at once for it (repair.held)
+        if repair.testing(config):
+            print("the kit is testing a repair: it stops for this install, and goes on after it")
+            sys.stdout.flush()
+        for kind in ("repairs", "restarts"):
+            if not held.enter_context(restarts.worker(config, kind, wait=HOLD_SECONDS if repair.testing(config) else 5)):
+                lib().refuse("the kit is applying a repair or starting something again (factory repair status): nothing has been "
+                             "written; run this again when it is done")
+    if kits_state(config, broken) != planned:
+        lib().refuse("the kit's files changed while you read the plan (a repair was applied or taken out): nothing has been "
+                     "written; run this again")
+
+
+def repaired_by(entry, changed=()):
+    """What another factory's own record says of repairs in the kit it runs on, or None."""
+    import factory_config
+    import repair
+    try:
+        theirs = factory_config.load(entry["config"])
+    except (factory_config.ConfigError, OSError, KeyError, TypeError, ValueError):
+        # its settings are its own trouble, unless files of this checkout are changed: they may be repairs of its own
+        return "has settings that cannot be read, so whether %s is a repair of its own cannot be told" % ", ".join(changed) if changed else None
+    if os.path.lexists(repair.applying_path(theirs)):
+        return "is applying a repair to it"
+    live = [r.get("proposal") for r in repair.repairs(theirs)]
+    return "has repair %s in it" % ", ".join(str(p) for p in live) if live else None
+
+
+def install_release(argv, ctx, config, held):
     refuse = lib().refuse
     yes, downgrade = "--yes" in argv, "--downgrade" in argv
     args = [a for a in argv if a not in ("--yes", "--downgrade")]
@@ -1274,13 +1312,10 @@ def install_release(argv, ctx, config):
     if status.returncode != 0:
         refuse("the kit at %s is not a git checkout" % KIT)
     kit_changed = []                         # v20.5 (K4): a repaired or hand-changed kit is named, kept and replaced
-    import halt
     import repair
     import restarts
     broken = repair.not_whole(config)        # a half-applied repair nothing can put back: this install is what mends it
-    if os.path.lexists(repair.applying_path(config)) and not broken or restarts.quiet(config) and not halt.door(config):
-        refuse("the kit is applying a repair or starting the factory again (factory repair status): nothing has been written; "
-               "run this again when it is done")
+    planned = kits_state(config, broken)
     kit_added = repair.added_files(config, KIT)      # v2.0.0: a repair's own new files, its test most often, go with it
     if status.stdout.strip() or kit_added:
         kit_changed = repair.changed_files(KIT) or []
@@ -1300,6 +1335,11 @@ def install_release(argv, ctx, config):
                    "under it; run the factory command of the kit this factory is meant to run on (a rehearsal: its "
                    "clone's bin/factory, by its path); nothing has been written" % (
                        slug, os.path.realpath(KIT), entry.get("release"), release))
+        if slug != config.slug and isinstance(theirs, str) and os.path.realpath(theirs) == os.path.realpath(KIT):
+            its = repaired_by(entry, kit_changed + kit_added)             # v2.0.0 (part 6): one checkout, one factory's repairs in it
+            if its:
+                refuse("factory %s runs on this kit's checkout (%s) and %s: this install would take it out from under that factory; "
+                       "nothing has been written" % (slug, os.path.realpath(KIT), its))
     tag = git_ok("rev-parse", "--verify", "--quiet", "refs/tags/%s^{commit}" % release)
     if tag.returncode != 0:
         refuse("the kit has no release %s (no tag)" % release)
@@ -1568,6 +1608,7 @@ def install_release(argv, ctx, config):
                          % (len(stuck), "" if len(stuck) == 1 else "s"))
         confirm(False, "Go on, with those checks failing until the edit is resolved?")
     confirm(yes, "Install %s?" % release)
+    hold_kit(config, held, planned, broken)
     # V20 (K5): the way back, before anything changes; each step after it is marked (wayback.step)
     root_files = [(dispatcher_path, "0644"), (registry_path(config), "0644"), (managed_path, "0644"),
                   (config.ops["seal_bin"], "0755")] + [(os.path.join(trigger_dir(config), n), "0755") for n in hook_files]
@@ -1577,6 +1618,8 @@ def install_release(argv, ctx, config):
                                            kit_changed=kit_changed + kit_added)
     except (RuntimeError, OSError) as problem:
         raise lib().Failed("the way back could not be made (%s); nothing has been written" % problem)
+    if not way_made and (kit_changed or kit_added):      # one from before these changed: it holds no copy of them
+        print("what this install replaces is in %s" % wayback.keep_beside(KIT, kit_changed + kit_added, way))
     print("the way back, should this stop part way or be undone: %s (%s)" % (
         wayback.command(way), "made now" if way_made else "kept from the run that stopped"))
     sys.stdout.flush()
@@ -1745,7 +1788,7 @@ def install_release(argv, ctx, config):
     pages = rerender_pages(config, release)
     wayback.step("pages")
     # V20 (K1): the installed release applied again with nothing due changes nothing, the record included
-    idle = (not upgrade and not older and not changes and not pages and not new_agents and not (
+    idle = (not upgrade and not older and not changes and not pages and not new_agents and not kit_changed and not kit_added and not (
         pin_due or dispatcher_due or registry_due or settings_due or seal_due or trigger_due or hooks_moved)
         and not any(st["state"] == "toml" for st in plan_settings))
     # v15.3 (K1): the install is pending until a read-back passes; only then does the record take its line
@@ -1782,7 +1825,7 @@ def install_release(argv, ctx, config):
 
 def repairs_replaced(config, release, closes):
     """v20.5 (K4): after an install, every repair it replaced leaves the record (kept in the way back), and one the
-    release does not carry (its report's slug, `repair-<proposal>`, not in the walked releases' closes) is named in the
+    release does not carry (its report's slug, repair.report_key, not in the walked releases' closes) is named in the
     install's last lines."""
     import repair
     rec = repair.read_json(repair.record_path(config), {"repairs": []})
@@ -1791,7 +1834,7 @@ def repairs_replaced(config, release, closes):
         if r.get("state") != "applied":
             continue
         r["state"], r["replaced_by"], changed = "replaced", release, True
-        if "repair-%s" % r["proposal"] in closes:
+        if repair.report_key(r) in closes:
             print("repair %s: %s carries it" % (r["proposal"], release))
         else:
             print("repair %s (%s) is not carried by %s: the release replaced it; where the fault is still there the millwright "
@@ -1866,7 +1909,7 @@ def hand_over(release, argv, config, target):
         print("handing over to %s's own installer, exported from its tag; the kit checkout stays at %s until it says "
               "yes" % (release, head.stdout.strip()[:12]))
         sys.stdout.flush()
-        env = dict(os.environ, FACTORY_TOML=config.path, **{HANDOVER: release, CHECKOUT: KIT, HOLDS: str(os.getpid())})
+        env = dict(os.environ, FACTORY_TOML=config.path, **{HANDOVER: release, CHECKOUT: KIT})
         code = subprocess.call([sys.executable, os.path.join(tmp, "bin", "fleet-apply"), "kit"] + list(argv), env=env)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

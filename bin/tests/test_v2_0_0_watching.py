@@ -8,6 +8,7 @@ of test_v2_0_0_millwright.py.
     python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_watching.py'
 """
 import os
+import shutil
 import sys
 import time
 import unittest
@@ -34,12 +35,102 @@ class TheWhole(R.Base):
         return restarts.go_on(self.config(), run=w.run, wait=lambda check: check(), working=working, pause=lambda s: None)
 
     def test_it_waits_for_each_turn_then_stops_and_starts_all(self):
-        left = [["builders", "readers"], ["builders"], []]
+        left = [["builders", "readers"], ["builders"], [], ["readers"], [], []]        # told an order as the last turn ended
         with World(self) as w:
             state, said = self.go(w, working=lambda: left.pop(0))
         self.assertEqual((state, left), ("done", []), said)
         self.assertEqual(w.said(), ["close --everything", "up builders", "up readers", "up wright", "begin rest"])
         self.assertTrue(all(e.get("FACTORY_START_WAIT") for a, e in w.calls if a[0] == "up"), "it undoes no owner's down")
+
+    def test_one_that_keeps_failing_is_given_up_and_told(self):
+        import restarts
+        restarts.begin(self.config(), "start", ["builders"])
+        with mock.patch.object(restarts, "go_on", side_effect=OSError("no room")):
+            for n in range(restarts.WHOLE_TRIES):
+                self.assertTrue(restarts.quiet(self.config()), n)
+                try:
+                    restarts.work(self.config(), "restarts")
+                except OSError:
+                    pass
+        self.assertFalse(restarts.quiet(self.config()))
+        self.assertIn("no room", self.letter("owner", "start-failed"))
+
+    def test_one_asked_for_that_leaves_agents_down_is_told_to_the_owner_too(self):
+        import restarts
+        for theirs in ("the owner is typing", None):
+            with self.subTest(theirs=theirs), World(self) as w, mock.patch.object(restarts, "factory_up", w.run), \
+                    mock.patch.object(restarts, "wait_for", lambda check, **k: check()), \
+                    mock.patch.object(restarts, "working_now", lambda c: ([], None)):
+                restarts.ask(self.config(), "factory", "all of it hangs", by="wright")
+                w.hook = lambda args: setattr(w, "code", int(args[0] == "up"))
+                with mock.patch.object(restarts, "in_use", lambda c: theirs), mock.patch.object(repair, "tell_owner") as told:
+                    restarts.work(self.config(), "restarts")
+                self.assertEqual(told.call_count, int(theirs is None), "nothing was ended before it")
+                if not theirs:
+                    self.assertIn("all of it hangs", told.call_args[0][3])
+
+    def test_what_did_not_end_is_not_started_again(self):
+        with World(self) as w:
+            stays = {self.config().session("builders"), w.watch}
+
+            def run(config, args, env=None):
+                got = w.run(config, args, env)
+                if args[0] == "close":
+                    w.up |= stays
+                    return 124, "it did not end"
+                return got
+            import restarts
+            restarts.begin(self.config(), "settle", ["wright", "builders", "readers"])
+            state, said = restarts.go_on(self.config(), run=run, wait=lambda check: check(), working=lambda: [], pause=lambda s: None)
+        self.assertEqual((state, w.said()), ("failed", ["close --everything", "up readers", "up wright", "begin rest"]))
+        self.assertIn("builders: not ended, so what runs is the one from before (it did not end)", said)
+        self.assertIn(w.watch + ": not ended", said)
+
+    def test_the_starts_of_one_end_within_a_bound(self):
+        import restarts
+        self.assertEqual(restarts.ended_in(["sh", "-c", "sleep 60 & sleep 60"], dict(os.environ), 0.2)[0], None)
+        self.assertEqual(restarts.ended_in(["sh", "-c", "echo a; echo b >&2; exit 3"], dict(os.environ), 9), (3, "b\n\na\n"))
+        clock = iter([0.0] + [restarts.WHOLE_SECONDS + 1.0] * 99)
+        restarts.begin(self.config(), "start", ["builders", "readers"])
+        with World(self) as w, mock.patch.object(restarts.time, "time", lambda: next(clock)), \
+                mock.patch.object(restarts, "watcher_on", lambda c: False):
+            w.beat = lambda t=None: None
+            state, said = self.go(w)
+        self.assertEqual((state, [s for s in w.said() if s.startswith("up")]), ("failed", []), said)
+
+    def test_one_that_ends_no_session_costs_no_try(self):
+        import restarts
+        for theirs, tries in (("the owner is typing", {"restart:factory": 0}), (None, {"restart:factory": 1})):
+            with self.subTest(theirs=theirs), World(self) as w, mock.patch.object(restarts, "factory_up", w.run), \
+                    mock.patch.object(restarts, "wait_for", lambda check, **k: check()), \
+                    mock.patch.object(restarts, "working_now", lambda c: ([], None)):
+                restarts.ask(self.config(), "factory", "all of it hangs", by="wright")
+                with mock.patch.object(restarts, "in_use", lambda c: theirs):
+                    restarts.work(self.config(), "restarts")
+                self.assertEqual(repair.tried(self.config(), ["restart:factory"]), tries)
+
+    def test_the_watcher_is_not_in_a_turn_as_its_sessions_are_ended(self):
+        import restarts
+        free = []
+
+        def look(args):
+            with restarts.worker(self.config(), "turn") as got:
+                free.append((args[0], got))
+        for phase in ("settle", "stop"):
+            with self.subTest(phase=phase), World(self) as w:
+                w.hook = look
+                self.assertEqual(self.go(w, phase=phase, agents=("wright",))[0], "done")
+                self.assertEqual(free[:2], [("close", False), ("up", True)])
+                del free[:]
+
+    def test_a_start_another_one_holds_up_is_no_agent_up(self):
+        import agentup
+        import restarts
+        with World(self, up=("wright",)):
+            why = restarts.start_agent(self.config(), "builders", "", lambda c, a, e: (3, "being started by another"))
+            self.assertIn("being started by another", why)
+            self.assertIsNone(restarts.start_agent(self.config(), "wright", "", lambda c, a, e: (3, "up already")))
+        self.assertEqual(agentup.CLAUDE, "claude")
 
     def test_a_turn_that_does_not_end_is_named(self):
         clock = iter(range(0, 10 ** 6, 600))
@@ -67,6 +158,36 @@ class TheWhole(R.Base):
             self.assertEqual(self.go(w)[0], "done")
         self.assertEqual(w.said(), ["up builders", "up readers", "up wright", "begin rest"])
         self.assertFalse(restarts.quiet(self.config()))
+
+    def test_one_held_before_anything_is_ended_waits_for_the_turns_again(self):
+        import restarts
+        import halt
+        looks = []
+        with World(self) as w, mock.patch.object(halt, "door", lambda c: "the factory is halted; nothing" if len(looks) == 2 else None):
+            self.assertIsNone(self.go(w, working=lambda: looks.append(1) or []))
+            self.assertEqual((w.said(), restarts.under_way(self.config())["phase"]), ([], "settle"))
+
+    def test_one_that_ended_as_the_kit_stopped_is_not_run_again(self):
+        import restarts
+        with World(self) as w, mock.patch.object(restarts, "factory_up", w.run), \
+                mock.patch.object(restarts, "wait_for", lambda check, **k: check()), \
+                mock.patch.object(restarts, "working_now", lambda c: ([], None)):
+            restarts.ask(self.config(), "factory", "all of it hangs", by="wright")
+            with mock.patch.object(restarts, "finish", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+                restarts.work(self.config(), "restarts")
+            del w.calls[:]
+            restarts.work(self.config(), "restarts")
+        self.assertEqual((w.said(), [r["state"] for r in restarts.requests(self.config())]), ([], ["done"]))
+        self.assertFalse(restarts.quiet(self.config()))
+
+    def test_an_agent_whose_session_does_not_end_is_not_told_as_up_again(self):
+        import restarts
+        with World(self) as w, mock.patch.object(restarts, "judge", lambda *a: None), mock.patch.object(
+                restarts, "factory_up", lambda c, args, env=None: (1, "tmux does not answer")):
+            restarts.ask(self.config(), "builders", "it hangs", by="wright")
+            restarts.work(self.config(), "restarts")
+        r = restarts.requests(self.config())[0]
+        self.assertEqual((r["state"], r["said"]), ("failed", restarts.NOT_ENDED + " (tmux does not answer)"), w.said())
 
     def test_what_the_owner_opened_meanwhile_is_not_closed(self):
         import agentup
@@ -145,9 +266,16 @@ class TheWhole(R.Base):
         with open(self.P("correspondence/builders/2026-01-01-x.md"), "w") as h:
             h.write("**To:** builders\n")
         r = subprocess.run(["bash", os.path.join(KIT, "hooks", "drain_inbox", "drain-inbox.sh"), "builders"], input="{}",
-                           capture_output=True, text=True, env=dict(os.environ, FACTORY_TOML=self.toml))
+                           capture_output=True, text=True, env=dict(os.environ, FACTORY_TOML=self.toml, XDG_STATE_HOME=self.P("state")))
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("starting the factory again", r.stderr)
+        for ext, held in ((".owner", False), (".undone", True)):       # the owner's down ended it; their up, and it is the worker's again
+            os.makedirs(self.P("_tools/launch"), exist_ok=True)
+            with open(self.P("_tools/launch/+all" + ext), "w") as h:
+                h.write("5-5-5\n")
+            r = subprocess.run(["bash", os.path.join(KIT, "hooks", "drain_inbox", "drain-inbox.sh"), "builders"], input="{}",
+                               capture_output=True, text=True, env=dict(os.environ, FACTORY_TOML=self.toml, XDG_STATE_HOME=self.P("state")))
+            self.assertEqual("starting the factory again" in r.stderr, held, ext)
 
     def test_an_install_ends_the_one_a_halt_holds(self):
         import halt
@@ -157,6 +285,41 @@ class TheWhole(R.Base):
         with mock.patch.object(halt, "door", lambda c: "the factory is halted; nothing"):
             self.assertIn("factory up", restarts.let_go(self.config()))
         self.assertFalse(restarts.quiet(self.config()))
+
+    def test_an_install_ends_the_one_the_owner_s_down_left_behind(self):
+        import restarts
+        restarts.begin(self.config(), "start", ["builders"])
+        path = self.P("_tools/launch/+all.owner")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as h:
+            h.write("9-9-9\n")
+        code, out = self.kit_cmd("v1", "--yes")
+        self.assertEqual(code, 0, out)
+        self.assertFalse(restarts.quiet(self.config()))
+
+    def test_an_mcp_server_whose_address_was_still_taken_is_asked_for_again(self):
+        with open(self.toml, "a") as h:
+            h.write("\n[mcp]\nenabled = true\n")
+        for comes_up in (True, False):
+            with self.subTest(comes_up=comes_up), World(self) as w:
+                session = self.config().mcp["tmux_session"]
+                w.up.add(session)
+
+                def begun(args):
+                    if args == ["begin", "mcp"] and comes_up:
+                        w.up.add(session)
+                w.hook = begun
+                state, said = self.go(w)
+                self.assertEqual((state, "MCP server" in said), ("done", False) if comes_up else ("failed", True), said)
+                self.assertIn("begin mcp", w.said())
+
+    def test_no_letter_wakes_an_agent_while_it_lasts(self):
+        import fleetagent
+        import restarts
+        restarts.begin(self.config(), "settle", ["builders"])
+        with World(self), mock.patch("typist.send", side_effect=AssertionError("typed")):
+            self.assertIn("poke owed to builders", fleetagent.poke(self.config(), "builders", None, "x"))
+            self.assertIn("not sent", fleetagent.poke(self.config(), "builders", None, "x", plain=True))
 
     def test_with_no_monitor_every_agent_that_is_up_is_in_a_turn(self):
         import fleetfresh
@@ -168,6 +331,19 @@ class TheWhole(R.Base):
             self.assertIn("builders", got)
             self.assertNotIn("readers", got)
             self.assertFalse(read)
+
+    def test_one_the_monitor_has_no_word_of_is_in_a_turn(self):
+        import fleetfresh
+        import restarts
+        at_rest = {"state": "idle", "last_call": 1.0}
+        with mock.patch.object(fleetfresh, "read_lanes", side_effect=lambda *a: {"readers": at_rest}), \
+                mock.patch.object(fleetfresh, "is_running", lambda c, s: True), \
+                mock.patch("fleetwatch.with_millwright_lanes", lambda c, lanes, a, now=None: dict(lanes, wright=dict(at_rest, pane=True))), \
+                mock.patch("fleetwatch.turn_over", lambda lane: True):
+            got, read = restarts.working_now(self.config())
+        self.assertTrue(read)
+        self.assertIn("builders", got)
+        self.assertFalse({"readers", "wright"} & set(got))
 
     def test_the_watcher_tells_nobody_while_it_lasts(self):
         import fleetwatch
@@ -233,6 +409,17 @@ class WhoWatchesIt(R.Base):
         self.assertIn("does not come up", self.letter("owner", "millwright-down"))
         self.assertEqual(w.said().count("up wright"), 3, "twice, then once every two hours")
 
+    def test_a_start_that_waits_its_turn_is_no_try(self):
+        import restarts
+        c, now = self.config(), time.time()
+        with World(self) as w:
+            self.ran(w)
+            w.up.discard(c.session("wright"))
+            for n in range(6):                    # the worker is busy: the one request waits
+                restarts.watch_over(c, now + n * 301, spawn=lambda *a: True)
+        self.assertEqual(self.letters("owner"), [])
+        self.assertEqual(len(restarts.requests(c)), 1)
+
     def test_a_millwright_that_starts_and_ends_again_is_told_too(self):
         import restarts
         c, now = self.config(), time.time()
@@ -266,6 +453,56 @@ class WhoWatchesIt(R.Base):
             self.assertEqual(self.look(w, now), "")
             self.assertEqual((w.calls, self.spawned), ([], []))
 
+    def test_a_repair_half_way_is_put_back_before_anything_starts(self):
+        import restarts
+        now = time.time()
+        with World(self) as w:
+            self.ran(w)
+            for on_record in (False, True):
+                with self.subTest(on_record=on_record):
+                    del self.spawned[:]
+                    w.up.clear()
+                    repair.write_json(repair.applying_path(self.config()), {"repair": "p1"})
+                    if on_record:
+                        restarts.begin(self.config(), "settle", [])
+                    self.look(w, now)
+                    self.assertEqual((w.calls, self.spawned, restarts.quiet(self.config())), ([], ["repairs"], on_record))
+                    self.assertEqual(restarts.pending(self.config(), now), ["repairs"])
+
+    def test_with_no_watcher_the_look_begins_the_work(self):
+        import restarts
+        now = time.time()
+        with World(self, watcher=False) as w, mock.patch.object(restarts, "watcher_on", lambda c: False):
+            w.up.discard(self.config().session("builders"))
+            restarts.ask(self.config(), "builders", "it is down", by="wright")
+            self.look(w, now)
+            self.assertEqual(self.spawned, ["restarts"])
+            with mock.patch.object(restarts, "stopped", lambda c, name=None: True):
+                self.look(w, now)
+            self.assertEqual(self.spawned, ["restarts"])
+
+    def test_a_down_typed_as_the_watcher_is_started_is_seen(self):
+        import restarts
+        path = self.P("_tools/launch/+all.owner")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+
+        def down(*a, **k):
+            with open(path, "w") as h:
+                h.write("8-8-8\n")
+        with World(self, watcher=False) as w, mock.patch.object(restarts, "factory_up", w.run):
+            restarts.ask(self.config(), "watcher", "it is down", by="wright")
+            with mock.patch.object(repair, "note_try", down):
+                restarts.work(self.config(), "restarts")
+            marks = [e["FACTORY_ASKED"] for a, e in w.calls if a == ["begin", "watch"]]
+            self.assertTrue(restarts.down_since(self.config(), marks[0], restarts.EVERYONE), "factory-up starts nothing on them")
+
+    def test_one_the_owner_s_down_ended_holds_no_agent(self):
+        import restarts
+        restarts.begin(self.config(), "settle", [])
+        self.assertTrue(restarts.quiet(self.config()))
+        with mock.patch.object(restarts, "stopped", lambda c, name=None: True):
+            self.assertFalse(restarts.quiet(self.config()))
+
     def test_the_look_leaves_it_to_whatever_starts_things_now(self):
         import restarts
         with World(self) as w:
@@ -290,9 +527,169 @@ class WhoWatchesIt(R.Base):
             w.up.add(self.config().monitor["tmux_session"])
             self.assertEqual(self.after(w, ["monitor/collector/letters_source.py"]), ["monitor", "watcher"])
             self.assertEqual(self.after(w, ["monitor/collector/x.py"], down=True), ["monitor"], "a down leaves it running")
+            self.assertEqual(self.after(w, ["factory_mcp/letterfile.py"]), ["monitor"], "which writes the dashboard's replies by it")
             w.up.discard(w.watch)
             self.after(w, ["bin/theloop.py"], by_hand=True)
         self.assertIn("within a minute the kit starts one", self.letter("owner", "watch-again"))
+
+    def test_what_a_repair_ended_for_good_is_started_on_the_files_put_back(self):
+        c = self.config()
+        repair.write_json(repair.applying_path(c), {"repair": "p1", "at": 1.0})
+        with World(self) as w, mock.patch.dict(c.mcp, enabled=True), mock.patch.object(self, "config", lambda: c):
+            w.up.add(c.mcp["tmux_session"])
+            self.assertEqual(self.after(w, ["bin/fleetlib.py"]), ["mcp", "watcher"])
+            w.up -= {c.mcp["tmux_session"], w.watch}           # neither came up on the repair
+            self.assertEqual(self.after(w, ["bin/fleetlib.py"]), ["mcp", "watcher"])
+
+    def test_a_machine_that_stopped_is_the_timer_s_to_bring_back(self):
+        c = self.config()
+        with World(self) as w:
+            # one the owner started before the kit's look runs the repair's files; of what ran before, nothing is started here
+            for boot, up, again in (("another", {w.watch}, ["watcher"]), ("another", set(), []), (None, set(), [])):
+                w.up = up
+                repair.write_json(repair.applying_path(c), {"repair": "p1", "at": 1.0, "boot": boot, "ran": [
+                    w.watch, c.monitor["tmux_session"], c.session("builders")]})
+                self.assertEqual(self.after(w, ["bin/fleetlib.py"]), again)
+
+    def test_a_whole_restart_starts_what_the_owner_started_while_it_waited_too(self):
+        import restarts
+        c = self.config()
+        with World(self) as w:
+            restarts.begin(c, "settle", ["readers"])
+            restarts.go_on(c, run=w.run, wait=lambda check: None, working=lambda: [], pause=lambda s: None)
+            self.assertIn("up builders", [s.replace("-c ", "") for s in w.said()])
+
+    def test_a_look_that_a_repair_broke_holds_up_no_undo_of_it(self):
+        import restarts
+        begun = []
+        with World(self), mock.patch("monitorwatch.read_state", side_effect=ValueError("broken")), \
+                mock.patch.object(restarts, "tell_down", side_effect=ValueError("broken")), \
+                mock.patch.object(restarts, "pending", lambda *a: ["repairs"]):
+            out = restarts.watch_over(self.config(), time.time(), spawn=lambda config, kind: begun.append(kind) or True)
+        self.assertEqual(begun, ["repairs"])
+        self.assertIn("ValueError: broken", out[0])
+
+    def test_a_folder_that_takes_no_locks_stops_nothing(self):
+        import fcntl
+        import restarts
+        import wayback
+        c = self.config()
+
+        def flock(*a):
+            raise OSError(37, "No locks available")
+        os.makedirs(repair.folder(c), exist_ok=True)
+        with mock.patch.object(fcntl, "flock", flock), World(self, ()), mock.patch.dict(os.environ, {"FACTORY_TOML": self.toml}):
+            with restarts.worker(c) as got:
+                self.assertTrue(got)
+            with wayback.kits_work_held({"tools": self.P("_tools")}) as got:
+                self.assertTrue(got)
+            restarts.ask(c, "builders", "gone")
+            repair.note_try(c, "repair", ["x"], "p1", 1.0)
+            self.assertEqual(repair.testing(c), set())
+            with repair.tests_on_record():
+                self.assertEqual(repair.testing(c), {os.getpid()})
+
+    def test_a_report_made_from_an_install_s_exported_code_reads_the_checkout(self):
+        import subprocess
+        env = dict(os.environ, FACTORY_KIT_HANDOVER="1", FACTORY_KIT_CHECKOUT=self.kit, PYTHONPATH=BIN)
+        got = subprocess.run([sys.executable, "-c", "import kitreport; print(kitreport.KIT)"], env=env, capture_output=True, text=True)
+        self.assertEqual(got.stdout.strip(), self.kit, got.stderr)
+
+    def test_a_server_that_hangs_is_not_up(self):
+        import restarts
+        c, up = self.config(), set()
+
+        def factory_up(config, args, env):
+            if c.mcp["tmux_session"] in up:
+                return 0, "already up"
+            up.add(c.mcp["tmux_session"])
+            return 1, "nothing answers"
+
+        def run(command, **k):
+            up.discard(command[-1].lstrip("="))
+        with mock.patch.object(restarts.subprocess, "run", run), mock.patch("fleetagent.tmux_sessions", lambda: up):
+            self.assertEqual(restarts.restart_mcp(c, "", factory_up, lambda s: None), "nothing answers")
+
+    def test_a_letter_that_cannot_be_written_waits_and_nothing_waits_for_it(self):
+        import restarts
+        c, begun, box = self.config(), [], self.P("correspondence/issues")
+        shutil.rmtree(box, ignore_errors=True)
+        os.makedirs(os.path.dirname(box), exist_ok=True)
+        with open(box, "w"):
+            pass
+        with World(self, ("wright",)), mock.patch.object(restarts, "pending", lambda *a: ["repairs"]), \
+                mock.patch.object(restarts, "note_running", lambda *a: ["wright", "builders"]), \
+                mock.patch.object(restarts, "DOWN_SECONDS", 0):
+            turn = lambda: restarts.watch_over(c, time.time(), spawn=lambda config, kind: begun.append(kind) or True)     # noqa: E731
+            turn()
+            self.assertEqual(begun, ["repairs"])
+            os.remove(box)
+            turn()
+        self.assertEqual(len(self.letters("issues")), 1, "once, though a turn later")
+
+    def test_no_watcher_is_ended_in_the_middle_of_its_turn(self):
+        import restarts
+        import threading
+        c, order = self.config(), []
+        with World(self) as w, mock.patch.object(restarts.subprocess, "run", lambda *a, **k: order.append("ended")):
+            with restarts.worker(c, "turn"):
+                t = threading.Thread(target=restarts.restart_watcher, args=(c, "", w.run, lambda check: None))
+                t.start()
+                time.sleep(0.6)
+                order.append("the turn is over")
+            t.join()
+            self.assertEqual(order, ["the turn is over", "ended"])
+            w.beat(time.time() - restarts.WATCHER_LATE - 60)         # stuck: nothing to wait for
+            with restarts.worker(c, "turn"):
+                restarts.restart_watcher(c, "", w.run, lambda check: None)
+        self.assertEqual(order[-1], "ended")
+
+    def test_one_whose_turn_does_not_end_is_not_ended_and_said(self):
+        import restarts
+        c = self.config()
+        with World(self) as w, mock.patch.object(restarts, "TURN_SECONDS", 0.3), restarts.worker(c, "turn"), \
+                mock.patch.object(restarts.subprocess, "run", side_effect=AssertionError("ended")):
+            self.assertIn("turn did not end", restarts.restart_watcher(c, "", w.run, lambda check: None))
+            restarts.begin(c, "settle", ["builders"])
+            state, said = restarts.go_on(c, run=w.run, working=lambda: [], pause=lambda s: None)
+            self.assertEqual((state, w.said()), ("failed", []), said)
+
+    def test_silence_is_no_reason_while_nobody_can_say_what_it_does_or_it_works(self):
+        import restarts
+        c, now = self.config(), time.time()
+        for lanes, state, down in (({}, None, None), ({"builders": {}}, "working", None), ({"builders": {}}, "over", "it does not answer"),
+                                   ({"builders": {}}, None, "it does not answer")):
+            with self.subTest(lanes=lanes, state=state), World(self, ("builders",)), \
+                    mock.patch("fleetwatch.silent_agents", lambda config, now: {"builders": 1.0}), \
+                    mock.patch("fleetfresh.read_lanes", lambda config, now=None: lanes), \
+                    mock.patch("typist.turn_state", lambda *a, **k: state):
+                self.assertEqual(restarts.agent_down(c, "builders", now), (down, False))
+
+    def test_a_request_the_kit_cannot_carry_out_holds_up_no_other(self):
+        import restarts
+        c = self.config()
+        with World(self, ()):
+            restarts.ask(c, "builders", "gone")
+            restarts.ask(c, "keeper", "gone")
+
+            def start(config, stem, marks, *a, **k):
+                if stem == "builders":
+                    raise OSError("no factory-up")
+                return None
+            with mock.patch.object(restarts, "start_agent", start):
+                for _ in range(3):
+                    restarts.work(c, "restarts")
+            self.assertEqual([r["state"] for r in restarts.requests(c)], ["failed", "done"])
+            self.assertIn("no factory-up", restarts.requests(c)[0]["said"])
+
+    def test_a_letter_that_cannot_be_written_holds_up_no_start_and_no_repair(self):
+        import fleetwatch
+        import restarts
+        seen = []
+        with mock.patch.object(restarts, "watch_over", lambda *a, **k: seen.append("over") or []), \
+                mock.patch.object(repair, "health", side_effect=OSError("no mailbox")):
+            self.assertIn("failed: OSError", fleetwatch.repair_pass(self.config(), time.time())[-1][1])
+        self.assertEqual(seen, ["over"])
 
     def test_never_two_watchers(self):
         import restarts
@@ -300,6 +697,23 @@ class WhoWatchesIt(R.Base):
         self.assertIsNone(restarts.one_watcher(self.config(), wait=0))
         one.close()
         restarts.one_watcher(self.config(), wait=0).close()
+
+    def test_no_pass_runs_before_the_lock_is_got(self):
+        import fleetlib
+        import fleetwatch
+        import restarts
+        tries, passes = [], []
+
+        def once(config):
+            tries.append(1)
+            if len(tries) == 1:
+                raise OSError("read-only for a moment")
+            return None
+        with mock.patch.object(restarts, "one_watcher", once), mock.patch.object(fleetlib, "config", self.config), \
+                mock.patch.object(fleetwatch, "monitor_pass", lambda *a, **k: passes.append(1) or []), \
+                mock.patch.object(fleetwatch.time, "sleep", lambda s: self.assertLess(len(tries) + len(passes), 5)):
+            self.assertEqual(fleetwatch.main([]), 2)
+        self.assertEqual((len(tries), passes), (2, []))
 
     def test_a_turn_run_by_hand_is_no_start_of_the_factory(self):
         import restarts

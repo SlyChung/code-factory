@@ -725,7 +725,7 @@ class BeforeALift(Checks):
             raise Enough
         fw = self.fleetwatch
         with mock.patch.object(fw, "check_pass", lambda c, n: ([("*", "the week 40%, read by a check")], True)), \
-                mock.patch.object(fw, "monitor_pass", lambda *a: []), mock.patch.object(fw, "repair_pass", lambda *a: []), \
+                mock.patch.object(fw, "monitor_pass", lambda *a: []), mock.patch.object(fw, "repair_pass", lambda *a, **k: []), \
                 mock.patch.object(fw, "status_written", lambda *a: None), \
                 mock.patch.object(fw, "keep_line", lambda c, n, line: kept.append(line)), \
                 mock.patch.object(fw.lib(), "_CONFIG", self.config()), mock.patch.object(fw.time, "sleep", stop), \

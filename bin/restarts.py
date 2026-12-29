@@ -20,11 +20,14 @@ the machine itself was restarted, bin/lookout.py writes the same record, with wh
 """
 import contextlib
 import fcntl
+import hashlib
+import json
 import os
 import re
 import shlex
 import subprocess
 import sys
+import tempfile
 import time
 
 BIN = os.path.dirname(os.path.abspath(__file__))
@@ -41,6 +44,10 @@ SERVICES = ("monitor", "watcher", "factory")
 EVERYONE = "+all"              # factory-up's name for a bare `factory down`
 COMES_UP = 180                 # seconds a watcher or a monitor started again has to show a sign of life
 LOOK_EVERY = 5
+TURN_SECONDS = 1860            # a watcher's turn is waited for this long: past it one that starts nothing counts as stuck
+UP_SECONDS = 1800              # one agent's start at most, its environment made anew included
+WHOLE_SECONDS = 3600           # the starts of a whole restart at most: nothing is picked or told meanwhile
+WHOLE_TRIES = 3                # how often one that fails for a fault of the kit's own is gone on with
 WATCHER_LATE = 1800            # a watcher whose last turn began longer ago is stuck: a start it waits on is covered for 900
 DOWN_SECONDS = 300             # an agent down this long is a letter to the millwright
 AGAIN_SECONDS = 300            # the millwright's own starts: twice, this far apart, then the owner, then every two hours
@@ -68,7 +75,8 @@ def worker(config, kind="repairs", wait=0):
             yield got
         finally:
             if got:
-                fcntl.flock(h, fcntl.LOCK_UN)
+                with contextlib.suppress(OSError):         # a filesystem that takes no locks (agentup.lock)
+                    fcntl.flock(h, fcntl.LOCK_UN)
 
 
 # ---------------------------------------------------------------- what the owner stopped, and what was running
@@ -210,8 +218,12 @@ def agent_down(config, stem, now):
         return "no claude runs in its session", False
     if state in (agentup.OTHER, agentup.STOPPED):
         return "no claude answers in its session", True
+    import fleetfresh
     import fleetwatch
     import theloop
+    import typist
+    if not fleetfresh.read_lanes(config, now) or typist.turn_state(config, stem, now) == "working":
+        return None, False                        # no monitor to say what it does, and all look silent; or it is at work
     if stem in fleetwatch.silent_agents(config, now):
         return "it does not answer", False
     if stem in (theloop.read_state(config).get("stopped_found") or {}):
@@ -293,9 +305,16 @@ def ask(config, target, why, by="owner", now=None):
     if not why or not why.strip() or "\n" in why:
         raise repair.Refused("--why says what is wrong, in one line")
     if by != "kit":
-        refused = kitreport.refusal(config, why)
+        refused = kitreport.refusal_now(config, why)
         if refused:
             raise repair.Refused("--why could not be reported to kit development as it is: %s" % refused)
+    os.makedirs(repair.folder(config), exist_ok=True)
+    with open(at(config, "asking.lock"), "a", encoding="utf-8") as h:
+        agentup.lock(h.fileno(), 60)              # two asked for at one moment: each its own number
+        return filed(config, target, why, by, now)
+
+
+def filed(config, target, why, by, now):
     have = requests(config)
     waits = [r["id"] for r in have if r["target"] == target and r["state"] in ("asked", "doing")]
     if waits:
@@ -311,6 +330,12 @@ def ask(config, target, why, by="owner", now=None):
 def finish(config, r, state, said, now):
     """The request is over: said to whoever asked, and to kit development."""
     import kitreport
+    if r.get("by") != "kit" and state != "refused":       # first, as it is kept once: a kit that stops here says it again
+        target = (config.agents.get(r["target"]) or {}).get("type") or r["target"]
+        name = hashlib.sha256(("%s %s %s" % (config.path, r["id"], r["at"])).encode()).hexdigest()[:10]       # each factory counts from r1
+        with contextlib.suppress(OSError):
+            kitreport.put(config, "restart-" + name, "Restarted: %s" % target, kitreport.restart_text(
+                config, target, r["why"], state), now)
     r["state"], r["said"], r["ended_at"] = state, said, now
     save(config, r)
     if r.get("by") == "kit":
@@ -321,32 +346,45 @@ def finish(config, r, state, said, now):
                            "tell`). The kit starts one thing again %d times in %d days, then the owner is told." % (
                                r["target"], r["why"], state.capitalize(), said, repair.setting(config, "tries"),
                                repair.setting(config, "tries_days")))
-    if state != "refused":
-        target = (config.agents.get(r["target"]) or {}).get("type") or r["target"]
-        kitreport.put(config, "restart-%s" % r["id"], "Restarted: %s" % target, kitreport.restart_text(
-            config, target, r["why"], state), now)
     return ["%s: %s %s: %s" % (r["id"], r["target"], state, said)]
 
 
 # ---------------------------------------------------------------- carried out
+
+def ended_in(command, env, seconds):
+    """A command in a session of its own, ended whole when it takes longer. -> (its exit code or None, its words, its errors
+    first)."""
+    with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as err, \
+            tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as out:
+        p = subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=err, start_new_session=True)
+        try:
+            code = p.wait(timeout=seconds)
+        except subprocess.TimeoutExpired:
+            repair.end_group(p.pid)
+            p.wait()
+            code = None
+        err.seek(0), out.seek(0)
+        return code, err.read() + "\n" + out.read()
+
 
 def factory_up(config, args, env=None):
     """The kit's own factory-up. -> (exit code, its last words)."""
     drop = ("CLAUDE_ARGS", "FACTORY_START_MODEL", "FACTORY_ASKED", "TMUX", "TMUX_PANE")
     base = {k: v for k, v in os.environ.items() if k not in drop}
     base.update(env or {}, FACTORY_TOML=config.path)
-    r = subprocess.run([os.path.join(BIN, "factory-up")] + list(args), env=base, capture_output=True, text=True,
-                       stdin=subprocess.DEVNULL)
-    lines = [ln.strip() for ln in (r.stderr + "\n" + r.stdout).splitlines() if ln.strip()]
-    return r.returncode, " / ".join(lines[:3])[:400]
+    code, said = ended_in([os.path.join(BIN, "factory-up")] + list(args), base, UP_SECONDS)
+    if code is None:
+        return 124, "factory-up %s did not end within %d minutes" % (" ".join(args), UP_SECONDS // 60)
+    lines = [ln.strip() for ln in said.splitlines() if ln.strip()]
+    return code, " / ".join(lines[:3])[:400]
 
 
 def go_on_prompt(config, stem):
     """What a session started again is told first: the order it still has picked. None with none, and while the usage gate is
     shut, when nothing is told."""
-    import board
-    import fleetwatch
     try:
+        import board
+        import fleetwatch
         if fleetwatch.gate_is_shut(config, time.time()) or not board.exists(config.vault_dir):
             return None
         rec = board.load(config.vault_dir)
@@ -354,6 +392,12 @@ def go_on_prompt(config, stem):
         return None
     picked = sorted((i for i, o in rec.orders.items() if o.get("agent") == stem and o.get("status") == "picked"),
                     key=lambda i: [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", i)])
+    check = next((i for i in picked if rec.orders[i].get("kind") == "phase"), None)       # its own ending, as theloop.resume_tells has it
+    rest = [i for i in picked if i != check]
+    if check:
+        import theloop
+        return " ".join(["Your session was started again by the kit. " + theloop.CHECK_LINE % (check, check, check)] + (
+            [GO_ON % (", ".join(rest), rest[0])] if rest else []))
     return GO_ON % (", ".join(picked), picked[0]) if picked else None
 
 
@@ -368,6 +412,8 @@ def start_agent(config, stem, marks, run=None):
     if prompt:
         env["CLAUDE_ARGS"] = shlex.quote(prompt)
     code, said = (run or factory_up)(config, command[1:], env)
+    if code == 3 and agentup.states().get(config.session(stem)) != agentup.CLAUDE:       # up already, or another start of it goes on
+        return "another start of it had not ended after a minute, and no claude runs in its session: %s" % (said or "factory-up exit 3")
     return None if code in (0, 3) else "the owner's factory down closed it" if code == 5 else said or "factory-up exit %d" % code
 
 
@@ -383,8 +429,11 @@ def wait_for(check, seconds=COMES_UP, every=LOOK_EVERY):
 
 def restart_watcher(config, marks, run=None, wait=None):
     """The watcher ended if it is there, and started. -> None, or what went wrong: up only once a turn of its own began."""
-    run, wait, began = run or factory_up, wait or wait_for, time.time()
-    subprocess.run(["tmux", "kill-session", "-t", "=" + watcher_session(config)], capture_output=True)
+    with contextlib.ExitStack() as turn:          # never in the middle of a line it types or a start
+        if not in_no_turn(config, turn):
+            return LONG_TURN
+        run, wait, began = run or factory_up, wait or wait_for, time.time()
+        subprocess.run(["tmux", "kill-session", "-t", "=" + watcher_session(config)], capture_output=True)
     code, said = run(config, ["begin", "watch"], {"FACTORY_ASKED": marks})
     if code != 0:
         return said or "factory-up exit %d" % code
@@ -404,9 +453,9 @@ def restart_mcp(config, marks, run=None, pause=time.sleep):
     """factory-up starts nothing on an address still taken, and says so with exit 0: the server that ended may hold it a moment
     longer, so it is asked again, and judged by its session."""
     import fleetagent
-    subprocess.run(["tmux", "kill-session", "-t", "=" + config.mcp["tmux_session"]], capture_output=True)
     said = ""
-    for _ in range(4):
+    for _ in range(4):                            # ended before each: factory-up says "already up" of one that hangs
+        subprocess.run(["tmux", "kill-session", "-t", "=" + config.mcp["tmux_session"]], capture_output=True)
         code, said = (run or factory_up)(config, ["begin", "mcp"], {"FACTORY_ASKED": marks})
         if config.mcp["tmux_session"] in fleetagent.tmux_sessions() and code == 0:
             return None
@@ -426,9 +475,15 @@ def after_repair(config, files):
         if not got:
             return "a restart was still going on, so what runs these files could not be started again"
         marks, up, wrong = asked(config), fleetagent.tmux_sessions(), []
+        j = repair.read_json(repair.applying_path(config), None)
+        if isinstance(j, dict):                   # what a repair ended is started on the files put back too, though it is not up now
+            ran, agents = set(j.get("ran") or []), {config.session(s) for s in config.agents}
+            if j.get("boot") in (None, boot_id()) and (up & agents or not ran & agents):
+                up |= ran                         # else the machine, or all of tmux, stopped since: the timer brings back what ran
+            repair.write_json(repair.applying_path(config), dict(j, ran=sorted(up), boot=boot_id()))
         if stopped(config):                       # the rest is down: the owner's next start reads the new files
             up = {s for s in up if s == config.monitor["tmux_session"]}
-        if config.monitor.get("enabled") and config.monitor["tmux_session"] in up and tops & {"bin", "monitor"}:
+        if config.monitor.get("enabled") and config.monitor["tmux_session"] in up:         # it writes a reply by factory_mcp/letterfile.py
             wrong.append(("the monitor", restart_monitor(config)))
         if config.mcp["enabled"] and config.mcp["tmux_session"] in up and tops & {"bin", "factory_mcp"}:
             wrong.append(("the MCP server", restart_mcp(config, marks)))
@@ -441,6 +496,18 @@ def after_repair(config, files):
     down = stopped(config)                        # typed meanwhile: it closed what was being started, all but the monitor
     return "; ".join("%s did not come up again: %s" % (what, why) for what, why in wrong if why and not (
         down and what != "the monitor")) or None
+
+
+def after_afresh(config, files):
+    """after_repair in a process of its own, which reads the files as they are now: this one may hold a module as a repair left
+    it, and could not start on the files put back what that module broke."""
+    code, said = ended_in([sys.executable, os.path.join(BIN, "restarts.py"), "after"] + list(files), dict(os.environ, FACTORY_TOML=config.path),
+                          repair.setting(config, "settle_minutes") * 60 + 1200 + TURN_SECONDS + 4 * UP_SECONDS)
+    try:
+        return json.loads(said.strip().split("\n")[-1])["failed"]
+    except (ValueError, KeyError, TypeError, IndexError):
+        return "what runs these files could not be started again (%s)" % (
+            "it did not end" if code is None else said.strip()[-300:] or "exit %d" % code)
 
 
 def restart_path(config):
@@ -457,8 +524,9 @@ def under_way(config):
 
 
 def quiet(config):
-    """Whether the watcher tells nobody anything now: a whole restart is under way."""
-    return under_way(config) is not None
+    """Whether the watcher tells nobody anything now: a whole restart is under way. Not one the owner's down ended: the next
+    worker, or the next install, takes it off the record, and an agent the owner starts meanwhile works."""
+    return under_way(config) is not None and not stopped(config)
 
 
 def begin(config, phase, agents, request=None, now=None):
@@ -472,21 +540,66 @@ def working_now(config):
     """-> (the agents in a turn, whether that could be read). With no monitor beating nobody can say whose turn is over: every
     agent that is up counts as in one."""
     import fleetfresh
+    import fleetwatch
     now = time.time()
     try:
         lanes = fleetfresh.read_lanes(config, now)
     except Exception:
         lanes = None
-    if lanes:
-        return halt.sessions(config, now)["working"], True
+    if lanes:                                     # one the monitor has no word of may be in its first turn: it counts as in one
+        lanes = fleetwatch.with_millwright_lanes(config, lanes, None, now)
+        found = halt.sessions(config, now, lanes)
+        return sorted(found["working"] + [s for s in found["idle"] if not fleetwatch.has_lane(lanes.get(s))
+                                          and (lanes.get(s) or {}).get("state") is None]), True
     return sorted(s for s in config.agents if fleetfresh.is_running(config, s)), False
 
 
-def go_on(config, run=None, wait=None, working=None, pause=time.sleep):
+LONG_TURN = "the watcher's turn did not end within %d minutes" % (TURN_SECONDS // 60)
+
+
+def in_no_turn(config, turn):
+    """The lock of the watcher's turn, held in `turn` (a contextlib.ExitStack). -> whether the watcher may be ended: it is in no
+    turn, or it is gone or stuck."""
+    late = watcher_down(config, time.time()) if watcher_on(config) else None
+    return turn.enter_context(worker(config, "turn", wait=0 if late else TURN_SECONDS)) or bool(
+        late or watcher_down(config, time.time()))
+
+
+def settled(config, j, ended, working, turn, pause):
+    """A whole restart's wait for the turns under way, up to settle_minutes; then the watcher's own turn, held in `turn`, and
+    who is working looked at again: it may have told an order or started a session meanwhile. -> how it is over, or None."""
+    began = time.monotonic()
+    while j["phase"] == "settle":
+        how = ended()
+        if how:
+            return how
+        late = time.monotonic() - began >= repair.setting(config, "settle_minutes") * 60
+        left = working()
+        if late or not left:
+            if not in_no_turn(config, turn):
+                return "failed", LONG_TURN
+            left = working()
+            if late or not left:
+                j["cut"] = left
+                return None
+            turn.close()
+        pause(LOOK_EVERY)
+    if j["phase"] == "stop" and not in_no_turn(config, turn):
+        return "failed", LONG_TURN
+    return None
+
+
+NOT_ENDED = "not ended, so what runs is the one from before"
+
+
+def go_on(config, run=None, wait=None, working=None, pause=time.sleep, j=None):
     """The whole restart written down, from the step it is at. -> (state, said) once it is over, or None: a halt holds it, and
     it goes on after the resume."""
-    run, wait, j = run or factory_up, wait or wait_for, under_way(config)
+    import fleetagent
+    run, wait, j = run or factory_up, wait or wait_for, j or under_way(config)
     marks = j["asked"]
+    if j.get("over"):                             # the kit stopped before it was said
+        return tuple(j["over"])
     if working is None:
         def working():
             left, j["read"] = working_now(config)
@@ -506,38 +619,46 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep):
     def to(phase):
         j["phase"] = phase
         repair.write_json(restart_path(config), j)
-    cut = j.setdefault("cut", [])
-    if j["phase"] == "settle":
-        began = time.monotonic()
-        while True:
+    j.setdefault("cut", [])
+    with contextlib.ExitStack() as turn:          # the watcher's: it starts nothing and types nothing from the last look on
+        how = settled(config, j, ended, working, turn, pause)
+        if how:
+            return over(config, how)
+        if j["phase"] == "settle":
+            to("stop")
+        if j["phase"] == "stop":
             how = ended()
-            if how:
-                return over(config, how)
-            left = working()
-            if not left:
-                break
-            if time.monotonic() - began >= repair.setting(config, "settle_minutes") * 60:
-                j["cut"] = cut = left
-                break
-            pause(LOOK_EVERY)
-        to("stop")
-    if j["phase"] == "stop":
-        how = ended()
-        theirs = in_use(config)                   # looked at again: the turns took up to settle_minutes to end
-        if how or theirs:
-            return over(config, how or ("failed", theirs))
-        j["asked"] = marks = asked(config)        # an agent the owner stopped and started while the turns ended is started too
-        repair.write_json(restart_path(config), j)
-        run(config, ["close", "--everything"])
-        to("start")
-    failed = []
+            theirs = in_use(config)               # looked at again: the turns took up to settle_minutes to end
+            if how == "held":                     # nothing is ended yet: after the resume the turns under way end first again
+                to("settle")
+            if how or theirs:
+                return over(config, how or ("failed", theirs))
+            j["asked"] = marks = asked(config)    # an agent the owner stopped and started while the turns ended is started too
+            j["mcp"] = config.mcp["tmux_session"] in fleetagent.tmux_sessions()
+            up = up_now()                         # and one the owner started meanwhile, which is closed with the others
+            j["agents"] = sorted(set(j["agents"]) | {s for s in config.agents if config.session(s) in up and s not in config.on_demand()})
+            repair.write_json(restart_path(config), j)
+            for r in requests(config):
+                if r["id"] == j.get("request") and r.get("by") != "kit":
+                    repair.note_try(config, "restart", [cause("factory")], r["id"], time.time())
+            others = fleetagent.tmux_sessions() & {watcher_session(config), config.mcp["tmux_session"]}
+            said = run(config, ["close", "--everything"])[1]
+            up, there = up_now(), fleetagent.tmux_sessions()
+            j["left"] = {s: said for s in config.agents if config.session(s) in up}       # what would not end is not started again
+            j["left"].update({s: said for s in others & there})
+            to("start")
+    cut, left = j["cut"], j.get("left") or {}
+    failed, first = ["%s: %s%s" % (s, NOT_ENDED, " (%s)" % said if said else "")
+                     for s, said in sorted(left.items())], time.time()
     for stem in j["agents"]:
         how = ended()
         if how:
             return over(config, how)
-        if stem not in config.agents or stopped(config, stem):
+        if stem not in config.agents or stem in left or stopped(config, stem):
             continue
-        why = start_agent(config, stem, j["asked"], run)
+        late = time.time() - first > WHOLE_SECONDS
+        why = "not started: the starts before it took over %d minutes" % (WHOLE_SECONDS // 60) if late else \
+            start_agent(config, stem, j["asked"], run)
         if why:
             failed.append("%s: %s" % (stem, why))
     how = ended()
@@ -550,6 +671,10 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep):
         return over(config, how)
     if code != 0:
         failed.append(said or "factory-up exit %d" % code)
+    if config.mcp["enabled"] and j.get("mcp") and config.mcp["tmux_session"] not in fleetagent.tmux_sessions():
+        why = restart_mcp(config, j["asked"], run, pause)        # the one that ended may have held its address (restart_mcp)
+        if why:
+            failed.append("the factory's MCP server: %s" % why)
     if watcher_on(config):
         why = wait(lambda: watcher_down(config, time.time()) or (
             None if (watcher_beat(config) or 0) >= began else "it began no turn"))
@@ -565,21 +690,32 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep):
 
 
 def let_go(config):
-    """A whole restart that a halt holds, ended by the owner's install: the kit's files change under it. -> its line or None."""
+    """A whole restart that a halt holds, or that the owner's down left behind, ended by the owner's install: the kit's files
+    change under it. -> its line or None."""
     j = under_way(config)
-    if j is None or not halt.door(config):
+    if j is None or not held_up(config):
         return None
     os.remove(restart_path(config))
     for r in requests(config):
         if r["id"] == j.get("request"):
-            finish(config, r, "ended", "the owner's install came while the halt held it", time.time())
-    return "the restart of the factory that the halt held is ended by this install: `factory up`, after the resume, starts what is down"
+            finish(config, r, "ended", "the owner's install came while the owner's halt or down held it", time.time())
+    return "the restart of the factory that your halt or down held is ended by this install: `factory up`, not halted, starts what is down"
+
+
+def held_up(config):
+    """Whether a whole restart that is on record cannot go on: a halt, or the owner's down. With its lock held, nobody is at it."""
+    return bool(halt.door(config) or stopped(config))
 
 
 def over(config, how):
+    """One that was asked for stays on the record, with how it ended, until its request is finished (whole)."""
     if how == "held":
         return None
-    os.remove(restart_path(config))
+    j = under_way(config) or {}
+    if j.get("request"):
+        repair.write_json(restart_path(config), dict(j, over=list(how)))
+    else:
+        os.remove(restart_path(config))
     return how
 
 
@@ -589,15 +725,15 @@ def do(config, r, now=None):
     target = r["target"]
     if halt.door(config):
         return ["%s waits for the resume" % r["id"]]
+    marks = asked(config)                         # before the check: a down typed after it is seen by the start
     try:
         judge(config, r, now)
     except repair.Refused as problem:
         return finish(config, r, "refused", str(problem), now)
     r["state"] = "doing"
     save(config, r)
-    if r.get("by") != "kit":
+    if r.get("by") != "kit" and target != "factory":       # that one counts once its sessions are ended (go_on)
         repair.note_try(config, "restart", [cause(target)], r["id"], now)
-    marks = asked(config)
     if target == "factory":
         begin(config, "settle", (was_running(config) or {}).get("agents") or [
             s for s in config.agents if config.session(s) in up_now() and s not in config.on_demand()], r["id"], now)
@@ -608,9 +744,11 @@ def do(config, r, now=None):
         wrong = restart_monitor(config)
     else:
         import fleetagent
+        said = ""
         if config.session(target) in fleetagent.tmux_sessions():
-            factory_up(config, ["close", target])
-        wrong = no_start(config, target) or start_agent(config, target, marks)
+            said = factory_up(config, ["close", target])[1]
+        wrong = no_start(config, target) or (
+            NOT_ENDED + (" (%s)" % said if said else "") if config.session(target) in up_now() else start_agent(config, target, marks))
     if wrong and halt.door(config):               # a halt came in the middle: asked again after the resume, the same one try
         r["state"] = "asked"
         save(config, r)
@@ -621,16 +759,33 @@ def do(config, r, now=None):
 def whole(config):
     """The whole restart under way, on to its end, and the request it was asked by. -> lines."""
     j = under_way(config)
-    got = go_on(config)
+    try:
+        got = go_on(config, j=j)
+    except Exception as problem:                  # again at the next look, a few times: while it is on record nobody works
+        j = under_way(config) or j
+        j["fails"] = (j.get("fails") or 0) + 1
+        if j["fails"] < WHOLE_TRIES:
+            repair.write_json(restart_path(config), j)
+            raise
+        got = over(config, ("failed", "the kit's own fault, %d times: %s: %s" % (j["fails"], type(problem).__name__, problem)))
     if got is None:
         return ["the restart of the factory waits for the resume"]
     mine = [r for r in requests(config) if r["id"] == (j or {}).get("request")]
+    if got[0] == "failed" and (not mine or (j or {}).get("phase") == "start"):       # the millwright may be one that is down
+        repair.tell_owner(config, "start-failed", "The factory did not come up whole", "%s Not up: %s." % (
+            "The factory was started again as %s asked (%s)." % (mine[0].get("by") or "it", mine[0]["why"]) if mine else
+            "After the machine was started again the kit brought back what was running before.", got[1]))
+    failed, lines = None, ["the factory was brought back: %s: %s" % tuple(got)]
     if mine:
-        return finish(config, mine[0], got[0], got[1], time.time())
-    if got[0] == "failed":
-        repair.tell_owner(config, "start-failed", "The factory did not come up whole", "After the machine was started again the "
-                          "kit brought back what was running before. Not up: %s." % got[1])
-    return ["the factory was brought back: %s: %s" % got]
+        try:
+            lines = finish(config, mine[0], got[0], got[1], time.time())
+        except Exception as problem:              # off the record all the same: while it is on it, nobody works
+            failed = problem
+    with contextlib.suppress(FileNotFoundError):
+        os.remove(restart_path(config))
+    if failed:
+        raise failed
+    return lines
 
 
 # ---------------------------------------------------------------- the worker
@@ -641,8 +796,11 @@ def pending(config, now=None):
     now = time.time() if now is None else now
     out = []
     halted, installing = halt.door(config), repair.installing(config, now)
+    if os.path.lexists(repair.applying_path(config)) and not repair.not_whole(config):
+        return ["repairs"]                        # half applied, or being applied: nothing is started on that kit
     if os.path.lexists(repair.applying_path(config)) or not installing and any(
-            p.get("state") == "undo" or p.get("state") == "read" and not halted for p in repair.filed(config)):
+            p.get("state") == "undo" or p.get("state") == "read" and not halted and not repair.half_installed(config)
+            for p in repair.filed(config)):
         out.append("repairs")
     if not halted and not installing and (quiet(config) or any(r["state"] in ("asked", "doing") for r in requests(config))):
         out.append("restarts")
@@ -674,7 +832,7 @@ def whole_again(config, out):
     """A half-applied repair put back first. -> whether the kit is whole; where it cannot be, the owner is told, once."""
     path = repair.not_whole_path(config)
     try:
-        out += repair.recover(config, after=lambda files: after_repair(config, files))
+        out += repair.recover(config, after=lambda files: after_afresh(config, files))
     except Exception as problem:
         out.append("a repair stopped half way could not be put back: %s" % problem)
         if not os.path.exists(path):
@@ -692,14 +850,12 @@ def put_back(config, p):
     """A repair the millwright said did not mend it, taken out; one that cannot be stays, and the millwright and the owner are
     told. -> lines."""
     try:
-        lines = repair.undo(config, p["id"], after=lambda files: after_repair(config, files))
+        lines = repair.undo(config, p["id"], after=lambda files: after_afresh(config, files))
     except repair.Refused as problem:
         if repair.installing(config):
             return ["%s waits: %s" % (p["id"], problem)]
         return stays(config, p, str(problem))
-    repair.tell_millwright(config, "repair-%s-undone" % p["id"], "Repair %s is put back" % p["id"],
-                           "You said repair %s did not mend the fault (%s). Its files are as they were. Look for the cause "
-                           "again." % (p["id"], p["fault"]))
+    repair.tell_undone(config, p)
     return lines
 
 
@@ -733,6 +889,18 @@ def trouble(config, pid, problem):
     return ["%s: %s" % (pid, why)]
 
 
+def unable(config, r, why):
+    """A request the kit could not carry out for a fault of its own (a mark it cannot read): again at the next look, twice, then
+    no more. -> lines."""
+    if under_way(config):                         # a whole restart counts by itself (whole)
+        return ["%s: %s" % (r["id"], why)]
+    r["fails"] = (r.get("fails") or 0) + 1
+    if r["fails"] >= repair.CARRY_TRIES:
+        return finish(config, r, "failed", "the kit's own fault, %d times: %s" % (r["fails"], why), time.time())
+    save(config, r)
+    return ["%s: %s" % (r["id"], why)]
+
+
 def work(config, kind):
     """What waits of one kind. -> lines."""
     import kitreport
@@ -748,7 +916,7 @@ def work(config, kind):
                     if p.get("state") == "undo":
                         out += put_back(config, p)
                     elif p.get("state") == "read":
-                        out += repair.carry(config, p["id"], after=lambda files: after_repair(config, files))
+                        out += repair.carry(config, p["id"], after=lambda files: after_afresh(config, files))
                 except Exception as problem:      # this one's: the others go on
                     if not os.path.lexists(repair.applying_path(config)):
                         out += trouble(config, p["id"], problem)
@@ -765,7 +933,10 @@ def work(config, kind):
                 if r["state"] == "doing" and not quiet(config):       # the machine stopped in the middle of it: asked again
                     r["state"] = "asked"
                 if r["state"] == "asked":
-                    out += do(config, r)
+                    try:
+                        out += do(config, r)
+                    except Exception as problem:  # this one's: the others go on
+                        out += unable(config, r, "%s: %s" % (type(problem).__name__, problem))
         elif kind == "reports":
             out += kitreport.send(config)
         return out
@@ -789,11 +960,16 @@ def watch_over(config, now, spawn=None, up=None, loop=True):
     factory is halted, the millwright is started again when it is down, and told of any other agent that is. -> lines."""
     spawn = spawn or globals()["spawn"]
     out = []
-    sessions = up_now() if up is None else up
-    want = note_running(config, now, sessions, loop)
-    if halt.door(config) is None and not quiet(config) and not repair.installing(config, now):
-        out += keep_millwright(config, now, want, sessions)
-        out += tell_down(config, now, want, sessions)
+    try:
+        sessions = up_now() if up is None else up
+        want = note_running(config, now, sessions, loop)
+        out += repair.send_unsent(config)
+        if halt.door(config) is None and not quiet(config) and not repair.installing(config, now):
+            out += keep_millwright(config, now, want, sessions)
+            out += tell_down(config, now, want, sessions)
+            out += repair.tell_half_installed(config)
+    except Exception as problem:                  # a repair may have broken what these read: it must still come off
+        out.append("the look at what is down failed: %s: %s" % (type(problem).__name__, problem))
     for kind in pending(config, now):
         if spawn(config, kind):
             out.append("the kit's worker for %s is started" % kind)
@@ -815,7 +991,11 @@ def keep_millwright(config, now, want, sessions):
         return []
     if last is not None and now - last < (AGAIN_SECONDS if len(st["tries"]) <= TOLD_TRIES and not st["told"] else SELDOM_SECONDS):
         return []
-    out = []
+    try:
+        ask(config, stem, "the millwright is down", by="kit", now=now)
+    except repair.Refused as problem:             # asked for already, or the owner's is in the way: no start, so no try
+        return ["the millwright is down: %s" % problem]
+    out = ["the millwright is down: started again"]
     if len(st["tries"]) >= TOLD_TRIES and not st["told"]:
         st["told"] = True
         alarm(config, "millwright-down", "The millwright does not come up", "The kit started it %d times and it is still down: "
@@ -823,11 +1003,6 @@ def keep_millwright(config, now, want, sessions):
         out.append("the millwright does not come up: the owner is told")
     st["tries"] = (st["tries"] + [now])[-10:]
     repair.write_json(path, st)
-    try:
-        ask(config, stem, "the millwright is down", by="kit", now=now)
-        out.append("the millwright is down: started again")
-    except repair.Refused as problem:
-        out.append("the millwright is down: %s" % problem)
     return out
 
 
@@ -878,8 +1053,8 @@ def status_lines(config):
 
 
 def main(argv):
-    if len(argv) != 2 or argv[0] != "work" or argv[1] not in KINDS:
-        print("usage: restarts.py work %s" % "|".join(KINDS), file=sys.stderr)
+    if argv[:1] != ["after"] and (len(argv) != 2 or argv[0] != "work" or argv[1] not in KINDS):
+        print("usage: restarts.py work %s | after <file>..." % "|".join(KINDS), file=sys.stderr)
         return 2
     import fleetlib
     why = "CLAUDECODE is set" if "CLAUDECODE" in os.environ else fleetlib.owner_shell_refusal()
@@ -887,6 +1062,9 @@ def main(argv):
         print("restarts.py: refused: %s" % why, file=sys.stderr)
         return 2
     config = fleetlib.config()
+    if argv[0] == "after":
+        print(json.dumps({"failed": after_repair(config, argv[1:])}))
+        return 0
     code = 0
     try:
         lines = work(config, argv[1])

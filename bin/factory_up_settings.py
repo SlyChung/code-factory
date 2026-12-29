@@ -136,6 +136,10 @@ def main(argv):
         return 1
     try:
         config = factory_config.load()
+        if argv == ["settings"]:                  # the first thing every factory-up reads: v2.0.0 (part 6, K1)
+            import fleetlib
+            if fleetlib.in_repair_tests():
+                raise ValueError("a repair's tests start and stop nothing of the factory")
         if argv == ["listening"]:
             return 0 if listening(config) else 1
         if argv[0] == "activity":

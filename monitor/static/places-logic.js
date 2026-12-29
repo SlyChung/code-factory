@@ -31,7 +31,7 @@
   // why no place is matched to an order now, in a few words, or null: then none that could be filled is no lack of work
   function unmatched(d) {
     return d.stopped === "halt" ? "none while the factory is halted" : d.stopped === "gate" ? "none while the usage gate is shut"
-      : d.stopped === "resumed" ? "from the watcher's next turn" : !d.turning ? "not known: the watcher has not turned"
+      : d.stopped === "restart" ? "none while the kit starts the whole factory again" : d.stopped === "resumed" ? "from the watcher's next turn" : !d.turning ? "not known: the watcher has not turned"
       : d.behind ? "not known: the record has failed" : d.holding ? "picks wait for the hold to lift" : null;
   }
 
@@ -156,6 +156,7 @@
   function status(d) {
     if (d.stopped === "halt") return { bad: false, text: "The factory is halted by the owner: no place moves, and nothing is measured until it resumes." };
     if (d.stopped === "gate") return { bad: false, text: "The usage gate is shut: no place moves, and nothing is measured until it opens." };
+    if (d.stopped === "restart") return { bad: false, text: "The kit is starting the whole factory again: no place moves, and nothing is measured until it is up." };
     if (d.stopped === "resumed") return { bad: false, text: "The halt has ended: places move again from the watcher's next turn." };
     if (d.turning && d.behind) return { bad: true, text: "The watcher turns, but its record of the places has failed since " + clock(d, d.behind) + ": what stands here is from then." };
     return d.turning ? null : { bad: true, text: "The watcher has not turned in the last 10 minutes, so no extra place is open and nothing is matched to one." };

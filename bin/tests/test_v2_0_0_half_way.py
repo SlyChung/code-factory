@@ -6,6 +6,7 @@
 """
 import functools
 import os
+import shutil
 import sys
 import unittest
 from unittest import mock
@@ -49,12 +50,63 @@ class HalfWay(R.Base):
         self.carry(p["id"])
         self.assertIn("return 42", self.toy())
 
+    def test_one_nobody_is_at_work_on_is_named_and_the_owner_s_undo_takes_it_off_for_good(self):
+        p = self.read()
+        self.half(p)
+        self.assertIn("repair %s was stopped half way" % p["id"], "\n".join(repair.status_lines(self.config(), self.kit)))
+        code, out = self.kit_cmd("v1", "--yes")
+        self.assertEqual(code, 2, out)
+        self.assertIn("factory repair undo %s puts them back" % p["id"], out)
+        with mock.patch("fleetlib.config", self.config), mock.patch("fleetlib.owner_shell_refusal", lambda *a, **k: None), \
+                mock.patch.object(repair, "recover", functools.partial(repair.recover, kit=self.kit)), \
+                mock.patch("restarts.after_repair", lambda *a: None):
+            repair.body(["undo", p["id"]], None)
+        self.assertEqual((self.toy(), self.state(p["id"])), (TOY, "undone"))
+
     def test_twice_and_it_is_not_tried_again(self):
         p = self.read()
         for _ in range(2):
             self.half(p)
             repair.recover(self.config(), kit=self.kit)
         self.assertEqual((self.toy(), self.state(p["id"])), (TOY, "refused"))
+
+    def test_one_that_failed_and_was_put_back_is_not_applied_again_when_the_machine_stops_then(self):
+        p, real = self.read(), repair.run_tests
+        with mock.patch.object(repair, "run_tests", lambda cwd, tests, *a: (1, "no") if cwd == self.kit else real(cwd, tests, *a)), \
+                mock.patch.object(repair, "still_down", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            self.carry(p["id"])
+        self.assertEqual((self.toy(), self.state(p["id"])), (TOY, "undone"))
+        repair.recover(self.config(), kit=self.kit)
+        self.assertEqual((self.toy(), self.state(p["id"])), (TOY, "undone"))
+        self.assertIn("its test fails on the installed kit", self.letter("issues", "put-back"))
+        self.assertFalse(os.path.lexists(repair.applying_path(self.config())))
+
+    def test_a_not_fixed_one_whose_undo_stopped_half_way_is_told_as_put_back(self):
+        p = self.applied()
+        repair.report(self.config(), p["id"], "it is still 41", "wright", not_fixed=True)
+        with mock.patch.object(repair, "put_back", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            repair.undo(self.config(), p["id"], kit=self.kit)
+        repair.recover(self.config(), kit=self.kit)
+        self.assertEqual((self.toy(), self.state(p["id"])), (TOY, "undone"))
+        self.assertIn("Look for the cause again", self.letter("issues", "undone"))
+
+    def test_a_repair_goes_back_whatever_became_of_what_was_filed(self):
+        for lost in ("diff", "json"):
+            for stopped in (False, True):
+                with self.subTest(lost=lost, stopped=stopped):
+                    p = self.read()
+                    self.carry(p["id"])
+                    self.assertEqual(self.state(p["id"]), "applied")
+                    os.remove(repair.proposal_path(self.config(), p["id"], lost))
+                    if stopped:
+                        repair.write_json(repair.applying_path(self.config()), {"repair": p["id"], "at": 1.0, "undo": True})
+                        repair.recover(self.config(), kit=self.kit)
+                    else:
+                        repair.undo(self.config(), p["id"], kit=self.kit)
+                    state = repair.read_json(repair.proposal_path(self.config(), p["id"]), None)["state"]
+                    self.assertEqual((self.toy(), state, repair.repairs(self.config())), (TOY, "undone", []))
+                    self.assertFalse(os.path.lexists(repair.applying_path(self.config())))
+                    shutil.rmtree(repair.folder(self.config()))
 
     def test_an_undo_stopped_half_way_stays_undone(self):
         p = self.applied()
