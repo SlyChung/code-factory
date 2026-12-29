@@ -206,6 +206,9 @@ def needs(config, rec):
     goals = {r["id"]: g for g, item in rec.goals.items() for r in board.requirements(item)}
     for words in config.version_one:
         rid = words.strip().lstrip("^")
+        owner = naming.requirement_of(rid)
+        if owner:                                 # a goal renamed since he wrote it down is found by its former name
+            rid = rid.replace(owner[0], rec.known().now(owner[0]), 1)
         got = specreqs.record(rec, rid, spec, conf, before)
         if got is not None:
             state = got["state"]

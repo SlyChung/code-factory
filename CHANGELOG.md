@@ -39,7 +39,8 @@ released and is part of it.
 - **`project.version`** is the version a project arrives with.
 - **A close is refused while a repository has that tag at another commit.** A tag git could not make is made by the watcher's next
   pass, at the commit recorded; Health names it until then.
-- **No agent tags:** the fence refuses `git tag` but to read, and `git update-ref refs/tags/...`. A tag made by a program an agent runs is not
+- **No agent tags:** the fence refuses `git tag` but to read, a `push`, `fetch`, `pull` or `update-ref` that names one, and a write of git's own files for
+  them. A tag made by a program an agent runs is not
   seen by the fence; `method/naming.md` carries the rule.
 - **The Roadmap** shows the version now, the one each phase made and the one each will make.
 

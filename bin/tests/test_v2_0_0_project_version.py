@@ -132,7 +132,7 @@ class TheClose(Versions):
         self.assertEqual(projectversion.tag_pass(self.config(), P.NOW), [])
 
     def test_a_repository_whose_work_is_on_another_branch_refuses_the_close(self):
-        self.git("cases", "branch", "-m", "main", "trunk")
+        self.git("cases", "branch", "-m", "main", "stable")
         self.cmd("owner", "add", "phase", "3")
         self.sign("open", "3")
         self.no("smiths/cases has work, but the kit finds no commit on its branch main", "owner", "sign", "3", "close")
@@ -261,6 +261,11 @@ class One(Versions):
             rec.goals["p5-shop1"]["front"]["state"] = "accomplished"
             self.board._save(self.vault, rec, "goals", rec.goals["p5-shop1"], "test", P.NOW, "set", {})
         self.assertIn("proven: p5-shop1-r1", self.cmd("owner", "sign", "1.0.0").splitlines())
+
+    def test_a_goal_renamed_since_is_found_by_the_name_he_wrote(self):
+        self.set_project('version_one = ["p6-shop2-r1"]')
+        self.cmd("planner", "rename", "p6-shop2", "p6-counter")
+        self.assertIn("not proven: p6-shop2-r1 (its goal is not signed off)", self.cmd("owner", "sign", "1.0.0"))
 
     def test_nothing_written_down_is_said(self):
         self.assertIn("nothing is written down for 1.0.0", self.cmd("owner", "sign", "1.0.0"))

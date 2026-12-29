@@ -324,3 +324,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   `fetch`, `push` or `update-ref --stdin`; a vault that takes no write stopped every pass after the tags'; a repository whose work is on
   another branch was left out of a version unsaid (it refuses the close now). Four in the installer's tests, which still asked for steps
   that are gone; the way back's test of what crossing v19.6 leaves went, as no install crosses it. The fence: 57 checks for it, 3,229 in all.
+- 2026-12-29 K6 and K7, the second review: 4 findings, all real and fixed (the new checks and test fail on the code before): more ways past
+  NO_TAG (`pull`, `symbolic-ref`, shortened and bundled options, `--tags`, `--mirror`, and git's own files for tags), so the rule is now one:
+  a command of those that names a tag, or takes all of them, is refused; and a goal renamed since the owner wrote it down for 1.0.0. The
+  fence: 100 checks for it, 3,272 in all. The first full run found the simulated days and one installer test still asking for what the
+  installer no longer does (the orchestrator's letters listed, the order gaps, an anchor at a later install): put right.

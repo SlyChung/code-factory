@@ -94,7 +94,7 @@ class FromV18(Install):
         code, out = self.kit_cmd("v2.20.0", "--yes")
         self.assertEqual(code, 0, out[-3000:])
         self.assertTrue(board.exists(self.P("vault")))
-        self.assertEqual(out.count("board record (v2.19.1): "), 1, "one conversion")
+        self.assertEqual(out.count("board record (v19.1): "), 1, "one conversion")
         log = subprocess.run(["git", "-C", self.P("vault"), "log", "--format=%s"], capture_output=True, text=True).stdout
         self.assertEqual(len([l for l in log.splitlines() if "converted from the notes" in l]), 1, log)
         rec = board.load(self.P("vault"))
@@ -125,15 +125,10 @@ class FromV18(Install):
         self.assertNotEqual(code, 0)
         plan = out
         # each agent's new files
-        self.assertRegex(plan, r"(?m)^  new files for planner \(planner\): .*CLAUDE\.md")
         self.assertRegex(plan, r"(?m)^  new files for inspector \(assessor\): .*test-inspector\.md")
         # every order in flight and what becomes of it
         for n in FLIGHT.values():
             self.assertRegex(plan, r"(?m)^    p1-t\d+-wo%d-\S+ .+-> " % n)
-        # every task that becomes a gap
-        self.assertRegex(plan, r"planner: \d+ tasks of an open phase with no work orders become an `order` gap")
-        # the orchestrator's waiting letters
-        self.assertIn("2026-11-26-assessor-t21-tests-accepted.md", plan)
         # each repository whose hook changes
         self.assertRegex(plan, r"(?m)^  merge trigger ")
         for repo in self.repos:
@@ -157,10 +152,10 @@ class FromV18(Install):
         self.assertNotIn("the orchestrator places", out)
         self.assertNotIn("orchestrator's job list", out)
         self.assertRegex(out, r"(?m)^  \S*wo564\S* \(p1-t23-builders, smiths\): no stage the kit can read .*opens it on smiths' job list")
-        self.assertRegex(out, r"(?m)^  tasks claimed with no work order: p1-t26-builders \(each an `order` gap the planner")
+        self.assertRegex(out, r"(?m)^  tasks claimed with no work order: p1-t26-builders \(the planner writes their orders\)$")
         self.assertRegex(out, r"(?m)^    smiths +first job: \S*wo564\S* opens on the kit's first pass \(p1-t23-builders\)")
         self.assertRegex(out, r"(?m)^    keeper +first job: chore order for p1-t6-builders")
-        self.assertRegex(out, r"(?m)^    planner +first job: the orders for p1-t3-builders ")
+        self.assertRegex(out, r"(?m)^    planner +first job: the orders for p1-t3-builders(;|$)")
 
     def test_a_second_apply_changes_nothing(self):
         code, out = self.kit_cmd("v2.20.0", "--yes")

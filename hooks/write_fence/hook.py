@@ -399,6 +399,10 @@ class Fence:
         if op == "delete" and real in self.crew_gits():
             raise Refusal("HOOKS_PATH", "%s is a crew repository's .git, which holds the merge trigger's hook path; lane "
                           "missed: none, a crew repository is never removed by an agent" % real)
+        # v2.0.0 (part 1, K7): nor a tag's own file, or the list git packs them in
+        if any(re.search(r"/\.git/(?:refs/tags(?:/|$)|packed-refs$)", x) for x in (literal, real)):
+            raise Refusal("NO_TAG", "%s holds a repository's tags; lane missed: none, a tag is the kit's, made when the owner signs a "
+                          "version of the project" % real)
         # 0f. v17.7 (K4): an installed generated file is closed to every agent
         self.judge_generated(literal, real, op)
         # 1. the orchestrator's own root, never writable, not even by it
@@ -1112,8 +1116,6 @@ class Fence:
     @staticmethod
     def writes_tag(verb, rest):
         """Whether a git command makes, moves or deletes a tag. An option of `git tag` not known to read counts as one that writes."""
-        def is_tag(ref):
-            return ref.startswith(("refs/tags/", "tags/")) or factory_config.naming.version_key(ref[1:] if ref[:1] == "v" else ref) is not None
         if verb == "tag":
             lists, words, value = False, False, False
             for a in rest:
@@ -1128,11 +1130,19 @@ class Fence:
                 elif not a.startswith("-"):
                     words = True
             return words and not lists
-        if verb == "update-ref":
-            return "--stdin" in rest or any(a.startswith("refs/tags/") for a in rest)
-        if verb in ("push", "fetch"):
-            deletes = verb == "push" and bool({"-d", "--delete"} & set(rest))
-            return any(is_tag(a.rpartition(":")[2]) for a in rest if ":" in a or deletes)
+        if verb not in ("update-ref", "symbolic-ref", "push", "fetch", "pull", "send-pack", "fetch-pack"):
+            return False
+        for a in rest:                             # any word that names a tag, or that git takes for all of them
+            if a.startswith("--"):
+                if a[:4] == "--st" and verb in ("update-ref", "send-pack") or a[:5] in ("--tag", "--mir") or a[:4] == "--ta":
+                    return True
+                continue
+            if a.startswith("-") and verb in ("fetch", "pull") and "t" in a[1:] and a[1:].isalpha():
+                return True
+            for ref in a.lstrip("+").split(":"):
+                bare = ref[1:] if ref[:1] == "v" else ref
+                if ref == "tag" or ref.startswith(("refs/tags", "tags/")) or factory_config.naming.version_key(bare) is not None:
+                    return True
         return False
 
     def judge_tags(self, scan):
