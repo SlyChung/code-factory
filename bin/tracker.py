@@ -151,6 +151,17 @@ def place(config):
 # wanted: one card of the text wanted, or none.
 # A line of progress's entry is its text, and `done`, written before the call too: it is sent once or not at all.
 
+def _save(path, got):
+    tmp = path + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as h:
+        json.dump(got, h, indent=1, sort_keys=True)
+        h.write("\n")
+        h.flush()
+        os.fsync(h.fileno())
+    os.replace(tmp, path)
+
+
 @contextlib.contextmanager
 def record(config):
     """What is to be posted and what is up, read and written back under a lock held for no longer than that."""
@@ -162,14 +173,7 @@ def record(config):
         before = json.dumps(got, sort_keys=True)
         yield got
         if json.dumps(got, sort_keys=True) != before:
-            tmp = path + ".tmp"
-            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(fd, "w", encoding="utf-8") as h:
-                json.dump(got, h, indent=1, sort_keys=True)
-                h.write("\n")
-                h.flush()
-                os.fsync(h.fileno())
-            os.replace(tmp, path)
+            _save(path, got)
 
 
 def read(path):
@@ -581,6 +585,7 @@ def _mail(config, now):
             parts.insert(0, "The tracker has not answered since %s: %s." % (_when(config, r["down"]["since"]), r["down"]["why"]))
         import fleetagent
         import fleetwatch
+        _save(posts_path(config), r)              # a record that cannot be written files no letter: it would file it at every pass
         filed = []
 
         def letter(*a, **k):

@@ -126,6 +126,7 @@ class Client:
                 sock = socket.socket(family, kind, proto)
                 sock.settimeout(self.left() if n == len(found) else min(10, self.left() / (len(found) - n + 1)))
                 sock.connect(where)
+                sock.settimeout(self.left())      # what comes next on it, TLS first, has the rest of the time
                 return sock
             except OSError:
                 if sock is not None:

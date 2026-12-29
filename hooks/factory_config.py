@@ -416,7 +416,8 @@ def check_kinds(data, path):
             else:
                 ok = isinstance(value, want)
             if not ok:
-                raise ConfigError("%s: %s.%s is %s, not %r" % (path, table, key, KIND_WORDS[want], value))
+                raise ConfigError("%s: %s.%s is %s%s" % (path, table, key, KIND_WORDS[want],
+                                                       "" if table == "tracker" else ", not %r" % (value,)))
 
 
 # v2.0.0 (part 5, K1): the operations of [tracker], each a table {tool, args} and what its answer or its find is read by:
@@ -1070,10 +1071,10 @@ class Config:
         t.setdefault("key_file", self.layout["tools_dir"] + "/tracker/tracker.key")
         if not (isinstance(t["key_file"], str) and t["key_file"] and os.path.realpath(
                 self.at_root(t["key_file"])).startswith(os.path.realpath(tools) + os.sep)):
-            no("key_file %r is a path under layout.tools_dir, where no agent's lane reaches" % (t["key_file"],))
+            no("key_file is a path under layout.tools_dir, where no agent's lane reaches")
         import never_served
         if not never_served.secret_name(os.path.basename(t["key_file"])):
-            no("key_file %r is a name the factory's MCP server never serves, like tracker.key" % t["key_file"])
+            no("key_file is a name the factory's MCP server never serves, like tracker.key")
         for key in t:
             if key not in DEFAULTS["tracker"] and key != "key_file" and key not in TRACKER_OPS:
                 no("%s is no setting of the tracker's" % key)
@@ -1091,7 +1092,7 @@ class Config:
         if not (t["key_header"] and "{key}" in t["key_value"] or "{key}" in (t["url"] or "")):
             no("key_value has no {key}, nor has url: the key itself is in its own file, never here")
         if t["adapter"] != "mcp":
-            no("adapter %r is \"mcp\", an MCP server over HTTP: the one adapter the kit has" % t["adapter"])
+            no("adapter is \"mcp\", an MCP server over HTTP: the one adapter the kit has")
         from urllib.parse import urlsplit
         try:
             url = urlsplit(t["url"] or "")

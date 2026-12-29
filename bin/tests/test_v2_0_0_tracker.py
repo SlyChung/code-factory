@@ -1544,6 +1544,43 @@ class TheThirteenthReview(Base):
             self.assertNotIn(word, str(refused.exception))
 
 
+class TheFourteenthReview(Base):
+    """What the fourteenth review of it found."""
+
+    def test_no_setting_s_value_is_repeated(self):
+        word = "plain" + "words"
+        table = trackers.SETTINGS.format(port=1, find="", more="")
+        for name in ("adapter", "url", "key_file", "key_header", "key_value", "timeout_seconds", "mail_after_minutes"):
+            for value in (word, word + ".key", word + " " + word):
+                lines = [line for line in table.split("\n") if not line.startswith(name + " ")]
+                lines.insert(lines.index("[tracker]") + 1, '%s = "%s"' % (name, value))
+                with self.subTest(name=name, value=value):
+                    try:
+                        self.settings(tables="\n".join(lines))
+                    except factory_config.ConfigError as refused:
+                        self.assertNotIn(word, str(refused))
+
+    def test_a_record_that_cannot_be_written_files_no_letter(self):
+        self.settings(tables="")
+        self.ask()
+        with mock.patch.object(tracker.os, "replace", side_effect=OSError(28, "no space")):
+            for n in range(3):
+                with self.assertRaises(OSError):
+                    tracker._mail(self.config, NOW + HOUR + n)
+        self.assertEqual(self.letters(), [])
+        self.pass_(NOW + 2 * HOUR)
+        self.assertEqual(len(self.letters()), 1)
+
+    def test_the_rest_of_the_time_is_for_what_comes_after_the_connection(self):
+        both = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", self.far.port))] * 2
+        self.settings(more="timeout_seconds = 60")
+        with mock.patch.object(socket, "getaddrinfo", lambda *a, **k: both):
+            session = tracker.client(self.config)
+            session.until = session.clock() + 60
+            with contextlib.closing(session._reach((session.host, session.port))) as sock:
+                self.assertGreater(sock.gettimeout(), 50)
+
+
 class WithNoTracker(Base):
     def test_the_notices_go_to_the_owner_s_mailbox_and_health_says_since_when(self):
         self.settings(tables="")

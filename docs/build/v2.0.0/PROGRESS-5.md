@@ -63,3 +63,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   fifth was the tests themselves, red below a session, and 154 of 154 pass there now). A dead address of the tracker's never
   has all of a call's time; a stream that only pings is no answer; a `.env` value is looked for as a shell reads it too; no
   refusal of the settings repeats what may be the key, typed in the wrong place.
+- 2026-12-29 K1, the fourteenth review: 3 findings, all real, each fixed (3 of 3 new tests failing on the commit before). No
+  setting of the tracker's is repeated in a refusal, whichever it is; a record that cannot be written files no letter, so
+  none comes twice; the time left after a connection is the call's, not the address's share.
