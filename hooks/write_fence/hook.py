@@ -633,7 +633,7 @@ class Fence:
     def judge_payload(self, payload):
         tool = payload.get("tool_name")
         inp = payload.get("tool_input")
-        self.sub = payload.get("agent_type")
+        self.sub, self.answer = payload.get("agent_type"), None
         self.judge_read_only_subagent(payload.get("agent_type"), tool, inp)
         self.judge_housekeeper(payload.get("agent_type"), tool, inp)
         self.judge_inspector_subagent(payload.get("agent_type"), tool, inp, payload.get("agent_id"))
@@ -664,6 +664,8 @@ class Fence:
             if not isinstance(inp, dict) or not isinstance(inp.get("command"), str):
                 raise Refusal("FAIL_CLOSED", "a Bash call carries no command text")
             self.judge_bash(inp["command"])
+            if self.answer is not None:
+                self.let_answer(self.answer)
 
     def scan_writes(self, inp):
         """(scan, the accesses that write, whether any unresolved access writes) for a Bash call's command text."""
@@ -974,7 +976,7 @@ class Fence:
                 raise Refusal("SUBAGENT_WRITES", "%s is a read-only subagent and `factory %s` changes the factory; lane "
                               "missed: none, it reports to its parent, which runs it" % (sub, " ".join(c.args[:2])))
             if c.name == "factory" and c.args[:2] == ["repair", "read"] and getattr(self, "kind", None) == "millwright":
-                self.let_answer(c.args)
+                self.answer = c.args              # its note is written once the whole command is let through (judge_payload)
             real = self.kit_by_path(c)
             if real:
                 raise Refusal("SUBAGENT_WRITES", "%s is a read-only subagent and %s is the kit's own (`factory` by "

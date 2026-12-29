@@ -25,6 +25,7 @@ import re
 import shlex
 import subprocess
 import sys
+import tempfile
 import time
 
 BIN = os.path.dirname(os.path.abspath(__file__))
@@ -41,6 +42,9 @@ SERVICES = ("monitor", "watcher", "factory")
 EVERYONE = "+all"              # factory-up's name for a bare `factory down`
 COMES_UP = 180                 # seconds a watcher or a monitor started again has to show a sign of life
 LOOK_EVERY = 5
+UP_SECONDS = 1800              # one agent's start at most, its environment made anew included
+WHOLE_SECONDS = 3600           # the starts of a whole restart at most: nothing is picked or told meanwhile
+WHOLE_TRIES = 3                # how often one that fails for a fault of the kit's own is gone on with
 WATCHER_LATE = 1800            # a watcher whose last turn began longer ago is stuck: a start it waits on is covered for 900
 DOWN_SECONDS = 300             # an agent down this long is a letter to the millwright
 AGAIN_SECONDS = 300            # the millwright's own starts: twice, this far apart, then the owner, then every two hours
@@ -337,15 +341,32 @@ def finish(config, r, state, said, now):
 
 # ---------------------------------------------------------------- carried out
 
+def ended_in(command, env, seconds):
+    """A command in a session of its own, ended whole when it takes longer. -> (its exit code or None, its words, its errors
+    first)."""
+    with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as err, \
+            tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as out:
+        p = subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=err, start_new_session=True)
+        try:
+            code = p.wait(timeout=seconds)
+        except subprocess.TimeoutExpired:
+            repair.end_group(p.pid)
+            p.wait()
+            code = None
+        err.seek(0), out.seek(0)
+        return code, err.read() + "\n" + out.read()
+
+
 def factory_up(config, args, env=None):
     """The kit's own factory-up. -> (exit code, its last words)."""
     drop = ("CLAUDE_ARGS", "FACTORY_START_MODEL", "FACTORY_ASKED", "TMUX", "TMUX_PANE")
     base = {k: v for k, v in os.environ.items() if k not in drop}
     base.update(env or {}, FACTORY_TOML=config.path)
-    r = subprocess.run([os.path.join(BIN, "factory-up")] + list(args), env=base, capture_output=True, text=True,
-                       stdin=subprocess.DEVNULL)
-    lines = [ln.strip() for ln in (r.stderr + "\n" + r.stdout).splitlines() if ln.strip()]
-    return r.returncode, " / ".join(lines[:3])[:400]
+    code, said = ended_in([os.path.join(BIN, "factory-up")] + list(args), base, UP_SECONDS)
+    if code is None:
+        return 124, "factory-up %s did not end within %d minutes" % (" ".join(args), UP_SECONDS // 60)
+    lines = [ln.strip() for ln in said.splitlines() if ln.strip()]
+    return code, " / ".join(lines[:3])[:400]
 
 
 def go_on_prompt(config, stem):
@@ -543,14 +564,16 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep):
                 repair.note_try(config, "restart", [cause("factory")], r["id"], time.time())
         run(config, ["close", "--everything"])
         to("start")
-    failed = []
+    failed, first = [], time.time()
     for stem in j["agents"]:
         how = ended()
         if how:
             return over(config, how)
         if stem not in config.agents or stopped(config, stem):
             continue
-        why = start_agent(config, stem, j["asked"], run)
+        late = time.time() - first > WHOLE_SECONDS
+        why = "not started: the starts before it took over %d minutes" % (WHOLE_SECONDS // 60) if late else \
+            start_agent(config, stem, j["asked"], run)
         if why:
             failed.append("%s: %s" % (stem, why))
     how = ended()
@@ -644,7 +667,15 @@ def do(config, r, now=None):
 def whole(config):
     """The whole restart under way, on to its end, and the request it was asked by. -> lines."""
     j = under_way(config)
-    got = go_on(config)
+    try:
+        got = go_on(config)
+    except Exception as problem:                  # again at the next look, a few times: while it is on record nobody works
+        j = under_way(config) or j
+        j["fails"] = (j.get("fails") or 0) + 1
+        if j["fails"] < WHOLE_TRIES:
+            repair.write_json(restart_path(config), j)
+            raise
+        got = over(config, ("failed", "the kit's own fault, %d times: %s: %s" % (j["fails"], type(problem).__name__, problem)))
     if got is None:
         return ["the restart of the factory waits for the resume"]
     mine = [r for r in requests(config) if r["id"] == (j or {}).get("request")]
@@ -722,9 +753,7 @@ def put_back(config, p):
         if repair.installing(config):
             return ["%s waits: %s" % (p["id"], problem)]
         return stays(config, p, str(problem))
-    repair.tell_millwright(config, "repair-%s-undone" % p["id"], "Repair %s is put back" % p["id"],
-                           "You said repair %s did not mend the fault (%s). Its files are as they were. Look for the cause "
-                           "again." % (p["id"], p["fault"]))
+    repair.tell_undone(config, p)
     return lines
 
 
@@ -840,7 +869,11 @@ def keep_millwright(config, now, want, sessions):
         return []
     if last is not None and now - last < (AGAIN_SECONDS if len(st["tries"]) <= TOLD_TRIES and not st["told"] else SELDOM_SECONDS):
         return []
-    out = []
+    try:
+        ask(config, stem, "the millwright is down", by="kit", now=now)
+    except repair.Refused as problem:             # asked for already, or the owner's is in the way: no start, so no try
+        return ["the millwright is down: %s" % problem]
+    out = ["the millwright is down: started again"]
     if len(st["tries"]) >= TOLD_TRIES and not st["told"]:
         st["told"] = True
         alarm(config, "millwright-down", "The millwright does not come up", "The kit started it %d times and it is still down: "
@@ -848,11 +881,6 @@ def keep_millwright(config, now, want, sessions):
         out.append("the millwright does not come up: the owner is told")
     st["tries"] = (st["tries"] + [now])[-10:]
     repair.write_json(path, st)
-    try:
-        ask(config, stem, "the millwright is down", by="kit", now=now)
-        out.append("the millwright is down: started again")
-    except repair.Refused as problem:
-        out.append("the millwright is down: %s" % problem)
     return out
 
 

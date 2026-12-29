@@ -49,6 +49,7 @@ KIT = os.path.dirname(BIN)
 
 TEST_TIMEOUT = 900             # a repair's own tests, on a throwaway copy or the installed kit, at most this long
 SUITES_TIMEOUT = 3 * 3600      # the suites of what it touches: all of them, where the kit cannot tell which cover it
+STOP_LOOK = 5                  # seconds between two looks at whether the owner stopped the factory while the suites run
 CARRY_TRIES = 2                # how often a repair the machine stopped half way is begun again
 DAY = 86400.0
 
@@ -683,9 +684,14 @@ def run_tests(cwd, tests):
     return r.returncode, tail
 
 
-def run_suites(cwd, base):
+class Waits(Exception):
+    """What stops a repair's suites part way: the owner's halt or down, or an install."""
+
+
+def run_suites(cwd, base, stop=lambda: None):
     """The suites of what changed since base: the kit's own quick run, which runs everything where it cannot tell what
-    covers a file. -> (exit code, the lines that say how it went)."""
+    covers a file. stop(): why the run ends now, asked every few seconds, or None: the owner going back to an older release
+    waits for no suite. -> (exit code, the lines that say how it went)."""
     if not os.path.isfile(os.path.join(cwd, "run_tests.py")):
         return 1, "the kit has no run_tests.py: its suites cannot be run"
     log = os.path.join(os.path.dirname(cwd), "suites.txt")
@@ -693,8 +699,18 @@ def run_suites(cwd, base):
         # a session of its own, ended whole: a run that is stopped leaves nothing behind it
         p = subprocess.Popen([sys.executable, "-B", "run_tests.py", "--changed", base, "--quiet"], cwd=cwd, stdout=h, stderr=h,
                              stdin=subprocess.DEVNULL, env=clean_env(), start_new_session=True)
+        end = time.monotonic() + SUITES_TIMEOUT
         try:
-            code = p.wait(timeout=SUITES_TIMEOUT)
+            while True:
+                try:
+                    code = p.wait(timeout=min(STOP_LOOK, max(0, end - time.monotonic())))
+                    break
+                except subprocess.TimeoutExpired:
+                    why = stop()
+                    if why:
+                        raise Waits(why)
+                    if time.monotonic() >= end:
+                        raise
         except subprocess.TimeoutExpired:
             import signal
             os.killpg(p.pid, signal.SIGTERM)
@@ -1118,6 +1134,13 @@ def held(config, now=None):
                                  installing(config, now))
 
 
+def tell_undone(config, p):
+    if p.get("not_fixed"):                        # else the owner's own undo: it is no order
+        tell_millwright(config, "repair-%s-undone" % p["id"], "Repair %s is put back" % p["id"],
+                        "You said repair %s did not mend the fault (%s). Its files are as they were. Look for the cause again." % (
+                            p["id"], p["fault"]))
+
+
 def recover(config, kit=KIT, after=None, now=None):
     """A repair the machine stopped half way: the kept files back, halted or not, and the repair in line again, CARRY_TRIES
     times at most; what runs those files may have been started on the repair, so it is started again (after). Only under the
@@ -1141,6 +1164,8 @@ def recover(config, kit=KIT, after=None, now=None):
     save(config, p)
     os.remove(applying_path(config))
     out = ["%s was half applied: put back %s" % (pid, ", ".join(back))]
+    if j.get("undo"):
+        tell_undone(config, p)
     if p["state"] == "refused":
         out += refused(config, p, "it was stopped half way %d times" % p["begun"], time.time() if now is None else now)
     return out + still_down(config, after, back)
@@ -1173,7 +1198,7 @@ def carry(config, pid, now=None, kit=KIT, suites=None, after=None):
     """A repair a second reader passed, from its checks to the kit running it. after(files) starts again what runs those
     files, and says what did not come up (restarts.after_repair). Only under the worker's lock. -> lines."""
     clock = time.time if now is None else (lambda: now)
-    suites = suites or run_suites
+    suites = suites or (lambda cwd, base: run_suites(cwd, base, stop=lambda: held(config, clock())))
     p = load(config, pid)
     if p.get("state") != "read" or (p.get("read") or {}).get("digest") != p["digest"] or p["read"].get("wrong"):
         raise Refused("%s is %s: only a repair a second reader found nothing wrong with is applied" % (pid, p.get("state")))
@@ -1191,6 +1216,8 @@ def carry(config, pid, now=None, kit=KIT, suites=None, after=None):
     try:
         refuse_tried(config, p.get("causes") or [], p["fault"], clock(), but=pid)
         got = shown(p["diff_text"].encode("utf-8"), p["tests"], kit, suites)
+    except Waits as why:
+        return ["%s waits: %s" % (pid, why)]
     except Refused as problem:
         return refused(config, p, str(problem), clock())
     p.update(got)

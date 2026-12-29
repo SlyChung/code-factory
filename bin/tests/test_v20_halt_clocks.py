@@ -79,6 +79,7 @@ WALL = {
     ("bin/repair.py", "health", "now - (r.get('at') or now)"): "a repair's age on the calendar: a release is due, halt or not",
     ("bin/repair.py", "refuse_tried", "now - told[-1]['t']"): "the days the tries are counted over",
     ("bin/repair.py", "tried", "now - e['t']"): "the days the tries are counted over",
+    ("bin/restarts.py", "go_on", "time.time() - first"): "how long the starts of a whole restart took; a halt ends the look before the next one",
     ("bin/restarts.py", "keep_millwright", "now - last"): "the spacing of the millwright's starts, which are none in a halt",
     ("bin/restarts.py", "monitor_down", "now - beat"): "whether the monitor's collector runs now",
     ("bin/restarts.py", "watcher_down", "now - beat"): "whether the watcher turns, which it does in a halt too",

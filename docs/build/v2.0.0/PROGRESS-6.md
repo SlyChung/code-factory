@@ -55,3 +55,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   try once it ends the sessions; the watcher runs no pass before it holds its lock; the Stop hook holds mail by the same rule as `quiet`.
 - 2026-12-29 part 6, K1, review 10: 2 findings, both fixed, 4 checks failing first. Nothing is started by the kit while a repair's files are in
   and not tested yet; the Places screen names a whole restart as it names a halt and a shut gate, never a watcher at fault.
+- 2026-12-29 part 6, K1, review 11: 6 findings, all fixed, 7 checks failing first. The reader's note is written once its whole command is let
+  through (3,215 fence checks); a start that only waits its turn is no try; another user's parent ends the look at who runs a command;
+  each start has a bound, and a whole restart that keeps failing is given up and told; a not-fixed repair whose undo was cut short is
+  told as put back; the owner's halt or down ends the suites within seconds.

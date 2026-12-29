@@ -358,9 +358,9 @@ def in_repair_tests(proc="/proc", ps="ps"):
             return True
         seen.add(pid)
         entry = _proc_entry(pid, proc) or _ps_entry(pid, ps)
-        if entry is None:
-            return True                          # they run now, and whether this is one of them cannot be told
-        pid = entry[0]
+        if entry is None:                        # another user's, past which none is the kit's (as claude_ancestor's walk ends); with
+            return pid == os.getppid() and _proc_entry(os.getpid(), proc) is None and _ps_entry(os.getpid(), ps) is None
+        pid = entry[0]                           # nothing readable at all, whether this is one of them cannot be told
     return False
 
 

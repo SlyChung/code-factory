@@ -41,6 +41,31 @@ class TheWhole(R.Base):
         self.assertEqual(w.said(), ["close --everything", "up builders", "up readers", "up wright", "begin rest"])
         self.assertTrue(all(e.get("FACTORY_START_WAIT") for a, e in w.calls if a[0] == "up"), "it undoes no owner's down")
 
+    def test_one_that_keeps_failing_is_given_up_and_told(self):
+        import restarts
+        restarts.begin(self.config(), "start", ["builders"])
+        with mock.patch.object(restarts, "go_on", side_effect=OSError("no room")):
+            for n in range(restarts.WHOLE_TRIES):
+                self.assertTrue(restarts.quiet(self.config()), n)
+                try:
+                    restarts.work(self.config(), "restarts")
+                except OSError:
+                    pass
+        self.assertFalse(restarts.quiet(self.config()))
+        self.assertIn("no room", self.letter("owner", "start-failed"))
+
+    def test_the_starts_of_one_end_within_a_bound(self):
+        import restarts
+        self.assertEqual(restarts.ended_in(["sh", "-c", "sleep 60 & sleep 60"], dict(os.environ), 0.2)[0], None)
+        self.assertEqual(restarts.ended_in(["sh", "-c", "echo a; echo b >&2; exit 3"], dict(os.environ), 9), (3, "b\n\na\n"))
+        clock = iter([0.0] + [restarts.WHOLE_SECONDS + 1.0] * 99)
+        restarts.begin(self.config(), "start", ["builders", "readers"])
+        with World(self) as w, mock.patch.object(restarts.time, "time", lambda: next(clock)), \
+                mock.patch.object(restarts, "watcher_on", lambda c: False):
+            w.beat = lambda t=None: None
+            state, said = self.go(w)
+        self.assertEqual((state, [s for s in w.said() if s.startswith("up")]), ("failed", []), said)
+
     def test_one_that_ends_no_session_costs_no_try(self):
         import restarts
         for theirs, tries in (("the owner is typing", {"restart:factory": 0}), (None, {"restart:factory": 1})):
@@ -285,6 +310,17 @@ class WhoWatchesIt(R.Base):
                 restarts.work(c, "restarts")
         self.assertIn("does not come up", self.letter("owner", "millwright-down"))
         self.assertEqual(w.said().count("up wright"), 3, "twice, then once every two hours")
+
+    def test_a_start_that_waits_its_turn_is_no_try(self):
+        import restarts
+        c, now = self.config(), time.time()
+        with World(self) as w:
+            self.ran(w)
+            w.up.discard(c.session("wright"))
+            for n in range(6):                    # the worker is busy: the one request waits
+                restarts.watch_over(c, now + n * 301, spawn=lambda *a: True)
+        self.assertEqual(self.letters("owner"), [])
+        self.assertEqual(len(restarts.requests(c)), 1)
 
     def test_a_millwright_that_starts_and_ends_again_is_told_too(self):
         import restarts

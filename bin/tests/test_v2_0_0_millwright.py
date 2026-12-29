@@ -617,6 +617,10 @@ class TheCopy(R.Base):
             elsewhere = "import fleetlib; fleetlib.os.getppid = lambda: 1; print(fleetlib.owner_shell_refusal(find=lambda: None))"
             self.assertEqual(run(elsewhere, env(FACTORY_TOML=self.toml)).strip(), "None", "the kit's worker and the owner beside them")
             self.assertEqual(repair.testing(self.config()), {os.getpid()})
+            hidden = ("import fleetlib; me = fleetlib.os.getpid(); fleetlib.os.getppid = lambda: 4242; real = fleetlib._proc_entry; "
+                      "fleetlib._proc_entry = lambda pid, proc: real(pid, proc) if pid == me else None; fleetlib._ps_entry = lambda *a: None; "
+                      "print(fleetlib.owner_shell_refusal(find=lambda: None))")
+            self.assertEqual(run(hidden, env(FACTORY_TOML=self.toml)).strip(), "None", "parents hidden: the walk ends, as another user's do")
         repair.write_json(os.path.join(repair.testing_dir(self.config()), str(os.getppid())), {})
         self.assertFalse(repair.testing(self.config()), "one left by a machine that stopped, its number another's now")
         self.assertEqual(run(ask, env(FACTORY_TOML=self.toml, FACTORY_REPAIR_TESTS="/another/factory.toml")).strip(), "None",
@@ -629,6 +633,20 @@ class TheCopy(R.Base):
         self.assertEqual(count(copy), count(self.kit) + 1, "the release's commits are in it: some of its tests read them")
         self.assertEqual(repair.git(copy, "remote").stdout, "", "and no way back to the kit")
         self.assertEqual(repair.run_suites(copy, "HEAD")[0], 1, "a kit with no runner cannot show that they pass")
+
+    def test_the_suites_end_when_the_owner_stops_the_factory(self):
+        import restarts
+        p, began = self.read(), time.monotonic()
+        with open(os.path.join(self.kit, "run_tests.py"), "w") as h:
+            h.write("import time\ntime.sleep(120)\n")
+        self.git("add", "run_tests.py")
+        self.git("commit", "-qm", "a slow one")
+        with mock.patch.object(repair, "STOP_LOOK", 0.2), mock.patch.object(
+                restarts, "stopped", lambda c, name=None: time.monotonic() - began > 3):
+            said = repair.carry(self.config(), p["id"], kit=self.kit)
+        self.assertIn("waits: the owner stopped the factory", said[0])
+        self.assertEqual((self.state(p["id"]), self.toy()), ("read", TOY))
+        self.assertLess(time.monotonic() - began, 60)
 
     def test_a_repair_s_new_test_has_a_time_in_the_copy_and_the_one_before_it(self):
         os.makedirs(os.path.join(self.kit, "tests"), exist_ok=True)
