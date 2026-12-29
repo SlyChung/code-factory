@@ -21,3 +21,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K1, the third review: 11 findings, all real, each fixed (12 of 13 new tests failing on the commit before; the
   thirteenth asks Health what the code before had to be told). The worst: a notice its caller changed came down and did
   not go up, and one text held twice stopped every letter. Health reads from the record alone whether a tracker is set.
+- 2026-12-29 K1, the fourth review: 10 findings, all real, each fixed (10 of 10 new tests failing on the commit before). A
+  halt stops a pass under way; a changed or a new address is tried at once; when the pass cannot run at all, the watcher
+  mails what is overdue by the settings it holds; a notice of the kit's has a place of its own on the record.

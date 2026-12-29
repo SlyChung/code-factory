@@ -201,6 +201,11 @@ def digest(post):
     return hashlib.sha256(("%s\0%s" % (post.get("title") or "", post["text"])).encode("utf-8")).hexdigest()[:16]
 
 
+def _named(key, to):
+    """A notice's key on the record: the kit's own place keeps its own."""
+    return "kit " + key if to == "kit" else key
+
+
 def _want(r, key, title, text, now, own=False, to="owner"):
     """The entry of a notice wanted, its wait begun again when what it says is new since it last reached the owner."""
     post = r["posts"].get(key) or {"op": "notice", "since": now, "cards": []}
@@ -235,14 +240,15 @@ def want_progress(config, key, text, now=None):
 def settled(config, key, now=None):
     """What the notice asked is settled, however it was: it comes down at the next pass, or never goes up."""
     with record(config) as r:
-        post = r["posts"].get(key)
-        if post is None or post["op"] == "progress":
-            return
-        if post["cards"]:
-            post["down"] = True
-            post.pop("tried", None)
-        else:
-            del r["posts"][key]
+        for k in (key, _named(key, "kit")):
+            post = r["posts"].get(k)
+            if post is None or post["op"] == "progress":
+                continue
+            if post["cards"]:
+                post["down"] = True
+                post.pop("tried", None)
+            else:
+                del r["posts"][k]
 
 
 # ---------------------------------------------------------------- what is to be done now
@@ -290,7 +296,7 @@ def due(config, now, r=None):
     """Whether a pass has anything to do."""
     r = read(posts_path(config)) if r is None else r
     posts = r["posts"].values()
-    if r.get("broke") or r.get("tell") or bool(r.get("unset")) == is_set(config) or any(_to_mail(config, p, now) for p in posts):
+    if r.get("broke") or r.get("tell") or r.get("place") != (place(config) or r.get("place")) or bool(r.get("unset")) == is_set(config) or any(_to_mail(config, p, now) for p in posts):
         return True
     if not is_set(config) or r.get("down") and now - r["down"]["last"] < RETRY:
         return False
@@ -513,10 +519,11 @@ def _when(config, t):
 
 
 def _moved(config, r):
-    """Another tracker than the one the record is of: nothing is up there, and no id of the old one's means anything."""
+    """Another tracker than the one the record is of: nothing is up there, and no id of the old one's means anything.
+    -> whether it is another, or the first."""
     here = place(config)
     if here is None or r.get("place") == here:
-        return
+        return False
     if r.get("place"):
         for key, p in list(r["posts"].items()):
             for name in ("tried", "refusals", "why"):
@@ -526,13 +533,19 @@ def _moved(config, r):
                 _tidy(r, key)
         r.pop("down", None)
     r["place"] = here
+    return True
 
 
 def broke(config, problem, now=None):
     """A pass that died: for Health, until one runs through."""
     with record(config) as r:
-        r["broke"] = {"since": (r.get("broke") or {}).get("since", time.time() if now is None else now),
-                      "why": type(problem).__name__}
+        r.setdefault("broke", {"since": time.time() if now is None else now,
+                               "why": problem if isinstance(problem, str) else type(problem).__name__})
+
+
+def _halted(config):
+    import halt
+    return halt.read(config) is not None
 
 
 def ticking(now):
@@ -545,11 +558,11 @@ def flush(config, now=None, open_client=client):
     """One pass: what is wanted, done; what waited too long, mailed. -> [(what, a line)]"""
     clock, out = ticking(now), []
     with sender(config) as mine:
-        if not mine:
+        if not mine or _halted(config):
             return out
         with record(config) as r:
             now = clock()
-            _moved(config, r)
+            fresh = _moved(config, r)
             for key in list(r["posts"]):
                 _tidy(r, key, own=True)
             if is_set(config):
@@ -562,7 +575,7 @@ def flush(config, now=None, open_client=client):
             keys = [k for k, p in sorted(r["posts"].items(), key=lambda kp: (kp[1].get("tried") or 0, kp[1]["since"], kp[0]))
                     if _next(config, p, now)[0]]  # one that failed goes after the rest
             down = r.get("down")
-        if is_set(config) and (now - down["last"] >= RETRY if down else keys):
+        if is_set(config) and (now - down["last"] >= RETRY if down else keys or fresh):
             out += _send(config, keys, clock, open_client)
         out += _mail(config, clock())
         with record(config) as r:
@@ -576,6 +589,8 @@ def _send(config, keys, clock, open_client):
         session = open_client(config)
         session.open()
         for key in keys:
+            if _halted(config):                   # the owner's halt, while this pass was under way
+                break
             try:
                 out += [("tracker", line) for line in _bring(config, session, key, clock)]
             except Trouble as failure:
@@ -608,9 +623,9 @@ def notice(config, key, title, text, to="owner", now=None):
     answer was lost is looked for where the settings say how, and is not sent again otherwise (lost() says so).
     to="kit": the table [tracker.kit], another place of the same tracker, where one a key is put up and stays; without
     one, False."""
-    clock = ticking(now)
+    clock, key = ticking(now), _named(key, to)
     try:
-        if not is_set(config) or to not in ("owner", "kit") or to == "kit" and not config.tracker.get("kit"):
+        if not is_set(config) or _halted(config) or to not in ("owner", "kit") or to == "kit" and not config.tracker.get("kit"):
             return False
         with sender(config, wait=config.tracker["timeout_seconds"]) as mine:
             if not mine:
@@ -634,7 +649,7 @@ def notice(config, key, title, text, to="owner", now=None):
 def lost(config, key):
     """Whether this notice was sent and no answer came: it may be up."""
     try:
-        return any(not c.get("up") for c in (_entry(config, key) or {}).get("cards") or ())
+        return any(not c.get("up") for k in (key, _named(key, "kit")) for c in (_entry(config, k) or {}).get("cards") or ())
     except (OSError, ValueError):
         return False
 
@@ -666,7 +681,7 @@ def health_at(path, tz=None):
                 "the tracker: no answer since %s (%s); notices go to the owner's mailbox"
                 % (at(down["since"]).strftime("%Y-%m-%d %H:%M"), down["why"])}
     refused = [p for p in posts if p.get("refusals") and not p.get("own") and not p.get("done") and (
-        p.get("cards") or not p.get("mailed"))]   # what is still to be done and is refused
+        not p.get("mailed") or any(c.get("up") for c in p["cards"]))]     # what is still to be done and is refused
     if refused:
         return {"tone": "red", "since": None, "text": "the tracker refuses %d post%s: %s" % (
             len(refused), "" if len(refused) == 1 else "s", refused[0].get("why"))}
@@ -682,7 +697,14 @@ RUNNING = []                             # the pass this watcher started last
 
 def start_pass(config, now):
     """The watcher's: a pass started beside it when there is something to do, never waited for. -> [(what, a line)]"""
-    if RUNNING and RUNNING[0].poll() is None or not due(config, now):
+    ended = RUNNING[0].poll() if RUNNING else 0
+    if ended is None:
+        return []
+    if ended:                                     # it could not run: the settings changed to ones it cannot read, or a fault
+        RUNNING.clear()
+        broke(config, "it ended with exit %d" % ended, now)
+        return _mail(config, now)                 # so what is overdue is mailed from here, by the settings the watcher holds
+    if not due(config, now):
         return []
     with sender(config) as free:
         if not free:                              # the last one is still at it
@@ -798,7 +820,8 @@ def close(config, session, ref, line):
 
 def status(config, out):
     got = health_at(posts_path(config), zone(config))
-    print(got["text"] if got else "no tracker is set: notices go to the owner's mailbox", file=out)
+    print(got["text"] if got else "a tracker is set, and nothing has been sent to it yet" if is_set(config) else
+          "no tracker is set: notices go to the owner's mailbox", file=out)
     for key, p in sorted(read(posts_path(config))["posts"].items()):
         if p["op"] == "notice":
             print("  %s: %s" % (key, "up" if any(c.get("up") for c in p["cards"]) else "sent, and no answer came" if p["cards"] else

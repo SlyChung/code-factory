@@ -806,6 +806,96 @@ class TheThirdReview(Base):
         self.assertEqual(self.health()["tone"], "red")
 
 
+class TheFourthReview(Base):
+    """What the fourth review of it found."""
+
+    def test_a_connection_that_uses_up_the_time_ends_no_pass(self):
+        self.settings(more="timeout_seconds = 1")
+        real = trackermcp.http.client.HTTPConnection.connect
+
+        def slow(conn):
+            time.sleep(1.1)
+            real(conn)
+        self.ask()
+        with mock.patch.object(trackermcp.http.client.HTTPConnection, "connect", slow):
+            self.pass_()
+            self.pass_(NOW + HOUR)
+        self.assertEqual(len(self.letters()), 1)
+
+    def test_another_address_starts_a_pass(self):
+        self.ask()
+        self.pass_()
+        self.assertFalse(tracker.due(self.config, NOW + HOUR))
+        self.far = trackers.Tracker().start()
+        self.addCleanup(self.far.stop)
+        self.settings()
+        self.assertTrue(tracker.due(self.config, NOW + HOUR))
+
+    def test_a_tracker_first_set_is_tried_at_once(self):
+        self.far.stop()
+        self.pass_()
+        self.assertEqual(self.health()["tone"], "red")
+
+    def test_a_post_that_failed_once_and_was_mailed_leaves_health_alone(self):
+        self.far.fails = {"add_task": (500, -1)}
+        self.ask()
+        self.pass_()
+        self.far.fails = {}
+        self.pass_(NOW + HOUR)
+        self.assertEqual((len(self.letters()), self.health()["tone"]), (1, "green"))
+
+    def test_status_before_the_first_pass(self):
+        out = io.StringIO()
+        tracker.status(self.config, out)
+        self.assertIn("nothing has been sent to it yet", out.getvalue())
+
+    def test_a_halt_stops_a_pass_under_way(self):
+        import halt
+        self.ask(key="a")
+        self.ask(key="b", now=NOW + 1)
+        halted = []
+        self.far.before = lambda name: halted.append(1)
+        with mock.patch.object(halt, "read", lambda config: {"t": NOW} if halted else None):
+            self.pass_(NOW + 2)
+            self.assertFalse(tracker.notice(self.config, "c", "t", "x", now=NOW))
+            self.pass_(NOW + HOUR)
+        self.assertEqual((len(self.far.tasks), self.letters()), (1, []))
+
+    def test_the_mcp_server_s_own_secret_whatever_its_file_is_called(self):
+        path = os.path.join(self.tmp, "_tools", "private", "mcp.secret")
+        os.makedirs(os.path.dirname(path))
+        for more in ("", "OTHER=1\n"):
+            with open(path, "w") as h:
+                h.write("FACTORY_MCP_SECRET=plainwordsplainwords\n" + more)
+            self.settings(rest='\n[mcp]\nsecret_file = "%s"\n' % path)
+            self.assertIn("secret files", outgoing.refusal(self.config, "it is plainwordsplainwords") or "")
+
+    def test_the_password_in_an_address(self):
+        with open(os.path.join(self.tmp, ".env"), "w") as h:
+            h.write("SHOP=db://shop:" + "plainwords" + "@db/shop\n")
+        self.assertIn("secret files", outgoing.refusal(self.config, "sign in with plainwords") or "")
+
+    def test_one_key_for_both_places(self):
+        self.settings(rest='\n[tracker.kit]\ntool = "add_task"\nargs = { title = "{title}", notes = "{text}", labels = ["kit"] }\n')
+        for to in ("owner", "kit"):
+            self.assertTrue(tracker.notice(self.config, "d1", "t", "x", to=to, now=NOW))
+        self.assertEqual([t["labels"] for t in self.far.tasks], [["factory"], ["kit"]])
+        tracker.settled(self.config, "d1", NOW)
+        self.pass_(NOW + 1)
+        self.assertEqual([t["labels"] for t in self.far.open_tasks()], [["kit"]])
+        self.assertEqual(tracker.read(tracker.posts_path(self.config))["posts"], {})
+
+    def test_settings_the_pass_cannot_read_stop_no_letter(self):
+        self.ask()
+        with open(self.toml, "a") as h:
+            h.write("\nnot toml")
+        fleetwatch.tracker_pass(self.config, NOW)
+        tracker.RUNNING[0].wait()
+        fleetwatch.tracker_pass(self.config, NOW + HOUR)
+        self.assertEqual(len(self.letters()), 1)
+        self.assertIn("fails since", self.health()["text"])
+
+
 class WithNoTracker(Base):
     def test_the_notices_go_to_the_owner_s_mailbox_and_health_says_since_when(self):
         self.settings(tables="")

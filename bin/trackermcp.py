@@ -138,14 +138,15 @@ class Client:
                 more = {"context": ssl.create_default_context()} if self.secure else {}
                 conn = kind(self.host, self.port, timeout=self.left(), **more)
                 conn.connect()
+                left = self.left()
             except (OSError, http.client.HTTPException, UnicodeError) as problem:
                 raise Down("the tracker cannot be reached (%s)" % type(problem).__name__) from None
             sock = conn.sock                      # each read is bounded by itself; this bounds them all
-            late = threading.Timer(self.left(), _hang_up, (sock,))
+            late = threading.Timer(left, _hang_up, (sock,))
             late.daemon = True
             late.start()
             try:
-                sock.settimeout(self.left())
+                sock.settimeout(left)
                 conn.request("POST", self.target, body, headers)
                 got = conn.getresponse()
                 return got.status, got.headers, self._answer(conn, got, message.get("id"))

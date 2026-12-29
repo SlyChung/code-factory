@@ -51,9 +51,9 @@ def _values(path):
     lines = [s for s in lines if s.strip() and not s.lstrip().startswith("#")]
     for line in lines:
         m = ENV_LINE.match(line)
-        if m is None or not settings:
-            if len(lines) == 1 and len(line.strip()) >= 6:
-                yield line.strip()
+        if len(lines) == 1 and (m is None or not settings) and len(line.strip()) >= 6:
+            yield line.strip()
+        if m is None:
             continue
         name, value = m.group(1), m.group(2)
         if not value:
@@ -62,6 +62,9 @@ def _values(path):
         if SECRET_NAME.search(name) and len(value) >= 6 or (
                 len(value) >= 12 and re.search(r"\d", value) and re.search(r"[A-Za-z]", value)):
             yield value
+        inside = re.search(r"://[^\s/:@]*:([^\s/@]{6,})@", value)       # an address with its password in it
+        if inside:
+            yield inside.group(1)
 
 
 def _rows(text):
