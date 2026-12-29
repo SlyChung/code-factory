@@ -142,9 +142,18 @@ env_args=()
 if [ -n "${FACTORY_COLLECTOR_PY:-}" ]; then env_args=(-e "FACTORY_COLLECTOR_PY=$FACTORY_COLLECTOR_PY"); fi
 if [ -n "${FACTORY_TOML:-}" ]; then env_args+=(-e "FACTORY_TOML=$FACTORY_TOML"); fi
 # the collector's exit status is printed as the pane's last line too, for when tmux does not record it
-tm new-session -d -s "$name" -x 200 -y 50 "${env_args[@]}" \
-    bash -c '"$0" "$@"; s=$?; printf "[collector exit status %s]\n" "$s"; exit "$s"' "$here/start-collector.sh" "$@" \; \
-    set-option -w -t "=$name:" remain-on-exit on || { echo "factory-monitor.sh: could not start tmux session $name" >&2; exit 1; }
+# v2.0.0 (part 6, K1): asked for up to three times, as factory-up asks for an agent's: the tmux server ends with its last
+# session (the dead one cleared above), and a start that meets it ending is told "server exited unexpectedly".
+for try in 1 2 3; do
+    tm new-session -d -s "$name" -x 200 -y 50 "${env_args[@]}" \
+        bash -c '"$0" "$@"; s=$?; printf "[collector exit status %s]\n" "$s"; exit "$s"' "$here/start-collector.sh" "$@" \; \
+        set-option -w -t "=$name:" remain-on-exit on && break
+    if [ "$try" = 3 ] || tm has-session -t "=$name" 2>/dev/null; then
+        echo "factory-monitor.sh: could not start tmux session $name" >&2
+        exit 1
+    fi
+    sleep 0.5
+done
 
 echo "factory-monitor: started (tmux session $name)"
 wait_for_login
