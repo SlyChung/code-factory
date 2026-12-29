@@ -610,7 +610,7 @@ class Reader:
         if self.kind not in ("vault", "trade"):    # v16.4: the planner, the inspector, the millwright: only that file
             if self.kind == "inspector" and self.own:
                 self.judge_inspector_bash(scan)
-            self.judge_worked_out(scan, command)
+            self.judge_worked_out(scan, command, bs.brace_expand)
             for access in scan.accesses:
                 literal = os.path.normpath(access.path)
                 self.judge_path(literal, os.path.realpath(literal), access.recursive or access.operation == "search",
@@ -625,7 +625,7 @@ class Reader:
         else:
             for seen in scan.commands:
                 self.judge_trade_command(seen)
-            self.judge_worked_out(scan, command)
+            self.judge_worked_out(scan, command, bs.brace_expand)
         for access in scan.accesses:
             content = access.operation in ("read", "search", "maybe_read")
             recursive = access.recursive or access.operation == "search"
@@ -642,11 +642,28 @@ class Reader:
             any(c and under(os.path.realpath(c), os.path.dirname(self.watch)) for c in (self.cwd, *cwds)) or
             any(re.search(r"(?<![\w.-])%s(?![\w.-])" % re.escape(name), command) for name in self.tools_names)))
 
-    def judge_worked_out(self, scan, command):
+    def patterns_reach(self, command, cwds, expand):
+        """v2.0.0: whether a pattern in the command's text (`_tools/*/*`) takes in one of the owner's files, or a folder on
+        the way to one where the text goes on below it (`$d/*`)."""
+        text = command.replace('"', "").replace("'", "")
+        below = re.search(r"\$\{?\w+\}?/", text)
+        owned = [f.split(os.sep) for f in self.owner_files if os.path.exists(f)]
+        for word in {w for part in re.split(r"[\s;|&()<>]+", text) if re.search(r"[*?\[]", part) for w in expand(part)}:
+            for base in {self.cwd, *(c for c in cwds if c)}:
+                parts = self.resolve(word, base)[1].split(os.sep)
+                deep = parts.index("**") if "**" in parts else None
+                for file in owned:
+                    whole = len(parts) == len(file) or below and len(parts) < len(file)
+                    if (whole or deep is not None) and all(fnmatch.fnmatchcase(f, p) for f, p in zip(file, parts[:deep])):
+                        return True
+        return False
+
+    def judge_worked_out(self, scan, command, expand):
         """v21.4 (K5): the watcher's files are named by their day, so a reading command given a word worked out as it runs,
         or run in a folder that is, is refused where the text names them (near_watch) or it runs in their folder. It
         closes the ordinary ways to such a file, not one built to pass: the CHANGELOG says what it does not see."""
-        near = self.near_watch(command, [seen.cwd for seen in scan.commands])
+        cwds = [seen.cwd for seen in scan.commands]
+        near = self.near_watch(command, cwds) or self.patterns_reach(command, cwds, expand)
         for seen in scan.commands:
             here = near or any(under(os.path.realpath(seen.cwd or self.cwd), f) for f in self.folders)
             if seen.name not in TRADE_READERS or not here:

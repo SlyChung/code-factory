@@ -72,3 +72,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   is at `result` too; a secret file is read whole and in whatever it is written; the read hook refuses a loop over the key's
   folder, as over the watcher's. A quick run of the commit two before: 10,076 run, 10,073 passed, 3 skipped (the retired
   verdict template, the drain's python fallback, no python3.10), 46 test files left out.
+- 2026-12-29 K1, the sixteenth review: 5 findings, all real, each fixed (4 of 4 tests, one of them the read fence's own,
+  failing on the commit before). The read hook refuses a loop whose pattern takes in one of the owner's files, from whatever
+  folder above it; the key's file has a folder of its own and is no other secret's; a blank id is none; a list that a
+  library sends as a text for each row, or as none, is read as one.

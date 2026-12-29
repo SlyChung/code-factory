@@ -53,6 +53,13 @@ class Refused(Trouble):
     pass
 
 
+def _read(text):
+    try:
+        return json.loads(text)
+    except (ValueError, RecursionError):
+        return None
+
+
 def _hang_up(sock):
     try:
         sock.shutdown(socket.SHUT_RDWR)
@@ -364,8 +371,9 @@ class Client:
             got = self._run(name, args, _mirrored(schema, args))
         if got.get("resultType", "complete") != "complete":
             raise Refused("the tool %s asks for something more before it answers, and nobody is there to give it" % name)
-        text = "\n".join(c["text"] for c in got.get("content") or () if isinstance(c, dict) and c.get("type") == "text"
-                         and isinstance(c.get("text"), str))
+        texts = [c["text"] for c in got.get("content") or () if isinstance(c, dict) and c.get("type") == "text"
+                 and isinstance(c.get("text"), str)]
+        text = "\n".join(texts)
         if got.get("isError"):
             raise Refused("the tool %s refused it: %s" % (name, self.clean(text or "no reason given")), ran=True)
         whole = got.get("structuredContent")
@@ -373,8 +381,10 @@ class Client:
             if set(whole) != {"result"} or not isinstance(whole["result"], str):
                 return whole
             text = whole["result"]                # a tool that answers in one text, wrapped by its library
-        try:
-            read = json.loads(text)
-        except (ValueError, RecursionError):
-            read = None
+        elif not texts:
+            return {"text": "", "result": []}     # a library's empty list: it sends a list as a text for each row
+        read = _read(text)
+        if read is None and len(texts) > 1:
+            rows = [_read(t) for t in texts]
+            read = rows if all(isinstance(r, dict) for r in rows) else None
         return read if isinstance(read, dict) else {"result": read} if isinstance(read, list) else {"text": text, "result": text}

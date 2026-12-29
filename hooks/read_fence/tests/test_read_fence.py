@@ -477,8 +477,14 @@ class TheTrackersKey(ReadFence):
                                     "ls %s | while read f; do cat $f; done"):
                         code, err = self.run_hook(agent, "Bash", {"command": command % os.path.dirname(path)})
                         self.assertEqual(code, 2, command)
-            code, err = self.run_hook("planner", "Bash", {"command": "for f in docs/*; do cat $f; done"})
-            self.assertEqual(code, 0, err)
+                    for command in ("for f in %s/*/*; do cat $f; done", "for d in %s/*; do cat $d/*; done"):
+                        code, err = self.run_hook(agent, "Bash", {"command": command % self.P("_tools")})
+                        self.assertEqual(code, 2, command)
+            tools = self.P("_tools")
+            for command in ("for f in docs/*; do cat $f; done", "for f in %s/kit/*; do cat $f; done" % tools,
+                            "n=3; ls %s/*; head -$n x" % tools):
+                code, err = self.run_hook("planner", "Bash", {"command": command})
+                self.assertEqual(code, 0, err)
 
 
 class ThePermissionRecords(ReadFence):

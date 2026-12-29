@@ -36,7 +36,7 @@ The first three are required; the last three come together or not at all. Two mo
 about the kit itself goes.
 
 `args` holds texts, numbers, true or false, lists and tables: a date goes in quotes. `{key}` in it is twelve letters and digits, new each time a notice is put up, to find it by (never the tracker's key). An answer is read at a dotted path, a
-number for a place in a list: `task.id`, `tasks.0.id`; `0.id` when the answer is itself a list, and `result` when it is one plain text.
+number for a place in a list: `task.id`, `tasks.0.id`; `0.id` (or `result.0.id`) when the answer is itself a list, and `result` when it is one plain text.
 
 ```toml
 [tracker]
@@ -92,7 +92,7 @@ folder, or rows of data is not posted: it goes to your mailbox, which says what 
 
 **What the key is safe from.** The read hook refuses its file to every agent, and the write fence keeps it from being
 changed. But the agents run as your user on this machine: a program an agent starts by a way neither hook can read
-could open it. Give the factory a key that can do only what the table asks, in one project of the tracker, if your
+could open it, and the read hook reads the ordinary ways to a file, not a command built to pass it. Give the factory a key that can do only what the table asks, in one project of the tracker, if your
 tracker has such keys.
 
 ## What the adapter needs

@@ -99,9 +99,13 @@ NOTHING = object()
 
 
 def _opened(answer, path):
-    """An answer that is a bare list comes wrapped, {"result": the list}: a path that begins with a number is into the list."""
-    bare = isinstance(answer, dict) and set(answer) == {"result"} and path.split(".")[0].isdigit()
-    return answer["result"] if bare else answer
+    """An answer that is a list comes wrapped, {"result": the list}, and one of a single row may come as that row alone: a
+    path that begins with a number is into the list, and one that begins with `result` into either."""
+    first = path.split(".")[0]
+    if not isinstance(answer, dict) or not (first.isdigit() or first == "result" and "result" not in answer):
+        return answer
+    rows = answer["result"] if isinstance(answer.get("result"), list) and set(answer) <= {"result", "text"} else [answer]
+    return rows if first.isdigit() else {"result": rows}
 
 
 def pick(answer, path):
@@ -445,7 +449,7 @@ def _put_up(config, session, key, post, clock):
             ref = pick(answer, op["id"])
         except Refused:
             pass
-        ref = ref if isinstance(ref, (str, int)) and not isinstance(ref, bool) else None
+        ref = ref if isinstance(ref, (str, int)) and not isinstance(ref, bool) and str(ref).strip() else None
     if ref is None and "id" in places(config.tracker["takedown"]["args"]) and post.get("to") != "kit":
         raise Lost("the tracker took the notice and did not say which it is", 0)
     _card(config, key, card["token"], up=True, id=ref)

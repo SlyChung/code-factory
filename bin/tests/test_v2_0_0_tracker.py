@@ -1635,6 +1635,42 @@ class TheFifteenthReview(Base):
                 self.assertIn("secret files", outgoing.refusal(self.config, "it is %s here" % word) or "")
 
 
+class TheSixteenthReview(Base):
+    """What the sixteenth review of it found."""
+
+    def says(self, *texts):
+        got = {"content": [{"type": "text", "text": t} for t in texts]}
+        with tracker.client(self.config) as session, mock.patch.object(session, "ask", lambda *a: got):
+            return session.call("find_tasks", {})
+
+    def test_a_list_sent_as_a_text_for_each_row(self):
+        one, two = '{"id": "A", "notes": "ref abcdef"}', '{"id": "B"}'
+        for texts, ids in (((), []), ((one,), ["A"]), ((one, two), ["A", "B"]), (("[%s, %s]" % (one, two),), ["A", "B"])):
+            with self.subTest(texts=texts):
+                answer = self.says(*texts)
+                self.assertEqual([r["id"] for r in tracker.pick(answer, "result")], ids)
+                for path in ("0.id", "result.0.id"):
+                    self.assertEqual(tracker.pick(answer, path), ids[0] if ids else tracker.NOTHING)
+                    self.assertEqual(tracker._found(answer, path, "abcdef"), "A" if ids else tracker.NOTHING)
+        self.assertEqual(tracker.pick(self.says(one), "id"), "A")
+        self.assertEqual(tracker.pick(self.says("T-1"), "result"), "T-1")
+        self.assertEqual(tracker.pick(self.says("one", "two"), "text"), "one\ntwo")
+
+    def test_an_id_that_is_blank_is_none(self):
+        self.settings(find=trackers.FIND)
+        self.far.run, run = (lambda name, a: {"task": {"id": " "}} if name == "add_task" and run(name, a) else run(name, a)), self.far.run
+        self.ask()
+        self.pass_()
+        self.assertEqual(self.cards("q1", up=True), [])
+        self.pass_(NOW + 11 * MIN)
+        self.assertEqual([c["id"] for c in self.cards("q1", up=True)], ["T-1"])
+
+    def test_a_key_file_in_no_other_s_place(self):
+        for where in ("_tools/his.key", "_tools/monitor/front-door.key", "_tools/mcp/secret.env"):
+            with self.subTest(where=where), self.assertRaises(factory_config.ConfigError):
+                self.settings(more='key_file = "%s"' % where)
+
+
 class WithNoTracker(Base):
     def test_the_notices_go_to_the_owner_s_mailbox_and_health_says_since_when(self):
         self.settings(tables="")
