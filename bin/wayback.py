@@ -132,27 +132,29 @@ def owner_records(config):
     if isinstance(key, str):                                           # what is up there, which no way back takes down
         out.add(os.path.realpath(config.at_root(key)))
     out.add(os.path.realpath(os.path.join(tools, "tracker", "posts.json")))
-    return out | _files_in(owner_folders(config))
+    return out
 
 
 def owner_folders(config):
-    """v2.0.0 (part 5, K1): the folders whose every file is an owner record: the tracker's (an older key, what a stopped
-    command left)."""
+    """v2.0.0 (part 5, K1): the folders that are an owner record whole: the tracker's (an older key, what a stopped command
+    left, what a pass is writing now). Never copied, and never looked into on the way back."""
     return [os.path.realpath(os.path.join(config.at_root(config.layout["tools_dir"]), "tracker"))]
 
 
-def _files_in(folders):
-    return {os.path.join(d, n) for top in folders for d, _, names in os.walk(top) for n in names
-            if not os.path.islink(os.path.join(d, n))}
+def _left_out(d, names, owners, folders):
+    """What of a folder a point does not copy."""
+    return {x for x in names if x == "__pycache__" or os.path.realpath(os.path.join(d, x)) in owners | set(folders)}
 
 
 def _kept_under(point, top):
     """v21.1: the live owner records under a folder (or the record itself): each a plain file at its own stored path,
     no link on the way (owner_problems refuses the way back before anything else)."""
     real_top = os.path.realpath(top)
-    return {p for p in set(point.get("owner_records") or ()) | _files_in(point.get("owner_folders") or ())
-            if (p == real_top or p.startswith(real_top + os.sep)) and os.path.isfile(p) and not os.path.islink(p)
-            and os.path.realpath(p) == p}
+    folders = {p for p in point.get("owner_folders") or () if p.startswith(real_top + os.sep) and os.path.isdir(p)
+               and os.path.realpath(p) == p}
+    return folders | {p for p in point.get("owner_records") or ()
+                      if (p == real_top or p.startswith(real_top + os.sep)) and os.path.isfile(p) and not os.path.islink(p)
+                      and os.path.realpath(p) == p and not any(p.startswith(f + os.sep) for f in folders)}
 
 
 def _under(path, top):
@@ -225,6 +227,8 @@ def _clear(path, kept):
     real = os.path.realpath(path)
     holders = _holders(path, kept)
     for d, dirs, names in os.walk(real, topdown=False):
+        if any(d == k or d.startswith(k + os.sep) for k in kept):
+            continue                              # in a folder kept whole
         for n in names:
             p = os.path.join(d, n)
             if os.path.islink(p) or p not in kept:
@@ -233,7 +237,7 @@ def _clear(path, kept):
             p = os.path.join(d, n)
             if os.path.islink(p):
                 os.remove(p)
-            elif p not in holders:
+            elif p not in holders and p not in kept:
                 shutil.rmtree(p)
 
 
@@ -296,7 +300,7 @@ def make_point(config, release, kit, repos, root_files, root_dirs, hooks_path_of
     owners = owner_records(config)               # v21.1: never copied, never rolled back
 
     def ignore(d, names):
-        return {x for x in names if x == "__pycache__" or os.path.realpath(os.path.join(d, x)) in owners}
+        return _left_out(d, names, owners, owner_folders(config))
 
     def keep(path, tree):
         nonlocal n

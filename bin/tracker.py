@@ -953,7 +953,11 @@ def deliveries(config, session):
 def fetch(config, session, ref):
     """One delivery's document, whole: its bytes."""
     op = config.tracker["fetch"]
-    got = pick(ask(config, session, op, {"id": ref}), op["document"])
+    answer = ask(config, session, op, {"id": ref})
+    said = session.said if op["document"] in ("result", "text") else None       # a document may itself read as JSON
+    if said and len(said) > 1:
+        raise Refused("the delivery came in %d parts, and is taken whole or not at all" % len(said))
+    got = said[0] if said else pick(answer, op["document"])
     if not isinstance(got, str):
         raise Refused("the delivery holds no document")
     return got.encode("utf-8")

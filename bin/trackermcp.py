@@ -102,6 +102,7 @@ class Client:
         self.clock, self.timeout, self.until = clock, timeout, clock() + timeout
         self.version = self.session = None
         self.n = 0
+        self.said = None
         self.schemas = None
 
     def __enter__(self):
@@ -360,7 +361,7 @@ class Client:
             raise
 
     def call(self, name, args):
-        """One tool's answer, a table: its structured content, else its text read as JSON, else {"text": it, "result": it}. Each call has
+        """One tool's answer (said: its texts as they came, where it answered in text), a table: its structured content, else its text read as JSON, else {"text": it, "result": it}. Each call has
         the whole of the time allowed."""
         self.until = self.clock() + self.timeout
         try:
@@ -381,6 +382,9 @@ class Client:
         if got.get("isError"):
             raise Refused("the tool %s refused it: %s" % (name, self.clean(text or "no reason given")), ran=True)
         whole = got.get("structuredContent")
+        self.said = None if whole is not None and not (
+            isinstance(whole, dict) and set(whole) == {"result"} and isinstance(whole["result"], str)) else (
+            [whole["result"]] if whole else texts)
         if isinstance(whole, dict):
             if set(whole) != {"result"} or not isinstance(whole["result"], str):
                 return whole

@@ -48,14 +48,16 @@ def _readings(value, rest):
     """What a setting's value may be, as one program or another reads the file: as it stands, as a shell's word, to the
     first quote or to the first not escaped (which may be lines below), with its escapes undone; and each line of a long
     one. rest: the value and what follows it."""
-    found = {re.split(r"\s+#", value)[0]}
+    if value.startswith("$'"):                    # a shell's other way to quote
+        value, rest = value[1:], rest[1:]
+    found = {re.split(r"\s+#", value)[0], value.split("#")[0]}
     word = shlex.shlex(rest, posix=True, punctuation_chars=True)
     word.whitespace_split, word.commenters = True, ""
     try:
         found.add(word.get_token() or "")
     except ValueError:                            # a quote that never closes
         pass
-    if value[0] in "\"'":
+    if value[0] in "\"'`":
         quote = value[0]
         found |= {value[1:value.index(quote, 1)]} if quote in value[1:] else set()
         long = re.match(r"%s((?:\\.|[^\\%s])*)%s" % (quote, quote, quote), rest, re.S)

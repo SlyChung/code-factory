@@ -98,3 +98,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   failing on the commit before). The read hook refuses a path part in the tools folder that is worked out as it runs; an
   install's restore point copies nothing of the tracker's folder, and going back leaves it; `factory tracker afresh` starts
   again for another account at the same address; a route or a folder named users is no home folder.
+- 2026-12-29 K1, the twenty-second review: 4 findings, all real, each fixed (4 of 4 tests failing on the commit before). A
+  `.env` value in backticks or `$'...'`, or with a comment close behind it, is looked for; a delivered document that reads as
+  JSON arrives as it is, and one in parts is refused; a restore point leaves the tracker's folder out whole, whatever a pass
+  writes there meanwhile; the checks on GitHub name the one class that needs the `mcp` package and run it once it is there.
+  The reviews' tests are a file of their own (137 tests, 16.5 s, beside 42 in 11.7 s): one file had come to 34 s.
