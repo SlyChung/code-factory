@@ -196,3 +196,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   past the checks that read a Write; one unreadable question note hides no other (3,249 checks, 0 failed).
 - 2026-12-29 K3 and K5, the twenty-third review: 1 finding, real, fixed (3 fence checks for it fail on the commit before). The refusal of
   round 22 covers the commands that make the file they change, too; the CHANGELOG says what a hook that reads text cannot see (3,252 checks, 0 failed).
+- 2026-12-29 K3 and K5, the twenty-fourth review: 1 finding, real, fixed (1 page test fails on the commit before). "Needs you" drops a
+  question the newer read of the answers no longer lists.

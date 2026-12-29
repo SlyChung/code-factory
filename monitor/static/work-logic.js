@@ -746,7 +746,11 @@
   // raised after that read; with no items, a read that failed, which says nothing of any gap
   function ownerView(w, asked) {
     var open = asked && asked.items ? asked.items.map(answerKey) : null;
-    var items = ((w && w.orders) || []).filter(function (o) { return o.hold && MINE.indexOf(o.hold.kind) >= 0; })
+    // a question he answered since the record's document was built (one sent as a letter is answered in Mail, never listed)
+    function answered(h) {
+      return h.kind === "you" && !h.letter && open && open.indexOf("question:" + h.question) < 0 && !(asked.now < h.since);
+    }
+    var items = ((w && w.orders) || []).filter(function (o) { return o.hold && MINE.indexOf(o.hold.kind) >= 0 && !answered(o.hold); })
       .map(function (o) { return orderItem(w, o.id); })
       .concat((((w && w.unplanned) || {}).with_you || []).map(function (r) {
         return { order: r.gap, task: null, href: "#/board/:unplanned", tone: "you", kind: "gap",

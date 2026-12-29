@@ -234,6 +234,18 @@ test("a gap with no card to answer it on is not said to be answered here", () =>
   assert.deepEqual(gaps.map((g) => [g.order, g.action]), [["gap1", "with the vault: your answer or change order waits for it"], ["gap7", "answer it here"]]);
 });
 
+test("a question he answered is needed no more, though the record's document was built before", () => {
+  const w = doc(), hold = w.orders.find((o) => o.hold && o.hold.kind === "you").hold;
+  const asks = (asked) => W.ownerView(w, asked).items.some((i) => i.kind === "you");
+  const read = (now, ...ids) => ({ enabled: true, now, items: ids.map((id) => ({ kind: "question", id })) });
+  assert.equal(asks(read(hold.since + 5)), false);
+  assert.equal(asks(read(hold.since + 5, hold.question)), true);
+  assert.equal(asks(read(hold.since - 5)), true, "asked after that read");
+  assert.equal(asks(null), true);
+  hold.letter = "owner/2026-12-29-vault-q.md";
+  assert.equal(asks(read(hold.since + 5)), true, "sent as a letter: answered in Mail");
+});
+
 test("an answer's request and what each status says: his words are dropped only once one stands", () => {
   const it = W.answersView({ now: 10, enabled: true, items: [{ kind: "vault", id: "Which clock rings", text: "?", holds: ["p1-clock1"] }] }).items[0];
   assert.deepEqual([it.key, it.head, it.holds, it.choices, it.age], ["vault:Which clock rings", "Open question in the vault", "Holds up p1-clock1", [], ""]);
