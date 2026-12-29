@@ -705,7 +705,7 @@ def finished(rec, tid, r):
     (v2.0.0, K4) is finished once its tests are retired, which a tests order does alone."""
     if specreqs.is_removed(r):
         covering = [o for o in board.task_orders(rec, tid) if r["id"] in board.coverable(rec, o)]
-        return any(board.order_number(o["id"]) > r.get("past", 0) for o in covering) and all(o["status"] == "done" for o in covering)
+        return bool(specreqs.retiring(rec, tid, r) if "past" in r else covering) and all(o["status"] == "done" for o in covering)
     return bool(_built(rec, tid, r["id"])) or any(re.match(r"^\s*met::", l) for l in r.get("lines") or [])
 
 
@@ -823,13 +823,13 @@ def merge(vault, tid, into, why, who, now, ticked=()):
                 had = listed[r["id"]]
                 had["lines"] += [l for l in r.get("lines") or [] if l.strip().startswith("run::") and l not in had["lines"]]
                 if specreqs.is_removed(r) and not specreqs.is_removed(had):          # the spec dropped it: its tests are to retire
-                    specreqs.drop(rec, into, had)
+                    specreqs.drop(rec, into, had, tests="past" in r)
                 by = _built(rec, tid, r["id"])
                 if by and not finished(rec, into, had) and not specreqs.is_removed(had):
                     had.update(lines=had["lines"] + ["  met:: built by %s, before the merge" % by], **_said_by(rec, by, had))
                 elif not finished(rec, into, had) and not specreqs.is_removed(had):          # what the planner said met there is met here
                     had["lines"] += [l for l in r.get("lines") or [] if l.strip().startswith("met::")]
-                    had.update({k: r[k] for k in specreqs.KEPT if k in r})
+                    had.update({k: r[k] for k in specreqs.KEPT if k in r and k != "past"})
                 continue
             n += not r.get("spec")
             while not r.get("spec") and naming.requirement(into, n) in old:
@@ -837,6 +837,8 @@ def merge(vault, tid, into, why, who, now, ticked=()):
             at = max([i + 1 for i, x in enumerate(block["requirements"]) if "id" in x] or [0])
             by = _built(rec, tid, r["id"])
             r = dict(_copy(r), id=r["id"] if r.get("spec") else naming.requirement(into, n))
+            if r.pop("past", None) is not None and specreqs.is_removed(r):
+                r["past"] = specreqs.newest(rec, into)
             if by:
                 r.update(lines=list(r.get("lines") or []) + ["  met:: built by %s, before the merge" % by], **_said_by(rec, by, r))
             block["requirements"].insert(at, r)

@@ -216,7 +216,9 @@ anywhere else.
   proves, and no test is edited. `factory check` names an old tag that is not listed. It refuses the whole list where a tag on it is
   also a requirement's name now, naming the pair, and where a row is malformed. A later part writes the file.
 - **Limits.** The kit reads tags and changed tests in Python only. In other languages, and for a helper or a fixture a test uses, the
-  inspector's reading holds the rule. A goal's own requirements keep their sentences: a goal lists none of the spec's.
+  inspector's reading holds the rule. A goal's own requirements keep their sentences: a goal lists none of the spec's. What stands
+  around a frozen test (a mark on its file, a condition, a `pytest.skip(...)` of the module) counts as part of it, so a new test that needs
+  one goes in a file of its own. A frozen test found faulty changes only once the spec's words do, or by the owner's own commit.
 
 ### Defaults one edit can undo
 

@@ -156,3 +156,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   frozen test from running, a condition put around one, a test in a handler; new words only tested are not proven; the check of one said met
   accepts no tests; an order that names none is held to what it was judged by; a change order gives no old tag's name; a merge brings nothing
   retired; one closed with its goal goes on a new task. A faulty frozen test changes with the spec's words or by the owner (OPEN Q42).
+- 2026-12-29 K4 and K5, the fourth review: 10 findings, all real, each fixed (10 tests failing on the code before); the full run on the third
+  review's commit had passed. An order settles only what was owed before it was written; only an order for tests retires a dropped
+  requirement's; one dropped before it had tests is only said so; nothing waits on the owner's run of one retired; of two tests of one name
+  the last counts; a tag worked out as it runs is no tag; a statement that stops a file's tests changes the frozen ones in it; an old tag
+  gives way to what it proves.

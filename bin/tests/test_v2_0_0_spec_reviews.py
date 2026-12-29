@@ -153,7 +153,7 @@ class TheSecondReview(S.Spec):
         oid = self.order(covers=(R2,), one=page(test(R1)) + "def test_(:\n", two=page(test(R2)))
         self.assertIn("the kit could not read tests/test_one.py: judge its tests yourself", "\n".join(self.ins.brief(self.config(), oid)))
         self.assertIn(("tests.unread", "alpha: the tags of tests/test_one.py could not be read"), fleetcheck.check_tags(self.config()))
-        self.filed(oid, self.answer(oid))
+        self.not_ruled(oid, self.answer(oid), "test_one (%s) is in a file that does not read as Python" % R1)
 
     def test_an_order_reported_at_a_commit_accepted_already_changed_nothing(self):
         two = test(R2, "assert clock() == 2", "two")
@@ -315,6 +315,103 @@ class TheThirdReview(S.Spec):
         o = self.o(oid)
         item = self.ins._task_for(self.rec(), o, {"requirement": R1, "question": "exercises", "where": "tests/test_one.py:1", "what": "x"}, set())
         self.assertIn("one changes only once the spec changes its words", self.board.render(item))
+
+
+class TheFourthReview(TheThirdReview):
+    """Its order on a task with two requirements; and what a test of a frozen file's stands on."""
+    for _name in [n for n in dir(TheThirdReview) if n.startswith("test_")]:
+        locals()[_name] = None                    # its own tests only
+    del _name
+
+    def drop(self, rid=R1):
+        self.spec(*[r for r in (R1, R2) if r != rid])
+
+    def test_one_met_and_changed_since_is_owed_though_an_order_named_none(self):
+        self.board.met(self.vault, R2, "x:1", "planner", NOW)
+        self.confirmed(covers=(), one=page(test(R1)))
+        self.board.add_order(self.vault, TASK, "smiths", NOW, who="planner", covers=[R1], extra={"kind": "code"})
+        self.spec(words={R2: "The clock shall stop."})
+        self.board.unmeet(self.vault, NOW)
+        self.assertEqual(self.board.owed(self.rec(), TASK), [R2])
+        self.confirmed(covers=(R2,), two=page(self.two))
+        self.assertEqual(self.board.owed(self.rec(), TASK), [])
+
+    def test_a_check_after_a_clean_run_settles_what_a_merge_brought(self):
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            self.board._save(self.vault, rec, "tasks", dict(rec.tasks[TASK], gained=[R1]), "test", NOW, "set", {})
+        self.assertEqual(self.board.owed(self.rec(), TASK), [R1])
+        self.board.add_order(self.vault, TASK, "smiths", NOW, who="planner", covers=[R1], extra={"kind": "met"})
+        self.assertEqual(self.board.owed(self.rec(), TASK), [])
+
+    def test_one_dropped_before_any_test_of_it_was_accepted_is_said_so(self):
+        self.board.met(self.vault, R1, "x:1", "planner", NOW)
+        self.board.add_order(self.vault, TASK, "smiths", NOW, who="planner", covers=[R1], extra={"kind": "met"})
+        self.drop()
+        self.lists(TASK, R1)
+        self.assertEqual(self.board.owed(self.rec(), TASK), [], "it has no test to retire")
+
+    def test_of_two_tests_of_one_name_the_last_counts(self):
+        import testtags
+        tagged, bare = test("a-r1"), test(None, "pass")
+        tags = lambda text: sorted(t[0] for t in testtags.tests(text, "t.py")["t.py::test_one"].tags)
+        self.assertEqual(tags(tagged + bare), [])
+        self.assertEqual(tags(bare + tagged), ["a-r1"])
+        under = lambda t: "    " + t.replace("\n", "\n    ").rstrip(" ")
+        self.assertEqual(tags("if x:\n%selse:\n%s" % (under(tagged), under(bare))), ["?", "a-r1"])
+        self.assertEqual(tags("if x:\n%selse:\n%s" % (under(tagged), under(tagged))), ["a-r1"])
+
+    def test_a_tag_worked_out_when_it_runs_is_no_plain_tag(self):
+        self.both()
+        for mark in (", existing=FLAG", ', existing=True, **{"run": "owner"}'):
+            self.refused("test_one (%s) is changed" % R1, covers=(R2,), one=page("FLAG = False\n", '@pytest.mark.req("%s"%s)\n' % (
+                R2, mark) + test(R1), self.two))
+            self.git("checkout", "-q", "HEAD~1")
+
+    def test_a_statement_that_stops_a_frozen_file_s_tests_changes_them(self):
+        self.both()
+        for more in ('pytest.skip("later", allow_module_level=True)\n', "__test__ = False\n", "test_one = None\n", "del test_one\n",
+                     'if True:\n    raise unittest.SkipTest("x")\n', "from other import test_one\n"):
+            self.refused("test_one (%s) is changed" % R1, covers=(R2,), one=page(test(R1), self.two, more))
+        self.confirmed(covers=(R2,), one=page("import testing\nLIMIT = max(1, 2)\n", test(R1), self.two,
+                                              'if __name__ == "__main__":\n    raise SystemExit(pytest.main())\n'))
+
+    def test_only_an_order_for_tests_retires_a_dropped_one_s(self):
+        self.confirmed(one=page(test(R1)))
+        other = self.another(R2)
+        code = self.order(other, covers=(), kind="code", code="A = 1\n")
+        self.drop()
+        self.lists(other, R1)
+        self.filed(code, self.answer(code))
+        self.assertEqual(self.board.owed(self.rec(), other), [R1])
+        self.assertIn("its tests not retired yet", self.show(R1))
+        self.confirmed(other, one="A = 1\n")
+        self.assertIn("%s · removed" % R1, self.show(R1))
+
+    def test_no_run_is_waited_on_for_one_whose_tests_are_retired(self):
+        import vaultnotes
+        tasks = {"p1-t2-a": {"state": "done", "requirements": [{"id": R1, "spec": True}]},
+                 "p1-t10-a": {"state": "open", "requirements": [{"id": R1, "spec": True, "removed": True}]}}
+        self.assertEqual(vaultnotes.retired(tasks), set())
+        tasks["p1-t10-a"]["state"] = "done"
+        self.assertEqual(vaultnotes.retired(tasks), {R1})
+
+    def test_an_old_tag_for_two_gives_way_to_the_one_the_spec_keeps(self):
+        with open(os.path.join(self.vault, "Board", "Old tags.md"), "w") as h:
+            h.write("| Old tag | Requirement |\n| --- | --- |\n| p1-t2-r1 | %s |\n| p1-t2-r1 | %s |\n" % (R1, R2))
+        self.confirmed(covers=(R1, R2), one=page(test("p1-t2-r1")))
+        self.drop()
+        other = self.another()
+        self.lists(other, R1)
+        self.confirmed(other, one=page(test(R2)))
+
+    def test_a_file_that_was_not_read_before_is_named(self):
+        import testtags
+        self.commit({"tests/test_new.py": "def test_(:\n"})
+        self.confirmed(covers=(R2,), two=page(self.two))
+        oid = self.order(covers=(R2,), new=page(test(R2, name="more")))
+        self.assertIn("the kit could not read tests/test_new.py", "\n".join(self.ins.brief(self.config(), oid)))
+        self.assertIsNone(testtags.tests("def test_(:\n", "t.py"))
 
 
 if __name__ == "__main__":

@@ -2019,6 +2019,7 @@ def unmeet(vault, now, who="kit"):
                     for k in specreqs.KEPT:                                                   # way to another, and the check names it
                         r.pop(k, None)
                     r["lines"] = [l for l in r.get("lines") or [] if not l.strip().startswith("met::")]
+                    r["past"] = specreqs.newest(rec, tid)          # no order of before was written for what it says now
                     ids.append(r["id"])
             if ids:
                 item["gained"] = sorted(set(item.get("gained") or []) | set(ids))
@@ -2095,13 +2096,15 @@ def owed(rec, task):
     item = rec.tasks.get(task) or {}
     if item.get("left"):
         return []
-    retire = [r["id"] for r in requirements(item) if r.get("past") and specreqs.is_removed(r) and not any(      # v2.0.0 (K4): built here, and
-        r["id"] in coverable(rec, o) and order_number(o["id"]) > r["past"] for o in task_orders(rec, task))]    # dropped since
+    retire = [r["id"] for r in requirements(item) if "past" in r and specreqs.is_removed(r) and not specreqs.retiring(rec, task, r)]   # v2.0.0 (K4)
     if not item.get("gained"):
         return retire
     import unplanned
-    covered = {c for o in task_orders(rec, task) if o.get("kind") != "met" for c in o.get("covers") or []}     # a check builds nothing
-    return [r["id"] for r in requirements(item) if r["id"] in item["gained"] and r["id"] not in covered and not unplanned._met(r)] + retire
+    covered = {}                              # {requirement: the newest order that covers it}
+    for o in task_orders(rec, task):
+        covered.update({c: max(covered.get(c, 0), order_number(o["id"])) for c in o.get("covers") or []})
+    return [r["id"] for r in requirements(item) if r["id"] in item["gained"] and covered.get(r["id"], -1) <= r.get("past", -1)
+            and not unplanned._met(r) and r["id"] not in retire] + retire
 
 
 def rollup(rec, task):
@@ -2424,7 +2427,7 @@ def _listed(vault, rec, item, rid):
         raise Refused("add requirement: %s is a task's or a goal's own, not the spec's: --spec names one of a spec page" % rid)
     now, had = specreqs.read(vault).get(rid), next((r for r in requirements(item) if r["id"] == rid), None)
     gone = now is None or now.how == "removed"
-    if now is None and specreqs.accepted(rec, rid) is None:
+    if now is None and had is None and specreqs.accepted(rec, rid) is None:
         raise Refused("add requirement: %s is on no spec page: --spec names a requirement as the spec has it, <section>-r<n>" % rid)
     if had is not None and (not gone or specreqs.is_removed(had)):
         raise Refused("add requirement: %s lists %s already" % (item["id"], rid))
@@ -2435,9 +2438,12 @@ def _listed(vault, rec, item, rid):
                 (rec.goals.get(st.homes.get(item["id"])) or {}).get("front") or {}).get("state") == "accomplished":
             raise Refused("add requirement: %s is done, and its goal or its phase with it: a new task lists %s to retire its tests "
                           "(`factory board add task`)" % (item["id"], rid))
-        specreqs.drop(rec, item["id"], had)
+        specreqs.drop(rec, item["id"], had, tests=specreqs.accepted(rec, rid) is not None or specreqs.has_old_tag(vault, rid))
         return None
-    return {"id": rid, "text": "", "spec": True, "lines": [specreqs.REMOVED] if gone else []}
+    entry = {"id": rid, "text": "", "spec": True, "lines": []}
+    if gone:                                      # an order written before it was listed was not written to retire its tests
+        specreqs.drop(rec, item["id"], entry)
+    return entry
 
 
 def add_requirement(vault, owner_id, sentence, who, now, run_owner=False, spec=None):
@@ -2580,6 +2586,8 @@ def edit_line(vault, nid, old, new, who, now):
         for r in requirements(new_item):
             if any(l.strip().startswith(("met::", "removed::")) for l in r.get("lines") or []):
                 r.update(held.get(r["id"]) or {})          # the note does not hold it
+            elif "past" in held.get(r["id"], {}):
+                r["past"] = held[r["id"]]["past"]
         said, given = {r["id"]: r["text"] for r in requirements(item)}, [l.strip() for l in new.split("\n")]
         for r in requirements(new_item):        # v22.3: what the code was said to meet is what it said before
             if r["text"] != said.get(r["id"], r["text"]):
@@ -2592,6 +2600,8 @@ def edit_line(vault, nid, old, new, who, now):
                         raise Refused("edit: %s is met and %s is done with it: what the spec says now is a new task's "
                                       "(`factory board add task`), under an open goal, if none carries it yet" % (r["id"], nid))
                     r["lines"] = kept               # and it is owed (K3), or the task would be done without it
+                    if kind == "tasks":
+                        r["past"] = specreqs.newest(rec, nid)
                     new_item["gained"] = sorted(set(new_item.get("gained") or []) | {r["id"]})
         if kind == "tasks":
             stands(rec, new_item, "edit")

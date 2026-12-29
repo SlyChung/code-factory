@@ -163,6 +163,13 @@ def listed_old(vault):
     return {r[0] for r in rows if r and r[0]}
 
 
+def has_old_tag(vault, rid):
+    """Whether a row of the list names it: tests from before this factory prove it."""
+    import board
+    return any(l.strip().startswith("|") and l.strip().strip("|").split("|")[-1].strip(" `^") == rid
+               for l in (board._read_text(os.path.join(vault, OLD_TAGS)) or "").split("\n"))
+
+
 def meant(tags, old):
     """A test's tags with each old one as the requirements it proves."""
     return {(rid, existing, run) for t, existing, run in tags for rid in old.get(t, (t,))}
@@ -186,13 +193,27 @@ def is_removed(r):
     return bool(r.get("removed")) or any(l.strip().startswith("removed::") for l in r.get("lines") or [])
 
 
-def drop(rec, task, r):
-    """Says on a task's entry that the spec dropped it. past: the task's newest order then, as the orders that built it retire nothing."""
-    import board
+def drop(rec, task, r, tests=True):
+    """Says on a task's entry that the spec dropped it. tests: whether any test of it is there to retire; with none, nothing is owed."""
     r["lines"] = [l for l in r.get("lines") or [] if not l.strip().startswith("met::")] + [REMOVED]
     for k in KEPT:
         r.pop(k, None)
-    r["past"] = max([board.order_number(o["id"]) for o in board.task_orders(rec, task)] or [0])
+    if tests:
+        r["past"] = newest(rec, task)
+
+
+def newest(rec, task):
+    """The number of a task's newest order. An entry's `past` is what it was when the entry became owed: the orders up to it settle
+    nothing, as they were written, and some confirmed, before."""
+    import board
+    return max([board.order_number(o["id"]) for o in board.task_orders(rec, task)] or [0])
+
+
+def retiring(rec, task, r):
+    """The orders written to retire the tests of one the spec dropped: a tests order's confirm finds each test that still names it."""
+    import board
+    return [o for o in board.task_orders(rec, task) if o.get("kind") in ("tests", "one", None) and r["id"] in board.coverable(rec, o)
+            and board.order_number(o["id"]) > r["past"]]
 
 
 def said(r, spec):

@@ -527,11 +527,12 @@ class Check:
         newest = {}                             # v2.0.0 (K4): one of the spec's on several tasks: the newest one's row counts
         for i in sorted(rows, key=naming.sort_key):
             newest.update({r: i for r in rows[i]})
+        retired = vn.retired(self.tasks)
         for gid, g in sorted(self.goals.items()):
             if g["state"] != "accomplished":
                 continue
             ids = [gid] + sorted(set(tid for tid, t in self.tasks.items() if t["goal"] == gid) | set(self.received_by(gid)))
-            waiting = sorted(r for i in ids for r, row in (rows.get(i) or {}).items() if row.get("result") == "owner run" and newest[r] == i
+            waiting = sorted(r for i in ids for r, row in (rows.get(i) or {}).items() if row.get("result") == "owner run" and newest[r] == i and r not in retired
                              and not self.carried_from(gid, i, r))          # v18.5 (K6): a carried row waits elsewhere
             if waiting:
                 note = self.notes[self.board_rel[gid]]

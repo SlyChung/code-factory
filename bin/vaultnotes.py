@@ -265,6 +265,17 @@ def title_and_requirements(body, nid):
     return title, reqs
 
 
+def retired(tasks):
+    """v2.0.0 (K4): the spec's requirements whose tests are gone: the newest task that lists each does so to retire them, and is done.
+    Nothing waits on a run of one, whatever an older task's conformance note says. tasks: {id: a parsed task}."""
+    out = {}
+    for tid in sorted(tasks, key=names.sort_key):
+        for r in tasks[tid].get("requirements") or []:
+            if r.get("spec"):
+                out[r["id"]] = bool(r.get("removed")) and tasks[tid]["state"] == "done"
+    return {rid for rid, gone in out.items() if gone}
+
+
 def check_paths(value):
     """`vault · Specs/The Tick Clock.md · Home.md` -> the paths: the notes a vault chore's requirement is proven on. A
     bare `vault` -> [], the whole vault, as `factory check vault` with no path (v13; v12 refused it)."""

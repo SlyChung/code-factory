@@ -27,8 +27,10 @@ def _req(node, names):
     if not (isinstance(f, ast.Attribute) and f.attr == "req" or isinstance(f, ast.Name) and f.id in names):
         return None
     args = [a.value for a in node.args if isinstance(a, ast.Constant) and isinstance(a.value, str)]
-    kw = {k.arg: k.value.value if isinstance(k.value, ast.Constant) else UNREAD for k in node.keywords}
-    return (args[0] if len(args) == 1 == len(node.args) else UNREAD, bool(kw.get("existing", False)), kw.get("run"))
+    kw = {k.arg: k.value.value for k in node.keywords if k.arg and isinstance(k.value, ast.Constant)}
+    if len(args) != 1 or len(node.args) != 1 or len(kw) != len(node.keywords):          # part of it is worked out when it runs
+        return UNREAD, False, None
+    return args[0], bool(kw.get("existing", False)), kw.get("run")
 
 
 def _tags(nodes, names):
@@ -38,6 +40,34 @@ def _tags(nodes, names):
 def _meant(node, marked):
     """A mark that is a name in the file (`@clock`), as what the name stands for there."""
     return marked.get(node.id, node) if isinstance(node, ast.Name) else node
+
+
+STOPS = ("skip", "importorskip", "exit", "fail", "xfail", "SkipTest")
+
+
+def _outside(node):
+    """A statement and what is in it, the functions and classes in it left out: what runs as the file is read."""
+    if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+        yield node
+        for x in ast.iter_child_nodes(node):
+            yield from _outside(x)
+
+
+def _switches(body):
+    """The statements of a file or a class, apart from its tests, that can keep a test in it from running, as text: a skip of the whole
+    file, `__test__ = False`, a test's name given to something else. They are part of what each of its tests does."""
+    out, defined = [], {x.name for n in body for x in ast.walk(n) if isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
+    for n in body:
+        inside = list(_outside(n))
+        if _pytestmark([n]) or isinstance(n, ast.If) and any(isinstance(x, ast.Name) and x.id == "__name__" for x in ast.walk(n.test)):
+            continue                              # read as a mark; and what runs only when the file is run by itself
+        bound = {x.id for x in inside if isinstance(x, ast.Name) and not isinstance(x.ctx, ast.Load)} | {
+            a.asname or a.name for x in inside if isinstance(x, (ast.Import, ast.ImportFrom)) for a in x.names}
+        if "__test__" in bound or any(b.lower().startswith("test") for b in bound & defined) or any(
+                isinstance(x, ast.Raise) or isinstance(x, ast.Call) and getattr(x.func, "attr", getattr(x.func, "id", None)) in STOPS
+                for x in inside):
+            out.append(ast.dump(n))
+    return out
 
 
 class _Untagged(ast.NodeTransformer):
@@ -87,18 +117,22 @@ def _tests(tree, path):
                                                 for c in held(n) for b in c.bases)
 
     def put(where, t):
-        """A name defined twice, in the two branches of an `if`: one test that does what each says."""
+        """A name defined twice, in the two branches of an `if`: one test that does what each says, and tagged only where both are."""
         had = out.get(where)
-        out[where] = t if had is None else Test(where, had.tags | t.tags, had.body + "\n" + t.body, had.line)
+        none = frozenset() if had is None or bool(had.tags) == bool(t.tags) else frozenset([(UNREAD, False, None)])
+        out[where] = t if had is None else Test(where, had.tags | t.tags | none, had.body + "\n" + t.body, had.line)
 
     def walk(body, prefix, tags, above):
+        last = {n.name: n for n in body if isinstance(n, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))}
         for n in body:
+            if last.get(getattr(n, "name", None), n) is not n:                # defined again below: this one never runs
+                continue
             if isinstance(n, ast.ClassDef) and collected(n):
                 for c in held(n):                 # what it takes from a class that is run by itself too is read there
                     if c is n or not collected(c):
                         walk([x for x in c.body if c is n or "::".join([path] + prefix + [n.name, getattr(x, "name", "")]) not in out],
                              prefix + [n.name], tags.union(*[of(x.decorator_list) | _tags_in(x.body, of) for x in held(n)]),
-                             above + [m for x in held(n) for m in marks(x.decorator_list) + marks(_pytestmark(x.body))])
+                             above + [m for x in held(n) for m in marks(x.decorator_list) + marks(_pytestmark(x.body)) + _switches(x.body)])
             elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name.startswith("test"):
                 where, line = "::".join([path] + prefix + [n.name]), n.lineno
                 got = tags | of(n.decorator_list)
@@ -111,7 +145,7 @@ def _tests(tree, path):
                     for x in [getattr(n, part, None)] if part not in ("handlers", "cases") else [h.body for h in getattr(n, part, [])]:
                         if isinstance(x, list):
                             walk(x, prefix, tags, above + [" ".join(on + [part])])
-    walk(tree.body, [], _tags_in(tree.body, of), marks(_pytestmark(tree.body)))
+    walk(tree.body, [], _tags_in(tree.body, of), marks(_pytestmark(tree.body)) + _switches(tree.body))
     return out
 
 
@@ -213,6 +247,8 @@ def changes(repo, sha, commits, beside=(), since=None):
         was = {}
         for f in files:
             was.update(read(base, f) or {})
+            if read(base, f) is None:                         # nothing to compare with
+                unread.add(f)
         new = {w for w, t in now.items() if w not in was or t.body != was[w].body or t.tags != was[w].tags}
         moved = [(w.split("::", 1)[1], t) for w, t in now.items() if w not in was]
         for w, t in was.items():
@@ -226,8 +262,6 @@ def changes(repo, sha, commits, beside=(), since=None):
                 moved.remove(to)
                 continue
             path = w.split("::", 1)[0]
-            if path in unread:                                # not deleted: not read, and said so
-                continue
             if any(there(base, c, path, w, n) for c in others + theirs if c != base):
                 continue
             frozen[w] = (t, n)
@@ -240,11 +274,12 @@ def changes(repo, sha, commits, beside=(), since=None):
 def stands(was, now):
     """Whether a frozen test proves what it did: it does the same, keeps its tags, and has at most a tag more that covers what the
     code does already. Any other tag more could keep it from running: `run="owner"`, or one on the pending list."""
-    return now.body == was.body and now.tags >= was.tags and only_more(was, now)
+    return now.body == was.body and now.tags >= was.tags and only_more(was.tags, now.tags)
 
 
 def only_more(was, now):
-    return all(existing and run is None for _, existing, run in now.tags - was.tags)
+    """Whether the tags now add to those of before none that could keep the test from running."""
+    return all(existing and run is None for _, existing, run in now - was)
 
 
 def _same(a, b):

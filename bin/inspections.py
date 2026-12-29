@@ -586,10 +586,12 @@ def tests_wrong(config, rec, o, asked, commit, path):
     for was, now in got["frozen"]:
         tags = specreqs.meant(was.tags, old)
         of = {t[0] for t in tags}
-        dropped = now is not None and now.body == was.body and testtags.only_more(was, now) and {t for t in tags if t[0] not in may} <= specreqs.meant(now.tags, old)
+        dropped = now is not None and now.body == was.body and testtags.only_more(tags, specreqs.meant(now.tags, old)) and {
+            t for t in tags if t[0] not in may} <= specreqs.meant(now.tags, old)          # an old tag may give way to what it proves
         if not (of <= set(may) or dropped):
             wrong.append("the frozen test %s (%s) is %s, which this order may not do" % (
-                was.where, ", ".join(sorted(of)), "deleted" if now is None else "changed"))
+                was.where, ", ".join(sorted(of)), "changed" if now is not None else "deleted" if was.where.split("::")[0] not in got["unread"]
+                else "in a file that does not read as Python"))
     for t in got["wrote"]:
         if not t.tags:
             wrong.append("the test %s is tagged with no requirement" % t.where)

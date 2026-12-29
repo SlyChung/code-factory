@@ -363,6 +363,11 @@ K4 and K5, tests and the spec:
 - **A frozen test found faulty, its requirement's words unchanged, has no order that may change it,** as the brief lets a test change only with
   the spec. The vault changes the words, or the owner commits the repair. The task the kit files for such a fault says so. The other way: let
   an order for a fault the inspector filed change the tests of the requirement it names.
+- **What stands around a frozen test counts as part of it:** a mark on its class or file, a condition or a `try` it is under, and a
+  statement that can stop the file's tests (`pytest.skip(...)`, `raise`, `__test__`, the test's name given to something else). A new test
+  that needs one goes in a file of its own. A file that holds a frozen test and no longer reads as Python is refused too, where v2.0.0's
+  second review only had it named.
+- **A requirement met, then changed by the spec, needs an order written after the change,** though an order already open names it.
 - **The old tags are in `Board/Old tags.md`,** a row a pair, and one bad row or one clash refuses the whole list.
 - **A spec requirement comes off a task only while no order covers it.** A goal lists none of the spec's.
 
