@@ -148,3 +148,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   dropped requirement; the words kept are those the tests were reported on; a case through another class, a file in another coding and the
   first order of a repository are read; what another order not ruled on did is that order's; lines under a requirement go with it; an order
   says which frozen tests it may change; a merge keeps `removed::` and takes no old tag's name; a section's ID never reads as a goal's.
+- 2026-12-29 K4 and K5, the second review: 12 findings, all real, each fixed (11 tests failing on the code before, one of them for two): two
+  classes sharing a base, a tag by a name, a file too deep to walk or that cannot be read; an order reported at an accepted commit; one built
+  here and dropped since is owed an order; a code order keeps the words its tests were accepted on; what was said met follows its words, a
+  merge and a move between pages; no requirement leaves a task while any order is judged by it.

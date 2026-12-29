@@ -705,7 +705,7 @@ def finished(rec, tid, r):
     (v2.0.0, K4) is finished once its tests are retired, which a tests order does alone."""
     if specreqs.is_removed(r):
         covering = [o for o in board.task_orders(rec, tid) if r["id"] in board.coverable(rec, o)]
-        return bool(covering) and all(o["status"] == "done" for o in covering)
+        return any(board.order_number(o["id"]) > r.get("past", 0) for o in covering) and all(o["status"] == "done" for o in covering)
     return bool(_built(rec, tid, r["id"])) or any(re.match(r"^\s*met::", l) for l in r.get("lines") or [])
 
 
@@ -766,7 +766,7 @@ def _said_as_one(item, rid):
 def _said_by(rec, oid, r):
     """What the spec said of a requirement when that order's tests of it were accepted, for the task it is met on (board.unmeet)."""
     says = (rec.orders[oid].get("says") or {}).get(r["id"])
-    return {} if says is None else {"says": says}
+    return {} if says is None else {"says": says, "said_at": rec.orders[oid].get("said_at") or 0}
 
 
 def merge(vault, tid, into, why, who, now, ticked=()):
@@ -821,11 +821,13 @@ def merge(vault, tid, into, why, who, now, ticked=()):
                 had = listed[r["id"]]
                 had["lines"] += [l for l in r.get("lines") or [] if l.strip().startswith("run::") and l not in had["lines"]]
                 if specreqs.is_removed(r) and not specreqs.is_removed(had):          # the spec dropped it: its tests are to retire
-                    had["lines"] = [l for l in had["lines"] if not l.strip().startswith("met::")] + [specreqs.REMOVED]
-                    had.pop("says", None)
+                    specreqs.drop(rec, into, had)
                 by = _built(rec, tid, r["id"])
                 if by and not finished(rec, into, had) and not specreqs.is_removed(had):
                     had.update(lines=had["lines"] + ["  met:: built by %s, before the merge" % by], **_said_by(rec, by, had))
+                elif not finished(rec, into, had) and not specreqs.is_removed(had):          # what the planner said met there is met here
+                    had["lines"] += [l for l in r.get("lines") or [] if l.strip().startswith("met::")]
+                    had.update({k: r[k] for k in specreqs.KEPT if k in r})
                 continue
             n += not r.get("spec")
             while not r.get("spec") and naming.requirement(into, n) in old:

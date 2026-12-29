@@ -1776,9 +1776,15 @@ def _says(vault, rec, o, now):
     a frozen test changes only once the spec says otherwise (specreqs.may_change). A code order's came with its tests, where it had a tests order."""
     if o.get("kind") not in ("tests", "code", "one", "met", None) or o.get("says"):
         return
-    now_said = _digests(vault, rec, o)
+    import places
+    now_said, repo = _digests(vault, rec, o), places.repo_of(rec, o)
     if now_said:                                  # as it stood at the report: the spec may have changed while it was judged
         o["says"] = dict(now_said, **{r: d for r, d in ((o.get("report") or {}).get("said") or {}).items() if r in now_said})
+        if o.get("kind") == "code":               # it changes no frozen test: they prove what they were accepted on
+            for r in o["says"]:
+                last = specreqs.accepted(rec, r, repo, o["id"])
+                if last:
+                    o["says"][r] = last["says"][r]
         o["said_at"] = now
 
 
@@ -1954,7 +1960,7 @@ def met(vault, rid, where, who, now, task=None):
                     r["lines"] = [l for l in r.get("lines") or [] if not l.strip().startswith("met::")] + [
                         "  met:: " + where]
                     if specreqs.is_spec(r):         # what it says now: said otherwise later, it is met no more (unmeet)
-                        r["says"] = specreqs.digest(specreqs.read(vault).get(rid))
+                        r.update(says=specreqs.digest(specreqs.read(vault).get(rid)), said_at=now)
         _save(vault, rec, kind, item, who, now, "met", {"requirement": rid})
 
 
@@ -2007,8 +2013,9 @@ def unmeet(vault, now, who="kit"):
             spec = specreqs.read(vault) if spec is None else spec
             item, ids = json.loads(json.dumps(t)), []
             for r in requirements(item):
-                if "says" in r and r["says"] != specreqs.digest(spec.get(r["id"])):
-                    del r["says"]
+                if "says" in r and r["id"] in spec and r["says"] != specreqs.digest(spec[r["id"]]):     # on no page: it may be on its
+                    for k in specreqs.KEPT:                                                   # way to another, and the check names it
+                        r.pop(k, None)
                     r["lines"] = [l for l in r.get("lines") or [] if not l.strip().startswith("met::")]
                     ids.append(r["id"])
             if ids:
@@ -2084,11 +2091,15 @@ def owed(rec, task):
     """v22.3 (K3): the requirements a merge gave this task, or `edit` said otherwise once met, that no order of it covers
     and the code does not meet yet. While there are any it is not done, whatever its orders of before say."""
     item = rec.tasks.get(task) or {}
-    if not item.get("gained") or item.get("left"):
+    if item.get("left"):
         return []
+    retire = [r["id"] for r in requirements(item) if r.get("past") and specreqs.is_removed(r) and not any(      # v2.0.0 (K4): built here, and
+        r["id"] in coverable(rec, o) and order_number(o["id"]) > r["past"] for o in task_orders(rec, task))]    # dropped since
+    if not item.get("gained"):
+        return retire
     import unplanned
     covered = {c for o in task_orders(rec, task) for c in o.get("covers") or []}
-    return [r["id"] for r in requirements(item) if r["id"] in item["gained"] and r["id"] not in covered and not unplanned._met(r)]
+    return [r["id"] for r in requirements(item) if r["id"] in item["gained"] and r["id"] not in covered and not unplanned._met(r)] + retire
 
 
 def rollup(rec, task):
@@ -2416,8 +2427,7 @@ def _listed(vault, rec, item, rid):
     if had is not None and (not gone or specreqs.is_removed(had)):
         raise Refused("add requirement: %s lists %s already" % (item["id"], rid))
     if had is not None:
-        had["lines"] = [l for l in had.get("lines") or [] if not l.strip().startswith("met::")] + [specreqs.REMOVED]
-        had.pop("says", None)
+        specreqs.drop(rec, item["id"], had)
         return None
     return {"id": rid, "text": "", "spec": True, "lines": [specreqs.REMOVED] if gone else []}
 
@@ -2543,7 +2553,7 @@ def edit_line(vault, nid, old, new, who, now):
         if listed:                                 # v2.0.0 (K4): its words are the spec's: only taken off, and only untouched
             if new:
                 raise Refused("edit: %s is the spec's: its words change in the spec, by a change order" % listed)
-            by = [o["id"] for o in task_orders(rec, nid) if listed in (o.get("covers") or [])] if kind == "tasks" else []
+            by = [o["id"] for o in task_orders(rec, nid) if listed in coverable(rec, o)] if kind == "tasks" else []
             if by:
                 raise Refused("edit: %s covers %s, so it stays on %s; one the spec dropped is said so by `add requirement %s --spec "
                               "%s`" % (", ".join(by), listed, nid, nid, listed))
@@ -2558,10 +2568,10 @@ def edit_line(vault, nid, old, new, who, now):
         if new_item["front"] != item["front"]:
             raise Refused("edit: the front matter is `set`'s")
         new_item = dict(item, body=new_item["body"])
-        says = {r["id"]: r["says"] for r in requirements(item) if "says" in r}
+        held = {r["id"]: {k: r[k] for k in specreqs.KEPT if k in r} for r in requirements(item)}
         for r in requirements(new_item):
-            if r["id"] in says and any(l.strip().startswith("met::") for l in r.get("lines") or []):
-                r["says"] = says[r["id"]]          # the note does not hold it
+            if any(l.strip().startswith(("met::", "removed::")) for l in r.get("lines") or []):
+                r.update(held.get(r["id"]) or {})          # the note does not hold it
         said, given = {r["id"]: r["text"] for r in requirements(item)}, [l.strip() for l in new.split("\n")]
         for r in requirements(new_item):        # v22.3: what the code was said to meet is what it said before
             if r["text"] != said.get(r["id"], r["text"]):

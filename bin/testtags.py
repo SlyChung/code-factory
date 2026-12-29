@@ -8,6 +8,7 @@ takes it. A test in another language, a helper or a fixture is read by nobody he
 """
 import ast
 import collections
+import copy
 import re
 import subprocess
 
@@ -34,24 +35,32 @@ def _tags(nodes, names):
     return {t for n in nodes for x in ast.walk(n) for t in [_req(x, names)] if t}
 
 
+def _meant(node, marked):
+    """A mark that is a name in the file (`@clock`), as what the name stands for there."""
+    return marked.get(node.id, node) if isinstance(node, ast.Name) else node
+
+
 class _Untagged(ast.NodeTransformer):
     """A test with its tags taken out, so that one more tag on it is no change of what it does."""
 
-    def __init__(self, names):
-        self.names = names
+    def __init__(self, names, marked):
+        self.names, self.marked = names, marked
 
     def _strip(self, node):
-        node.decorator_list = [d for d in node.decorator_list if _req(d, self.names) is None]
+        node.decorator_list = [d for d in node.decorator_list if _req(_meant(d, self.marked), self.names) is None]
         return self.generic_visit(node)
     visit_FunctionDef = visit_AsyncFunctionDef = visit_ClassDef = _strip
 
 
 def tests(text, path):
-    """{where: Test} of one file; None when it cannot be read as Python."""
+    """{where: Test} of one file; None when it cannot be read as Python, or holds an expression too deep to walk."""
     try:
-        tree = ast.parse(text)
+        return _tests(ast.parse(text), path)
     except (SyntaxError, ValueError, RecursionError):
         return None
+
+
+def _tests(tree, path):
     names = {t.id for n in tree.body if isinstance(n, ast.Assign) and isinstance(n.value, ast.Attribute) and n.value.attr == "req"
              for t in n.targets if isinstance(t, ast.Name)}
     marked = {t.id: n.value for n in tree.body if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name)}
@@ -59,11 +68,11 @@ def tests(text, path):
 
     def of(nodes):
         """The tags of some decorators, one that is a name in the file by what the name stands for."""
-        return _tags([marked.get(n.id, n) if isinstance(n, ast.Name) else n for n in nodes], names)
+        return _tags([_meant(n, marked) for n in nodes], names)
 
     def marks(nodes):
         """What else is on a class or a file for all its tests (a skip), as text: a part of what each does."""
-        return [ast.dump(_Untagged(names).visit(n)) for n in nodes if _req(n, names) is None]
+        return [ast.dump(n) for n in nodes if _req(_meant(n, marked), names) is None]
 
     classes = {n.name: n for n in ast.walk(tree) if isinstance(n, ast.ClassDef)}
 
@@ -88,7 +97,7 @@ def tests(text, path):
             elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name.startswith("test"):
                 where, line = "::".join([path] + prefix + [n.name]), n.lineno
                 got = tags | of(n.decorator_list)
-                n = _Untagged(names).visit(n)
+                n = _Untagged(names, marked).visit(copy.deepcopy(n))        # a class may share it with another
                 out[where] = Test(where, frozenset(got), "\n".join(above + [ast.dump(n)]), line)
             elif isinstance(n, (ast.If, ast.Try)):
                 walk(n.body + n.orelse, prefix, tags, above)
@@ -129,11 +138,10 @@ def _files(repo, *args):
 
 
 def bases(repo, sha, commits):
-    """The newest of the commits given that sha stands on: those no other of them holds. [] for none."""
+    """The newest of the commits given that sha stands on, itself among them: those no other of them holds. [] for none."""
     under = set((_git(repo, "rev-list", sha) or "").split())
     full = {c: (_git(repo, "rev-parse", "--verify", "--quiet", c + "^{commit}") or "").strip() for c in dict.fromkeys(commits)}
-    own = (_git(repo, "rev-parse", "--verify", "--quiet", sha + "^{commit}") or "").strip()
-    held = [c for c in dict.fromkeys(full.values()) if c in under and c != own]
+    held = [c for c in dict.fromkeys(full.values()) if c in under]
     return (_git(repo, "merge-base", "--independent", *held) or "").split() if len(held) > 1 else held
 
 
@@ -153,7 +161,8 @@ def changes(repo, sha, commits, beside=(), since=None):
     ruled on yet: what one of them that this stands on did is that order's, read when it is ruled on. -> {"frozen": [(Test as it was, as it is now or None)], "wrote": [Test], "unread": [path]},
     or None when git cannot tell. A frozen test that reads as another accepted commit has it was changed there, and a test moved to
     another file, or given one more tag, is not changed."""
-    stand = bases(repo, sha, commits)
+    stand, own = bases(repo, sha, commits), (_git(repo, "rev-parse", "--verify", "--quiet", sha + "^{commit}") or "").strip()
+    beside = [c for c in beside if not own.startswith(c)]      # another order's report at this same commit excuses nothing
     if not stand:
         first = _before(repo, sha, since)
         stand = [first] if first else []
@@ -207,6 +216,8 @@ def changes(repo, sha, commits, beside=(), since=None):
                 moved.remove(to)
                 continue
             path = w.split("::", 1)[0]
+            if path in unread:                                # not deleted: not read, and said so
+                continue
             if any(there(base, c, path, w, n) for c in others + theirs if c != base):
                 continue
             frozen[w] = (t, n)
@@ -221,8 +232,10 @@ def _same(a, b):
 
 
 def tagged(repo, ref):
-    """[Test] of every tagged test of a repository at a commit or a branch, or None when git cannot tell."""
+    """([Test] of every tagged test of a repository at a commit or a branch, [each file with a tag that could not be read]), or
+    None when git cannot tell."""
     if _git(repo, "rev-parse", "--verify", "--quiet", ref + "^{commit}") is None:
         return None
     files = [p.split(":", 1)[1] for p in (_git(repo, "grep", "-lz", "-w", "req", ref, "--", "*.py") or "").split("\0") if ":" in p]
-    return [t for f in files if FILE_RE.search(f) for t in (at(repo, ref, f) or {}).values() if t.tags]
+    got = {f: at(repo, ref, f) for f in files if FILE_RE.search(f)}
+    return [t for x in got.values() for t in (x or {}).values() if t.tags], sorted(f for f in got if got[f] is None)

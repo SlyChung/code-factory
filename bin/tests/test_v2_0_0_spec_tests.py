@@ -390,6 +390,85 @@ class WhatTheTestsHold(Spec):
         self.not_ruled(oid, self.answer(oid), "test_new is tagged with no requirement")
 
 
+class TheSecondReview(Spec):
+    def tags_of(self, text):
+        import testtags
+        return testtags.tests(text, "t.py")
+
+    def test_two_classes_that_share_a_base_each_have_its_tags(self):
+        got = self.tags_of("class Base:\n    @pytest.mark.req('a-r1')\n    def test_a(self):\n        pass\n\n\nclass TestA(Base):\n    pass\n\n\n"
+                         "class TestB(Base):\n    pass\n")
+        self.assertEqual([len(t.tags) for t in got.values()], [1, 1])
+
+    def test_a_tag_by_a_name_is_no_change_of_what_the_test_does(self):
+        named = "clock = pytest.mark.req('a-r2')\n\n\n"
+        one, two = (self.tags_of(named + x + "@pytest.mark.req('a-r1')\ndef test_a():\n    pass\n")["t.py::test_a"] for x in ("", "@clock\n"))
+        self.assertEqual((one.body, len(two.tags)), (two.body, 2))
+
+    def test_a_file_too_deep_to_walk_is_not_read(self):
+        self.assertIsNone(self.tags_of("@pytest.mark.req('a-r1')\ndef test_a():\n    x = " + " + ".join(["'a'"] * 900) + "\n"))
+
+    def test_a_file_that_cannot_be_read_is_named_and_none_of_its_tests_is_deleted(self):
+        import fleetcheck
+        self.confirmed(one=page(test(R1)))
+        oid = self.order(covers=(R2,), one=page(test(R1)) + "def test_(:\n", two=page(test(R2)))
+        self.assertIn("the kit could not read tests/test_one.py: judge its tests yourself", "\n".join(self.ins.brief(self.config(), oid)))
+        self.assertIn(("tests.unread", "alpha: the tags of tests/test_one.py could not be read"), fleetcheck.check_tags(self.config()))
+        self.filed(oid, self.answer(oid))
+
+    def test_an_order_reported_at_a_commit_accepted_already_changed_nothing(self):
+        two = test(R2, "assert clock() == 2", "two")
+        self.confirmed(covers=(R1, R2), one=page(test(R1), two))
+        self.spec(state="pending", callout=CHANGED)
+        other = self.another(R1)
+        done = self.confirmed(other, one=page(test(R1, "assert clock() == 3"), two))
+        oid = self.board.add_order(self.vault, other, "smiths", NOW, who="planner", covers=[R1], extra={"kind": "code"})
+        self.board.settle(self.vault, NOW)
+        self.board.pick(self.vault, oid, "smiths", NOW)
+        self.board.report_done(self.vault, oid, self.o(done)["report"]["commit"], {R1: "test_one"}, "smiths", NOW)
+        self.filed(oid, self.answer(oid))
+
+    def test_one_built_here_and_dropped_since_is_owed_an_order_that_retires_it(self):
+        self.confirmed(covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        self.confirmed(covers=(R1, R2), kind="code", code="A = 1\n")
+        self.spec(R2)
+        self.board.add_requirement(self.vault, TASK, "", "planner", NOW, spec=R1)
+        self.assertEqual(self.board.owed(self.rec(), TASK), [R1])
+        self.assertIn("its tests not retired yet", self.show(R1))
+        self.confirmed(one=page(test(R2, "assert clock() == 2", "two")))
+        self.assertEqual(self.board.owed(self.rec(), TASK), [])
+        self.assertIn("%s · removed" % R1, self.show(R1))
+
+    def test_a_code_order_keeps_the_words_its_tests_were_accepted_on(self):
+        self.confirmed(one=page(test(R1)))
+        oid = self.board.add_order(self.vault, TASK, "smiths", NOW, who="planner", covers=[R1], extra={"kind": "code"})
+        self.spec(state="pending", callout=CHANGED)
+        self.board.settle(self.vault, NOW)
+        self.board.pick(self.vault, oid, "smiths", NOW)
+        self.board.report_done(self.vault, oid, self.commit({"store/a.py": "A = 1\n"}), {R1: "test_one"}, "smiths", NOW)
+        self.filed(oid, self.answer(oid))
+        self.assertIn("not proven since the spec changed it", self.show(R1))
+
+    def test_one_said_met_is_proven_by_the_words_it_was_met_on(self):
+        self.board.met(self.vault, R2, "x:1", "planner", NOW)
+        self.confirmed(one=page(test(R1)))
+        self.confirmed(kind="code", code="A = 1\n")
+        self.assertIn("%s · proven" % R2, self.show(R2))
+        self.spec(words={R2: "The clock shall stop."})
+        self.assertIn("not proven since the spec changed it", self.show(R2))
+
+    def test_one_an_order_is_judged_by_stays_though_it_names_none(self):
+        self.board.add_order(self.vault, TASK, "smiths", NOW, who="planner", extra={"kind": "tests"})
+        self.assertNotEqual(self.run_board("edit", TASK, "- " + R2, "", where="planner").returncode, 0)
+
+    def test_one_on_no_page_for_a_moment_stays_met(self):
+        self.board.met(self.vault, R2, "x:1", "planner", NOW)
+        self.spec(R1)
+        self.assertEqual(self.board.unmeet(self.vault, NOW), [])
+        self.spec(words={R2: "The clock shall stop."})
+        self.assertEqual(self.board.unmeet(self.vault, NOW), [(TASK, R2)])
+
+
 class OldTags(Spec):
     """K5: tests from before this factory."""
 

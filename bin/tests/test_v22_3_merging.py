@@ -67,6 +67,15 @@ class WhatLeaves(C.Checking):
         r, = [r for r in self.board.requirements(self.t(self.b)) if r["id"] == "bills-r1"]
         self.assertTrue(specreqs.is_removed(r))
 
+    def test_one_said_met_on_both_or_on_the_one_that_goes_stays_met(self):
+        """v2.0.0 (K4)."""
+        for t in (self.a, self.b):
+            self.of_spec(t, "bills-r1")
+        self.board.met(self.vault, "bills-r1", "x:1", "planner", P.NOW, task=self.a)
+        self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
+        r, = [r for r in self.board.requirements(self.t(self.b)) if r["id"] == "bills-r1"]
+        self.assertEqual((r["lines"], "says" in r), (["  met:: x:1"], True))
+
     def test_no_requirement_a_merge_makes_takes_an_old_tag_s_name(self):
         """v2.0.0 (K5)."""
         with self.board.locked(self.vault):

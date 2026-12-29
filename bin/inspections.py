@@ -597,12 +597,13 @@ def tests_wrong(config, rec, o, asked, commit, path):
             wrong.append("the test %s is tagged %s, which is %s" % (t.where, rid if rid != testtags.UNREAD else "with no plain ID",
                          "in neither the spec, nor a task, nor the old tags" if rid != testtags.UNREAD else "read by nobody: write the ID out"))
     gone = {r for r, why in may.items() if why == "the spec drops it"}
-    left = [t for t in testtags.tagged(path, commit) or [] if gone & {x[0] for x in specreqs.meant(t.tags, old)}] if gone else []
+    tagged, unread = (testtags.tagged(path, commit) or ([], [])) if gone else ([], [])
+    left = [t for t in tagged if gone & {x[0] for x in specreqs.meant(t.tags, old)}]
     wrong += ["the test %s still names %s, which the spec drops" % (t.where, ", ".join(sorted(gone & {x[0] for x in specreqs.meant(t.tags, old)}))) for t in left]
     said += ["tests tagged %s count for ^%s (%s)" % (", ".join(sorted(t for t in old if r in old[t])), r, specreqs.OLD_TAGS)
              for r in sorted(board.coverable(rec, o)) if any(r in x for x in old.values())]
     said += ["refused as it stands: " + w for w in wrong]
-    said += ["the kit could not read %s: judge its tests yourself" % f for f in got["unread"]]
+    said += ["the kit could not read %s: judge its tests yourself" % f for f in sorted(set(got["unread"]) | set(unread))]
     return said + ["the kit reads the tests' own text; a helper or a fixture they use is yours to read in the diff"], wrong
 
 

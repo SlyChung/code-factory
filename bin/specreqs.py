@@ -38,6 +38,7 @@ SAYS_RE = re.compile(r"^(?:(?P<added>Added, as) (?P<a>[a-z0-9-]+-r[0-9]+):|(?P<c
                      r"|(?P<removed>Removed:) (?P<r>[a-z0-9-]+-r[0-9]+)|Prose(?: removed)?(?:, (?:to read|added))?:)\s*$")
 REQ_ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*-r[0-9]+")
 OLD_TAGS = "Board/Old tags.md"                            # K5: tests written before this factory, by the tags they carry
+KEPT = ("says", "said_at", "past")        # what the record keeps of a task's entry and its note does not show
 REMOVED = "  removed:: the spec drops it: its tests are retired"
 
 
@@ -185,6 +186,15 @@ def is_removed(r):
     return bool(r.get("removed")) or any(l.strip().startswith("removed::") for l in r.get("lines") or [])
 
 
+def drop(rec, task, r):
+    """Says on a task's entry that the spec dropped it. past: the task's newest order then, as the orders that built it retire nothing."""
+    import board
+    r["lines"] = [l for l in r.get("lines") or [] if not l.strip().startswith("met::")] + [REMOVED]
+    for k in KEPT:
+        r.pop(k, None)
+    r["past"] = max([board.order_number(o["id"]) for o in board.task_orders(rec, task)] or [0])
+
+
 def said(r, spec):
     """A task's requirement word for word: its own text, or what the spec says. spec: read(vault)."""
     if not is_spec(r):
@@ -284,8 +294,10 @@ def record(rec, rid, spec, conf=None):
             if (src or {}).get(rid):
                 tests[src[rid]] = o["id"]
     row = next((conf[t][rid] for t in reversed(tasks) if rid in (conf or {}).get(t, {})), None)
-    state, last, now = "proven" if built and not left else "not proven", accepted(rec, rid), spec.get(rid)
-    if state == "proven" and last and now is not None and now.how != "removed" and last["says"][rid] not in ("", digest(now)):
+    state, now = "proven" if built and not left else "not proven", spec.get(rid)
+    said_then = [(x.get("said_at") or 0, d) for x in rec.orders.values() for d in [(x.get("says") or {}).get(rid)] if d] + [
+        (e.get("said_at") or 0, e["says"]) for e in entry.values() if e.get("says")]      # by an order's tests, or met
+    if state == "proven" and said_then and now is not None and now.how != "removed" and max(said_then)[1] != digest(now):
         state = "not proven since the spec changed it"
     if digest(now) == "" and is_spec(entry[tasks[-1]]):       # the spec dropped it
         gone = [t for t in built if is_removed(entry[t])]

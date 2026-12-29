@@ -1220,8 +1220,10 @@ def check_tags(config):
         found = testtags.tagged(repo, "refs/heads/" + branch)
         if found is None:
             out.append(("tests.unread", "%s: its branch %s could not be read" % (os.path.basename(repo), branch)))
+            continue
+        out += [("tests.unread", "%s: the tags of %s could not be read" % (os.path.basename(repo), f)) for f in found[1]]
         wrong = {}
-        for t in found or []:
+        for t in found[0]:
             for rid in {x[0] for x in specreqs.meant(t.tags, old)} - known:
                 wrong.setdefault(rid, []).append(t.where)
         for rid, where in sorted(wrong.items()):
