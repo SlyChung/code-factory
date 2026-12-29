@@ -56,7 +56,7 @@ def on_board(config):
         if r["who"] == "owner" and r["gap"] not in sent:
             g = rec.gaps[r["gap"]]
             out.append(_row("gap", r["gap"], r["missing"], by=config.vault_stem, why=r["why"], since=r["since"],
-                            holds=r["holds"], default=g.get("default"), choices=g.get("choices")))
+                            holds=unplanned.held_by(rec, r["gap"]), default=g.get("default"), choices=g.get("choices")))
     return sorted(out, key=lambda r: (r["since"] or 0, r["id"]))
 
 

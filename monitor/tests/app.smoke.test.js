@@ -2772,6 +2772,8 @@ test("Board: a card he is in is not drawn again under him, by a refresh or by an
   askCards(h.ids)[1].fire("focusout");
   h.advance(1);
   assert.ok(box(1) === mine, "nor under a press");
+  h.sandbox.FleetBoard.redraw();
+  assert.ok(box(1) === mine, "nor by a refresh that lands under it");
   h.sandbox.winListeners.pointerup.forEach((f) => f({}));
   h.advance(1);
   assert.ok(box(1) !== mine, "drawn once he left it");

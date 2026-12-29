@@ -117,7 +117,7 @@ RULES = {
     "REPAIR": "`factory repair apply`, `report` and `file` are the millwright's: every other agent is refused them; `open`, `close`, `undo` and `scout` are the owner's alone, refused to every agent (OWNER_ONLY), and the command refuses a Claude Code caller itself; `show` and `status` only read (v20.5)",
     "WINDOW_CHECK": "`factory window check`, the read-back of an open update window, is the millwright's: every other agent is refused it; `factory verify` stays the owner's (v18.1)",
     "RULES_UPKEEP": "the millwright writes a crew repository's CLAUDE.md below its first import line, with the Write and Edit tools, and adds no import line; the import line stays the update window's: an open window that lists the file lets the millwright change it whole, with the Write or Edit tool, never by a shell write (v18.1), and no other agent changes it at all",
-    "OWNER_MAIL": "the vault writes the owner one letter a day, by the Write tool, in its own name and dated today; a second only when it asks `an emergency`",
+    "OWNER_MAIL": "the vault writes the owner one letter a day, by the Write tool, in its own name and dated today; a second only when it asks `an emergency` or replies to a letter of theirs still in its mailbox",
     "HALT": "the halt's record (<tools_dir>/halt/: halt.json, spans.jsonl, interrupted.json) is the owner's, written and removed by `factory halt` and `factory resume` alone: no agent writes, edits, moves or deletes it, by any tool, the millwright in an update window included, nor runs either command, read in the command text (a program that writes the file itself is past what the fence reads; the command refuses a Claude Code caller itself); a halt changes nothing else this fence judges (V20, the halt addendum; the rulings of 2026-12-10 evening, 4)",
     "DECISION_BY": "every decision note says who decided: the vault's Write of a new note in <vault>/Decisions/ carries `by:` in its front matter, and no Write or Edit removes it (a Bash write is not judged on its content: the vault's charter carries the rule)",
 }
@@ -1968,9 +1968,48 @@ class Fence:
             except OSError:
                 continue
         sent = [n for n in sent if n != name]
+        # v2.0.0 (part 5, K3): a reply to a letter of the owner's still in the vault's mailbox (a change order refused, a
+        # ruling that cannot be placed) is no second letter, one for each; and it does not take the digest's place
+        theirs = self.owner_letter_answered(inp["content"])
+        replied = {}
+        for n in sent:
+            text = self.letter_text(box, n)
+            replied[n] = self.owner_letter_answered(text, waiting=False) if text is not None else None
+        if theirs and theirs not in replied.values():
+            return
+        sent = [n for n in sent if not replied[n] or replied[n] == theirs]
         if sent:
             raise Refusal("OWNER_MAIL", "%s: the vault has written the owner today already (%s); lane missed: one letter a "
-                          "day, its digest, and a second only when it asks `%s`" % (real, sent[0], EMERGENCY))
+                          "day, its digest, and a second only when it asks `%s`, or is the one reply (`**In reply to:** %s/<file>`) "
+                          "to a letter of theirs not filed yet" % (real, sent[0], EMERGENCY, self.own_box))
+
+    def letter_text(self, box, name):
+        for folder in (box, os.path.join(box, self.handled)):
+            try:
+                with open(os.path.join(folder, name), encoding="utf-8", errors="replace") as handle:
+                    return handle.read()
+            except OSError:
+                continue
+        return None
+
+    def owner_letter_answered(self, content, waiting=True):
+        """The owner's letter in the vault's mailbox that content's `In reply to:` header names, or None."""
+        named = next((l.split("**In reply to:**", 1)[1].strip().strip("`") for l in content.splitlines()[:12]
+                      if l.startswith("**In reply to:**")), "")
+        parts = named.split("/")
+        if len(parts) != 2 or parts[0] != self.own_box or not parts[1].endswith(".md") or parts[1].startswith("."):
+            return None
+        box = os.path.join(self.corr, self.own_box)
+        for folder in (box,) if waiting else (box, os.path.join(box, self.handled)):
+            try:
+                with open(os.path.join(folder, parts[1]), encoding="utf-8", errors="replace") as handle:
+                    head = handle.read(4096).splitlines()[:12]
+            except OSError:
+                continue
+            author = next((l.split("**From:**", 1)[1].strip().strip("`").lower() for l in head if l.startswith("**From:**")), "")
+            if author in ("owner", self.config.owner_mailbox.lower()):
+                return parts[1]
+        return None
 
     def judge_task_note(self, tool, inp, real):
         """v18.2 (K3.4): the kit writes an existing task note's `state`, `orders`, `holds` and log; the vault's write

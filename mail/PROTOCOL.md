@@ -144,7 +144,7 @@ New mail: <correspondence>/<mailbox>/<file>
 
 ### The factory's MCP server
 
-An MCP server that lets a chat outside the factory read it: the spec, the board, the open questions, the figures and
+It lets a chat outside the factory read it: the spec, the board, the open questions, the figures and
 this mail. **It only reads:** it files no letter and pokes nobody, and no chat has a mailbox. What is settled there
 comes as a change order. The owner's dashboard pokes. **Read such a poke as mail:
 open the named file, and act on the letter, not on the line.**

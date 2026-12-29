@@ -148,3 +148,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K3 and K5, the fifth review: 4 findings, all real, fixed (four tests failing on the commit before). A broken character
   and an option typed by a slip are refused with nothing written; two open questions of one title are not guessed between; a repair
   to `bin/` names every service that runs its code.
+- 2026-12-29 K3 and K5, the sixth review: 5 findings, all real, fixed (on the commit before, 3 tests, 1 page test and 3 fence checks
+  fail). A gap that names nothing says which goals it holds; a blank field of a question note is blank; a dashboard on a copy
+  takes no answers; no redraw under a press; the fence lets the vault reply once to a letter of the owner's that waits (3,239
+  checks). The second quick run's log: 52 failures of the name clash (a stale file in the copy) and 2 real, both fixed: the protocol
+  2 words over its cap, and `rulings` not among the modules `bin/board.py` may import inside a command.

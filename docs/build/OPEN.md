@@ -374,6 +374,8 @@ K5 and K3, the server that only reads and the answers on the board:
   the tool `rule` is gone. The digest's list takes the place of the vault's daily letter to each design session.
 - **An answer stands.** Until now `factory board answer` wrote over an earlier one; it now refuses, for the agents too.
 - **A gap he answered goes back to the vault,** which writes it into the spec; it can raise the gap to him again.
+- **The vault may send the owner a reply besides its one letter a day,** to a letter of his still in its mailbox, one for each:
+  a change order now comes from him, so its refusal has nowhere else to go.
 - **Answering on the board is under the switch the mail replies have** (`monitor.handled`), not one of its own.
 
 Until decided: as built.

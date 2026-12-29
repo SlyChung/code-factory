@@ -237,6 +237,9 @@ anywhere else.
 - **What is settled stays settled.** A second answer, from another window or after a withdrawal, is refused with what stands.
 - **The same sign-in and checks as a mail reply,** and no word of an answer in the run log or the monitor's. Run requests are still his to run or
   deny in his terminal: no route runs a command.
+- **The vault may reply once to each letter of his that waits in its mailbox** (a change order refused, a ruling it cannot place),
+  its digest sent or not: before, the fence took that reply for a second letter that day, and he might not have heard.
+- **A dashboard started on a copy of the vault or the mail folder** (`--vault`, `--correspondence`) takes no answers.
 - **An asker offers choices** with `--choices "<one> | <another>"` on `ask` and `gap escalate` (two to six, 200 characters each).
 
 ### Defaults one edit can undo

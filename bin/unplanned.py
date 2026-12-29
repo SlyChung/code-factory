@@ -285,6 +285,16 @@ def holding(rec, goal):
     return out
 
 
+def held_by(rec, gid):
+    """What an open gap holds: what it names, or, naming nothing at goal or task level, each planned goal of its phase."""
+    gap_ = rec.gaps[gid]
+    named = list(gap_.get("holds") or [])
+    if named or gap_.get("closed") or gap_.get("level") not in OPENING:
+        return named
+    return sorted((g for g, v in rec.goals.items() if v["front"].get("state") == "planned" and gid in holding(rec, g)),
+                  key=naming.sort_key)
+
+
 def why_not(rec, goal):
     """-> what keeps a planned goal from opening, one line each; empty when it opens."""
     g = rec.goals.get(goal)

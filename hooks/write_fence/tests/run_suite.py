@@ -1822,6 +1822,25 @@ def v14():
     write("v14 owner mail: but an emergency", box + "/" + second, v14_letter(second, "an emergency: data in a commit"), 0)
     os.rename(P(box + "/" + digest), P(box + "/handled/" + digest))
     write("v14 owner mail: the digest counts once handled", box + "/" + second, v14_letter(second, "a reply"), 2, "OWNER_MAIL")
+    # v2.0.0 (part 5, K3): a change order is the owner's own letter, so its refusal is a reply to him
+    his, more = ["2026-12-2%d-owner-change-order-the-clock.md" % n for n in (1, 2)]
+    for n, who in ((his, "owner"), (more, "owner"), ("2026-12-23-builders-x.md", "builders")):
+        touch("correspondence/vault/" + n, "**From:** %s\n**To:** vault\n\n# Change order\n" % who)
+    reply = lambda n: v14_letter(second, "a reply").replace("**Asking", "**In reply to:** vault/%s\n**Asking" % n)     # noqa: E731
+    write("v2.0.0 K3: a reply to a letter of the owner's that waits", box + "/" + second, reply(his), 0)
+    write("v2.0.0 K3: none to another's letter", box + "/" + second, reply("2026-12-23-builders-x.md"), 2, "OWNER_MAIL")
+    write("v2.0.0 K3: nor to one that is not there", box + "/" + second, reply("2026-12-24-owner-none.md"), 2, "OWNER_MAIL")
+    first = "%s-vault-the-order-refused.md" % today
+    touch(box + "/" + first, reply(his))
+    write("v2.0.0 K3: nor a second to the same letter", box + "/" + second, reply(his), 2, "OWNER_MAIL")
+    write("v2.0.0 K3: one to the next letter", box + "/" + second, reply(more), 0)
+    os.rename(P("correspondence/vault/" + his), P("correspondence/vault/handled/" + his))
+    os.rename(P(box + "/handled/" + digest), P("a-digest.md"))
+    write("v2.0.0 K3: a reply sent, its letter filed, leaves the digest its place", box + "/" + digest,
+          v14_letter(digest, "awareness, no action"), 0)
+    os.rename(P("a-digest.md"), P(box + "/handled/" + digest))
+    write("v2.0.0 K3: a letter filed is answered no more", box + "/" + second, reply(his), 2, "OWNER_MAIL")
+    os.remove(P(box + "/" + first))
     old = "%s-vault-late-digest.md" % yesterday
     write("v14 owner mail: a letter dated another day", box + "/" + old, v14_letter(old, "awareness, no action"), 2, "OWNER_MAIL")
     write("v14 owner mail: a letter in another's name", box + "/%s-keeper-x.md" % today, v14_letter(today, "an emergency"), 2, "OWNER_MAIL")
@@ -3102,7 +3121,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_tracker)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3232
+CHECKS = 3239
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

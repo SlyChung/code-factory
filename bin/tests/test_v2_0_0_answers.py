@@ -291,6 +291,29 @@ class TheReviews(Answers):
         self.assertEqual(len(rows), got["total"])
         self.assertTrue(next(r for r in rows if r["gap"] == gid)["answer"].startswith("Within a tick."))
 
+    def test_a_gap_that_names_nothing_says_what_it_holds(self):
+        self.board.gap(self.vault, ["add", "1", "goal", "a finding"], "keeper", NOW)
+        gid = sorted(self.board.load(self.vault).gaps)[-1]
+        self.board.gap(self.vault, ["escalate", gid, "--why", "x"], "keeper", NOW + 1)
+        self.assertEqual(self.rows()[gid]["holds"], [], "each goal of the phase is open already")
+        goal, read = "p1-clock1", self.board.load
+
+        def planned(vault, *a, **kw):
+            rec = read(vault, *a, **kw)
+            rec.goals[goal]["front"]["state"] = "planned"
+            return rec
+        self.board.load = planned
+        self.addCleanup(setattr, self.board, "load", read)
+        self.assertEqual(self.rows()[gid]["holds"], [goal])
+
+    def test_a_blank_field_of_a_note_is_blank(self):
+        self.note()
+        path = os.path.join(self.vault, "Questions", "p1-clock1", "Which clock rings.md")
+        with open(path, "w") as h:
+            h.write(NOTE.replace("default:: the tick clock", "settled::\ndefault::"))
+        row = self.rows()["Which clock rings"]
+        self.assertEqual((row["default"], row["choices"], row["why"]), (None, [], "undone by: one line"))
+
     def test_a_settled_note_of_the_same_title_elsewhere(self):
         self.note()
         old = os.path.join(self.vault, "Questions", "p0-old", "Which clock rings.md")

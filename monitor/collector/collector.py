@@ -1603,6 +1603,15 @@ class Answers:
         return self._mod.give(self._config, kind, nid, text, now)
 
 
+def answers_of(args, config):
+    """The answers, or None when this monitor was started on another vault or mail folder than factory.toml's: it would show
+    one and write his answer into the other."""
+    for given, own in ((args.vault, config.vault_dir), (args.correspondence, config.correspondence)):
+        if given and os.path.realpath(given) != os.path.realpath(own):
+            return None
+    return Answers(config)
+
+
 def mailboxes_of(config):
     """v2.0.0 (part 5, K5): the factory's own mailboxes as factory.toml has them now: an agent made since the start is one."""
     def now():
@@ -1800,7 +1809,7 @@ def main(argv=None):
               public_host=mon.get("public_host"), public_port=mon.get("public_port", 443),
               device_days=mon.get("device_days", 90),
               reply_poke=reply_poke_of(config), reply_max_chars=mon.get("reply_max_chars", REPLY_MAX_CHARS),
-              presence=Presence(config), answers=Answers(config), mailboxes=mailboxes_of(config), front_door=front_door_of(config), actions_log=config.at_root(os.path.join(config.layout["tools_dir"], "watch",
+              presence=Presence(config), answers=answers_of(args, config), mailboxes=mailboxes_of(config), front_door=front_door_of(config), actions_log=config.at_root(os.path.join(config.layout["tools_dir"], "watch",
                                                                                  "dashboard-actions.jsonl")),
               board=None if args.no_board else board_source.BoardSource(
                   vault_dir, usage_source.UsageSource(meter).tz, queue=os.path.join(config.correspondence, config.layout["runs"]),

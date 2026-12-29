@@ -107,8 +107,9 @@ The chime marks the half hour
 5. Applied: the pages it touched are committed alone, whatever else is staged, and the commit lists what moved
    (below). Then file the letter: the kit closes the order.
 6. Refused: nothing in the spec changed. The command prints the reply, every reason in it, with the text the spec
-   holds wherever an `Old:` did not match. **Send it to the change order's author as `a reply`,** in reply to the
-   change order, then file the letter. **Never fix a change order by hand:** its author sends a new one; a hand fix
+   holds wherever an `Old:` did not match. **Send it to the change order's author as `a reply`,** the letter named on
+   `**In reply to:**`, and only then file the letter: the owner's gets its one reply, digest sent or not, while it
+   waits in your mailbox. **Never fix a change order by hand:** its author sends a new one; a hand fix
    applies words its author never sent.
 
 ## A gap it closes

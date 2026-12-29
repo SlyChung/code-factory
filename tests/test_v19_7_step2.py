@@ -312,9 +312,9 @@ LATER_WORDS["method/planning.md"].append(("v2.0.0", 89))
 # v2.0.0 (part 5, K1): the owner's keys and records are never opened, where the read hook cannot see it either
 LATER_WORDS["method/how-the-factory-works.md"].append(("v2.0.0", 39))
 # v2.0.0 (part 5, K5 and K3): the MCP server only reads; the owner's answers, with the asker's choices
-for _page, _n in (("agents/vault/charter.md", 4), ("mail/PROTOCOL.md", 8), ("mail/README.md", 6), ("method/board.md", 4),
-                  ("method/change-orders.md", 31), ("method/how-the-factory-works.md", 9), ("method/the-loop.md", 4),
-                  ("method/working-with-the-owner.md", 14)):
+for _page, _n in (("agents/vault/charter.md", 4), ("mail/PROTOCOL.md", 5), ("mail/README.md", 6), ("method/board.md", 4),
+                  ("method/change-orders.md", 50), ("method/how-the-factory-works.md", 9), ("method/the-loop.md", 4),
+                  ("method/working-with-the-owner.md", 24)):
     LATER_WORDS.setdefault(_page, []).append(("v2.0.0", _n))
 # Files a later release changes outside the signed table's rows, with the release: v20.6 renders every hook command under
 # the factory's own interpreter ({{python}}), so every type's settings template changes.

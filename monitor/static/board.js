@@ -139,7 +139,7 @@
     box.addEventListener("input", function () { S.drafts[it.key] = { text: box.value, since: it.since }; keepDrafts(); send.disabled = !box.value.trim(); });
     card.answerKey = it.key;
     card.addEventListener("focusout", settle);
-    card.addEventListener("pointerdown", function () { S.pressed = true; });
+    card.addEventListener("pointerdown", function (e) { if (!e || !e.button) S.pressed = true; });
     send.addEventListener("click", function () { sendAnswer(it, box.value); });
     append(card, [it.choices.length ? picks : null, box, append(el("div", "reply-row"), [send,
       S.notes[it.key] ? el("span", "note" + (S.notes[it.key].bad ? " bad" : ""), S.notes[it.key].text) : null])]);
@@ -186,7 +186,7 @@
     var b = body();
     if (!b) return;
     var held = cardInHand();
-    if (held && held !== sent) { S.held = true; return; }
+    if (S.pressed || (held && held !== sent)) { S.held = true; return; }     // a button pressed is not always focused (Safari)
     S.held = false;
     clear(b);
     if (S.state === "fail" && !S.doc && !S.work) { b.appendChild(el("p", "bd-note bad", "Board unavailable: " + S.error)); return; }

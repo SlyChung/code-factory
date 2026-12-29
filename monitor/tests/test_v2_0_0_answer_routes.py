@@ -185,6 +185,16 @@ class Answers(unittest.TestCase):
             h.write("\nnot toml")
         self.assertIn("builders", own(), "a file that does not read leaves the ones it started with")
 
+    def test_a_monitor_on_another_vault_or_mail_folder_answers_nothing(self):
+        import types
+        config = types.SimpleNamespace(vault_dir="/f/vault", correspondence="/f/mail", path="/f/factory.toml")
+        def of(vault=None, mail=None):
+            return collector.answers_of(types.SimpleNamespace(vault=vault, correspondence=mail), config)
+        self.assertIsNone(of(vault="/copy/vault"))
+        self.assertIsNone(of(mail="/copy/mail"))
+        self.assertIsNotNone(of())
+        self.assertIsNotNone(of("/f/vault/", "/f/mail"))
+
     def test_a_board_that_cannot_be_read(self):
         class Broken:
             max_chars = 8000

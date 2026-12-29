@@ -12,7 +12,7 @@ import re
 import letterfile
 
 LINK_RE = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]")
-FIELD_RE = re.compile(r"^([a-z_]+)::\s*(.*)$", re.M)
+FIELD_RE = re.compile(r"^([a-z_]+)::[ \t]*(.*)$", re.M)        # a blank field is blank, not the next line
 D_RE = re.compile(r"^D-(\d+)\b")
 PLACE_RE = re.compile(r"^\*\*Place:\*\* Decisions/D-(\d+)\b", re.M)
 NOTE_RE = re.compile(r"^\*\*Place:\*\* (.+?)\s*$\n+(`{3,})markdown\n(.*?)\n\2[ \t]*$", re.M | re.S)
@@ -76,8 +76,9 @@ def questions(config):
         prose = "\n".join(l for l in body.splitlines() if l.strip() and not l.startswith("#")
                           and not FIELD_RE.match(l) and not l.startswith("Concerns "))
         out.append({"title": title, "rel": rel, "goal": parts[1] if len(parts) > 2 else None,
-                    "kind": props.get("kind"), "found": props.get("found"), "settled": fields.get("settled"),
-                    "default": fields.get("default"), "undo": fields.get("undo"), "options": prose.strip(),
+                    "kind": props.get("kind"), "found": props.get("found"),
+                    "settled": fields.get("settled") if LINK_RE.search(fields.get("settled") or "") else None,
+                    "default": fields.get("default") or None, "undo": fields.get("undo") or None, "options": prose.strip(),
                     "touches": sorted({m.group(1).strip() for m in LINK_RE.finditer(body)})})
     return out
 
