@@ -103,3 +103,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   JSON arrives as it is, and one in parts is refused; a restore point leaves the tracker's folder out whole, whatever a pass
   writes there meanwhile; the checks on GitHub name the one class that needs the `mcp` package and run it once it is there.
   The reviews' tests are a file of their own (137 tests, 16.5 s, beside 42 in 11.7 s): one file had come to 34 s.
+- 2026-12-29 K1, the twenty-third review: 2 findings, both real, each fixed (2 of 2 tests failing on the commit before). A
+  document in a field named `text` is that field, not the answer around it; the vault's Glob is refused the tracker's folder
+  by a pattern too, as every other agent's is.

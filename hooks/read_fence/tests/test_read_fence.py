@@ -475,7 +475,8 @@ class TheTrackersKey(ReadFence):
                 self.refused(agent, "Grep", {"pattern": "x", "path": self.tools}, "OWNER_FILE")
                 self.refused(agent, "LS", {"path": folder}, "OWNER_FILE")
                 self.refused(agent, "Glob", {"pattern": "*", "path": folder}, "OWNER_FILE")
-                self.refused(agent, "Glob", {"pattern": folder + "/*"}, "OWNER_FILE")
+                for pattern in (folder + "/*", self.tools + "/*/*", self.tools + "/t*/*"):
+                    self.refused(agent, "Glob", {"pattern": pattern}, "OWNER_FILE")
 
     def test_no_command_names_it_or_takes_it_in(self):
         commands = [c % self.tools for c in (

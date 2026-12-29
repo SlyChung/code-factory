@@ -579,10 +579,10 @@ class Reader:
             self.judge_path(literal, real, recursive=os.path.isdir(real))
         elif tool == "Glob":
             pattern = inp.get("pattern")
+            base = inp.get("path") if isinstance(inp.get("path"), str) else ""
+            if isinstance(pattern, str) and self.names_closed("%s %s" % (pattern, os.path.join(base, pattern))):
+                raise Refusal("OWNER_FILE", CLOSED)
             if self.kind != "vault":       # a name in a listing is not the file's text
-                base = inp.get("path") if isinstance(inp.get("path"), str) else ""
-                if isinstance(pattern, str) and self.names_closed("%s %s" % (pattern, os.path.join(base, pattern))):
-                    raise Refusal("OWNER_FILE", CLOSED)
                 return  # a trade may see an overlay's name; only its text is refused
             if not isinstance(pattern, str) or not pattern:
                 raise Refusal("FAIL_CLOSED", "a Glob call carries no pattern")

@@ -6,6 +6,7 @@
 import contextlib
 import http.client
 import io
+import json
 import os
 import socket
 import sys
@@ -1474,6 +1475,19 @@ class TheTwentySecondReview(Base):
             ci = h.read()
         self.assertEqual(ci.count('--allow-skip "test_v2_0_0_tracker.AgainstTheRealLibrary.*'), 2)
         self.assertEqual(ci.count("-p test_v2_0_0_tracker.py -k AgainstTheRealLibrary"), 2)
+
+
+class TheTwentyThirdReview(Base):
+    """What the twenty-third review of it found."""
+
+    def test_a_document_in_a_field_named_text(self):
+        fetch = {"tool": "get_task", "args": {}, "document": "text"}
+        table = {"id": "D-1", "text": "# Plan"}
+        with tracker.client(self.config) as session, mock.patch.dict(self.config.tracker, fetch=fetch):
+            for got in ({"content": [{"type": "text", "text": json.dumps(table)}]}, {"structuredContent": table},
+                        {"content": [{"type": "text", "text": "# Plan"}]}):
+                with self.subTest(got=got), mock.patch.object(session, "ask", lambda *a: got):
+                    self.assertEqual(tracker.fetch(self.config, session, "D-1"), b"# Plan")
 
 
 if __name__ == "__main__":
