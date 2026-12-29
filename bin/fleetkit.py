@@ -1297,14 +1297,15 @@ def hold_kit(config, held, planned, broken):
                      "written; run this again")
 
 
-def repaired_by(entry):
+def repaired_by(entry, changed=()):
     """What another factory's own record says of repairs in the kit it runs on, or None."""
     import factory_config
     import repair
     try:
         theirs = factory_config.load(entry["config"])
     except (factory_config.ConfigError, OSError, KeyError, TypeError, ValueError):
-        return None                              # its settings are its own trouble: it has no repairs that can be read
+        # its settings are its own trouble, unless files of this checkout are changed: they may be repairs of its own
+        return "has settings that cannot be read, so whether %s is a repair of its own cannot be told" % ", ".join(changed) if changed else None
     if os.path.lexists(repair.applying_path(theirs)):
         return "is applying a repair to it"
     live = [r.get("proposal") for r in repair.repairs(theirs)]
@@ -1353,7 +1354,7 @@ def install_release(argv, ctx, config, held):
                    "clone's bin/factory, by its path); nothing has been written" % (
                        slug, os.path.realpath(KIT), entry.get("release"), release))
         if slug != config.slug and isinstance(theirs, str) and os.path.realpath(theirs) == os.path.realpath(KIT):
-            its = repaired_by(entry)             # v2.0.0 (part 6): one checkout, one factory's repairs in it
+            its = repaired_by(entry, kit_changed + kit_added)             # v2.0.0 (part 6): one checkout, one factory's repairs in it
             if its:
                 refuse("factory %s runs on this kit's checkout (%s) and %s: this install would take it out from under that factory; "
                        "nothing has been written" % (slug, os.path.realpath(KIT), its))

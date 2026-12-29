@@ -75,6 +75,7 @@ NEVER = (
     ("bin/outgoing.py", "the scan of what leaves the factory"),
     ("bin/fleetwatch.py", "the watcher, which holds the factory to its usage limits and runs the millwright's requests"),
     ("bin/usagecheck.py", "the usage check before a hold lifts"),
+    ("factory_mcp/server.py", "what the MCP server serves, and to whom"),
     ("bin/places.py", "the usage limit on extra places"),
     ("bin/typist.py", "the kit's one sender, which asks the halt before every line"),
     ("bin/fleetlib.py", "the code that tells the owner from an agent"),
@@ -118,7 +119,7 @@ NEVER = (
 SENSITIVE = re.compile(r"\b(?:gate_is_shut|gate_shut|usage_gate|starts_held|pace_\w+|holding|owner_shell_refusal|owner_only|"
                        r"owners_alone|may_run|run_script|owner_restart\w*|agents_run_it|session_agent|never_served|sudo|_signed_in|_cookie|_cookie_ok|_origin_ok|"
                        r"_guard|_login|_allowed_host|_public|_origins|_secure|_protected|"
-                       r"_unauthorized|secret|_never|_served|may_act_as|compare_digest|\w+_refused|\w+_refusal|_device_post|token_matches|cookie_values|announce_login|devices_path|front_door|FrontDoor)\b|\bmay_sign\b|\bdef\s+(?:mine|caller|may_\w+|refus\w+)\b|CLAUDECODE|CLAUDE_CODE_|"
+                       r"_unauthorized|secret|_never|_served|may_act_as|compare_digest|\w+_refused|\w+_refusal|_device_post|token_matches|cookie_values|announce_login|devices_path|front_door|FrontDoor)\b|\b(?:may_sign|resolve_static|SECRET_RE)\b|\bdef\s+(?:mine|caller|may_\w+|refus\w+)\b|CLAUDECODE|CLAUDE_CODE_|"
                        r"\bconfig\.(?:gate|halt|repair)\b|\[[\"']may[\"']\]|\bfrom\s+(?:halt|repair|restarts|lookout)\s+import\b|"
                        r"\bimport\s+(?:[\w.]+(?:\s+as\s+\w+)?\s*,\s*)*(?:halt|repair|restarts|lookout)\b|"
                        r"\b(?:import_module|__import__)\s*\(\s*[\"'](?:halt|repair|restarts|lookout)\b|"
@@ -731,13 +732,13 @@ def end_group(pid):
         pass
 
 
-def in_a_group(command, cwd, env):
-    """subprocess.run in a session of its own, all of it ended with the command, whichever way that ends."""
+def in_a_group(command, cwd, env, stop=lambda: None):
+    """subprocess.run in a session of its own, all of it ended with the command, whichever way that ends; stop as run_suites'."""
     with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as h:
         p = subprocess.Popen(command, cwd=cwd, stdout=h, stderr=h, env=env, stdin=subprocess.DEVNULL, start_new_session=True,
                              preexec_fn=ends_with_this())
         try:
-            p.wait(timeout=TEST_TIMEOUT)
+            wait_for(p, TEST_TIMEOUT, stop)
         finally:
             end_group(p.pid)
             p.wait()
@@ -745,13 +746,27 @@ def in_a_group(command, cwd, env):
         return subprocess.CompletedProcess(command, p.returncode, h.read(), "")
 
 
-def run_tests(cwd, tests):
+def wait_for(p, seconds, stop):
+    """-> its exit code. Raises Waits where stop() says why it ends now, TimeoutExpired once its time is up."""
+    end = time.monotonic() + seconds
+    while True:
+        try:
+            return p.wait(timeout=min(STOP_LOOK, max(0, end - time.monotonic())))
+        except subprocess.TimeoutExpired:
+            why = stop()
+            if why:
+                raise Waits(why)
+            if time.monotonic() >= end:
+                raise
+
+
+def run_tests(cwd, tests, stop=lambda: None):
     """-> (exit code, the last lines of the output); 125 when no test ran, or each was skipped."""
     tmp = tempfile.mkdtemp(prefix="rt-")          # its own, a tmux server's place with it: never the factory's
     env = dict(clean_env(), TMPDIR=tmp, TMUX_TMPDIR=tmp)
     try:
         with tests_on_record():                   # a session of its own: no terminal of the owner's is in it
-            r = [in_a_group(command, os.path.join(cwd, where), env) for where, command in map(as_its_suite_does, tests)]
+            r = [in_a_group(command, os.path.join(cwd, where), env, stop) for where, command in map(as_its_suite_does, tests)]
     except subprocess.TimeoutExpired:
         return 124, "timed out after %d s" % TEST_TIMEOUT
     finally:
@@ -825,18 +840,8 @@ def one_run(cwd, args, stop):
         # a session of its own, ended whole: a run that is stopped leaves nothing behind it
         p = subprocess.Popen([sys.executable, "-B", "run_tests.py"] + args + ["--quiet"], cwd=cwd, stdout=h, stderr=h,
                              stdin=subprocess.DEVNULL, env=clean_env(), start_new_session=True, preexec_fn=ends_with_this())
-        end = time.monotonic() + SUITES_TIMEOUT
         try:
-            while True:
-                try:
-                    code = p.wait(timeout=min(STOP_LOOK, max(0, end - time.monotonic())))
-                    break
-                except subprocess.TimeoutExpired:
-                    why = stop()
-                    if why:
-                        raise Waits(why)
-                    if time.monotonic() >= end:
-                        raise
+            code = wait_for(p, SUITES_TIMEOUT, stop)
         except subprocess.TimeoutExpired:
             import signal
             os.killpg(p.pid, signal.SIGTERM)
@@ -854,7 +859,7 @@ def one_run(cwd, args, stop):
     return code, " / ".join(said[-8:])
 
 
-def shown(raw, tests, kit=KIT, suites=None):
+def shown(raw, tests, kit=KIT, suites=None, stop=lambda: None):
     """The diff tried on a throwaway copy of the installed kit. -> {causes, files, before, after, suites}: `before` with
     the diff's tests and without its fix, `after` with both; suites: a function to run them with, or None. Refused: a diff
     that does not apply, changes another file than it says, or whose test passes before or fails after."""
@@ -893,7 +898,7 @@ def shown(raw, tests, kit=KIT, suites=None):
             r = git(copy, *step)
             if r.returncode != 0:
                 raise lib().Failed("git %s failed on the throwaway copy: %s" % (step[0], r.stderr.strip()[:200]))
-        after = run_tests(copy, tests)
+        after = run_tests(copy, tests, stop)
         if after[0] != 0:
             raise Refused("the test fails with the fix (exit %d: %s)" % after)
         for rel in files:                         # the fix out, its tests left in: what fails now shows the fault
@@ -905,7 +910,7 @@ def shown(raw, tests, kit=KIT, suites=None):
                     os.makedirs(os.path.dirname(os.path.join(copy, rel)), exist_ok=True)
                     with open(os.path.join(copy, rel), "wb") as h:
                         h.write(was)
-        before = run_tests(copy, tests)
+        before = run_tests(copy, tests, stop)
         if before[0] == 0:
             raise Refused("the test passes before the fix (%s): it does not show the fault" % before[1])
         if before[0] in (124, 125):
@@ -1394,7 +1399,8 @@ def carry(config, pid, now=None, kit=KIT, suites=None, after=None):
     """A repair a second reader passed, from its checks to the kit running it. after(files) starts again what runs those
     files, and says what did not come up (restarts.after_repair). Only under the worker's lock. -> lines."""
     clock = time.time if now is None else (lambda: now)
-    suites = suites or (lambda cwd, base: run_suites(cwd, base, stop=lambda: held(config, clock())))
+    stop = lambda: held(config, clock())          # noqa: E731
+    suites = suites or (lambda cwd, base: run_suites(cwd, base, stop=stop))
     p = load(config, pid)
     if p.get("state") != "read" or (p.get("read") or {}).get("digest") != p["digest"] or p["read"].get("wrong"):
         raise Refused("%s is %s: only a repair a second reader found nothing wrong with is applied" % (pid, p.get("state")))
@@ -1411,7 +1417,7 @@ def carry(config, pid, now=None, kit=KIT, suites=None, after=None):
         return refused(config, p, why, clock())
     try:
         refuse_tried(config, p.get("causes") or [], p["fault"], clock(), but=pid)
-        got = shown(p["diff_text"].encode("utf-8"), p["tests"], kit, suites)
+        got = shown(p["diff_text"].encode("utf-8"), p["tests"], kit, suites, stop)
     except Waits as why:
         return ["%s waits: %s" % (pid, why)]
     except Refused as problem:

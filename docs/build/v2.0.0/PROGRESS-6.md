@@ -106,3 +106,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   place too; who may sign and every `may_` and `refus` function are; a file that is no Python any more can be repaired; the monitor is
   started again after a repair of `factory_mcp/`, whose letter writer it uses; a report names no repository by another sign between its
   words, and no host of one word.
+- 2026-12-29 part 6, K1, review 26: 5 findings, all fixed, 5 checks failing first. The MCP server's file and the monitor's guard of its
+  folder are out of a repair's reach; an inspector started again in a phase's check is told that check's own ending; a repair's own
+  test ends for an install or an undo, as its suites do; an install over files that may be another factory's repairs is refused while
+  that factory's settings cannot be read; a report holds no key, and none goes while the factory's own scan cannot be loaded.

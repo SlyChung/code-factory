@@ -171,6 +171,7 @@ class TheList(R.Base):
         repair.write_json(repair.applying_path(self.config()), {})
         self.assertIn("is applying a repair", fleetkit.repaired_by({"config": self.toml}))
         self.assertIsNone(fleetkit.repaired_by({"config": "/nowhere/factory.toml"}))
+        self.assertIn("whether bin/x.py is a repair of its own", fleetkit.repaired_by({"config": "/nowhere/factory.toml"}, ["bin/x.py"]) or "")
 
     def test_another_fault_at_a_place_told_already_is_told_on_the_next_release(self):
         tell = lambda: repair.tell(self.config(), "the toy answers 41", ["bin/toy.py:2"], None, "wright", kit=self.kit)      # noqa: E731
@@ -207,7 +208,9 @@ class TheList(R.Base):
                 diff = "".join(difflib.unified_diff(old.splitlines(True), new.splitlines(True), "a/bin/toy.py", "b/bin/toy.py"))
                 with self.subTest(more=more, old=old), self.assertRaises(repair.Refused) if held else contextlib.nullcontext():
                     repair.judge_diff(diff, lambda rel: old, lambda rel: new)
-        self.assertTrue(repair.SENSITIVE.search("def may_sign(config, name):"))
+        for words in ("def may_sign(config, name):", "def resolve_static(self, path):", "SECRET_RE = 1"):
+            self.assertTrue(repair.SENSITIVE.search(words), words)
+        self.assertIsNotNone(repair.never("factory_mcp/server.py", KIT))
         plain = "X = 1\n\n\ndef f():\n    return X\n"
         diff = "".join(difflib.unified_diff(plain.splitlines(True), plain.replace("1", "2").splitlines(True), "a/bin/toy.py", "b/bin/toy.py"))
         self.assertEqual(repair.judge_diff(diff, lambda rel: plain, lambda rel: plain.replace("1", "2")), ["bin/toy.py"])
@@ -367,11 +370,11 @@ class WhatIsApplied(R.Base):
         import restarts
         p, real, seen = self.read(), repair.run_tests, []
 
-        def tests(cwd, names):
+        def tests(cwd, names, *a):
             if cwd == self.kit:
                 with restarts.worker(self.config(), "restarts") as free:
                     seen.append(free)
-            return real(cwd, names)
+            return real(cwd, names, *a)
         with restarts.worker(self.config(), "restarts"), mock.patch("agentup.lock", lambda fd, wait: wait == 0):
             self.assertIn("waits: the kit is starting something", self.carry(p["id"])[0])
         self.assertEqual((self.state(p["id"]), self.toy()), ("read", TOY))
@@ -621,6 +624,8 @@ class Asked(R.Base):
             with mock.patch.object(fleetwatch, "gate_is_shut", lambda c, now: False):
                 self.assertIn("wo7", restarts.go_on_prompt(self.config(), "builders"))
                 self.assertIsNone(restarts.go_on_prompt(self.config(), "wright"))
+                Rec.orders["wo8"]["kind"] = "phase"
+                self.assertIn("factory board check end wo8", restarts.go_on_prompt(self.config(), "readers"))
 
 
 class TheReport(R.Base):
@@ -645,6 +650,17 @@ class TheReport(R.Base):
                 self.assertIsNone(self.refusal(said))
         with self.assertRaises(repair.Refused):
             self.proposal(fault="the Pelican list is empty")
+
+    def test_no_key_and_nothing_while_the_factory_s_own_scan_cannot_be_loaded(self):
+        for said in ("it says gh" + "p_" + "a1B2" * 8, "password = " + "hunter" + "2222 is wrong"):
+            self.assertIsNotNone(self.refusal(said))
+        import kitreport
+        self.assertIsNone(self.refusal("bin/toy.py answers 41"))
+        with open(os.path.join(self.tmp, "outgoing.py"), "w") as h:
+            h.write("import a_module_that_is_not_there\n")
+        with mock.patch.object(kitreport, "BIN", self.tmp), mock.patch.object(sys, "path", [self.tmp] + sys.path), mock.patch.dict(sys.modules):
+            sys.modules.pop("outgoing", None)
+            self.assertIn("cannot be loaded", self.refusal("bin/toy.py answers 41") or "")
 
     def test_a_name_written_with_another_sign_between_its_words(self):
         import kitreport

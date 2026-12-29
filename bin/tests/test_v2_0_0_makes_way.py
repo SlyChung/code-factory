@@ -60,6 +60,13 @@ class Suites(I.Release2):
 
 
 class Undo(R.Base):
+    def test_a_repair_s_own_test_ends_too(self):
+        p = self.read()
+        with mock.patch.object(repair, "STOP_LOOK", 0.1), mock.patch.object(repair, "held", side_effect=[None] + ["an undo waits for it"] * 9), \
+                mock.patch.object(repair, "as_its_suite_does", lambda test: ("", [sys.executable, "-c", "import time; time.sleep(60)"])):
+            self.assertEqual(self.carry(p["id"]), ["%s waits: an undo waits for it" % p["id"]])
+        self.assertEqual(self.state(p["id"]), "read")
+
     suites_that_run = Suites.suites_that_run
 
     def test_the_owner_s_undo_ends_a_repair_s_suites_that_run(self):

@@ -131,10 +131,15 @@ def refusal(config, text, kit=KIT):
     release's own file, which is public, is not judged; any other is, whatever the diff says it is."""
     lines = not_the_kits(text.split("\n"), kit)
     said = "\n".join(lines)
-    try:
-        import outgoing
-    except ImportError:
-        outgoing = None                           # v2.0.0's part 5 brings it: until then the checks below stand alone
+    import closing
+    outgoing = None                               # v2.0.0's part 5 brings it: until then the checks below stand alone
+    if os.path.exists(os.path.join(BIN, "outgoing.py")):
+        try:
+            import outgoing
+        except Exception as problem:
+            return "the factory's own scan of what leaves it cannot be loaded (%s)" % type(problem).__name__
+    if closing.SECRET_RE.search(said):
+        return "it holds what looks like a password, a key or a token"
     why = outgoing.refusal(config, said) if outgoing else None
     if why:
         return why

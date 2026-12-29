@@ -72,7 +72,7 @@ class HalfWay(R.Base):
 
     def test_one_that_failed_and_was_put_back_is_not_applied_again_when_the_machine_stops_then(self):
         p, real = self.read(), repair.run_tests
-        with mock.patch.object(repair, "run_tests", lambda cwd, tests: (1, "no") if cwd == self.kit else real(cwd, tests)), \
+        with mock.patch.object(repair, "run_tests", lambda cwd, tests, *a: (1, "no") if cwd == self.kit else real(cwd, tests, *a)), \
                 mock.patch.object(repair, "still_down", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
             self.carry(p["id"])
         self.assertEqual((self.toy(), self.state(p["id"])), (TOY, "undone"))
