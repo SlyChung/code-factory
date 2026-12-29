@@ -368,7 +368,7 @@ class OncePass(Watch):
         fleetwatch.mail_pass = lambda config, now, **kw: ran.append(("mail", False)) or []
         fleetwatch.open_pass = lambda config, now, **kw: ran.append(("open", False)) or []
         config = self.config()
-        fleetwatch.lib = lambda: type("L", (), {"config": staticmethod(lambda: config)})
+        fleetwatch.lib = lambda: type("L", (), {"in_repair_tests": staticmethod(lambda: False), "config": staticmethod(lambda: config)})
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = fleetwatch.main(list(args))

@@ -136,3 +136,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 part 6, K1, the full run on the commit to merge: `test_dead_session_is_cleared_before_fresh_start` failed once, "server
   exited unexpectedly". A fault of the kit's, not the test's: `factory-monitor.sh` cleared a dead session and asked for a new one
   while the tmux server was ending. It asks three times now, as `factory-up` does for an agent (2 tests, both failing first).
+- 2026-12-29 part 6, K1, a full run at 80564f44: 4 test files failed, all for one reason. Their stand-in for `fleetlib` had no
+  `in_repair_tests`, which the watcher now asks as it starts. The stand-ins have it.
