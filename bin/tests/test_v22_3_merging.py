@@ -254,7 +254,7 @@ class WhatLeaves(C.Checking):
             rec = self.rec()
             rec.tasks[self.b]["left"] = {"how": "dropped", "to": None, "why": "x", "by": "planner", "at": P.NOW}
             self.board._save(self.vault, rec, "tasks", rec.tasks[self.b], "test", P.NOW, "set", {})
-        self.assertEqual({r for r in self.board.unbuilt_requirements(self.vault)}, {P.rq(self.b, 2)})
+        self.assertEqual(self.board.unbuilt_requirements(self.vault), {(self.b, P.rq(self.b, 2))})
         self.board.derive(self.vault, P.NOW)
         self.cmd("planner", "drop", self.a, "--why", "nobody will use it")
         kept = board_source.read_vault

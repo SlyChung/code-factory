@@ -175,7 +175,7 @@ class ProvenOnTwoTasks(Spec):
             rec = self.rec()
             rec.tasks[other]["left"] = {"how": "dropped"}
             self.board._save(self.vault, rec, "tasks", rec.tasks[other], "test", NOW, "set", {})
-        self.assertNotIn(R1, self.board.unbuilt_requirements(self.vault))
+        self.assertEqual(self.board.unbuilt_requirements(self.vault), {(other, R1)})
 
 
 class FrozenTests(Spec):

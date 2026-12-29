@@ -547,7 +547,7 @@ def read(vault, mail, runs, roster, owner, crew, kit=None, tz=datetime.timezone.
             if n:
                 proven.append({"day": done[tid], "task": tid, "agent": agent, "n": n})
         elif first_done is not None and tid in unbuilt:                      # what of it was built before the rest was dropped
-            n = sum(1 for rid, r in conf.get(tid, {}).items() if r["result"] in ("passing", "replaced") and rid not in part and once.get(rid, tid) == tid)
+            n = sum(1 for rid, r in conf.get(tid, {}).items() if r["result"] in ("passing", "replaced") and (tid, rid) not in part and once.get(rid, tid) == tid)
             if n:
                 proven.append({"day": _day(first_done, tz), "task": tid, "agent": agent, "n": n})
         for (t0, s0), (t1, s1) in zip(runs_, runs_[1:]):

@@ -1709,6 +1709,8 @@ def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reo
             failed, notes = more["failed"], more["notes"]
         if verdict not in ("confirm", "deny"):
             raise Refused("rule: confirm or deny, not %r" % verdict)
+        if verdict == "confirm" and more.get("repo"):          # v2.0.0 (K4): where it was read, for a task that names no repository
+            o["repo"] = more["repo"]
         if o["status"] != "reported":
             raise Refused("%s is %s: only a reported order is ruled on" % (oid, o["status"]))
         freed = o.pop("freed", False)           # v22.2 (K1): back to its agent's list, not to a session that moved on
@@ -2108,17 +2110,15 @@ def unbuilt(vault):
 
 
 def unbuilt_requirements(vault):
-    """v22.3 (K3): the requirements of those tasks that no confirmed order had built before they left."""
+    """v22.3 (K3): the requirements of those tasks that no confirmed order had built before they left, {(task, requirement)}: one of the
+    spec's may be on another task too, which builds it (v2.0.0, K4)."""
     import closing
     try:
         rec = load(vault) if exists(vault) else None
     except Exception:
         return set()
-    if rec is None:
-        return set()
-    has = {r["id"] for t, item in rec.tasks.items() for r in requirements(item)          # v2.0.0 (K4): one the spec's own may be on
-           if not item.get("left") or closing.finished(rec, t, r)}                       # another task, which builds it
-    return {r["id"] for item in rec.tasks.values() if item.get("left") for r in requirements(item)} - has
+    return {(t, r["id"]) for t, item in rec.tasks.items() if item.get("left") for r in requirements(item)
+            if not closing.finished(rec, t, r)} if rec else set()
 
 
 def retired_requirements(vault):

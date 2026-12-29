@@ -636,7 +636,7 @@ class Derive:
 
     def built(self, t, r):
         """Whether a requirement's task is done, and not one that left a punch list before this was built (v22.3)."""
-        return t["state"] == "done" and r["id"] not in (self.v.get("unbuilt") or ())
+        return t["state"] == "done" and (t["id"], r["id"]) not in (self.v.get("unbuilt") or ())
 
     def task_row(self, t):
         reqs = [self.requirement(r, t) for r in t["requirements"]]

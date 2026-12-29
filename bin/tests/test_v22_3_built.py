@@ -126,7 +126,7 @@ class Built(C.Checking):
         self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
         self.assertEqual(self.board.unmeet(self.vault, P.NOW), [])
         old = next(r for r in self.board.requirements(self.t(self.b)) if any("met::" in l for l in r["lines"]))
-        self.assertNotIn(old["id"], self.board.unbuilt_requirements(self.vault))
+        self.assertNotIn(old["id"], [r for _, r in self.board.unbuilt_requirements(self.vault)])
         specpages.put(self.vault, "cart-r0", "cart-r1", words={"cart-r0": "The page shall say so in other words."})
         self.assertEqual(self.board.unmeet(self.vault, P.NOW), [(self.b, "cart-r0")])
         new = next(r for r in self.board.requirements(self.t(self.b)) if r["id"] == old["id"])
@@ -189,7 +189,7 @@ class Built(C.Checking):
         self.cmd("planner", "met", third, "--where", "gamma/x.py:9")
         self.cmd("planner", "move", self.a, "--to", "p6-t1009-smiths", "--why", "it covers the rest")
         self.assertIn("only cart-r0, t1020-r3 of it is built; cart-r1 was moved", self.closing.part_built(self.rec(), self.a))
-        self.assertEqual(self.board.unbuilt_requirements(self.vault), {"cart-r1"})
+        self.assertEqual(self.board.unbuilt_requirements(self.vault), {(self.a, "cart-r1")})
 
     def denied_met(self, held=False):
         """self.a's two requirements both met, says the planner; the inspector denies the first."""

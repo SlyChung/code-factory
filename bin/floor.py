@@ -1268,7 +1268,8 @@ def no_orders_for(task, rec=None):
     request: nobody was told. (K4): and one that owes the tests of a requirement the spec dropped (rec), which an order retires."""
     import board
     front = task.get("front") or {}
-    if rec is not None and front.get("component") != "vault" and any(
+    left = left_of(board.requirements(task))
+    if rec is not None and front.get("component") != "vault" and len(runs_of(left)) == len(left) and any(      # no step of his own first
             board.specreqs.is_removed(r) for r in board.requirements(task) if r["id"] in board.owed(rec, task["id"])):
         return False
     if front.get("type") != "chore" or front.get("component") not in NOT_A_TRADE:

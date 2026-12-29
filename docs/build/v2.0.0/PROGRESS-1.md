@@ -221,3 +221,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K4 and K5, the twenty-third review: 2 findings, both real and fixed (2 tests failing on the code before): git's colours hide no
   tagged test, and a list git cannot give refuses the confirm; an owner's chore that owes a dropped requirement's tests is the planner's job.
   The full run showed the simulated day's invented tests commits refused: each is a real one now.
+- 2026-12-29 K4 and K5, the twenty-fourth review: 3 findings, all real and fixed (3 tests failing on the code before): an owner's chore that
+  owes a retiring waits for his own step first; an order of a task that names no repository keeps the one it was read in; what a task that
+  left its list did not build is kept by task and requirement.

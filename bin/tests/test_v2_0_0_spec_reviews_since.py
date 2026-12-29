@@ -233,5 +233,56 @@ class TheTwentyThirdReview(S.Spec):
         self.assertIn(tid, [j["task"] for j in floor.order_jobs(rec)])
 
 
+class TheTwentyFourthReview(S.Spec):
+    def chore(self, *rids):
+        r = self.run_board("add", "task", "p1-clock1", "He looks at it", "--component", "owner", "--chore", where="planner")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        for rid in rids:
+            self.lists(r.stdout.split()[0], rid)
+        return r.stdout.split()[0]
+
+    def test_an_owner_s_chore_with_a_step_of_his_own_first_waits_for_him(self):
+        import floor
+        self.confirmed(covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        tid = self.chore()
+        own = self.board.add_requirement(self.vault, tid, "He looks at the clock.", "planner", NOW)
+        self.lists(tid, R1)
+        self.spec(R2)
+        self.lists(tid, R1)
+        self.assertEqual(self.board.owed(self.rec(), tid), [R1])
+        self.assertNotIn(tid, [j["task"] for j in floor.order_jobs(self.rec())])
+        self.board.met(self.vault, own, "the clock", "planner", NOW)
+        self.assertIn(tid, [j["task"] for j in floor.order_jobs(self.rec())])
+
+    def test_an_order_retires_tests_in_the_repository_it_was_read_in_only(self):
+        import shutil
+        import specreqs
+        alpha, beta = self.repo, os.path.join(os.path.dirname(self.repo), "beta")
+        self.confirmed(covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        shutil.copytree(alpha, beta)
+        self.repo = beta
+        tid = self.chore(R1)
+        first = self.order(tid, more=page(test(R1, name="more")))
+        self.filed(first, self.answer(first))
+        self.assertEqual(self.o(first).get("repo"), "beta")
+        self.spec(R2)
+        self.lists(tid, R1)
+        last = self.order(tid, more="x = 1\n", one=page(test(R2, "assert clock() == 2", "two")))
+        self.filed(last, self.answer(last))
+        self.assertEqual(specreqs.tests_left(self.rec(), R1, set()), {"alpha"})
+
+    def test_a_merged_task_that_built_nothing_is_not_broken_by_the_other(self):
+        sys.path.insert(0, os.path.join(S.I.HERE, "..", "..", "monitor", "collector"))
+        import board_source
+        gone, into = self.another(R1), self.another(R1)
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            rec.tasks[gone]["left"] = {"how": "merged", "to": into, "why": "x", "by": "planner", "at": NOW}
+            self.board._save(self.vault, rec, "tasks", rec.tasks[gone], "test", NOW, "set", {})
+        self.assertEqual(self.board.unbuilt_requirements(self.vault), {(gone, R1)})
+        derive = board_source.Derive({"conformance": {}, "tasks": {}, "goals": {}, "unbuilt": {(gone, R1)}})
+        self.assertEqual([derive.built({"id": t, "state": "done"}, {"id": R1}) for t in (gone, into)], [False, True])
+
+
 if __name__ == "__main__":
     unittest.main()
