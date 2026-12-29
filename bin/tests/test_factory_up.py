@@ -454,7 +454,7 @@ class TestEnvs(Sandbox):
         self.assertEqual(code, 0, err)
         creates = [a for a in self.lines("conda.log") if a[:1] == ["create"]]
         at = os.path.join(self.sb, "envs", "toy_builders__1")
-        self.assertEqual(creates, [["create", "-y", "-q", "-p", at, "python=3.10"]])
+        self.assertEqual(creates, [["create", "-y", "-q", "--copy", "-p", at, "python=3.10"]])
         with open(os.path.join(self.root, "_tools", "launch", "builders.sh")) as h:
             self.assertIn("conda activate %s" % at, h.read())
         with open(os.path.join(self.root, "_tools", "launch", "builders.env")) as h:

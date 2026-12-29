@@ -24,6 +24,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import sys
 import time
 
@@ -71,6 +72,7 @@ GREPS = ("grep", "egrep", "fgrep", "zgrep", "rg")    # may name it as a pattern:
 # v2.0.0 (part 2, K2): the options that take a value before pip's or conda's own verb
 PIP_VALUES = ("--proxy", "--log", "--cache-dir", "--python", "--retries", "--timeout", "--exists-action", "--trusted-host", "--cert",
               "--client-cert", "--keyring-provider", "--use-feature", "--use-deprecated", "--resume-retries")
+UV_VALUES = ("--project", "--directory", "--config-file", "--cache-dir", "--python", "-p", "--color", "--allow-insecure-host", "--config-setting")
 CONDA_VALUES = ("-n", "--name", "-p", "--prefix", "--cwd", "-r", "--root-prefix", "--rc-file", "--log-level", "-e", "--env")
 GIT_OPTIONS_WITH_VALUES = ("-C", "--git-dir", "--work-tree", "--namespace", "-c", "--config-env")
 ENV_SWITCHERS = ("sudo", "su", "runuser", "doas")    # each starts its command in an environment of its own
@@ -1324,9 +1326,13 @@ class Fence:
                 rest = split(args, CONDA_VALUES)[1]
                 if rest[:1] == ["run"]:                  # what it runs, in an environment of the factory's or its own
                     rest = split(rest[1:], CONDA_VALUES)[1]
-                    if not rest:
-                        continue
-                    name, args, word = os.path.basename(rest[0]), rest[1:], rest[0] if "/" in rest[0] else ""
+                    if rest:
+                        bs = sys.modules["bash_scan"]
+                        try:
+                            self.judge_installs(bs.scan_command(shlex.join(rest), c.cwd or self.cwd, self.home, self.tmp))
+                        except bs.Unparsable:
+                            raise Refusal("UNRESOLVED", "what `conda run` runs could not be read")
+                    continue
                 elif any(v in ("create", "install", "update", "upgrade", "remove", "uninstall", "rename") for v in rest[:2]):
                     args = rest
                 else:
@@ -1336,11 +1342,15 @@ class Fence:
                 if not args:
                     continue
                 name = args.pop(0)
-            if name == "uv" and args[:1] == ["pip"]:
-                name, args, word = "pip", args[1:], ""
+            if name == "uv":
+                args = split(args, UV_VALUES)[1]
+                if args[:1] == ["pip"]:
+                    name, args, word = "pip", args[1:], ""
+                elif args[:1] in (["add"], ["remove"], ["sync"]):
+                    name, args, word = "pip", ["install"] + args, ""
             if re.fullmatch(r"pip[0-9.]*", name):
                 given, verbs = split(args, PIP_VALUES)
-                if verbs[:1] not in (["install"], ["uninstall"]) or "--dry-run" in verbs:
+                if verbs[:1] not in (["install"], ["uninstall"], ["sync"]) or "--dry-run" in verbs:
                     continue
                 into = []
                 for i, a in enumerate(verbs):            # where these put it, whichever pip it is

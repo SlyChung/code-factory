@@ -1171,7 +1171,6 @@ MOVES = {                                   # (from, to): what moves it; no othe
     ("reported", "stuck"): "rule",          # v19.2's addendum (A1): the second denial; v22.2: or the inspector's stuck
     ("stuck", "open"): "free",
     ("stuck", "reported"): "free, an order the inspector could not rule on",                # v22.2 (K1)
-    ("picked", "withdrawn"): "withdraw: a change of version that waits, for room on the disk say",                # v2.0.0
     ("stuck", "withdrawn"): "withdraw: the planner's, an order stuck by denials, with its replacement",     # v19.3 (K4)
     ("new", "withdrawn"): "withdraw: the planner's, an order nobody has picked, with its replacement",      # v20.3 (K5)
     ("held", "withdrawn"): "withdraw: the planner's, an order nobody has picked, with its replacement",
@@ -1190,7 +1189,7 @@ MOVED_BY = {
     ("new", "held"): {"the kit"}, ("new", "open"): {"the kit"}, ("open", "picked"): {"pick"},
     ("picked", "held"): {"ask", "run", "wait"}, ("held", "open"): {"the kit"}, ("picked", "reported"): {"done"},
     ("reported", "done"): {"rule", INSTALL}, ("reported", "picked"): {"rule"}, ("picked", "stuck"): {"stuck"},
-    ("picked", "withdrawn"): {"withdraw"}, ("reported", "stuck"): {"rule", "stuck"}, ("stuck", "open"): {"free"}, ("stuck", "reported"): {"free"}, ("stuck", "withdrawn"): {"withdraw"},
+    ("reported", "stuck"): {"rule", "stuck"}, ("stuck", "open"): {"free"}, ("stuck", "reported"): {"free"}, ("stuck", "withdrawn"): {"withdraw"},
     ("new", "withdrawn"): {"withdraw"}, ("held", "withdrawn"): {"withdraw"}, ("open", "withdrawn"): {"withdraw"},
     ("reported", "open"): {"rule"}, ("reported", "withdrawn"): {"rule"}, ("open", "done"): {"the kit", INSTALL},
     ("picked", "done"): {"the kit", "checked", "done", INSTALL},    # done: a built order's report ends it

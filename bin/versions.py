@@ -343,6 +343,7 @@ def disagreements(config, got, rooms=None):
                 continue
             if library == "python":                          # one Python for the product, whatever its last number
                 floor = config.naming["python"]
+                words = re.sub(r"==\s*(\d+\.\d+)\.\d+(\.\*)?(?![\d.])", r"==\1.*", words or "")
                 if words and True not in (allows(words, floor), allows(words, floor + ".99")):
                     out.append((name, "%s declares Python %s, and naming.python is %s" % (where, words, floor)))
                 continue
@@ -577,8 +578,9 @@ def changed_list(got, change):
                 raise Red("%s is in no room this change names (%s)" % (name, ", ".join(sorted(has))))
             touched |= out & has
             if out >= has:
+                if new["own"].pop(name, None) is None:
+                    new["brought"][name] = new["libraries"][name]     # where another library brings it, it stays at its version
                 del new["libraries"][name]
-                new["own"].pop(name, None)
             continue
         new["libraries"][name] = version
         new["brought"].pop(name, None)
@@ -821,6 +823,7 @@ def change(config, order, what, say=lambda line: None, now=None):
     if what and state.get("now"):
         state["before"] = state["now"]
     state["now"], state["writing"] = fresh, True
+    state["built"] = sorted(set(state.get("built") or []) | set(fresh["rooms"]))
     write_state(config, state)                           # the one write that makes the change
     settled(config, state)
     return sorted(made)
@@ -858,8 +861,13 @@ def tidy(config, kept=()):
     state, top = read_state(config), envs_dir(config)
     named = {e for part in ("now", "before") for e in ((state.get(part) or {}).get("rooms") or {}).values()} | set(kept) | set(
         (state.get("making") or {}).get("envs") or [])
-    own = re.compile(re.escape(config.naming["env_prefix"]) + r"(%s)__\d+" % "|".join(map(re.escape, config.agents)))
+    own = re.compile(re.escape(config.naming["env_prefix"]) + r"(%s)__\d+" % "|".join(map(re.escape, set(config.agents) | set(state.get("built") or []))))
     out = []
+    for room in set(state.get("built") or []) - set(rooms(config)):          # a room that is gone, or has an environment of its own now
+        link = prefix(config, config.naming["env_prefix"] + room)
+        if os.path.islink(link) and own.fullmatch(os.readlink(link)):
+            os.remove(link)
+            out.append(os.path.basename(link))
     for env in sorted(os.listdir(top)) if os.path.isdir(top) else []:
         if own.fullmatch(env) and env not in named and not used_by(config, env):
             remove(config, env)
@@ -946,6 +954,11 @@ def ask(config, who, words, why, now, room=None, space=None, after=()):
         if [r for r in asked if r != who]:
             raise board.Refused("add version: %s asks for its own room only; the planner asks for the others" % who)
         asked = asked or [who]
+        if who not in rooms(config):
+            raise board.Refused("add version: %s is no room with an environment of the kit's (%s)" % (who, ", ".join(rooms(config)) or "there is none"))
+    made_with = sorted(set(libraries) & set(MAKERS))
+    if made_with:
+        raise board.Refused("add version: %s is what every environment is made with, and on no list" % made_with[0])
     change_ = {"libraries": libraries, "rooms": asked or None, "space": space}
     try:
         changed_list(in_use(config), change_)
@@ -974,7 +987,7 @@ def ask(config, who, words, why, now, room=None, space=None, after=()):
                 seen.add(i)
                 if replaces(rec.orders[i]):
                     raise board.Refused("add version: it takes the place of %s, and by --after it would wait on itself" % i)
-                todo += [k for kind, k in board._waits(rec.orders[i]) if kind == "order"]
+                todo += [k for kind, k in board._waits(rec.orders[i]) if kind == "order"] + [rec.orders[i].get("replaced_by")]
         out = [("orders", {"id": oid, "kind": "version", "agent": "kit", "task": None, "change": change_, "why": why.strip(), "by": who,
                            "status": "new", "since": now, "after": list(after), "links": [], "covers": []})]
         for i, o in sorted(rec.orders.items(), key=lambda kv: board.order_number(kv[0])):
@@ -999,6 +1012,8 @@ def give_up(config, oid, why, who, now):
             raise board.Refused("withdraw: %s is under way: it ends by itself, done or stuck" % oid)
         if not (why or "").strip():
             raise board.Refused("withdraw: say why, --why \"<why>\"")
+        if o["status"] == "picked":                      # one that waits for room, say: stuck, for all it can do
+            board._move(o, "stuck", "stuck", now)
         board._move(o, "withdrawn", "withdraw", now)
         o["ended"] = why.strip()
     with only_one(config) as mine:                       # one that waits, for room on the disk say, is under way for nobody
@@ -1032,6 +1047,7 @@ def news(config, since=None):
 def work(config, now=None, say=lambda line: None):
     """Make every change that waits, one after another. Nothing when another process is at it. -> [(order, what became of it)]"""
     import board
+    import halt
     clock = (lambda: time.time()) if now is None else (lambda: now)
     vault, out = config.vault_dir, []
     with only_one(config) as mine:
@@ -1040,7 +1056,7 @@ def work(config, now=None, say=lambda line: None):
         recover(config, read_state(config))
         while True:
             todo = waiting(board.load(vault))
-            if not todo:
+            if not todo or out and halt.door(config):         # a halt stops the next one; the watcher begins none in it
                 return out
             o = todo[0]
             oid = o["id"]
@@ -1132,7 +1148,13 @@ def versions_pass(config, now, start=start_work, restart=None, running=None):
     kept = [o["env"] for o in rec.orders.values() if o.get("env") and o["status"] not in ("done", "withdrawn")]
     for stem in rooms(config):
         env = session_env(config, stem)
-        if env and running(stem):
+        up = bool(env) and running(stem)
+        if env and not up:                                # no session, so none is on the versions of before (one just starting aside)
+            said = os.path.join(config.at_root(config.layout["tools_dir"]), "launch", stem + ".env")
+            with contextlib.suppress(OSError):
+                if now - os.stat(said).st_mtime > 300:
+                    os.remove(said)
+        if up:
             if behind(config, stem) and free_to_restart(config, rec, stem) and fleetwatch.idle(lanes().get(stem), now):
                 failed = restart(stem)
                 out.append((stem, "stopped, and not started again: %s" % failed if failed else "started again on the new versions"))

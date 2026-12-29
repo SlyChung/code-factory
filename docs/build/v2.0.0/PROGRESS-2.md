@@ -73,3 +73,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   the environment its order began on, and never in the middle of a turn; `environment.yml` is read as people write it; the fence reads
   `-mpip`, `--prefix`, `--root` and `--user`; the monitor gives a failed change to the planner. A rehearsal's environments go with it.
   The fence's lines are 3,240.
+- 2026-12-29 v2.0.0 part 2, K2 and K3, the third review (10 findings, all real, each with a test that failed first): an agent with no
+  session is on no versions; who has no environment of the kit's asks for none; a loop through a change replaced before is seen; a library
+  taken off the list stays at its version where another brings it; what a room that is gone had goes; a halt stops the next change; a
+  Python declared to its last number is read; the fence reads `uv` past its options, `uv add` and `sync`, and what `conda run` runs. The
+  versions' tests are four files, each under 30 seconds. The fence's lines are 3,248.

@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""v2.0.0 (part 2, K2): what an order began on an environment ends on it, and when a session goes over to the new one.
+
+    python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_versions_held.py'
+"""
+import os
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import test_v2_0_0_versions as V  # noqa: E402
+
+versions, NOW, Made = V.versions, V.NOW, V.Made
+
+
+class UnderWay(Made):
+    """What was begun on an environment ends on it."""
+
+    def setUp(self):
+        super().setUp()
+        self.start()
+        os.makedirs(os.path.join(self.root, "_tools", "launch"), exist_ok=True)
+        self.on("builders")
+        tid = self.new_task("Keep the store", component="store")
+        self.first, self.next = [self.board.add_order(self.vault, tid, "builders", NOW, "planner", what=w) for w in ("keep-it", "count-it")]
+        self.board.settle(self.vault, NOW)
+        self.restarted = []
+
+    def on(self, stem):
+        with open(os.path.join(self.root, "_tools", "launch", stem + ".env"), "w") as h:
+            h.write(versions.prefix(self.config(), self.config().env_name(stem)) + "\n")
+
+    def turn(self):
+        return versions.versions_pass(self.config(), NOW, start=lambda c: versions.work(c, NOW), running=lambda s: s == "builders",
+                                      restart=lambda stem: (self.restarted.append(stem), self.on(stem))[0])
+
+    def pick(self, oid):
+        r = self.run_board("pick", oid, where="builders")
+        return r.returncode, r.stdout + r.stderr
+
+    def test_an_order_ends_where_it_began_and_the_next_waits_for_the_new_one(self):
+        self.assertEqual(self.pick(self.first)[0], 0)
+        old = self.config().env_name("builders")
+        self.assertEqual(self.order(self.first)["env"], old)
+        self.asked("clock==2.0", "--why", "a")
+        self.turn()
+        self.assertNotEqual(self.config().env_name("builders"), old)
+        self.turn()
+        self.assertEqual(self.restarted, [], "an order is in work there")
+        import closing
+        self.assertIn("the versions changed", closing.waits(self.config(), self.board.load(self.vault), self.order(self.next), NOW))
+        self.assertNotEqual(self.pick(self.next)[0], 0)
+        self.board.change(self.vault, self.first, {}, "kit", NOW)
+        self.board._order_change(self.vault, self.first, "kit", NOW, "t", lambda rec, o: o.update(status="done"))
+        self.turn()
+        self.assertEqual(self.restarted, ["builders"])
+        code, said = self.pick(self.next)
+        self.assertEqual(code, 0, said)
+        self.assertEqual(self.order(self.next)["env"], self.config().env_name("builders"))
+
+    def test_an_order_that_waits_for_the_change_goes_on_where_it_is_made(self):
+        self.assertEqual(self.pick(self.first)[0], 0)
+        oid = self.asked("gears==1.0", "--why", "a", where="builders")
+        r = self.run_board("wait", self.first, "--on", oid, "--where", "the hour hand", where="builders")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.turn()
+        self.turn()
+        self.assertEqual(self.restarted, ["builders"])
+
+    def test_what_waits_on_an_order_of_the_same_agent_is_not_locked_with_it(self):
+        self.assertEqual(self.pick(self.first)[0], 0)
+        r = self.run_board("wait", self.first, "--on", self.next, "--where", "half", where="builders")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.asked("clock==2.0", "--why", "a")
+        self.turn()
+        self.turn()
+        self.assertEqual(self.restarted, [])
+        code, said = self.pick(self.next)
+        self.assertEqual(code, 0, said)
+
+    def test_a_change_it_waited_for_is_no_reason_to_move_it_later(self):
+        self.assertEqual(self.pick(self.first)[0], 0)
+        oid = self.asked("gears==1.0", "--why", "a", where="builders")
+        self.run_board("wait", self.first, "--on", oid, "--where", "the hour hand", where="builders")
+        self.turn()
+        self.turn()
+        self.assertEqual(self.restarted, ["builders"])
+        self.board.settle(self.vault, NOW)
+        self.assertEqual(self.pick(self.first)[0], 0)
+        r = self.run_board("ask", self.first, "--to", "vault", "--question", "which hand?", "--where", "half", where="builders")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(versions.begun(self.board.load(self.vault), self.order(self.first)))
+
+    def test_an_agent_with_no_session_is_on_no_versions(self):
+        self.asked("clock==2.0", "--why", "a")
+        import closing
+        versions.work(self.config(), NOW)
+        path = os.path.join(self.root, "_tools", "launch", "builders.env")
+        os.utime(path, (NOW - 600, NOW - 600))
+        versions.versions_pass(self.config(), NOW, start=lambda c: None, running=lambda s: False)
+        self.assertIsNone(closing.waits(self.config(), self.board.load(self.vault), self.order(self.next), NOW))
+
+    def test_a_session_in_a_turn_is_not_restarted(self):
+        self.asked("clock==2.0", "--why", "a")
+        import fleetfresh
+        was = fleetfresh.read_lanes
+        self.addCleanup(setattr, fleetfresh, "read_lanes", was)
+        fleetfresh.read_lanes = lambda config, now: {"builders": {"state": "working"}}
+        self.turn()
+        self.turn()
+        self.assertEqual(self.restarted, [])
+        fleetfresh.read_lanes = lambda config, now: {}
+        self.turn()
+        self.assertEqual(self.restarted, ["builders"])
+
+    def test_a_session_started_again_goes_on_where_its_order_began(self):
+        self.assertEqual(self.pick(self.first)[0], 0)
+        old = self.order(self.first)["env"]
+        self.asked("clock==2.0", "--why", "a")
+        self.turn()
+        self.assertEqual(os.path.basename(versions.env_for_start(self.config(), "builders")), old)
+        self.assertNotEqual(os.path.basename(versions.env_for_start(self.config(), "readers")), old)
+        self.board._order_change(self.vault, self.first, "kit", NOW, "t", lambda rec, o: o.update(status="done"))
+        self.assertEqual(os.path.basename(versions.env_for_start(self.config(), "builders")), self.config().env_name("builders"))
+
+    def test_an_environment_an_order_names_stays(self):
+        self.assertEqual(self.pick(self.first)[0], 0)
+        old = self.order(self.first)["env"]
+        for v in ("2.0", "1.0"):
+            self.asked("clock==" + v, "--why", "a")
+            self.turn()
+            self.on("builders")
+        self.turn()
+        self.assertTrue(os.path.isdir(versions.prefix(self.config(), old)))
+
+
+if __name__ == "__main__":
+    unittest.main()

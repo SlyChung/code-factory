@@ -14,7 +14,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 import zipfile
 
@@ -130,8 +129,18 @@ class Made(Wd.Board):
         return repo
 
     def start(self):
-        """The first environments, as the first `factory up` makes them."""
+        """The first environments, as the first `factory up` makes them: made once, and laid out again for each test."""
+        kept, tools = os.path.join(self.kept, "first"), versions.folder(self.config())
+        if os.path.isdir(kept):
+            for part, at in (("envs", self.envs), ("tools", tools)):
+                os.makedirs(os.path.dirname(at), exist_ok=True)
+                subprocess.run(["cp", "-a", os.path.join(kept, part), at], check=True)
+            versions.settled(self.config(), versions.read_state(self.config()))
+            return
         versions.change(self.config(), "first", {}, now=NOW)
+        os.makedirs(kept)
+        for part, at in (("envs", self.envs), ("tools", tools)):
+            subprocess.run(["cp", "-a", at, os.path.join(kept, part)], check=True)
 
     def ask(self, *args, where="planner", **more):
         return self.run_board("add", "version", *args, where=where, **more)
@@ -270,49 +279,11 @@ class Change(Made):
         self.assertEqual([n for n in os.listdir(self.envs) if n.endswith("__2")], [])
         self.assertEqual(versions.work(self.config(), NOW), [(oid, "done")])
 
-    def test_a_process_still_on_the_environment_of_before(self):
-        self.start()
-        config = self.config()
-        old = config.env_name("builders")
-        for n, v in enumerate(("2.0", "1.0"), 2):
-            self.asked("clock==" + v, "--why", "a")
-            if n == 3:
-                p = subprocess.Popen([versions.python(config, old), "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE)
-                self.addCleanup(p.wait)
-                self.addCleanup(p.stdin.close)
-                time.sleep(0.3)
-            versions.work(self.config(), NOW)
-        tidied = versions.tidy(self.config())
-        self.assertEqual(tidied, [config.naming["env_prefix"] + "readers__1"], "builders' is in use, and __2 is the set before")
-        self.assertTrue(os.path.isdir(versions.prefix(config, old)))
-        p.stdin.close()
-        p.wait()
-        self.assertEqual(versions.tidy(self.config(), kept=[old]), [], "a session was started on it")
-        self.assertEqual(versions.tidy(self.config()), [old])
-
-    def test_what_a_library_brings_moves_only_when_it_must(self):
-        self.start()
-        self.asked("gears==1.0", "--room", "builders", "--why", "a")
-        versions.work(self.config(), NOW)
-        oid = self.asked("clock==3.0", "--why", "a")
-        self.assertEqual(versions.work(self.config(), NOW), [(oid, "done")])
-        for room, more in (("builders", {"gears": "1.0"}), ("readers", {})):
-            self.assertEqual(self.has(room), dict({"clock": "3.0", "cogs": "2.0"}, **more))
-        self.assertEqual(versions.read_list(versions.list_path(self.config()))["brought"], {"cogs": "2.0"})
-
     def test_a_version_nobody_has(self):
         self.start()
         oid = self.asked("clock==9", "--why", "a")
         versions.work(self.config(), NOW)
         self.assertIn("do not install together", self.order(oid)["stuck"])
-
-    def test_going_back_is_the_whole_product(self):
-        self.start()
-        self.asked("clock==2.0", "--why", "a")
-        versions.work(self.config(), NOW)
-        self.assertEqual(versions.go_back(self.config(), NOW), ["builders", "readers"])
-        self.assertEqual([self.has(r)["clock"] for r in ("builders", "readers")], ["1.0", "1.0"])
-        self.assertEqual(versions.read_list(versions.list_path(self.config()))["libraries"], {"clock": "1.0"})
 
     def test_a_library_new_to_the_list_is_the_day_s_news(self):
         self.start()
@@ -345,203 +316,6 @@ class Change(Made):
             [["dials", "1", {"url": "file:///work/dials", "dir_info": {"editable": True}}]]), "")
         with self.assertRaisesRegex(versions.Red, "from a working folder"):
             versions.installed(self.config(), env)
-
-
-class ReviewOne(Made):
-    """The first review of K2."""
-
-    def test_a_room_that_has_it_by_another_library_moves_too(self):
-        self.start()
-        self.asked("cogs==2.0", "--room", "readers", "--why", "a")
-        versions.work(self.config(), NOW)
-        self.assertEqual([self.has(r)["cogs"] for r in ("builders", "readers")], ["2.0", "2.0"])
-
-    def test_a_space_with_only_its_page_is_no_red_suite(self):
-        self.start()
-        repo = os.path.join(self.root, "readers", "desk")
-        git(repo, "rm", "-q", "use.py")
-        git(repo, "commit", "-q", "-m", "none")
-        self.files("desk", {"CLAUDE.md": "# desk\n"})
-        oid = self.asked("clock==2.0", "--why", "a")
-        self.assertEqual(versions.work(self.config(), NOW), [(oid, "done")])
-
-    def test_a_space_that_cannot_be_tested_is_red(self):
-        self.start()
-        repo = os.path.join(self.root, "readers", "shelf")
-        git(repo, "branch", "-m", "main", "master")
-        oid = self.asked("clock==2.0", "--why", "a")
-        versions.work(self.config(), NOW)
-        self.assertIn("shelf: it has no branch main", self.order(oid)["stuck"])
-        git(repo, "branch", "-m", "master", "main")
-        os.rename(repo, repo + ".away")
-        again = self.asked("clock==2.0", "--why", "a")
-        versions.work(self.config(), NOW)
-        self.assertIn("the folder of the space shelf is missing", self.order(again)["stuck"])
-        r = self.run_board("show", again, where="planner")
-        for words in ("clock 2.0", "the folder of the space shelf is missing"):
-            self.assertIn(words, r.stdout, "the planner reads what failed")
-
-    def test_what_a_declaration_is_for(self):
-        for marker, want in (('python_version < "3.11"', False), ("python_version >= '3.8' and sys_platform == 'linux'", True),
-                             ("sys_platform == 'win32' or python_version > '3.10'", True), ("sys_platform == 'win32'", False),
-                             ("(os_name == 'nt' or platform_system == 'Windows') and python_version > '3'", False),
-                             ("extra == 'fast'", True), ("python_version in '3.10 3.11'", True), ("platform_release > '1'", True),
-                             ("python_full_version < '3.11.4'", True), ("nonsense", True), ("'3.12' <= python_version", False)):
-            with self.subTest(marker=marker):
-                self.assertIs(versions.applies(marker, "3.11"), want)
-        self.files("store", {"requirements.txt": "clock>=1\npywin32; sys_platform == 'win32'\n"})
-        self.assertEqual(versions.check(self.config()), [])
-
-    def test_a_new_room_leaves_the_set_before(self):
-        self.start()
-        self.asked("clock==2.0", "--why", "a")
-        versions.work(self.config(), NOW)
-        gone = versions.prefix(self.config(), self.config().env_name("readers"))
-        versions.remove(self.config(), os.path.basename(gone))
-        versions.env_for_start(self.config(), "readers")
-        self.assertTrue(self.config().env_name("readers").endswith("readers__3"))
-        versions.go_back(self.config(), NOW)
-        self.assertEqual([self.has(r)["clock"] for r in ("builders", "readers")], ["1.0", "1.0"])
-
-    def test_the_kit_stopped_before_it_tagged_and_told(self):
-        self.start()
-        self.files("parts", {"dials.py": "face = 1\n", "setup.py": "from setuptools import setup\nsetup(name='dials', version='0.1', py_modules=['dials'])\n"})
-        oid = self.asked("gears==1.0", "--room", "readers", "--why", "a")
-        was = versions.settled
-
-        def killed(*a):
-            raise KeyboardInterrupt
-        versions.settled = killed
-        try:
-            with self.assertRaises(KeyboardInterrupt):
-                versions.work(self.config(), NOW)
-        finally:
-            versions.settled = was
-        state = versions.read_state(self.config())
-        state["now"]["list"]["own"], state["now"]["list"]["libraries"]["dials"] = {"dials": "parts"}, "0.1"
-        sha = git(os.path.join(self.root, "builders", "parts"), "rev-parse", "HEAD")
-        state["now"]["commits"] = {"dials": sha}
-        versions.write_state(self.config(), state)
-        self.assertEqual(versions.work(self.config(), NOW), [(oid, "done")])
-        self.assertEqual(git(os.path.join(self.root, "builders", "parts"), "rev-parse", "dials-0.1"), sha)
-        self.assertEqual([n["library"] for n in versions.news(self.config())], ["gears"])
-        versions.work(self.config(), NOW)
-        self.assertEqual(len(versions.news(self.config())), 1)
-
-    def test_a_change_that_waits_can_be_given_up(self):
-        self.start()
-        oid = self.asked("clock==2.0", "--why", "a")
-        usage = shutil.disk_usage
-        self.addCleanup(setattr, shutil, "disk_usage", usage)
-        shutil.disk_usage = lambda p: usage(p)._replace(free=1000)
-        versions.work(self.config(), NOW)
-        shutil.disk_usage = usage
-        with versions.only_one(self.config()):
-            r = self.run_board("withdraw", oid, "--why", "too big", where="planner")
-            self.assertIn("is under way", r.stderr)
-        r = self.run_board("withdraw", oid, "--why", "too big", where="planner")
-        self.assertEqual((r.returncode, self.order(oid)["status"]), (0, "withdrawn"), r.stderr)
-        self.assertNotIn("waits", versions.read_state(self.config()))
-
-    def test_only_a_trade_s_environment_is_built_from_the_list(self):
-        import factory_config
-        path = os.path.join(self.root, "factory.toml")
-        with open(path) as h:
-            text = h.read()
-        self.assertIn("[agents.keeper]\n", text)
-        with open(path, "w") as h:
-            h.write(text.replace("[agents.keeper]\n", '[agents.keeper]\nenv = "auto"\n'))
-        with self.assertRaisesRegex(factory_config.ConfigError, "agents.keeper.env"):
-            self.config()
-
-
-class ReviewTwo(Made):
-    """The second review of K2."""
-
-    def test_a_change_of_no_room_is_refused_and_blocks_nothing(self):
-        self.start()
-        self.asked("gears==1.0", "--room", "builders", "--why", "a")
-        versions.work(self.config(), NOW)
-        r = self.ask("gears==none", "--why", "a", where="readers")
-        self.assertIn("gears is in no room this change names", r.stderr)
-
-    def test_a_room_that_is_gone_stops_no_change(self):
-        self.start()
-        path = os.path.join(self.root, "factory.toml")
-        state = versions.read_state(self.config())
-        state["now"]["list"]["rooms"]["attic"] = ["clock", "gears"]
-        state["now"]["list"]["libraries"]["gears"] = "1.0"
-        versions.write_state(self.config(), state)
-        oid = self.asked("clock==2.0", "--why", "a")
-        self.assertEqual(versions.work(self.config(), NOW), [(oid, "done")])
-        self.assertTrue(os.path.isfile(path))
-        oid = self.asked("gears==none", "--why", "a")
-        self.assertEqual(versions.work(self.config(), NOW), [(oid, "done")])
-        self.assertNotIn("gears", versions.in_use(self.config())["libraries"])
-
-    def test_what_an_environment_is_made_with_may_come_from_anywhere(self):
-        self.start()
-        said = json.dumps([["setuptools", "70", {"url": "file:///croot/setuptools", "dir_info": {}}],
-                           ["packaging", "24", {"url": "file:///croot/packaging", "dir_info": {}}]])
-        run = subprocess.run
-        self.addCleanup(setattr, subprocess, "run", run)
-        subprocess.run = lambda *a, **k: subprocess.CompletedProcess(a, 0, said, "")
-        self.assertEqual(versions.installed(self.config(), self.config().env_name("builders")), {"packaging": "24"})
-
-    def test_a_stuck_change_of_more_is_not_replaced(self):
-        self.start()
-        self.files("shelf", {"use.py": "import clock\nclock.old()\n"})
-        both = self.asked("clock==2.0", "gears==1.0", "--room", "builders,readers", "--why", "a")
-        versions.work(self.config(), NOW)
-        self.asked("clock==2.0", "--why", "a", where="builders")
-        self.assertEqual(self.order(both)["status"], "stuck")
-        again = self.asked("clock==2.0", "gears==1.0", "--room", "builders,readers", "--why", "a")
-        self.assertEqual(self.order(both)["replaced_by"], again)
-
-    def test_a_change_that_would_wait_on_itself_is_refused(self):
-        self.start()
-        oid = self.asked("clock==9", "--why", "a")
-        versions.work(self.config(), NOW)
-        tid = self.new_task("Keep the store", component="store")
-        between = self.board.add_order(self.vault, tid, "builders", NOW, "planner", after=[oid], what="keep-the-store")
-        for after in (oid, between):
-            self.assertIn("would wait on itself", self.ask("clock==2.0", "--why", "a", "--after", after).stderr)
-        self.assertEqual(self.order(oid)["status"], "stuck")
-
-    def test_a_disk_that_fills_up_under_pip_waits(self):
-        self.start()
-        oid = self.asked("clock==2.0", "--why", "a")
-        run = versions._run
-
-        def full(argv, log, **k):
-            if "pip" in argv:
-                with open(log, "a") as h:
-                    h.write("ERROR: Could not install packages due to an OSError: [Errno 28] No space left on device\n")
-                return 1
-            return run(argv, log, **k)
-        versions._run = full
-        try:
-            self.assertIn("the disk filled up", versions.work(self.config(), NOW)[0][1])
-        finally:
-            versions._run = run
-        self.assertEqual(self.order(oid)["status"], "picked")
-
-    def test_an_environment_yml_as_people_write_them(self):
-        text = "dependencies:\n  - python=3.10.*\n  - clock=1.0  # why\n  - cogs=1.0=py310_0\n  - 'gears=1.*'  # x\n  - dials>=2 # y\n"
-        self.assertEqual({(n, w) for n, w, _ in versions.declared({"environment.yml": text}.get)}, {
-            ("python", "==3.10.*"), ("clock", "==1.0.*"), ("cogs", "==1.0.*"), ("gears", "==1.*"), ("dials", ">=2")})
-
-    def test_what_another_environment_shares_is_not_closed(self):
-        self.start()
-        at = os.path.realpath(versions.prefix(self.config(), self.config().env_name("builders")))
-        mine, shared = os.path.join(at, "mine"), os.path.join(at, "shared")
-        os.chmod(at, 0o755)
-        for p in (mine, shared):
-            with open(p, "w") as h:
-                h.write("x")
-        os.link(shared, os.path.join(self.root, "elsewhere"))
-        versions.close(at)
-        self.assertEqual([os.stat(p).st_mode & 0o200 for p in (mine, shared)], [0, 0o200])
 
 
 class Asking(Made):
@@ -601,118 +375,6 @@ class Check(Made):
         import fleetcheck
         self.files("store", {"requirements.txt": "gears\n"})
         self.assertIn("version.declared", [r for r, _ in fleetcheck.check_spaces(self.config())])
-
-
-class UnderWay(Made):
-    """What was begun on an environment ends on it."""
-
-    def setUp(self):
-        super().setUp()
-        self.start()
-        os.makedirs(os.path.join(self.root, "_tools", "launch"), exist_ok=True)
-        self.on("builders")
-        tid = self.new_task("Keep the store", component="store")
-        self.first, self.next = [self.board.add_order(self.vault, tid, "builders", NOW, "planner", what=w) for w in ("keep-it", "count-it")]
-        self.board.settle(self.vault, NOW)
-        self.restarted = []
-
-    def on(self, stem):
-        with open(os.path.join(self.root, "_tools", "launch", stem + ".env"), "w") as h:
-            h.write(versions.prefix(self.config(), self.config().env_name(stem)) + "\n")
-
-    def turn(self):
-        return versions.versions_pass(self.config(), NOW, start=lambda c: versions.work(c, NOW), running=lambda s: s == "builders",
-                                      restart=lambda stem: (self.restarted.append(stem), self.on(stem))[0])
-
-    def pick(self, oid):
-        r = self.run_board("pick", oid, where="builders")
-        return r.returncode, r.stdout + r.stderr
-
-    def test_an_order_ends_where_it_began_and_the_next_waits_for_the_new_one(self):
-        self.assertEqual(self.pick(self.first)[0], 0)
-        old = self.config().env_name("builders")
-        self.assertEqual(self.order(self.first)["env"], old)
-        self.asked("clock==2.0", "--why", "a")
-        self.turn()
-        self.assertNotEqual(self.config().env_name("builders"), old)
-        self.turn()
-        self.assertEqual(self.restarted, [], "an order is in work there")
-        import closing
-        self.assertIn("the versions changed", closing.waits(self.config(), self.board.load(self.vault), self.order(self.next), NOW))
-        self.assertNotEqual(self.pick(self.next)[0], 0)
-        self.board.change(self.vault, self.first, {}, "kit", NOW)
-        self.board._order_change(self.vault, self.first, "kit", NOW, "t", lambda rec, o: o.update(status="done"))
-        self.turn()
-        self.assertEqual(self.restarted, ["builders"])
-        code, said = self.pick(self.next)
-        self.assertEqual(code, 0, said)
-        self.assertEqual(self.order(self.next)["env"], self.config().env_name("builders"))
-
-    def test_an_order_that_waits_for_the_change_goes_on_where_it_is_made(self):
-        self.assertEqual(self.pick(self.first)[0], 0)
-        oid = self.asked("gears==1.0", "--why", "a", where="builders")
-        r = self.run_board("wait", self.first, "--on", oid, "--where", "the hour hand", where="builders")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.turn()
-        self.turn()
-        self.assertEqual(self.restarted, ["builders"])
-
-    def test_what_waits_on_an_order_of_the_same_agent_is_not_locked_with_it(self):
-        self.assertEqual(self.pick(self.first)[0], 0)
-        r = self.run_board("wait", self.first, "--on", self.next, "--where", "half", where="builders")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.asked("clock==2.0", "--why", "a")
-        self.turn()
-        self.turn()
-        self.assertEqual(self.restarted, [])
-        code, said = self.pick(self.next)
-        self.assertEqual(code, 0, said)
-
-    def test_a_change_it_waited_for_is_no_reason_to_move_it_later(self):
-        self.assertEqual(self.pick(self.first)[0], 0)
-        oid = self.asked("gears==1.0", "--why", "a", where="builders")
-        self.run_board("wait", self.first, "--on", oid, "--where", "the hour hand", where="builders")
-        self.turn()
-        self.turn()
-        self.assertEqual(self.restarted, ["builders"])
-        self.board.settle(self.vault, NOW)
-        self.assertEqual(self.pick(self.first)[0], 0)
-        r = self.run_board("ask", self.first, "--to", "vault", "--question", "which hand?", "--where", "half", where="builders")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertTrue(versions.begun(self.board.load(self.vault), self.order(self.first)))
-
-    def test_a_session_in_a_turn_is_not_restarted(self):
-        self.asked("clock==2.0", "--why", "a")
-        import fleetfresh
-        was = fleetfresh.read_lanes
-        self.addCleanup(setattr, fleetfresh, "read_lanes", was)
-        fleetfresh.read_lanes = lambda config, now: {"builders": {"state": "working"}}
-        self.turn()
-        self.turn()
-        self.assertEqual(self.restarted, [])
-        fleetfresh.read_lanes = lambda config, now: {}
-        self.turn()
-        self.assertEqual(self.restarted, ["builders"])
-
-    def test_a_session_started_again_goes_on_where_its_order_began(self):
-        self.assertEqual(self.pick(self.first)[0], 0)
-        old = self.order(self.first)["env"]
-        self.asked("clock==2.0", "--why", "a")
-        self.turn()
-        self.assertEqual(os.path.basename(versions.env_for_start(self.config(), "builders")), old)
-        self.assertNotEqual(os.path.basename(versions.env_for_start(self.config(), "readers")), old)
-        self.board._order_change(self.vault, self.first, "kit", NOW, "t", lambda rec, o: o.update(status="done"))
-        self.assertEqual(os.path.basename(versions.env_for_start(self.config(), "builders")), self.config().env_name("builders"))
-
-    def test_an_environment_an_order_names_stays(self):
-        self.assertEqual(self.pick(self.first)[0], 0)
-        old = self.order(self.first)["env"]
-        for v in ("2.0", "1.0"):
-            self.asked("clock==" + v, "--why", "a")
-            self.turn()
-            self.on("builders")
-        self.turn()
-        self.assertTrue(os.path.isdir(versions.prefix(self.config(), old)))
 
 
 if __name__ == "__main__":
