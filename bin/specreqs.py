@@ -265,10 +265,10 @@ def under(r, spec):
 
 def accepted(rec, rid, repo=None, besides=None, until=None):
     """The order whose tests of this requirement were accepted last, in one repository (None: in any), or None. Its `says`
-    holds what the spec said then. besides: an order that does not count, the one being asked about; until: nor do later ones."""
+    holds what the spec said then. besides: an order that does not count, the one being asked about; until: nor do those from then on."""
     import places
     held = [o for o in rec.orders.values() if o.get("kind") != "met" and rid in (o.get("says") or {}) and o["id"] != besides
-            and (repo is None or places.repo_of(rec, o) in (repo, None)) and (until is None or (o.get("said_at") or 0) <= until)]
+            and (repo is None or places.repo_of(rec, o) in (repo, None)) and (until is None or (o.get("said_at") or 0) < until)]
     return max(held, key=lambda o: (o.get("said_at") or 0, o["id"]), default=None)
 
 

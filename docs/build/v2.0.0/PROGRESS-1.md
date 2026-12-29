@@ -196,3 +196,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   code before): a test is an order's to mend while no inspector confirmed an order for its requirement with it there; a moved test is the same.
 - 2026-12-29 K4 and K5, the fourteenth review: 2 findings, both real and fixed (2 tests failing on the code before): a replacement that was
   denied too mends its test, however many were confirmed between; the owner's own ruling keeps the commit it is on, as an answer's does.
+- 2026-12-29 K4 and K5, the fifteenth review: 3 findings, all real, and like the 13 before them about who wrote a test nobody took yet. That
+  reading is gone (some 100 lines), for one rule: a test is frozen once an inspector confirmed an order for its requirement with it there, or
+  if it is older than the repository's first order; what an open order may change, one on top of it is not refused for (3 tests failing on the
+  code before).

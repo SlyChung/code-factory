@@ -450,13 +450,13 @@ class TheBrief(Inspected):
             with self.subTest(words=words):
                 self.assertIn(words, said)
 
-    def test_a_denial_from_before_this_release_is_given_by_its_notes(self):
+    def test_a_denial_that_is_no_answer_is_given_by_its_notes(self):
         oid = self.report()
         self.board.rule(self.vault, oid, "deny", "the old notes", "inspector", NOW, failed=["t1302-r1"])
         self.report(oid=oid, at=NOW + MIN)
         said = self.brief(oid)
         self.assertIn("failed t1302-r1: the old notes", said)
-        self.assertIn("changed since the last look: it cannot be told", said)
+        self.assertNotIn("it cannot be told", said)              # v2.0.0: it keeps the commit it is on
 
     def test_only_the_inspector_s_own_reading_starts_the_ruling(self):
         oid = self.report(at=NOW)

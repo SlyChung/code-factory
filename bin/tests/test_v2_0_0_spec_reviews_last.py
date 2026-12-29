@@ -182,9 +182,9 @@ class TheTenthReview(S.Spec):
     def test_an_order_does_not_stand_on_one_that_changed_a_test_it_may_not(self):
         two = test(R2, "assert clock() == 2", "two")
         self.confirmed(covers=(R1, R2), one=page(test(R1), two))
-        bad = self.order(covers=(R2,), one=page(test(R1, "pass"), two))
+        self.order(covers=(R2,), one=page(test(R1, "pass"), two))
         on_it = self.order(covers=(R2,), more=page(test(R2, name="more")))
-        self.not_ruled(on_it, self.answer(on_it), "test_one (%s) is changed by %s" % (R1, bad))
+        self.not_ruled(on_it, self.answer(on_it), "test_one (%s) is changed" % R1)
         self.commit({"tests/test_one.py": page(test(R1), two)})
         self.confirmed(covers=(R2,), again=page(test(R2, name="again")))
 

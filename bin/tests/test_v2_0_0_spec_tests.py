@@ -7,6 +7,7 @@ the spec changed what it proves.
 import os
 import sys
 import unittest
+import unittest.mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -46,11 +47,21 @@ class Spec(I.Inspected):
         (self.assertEqual if ok else self.assertNotEqual)(r.returncode, 0, r.stdout + r.stderr)
         return r
 
+    minute = None                                   # of the first order's work
+
+    def commit(self, files):
+        """Work begun with the first order is committed after it was picked; what the repository had before is a year older."""
+        self.minute = None if self.minute is None else self.minute + 60
+        at = "@%d +0000" % (NOW + (self.minute or -365 * 86400))
+        with unittest.mock.patch.dict(os.environ, {"GIT_COMMITTER_DATE": os.environ.get("GIT_COMMITTER_DATE", at)}):
+            return super().commit(files)
+
     def order(self, task=TASK, covers=(R1,), kind="tests", at=NOW, **files):
         """An order of the task, reported at a commit that wrote these test files. -> its name"""
         oid = self.board.add_order(self.vault, task, "smiths", at, who="planner", covers=list(covers), extra={"kind": kind})
         self.board.settle(self.vault, at)
         self.board.pick(self.vault, oid, "smiths", at)
+        self.minute = self.minute or 0
         sha = self.commit({"tests/test_%s.py" % k: v for k, v in files.items()})
         self.board.report_done(self.vault, oid, sha, {r: "test_one" for r in covers}, "smiths", at)
         return oid

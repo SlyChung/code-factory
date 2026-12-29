@@ -206,64 +206,57 @@ def _files(repo, *args):
 
 def bases(repo, sha, commits):
     """The newest of the commits given that sha stands on, itself among them: those no other of them holds. [] for none."""
-    under = set((_git(repo, "rev-list", sha) or "").split())
-    full = {c: (_git(repo, "rev-parse", "--verify", "--quiet", c + "^{commit}") or "").strip() for c in dict.fromkeys(commits)}
-    held = [c for c in dict.fromkeys(full.values()) if c in under]
+    below = under(repo, sha)
+    held = [c for c in dict.fromkeys(full(repo, c) for c in commits) if c and c in below]
     return (_git(repo, "merge-base", "--independent", *held) or "").split() if len(held) > 1 else held
 
 
-def _before(repo, sha, since):
-    """The commit work picked at `since` started from: the newest under sha from before it; None for none. With no time, or
-    where sha itself is older, its parent."""
+def before(repo, sha, since):
+    """The commit work begun at `since` started from: the newest under sha from before it; None for none. With no time, or where
+    sha itself is older, its parent."""
     parent = (_git(repo, "rev-parse", "--verify", "--quiet", sha + "^") or "").strip() or None
     if since is None:
         return parent
     got = (_git(repo, "rev-list", "-1", "--before=%d" % since, sha) or "").strip() or None
-    return parent if got == (_git(repo, "rev-parse", "--verify", "--quiet", sha + "^{commit}") or "").strip() else got
+    return parent if got == full(repo, sha) else got
+
+
+def under(repo, sha):
+    """Every commit that sha stands on, itself among them."""
+    return set((_git(repo, "rev-list", sha) or "").split())
+
+
+def full(repo, sha):
+    return (_git(repo, "rev-parse", "--verify", "--quiet", sha + "^{commit}") or "").strip()
 
 
 def holds(repo, sha, test):
-    """Whether a commit has this test, in its file or moved to another."""
+    """Whether a commit has this test: one of its name in its file, whatever it says, or it unchanged in another."""
     path, name = test.where.split("::", 1)
-    was = (at(repo, sha, path) or {}).get(test.where)
-    return was is not None and stands(was, test) or any(
+    return bool((at(repo, sha, path) or {}).get(test.where)) or any(
         t.where.split("::", 1)[1] == name and stands(t, test) for t in (tagged(repo, sha) or ([], []))[0])
 
 
-def first_written(repo, test, reports, commits):
-    """Whether some report wrote this test new, and that or a later one as it reads: neither what it stands on of the accepted commits nor,
-    with none, what its work started from has it, there or in another file. reports: [(commit, when its order was picked)], oldest first."""
-    path = test.where.split("::", 1)[0]
-    its = [(c, since, t) for c, since, t in ((c, since, (at(repo, c, path) or {}).get(test.where)) for c, since in reports) if t]
-    while its and not _same(its[-1][2], test):                # later than the text it has
-        its.pop()
-    return any(not any((at(repo, b, path) or {}).get(test.where) or holds(repo, b, t)
-                       for b in bases(repo, c, commits) or [_before(repo, c, since)] if b) for c, since, t in its)
-
-
-def changes(repo, sha, commits, beside=None, since=None):
+def changes(repo, sha, commits, beside=(), since=None):
     """What a commit did to the tests, against each of the commits whose tests stand accepted (`commits`) that it stands on; where it
-    stands on none, against the one its work started from (since: when it was picked). beside: {commit: (when
-    its order was picked, whether that order still answers for it)} of other orders' reports that nobody confirmed: what one of them that this stands on did is that order's, read when it is ruled on. -> {"frozen": [(Test as it was, as it is now or None)], "wrote": [Test], "unread": [path],
-    "beside": [(as it was, as it is now, the commit beside that changed it)]}, or None when git cannot tell. A frozen test that reads as another accepted commit has it was changed there, and a test moved to
-    another file, or given one more tag, is not changed."""
-    stand, own = bases(repo, sha, commits), (_git(repo, "rev-parse", "--verify", "--quiet", sha + "^{commit}") or "").strip()
-    beside = {c: x for c, x in (beside or {}).items() if not own.startswith(c)}      # another order's report at this same commit excuses nothing
-    answers = [c for c in beside if beside[c][1]]
-    if not stand:                                             # behind the work of every order never confirmed, too: nobody took its tests
-        under = set((_git(repo, "rev-list", sha) or "").split())
-        picks = [t for c, (t, _) in beside.items() if t and (_git(repo, "rev-parse", "--verify", "--quiet", c + "^{commit}") or "").strip() in under]
-        first = _before(repo, sha, min([since] + picks) if since is not None else None)
+    stands on none, against what the repository had before any order's work (since: the first pick). beside: the commits other orders
+    were reported at: a test one of them wrote is not this one's. -> {"frozen": [(Test as it was, as it is now or None)], "wrote": [Test],
+    "unread": [path]}, or None when git cannot tell. A tagged test that reads as another accepted commit has it was changed there, and a
+    test moved to another file, or given one more tag, is not changed."""
+    stand, own = bases(repo, sha, commits), full(repo, sha)
+    beside = [c for c in beside if not own.startswith(c)]      # another order's report at this same commit excuses nothing
+    if not stand:
+        first = before(repo, sha, since)
         stand = [first] if first else []
     if not stand:                                             # a repository's first work
         files = _files(repo, "ls-tree", "-r", "-z", "--name-only", sha)
         if files is None:
             return None
         got = {f: at(repo, sha, f) for f in files}
-        theirs = [at(repo, c, f) or {} for c in bases(repo, sha, answers) for f in files]
-        return {"frozen": [], "beside": [], "wrote": [t for f in got.values() for t in (f or {}).values() if not any(
+        theirs = [at(repo, c, f) or {} for c in bases(repo, sha, beside) for f in files]
+        return {"frozen": [], "wrote": [t for f in got.values() for t in (f or {}).values() if not any(
             _same(t, x.get(t.where)) for x in theirs)], "unread": [f for f in got if got[f] is None]}
-    frozen, by, wrote, unread, kept = {}, {}, {}, set(), {}
+    frozen, wrote, unread, kept = {}, {}, set(), {}
 
     def read(commit, path):
         if (commit, path) not in kept:
@@ -274,12 +267,10 @@ def changes(repo, sha, commits, beside=None, since=None):
         parted = (_git(repo, "merge-base", base, c) or "").strip()
         then = (read(c, path) or {}).get(w)
         return bool(parted) and _same(then, n) and not _same((read(parted, path) or {}).get(w), then)
-    under = set((_git(repo, "rev-list", *stand) or "").split())
-    full = [(_git(repo, "rev-parse", "--verify", "--quiet", c + "^{commit}") or "").strip() for c in dict.fromkeys(commits)]
-    others = stand + [c for c in dict.fromkeys(full) if c and c not in under and _run(repo, "merge-base", "--is-ancestor", sha, c) is None]
-    theirs = [c for c in bases(repo, sha, answers) if c not in under]
-    unruled = {(_git(repo, "rev-parse", "--verify", "--quiet", c + "^{commit}") or "").strip() for c in beside} - under - {""}
-    unruled = [c for c in (_git(repo, "rev-list", "--topo-order", "--reverse", sha) or "").split() if c in unruled] if unruled else []       # oldest first
+    held = set().union(*(under(repo, c) for c in stand))
+    others = stand + [c for c in dict.fromkeys(full(repo, c) for c in commits)
+                      if c and c not in held and _run(repo, "merge-base", "--is-ancestor", sha, c) is None]
+    theirs = [c for c in bases(repo, sha, beside) if c not in held]
     seen = None
     for base in stand:
         files = _files(repo, "diff", "--no-renames", "--name-only", "-z", base, sha)
@@ -311,15 +302,11 @@ def changes(repo, sha, commits, beside=None, since=None):
             path = w.split("::", 1)[0]
             if any(there(base, c, path, w, n) for c in others if c != base):
                 continue
-            its = next((c for c in unruled if c != base and there(base, c, path, w, n)), None)
-            if its:
-                by[w] = (t, n, its)
-                continue
             frozen[w] = (t, n)
         new = {w for w in new if not any(_same(now[w], (read(c, w.split("::", 1)[0]) or {}).get(w)) for c in theirs)}
         seen = new if seen is None else seen & new
         wrote.update({w: now[w] for w in new})
-    return {"frozen": [frozen[w] for w in sorted(frozen)], "beside": [by[w] for w in sorted(by) if w not in frozen], "wrote": [wrote[w] for w in sorted(seen or ())], "unread": sorted(unread)}
+    return {"frozen": [frozen[w] for w in sorted(frozen)], "wrote": [wrote[w] for w in sorted(seen or ())], "unread": sorted(unread)}
 
 
 def stands(was, now):

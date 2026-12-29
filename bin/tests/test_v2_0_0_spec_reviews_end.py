@@ -28,13 +28,12 @@ class TheEleventhReview(S.Spec):
         self.order(covers=(R2,), kind="code", code="A = 1\n")
         self.confirmed(covers=(R2,), more=page(test(R2, name="more")))
 
-    def test_nor_does_a_newer_order_that_may_change_it_hide_an_older_one_s(self):
+    def test_nor_may_it_once_that_order_is_confirmed(self):
         self.confirmed(covers=(R1, R2), one=page(test(R1), self.two))
         self.spec(state="pending", callout=CHANGED)
-        bad = self.order(covers=(R2,), one=page(test(R1, "pass"), self.two))
-        self.order(self.another(R1), other=page(test(R1, "assert clock() == 3", "three")))
-        oid = self.order(covers=(R2,), more=page(test(R2, name="more")))
-        self.not_ruled(oid, self.answer(oid), "is changed by %s" % bad)
+        self.confirmed(self.another(R1), one=page(test(R1, "assert clock() == 3"), self.two))
+        oid = self.order(covers=(R2,), one=page(test(R1, "pass"), self.two))
+        self.not_ruled(oid, self.answer(oid), "is changed, here or in a commit this stands on")
 
     def test_an_order_stands_on_one_that_took_off_only_the_tag_it_may(self):
         both = '@pytest.mark.req("%s")\n' % R2 + test(R1)
@@ -148,7 +147,7 @@ class TheTwelfthReview(S.Spec):
         top = self.order(covers=(R2,), more=page(test(R2, name="more")))
         self.no(bad, R2)
         self.replaced(bad, covers=(R2,), new=page(test(R2, name="new")))
-        self.not_ruled(top, self.answer(top), "is changed by %s" % bad)
+        self.not_ruled(top, self.answer(top), "is changed, here or in a commit this stands on")
 
     def test_an_order_of_two_phases_is_judged_there_by_the_one_it_was_in(self):
         first, top = self.changed("one")
@@ -251,6 +250,48 @@ class TheFourteenthReview(S.Spec):
         self.confirmed(covers=(R2,), more=page(test(R2, name="more")))
         self.again(first, **{"tests/test_one.py": page(test(R1, self.MEND))})
         self.filed(first, self.answer(first))
+
+
+class TheFifteenthReview(S.Spec):
+    """An order that has not reported yet what it committed."""
+    MEND = TheTwelfthReview.MEND
+
+    def setUp(self):
+        super().setUp()
+        self.two = test(R2, "assert clock() == 2", "two")
+
+    def begun(self, task=TASK, **files):
+        oid = self.board.add_order(self.vault, task, "smiths", NOW, who="planner", covers=[R1], extra={"kind": "tests"})
+        self.board.settle(self.vault, NOW)
+        self.board.pick(self.vault, oid, "smiths", NOW)
+        self.minute = self.minute or 0
+        self.commit({"tests/test_%s.py" % k: v for k, v in files.items()})
+        return oid
+
+    def test_it_mends_what_an_order_on_top_brought_in(self):
+        self.confirmed(covers=(R2,), two=page(self.two))
+        first = self.begun(one=page(test(R1)))
+        self.confirmed(covers=(R2,), more=page(test(R2, name="more")))
+        self.board.report_done(self.vault, first, self.commit({"tests/test_one.py": page(test(R1, self.MEND))}), {R1: "test_one"}, "smiths", NOW)
+        self.filed(first, self.answer(first))
+
+    def test_one_on_top_of_its_rightful_change_is_confirmed(self):
+        self.confirmed(covers=(R1, R2), one=page(test(R1), self.two))
+        self.spec(state="pending", callout=CHANGED)
+        self.begun(self.another(R1), one=page(test(R1, "assert clock() == 3"), self.two))
+        self.confirmed(covers=(R2,), more=page(test(R2, name="more")))
+
+    def test_an_order_confirmed_at_the_same_commit_does_not_freeze_it(self):
+        self.confirmed(covers=(R2,), two=page(self.two))
+        first = self.order(one=page(test(R1)))
+        sha = self.o(first)["report"]["commit"]
+        other = self.board.add_order(self.vault, TASK, "smiths", NOW, who="planner", covers=[R2], extra={"kind": "tests"})
+        self.board.settle(self.vault, NOW)
+        self.board.pick(self.vault, other, "smiths", NOW)
+        self.board.report_done(self.vault, other, sha, {R2: "test_two"}, "smiths", NOW)
+        self.filed(other, self.answer(other))
+        TheTwelfthReview.no(self, first)
+        TheTwelfthReview.again(self, first, one=page(test(R1, self.MEND)))
 
 
 if __name__ == "__main__":
