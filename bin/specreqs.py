@@ -39,7 +39,7 @@ SAYS_RE = re.compile(r"^(?:(?P<added>Added, as) (?P<a>[a-z0-9-]+-r[0-9]+):|(?P<c
                      r"|(?P<removed>Removed:) (?P<r>[a-z0-9-]+-r[0-9]+)|Prose(?: removed)?(?:, (?:to read|added))?:)\s*$")
 REQ_ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*-r[0-9]+")
 OLD_TAGS = "Board/Old tags.md"                            # K5: tests written before this factory, by the tags they carry
-KEPT = ("says", "said_at", "past", "was")        # what the record keeps of a task's entry and its note does not show
+KEPT = ("says", "said_at", "past", "was", "was_at")        # what the record keeps of a task's entry and its note does not show
 NO_ROW = "removed from the spec: its tests order retires its tests, and nothing of it is judged here"
 NO_TESTS = "it had no test to retire"
 SETTLED = "  removed:: the spec drops it: " + NO_TESTS
@@ -344,9 +344,11 @@ def met_before(r, spec):
 
 
 def unmet(r):
-    for k in KEPT:
-        if k != "past":
-            r.pop(k, None)
+    """An entry said met is so no more. What it was said met on stays: its older tests prove that (proved_on)."""
+    if r.get("says"):
+        r.update(was=r["says"], was_at=r.get("said_at") or 0)
+    for k in ("says", "said_at"):
+        r.pop(k, None)
     r["lines"] = [l for l in r.get("lines") or [] if not l.strip().startswith("met::")]
 
 
@@ -363,10 +365,12 @@ def behind(orders, r, spec):
 def proved_on(rec, r, spec, until=None):
     """What the spec said, short, of a requirement no order's tests were accepted for, when its older tests were last known to prove it: at its
     last confirmed check, when it was said met, or when the list of old tags took it up. None: not known."""
-    checked = [o for o in rec.orders.values() if (o.get("checked_on") or {}).get(r["id"]) and (until is None or (o.get("said_at") or 0) < until)]
-    if checked:
-        return max(checked, key=lambda o: o.get("said_at") or 0)["checked_on"][r["id"]]
-    return r.get("says") or r.get("was") or (spec.before(r["id"]) if hasattr(spec, "before") else None)
+    import board
+    met = [x for t in rec.tasks.values() for x in board.requirements(t) if x["id"] == r["id"]]                 # on whichever task it was
+    held = [(o.get("said_at") or 0, o["checked_on"][r["id"]]) for o in rec.orders.values() if (o.get("checked_on") or {}).get(r["id"])] + [
+        (x.get(at) or 0, x[k]) for x in met for k, at in (("says", "said_at"), ("was", "was_at")) if x.get(k)]
+    held = [h for h in held if until is None or h[0] < until]
+    return max(held)[1] if held else spec.before(r["id"]) if hasattr(spec, "before") else None
 
 
 def may_change(rec, spec, o, until=None):

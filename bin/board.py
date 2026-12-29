@@ -2066,9 +2066,7 @@ def unmeet(vault, now, who="kit"):
                     r["past"] = specreqs.newest(rec, tid)
                     ids.append(r["id"])
                 elif specreqs.met_before(r, spec):
-                    was = r["says"]
                     specreqs.unmet(r)
-                    r["was"] = was                                 # its older tests prove that, and may change now
                     r["past"] = specreqs.newest(rec, tid)          # no order of before was written for what it says now
                     ids.append(r["id"])
                 elif not unplanned._met(r) and specreqs.behind(task_orders(rec, tid), r, spec):          # its tests were accepted on other words
@@ -2656,8 +2654,9 @@ def edit_line(vault, nid, old, new, who, now):
         for r in requirements(new_item):
             if any(l.strip().startswith(("met::", "removed::")) for l in r.get("lines") or []):
                 r.update(held.get(r["id"]) or {})          # the note does not hold it
-            elif "past" in held.get(r["id"], {}):
-                r["past"] = held[r["id"]]["past"]
+            else:
+                r.update(held.get(r["id"]) or {})
+                specreqs.unmet(r)                          # `past`, and what it was said met on, stay
         said, given = {r["id"]: r["text"] for r in requirements(item)}, [l.strip() for l in new.split("\n")]
         for r in requirements(new_item):        # v22.3: what the code was said to meet is what it said before
             if r["text"] != said.get(r["id"], r["text"]):

@@ -294,3 +294,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K4 and K5, the fifty-first review: 1 finding, real and fixed (2 tests failing on the code before): a test from before the
   factory may change when the spec changed its requirement in place: since it was checked or said met, or since the list of old tags
   named it, which the vault's history tells. Where nothing tells, it stays as it is.
+- 2026-12-29 K4 and K5, the fifty-second review: 3 findings, all real and fixed (3 tests failing on the code before): what a requirement was
+  said met on is read from whichever task it was on, and an edit of the task keeps it; the rows of the list of old tags count towards no
+  page's word cap.

@@ -15,6 +15,7 @@ What counts:
   combined       each roots page plus caps.combined_extra (what one agent loads)  caps.combined
   spec page      a page in the caps.spec_tier folder: read on demand              caps.spec_page
   live page      every other page not exempt                                     caps.live_page
+                 (the rows of Board/Old tags.md, a table the kit reads, are not counted)
   index          vault.index_page holds links and headings only; at most caps.index_prose_max prose lines
   letter         a new letter (with --letters); a change order is not counted   caps.letter
 Exempt: top-level folders in caps.exempt_top, folders named in caps.exempt_dirs anywhere.
@@ -30,6 +31,9 @@ import factory_config  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import reqform  # noqa: E402
+
+
+OLD_TAGS = os.path.join("Board", "Old tags.md")             # v2.0.0 (K5): specreqs.OLD_TAGS
 
 
 class Unreadable(Exception):
@@ -138,6 +142,8 @@ def check(config, letters=False, records=None):
         if w is None:
             continue
         r = rel(p)
+        if r == OLD_TAGS:                      # a table the kit reads, a row a pair: only what is written around it counts
+            w = sum(len(l.split()) for l in read_text(p).split("\n") if not l.lstrip().startswith("|"))
         is_spec = bool(caps["spec_tier"]) and r.split(os.sep)[0] == caps["spec_tier"]
         cap = caps["spec_page"] if is_spec else caps["live_page"]
         if w > cap:

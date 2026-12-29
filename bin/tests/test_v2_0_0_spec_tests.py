@@ -347,6 +347,30 @@ class OldTags(Spec):
         self.board.met(self.vault, R1, "x:1", "planner", NOW)
         self.changed_in_place(True)
 
+    def test_one_said_met_on_an_earlier_task_may_change_on_the_next(self):
+        """The fifty-second review."""
+        import specreqs
+        self.listed(("p1-t2-r1", R1), ("p1-t2-r2", R2))
+        self.board.met(self.vault, R1, "x:1", "planner", NOW)
+        self.spec(words={R1: "The clock shall commit twice."})
+        other = self.another(R1)
+        oid = self.order(other, covers=(R1,), old=page(test(R1, "assert clock() == 3"), test("p1-t2-r2", "assert clock() == 2", "two")))
+        self.assertEqual(specreqs.may_change(self.rec(), specreqs.read(self.vault), self.o(oid)), {R1: "changed"})
+        self.filed(oid, self.answer(oid))
+
+    def test_an_edit_of_the_task_keeps_what_one_was_said_met_on(self):
+        import specreqs
+        self.listed(("p1-t2-r1", R1), ("p1-t2-r2", R2))
+        self.board.met(self.vault, R1, "x:1", "planner", NOW)
+        self.spec(words={R1: "The clock shall commit twice."})
+        self.board.unmeet(self.vault, NOW)
+        r = self.run_board("edit", TASK, "- " + R2, "- %s\n  run:: owner · it needs root" % R2, where="planner")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        entry, = [x for x in self.board.requirements(self.rec().tasks[TASK]) if x["id"] == R1]
+        self.assertTrue({"was", "was_at", "past"} <= set(entry))
+        self.assertFalse({"says", "said_at"} & set(entry))
+        self.assertNotIn(specreqs.proved_on(self.rec(), entry, {}), (None, specreqs.digest(specreqs.read(self.vault)[R1])))
+
     def test_one_the_kit_cannot_tell_of_stays_as_it_is(self):
         self.listed(("p1-t2-r1", R1), ("p1-t2-r2", R2))
         self.changed_in_place(False)
