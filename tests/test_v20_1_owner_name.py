@@ -138,13 +138,17 @@ class AFreshFactory(unittest.TestCase):
     def test_a_working_mailbox_is_kept_as_it_is(self):
         import factory_config
         for name, mailbox, expect in (("robin", None, "robin"), ("Robin", None, "robin"), ("bob_", None, "bob_"),
-                                      ("Jane Doe", None, "jane_doe"), ("x", "ci-runner", "ci-runner")):
+                                      ("Jane Doe", None, "jane_doe"), ("x", "ci_runner", "ci_runner"), ("x", "ci-runner", None)):
             owner = {"name": name}
             if mailbox:
                 owner["mailbox"] = mailbox
             data = {"project": {"name": "toy", "root": "."}, "owner": owner, "layout": {"vault": "vault"}}
-            c = factory_config.Config(data, os.path.join(tempfile.gettempdir(), "factory.toml"))
-            self.assertEqual(c.owner_mailbox, expect, name)
+            path = os.path.join(tempfile.gettempdir(), "factory.toml")
+            if expect is None:                        # v2.0.0 (K2): it is a task's last part and a letter's sender
+                with self.assertRaisesRegex(factory_config.ConfigError, r"\[owner\] mailbox .* like ci_runner"):
+                    factory_config.Config(data, path)
+                continue
+            self.assertEqual(factory_config.Config(data, path).owner_mailbox, expect, name)
 
 
 class TheOwnersBox(unittest.TestCase):

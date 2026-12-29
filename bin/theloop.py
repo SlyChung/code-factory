@@ -347,7 +347,7 @@ def question_orders(config, rec, now):
     import floor
     out = []
     have = {o.get("question"): o for o in rec.orders.values() if o.get("kind") == "question"}
-    for qid, q in sorted(rec.questions.items()):
+    for qid, q in sorted(rec.questions.items(), key=naming.first_filed):
         to = q.get("to")
         o = have.get(qid)
         if o is None and not q.get("answer") and (config.agents.get(to) or {}).get("type") in LIST_TYPES:
@@ -448,7 +448,7 @@ def vault_orders(config, rec, now, first):
     live = [o for o in rec.orders.values() if o.get("status") != "withdrawn"]
     have = {o.get("task") for o in live}
     built = {o.get("task") for o in live if o.get("kind") == "built"}
-    for tid, t in sorted(rec.tasks.items()):
+    for tid, t in sorted(rec.tasks.items(), key=naming.first_filed):
         f = t.get("front") or {}
         if f.get("type") == "chore" and f.get("component") == "vault":
             owes = board.owed(rec, tid)            # v22.3 (K3): what a merge gave it, once its own order has ended
@@ -1102,7 +1102,7 @@ def resume_tells(config, rec, state, lanes, running, gate_shut, send, skip, type
     for stem, a in sorted(config.agents.items()):
         if a["type"] not in LIST_TYPES or stem in skip or (only is not None and stem not in only):
             continue
-        picked = sorted(o["id"] for o in rec.orders.values() if o.get("agent") == stem and o["status"] == "picked")
+        picked = sorted((o["id"] for o in rec.orders.values() if o.get("agent") == stem and o["status"] == "picked"), key=naming.sort_key)
         if not picked:
             continue
         oid, lane = picked[0], lanes.get(stem) or {}
@@ -1332,7 +1332,7 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
             continue
         lane = lanes.get(stem) or {}
         up = running(stem)
-        picked = sorted(o["id"] for o in rec.orders.values() if o.get("agent") == stem and o["status"] == "picked")
+        picked = sorted((o["id"] for o in rec.orders.values() if o.get("agent") == stem and o["status"] == "picked"), key=naming.sort_key)
         busy = picked or [o["id"] for o in rec.orders.values() if o.get("agent") == stem and o["status"] == "reported"
                           and o.get("kind") != "met"]    # a check order waits on its own ruling (#45, fourth review)
         if not up:
@@ -2075,7 +2075,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             elif status == "open":
                 st = {}
         if not st:
-            picked = sorted(o["id"] for o in rec.orders.values() if o.get("agent") == stem and o["status"] == "picked")
+            picked = sorted((o["id"] for o in rec.orders.values() if o.get("agent") == stem and o["status"] == "picked"), key=naming.sort_key)
             if picked:
                 st = {"order": picked[0], "phase": "working", "since": now}
         if st:

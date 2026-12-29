@@ -15,6 +15,7 @@ identity.
 
 Standard library only; Python 3.10: the hooks, the commands, the MCP server and the monitor all import it.
 """
+import functools
 import re
 
 KINDS = {"tasks": "t", "orders": "wo", "questions": "q", "runs": "run", "gaps": "gap"}
@@ -72,12 +73,18 @@ def phase_key(number):
     return (0, int(m.group(1)), m.group(2)) if m else (1, 0, str(number or ""))
 
 
+@functools.lru_cache(maxsize=1 << 16)
 def sort_key(name):
     """What sorts names of one kind: by number, the first filed first (t2 before t10, whatever phase each is of); goals by phase."""
     kind = kind_of(name)
     if kind in KINDS:
         return (0, 0, ""), number_in(kind, name), name
     return phase_key(filed_in(name)), 0, str(name)
+
+
+def first_filed(pair):
+    """sort_key of a pair's name: for the items of a part of the record."""
+    return sort_key(pair[0])
 
 
 def filed_in(name):

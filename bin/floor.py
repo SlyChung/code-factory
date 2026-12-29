@@ -1235,7 +1235,7 @@ def board_tasks(config):
             goals[goal] = goal_state(config, goal) if goal else None
         out.append((task_rank(props), task, task_state(config, task, props=props, writes=writes),
                     "working" if st is not None and st.working(task) else goals[goal]))
-    return sorted(out, key=lambda r: (r[1] not in carried, r[0], r[1]))
+    return sorted(out, key=lambda r: (r[1] not in carried, r[0], naming.sort_key(r[1])))
 
 
 def tasks_with_orders(config):
@@ -1377,7 +1377,7 @@ def owner_chores_at(vault_dir):
                     under[-1].append(line)
             out.append({"task": props.get("id") or os.path.basename(rel)[:-3], "state": props.get("state"),
                         "run": _asks([{"lines": lines} for lines in under[1:]])})
-    return sorted(out, key=lambda c: c["task"])
+    return sorted(out, key=lambda c: naming.sort_key(c["task"]))
 
 
 def with_orders(config):
@@ -1613,7 +1613,7 @@ def order_jobs(rec):
         waits = [w.strip("[]") for w in front.get("waits_for") or [] if not str(w).startswith("setup:")]
         if all(w in rec.tasks and passed(w) for w in waits):
             out.append((0 if st.goal_work(tid) else 1, board._rank(rec, tid), tid))
-    jobs = [{"id": "orders@" + tid, "kind": "orders", "task": tid} for _, _, tid in sorted(out)]
+    jobs = [{"id": "orders@" + tid, "kind": "orders", "task": tid} for _, _, tid in sorted(out, key=lambda x: (*x[:2], naming.sort_key(x[2])))]
     for j in jobs:                    # v2.0.0: a run of the owner's asked for from a letter, which nothing else here names
         ran = [r["id"] for r in board.runs_ended_well(rec, j["task"])]
         if ran and not board.task_orders(rec, j["task"]):
@@ -1651,7 +1651,7 @@ def met_pass(config, now):
         return []
     rec = board.load(config.vault_dir)
     out = []
-    for tid in sorted(rec.tasks):
+    for tid in sorted(rec.tasks, key=naming.sort_key):
         t = rec.tasks[tid]
         if t["front"].get("state") != "open" or board.task_orders(rec, tid) or not all_met(t) or board.aside(rec, tid):
             continue                            # v22.3 (K4): one set aside was denied so: its next order is the planner's
@@ -1925,7 +1925,7 @@ def carriers(rec, spec_ids):
             return None
         return next((r["id"] for i, r in carried(tid) if i == spec_id and closing.finished(rec, tid, r)), None)
 
-    for tid in sorted(rec.tasks):
+    for tid in sorted(rec.tasks, key=naming.sort_key):
         for spec_id in dict.fromkeys(i for i, _ in carried(tid)):
             at, seen = tid, set()
             while at in rec.tasks and rec.tasks[at].get("left") and at not in seen and not built(at, spec_id):
@@ -2416,7 +2416,7 @@ def stalled_for(stall_hours, order, now, config=None):
 def stall_pass(config, now, poke=None):
     """K4: an order whose stage has not moved in floor.stall_hours: one poke to whoever it waits on, once per window."""
     out = []
-    for number, o in sorted(orders(config).items()):
+    for number, o in sorted(orders(config).items(), key=naming.first_filed):
         if o["stage"] == ISSUED and halt.elapsed(config, o.get("issued_at") or now, now) >= config.floor["stall_hours"] * 3600:
             out += issued_too_long(config, number, o, now, poke)
             continue
@@ -2518,7 +2518,7 @@ def health_at(where, stall_hours, tz, now, vault=None, held_limit=24):
     stuck.sort(key=lambda r: (r.pop("_t"), r["order"]))
     held = [{"order": n, "task": o.get("task"), "stage": o.get("stage"), "on": o["held"].get("on"),
              "who": o["held"].get("who"), "since": iso(o["held"]["since"]) if isinstance(o["held"].get("since"), (int, float))
-             else None} for n, o in sorted(recorded.items()) if isinstance(o, dict) and isinstance(o.get("held"), dict)]
+             else None} for n, o in sorted(recorded.items(), key=naming.first_filed) if isinstance(o, dict) and isinstance(o.get("held"), dict)]
     days = {}
     try:
         with open(os.path.join(where, "floor.jsonl"), encoding="utf-8") as h:
@@ -2876,7 +2876,7 @@ def on_code_done(config, number, now, poke):
         return
     if task_once(config, task, "task-inspection"):
         send(config, config.inspector, "task-inspection.md", "task-inspection", task, None,
-             {"inspector": config.inspector, "orders": ", ".join(sorted(o["number"] for o in mine)),
+             {"inspector": config.inspector, "orders": ", ".join(sorted((o["number"] for o in mine), key=naming.sort_key)),
               "commits": ", ".join("%s at %s" % (o["number"], o["commits"].get("code")) for o in mine)}, poke)
     queue_write(config, task, now, state="proposed done", log="%s proposed done: every order's code done" % today_mmdd(config, now))
 

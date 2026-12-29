@@ -261,7 +261,7 @@ class Standing:
         named = {r for tid, t in self.rec.tasks.items() if (t.get("list") or {}).get("on") == MUST and self.phase(tid) == number and not t.get("left")
                  for r in t["list"].get("for") or []}
         out = []
-        for gid in sorted(self.rec.goals):
+        for gid in sorted(self.rec.goals, key=naming.sort_key):
             g = self.rec.goals[gid]
             if str((g.get("front") or {}).get("phase") or "") != number:
                 continue
@@ -621,7 +621,7 @@ def _under_way(rec, tid):
 def _gaps(rec, tid):
     """The open gaps that hold a task; the install's own (it has no work orders, plannerinstall) ask nobody anything."""
     import plannerinstall
-    return [g for _, g in sorted(rec.gaps.items()) if not g.get("closed") and tid in (g.get("holds") or []) and not
+    return [g for _, g in sorted(rec.gaps.items(), key=naming.first_filed) if not g.get("closed") and tid in (g.get("holds") or []) and not
             plannerinstall.kit_gap(g)]
 
 
@@ -659,7 +659,7 @@ def _leaves(rec, tid, how, why, who, now, to=None):
     o = _under_way(rec, tid)
     if o is not None:
         raise board.Refused("%s: %s is %s by %s: %s stays until the order ends" % (verb, o["id"], o["status"], o.get("agent"), tid))
-    on = sorted(t for t, w in st._waits().items() if tid in w and t != tid and not st.done(t))
+    on = sorted((t for t, w in st._waits().items() if tid in w and t != tid and not st.done(t)), key=naming.sort_key)
     if on:
         raise board.Refused("%s: %s waits on %s: change what it waits for first (`factory board set %s waits_for=[...]`, or a "
                             "replacement of its order)" % (verb, on[0], tid, on[0]))
@@ -669,7 +669,7 @@ def _leaves(rec, tid, how, why, who, now, to=None):
     if _steps(item):                          # nobody needs them for it now, and a task done waits on no step of the owner's
         item["front"]["waits_for"] = [w for w in item["front"]["waits_for"] if w not in _steps(item)]
     import plannerinstall
-    out = [("tasks", item)] + [("gaps", dict(g, closed=now, closed_by=tid)) for _, g in sorted(rec.gaps.items())
+    out = [("tasks", item)] + [("gaps", dict(g, closed=now, closed_by=tid)) for _, g in sorted(rec.gaps.items(), key=naming.first_filed)
                                if plannerinstall.kit_gap(g) and g.get("holds") == [tid]]
     for x in rec.orders.values():
         if x.get("task") == tid and x.get("status") in ("new", "held", "open", "stuck"):
@@ -777,7 +777,8 @@ def merge(vault, tid, into, why, who, now, ticked=()):
                     tid, ", ".join(builds), into))
             target["front"].update(type="task", tags=["task" if x == "chore" else x for x in target["front"].get("tags") or []])
         out, waits = _leaves(rec, tid, "merged", why, who, now, to=into), st._waits()
-        later = sorted(w for w in waits.get(tid, ()) if w in rec.tasks and w != into and w not in waits.get(into, ()) and not st.done(w))
+        later = sorted((w for w in waits.get(tid, ()) if w in rec.tasks and w != into and w not in waits.get(into, ()) and not st.done(w)),
+                       key=naming.sort_key)
         loop = [w for w in later if _reaches(waits, w, into)]
         if loop:
             raise board.Refused("merge: %s waits on %s, which waits on %s: merge them the other way round" % (tid, loop[0], into))
@@ -830,7 +831,7 @@ def _spec_requirements(rec, tid):
     """The spec's requirements a task still answers for, those built or met aside: its own, and those of each task moved to it, or to one merged into it."""
     own = [r["id"] for r in board.requirements(rec.tasks[tid]) if any(re.match(r"^\s*spec::", l) for l in r.get("lines") or [])
            and not finished(rec, tid, r)]
-    came = {t: x["left"]["how"] for t, x in sorted(rec.tasks.items()) if (x.get("left") or {}).get("to") == tid}
+    came = {t: x["left"]["how"] for t, x in sorted(rec.tasks.items(), key=naming.first_filed) if (x.get("left") or {}).get("to") == tid}
     out = own + [r for t in came for r in _spec_requirements(rec, t) if came[t] == "moved" or r not in {
         q["id"] for q in board.requirements(rec.tasks[t])}]          # a merged one's own are copied to the task already
     return list(dict.fromkeys(out))
@@ -909,7 +910,7 @@ def end_denied(rec, o, now, words):
     o["ended"] = words
     while todo:
         n = todo.pop()
-        for i in sorted(rec.orders):
+        for i in sorted(rec.orders, key=naming.sort_key):
             x = rec.orders[i]
             if n not in {board._stands_for(rec, w) for k, w in board._waits(x) if k == "order"} or i in ended or not x.get("task") or x.get("status") not in ("new", "held", "open", "stuck"):
                 continue
@@ -919,7 +920,7 @@ def end_denied(rec, o, now, words):
             x.update(status="withdrawn", since=now, ended="it comes after %s, which ended" % n)
             out.append(("orders", x))
             tasks.setdefault(x["task"], i)
-    for t, i in sorted(tasks.items()):
+    for t, i in sorted(tasks.items(), key=naming.first_filed):
         item = _copy(rec.tasks[t])
         item["aside"] = {"order": i, "past": past, "at": now}
         if item["front"].get("state") not in (None, "planned"):    # with no order left to work it out from
@@ -966,7 +967,7 @@ def questions(config, now):
     if keeper is None:
         return out
     seen = board.load(config.vault_dir)
-    for oid in sorted(i for i, o in seen.orders.items() if not o.get("asked") and in_question(seen, o)):
+    for oid in sorted((i for i, o in seen.orders.items() if not o.get("asked") and in_question(seen, o)), key=naming.sort_key):
         with board.locked(config.vault_dir):
             rec = board.load(config.vault_dir)
             o = rec.orders[oid]
@@ -1626,7 +1627,7 @@ def closing_items(rec, p, who, now, day):
         if span.get("to") is None:
             span["to"] = now
     phase = {t: str((rec.goals[_receiver(rec, p, t)].get("front") or {}).get("phase") or "") for t in left}
-    for _, g in sorted(rec.gaps.items()):         # an open gap on nothing but what is carried is the later phase's to see
+    for _, g in sorted(rec.gaps.items(), key=naming.first_filed):         # an open gap on nothing but what is carried is the later phase's to see
         there = {phase.get(h) for h in g.get("holds") or []}
         if not g.get("closed") and len(there) == 1 and None not in there:
             out.append(("gaps", dict(g, phase=there.pop())))

@@ -859,7 +859,9 @@ def _given_to(rec, task, stem):
     """v2.0.0 (K2): the task's name as another agent's: its label is its owner. Refused while one of its orders is picked."""
     if not isinstance(stem, str) or "," in stem:
         raise Refused("owner: one task has one agent, not %r: what two do is two tasks" % (stem,))
-    at_work = sorted(o["id"] for o in rec.orders.values() if o.get("task") == task and o.get("status") in ("picked", "reported"))
+    if (rec.tasks[task]["front"].get("state") == "done" or rec.tasks[task].get("left")) and naming.owner(task) != stem:
+        raise Refused("owner: %s is over, and stays the agent's that worked it" % task)
+    at_work = sorted((o["id"] for o in rec.orders.values() if o.get("task") == task and o.get("status") in ("picked", "reported")), key=naming.sort_key)
     if at_work and naming.owner(task) != stem:
         raise Refused("owner: %s is %s, by %s: %s is given to another agent when none of its orders is picked or before the "
                       "inspector" % (at_work[0], rec.orders[at_work[0]]["status"], rec.orders[at_work[0]].get("agent"), task))
@@ -2181,7 +2183,7 @@ def done_before(rec):
     """Each order of a task recorded done that sits at reported or picked: v19.0's floor left a finished order at
     `code done`, which v19.1's conversion mapped to reported. -> [(order, task, status)]."""
     out = []
-    for tid, t in sorted(rec.tasks.items()):
+    for tid, t in sorted(rec.tasks.items(), key=naming.first_filed):
         if (t.get("front") or {}).get("state") == "done":
             out.extend((o["id"], tid, o["status"]) for o in sorted(task_orders(rec, tid), key=lambda o: naming.sort_key(o["id"]))
                        if o["status"] in ("reported", "picked"))
@@ -2233,7 +2235,7 @@ def for_owner(rec, now, limit_hours=HELD_LIMIT_HOURS, config=None):
     factory's, or its halt folder): V20, the halt (H4): the limit counts no time the factory was halted."""
     import halt                     # inside the function, as board's other kit imports: its top stays standard library
     out = []
-    for oid, o in sorted(rec.orders.items()):
+    for oid, o in sorted(rec.orders.items(), key=naming.first_filed):
         if o["status"] == "stuck":
             out.append({"order": oid, "agent": o.get("agent"), "why": "stuck"})
         elif o["status"] == "held" and (
@@ -2756,7 +2758,7 @@ def show(rec, nid, config=None):
         waits = [vaultnotes.board_id(w) for w in f.get("waits_for") or []]
         if waits:
             parts.append("waits for " + ", ".join(waits))
-        orders = sorted(o["id"] for o in task_orders(rec, nid))
+        orders = sorted((o["id"] for o in task_orders(rec, nid)), key=naming.sort_key)
         if orders:
             parts.append("orders " + ", ".join("%s %s" % (o, rec.orders[o]["status"]) for o in orders))
         reqs = requirements(item)
@@ -3284,7 +3286,7 @@ def _moved(rec, now, who, verb):
             out.append(("tasks", item))
         if who not in ("owner", "kit") and here in st.on and not st.phases[here].get("closed") and not st.done(t):
             if verb == "set":                     # a line with no goal named goes where `after` says
-                giver, line = next(((g, l) for g, x in sorted(rec.goals.items()) for l in body_lines(x)
+                giver, line = next(((g, l) for g, x in sorted(rec.goals.items(), key=naming.first_filed) for l in body_lines(x)
                                     for c in vaultnotes.parse_carried([l])[0] if c["task"] == t and not c["to"]), ("<goal>", "<line>"))
                 raise Refused("set: %s stays in phase %s, whose lists the owner approved, and this `after` would send it to another by a "
                               "line of %s that names no goal: %s first, `factory board edit %s \"%s\" \"%s\"` (the owner may)" % (
@@ -3314,7 +3316,7 @@ def _carried_still(rec, nid, goal):
     """v22.3 (K7): a carried task is worked where the last `carried forward::` line sends it, whatever its own `goal` says."""
     at, after = _homes_with(rec, nid, goal)
     if at and at != _goal_of(rec.tasks[nid]) and after == at:
-        line = next((g for g, x in sorted(rec.goals.items()) for l in body_lines(x)
+        line = next((g for g, x in sorted(rec.goals.items(), key=naming.first_filed) for l in body_lines(x)
                      if "carried forward::" in l and "[[%s]]" % nid in l and "[[%s]]" % at in l), None)
         raise Refused("set: %s was carried to %s and is worked there, so its `goal` moves nothing: change the goal at the end of its "
                       "`carried forward::` line, `factory board edit %s \"<line>\" \"<new line>\"`" % (nid, at, line or "<goal>"))
@@ -3401,12 +3403,12 @@ def takes_orders(config, rec, task, agent):
 
 
 def order_label(config, what):
-    """v2.0.0 (K2): what an order does, as its name ends: two to five words, the tests order's one among them."""
+    """v2.0.0 (K2): what an order does, as its name ends: two to five words, with room for its tests order's `-tests`."""
     two = config.board.get("tests_and_code", "two") == "two"
     try:
-        return naming.label(what, most=4 if two else 5, least=2, length=naming.LABEL_LENGTH - (len("-tests") if two else 0))
+        return naming.label(what, least=2, length=naming.LABEL_LENGTH - (len("-tests") if two else 0))
     except ValueError as e:
-        raise Refused("add order: %s%s" % (e, "; its tests order's name takes one word more" if two else ""))
+        raise Refused("add order: %s%s" % (e, "; its tests order's name takes `-tests` more" if two else ""))
 
 
 def issue_order(config, task, agent, now, who, after=(), covers=(), text=None, risk=None, what="work"):

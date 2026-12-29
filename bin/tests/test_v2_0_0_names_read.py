@@ -243,6 +243,35 @@ class ATaskGivenAwayWithItsOrders(S.VaultSpec):
             self.floor.apply_writes(self.conf, NOW)
         self.assertEqual(said, ["one"])
 
+    def test_a_request_of_an_order_is_for_what_its_record_says(self):
+        import unittest.mock as mock
+        import fleetruns
+        self.order()
+        goal = self.board._goal_of(self.board.load(self.vault).tasks["p1-t2-builders"])
+        with mock.patch.object(self.board, "run_for", lambda rec, rid: "p1-t2-builders"):
+            self.assertEqual(fleetruns.task_of(self.conf, "2027-01-15-builders-wo%d-%s-count-the-ticks" % (9999, goal)), "p1-t2-builders")
+            self.assertEqual(fleetruns.task_of(self.conf, "2027-01-15-builders-%s-count-the-ticks" % goal), goal)
+
+    def test_the_lists_go_by_number(self):
+        import factory_config
+        import floor
+        config = factory_config.load(self.toml)
+        goal = self.board._goal_of(self.board.load(self.vault).tasks["p1-t2-builders"])
+        for n in (99, 100, 101):
+            self.board.add_task(self.vault, "p1-t%d-builders" % n, goal, "A part", "planner", NOW, component="store")
+        rec = self.board.load(self.vault)
+        got = [naming.number_in("tasks", r[1]) for r in floor.board_tasks(config) if r[1] in rec.tasks]
+        self.assertEqual([n for n in got if n in (99, 100, 101)], [99, 100, 101])
+
+    def test_an_order_s_name_takes_five_words(self):
+        import types
+        for two in ("two", "one"):
+            config = types.SimpleNamespace(board={"tests_and_code": two})
+            self.assertEqual(self.board.order_label(config, "keep the old store open"), "keep-the-old-store-open")
+            naming.order(7, "keep-the-old-store-open-tests", "p1-t2-builders")
+            with self.assertRaises(self.board.Refused):
+                self.board.order_label(config, "keep the old store open now")
+
     def test_only_a_task_has_an_owner(self):
         self.order()
         goal = self.board._goal_of(self.board.load(self.vault).tasks["p1-t2-builders"])
@@ -376,7 +405,7 @@ class AStem(S.VaultSpec):
         import factory_config
         config = factory_config.load(self.toml)
         config.owner_mailbox = "3dlab"
-        with self.assertRaisesRegex(factory_config.ConfigError, "begins with a digit"):
+        with self.assertRaisesRegex(factory_config.ConfigError, "is no stem"):
             config.check_owner_mailbox(True)
 
 

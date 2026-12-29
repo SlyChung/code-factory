@@ -400,7 +400,7 @@ class NobodyAnswers(Several):
             self.turn(NOW + 2 * k * MIN)
         lines = [l for l in self.typed_to("builders") if "none of your subagents is running" in l]
         self.assertEqual(len(lines), 1, self.typed_to("builders"))
-        self.assertIn(", ".join(sorted([self.wo, alpha])), lines[0])
+        self.assertIn(", ".join(sorted([self.wo, alpha], key=self.board.naming.sort_key)), lines[0])
 
 
 class TheInspector(Several):

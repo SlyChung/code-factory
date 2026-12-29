@@ -1024,9 +1024,12 @@ class Config:
             if mine == box:
                 raise ConfigError("%s: [owner] mailbox %r is %s: set [owner] mailbox to a name of its own, a stem "
                                   "(lowercase letters, digits and _)" % (self.path, mine, whose))
-        if not naming.STEM_RE.fullmatch(mine.replace("-", "_")):                    # v2.0.0 (K2): it is the last part of a task of the owner's own
-            raise ConfigError("%s: [owner] mailbox %r reads as a number of the board's or begins with a digit: set [owner] mailbox to "
-                              "a name of its own, a stem (a lowercase letter, then letters, digits and _)" % (self.path, mine))
+        if not naming.STEM_RE.fullmatch(mine):                    # v2.0.0 (K2): it is the last part of a task of the owner's own
+            import mailnames
+            could = mailnames.stem(mine)
+            raise ConfigError("%s: [owner] mailbox %r is no stem (a lowercase letter, then letters, digits and _, not a number of the "
+                              "board's like t2), and no letter or task could carry it: set [owner] mailbox to one%s" % (
+                                  self.path, mine, ", like %s" % could if could and naming.STEM_RE.fullmatch(could) else ""))
         old = self.owner.lower()
         if not given and old != mine:
             mail = self.correspondence

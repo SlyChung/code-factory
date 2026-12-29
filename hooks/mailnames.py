@@ -64,7 +64,7 @@ def misshapen(name):
 
 def about(name, known):
     """What parse says of a name, with the names the board has now (known, a names.Known): task, the full name of the task it is
-    of, its order's where it carries an order; order, the order's full name; goal, the goal its slug begins with. A number the
+    of, its order's where it carries an order; order, the order's full name; goal, the goal its slug begins with, where it carries neither. A number the
     board does not know stays as the name carries it. None when it is no letter's name."""
     found = parse(name)
     if found is None:
@@ -72,7 +72,8 @@ def about(name, known):
     order = known.get("orders", found["wo"]) if found["wo"] else None
     task = found["task"] or (names.task_in(order) if order else None)
     words = found["slug"].split("-")
-    goal = next((known.goals[g] for g in ("-".join(words[:n]) for n in range(len(words), 1, -1)) if g in known.goals), None)
+    goal = None if found["wo"] or found["task"] else next(         # a number says it: the slug is only what the letter is about
+        (known.goals[g] for g in ("-".join(words[:n]) for n in range(len(words), 1, -1)) if g in known.goals), None)
     return dict(found, task=(known.get("tasks", task) or task) if task else None, goal=goal,
                 order=order or (names.KINDS["orders"] + str(found["wo"]) if found["wo"] else None))
 

@@ -196,7 +196,7 @@ anywhere else.
   is not changed by `rename`.
 - **Fixed on the way:** orders and questions were sorted as text in places (order 10 before order 9); a write that removed many
   files asked git about each in turn, so a goal of 200 tasks took 17 seconds to rename, now half a second.
-- The setting `wo_prefix` is gone: an order is `wo<n>` in every factory.
+- The setting `wo_prefix` is gone: an order is `wo<n>` in every factory. `[owner] mailbox` is a stem, like every agent's.
 
 ### Defaults one edit can undo
 

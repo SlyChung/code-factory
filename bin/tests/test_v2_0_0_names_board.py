@@ -153,6 +153,15 @@ class OneTaskOneAgent(Vault):
                  {"kind": "task", "task": "p3-t2-pipes", "state": "open", "t": NOW}, {"kind": "start", "t": NOW}]
         self.assertEqual(tasktime.of_task(lines, "p3-t1-pipes", NOW + 9000)["span"], 2.0)
 
+    def test_a_task_that_is_over_stays_its_agent_s(self):
+        task = self.task()
+        t = self.load().tasks[task]
+        t["front"]["state"] = "done"
+        with board.locked(self.vault):
+            board._save_many(self.vault, self.load(), [("tasks", t)], "kit", NOW, "test")
+        with self.assertRaisesRegex(board.Refused, "is over"):
+            board.change(self.vault, task, {"owner": "pipes"}, "planner", NOW)
+
     def test_refused_while_one_is_before_the_inspector(self):
         task = self.task()
         order = self.order(task)

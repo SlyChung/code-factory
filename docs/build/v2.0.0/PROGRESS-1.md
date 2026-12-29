@@ -124,3 +124,10 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K2 and K3, the twelfth review: 3 findings, all real, each fixed (3 tests failing on the code before): a repository's task is
   named for one that keeps it, never for the inspector or the planner; only a task has an owner; a closed phase takes no goal, but
   from the owner. A goal moved into an open phase stays there, as the brief says of every goal once its phase is signed open.
+- 2026-12-29 K2 and K3, the thirteenth review: 2 findings of one cause, fixed in one place (1 test failing on the code before): an
+  owner's mailbox that is no stem, `ci-runner`, is refused in the settings, with the stem it could be; no letter or task carries it.
+- 2026-12-29 K2 and K3, the fourteenth review: 2 findings, both real, each fixed (2 tests failing on the code before): the lists of
+  tasks and orders still sorted as text go by number (the planner's, the board's, the design tools'); an order's name takes five
+  words, as its page says, where its work is a tests order and a code order too. A full run of the tree the thirteenth read passed.
+- 2026-12-29 K2 and K3, the fifteenth review: 2 findings, both real, each fixed (2 tests failing on the code before): a letter or a
+  request whose name carries a number is about that, never the goal its words begin with; a task that is over stays its agent's.

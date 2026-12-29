@@ -25,6 +25,7 @@ for _p in (HERE, os.path.join(KIT, "bin"), os.path.join(KIT, "hooks")):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 import letterfile  # noqa: E402
+import names as naming  # noqa: E402
 
 LINK_RE = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]")
 FIELD_RE = re.compile(r"^([a-z_]+)::\s*(.*)$", re.M)
@@ -212,7 +213,7 @@ def plan(config, gid):
                      "waits_for": [vaultnotes.board_id(w) for w in props.get("waits_for") or []],
                      "component": props.get("component"), "trade": trade_of.get(tid),
                      "stream": None})          # a later release adds streams: the column is kept
-    rows.sort(key=lambda r: (r["rank"] if isinstance(r["rank"], (int, float)) else 1e9, r["id"]))
+    rows.sort(key=lambda r: (r["rank"] if isinstance(r["rank"], (int, float)) else 1e9, naming.sort_key(r["id"])))
     return {"goal": gid, "rows": rows, "operations": _review_operations(config, gid)}
 
 
