@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v2.0.0 (part 2, K2): a room's first environment, and what else the thirteenth review of the versions found.
+"""v2.0.0 (part 2, K2): a room's first environment, and what else the thirteenth and fourteenth reviews of the versions found.
 
     python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_versions_first.py'
 """
@@ -69,6 +69,50 @@ class ReviewThirteen(Made):
         turn = lambda: versions.versions_pass(self.config(), NOW, start=lambda c: None, running=lambda s: False)  # noqa: E731
         turn()
         self.assertEqual(turn(), [])
+
+
+class ReviewFourteen(Made):
+    """The fourteenth review of K2."""
+
+    def test_a_room_that_cannot_be_built_stops_no_change_of_another(self):
+        ReviewThirteen.wrong(self)
+        versions.env_for_start(self.config(), "builders")
+        oid = self.asked("clock==2.0", "--why", "a")
+        self.assertEqual(versions.work(self.config(), NOW), [(oid, "done")])
+        for name in [n for n, s in self.SPACES.items() if s["room"] == "readers"]:
+            self.files(name, {"use.py": "import gears\n"})
+        oid = self.asked("gears==1.0", "--why", "9 is none")
+        self.assertEqual(versions.work(self.config(), NOW), [(oid, "done")])
+        self.assertEqual(self.has("readers")["gears"], "1.0")
+
+    def test_the_same_list_built_again_keeps_the_set_to_go_back_to(self):
+        self.start()
+        for asks in ("clock", "clock[fine]"):
+            self.files("store", {"requirements.txt": asks + "\n"})
+            oid = self.asked("clock==2.0", "--why", "a")
+            self.assertEqual(versions.work(self.config(), NOW), [(oid, "done")])
+        self.assertEqual(self.now()["extras"]["builders"], {"clock": ["fine"]})
+        versions.go_back(self.config(), NOW)
+        self.assertEqual(self.has("builders")["clock"], "1.0")
+
+    def test_a_change_after_an_order_that_ended_is_the_planner_s(self):
+        import closing
+        self.start()
+        tid = self.new_task("Keep the store", component="store")
+        first = self.board.add_order(self.vault, tid, "builders", NOW, "planner", what="keep-it")
+        oid = self.asked("clock==2.0", "--why", "a", "--after", first)
+        rec = self.board.load(self.vault)
+        out = closing.end_denied(rec, dict(rec.orders[first]), NOW, "denied")
+        [x] = [x for kind, x in out if kind == "orders"]
+        self.assertEqual((x["id"], x["status"], x["stuck_by"]), (oid, "stuck", "version"))
+        self.assertIn(first, x["stuck"])
+
+    def test_a_dry_run_builds_nothing(self):
+        import fleetfresh
+        begun = []
+        with mock.patch.object(versions, "start_work", begun.append):
+            self.assertIn("being built", fleetfresh.no_environment(self.config(), "builders", dry_run=True))
+        self.assertEqual(begun, [])
 
 
 if __name__ == "__main__":

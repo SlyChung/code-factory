@@ -127,3 +127,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   Python, which runs what its libraries say at its start, is nobody in the factory; the link of a room that is gone is not made again; one
   room whose libraries do not install keeps no other from starting; what failed is tried again after `versions.retry_minutes`, not at every
   pass; a template's blank in the middle of a line is seen.
+- 2026-12-29 v2.0.0 part 2, K2 and K3, the fourteenth review (4 findings, all real, 4 tests failing before the fixes): a room that cannot be
+  built stops no change that is not about it; the same list built again leaves the set to go back to; a change that comes after an order
+  that ended with no replacement is the planner's again; a dry run of `factory fresh` builds nothing.

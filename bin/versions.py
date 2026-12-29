@@ -916,10 +916,11 @@ def change(config, order, what, say=lambda line: None, now=None, only=None):
     python_ = config.naming["python"]
     if not what:
         python_ = was.get("python") or python_              # a room more is built as the others are
-    elif was.get("python") not in (None, python_):
-        touched |= set(mine)                                  # another Python is for every room, or for none
     there = {r for r in mine if os.path.isfile(python(config, was["rooms"].get(r) or "-"))}
-    touched |= (set(mine) if only is None else {only}) - there
+    if not what:
+        touched |= (set(mine) if only is None else {only}) - there
+    elif was.get("python") not in (None, python_):
+        touched |= there                                      # another Python is for every room, or for none
     moved = {n: v for n, v in (what.get("libraries") or {}).items() if v is not None}
     touched |= {r for r in mine if set(moved) & set(parts_lacking(config, was, r))}
     for room in sorted(there - touched) if moved else ():        # one that has it because another library brings it
@@ -1010,8 +1011,9 @@ def change(config, order, what, say=lambda line: None, now=None, only=None):
     elif state.get("now"):                                # a room more, on the versions in use: the set before stays what it is
         fresh.update({k: was[k] for k in ("order", "new") if k in was})
     state.pop("making")
-    if what and state.get("now"):
-        state["before"] = state["now"]
+    if what and state.get("now") and [state["now"].get("python")] + [state["now"]["list"][k] for k in ("libraries", "own", "rooms")] != [
+            python_] + [got[k] for k in ("libraries", "own", "rooms")]:
+        state["before"] = state["now"]                    # the same list built again leaves the set to go back to as it is
     state["now"], state["writing"] = fresh, True
     state["built"] = sorted(set(state.get("built") or []) | set(fresh["rooms"]))
     state.pop("waits", None)
