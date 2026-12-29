@@ -69,7 +69,8 @@ class TheList(R.Base):
 
     def test_the_code_elsewhere_that_asks_the_limits_the_halt_or_the_owner(self):
         for line in ("if fleetwatch.gate_is_shut(config, now):", "why = halt.door(config)", "config.gate['x'] = 0",
-                     "if owner_shell_refusal():", "os.environ.pop('CLAUDECODE')", "import repair", "return self._signed_in()", "why = None if x else theloop.pick_refused(c, s, o)",
+                     "if owner_shell_refusal():", "os.environ.pop('CLAUDECODE')", "import repair", "return self._signed_in()",
+                     "if not self._allowed_host():", "self._unauthorized()", "given = secret(config)", "if may_act_as(config, who):", "why = None if x else theloop.pick_refused(c, s, o)",
                      "subprocess.run(['sudo', 'x'])"):
             with self.subTest(line=line):
                 self.write_diff("--- a/bin/toy.py\n+++ b/bin/toy.py\n@@ -1,2 +1,3 @@\n def answer():\n-    return 41\n"
@@ -130,6 +131,40 @@ class TheList(R.Base):
         self.assertEqual(len(kitreport.due(self.config())), 1)
         with self.assertRaises(repair.Refused):
             repair.tell(self.config(), "in other words", ["bin/halt.py:3"], None, "wright", kit=self.kit)
+
+
+    def test_a_kit_another_factory_runs_on_too(self):
+        p = self.read()
+        path = self.P("lib/code-factory/factories.json")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        for theirs, refused in ((self.kit + "-of-its-own", False), (self.kit, True)):
+            repair.write_json(path, {"factories": {"toyworks": {"kit": self.kit}, "other": {"kit": theirs}}})
+            with self.subTest(refused=refused):
+                self.assertEqual("other" in (repair.shared(self.config(), self.kit) or ""), refused)
+        with self.assertRaises(repair.Refused) as got:
+            self.proposal(fault="another of it")
+        self.assertIn("another factory, other, runs on this checkout", str(got.exception))
+        self.carry(p["id"])
+        self.assertEqual((self.state(p["id"]), self.toy()), ("refused", TOY))
+        repair.write_json(path, "no table")
+        self.assertIn("cannot be told", repair.shared(self.config(), self.kit))
+
+    def test_no_install_takes_out_another_factory_s_repair(self):
+        import fleetkit
+        self.assertIsNone(fleetkit.repaired_by({"config": self.toml}))
+        p = self.applied()
+        self.assertIn("has repair %s in it" % p["id"], fleetkit.repaired_by({"config": self.toml}))
+        repair.write_json(repair.applying_path(self.config()), {})
+        self.assertIn("is applying a repair", fleetkit.repaired_by({"config": self.toml}))
+        self.assertIsNone(fleetkit.repaired_by({"config": "/nowhere/factory.toml"}))
+
+    def test_another_fault_at_a_place_told_already_is_told_on_the_next_release(self):
+        tell = lambda: repair.tell(self.config(), "the toy answers 41", ["bin/toy.py:2"], None, "wright", kit=self.kit)      # noqa: E731
+        tell()
+        with self.assertRaises(repair.Refused):
+            tell()
+        with mock.patch.object(repair, "release_of", lambda c: "v9"):
+            tell()
 
 
 class ItsTest(R.Base):
@@ -460,6 +495,20 @@ class TheCopy(R.Base):
         with mock.patch.dict(os.environ, {"FACTORY_TOML": "x", "GIT_DIR": "y", "CLAUDE_ARGS": "z", "TMUX": "t"}):
             env = repair.clean_env()
         self.assertFalse({"FACTORY_TOML", "GIT_DIR", "CLAUDE_ARGS", "TMUX"} & set(env))
+
+    def test_its_tests_are_not_the_owner_for_this_factory(self):
+        import subprocess
+        ask = "import fleetlib; print(fleetlib.owner_shell_refusal(find=lambda: None))"
+        env = lambda **k: dict(os.environ, PYTHONPATH=os.pathsep.join([BIN, os.path.join(KIT, "hooks")]), **k)                # noqa: E731
+        run = lambda code, e: subprocess.run([sys.executable, "-c", code], env=e, capture_output=True, text=True).stdout      # noqa: E731
+        with mock.patch.dict(os.environ, {"FACTORY_TOML": self.toml}):
+            marked = repair.clean_env()["FACTORY_REPAIR_TESTS"]
+        self.assertIn("a repair's tests", run(ask, env(FACTORY_TOML=self.toml, FACTORY_REPAIR_TESTS=marked)))
+        drops = "import os, subprocess, sys; os.environ.pop('FACTORY_REPAIR_TESTS'); sys.exit(subprocess.run([sys.executable, '-c', %r]).returncode)"
+        self.assertIn("a repair's tests", run(drops % ask, env(FACTORY_TOML=self.toml, FACTORY_REPAIR_TESTS=marked)), "one that drops it")
+        self.assertEqual(run(ask, env(FACTORY_TOML=self.toml)).strip(), "None")
+        self.assertEqual(run(ask, env(FACTORY_TOML=self.toml, FACTORY_REPAIR_TESTS="/another/factory.toml")).strip(), "None",
+                         "a throwaway factory of the test's own")
 
     def test_the_suites_run_from_a_copy_with_a_history_of_its_own(self):
         copy = repair.throwaway(self.kit)

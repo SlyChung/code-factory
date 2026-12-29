@@ -158,6 +158,33 @@ class TheWhole(R.Base):
             self.assertIn("factory up", restarts.let_go(self.config()))
         self.assertFalse(restarts.quiet(self.config()))
 
+    def test_an_install_ends_the_one_the_owner_s_down_left_behind(self):
+        import restarts
+        restarts.begin(self.config(), "start", ["builders"])
+        path = self.P("_tools/launch/+all.owner")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as h:
+            h.write("9-9-9\n")
+        code, out = self.kit_cmd("v1", "--yes")
+        self.assertEqual(code, 0, out)
+        self.assertFalse(restarts.quiet(self.config()))
+
+    def test_an_mcp_server_whose_address_was_still_taken_is_asked_for_again(self):
+        with open(self.toml, "a") as h:
+            h.write("\n[mcp]\nenabled = true\n")
+        for comes_up in (True, False):
+            with self.subTest(comes_up=comes_up), World(self) as w:
+                session = self.config().mcp["tmux_session"]
+                w.up.add(session)
+
+                def begun(args):
+                    if args == ["begin", "mcp"] and comes_up:
+                        w.up.add(session)
+                w.hook = begun
+                state, said = self.go(w)
+                self.assertEqual((state, "MCP server" in said), ("done", False) if comes_up else ("failed", True), said)
+                self.assertIn("begin mcp", w.said())
+
     def test_with_no_monitor_every_agent_that_is_up_is_in_a_turn(self):
         import fleetfresh
         import restarts

@@ -1274,6 +1274,20 @@ def apply_release(argv, ctx, config):
         return install_release(argv, ctx, config)
 
 
+def repaired_by(entry):
+    """What another factory's own record says of repairs in the kit it runs on, or None."""
+    import factory_config
+    import repair
+    try:
+        theirs = factory_config.load(entry["config"])
+    except (factory_config.ConfigError, OSError, KeyError, TypeError, ValueError):
+        return None                              # its settings are its own trouble: it has no repairs that can be read
+    if os.path.lexists(repair.applying_path(theirs)):
+        return "is applying a repair to it"
+    live = [r.get("proposal") for r in repair.repairs(theirs)]
+    return "has repair %s in it" % ", ".join(str(p) for p in live) if live else None
+
+
 def install_release(argv, ctx, config):
     refuse = lib().refuse
     yes, downgrade = "--yes" in argv, "--downgrade" in argv
@@ -1292,11 +1306,10 @@ def install_release(argv, ctx, config):
     if status.returncode != 0:
         refuse("the kit at %s is not a git checkout" % KIT)
     kit_changed = []                         # v20.5 (K4): a repaired or hand-changed kit is named, kept and replaced
-    import halt
     import repair
     import restarts
     broken = repair.not_whole(config)        # a half-applied repair nothing can put back: this install is what mends it
-    if os.path.lexists(repair.applying_path(config)) and not broken or restarts.quiet(config) and not halt.door(config):
+    if os.path.lexists(repair.applying_path(config)) and not broken or restarts.quiet(config) and not restarts.held_up(config):
         refuse("the kit is applying a repair or starting the factory again (factory repair status): nothing has been written; "
                "run this again when it is done")
     kit_added = repair.added_files(config, KIT)      # v2.0.0: a repair's own new files, its test most often, go with it
@@ -1318,6 +1331,11 @@ def install_release(argv, ctx, config):
                    "under it; run the factory command of the kit this factory is meant to run on (a rehearsal: its "
                    "clone's bin/factory, by its path); nothing has been written" % (
                        slug, os.path.realpath(KIT), entry.get("release"), release))
+        if slug != config.slug and isinstance(theirs, str) and os.path.realpath(theirs) == os.path.realpath(KIT):
+            its = repaired_by(entry)             # v2.0.0 (part 6): one checkout, one factory's repairs in it
+            if its:
+                refuse("factory %s runs on this kit's checkout (%s) and %s: this install would take it out from under that factory; "
+                       "nothing has been written" % (slug, os.path.realpath(KIT), its))
     tag = git_ok("rev-parse", "--verify", "--quiet", "refs/tags/%s^{commit}" % release)
     if tag.returncode != 0:
         refuse("the kit has no release %s (no tag)" % release)

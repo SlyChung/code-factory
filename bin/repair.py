@@ -100,7 +100,8 @@ NEVER = (
 # that does
 SENSITIVE = re.compile(r"\b(?:gate_is_shut|gate_shut|usage_gate|starts_held|pace_\w+|holding|owner_shell_refusal|owner_only|"
                        r"owners_alone|owner_restart\w*|agents_run_it|session_agent|never_served|sudo|_signed_in|_cookie|_cookie_ok|_origin_ok|"
-                       r"_guard|_login|\w+_refused|\w+_refusal|_device_post|token_matches|cookie_values|announce_login|devices_path|front_door|FrontDoor)\b|CLAUDECODE|CLAUDE_CODE_|"
+                       r"_guard|_login|_allowed_host|_public|_origins|_secure|_protected|"
+                       r"_unauthorized|secret|_never|_served|may_act_as|compare_digest|\w+_refused|\w+_refusal|_device_post|token_matches|cookie_values|announce_login|devices_path|front_door|FrontDoor)\b|CLAUDECODE|CLAUDE_CODE_|"
                        r"\bconfig\.(?:gate|halt|repair)\b|\bimport (?:halt|repair|restarts|lookout)\b|"
                        r"\b(?:halt|repair|restarts|lookout)\.\w")
 
@@ -409,6 +410,11 @@ def clean_env():
     """What a repair's git and tests run with: nothing of this factory, of git's own settings or of an agent's session."""
     env = {k: v for k, v in os.environ.items()
            if not k.startswith(("GIT_", "CLAUDE", "FACTORY_", "TMUX"))}
+    import factory_config
+    try:                                         # its tests are an agent's, whoever runs them: no owner's command of this factory
+        env["FACTORY_REPAIR_TESTS"] = os.path.realpath(factory_config.load().path)       # (fleetlib.in_repair_tests)
+    except factory_config.ConfigError:
+        pass
     # -B: a fix that keeps a file's size, made in the same second, would otherwise run the cached bytecode
     return dict(env, PYTHONDONTWRITEBYTECODE="1")
 
@@ -780,6 +786,9 @@ def file_proposal(config, fault, diff_path, tests, letter=None, by="owner", now=
     except ValueError:
         raise Refused("the diff is not UTF-8 text")
     import kitreport
+    why = shared(config, kit)
+    if why:
+        raise Refused(why)
     why = kitreport.refusal(config, fault, kit) or kitreport.refusal(config, raw.decode("utf-8"), kit)
     if why:                                       # the report goes to the public kit: said now, while it can be reworded
         raise Refused("the fault or the diff could not be reported to kit development as it is: %s" % why)
@@ -908,6 +917,21 @@ def installing(config, now=None):
     return "an install's window is open" if w is not None and w[3] > (time.time() if now is None else now) else None
 
 
+def shared(config, kit=KIT):
+    """Why the installed kit is not this factory's alone, or None: another factory of the machine runs on the same checkout, and a
+    repair would change it under that one."""
+    import fleetkit
+    try:
+        for slug, entry in sorted(fleetkit.read_registry(fleetkit.registry_path(config))["factories"].items()):
+            theirs = entry.get("kit") if isinstance(entry, dict) else None
+            if slug != config.slug and isinstance(theirs, str) and os.path.realpath(theirs) == os.path.realpath(kit):
+                return "another factory, %s, runs on this checkout of the kit too, and a repair would change it there: report it " \
+                       "(factory repair tell)" % slug
+    except (lib().Refused, lib().Failed, OSError, ValueError, KeyError, TypeError) as problem:
+        return "whether another factory runs on this checkout of the kit cannot be told (%s)" % problem
+    return None
+
+
 def held(config, now=None):
     """Why no repair is applied now, or None: a halt, an owner's down (they may be going back to an older release), an
     install."""
@@ -980,6 +1004,9 @@ def carry(config, pid, now=None, kit=KIT, suites=None, after=None):
     if why:
         return ["%s waits: %s" % (pid, why)]
     diff_file = proposal_path(config, pid, "diff")
+    why = shared(config, kit)
+    if why:
+        return refused(config, p, why, clock())
     try:
         refuse_tried(config, p.get("causes") or [], p["fault"], clock(), but=pid)
         got = shown(p["diff_text"].encode("utf-8"), p["tests"], kit, suites)
@@ -1105,9 +1132,9 @@ def tell(config, fault, places, diff_path, stem, now=None, kit=KIT):
     why = kitreport.refusal(config, text, kit)
     if why:
         raise Refused("it could not be reported to kit development as it is: %s" % why)
-    key = "fault-%s" % hashlib.sha256("\n".join(sorted(places)).encode()).hexdigest()[:8]
+    key = "fault-%s" % hashlib.sha256("\n".join([release_of(config)] + sorted(places)).encode()).hexdigest()[:8]
     if any(r["key"] == key for r in kitreport.kept(config)):
-        raise Refused("this fault (%s) was told already" % ", ".join(places))
+        raise Refused("this fault (%s) was told already on this release" % ", ".join(places))
     path = fleetagent.file_letter(config, os.path.join("issues", "waiting"), key, "Fault: %s" % fault, "a fix in the kit", text,
                                   next_free=True, sender=stem)
     tell_owner(config, key, "A fault in the kit no repair may touch: %s" % fault,

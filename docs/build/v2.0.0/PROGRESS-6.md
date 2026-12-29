@@ -33,3 +33,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 (15:52 UTC): K1, the wide quick run (650 pieces): three failures, all tests of ours. Two older tests stood in for `repair_pass`
   without its new `loop`; the new clocks were listed under a function renamed since; the watching test ran the drain hook with the
   real state folder and left a file there, which failed `test_v19_2_told` on any code after it. The three pass now, with clean homes.
+- 2026-12-29 part 6, K1, review 5: 6 findings, all fixed, 12 checks failing first. A repair's tests are never the owner of the factory the
+  repair is of (`fleetlib.in_repair_tests`), so no owner's command runs from one; the monitor's and the MCP server's own access checks
+  are out of a repair's reach; a kit two factories run on is not repaired, and one's install refuses while the other has a repair in
+  it; an install ends a restart the owner's down left behind; the MCP server is asked for again after a whole restart; a fault at a
+  place told already can be told again on the next release.

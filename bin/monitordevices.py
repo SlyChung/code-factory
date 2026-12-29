@@ -100,11 +100,11 @@ def front_door(argv, out, err):
         print(USAGE, file=err)
         return 2
     try:
-        caller = fleetlib.claude_ancestor()
+        caller = "a repair's tests" if fleetlib.in_repair_tests() else fleetlib.claude_ancestor()
     except fleetlib.AncestryUnknown as problem:
         caller = "this command's parents cannot be read (%s)" % problem
     if caller:
-        print("factory monitor front-door: refused: Claude Code is among this command's callers (%s): the secret is "
+        print("factory monitor front-door: refused: an agent is among this command's callers (%s): the secret is "
               "the owner's, made in his own shell, never seen by an agent" % caller, file=err)
         return 2
     try:

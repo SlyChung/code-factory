@@ -340,9 +340,37 @@ def _folder(pid, proc="/proc", lsof="lsof"):
     return None
 
 
+def in_repair_tests(proc="/proc"):
+    """Whether a repair's tests on this very factory run this (repair.clean_env says so): in this process's environment, or, a
+    test having dropped it, in what a parent of it was started with. Another factory, a test's own throwaway one, is not it."""
+    try:
+        its = os.path.realpath(config().path)
+    except factory_config.ConfigError:
+        return False                             # no factory's settings here: no command of the factory the repair is of
+    if os.environ.get("FACTORY_REPAIR_TESTS") == its:
+        return True
+    wanted, seen, pid = b"FACTORY_REPAIR_TESTS=" + os.fsencode(its), set(), os.getpid()
+    while pid > 0 and pid not in seen and len(seen) < 256:
+        seen.add(pid)
+        entry = _proc_entry(pid, proc)
+        if entry is None:
+            return False
+        try:
+            with open(os.path.join(proc, str(pid), "environ"), "rb") as h:
+                if wanted in h.read().split(b"\0"):
+                    return True
+        except OSError:
+            pass                                 # another user's
+        pid = entry[0]
+    return False
+
+
 def owner_shell_refusal(find=None):
     """-> why a command with no CLAUDECODE is still not the owner's own shell, or None: a Claude Code process among its
-    parents (an agent that dropped the variable), or parents that cannot be read (fails closed)."""
+    parents (an agent that dropped the variable), or parents that cannot be read (fails closed). v2.0.0 (part 6, K1): a
+    repair's tests, which the kit runs for the millwright, are not the owner either, for the factory the repair is of."""
+    if in_repair_tests():
+        return "a repair's tests run it"
     try:
         found = (find or claude_ancestor)()
     except AncestryUnknown as unknown:

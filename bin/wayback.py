@@ -903,6 +903,9 @@ def main(argv):
     if point is None:
         print("way back: refused: %s holds no point.json" % folder, file=sys.stderr)
         return 2
+    if os.environ.get("FACTORY_REPAIR_TESTS") == os.path.realpath(str(point.get("config"))):
+        print("way back: refused: a repair's tests run it: this runs only from the owner's own shell", file=sys.stderr)
+        return 2
     up = sessions_up(point)
     if up:
         print("way back: refused: %s %s up: factory down first; nothing was changed" % (

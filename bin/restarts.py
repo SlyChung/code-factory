@@ -485,6 +485,7 @@ def working_now(config):
 def go_on(config, run=None, wait=None, working=None, pause=time.sleep):
     """The whole restart written down, from the step it is at. -> (state, said) once it is over, or None: a halt holds it, and
     it goes on after the resume."""
+    import fleetagent
     run, wait, j = run or factory_up, wait or wait_for, under_way(config)
     marks = j["asked"]
     if working is None:
@@ -527,6 +528,7 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep):
         if how or theirs:
             return over(config, how or ("failed", theirs))
         j["asked"] = marks = asked(config)        # an agent the owner stopped and started while the turns ended is started too
+        j["mcp"] = config.mcp["tmux_session"] in fleetagent.tmux_sessions()
         repair.write_json(restart_path(config), j)
         run(config, ["close", "--everything"])
         to("start")
@@ -550,6 +552,10 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep):
         return over(config, how)
     if code != 0:
         failed.append(said or "factory-up exit %d" % code)
+    if config.mcp["enabled"] and j.get("mcp") and config.mcp["tmux_session"] not in fleetagent.tmux_sessions():
+        why = restart_mcp(config, j["asked"], run, pause)        # the one that ended may have held its address (restart_mcp)
+        if why:
+            failed.append("the factory's MCP server: %s" % why)
     if watcher_on(config):
         why = wait(lambda: watcher_down(config, time.time()) or (
             None if (watcher_beat(config) or 0) >= began else "it began no turn"))
@@ -565,15 +571,21 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep):
 
 
 def let_go(config):
-    """A whole restart that a halt holds, ended by the owner's install: the kit's files change under it. -> its line or None."""
+    """A whole restart that a halt holds, or that the owner's down left behind, ended by the owner's install: the kit's files
+    change under it. -> its line or None."""
     j = under_way(config)
-    if j is None or not halt.door(config):
+    if j is None or not held_up(config):
         return None
     os.remove(restart_path(config))
     for r in requests(config):
         if r["id"] == j.get("request"):
-            finish(config, r, "ended", "the owner's install came while the halt held it", time.time())
-    return "the restart of the factory that the halt held is ended by this install: `factory up`, after the resume, starts what is down"
+            finish(config, r, "ended", "the owner's install came while the owner's halt or down held it", time.time())
+    return "the restart of the factory that your halt or down held is ended by this install: `factory up`, not halted, starts what is down"
+
+
+def held_up(config):
+    """Whether a whole restart that is on record cannot go on: a halt, or the owner's down. With its lock held, nobody is at it."""
+    return bool(halt.door(config) or stopped(config))
 
 
 def over(config, how):
