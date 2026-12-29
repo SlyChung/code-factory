@@ -130,3 +130,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 v2.0.0 part 2, K2 and K3, the fourteenth review (4 findings, all real, 4 tests failing before the fixes): a room that cannot be
   built stops no change that is not about it; the same list built again leaves the set to go back to; a change that comes after an order
   that ended with no replacement is the planner's again; a dry run of `factory fresh` builds nothing.
+- 2026-12-29 v2.0.0 part 2, K2 and K3, the fifteenth review (3 findings, all real, 4 tests failing before the fixes): a room's first
+  environment is built whether or not a change of others' libraries waits; nothing is begun in a halt, and `versions.py work` is refused
+  to a session; the inspector's and the trades' briefs run the tests without the user's own libraries, as the kit's suites do.

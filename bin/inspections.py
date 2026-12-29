@@ -771,7 +771,7 @@ def brief(config, oid, now=None, start=False):
         "repository: %s%s" % (name or "not named", " at %s" % path if path else _where_to_look(config, o))]
     if o.get("env"):                                      # v2.0.0 (part 2, K2): the versions it was built and tested on
         import versions
-        out.append("environment: %s (run its tests with %s)" % (o["env"], versions.python(config, o["env"])))
+        out.append("environment: %s (run its tests with PYTHONNOUSERSITE=1 %s)" % (o["env"], versions.python(config, o["env"])))
     if report.get("commit"):
         out.append("commit: %s" % report["commit"])
     else:                                                 # a check order's: the kit made it, and reported no commit
@@ -853,7 +853,7 @@ def work_brief(config, rec, o):
         out.append("branch: %s. Its tests: %s" % (space["branch"], space["test"] or "as its page says"))
     if o.get("env"):
         import versions
-        out.append("environment: %s (run its tests with %s); install nothing" % (o["env"], versions.python(config, o["env"])))
+        out.append("environment: %s (run its tests with PYTHONNOUSERSITE=1 %s); install nothing" % (o["env"], versions.python(config, o["env"])))
     may, tests = set(board.coverable(rec, o)), frozen.get("tests") or {}
     out.append("requirements:")
     for r in board.requirements(task) if task else []:

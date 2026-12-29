@@ -1262,7 +1262,7 @@ def work(config, now=None, say=lambda line: None):
         def waits(oid, problem):                              # Waits, or what nobody expected: told, and tried again later
             why = str(problem) if isinstance(problem, Waits) else "%s: %s" % (type(problem).__name__, problem)
             state = read_state(config)
-            state["waits"] = {"order": oid, "at": clock(), "why": why}
+            state["waits"] = {"order": oid, "at": clock(), "why": why, "lack": [r for r in rooms(config) if not has_its_own(config, r)]}
             write_state(config, state)
             return out + [(oid, "waits: %s" % why)]
         def tell(oid, o, red):                                # what became of a change: the news, and the order closed
@@ -1290,17 +1290,18 @@ def work(config, now=None, say=lambda line: None):
         except Exception as problem:
             return waits(([o["id"] for o in waiting(board.load(vault))] or ["what a stopped change left"])[0], problem)
         lack = [r for r in rooms(config) if not has_its_own(config, r)]
-        if lack and not waiting(board.load(vault)):           # a room's first; a change builds what is lacking too
+        if lack and not halt.door(config):                    # a room's first: a change of others' libraries neither waits for it nor builds it
             try:
                 first(config, None, say, now)
             except Exception as problem:
-                return waits("the first environment of " + ", ".join(lack), problem)
+                if not waiting(board.load(vault)):
+                    return waits("the first environment of " + ", ".join(lack), problem)
         state = read_state(config)
         if not waiting(board.load(vault)) and state.pop("waits", None):     # what it was about is over
             write_state(config, state)
         while True:
             todo = waiting(board.load(vault))
-            if not todo or out and halt.door(config):         # a halt stops the next one; the watcher begins none in it
+            if not todo or halt.door(config):                 # none is begun in a halt
                 return out
             o = todo[0]
             oid = o["id"]
@@ -1334,10 +1335,12 @@ def start_work(config):
 
 
 def begin(config, now=None):
-    """Have what is lacking built, by a process of its own. -> None, or why not now: the last try failed less than versions.retry_minutes ago."""
+    """Have what is lacking built, by a process of its own. -> None, or why not now: the last try failed less than versions.retry_minutes ago,
+    and left no room out that lacks one now."""
     import halt
     stopped = read_state(config).get("waits") or {}
-    if stopped and halt.elapsed(config, stopped["at"], time.time() if now is None else now) < 60 * config.versions["retry_minutes"]:
+    if stopped and {r for r in rooms(config) if not has_its_own(config, r)} <= set(stopped.get("lack") or ()) and halt.elapsed(
+            config, stopped["at"], time.time() if now is None else now) < 60 * config.versions["retry_minutes"]:
         return "%s waits: %s" % (stopped["order"], stopped["why"])
     start_work(config)
     return None
@@ -1520,7 +1523,11 @@ def body(argv, ctx):
 
 
 def main(argv):
-    if argv[:1] == ["work"]:
+    if argv[:1] == ["work"]:                                  # the watcher's own
+        why = "CLAUDECODE is set" if "CLAUDECODE" in os.environ else lib().owner_shell_refusal()
+        if why:
+            print("factory versions: refused: %s: the watcher makes the changes" % why, file=sys.stderr)
+            return lib().EXIT_REFUSED
         config = lib().config()
         for oid, what in work(config, say=lambda line: print(line, flush=True)):
             print("%s %s" % (oid, what), flush=True)
