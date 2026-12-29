@@ -198,3 +198,4 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   round 22 covers the commands that make the file they change, too; the CHANGELOG says what a hook that reads text cannot see (3,252 checks, 0 failed).
 - 2026-12-29 K3 and K5, the twenty-fourth review: 1 finding, real, fixed (1 page test fails on the commit before). "Needs you" drops a
   question the newer read of the answers no longer lists.
+- 2026-12-29 K3 and K5, the twenty-fifth review: clear, at 13f65d67. What is left is the full run on the commit to merge.
