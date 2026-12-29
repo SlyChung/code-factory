@@ -55,6 +55,7 @@ if HOOKS_DIR not in sys.path:
 import importline  # noqa: E402  v18.1 (K2): one reading of an import line, the whole kit's
 # v16 (K1): run handed over, this code is the target release's, exported from its tag to a temporary folder; the kit
 # it installs, and every path a setting or a manifest names, is still the checkout it was handed over from
+HOLD_SECONDS = 60                # an install waits this long for a repair's tests to stop
 HANDOVER, CHECKOUT = "FACTORY_KIT_HANDOVER", "FACTORY_KIT_CHECKOUT"
 KIT = os.environ[CHECKOUT] if os.environ.get(HANDOVER) and os.environ.get(CHECKOUT) else os.path.dirname(BIN)
 # a release is vN or vN.M (v14.2), each part 1 to 4 digits; \Z, so a name with a newline after it is no release
@@ -1280,8 +1281,12 @@ def hold_kit(config, held, planned, broken):
     import repair
     import restarts
     if os.path.isdir(repair.folder(config)):     # else no worker ever ran here
+        held.enter_context(restarts.worker(config, "install", wait=5))   # a repair's suites end at once for it (repair.held)
+        if repair.testing(config):
+            print("the kit is testing a repair: it stops for this install, and goes on after it")
+            sys.stdout.flush()
         for kind in ("repairs", "restarts"):
-            if not held.enter_context(restarts.worker(config, kind, wait=5)):
+            if not held.enter_context(restarts.worker(config, kind, wait=HOLD_SECONDS if repair.testing(config) else 5)):
                 lib().refuse("the kit is applying a repair or starting something again (factory repair status): nothing has been "
                              "written; run this again when it is done")
     if kits_state(config, broken) != planned:

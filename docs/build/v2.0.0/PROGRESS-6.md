@@ -68,3 +68,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 part 6, K1, review 14: 4 findings, all fixed, 8 checks failing first. A whole restart ends the sessions only between two
   turns of the watcher, looking again at who works; a start another one holds up is no agent up; a repair an install replaced is reported
   no more; a Python script with no ending is read by its functions, any other script whole (a page's `.js` by its lines: Q45).
+- 2026-12-29 part 6, K1, review 15: 6 findings, all fixed, 7 checks failing first. A new file ends in a known extension and is no
+  program; a test that fails on the kit without the repair too counts against no repair; an install ends a repair's suites; one put back
+  is on record as undone before its restarts are tried; a class with a base elsewhere gains nothing; a watcher whose turn does not end
+  within 31 minutes is not ended, and that is said.

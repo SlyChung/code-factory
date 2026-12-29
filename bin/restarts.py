@@ -43,7 +43,7 @@ SERVICES = ("monitor", "watcher", "factory")
 EVERYONE = "+all"              # factory-up's name for a bare `factory down`
 COMES_UP = 180                 # seconds a watcher or a monitor started again has to show a sign of life
 LOOK_EVERY = 5
-TURN_SECONDS = 960             # a watcher's turn is waited for this long: a start in one is covered for 900
+TURN_SECONDS = 1860            # a watcher's turn is waited for this long: past it one that starts nothing counts as stuck
 UP_SECONDS = 1800              # one agent's start at most, its environment made anew included
 WHOLE_SECONDS = 3600           # the starts of a whole restart at most: nothing is picked or told meanwhile
 WHOLE_TRIES = 3                # how often one that fails for a fault of the kit's own is gone on with
@@ -416,8 +416,9 @@ def wait_for(check, seconds=COMES_UP, every=LOOK_EVERY):
 
 def restart_watcher(config, marks, run=None, wait=None):
     """The watcher ended if it is there, and started. -> None, or what went wrong: up only once a turn of its own began."""
-    late = watcher_down(config, time.time())      # gone or stuck: its turn is not waited for
-    with worker(config, "turn", wait=0 if late else TURN_SECONDS):       # never in the middle of a line it types or a start
+    with contextlib.ExitStack() as turn:          # never in the middle of a line it types or a start
+        if not in_no_turn(config, turn):
+            return LONG_TURN
         run, wait, began = run or factory_up, wait or wait_for, time.time()
         subprocess.run(["tmux", "kill-session", "-t", "=" + watcher_session(config)], capture_output=True)
     code, said = run(config, ["begin", "watch"], {"FACTORY_ASKED": marks})
@@ -518,6 +519,17 @@ def working_now(config):
     return sorted(s for s in config.agents if fleetfresh.is_running(config, s)), False
 
 
+LONG_TURN = "the watcher's turn did not end within %d minutes" % (TURN_SECONDS // 60)
+
+
+def in_no_turn(config, turn):
+    """The lock of the watcher's turn, held in `turn` (a contextlib.ExitStack). -> whether the watcher may be ended: it is in no
+    turn, or it is gone or stuck."""
+    late = watcher_down(config, time.time()) if watcher_on(config) else None
+    return turn.enter_context(worker(config, "turn", wait=0 if late else TURN_SECONDS)) or bool(
+        late or watcher_down(config, time.time()))
+
+
 def settled(config, j, ended, working, turn, pause):
     """A whole restart's wait for the turns under way, up to settle_minutes; then the watcher's own turn, held in `turn`, and
     who is working looked at again: it may have told an order or started a session meanwhile. -> how it is over, or None."""
@@ -529,15 +541,16 @@ def settled(config, j, ended, working, turn, pause):
         late = time.monotonic() - began >= repair.setting(config, "settle_minutes") * 60
         left = working()
         if late or not left:
-            turn.enter_context(worker(config, "turn", wait=TURN_SECONDS))
+            if not in_no_turn(config, turn):
+                return "failed", LONG_TURN
             left = working()
             if late or not left:
                 j["cut"] = left
                 return None
             turn.close()
         pause(LOOK_EVERY)
-    if j["phase"] == "stop":
-        turn.enter_context(worker(config, "turn", wait=TURN_SECONDS))
+    if j["phase"] == "stop" and not in_no_turn(config, turn):
+        return "failed", LONG_TURN
     return None
 
 

@@ -119,6 +119,7 @@ SENSITIVE = re.compile(r"\b(?:gate_is_shut|gate_shut|usage_gate|starts_held|pace
                        r"\b(?:halt|repair|restarts|lookout)\.\w")
 
 
+NEW_FILES = (".py", ".js", ".css", ".html", ".md", ".json")
 PAGES = (".js", ".css", ".html", ".md", ".txt", ".json", ".toml")      # no code that holds a limit is in one but those of NEVER
 
 
@@ -242,7 +243,7 @@ def parse(text, context=False):
                 raise Refused("the diff ends inside a hunk")
             continue
         if ln.strip() and not re.match(r"^(?:diff --git a/\S+ b/\S+$|index [0-9a-f]+\.\.[0-9a-f]+(?: 100644| 100755)?$|"
-                                       r"new file mode 100(?:644|755)$|deleted file mode 100(?:644|755)$|"
+                                       r"new file mode 100644$|deleted file mode 100(?:644|755)$|"
                                        r"\\ No newline at end of file$)", ln):
             raise Refused("the diff's line %d is none a repair may hold (a rename, a mode, a link, a binary file or words "
                           "of its own): %s" % (n + 1, ln[:80]))
@@ -341,10 +342,13 @@ def only_adds(old, new, rel, brought=()):
 
     def same(a, b):
         if isinstance(a, ast.ClassDef) and isinstance(b, ast.ClassDef):
-            return head(a) == head(b) and grown(a.body, b.body)
+            return head(a) == head(b) and grown(a.body, b.body, a)
         return ast.dump(a) == ast.dump(b)
 
-    def grown(before, after):
+    def grown(before, after, kind=None):
+        # a base in another file has names of its own, a helper or a test that one added here would take the place of
+        if kind is not None and [ast.unparse(x) for x in kind.bases] not in (["unittest.TestCase"], ["TestCase"]):
+            return len(before) == len(after) and all(map(same, before, after))
         there = {n for x in before for n in names(x) or ()} | {
             n.id for x in before for n in ast.walk(x) if isinstance(n, ast.Name)}
         left = list(before)
@@ -384,6 +388,9 @@ def judge_diff(text, old_of, new_of, kit=KIT):
         refuse_never([rel], kit)
         if a is None:
             stem = os.path.basename(rel).split(".")[0].lower()
+            if not rel.endswith(NEW_FILES):       # bin/ is first on every agent's PATH: a `git` or a `claude` of its own would be run
+                raise Refused("%s could be run in place of another program: a new file a repair makes ends in one of %s" % (
+                    rel, ", ".join(NEW_FILES)))
             if stem in modules(kit) or not os.path.isdir(os.path.join(kit, os.path.dirname(rel))):
                 raise Refused("%s could be read in place of another %s: a repair makes no file of a module's name, and no "
                               "folder" % (rel, stem))
@@ -713,10 +720,33 @@ def run_suites(cwd, base, stop=lambda: None):
     waits for no suite. -> (exit code, the lines that say how it went)."""
     if not os.path.isfile(os.path.join(cwd, "run_tests.py")):
         return 1, "the kit has no run_tests.py: its suites cannot be run"
+    code, said = one_run(cwd, ["--changed", base], stop)
+    fails = failing(cwd)
+    if code != 1 or not fails:
+        return code, said
+    git(cwd, "checkout", "--quiet", "--detach", base)        # what failed, run on the kit as it is: only what the repair breaks counts
+    again, _ = one_run(cwd, ["--failed"], stop)
+    before = failing(cwd) if again in (0, 1) else set()
+    if fails - before:
+        return code, "%s / the repair's own: %s" % (said, ", ".join(sorted(fails - before)))
+    return 0, "%s / failing on this kit without the repair too: %s" % (said, ", ".join(sorted(fails)))
+
+
+def failing(cwd):
+    """"<suite>: <test>" of each the last run of the suites names as failed; none when it does not name every failure."""
+    got = read_json(os.path.join(cwd, ".test-run", "result.json"), None)
+    if not isinstance(got, dict) or got.get("state") != "finished" or got.get("suites_failed"):
+        return set()
+    named = {(f.get("piece"), "%s: %s" % (f.get("suite"), f.get("id"))) for f in got.get("failures") or []}
+    bad = {p.get("name") for p in got.get("pieces") or [] if p.get("status") != "ok"}
+    return {name for _, name in named} if named and bad <= {piece for piece, _ in named} else set()
+
+
+def one_run(cwd, args, stop):
     log = os.path.join(os.path.dirname(cwd), "suites.txt")
     with open(log, "w+", encoding="utf-8", errors="replace") as h, tests_on_record():
         # a session of its own, ended whole: a run that is stopped leaves nothing behind it
-        p = subprocess.Popen([sys.executable, "-B", "run_tests.py", "--changed", base, "--quiet"], cwd=cwd, stdout=h, stderr=h,
+        p = subprocess.Popen([sys.executable, "-B", "run_tests.py"] + args + ["--quiet"], cwd=cwd, stdout=h, stderr=h,
                              stdin=subprocess.DEVNULL, env=clean_env(), start_new_session=True)
         end = time.monotonic() + SUITES_TIMEOUT
         try:
@@ -1150,7 +1180,14 @@ def held(config, now=None):
     import halt
     import restarts
     return halt.door(config) or ("the owner stopped the factory (factory down)" if restarts.stopped(config) else
-                                 installing(config, now))
+                                 installing(config, now) or install_waits(config))
+
+
+def install_waits(config):
+    """An install the owner said yes to holds this lock while it waits for the kit (fleetkit.hold_kit)."""
+    import restarts
+    with restarts.worker(config, "install") as free:
+        return None if free else "an install waits for it"
 
 
 def tell_undone(config, p):
@@ -1174,15 +1211,18 @@ def recover(config, kit=KIT, after=None, now=None):
     back = put_back(config, pid, kit)
     p = load(config, pid)
     p["begun"] = p.get("begun") or 0
-    p["state"] = "undone" if j.get("undo") else "read" if p["begun"] < CARRY_TRIES else "refused"
+    failed = p.get("state") == "undone" and not j.get("undo")        # it was put back, and nobody was told yet (undone_at_once)
+    p["state"] = "undone" if j.get("undo") or failed else "read" if p["begun"] < CARRY_TRIES else "refused"
     rec = read_json(record_path(config), {"repairs": []})
     for r in rec.get("repairs") or []:
         if r.get("proposal") == pid and r.get("state") == "applied":
             r["state"] = "undone"
     write_json(record_path(config), rec)
     save(config, p)
-    os.remove(applying_path(config))
     out = ["%s was half applied: put back %s" % (pid, ", ".join(back))]
+    if failed:
+        out += refused(config, p, p.get("why") or "it was put back", time.time() if now is None else now, back=True)
+    os.remove(applying_path(config))
     if j.get("undo"):
         tell_undone(config, p)
     if p["state"] == "refused":
@@ -1318,9 +1358,12 @@ def undone_at_once(config, p, why, kit, now, after=None):
         if r.get("proposal") == p["id"] and r.get("state") == "applied":
             r["state"], r["undone_at"] = "undone", now
     write_json(record_path(config), rec)
-    os.remove(applying_path(config))
+    p["state"], p["why"] = "undone", why          # before what may take minutes: a machine that stops in it applies it no more
+    save(config, p)
     still = still_down(config, after, p["files"])
-    return refused(config, p, "; ".join([why] + still), now, back=True) + still
+    out = refused(config, p, "; ".join([why] + still), now, back=True) + still
+    os.remove(applying_path(config))
+    return out
 
 
 def report_key(p):

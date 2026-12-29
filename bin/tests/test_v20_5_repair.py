@@ -18,6 +18,7 @@ What no repair may touch, the tries, the restarts and the timer's look are test_
 """
 import json
 import os
+import shutil
 import sys
 import time
 import unittest
@@ -390,6 +391,24 @@ class Install(Base):
             code, out = self.kit_cmd("v2", "--yes")
         self.assertEqual(code, 2, out)
         self.assertIn("starting something again", out)
+
+    def test_an_install_ends_a_repair_s_suites_that_run(self):
+        import subprocess
+        p = self.read()
+        copy = repair.throwaway(self.kit)
+        self.addCleanup(shutil.rmtree, os.path.dirname(copy), ignore_errors=True)
+        with open(os.path.join(copy, "run_tests.py"), "w") as h:
+            h.write("import time\ntime.sleep(300)\n")
+        work = ("import sys; sys.path[:0] = [%r, %r]; import factory_config, repair, restarts; c = factory_config.load()\n"
+                "with restarts.worker(c, 'repairs'):\n    try:\n        repair.run_suites(%r, 'HEAD', stop=lambda: repair.held(c))\n"
+                "    except repair.Waits as why:\n        print(why)\n" % (BIN, os.path.join(KIT, "hooks"), copy))
+        worker = subprocess.Popen([sys.executable, "-c", work], env=dict(os.environ, FACTORY_TOML=self.toml), stdout=subprocess.PIPE, text=True)
+        while not repair.testing(self.config()):
+            time.sleep(0.1)
+        code, out = self.kit_cmd("v2", "--yes")
+        said, _ = worker.communicate(timeout=60)
+        self.assertEqual((said.strip(), code), ("an install waits for it", 0), out)
+        self.assertEqual(self.state(p["id"]), "read")
 
     def test_an_install_that_waits_for_its_yes_holds_nothing_up_and_looks_again_after(self):
         import restarts

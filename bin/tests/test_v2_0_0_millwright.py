@@ -177,6 +177,21 @@ class TheList(R.Base):
             tell()
 
 
+    def test_a_new_file_that_would_be_run_in_place_of_a_program(self):
+        for rel in ("bin/git", "bin/claude", "bin/tmux.sh"):
+            with self.subTest(rel=rel), self.assertRaises(repair.Refused) as got:
+                self.write_diff(DIFF + NEW_FILE % rel)
+                self.proposal()
+            self.assertIn("in place of another program", str(got.exception))
+        with self.assertRaises(repair.Refused):
+            self.write_diff(DIFF + "diff --git a/bin/x.py b/bin/x.py\nnew file mode 100755\n" + NEW_FILE % "bin/x.py")
+            self.proposal()
+
+    def test_a_class_with_a_base_elsewhere_gains_nothing(self):
+        old = "class T(Base):\n    def test_x(self):\n        self.f()\n"
+        self.assertFalse(repair.only_adds(old, old + "\n    def g(self):\n        pass\n", "bin/tests/test_x.py"))
+        self.assertTrue(repair.only_adds(old, old + "\n\nclass U(T):\n    def f(self):\n        pass\n", "bin/tests/test_x.py"))
+
     def test_a_script_with_no_ending_is_read_whole(self):
         page = "%s\ndef a():\n    x = 1\n    return x\n\n\ndef b():\n    halt.door(c)\n"
         diff = "--- a/bin/%s\n+++ b/bin/%s\n@@ -3,1 +3,1 @@\n-    x = 1\n+    x = 2\n"
@@ -329,7 +344,7 @@ class WhatIsApplied(R.Base):
                 with restarts.worker(self.config(), "restarts") as free:
                     seen.append(free)
             return real(cwd, names)
-        with restarts.worker(self.config(), "restarts"), mock.patch("agentup.lock", lambda fd, wait: False):
+        with restarts.worker(self.config(), "restarts"), mock.patch("agentup.lock", lambda fd, wait: wait == 0):
             self.assertIn("waits: the kit is starting something", self.carry(p["id"])[0])
         self.assertEqual((self.state(p["id"]), self.toy()), ("read", TOY))
         with mock.patch.object(repair, "run_tests", tests):
@@ -665,6 +680,27 @@ class TheCopy(R.Base):
         self.assertEqual(count(copy), count(self.kit) + 1, "the release's commits are in it: some of its tests read them")
         self.assertEqual(repair.git(copy, "remote").stdout, "", "and no way back to the kit")
         self.assertEqual(repair.run_suites(copy, "HEAD")[0], 1, "a kit with no runner cannot show that they pass")
+
+    def test_a_test_that_fails_without_the_repair_too_is_not_the_repair_s(self):
+        runner = ("import json, os, sys\nfails = [n for n in ('a', 'b') if os.path.exists(n + '.bad')]\nos.makedirs('.test-run', exist_ok=True)\n"
+                  "json.dump({'state': 'finished', 'failures': [{'suite': 'bin', 'piece': n, 'id': n} for n in fails],\n"
+                  "           'pieces': [{'name': n, 'status': 'failed'} for n in fails]}, open('.test-run/result.json', 'w'))\n"
+                  "sys.exit(1 if fails else 0)\n")
+        for rel, text in (("run_tests.py", runner), ("a.bad", ""), (".gitignore", ".test-run\n")):
+            with open(os.path.join(self.kit, rel), "w") as h:
+                h.write(text)
+        self.git("add", "-A")
+        self.git("commit", "-qm", "a kit with a fault of its own")
+        for more, code, words in ((None, 0, "failing on this kit without the repair too: bin: a"), ("b.bad", 1, "the repair's own: bin: b")):
+            copy = repair.throwaway(self.kit)
+            self.addCleanup(shutil.rmtree, os.path.dirname(copy), ignore_errors=True)
+            with open(os.path.join(copy, more or "other"), "w") as h:
+                h.write("")
+            repair.git(copy, "add", "-A")
+            repair.git(copy, "commit", "-q", "-m", "the repair")
+            got = repair.run_suites(copy, "HEAD~1")
+            self.assertEqual(got[0], code, got[1])
+            self.assertTrue(got[1].endswith(words), got[1])
 
     def test_the_suites_end_when_the_owner_stops_the_factory(self):
         import restarts

@@ -473,6 +473,16 @@ class WhoWatchesIt(R.Base):
                 restarts.restart_watcher(c, "", w.run, lambda check: None)
         self.assertEqual(order[-1], "ended")
 
+    def test_one_whose_turn_does_not_end_is_not_ended_and_said(self):
+        import restarts
+        c = self.config()
+        with World(self) as w, mock.patch.object(restarts, "TURN_SECONDS", 0.3), restarts.worker(c, "turn"), \
+                mock.patch.object(restarts.subprocess, "run", side_effect=AssertionError("ended")):
+            self.assertIn("turn did not end", restarts.restart_watcher(c, "", w.run, lambda check: None))
+            restarts.begin(c, "settle", ["builders"])
+            state, said = restarts.go_on(c, run=w.run, working=lambda: [], pause=lambda s: None)
+            self.assertEqual((state, w.said()), ("failed", []), said)
+
     def test_never_two_watchers(self):
         import restarts
         one = restarts.one_watcher(self.config(), wait=0)

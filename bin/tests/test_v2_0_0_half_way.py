@@ -56,6 +56,17 @@ class HalfWay(R.Base):
             repair.recover(self.config(), kit=self.kit)
         self.assertEqual((self.toy(), self.state(p["id"])), (TOY, "refused"))
 
+    def test_one_that_failed_and_was_put_back_is_not_applied_again_when_the_machine_stops_then(self):
+        p, real = self.read(), repair.run_tests
+        with mock.patch.object(repair, "run_tests", lambda cwd, tests: (1, "no") if cwd == self.kit else real(cwd, tests)), \
+                mock.patch.object(repair, "still_down", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            self.carry(p["id"])
+        self.assertEqual((self.toy(), self.state(p["id"])), (TOY, "undone"))
+        repair.recover(self.config(), kit=self.kit)
+        self.assertEqual((self.toy(), self.state(p["id"])), (TOY, "undone"))
+        self.assertIn("its test fails on the installed kit", self.letter("issues", "put-back"))
+        self.assertFalse(os.path.lexists(repair.applying_path(self.config())))
+
     def test_a_not_fixed_one_whose_undo_stopped_half_way_is_told_as_put_back(self):
         p = self.applied()
         repair.report(self.config(), p["id"], "it is still 41", "wright", not_fixed=True)
