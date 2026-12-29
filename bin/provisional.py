@@ -71,7 +71,7 @@ def from_texts(items):
             if st:
                 settled = st.group(1).strip()
         folder = parts[1] if len(parts) == 3 else None
-        tasks = sorted(set(re.findall(r"\[\[((?:[a-z0-9]+-)+t[0-9]+)(?:[|#][^\]]*)?\]\]", "\n".join(body))))
+        tasks = sorted(set(re.findall(r"\[\[(%s)(?:[|#][^\]]*)?\]\]" % vn.names.TASK, "\n".join(body))))
         questions[title] = {"title": title, "rel": rel, "kind": props.get("kind"), "default": fields.get("default"),
                             "undo": fields.get("undo"), "settled": settled, "tasks": tasks,
                             "goal": folder if folder and vn.ID_RE.fullmatch(folder) else None}

@@ -72,7 +72,7 @@ class Endings(Loop):
 
     def test_done_waits_for_the_verdict_and_confirmed_clears(self):
         self.run_pass()
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         self.run_pass(NOW + MIN)
         self.assertEqual(self.clears(), [], "the session stays as it is until the verdict")
         r = self.run_board("rule", self.wo, "confirm", where="inspector")
@@ -82,9 +82,9 @@ class Endings(Loop):
 
     def test_denied_the_notes_reach_the_same_session_which_works_on(self):
         self.run_pass()
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         self.run_pass(NOW + MIN)
-        r = self.run_board("rule", self.wo, "deny", "--failed", "clock-t2-r1", "the test does not prove r1", where="inspector")
+        r = self.run_board("rule", self.wo, "deny", "--failed", "t2-r1", "the test does not prove r1", where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.run_pass(NOW + 2 * MIN)
         self.assertEqual(self.clears(), [])
@@ -93,15 +93,15 @@ class Endings(Loop):
 
     def test_past_the_wait_it_clears_and_a_later_denial_returns_the_order_open(self):
         self.run_pass()
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         self.run_pass(NOW + MIN)
         self.run_pass(NOW + 31 * MIN)
         self.assertEqual(self.clears(), ["/clear"], "board.verdict_wait_minutes (30)")
-        r = self.run_board("rule", self.wo, "deny", "--failed", "clock-t2-r1", "the test does not prove r1", where="inspector")
+        r = self.run_board("rule", self.wo, "deny", "--failed", "t2-r1", "the test does not prove r1", where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
         o = self.board.load(self.vault).orders[self.wo]
         self.assertEqual(o["status"], "open", "open again, with its notes")
-        self.assertEqual(o["notes"][-1], "1. clock-t2-r1, exercises, at store/x.py:1: the test does not prove r1")
+        self.assertEqual(o["notes"][-1], "1. t2-r1, exercises, at store/x.py:1: the test does not prove r1")
 
     def test_the_default_wait(self):
         self.assertEqual(self.config().board["verdict_wait_minutes"], 30)

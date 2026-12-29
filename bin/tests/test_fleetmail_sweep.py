@@ -4,7 +4,7 @@ task (mailclosed.py, the test the drain and the monitor use), and the notices ol
 mailbox's handled/. A dry run unless --apply. One record line per move in <tools_dir>/fleet/mail-sweeps.jsonl
 (mailbox, letter, rule, time; never a body). It never moves a letter about an open task, anything in the owner's
 mailbox or in issues (the millwright's: v17.4), or a package folder; it reports a non-letter at a mailbox's top and
-leaves it. On the toy vault: clock-t2 done (job-7), clock-t3 open.
+leaves it. On the toy vault: p1-t2-builders done (wo7), p1-t3-builders open.
 
     python3 -m unittest discover -s bin/tests -p 'test_fleetmail_sweep.py'
 """
@@ -21,7 +21,7 @@ import test_fleetcheck as T  # noqa: E402
 import fleetmail  # noqa: E402
 
 DAY = 86400.0
-EXTRA = '\n[agents.orchestrator]\ntype = "orchestrator"\n\n[agents.wright]\ntype = "millwright"\n\n[mail]\nwo_prefix = "job"\n'
+EXTRA = '\n[agents.orchestrator]\ntype = "orchestrator"\n\n[agents.wright]\ntype = "millwright"\n'
 
 
 class Sweep(T.Vault):
@@ -31,17 +31,17 @@ class Sweep(T.Vault):
         self.mail = os.path.join(self.root, "mail")
         for box in ("builders", "orchestrator", "issues", "claude_design"):
             os.makedirs(os.path.join(self.mail, box, "handled"), exist_ok=True)
-        self.closed = self.put("builders", "2026-11-01-orchestrator-clock-t2-wo-%d-tests-stage.md" % 7, "a fix in your repo")
-        self.open = self.put("builders", "2026-11-02-orchestrator-clock-t3-code-stage.md", "a fix in your repo")
+        self.closed = self.put("builders", "2026-11-01-orchestrator-wo%d-tests-stage.md" % 7, "a fix in your repo")
+        self.open = self.put("builders", "2026-11-02-orchestrator-t3-code-stage.md", "a fix in your repo")
         self.notice = self.put("orchestrator", "2026-11-01-vault-a-broadcast.md", "awareness, no action", age=8)
         self.fresh = self.put("orchestrator", "2026-11-12-vault-today.md", "awareness, no action", age=2)
-        self.design = self.put("claude_design", "2026-11-01-vault-clock-t2-ruled.md", "a reply")
-        self.owners = self.put("owner", "2026-11-01-vault-clock-t2-signed-off.md", "a decision")
-        self.issue = self.put("issues", "2026-11-01-builders-clock-t2-a-defect.md", "a fix in the kit")
-        pkg = os.path.join(self.mail, "builders", "2026-11-01-orchestrator-clock-t2-package")
+        self.design = self.put("claude_design", "2026-11-01-vault-t2-ruled.md", "a reply")
+        self.owners = self.put("owner", "2026-11-01-vault-t2-signed-off.md", "a decision")
+        self.issue = self.put("issues", "2026-11-01-builders-t2-a-defect.md", "a fix in the kit")
+        pkg = os.path.join(self.mail, "builders", "2026-11-01-orchestrator-t2-package")
         os.makedirs(pkg)
         with open(os.path.join(pkg, "README.md"), "w") as h:
-            h.write("**From:** orchestrator\n**Task:** clock-t2\n**Asking for:** a fix in your repo\n")
+            h.write("**From:** orchestrator\n**Task:** p1-t2-builders\n**Asking for:** a fix in your repo\n")
         os.makedirs(os.path.join(self.mail, "builders", ".pytest_cache", "v"))
         with open(os.path.join(self.mail, "builders", "stray.txt"), "w") as h:
             h.write("x\n")
@@ -68,9 +68,9 @@ class Sweep(T.Vault):
     def test_a_dry_run_lists_and_moves_nothing(self):
         out = "\n".join(fleetmail.sweep(self.config(), apply=False))
         self.assertIn("a dry run", out)
-        self.assertIn("2026-11-01-orchestrator-clock-t2-wo-%d-tests-stage.md  about a closed task: clock-t2 done" % 7, out)
+        self.assertIn("2026-11-01-orchestrator-wo%d-tests-stage.md  about a closed task: p1-t2-wo7-work done" % 7, out)
         self.assertIn("2026-11-01-vault-a-broadcast.md  a notice: awareness, no action", out)
-        self.assertIn("2026-11-01-vault-clock-t2-ruled.md", out, "a design session's mailbox is swept too")
+        self.assertIn("2026-11-01-vault-t2-ruled.md", out, "a design session's mailbox is swept too")
         for path in (self.closed, self.notice, self.design):
             self.assertTrue(os.path.exists(path), path)
         self.assertEqual(self.record(), [])
@@ -83,8 +83,8 @@ class Sweep(T.Vault):
             self.assertTrue(self.moved(path), path)
         rec = self.record()
         self.assertEqual(sorted((r["mailbox"], r["letter"], r["rule"]) for r in rec), [
-            ("builders", "2026-11-01-orchestrator-clock-t2-wo-%d-tests-stage.md" % 7, "closed task"),
-            ("claude_design", "2026-11-01-vault-clock-t2-ruled.md", "closed task"),
+            ("builders", "2026-11-01-orchestrator-wo%d-tests-stage.md" % 7, "closed task"),
+            ("claude_design", "2026-11-01-vault-t2-ruled.md", "closed task"),
             ("orchestrator", "2026-11-01-vault-a-broadcast.md", "notice")])
         for r in rec:
             self.assertEqual(sorted(r), ["letter", "mailbox", "rule", "t"])
@@ -97,40 +97,40 @@ class Sweep(T.Vault):
         fleetmail.sweep(self.config(), apply=True)
         for path in (self.open, self.fresh, self.owners, self.issue):
             self.assertTrue(os.path.exists(path), "%s stays: an open task, a notice under 7 days, the owner's, issues" % path)
-        self.assertTrue(os.path.isfile(os.path.join(self.mail, "builders", "2026-11-01-orchestrator-clock-t2-package",
+        self.assertTrue(os.path.isfile(os.path.join(self.mail, "builders", "2026-11-01-orchestrator-t2-package",
                                                     "README.md")), "a package folder is never moved")
 
     def test_a_non_letter_is_reported_and_left(self):
         out = "\n".join(fleetmail.sweep(self.config(), apply=True))
         self.assertIn("builders: not a letter, left as it is: .pytest_cache/", out)
         self.assertIn("builders: not a letter, left as it is: stray.txt", out)
-        self.assertNotIn("2026-11-01-orchestrator-clock-t2-package", out, "a package folder is no stray")
+        self.assertNotIn("2026-11-01-orchestrator-t2-package", out, "a package folder is no stray")
         self.assertTrue(os.path.isdir(os.path.join(self.mail, "builders", ".pytest_cache", "v")))
 
     def test_a_package_is_known_by_its_name_and_keeps_its_cover_letter(self):
         # the review of #22, item 4: the protocol's package is a folder named like a letter, its cover letter of the same
         # name beside it; no README needed. It is no stray, and its cover letter stays even about a closed task
-        pkg = os.path.join(self.mail, "builders", "2026-11-03-orchestrator-clock-t2-wo-%d-package" % 7)
+        pkg = os.path.join(self.mail, "builders", "2026-11-03-orchestrator-wo%d-package" % 7)
         os.makedirs(pkg)
         with open(os.path.join(pkg, "spec.md"), "w") as h:
             h.write("the package's own file\n")
-        cover = self.put("builders", "2026-11-03-orchestrator-clock-t2-wo-%d-package.md" % 7, "a fix in your repo")
+        cover = self.put("builders", "2026-11-03-orchestrator-wo%d-package.md" % 7, "a fix in your repo")
         out = "\n".join(fleetmail.sweep(self.config(), apply=True))
-        self.assertNotIn("not a letter, left as it is: 2026-11-03-orchestrator-clock-t2-wo-%d-package/" % 7, out)
+        self.assertNotIn("not a letter, left as it is: 2026-11-03-orchestrator-wo%d-package/" % 7, out)
         self.assertTrue(os.path.exists(cover), "the cover letter stays beside its folder")
         self.assertTrue(os.path.isdir(pkg))
         self.assertTrue(self.moved(self.closed), "a closed task's plain letter still goes")
 
     def test_v17_7_a_package_holding_a_generated_file_is_a_package_like_any(self):
         # v17.7 (K3): the order carries names.json in its package; the sweep knows it as a package and moves nothing
-        pkg = os.path.join(self.mail, "builders", "2026-11-03-orchestrator-clock-t2-names")
+        pkg = os.path.join(self.mail, "builders", "2026-11-03-orchestrator-t2-names")
         os.makedirs(pkg)
         with open(os.path.join(pkg, "names.json"), "w") as h:
             h.write('{"table": []}\n')
-        cover = self.put("builders", "2026-11-03-orchestrator-clock-t2-names.md", "a work package: the tests stage")
+        cover = self.put("builders", "2026-11-03-orchestrator-t2-names.md", "a work package: the tests stage")
         out = "\n".join(fleetmail.sweep(self.config(), apply=True))
         self.assertNotIn("names.json", out)
-        self.assertNotIn("not a letter, left as it is: 2026-11-03-orchestrator-clock-t2-names/", out)
+        self.assertNotIn("not a letter, left as it is: 2026-11-03-orchestrator-t2-names/", out)
         self.assertTrue(os.path.isfile(os.path.join(pkg, "names.json")))
         self.assertTrue(os.path.exists(cover))
 
@@ -143,7 +143,7 @@ class Sweep(T.Vault):
             h.write("an older copy\n")
         out = "\n".join(fleetmail.sweep(self.config(), apply=True))
         self.assertTrue(os.path.exists(self.closed))
-        self.assertIn("left: handled/ already holds 2026-11-01-orchestrator-clock-t2-wo-%d-tests-stage.md" % 7, out)
+        self.assertIn("left: handled/ already holds 2026-11-01-orchestrator-wo%d-tests-stage.md" % 7, out)
         self.assertNotIn(os.path.basename(self.closed), [r["letter"] for r in self.record()])
 
     def test_the_command(self):

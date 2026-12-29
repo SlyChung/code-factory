@@ -60,7 +60,7 @@ class TheHook(Fixture):
         box = os.path.join(self.config().correspondence, self.config().mailbox(stem))
         os.makedirs(box, exist_ok=True)
         for n in (1, 2):
-            open(os.path.join(box, "2026-11-21-keeper-clock-t2-note-%d.md" % n), "w").close()
+            open(os.path.join(box, "2026-11-21-keeper-t2-note-%d.md" % n), "w").close()
         for trigger in ("auto", "manual"):
             code, out, err = self.hook(stem, dict(self.PAYLOAD, trigger=trigger))
             self.assertEqual((code, out), (0, ""), err)

@@ -91,12 +91,12 @@ class FirstSight(Numbers):
         old, path = self.valid("first-try")
         self.ensure()
         fleetruns.deny(self.config, old, path, "invalid: refile it")
-        new, npath = self.valid("second-try", extra="refiles: R-1\n")
+        new, npath = self.valid("second-try", extra="refiles: run1\n")
         got = self.ensure()
         self.assertEqual(got[new], 2)
-        self.assertEqual(fleetruns.parse(self.config, npath)["fields"]["refiles"], "R-1")
+        self.assertEqual(fleetruns.parse(self.config, npath)["fields"]["refiles"], "run1")
         entry = next(e for e in fleetruns.entries(self.config) if e["id"] == new)
-        self.assertEqual((entry["number"], entry["refiles"]), (2, "R-1"))
+        self.assertEqual((entry["number"], entry["refiles"]), (2, "run1"))
 
     def test_refiles_must_be_a_number(self):
         import fleetruns
@@ -104,7 +104,7 @@ class FirstSight(Numbers):
         with self.assertRaises(fleetruns.Invalid) as caught:
             fleetruns.parse(self.config, path)
         self.assertIn("refiles", str(caught.exception))
-        self.assertIn("R-", caught.exception.fix)
+        self.assertIn("run57", caught.exception.fix)
 
     def test_a_number_is_never_reused_after_a_denial(self):
         import fleetruns
@@ -129,14 +129,14 @@ class Backfill(Numbers):
             h.write(text.replace(text.split("**When:** ")[1].split("\n")[0], "2026-10-01T09:00:00Z"))
         waiting, pw = self.valid("still-waiting")
         self.aged(pw, 3600)
-        held = os.path.join(fleetruns.running_dir(self.config), "2026-10-29-builders-clock-t2-%s-mid-run.md" % T.WO)
+        held = os.path.join(fleetruns.running_dir(self.config), "2026-10-29-builders-%s-mid-run.md" % T.WO)
         os.makedirs(os.path.dirname(held), exist_ok=True)
         with open(held, "w") as h:
             h.write("x")
         self.aged(held, 7200)
         first = self.ensure()
         self.assertEqual([r["id"] for r in sorted(self.records(), key=lambda r: r["n"])],
-                         [old, "2026-10-29-builders-clock-t2-%s-mid-run" % T.WO, waiting])
+                         [old, "2026-10-29-builders-%s-mid-run" % T.WO, waiting])
         self.assertEqual(self.ensure(), first, "idempotent")
         self.assertEqual(len(self.records()), 3)
 

@@ -36,17 +36,17 @@ class Callers(W.Watch):
                               cwd=os.path.join(self.root, where))
 
     def test_an_order_from_no_agent_s_folder_is_refused(self):
-        r = self.run_factory("order", "new", "clock-t2", "builders", where="elsewhere")
+        r = self.run_factory("order", "new", "p1-t2-builders", "builders", where="elsewhere")
         self.assertEqual(r.returncode, 2, r.stdout)
         self.assertIn("none of this factory's agents", r.stderr)
 
     def test_an_order_from_a_trade_s_folder_is_refused_without_the_fence(self):
-        r = self.run_factory("order", "new", "clock-t2", "builders", where="builders")
+        r = self.run_factory("order", "new", "p1-t2-builders", "builders", where="builders")
         self.assertEqual(r.returncode, 2, r.stdout)
         self.assertIn("`factory order` is the planner's", r.stderr)          # v19.3 (K1): the orchestrator's was
 
     def test_the_orchestrator_still_takes_its_number(self):
-        r = self.run_factory("order", "new", "clock-t2", "builders", where="planner")
+        r = self.run_factory("order", "new", "p1-t2-builders", "builders", where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_a_window_from_a_trade_s_folder_is_refused(self):
@@ -60,7 +60,7 @@ class Callers(W.Watch):
         self.assertIn("no update window is open", r.stderr)
 
     def test_the_owner_s_shell_is_unchanged(self):
-        r = self.run_factory("order", "new", "clock-t2", "builders", where="elsewhere", session=False)
+        r = self.run_factory("order", "new", "p1-t2-builders", "builders", where="elsewhere", session=False)
         self.assertEqual(r.returncode, 0, r.stderr)
 
 

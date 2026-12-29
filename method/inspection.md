@@ -18,7 +18,7 @@ is never ruled on: brief it again once, then report the order stuck, naming the 
 
 ## Ruling on a report
 
-1. **Start one `order-inspector` for each report the kit names,** in the background, `wo-<n>: inspect` its description,
+1. **Start one `order-inspector` for each report the kit names,** in the background, `wo27: inspect` its description,
    the order's number its brief: a clean start each time.
 2. **File what it returns, whichever comes back first: `factory board rule <wo> --answer <its file>`.** You read neither
    the file nor what it stands on. The kit refuses an answer that is missing, not in the form, of another order or

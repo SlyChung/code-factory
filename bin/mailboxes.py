@@ -56,11 +56,14 @@ def mailbox_body(argv, ctx):
     new.add_argument("--apply", action="store_true")
     args = parser.parse_args(argv)
     import factory_config
+    import mailnames
     import fleetagent
     config = lib().config()
     name = args.name
     if not NAME_RE.match(name):
         lib().refuse("%r is not a mailbox name: lowercase letters, digits and _, starting with a letter or digit" % name)
+    if not mailnames.SENDER_RE.fullmatch(name):
+        lib().refuse("%s reads as a number of the board's (t2, wo7, q4): no letter could be signed with it; name it otherwise" % name)
     if name in config.agents:
         lib().refuse("%s is an agent's name: a chat gets a mailbox of its own" % name)
     if name == config.layout["runs"]:

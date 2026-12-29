@@ -20,7 +20,7 @@ which look this is, the questions, and the form and place of your answer. Then f
 
 ## How you inspect
 
-- **Brief your helpers, no more at once than the brief says,** each description starting `wo-<n>:`. They return
+- **Brief your helpers, no more at once than the brief says,** each description starting `wo27:`. They return
   findings; the verdict is yours to propose. One that does not answer its brief is briefed again once; a second time,
   write no answer: return its name and why.
 - With no Agent tool, do each helper's work yourself, by its definition in `.claude/agents/`.

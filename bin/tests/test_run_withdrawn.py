@@ -38,7 +38,7 @@ class Withdrawn(T.Console):
         rid, path = self.file(T.request(cwd=self.P("builders"), user=self.user))
         code, out = self.factory("runs", "--list")
         self.assertEqual(code, 0, out)
-        self.assertIn("R-1", out)
+        self.assertIn("run1", out)
         return rid
 
     def test_init_makes_the_folder(self):
@@ -49,8 +49,8 @@ class Withdrawn(T.Console):
         self.withdraw(rid)
         code, out = self.factory("runs", "list", "--state", "withdrawn")
         self.assertEqual(code, 0, out)
-        self.assertEqual(out.split(), ["R-1", "withdrawn", "fix", rid], out)
-        code, out = self.factory("runs", "show", "R-1")
+        self.assertEqual(out.split(), ["run1", "withdrawn", "fix", rid], out)
+        code, out = self.factory("runs", "show", "run1")
         self.assertEqual(code, 0, out)
         self.assertIn("state: withdrawn", out)
         self.assertIn("verdict: withdrawn: superseded by a new release", out)
@@ -67,7 +67,7 @@ class Withdrawn(T.Console):
     def test_it_is_never_run_nor_denied(self):
         rid = self.numbered()
         self.withdraw(rid)
-        for args in (("run", "R-1"), ("run", rid), ("deny", "1", "no")):
+        for args in (("run", "run1"), ("run", rid), ("deny", "1", "no")):
             with self.subTest(args=args):
                 code, out = self.factory(*args, answers="y\n")
                 self.assertEqual(code, 2, out)
@@ -95,7 +95,7 @@ class Withdrawn(T.Console):
         self.withdraw(rid)
         code, out = self.factory("runs", "list")
         self.assertEqual(code, 0, out)
-        self.assertEqual(out.split(), ["R-1", "withdrawn", "fix", rid], out)
+        self.assertEqual(out.split(), ["run1", "withdrawn", "fix", rid], out)
 
     def config(self):
         os.environ["FACTORY_TOML"] = self.toml

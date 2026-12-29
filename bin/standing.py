@@ -88,7 +88,7 @@ def offer(config, req, code, now=None):
         record["next"] = n + 1
         record["windows"].append({"id": "W-%d" % n, "from": req["fields"]["from"], "cwd": req["fields"]["cwd"],
                                   "user": req["fields"]["user"], "block": block_print(req["block"]),
-                                  "after_run": "R-%d" % number if number else req["id"], "opened": now,
+                                  "after_run": runnumbers.label(number) or req["id"], "opened": now,
                                   "until": now + minutes * 60, "max": most, "used": 0, "closed": None})
     until = time.strftime("%H:%M", time.localtime(now + minutes * 60))
     return fleetruns.shown("rerun window W-%d open until %s, up to %d runs: the same block from %s, in %s, as %s, runs "

@@ -19,7 +19,7 @@ class NoticesApart(C.Fixture):
     def put(self, stem, slug, ask):
         box = os.path.join(self.config().correspondence, self.config().mailbox(stem))
         os.makedirs(box, exist_ok=True)
-        with open(os.path.join(box, "2026-11-21-keeper-clock-t2-%s.md" % slug), "w") as h:
+        with open(os.path.join(box, "2026-11-21-keeper-t2-%s.md" % slug), "w") as h:
             h.write("**From:** keeper\n" + ("**Asking for:** %s\n" % ask if ask else "") + "\nBody\n")
 
     def compaction(self, stem):

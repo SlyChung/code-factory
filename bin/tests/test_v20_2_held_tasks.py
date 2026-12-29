@@ -26,7 +26,7 @@ sys.path.insert(0, HERE)
 import test_v19_2_review44_fourth as F4  # noqa: E402
 
 NOW, MIN = F4.NOW, F4.MIN
-RUN = "2026-12-01-owner-clock-t60-the-signing-key"
+RUN = "2026-12-01-owner-t60-the-signing-key"
 
 
 class Held(F4.Fourth):
@@ -37,12 +37,12 @@ class Held(F4.Fourth):
         floor.session_start = lambda config, stem, prompt, **kw: self.launched.append((stem, prompt))   # a model too
         self.board = board
         rec = board.load(self.vault)
-        self.goal = board._goal_of(rec.tasks["clock-t2"])
+        self.goal = board._goal_of(rec.tasks["p1-t2-builders"])
         g = self.goal
-        board.add_task(self.vault, "clock-t60", g, "the signing key", "kit", NOW - 7200, component="owner", kind="chore")
-        board.add_task(self.vault, "clock-t61", g, "the signed build", "kit", NOW - 7200, waits_for=["clock-t60"])
-        board.change(self.vault, "clock-t60", {"state": "held", "holds": ["[[%s]]" % RUN]}, "kit", NOW - 7200)
-        board.change(self.vault, "clock-t61", {"state": "open"}, "kit", NOW - 7200)
+        board.add_task(self.vault, "p1-t60-builders", g, "the signing key", "kit", NOW - 7200, component="owner", kind="chore")
+        board.add_task(self.vault, "p1-t61-builders", g, "the signed build", "kit", NOW - 7200, waits_for=["p1-t60-builders"])
+        board.change(self.vault, "p1-t60-builders", {"state": "held", "holds": ["[[%s]]" % RUN]}, "kit", NOW - 7200)
+        board.change(self.vault, "p1-t61-builders", {"state": "open"}, "kit", NOW - 7200)
 
     def ran(self, verdict="ran, exit 0"):
         import fleetruns
@@ -59,31 +59,31 @@ class Held(F4.Fourth):
         import floor
         self.ran()
         self.turn(NOW)
-        self.assertEqual(self.state("clock-t60"), "proposed done")
+        self.assertEqual(self.state("p1-t60-builders"), "proposed done")
         rec = self.board.load(self.vault)
-        checks = [o for o in self.board.task_orders(rec, "clock-t60") if o.get("kind") == "met"]
+        checks = [o for o in self.board.task_orders(rec, "p1-t60-builders") if o.get("kind") == "met"]
         self.assertEqual(len(checks), 1, rec.orders)
         self.assertEqual((checks[0]["agent"], checks[0]["status"]), ("inspector", "reported"))
         self.assertIn(RUN, str(checks[0].get("report")))
-        self.assertIn("orders@clock-t61", [j["id"] for j in floor.order_jobs(rec)], "its waiter is freed")
+        self.assertIn("orders@p1-t61-builders", [j["id"] for j in floor.order_jobs(rec)], "its waiter is freed")
 
     def test_the_inspector_confirming_its_check_order_makes_it_done(self):
         self.ran()
         self.turn(NOW)
         rec = self.board.load(self.vault)
-        oid = [o["id"] for o in self.board.task_orders(rec, "clock-t60") if o.get("kind") == "met"][0]
+        oid = [o["id"] for o in self.board.task_orders(rec, "p1-t60-builders") if o.get("kind") == "met"][0]
         r = self.run_board("rule", oid, "confirm", where="inspector")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertEqual(self.state("clock-t60"), "done")
+        self.assertEqual(self.state("p1-t60-builders"), "done")
 
     def test_held_on_nothing_now_without_a_clean_run_is_open_and_on_the_unplanned_board(self):
         import unplanned
         self.ran("ran, exit 1")
         self.turn(NOW)
-        self.assertEqual(self.state("clock-t60"), "open")
+        self.assertEqual(self.state("p1-t60-builders"), "open")
         rec = self.board.load(self.vault)
-        self.assertEqual(self.board.task_orders(rec, "clock-t60"), [])
-        rows = [r for r in unplanned.view(rec) if r.get("holds") == ["clock-t60"]]
+        self.assertEqual(self.board.task_orders(rec, "p1-t60-builders"), [])
+        rows = [r for r in unplanned.view(rec) if r.get("holds") == ["p1-t60-builders"]]
         self.assertTrue(rows and rows[0]["who"] == "planner", unplanned.view(rec))
 
     def test_a_run_request_the_console_is_running_still_holds_it(self):
@@ -91,12 +91,12 @@ class Held(F4.Fourth):
         folder = fleetruns.running_dir(self.config())
         os.makedirs(folder, exist_ok=True)
         with open(os.path.join(folder, RUN + ".md"), "w") as h:
-            h.write("---\ntask: clock-t60\n---\n")
+            h.write("---\ntask: p1-t60-builders\n---\n")
         self.turn(NOW)
-        self.assertEqual(self.state("clock-t60"), "held")
+        self.assertEqual(self.state("p1-t60-builders"), "held")
         rec = self.board.load(self.vault)
-        self.assertEqual(rec.tasks["clock-t60"]["front"].get("holds"), ["[[%s]]" % RUN])
-        self.assertFalse(rec.tasks["clock-t60"]["front"].get("released"))
+        self.assertEqual(rec.tasks["p1-t60-builders"]["front"].get("holds"), ["[[%s]]" % RUN])
+        self.assertFalse(rec.tasks["p1-t60-builders"]["front"].get("released"))
 
     def running(self, name, age=0):
         """A request filed age seconds ago (by the machine's clock, which `factory check` reads), claimed now: moved
@@ -106,7 +106,7 @@ class Held(F4.Fourth):
         os.makedirs(folder, exist_ok=True)
         filed = os.path.join(fleetruns.queue(self.config()), name + ".md")
         with open(filed, "w") as h:
-            h.write("---\ntask: clock-t60\n---\n")
+            h.write("---\ntask: p1-t60-builders\n---\n")
         if age:
             os.utime(filed, (time.time() - age, time.time() - age))
         path = os.path.join(folder, name + ".md")
@@ -115,24 +115,24 @@ class Held(F4.Fourth):
 
     def test_a_run_request_claimed_before_any_pass_saw_it_waiting_holds_it(self):
         import board
-        board.change(self.vault, "clock-t60", {"holds": []}, "kit", NOW - 7000)
-        claimed = "2026-12-01-trade-clock-t60-the-key-again"
+        board.change(self.vault, "p1-t60-builders", {"holds": []}, "kit", NOW - 7000)
+        claimed = "2026-12-01-trade-t60-the-key-again"
         self.running(claimed)
         self.turn(NOW)
-        self.assertEqual(self.state("clock-t60"), "held")
+        self.assertEqual(self.state("p1-t60-builders"), "held")
         rec = self.board.load(self.vault)
-        self.assertEqual(rec.tasks["clock-t60"]["front"].get("holds"), ["[[%s]]" % claimed])
+        self.assertEqual(rec.tasks["p1-t60-builders"]["front"].get("holds"), ["[[%s]]" % claimed])
 
     def test_one_task_whose_check_order_is_refused_does_not_stop_the_others(self):
         import floor
-        self.board.add_task(self.vault, "clock-t62", self.goal, "the other key", "kit", NOW - 7200, component="owner",
+        self.board.add_task(self.vault, "p1-t62-builders", self.goal, "the other key", "kit", NOW - 7200, component="owner",
                             kind="chore")
-        self.board.change(self.vault, "clock-t62", {"state": "held"}, "kit", NOW - 7200)
+        self.board.change(self.vault, "p1-t62-builders", {"state": "held"}, "kit", NOW - 7200)
         self.ran()
         real = self.board.add_order
 
         def refuse(vault, task, *a, **kw):
-            if task == "clock-t60":
+            if task == "p1-t60-builders":
                 raise self.board.Refused("covers: refused for the test")
             return real(vault, task, *a, **kw)
         self.board.add_order = refuse
@@ -140,9 +140,9 @@ class Held(F4.Fourth):
             self.turn(NOW)
         finally:
             self.board.add_order = real
-        self.assertEqual(self.state("clock-t60"), "held")
-        self.assertEqual(self.state("clock-t62"), "open", "released though the task before it was refused")
-        self.assertTrue(any("clock-t60" in f["what"] and "check order" in f["what"] for f in floor.findings(self.config())),
+        self.assertEqual(self.state("p1-t60-builders"), "held")
+        self.assertEqual(self.state("p1-t62-builders"), "open", "released though the task before it was refused")
+        self.assertTrue(any("p1-t60-builders" in f["what"] and "check order" in f["what"] for f in floor.findings(self.config())),
                         floor.findings(self.config()))
 
     def test_the_refused_order_s_finding_goes_once_the_task_is_held_on_something_again(self):
@@ -159,27 +159,27 @@ class Held(F4.Fourth):
             config = self.config()
             box = os.path.join(config.correspondence, config.owner_mailbox)
             os.makedirs(box, exist_ok=True)
-            with open(os.path.join(box, "2026-12-01-planner-clock-t60-about-the-key.md"), "w") as h:
+            with open(os.path.join(box, "2026-12-01-planner-t60-about-the-key.md"), "w") as h:
                 h.write("a letter\n")
             self.turn(NOW + MIN)
         finally:
             self.board.add_order = real
-        self.assertEqual(self.state("clock-t60"), "held")
+        self.assertEqual(self.state("p1-t60-builders"), "held")
         self.assertFalse(any("check order" in f["what"] for f in floor.findings(self.config())),
                          floor.findings(self.config()))
 
     def test_a_findings_file_that_cannot_be_written_stops_no_other_task(self):
         import floor
-        self.board.add_task(self.vault, "clock-t62", self.goal, "the other key", "kit", NOW - 7200, component="owner",
+        self.board.add_task(self.vault, "p1-t62-builders", self.goal, "the other key", "kit", NOW - 7200, component="owner",
                             kind="chore")
-        self.board.change(self.vault, "clock-t62", {"state": "held"}, "kit", NOW - 7200)
-        floor.find(self.config(), "holds", "clock-t60: nothing holds it and %s ran with exit 0, but its check order "
+        self.board.change(self.vault, "p1-t62-builders", {"state": "held"}, "kit", NOW - 7200)
+        floor.find(self.config(), "holds", "p1-t60-builders: nothing holds it and %s ran with exit 0, but its check order "
                    "for inspector could not be written (x)" % RUN, NOW - 600,
-                   cause={"kind": "task", "task": "clock-t60", "state": "held"})
+                   cause={"kind": "task", "task": "p1-t60-builders", "state": "held"})
         config = self.config()
         box = os.path.join(config.correspondence, config.owner_mailbox)
         os.makedirs(box, exist_ok=True)
-        with open(os.path.join(box, "2026-12-01-planner-clock-t60-about-the-key.md"), "w") as h:
+        with open(os.path.join(box, "2026-12-01-planner-t60-about-the-key.md"), "w") as h:
             h.write("a letter\n")
 
         def cannot(*a, **kw):
@@ -189,31 +189,31 @@ class Held(F4.Fourth):
                 self.turn(NOW)
             except OSError:                        # the floor's own findings after this pass cannot be written either
                 pass
-        self.assertEqual(self.state("clock-t60"), "held")
-        self.assertEqual(self.state("clock-t62"), "open", "released though the findings file could not be written")
+        self.assertEqual(self.state("p1-t60-builders"), "held")
+        self.assertEqual(self.state("p1-t62-builders"), "open", "released though the findings file could not be written")
 
     def test_factory_check_names_a_task_held_only_on_a_run_left_in_running(self):
         import board
         import fleetcheck
-        board.change(self.vault, "clock-t60", {"holds": []}, "kit", NOW - 7000)
-        left = "2026-12-01-owner-clock-t60-left-behind"
+        board.change(self.vault, "p1-t60-builders", {"holds": []}, "kit", NOW - 7000)
+        left = "2026-12-01-owner-t60-left-behind"
         self.running(left)
         later = time.time() + 3 * 86400                  # three days after it was moved into runs/running/
         out, err = io.StringIO(), io.StringIO()
         with _Env(self.toml), mock.patch("time.time", lambda: later):
             fleetcheck.main([], out=out, err=err)
-        self.assertIn("clock-t60", out.getvalue())
+        self.assertIn("p1-t60-builders", out.getvalue())
         self.assertIn("stopped short", out.getvalue())
 
     def test_factory_check_does_not_name_a_run_claimed_just_now_that_was_filed_long_ago(self):
         import board
         import fleetcheck
-        board.change(self.vault, "clock-t60", {"holds": []}, "kit", NOW - 7000)
-        self.running("2026-12-01-owner-clock-t60-waited-long", age=3 * 86400)   # a rename keeps the filing mtime
+        board.change(self.vault, "p1-t60-builders", {"holds": []}, "kit", NOW - 7000)
+        self.running("2026-12-01-owner-t60-waited-long", age=3 * 86400)   # a rename keeps the filing mtime
         out, err = io.StringIO(), io.StringIO()
         with _Env(self.toml):
             fleetcheck.main([], out=out, err=err)
-        self.assertNotIn("clock-t60", out.getvalue())
+        self.assertNotIn("p1-t60-builders", out.getvalue())
 
     def test_a_check_order_that_cannot_be_written_leaves_it_held_for_the_next_pass(self):
         self.ran()
@@ -226,11 +226,11 @@ class Held(F4.Fourth):
             self.turn(NOW)
         finally:
             self.board.add_order = real
-        self.assertEqual(self.state("clock-t60"), "held")
+        self.assertEqual(self.state("p1-t60-builders"), "held")
         self.turn(NOW + MIN)
-        self.assertEqual(self.state("clock-t60"), "proposed done")
+        self.assertEqual(self.state("p1-t60-builders"), "proposed done")
         rec = self.board.load(self.vault)
-        self.assertEqual(len([o for o in self.board.task_orders(rec, "clock-t60") if o.get("kind") == "met"]), 1)
+        self.assertEqual(len([o for o in self.board.task_orders(rec, "p1-t60-builders") if o.get("kind") == "met"]), 1)
 
     def test_factory_check_names_a_task_nothing_can_move(self):
         import fleetcheck
@@ -239,7 +239,7 @@ class Held(F4.Fourth):
         with _Env(self.toml):
             rc = fleetcheck.main([], out=out, err=err)
         self.assertEqual(rc, 1, out.getvalue() + err.getvalue())
-        self.assertIn("clock-t60", out.getvalue())
+        self.assertIn("p1-t60-builders", out.getvalue())
 
     def test_the_pass_twice_changes_nothing_the_second_time(self):
         self.ran()
@@ -251,8 +251,8 @@ class Held(F4.Fourth):
         self.turn(NOW + 2 * MIN)
         again = self.board.load(self.vault)
         self.assertEqual(sorted(again.orders), sorted(rec.orders))
-        self.assertEqual(again.tasks["clock-t60"], rec.tasks["clock-t60"])
-        self.assertEqual([e for e in self.board.log_entries(self.vault)[log:] if e.get("id") in ("clock-t60", "clock-t61")],
+        self.assertEqual(again.tasks["p1-t60-builders"], rec.tasks["p1-t60-builders"])
+        self.assertEqual([e for e in self.board.log_entries(self.vault)[log:] if e.get("id") in ("p1-t60-builders", "p1-t61-builders")],
                          [])
         self.assertLessEqual(len(self.typed_to("inspector")), typed + 1, "told once, if at all, after the first pass")
 

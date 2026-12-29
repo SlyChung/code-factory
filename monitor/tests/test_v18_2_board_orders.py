@@ -27,27 +27,27 @@ class Orders(tb.Board):
             json.dump({"orders": orders}, h)
 
     def test_each_order_with_its_stage_and_whom_it_waits_on(self):
-        self.record({"job-11": {"task": "clock-t4", "stage": "tests with the inspector", "waits_on": "inspector"},
-                     "job-13": {"task": "clock-t4", "stage": "code out", "waits_on": "parcels"},
-                     "job-14": {"task": "clock-t5", "stage": "tests out", "waits_on": "parcels"}})
-        row = self.task(self.board(), "clock-t4")
+        self.record({"wo11": {"task": "p1-t4-builders", "stage": "tests with the inspector", "waits_on": "inspector"},
+                     "wo13": {"task": "p1-t4-builders", "stage": "code out", "waits_on": "parcels"},
+                     "wo14": {"task": "p1-t5-builders", "stage": "tests out", "waits_on": "parcels"}})
+        row = self.task(self.board(), "p1-t4-builders")
         self.assertEqual(row["stages"], [
-            {"order": "job-11", "stage": "tests with the inspector", "waits_on": "inspector"},
-            {"order": "job-12", "stage": None, "waits_on": None},
-            {"order": "job-13", "stage": "code out", "waits_on": "parcels"}])
+            {"order": "wo11", "stage": "tests with the inspector", "waits_on": "inspector"},
+            {"order": "wo12", "stage": None, "waits_on": None},
+            {"order": "wo13", "stage": "code out", "waits_on": "parcels"}])
 
     def test_an_order_in_another_case_is_one_order_in_the_note_s_spelling(self):
         # the review of #35 (item 7)
-        self.edit("vault/Board/Tasks/clock-t4.md", "orders: [job-11, job-12]", "orders: [JOB-11, job-12]")
-        self.record({"job-11": {"task": "clock-t4", "stage": "code out", "waits_on": "parcels"}})
-        row = self.task(self.board(), "clock-t4")
-        self.assertEqual(row["stages"], [{"order": "JOB-11", "stage": "code out", "waits_on": "parcels"},
-                                         {"order": "job-12", "stage": None, "waits_on": None}])
+        self.edit("vault/Board/Tasks/p1-t4-builders.md", "orders: [wo11, wo12]", "orders: [WO11, wo12]")
+        self.record({"wo11": {"task": "p1-t4-builders", "stage": "code out", "waits_on": "parcels"}})
+        row = self.task(self.board(), "p1-t4-builders")
+        self.assertEqual(row["stages"], [{"order": "WO11", "stage": "code out", "waits_on": "parcels"},
+                                         {"order": "wo12", "stage": None, "waits_on": None}])
 
     def test_no_record_shows_the_note_s_orders_with_no_stage(self):
-        row = self.task(self.board(), "clock-t4")
-        self.assertEqual(row["stages"], [{"order": "job-11", "stage": None, "waits_on": None},
-                                         {"order": "job-12", "stage": None, "waits_on": None}])
+        row = self.task(self.board(), "p1-t4-builders")
+        self.assertEqual(row["stages"], [{"order": "wo11", "stage": None, "waits_on": None},
+                                         {"order": "wo12", "stage": None, "waits_on": None}])
 
 
 if __name__ == "__main__":

@@ -19,10 +19,10 @@ def goal(gid, state, place, review, build):
 
 class PlannedGoal(unittest.TestCase):
     def test_a_planned_goal_has_no_catch_rate_and_a_working_one_has(self):
-        goals = [goal("clock-g1", "accomplished", "accomplished", 1, 4), goal("clock-g2", "working", "current", 2, 2),
-                 goal("clock-g3", "planned", "planned", 1, 0)]
+        goals = [goal("p1-clock1", "accomplished", "accomplished", 1, 4), goal("p1-clock2", "working", "current", 2, 2),
+                 goal("p1-clock3", "planned", "planned", 1, 0)]
         rows = {r["goal"]: r["catch_rate"] for r in board_source.design_doc(goals, {}, 0)["phases"]}
-        self.assertEqual(rows, {"clock-g1": 0.2, "clock-g2": 0.5, "clock-g3": None})
+        self.assertEqual(rows, {"p1-clock1": 0.2, "p1-clock2": 0.5, "p1-clock3": None})
 
 
 if __name__ == "__main__":

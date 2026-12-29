@@ -2019,8 +2019,7 @@
         o = m.items[id] = { btn: el("button", "item"), from: el("span", "from"), age: el("span", "age"),
           subj: el("span", "subj"), n: el("span", "fold"), tag: el("span", "tag"), tagT: el("span"), owd: el("span", "owd"),
           kind: el("span", "kchip"),
-          chip: el("span", "tchip", L.taskOf(id) || "") };
-        o.chip.hidden = !L.taskOf(id);       // v11: the task the letter's name carries; the reader links it to the Board
+          chip: el("span", "tchip") };
         attr(o.btn, "type", "button");
         append(o.tag, [o.tagT, o.owd]);
         append(o.btn, [o.from, o.age, o.subj, o.n, o.chip, o.kind, o.tag]);
@@ -2031,6 +2030,8 @@
       setText(o.from, it.msg.from_name || it.msg.from);
       setText(o.age, it.ageText);
       setText(o.subj, it.msg.subject);
+      setText(o.chip, L.taskOf(it.msg) || "");       // v11: the task the letter is about; the reader links it to the Board
+      o.chip.hidden = !L.taskOf(it.msg);
       setText(o.n, it.count > 1 ? "\u00d7" + it.count : "");
       setShow(o.n, it.count > 1);
       setText(o.tagT, it.tagText);
@@ -2055,7 +2056,7 @@
     var t = Date.parse(msg.received_at);
     setText(m.dReceived, L.formatReceived(msg.received_at) + (isNaN(t) ? "" : " · " + L.formatMailAge(Math.max(0, (now - t) / 1000)) + " ago"));
     setText(m.dId, msg.id);
-    var task = L.taskOf(msg.id);
+    var task = L.taskOf(msg);
     m.tTask.hidden = m.dTask.hidden = !task;
     setText(m.tTask, task ? "task" : "");
     setText(m.aTask, task || "");

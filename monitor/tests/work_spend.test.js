@@ -47,8 +47,8 @@ test("the second review of #47 (data 5): the factory's days, and the marks from 
 test("each order confirmed is one mark by its tokens, on one scale, with the middle and the 85th of 100", () => {
   const c = W.spendView(doc()).confirmed;
   assert.equal(c.axis, "weighted tokens per order");
-  assert.deepEqual(c.marks.map((m) => [m.order, m.x]), [["job-1", 441000 / 789000], ["job-2", 1], ["job-3", 334500 / 789000]]);
-  assert.equal(c.marks[0].label, "job-1 · builders · 441k weighted · 1 part");
+  assert.deepEqual(c.marks.map((m) => [m.order, m.x]), [["p1-t1-wo1-store-the-piece", 441000 / 789000], ["p1-t1-wo2-store-the-piece", 1], ["p1-t1501-wo3-store-the-piece-tests", 334500 / 789000]]);
+  assert.equal(c.marks[0].label, "p1-t1-wo1-store-the-piece · builders · 441k weighted · 1 part");
   assert.deepEqual([c.median.text, c.median.x, c.p85.text], ["middle order 441k", 441000 / 789000, "85 of 100 under 789k"]);
   assert.deepEqual(c.byType, [{ type: "trade", orders: "3 orders", median: "441k", p85: "789k" }]);
 });
@@ -75,14 +75,14 @@ test("the figures the series was built to move", () => {
   assert.equal(f[1].text, "70% of 1.62M (Sonnet 27%, Haiku 3%)");
   assert.equal(f[2].text, "the vault's own session 16% (255k) · the planner's spec and phase jobs 29% (470k) · " +
     "the test-inspector subagent 9% (150k) · the rest of the week 46% (742.5k)");
-  assert.equal(f[4].text, "job-10 (gauges) 170.1k, then 130.5k");      // #49 first (10c): not "no order denied"
+  assert.equal(f[4].text, "p1-t1302-wo10-store-the-piece (gauges) 170.1k, then 130.5k");      // #49 first (10c): not "no order denied"
   assert.equal(f[5].text, "2 of 3 (67%)");
   assert.equal(f[6].text, "inspector 25k own · trade 40k own; subagents review 30k, scout 20k");
   assert.match(f[7].text, /^2026-11-16: /);
 });
 
 test("an order with three subagents shows four parts", () => {
-  const p = W.orderParts(doc().orders.find((o) => o.id === "job-4"));
+  const p = W.orderParts(doc().orders.find((o) => o.id === "p1-t1501-wo4-store-the-piece"));
   assert.deepEqual(p.map((x) => x.name), ["builders", "scout", "scout", "review"]);
   assert.deepEqual(p.map((x) => x.own), [true, false, false, false]);
   assert.equal(p[1].text, "scout · Haiku · 26.5k weighted · started at 21k");

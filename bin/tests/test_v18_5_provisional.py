@@ -25,8 +25,8 @@ import test_fleetcheck as F  # noqa: E402
 import test_v18_2_on_demand as OD  # noqa: E402
 
 D7 = "Decisions/D-0007 Lag Is One Tick.md"
-Q = "Questions/clock-g2/How Far May the Ledger Lag.md"
-G2 = "Board/Goals/clock-g2.md"
+Q = "Questions/p1-clock2/How Far May the Ledger Lag.md"
+G2 = "Board/Goals/p1-clock2.md"
 
 QUESTION = """---
 type: question
@@ -37,7 +37,7 @@ tags: [question]
 
 # How far may the ledger lag?
 
-[[clock-t3]] needs a bound the spec does not give. One tick or two.
+[[p1-t3-builders]] needs a bound the spec does not give. One tick or two.
 
 default:: one tick
 undo:: change the bound in the ledger's settings; nothing else reads it
@@ -102,7 +102,7 @@ class Provisional(F.Vault):
         self.assertFails("decision.provisional", D7, found="questions.provisional")
 
     def test_a_goal_accomplished_with_one_unconfirmed_fails_confirmed_it_passes(self):
-        for t in ("clock-t3", "clock-t4", "clock-t5", "clock-t6"):
+        for t in ("p1-t3-builders", "p1-t4-builders", "p1-t5-builders", "p1-t6-builders"):
             import re
             with open(self.P("Board/Tasks/%s.md" % t)) as h:
                 text = h.read()
@@ -118,7 +118,7 @@ class Provisional(F.Vault):
         self.assertEqual(list(got), ["claude_design"])
         self.assertEqual(len(got["claude_design"]), 1)
         line = got["claude_design"][0]
-        for part in ("[[D-0007 Lag Is One Tick]]", "[[How Far May the Ledger Lag]]", "one tick", "clock-t3"):
+        for part in ("[[D-0007 Lag Is One Tick]]", "[[How Far May the Ledger Lag]]", "one tick", "p1-t3-builders"):
             self.assertIn(part, line)
         out, err = io.StringIO(), io.StringIO()
         os.environ["FACTORY_TOML"] = self.toml
@@ -136,17 +136,20 @@ class TheLetterHoldsNothing(unittest.TestCase):
         import taskholds
         owed = [{"task": None, "name": "2026-11-25-vault-provisional-decisions.md", "box": "claude_design",
                  "date": "2026-11-25", "sender": "vault", "wo": None, "subject": "x"}]
-        self.assertEqual(taskholds.holds("clock-t3", "claimed", owed, [], "owner", ["vault"]), [])
+        self.assertEqual(taskholds.holds("p1-t3-builders", "claimed", owed, [], "owner", ["vault"]), [])
 
 
 class Overturned(OD.OnDemand):
-    def test_overturned_opens_the_task_again_once(self):
-        self.task_note("clock-t3", state="done", rank=3)
-        os.makedirs(os.path.join(self.vault, "Questions", "clock-g1"), exist_ok=True)
-        with open(os.path.join(self.vault, "Questions", "clock-g1", "How Far May the Ledger Lag.md"), "w") as h:
-            h.write(QUESTION)
-        os.makedirs(os.path.join(self.vault, "Decisions", "clock-g1"), exist_ok=True)
-        with open(os.path.join(self.vault, "Decisions", "clock-g1", "D-0007 Lag Is One Tick.md"), "w") as h:
+    def test_overturned_opens_a_task_named_by_the_label_it_had(self):
+        self.test_overturned_opens_the_task_again_once(QUESTION.replace("p1-t3-builders", "p1-t3-readers"))
+
+    def test_overturned_opens_the_task_again_once(self, question=QUESTION):
+        self.task_note("p1-t3-builders", state="done", rank=3)
+        os.makedirs(os.path.join(self.vault, "Questions", "p1-clock1"), exist_ok=True)
+        with open(os.path.join(self.vault, "Questions", "p1-clock1", "How Far May the Ledger Lag.md"), "w") as h:
+            h.write(question)
+        os.makedirs(os.path.join(self.vault, "Decisions", "p1-clock1"), exist_ok=True)
+        with open(os.path.join(self.vault, "Decisions", "p1-clock1", "D-0007 Lag Is One Tick.md"), "w") as h:
             h.write(DECISION.replace("provisional: true\n", "provisional: overturned\nanswered: 2026-11-26T09:00\n"
                                      "answered_by: claude_design\noverturned_by: \"[[D-0008 Lag Is Two Ticks]]\"\n"))
         self.git("add", "-A")
@@ -154,15 +157,15 @@ class Overturned(OD.OnDemand):
         import floor
         floor.overturned_pass(self.config(), OD.NOW)
         floor.apply_writes(self.config(), OD.NOW)
-        self.assertEqual(self.task_state("clock-t3"), "open")
-        self.set_done("clock-t3")
+        self.assertEqual(self.task_state("p1-t3-builders"), "open")
+        self.set_done("p1-t3-builders")
         floor.overturned_pass(self.config(), OD.NOW + 60)
         floor.apply_writes(self.config(), OD.NOW + 60)
-        self.assertEqual(self.task_state("clock-t3"), "done", "once")
+        self.assertEqual(self.task_state("p1-t3-builders"), "done", "once")
 
     def set_done(self, tid):
         import re
-        path = os.path.join(self.vault, "Board", "Tasks", "clock-g1", tid + ".md")
+        path = os.path.join(self.vault, "Board", "Tasks", "p1-clock1", tid + ".md")
         with open(path) as h:
             text = h.read()
         with open(path, "w") as h:

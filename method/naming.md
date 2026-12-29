@@ -1,7 +1,43 @@
 # Naming
 
-> This page names agents, repositories, sessions, environments and mailboxes. A project names its
-> payloads and files on its own pages.
+> This page names agents, repositories, sessions, environments and mailboxes. It names the work, its commits and its letters
+> too, and every other page points here. A project names its payloads and files on its own pages.
+
+## The work
+
+| Thing | Name | Its identity |
+| --- | --- | --- |
+| phase | `p3`; one added between two others takes a letter, `p8b` | the same |
+| goal | `p3-clock` | its name |
+| task | `p3-t212-work_room` | `t212` |
+| work order | `p3-t212-wo27-keep-old-store`; with no task, `wo28-mail` | `wo27`, `wo28` |
+| question, run request, gap | `p3-t212-q44`, `p3-t212-run12`, `p3-t212-gap115` | `q44`, `run12`, `gap115` |
+| requirement | a task's `t212-r1`, a goal's `p3-clock-r1` | the same |
+
+- **The number is the identity, the words are a label.** The kit gives the numbers, one counter for each kind for the whole
+  project, and never one twice. You give the words.
+- **Every command takes either form,** `wo27` or the full name. An old label still finds its item, and the answer shows the
+  name it has now.
+- **Write the full name** in a letter, a brief, a report and a commit. A subagent's description starts with the short
+  form, `wo27: ...`: the kit reads it back.
+- **A task's last part is its owner's stem.** One task has one owner; work for two is two tasks. `factory board set <task>
+  owner=<stem>` gives it away, its open orders with it, and is refused while one of them is picked or reported.
+- **An order's last part says what it does,** two to five words, by whoever files it.
+- **The phase in a task's or an order's name is where it was filed.** Carried to a later phase, it keeps its name; its note
+  and the screens show the phase it is in now.
+- **A goal is renamed, or moved to another phase, only until its phase is signed open:** `factory board rename <goal> <new
+  name>` changes every place that names it at once. The former name still finds it.
+  No goal's name begins another's (`p3-clock`, `p3-clock-store`): a letter about the one would read as about the other.
+- **Phases sort 8, 8b, 9, 10.** There are no decimals.
+
+## Commits and letters
+
+- **A commit's message names its order in full,** so a repository's history reads without the board. The kit's hook refuses
+  one that gives the number alone.
+- **A letter, and a run request, is `YYYY-MM-DD-<sender>[-<t212 or wo27>]-<slug>.md`:** the order's number when it is about
+  one, which says its task; else the task's; neither when it is about neither, never a made-up one. One about a goal begins
+  its slug with the goal's name.
+- **No other word of a slug looks like a number,** `t3` or `wo7`: write `t-3`. The fence refuses a letter of another shape.
 
 ## One stem per agent
 

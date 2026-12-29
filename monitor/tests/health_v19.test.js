@@ -14,9 +14,9 @@ const DOC = {
   mcp: { tone: "amber", text: "the MCP server: down since 11:50" },
   stuck: [{ agent: "builders", letter: "2026-11-20-keeper-a-note.md", since: "2026-11-20T09:00:00+01:00", pokes: 3 }],
   floor: {
-    stuck: [{ order: "wo-" + 2, task: "clock-t2", stage: "tests out", since: "2026-11-27T09:00:00+01:00", waits_on: "builders" }],
-    held: [{ order: "wo-" + 3, task: "clock-t3", stage: "tests out", since: "2026-11-28T09:00:00+01:00", who: "owner" }],
-    idle_free: [{ trade: "readers", free: "wo-" + 4, hours: 26 }],
+    stuck: [{ order: "wo2", task: "p1-t2-builders", stage: "tests out", since: "2026-11-27T09:00:00+01:00", waits_on: "builders" }],
+    held: [{ order: "wo3", task: "p1-t3-builders", stage: "tests out", since: "2026-11-28T09:00:00+01:00", who: "owner" }],
+    idle_free: [{ trade: "readers", free: "wo4", hours: 26 }],
     trades_today: { readers: { idle_free_hours: 2, holds_first_hour: 0, holds_later: 1 } },
     findings: [{ letter: "open tasks", what: "2 tasks of goals that are not working: the kit starts none of them" }],
     days: [],
@@ -40,18 +40,18 @@ test("the floor's own lines, most urgent first", () => {
 });
 
 test("the owner's chores, his, after the floor's lines and before the server's", () => {
-  const doc = Object.assign({}, DOC, { owner_chores: [{ task: "clock-t30", state: "open" }, { task: "clock-t31", state: "held" },
-                                                    { task: "clock-t33", state: "open", run: "run" },
-                                                    { task: "clock-t34", state: "open", run: "rest" }] });
+  const doc = Object.assign({}, DOC, { owner_chores: [{ task: "p1-t30-builders", state: "open" }, { task: "p1-t31-builders", state: "held" },
+                                                    { task: "p1-t33-builders", state: "open", run: "run" },
+                                                    { task: "p1-t34-builders", state: "open", run: "rest" }] });
   const got = H.signals(doc).filter((s) => s.kind === "owner");
-  assert.deepEqual(got.map((s) => s.text), ["your chores: clock-t30 (open), clock-t31 (held), clock-t33 (open, what to run comes as an agent's run request), " +
-    "clock-t34 (open, its run request comes once your own steps are recorded met)"]);
+  assert.deepEqual(got.map((s) => s.text), ["your chores: p1-t30-builders (open), p1-t31-builders (held), p1-t33-builders (open, what to run comes as an agent's run request), " +
+    "p1-t34-builders (open, its run request comes once your own steps are recorded met)"]);
   const kinds = H.signals(doc).map((s) => s.kind);
   assert.ok(kinds.lastIndexOf("floor") < kinds.indexOf("owner") && kinds.indexOf("owner") < kinds.indexOf("mcp"));
   assert.deepEqual(H.signals(DOC).filter((s) => s.kind === "owner"), [], "none, no line");
 });
 
 test("an open task the kit does not hand out for a wait is on Health, with what it waits on (the review of #41)", () => {
-  const f = { waiting: [{ task: "clock-t32", on: ["setup:fence-key"] }] };
-  assert.deepEqual(H.floorLines(f, NOW).map((l) => l.text), ["open, not handed out: clock-t32 waits on setup:fence-key"]);
+  const f = { waiting: [{ task: "p1-t32-builders", on: ["setup:fence-key"] }] };
+  assert.deepEqual(H.floorLines(f, NOW).map((l) => l.text), ["open, not handed out: p1-t32-builders waits on setup:fence-key"]);
 });

@@ -25,7 +25,7 @@ class OnDemand(TS.TaskState):
         self.up, self.started, self.stopped, self.alarms, self.handed = set(), [], [], [], []
         self.gate = False
         self.lanes = {}
-        self.goal("clock-g1", "working")          # the review of #35 (item 2): the kit starts only a working goal's task
+        self.goal("p1-clock1", "working")          # the review of #35 (item 2): the kit starts only a working goal's task
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "the goal")
 
@@ -35,11 +35,11 @@ class OnDemand(TS.TaskState):
         with open(os.path.join(goals, gid + ".md"), "w") as h:
             h.write("---\ntype: goal\nid: %s\nstate: %s\ntags: [goal]\n---\n\n# %s\n" % (gid, state, gid))
 
-    def task_note(self, tid, goal="clock-g1", state="open", rank=2):
+    def task_note(self, tid, goal="p1-clock1", state="open", rank=2):
         d = os.path.join(self.vault, "Board", "Tasks", goal)
         os.makedirs(d, exist_ok=True)
         with open(os.path.join(d, tid + ".md"), "w") as h:
-            h.write(TS.TASK.replace("clock-t2", tid).replace("clock-g1", goal).replace("state: open", "state: " + state)
+            h.write(TS.TASK.replace("p1-t2-builders", tid).replace("p1-clock1", goal).replace("state: open", "state: " + state)
                     .replace("rank: 2", "rank: %d" % rank))
         self.git("add", "-A")
         self.git("commit", "-q", "-m", tid)
@@ -61,13 +61,13 @@ class OnDemand(TS.TaskState):
 
     def test_a_task_claimed_before_the_install_with_no_order_is_found_to_resume(self):
         # v19.3: the v18.2 install's plan still lists it; the orchestrator's job list that resumed it retired (K10)
-        self.task_note("clock-t1", state="claimed", rank=5)         # claimed by the vault before v18.2, no order yet
+        self.task_note("p1-t1-builders", state="claimed", rank=5)         # claimed by the vault before v18.2, no order yet
         import floor
         found = floor.place(self.config(), NOW)
         self.assertEqual(found, [])
         resume = floor.to_resume(self.config())
-        self.assertEqual(resume, ["clock-t1"])
-        self.assertIn("clock-t1", " ".join(floor.plan_lines(found, resume)))
+        self.assertEqual(resume, ["p1-t1-builders"])
+        self.assertIn("p1-t1-builders", " ".join(floor.plan_lines(found, resume)))
 
     def task_state(self, task):
         import floor
@@ -79,7 +79,7 @@ class TheWatcher(F.Floor):
     the planner, in the orchestrator's place."""
 
     def test_a_stopped_on_demand_planner_is_not_down_and_owed_no_poke(self):
-        self.put("planner", "2027-01-15-builders-clock-t2-which-branch.md",
+        self.put("planner", "2027-01-15-builders-t2-which-branch.md",
                  [("From", "builders"), ("Asking for", "a decision")], "Which?\n", minutes_old=60)
         import fleetwatch
         out = fleetwatch.mail_pass(self.config(), NOW, lanes={}, poke=lambda s, l: self.poked.append((s, l)),
@@ -92,7 +92,7 @@ class TheWatcher(F.Floor):
         import fleetwatch
         out = fleetwatch.open_pass(self.config(), NOW, lanes={}, poke=lambda s, l: self.poked.append((s, l)),
                                    running=lambda s: True, gate_shut=lambda: False,
-                                   tasks=[("clock-t2", "open", NOW - 3600)])
+                                   tasks=[("p1-t2-builders", "open", NOW - 3600)])
         self.assertEqual((out, self.poked), ([], []))
 
     def test_the_fresh_pass_leaves_an_on_demand_planner_to_the_floor(self):

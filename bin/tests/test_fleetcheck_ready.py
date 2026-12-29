@@ -3,7 +3,7 @@
 worked out by the kit (bin/unplanned.py, test_v19_3_goal_opens.py). Its 27 cases retired with it.
 
 What stays is the sample vault they were built on, which the design tools' tests (test_v18_7_design_tools.py) use: the
-toy vault (test_fleetcheck.Vault) with a third goal, clock-g3, whose section names its contract (shapes, examples,
+toy vault (test_fleetcheck.Vault) with a third goal, p1-clock3, whose section names its contract (shapes, examples,
 failure behaviour), with the owner's call recorded as `approved::` and its setup stated.
 
     python3 -m unittest discover -s bin/tests -p 'test_fleetcheck_ready.py'
@@ -20,7 +20,7 @@ from test_fleetcheck import Vault  # noqa: E402
 
 SECTION = """
 ## The clock rings a bell
-state:: planned · tasks:: [[clock-t7]] · contracts:: [[Clock to Bell]] ^clock-bell
+state:: planned · tasks:: [[p1-t7-builders]] · contracts:: [[Clock to Bell]] ^clock-bell
 
 The clock rings the bell on the tick of every hour, as [[D-0002 The Bell Rings Hourly]] decided.
 approved:: [[D-0002 The Bell Rings Hourly]]
@@ -34,17 +34,17 @@ tags: [spec, interface]
 # Clock to Bell
 
 ## Shapes
-state:: planned · tasks:: [[clock-t7]] ^bell-shapes
+state:: planned · tasks:: [[p1-t7-builders]] ^bell-shapes
 
 A ring is one line, `ring <hour>`.
 
 ## Examples
-state:: planned · tasks:: [[clock-t7]] ^bell-examples
+state:: planned · tasks:: [[p1-t7-builders]] ^bell-examples
 
 `ring 14` at the tick of 14:00.
 
 ## Failure behaviour
-state:: planned · tasks:: [[clock-t7]] ^bell-failure
+state:: planned · tasks:: [[p1-t7-builders]] ^bell-failure
 
 A bell that does not answer is rung once more on the next tick, then left.
 """
@@ -63,15 +63,15 @@ The bell rings once an hour, never on every tick: a bell on every tick is noise.
 
 GOAL = """---
 type: goal
-id: clock-g3
+id: p1-clock3
 spec: ["[[The Tick Clock]]", "[[Clock to Bell]]"]
 target: 2026-12
-after: ["[[clock-g1]]"]
+after: ["[[p1-clock1]]"]
 state: planned
 tags: [goal]
 ---
 
-# clock-g3 · The clock rings the hour
+# p1-clock3 · The clock rings the hour
 
 reviewed:: 2026-11-02
 
@@ -83,17 +83,17 @@ setup::
 
 ## Requirements
 
-- The bell rings on the tick of every hour and on no other. ^clock-g3-r1
+- The bell rings on the tick of every hour and on no other. ^p1-clock3-r1
 
 ## Tasks
 
-- [[clock-t7]]
+- [[p1-t7-builders]]
 """
 
 TASK = """---
 type: task
-id: clock-t7
-goal: "[[clock-g3]]"
+id: p1-t7-builders
+goal: "[[p1-clock3]]"
 builds: ["[[The Tick Clock#^clock-bell]]"]
 component: store
 waits_for: []
@@ -103,11 +103,11 @@ replaces: []
 tags: [task]
 ---
 
-# clock-t7 · The clock rings the bell
+# p1-t7-builders · The clock rings the bell
 
 ## Requirements
 
-- The clock rings the bell once on the tick of each hour. ^clock-t7-r1
+- The clock rings the bell once on the tick of each hour. ^t7-r1
 
 ## Log
 
@@ -116,11 +116,11 @@ tags: [task]
 
 REVIEW = """---
 type: review
-goal: "[[clock-g3]]"
+goal: "[[p1-clock3]]"
 tags: [review]
 ---
 
-# clock-g3 readiness review
+# p1-clock3 readiness review
 
 - [x] [[The Tick Clock#^clock-bell]] ready
 - [x] [[Clock to Bell]] ready: shapes, examples and what happens when the bell does not answer
@@ -135,12 +135,12 @@ None.
 
 ## Survey
 
-- Is the bell's port open on the machine? For clock-t7, filed in the opening batch.
+- Is the bell's port open on the machine? For p1-t7-builders, filed in the opening batch.
 
 ## Misses
 """
 
-REVIEW_REL = "Design/clock-g3 readiness review.md"
+REVIEW_REL = "Design/p1-clock3 readiness review.md"
 
 
 class Ready(Vault):
@@ -150,8 +150,8 @@ class Ready(Vault):
             h.write(SECTION)
         self.write("Specs/Interfaces/Clock to Bell.md", INTERFACE)
         self.write("Decisions/D-0002 The Bell Rings Hourly.md", DECISION)
-        self.write("Board/Goals/clock-g3.md", GOAL)
-        self.write("Board/Tasks/clock-t7.md", TASK)
+        self.write("Board/Goals/p1-clock3.md", GOAL)
+        self.write("Board/Tasks/p1-t7-builders.md", TASK)
         self.write(REVIEW_REL, REVIEW)
 
     def run_main(self, *argv):
@@ -176,7 +176,7 @@ class Retired(Ready):
     def test_the_readiness_check_is_gone(self):
         import fleetcheck
         self.assertFalse(hasattr(fleetcheck, "ready") or hasattr(fleetcheck, "Readiness"))
-        for argv in (("vault", "--ready", "clock-g3"), ("vault", "--ready", "clock-g3", "--json")):
+        for argv in (("vault", "--ready", "p1-clock3"), ("vault", "--ready", "p1-clock3", "--json")):
             with self.subTest(argv=argv):
                 code, out, err = self.run_main(*argv)
                 self.assertEqual((code, out), (2, ""))

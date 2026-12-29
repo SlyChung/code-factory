@@ -87,15 +87,15 @@ class Stalls(F.Floor):
         self.floor_pass(now=NOW + 49 * HOUR)
         stuck = self.health(NOW + 49 * HOUR)["stuck"]
         self.assertEqual([(s["order"], s["task"], s["stage"], s["waits_on"]) for s in stuck],
-                         [(n, "clock-t2", "tests out", "builders")])
+                         [(n, "p1-t2-builders", "tests out", "builders")])
         self.assertEqual(stuck[0]["since"], "2027-01-15T08:00:00+00:00")
 
     def test_the_three_counts_from_a_sample_day(self):
         n = self.tests_out()
         self.done(n, "tests", "abc1234")                                                   # acted on
-        self.put("orchestrator", "2027-01-15-builders-clock-t2-which-branch.md",
-                 [("From", "builders"), ("Asking for", "a decision"), ("Task", "clock-t2")], "Which branch?\n")  # left
-        self.verdict("tests accepted", "abc1234", task="clock-t9")                            # left: fails closed
+        self.put("orchestrator", "2027-01-15-builders-t2-which-branch.md",
+                 [("From", "builders"), ("Asking for", "a decision"), ("Task", "p1-t2-builders")], "Which branch?\n")  # left
+        self.verdict("tests accepted", "abc1234", task="p1-t9-builders")                            # left: fails closed
         self.floor_pass()
         self.floor_pass()                                                                  # nothing counted twice
         other = self.issue()

@@ -114,11 +114,11 @@ class Held(Halts):
 
     def test_a_letter_marked_stuck_inside_the_halt_is_held(self):
         self.halted(NOON - 7200)
-        self.put("builders/2026-10-12-orchestrator-clock-t2-go.md")
-        self.put("builders/2026-10-11-orchestrator-clock-t2-old.md")
-        self.line(kind="stuck", agent="builders", letter="2026-10-12-orchestrator-clock-t2-go.md", pokes=3,
+        self.put("builders/2026-10-12-orchestrator-t2-go.md")
+        self.put("builders/2026-10-11-orchestrator-t2-old.md")
+        self.line(kind="stuck", agent="builders", letter="2026-10-12-orchestrator-t2-go.md", pokes=3,
                   since=NOON - 3600, t=NOON - 3000)
-        self.line(kind="stuck", agent="builders", letter="2026-10-11-orchestrator-clock-t2-old.md", pokes=3,
+        self.line(kind="stuck", agent="builders", letter="2026-10-11-orchestrator-t2-old.md", pokes=3,
                   since=NOON - 86400, t=NOON - 80000)
         got = {s["letter"][:10]: s.get("held", False) for s in self.source().stuck_now()}
         self.assertEqual(got, {"2026-10-12": True, "2026-10-11": False})
@@ -141,16 +141,16 @@ class Floor(Halts):
         factory_site.use(site)
         iso = lambda t: zulu(t).replace("Z", "+00:00")   # noqa: E731
         self.shape = {
-            "stuck": [{"order": "job-7", "task": "clock-t2", "stage": "tests", "waits_on": "builders",
+            "stuck": [{"order": "wo7", "task": "p1-t2-builders", "stage": "tests", "waits_on": "builders",
                        "since": iso(NOON - 3600)},
-                      {"order": "job-3", "task": "clock-t1", "stage": "build", "waits_on": "gauges",
+                      {"order": "wo3", "task": "p1-t1-builders", "stage": "build", "waits_on": "gauges",
                        "since": iso(NOON - 90000)}],
             "held": [], "waiting": [], "days": [], "trades_today": {},
-            "idle_free": [{"trade": "builders", "hours": 30, "free": "job-9"}],
+            "idle_free": [{"trade": "builders", "hours": 30, "free": "wo9"}],
             "findings": [{"tone": "red", "what": "builders not working: 3 told, no reply", "since": iso(NOON - 3000)},
                          {"tone": "amber", "what": "left a letter", "letter": "x.md", "since": iso(NOON - 3000)}],
-            "board": {"for_owner": [{"order": "job-11", "agent": "gauges", "why": "held 30 h"},
-                                    {"order": "job-12", "agent": "builders", "why": "stuck"}]}}
+            "board": {"for_owner": [{"order": "wo11", "agent": "gauges", "why": "held 30 h"},
+                                    {"order": "wo12", "agent": "builders", "why": "stuck"}]}}
         fake = types.ModuleType("floor")
         fake.health_at = lambda *a, **k: copy.deepcopy(self.shape)
         before = sys.modules.get("floor")
@@ -195,10 +195,10 @@ class PastTheLimit(unittest.TestCase):
     def test_an_order_s_age_leaves_halted_time_out(self):
         H = W.H
         plain = W.by_id(W.build(held_limit_hours=24)["orders"])
-        self.assertEqual(plain["job-11"]["hold"]["age"], 50 * H)
+        self.assertEqual(plain["p1-t1305-wo11-store-the-piece"]["hold"]["age"], 50 * H)
         doc = W.build(held_limit_hours=24, halts=[{"from": W.NOW - 40 * H, "to": W.NOW - 10 * H}])
-        self.assertEqual(W.by_id(doc["orders"])["job-11"]["hold"]["age"], 20 * H)
-        self.assertNotIn("job-11", doc["summary"]["past_limit"]["others"], "not past its limit because of a halt")
+        self.assertEqual(W.by_id(doc["orders"])["p1-t1305-wo11-store-the-piece"]["hold"]["age"], 20 * H)
+        self.assertNotIn("p1-t1305-wo11-store-the-piece", doc["summary"]["past_limit"]["others"], "not past its limit because of a halt")
         self.assertEqual(doc["health"]["summary"]["others"], len(doc["summary"]["past_limit"]["others"]))
 
     def test_what_waits_on_the_owner_keeps_its_wall_clock_age(self):
@@ -206,15 +206,15 @@ class PastTheLimit(unittest.TestCase):
         H = W.H
         doc = W.build(held_limit_hours=24, halts=[{"from": W.NOW - 30 * H, "to": W.NOW, "open": True}])
         orders = W.by_id(doc["orders"])
-        self.assertEqual((orders["job-6"]["hold"]["kind"], orders["job-6"]["hold"]["age"]), ("run", 30 * H))
-        self.assertEqual(orders["job-5"]["hold"]["age"], 5 * H, "a question to the owner too")
-        self.assertEqual(orders["job-11"]["hold"]["age"], 20 * H, "what waits on anyone else leaves the halt out")
+        self.assertEqual((orders["p1-t1503-wo6-store-the-piece"]["hold"]["kind"], orders["p1-t1503-wo6-store-the-piece"]["hold"]["age"]), ("run", 30 * H))
+        self.assertEqual(orders["p1-t1502-wo5-store-the-piece"]["hold"]["age"], 5 * H, "a question to the owner too")
+        self.assertEqual(orders["p1-t1305-wo11-store-the-piece"]["hold"]["age"], 20 * H, "what waits on anyone else leaves the halt out")
         # M-5 (package 19): a stuck order, which the Board lists under "Needs you", keeps its wall-clock age too
-        self.assertEqual((orders["job-12"]["hold"]["kind"], orders["job-12"]["hold"]["age"]), ("stuck", 4 * H))
-        stuck_row = [w for w in doc["health"]["waiting"] if w["order"] == "job-12"]
+        self.assertEqual((orders["p1-t1302-wo12-store-the-piece"]["hold"]["kind"], orders["p1-t1302-wo12-store-the-piece"]["hold"]["age"]), ("stuck", 4 * H))
+        stuck_row = [w for w in doc["health"]["waiting"] if w["order"] == "p1-t1302-wo12-store-the-piece"]
         self.assertEqual([(w["row"], w["age"]) for w in stuck_row], [("stuck", 4 * H)], "Health's waiting chart too")
-        self.assertEqual(doc["summary"]["stuck"], ["job-12"])
-        self.assertEqual(doc["summary"]["past_limit"], {"you": ["job-6"], "others": []})
+        self.assertEqual(doc["summary"]["stuck"], ["p1-t1302-wo12-store-the-piece"])
+        self.assertEqual(doc["summary"]["past_limit"], {"you": ["p1-t1503-wo6-store-the-piece"], "others": []})
         self.assertEqual(doc["health"]["summary"]["you"], 1)
 
     def test_the_work_source_reads_the_halted_spans_from_the_record(self):

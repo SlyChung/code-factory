@@ -1,4 +1,4 @@
-"""runnumbers.py -- every run request's number, R-<n> (v16.5, K1). Standard library only.
+"""runnumbers.py -- every run request's number, run<n> (v16.5, K1). Standard library only.
 
 A request takes the next number the first time an owner-side reader sees it (`factory runs` and the console,
 `factory run`, `factory deny`, the auto-denial); the number is never reused, whatever the request's verdict. The record
@@ -9,7 +9,7 @@ seeing one new request at once give it one number.
 ensure() numbers every request not yet numbered in the queue, in running/, withdrawn/ and handled/, oldest first: a handled one
 by its first verdict's time, any other by its file's. On a factory's first run that is the backfill of its history; after
 that, the new requests. A request is its id (its file name without .md): one rewritten keeps its number; one refiled is
-a new file under a new id, and gets a new number (`refiles: R-<n>` names its predecessor).
+a new file under a new id, and gets a new number (`refiles: run<n>` names its predecessor).
 
 The monitor reads the record (numbers_by_id) and never writes it.
 """
@@ -18,8 +18,12 @@ import fcntl
 import json
 import os
 import re
+import sys
 
-NUMBER_RE = re.compile(r"^[Rr]-?([1-9][0-9]*)$|^([1-9][0-9]*)$")
+sys.path[:0] = [p for p in (os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hooks"),) if p not in sys.path]
+import mailnames  # noqa: E402
+import names as naming  # noqa: E402
+
 WHEN_RE = re.compile(r"^\*\*When:\*\*\s*(\S+)", re.MULTILINE)
 BATCH_RE = re.compile(r"^batch:[ \t]*(\S+)[ \t]*$", re.MULTILINE)
 
@@ -29,13 +33,28 @@ def path(config):
 
 
 def label(n):
-    return "R-%d" % n if n else ""
+    """A request's number as its identity: run57; "" when it has none yet."""
+    return naming.beside("runs", n) if n else ""
+
+
+def known(config):
+    """The board's names as they are now; none where there is no board to read (yet)."""
+    import board
+    return board.names_now(config.vault_dir)
+
+
+def name(n, rid, known_):
+    """v2.0.0 (K2): a request's full name: its number, after the phase and the task it is of (p3-t212-run57). "" with no number."""
+    if not n:
+        return ""
+    about = mailnames.about(rid + ".md", known_) or {}
+    return naming.beside("runs", n, about.get("task") or about.get("goal"))
 
 
 def parse_number(text):
-    """"57", "R-57" or "r57" -> 57; anything else -> None."""
-    m = NUMBER_RE.match(str(text or "").strip())
-    return int(m.group(1) or m.group(2)) if m else None
+    """"57", "run57" or "p3-t212-run57" -> 57; anything else -> None."""
+    text = str(text or "").strip()
+    return int(text) if re.fullmatch(r"[1-9][0-9]*", text) else naming.number_in("runs", text)
 
 
 def _records(handle):

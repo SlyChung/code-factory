@@ -224,7 +224,7 @@ class LeftInTheBox(Pane):
         self.standin("builders")
         self.standin("readers")
         config = self.config()
-        line = self.loop_mod().OPEN_LINE % (self.other, "clock-t2", "builders")
+        line = self.loop_mod().OPEN_LINE % (self.other, "p1-t2-builders", "builders")
         self.as_v20_2("builders", line)
         self.as_v20_2("readers", "/clear", self.loop_mod().start_line(config, "readers"))
         import typist
@@ -377,7 +377,7 @@ class Review53(Pane):
         import typist
         self.standin("builders")
         config = self.config()
-        line = self.loop_mod().OPEN_LINE % (self.other, "clock-t2", "builders")
+        line = self.loop_mod().OPEN_LINE % (self.other, "p1-t2-builders", "builders")
         self.left("builders", line)
         got = typist.send(config, "builders", "/clear", "clear", now=NOW + MIN)
         self.assertNotEqual(got[0], "submitted", got)
@@ -397,7 +397,7 @@ class Review53(Pane):
         import typist
         self.standin("builders", never=True, collapse=40)
         config = self.config()
-        line = self.loop_mod().OPEN_LINE % (self.other, "clock-t2", "builders")
+        line = self.loop_mod().OPEN_LINE % (self.other, "p1-t2-builders", "builders")
         self.assertEqual(typist.send(config, "builders", line, "tell", now=NOW)[0], "held")
         self.assertIn("[Pasted text", self.pane("builders"))
         got = typist.send(config, "builders", line, "tell", now=NOW + MIN)
@@ -418,7 +418,7 @@ class Review53(Pane):
 
     def test_the_pass_puts_no_box_right_with_the_gate_shut_or_the_turn_running(self):
         self.standin("builders")
-        line = self.loop_mod().OPEN_LINE % (self.other, "clock-t2", "builders")
+        line = self.loop_mod().OPEN_LINE % (self.other, "p1-t2-builders", "builders")
         self.left("builders", line)
         theloop = self.loop_mod()
         theloop.loop_pass(self.config(), NOW, running=lambda stem: stem in self.up, lanes=self.lanes(NOW),
@@ -470,7 +470,7 @@ class Review53Second(Pane):
         import typist
         self.standin("builders", never=True)
         config = self.config()
-        line = self.loop_mod().OPEN_LINE % (self.other, "clock-t2", "builders")
+        line = self.loop_mod().OPEN_LINE % (self.other, "p1-t2-builders", "builders")
         target = config.session("builders") + ":"
         subprocess.run(["tmux", "send-keys", "-t", target, "-l", line])
         time.sleep(0.3)
@@ -481,7 +481,7 @@ class Review53Second(Pane):
         import typist
         self.standin("builders")
         config = self.config()
-        line = self.loop_mod().OPEN_LINE % (self.other, "clock-t2", "builders")
+        line = self.loop_mod().OPEN_LINE % (self.other, "p1-t2-builders", "builders")
         self.left("builders", line)
         led = typist.read_ledger(config, "builders")
         led["unsent"]["named"] = True
@@ -495,7 +495,7 @@ class Review53Second(Pane):
         self.standin("builders")
         theloop, config = self.loop_mod(), self.config()
         self.pass_(NOW)
-        line = theloop.OPEN_LINE % (self.other, "clock-t2", "builders")
+        line = theloop.OPEN_LINE % (self.other, "p1-t2-builders", "builders")
         self.left("builders", line)
         st = theloop.read_state(config)
         st.setdefault("clears_owed", {})["builders"] = {"why": "owed", "line": True, "since": NOW}
@@ -511,7 +511,7 @@ class Review53Second(Pane):
         import fleetagent
         self.standin("builders")
         config = self.config()
-        line = self.loop_mod().OPEN_LINE % (self.other, "clock-t2", "builders")
+        line = self.loop_mod().OPEN_LINE % (self.other, "p1-t2-builders", "builders")
         self.left("builders", line)
         got = fleetagent.poke(config, "builders", None, "/a/letter.md")
         self.assertTrue(got.startswith("poked"), got)
@@ -540,7 +540,7 @@ class Review53Third(Pane):
         import fleetagent
         import fleetwatch
         self.standin("builders")
-        line = self.loop_mod().OPEN_LINE % (self.other, "clock-t2", "builders")
+        line = self.loop_mod().OPEN_LINE % (self.other, "p1-t2-builders", "builders")
         self.left("builders", line)
         with mock.patch.object(fleetwatch, "gate_is_shut", lambda config, now=None: True):
             got = fleetagent.poke(self.config(), "builders", None, "/a/letter.md")
@@ -553,7 +553,7 @@ class Review53Third(Pane):
         self.standin("builders")
         theloop, config = self.loop_mod(), self.config()
         self.pass_(NOW)
-        line = theloop.OPEN_LINE % (self.other, "clock-t2", "builders")
+        line = theloop.OPEN_LINE % (self.other, "p1-t2-builders", "builders")
         self.left("builders", line)
         st = theloop.read_state(config)
         st.setdefault("clears_owed", {})["builders"] = {"why": "owed", "line": False, "since": NOW}
@@ -678,7 +678,7 @@ class Review53Loop(L.Loop):
         self.run_pass(NOW)
         r = self.run_board("idle", "readers", where="readers")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        r = self.run_board("add", "order", "clock-t2", "readers", where="planner")   # freed at the pass's start
+        r = self.add_order()   # freed at the pass's start
         self.assertEqual(r.returncode, 0, r.stderr)
         lanes = {s: {"state": "idle", "context_tokens": None, "last_call": NOW + MIN, "subs_running": 0} for s in self.up}
         self.loop.loop_pass(self.config(), NOW + MIN, send=lambda stem, keys: self.typed.append((stem, keys)),

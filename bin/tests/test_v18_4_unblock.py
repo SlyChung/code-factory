@@ -19,11 +19,11 @@ def item(rid, task, after=()):
     return {"id": rid, "task": task, "after_ids": list(after)}
 
 
-OLD = "2026-10-28-builders-clock-t1-x-old"
-HEAD = "2026-10-29-builders-clock-t2-a-head"
-ONE = "2026-10-29-builders-clock-t3-b-one"
-TWO = "2026-10-29-builders-clock-t3-c-two"
-THREE = "2026-10-29-builders-clock-t2-d-three"
+OLD = "2026-10-28-builders-t1-x-old"
+HEAD = "2026-10-29-builders-t2-a-head"
+ONE = "2026-10-29-builders-t3-b-one"
+TWO = "2026-10-29-builders-t3-c-two"
+THREE = "2026-10-29-builders-t2-d-three"
 
 
 class Counting(unittest.TestCase):
@@ -31,8 +31,8 @@ class Counting(unittest.TestCase):
         sys.path.insert(0, T.BIN)
         import fleetruns
         self.fr = fleetruns
-        self.items = [item(OLD, "clock-t1"), item(HEAD, "clock-t2"), item(ONE, "clock-t3", [HEAD]),
-                      item(TWO, "clock-t3", [ONE]), item(THREE, "clock-t2", [HEAD])]
+        self.items = [item(OLD, "p1-t1-builders"), item(HEAD, "p1-t2-builders"), item(ONE, "p1-t3-builders", [HEAD]),
+                      item(TWO, "p1-t3-builders", [ONE]), item(THREE, "p1-t2-builders", [HEAD])]
 
     def test_the_count_shown_is_the_count_held(self):
         held = self.fr.holds_up(self.items)
@@ -57,11 +57,11 @@ class Counting(unittest.TestCase):
 class TheQueue(T.Console):
     def test_entries_come_in_that_order_and_carry_the_count(self):
         sys.path[:0] = [T.BIN, os.path.join(T.KIT, "hooks")]
-        old, _ = self.file(T.request(cwd=self.P("builders"), user=self.user, task="clock-t1"), task="clock-t1",
-                           slug="x-old", name="2026-10-28-builders-clock-t1-%s-x-old.md" % T.WO)
+        old, _ = self.file(T.request(cwd=self.P("builders"), user=self.user, task="p1-t1-builders"), task="p1-t1-builders",
+                           slug="x-old", name="2026-10-28-builders-%s-x-old.md" % T.WO)
         head, _ = self.file(T.request(cwd=self.P("builders"), user=self.user), slug="a-head")
-        one, _ = self.file(T.request(cwd=self.P("builders"), user=self.user, task="clock-t3",
-                                     extra="after: %s\n" % head), task="clock-t3", slug="b-one")
+        one, _ = self.file(T.request(cwd=self.P("builders"), user=self.user, task="p1-t3-builders",
+                                     extra="after: %s\n" % head), task="p1-t3-builders", slug="b-one")
         os.environ["FACTORY_TOML"] = self.toml
         self.addCleanup(os.environ.pop, "FACTORY_TOML", None)
         import factory_config
@@ -87,7 +87,7 @@ class TheScreen(C.Machine):
         self.assertIn("holds 2 tasks · 3 requests", lines[0])
 
     def test_a_sequence_counts_everything_in_it(self):
-        a, b, c = C.entry(C.A), C.entry(C.B, task="clock-t3"), C.entry(C.C, task="clock-t4")
+        a, b, c = C.entry(C.A), C.entry(C.B, task="p1-t3-builders"), C.entry(C.C, task="p1-t4-builders")
         a["after_ids"], b["after_ids"], c["after_ids"] = [], [C.A], [C.B]
         self.load(a, b, c)
         line = [l for l in self.text().splitlines() if "SEQUENCE" in l][0]

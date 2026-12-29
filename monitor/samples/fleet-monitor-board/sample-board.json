@@ -3,19 +3,20 @@
  "goal": {
   "accomplished": null,
   "after": [
-   "clock-g1"
+   "p1-clock1"
   ],
   "broken": [
-   "clock-t2-r1"
+   "t2-r1"
   ],
+  "broken_task": "p1-t2-builders",
   "first_hold": {
    "kind": "you",
-   "run_id": "2026-10-28-parcels-clock-t5-load-test",
+   "run_id": "2026-10-28-parcels-t5-load-test",
    "since": "2026-10-28",
    "source": "run",
    "text": "run the ledger's load test, which needs root"
   },
-  "id": "clock-g2",
+  "id": "p1-clock2",
   "owner_steps": [],
   "phase": null,
   "progress": {
@@ -31,7 +32,7 @@
    {
     "check": null,
     "commit": null,
-    "id": "clock-g2-r1",
+    "id": "p1-clock2-r1",
     "owner_run": false,
     "replaced_by": [],
     "result": null,
@@ -45,7 +46,7 @@
   "time": null,
   "title": "The store commits each tick",
   "waiting": [
-   "clock-t4-r2"
+   "t4-r2"
   ],
   "week": null
  },
@@ -53,9 +54,9 @@
   {
    "date": "2026-10-27",
    "from": "pipeworks",
-   "id": "2026-10-27-pipeworks-clock-t2-reindex",
+   "id": "2026-10-27-pipeworks-t2-reindex",
    "t": 1793109600.0,
-   "task": "clock-t2",
+   "task": "p1-t2-builders",
    "verdict": "ran, exit 0"
   }
  ],
@@ -66,17 +67,17 @@
  },
  "queue": [
   {
-   "batch": "clock-g2-close",
+   "batch": "p1-clock2-close",
    "date": "2026-10-28",
    "from": "parcels",
-   "id": "2026-10-28-parcels-clock-t5-load-test",
+   "id": "2026-10-28-parcels-t5-load-test",
    "notify": "inspector",
-   "output": "clock-t5-load.txt",
+   "output": "p1-t5-builders-load.txt",
    "owner_test": true,
    "purpose": "run the ledger's load test, which needs root",
    "root": true,
    "t": 1793192400.0,
-   "task": "clock-t5",
+   "task": "p1-t5-builders",
    "user": "root",
    "wo": null
   }
@@ -96,7 +97,7 @@
   "templates": {},
   "weeks": {}
  },
- "snapshot": "4c91cc1e2a6bd088",
+ "snapshot": "e6410d364f281959",
  "sources": {
   "board": {
    "conformance": 5,
@@ -127,7 +128,7 @@
  "tasks": [
   {
    "broken": [
-    "clock-t2-r1"
+    "t2-r1"
    ],
    "builds": [
     {
@@ -139,7 +140,7 @@
    "carried_from": null,
    "component": "store",
    "holds": [],
-   "id": "clock-t2",
+   "id": "p1-t2-builders",
    "orders": [],
    "owners": [
     "pipeworks"
@@ -151,7 +152,7 @@
     {
      "check": null,
      "commit": "9f8e7d6",
-     "id": "clock-t2-r1",
+     "id": "t2-r1",
      "owner_run": false,
      "replaced_by": [],
      "result": "failing",
@@ -160,10 +161,10 @@
     {
      "check": null,
      "commit": "8e7d6c5",
-     "id": "clock-t2-r2",
+     "id": "t2-r2",
      "owner_run": false,
      "replaced_by": [
-      "clock-t3-r1"
+      "t3-r1"
      ],
      "result": "replaced",
      "text": "The store makes no commit on an empty tick."
@@ -171,12 +172,12 @@
    ],
    "stages": [
     {
-     "order": "job-7",
+     "order": "wo7",
      "stage": "code done",
      "waits_on": null
     },
     {
-     "order": "job-8",
+     "order": "wo8",
      "stage": "code done",
      "waits_on": null
     }
@@ -199,7 +200,7 @@
    "carried_from": null,
    "component": "store",
    "holds": [],
-   "id": "clock-t3",
+   "id": "p1-t3-builders",
    "orders": [],
    "owners": [
     "pipeworks"
@@ -207,13 +208,13 @@
    "provisional": [],
    "rank": 2,
    "replaces": [
-    "clock-t2-r2"
+    "t2-r2"
    ],
    "requirements": [
     {
      "check": null,
      "commit": "9f8e7d6",
-     "id": "clock-t3-r1",
+     "id": "t3-r1",
      "owner_run": false,
      "replaced_by": [],
      "result": "passing",
@@ -222,7 +223,7 @@
    ],
    "stages": [
     {
-     "order": "job-9",
+     "order": "wo9",
      "stage": "code done",
      "waits_on": null
     }
@@ -245,10 +246,10 @@
    "carried_from": null,
    "component": "ledger",
    "holds": [],
-   "id": "clock-t4",
+   "id": "p1-t4-builders",
    "orders": [
-    "job-11",
-    "job-12"
+    "wo11",
+    "wo12"
    ],
    "owners": [
     "parcels",
@@ -261,7 +262,7 @@
     {
      "check": null,
      "commit": "e5f6a7b",
-     "id": "clock-t4-r1",
+     "id": "t4-r1",
      "owner_run": false,
      "replaced_by": [],
      "result": "pending",
@@ -270,7 +271,7 @@
     {
      "check": null,
      "commit": null,
-     "id": "clock-t4-r2",
+     "id": "t4-r2",
      "owner_run": true,
      "replaced_by": [],
      "result": "owner run",
@@ -279,12 +280,12 @@
    ],
    "stages": [
     {
-     "order": "job-11",
+     "order": "wo11",
      "stage": "code out",
      "waits_on": "pipeworks"
     },
     {
-     "order": "job-12",
+     "order": "wo12",
      "stage": "tests with the inspector",
      "waits_on": "inspector"
     }
@@ -309,15 +310,15 @@
    "holds": [
     {
      "kind": "you",
-     "run_id": "2026-10-28-parcels-clock-t5-load-test",
+     "run_id": "2026-10-28-parcels-t5-load-test",
      "since": "2026-10-28",
      "source": "run",
      "text": "run the ledger's load test, which needs root"
     }
    ],
-   "id": "clock-t5",
+   "id": "p1-t5-builders",
    "orders": [
-    "job-13"
+    "wo13"
    ],
    "owners": [
     "parcels",
@@ -330,7 +331,7 @@
     {
      "check": null,
      "commit": null,
-     "id": "clock-t5-r1",
+     "id": "t5-r1",
      "owner_run": false,
      "replaced_by": [],
      "result": null,
@@ -339,7 +340,7 @@
    ],
    "stages": [
     {
-     "order": "job-13",
+     "order": "wo13",
      "stage": "tests out",
      "waits_on": "pipeworks"
     }
@@ -362,9 +363,9 @@
    "carried_from": null,
    "component": "clock",
    "holds": [],
-   "id": "clock-t6",
+   "id": "p1-t6-builders",
    "orders": [
-    "job-14"
+    "wo14"
    ],
    "owners": [
     "pipeworks",
@@ -377,7 +378,7 @@
     {
      "check": null,
      "commit": "0a1b2c3",
-     "id": "clock-t6-r1",
+     "id": "t6-r1",
      "owner_run": false,
      "replaced_by": [],
      "result": "passing",
@@ -386,7 +387,7 @@
    ],
    "stages": [
     {
-     "order": "job-14",
+     "order": "wo14",
      "stage": "code done",
      "waits_on": null
     }
@@ -412,8 +413,9 @@
     {
      "design": true,
      "kind": "agent",
-     "letter": "2026-10-26-vault-clock-t7-restart-semantics",
+     "letter": "2026-10-26-vault-t7-restart-semantics",
      "mail_id": null,
+     "order": null,
      "sender": "vault",
      "since": "2026-10-26",
      "subject": "What a restart may lose",
@@ -421,7 +423,7 @@
      "wo": null
     }
    ],
-   "id": "clock-t7",
+   "id": "p1-t7-builders",
    "orders": [],
    "owners": [
     "pipeworks"
@@ -433,7 +435,7 @@
     {
      "check": null,
      "commit": null,
-     "id": "clock-t7-r1",
+     "id": "t7-r1",
      "owner_run": false,
      "replaced_by": [],
      "result": null,
@@ -461,10 +463,10 @@
    "holds": [
     {
      "kind": "blocked",
-     "task": "clock-t7"
+     "task": "p1-t7-builders"
     }
    ],
-   "id": "clock-t8",
+   "id": "p1-t8-builders",
    "orders": [],
    "owners": [
     "parcels"
@@ -476,7 +478,7 @@
     {
      "check": null,
      "commit": null,
-     "id": "clock-t8-r1",
+     "id": "t8-r1",
      "owner_run": false,
      "replaced_by": [],
      "result": null,
@@ -489,7 +491,7 @@
    "title": "The ledger reads the store's ticks",
    "type": "task",
    "waits_for": [
-    "clock-t7"
+    "p1-t7-builders"
    ]
   },
   {
@@ -501,8 +503,9 @@
     {
      "design": false,
      "kind": "agent",
-     "letter": "2026-10-28-pipeworks-clock-t9-old-test-list",
+     "letter": "2026-10-28-pipeworks-t9-old-test-list",
      "mail_id": null,
+     "order": null,
      "sender": "pipeworks",
      "since": "2026-10-28",
      "subject": "The old tests that read the ledger",
@@ -510,9 +513,9 @@
      "wo": null
     }
    ],
-   "id": "clock-t9",
+   "id": "p1-t9-builders",
    "orders": [
-    "job-15"
+    "wo15"
    ],
    "owners": [
     "pipeworks",
@@ -525,7 +528,7 @@
     {
      "check": null,
      "commit": null,
-     "id": "clock-t9-r1",
+     "id": "t9-r1",
      "owner_run": false,
      "replaced_by": [],
      "result": null,
@@ -534,7 +537,7 @@
    ],
    "stages": [
     {
-     "order": "job-15",
+     "order": "wo15",
      "stage": "tests returned",
      "waits_on": "orchestrator"
     }
@@ -559,8 +562,9 @@
    "holds": [
     {
      "kind": "you",
-     "letter": "2026-10-27-pipeworks-clock-t10-which-size-unit",
-     "mail_id": "2026-10-27-pipeworks-clock-t10-which-size-unit",
+     "letter": "2026-10-27-pipeworks-t10-which-size-unit",
+     "mail_id": "2026-10-27-pipeworks-t10-which-size-unit",
+     "order": null,
      "sender": "pipeworks",
      "since": "2026-10-27",
      "source": "letter",
@@ -568,9 +572,9 @@
      "wo": null
     }
    ],
-   "id": "clock-t10",
+   "id": "p1-t10-builders",
    "orders": [
-    "job-16"
+    "wo16"
    ],
    "owners": [
     "pipeworks",
@@ -583,7 +587,7 @@
     {
      "check": null,
      "commit": null,
-     "id": "clock-t10-r1",
+     "id": "t10-r1",
      "owner_run": false,
      "replaced_by": [],
      "result": null,
@@ -592,7 +596,7 @@
    ],
    "stages": [
     {
-     "order": "job-16",
+     "order": "wo16",
      "stage": "tests out",
      "waits_on": "pipeworks"
     }

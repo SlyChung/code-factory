@@ -18,6 +18,8 @@ import os
 import re
 import tomllib
 
+import names as naming
+
 KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENV = "FACTORY_TOML"
 TYPES = ("vault", "planner", "inspector", "trade", "millwright")
@@ -37,6 +39,7 @@ VAULT_RETIRED = ("tiers", "audiences", "agent_folders")
 # The kit's defaults, section by section (docs/build/factory.toml.md). A key the file leaves out takes these.
 # v19.1 (K3): the `factory board` commands that write; reading (jobs, show) is anyone's
 BOARD_COMMANDS = ("add phase", "add goal", "add task", "add requirement", "add order", "set", "edit", "priority", "pick", "done",
+                  "rename",                # v2.0.0 (K2): a goal's name, its phase in it
                   "stuck", "ask", "run", "wait", "rule", "answer", "result", "sign", "free", "gap", "idle",
                   "withdraw", "met",       # v19.3 (K4): the planner's
                   "checked",               # v19.4 (K4): the inspector's, on a merge order
@@ -291,7 +294,7 @@ DEFAULTS = {
                       "agree"],              # v22.3 (K3): the drop of a task that holds a requirement of the spec
             # v19.3 (K10, K2): the planner writes the board's goals, tasks, their requirements (each with its spec ID)
             # and orders, and keeps the gaps; the vault writes the spec
-            "planner": ["add goal", "add task", "add requirement", "edit", "add order", "gap", "set", "withdraw", "met",
+            "planner": ["add goal", "rename", "add task", "add requirement", "edit", "add order", "gap", "set", "withdraw", "met",
                         "answer",            # v21.11 (K3): the questions put to it, as every agent asked one
                         "idle", "fault",
                         "list", "merge", "drop", "move", "carry"],      # v22.3 (K1, K3, K7)
@@ -773,6 +776,9 @@ class Config:
             kind = entry["type"]
             if not pattern.match(stem):
                 raise ConfigError("%s: agent stem %r does not match naming.stem_pattern" % (self.path, stem))
+            if not naming.STEM_RE.fullmatch(stem):       # v2.0.0 (K2): it is a task's last part
+                raise ConfigError("%s: agent stem %r reads as a number of the board's (t2, wo7, q4, run5, gap6, r1): name the agent "
+                                  "otherwise" % (self.path, stem))
             if stem == self.layout["runs"]:
                 raise ConfigError("%s: agent stem %r is the run-request queue's folder (layout.runs)" % (self.path, stem))
             if stem == ISSUES:
@@ -1018,6 +1024,12 @@ class Config:
             if mine == box:
                 raise ConfigError("%s: [owner] mailbox %r is %s: set [owner] mailbox to a name of its own, a stem "
                                   "(lowercase letters, digits and _)" % (self.path, mine, whose))
+        if not naming.STEM_RE.fullmatch(mine):                    # v2.0.0 (K2): it is the last part of a task of the owner's own
+            import mailnames
+            could = mailnames.stem(mine)
+            raise ConfigError("%s: [owner] mailbox %r is no stem (a lowercase letter, then letters, digits and _, not a number of the "
+                              "board's like t2), and no letter or task could carry it: set [owner] mailbox to one%s" % (
+                                  self.path, mine, ", like %s" % could if could and naming.STEM_RE.fullmatch(could) else ""))
         old = self.owner.lower()
         if not given and old != mine:
             mail = self.correspondence

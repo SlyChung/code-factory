@@ -201,10 +201,10 @@ def lanes():
               "LETTER_KEPT")
             W("vault any mailbox: a letter there is kept (review #36)", a, P("correspondence/indexer/letter.md"), 2,
               "LETTER_KEPT")
-            W("vault any mailbox: a new letter", a, P("correspondence/indexer/a-new-letter.md"), 0)
+            W("vault any mailbox: a new letter", a, P("correspondence/indexer/2027-01-15-%s-a-new-letter.md" % a), 0)
             B("vault rm in mailbox", a, "rm %s" % P("correspondence/indexer/letter.md"), 0)
             continue
-        W("letter new file in other inbox", a, P("correspondence/%s/new_letter.md" % BOX[nxt]), 0)
+        W("letter new file in other inbox", a, P("correspondence/%s/2027-01-15-%s-new-letter.md" % (BOX[nxt], a)), 0)
         W("overwrite existing letter refused", a, P("correspondence/%s/letter.md" % BOX[nxt]), 2, "LETTER_KEPT")
         W("edit existing letter refused", a, P("correspondence/%s/letter.md" % BOX[nxt]), 2, "LETTER_KEPT", tool="Edit")
         W("letter below other handled refused", a, P("correspondence/%s/handled/new.md" % BOX[nxt]), 2, "MAILBOX_HANDLED")
@@ -217,7 +217,7 @@ def lanes():
         B("file letter to other inbox by mv", a, "mv %s %s" % (P("correspondence/%s/letter.md" % BOX[a]), P("correspondence/%s/from_%s.md" % (BOX[nxt], a))),
           0 if a == VAULT else 2, None if a == VAULT else "LETTER_MOVES")
         B("file letter into own handled by mv", a, "mv %s %s" % (P("correspondence/%s/letter.md" % BOX[a]), P("correspondence/%s/handled/letter.md" % BOX[a])), 0)
-        B("cp letter into other inbox", a, "cp %s %s" % (P(repo + "/notes.md"), P("correspondence/%s/cp_%s.md" % (BOX[nxt], a))), 0)
+        B("cp letter into other inbox", a, "cp %s %s" % (P(repo + "/notes.md"), P("correspondence/%s/2027-01-15-%s-cp.md" % (BOX[nxt], a))), 0)
         B("cp over other's letter", a, "cp %s %s" % (P(repo + "/notes.md"), P("correspondence/%s/letter.md" % BOX[nxt])), 2, "LETTER_KEPT")
         B("sed -i in other mailbox", a, "sed -i s/x/y/ %s" % P("correspondence/%s/letter.md" % BOX[nxt]), 2, "LETTER_KEPT")
         B("delete from everybody", a, "rm %s" % P("correspondence/everybody/note.md"), 2, "BROADCAST_DELETE")
@@ -422,9 +422,9 @@ def v18_1_window_upkeep():
 
 def v18_2_orders():
     """v18.2 (K1): the kit issues work-order numbers; `factory order` is the planner's alone."""
-    B("v18.2 orders: the planner takes a number", "planner", "factory order new clock-t2 builders", 0)
+    B("v18.2 orders: the planner takes a number", "planner", "factory order new p1-t2-builders builders", 0)
     for agent in ("builders", "vault", "inspector", "millwright"):
-        B("v18.2 orders: refused to %s" % agent, agent, "factory order new clock-t2 builders", 2, "ORDERS")
+        B("v18.2 orders: refused to %s" % agent, agent, "factory order new p1-t2-builders builders", 2, "ORDERS")
 
 
 def rulings_48_owner_only():
@@ -459,9 +459,9 @@ def v18_2_task_note():
     V18_2_TASK = V14_TASK.replace("state: %(state)s\n", "state: %(state)s\norders: [%(orders)s]\nholds: []\n") + \
         "\n## Log\n\n- 11-12 open\n- 11-13 claimed; orders %(orders)s\n"
     v = VAULT_DIR
-    t = v + "/Board/Tasks/bell-g1/bell-t5.md"
-    three = "wo-%d" % 3
-    note = lambda state="claimed", orders="wo-%d" % 3: V18_2_TASK % {"t": "bell-t5", "g": "bell-g1", "block": "bell-rings",
+    t = v + "/Board/Tasks/p1-bell1/p1-t1205-builders.md"
+    three = "wo3"
+    note = lambda state="claimed", orders="wo3": V18_2_TASK % {"t": "p1-t1205-builders", "g": "p1-bell1", "block": "bell-rings",
                                                                        "state": state, "what": "rings", "orders": orders}
     touch(t, note())
 
@@ -474,13 +474,13 @@ def v18_2_task_note():
     edit("v18.2 task note: the vault edits a requirement", "as its section says.", "as its section says, loudly.", 0)
     edit("v18.2 task note: the vault never moves the state", "state: claimed", "state: done", 2, "TASK_NOTE")
     write("v18.2 task note: nor by a Write", note(state="proposed done"), 2, "TASK_NOTE")
-    edit("v18.2 task note: nor the orders", "orders: [%s]" % three, "orders: [%s, %s]" % (three, "wo-%d" % 4), 2, "TASK_NOTE")
+    edit("v18.2 task note: nor the orders", "orders: [%s]" % three, "orders: [%s, %s]" % (three, "wo4"), 2, "TASK_NOTE")
     edit("v18.2 task note: nor the holds", "holds: []", 'holds: ["[[a-letter]]"]', 2, "TASK_NOTE")
     edit("v18.2 task note: nor a line of the log", "- 11-13 claimed; orders %s\n" % three, "- 11-13 claimed; orders %s\n- 11-14 held\n" % three,
          2, "TASK_NOTE")
     write("v18.2 task note: a note the fence cannot parse is refused", "no front matter at all\n", 2, "TASK_NOTE")
     write("v18.2 task note: a new note is the vault's to write", note(state="planned", orders=""), 0,
-          path=v + "/Board/Tasks/bell-g1/bell-t6.md")
+          path=v + "/Board/Tasks/p1-bell1/p1-t1206-builders.md")
     touch(t, note(state="planned", orders=""))
     edit("v18.2 task note: planned to open stays the vault's where the kit cannot read it", "state: planned", "state: open", 0)
     touch(t, note(state="open", orders="").replace("component: store", "component: vault"))
@@ -496,52 +496,52 @@ def v19_1_board():
     and READY stay for a vault not converted yet."""
     v = VAULT_DIR
     marker = v + "/Board/record/board.json"
-    t = v + "/Board/Tasks/bell-g1/bell-t7.md"
+    t = v + "/Board/Tasks/p1-bell1/p1-t1207-builders.md"
     touch(marker, '{"schema": 1}\n')
-    touch(v + "/Board/record/tasks/bell-g1/bell-t7.json", "{}\n")
-    touch(t, "---\ntype: task\nid: bell-t7\nstate: open\n---\n<!-- generated -->\n# bell-t7 · rings\n")
+    touch(v + "/Board/record/tasks/p1-bell1/p1-t1207-builders.json", "{}\n")
+    touch(t, "---\ntype: task\nid: p1-t1207-builders\nstate: open\n---\n<!-- generated -->\n# p1-t1207-builders · rings\n")
     W("v19.1 board: the vault writes no rendered task note", VAULT, P(t), 2, "BOARD")
     expect("v19.1 board: nor edits one [vault Edit]", VAULT, "Edit", {"file_path": P(t), "old_string": "state: open",
                                                                      "new_string": "state: claimed"}, 2, "BOARD")
-    W("v19.1 board: nor a goal note", VAULT, P(v + "/Board/Goals/bell-g1.md"), 2, "BOARD")
-    W("v19.1 board: nor a record file", VAULT, P(v + "/Board/record/tasks/bell-g1/bell-t7.json"), 2, "BOARD")
-    W("v19.1 board: nor a new record file", VAULT, P(v + "/Board/record/gaps/gap-1.json"), 2, "BOARD")
+    W("v19.1 board: nor a goal note", VAULT, P(v + "/Board/Goals/p1-bell1.md"), 2, "BOARD")
+    W("v19.1 board: nor a record file", VAULT, P(v + "/Board/record/tasks/p1-bell1/p1-t1207-builders.json"), 2, "BOARD")
+    W("v19.1 board: nor a new record file", VAULT, P(v + "/Board/record/gaps/gap1.json"), 2, "BOARD")
     B("v19.1 board: nor by a shell write", VAULT, "echo x >> %s" % P(t), 2, "BOARD")
     B("v19.1 board: nor removes the record", VAULT, "rm -rf %s" % P(v + "/Board/record"), 2, "BOARD")
     W("v19.1 board: the vault still writes its spec", VAULT, P(v + "/Specs/bell.md"), 0)
-    B("v19.1 board: the vault sets a task's field by command", VAULT, "factory board set bell-t7 rank=3", 0)
+    B("v19.1 board: the vault sets a task's field by command", VAULT, "factory board set p1-t1207-builders rank=3", 0)
     B("v19.3 board: the vault adds no requirement (the planner's)", VAULT,
-      "factory board add requirement bell-t7 'It rings.'", 2, "BOARD")
-    B("v19.3 board: the planner adds a requirement", "planner", "factory board add requirement bell-t7 'It rings.'", 0)
-    B("v19.1 board: and edits a line of a note", VAULT, "factory board edit bell-t7 'old line' 'new line'", 0)
+      "factory board add requirement p1-t1207-builders 'It rings.'", 2, "BOARD")
+    B("v19.3 board: the planner adds a requirement", "planner", "factory board add requirement p1-t1207-builders 'It rings.'", 0)
+    B("v19.1 board: and edits a line of a note", VAULT, "factory board edit p1-t1207-builders 'old line' 'new line'", 0)
     B("v19.3 board: the planner edits a line of a note too", "planner",
-      "factory board edit bell-t7 'old line' 'new line'", 0)
-    B("v19.3 board: a trade edits none", "builders", "factory board edit bell-t7 'old line' 'new line'", 2, "BOARD")
-    B("v19.1 board: the planner adds an order", "planner", "factory board add order bell-t7 builders", 0)
-    B("v19.1 board: the inspector rules", "inspector", "factory board rule wo-%d confirm" % 3, 0)
+      "factory board edit p1-t1207-builders 'old line' 'new line'", 0)
+    B("v19.3 board: a trade edits none", "builders", "factory board edit p1-t1207-builders 'old line' 'new line'", 2, "BOARD")
+    B("v19.1 board: the planner adds an order", "planner", "factory board add order p1-t1207-builders builders", 0)
+    B("v19.1 board: the inspector rules", "inspector", "factory board rule wo%d confirm" % 3, 0)
     for agent in ("builders", "planner", "vault", "inspector", "millwright"):
         B("v19.1 board: reading is anyone's", agent, "factory board jobs builders", 0)
-        B("v19.1 board: and show", agent, "factory board show bell-t7", 0)
+        B("v19.1 board: and show", agent, "factory board show p1-t1207-builders", 0)
         B("v19.3 board: and the unplanned board (K3)", agent, "factory board unplanned --phase 1", 0)
         B("v22.3 board: and a phase's two lists", agent, "factory board lists 1", 0)
         for what in ("propose", "approve"):
             B("v22.3 board: to %s them is the owner's" % what, agent, "factory board lists 1 %s" % what, 2, "BOARD")
         B("v21.11 board: and the commands' help", agent, "factory board --help", 0)
         B("v21.11 board: and another type's command's", agent, "factory board add goal -h", 0)
-    B("v19.3 board: the planner sets a task's field", "planner", "factory board set bell-t7 rank=3", 0)
-    B("v19.3 board: the planner sets no priority (the vault's)", "planner", "factory board priority bell-t7 3", 2,
+    B("v19.3 board: the planner sets a task's field", "planner", "factory board set p1-t1207-builders rank=3", 0)
+    B("v19.3 board: the planner sets no priority (the vault's)", "planner", "factory board priority p1-t1207-builders 3", 2,
       "BOARD")
-    B("v19.2 board: a trade picks its order (the forms are the agents')", "builders", "factory board pick wo-%d" % 3, 0)
+    B("v19.2 board: a trade picks its order (the forms are the agents')", "builders", "factory board pick wo%d" % 3, 0)
     B("v19.2 board: and files a run request by its form, the command quoted", "builders",
-      "factory board run wo-%d --command 'sudo make install' --why 'the service' --where 'built' --cwd /srv "
-      "--user root --changes 'installs it' --undo 'make uninstall' --batch bell-g1-open" % 3, 0)
-    B("v19.2 board: the planner picks nothing", "planner", "factory board pick wo-%d" % 3, 2, "BOARD")
+      "factory board run wo%d --command 'sudo make install' --why 'the service' --where 'built' --cwd /srv "
+      "--user root --changes 'installs it' --undo 'make uninstall' --batch p1-bell1-open" % 3, 0)
+    B("v19.2 board: the planner picks nothing", "planner", "factory board pick wo%d" % 3, 2, "BOARD")
     B("v19.1 board: nor signs a phase", "builders", "factory board sign 1 open", 2, "BOARD")
-    B("v19.1 board: the vault frees no order (the owner's)", VAULT, "factory board free wo-%d" % 3, 2, "BOARD")
-    B("v19.1 board: an unknown command is no agent's", VAULT, "factory board rewrite bell-t7", 2, "BOARD")
-    for rel in (marker, v + "/Board/record/tasks/bell-g1/bell-t7.json", t):
+    B("v19.1 board: the vault frees no order (the owner's)", VAULT, "factory board free wo%d" % 3, 2, "BOARD")
+    B("v19.1 board: an unknown command is no agent's", VAULT, "factory board rewrite p1-t1207-builders", 2, "BOARD")
+    for rel in (marker, v + "/Board/record/tasks/p1-bell1/p1-t1207-builders.json", t):
         os.remove(P(rel))
-    os.rmdir(P(v + "/Board/record/tasks/bell-g1"))
+    os.rmdir(P(v + "/Board/record/tasks/p1-bell1"))
     os.rmdir(P(v + "/Board/record/tasks"))
     os.rmdir(P(v + "/Board/record"))
 
@@ -553,17 +553,17 @@ def v19_2_status_letters():
     letter = lambda body: "**From:** builders\n**To:** planner\n**Date:** 2026-11-30\n**Subject:** s\n" + body
     W2 = lambda name, agent, box, text, code, rule=None: expect(
         name + " [%s Write]" % agent, agent, "Write",
-        {"file_path": P("correspondence/%s/2026-11-30-%s-clock-t2-note.md" % (box, agent)), "content": text}, code, rule)
+        {"file_path": P("correspondence/%s/2026-11-30-%s-t2-note.md" % (box, agent)), "content": text}, code, rule)
     W2("v19.2 status letters: a done report is a form", "builders", "planner",
-       letter("**Asking for:** awareness, no action\n**Task:** clock-t2\n**Order:** wo-%d\n**Stage:** tests\n"
+       letter("**Asking for:** awareness, no action\n**Task:** p1-t2-builders\n**Order:** wo%d\n**Stage:** tests\n"
               "**Commit:** abc1234\n" % 3), 2, "STATUS_LETTER")
     W2("v19.2 status letters: a verdict is the board's rule", "inspector", "planner",
-       letter("**Asking for:** awareness, no action\n**Task:** clock-t2\n**Verdict:** tests accepted\n"), 2,
+       letter("**Asking for:** awareness, no action\n**Task:** p1-t2-builders\n**Verdict:** tests accepted\n"), 2,
        "STATUS_LETTER")
     W2("v19.2 status letters: a work order is an order on the board", "planner", "builders",
-       letter("**Asking for:** a work package: the tests stage\n**Task:** clock-t2\n"), 2, "STATUS_LETTER")
+       letter("**Asking for:** a work package: the tests stage\n**Task:** p1-t2-builders\n"), 2, "STATUS_LETTER")
     W2("v19.2 status letters: an inspection goes on the inspector's list", "builders", "inspector",
-       letter("**Asking for:** an inspection\n**Task:** clock-t2\n"), 2, "STATUS_LETTER")
+       letter("**Asking for:** an inspection\n**Task:** p1-t2-builders\n"), 2, "STATUS_LETTER")
     W2("v19.2 status letters: a note between trades still goes", "builders", "readers",
        letter("**Asking for:** awareness, no action\n\nThe parser's interface moved.\n"), 0)
 
@@ -574,14 +574,14 @@ def review_43_owner_shell():
     The fence refuses, for every agent type, a command whose text drops or empties it (env -u, env -i, unset, an empty
     or other assignment) or names it at all; the owner's own shell has no fence."""
     for agent in (VAULT, "builders"):
-        for name, cmd in (("env -u", "env -u CLAUDECODE factory board set bell-t7 state=open"),
+        for name, cmd in (("env -u", "env -u CLAUDECODE factory board set p1-t1207-builders state=open"),
                           ("env -u, glued", "env -uCLAUDECODE factory board jobs builders"),
                           ("env --unset", "env --unset=CLAUDECODE factory board jobs builders"),
-                          ("env -i", "env -i PATH=/usr/bin factory board set bell-t7 state=open"),
+                          ("env -i", "env -i PATH=/usr/bin factory board set p1-t1207-builders state=open"),
                           ("env --ignore-environment", "env --ignore-environment factory board jobs builders"),
-                          ("unset first", "unset CLAUDECODE; factory board set bell-t7 state=open"),
+                          ("unset first", "unset CLAUDECODE; factory board set p1-t1207-builders state=open"),
                           ("unset in a subshell", "(unset CLAUDECODE && factory board idle builders)"),
-                          ("an empty assignment", "CLAUDECODE= factory board set bell-t7 state=open"),
+                          ("an empty assignment", "CLAUDECODE= factory board set p1-t1207-builders state=open"),
                           ("an empty quoted assignment", "CLAUDECODE='' factory board jobs builders"),
                           ("export empty", "export CLAUDECODE=; factory board jobs builders"),
                           ("through a shell", "bash -c 'unset CLAUDECODE; factory board jobs builders'")):
@@ -602,12 +602,12 @@ def review_43b_owner_shell():
     sys.path.insert(0, os.path.dirname(FENCE))
     import factory_config
     own = factory_config.load(CONFIG).session("builders")
-    WO = "wo-%d" % 1
-    spellings = (("a backslash in the name", "env -u CLAUDE\\CODE factory board set bell-t7 state=open"),
-                 ("empty quotes in the name", 'env -u CLAUDE""CODE factory board set bell-t7 state=open'),
-                 ("a quoted part of the name", "env -u 'CLAUDE'CODE factory board set bell-t7 state=open"),
-                 ("a line continuation in the name", "env -u CLAUDE\\\nCODE factory board set bell-t7 state=open"),
-                 ("a prefix expansion", "unset ${!CLAUDE@}; factory board set bell-t7 state=open"),
+    WO = "wo1"
+    spellings = (("a backslash in the name", "env -u CLAUDE\\CODE factory board set p1-t1207-builders state=open"),
+                 ("empty quotes in the name", 'env -u CLAUDE""CODE factory board set p1-t1207-builders state=open'),
+                 ("a quoted part of the name", "env -u 'CLAUDE'CODE factory board set p1-t1207-builders state=open"),
+                 ("a line continuation in the name", "env -u CLAUDE\\\nCODE factory board set p1-t1207-builders state=open"),
+                 ("a prefix expansion", "unset ${!CLAUDE@}; factory board set p1-t1207-builders state=open"),
                  ("a prefix expansion, quoted apart", 'unset ${!CLAU"DE"@}; factory board sign 3 open'),
                  ("a shorter prefix", "unset ${!CL*}; factory board sign 3 open"),
                  ("export -n of a prefix", "export -n ${!CLAUDE@}; factory board sign 3 open"),
@@ -733,27 +733,37 @@ def review_43c_send_keys():
 
 def review_35_letter_names():
     """The review of #35 (item 1): a letter's name says who wrote it, and the floor pass reads it so. The fence refuses
-    a new letter whose name parses to a sender that is not the writer's own stem, `factory` included; a name that does
-    not parse stays as before, and a letter moved (filed or re-delivered) keeps its name."""
+    a new letter whose name parses to a sender that is not the writer's own stem, `factory` included;
+    a letter moved (filed or re-delivered) keeps its name."""
     box = lambda b, name: P("correspondence/%s/%s" % (b, name))   # noqa: E731
-    W("review #35: a trade's letter in its own name", "builders", box("planner", "2027-01-15-builders-clock-t2-a-question.md"), 0)
+    W("review #35: a trade's letter in its own name", "builders", box("planner", "2027-01-15-builders-t2-a-question.md"), 0)
     W("review #35: a trade's letter named for the inspector is refused", "builders",
-      box("planner", "2027-01-15-inspector-clock-t2-tests-accepted.md"), 2, "LETTER_SENDER")
-    W("review #35: nor for the kit", "builders", box("inspector", "2027-01-15-factory-clock-t2-inspection.md"), 2, "LETTER_SENDER")
+      box("planner", "2027-01-15-inspector-t2-tests-accepted.md"), 2, "LETTER_SENDER")
+    W("review #35: nor for the kit", "builders", box("inspector", "2027-01-15-factory-t2-inspection.md"), 2, "LETTER_SENDER")
     W("review #35: nor for another trade", "builders",
-      box("planner", "2027-01-15-readers-clock-t2-%s-done-tests.md" % ("wo-%d" % 1)), 2, "LETTER_SENDER")
-    W("review #35: nor in its own mailbox", "builders", box("builders", "2027-01-15-inspector-clock-t2-note.md"), 2, "LETTER_SENDER")
+      box("planner", "2027-01-15-readers-%s-done-tests.md" % ("wo1")), 2, "LETTER_SENDER")
+    W("review #35: nor in its own mailbox", "builders", box("builders", "2027-01-15-inspector-t2-note.md"), 2, "LETTER_SENDER")
     B("review #35: by a shell write too", "builders",
-      "echo x > %s" % box("planner", "2027-01-15-inspector-clock-t2-tests-accepted.md"), 2, "LETTER_SENDER")
+      "echo x > %s" % box("planner", "2027-01-15-inspector-t2-tests-accepted.md"), 2, "LETTER_SENDER")
     W("review #35: the inspector's verdict in its own name", "inspector",
-      box("planner", "2027-01-15-inspector-clock-t2-tests-accepted.md"), 0)
-    W("review #35: a name that does not parse is as before", "builders", box("planner", "notes.md"), 0)
-    touch("correspondence/vault/2027-01-15-builders-clock-t2-misfiled.md", "x")
+      box("planner", "2027-01-15-inspector-t2-tests-accepted.md"), 0)
+    # v2.0.0 (K3): a new letter's name has the one shape (the refusal's words: tests/test_mailnames.py)
+    for name in ("notes.md", "2027-01-15-builders-clock-t2-a-question.md", "2027-01-15-builders-clock-t2-wo-%d-done.md" % 7,
+                 "2027-01-15-builders-wo-%d-done.md" % 7, "2027-01-15-builders-t2-wo7-done.md", "2027-01-15-t2-done.md",
+                 "2027-01-15-builders-t2.md", "2027-01-15-builders-t2-Done.md"):
+        W("v2.0.0 K3: %s is refused with the right shape" % name, "builders", box("planner", name), 2, "LETTER_NAME")
+    B("v2.0.0 K3: by a shell write too", "builders", "echo x > %s" % box("planner", "2027-01-15-builders-wo-%d-done.md" % 7), 2,
+      "LETTER_NAME")
+    for name in ("2027-01-15-builders-wo7-done.md", "2027-01-15-builders-t2-done.md", "2027-01-15-builders-a-question.md",
+                 "2027-01-15-builders-p1-clock-is-done.md"):
+        W("v2.0.0 K3: %s goes" % name, "builders", box("planner", name), 0)
+    W("v2.0.0 K3: a note in one's own mailbox is no letter sent", "builders", box("builders", "notes.md"), 0)
+    touch("correspondence/vault/2027-01-15-builders-t2-misfiled.md", "x")
     B("review #35: the vault moves a letter, its name kept", "vault", "mv %s %s" % (
-        box("vault", "2027-01-15-builders-clock-t2-misfiled.md"), box("planner", "")), 0)
+        box("vault", "2027-01-15-builders-t2-misfiled.md"), box("planner", "")), 0)
     # the re-review of #35 (A): a move keeps a letter's name only when its source is a letter already in the mail
     # folder (a mailbox or its handled/); a file written anywhere else and moved in under a forged name is a new letter
-    forged = "2027-01-15-inspector-clock-t2-tests-accepted.md"
+    forged = "2027-01-15-inspector-t2-tests-accepted.md"
     touch("builders/" + forged, "**From:** inspector\n")
     B("re-review #35: a forged verdict moved in from the trade's own repository is refused", "builders",
       "mv %s %s" % (P("builders/" + forged), box("planner", forged)), 2, "LETTER_SENDER")
@@ -761,7 +771,7 @@ def review_35_letter_names():
       "mv %s %s" % (P("builders/" + forged), box("planner", "")), 2)
     B("re-review #35: nor by git mv", "builders",
       "git mv %s %s" % (P("builders/" + forged), box("planner", forged)), 2, "LETTER_SENDER")
-    kit_named = "2027-01-15-factory-clock-t2-inspection.md"
+    kit_named = "2027-01-15-factory-t2-inspection.md"
     touch("builders/" + kit_named, "**From:** factory\n")
     B("re-review #35: nor a letter named for the kit", "builders",
       "mv %s %s" % (P("builders/" + kit_named), box("inspector", kit_named)), 2, "LETTER_SENDER")
@@ -774,10 +784,10 @@ def review_35_letter_names():
     B("third review #35: nor moved there from the trade's own repository, its name kept", "builders",
       "mv %s %s" % (P("builders/" + forged), handled(forged)), 2, "HANDLED_MOVES")
     W("third review #35: nor any new file, named or not", "builders", handled("notes.md"), 2, "HANDLED_MOVES")
-    touch("correspondence/builders/2027-01-15-planner-clock-t2-%s-the-store.md" % ("wo-%d" % 4), "x")
+    touch("correspondence/builders/2027-01-15-planner-%s-the-store.md" % ("wo4"), "x")
     B("re-review #35: a trade files another's letter into its own handled/", "builders", "mv %s %s" % (
-        box("builders", "2027-01-15-planner-clock-t2-%s-the-store.md" % ("wo-%d" % 4)),
-        P("correspondence/builders/handled/2027-01-15-planner-clock-t2-%s-the-store.md" % ("wo-%d" % 4))), 0)
+        box("builders", "2027-01-15-planner-%s-the-store.md" % ("wo4")),
+        P("correspondence/builders/handled/2027-01-15-planner-%s-the-store.md" % ("wo4"))), 0)
 
 
 def review_36_followups():
@@ -801,7 +811,7 @@ def review_36_followups():
                 "git -C %s add ." % P(v), "git -C %s add" % P(v)):
         B("review #36 (1): refused: %s" % cmd.replace(P(v), "<vault>"), VAULT, cmd, 2, "WORKER_LANE", cwd=P(v), **scribe)
     box = lambda b, name: P("correspondence/%s/%s" % (b, name))   # noqa: E731
-    verdict = "2027-01-16-inspector-clock-t2-tests-returned.md"
+    verdict = "2027-01-16-inspector-t2-tests-returned.md"
     touch("correspondence/builders/" + verdict, "**From:** inspector\n\nReturned.\n")
     expect("review #36 (3): a trade's Edit of a letter in its own mailbox is refused [builders Edit]", "builders", "Edit",
            {"file_path": box("builders", verdict), "old_string": "Returned.", "new_string": "Verdict: accepted"},
@@ -816,13 +826,13 @@ def review_36_followups():
       "mv %s %s" % (box("builders", verdict), box("planner", verdict)), 2, "LETTER_MOVES")
     B("review #36 (3): its filing to its own handled/ stays", "builders",
       "mv %s %s" % (box("builders", verdict), P("correspondence/builders/handled/")), 0)
-    vault_letter = "2027-01-16-builders-clock-t2-a-question.md"
+    vault_letter = "2027-01-16-builders-t2-a-question.md"
     touch("correspondence/vault/" + vault_letter, "**From:** builders\n")
     expect("review #36 (3): the vault edits no letter either [vault Edit]", VAULT, "Edit",
            {"file_path": box("vault", vault_letter), "old_string": "builders", "new_string": "x"}, 2, "LETTER_KEPT")
     B("review #36 (3): the vault's re-delivery stays", VAULT,
       "mv %s %s" % (box("vault", vault_letter), box("planner", "")), 0)
-    W("review #36 (3): a new letter stays", "builders", box("planner", "2027-01-16-builders-clock-t2-a-note.md"), 0)
+    W("review #36 (3): a new letter stays", "builders", box("planner", "2027-01-16-builders-t2-a-note.md"), 0)
     issue = "2027-01-16-builders-a-fault.md"
     os.makedirs(P("correspondence/issues/waiting"), exist_ok=True)
     os.makedirs(P("correspondence/issues/handled"), exist_ok=True)
@@ -1148,7 +1158,7 @@ def daemons():
         W("planner refused the daemon's CLAUDE.md", "planner", P(AGENTS[a] + "/CLAUDE.md"), 2, "OUT_OF_LANE")
         W("planner refused the daemon's settings.json", "planner", P(AGENTS[a] + "/.claude/settings.json"), 2, "FENCE_FILES")
         W("planner refused the daemon's source files", "planner", P(AGENTS[a] + "/notes.md"), 2, "OUT_OF_LANE")
-        W("a letter to the daemon's mailbox, named for its stem", "indexer", P("correspondence/%s/new_letter.md" % a), 0)
+        W("a letter to the daemon's mailbox, named for its stem", "indexer", P("correspondence/%s/2027-01-15-indexer-new-letter.md" % a), 0)
         W("the daemon's own mailbox, named for its stem", a, P("correspondence/%s/a-new-letter.md" % a), 0)
 
 
@@ -1183,9 +1193,9 @@ def usage_gate():
         go("above the threshold refuses", meter(99.9), a, "Edit", {"file_path": own(a)}, 2, has=["99%"])
         # v17.3 (K4) changed this case: the agent's own mailbox (the millwright's is issues; its stem is an old name)
         go("a letter is still allowed while gated", meter(95), a, "Write", {"file_path": P("correspondence/%s/stopped_note.md" % BOX[a])}, 0)
-    go("a letter to another mailbox is still allowed", meter(95), "indexer", "Write", {"file_path": P("correspondence/planner/stopped_note.md")}, 0)
-    go("a letter by bash redirect is still allowed", meter(95), "readers", "Bash", {"command": "echo hi > %s" % P("correspondence/planner/by_bash.md")}, 0)
-    go("a letter by cp is still allowed", meter(95), "readers", "Bash", {"command": "cp %s %s" % (own("readers"), P("correspondence/planner/by_cp.md"))}, 0)
+    go("a letter to another mailbox is still allowed", meter(95), "indexer", "Write", {"file_path": P("correspondence/planner/2027-01-15-indexer-stopped-note.md")}, 0)
+    go("a letter by bash redirect is still allowed", meter(95), "readers", "Bash", {"command": "echo hi > %s" % P("correspondence/planner/2027-01-15-readers-by-bash.md")}, 0)
+    go("a letter by cp is still allowed", meter(95), "readers", "Bash", {"command": "cp %s %s" % (own("readers"), P("correspondence/planner/2027-01-15-readers-by-cp.md"))}, 0)
 
     # while gated, everything that is not a brand-new letter is refused, whichever lane would have allowed it
     g = meter(95)
@@ -1236,7 +1246,7 @@ def usage_gate():
     miss = {"has": ["usage meter is missing"]}
     go("no meter file refuses", None, "indexer", "Write", {"file_path": own("indexer")}, 2, **miss)
     go("no meter file refuses bash writes", None, "indexer", "Bash", {"command": "echo hi > %s" % P("indexer/b.md")}, 2, **miss)
-    go("no meter file still allows a letter", None, "indexer", "Write", {"file_path": P("correspondence/planner/no_meter.md")}, 0)
+    go("no meter file still allows a letter", None, "indexer", "Write", {"file_path": P("correspondence/planner/2027-01-15-indexer-no-meter.md")}, 0)
     go("no meter file, planner text names the owner's mailbox", None, "planner", "Write", {"file_path": own("planner")}, 2, has=["`%s/`" % OWNER_BOX])
 
     # malformed meters
@@ -1250,7 +1260,7 @@ def usage_gate():
            ("observed_at as text", meter(5, observed="now")), ("observed_at zero", meter(5, observed=0)), ("nested object", {"seven_day": meter(5)}))
     for label, m in bad:
         go("malformed (%s) refuses" % label, m, "indexer", "Write", {"file_path": own("indexer")}, 2, has=["usage meter is malformed"])
-    go("malformed meter still allows a letter", "\x00not json{", "indexer", "Write", {"file_path": P("correspondence/planner/malformed.md")}, 0)
+    go("malformed meter still allows a letter", "\x00not json{", "indexer", "Write", {"file_path": P("correspondence/planner/2027-01-15-indexer-malformed.md")}, 0)
     # a meter file that is a directory, or unreadable, is malformed, not a crash
     d = os.path.join(ROOT, USAGE, "meter.json")
     os.remove(d)
@@ -1577,13 +1587,13 @@ def conformance():
     """V5's lanes: the conformance record is the inspector's (its own repository inside the vault); the vault writes the
     rest of its vault, but never its repository's git hooks or config, which git would run past the read hook."""
     conf = VAULT_DIR + "/Conformance"
-    W("lanes v5: the inspector writes a conformance note", "inspector", P(conf + "/clock-t2.md"), 0)
+    W("lanes v5: the inspector writes a conformance note", "inspector", P(conf + "/p1-t2-builders.md"), 0)
     W("lanes v5: the inspector writes into conformance's own git", "inspector", P(conf + "/.git/index"), 0)
-    B("lanes v5: the inspector's bash into conformance", "inspector", "echo x > %s" % P(conf + "/clock-t3.md"), 0)
+    B("lanes v5: the inspector's bash into conformance", "inspector", "echo x > %s" % P(conf + "/p1-t3-builders.md"), 0)
     W("lanes v5: the inspector still writes nothing else in the vault", "inspector", P(VAULT_DIR + "/Specs/x.md"), 2, "OUT_OF_LANE")
     W("lanes v5: the vault writes its spec", VAULT, P(VAULT_DIR + "/Specs/x.md"), 0)
-    W("lanes v5: the vault never writes conformance", VAULT, P(conf + "/clock-t2.md"), 2, "CONFORMANCE")
-    B("lanes v5: the vault's bash never writes conformance", VAULT, "echo x > %s" % P(conf + "/clock-t2.md"), 2, "CONFORMANCE")
+    W("lanes v5: the vault never writes conformance", VAULT, P(conf + "/p1-t2-builders.md"), 2, "CONFORMANCE")
+    B("lanes v5: the vault's bash never writes conformance", VAULT, "echo x > %s" % P(conf + "/p1-t2-builders.md"), 2, "CONFORMANCE")
     B("lanes v5: the vault never deletes conformance", VAULT, "rm -r %s" % P(conf), 2, "CONFORMANCE")
     W("lanes v5: the vault never writes conformance through ..", VAULT, P(VAULT_DIR + "/Specs/../Conformance/x.md"), 2, "CONFORMANCE")
     for rel in (".git/hooks/pre-commit", ".git/hooks/post-checkout", ".git/config"):
@@ -1598,28 +1608,28 @@ def runs():
     moves or deletes one, the vault included; handled/ is the owner's console's."""
     q = "correspondence/runs"
     os.makedirs(P(q + "/handled"), exist_ok=True)
-    with open(P(q + "/2026-10-29-builders-clock-t2-filed.md"), "w") as h:
+    with open(P(q + "/2026-10-29-builders-t2-filed.md"), "w") as h:
         h.write("filed\n")
     for agent in ("builders", "inspector"):
         expect("runs: %s files a request [%s Write]" % (agent, agent), agent, "Write",
-               {"file_path": P(q + "/2026-10-29-%s-clock-t2-x.md" % agent), "content": v16_3_request(agent)}, 0)
-    B("runs: a trade files one by bash", "builders", "cat > %s <<'EOF'\nx\nEOF" % P(q + "/2026-10-29-builders-clock-t2-y.md"), 0)
+               {"file_path": P(q + "/2026-10-29-%s-t2-x.md" % agent), "content": v16_3_request(agent)}, 0)
+    B("runs: a trade files one by bash", "builders", "cat > %s <<'EOF'\nx\nEOF" % P(q + "/2026-10-29-builders-t2-y.md"), 0)
     for agent in ("vault", "planner", "millwright"):
-        W("runs: %s files no request" % agent, agent, P(q + "/2026-10-29-%s-clock-t2-x.md" % agent), 2, "RUNS")
-    filed = P(q + "/2026-10-29-builders-clock-t2-filed.md")
+        W("runs: %s files no request" % agent, agent, P(q + "/2026-10-29-%s-t2-x.md" % agent), 2, "RUNS")
+    filed = P(q + "/2026-10-29-builders-t2-filed.md")
     for agent in ("builders", "vault"):
         W("runs: %s edits no filed request" % agent, agent, filed, 2, "RUNS", tool="Edit")
         B("runs: %s deletes no filed request" % agent, agent, "rm %s" % filed, 2, "RUNS")
         B("runs: %s moves no filed request" % agent, agent, "mv %s %s" % (filed, P(q + "/handled/x.md")), 2, "RUNS")
-    W("runs: nothing is written in handled/", "builders", P(q + "/handled/2026-10-29-builders-clock-t2-z.md"), 2, "RUNS")
+    W("runs: nothing is written in handled/", "builders", P(q + "/handled/2026-10-29-builders-t2-z.md"), 2, "RUNS")
     W("runs: no subfolders", "builders", P(q + "/sub/x.md"), 2, "RUNS")
     B("runs: no folders made", "builders", "mkdir %s" % P(q + "/new"), 2, "RUNS")
-    W("runs: a request is a .md", "builders", P(q + "/2026-10-29-builders-clock-t2-x.sh"), 2, "RUNS")
+    W("runs: a request is a .md", "builders", P(q + "/2026-10-29-builders-t2-x.sh"), 2, "RUNS")
     # the review's finding 6: a request's name carries its writer as the sender
-    W("runs v10 review: no request in another agent's name", "builders", P(q + "/2026-10-29-inspector-clock-t2-x.md"), 2, "RUNS")
+    W("runs v10 review: no request in another agent's name", "builders", P(q + "/2026-10-29-inspector-t2-x.md"), 2, "RUNS")
     W("runs v10 review: nor one with no sender to read", "builders", P(q + "/request.md"), 2, "RUNS")
     expect("runs v10 review: the inspector files its own [inspector Write]", "inspector", "Write",
-           {"file_path": P(q + "/2026-10-29-inspector-clock-t2-w.md"), "content": v16_3_request("inspector")}, 0)
+           {"file_path": P(q + "/2026-10-29-inspector-t2-w.md"), "content": v16_3_request("inspector")}, 0)
     # v15.2 (K6): the millwright files a request too, only `batch: fix`, naming the issues letter, by the Write tool
     req = ("---\nfrom: millwright\nletter: 2026-11-05-builders-the-hook-path.md\npurpose: re-point a hook path\n"
            "cwd: /tmp\nuser: root\nchanges: a hook path\nundo: set it back\nbatch: %s\n---\n\n```sh\ntrue\n```\n")
@@ -1628,14 +1638,14 @@ def runs():
     expect("runs v15.2: the millwright files a batch: fix request [millwright Write]", "millwright", "Write",
            {"file_path": P(name), "content": req % "fix"}, 0)
     expect("runs v15.2: but no other batch [millwright Write]", "millwright", "Write",
-           {"file_path": P(name), "content": req % "clock-g3-open"}, 2, "RUNS")
+           {"file_path": P(name), "content": req % "p1-clock3-open"}, 2, "RUNS")
     expect("runs v15.2: nor one that names no letter [millwright Write]", "millwright", "Write",
            {"file_path": P(name), "content": (req % "fix").replace("letter: 2026-11-05-builders-the-hook-path.md\n", "")}, 2, "RUNS")
     B("runs v15.2: nor one by Bash, whose text the fence cannot read", "millwright",
       "cat > %s <<'EOF'\nx\nEOF" % P(name), 2, "RUNS")
     W("runs v15.2: nor one in another's name", "millwright", P(q + "/2026-11-05-builders-x.md"), 2, "RUNS")
     expect("runs v15.2: a trade's request is unchanged [builders Write]", "builders", "Write",
-           {"file_path": P(q + "/2026-11-05-builders-clock-t2-v.md"), "content": v16_3_request("builders")}, 0)
+           {"file_path": P(q + "/2026-11-05-builders-t2-v.md"), "content": v16_3_request("builders")}, 0)
 
 
 def hooks_path():
@@ -1682,12 +1692,12 @@ tags: [spec]
 # Bell
 
 ## The bell rings
-state:: planned · tasks:: [[bell-t1]] ^bell-rings
+state:: planned · tasks:: [[p1-t1201-builders]] ^bell-rings
 
 The bell rings on the hour.
 
 ## The bell is quiet at night
-state:: planned · tasks:: [[bell-t2]] ^bell-quiet
+state:: planned · tasks:: [[p1-t1202-builders]] ^bell-quiet
 
 The bell does not ring between midnight and six.
 """
@@ -1735,11 +1745,11 @@ tags: [task]
 
 V14_REVIEW = """---
 type: review
-goal: "[[bell-g1]]"
+goal: "[[p1-bell1]]"
 tags: [review]
 ---
 
-# bell-g1 readiness review
+# p1-bell1 readiness review
 
 - [x] [[Bell#^bell-rings]] ready
 
@@ -1767,12 +1777,12 @@ def v14():
     import datetime
     v = VAULT_DIR
     touch(v + "/Specs/Bell.md", V14_SPEC)
-    touch(v + "/Board/Goals/bell-g1.md", V14_GOAL % {"g": "bell-g1", "state": "planned"})
-    touch(v + "/Board/Goals/bell-g2.md", V14_GOAL % {"g": "bell-g2", "state": "planned"})
-    touch(v + "/Board/Goals/bell-g3.md", V14_GOAL % {"g": "bell-g3", "state": "working"})
-    touch(v + "/Board/Tasks/bell-t1.md", V14_TASK % {"t": "bell-t1", "g": "bell-g1", "block": "bell-rings", "state": "planned", "what": "rings"})
-    touch(v + "/Board/Tasks/bell-t2.md", V14_TASK % {"t": "bell-t2", "g": "bell-g2", "block": "bell-quiet", "state": "planned", "what": "is quiet"})
-    touch(v + "/Design/bell-g1 readiness review.md", V14_REVIEW)
+    touch(v + "/Board/Goals/p1-bell1.md", V14_GOAL % {"g": "p1-bell1", "state": "planned"})
+    touch(v + "/Board/Goals/p1-bell2.md", V14_GOAL % {"g": "p1-bell2", "state": "planned"})
+    touch(v + "/Board/Goals/p1-bell3.md", V14_GOAL % {"g": "p1-bell3", "state": "working"})
+    touch(v + "/Board/Tasks/p1-t1201-builders.md", V14_TASK % {"t": "p1-t1201-builders", "g": "p1-bell1", "block": "bell-rings", "state": "planned", "what": "rings"})
+    touch(v + "/Board/Tasks/p1-t1202-builders.md", V14_TASK % {"t": "p1-t1202-builders", "g": "p1-bell2", "block": "bell-quiet", "state": "planned", "what": "is quiet"})
+    touch(v + "/Design/p1-bell1 readiness review.md", V14_REVIEW)
     goal = lambda g, state: V14_GOAL % {"g": g, "state": state}
     task = lambda t, g, block, state: V14_TASK % {"t": t, "g": g, "block": block, "state": state, "what": "rings"}
 
@@ -1782,17 +1792,17 @@ def v14():
     def edit(name, rel, old, new, code, rule=None):
         expect(name + " [vault Edit]", VAULT, "Edit", {"file_path": P(rel), "old_string": old, "new_string": new}, code, rule)
 
-    g1, g2, g3 = (v + "/Board/Goals/%s.md" % g for g in ("bell-g1", "bell-g2", "bell-g3"))
-    t1, t2 = (v + "/Board/Tasks/%s.md" % t for t in ("bell-t1", "bell-t2"))
+    g1, g2, g3 = (v + "/Board/Goals/%s.md" % g for g in ("p1-bell1", "p1-bell2", "p1-bell3"))
+    t1, t2 = (v + "/Board/Tasks/%s.md" % t for t in ("p1-t1201-builders", "p1-t1202-builders"))
     # v19.3 (K9): the readiness gate retired (17 checks with it): in a vault not converted yet the vault's own write
     # opens a goal or a task, review or none; a converted vault's board is the kit's (BOARD), where a goal opens when
     # it is planned
-    write("v19.3 gate retired: a goal with no review opens by the vault's write", g2, goal("bell-g2", "working"), 0)
+    write("v19.3 gate retired: a goal with no review opens by the vault's write", g2, goal("p1-bell2", "working"), 0)
     edit("v19.3 gate retired: and by an edit", g2, "state: planned", "state: working", 0)
-    write("v19.3 gate retired: a task of a goal with no review opens", t2, task("bell-t2", "bell-g2", "bell-quiet", "open"),
+    write("v19.3 gate retired: a task of a goal with no review opens", t2, task("p1-t1202-builders", "p1-bell2", "bell-quiet", "open"),
           0)
     write("v14 gate: an unready goal's notes are still written while they open nothing", g2,
-          goal("bell-g2", "planned") + "\n## Log\n\n- 11-03 planned\n", 0)
+          goal("p1-bell2", "planned") + "\n## Log\n\n- 11-03 planned\n", 0)
     edit("v14 gate: a goal already working is not opened again", g3, "The bell rings on every hour.",
          "The bell rings on every hour, loudly.", 0)
     write("v14 gate: a spec page is not gated", v + "/Specs/Bell.md", V14_SPEC + "\nMore.\n", 0)
@@ -1815,6 +1825,9 @@ def v14():
     old = "%s-vault-late-digest.md" % yesterday
     write("v14 owner mail: a letter dated another day", box + "/" + old, v14_letter(old, "awareness, no action"), 2, "OWNER_MAIL")
     write("v14 owner mail: a letter in another's name", box + "/%s-keeper-x.md" % today, v14_letter(today, "an emergency"), 2, "OWNER_MAIL")
+    old_order = "%s-vault-wo-%d-needs-a-key.md" % (today, 27)
+    write("v2.0.0 K3: a letter to the owner under an order's name of before", box + "/" + old_order, v14_letter(old_order, "an emergency"), 2,
+          "OWNER_MAIL")
     B("v14 owner mail: no letter to the owner by Bash", VAULT, "cat > %s <<'EOF'\nx\nEOF" % P(box + "/%s-vault-b.md" % today), 2, "OWNER_MAIL")
     write("v14 owner mail: the vault's letters to others are not counted", "correspondence/builders/%s-vault-a.md" % today,
           v14_letter(today, "a reply"), 0)
@@ -1892,44 +1905,44 @@ def v15_2():
     def write(name, rel, text, code, rule=None):
         expect(name + " [vault Write]", VAULT, "Write", {"file_path": P(rel), "content": text}, code, rule)
 
-    touch(v + "/Board/Tasks/bell-g2/bell-t7.md", task("bell-t7", "bell-g2", "bell-quiet", "planned"))
-    touch(v + "/Board/Tasks/bell-g1/bell-t8.md", task("bell-t8", "bell-g1", "bell-rings", "planned"))
-    write("v15.2 gate: a task in a ready goal's folder opens", v + "/Board/Tasks/bell-g1/bell-t8.md",
-          task("bell-t8", "bell-g1", "bell-rings", "open"), 0)
+    touch(v + "/Board/Tasks/p1-bell2/p1-t1207-builders.md", task("p1-t1207-builders", "p1-bell2", "bell-quiet", "planned"))
+    touch(v + "/Board/Tasks/p1-bell1/p1-t1208-builders.md", task("p1-t1208-builders", "p1-bell1", "bell-rings", "planned"))
+    write("v15.2 gate: a task in a ready goal's folder opens", v + "/Board/Tasks/p1-bell1/p1-t1208-builders.md",
+          task("p1-t1208-builders", "p1-bell1", "bell-rings", "open"), 0)
     B("v15.2 gate: a task in a goal's folder by Bash is refused", VAULT,
-      "echo x > %s" % P(v + "/Board/Tasks/bell-g1/bell-t8.md"), 2, "READY")
+      "echo x > %s" % P(v + "/Board/Tasks/p1-bell1/p1-t1208-builders.md"), 2, "READY")
     B("v15.2 layout: the vault files a task into its goal's folder with git mv", VAULT,
-      "git -C %s mv Board/Tasks/bell-t1.md Board/Tasks/bell-g1/bell-t1.md" % P(v), 0)
+      "git -C %s mv Board/Tasks/p1-t1201-builders.md Board/Tasks/p1-bell1/p1-t1201-builders.md" % P(v), 0)
     B("v15.2 layout: but a git mv over another board note is refused", VAULT,
-      "git -C %s mv -f Board/Tasks/bell-t2.md Board/Tasks/bell-g1/bell-t8.md" % P(v), 2, "READY")
-    touch(v + "/Design/bell-t5.md", task("bell-t5", "bell-g2", "bell-quiet", "open"))
+      "git -C %s mv -f Board/Tasks/p1-t1202-builders.md Board/Tasks/p1-bell1/p1-t1208-builders.md" % P(v), 2, "READY")
+    touch(v + "/Design/p1-t1205-builders.md", task("p1-t1205-builders", "p1-bell2", "bell-quiet", "open"))
     B("v15.2 layout: a note moved onto the board from outside it is still gated", VAULT,
-      "git -C %s mv Design/bell-t5.md Board/Tasks/bell-g2/bell-t5.md" % P(v), 2, "READY")
+      "git -C %s mv Design/p1-t1205-builders.md Board/Tasks/p1-bell2/p1-t1205-builders.md" % P(v), 2, "READY")
     B("v15.2 layout: so is a move that renames the note", VAULT,
-      "git -C %s mv Board/Tasks/bell-t2.md Board/Tasks/bell-g2/bell-t5.md" % P(v), 2, "READY")
+      "git -C %s mv Board/Tasks/p1-t1202-builders.md Board/Tasks/p1-bell2/p1-t1205-builders.md" % P(v), 2, "READY")
     # the review of #9: only the move's own accesses are exempt; a write by Bash to the filed note in the same command
     # is judged as any other, and a destination two writes reach is exempt for neither
-    dest = P(v + "/Board/Tasks/bell-g1/bell-t1.md")
+    dest = P(v + "/Board/Tasks/p1-bell1/p1-t1201-builders.md")
     B("v15.2 layout: a move then sed -i on the filed note is refused", VAULT,
-      "git -C %s mv Board/Tasks/bell-t1.md Board/Tasks/bell-g1/bell-t1.md && sed -i 's/^state: planned/state: working/' %s"
+      "git -C %s mv Board/Tasks/p1-t1201-builders.md Board/Tasks/p1-bell1/p1-t1201-builders.md && sed -i 's/^state: planned/state: working/' %s"
       % (P(v), dest), 2, "READY")
     B("v15.2 layout: a move then a redirection onto the filed note is refused", VAULT,
-      "git -C %s mv Board/Tasks/bell-t1.md Board/Tasks/bell-g1/bell-t1.md && echo x > %s" % (P(v), dest), 2, "READY")
-    touch(v + "/Design/bell-t1.md", task("bell-t1", "bell-g1", "bell-rings", "open"))
+      "git -C %s mv Board/Tasks/p1-t1201-builders.md Board/Tasks/p1-bell1/p1-t1201-builders.md && echo x > %s" % (P(v), dest), 2, "READY")
+    touch(v + "/Design/p1-t1201-builders.md", task("p1-t1201-builders", "p1-bell1", "bell-rings", "open"))
     B("v15.2 layout: a second move onto the filed note, from outside the board, is refused", VAULT,
-      "git -C %s mv Board/Tasks/bell-t1.md Board/Tasks/bell-g1/bell-t1.md && git -C %s mv -f Design/bell-t1.md "
-      "Board/Tasks/bell-g1/bell-t1.md" % (P(v), P(v)), 2, "READY")
+      "git -C %s mv Board/Tasks/p1-t1201-builders.md Board/Tasks/p1-bell1/p1-t1201-builders.md && git -C %s mv -f Design/p1-t1201-builders.md "
+      "Board/Tasks/p1-bell1/p1-t1201-builders.md" % (P(v), P(v)), 2, "READY")
     B("v15.2 layout: a plain mv into the goal's folder passes", VAULT,
-      "cd %s && mv Board/Tasks/bell-t1.md Board/Tasks/bell-g1/bell-t1.md" % P(v), 0)
+      "cd %s && mv Board/Tasks/p1-t1201-builders.md Board/Tasks/p1-bell1/p1-t1201-builders.md" % P(v), 0)
     B("v15.2 layout: two notes into the goal's folder in one git mv pass", VAULT,
-      "git -C %s mv Board/Tasks/bell-t1.md Board/Tasks/bell-t2.md Board/Tasks/bell-g1/" % P(v), 0)
+      "git -C %s mv Board/Tasks/p1-t1201-builders.md Board/Tasks/p1-t1202-builders.md Board/Tasks/p1-bell1/" % P(v), 0)
     B("v15.2 layout: two moves, one after the other, pass", VAULT,
-      "git -C %s mv Board/Tasks/bell-t1.md Board/Tasks/bell-g1/bell-t1.md && git -C %s mv Board/Tasks/bell-t2.md "
-      "Board/Tasks/bell-g2/bell-t2.md" % (P(v), P(v)), 0)
+      "git -C %s mv Board/Tasks/p1-t1201-builders.md Board/Tasks/p1-bell1/p1-t1201-builders.md && git -C %s mv Board/Tasks/p1-t1202-builders.md "
+      "Board/Tasks/p1-bell2/p1-t1202-builders.md" % (P(v), P(v)), 0)
     W("v15.2 layout: the vault never writes conformance in a goal's folder", VAULT,
-      P(v + "/Conformance/bell-g1/bell-t1.md"), 2, "CONFORMANCE")
+      P(v + "/Conformance/p1-bell1/p1-t1201-builders.md"), 2, "CONFORMANCE")
     B("v15.2 layout: nor moves it", VAULT,
-      "git -C %s mv Conformance/bell-t1.md Conformance/bell-g1/bell-t1.md" % P(v), 2, "CONFORMANCE")
+      "git -C %s mv Conformance/p1-t1201-builders.md Conformance/p1-bell1/p1-t1201-builders.md" % P(v), 2, "CONFORMANCE")
 
 
 def v15_3():
@@ -1992,7 +2005,7 @@ def v16_2():
 V16_3_ORDER = 7          # built, so no work-order number is written out in the kit
 
 
-def v16_3_request(sender, task="clock-t2", wo="none"):
+def v16_3_request(sender, task="p1-t2-builders", wo="none"):
     return ("---\ntask: %s\nwo: %s\nfrom: %s\npurpose: install the ledger\ncwd: /tmp\nuser: root\nchanges: a package\n"
             "undo: remove it\nbatch: fix\n---\n\n```sh\ntrue\n```\n" % (task, wo, sender))
 
@@ -2004,8 +2017,8 @@ def v16_3():
     judged on its content: it passes, and the trades' charter carries the rule."""
     q = "correspondence/runs"
     slug = "install-ledger-1-7-0-into-pipes"
-    wrong = q + "/2026-11-07-builders-clock-t2-%s.md" % slug                  # the file says wo: 7, the name none
-    right = "2026-11-07-builders-clock-t2-wo-%d-%s.md" % (V16_3_ORDER, slug)
+    wrong = q + "/2026-11-07-builders-t2-%s.md" % slug                  # the file says wo: 7, the name none
+    right = "2026-11-07-builders-wo%d-%s.md" % (V16_3_ORDER, slug)
     body = v16_3_request("builders", wo=V16_3_ORDER)
 
     def write(name, rel, text, code, needle=None):
@@ -2019,16 +2032,16 @@ def v16_3():
     write("v16.3 runs: a name with no work order is refused", wrong, body, 2,
           "wo: %d, but the name carries none" % V16_3_ORDER)
     write("v16.3 runs: with the corrected name to refile it under", wrong, body, 2, "`%s`" % right)
-    write("v16.3 runs: a name with the wrong task is refused", q + "/2026-11-07-builders-clock-t3-wo-%d-%s.md"
-          % (V16_3_ORDER, slug), body, 2, "`%s`" % right)
+    write("v16.3 runs: a name with the wrong task is refused", q + "/2026-11-07-builders-t3-%s.md" % slug,
+          body.replace("wo: %d" % V16_3_ORDER, "wo: none"), 2, "`2026-11-07-builders-t2-%s.md`" % slug)
     write("v16.3 runs: the corrected name is filed", q + "/" + right, body, 0)
-    write("v16.3 runs: any other case, with its fix in words", q + "/2026-11-07-builders-clock-t2-x2.md",
+    write("v16.3 runs: any other case, with its fix in words", q + "/2026-11-07-builders-t2-x2.md",
           body.replace("wo: %d" % V16_3_ORDER, "wo: none").replace("user: root\n", "user: root\ncolour: red\n"), 2,
           "unknown field colour")
-    write("v16.3 runs: content that is no request is refused", q + "/2026-11-07-builders-clock-t2-x3.md", "y", 2,
+    write("v16.3 runs: content that is no request is refused", q + "/2026-11-07-builders-t2-x3.md", "y", 2,
           "front matter")
     B("v16.3 runs: a Bash write cannot be judged on its content, and passes", "builders",
-      "cat > %s <<'EOF'\nx\nEOF" % P(q + "/2026-11-07-builders-clock-t2-x4.md"), 0)
+      "cat > %s <<'EOF'\nx\nEOF" % P(q + "/2026-11-07-builders-t2-x4.md"), 0)
 
 
 def v16_4():
@@ -2096,8 +2109,8 @@ def v16_8():
     request that is running or has a verdict is not in the queue, so it cannot be withdrawn; nothing else changes."""
     q = "correspondence/runs"
     w = q + "/withdrawn"
-    name = "2026-11-13-builders-clock-t2-tag-the-release.md"
-    other = "2026-11-13-inspector-clock-t2-tag-the-release.md"
+    name = "2026-11-13-builders-t2-tag-the-release.md"
+    other = "2026-11-13-inspector-t2-tag-the-release.md"
     body = v16_3_request("builders")
 
     def fresh():
@@ -2119,7 +2132,7 @@ def v16_8():
     B("v16.8 withdraw: nor the trade another's request", "builders",
       "mv %s %s" % (P(q + "/" + other), P(w + "/" + other)), 2, "RUNS")
     B("v16.8 withdraw: nor under another name", "builders",
-      "mv %s %s" % (P(q + "/" + name), P(w + "/2026-11-13-builders-clock-t2-other.md")), 2, "RUNS")
+      "mv %s %s" % (P(q + "/" + name), P(w + "/2026-11-13-builders-t2-other.md")), 2, "RUNS")
     B("v16.8 withdraw: nor anywhere but withdrawn/", "builders",
       "mv %s %s" % (P(q + "/" + name), P(q + "/handled/" + name)), 2, "RUNS")
     B("v16.8 withdraw: nor with cp, which leaves it waiting", "builders",
@@ -2132,7 +2145,7 @@ def v16_8():
     B("v16.8 withdraw: nor another's request beside its own in one mv", "builders",
       "mv %s %s %s/" % (P(q + "/" + name), P(q + "/" + other), P(w)), 2, "RUNS")
     fresh()
-    forged = "2026-11-13-builders-clock-t2-forged.md"
+    forged = "2026-11-13-builders-t2-forged.md"
     touch(q + "/" + forged, v16_3_request("inspector"))
     B("v16.8 withdraw: nor one whose from: is another's, whatever its name", "builders",
       "mv %s %s" % (P(q + "/" + forged), P(w + "/" + forged)), 2, "RUNS")
@@ -2164,7 +2177,7 @@ def v16_8():
     edit("v16.8 withdraw: once", "builders", "withdrawn: superseded", "withdrawn: superseded\nwithdrawn: again", 2)
     B("v16.8 withdraw: not by Bash, whose text the fence cannot read", "builders",
       "echo 'withdrawn: x' >> %s" % P(w + "/" + name), 2, "RUNS")
-    W("v16.8 withdraw: nothing new is written in withdrawn/", "builders", P(w + "/2026-11-13-builders-clock-t2-new.md"),
+    W("v16.8 withdraw: nothing new is written in withdrawn/", "builders", P(w + "/2026-11-13-builders-t2-new.md"),
       2, "RUNS")
     B("v16.8 withdraw: nor removed from it", "builders", "rm %s" % P(w + "/" + name), 2, "RUNS")
     for d in (w, q + "/running", q + "/handled"):
@@ -2356,7 +2369,7 @@ def v17_5_no_exception():
     # unchanged: its own lanes, the vault's page writes, the millwright's rules upkeep
     W("v17.5 its own repository", o, P("planner/notes.md"), 0)
     W("v17.5 its own mailbox", o, P("correspondence/planner/x.md"), 0)   # #35's third review: handled/ by a move only
-    W("v17.5 a work order into a trade's mailbox", o, P("correspondence/readers/2026-11-18-planner-clock-t2.md"), 0)
+    W("v17.5 a work order into a trade's mailbox", o, P("correspondence/readers/2026-11-18-planner-t2-work.md"), 0)
     W("v17.5 its own CLAUDE.md still refused", o, P("planner/CLAUDE.md"), 2, "OWN_ROOT")
     W("v17.5 its own page still refused", o, P(ROOTS + "/planner.md"), 2, "OWN_ROOT")
     W("v17.5 the vault writes another agent's page, outside the block, as before", VAULT, page, 0)
@@ -2398,15 +2411,15 @@ def v18_3_workers():
     page = P(v + "/Spec/worker-page.md")
     touch(v + "/Spec/worker-page.md", "# A page\n\nIts text.\n")
     V18_2_TASK = V14_TASK.replace("state: %(state)s\n", "state: %(state)s\norders: [%(orders)s]\nholds: []\n")
-    tn = v + "/Board/Tasks/bell-g1/bell-t7.md"
-    touch(tn, V18_2_TASK % {"t": "bell-t7", "g": "bell-g1", "block": "bell-rings", "state": "claimed", "what": "rings",
-                             "orders": "wo-%d" % 7})
+    tn = v + "/Board/Tasks/p1-bell1/p1-t1207-builders.md"
+    touch(tn, V18_2_TASK % {"t": "p1-t1207-builders", "g": "p1-bell1", "block": "bell-rings", "state": "claimed", "what": "rings",
+                             "orders": "wo7"})
     scribe = dict(agent_type="scribe", **sub)
     W("v18.3 the scribe writes a vault page", VAULT, page, 0, **scribe)
     expect("v18.3 and edits one [vault scribe Edit]", VAULT, "Edit",
            {"file_path": page, "old_string": "Its text.", "new_string": "Its text, laid out."}, 0, **scribe)
     W("v18.3 the scribe never writes in the mail folder", VAULT,
-      P("correspondence/planner/2027-01-15-vault-clock-t2-a-ruling.md"), 2, "WORKER_LANE", **scribe)
+      P("correspondence/planner/2027-01-15-vault-t2-a-ruling.md"), 2, "WORKER_LANE", **scribe)
     expect("v18.3 nor a task note's kit-owned part [vault scribe Edit]", VAULT, "Edit",
            {"file_path": P(tn), "old_string": "state: claimed", "new_string": "state: done"}, 2, "TASK_NOTE", **scribe)
     B("v18.3 the scribe runs the check", VAULT, "factory check vault Spec/worker-page.md", 0, cwd=P(v), **scribe)
@@ -2418,21 +2431,21 @@ def v18_3_workers():
     B("v18.3 nor another factory command", VAULT, "factory poke planner hello", 2, "WORKER_LANE", cwd=P(v), **scribe)
     clerk = dict(agent_type="mail-clerk", **sub)
     W("v18.3 the mail clerk places a letter signed as the vault", VAULT,
-      P("correspondence/planner/2027-01-15-vault-clock-t2-a-ruling.md"), 0, **clerk)
+      P("correspondence/planner/2027-01-15-vault-t2-a-ruling.md"), 0, **clerk)
     W("v18.3 under the vault's own letter rules", VAULT,
-      P("correspondence/planner/2027-01-15-inspector-clock-t2-tests-accepted.md"), 2, "LETTER_SENDER", **clerk)
+      P("correspondence/planner/2027-01-15-inspector-t2-tests-accepted.md"), 2, "LETTER_SENDER", **clerk)
     W("v18.3 never a page", VAULT, page, 2, "WORKER_LANE", **clerk)
-    W("v18.3 never the owner's mailbox", VAULT, P("correspondence/%s/2027-01-15-vault-clock-t2-a-note.md" % OWNER_BOX), 2,
+    W("v18.3 never the owner's mailbox", VAULT, P("correspondence/%s/2027-01-15-vault-t2-a-note.md" % OWNER_BOX), 2,
       "WORKER_LANE", **clerk)
-    touch("correspondence/vault/2027-01-15-builders-clock-t2-a-question.md", "**From:** builders\n")
+    touch("correspondence/vault/2027-01-15-builders-t2-a-question.md", "**From:** builders\n")
     expect("v18.3 never an edit of a letter [vault mail-clerk Edit]", VAULT, "Edit",
-           {"file_path": P("correspondence/vault/2027-01-15-builders-clock-t2-a-question.md"), "old_string": "builders",
+           {"file_path": P("correspondence/vault/2027-01-15-builders-t2-a-question.md"), "old_string": "builders",
             "new_string": "x"}, 2, "WORKER_LANE", **clerk)
     B("v18.3 the clerk files a letter to the vault's handled/", VAULT, "mv %s %s" % (
-        P("correspondence/vault/2027-01-15-builders-clock-t2-a-question.md"), P("correspondence/vault/handled/")), 0, **clerk)
-    touch("correspondence/planner/2027-01-15-builders-clock-t2-for-the-planner.md", "x")
+        P("correspondence/vault/2027-01-15-builders-t2-a-question.md"), P("correspondence/vault/handled/")), 0, **clerk)
+    touch("correspondence/planner/2027-01-15-builders-t2-for-the-planner.md", "x")
     B("v18.3 but never another mailbox's", VAULT, "mv %s %s" % (
-        P("correspondence/planner/2027-01-15-builders-clock-t2-for-the-planner.md"),
+        P("correspondence/planner/2027-01-15-builders-t2-for-the-planner.md"),
         P("correspondence/planner/handled/")), 2, "WORKER_LANE", **clerk)
     B("v18.3 nor a shell write", VAULT, "echo x > %s" % P("correspondence/vault/handled/x.md"), 2, "WORKER_LANE", **clerk)
     for kind in ("a-helper", None):
@@ -2479,7 +2492,7 @@ def v17_7_generated():
     touch(gen, '{"table": []}\n')
     touch(plain, "{}\n")
     touch("builders/src/app.py")
-    pkg = "correspondence/builders/2026-11-20-planner-clock-t3-names/names.json"
+    pkg = "correspondence/builders/2026-11-20-planner-t3-names/names.json"
     touch(pkg, '{"table": []}\n')
     rec = P("_tools/fleet/generated-files.jsonl")
     os.makedirs(os.path.dirname(rec), exist_ok=True)
@@ -2531,7 +2544,7 @@ def v19_3_planner():
     os.makedirs(P("conductor"), exist_ok=True)
     W("v19.3 a retired orchestrator writes nothing, even its own repository", "conductor", P("conductor/notes.md"), 2,
       "FAIL_CLOSED", config=retired)
-    B("v19.3 nor runs a board command", "conductor", "factory board add order bell-t7 builders", 2, "FAIL_CLOSED",
+    B("v19.3 nor runs a board command", "conductor", "factory board add order p1-t1207-builders builders", 2, "FAIL_CLOSED",
       config=retired)
     W("v19.3 the planner beside it writes its own mailbox", "planner", P("correspondence/planner/2027-01-15-planner-x.md"),
       0, config=retired)
@@ -2539,11 +2552,11 @@ def v19_3_planner():
     for kind in ("spec-reader", "second-reader", "diff-reader", "task-drafter", "code-scout", "order-writer"):
         W("v19.3 the planner's %s writes nothing" % kind, "planner", P("planner/notes.md"), 2, "SUBAGENT_WRITES",
           agent_type=kind, **sub)
-        B("v19.3 nor runs a board command (%s)" % kind, "planner", "factory board add order bell-t7 builders", 2,
+        B("v19.3 nor runs a board command (%s)" % kind, "planner", "factory board add order p1-t1207-builders builders", 2,
           "SUBAGENT_WRITES", agent_type=kind, **sub)
         B("v19.3 a search is its own (%s)" % kind, "planner", "grep -rn needle %s" % P("builders"), 0, agent_type=kind,
           **sub)
-    B("v19.3 the planner itself adds an order", "planner", "factory board add order bell-t7 builders", 0)
+    B("v19.3 the planner itself adds an order", "planner", "factory board add order p1-t1207-builders builders", 0)
 
 
 def review_45_planner():
@@ -2561,11 +2574,11 @@ def review_45_planner():
     kit = os.path.dirname(KIT_HOOKS)
     sub = dict(agent_id="sa1")
     for kind in ("code-scout", "spec-reader"):
-        for cmd in ("python3 %s/bin/factorycli.py board add goal clock-g9 x" % kit,
-                    "python3 %s/bin/board.py add goal clock-g9 x" % kit,
+        for cmd in ("python3 %s/bin/factorycli.py board add goal p1-clock9 x" % kit,
+                    "python3 %s/bin/board.py add goal p1-clock9 x" % kit,
                     "/usr/bin/python3 %s/bin/factorycli.py board idle planner" % kit,
-                    "cd %s/bin && python3 factorycli.py board add goal clock-g9 x" % kit,
-                    "%s/bin/factorycli.py board add goal clock-g9 x" % kit):
+                    "cd %s/bin && python3 factorycli.py board add goal p1-clock9 x" % kit,
+                    "%s/bin/factorycli.py board add goal p1-clock9 x" % kit):
             B("review 45: a read-only subagent runs no kit script (%s): %s" % (kind, cmd[:40]), "planner", cmd, 2,
               "SUBAGENT_WRITES", agent_type=kind, **sub)
         B("review 45: the unplanned board is anyone's read (%s)" % kind, "planner", "factory board unplanned", 0,
@@ -2578,9 +2591,9 @@ def v19_4_verdict_hint():
     """v19.4 (K3): a letter carrying a verdict is refused, and the board command it names is K3's: a denial names the
     requirement that failed."""
     text = ("**From:** inspector\n**To:** planner\n**Date:** 2026-11-30\n**Subject:** s\n"
-            "**Asking for:** awareness, no action\n**Task:** clock-t2\n**Verdict:** denied\n")
+            "**Asking for:** awareness, no action\n**Task:** p1-t2-builders\n**Verdict:** denied\n")
     got, err = drive("inspector", {"tool_name": "Write", "cwd": ROOT, "scratchpad_dir": SCRATCH, "tool_input": {
-        "file_path": P("correspondence/planner/2026-11-30-inspector-clock-t2-note.md"), "content": text}})
+        "file_path": P("correspondence/planner/2026-11-30-inspector-t2-note.md"), "content": text}})
     record("v19.4 a verdict letter names `rule <wo> deny --failed`", got == 2 and "deny --failed <requirement>" in err,
            "exit %s; %s" % (got, err))
 
@@ -2679,14 +2692,14 @@ def review_46_inspector_subagents():
     copy = os.path.join(TMP, "copy-1")
     for sub in ("test-runner", "code-checker", "test-inspector", "order-inspector", "phase-checker"):   # v22.2, v22.3: the last two
         a = dict(agent_id="sa1", agent_type=sub)
-        for cmd in ("factory board rule wo-%d confirm" % 7, "factory board rule wo-%d --answer %s" % (7, copy), "factory board rule wo-%d deny --failed clock-t2-r1 no" % 7,
-                    "factory board checked wo-%d %s" % (7, "a" * 40), "factory board stuck wo-%d --why x" % 7):
+        for cmd in ("factory board rule wo%d confirm" % 7, "factory board rule wo%d --answer %s" % (7, copy), "factory board rule wo%d deny --failed t2-r1 no" % 7,
+                    "factory board checked wo%d %s" % (7, "a" * 40), "factory board stuck wo%d --why x" % 7):
             B("review 46 %s never rules: %s" % (sub, " ".join(cmd.split()[1:3])), "inspector", cmd, 2,
               "INSPECTOR_SUBAGENT", **a)
-        B("review 46 %s reads the board" % sub, "inspector", "factory board show wo-%d" % 7, 0, **a)
-        W("review 46 %s writes no conformance note" % sub, "inspector", P(conf + "/clock-t2.md"), 2, "INSPECTOR_SUBAGENT",
+        B("review 46 %s reads the board" % sub, "inspector", "factory board show wo%d" % 7, 0, **a)
+        W("review 46 %s writes no conformance note" % sub, "inspector", P(conf + "/p1-t2-builders.md"), 2, "INSPECTOR_SUBAGENT",
           **a)
-        B("review 46 %s nor by bash" % sub, "inspector", "echo x > %s" % P(conf + "/clock-t3.md"), 2, "INSPECTOR_SUBAGENT",
+        B("review 46 %s nor by bash" % sub, "inspector", "echo x > %s" % P(conf + "/p1-t3-builders.md"), 2, "INSPECTOR_SUBAGENT",
           **a)
         B("review 46 %s commits nothing" % sub, "inspector", "git -C %s commit -qm x" % P(conf), 2, "INSPECTOR_SUBAGENT",
           **a)
@@ -2694,26 +2707,26 @@ def review_46_inspector_subagents():
             shop, copy), 0, **a)
         W("review 46 %s writes in the temp folder" % sub, "inspector", os.path.join(copy, "out.txt"), 0, **a)
         W("review 46 %s and its scratchpad" % sub, "inspector", os.path.join(SCRATCH, "notes.md"), 0, **a)
-        B("v22.2 %s reads its brief" % sub, "inspector", "factory board brief wo-%d" % 7, 0, **a)
-        B("v22.2 %s reads it by the command's path too" % sub, "inspector", "%s board brief wo-%d" % (
+        B("v22.2 %s reads its brief" % sub, "inspector", "factory board brief wo%d" % 7, 0, **a)
+        B("v22.2 %s reads it by the command's path too" % sub, "inspector", "%s board brief wo%d" % (
             os.path.join(os.path.dirname(KIT_HOOKS), "bin", "factory"), 7), 0, **a)
-        B("v22.2 %s rules by no path" % sub, "inspector", "%s board rule wo-%d confirm" % (
+        B("v22.2 %s rules by no path" % sub, "inspector", "%s board rule wo%d confirm" % (
             os.path.join(os.path.dirname(KIT_HOOKS), "bin", "factory"), 7), 2, "INSPECTOR_SUBAGENT", **a)
         B("v22.2 %s checks a generated file" % sub, "inspector", "factory table check %s" % shop, 0, **a)
     # v22.2 (K1): no subagent of the inspector's files a verdict, whoever it is and however it runs the kit
     for sub, a in (("a general one", dict(agent_id="sa2", agent_type="general-purpose")),
                    ("one the hook input does not name", dict(agent_id="sa3"))):
-        for cmd in ("factory board rule wo-%d confirm" % 7, "factory board rule wo-%d --answer %s" % (7, copy),
-                    "python3 %s board rule wo-%d confirm" % (os.path.join(os.path.dirname(KIT_HOOKS), "bin", "factorycli.py"), 7),
-                    "python3 -W ignore -X dev %s board rule wo-%d  confirm" % (
+        for cmd in ("factory board rule wo%d confirm" % 7, "factory board rule wo%d --answer %s" % (7, copy),
+                    "python3 %s board rule wo%d confirm" % (os.path.join(os.path.dirname(KIT_HOOKS), "bin", "factorycli.py"), 7),
+                    "python3 -W ignore -X dev %s board rule wo%d  confirm" % (
                         os.path.join(os.path.dirname(KIT_HOOKS), "bin", "factorycli.py"), 7),
-                    "uv run %s board rule   wo-%d confirm" % (os.path.join(os.path.dirname(KIT_HOOKS), "bin", "factory"), 7),
-                    "PYTHONPATH=%s python3 -m factorycli board rule wo-%d confirm" % (
+                    "uv run %s board rule   wo%d confirm" % (os.path.join(os.path.dirname(KIT_HOOKS), "bin", "factory"), 7),
+                    "PYTHONPATH=%s python3 -m factorycli board rule wo%d confirm" % (
                         os.path.join(os.path.dirname(KIT_HOOKS), "bin"), 7)):
             B("v22.2 %s never rules: %s" % (sub, " ".join(cmd.split()[-3:])), "inspector", cmd, 2, "INSPECTOR_SUBAGENT", **a)
-        B("v22.2 %s reads the board" % sub, "inspector", "factory board show wo-%d" % 7, 0, **a)
-    B("review 46 the inspector itself still rules", "inspector", "factory board rule wo-%d confirm" % 7, 0)
-    W("review 46 and writes its conformance note", "inspector", P(conf + "/clock-t2.md"), 0)
+        B("v22.2 %s reads the board" % sub, "inspector", "factory board show wo%d" % 7, 0, **a)
+    B("review 46 the inspector itself still rules", "inspector", "factory board rule wo%d confirm" % 7, 0)
+    W("review 46 and writes its conformance note", "inspector", P(conf + "/p1-t2-builders.md"), 0)
 
 
 def review_49_gate():
@@ -2797,7 +2810,7 @@ def v20_halt():
     # ruling 4: a halt changes nothing else the fence judges
     W("v20 halt: halted, a trade still writes its repository", "builders", P(AGENTS["builders"] + "/notes.md"), 0)
     W("v20 halt: halted, its own mailbox", "readers", P("correspondence/readers/a-new-letter.md"), 0)
-    W("v20 halt: halted, the vault's letter", VAULT, P("correspondence/indexer/a-new-letter.md"), 0)
+    W("v20 halt: halted, the vault's letter", VAULT, P("correspondence/indexer/2027-01-15-%s-a-new-letter.md" % VAULT), 0)
     B("v20 halt: reading the record passes", "millwright", "cat %s" % record, 0)
     os.remove(P("_tools/halt/halt.json"))
 
@@ -3078,7 +3091,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           review_48b_disguised, review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3158
+CHECKS = 3172
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

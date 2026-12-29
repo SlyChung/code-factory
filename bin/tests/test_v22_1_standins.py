@@ -147,8 +147,8 @@ class TheSameCommand(Fm.Forms):
                 ("builders", ["pick", "OTHER"], "readers"),
                 ("readers", ["pick", "OTHER"], "builders"),
                 ("builders", ["no-such-verb"], None),
-                ("vault", ["show", "clock-t2"], None),
-                ("planner", ["add", "task", "clock-t90", "clock-g1", "a task", "--component", "store"], None),
+                ("vault", ["show", "p1-t2-builders"], None),
+                ("planner", ["add", "task", "p1-clock1", "a task", "--owner", "builders", "--component", "store"], None),
                 ("builders", ["idle", "builders"], None)]
 
     def play(self):
@@ -173,7 +173,7 @@ class TheSameCommand(Fm.Forms):
         env = dict(os.environ, FACTORY_TOML=self.toml, CLAUDECODE="1")
         for n, real in enumerate((False, True)):
             now = 1900000000.0 + n
-            args = ["add", "task", "clock-t9%d" % n, "clock-g1", "a task", "--component", "store"]
+            args = ["add", "task", "p1-clock1", "task %d" % n, "--owner", "builders", "--component", "store"]
             if real:
                 with standins.real():
                     r = S.factory(["board"] + args, os.path.join(self.root, "planner"), env, now=now)
@@ -183,11 +183,11 @@ class TheSameCommand(Fm.Forms):
             self.assertIn(now, [e.get("t") for e in self.board.log_entries(self.vault)])
 
     def test_when_the_ready_session_is_gone_the_command_still_runs(self):
-        self.assertEqual(self.run_board("show", "clock-t2").returncode, 0)
+        self.assertEqual(self.run_board("show", "p1-t2-builders").returncode, 0)
         S._ready["process"].kill()
         S._ready["process"].wait()
         for _ in range(2):
-            r = self.run_board("show", "clock-t2")
+            r = self.run_board("show", "p1-t2-builders")
             self.assertEqual(r.returncode, 0, r.stderr)
 
 

@@ -77,7 +77,7 @@ class Costs(unittest.TestCase):
         self.send(dt, event="tool", session=sid, tool="Bash", activity="code")
 
     def order(self, dt):
-        oid = board.add_order(self.vault, "clock-t2", WHO, now=T0 + dt, who="orchestrator")
+        oid = board.add_order(self.vault, "p1-t2-builders", WHO, now=T0 + dt, who="orchestrator")
         board.settle(self.vault, T0 + dt)
         return oid
 
@@ -85,7 +85,7 @@ class Costs(unittest.TestCase):
         board.pick(self.vault, oid, WHO, T0 + dt)
 
     def done(self, dt, oid):
-        board.report_done(self.vault, oid, "abc1234", {"clock-t2-r1": "test_one"}, WHO, T0 + dt)
+        board.report_done(self.vault, oid, "abc1234", {"t2-r1": "test_one"}, WHO, T0 + dt)
 
     def rows(self):
         return {r["order"]: r for r in self.store.refresh_orders(self.costs.info())}
@@ -99,6 +99,16 @@ class Costs(unittest.TestCase):
                                "WHERE sub = '' AND minute >= ? AND minute < ?", (lo, lo + 1440)).fetchone()[0]
         finally:
             con.close()
+
+
+class TheAgentThatPicked(Costs):
+    def test_an_order_given_to_another_agent_since_costs_the_one_that_worked_it(self):
+        oid = self.order(0)
+        self.pick(10, oid)
+        with board.locked(self.vault):
+            rec = board.load(self.vault)
+            board._save_many(self.vault, rec, [("orders", dict(rec.orders[oid], agent="parcels", status="open"))], "kit", T0 + 20, "test")
+        self.assertEqual((self.costs.info()[oid]["agent"], self.costs.info()[oid]["type"]), (WHO, "trade"))
 
 
 class EachEvent(Costs):

@@ -33,7 +33,7 @@ class Picking(P.Phases):
         first = self.work(self.a, stem)
         for t in (self.b, self.c):
             self.work(t, stem, after=[first])
-        must = self.work("shop-t1", stem)
+        must = self.work("p5-t1001-smiths", stem)
         import score
         table = score.table(self.config(), self.rec())
         self.assertGreater(table[first]["total"], table[must]["total"], "the higher score is the punch-list order's")
@@ -46,7 +46,7 @@ class Picking(P.Phases):
         self.assertIn("%s comes first: it must finish, and %s is on the punch list" % (must, punch), why)
         self.assertIsNone(self.refusal(must, "smiths"))
         lines = self.cmd("smiths", "jobs", "smiths").splitlines()
-        self.assertIn("%s · open · shop-t1" % must, lines[0])
+        self.assertIn("%s · open · p5-t1001-smiths" % must, lines[0])
         self.assertIn("must finish", lines[0])
         self.assertIn("punch list", lines[1])
 
@@ -74,7 +74,7 @@ class Picking(P.Phases):
     def test_a_must_finish_order_ready_while_punch_list_work_holds_the_places(self):
         held = self.work(self.a, "smiths")
         self.board.pick(self.vault, held, "smiths", NOW)
-        must = self.work("shop-t1", "smiths")
+        must = self.work("p5-t1001-smiths", "smiths")
         self.assertIn("no extra place free", self.places.refusal(self.config(), self.rec(), "smiths", must, 0, NOW),
                       "an order under way is never stopped to make room")
         self.assertEqual(self.o(held)["status"], "picked")
@@ -82,7 +82,7 @@ class Picking(P.Phases):
 
     def test_a_denied_punch_list_order_beside_a_ready_must_finish_one(self):
         denied = self.reported(self.work(self.a, "smiths"))
-        must = self.work("shop-t1", "smiths")
+        must = self.work("p5-t1001-smiths", "smiths")
         self.rule(denied, "deny")                          # back in its agent's hands
         self.assertIsNone(self.refusal(must, "smiths"), "a denial on the punch list holds no goal work back")
         self.board.change(self.vault, denied, {"status": "open"}, "test", NOW)     # ... and back on its list
@@ -90,17 +90,17 @@ class Picking(P.Phases):
         self.assertEqual(self.offered()["smiths"][0], must)
 
     def test_a_denied_must_finish_order_is_still_worked_first(self):
-        denied = self.reported(self.work("shop-t1", "smiths"))
+        denied = self.reported(self.work("p5-t1001-smiths", "smiths"))
         self.rule(denied, "deny")
-        other = self.work("shop-t2", "smiths")
+        other = self.work("p5-t1002-smiths", "smiths")
         self.assertIn("%s was denied and is back in work" % denied, self.refusal(other, "smiths"))
 
     def test_a_free_place_is_kept_for_another_trade_s_must_finish_order(self):
-        for t, stem in (("shop-t1", "masons"), (self.a, "smiths")):
+        for t, stem in (("p5-t1001-smiths", "masons"), (self.a, "smiths")):
             self.board.pick(self.vault, self.work(t, stem), stem, NOW)
-        must = self.work("shop-t2", "masons")
-        self.task("shop-t30", "delta")
-        punch = self.work("shop-t30", "smiths")
+        must = self.work("p5-t1002-smiths", "masons")
+        self.task("p5-t1030-smiths", "delta")
+        punch = self.work("p5-t1030-smiths", "smiths")
         self.give(1)
         self.assertIn("kept for %s" % must, self.refusal(punch, "smiths"))
         self.assertIsNone(self.refusal(must, "masons"))
@@ -110,7 +110,7 @@ class Ruling(P.Phases):
     def test_must_finish_reports_first_and_a_late_punch_list_one_with_them(self):
         a, = self.punch(1)
         punch = self.reported(self.work(a, "smiths"), NOW)
-        must = self.reported(self.work("shop-t1", "masons"), NOW + 5 * MIN)
+        must = self.reported(self.work("p5-t1001-smiths", "masons"), NOW + 5 * MIN)
         self.write_config(P.CONFIG + "inspector_rulings = 1\n")
 
         def first(now):
@@ -156,7 +156,7 @@ class ExtraPlaces(P.Phases):
         self.work(a, "smiths")
         self.assertEqual(self.step(NOW), (0, 0, 0), "nothing must finish now")
         self.assertIn("paced", self.places.read_state(self.config()))
-        one, two = self.work("shop-t1", "masons"), self.work("shop-t2", "masons")
+        one, two = self.work("p5-t1001-smiths", "masons"), self.work("p5-t1002-smiths", "masons")
         self.assertEqual(self.step(NOW + 2 * MIN), (1, 1, 1), "the second of one trade needs a place, the first none")
         self.board.pick(self.vault, one, "masons", NOW)
         self.assertEqual(self.step(NOW + 4 * MIN)[0], 1)
@@ -169,11 +169,11 @@ class ExtraPlaces(P.Phases):
     def test_a_punch_list_order_in_work_leaves_a_must_finish_one_its_place(self):
         a, = self.punch(1)
         self.board.pick(self.vault, self.work(a, "masons"), "masons", NOW)
-        self.work("shop-t1", "masons")
+        self.work("p5-t1001-smiths", "masons")
         self.assertEqual(self.step(NOW)[0], 1)
 
     def test_a_phase_held_by_its_list_opens_them_for_it(self):
-        tasks = self.punch(2) + [self.task("shop-t40", "delta")]
+        tasks = self.punch(2) + [self.task("p5-t1040-smiths", "delta")]
         self.write_config(P.CONFIG + "punch_limit = 0\n")
         self.goals_met()
         self.follow()
@@ -185,7 +185,7 @@ class ExtraPlaces(P.Phases):
         import board
         with board.locked(self.vault):
             rec = self.rec()
-            p = dict(rec.phases["phase-5"])
+            p = dict(rec.phases["p5"])
             p.pop("lists")
             board._save(self.vault, rec, "phases", p, "test", NOW, "set", {})
         self.assertEqual(self.step(NOW), (3, 3, None))
@@ -198,7 +198,7 @@ class TheLine(P.Phases):
     def setUp(self):
         super().setUp()
         self.a, = self.punch(1)
-        self.punch_order, self.must = self.work(self.a, "smiths"), self.work("shop-t1", "masons")
+        self.punch_order, self.must = self.work(self.a, "smiths"), self.work("p5-t1001-smiths", "masons")
         self.give(3)
 
     def test_punch_list_work_stops_at_the_line_and_must_finish_work_goes_on_to_the_lead(self):

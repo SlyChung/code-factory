@@ -220,10 +220,10 @@ class TestUp(Sandbox):
     def test_an_on_demand_agent_named_is_started_with_its_first_prompt(self):
         # v18.2 (K7): the floor pass starts it so, `factory-up up <stem>` with CLAUDE_ARGS its first prompt; v19.3 (K1):
         # the planner, for its job
-        code, out, err = self.run_up("up", "planner", CLAUDE_ARGS="'The kit started you for orders@clock-t2.'")
+        code, out, err = self.run_up("up", "planner", CLAUDE_ARGS="'The kit started you for orders@p1-t2-builders.'")
         self.assertEqual(code, 0, err)
         self.assertEqual(self.sessions(), ["toy-planner"])
-        self.assertEqual(self.launched()["planner"]["argv"][-1], "The kit started you for orders@clock-t2.")
+        self.assertEqual(self.launched()["planner"]["argv"][-1], "The kit started you for orders@p1-t2-builders.")
 
     def test_standing_true_is_refused_for_the_planner(self):
         # v19.3 (K1): retargeted from "a standing orchestrator is started with the rest": the planner is never standing

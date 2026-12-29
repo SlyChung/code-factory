@@ -59,13 +59,13 @@ test("a gate whose meter cannot be read is shut, and says so", () => {
 
 test("ruling 6: each interrupted session, its order and whether its repository has uncommitted changes, names and counts only", () => {
   const h = Object.assign({}, HALTED, { interrupted: { sessions: [
-    { agent: "builders", order: "job-7", uncommitted: 3, at: "2026-12-10T07:10:00-05:00" },
+    { agent: "builders", order: "wo7", uncommitted: 3, at: "2026-12-10T07:10:00-05:00" },
     { agent: "keeper", order: null, uncommitted: 0, at: "2026-12-10T07:10:00-05:00" },
-    { agent: "gauges", order: "job-2", uncommitted: 1, at: "2026-12-10T07:10:00-05:00" }], skipped: 1 } });
+    { agent: "gauges", order: "wo2", uncommitted: 1, at: "2026-12-10T07:10:00-05:00" }], skipped: 1 } });
   assert.deepEqual(HL.interruptedLines(h), [
-    "Interrupted by the halt at 07:10: builders on job-7, 3 uncommitted changes in its repository",
+    "Interrupted by the halt at 07:10: builders on wo7, 3 uncommitted changes in its repository",
     "Interrupted by the halt at 07:10: keeper, no order picked, nothing uncommitted",
-    "Interrupted by the halt at 07:10: gauges on job-2, 1 uncommitted change in its repository",
+    "Interrupted by the halt at 07:10: gauges on wo2, 1 uncommitted change in its repository",
     "1 more interrupted session could not be read"]);
   assert.deepEqual(HL.interruptedLines(Object.assign({}, HALTED, { interrupted: { sessions: [], skipped: 0, unreadable: true } })),
     ["The record of interrupted sessions cannot be read"]);

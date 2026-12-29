@@ -30,7 +30,7 @@ class OneAdvice(R.Review):
         self.spec_commit("page-a", NOW)
         for k in range(10, 30 * 60, 30):
             self.turn(NOW + k * MIN)
-        got = [f["what"] for f in floor.findings(self.config()) if "clock-g9" in f["what"]]
+        got = [f["what"] for f in floor.findings(self.config()) if "p1-clock9" in f["what"]]
         self.assertEqual(len(got), 1, floor.findings(self.config()))
         self.assertIn("factory board jobs", got[0])
         self.assertNotIn("factory up", got[0])

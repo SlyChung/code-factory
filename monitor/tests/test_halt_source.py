@@ -152,13 +152,13 @@ class Record(unittest.TestCase):
     # ---------------------------------------------------------------- the interrupted sessions (ruling 6)
     def test_the_interrupted_sessions_names_and_counts_only(self):
         self.write("interrupted.json", json.dumps({"sessions": [
-            {"agent": "builders", "order": "job-7", "uncommitted": 3, "at": "2026-12-10T12:10:00Z"},
+            {"agent": "builders", "order": "wo7", "uncommitted": 3, "at": "2026-12-10T12:10:00Z"},
             {"agent": "keeper", "order": None, "uncommitted": 0, "at": "2026-12-10T12:10:00Z"},
-            {"agent": "../etc", "order": "job-1", "uncommitted": 1, "at": "2026-12-10T12:10:00Z"},
-            {"agent": "gauges", "order": "job-2", "uncommitted": -1, "at": "2026-12-10T12:10:00Z"}]}))
+            {"agent": "../etc", "order": "wo1", "uncommitted": 1, "at": "2026-12-10T12:10:00Z"},
+            {"agent": "gauges", "order": "wo2", "uncommitted": -1, "at": "2026-12-10T12:10:00Z"}]}))
         got = hs.interrupted(self.dir)
         self.assertEqual(got["sessions"], [
-            {"agent": "builders", "order": "job-7", "uncommitted": 3, "at": epoch(2026, 12, 10, 12, 10)},
+            {"agent": "builders", "order": "wo7", "uncommitted": 3, "at": epoch(2026, 12, 10, 12, 10)},
             {"agent": "keeper", "order": None, "uncommitted": 0, "at": epoch(2026, 12, 10, 12, 10)}])
         self.assertEqual(got["skipped"], 2)
 
@@ -171,7 +171,7 @@ class Record(unittest.TestCase):
         self.spans({"halted": "2026-12-09T10:00:00Z", "resumed": "2026-12-09T11:30:00Z", "why": "a", "now": False})
         self.halted(why="the update is built")
         self.write("interrupted.json", json.dumps({"sessions": [
-            {"agent": "builders", "order": "job-7", "uncommitted": 3, "at": "2026-12-10T12:10:00Z"}]}))
+            {"agent": "builders", "order": "wo7", "uncommitted": 3, "at": "2026-12-10T12:10:00Z"}]}))
         b = hs.block(self.dir, NOW, ZONE)
         self.assertEqual({k: b[k] for k in ("halted", "since", "why", "now", "unknown")},
                          {"halted": True, "since": "2026-12-10T07:00:00-05:00", "why": "the update is built",
@@ -180,7 +180,7 @@ class Record(unittest.TestCase):
             {"from": "2026-12-09T05:00:00-05:00", "to": "2026-12-09T06:30:00-05:00", "why": "a", "now": False},
             {"from": "2026-12-10T07:00:00-05:00", "to": None, "why": "the update is built", "now": False}])
         self.assertEqual(b["days"], {"2026-12-09": 90, "2026-12-10": 180})
-        self.assertEqual(b["interrupted"]["sessions"], [{"agent": "builders", "order": "job-7", "uncommitted": 3,
+        self.assertEqual(b["interrupted"]["sessions"], [{"agent": "builders", "order": "wo7", "uncommitted": 3,
                                                          "at": "2026-12-10T07:10:00-05:00"}])
         self.assertEqual(json.loads(json.dumps(b)), b)
 
@@ -217,7 +217,7 @@ class InMemory(unittest.TestCase):
     TEXTS = {"halt.json": json.dumps({"since": "2026-12-10T12:00:00Z", "why": "the update is built", "now": False}),
              "spans.jsonl": json.dumps({"halted": "2026-12-09T10:00:00Z", "resumed": "2026-12-09T11:30:00Z",
                                         "why": None, "now": False}) + "\nnot a span\n",
-             "interrupted.json": json.dumps({"sessions": [{"agent": "builders", "order": "job-7", "uncommitted": 2,
+             "interrupted.json": json.dumps({"sessions": [{"agent": "builders", "order": "wo7", "uncommitted": 2,
                                                            "at": "2026-12-10T12:10:00Z"}]})}
 
     setUp = Record.setUp

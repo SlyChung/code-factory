@@ -55,10 +55,10 @@ class EndedBeforeIdle(Review):
 
     def test_claude_gone_from_a_session_still_up_ends_the_job_and_stops_the_session(self):
         self.phase_open()
-        self.task("clock-t5")
+        self.task("p1-t5-builders")
         self.turn(NOW)
         self.up.add("planner")
-        r = self.run_board("add", "goal", "clock-g9", "Half a plan", where="planner")
+        r = self.run_board("add", "goal", "p2-clock9", "Half a plan", where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.lane("planner", state="offline", last_call=NOW + 5 * MIN)
         self.turn(NOW + 20 * MIN)
@@ -110,21 +110,21 @@ class NoOrdersNeeded(Review):
 
     def test_a_task_whose_every_requirement_is_met_is_no_orders_job(self):
         self.phase_open()
-        self.met_task("clock-t5")
-        self.assertNotIn("orders@clock-t5", [j["id"] for j in self.jobs()])
+        self.met_task("p1-t5-builders")
+        self.assertNotIn("orders@p1-t5-builders", [j["id"] for j in self.jobs()])
         for k in range(5):
             self.turn(NOW + k * 10 * MIN)
         self.assertEqual(self.planner_starts(), [])
 
     def test_a_task_after_a_done_task_or_one_that_needs_no_orders_is_near(self):
         self.phase_open()
-        self.task("clock-t7", state="done")
-        self.task("clock-t6", waits=["clock-t7"])
-        self.met_task("clock-t8")
-        self.task("clock-t5", waits=["clock-t8"])
+        self.task("p1-t7-builders", state="done")
+        self.task("p1-t6-builders", waits=["p1-t7-builders"])
+        self.met_task("p1-t8-builders")
+        self.task("p1-t5-builders", waits=["p1-t8-builders"])
         ids = [j["id"] for j in self.jobs()]
-        self.assertIn("orders@clock-t6", ids)
-        self.assertIn("orders@clock-t5", ids)
+        self.assertIn("orders@p1-t6-builders", ids)
+        self.assertIn("orders@p1-t5-builders", ids)
 
 
 class UpWithNoJob(Review):
@@ -154,7 +154,7 @@ class FiledStillListed(Review):
 
     def test_a_job_its_session_filed_for_and_left_on_the_list_waits_then_is_named(self):
         self.phase_open()
-        self.task("clock-t5")
+        self.task("p1-t5-builders")
         self.turn(NOW)
         self.session(NOW + 2 * MIN, "gap", "add", "1", "task", "a gap that holds nothing")
         self.turn(NOW + 5 * MIN)
@@ -167,8 +167,8 @@ class FiledStillListed(Review):
         self.turn(later + 5 * MIN)
         got = self.found("planner repeat")
         self.assertEqual(len(got), 1)
-        self.assertIn("orders@clock-t5", got[0]["what"])
-        self.run_board("add", "order", "clock-t5", "readers", where="planner")
+        self.assertIn("orders@p1-t5-builders", got[0]["what"])
+        self.add_order(task="p1-t5-builders")
         self.turn(later + 6 * MIN)
         self.turn(later + 7 * MIN)
         self.assertEqual(self.found("planner repeat"), [], "off the list: the finding goes")
@@ -177,10 +177,10 @@ class FiledStillListed(Review):
 class GoalWithNoTasks(Review):
     def test_a_goal_left_with_no_task_keeps_its_phases_job(self):
         self.phase_open()
-        r = self.run_board("add", "goal", "clock-g9", "Half a plan", "--phase", "1", where="planner")
+        r = self.run_board("add", "goal", "p1-clock9", "Half a plan", where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("phase@1", [j["id"] for j in self.jobs()])
-        r = self.run_board("gap", "add", "1", "goal", "the page names no outcome", "--holds", "clock-g9",
+        r = self.run_board("gap", "add", "1", "goal", "the page names no outcome", "--holds", "p1-clock9",
                            where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn("phase@1", [j["id"] for j in self.jobs()], "a gap holds it: the vault's, not the planner's")
@@ -192,12 +192,12 @@ class NoGoalOpensMidPlan(Review):
         self.spec_commit("page-a", NOW)
         self.turn(NOW + 10 * MIN)
         self.up.add("planner")
-        for args in (("add", "goal", "clock-g9", "A goal", "--phase", "1"),
-                     ("add", "task", "clock-t9", "clock-g9", "Its first task")):
+        for args in (("add", "goal", "p1-clock9", "A goal"),
+                     ("add", "task", "p1-clock9", "Its first task", "--owner", "builders")):
             r = self.run_board(*args, where="planner")
             self.assertEqual(r.returncode, 0, r.stderr)
         self.turn(NOW + 12 * MIN)
-        state = lambda: self.board.load(self.vault).goals["clock-g9"]["front"].get("state")  # noqa: E731
+        state = lambda: self.board.load(self.vault).goals["p1-clock9"]["front"].get("state")  # noqa: E731
         self.assertEqual(state(), "planned", "its job still runs")
         self.idle(NOW + 13 * MIN)
         self.lane("planner", state="idle", last_call=NOW + 13 * MIN)
@@ -210,9 +210,9 @@ class GapWithNoJob(Review):
     def test_an_order_gap_the_planner_filed_is_named_after_stall_hours(self):
         # the review of #45 (spec 3): an `order` gap is the planner's, but no job brings the planner back to it
         self.phase_open()
-        self.task("clock-t5")
+        self.task("p1-t5-builders")
         self.turn(NOW)
-        r = self.run_board("gap", "add", "1", "order", "the store's lock is not decided", "--holds", "clock-t5",
+        r = self.run_board("gap", "add", "1", "order", "the store's lock is not decided", "--holds", "p1-t5-builders",
                            where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.turn(NOW + 2 * HOUR)
@@ -222,9 +222,9 @@ class GapWithNoJob(Review):
         self.turn(NOW + 26 * HOUR)
         got = self.found("planner gap")
         self.assertEqual(len(got), 1)
-        self.assertIn("gap-1", got[0]["what"])
-        self.assertIn("clock-t5", got[0]["what"])
-        r = self.run_board("gap", "close", "gap-1", "--by", "clock-t5", where="planner")
+        self.assertIn("gap1", got[0]["what"])
+        self.assertIn("p1-t5-builders", got[0]["what"])
+        r = self.run_board("gap", "close", "gap1", "--by", "p1-t5-builders", where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.turn(NOW + 27 * HOUR)
         self.turn(NOW + 28 * HOUR)

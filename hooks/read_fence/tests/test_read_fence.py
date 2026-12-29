@@ -49,7 +49,7 @@ class ReadFence(unittest.TestCase):
                           ("vault/_roots/store.md", "other"), ("vault/_roots/vault.md", "the vault's"),
                           ("vault/_roots/STYLE.md", "shared, imported by overlays"), ("shop/app.py", "code"),
                           ("shop/tests/test_app.py", "tests"), ("site/index.html", "code"), ("lib/store/db.py", "code"),
-                          ("mail/vault/2026-10-29-shop-clock-t2-q.md", "a letter"), ("factory/planner/notes.md", "x")):
+                          ("mail/vault/2026-10-29-shop-t2-q.md", "a letter"), ("factory/planner/notes.md", "x")):
             path = self.P(rel)
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w") as h:
@@ -88,7 +88,7 @@ class ReadFence(unittest.TestCase):
 class TheVaultReadsNoCode(ReadFence):
     def test_the_file_tools_on_its_own_pages_and_the_mail(self):
         self.allowed("vault", "Read", {"file_path": self.P("vault/Specs/Clock.md")})
-        self.allowed("vault", "Read", {"file_path": self.P("mail/vault/2026-10-29-shop-clock-t2-q.md")})
+        self.allowed("vault", "Read", {"file_path": self.P("mail/vault/2026-10-29-shop-t2-q.md")})
         self.allowed("vault", "Grep", {"pattern": "x"})
         self.allowed("vault", "Grep", {"pattern": "x", "path": self.P("vault")})
         self.allowed("vault", "Glob", {"pattern": "**/*.md"})
@@ -219,8 +219,8 @@ class TheVaultRunsTheVaultCheck(ReadFence):
     def test_the_readiness_check_is_retired(self):
         # v19.3 (K9): `factory check vault --ready <goal>` retired with the readiness review: a goal opens when it is
         # planned, worked out by the kit; the option is on no allowed list, so the vault's command is refused
-        for command in ("factory check vault --ready clock-g3", "factory check vault --ready clock-g3 --json",
-                        "factory check vault --json --ready clock-g3", "factory check vault --ready"):
+        for command in ("factory check vault --ready p1-clock3", "factory check vault --ready p1-clock3 --json",
+                        "factory check vault --json --ready p1-clock3", "factory check vault --ready"):
             with self.subTest(command=command):
                 code, err = self.run_hook("vault", "Bash", {"command": command})
                 self.assertEqual(code, 2, command)
@@ -228,10 +228,10 @@ class TheVaultRunsTheVaultCheck(ReadFence):
     def test_the_misses_of_one_goal(self):
         # v17.1 (K1): `factory check vault --misses <goal>` prints the ## Misses built from the goal's notes; a board ID,
         # never a path, never with another option
-        self.allowed("vault", "Bash", {"command": "factory check vault --misses clock-g3"})
+        self.allowed("vault", "Bash", {"command": "factory check vault --misses p1-clock3"})
         for command in ("factory check vault --misses", "factory check vault --misses ../shop",
-                        "factory check vault --misses clock-g3 Home.md", "factory check vault --misses a --misses b",
-                        "factory check vault --misses clock-g3 --ready clock-g3"):
+                        "factory check vault --misses p1-clock3 Home.md", "factory check vault --misses a --misses b",
+                        "factory check vault --misses p1-clock3 --ready p1-clock3"):
             with self.subTest(command=command):
                 code, err = self.run_hook("vault", "Bash", {"command": command})
                 self.assertEqual(code, 2, command)
@@ -592,7 +592,7 @@ class TheHandoffNote(ReadFence):
         self.note = self.P("shop/.factory/handoff.md")
         os.makedirs(os.path.dirname(self.note), exist_ok=True)
         with open(self.note, "w") as h:
-            h.write("waiting on the inspector's verdict; next, the code stage for clock-t4\n")
+            h.write("waiting on the inspector's verdict; next, the code stage for p1-t4-builders\n")
 
     def test_its_owner_reads_it(self):
         self.allowed("shop", "Read", {"file_path": self.note})
@@ -612,12 +612,12 @@ class TheFirstRead(ReadFence):
     the first time only, and allows the read as before; a record it cannot write changes nothing. The record is the
     owner's: no agent reads it (OWNER_FILE), and the write fence refuses every agent's write to it."""
 
-    LETTER = "2026-11-13-planner-clock-t4-tests-ready.md"
+    LETTER = "2026-11-13-planner-t4-tests-ready.md"
 
     def setUp(self):
         super().setUp()
-        for rel in ("mail/shop/" + self.LETTER, "mail/shop/2026-11-13-store-clock-t4-a-question.md",
-                    "mail/shop/handled/2026-11-01-planner-clock-t2-old.md", "mail/issues/2026-11-12-shop-the-hook.md"):
+        for rel in ("mail/shop/" + self.LETTER, "mail/shop/2026-11-13-store-t4-a-question.md",
+                    "mail/shop/handled/2026-11-01-planner-t2-old.md", "mail/issues/2026-11-12-shop-the-hook.md"):
             os.makedirs(os.path.dirname(self.P(rel)), exist_ok=True)
             with open(self.P(rel), "w") as h:
                 h.write("**From:** x\n")
@@ -644,12 +644,12 @@ class TheFirstRead(ReadFence):
         self.assertEqual(self.reads(), [])
 
     def test_nor_a_handled_letter(self):
-        self.allowed("shop", "Read", {"file_path": self.P("mail/shop/handled/2026-11-01-planner-clock-t2-old.md")})
+        self.allowed("shop", "Read", {"file_path": self.P("mail/shop/handled/2026-11-01-planner-t2-old.md")})
         self.assertEqual(self.reads(), [])
 
     def test_a_letter_read_by_cat_is_recorded(self):
-        self.allowed("shop", "Bash", {"command": "cat mail/shop/2026-11-13-store-clock-t4-a-question.md"}, cwd=self.root)
-        self.assertEqual([r["letter"] for r in self.reads()], ["2026-11-13-store-clock-t4-a-question.md"])
+        self.allowed("shop", "Bash", {"command": "cat mail/shop/2026-11-13-store-t4-a-question.md"}, cwd=self.root)
+        self.assertEqual([r["letter"] for r in self.reads()], ["2026-11-13-store-t4-a-question.md"])
 
     def test_a_letter_read_among_other_commands_is_recorded(self):
         """Review 3 of v21.4: a letter read and not recorded as read holds its reader's clear."""
@@ -659,7 +659,7 @@ class TheFirstRead(ReadFence):
                 self.allowed("shop", "Bash", {"command": command % self.LETTER}, cwd=self.root)
                 self.assertEqual([r["letter"] for r in self.reads()], [self.LETTER])
                 os.remove(self.record)
-        for command in ("cd mail/shop && cat *.md", "cat mail/shop/{%s,2026-11-13-store-clock-t4-a-question.md}" % self.LETTER,
+        for command in ("cd mail/shop && cat *.md", "cat mail/shop/{%s,2026-11-13-store-t4-a-question.md}" % self.LETTER,
                         "cat mail/s*p/*.md", "ls; cat mail/*/2026-11-13-*.md"):
             with self.subTest(command=command):              # review 5: braces, and a wildcard in the folder
                 self.allowed("shop", "Bash", {"command": command}, cwd=self.root)
@@ -703,9 +703,9 @@ class TheFirstRead(ReadFence):
                 self.allowed("millwright", "Bash", {"command": command.replace("%s", "2026-11-12-shop-the-hook.md")},
                              cwd=self.root)
                 self.assertEqual(self.reads(), [])
-        self.allowed("shop", "Bash", {"command": "ls -l mail/shop/%s; cat mail/shop/2026-11-13-store-clock-t4-a-question.md"
+        self.allowed("shop", "Bash", {"command": "ls -l mail/shop/%s; cat mail/shop/2026-11-13-store-t4-a-question.md"
                                       % self.LETTER}, cwd=self.root)
-        self.assertEqual([r["letter"] for r in self.reads()], ["2026-11-13-store-clock-t4-a-question.md"])
+        self.assertEqual([r["letter"] for r in self.reads()], ["2026-11-13-store-t4-a-question.md"])
 
     def test_the_millwright_s_mailbox_is_issues(self):
         self.allowed("millwright", "Read", {"file_path": self.P("mail/issues/2026-11-12-shop-the-hook.md")})
@@ -767,7 +767,7 @@ class MillwrightReadLimits(ReadFence):
 
     def test_the_rest_it_reads_as_before(self):
         self.allowed("millwright", "Read", {"file_path": self.P("factory/notes.md")})
-        self.allowed("millwright", "Read", {"file_path": self.P("mail/vault/2026-10-29-shop-clock-t2-q.md")})
+        self.allowed("millwright", "Read", {"file_path": self.P("mail/vault/2026-10-29-shop-t2-q.md")})
         self.allowed("millwright", "Bash", {"command": "cat %s" % self.P("shop/app.py")})
 
     def test_the_refusal_says_what_to_do(self):

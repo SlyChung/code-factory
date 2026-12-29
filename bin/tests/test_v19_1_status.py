@@ -41,7 +41,7 @@ class Status(R.Base):
         super().setUp()
         board.convert(self.vault, now=NOW)
 
-    def order(self, after=(), covers=(), task="clock-t2", agent="builders"):
+    def order(self, after=(), covers=(), task="p1-t2-builders", agent="builders"):
         return board.add_order(self.vault, task, agent, now=NOW, who="orchestrator", after=list(after), covers=list(covers))
 
     def status(self, oid):
@@ -71,7 +71,7 @@ class EveryRow(Status):
         self.assertEqual(self.status(a), "picked")
 
     def test_picked_to_held_by_ask_run_and_wait_and_back_to_open_when_resolved(self):
-        a, other = self.order(), self.order(task="gauge-t1")
+        a, other = self.order(), self.order(task="p1-t1301-builders")
         self.settle()
         board.pick(self.vault, a, who="builders", now=NOW)
         q = board.ask(self.vault, a, "inspector", "Which clock does the store read?", who="builders", now=NOW)
@@ -81,7 +81,7 @@ class EveryRow(Status):
         self.settle()
         self.assertEqual(self.status(a), "open")
         board.pick(self.vault, a, who="builders", now=NOW)
-        run = board.file_run(self.vault, a, "R-%d" % 4, who="builders", now=NOW)
+        run = board.file_run(self.vault, a, "run4", who="builders", now=NOW)
         self.assertEqual(self.status(a), "held")
         board.result(self.vault, run, "passed", who="kit", now=NOW)
         self.settle()
@@ -90,13 +90,13 @@ class EveryRow(Status):
         self.assertEqual(self.status(a), "held")
 
     def test_picked_to_reported_with_a_test_for_each_requirement_it_covers(self):
-        a = self.order(covers=["clock-t2-r1", "clock-t2-r2"])
+        a = self.order(covers=["t2-r1", "t2-r2"])
         self.settle()
         board.pick(self.vault, a, who="builders", now=NOW)
         with self.assertRaises(board.Refused) as e:
-            board.report_done(self.vault, a, "abc1234", {"clock-t2-r1": "test_one_commit"}, who="builders", now=NOW)
-        self.assertIn("clock-t2-r2", str(e.exception))
-        board.report_done(self.vault, a, "abc1234", {"clock-t2-r1": "test_one_commit", "clock-t2-r2": "test_none"},
+            board.report_done(self.vault, a, "abc1234", {"t2-r1": "test_one_commit"}, who="builders", now=NOW)
+        self.assertIn("t2-r2", str(e.exception))
+        board.report_done(self.vault, a, "abc1234", {"t2-r1": "test_one_commit", "t2-r2": "test_none"},
                           who="builders", now=NOW)
         o = board.load(self.vault).orders[a]
         self.assertEqual((o["status"], o["report"]["commit"]), ("reported", "abc1234"))
@@ -146,7 +146,7 @@ class Links(Status):
         self.settle()
         board.pick(self.vault, a, who="builders", now=NOW)
         q = board.ask(self.vault, a, "inspector", "One?", who="builders", now=NOW)
-        run = board.file_run(self.vault, a, "R-%d" % 9, who="builders", now=NOW)
+        run = board.file_run(self.vault, a, "run9", who="builders", now=NOW)
         board.wait(self.vault, a, b, who="builders", now=NOW)
         board.answer(self.vault, q, "yes", who="inspector", now=NOW)
         self.settle()
@@ -172,13 +172,13 @@ class Links(Status):
             self.assertIn(o, str(e.exception))
         self.assertEqual(self.status(a), "picked", "nothing written")
         with self.assertRaises(board.Refused):
-            board.add_order(self.vault, "clock-t2", "builders", now=NOW, who="orchestrator", after=["wo-%d" % 999])
+            board.add_order(self.vault, "p1-t2-builders", "builders", now=NOW, who="orchestrator", after=["wo999"])
 
     def test_an_order_waits_only_on_something_with_a_number(self):
         a = self.order()
         self.settle()
         board.pick(self.vault, a, who="builders", now=NOW)
-        for bad in ("the inspector", "clock-t2"):
+        for bad in ("the inspector", "p1-t2-builders"):
             with self.assertRaises(board.Refused):
                 board.wait(self.vault, a, bad, who="builders", now=NOW)
 
@@ -194,20 +194,20 @@ class RollUp(Status):
         self.settle()
         self.done(a)
         rec = board.load(self.vault)
-        self.assertEqual(board.rollup(rec, "clock-t2"), "not done")
+        self.assertEqual(board.rollup(rec, "p1-t2-builders"), "not done")
         self.done(b)
-        self.assertEqual(board.rollup(board.load(self.vault), "clock-t2"), "done")
+        self.assertEqual(board.rollup(board.load(self.vault), "p1-t2-builders"), "done")
 
     def test_a_task_with_no_orders_has_no_worked_out_state(self):
         rec = board.load(self.vault)
-        self.assertIsNone(board.rollup(rec, "gauge-t1"))
-        self.assertIsNone(board.task_state(rec, "gauge-t1"))     # v19.2 (K8): the count of disagreements went
+        self.assertIsNone(board.rollup(rec, "p1-t1301-builders"))
+        self.assertIsNone(board.task_state(rec, "p1-t1301-builders"))     # v19.2 (K8): the count of disagreements went
 
     def test_a_task_whose_orders_are_done_is_worked_out_done(self):
         a = self.order()
         self.settle()
         self.done(a)
-        self.assertEqual(board.task_state(board.load(self.vault), "clock-t2"), "done")   # v19.2 (K8)
+        self.assertEqual(board.task_state(board.load(self.vault), "p1-t2-builders"), "done")   # v19.2 (K8)
 
     def test_a_goal_rolls_up_over_linked_and_unlinked_tasks(self):
         a = self.order()
@@ -216,10 +216,10 @@ class RollUp(Status):
         self.done(a)
         self.settle()
         rec = board.load(self.vault)
-        self.assertEqual(board.goal_rollup(rec, "clock-g1"), "not done")
+        self.assertEqual(board.goal_rollup(rec, "p1-clock1"), "not done")
         self.done(b)
-        self.assertEqual(board.goal_rollup(board.load(self.vault), "clock-g1"), "done",
-                         "clock-t2's orders done; a task with no orders counts by the state it keeps")
+        self.assertEqual(board.goal_rollup(board.load(self.vault), "p1-clock1"), "done",
+                         "p1-t2-builders's orders done; a task with no orders counts by the state it keeps")
 
 
 class ForTheOwner(Status):

@@ -25,6 +25,7 @@ import shlex
 import time
 
 import board
+import names as naming  # noqa: E402  (hooks/, on the path from vaultnotes)
 
 # K3: the three things that make an order strict, by the words the planner and the answer mark them with
 RISKS = {
@@ -605,10 +606,8 @@ def _task_for(rec, o, f, taken, repo=None):
     import closing
     st = closing.of(rec)
     goal = st.homes.get(o["task"])                 # v22.3 (K7): one carried on is the receiving goal's
-    prefix = re.sub(r"-t[0-9]+$", "", o["task"])
-    used = [int(m.group(1)) for t in list(rec.tasks) + taken
-            for m in [re.fullmatch(re.escape(prefix) + r"-t([0-9]+)", t)] if m]
-    tid = "%s-t%d" % (prefix, max([0] + used) + 1)
+    whose = o["agent"] if of.get("component") == "owner" else naming.owner(o["task"])
+    tid = naming.task(naming.filed_in(goal), board.next_number(rec, "tasks", taken), whose)
     plain = board.one_line
     title = " ".join(plain(f["what"]).split()[:12])
     kind, vaults = "chore", of.get("type") == "chore" and of.get("component") == "vault"      # no section of the spec behind it

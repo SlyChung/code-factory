@@ -24,9 +24,9 @@ NOW = W.NOW
 class WhatIsANotice(unittest.TestCase):
     def test_a_letter_that_releases_opens_unblocks_or_permits_is_not_a_notice(self):
         import mailclosed
-        for ask in ("nothing; release the hold when the tests are rewritten", "nothing; you may open clock-g2",
-                    "awareness: this unblocks clock-t4", "for the record, permission to merge is given",
-                    "nothing, you are permitted to start", "no action: the task is released", "fyi: clock-t3 is unblocked",
+        for ask in ("nothing; release the hold when the tests are rewritten", "nothing; you may open p1-clock2",
+                    "awareness: this unblocks p1-t4-builders", "for the record, permission to merge is given",
+                    "nothing, you are permitted to start", "no action: the task is released", "fyi: p1-t3-builders is unblocked",
                     "nothing; the hold is lifted"):
             with self.subTest(ask=ask):
                 self.assertFalse(mailclosed.is_notice(ask))

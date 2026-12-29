@@ -28,17 +28,17 @@ test("the top line from the sample record: stuck, held on you past the limit, he
 test("the top line names each stuck order and each held past the limit, with its action and a link to its task", () => {
   const t = W.healthView(doc()).top;
   assert.deepEqual(t.items.map((i) => [i.order, i.task, i.href, i.tone, i.what, i.age, i.action]), [
-    ["job-12", "gauge-t2", "#/board/gauge-t2", "stuck", "stuck: the stale clock cannot be faked in a test", "4h",
-      "factory board free job-12"],
-    ["job-6", "store-t3", "#/board/store-t3", "you", "run request R-4", "1d 6h", 'factory run R-4, or factory deny R-4 "<reason>"'],
-    ["job-11", "gauge-t5", "#/board/gauge-t5", "other", "q-3 to builders: Which limit does a gauge read?", "2d 2h",
-      "builders answers q-3"]]);
+    ["p1-t1302-wo12-store-the-piece", "p1-t1302-builders", "#/board/p1-t1302-builders", "stuck", "stuck: the stale clock cannot be faked in a test", "4h",
+      "factory board free p1-t1302-wo12-store-the-piece"],
+    ["p1-t1503-wo6-store-the-piece", "p1-t1503-builders", "#/board/p1-t1503-builders", "you", "run request run4", "1d 6h", 'factory run run4, or factory deny run4 "<reason>"'],
+    ["p1-t1305-wo11-store-the-piece", "p1-t1305-builders", "#/board/p1-t1305-builders", "other", "q3 to builders: Which limit does a gauge read?", "2d 2h",
+      "builders answers q3"]]);
   assert.equal(t.more, "#/board");
   const d = doc();
-  d.summary = { past_limit: { you: ["job-5"], others: [] }, stuck: [] };
+  d.summary = { past_limit: { you: ["p1-t1502-wo5-store-the-piece"], others: [] }, stuck: [] };
   assert.deepEqual(W.healthView(d).top.items.map((i) => [i.order, i.what, i.action]),
-    [["job-5", "your answer to q-1: Which clock does the store read: the tick clock or the wall clock?",
-      'factory board answer q-1 "<answer>"']]);
+    [["p1-t1502-wo5-store-the-piece", "your answer to q1: Which clock does the store read: the tick clock or the wall clock?",
+      'factory board answer q1 "<answer>"']]);
   d.summary = { past_limit: { you: [], others: [] }, stuck: [] };
   assert.deepEqual(W.healthView(d).top.items, []);
 });
@@ -47,17 +47,17 @@ test("waiting now, by age, in rows by what each waits on, with the usual wait an
   const v = W.healthView(doc()).waiting;
   assert.equal(v.axis, "waiting, 0 to 48h");
   assert.deepEqual(v.rows.map((r) => [r.label, r.tone, r.marks.map((m) => m.order)]), [
-    ["On you", "you", ["job-5"]], ["A run request, on you", "you", ["job-6"]], ["On the vault", "other", ["job-8"]],
-    ["On another agent", "other", ["job-11"]], ["On another order", "other", ["job-9"]],
-    ["On nothing it can name", "other", ["job-13"]], ["Stuck", "stuck", ["job-12"]]]);
+    ["On you", "you", ["p1-t1502-wo5-store-the-piece"]], ["A run request, on you", "you", ["p1-t1503-wo6-store-the-piece"]], ["On the vault", "other", ["p1-t1504-wo8-store-the-piece"]],
+    ["On another agent", "other", ["p1-t1305-wo11-store-the-piece"]], ["On another order", "other", ["p1-t1301-wo9-store-the-piece"]],
+    ["On nothing it can name", "other", ["p1-t1305-wo13-store-the-piece"]], ["Stuck", "stuck", ["p1-t1302-wo12-store-the-piece"]]]);
   const m = v.rows[0].marks[0];
-  assert.deepEqual([m.x, m.edge, m.label], [5 / 48, false, "job-5 · 5h"]);
+  assert.deepEqual([m.x, m.edge, m.label], [5 / 48, false, "p1-t1502-wo5-store-the-piece · 5h"]);
   assert.deepEqual([v.usual.x, v.usual.text, v.limit.x, v.limit.text], [5 / 48, "usual 5h", 24 / 48, "limit 24h"]);
 });
 
 test("an order waiting past the scale is drawn at its edge with its age", () => {
   const m = W.healthView(doc()).waiting.rows[3].marks[0];
-  assert.deepEqual([m.order, m.x, m.edge, m.label], ["job-11", 1, true, "job-11 · 2d 2h, past the scale"]);
+  assert.deepEqual([m.order, m.x, m.edge, m.label], ["p1-t1305-wo11-store-the-piece", 1, true, "p1-t1305-wo11-store-the-piece · 2d 2h, past the scale"]);
   const d = doc();
   d.health.waiting = [];
   assert.equal(W.healthView(d).waiting.empty, "No order is waiting.");
@@ -85,7 +85,7 @@ test("housekeeping: each repository's last run against every_days, and what it r
   const k = W.healthView(doc()).housekeeping;
   assert.equal(k.every, "every 7 days");
   assert.deepEqual(k.rows.map((r) => [r.repository, r.last, r.tone, r.text]), [
-    ["crew/gauge", "2d ago", "muted", "gauges · returned 1 behaviour finding · gap-9"],
+    ["crew/gauge", "2d ago", "muted", "gauges · returned 1 behaviour finding · gap9"],
     ["crew/relay", "1d ago", "muted", "ops · stopped before it returned"],
     ["crew/store", "9d ago", "stuck", "builders · returned 1 fixed"]]);
   const d = doc();

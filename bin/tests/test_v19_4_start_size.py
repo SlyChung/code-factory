@@ -19,7 +19,7 @@ import test_check_mail as M  # noqa: E402
 import fleetcheck  # noqa: E402
 
 DAY = 86400.0
-ORDER = "wo-%d" % 7          # an order's number, never written whole (the deny-list's shapes)
+ORDER = "wo7"          # an order's number, never written whole (the deny-list's shapes)
 
 
 class StartSizes(M.CheckMail):

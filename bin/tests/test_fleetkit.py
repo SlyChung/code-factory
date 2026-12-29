@@ -691,7 +691,7 @@ class ApplyTests(Kit):
                               ("factory repo-new jobs alpha", 2), ("fleet-apply kit v3", 2), ("factory status", 0),
                               ("factory new trade", 0), ("ls factory/apply", 0), ("git log -- factory", 0),
                               ("sudo /usr/local/sbin/fleet-seal-toyworks", 2), ("fleet-seal", 2),
-                              ("factory run 2026-10-29-shop-clock-t2-x", 2), ("factory runs", 2),
+                              ("factory run 2026-10-29-shop-t2-x", 2), ("factory runs", 2),
                               ("echo ok; factory deny x 'no'", 2), ("cat runs/x.md", 0)):
             payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": command}})
             r = subprocess.run(["sh", "-c", refusal], input=payload, capture_output=True, text=True, timeout=30)

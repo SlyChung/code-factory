@@ -25,8 +25,8 @@ sys.path.insert(0, BIN)
 import board  # noqa: E402
 import test_v19_1_record as R  # noqa: E402
 
-TASK_JSON = "Board/record/tasks/clock-g1/clock-t2.json"
-TASK_NOTE = "Board/Tasks/clock-g1/clock-t2.md"
+TASK_JSON = "Board/record/tasks/p1-clock1/p1-t2-builders.json"
+TASK_NOTE = "Board/Tasks/p1-clock1/p1-t2-builders.md"
 
 
 class Writes(R.Base):
@@ -50,7 +50,7 @@ class Writes(R.Base):
 
         def reader():
             try:
-                seen["rank"] = board.load(self.vault).tasks["clock-t2"]["front"]["rank"]
+                seen["rank"] = board.load(self.vault).tasks["p1-t2-builders"]["front"]["rank"]
             except Exception as problem:       # noqa: BLE001 - reported below
                 seen["error"] = problem
 
@@ -63,7 +63,7 @@ class Writes(R.Base):
             return real(vault, *args)
         board.git = slow
         try:
-            board.change(self.vault, "clock-t2", {"rank": "5"}, who="vault", now=R.NOW)
+            board.change(self.vault, "p1-t2-builders", {"rank": "5"}, who="vault", now=R.NOW)
         finally:
             board.git = real
         seen["thread"].join(10)
@@ -83,13 +83,13 @@ class Writes(R.Base):
         board.os.remove = killed
         try:
             with self.assertRaises(SystemExit):
-                board.change(self.vault, "clock-t2", {"rank": "5"}, who="vault", now=R.NOW)
+                board.change(self.vault, "p1-t2-builders", {"rank": "5"}, who="vault", now=R.NOW)
         finally:
             board.os.remove = real
         self.assertEqual(self.committed_rank(), "5")
-        self.assertEqual(board.load(self.vault).tasks["clock-t2"]["front"]["rank"], "5", "the next read keeps it")
+        self.assertEqual(board.load(self.vault).tasks["p1-t2-builders"]["front"]["rank"], "5", "the next read keeps it")
         self.assertEqual(self.status(), "")
-        board.change(self.vault, "gauge-t1", {"rank": "4"}, who="vault", now=R.NOW)     # the next write recovers
+        board.change(self.vault, "p1-t1301-builders", {"rank": "4"}, who="vault", now=R.NOW)     # the next write recovers
         self.assertEqual(self.committed_rank(), "5", "the landed write is not undone by the next one")
         self.assertFalse(os.path.exists(journal))
         self.assertEqual(self.status(), "")
@@ -113,7 +113,7 @@ class Writes(R.Base):
             while time.time() < until:
                 n += 1
                 try:
-                    board.change(self.vault, "clock-t2", {"rank": str(n)}, who="vault", now=R.NOW)
+                    board.change(self.vault, "p1-t2-builders", {"rank": str(n)}, who="vault", now=R.NOW)
                 except Exception as problem:       # noqa: BLE001 - counted below
                     errors.append(problem)
         finally:
@@ -123,7 +123,7 @@ class Writes(R.Base):
         self.assertGreater(int(out.strip()), 0, "the reader read")
         self.assertEqual(errors, [], "%d of %d writes failed" % (len(errors), n))
         self.assertEqual(self.committed_rank(), str(n))
-        self.assertEqual(board.load(self.vault).tasks["clock-t2"]["front"]["rank"], str(n))
+        self.assertEqual(board.load(self.vault).tasks["p1-t2-builders"]["front"]["rank"], str(n))
         self.assertEqual(self.status(), "")
 
 

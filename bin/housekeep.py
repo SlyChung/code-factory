@@ -27,6 +27,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "hooks"))
+import names as naming  # noqa: E402
 
 DAY = 86400
 LIVE = ("new", "open", "picked", "held", "reported")   # an order on a trade's list, or waiting for its verdict
@@ -185,7 +186,7 @@ def _stopped(config, repo, now):
 def _phase(rec):
     """The phase a housekeeping gap is filed under: the lowest of the goals'; None with no goal phased."""
     phases = [str(g.get("front", {}).get("phase") or "") for g in rec.goals.values()]
-    phases = sorted((p for p in phases if p), key=float)
+    phases = sorted((p for p in phases if p), key=naming.phase_key)
     return phases[0] if phases else None
 
 
@@ -207,7 +208,7 @@ def done(config, stem, now, fixed=(), behaviour=(), security=()):
         kind = "security" if security_finding else "behaviour"
 
         def make(rec, words=words, kind=kind, security_finding=security_finding):
-            g = {"id": board._next(rec.gaps, board.GAP_RE, "gap-"), "phase": _phase(rec),
+            g = {"id": board._next(rec, "gaps", phase=_phase(rec)), "phase": _phase(rec),
                  "level": "task" if security_finding else "order", "kind": "other",
                  "missing": "%s, housekeeping in %s: %s" % (kind, repo, words), "holds": [], "opened": now,
                  "closed": None, "housekeeping": repo}

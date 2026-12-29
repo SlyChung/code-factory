@@ -20,7 +20,7 @@ sys.path.insert(0, HERE)
 import test_fleetwatch as W  # noqa: E402
 import test_v19_1_commands as C  # noqa: E402
 
-ORDER, QUESTION = "wo-%d" % 3, "q-%d" % 1
+ORDER, QUESTION = "wo3", "q1"
 SECRETISH = "the vault keeps its private aside here"       # stands for any text a person would not put in a log
 
 
@@ -28,7 +28,7 @@ class RunLog(C.Board):
     def setUp(self):
         super().setUp()
         b, v = self.board, self.vault
-        b.add_order(v, "clock-t2", "builders", now=W.NOW, number=ORDER)
+        b.add_order(v, "p1-t2-builders", "builders", now=W.NOW, number=ORDER)
         b.settle(v, now=W.NOW)
         b.pick(v, ORDER, who="builders", now=W.NOW)
 
@@ -46,15 +46,15 @@ class RunLog(C.Board):
         return args_logged
 
     def test_edit_logs_its_lines_as_word_counts(self):
-        got = self.logged("edit", "clock-t2", "Some prose the vault wrote about the task, kept as it is.", SECRETISH)
-        self.assertEqual(got, ["edit", "clock-t2", "<12 words>", "<7 words>"])
+        got = self.logged("edit", "p1-t2-builders", "Some prose the vault wrote about the task, kept as it is.", SECRETISH)
+        self.assertEqual(got, ["edit", "p1-t2-builders", "<12 words>", "<7 words>"])
 
     def test_the_reason_a_task_is_closed_with_is_a_count_and_has_a_size(self):
-        self.assertEqual(self.board.log_args(["set", "clock-t9", "state=done", "why=" + SECRETISH]),
-                         ["set", "clock-t9", "state=done", "why=", "<7 words>"])
-        self.assertEqual(self.board.log_args(["set", "clock-t9", "rank=3"]), ["set", "clock-t9", "rank=3"])
+        self.assertEqual(self.board.log_args(["set", "p1-t9-builders", "state=done", "why=" + SECRETISH]),
+                         ["set", "p1-t9-builders", "state=done", "why=", "<7 words>"])
+        self.assertEqual(self.board.log_args(["set", "p1-t9-builders", "rank=3"]), ["set", "p1-t9-builders", "rank=3"])
         with self.assertRaises(self.board.Refused):
-            self.board.check_text(["set", "clock-t9", "state=done", "why=" + "word " * 400], 300)
+            self.board.check_text(["set", "p1-t9-builders", "state=done", "why=" + "word " * 400], 300)
 
     def test_the_status_commands_log_ids_and_a_count(self):
         # v19.2: ask and stuck are forms; each text field is logged as its word count, in place
@@ -69,27 +69,27 @@ class RunLog(C.Board):
 
     def test_v19_2_s_forms_keep_their_ids_and_count_their_text(self):
         import board
-        got = board.log_args(["wait", ORDER, "--on", "q-%d" % 2, "--where", SECRETISH])
-        self.assertEqual(got, ["wait", ORDER, "--on", "q-%d" % 2, "--where", "<7 words>"])
+        got = board.log_args(["wait", ORDER, "--on", "q2", "--where", SECRETISH])
+        self.assertEqual(got, ["wait", ORDER, "--on", "q2", "--where", "<7 words>"])
         got = board.log_args(["run", ORDER, "--command", "make check", "--why", SECRETISH, "--where", "here",
                               "--cwd", "repo", "--user", "kit", "--changes", "nothing", "--undo", "nothing",
                               "--batch", "no", "--expect", SECRETISH])
         self.assertEqual(got, ["run", ORDER, "--command", "<2 words>", "--why", "<7 words>", "--where", "<1 words>",
                                "--cwd", "repo", "--user", "kit", "--changes", "<1 words>", "--undo", "<1 words>",
                                "--batch", "no", "--expect", "<7 words>"])
-        got = board.log_args(["add", "order", "clock-t2", "builders", "--after", ORDER, "--text", SECRETISH])
-        self.assertEqual(got, ["add", "order", "clock-t2", "builders", "--after", ORDER, "--text", "<7 words>"])
+        got = board.log_args(["add", "order", "p1-t2-builders", "store-the-piece", "--after", ORDER, "--text", SECRETISH])
+        self.assertEqual(got, ["add", "order", "p1-t2-builders", "store-the-piece", "--after", ORDER, "--text", "<7 words>"])
 
     def test_titles_and_gaps_keep_their_options(self):
         # v19.3 (K1): `add task` is the planner's now
-        self.assertEqual(self.logged("add", "task", "clock-t5", "clock-g1", "The", "store", "--rank", "4", "--chore",
+        self.assertEqual(self.logged("add", "task", "p1-clock1", "The", "store", "--rank", "4", "--owner", "builders", "--chore",
                                      where="planner"),
-                         ["add", "task", "clock-t5", "clock-g1", "--rank", "4", "--chore", "<2 words>"])
-        self.assertEqual(self.logged("gap", "add", "1", "scope", SECRETISH, "--holds", "clock-t2"),
-                         ["gap", "add", "1", "scope", "--holds", "clock-t2", "<7 words>"])
+                         ["add", "task", "p1-clock1", "--rank", "4", "--owner", "builders", "--chore", "<2 words>"])
+        self.assertEqual(self.logged("gap", "add", "1", "scope", SECRETISH, "--holds", "p1-t2-builders"),
+                         ["gap", "add", "1", "scope", "--holds", "p1-t2-builders", "<7 words>"])
 
     def test_a_command_with_no_free_text_is_logged_whole(self):
-        self.assertEqual(self.logged("set", "clock-t2", "rank=3"), ["set", "clock-t2", "rank=3"])
+        self.assertEqual(self.logged("set", "p1-t2-builders", "rank=3"), ["set", "p1-t2-builders", "rank=3"])
 
     def test_a_refused_command_is_summarised_too(self):
         r = self.run_board("run", ORDER, "--command", "make check", "--why", SECRETISH, where="vault")
@@ -104,7 +104,7 @@ class RunLog(C.Board):
         self.assertEqual(r.returncode, 2)
         self.assertIn("301 words, over board.text_words (300)", r.stderr)
         self.assertEqual(self.board.load(self.vault).questions, {})
-        r = self.run_board("edit", "clock-t2", "Some prose the vault wrote about the task, kept as it is.", long)
+        r = self.run_board("edit", "p1-t2-builders", "Some prose the vault wrote about the task, kept as it is.", long)
         self.assertEqual(r.returncode, 2)
         self.assertIn("board.text_words", r.stderr)
 

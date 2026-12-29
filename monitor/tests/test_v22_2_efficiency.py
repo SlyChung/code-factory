@@ -20,7 +20,7 @@ MIN = 60.0
 
 
 def W(n):
-    return "wo-%d" % n
+    return "wo%d" % n
 
 
 def ruling(n, verdict="confirm", risk="light", look=1, t=DAY, waited=2, took=5, **more):
@@ -32,7 +32,7 @@ def ruling(n, verdict="confirm", risk="light", look=1, t=DAY, waited=2, took=5, 
 class Figures(unittest.TestCase):
     def test_a_day_light_beside_strict(self):
         lines = [ruling(1), ruling(2, "deny", took=9, faults=[{"question": "exercises"}, {"question": "can pass"}]),
-                 ruling(2, look=2, took=1, filed=["alpha-t2"]),
+                 ruling(2, look=2, took=1, filed=["p1-t1102-builders"]),
                  ruling(3, "deny", "strict", took=20, waited=10, faults=[{"question": "exercises"}]),
                  {"what": "found later", "t": DAY, "order": W(1), "risk": "light"},
                  {"what": "brief", "t": DAY, "order": W(9)}]

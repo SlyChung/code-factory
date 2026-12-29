@@ -61,12 +61,12 @@ class Planner(Wd.Watched):
         return floor.planner_jobs(self.config(), now)
 
     def phase_open(self, number="1"):
-        if "phase-" + number not in self.board.load(self.vault).phases:
+        if "p" + number not in self.board.load(self.vault).phases:
             self.board.add_phase(self.vault, number, "owner", NOW - 7200)
         self.board.sign(self.vault, number, "open", "owner", NOW - 7200)
 
     def task(self, tid, waits=(), state="planned"):
-        self.board.add_task(self.vault, tid, "clock-g1", "a task " + tid, "planner", NOW - 3600, component="store",
+        self.board.add_task(self.vault, tid, "p1-clock1", "a task " + tid, "planner", NOW - 3600, component="store",
                             waits_for=list(waits))
         if state != "planned":
             self.board.change(self.vault, tid, {"state": state}, "owner", NOW - 3600)
@@ -96,14 +96,14 @@ class SpecJobs(Planner):
         self.assertEqual([len(j["commits"]) for j in self.jobs(NOW + 20 * MIN)], [1, 1])
 
     def test_a_record_only_commit_makes_none(self):
-        self.run_board("add", "order", "clock-t2", "readers", where="planner")
+        self.add_order()
         self.board.settle(self.vault, NOW)
         self.turn(NOW + 20 * MIN)
         self.assertEqual(self.planner_starts(), [])
         self.assertEqual(self.jobs(NOW + 20 * MIN), [])
 
     def test_the_planners_own_board_commands_make_no_job(self):
-        r = self.run_board("add", "goal", "clock-g9", "Another goal", where="planner")
+        r = self.run_board("add", "goal", "p1-clock9", "Another goal", where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
         r = self.run_board("gap", "add", "1", "task", "the store's batch size is not said", where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -131,7 +131,7 @@ class SpecJobs(Planner):
 
     def test_a_changed_requirement_reaches_exactly_the_tasks_that_carry_it(self):
         """K2: the start names, for each requirement that moved, the tasks whose requirement carries its spec ID."""
-        for tid, sid in (("clock-t5", "clock-store-commits-r1"), ("clock-t6", "clock-store-commits-r3")):
+        for tid, sid in (("p1-t5-builders", "clock-store-commits-r1"), ("p1-t6-builders", "clock-store-commits-r3")):
             self.task(tid)
             r = self.run_board("add", "requirement", tid, "When a tick has observations, the store shall commit once.",
                                "--spec", sid, where="planner")
@@ -139,28 +139,28 @@ class SpecJobs(Planner):
         self.moved_commit("clock-store-commits-r1, clock-chime-r1")
         self.turn(NOW + 10 * MIN)
         prompt = self.planner_starts()[0][1]
-        self.assertIn("clock-store-commits-r1 (on clock-t5)", prompt)
+        self.assertIn("clock-store-commits-r1 (on p1-t5-builders)", prompt)
         self.assertIn("clock-chime-r1 (on no task)", prompt)
-        self.assertNotIn("clock-t6", prompt)
+        self.assertNotIn("p1-t6-builders", prompt)
 
 
 class Requirements(Planner):
     def test_the_planner_writes_a_tasks_requirement_with_its_spec_id(self):
-        self.task("clock-t5")
-        r = self.run_board("add", "requirement", "clock-t5", "When a tick has observations, the store shall commit "
+        self.task("p1-t5-builders")
+        r = self.run_board("add", "requirement", "p1-t5-builders", "When a tick has observations, the store shall commit "
                            "once.", "--spec", "^clock-store-commits-r1", where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
-        req = self.board.requirements(self.board.load(self.vault).tasks["clock-t5"])[-1]
+        req = self.board.requirements(self.board.load(self.vault).tasks["p1-t5-builders"])[-1]
         self.assertEqual([l.strip() for l in req["lines"]], ["spec:: ^clock-store-commits-r1"])
 
     def test_a_spec_id_is_a_requirement_id(self):
-        self.task("clock-t5")
-        r = self.run_board("add", "requirement", "clock-t5", "When x, the y shall z.", "--spec", "clock store",
+        self.task("p1-t5-builders")
+        r = self.run_board("add", "requirement", "p1-t5-builders", "When x, the y shall z.", "--spec", "clock store",
                            where="planner")
         self.assertEqual(r.returncode, 2)
 
     def test_the_vault_no_longer_writes_a_tasks_requirements(self):
-        r = self.run_board("add", "requirement", "clock-t2", "When x, the y shall z.", where="vault")
+        r = self.run_board("add", "requirement", "p1-t2-builders", "When x, the y shall z.", where="vault")
         self.assertNotEqual(r.returncode, 0)
 
 
@@ -168,46 +168,46 @@ class OrderJobs(Planner):
     def test_a_task_whose_predecessor_has_an_order_still_open_is_not_near(self):
         self.write_config(Wd.CONFIG + '\n[board]\ntests_and_code = "one"\n')
         self.phase_open()
-        self.task("clock-t4", state="open")
-        self.task("clock-t5", waits=["clock-t4"])
-        r = self.run_board("add", "order", "clock-t4", "readers", where="planner")
+        self.task("p1-t4-builders", state="open")
+        self.task("p1-t5-builders", waits=["p1-t4-builders"])
+        r = self.add_order(task="p1-t4-builders")
         self.assertEqual(r.returncode, 0, r.stderr)
         last = r.stdout.split()[0]
         self.board.settle(self.vault, NOW)
-        self.assertNotIn("clock-t5", [j.get("task") for j in self.jobs()], "clock-t4's last order is still open")
+        self.assertNotIn("p1-t5-builders", [j.get("task") for j in self.jobs()], "p1-t4-builders's last order is still open")
         r = self.run_board("pick", last, where="readers")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("clock-t5", [j.get("task") for j in self.jobs()], "clock-t4's last order picked")
+        self.assertIn("p1-t5-builders", [j.get("task") for j in self.jobs()], "p1-t4-builders's last order picked")
 
     def test_the_last_order_is_the_code_order(self):
         self.phase_open()
         self.board.settle(self.vault, NOW)
-        self.task("clock-t5", waits=["clock-t2"])
+        self.task("p1-t5-builders", waits=["p1-t2-builders"])
         r = self.run_board("pick", self.other, session=False)       # the second tests order: its code order waits
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertNotIn("clock-t5", [j.get("task") for j in self.jobs()], "clock-t2's code orders are not picked")
+        self.assertNotIn("p1-t5-builders", [j.get("task") for j in self.jobs()], "p1-t2-builders's code orders are not picked")
 
     def test_its_phase_not_open_it_is_not_near(self):
         self.board.add_phase(self.vault, "1", "owner", NOW - 7200)
-        self.task("clock-t5")
-        self.assertNotIn("clock-t5", [j.get("task") for j in self.jobs()])
+        self.task("p1-t5-builders")
+        self.assertNotIn("p1-t5-builders", [j.get("task") for j in self.jobs()])
         self.phase_open()
-        self.assertIn("clock-t5", [j.get("task") for j in self.jobs()])
+        self.assertIn("p1-t5-builders", [j.get("task") for j in self.jobs()])
 
     def test_a_task_with_orders_is_off_the_list(self):
         self.phase_open()
-        self.task("clock-t5")
-        r = self.run_board("add", "order", "clock-t5", "readers", where="planner")
+        self.task("p1-t5-builders")
+        r = self.add_order(task="p1-t5-builders")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertNotIn("clock-t5", [j.get("task") for j in self.jobs()])
+        self.assertNotIn("p1-t5-builders", [j.get("task") for j in self.jobs()])
 
     def test_an_orders_job_takes_the_orders_model(self):
         self.phase_open()
-        self.task("clock-t5")
+        self.task("p1-t5-builders")
         self.turn(NOW)
         starts = self.planner_starts()
         self.assertEqual(len(starts), 1)
-        self.assertIn("clock-t5", starts[0][1])
+        self.assertIn("p1-t5-builders", starts[0][1])
         self.assertEqual(starts[0][2], "sonnet")
 
 
@@ -279,7 +279,7 @@ class Starts(Planner):
 
     def test_a_session_that_files_nothing_is_counted_and_its_job_waits(self):
         self.phase_open()
-        self.task("clock-t5")
+        self.task("p1-t5-builders")
         self.turn(NOW)
         self.up.add("planner")
         self.idle(NOW + 2 * MIN)
@@ -296,11 +296,11 @@ class Starts(Planner):
         session that wrote its task's orders is counted as filed, not empty."""
         import floor
         self.phase_open()
-        self.task("clock-t5")
+        self.task("p1-t5-builders")
         self.turn(NOW)
         self.assertEqual([j["kind"] for j in self.jobs(NOW)], ["orders"])
         self.up.add("planner")
-        r = self.run_board("add", "order", "clock-t5", "builders", where="planner")
+        r = self.add_order(task="p1-t5-builders", stem="builders")
         self.assertEqual(r.returncode, 0, r.stderr)
         made = r.stdout.split()[:2]
         self.assertEqual({e.get("who") for e in self.board.log_entries(self.vault)
@@ -316,7 +316,7 @@ class Starts(Planner):
     def test_started_and_silent_past_grounding_hours_is_a_finding_that_stands(self):
         import floor
         self.phase_open()
-        self.task("clock-t5")
+        self.task("p1-t5-builders")
         self.turn(NOW)
         self.up.add("planner")
         later = NOW + 2 * 3600 + MIN
@@ -340,7 +340,7 @@ class PlannerDown(Planner):
         import floor
         floor.session_start = lambda config, stem, prompt, model=None: None      # it never comes up
         self.phase_open()
-        self.task("clock-t5")
+        self.task("p1-t5-builders")
         self.turn(NOW)
         self.turn(NOW + 23 * 3600)
         self.assertEqual(self.waits(), [], "not before floor.stall_hours")
@@ -348,10 +348,10 @@ class PlannerDown(Planner):
         self.turn(later)
         self.turn(later + MIN)
         got = self.waits()
-        self.assertEqual([f["letter"] for f in got], ["clock-t5"], "named once")
+        self.assertEqual([f["letter"] for f in got], ["p1-t5-builders"], "named once")
         self.assertIn("planner", got[0]["what"])
         self.assertIn("24 h", got[0]["what"])
-        r = self.run_board("add", "order", "clock-t5", "builders", where="planner")
+        r = self.add_order(task="p1-t5-builders", stem="builders")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.turn(later + 2 * MIN)
         self.assertEqual(self.waits(), [], "its orders written, the finding goes")

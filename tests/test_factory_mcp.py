@@ -14,6 +14,7 @@ import sys
 import tempfile
 import types
 import unittest
+import unittest.mock
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MAILROOM = os.path.join(REPO, "factory_mcp", "server.py")
@@ -150,7 +151,7 @@ class GeneratedFilePackage(Mailroom):
     def test_v17_7_the_cover_letter_and_the_file(self):
         m = self.factory_project()
         box = os.path.join(self.root, "correspondence", "builders")
-        pkg = os.path.join(box, "2026-11-01-orchestrator-clock-t2-names")
+        pkg = os.path.join(box, "2026-11-01-orchestrator-t2-names")
         os.makedirs(pkg)
         with open(os.path.join(pkg, "names.json"), "w") as h:
             h.write('{"table": []}\n')
@@ -160,9 +161,9 @@ class GeneratedFilePackage(Mailroom):
             h.write("**From:** orchestrator\n**Asking for:** a work package: the tests stage\n")
         listed = m.list_mail("toyworks", "builders")["outstanding"]
         self.assertEqual([(i["name"], i.get("package")) for i in listed],
-                         [("2026-11-01-orchestrator-clock-t2-names.md", "2026-11-01-orchestrator-clock-t2-names/")])
-        self.assertIn("a work package", m.read_letter("toyworks", "builders", "2026-11-01-orchestrator-clock-t2-names.md")["text"])
-        self.assertEqual(m.read_letter("toyworks", "builders", "2026-11-01-orchestrator-clock-t2-names/names.json")["text"],
+                         [("2026-11-01-orchestrator-t2-names.md", "2026-11-01-orchestrator-t2-names/")])
+        self.assertIn("a work package", m.read_letter("toyworks", "builders", "2026-11-01-orchestrator-t2-names.md")["text"])
+        self.assertEqual(m.read_letter("toyworks", "builders", "2026-11-01-orchestrator-t2-names/names.json")["text"],
                          '{"table": []}\n')
 
 
@@ -284,24 +285,24 @@ class LetterTests(Mailroom):
         self.assertFalse(os.path.exists(log) and "send-keys" in open(log).read(), "nothing typed")
 
     def test_a_letter_about_a_task_carries_its_id(self):
-        # V4: <date>-<sender>-<task>[-wo-<n>]-<slug>.md, and a Task: line in the header.
+        # <date>-<sender>[-<t212 or wo27>]-<slug>.md (v2.0.0, K3), and a Task: line in the header.
         with open(self.tmux, "w") as h:
             h.write(RUNNING_TMUX % self.tmp)
         m = self.factory_project()
         sent = m.send_letter("toyworks", "claude_design", "builders", "Lock timeout on t3", "a reply", "Body.",
-                             task="clock-t2", wo=7)
+                             task="p1-t2-builders", wo=7)
         name = sent["name"]
-        self.assertRegex(name, r"^\d{4}-\d\d-\d\d-claude_design-clock-t2-wo-7-lock-timeout-on-t-3\.md$")
+        self.assertRegex(name, r"^\d{4}-\d\d-\d\d-claude_design-wo7-lock-timeout-on-t-3\.md$")
         path = os.path.join(self.root, "correspondence", "builders", name)
         with open(path) as h:
             head = h.read().split("\n\n", 1)[0].splitlines()
-        self.assertEqual(head[-1], "**Task:** clock-t2")
+        self.assertEqual(head[-1], "**Task:** p1-t2-builders")
         self.assertEqual(head[-2], "**Asking for:** a reply")
         with open(os.path.join(self.tmp, "tmux.log")) as h:
             self.assertIn("-l New mail: %s\n" % path, h.read())
         plain = m.send_letter("toyworks", "claude_design", "builders", "No task here", "a reply", "Body.", wo=8)
-        self.assertRegex(plain["name"], r"-claude_design-wo-8-no-task-here\.md$")
-        for bad in ("Clock-T2", "clock", "t2", "a-t1-t2", "clock-t2; rm -rf ~"):
+        self.assertRegex(plain["name"], r"-claude_design-wo8-no-task-here\.md$")
+        for bad in ("clock-t2", "clock", "wo7", "p1-t2001-builders-t2", "p1-t2-builders; rm -rf ~"):
             with self.subTest(task=bad):
                 with self.assertRaises(Exception):
                     m.send_letter("toyworks", "claude_design", "builders", "x", "a reply", "y", task=bad)
@@ -782,7 +783,7 @@ class DesignToolsServed(FactoryMode):
             self.assertRegex(src, r"@tool\(\)\ndef %s\(" % name)
         with open(self.tmux, "w") as h:
             h.write(RUNNING_TMUX % self.tmp)
-        q = os.path.join(self.root, "vault", "Questions", "toy-g1")
+        q = os.path.join(self.root, "vault", "Questions", "p1-toy1")
         os.makedirs(q)
         with open(os.path.join(q, "Which bound.md"), "w") as h:
             h.write("---\ntype: question\nkind: silent\ntags: [question]\n---\n\n# Which bound\n\nOptions: a or b.\n")
@@ -794,6 +795,25 @@ class DesignToolsServed(FactoryMode):
         self.assertIn("poked toyworks-keeper", sent["poke"])
         with self.assertRaises(Exception):
             m.rule("toyworks", "builders", question="Which bound", answer="x")
+
+
+class DesignToolsReadANameOfBefore(FactoryMode):
+    def test_a_goal_is_found_by_the_name_it_had(self):
+        m = self.load_factory()
+        with unittest.mock.patch.object(sys, "path", [os.path.join(REPO, "bin"), *sys.path]):
+            import board
+            known = board.naming.Known(goals={"p1-clock": "p1-clock", "p1-time": "p1-clock"}, orders=["p1-t2-wo%d-keep-it" % 27])
+            with unittest.mock.patch.object(board, "names_now", lambda vault: known):
+                self.read_by_former_name(m)
+
+    def read_by_former_name(self, m):
+        with unittest.mock.patch.object(m, "_design", lambda project, fn, *a, **kw: (a, kw)):
+            self.assertEqual(m.goal("toyworks", "p1-time")[0], ("p1-clock",))
+            self.assertEqual(m.plan("toyworks", "p1-time")[0], ("p1-clock",))
+            self.assertEqual(m.questions("toyworks", "claude_design", goal="p1-time")[1]["goal"], "p1-clock")
+            self.assertIsNone(m.questions("toyworks", "claude_design")[1]["goal"])
+        with unittest.mock.patch.object(m.figures_tools, "answer_from", lambda figures, name, **filters: filters):
+            self.assertEqual(m.order_cost("toyworks", order="wo%d" % 27), {"order": "p1-t2-wo%d-keep-it" % 27})
 
 
 class SecretNeverWritten(Mailroom):

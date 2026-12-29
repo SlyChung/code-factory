@@ -224,7 +224,7 @@ class CatchUpV18(T.Kit):
         os.makedirs(self.P("correspondence/runs"), exist_ok=True)
         names = []
         for slug, extra in (("first", ""), ("second", "refiles: %s\n")):
-            name = "2026-11-20-builders-clock-t2-%s-%s" % (R.WO, slug)
+            name = "2026-11-20-builders-%s-%s" % (R.WO, slug)
             text = R.request(cwd=self.P("builders"), user=R.getpass.getuser(),
                              extra=extra % names[0] if extra else "", sender="builders")
             path = self.P("correspondence/runs/%s.md" % name)

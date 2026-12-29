@@ -41,12 +41,12 @@
    {
     "agent": "weavers",
     "mark": 1,
-    "order": "job-42",
+    "order": "wo42",
     "place": null,
     "repo": "warp_lib",
     "reported": 1797965912.0,
     "ruling": 1797966272.0,
-    "task": "piece-t42"
+    "task": "p1-t1842-builders"
    }
   ],
   "why": "board.inspector_rulings is 4"
@@ -65,7 +65,7 @@
   {
    "agent": "weavers",
    "mark": null,
-   "order": "job-41",
+   "order": "wo41",
    "place": "own",
    "state": "working",
    "stripe": null
@@ -95,7 +95,7 @@
   {
    "agent": "weavers",
    "mark": 1,
-   "order": "job-42",
+   "order": "wo42",
    "place": "extra",
    "state": "lent",
    "stripe": null
@@ -103,7 +103,7 @@
   {
    "agent": "weavers",
    "mark": null,
-   "order": "job-43",
+   "order": "wo43",
    "place": "extra",
    "state": "could",
    "stripe": true
@@ -111,7 +111,7 @@
   {
    "agent": "weavers",
    "mark": null,
-   "order": "job-44",
+   "order": "wo44",
    "place": "extra",
    "state": "could",
    "stripe": true
@@ -119,7 +119,7 @@
   {
    "agent": "weavers",
    "mark": null,
-   "order": "job-45",
+   "order": "wo45",
    "place": "extra",
    "state": "could",
    "stripe": true
@@ -127,7 +127,7 @@
   {
    "agent": "weavers",
    "mark": null,
-   "order": "job-46",
+   "order": "wo46",
    "place": "extra",
    "state": "could",
    "stripe": true
@@ -601,68 +601,68 @@
    "rows": [
     {
      "at": 1797966032.0,
-     "order": "job-41",
+     "order": "wo41",
      "place": "own",
      "repo": "shuttle_lib",
      "state": "working",
-     "task": "piece-t41"
+     "task": "p1-t1841-builders"
     },
     {
      "at": 1797965912.0,
      "mark": 1,
-     "order": "job-42",
+     "order": "wo42",
      "place": "extra",
      "repo": "warp_lib",
      "state": "lent",
-     "task": "piece-t42"
+     "task": "p1-t1842-builders"
     },
     {
      "at": 1797962012.0,
-     "order": "job-43",
+     "order": "wo43",
      "place": "extra",
      "repo": "reed_lib",
      "score": "score 5: a single order 5",
      "state": "could",
      "stripe": true,
-     "task": "piece-t43"
+     "task": "p1-t1843-builders"
     },
     {
      "at": 1797962012.0,
-     "order": "job-44",
+     "order": "wo44",
      "place": "extra",
      "repo": "heddle_lib",
      "score": "score 5: a single order 5",
      "state": "could",
      "stripe": true,
-     "task": "piece-t44"
+     "task": "p1-t1844-builders"
     },
     {
      "at": 1797962072.0,
-     "order": "job-45",
+     "order": "wo45",
      "place": "extra",
      "repo": "beam_lib",
      "score": "score 5: a single order 5",
      "state": "could",
      "stripe": true,
-     "task": "piece-t45"
+     "task": "p1-t1845-builders"
     },
     {
      "at": 1797962192.0,
-     "order": "job-46",
+     "order": "wo46",
      "place": "extra",
      "repo": "treadle_lib",
      "score": "score 5: a single order 5",
      "state": "could",
      "stripe": true,
-     "task": "piece-t46"
+     "task": "p1-t1846-builders"
     },
     {
-     "detail": "behind job-41",
-     "order": "job-47",
+     "detail": "behind wo41",
+     "order": "wo47",
      "place": null,
      "repo": "shuttle_lib",
      "state": "waits",
-     "task": "piece-t47",
+     "task": "p1-t1847-builders",
      "word": "Repository in use"
     }
    ]

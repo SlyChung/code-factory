@@ -449,8 +449,8 @@ class TestGapHunt(unittest.TestCase):
         # ones that need the spec's words, in four steps (was: files each gap as a question note, `found:`, `kind:`)
         text = " ".join((AGENTS / "vault" / "charter.md").read_text().split())
         for needle in ("method/gap-hunt.md", "For a gap on your list, decide in this order:",
-                       "factory board gap escalate <gap-n>", "vault.gap_section_limit", "Is it in doubt? Escalate;",   # R0490 (v19.7)
-                       "`**Gap:** <gap-n>`", "`gap: <gap-n>`", "Board/Resolutions.md"):
+                       "factory board gap escalate <gap>", "vault.gap_section_limit", "Is it in doubt? Escalate;",   # R0490 (v19.7)
+                       "`**Gap:** <gap>`", "`gap: <gap>`", "Board/Resolutions.md"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
         self.assertNotIn("Questions/<goal>/", text)

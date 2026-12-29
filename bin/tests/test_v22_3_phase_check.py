@@ -63,7 +63,7 @@ class Checking(P.Phases):
         return dict({"weight": weight, "repository": "alpha", "where": "store/till.py:9", "what": "the till shows an old price"}, **more)
 
     def ended(self, oid):
-        for item in ["goal:shop-g1"] + SECURITY + ["join:1"]:
+        for item in ["goal:p5-shop1"] + SECURITY + ["join:1"]:
             if not self.p()["check"]["items"][item].get("answer"):
                 self.item(oid, item)
         return self.cmd("inspector", "check", "end", oid)
@@ -83,7 +83,7 @@ class WhenItIsWritten(Checking):
         self.assertEqual(said[-1:], ["phase 5: phase check %s written" % oid])
         o = self.o(oid)
         self.assertEqual((o["kind"], o["agent"], o["status"], o["of_phase"]), ("phase", "inspector", "open", "5"))
-        self.assertEqual(sorted(self.p()["check"]["items"]), ["goal:shop-g1"] + SECURITY)
+        self.assertEqual(sorted(self.p()["check"]["items"]), ["goal:p5-shop1"] + SECURITY)
         for n in range(3):
             self.follow(NOW + n * HOUR)
         self.assertEqual([x for x in self.rec().orders.values() if x.get("kind") == "phase"], [self.o(oid)])
@@ -110,7 +110,7 @@ class WhenItIsWritten(Checking):
         self.assertEqual(self.offered(), {"builders": [other]})
 
     def ended_without_joins(self, oid):
-        for item in ["goal:shop-g1"] + SECURITY:
+        for item in ["goal:p5-shop1"] + SECURITY:
             self.item(oid, item)
         self.cmd("inspector", "check", "end", oid)
 
@@ -120,7 +120,7 @@ class WhenItIsWritten(Checking):
         self.goals_met()
         self.follow()
         self.assertEqual(self.p()["check"]["state"], "settling")
-        self.task("shop-t60", "gamma", needed=R1)
+        self.task("p5-t1060-smiths", "gamma", needed=R1)
         self.assertEqual(self.follow(), ["phase 5: the phase check waits again"])
         self.assertNotIn("check", self.p())
 
@@ -142,14 +142,14 @@ class TheOrder(Checking):
         self.no("pick it first", "inspector", "check", "plan", oid, "--join", "a -> b: c")
         self.cmd("inspector", "pick", oid)
         self.assertIn("first: name the joins", self.cmd("inspector", "brief", oid))
-        self.no("not planned yet", "inspector", "brief", oid, "--item", "goal:shop-g1")
+        self.no("not planned yet", "inspector", "brief", oid, "--item", "goal:p5-shop1")
         self.no("name each join", "inspector", "check", "plan", oid)
         said = self.cmd("inspector", "check", "plan", oid, "--join", "the till -> the books: a bill", "--join", "the books -> the post: an address")
-        self.assertIn("goal:shop-g1; security:keys", said)
+        self.assertIn("goal:p5-shop1; security:keys", said)
         self.assertNotIn("join:1", said)
         self.no("planned already", "inspector", "check", "plan", oid, "--join", "a -> b: c")
         self.no("the goals and security come first", "inspector", "brief", oid, "--item", "join:1")
-        for item in ["goal:shop-g1"] + SECURITY:
+        for item in ["goal:p5-shop1"] + SECURITY:
             self.item(oid, item)
         self.assertIn("join:1; join:2", self.cmd("inspector", "brief", oid))
         self.no("still to check: join:1, join:2", "inspector", "check", "end", oid)
@@ -167,34 +167,34 @@ class TheOrder(Checking):
         self.assertIn("now, up to 1 at once", self.cmd("inspector", "brief", oid))
         self.give(2)
         said = self.cmd("inspector", "brief", oid)
-        self.assertIn("now, up to 3 at once, a phase-checker each: goal:shop-g1; security:keys on model fable", said)
+        self.assertIn("now, up to 3 at once, a phase-checker each: goal:p5-shop1; security:keys on model fable", said)
         self.assertEqual(self.closing.demand(self.config(), self.rec()), 5, "the places it could fill")
 
     def test_what_an_item_s_subagent_is_given(self):
         oid = self.under_way()
-        said = self.cmd("inspector", "brief", oid, "--item", "goal:shop-g1")
+        said = self.cmd("inspector", "brief", oid, "--item", "goal:p5-shop1")
         for words in ("^%s A customer buys a clock" % R1, "no place is set to try the running product", "never quote a secret",
                       "Do not inspect finished orders again", "loses data, records something false, stops for good, security hole"):
             self.assertIn(words, said)
         self.write_config(P.CONFIG + 'phase_check_where = "the test shop on this machine"\n')
-        said = self.cmd("inspector", "brief", oid, "--item", "goal:shop-g1")
+        said = self.cmd("inspector", "brief", oid, "--item", "goal:p5-shop1")
         self.assertIn("try each on the running product: the test shop on this machine. Never on the owner's data", said)
 
     def test_another_order_of_the_inspector_s_is_picked_beside_it(self):
         import theloop
         oid = self.under_way()
-        self.board.add_mail_order(self.vault, "inspector", "inspector/x.md", "wo-%d" % 90, NOW)
-        self.assertIsNone(theloop.pick_refused(self.config(), "inspector", "wo-%d" % 90, NOW))
+        self.board.add_mail_order(self.vault, "inspector", "inspector/x.md", "wo90", NOW)
+        self.assertIsNone(theloop.pick_refused(self.config(), "inspector", "wo90", NOW))
         self.assertEqual(self.o(oid)["status"], "picked")
 
     def test_a_session_that_dies_halfway_goes_on_from_what_is_recorded(self):
         import theloop
         oid = self.under_way()
-        self.item(oid, "goal:shop-g1")
+        self.item(oid, "goal:p5-shop1")
         self.cmd("inspector", "brief", oid, "--item", "security:keys")      # begun; then its session is gone
         self.assertEqual([o["id"] for o in theloop.work_on_list(self.config(), self.rec(), "inspector", NOW)], [oid])
         said = self.cmd("inspector", "brief", oid)
-        self.assertIn("goal:shop-g1: system tests; no fault", said)
+        self.assertIn("goal:p5-shop1: system tests; no fault", said)
         self.assertIn("security:keys: begun, no answer yet", said)
         self.assertIn("begun, no answer yet: security:keys on model", said)
         self.ended(oid)
@@ -204,44 +204,44 @@ class TheOrder(Checking):
 class Findings(Checking):
     def test_each_is_one_of_three(self):
         oid = self.under_way()
-        said = self.item(oid, "goal:shop-g1", findings=[
+        said = self.item(oid, "goal:p5-shop1", findings=[
             self.fault("blocks", breaks=R1), self.fault("punch", repository="beta"), self.fault("dropped", why="a comment's spelling")])
-        self.assertIn("filed: shop-t22 (must finish), shop-t23 (punch list)", said)
-        t = self.t("shop-t22")
+        self.assertIn("filed: p5-t1306-smiths (must finish), p5-t1307-smiths (punch list)", said)
+        t = self.t("p5-t1306-smiths")
         self.assertEqual((t["list"]["on"], t["list"]["for"], t["front"]["component"], t["from_check"]), ("must", [R1], "alpha", oid))
-        self.assertEqual((self.st().kind("shop-t23"), self.t("shop-t23")["front"]["goal"]), ("punch", "[[shop-g1]]"))
-        self.assertEqual(self.p()["check"]["blocks"], ["shop-t22"])
-        self.assertIn("(the phase check found shop-t22)", self.cmd("owner", "lists", "5"))
+        self.assertEqual((self.st().kind("p5-t1307-smiths"), self.t("p5-t1307-smiths")["front"]["goal"]), ("punch", "[[p5-shop1]]"))
+        self.assertEqual(self.p()["check"]["blocks"], ["p5-t1306-smiths"])
+        self.assertIn("(the phase check found p5-t1306-smiths)", self.cmd("owner", "lists", "5"))
         self.board.derive(self.vault, NOW)
-        self.assertEqual(self.rec().goals["shop-g1"]["front"]["state"], "working", "its goal has a task to finish again")
-        self.assertIn("orders@shop-t22", self.jobs())
+        self.assertEqual(self.rec().goals["p5-shop1"]["front"]["state"], "working", "its goal has a task to finish again")
+        self.assertIn("orders@p5-t1306-smiths", self.jobs())
 
     def test_only_a_broken_requirement_or_an_exception_blocks(self):
         oid = self.under_way()
-        self.item(oid, "goal:shop-g1")
+        self.item(oid, "goal:p5-shop1")
         self.wrong("any other is for the punch list", oid, "security:keys", findings=[self.fault("blocks")])
-        self.wrong("shop-g2-r1, which is no requirement of a goal of phase 5", oid, "security:keys", findings=[self.fault("blocks", breaks="shop-g2-r1")])
+        self.wrong("p6-shop2-r1, which is no requirement of a goal of phase 5", oid, "security:keys", findings=[self.fault("blocks", breaks="p6-shop2-r1")])
         self.wrong("dropped with a reason", oid, "security:keys", findings=[self.fault("dropped")])
         self.wrong("names the repository it is in", oid, "security:keys", findings=[self.fault(repository="nowhere")])
         self.item(oid, "security:keys", findings=[self.fault("blocks", because="security hole")])
-        self.assertEqual(self.t("shop-t22")["list"]["because"], "security hole")
+        self.assertEqual(self.t("p5-t1306-smiths")["list"]["because"], "security hole")
 
     def test_an_answer_out_of_the_form_records_nothing(self):
         oid = self.under_way()
-        self.cmd("inspector", "brief", oid, "--item", "goal:shop-g1")
-        self.wrong("one row for each requirement", oid, "goal:shop-g1", rows=[{"requirement": R1, "holds": True}])
-        self.wrong("no finding that blocks names it", oid, "goal:shop-g1", rows=[
+        self.cmd("inspector", "brief", oid, "--item", "goal:p5-shop1")
+        self.wrong("one row for each requirement", oid, "goal:p5-shop1", rows=[{"requirement": R1, "holds": True}])
+        self.wrong("no finding that blocks names it", oid, "goal:p5-shop1", rows=[
             {"requirement": R1, "holds": False}, {"requirement": R2, "holds": True}])
-        self.wrong("names no place to try the running product", oid, "goal:shop-g1", how="running")
-        self.wrong("`said` is missing", oid, "goal:shop-g1", said=" ")
+        self.wrong("names no place to try the running product", oid, "goal:p5-shop1", how="running")
+        self.wrong("`said` is missing", oid, "goal:p5-shop1", said=" ")
         self.wrong("was not begun", oid, "security:keys")
-        self.no("it is the answer for", "inspector", "check", "record", oid, "goal:shop-g1", "--answer", self.answer("security:keys"))
-        self.item(oid, "goal:shop-g1")
-        self.wrong("recorded already", oid, "goal:shop-g1")
+        self.no("it is the answer for", "inspector", "check", "record", oid, "goal:p5-shop1", "--answer", self.answer("security:keys"))
+        self.item(oid, "goal:p5-shop1")
+        self.wrong("recorded already", oid, "goal:p5-shop1")
 
     def test_a_finding_never_quotes_a_secret_or_a_personal_value(self):
         oid = self.under_way()
-        self.item(oid, "goal:shop-g1")
+        self.item(oid, "goal:p5-shop1")
         self.cmd("inspector", "brief", oid, "--item", "security:secrets")
         for value in ("password = hunter2222", "the key AKIA" + "ABCDEFGHIJKLMNOP", "ann@shop.example", "-----BEGIN RSA PRIVATE KEY-----"):
             self.wrong("never the value", oid, "security:secrets", findings=[self.fault(what="git holds " + value)])
@@ -250,7 +250,7 @@ class Findings(Checking):
     def test_findings_that_push_the_list_back_over_its_limit(self):
         self.write_config(P.CONFIG + "punch_limit = 2\n")
         oid = self.under_way()
-        self.item(oid, "goal:shop-g1", findings=[self.fault()])
+        self.item(oid, "goal:p5-shop1", findings=[self.fault()])
         self.assertEqual(self.st().held, set(), "while it runs, the check is what holds the phase")
         self.assertTrue(self.st().still(self.a), "the code still holds still")
         self.ended(oid)
@@ -265,7 +265,7 @@ class Findings(Checking):
 class TheBudget(Checking):
     def test_at_the_limit_it_stops_and_says_what_it_did_not_cover_and_points_carry_on(self):
         oid = self.under_way()
-        self.item(oid, "goal:shop-g1")
+        self.item(oid, "goal:p5-shop1")
         self.item(oid, "security:keys")
         self.cmd("inspector", "brief", oid, "--item", "security:reach")
         self.meter(14.9, NOW + HOUR)

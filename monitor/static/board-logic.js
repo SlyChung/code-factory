@@ -54,7 +54,7 @@
 
   // A letter hold's line: who sent it, its work order when its name carries one, its date and its age.
   function letterLine(h, day) {
-    return "from " + (h.sender || "?") + (h.wo ? " · wo-" + h.wo : "") + " · " + h.since + " · " + age(h.since, day);
+    return "from " + (h.sender || "?") + (h.order ? " · " + h.order : "") + " · " + h.since + " · " + age(h.since, day);
   }
 
   // The sign-off banner's red line (the review of #2): the requirements broken after done in the phase on screen, so
@@ -62,7 +62,7 @@
   function bannerBreaks(goal) {
     var ids = (goal && goal.broken) || [];
     if (!ids.length) return null;
-    var task = ids[0].replace(/-r[0-9]+$/, "");
+    var task = goal.broken_task;
     return { text: ids.length + (ids.length === 1 ? " requirement" : " requirements") + " broken in this phase: " + ids.join(", "),
       href: "#/board/" + encodeURIComponent(task) };
   }
@@ -214,7 +214,7 @@
   function requestRow(q, day) {
     var test = q.owner_test || q.output ? "owner-run test → " + q.output + (q.notify ? " · notify " + q.notify : "") : null;
     var r = { id: q.id, task: q.task, from: q.from, purpose: q.purpose, user: q.user, root: !!q.root, age: age(q.date, day), test: test };
-    if (q.number) r.number = numberLabel(q);           // v16.5: the request's number, as it is said
+    if (q.name) r.number = numberLabel(q);           // v16.5: the request's number, as it is said
     if (q.after) {                                     // v17.10 (K6): what it runs after, and what of that holds it
       r.after = "after " + q.after.join(", ");
       r.held = q.held && q.held.length ? "held: " + q.held.map(function (h) { return h.after + ", " + h.why; }).join("; ") : null;
@@ -306,7 +306,7 @@
     return "holds " + h.tasks + " task" + (h.tasks === 1 ? "" : "s") + " \u00b7 " + h.requests + " request" +
       (h.requests === 1 ? "" : "s");
   }
-  function labelOf(q) { return q.number ? "R-" + q.number : q.id; }
+  function labelOf(q) { return q.name || q.id; }
   // Requests in one batch (never `fix`, whose requests stand alone) or joined by after: are one row, in run order:
   // [{kind: single | batch | sequence, title, members}]. A sequence wholly in one batch stays that batch's row.
   function queueGroups(queue) {
@@ -357,8 +357,8 @@
     var more = list.length - shown.length;
     return { shown: shown, more: more > 0 ? more + " more handled this week" : null };
   }
-  // v16.5: "R-57" for a request the owner's readers have numbered, "" for one not numbered yet.
-  function numberLabel(x) { return x && x.number ? "R-" + x.number : ""; }
+  // v16.5: a request's name (p1-t4-run57) once the owner's readers have numbered it, "" until then.
+  function numberLabel(x) { return (x && x.name) || ""; }
 
   // ---------------------------------------------------------------- the Roadmap screen (GET /api/roadmap)
   // "2026-09-28" -> "Mon 28 Sep"; "2026-09" -> "SEPTEMBER 2026" (a month header).
@@ -439,10 +439,14 @@
   }
   // v14.2 (K2): "PHASE i OF n". When the current goal has a phase:, i is it and n the highest phase: on the line (as
   // written); else i is its place on the line and n the number of goals, as before. The collector's phase_of says the same.
+  function phaseKey(p) {                       // 8, 8b, 9, 10 (hooks/names.py, phase_key)
+    var m = /^([0-9]+)([a-z]?)$/.exec(String(p)) || [0, 0, ""];
+    return Number(m[1]) * 100 + (m[2] ? m[2].charCodeAt(0) - 96 : 0);
+  }
   function phaseOf(goals, ph) {
     if (!ph.phase) return { index: goals.indexOf(ph) + 1, of: goals.length };
     var top = ph.phase;
-    goals.forEach(function (g) { if (g.phase && +g.phase > +top) top = g.phase; });
+    goals.forEach(function (g) { if (g.phase && phaseKey(g.phase) > phaseKey(top)) top = g.phase; });
     return { index: ph.phase, of: top };
   }
   // A Roadmap card's heading: with phase:, "PHASE <n>" before the title and the ID small beside it; without, as before.

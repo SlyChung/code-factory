@@ -25,59 +25,59 @@ test("By goal: the phase's line, with every count", () => {
 test("each what-holds-it case, in words and in its tone", () => {
   const v = W.goalView(doc(), (id) => (id === "m-1" ? "a subject" : null));
   const box = (id) => task(v, id).hold;
-  assert.deepEqual([box("store-t1").kicker, box("store-t1").tone], ["NOTHING HOLDS IT", "moving"]);
-  assert.deepEqual([box("store-t2").kicker, box("store-t2").tone, box("store-t2").text],
+  assert.deepEqual([box("p1-t1501-builders").kicker, box("p1-t1501-builders").tone], ["NOTHING HOLDS IT", "moving"]);
+  assert.deepEqual([box("p1-t1502-builders").kicker, box("p1-t1502-builders").tone, box("p1-t1502-builders").text],
     ["HELD ON YOU · 5h", "you", "Which clock does the store read: the tick clock or the wall clock?"]);
-  assert.equal(box("store-t2").sub, "q-1 · put to you");
-  assert.deepEqual([box("store-t3").kicker, box("store-t3").tone, box("store-t3").sub],
-    ["RUN REQUEST ON YOU · 1d 6h", "you", 'factory run R-4, or factory deny R-4 "<reason>"']);
-  assert.deepEqual([box("store-t4").kicker, box("store-t4").tone], ["HELD ON THE VAULT · 2h", "other"]);
-  assert.deepEqual([box("gauge-t1").kicker, box("gauge-t1").text], ["HELD ON job-4 · 6h", "job-4 (builders) is picked"]);
-  assert.deepEqual([box("gauge-t2").kicker, box("gauge-t2").tone], ["STUCK, SHOWN TO YOU · 4h", "stuck"]);
+  assert.equal(box("p1-t1502-builders").sub, "q1 · put to you");
+  assert.deepEqual([box("p1-t1503-builders").kicker, box("p1-t1503-builders").tone, box("p1-t1503-builders").sub],
+    ["RUN REQUEST ON YOU · 1d 6h", "you", 'factory run run4, or factory deny run4 "<reason>"']);
+  assert.deepEqual([box("p1-t1504-builders").kicker, box("p1-t1504-builders").tone], ["HELD ON THE VAULT · 2h", "other"]);
+  assert.deepEqual([box("p1-t1301-builders").kicker, box("p1-t1301-builders").text], ["HELD ON p1-t1501-wo4-store-the-piece · 6h", "p1-t1501-wo4-store-the-piece (builders) is picked"]);
+  assert.deepEqual([box("p1-t1302-builders").kicker, box("p1-t1302-builders").tone], ["STUCK, SHOWN TO YOU · 4h", "stuck"]);
   // the review of #47 (screens 3): the command names the order, as `factory board free <wo>` needs
-  assert.equal(box("gauge-t2").sub, "yours: factory board free job-12");
-  assert.equal(W.holdBox({ kind: "stuck", by: "denials", order: "job-12", age: 60 }).sub,
+  assert.equal(box("p1-t1302-builders").sub, "yours: factory board free p1-t1302-wo12-store-the-piece");
+  assert.equal(W.holdBox({ kind: "stuck", by: "denials", order: "p1-t1302-wo12-store-the-piece", age: 60 }).sub,
     "stuck by denials: the planner writes its replacement");
-  assert.deepEqual([box("gauge-t5").kicker, box("gauge-t5").tone], ["HELD ON BUILDERS · 2d 2h", "other"]);
+  assert.deepEqual([box("p1-t1305-builders").kicker, box("p1-t1305-builders").tone], ["HELD ON BUILDERS · 2d 2h", "other"]);
   assert.equal(W.holdBox({ kind: "unnamed", age: 3600 }).text, "held on nothing it can name");
 });
 
 // the review of #47 (screens 4): a task with no orders that a gap holds says so, not "nothing holds it"
 test("a task held by a gap: HELD ON the gap, grey; amber when the gap is with the owner", () => {
   const v = W.goalView(doc());
-  const h = task(v, "gauge-t3").hold;
-  assert.deepEqual([h.kicker, h.tone, h.kind], ["HELD ON gap-3 · 6h", "other", "gap"]);
-  assert.equal(h.text, "gauge-t3-r1 cannot be tested as written: an hour of readings in a test");
-  assert.equal(h.sub, "gap-3 · with the planner");
+  const h = task(v, "p1-t1303-builders").hold;
+  assert.deepEqual([h.kicker, h.tone, h.kind], ["HELD ON gap3 · 6h", "other", "gap"]);
+  assert.equal(h.text, "t1303-r1 cannot be tested as written: an hour of readings in a test");
+  assert.equal(h.sub, "gap3 · with the planner");
   const d = doc();
   const g = d.unplanned.planner.gaps.pop();
   d.unplanned.with_you.push(Object.assign(g, { who: "owner" }));
-  const y = task(W.goalView(d), "gauge-t3").hold;
-  assert.deepEqual([y.kicker, y.tone, y.sub], ["HELD ON gap-3 · 6h", "you", "gap-3 · with you"]);
+  const y = task(W.goalView(d), "p1-t1303-builders").hold;
+  assert.deepEqual([y.kicker, y.tone, y.sub], ["HELD ON gap3 · 6h", "you", "gap3 · with you"]);
   d.unplanned.with_you.pop();
-  const n = task(W.goalView(d), "gauge-t3").hold;          // the gap not in the record's tables: its name, grey
-  assert.deepEqual([n.kicker, n.tone], ["HELD ON gap-3", "other"]);
-  assert.equal(task(v, "gauge-t4").hold.kicker, "NOTHING HOLDS IT", "the planner writes its orders now");
+  const n = task(W.goalView(d), "p1-t1303-builders").hold;          // the gap not in the record's tables: its name, grey
+  assert.deepEqual([n.kicker, n.tone], ["HELD ON gap3", "other"]);
+  assert.equal(task(v, "p1-t1304-builders").hold.kicker, "NOTHING HOLDS IT", "the planner writes its orders now");
 });
 
 test("a goal's bar adds up to its orders, and says each status in words", () => {
   const v = W.goalView(doc());
-  for (const id of ["store-g2", "gauge-g3"]) {
+  for (const id of ["p1-store2", "p1-gauge3"]) {
     const g = goal(v, id);
     const n = g.segments.reduce((a, s) => a + s.n, 0);
     assert.equal(n, Number(g.counts.split(" · ")[1].split(" ")[0]), id);
     assert.ok(Math.abs(g.segments.reduce((a, s) => a + s.frac, 0) - 1) < 1e-9, id);
   }
   // the review of #47 (screens 5): held on the owner is its own segment, amber; the rest held is grey
-  assert.deepEqual(goal(v, "store-g2").segments.map((s) => [s.label, s.cls]), [["1 done", "seg-done"], ["1 picked", "seg-prog"],
+  assert.deepEqual(goal(v, "p1-store2").segments.map((s) => [s.label, s.cls]), [["1 done", "seg-done"], ["1 picked", "seg-prog"],
     ["1 open", "seg-todo"], ["2 held on you", "seg-held tone-you"], ["1 held on others", "seg-held tone-other"]]);
-  assert.deepEqual(goal(v, "gauge-g3").segments.map((s) => s.label), ["3 held on others", "1 stuck"]);
-  assert.equal(goal(v, "gauge-g3").proven, "1 of 6 requirements proven");
+  assert.deepEqual(goal(v, "p1-gauge3").segments.map((s) => s.label), ["3 held on others", "1 stuck"]);
+  assert.equal(goal(v, "p1-gauge3").proven, "1 of 6 requirements proven");
 });
 
 test("a goal's edge says its state: held on you first, then stuck, then moving, then held on others", () => {
   const v = W.goalView(doc());
-  assert.deepEqual(v.goals.map((g) => [g.id, g.tone]), [["gauge-g3", "stuck"], ["store-g2", "you"]]);
+  assert.deepEqual(v.goals.map((g) => [g.id, g.tone]), [["p1-gauge3", "stuck"], ["p1-store2", "you"]]);
   const tone = (bar, counts) => W.goalTone({ bar, counts: Object.assign({ held_on_you: 0, held_on_others: 0, stuck: 0 }, counts) });
   assert.equal(tone({ held: 1, stuck: 1 }, { held_on_you: 1, stuck: 1 }), "you");
   assert.equal(tone({ picked: 1, held: 1 }, { held_on_others: 1 }), "moving");
@@ -88,16 +88,16 @@ test("a goal's edge says its state: held on you first, then stuck, then moving, 
 
 test("a task's orders in order, a linked one joined to the one before, a free one marked", () => {
   const v = W.goalView(doc());
-  assert.deepEqual(task(v, "store-t1").orders.map((o) => [o.text, o.joined, o.free]),
-    [["job-3 · builders · done", false, false], ["job-4 · builders · picked", true, false]]);
-  assert.deepEqual(task(v, "store-t3").orders.map((o) => o.free), [true, true]);
+  assert.deepEqual(task(v, "p1-t1501-builders").orders.map((o) => [o.text, o.joined, o.free]),
+    [["p1-t1501-wo3-store-the-piece-tests · builders · done", false, false], ["p1-t1501-wo4-store-the-piece · builders · picked", true, false]]);
+  assert.deepEqual(task(v, "p1-t1503-builders").orders.map((o) => o.free), [true, true]);
 });
 
 test("a task with no orders says so, and when the planner will write them", () => {
   const v = W.goalView(doc());
-  assert.equal(task(v, "gauge-t4").noOrders, "No work orders yet: the planner writes them now (on the planner's list)");
-  assert.equal(task(v, "gauge-t3").noOrders, "No work orders yet: gap-3 holds it");
-  assert.equal(task(v, "store-t1").noOrders, null);
+  assert.equal(task(v, "p1-t1304-builders").noOrders, "No work orders yet: the planner writes them now (on the planner's list)");
+  assert.equal(task(v, "p1-t1303-builders").noOrders, "No work orders yet: gap3 holds it");
+  assert.equal(task(v, "p1-t1501-builders").noOrders, null);
 });
 
 test("an empty phase says so in words", () => {
@@ -112,10 +112,10 @@ test("what needs you: each run request, question and stuck order, with its age a
   const v = W.ownerView(doc());
   assert.equal(v.title, "Needs you · 5");
   assert.deepEqual(v.items.filter((i) => i.kind !== "gap").map((i) => [i.order, i.href, i.tone, i.what, i.age, i.action]), [
-    ["job-6", "#/board/store-t3", "you", "run request R-4", "1d 6h", 'factory run R-4, or factory deny R-4 "<reason>"'],
-    ["job-5", "#/board/store-t2", "you", "your answer to q-1: Which clock does the store read: the tick clock or the wall clock?",
-      "5h", 'factory board answer q-1 "<answer>"'],
-    ["job-12", "#/board/gauge-t2", "stuck", "stuck: the stale clock cannot be faked in a test", "4h", "factory board free job-12"]]);
+    ["p1-t1503-wo6-store-the-piece", "#/board/p1-t1503-builders", "you", "run request run4", "1d 6h", 'factory run run4, or factory deny run4 "<reason>"'],
+    ["p1-t1502-wo5-store-the-piece", "#/board/p1-t1502-builders", "you", "your answer to q1: Which clock does the store read: the tick clock or the wall clock?",
+      "5h", 'factory board answer q1 "<answer>"'],
+    ["p1-t1302-wo12-store-the-piece", "#/board/p1-t1302-builders", "stuck", "stuck: the stale clock cannot be faked in a test", "4h", "factory board free p1-t1302-wo12-store-the-piece"]]);
   const d = doc();
   d.orders.forEach((o) => { o.hold = null; });
   d.unplanned.with_you = [];
@@ -128,16 +128,16 @@ test("what needs you counts the gaps with you, each with what is missing, its ag
   assert.equal(v.title, "Needs you · 5");
   const gaps = v.items.filter((i) => i.kind === "gap");
   assert.deepEqual(gaps.map((i) => [i.order, i.href, i.tone, i.what, i.age, i.action]), [
-    ["gap-1", "#/board/:unplanned", "you", "gap: store-t1 and store-t4 both name the reading's key", "2d",
+    ["gap1", "#/board/:unplanned", "you", "gap: p1-t1501-builders and p1-t1504-builders both name the reading's key", "2d",
       "rule it in a design session"],
-    ["gap-7", "#/board/:unplanned", "you", "gap: forward within a second, or within a tick?", "20h",
+    ["gap7", "#/board/:unplanned", "you", "gap: forward within a second, or within a tick?", "20h",
       "rule it in a design session"]]);
   const d = doc();
   d.orders.forEach((o) => { o.hold = null; o.status = o.status === "stuck" ? "picked" : o.status; });
   const none = W.ownerView(d);
   assert.equal(none.title, "Needs you · 2");
   assert.equal(none.empty, null);
-  assert.deepEqual(none.items.map((i) => i.order), ["gap-1", "gap-7"]);
+  assert.deepEqual(none.items.map((i) => i.order), ["gap1", "gap7"]);
   d.unplanned.with_you = [];
   assert.deepEqual([W.ownerView(d).items, W.ownerView(d).empty], [[], "Nothing on the board waits on you."]);
 });
@@ -147,24 +147,24 @@ test("By agent: each agent's jobs in the kit's rank, its model and state above, 
   const b = v.agents.find((a) => a.name === "builders");
   assert.equal(b.head, "Sonnet · working");
   assert.deepEqual(b.jobs.map((j) => j.order), doc().agents.find((a) => a.name === "builders").jobs.map((j) => j.order));
-  assert.equal(b.jobs.find((j) => j.order === "job-5").waits, "held on you · 5h");
-  assert.equal(b.jobs.find((j) => j.order === "job-13").waits, "held on nothing it can name · 1h");
+  assert.equal(b.jobs.find((j) => j.order === "p1-t1502-wo5-store-the-piece").waits, "held on you · 5h");
+  assert.equal(b.jobs.find((j) => j.order === "p1-t1305-wo13-store-the-piece").waits, "held on nothing it can name · 1h");
   const p = v.agents.find((a) => a.name === "planner");      // the review of #47 (data 5): its jobs, not orders
-  assert.deepEqual([p.empty, p.jobs.map((j) => [j.order, j.waits])], [null, [["gauge-t4", "write its orders"]]]);
+  assert.deepEqual([p.empty, p.jobs.map((j) => [j.order, j.waits])], [null, [["p1-t1304-builders", "write its orders"]]]);
   assert.equal(v.week, "Last 7 days: 1 run request · 1 question answered · 1 verdict confirmed · 2 denied");
 });
 
 test("By agent, the second review of #47: the planner's phase job, and a task not named twice", () => {
-  // data 3: its phase jobs were left out and the list said "No jobs."; screens 5: "gauge-t4 orders · gauge-t4 · ..."
+  // data 3: its phase jobs were left out and the list said "No jobs."; screens 5: "p1-t1304-builders orders · p1-t1304-builders · ..."
   const d = doc();
   const planner = d.agents.find((a) => a.name === "planner");
-  planner.jobs = [{ order: "phase 4", job_id: "phase@4", status: "phase", task: "panel-g9", job: true, hold: null },
-    { order: "gauge-t4", job_id: "orders@gauge-t4", status: "orders", task: "gauge-t4", job: true, hold: null },
-    { order: "q-3", job_id: "question@q-3", status: "question", task: "job-7", job: true, hold: null }];      // v21.11 (K3)
+  planner.jobs = [{ order: "phase 4", job_id: "phase@4", status: "phase", task: "p1-panel9", job: true, hold: null },
+    { order: "p1-t1304-builders", job_id: "orders@p1-t1304-builders", status: "orders", task: "p1-t1304-builders", job: true, hold: null },
+    { order: "q3", job_id: "question@q3", status: "question", task: "p1-t1503-wo7-store-the-piece", job: true, hold: null }];      // v21.11 (K3)
   const p = W.agentView(d).agents.find((a) => a.name === "planner");
   assert.deepEqual(p.jobs.map((j) => [j.order, j.task, j.waits]), [
-    ["phase 4", "panel-g9", "plan its goals: write their tasks"], ["gauge-t4", "", "write its orders"],
-    ["q-3", "job-7", "a question put to it: answer it"]]);
+    ["phase 4", "p1-panel9", "plan its goals: write their tasks"], ["p1-t1304-builders", "", "write its orders"],
+    ["q3", "p1-t1503-wo7-store-the-piece", "a question put to it: answer it"]]);
   planner.jobs = [];
   assert.equal(W.agentView(d).agents.find((a) => a.name === "planner").empty,
     "No jobs on the record: no phase to plan, no question, no stuck order, no task to order.");
@@ -176,9 +176,9 @@ test("Unplanned: counts, the three tables in order, and what else the planner fo
   assert.deepEqual(v.tables.map((t) => t.title), ["With you", "With the vault", "The planner fills, from the code"]);
   const r = v.tables[0].rows[0];
   assert.deepEqual([r.gap, r.level, r.where, r.kind, r.holds, r.age, r.why],
-    ["gap-1", "task", "The Store", "contradiction", "store-t4", "2d",
+    ["gap1", "task", "The Store", "contradiction", "p1-t1504-builders", "2d",
       "two tasks cannot both own the key, and the format has no way back"]);   // #47 (17): readable
-  assert.deepEqual(v.tables[2].tasks.map((t) => t.task), ["gauge-t3", "gauge-t4", "relay-t1", "panel-t1"]);
+  assert.deepEqual(v.tables[2].tasks.map((t) => t.task), ["p1-t1303-builders", "p1-t1304-builders", "p1-t1601-builders", "p1-t1901-builders"]);
   assert.equal(v.tables[2].tasks[1].found, "0 gaps filed · 1 already true");
   // the review of #47 (screens 9): what the planner found, as four tiles
   assert.equal(v.found.title, "Also found this phase (phase 2)");
@@ -206,7 +206,7 @@ test("the three views read one payload: no view needs another document", () => {
 test("why a gap came to the owner: its escalation's reason, or not recorded", () => {
   const rows = W.unplannedView(doc()).tables.find((t) => t.key === "you").rows;
   assert.deepEqual(rows.map((r) => [r.gap, r.why]), [
-    ["gap-1", "two tasks cannot both own the key, and the format has no way back"], ["gap-7", "not recorded"]]);
+    ["gap1", "two tasks cannot both own the key, and the format has no way back"], ["gap7", "not recorded"]]);
 });
 
 

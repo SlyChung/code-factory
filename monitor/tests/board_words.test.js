@@ -7,7 +7,7 @@ const B = require("../static/board-logic.js");
 const E = require("../static/efficiency-logic.js");
 
 const NO_FIGURE = "no figure yet (no requirement proven since the ledger began)";
-// the owner's clock-g1 on 11-09, with the split: 17 done, 12 waiting on a stale agent (some claimed, some planned)
+// the owner's p1-clock1 on 11-09, with the split: 17 done, 12 waiting on a stale agent (some claimed, some planned)
 const P = { done: 17, in_progress: 3, stuck: 12, held: 1, to_do: 5, total: 38, pct: 17 / 38 };
 
 test("the bar: five segments, stuck in red whatever the goal's first hold; held keeps its own segment, never red", () => {

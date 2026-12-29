@@ -102,7 +102,7 @@ class MailboxNew(unittest.TestCase):
     def test_refusals(self):
         # v19.3 (K1): the core agent the kit implies is the planner, where it was the orchestrator
         for name, why in (("keeper", "agent"), ("builders", "agent"), ("owner", "taken"), ("planner", "agent"),
-                          ("Bad-Name", "name"), ("runs", "run-request queue")):
+                          ("Bad-Name", "name"), ("runs", "run-request queue"), ("q1", "reads as a number")):
             with self.subTest(name=name):
                 before = self.text()
                 code, out = self.factory("new", name, "--apply")

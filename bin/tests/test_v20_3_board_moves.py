@@ -24,10 +24,10 @@ NOW = Fm.W.NOW
 
 
 class Moves(Fm.Forms):
-    """self.wo is picked by builders (Forms), covering clock-t2-r1; self.other is open, builders'."""
+    """self.wo is picked by builders (Forms), covering t2-r1; self.other is open, builders'."""
 
     def reported(self):
-        r = self.form("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one_commit")
+        r = self.form("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one_commit")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.order()["status"], "reported")
 
@@ -54,7 +54,7 @@ class VerbAndStatus(Moves):
                 self.refused(self.form(verb, oid, *args.get(verb, [])), status)
         self.reported()
         for verb, args in (("stuck", ["--where", "the build", "--why", "nothing"]),
-                           ("done", ["--commit", "abc1234", "--test", "clock-t2-r1=test_one_commit"]),
+                           ("done", ["--commit", "abc1234", "--test", "t2-r1=test_one_commit"]),
                            ("pick", [])):
             with self.subTest(verb=verb, status="reported"):
                 self.refused(self.form(verb, self.wo, *args), "reported")
@@ -76,7 +76,7 @@ class TheCallersOwn(Moves):
             return self.run_board(*a, where="readers")
         self.refused(readers("pick", self.other), "builders's order", "readers")
         self.refused(readers("stuck", self.wo, "--where", "the build", "--why", "nothing"), "builders's order")
-        self.refused(readers("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=t"), "builders's order")
+        self.refused(readers("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=t"), "builders's order")
         self.refused(readers("ask", self.wo, "--to", "keeper", "--question", "Which?", "--where", "the store"),
                      "builders's order")
         self.refused(readers("wait", self.wo, "--on", self.other, "--where", "the parser"), "builders's order")

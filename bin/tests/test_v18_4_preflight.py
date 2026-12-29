@@ -34,7 +34,7 @@ class Preflight(T.Console):
         import factory_config
         import fleetruns
         text = T.request(cwd=self.P("builders"), user=self.user, block=block, extra=extra)
-        name = "2026-10-29-builders-clock-t2-%s-a-run.md" % T.WO
+        name = "2026-10-29-builders-%s-a-run.md" % T.WO
         return fleetruns.parse_bytes(factory_config.load(self.toml), name, text.encode(), writing=True)
 
     def refused(self, block, extra=""):
@@ -67,7 +67,7 @@ class Preflight(T.Console):
         import fleetruns
         text = T.request(cwd=self.P("nowhere"), user=self.user)
         with self.assertRaises(fleetruns.Invalid):
-            fleetruns.parse_bytes(factory_config.load(self.toml), "2026-10-29-builders-clock-t2-%s-a-run.md" % T.WO,
+            fleetruns.parse_bytes(factory_config.load(self.toml), "2026-10-29-builders-%s-a-run.md" % T.WO,
                                   text.encode(), writing=True)
 
     def test_a_check_that_does_not_resolve_is_refused(self):
@@ -82,7 +82,7 @@ class Preflight(T.Console):
         import factory_config
         import fleetruns
         text = T.request(cwd=self.P("builders"), user=self.user, block="frobnicate-xyz --go\n")
-        fleetruns.parse_bytes(factory_config.load(self.toml), "2026-10-29-builders-clock-t2-%s-a-run.md" % T.WO,
+        fleetruns.parse_bytes(factory_config.load(self.toml), "2026-10-29-builders-%s-a-run.md" % T.WO,
                               text.encode())          # a request already waiting is untouched: the console reads it
 
     def test_a_user_service_command_gets_the_runtime_folder_and_bus_and_nothing_else(self):

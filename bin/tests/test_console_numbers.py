@@ -17,7 +17,7 @@ import test_fleetconsole as T  # noqa: E402
 def numbered(rid, n, **kw):
     refiles = kw.pop("refiles", None)
     e = T.entry(rid, **kw)
-    e.update(number=n, refiles=refiles)
+    e.update(number=n, name="run%d" % n, refiles=refiles)
     return e
 
 
@@ -28,31 +28,31 @@ class Numbers(T.Machine):
     def test_each_row_leads_with_its_number_after_its_position(self):
         self.load(numbered(T.A, 57), numbered(T.B, 58, problem="x"), numbered(T.C, 9, running="11-08 10:00"))
         rows = self.texts()[1:4]
-        self.assertTrue(rows[0].startswith("     1  R-57  clock-t2"), rows[0])
-        self.assertTrue(rows[1].startswith("     2  R-58  %s  invalid: x" % T.B), rows[1])
-        self.assertIn("R-9", rows[2])
+        self.assertTrue(rows[0].startswith("     1  run57  p1-t2-builders"), rows[0])
+        self.assertTrue(rows[1].startswith("     2  run58  %s  invalid: x" % T.B), rows[1])
+        self.assertIn("run9", rows[2])
         self.keys("2")
         self.assertEqual(self.st.selected, T.B, "the 1-9 keys pick positions")
 
     def test_a_batch_row_lists_its_numbers(self):
-        self.load(numbered(T.A, 57, batch="clock-g1-close"), numbered(T.B, 58, batch="clock-g1-close"))
+        self.load(numbered(T.A, 57, batch="p1-clock1-close"), numbered(T.B, 58, batch="p1-clock1-close"))
         row = next(t for t in self.texts() if "BATCH" in t)
-        self.assertIn("BATCH clock-g1-close  R-57, R-58  2 requests", row)
+        self.assertIn("BATCH p1-clock1-close  run57, run58  2 requests", row)
 
     def test_the_verdicts_pane_leads_with_them(self):
-        self.load(numbered(T.A, 57), handled=[{"id": T.C, "verdict": "ran, exit 0", "auto": False, "number": 12},
-                                              {"id": T.B, "verdict": "denied: x. Fix.", "auto": True, "number": 13}])
+        self.load(numbered(T.A, 57), handled=[{"id": T.C, "verdict": "ran, exit 0", "auto": False, "number": 12, "name": "run12"},
+                                              {"id": T.B, "verdict": "denied: x. Fix.", "auto": True, "number": 13, "name": "run13"}])
         self.st.show_handled = True
         rows = [t for t in self.texts() if T.C in t or T.B in t]
-        self.assertEqual(rows, ["    R-12  %s  ran, exit 0" % T.C, "    R-13  %s  auto  denied: x. Fix." % T.B])
+        self.assertEqual(rows, ["    run12  %s  ran, exit 0" % T.C, "    run13  %s  auto  denied: x. Fix." % T.B])
 
     def test_a_refile_says_which_it_refiles(self):
-        self.load(numbered(T.A, 58, refiles="R-57"))
-        self.assertIn("refiles R-57", self.texts()[1])
+        self.load(numbered(T.A, 58, refiles="run57"))
+        self.assertIn("refiles run57", self.texts()[1])
 
     def test_no_number_reads_as_before(self):
         self.load(T.entry(T.A))
-        self.assertNotIn("R-", self.texts()[1])
+        self.assertNotIn("run5", self.texts()[1])
 
 
 class TheVerdictFiles(unittest.TestCase):
@@ -70,7 +70,7 @@ class TheVerdictFiles(unittest.TestCase):
         os.makedirs(os.path.join(tmp, "runs", "handled"))
         with open(os.path.join(tmp, "runs", "handled", "x.verdict.md"), "w") as h:
             h.write("**Verdict:** ran, exit 0\n**When:** 2026-11-08T10:00:00Z\n**By:** owner\n**Fingerprint:** -\n"
-                    "**Number:** R-12\n")
+                    "**Number:** run12\n")
         self.assertEqual(fleetconsole.handled_verdicts(Config, fleetruns)[0]["number"], 12)
 
 

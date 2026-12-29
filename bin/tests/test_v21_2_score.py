@@ -123,7 +123,7 @@ class TheScore(unittest.TestCase):
         self.assertEqual(score.words(got[W(19)]), "score 5: a single order 5")
         b = Board()
         b.o(W(1), "builders")
-        b.o(W(2), "builders", "held", after=[W(1)], links=[{"kind": "question", "id": "q-1"}])
+        b.o(W(2), "builders", "held", after=[W(1)], links=[{"kind": "question", "id": "q1"}])
         self.assertEqual(score.words(score.table(config({"builders": "trade"}), b.rec)[W(1)]),
                          "score 0: starts a chain 0")
         line = [x for x in board.job_lines(rec, "builders", config=cfg) if W(12) + " " in x][0]
@@ -157,16 +157,16 @@ class TheScore(unittest.TestCase):
     def test_an_order_that_also_waits_on_a_question_counts_for_nothing_at_once_or_later(self):
         b = Board()
         b.o(W(1), "builders")
-        b.o(W(11), "idle1", "held", after=[W(1)], links=[{"kind": "question", "id": "q-1"}])
-        b.o(W(12), "idle1", "held", after=[W(11)])           # needs order 1 and order 11: a step later, but held on q-1
-        b.o(W(13), "idle1", "held", after=[W(1)], links=[{"kind": "run", "id": "R-1"}])
-        b.rec.questions["q-1"] = {"id": "q-1"}
-        b.rec.runs["R-1"] = {"id": "R-1"}
+        b.o(W(11), "idle1", "held", after=[W(1)], links=[{"kind": "question", "id": "q1"}])
+        b.o(W(12), "idle1", "held", after=[W(11)])           # needs order 1 and order 11: a step later, but held on q1
+        b.o(W(13), "idle1", "held", after=[W(1)], links=[{"kind": "run", "id": "run1"}])
+        b.rec.questions["q1"] = {"id": "q1"}
+        b.rec.runs["run1"] = {"id": "run1"}
         cfg = config({"builders": "trade", "idle1": "trade"})
         s = score.table(cfg, b.rec)[W(1)]
         self.assertEqual((s["idle"], s["now"], s["later"], s["kind"]), (0, 0, 0, "starts"))
-        b.rec.questions["q-1"]["answer"] = "yes"
-        b.rec.runs["R-1"]["result"] = "ran"
+        b.rec.questions["q1"]["answer"] = "yes"
+        b.rec.runs["run1"]["result"] = "ran"
         b.rec._score_table = None
         s = score.table(cfg, b.rec)[W(1)]
         self.assertEqual((s["idle"], s["now"], s["later"]), (1, 2, 1), "answered: counted")
@@ -214,7 +214,7 @@ class TheScore(unittest.TestCase):
         b.o(W(1), "builders")
         prev = W(1)
         for n in range(2, 3000):
-            prev = b.o("wo-%d" % n, "others", "held", after=[prev])
+            prev = b.o("wo%d" % n, "others", "held", after=[prev])
         b.o(W(5001), "others", "held", after=[W(5002)])
         b.o(W(5002), "others", "held", after=[W(5001), W(1)])
         cfg = config({"builders": "trade", "others": "trade"})
@@ -227,8 +227,8 @@ class TheScore(unittest.TestCase):
         b = Board()
         for n in range(1, 2001):
             agent = "t%d" % (n % 8)
-            after = ["wo-%d" % (n - 8)] if n > 8 and n % 3 else []
-            b.o("wo-%d" % n, agent, "done" if n < 1500 and n % 5 else "open" if not after else "held", after=after)
+            after = ["wo%d" % (n - 8)] if n > 8 and n % 3 else []
+            b.o("wo%d" % n, agent, "done" if n < 1500 and n % 5 else "open" if not after else "held", after=after)
         cfg = config({"t%d" % n: "trade" for n in range(8)})
         t0 = time.monotonic()
         for n in range(8):
@@ -261,10 +261,7 @@ class ThePick(V.Several):
         return oid
 
     def repo(self, name):
-        tid = "%s-t1" % name
-        r = self.run_board("add", "task", tid, "clock-g1", "a piece in %s" % name, "--component", name, where="planner")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.tasks[name] = tid
+        self.tasks[name] = self.new_task("a piece in %s" % name, component=name)
 
     def test_a_pick_of_the_lower_order_is_refused_naming_the_higher_and_the_owner_s_is_not(self):
         low = self.order("alpha", "smiths")                        # a single order: 5

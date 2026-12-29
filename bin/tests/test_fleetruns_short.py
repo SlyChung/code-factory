@@ -32,7 +32,7 @@ class ShortIds(Console):
 
     def test_a_part_that_names_several_is_refused_with_the_matches(self):
         mine, other = self.two()
-        code, out = self.factory("run", "clock-t2", answers="y\n")
+        code, out = self.factory("run", "builders-wo7", answers="y\n")
         self.assertEqual(code, 2, out)
         self.assertIn(mine, out)
         self.assertIn(other, out)
@@ -47,11 +47,11 @@ class ShortIds(Console):
     def test_a_number_is_a_request_s_number_never_a_part_of_an_id(self):
         # v13: a number would match dates and work orders. v16.5: a bare number is a request's R-<n>, and only that
         self.two()
-        for part in ("29", "2026", "R-29"):
+        for part in ("29", "2026", "run29"):
             with self.subTest(part=part):
                 code, out = self.factory("run", part, answers="y\n")
                 self.assertEqual(code, 2, out)
-                self.assertIn("no request R-%s" % part.replace("R-", ""), out)
+                self.assertIn("no request run%s" % part.replace("run", ""), out)
 
     def test_deny_takes_a_part_too(self):
         mine, other = self.two()
@@ -68,7 +68,7 @@ class ShortIds(Console):
         rows = [line.split() for line in out.splitlines() if line.strip()]
         numbers = {r[1]: r[0] for r in rows}
         self.assertEqual(sorted(numbers), sorted([other, mine]))
-        self.assertEqual(sorted(numbers.values()), ["R-1", "R-2"])
+        self.assertEqual(sorted(numbers.values()), ["run1", "run2"])
         code, out = self.factory("runs")
         self.assertTrue(all(line.startswith("2026-") for line in out.splitlines() if line.strip()), out)
 

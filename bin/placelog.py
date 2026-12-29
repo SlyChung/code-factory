@@ -29,6 +29,7 @@ import os
 import time
 
 import places
+import names as naming  # noqa: E402  (hooks/, on the path from places)
 
 STATES = ("working", "lent", "could", "free")
 STRIPE_MINUTES = 10           # a place that could be filled takes the red stripe once it has stood so long
@@ -229,7 +230,7 @@ def follow(config, st, now):
     tells = _tells(loop, log)
     if first:
         events.append({"t": now, "event": "start"})
-        for oid in sorted(_held_of(config, rec), key=lambda i: (rec.orders[i].get("picked_at") or 0, i)):
+        for oid in sorted(_held_of(config, rec), key=lambda i: (rec.orders[i].get("picked_at") or 0, naming.sort_key(i))):
             _entry(rec, oid, held, old=True)
         entries, tells = [], []
     inspectors = set(places.inspectors(config))
@@ -565,7 +566,7 @@ def view(config, rec, now):
     scores = score.table(config, rec) if score.on(config) else {}
     stood, ran = log.get("could") or {}, None if log.get("stopped") else log.get("t")
     lent = sorted((o for v in s["by_trade"].values() for o in v if o["status"] == "reported"),
-                  key=lambda o: (o.get("since") or 0, o["id"]))
+                  key=lambda o: (o.get("since") or 0, naming.sort_key(o["id"])))
     marks = {o["id"]: n + 1 for n, o in enumerate(lent)}
     trades, fold, chips = [], [], []
     open_by = {}

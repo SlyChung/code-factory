@@ -250,7 +250,7 @@ class Letter:
         self.supersedes = targets(headers.get("supersedes") or [])
         # v17.1 (K4): the tasks and work orders it names (bin/mailclosed.py), judged against the board at each scan
         hd = {k: (headers.get(k) or [""])[0] for k in ("task", "subject")}
-        self.about = _mailclosed().named(name, hd, site.SITE.wo_prefix)
+        self.about = _mailclosed().named(name, hd)
 
 
 def find_loops(edges, roster):
@@ -488,7 +488,7 @@ class LettersSource:
             if frm == to or frm == site.KIT_SENDER:
                 continue
             if (L.mailbox != owner and brd is not None
-                    and _mailclosed().closed_named(L.about[0], L.about[1], brd, site.SITE.wo_prefix)):
+                    and _mailclosed().closed_named(L.about[0], L.about[1], brd)):
                 continue
             groups.setdefault((frm, to), []).append(L)
         out = []
@@ -525,7 +525,7 @@ class LettersSource:
                 return "superseded"
         # v17.1 (K4): its task is done, nothing is owed on it; never in the owner's mailbox (the review of #22, item 5),
         # which the sweep never touches either
-        if R != owner and brd is not None and _mailclosed().closed_named(L.about[0], L.about[1], brd, site.SITE.wo_prefix):
+        if R != owner and brd is not None and _mailclosed().closed_named(L.about[0], L.about[1], brd):
             return "closed_task"
         return "owed"
 

@@ -679,12 +679,12 @@ class LanesScenarioTest(unittest.TestCase):
             rest = {k: v for k, v in got[a["id"]].items() if k != "on"}
             self.assertEqual(rest, a, a["id"])
         on = {i: d["on"] for i, d in got.items()}
-        self.assertEqual((on[S.TRADE_A]["task"], on[S.TRADE_A]["wo"], on[S.TRADE_A]["stage"]), ("clock-t10", "job-16", "code"))
+        self.assertEqual((on[S.TRADE_A]["task"], on[S.TRADE_A]["wo"], on[S.TRADE_A]["stage"]), ("p1-t10-builders", "wo16", "code"))
         self.assertEqual(on[S.TRADE_A]["activity"], "writing code")
         sub = next(a["id"] for a in sample["agents"] if a.get("parent") == S.TRADE_A)
-        self.assertEqual(on[sub]["task"], "clock-t10", "a subagent inherits its parent's task")
+        self.assertEqual(on[sub]["task"], "p1-t10-builders", "a subagent inherits its parent's task")
         self.assertEqual(on[S.TRADE_B]["letter"], {"slug": "old-test-list", "sender": S.TRADE_A})
-        self.assertEqual(on["inspector"]["task"], "clock-t4")
+        self.assertEqual(on["inspector"]["task"], "p1-t4-builders")
         self.assertIsNotNone(on[S.MEMORY_A]["idle_since"])
 
     def test_the_flag_is_accepted(self):
@@ -1045,14 +1045,14 @@ class V17_11Sample(ServeSampleTest):
             batches.setdefault(q.get("batch"), []).append(q)
         self.assertIn(5, [len(v) for k, v in batches.items() if k and k != "fix"])
         # #32's follow-up 3: the rows as read_queue gives them: a request after one still waiting is held, batch or not
-        waiting = {"R-%d" % q["number"] for q in d["queue"] if q.get("number")}
+        waiting = {"run%d" % q["number"] for q in d["queue"] if q.get("number")}
         for q in d["queue"]:
             if set(q.get("after") or []) & waiting:
-                self.assertTrue(q.get("held"), "R-%s is after a waiting request: held" % q.get("number"))
+                self.assertTrue(q.get("held"), "run%s is after a waiting request: held" % q.get("number"))
         self.assertEqual(sum(1 for q in d["queue"] if q.get("held")), 2)
         self.assertEqual(d["queue_counts"]["held"], 2)
         self.assertTrue(any(q.get("after") and q.get("batch") != next(
-            (p.get("batch") for p in d["queue"] if ("R-%d" % p.get("number", 0)) in q["after"]), None) for q in d["queue"]),
+            (p.get("batch") for p in d["queue"] if ("run%d" % p.get("number", 0)) in q["after"]), None) for q in d["queue"]),
             "a sequence across batches")
         self.assertGreaterEqual(len(d["handled"]), 40)
         recent = [h for h in d["handled"] if not h["verdict"].startswith("ran, exit 0")]

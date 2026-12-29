@@ -104,10 +104,10 @@ class PunchListOrders(P.Phases):
 
 class MustFinishOrders(P.Phases):
     def replaced(self, times):
-        """shop-t1's order denied out and replaced `times` times, the last denied out too. -> it."""
-        oid = self.denied_out(self.work("shop-t1", "masons"))
+        """p5-t1001-smiths's order denied out and replaced `times` times, the last denied out too. -> it."""
+        oid = self.denied_out(self.work("p5-t1001-smiths", "masons"))
         for _ in range(times):
-            new = self.work("shop-t1", "masons")
+            new = self.work("p5-t1001-smiths", "masons")
             self.cmd("planner", "withdraw", oid, "--replaced-by", new)
             oid = self.denied_out(new)
         return oid
@@ -115,17 +115,17 @@ class MustFinishOrders(P.Phases):
     def test_replaced_twice_it_is_a_question_to_the_vault(self):
         oid = self.replaced(1)
         self.assertEqual(self.jobs("stuck"), ["stuck@" + oid], "once: replaced again")
-        new = self.work("shop-t1", "masons")
+        new = self.work("p5-t1001-smiths", "masons")
         self.cmd("planner", "withdraw", oid, "--replaced-by", new)
         oid = self.denied_out(new)
         self.assertEqual(self.jobs("stuck"), [], "twice: no longer the planner's")
-        self.assertIn("its requirement is a question to the vault: q-", " ".join(self.follow()))
+        self.assertIn("its requirement is a question to the vault: p5-t1001-q", " ".join(self.follow()))
         q = self.rec().questions[self.o(oid)["asked"]]
         self.assertEqual((q["to"], q["answer"]), ("keeper", None))
-        self.assertIn("shop-t1-r1", q["asked"])
+        self.assertIn("t1001-r1", q["asked"])
         self.assertIn("the 2 orders before it", q["asked"])
         self.assertEqual(self.follow(NOW + HOUR), [], "asked once")
-        again = self.work("shop-t1", "masons")
+        again = self.work("p5-t1001-smiths", "masons")
         self.no("a question to the vault (%s)" % q["id"], "planner", "withdraw", oid, "--replaced-by", again)
         self.cmd("keeper", "answer", q["id"], "It said one thing and meant another: it is put right.")
         self.assertEqual(self.jobs("stuck"), ["stuck@" + oid])
@@ -209,13 +209,13 @@ class ToldOnce(P.Phases):
 
     def test_told_once_with_what_was_added_and_cleared(self):
         self.hours(10)
-        self.task("shop-t70", "gamma")
+        self.task("p5-t1070-smiths", "gamma")
         self.hours(13)
         self.assertEqual(self.letters, [])
         self.hours(2)
         self.assertEqual(len(self.letters), 1)
         self.assertIn("in 24 hours of work it has not shrunk: 12 open, limit 10", self.letters[0])
-        self.assertIn("1 added and 0 cleared; added by the planner: shop-t70", self.letters[0])
+        self.assertIn("1 added and 0 cleared; added by the planner: p5-t1070-smiths", self.letters[0])
         self.hours(30)
         self.assertEqual(len(self.letters), 1, "once")
         found = [f for f in self.floor.findings(self.config()) if (f.get("cause") or {}).get("kind") == "punch list"]
@@ -242,12 +242,12 @@ class ToldOnce(P.Phases):
 
     def test_a_list_that_shrinks_starts_the_clock_again(self):
         self.hours(20)
-        self.task("shop-t70", "gamma")
+        self.task("p5-t1070-smiths", "gamma")
         self.follow(self.now)
         self.cmd("planner", "drop", self.tasks[0], "--why", "x")
         self.hours(1)
         self.assertEqual(len(self.st().punch("5")), 11, "no smaller than it was")
-        self.cmd("planner", "drop", "shop-t70", "--why", "x")
+        self.cmd("planner", "drop", "p5-t1070-smiths", "--why", "x")
         self.write_config(P.CONFIG + "punch_limit = 9\n")
         self.hours(20)
         self.assertEqual(self.letters, [])

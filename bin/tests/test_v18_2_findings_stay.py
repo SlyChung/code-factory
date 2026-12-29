@@ -30,7 +30,7 @@ class FindingsStay(TS.TaskState):
         return [f for f in self.floor().findings(self.config()) if needle in f["letter"] or needle in f["what"]]
 
     def test_a_letter_s_finding_stays_until_it_is_filed(self):
-        path = self.verdict("tests accepted", "abc1234", task="clock-t9")            # names no order: left
+        path = self.verdict("tests accepted", "abc1234", task="p1-t9-builders")            # names no order: left
         self.floor_pass()
         self.floor_pass(now=NOW + 72 * HOUR)
         self.assertEqual(len(self.about(os.path.basename(path))), 1, "three days on, still in the inbox")
@@ -40,7 +40,7 @@ class FindingsStay(TS.TaskState):
         self.assertEqual(self.about(os.path.basename(path)), [], "filed: its cause is gone")
 
     def test_an_issued_number_s_finding_is_one_line_until_it_is_withdrawn(self):
-        spare = self.floor().issue(self.config(), "clock-t2", "builders", now=NOW)
+        spare = self.floor().issue(self.config(), "p1-t2-builders", "builders", now=NOW)
         self.floor_pass(now=NOW + 25 * HOUR)
         self.floor_pass(now=NOW + 30 * HOUR)
         self.floor_pass(now=NOW + 60 * HOUR)

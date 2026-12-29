@@ -559,15 +559,18 @@ def trigger_text(config, template, repos):
 
 
 def commit_msg_text(config, template, repos):
-    """v19.4 (K5): the commit-msg hook, filled in: each crew repository's marker name, and the folder the markers are
-    in (housekeep.open_dir)."""
+    """v19.4 (K5): the commit-msg hook, filled in: each crew repository's marker name, the folder the markers are in
+    (housekeep.open_dir), and how an order's name reads (v2.0.0, K3: hooks/names.py)."""
     import housekeep
     markers = housekeep.open_dir(config)
     if not PLAIN_PATH.match(markers):
         lib().refuse("the housekeeping folder %r cannot be written into the commit-msg hook (letters, digits and "
                      "_ . / - only)" % markers)
     cases = "\n".join("  %s) key=%s ;;" % (repo, record_name(repo)) for repo, _ in repos)
-    return template.replace("@SLUG@", config.slug).replace("@CASES@", cases).replace("@OPEN@", markers)
+    import names
+    order, bare = names.shell_order()
+    return template.replace("@SLUG@", config.slug).replace("@CASES@", cases).replace("@OPEN@", markers) \
+        .replace("@ORDER@", order).replace("@BARE@", bare)
 
 
 def record_name(repo):

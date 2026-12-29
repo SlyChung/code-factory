@@ -22,7 +22,7 @@ sys.path.insert(0, HERE)
 import test_v21_several as V  # noqa: E402
 
 NOW, MIN, Wd = V.NOW, V.MIN, V.Wd
-NUMBER = re.compile(r"\bwo-\d+\b")
+NUMBER = re.compile(r"(?<![\w-])(?:p\d+b?-t\d+-)?wo\d+(?:-[a-z0-9]+)+")
 
 
 class Fill(V.Several):
@@ -47,10 +47,7 @@ class Fill(V.Several):
         return oid
 
     def repo(self, name):
-        tid = "%s-t1" % name
-        r = self.run_board("add", "task", tid, "clock-g1", "a piece in %s" % name, "--component", name, where="planner")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.tasks[name] = tid
+        self.tasks[name] = self.new_task("a piece in %s" % name, component=name)
 
     def idle(self, stem):
         r = self.run_board("idle", stem, where=stem)
@@ -120,7 +117,7 @@ class ToldOfEveryOrder(Fill):
     def test_a_session_cleared_at_its_order_s_end_is_told_of_all_at_its_start_and_not_again(self):
         self.give(3)
         self.turn(NOW)
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         self.turn(NOW + MIN)
         self.lane("builders", state="working", ctx=20000)
         self.confirmed(self.wo)
@@ -282,7 +279,7 @@ class AFreshSession(Fill):
         self.turn(NOW + 4 * MIN)
         self.assertEqual(self.typed_to("builders"), [])
         self.b("done", second, "--commit", "abc1235")
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         self.lane("builders", ctx=95000)                          # its subagents done: v21 cleared it here
         self.turn(NOW + 6 * MIN)
         self.assertEqual(self.typed_to("builders"), [], "its orders wait for their verdicts")
@@ -416,7 +413,7 @@ class ReviewOne(Fill):
     def test_registered_idle_past_its_threshold_a_report_waiting_it_is_told_of_nothing_new(self):
         self.give(8)
         self.turn(NOW)
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         self.lane("builders", ctx=95000)
         import theloop
         state = theloop.read_state(self.config())                  # registered idle before this order came
@@ -654,7 +651,7 @@ class ReviewThree(Fill):
     def test_two_trades_cleared_in_one_pass_share_the_places(self):
         import theloop
         self.give(2)
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         self.confirmed(self.wo)
         for stem in ("builders", "smiths"):
             for r in ("alpha", "beta", "gamma"):
@@ -798,7 +795,7 @@ class ReviewSix(Fill):
         import theloop
         self.give(8)
         self.turn(NOW)
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         self.lane("builders", ctx=95000)
         self.turn(NOW + MIN)
         state = theloop.read_state(self.config())
@@ -819,7 +816,7 @@ class ReviewSeven(Fill):
         import theloop
         self.give(3)
         self.turn(NOW)
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         self.turn(NOW + MIN)
         self.confirmed(self.wo)
         three = self.three()
@@ -987,7 +984,7 @@ class ReviewNine(Fill):
 class ReviewTen(Fill):
     """Review 10 of v21.5: no ceiling, as v20.6, a report still waiting or not; orders given under one, to their end."""
     def reported_past_its_wait(self):
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         for k in range(18):
             self.lane("builders", ctx=20000)
             self.turn(NOW + 2 * k * MIN)
@@ -1030,7 +1027,7 @@ class ReviewTen(Fill):
         second = self.order("alpha")
         self.picked(second)
         self.turn(t)
-        self.b("done", second, "--commit", "abc1235", "--test", "alpha-t1-r1=test_one")
+        self.b("done", second, "--commit", "abc1235", "--test", "t1302-r1=test_one")
         self.assertEqual(theloop.start_line(self.config(), "builders", t), theloop.START_LINE % ("builders", "builders"))
 
     def test_a_ceiling_taken_away_gives_no_new_order_until_those_in_work_end(self):
@@ -1038,7 +1035,7 @@ class ReviewTen(Fill):
         self.give(3)
         self.turn(NOW)
         self.set_board("")
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         self.turn(NOW + 2 * MIN)
         self.assertIn(self.wo, theloop.pick_refused(self.config(), "builders", self.order("alpha"), NOW + 2 * MIN) or "")
 
@@ -1047,7 +1044,7 @@ class ReviewEleven(Fill):
     """Review 11 of v21.5: no trade left between a report's wait and its threshold; a line that never goes in."""
     def test_past_its_threshold_with_only_a_report_waited_out_it_is_cleared(self):
         self.give(3)
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         for k in range(18):
             self.lane("builders", ctx=20000)
             self.turn(NOW + 2 * k * MIN)
@@ -1143,7 +1140,7 @@ class ReviewThirteen(Fill):
         self.give(3)
         self.at_its_prompt(ctx=95000, subs=0)
         self.turn(NOW)
-        other = self.board.add_order(self.vault, "clock-t2", "builders", NOW, who="planner")
+        other = self.board.add_order(self.vault, "p1-t2-builders", "builders", NOW, who="planner")
         rec = self.board.load(self.vault)
         path = os.path.join(self.vault, "Board", "record", "orders", self.wo + ".json")
         import json
@@ -1207,7 +1204,7 @@ class ReviewFourteen(Fill):
     def test_with_v21_s_rule_a_pick_mid_turn_past_the_threshold_is_not_refused(self):
         self.set_board("extra_places_max = 8\nfinish_before_clear = false\n")
         self.give(3)
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         for k in range(18):
             self.lane("builders", ctx=20000)
             self.turn(NOW + 2 * k * MIN)
@@ -1477,7 +1474,7 @@ class ReviewTwentyTwo(Fill):
         import theloop
         self.give(8)
         self.turn(NOW)
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         self.turn(NOW + MIN)
         self.confirmed(self.wo)
         a, b = self.order("alpha"), self.order("beta")
@@ -1613,7 +1610,7 @@ class ReviewTwentySeven(Fill):
         with open(os.path.join(box, "2026-12-22-readers-a-question.md"), "w") as h:
             h.write("# A question\n")
         letter = self.board.add_mail_order(self.vault, "smiths", "smiths/2026-12-22-readers-a-question.md",
-                                           floor.reserve_number(self.config()), NOW)
+                                           floor.reserve_number(self.config(), "work"), NOW)
         for k in (1, 2):
             self.turn(NOW + 2 * k * MIN)
         said = self.typed_to("smiths")
@@ -1624,10 +1621,10 @@ class ReviewTwentySeven(Fill):
         self.set_board("")
         self.lane("builders", ctx=20000)
         self.turn(NOW - 4 * MIN)
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         self.turn(NOW - 2 * MIN)
         self.board.rule(self.vault, self.wo, verdict, "it does not tick" if verdict == "deny" else None,
-                        "inspector", NOW, failed=["clock-t2-r1"] if verdict == "deny" else None)
+                        "inspector", NOW, failed=["t2-r1"] if verdict == "deny" else None)
         self.set_board("extra_places_max = 3\n")
         self.turn(NOW)
         return self.typed_to("builders")

@@ -31,9 +31,9 @@ class Install(M.Merges):
     def conformance(self, name, rows=(), accepted=None):
         folder = os.path.join(self.vault, "Conformance")
         os.makedirs(folder, exist_ok=True)
-        head = "---\ntype: conformance\ntask: clock-t2\n%s---\n\n" % ("accepted: %s\n" % accepted if accepted else "")
+        head = "---\ntype: conformance\ntask: p1-t2-builders\n%s---\n\n" % ("accepted: %s\n" % accepted if accepted else "")
         table = "| Requirement | Test | Result | Commit |\n| --- | --- | --- | --- |\n" + "".join(
-            "| clock-t2-r%d | tests/test_one.py::test_%d | passing | %s |\n" % (i, i, c) for i, c in enumerate(rows, 1))
+            "| t2-r%d | tests/test_one.py::test_%d | passing | %s |\n" % (i, i, c) for i, c in enumerate(rows, 1))
         with open(os.path.join(folder, name), "w") as h:
             h.write(head + table)
 
@@ -50,7 +50,7 @@ class Install(M.Merges):
         checked, _ = self.commit("builders")
         self.commit("builders")
         newest, _ = self.commit("builders")
-        self.conformance("clock-t2.md", rows=[checked[:7]])
+        self.conformance("p1-t2-builders.md", rows=[checked[:7]])
         self.install()
         (o,) = [o for o in self.merge_orders() if o["repo"] == self.repos["builders"]]
         self.assertEqual((o["commit"], o["from"], o["status"]), (newest, checked, "open"))
@@ -58,7 +58,7 @@ class Install(M.Merges):
     def test_a_head_already_checked_makes_no_order(self):
         self.commit("builders")
         head, _ = self.commit("builders")
-        self.conformance("clock-t2.md", rows=[head[:7]], accepted=head[:7])
+        self.conformance("p1-t2-builders.md", rows=[head[:7]], accepted=head[:7])
         self.install()
         self.assertEqual([o for o in self.merge_orders() if o["repo"] == self.repos["builders"]], [])
 
@@ -67,8 +67,8 @@ class Install(M.Merges):
         b, _ = self.commit("builders")
         c, _ = self.commit("builders")
         other, _ = self.commit("readers", "a reader's change")
-        self.conformance("clock-t2.md", rows=[a[:7], other[:7]])
-        self.conformance("clock-t3.md", accepted=b)
+        self.conformance("p1-t2-builders.md", rows=[a[:7], other[:7]])
+        self.conformance("p1-t3-builders.md", accepted=b)
         self.install()
         got = {o["repo"]: (o["commit"], o["from"]) for o in self.merge_orders()}
         self.assertEqual(got[self.repos["builders"]], (c, b))
@@ -87,7 +87,7 @@ class Install(M.Merges):
     def test_the_plan_says_each_repository(self):
         checked, _ = self.commit("builders")
         newest, _ = self.commit("builders")
-        self.conformance("clock-t2.md", rows=[checked[:7]])
+        self.conformance("p1-t2-builders.md", rows=[checked[:7]])
         head, _ = self.commit("readers", "a reader's change")     # its own sha: empty commits in one second match
         import mergeinstall
         lines = mergeinstall.plan_lines(mergeinstall.found(self.config()))
@@ -105,7 +105,7 @@ class Install(M.Merges):
     def test_the_order_closed_the_next_starts_from_its_commit_not_the_baseline(self):
         checked, _ = self.commit("builders")
         newest, _ = self.commit("builders")
-        self.conformance("clock-t2.md", rows=[checked[:7]])
+        self.conformance("p1-t2-builders.md", rows=[checked[:7]])
         self.install()
         (o,) = self.merge_orders()
         self.inspector("pick", o["id"])

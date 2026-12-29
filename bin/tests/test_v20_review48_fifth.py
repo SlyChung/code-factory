@@ -130,7 +130,7 @@ class ClockOnTransition(Wd.Watched):
 
     def setUp(self):
         super().setUp()
-        self.run_board("add", "order", "clock-t2", "readers", "--covers", "clock-t2-r1", where="planner")
+        self.add_order("--covers", "t2-r1")
         self.board.settle(self.vault, NOW)
         self.lane("readers", "idle", session="s1", session_t0=NOW - 3600, last_call=NOW - 3600)
 
@@ -142,7 +142,7 @@ class ClockOnTransition(Wd.Watched):
         out = []
         for k in range(0, 40):
             if k == 14:         # a second ordinary order reaches readers' list, after the tell of the owner's order
-                self.run_board("add", "order", "clock-t2", "readers", "--covers", "clock-t2-r1", where="planner")
+                self.add_order("--covers", "t2-r1")
                 self.board.settle(self.vault, NOW + k * MIN)
             out += [(k, w) for s, w in self.turn(NOW + k * MIN).get("loop", []) if s == "readers"]
         lines = [w for _, w in out if w.startswith("not told")]

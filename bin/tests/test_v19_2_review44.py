@@ -74,14 +74,14 @@ class TestsAcceptedIsNotADenial(Review):
         super().setUp()
         self.launched = []
         self.write_config(CONFIG + '\n[board]\ntests_and_code = "one"\n')
-        r = self.run_board("add", "order", "clock-t2", "readers", "--covers", "clock-t2-r1", where="planner")
+        r = self.add_order("--covers", "t2-r1")
         self.one = r.stdout.split()[0]
         self.board.settle(self.vault, NOW)
         self.assertEqual(self.run_board("pick", self.one, where="readers").returncode, 0)
         self.run_pass()                                            # the pass sees it picked
 
     def report(self):
-        r = self.run_board("done", self.one, "--commit", "abc1234", "--test", "clock-t2-r1=test_one_commit",
+        r = self.run_board("done", self.one, "--commit", "abc1234", "--test", "t2-r1=test_one_commit",
                            where="readers")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.run_pass(NOW + MIN)                                  # the reporter waits for the verdict
@@ -96,9 +96,9 @@ class TestsAcceptedIsNotADenial(Review):
 
     def test_a_real_denial_is_still_told_as_one(self):
         self.report()
-        self.assertEqual(self.run_board("rule", self.one, "deny", "--failed", "clock-t2-r1", "the tests pin setup", where="inspector").returncode, 0)
+        self.assertEqual(self.run_board("rule", self.one, "deny", "--failed", "t2-r1", "the tests pin setup", where="inspector").returncode, 0)
         self.run_pass(NOW + 2 * MIN)
-        self.assertIn("%s was denied: failed clock-t2-r1: 1. clock-t2-r1, exercises, at store/x.py:1: the tests pin setup" % self.one, " ".join(self.typed_to("readers")))
+        self.assertIn("%s was denied: failed t2-r1: 1. t2-r1, exercises, at store/x.py:1: the tests pin setup" % self.one, " ".join(self.typed_to("readers")))
 
 
 class ClearsWaitAndAreChecked(Review):

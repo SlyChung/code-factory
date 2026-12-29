@@ -9,17 +9,17 @@
 
 | Part | File | Holds |
 | --- | --- | --- |
-| phase | `phases/phase-<n>.json` | a boundary the owner sets and signs; its order |
+| phase | `phases/p<n>.json` | a boundary the owner sets and signs |
 | goal | `goals/<goal>.json` | its note's front matter and body, its requirements |
 | task | `tasks/<goal>/<task>.json` | its note's front matter (`waits_for` is its link to the tasks it comes after, `rank` its priority), its requirements, its log |
-| work order | `orders/wo-<n>.json` | one agent's piece of a task, or a kit order: its status, what it comes after, links, covers, report |
-| question | `questions/q-<n>.json` | what was asked, by whom, of whom, the answer; the orders it holds |
-| run request | `runs/R-<n>.json` | a run request an order waits on, and its result |
-| gap | `gaps/gap-<n>.json` | what could not be planned: its phase, level, kind, what is missing and what it holds up; when it was filed, escalated and closed, and by what |
+| work order | `orders/<order>.json` | one agent's piece of a task, or a kit order: its status, what it comes after, links, covers, report |
+| question | `questions/<question>.json` | what was asked, by whom, of whom, the answer; the orders it holds |
+| run request | `runs/run<n>.json` | a run request an order waits on, and its result |
+| gap | `gaps/<gap>.json` | what could not be planned: its phase, level, kind, what is missing and what it holds up; when it was filed, escalated and closed, and by what |
 | log | `log/<YYYY-MM>.jsonl` | every change: what, who, when |
 
-`board.json` carries the schema version. A change to one task rewrites no other goal's data. Every number from
-before the record (a task's, an order's, a run request's) is kept.
+`board.json` carries the schema version. A change to one task rewrites no other goal's data. `numbers.json`
+holds the highest number given of each kind. Every name: `method/naming.md`.
 
 ## The notes are rendered
 
@@ -100,23 +100,23 @@ change alone; reading is a command too.
 | Command | What it does | Whose (`board.may`, by agent type) |
 | --- | --- | --- |
 | `jobs <agent>`, `show <id>`, `brief <wo>`, `unplanned [--phase <n>] [--closed]` | read | anyone's |
-| `add goal <id> "<title>" [--phase <n>]` | a goal | the planner |
-| `add task <id> <goal> "<title>" [--component <repo>] [--rank <n>] [--chore]` | a task | the planner |
-| `add requirement <task or goal> "<sentence>" [--run-owner] [--spec <id>]` | a requirement, `<owner>-r<n>`, with `spec:: ^<id>` under it | the planner |
+| `add goal p<phase>-<words> "<title>"`, `rename <goal> <new name>` | a goal | the planner |
+| `add task <goal> "<title>" [--component <repo>] [--owner <stem>] [--rank <n>] [--chore]` | a task, numbered by the kit | the planner |
+| `add requirement <task or goal> "<sentence>" [--run-owner] [--spec <id>]` | a requirement, `t212-r1` or `p3-clock-r1`, with `spec:: ^<id>` under it | the planner |
 | `set <id> <field>=<value> ...` | named fields of a goal or task | the vault and the planner |
 | `edit <id> "<line>" "<new line>"` | one body line of a goal or task (a `setup::` tick, `carried forward::`, prose, a requirement's sentence with its block ID kept); the log is the kit's | the vault and the planner |
 | `priority <task> <n>` | a task's rank | the vault |
-| `gap add <phase> <level> "<what is missing>" [--kind <kind>] [--holds <id>,...]`, `gap close <gap-n> --by <what filled it>` | a gap | the vault and the planner |
-| `gap escalate <gap-n> --why "<why>"` | the owner's gap, and why | the vault |
-| `add order <task> <trade> [--after <wo>,...] [--covers <requirement>,...] [--risk <which>] [--text "<text>"]` | a work order, numbered by the kit | the planner |
+| `gap add <phase> <level> "<what is missing>" [--kind <kind>] [--holds <id>,...]`, `gap close <gap> --by <what filled it>` | a gap | the vault and the planner |
+| `gap escalate <gap> --why "<why>"` | the owner's gap, and why | the vault |
+| `add order <task> <what-it-does> [--after <wo>,...] [--covers <requirement>,...] [--risk <which>] [--text "<text>"]` | a work order, numbered by the kit | the planner |
 | `met <requirement> --where "<where>"` | a requirement already true in the code: no order, `met::` under it | the planner |
 | `withdraw <wo> --replaced-by <wo>` | an order stuck by denials, or never picked, replaced; the orders after it follow the replacement | the planner |
 | `rule <wo> --answer <file>` | the ruling on a reported order, from its order-inspector's answer (`method/inspection.md`) | the inspector |
 | `fault <wo> --requirement <id> --where --what` | a fault found later in confirmed work | whoever finds it |
 | `checked <wo> <commit>` | a merge order's commit, checked | the inspector |
 | `pick <wo>`, `idle <agent>`, and the forms `done`, `stuck`, `ask`, `run`, `wait` (`method/the-loop.md`) | an order's status | the order's agent: each type its own forms |
-| `answer <q-n> "<answer>"` | a question put to the caller | the agent asked: the vault, the inspector, a trade, the millwright |
-| `result <R-n> "<result>"` | a run request's result | the kit, from the console's verdict |
+| `answer <question> "<answer>"` | a question put to the caller | the agent asked: the vault, the inspector, a trade, the millwright |
+| `result <run> "<result>"` | a run request's result | the kit, from the console's verdict |
 | `lists <phase>`, `list`, `merge`, `drop`, `agree`, `move`, `carry`, `check`, `points` | a phase's lists and check | see `method/closing-a-phase.md` |
 | `add phase <n>`, `sign <phase> open` or `close`, `free <wo>` | a phase; a stuck order freed | the owner |
 

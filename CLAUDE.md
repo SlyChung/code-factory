@@ -34,7 +34,7 @@ was asked to adopt; don't edit it.
 
 - A project's data, session transcripts, letter bodies, `*.env`, keys and tokens.
 - Anything personal in a commit, a test fixture or a message. If a fixture needs realistic data, take the shape and
-  invent the values: an invented store, `job-7`, `clock-t2`.
+  invent the values: an invented store, `wo7`, `p1-t2-builders`.
 
 ## How you work
 

@@ -27,8 +27,8 @@ import board  # noqa: E402
 
 V18 = ["v18.%d" % n for n in range(1, 8)]
 SERIES = ["v19.1", "v19.2", "v19.3", "v19.4", "v19.5", "v19.6", "v19.7"]     # V20 addendum (A2): v19.6; v19.7 (package 21, I-1)
-FLIGHT = {"clock-t19": 560, "clock-t20": 561, "clock-t21": 562, "clock-t22": 563, "clock-t23": 564, "clock-t24": 565,
-          "clock-t25": 566}
+FLIGHT = {"p1-t19-builders": 560, "p1-t20-builders": 561, "p1-t21-builders": 562, "p1-t22-builders": 563, "p1-t23-builders": 564, "p1-t24-builders": 565,
+          "p1-t25-builders": 566}
 
 
 def walked(out):
@@ -99,7 +99,7 @@ class FromV18(Install):
         self.assertEqual(len([l for l in log.splitlines() if "converted from the notes" in l]), 1, log)
         rec = board.load(self.P("vault"))
         for tid, n in FLIGHT.items():
-            self.assertEqual(rec.orders["wo-%d" % n]["task"], tid)
+            self.assertEqual(rec.find("wo%d" % n)[1]["task"], tid)
         # one start, the millwright's, for the one window; nothing else on any release
         self.assertEqual(len(re.findall(r"(?m)^window open until ", out)), 1)
         started = [l for l in out.splitlines() if "started" in l and "session" in l]
@@ -129,11 +129,11 @@ class FromV18(Install):
         self.assertRegex(plan, r"(?m)^  new files for inspector \(assessor\): .*test-inspector\.md")
         # every order in flight and what becomes of it
         for n in FLIGHT.values():
-            self.assertRegex(plan, r"(?m)^    wo-%d .+-> " % n)
+            self.assertRegex(plan, r"(?m)^    p1-t\d+-wo%d-\S+ .+-> " % n)
         # every task that becomes a gap
         self.assertRegex(plan, r"planner: \d+ tasks of an open phase with no work orders become an `order` gap")
         # the orchestrator's waiting letters
-        self.assertIn("2026-11-26-assessor-clock-t21-tests-accepted.md", plan)
+        self.assertIn("2026-11-26-assessor-t21-tests-accepted.md", plan)
         # each repository whose hook changes
         self.assertRegex(plan, r"(?m)^  merge trigger ")
         for repo in self.repos:
@@ -156,11 +156,11 @@ class FromV18(Install):
         self.assertNotEqual(code, 0)
         self.assertNotIn("the orchestrator places", out)
         self.assertNotIn("orchestrator's job list", out)
-        self.assertRegex(out, r"(?m)^  wo-" r"564 \(clock-t23, smiths\): no stage the kit can read .*opens it on smiths' job list")
-        self.assertRegex(out, r"(?m)^  tasks claimed with no work order: clock-t26 \(each an `order` gap the planner")
-        self.assertRegex(out, r"(?m)^    smiths +first job: wo-" r"564 opens on the kit's first pass \(clock-t23\)")
-        self.assertRegex(out, r"(?m)^    keeper +first job: chore order for clock-t6")
-        self.assertRegex(out, r"(?m)^    planner +first job: the orders for clock-t3 ")
+        self.assertRegex(out, r"(?m)^  \S*wo564\S* \(p1-t23-builders, smiths\): no stage the kit can read .*opens it on smiths' job list")
+        self.assertRegex(out, r"(?m)^  tasks claimed with no work order: p1-t26-builders \(each an `order` gap the planner")
+        self.assertRegex(out, r"(?m)^    smiths +first job: \S*wo564\S* opens on the kit's first pass \(p1-t23-builders\)")
+        self.assertRegex(out, r"(?m)^    keeper +first job: chore order for p1-t6-builders")
+        self.assertRegex(out, r"(?m)^    planner +first job: the orders for p1-t3-builders ")
 
     def test_a_second_apply_changes_nothing(self):
         code, out = self.kit_cmd("v20", "--yes")

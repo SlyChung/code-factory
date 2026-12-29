@@ -26,9 +26,9 @@ class Forms(C.Board):
     def setUp(self):
         super().setUp()
         self.write_config('\n[board.may]\ntrade = ["pick", "done", "stuck", "ask", "run", "wait", "idle"]\n')
-        r = self.run_board("add", "order", "clock-t2", "builders", "--covers", "clock-t2-r1", where="planner")
+        r = self.add_order("--covers", "t2-r1", stem="builders")
         self.wo = r.stdout.split()[0]
-        r = self.run_board("add", "order", "clock-t2", "builders", where="planner")
+        r = self.add_order(stem="builders")
         self.other = r.stdout.split()[0]
         self.assertEqual(self.run_board("pick", self.wo, where="builders").returncode, 0)
 
@@ -41,20 +41,20 @@ class Forms(C.Board):
 
 class Done(Forms):
     def test_each_field_missing_is_refused_by_name(self):
-        r = self.form("done", self.wo, "--test", "clock-t2-r1=test_one_commit")
+        r = self.form("done", self.wo, "--test", "t2-r1=test_one_commit")
         self.assertEqual(r.returncode, 2)
         self.assertIn("--commit", r.stderr)
         r = self.form("done", self.wo, "--commit", "abc1234")
         self.assertEqual(r.returncode, 2)
-        self.assertIn("--test clock-t2-r1=", r.stderr)
+        self.assertIn("--test t2-r1=", r.stderr)
         self.assertEqual(self.order()["status"], "picked", "nothing written")
 
     def test_the_form_whole(self):
-        r = self.form("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one_commit")
+        r = self.form("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one_commit")
         self.assertEqual(r.returncode, 0, r.stderr)
         o = self.order()
         self.assertEqual((o["status"], o["report"]["commit"], o["report"]["tests"]),
-                         ("reported", "abc1234", {"clock-t2-r1": "test_one_commit"}))
+                         ("reported", "abc1234", {"t2-r1": "test_one_commit"}))
 
 
 class Stuck(Forms):

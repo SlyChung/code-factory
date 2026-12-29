@@ -20,7 +20,7 @@ import test_v18_5_held_orders as HO  # noqa: E402
 
 NOW = HO.NOW
 H = 3600.0
-W1, W2, W3 = ("wo-%d" % n for n in (1, 2, 3))     # built, never written out (the deny-list)
+W1, W2, W3 = ("wo%d" % n for n in (1, 2, 3))     # built, never written out (the deny-list)
 UTC = datetime.timezone.utc
 
 
@@ -33,10 +33,10 @@ class Figures(unittest.TestCase):
         self.t0 = t0
         entries = [
             {"kind": "move", "order": W1, "from": "issued", "to": "tests out", "t": t0},
-            {"kind": "issue", "order": W1, "task": "clock-t2", "trade": "builders", "t": t0 - 60},
+            {"kind": "issue", "order": W1, "task": "p1-t2-builders", "trade": "builders", "t": t0 - 60},
             {"kind": "held", "order": W1, "on": "owner", "t": t0 + 0.5 * H},          # in its first hour
             {"kind": "move", "order": W2, "from": "issued", "to": "tests out", "t": t0},
-            {"kind": "issue", "order": W2, "task": "clock-t3", "trade": "builders", "t": t0 - 60},
+            {"kind": "issue", "order": W2, "task": "p1-t3-builders", "trade": "builders", "t": t0 - 60},
             {"kind": "held", "order": W2, "on": "agent", "t": t0 + 3 * H},            # later
             {"kind": "idle_free", "trade": "builders", "from": t0 + 1 * H, "to": t0 + 3.5 * H, "t": t0 + 3.5 * H},
             {"kind": "idle_free", "trade": "readers", "from": t0 + 1 * H, "to": t0 + 2 * H, "t": t0 + 2 * H},

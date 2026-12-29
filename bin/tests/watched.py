@@ -196,10 +196,10 @@ class Watched(L.Loop):
     def status(self, oid):
         return self.board.load(self.vault).orders[oid]["status"]
 
-    def converted(self, n, agent, stage, task="clock-t2", commits=None):
+    def converted(self, n, agent, stage, task="p1-t2-builders", commits=None):
         """An order the install converted while in flight: the floor's order at its stage, through the conversion's
         own mapping (board.record_orders), so it carries the stage and no kind. -> its number."""
-        number = "wo-%d" % n
+        number = "wo%d" % n
         fo = {"number": number, "trade": agent, "task": task, "stage": stage, "commits": dict(commits or {}),
               "moved_at": NOW - 3600, "waits_on": []}
         rec = self.board.load(self.vault)

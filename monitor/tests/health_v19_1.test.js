@@ -5,12 +5,12 @@ const assert = require("node:assert/strict");
 const H = require("../static/health-logic.js");
 
 const NOW = "2026-11-29T12:00:00+01:00";
-const O = (n) => "wo-" + n;
+const O = (n) => "wo" + n;
 const board = (extra) => Object.assign({ disagreements: [], for_owner: [] }, extra);
 const doc = (b) => ({ now: NOW, floor: { stuck: [], held: [], idle_free: [], days: [], findings: [], board: b } });
 
 test("v19.2 (K8): the count of disagreements went: a floor document carrying one shows nothing for it", () => {
-  const got = H.layoutSignals(doc(board({ disagreements: [{ task: "clock-t2", kept: "claimed", worked_out: "done" }] })));
+  const got = H.layoutSignals(doc(board({ disagreements: [{ task: "p1-t2-builders", kept: "claimed", worked_out: "done" }] })));
   assert.equal(got.top.filter((s) => /disagree/.test(s.text)).length, 0);
 });
 

@@ -24,7 +24,7 @@ class TheCheck(C.Checking):
         self.lane("inspector", ctx=20000)
         self.turn(NOW)
         told = []
-        for n, (task, repo, trade) in enumerate((("shop-t70", "delta", "masons"), ("shop-t71", "gamma", "smiths"))):
+        for n, (task, repo, trade) in enumerate((("p5-t1070-smiths", "delta", "masons"), ("p5-t1071-smiths", "gamma", "smiths"))):
             at = NOW + (n * 10 + 5) * MIN
             oid = self.reported(self.work(self.task(task, repo, needed=R1), trade, at=at), at)
             self.lane("inspector", ctx=20000)
@@ -40,12 +40,12 @@ class TheCheck(C.Checking):
         import theloop
         self.write_config(P.CONFIG.replace("extra_places_max", "#extra_places_max"))
         self.under_way()
-        n = self.floor.reserve_number(self.config())
+        n = self.floor.reserve_number(self.config(), "merge")
         self.board.add_merge_order(self.vault, "inspector", "alpha", "abc1234", None, n, NOW)
         self.assertIsNone(theloop.pick_refused(self.config(), "inspector", n, NOW))
         self.lane("inspector", ctx=20000)
         self.turn(NOW)                                # the loop's own state: a ruling since its last pass
-        self.rule(self.reported(self.work(self.task("shop-t70", "delta", needed=R1), "masons")))
+        self.rule(self.reported(self.work(self.task("p5-t1070-smiths", "delta", needed=R1), "masons")))
         self.assertIsNone(theloop.pick_refused(self.config(), "inspector", n, NOW), "nor after a ruling: no clear is coming")
 
     def test_after_a_halt_it_is_told_the_checks_own_ending(self):
@@ -79,7 +79,7 @@ class TheCheck(C.Checking):
         self.turn(NOW)
         got = []
         for r in repos:
-            got.append(self.floor.reserve_number(self.config()))
+            got.append(self.floor.reserve_number(self.config(), "merge"))
             self.board.add_merge_order(self.vault, "inspector", r, "abc1234", None, got[-1], NOW + MIN)
         return got
 
@@ -101,7 +101,7 @@ class TheCheck(C.Checking):
         import fleetwatch
         from unittest import mock
         merge, = self.beside("alpha")
-        report = self.reported(self.work(self.task("shop-t70", "delta", needed=R1), "masons"), NOW + MIN)
+        report = self.reported(self.work(self.task("p5-t1070-smiths", "delta", needed=R1), "masons"), NOW + MIN)
         with mock.patch.object(fleetwatch, "pace_holds", lambda *a, **k: True):
             for i in range(2, 7):
                 self.turn(NOW + i * MIN)
@@ -114,7 +114,7 @@ class TheCheck(C.Checking):
         self.cmd("inspector", "ask", merge, "--to", "keeper", "--where", "store/till.py:9", "--default", "the first",
                  "--question", "Which of the two?", now=NOW + 3 * MIN)
         self.turn(NOW + 4 * MIN)
-        self.cmd("keeper", "answer", "q-1", "The first.", now=NOW + 5 * MIN)
+        self.cmd("keeper", "answer", "q1", "The first.", now=NOW + 5 * MIN)
         for i in range(6, 10):
             self.turn(NOW + i * MIN)
         self.assertEqual(self.lines(merge), 2)
@@ -127,7 +127,7 @@ class TheCheck(C.Checking):
                     self.under_way()
                     self.lane("inspector", ctx=20000)
                     self.turn(NOW)
-                n, at = self.floor.reserve_number(self.config()), NOW + (20 if places[0] == "#" else 5) * MIN
+                n, at = self.floor.reserve_number(self.config(), "merge"), NOW + (20 if places[0] == "#" else 5) * MIN
                 self.board.add_merge_order(self.vault, "inspector", "alpha", "abc1234", None, n, at)
                 for i in range(4):
                     self.turn(at + i * MIN)
@@ -142,29 +142,29 @@ class Closing(C.Checking):
             self.board._save(self.vault, rec, "tasks", rec.tasks[self.a], "test", NOW, "set", {})
         self.assertIsNone(self.t(self.a).get("list"))
         self.ended(self.under_way())
-        self.cmd("planner", "carry", "5", "--to", "shop-g2")
+        self.cmd("planner", "carry", "5", "--to", "p6-shop2")
         self.cmd("owner", "sign", "5", "close", "--confirm")
         self.assertEqual(self.t(self.a)["list"]["on"], "punch")
         self.assertNotIn(self.a, self.closing.of(self.rec()).unlisted("6"))
 
     def test_a_line_written_by_hand_carries_nothing_out_of_an_open_phase(self):
-        new = "carried forward:: [[shop-t2]] - later · to [[shop-g2]]\n## Requirements"
-        self.no("shop-t2 stays in phase 5", "keeper", "edit", "shop-g1", "## Requirements", new)
-        self.assertEqual(self.closing.of(self.rec()).phase("shop-t2"), "5")
-        self.cmd("owner", "edit", "shop-g1", "## Requirements", new)
-        self.assertEqual(self.closing.of(self.rec()).phase("shop-t2"), "6")
+        new = "carried forward:: [[p5-t1002-smiths]] - later · to [[p6-shop2]]\n## Requirements"
+        self.no("p5-t1002-smiths stays in phase 5", "keeper", "edit", "p5-shop1", "## Requirements", new)
+        self.assertEqual(self.closing.of(self.rec()).phase("p5-t1002-smiths"), "5")
+        self.cmd("owner", "edit", "p5-shop1", "## Requirements", new)
+        self.assertEqual(self.closing.of(self.rec()).phase("p5-t1002-smiths"), "6")
 
     def test_what_the_check_s_finding_waits_on_fails_no_goal_signed_off(self):
         import fleetcheck
         oid = self.under_way()
-        self.item(oid, "goal:shop-g1", findings=[self.fault("blocks", breaks=R1)])
+        self.item(oid, "goal:p5-shop1", findings=[self.fault("blocks", breaks=R1)])
         self.ended(oid)
         found = next(t for t, x in self.rec().tasks.items() if x.get("from_check"))
-        self.cmd("owner", "set", "shop-g1", "state=accomplished")
+        self.cmd("owner", "set", "p5-shop1", "state=accomplished")
         self.cmd("planner", "set", found, "waits_for=[%s]" % self.a)
         self.assertTrue(self.closing.of(self.rec()).added_by_kit(self.a))
         self.assertEqual([f["found"] for f in fleetcheck.check_vault(self.config(), None) if f["rule"] == "board.accomplished"
-                          and "shop-g1" in f["path"]], [])
+                          and "p5-shop1" in f["path"]], [])
 
     def test_a_drop_asked_before_the_close_is_agreed_after_it(self):
         with self.board.locked(self.vault):
@@ -173,19 +173,19 @@ class Closing(C.Checking):
             self.board._save(self.vault, rec, "tasks", rec.tasks[self.a], "test", NOW, "set", {})
         self.cmd("planner", "drop", self.a, "--why", "nobody will use it")
         self.ended(self.under_way())
-        self.cmd("planner", "carry", "5", "--to", "shop-g2")
+        self.cmd("planner", "carry", "5", "--to", "p6-shop2")
         self.cmd("owner", "sign", "5", "close", "--confirm")
         self.cmd("keeper", "agree", self.a)
         self.assertEqual(self.t(self.a)["left"]["how"], "dropped")
 
     def test_a_task_carried_twice_is_followed_from_its_own_goal(self):
         import vaultnotes
-        line = lambda to: [{"task": "shop-t1", "requirement": None, "to": to, "why": "left", "line": 1}]      # noqa: E731
-        goals = {"shop-g9": {"after": [], "carried": line("shop-g10")}, "shop-g10": {"after": [], "carried": line("shop-g11")},
-                 "shop-g11": {"after": [], "carried": []}}
-        for own in ({"shop-t1": "shop-g9"}, None):
-            chain = vaultnotes.carried_chain(goals, own)["shop-t1"]
-            self.assertEqual([(a, b) for a, b, _ in chain], [("shop-g9", "shop-g10"), ("shop-g10", "shop-g11")])
+        line = lambda to: [{"task": "p5-t1001-smiths", "requirement": None, "to": to, "why": "left", "line": 1}]      # noqa: E731
+        goals = {"p5-shop9": {"after": [], "carried": line("p5-shop10")}, "p5-shop10": {"after": [], "carried": line("p5-shop11")},
+                 "p5-shop11": {"after": [], "carried": []}}
+        for own in ({"p5-t1001-smiths": "p5-shop9"}, None):
+            chain = vaultnotes.carried_chain(goals, own)["p5-t1001-smiths"]
+            self.assertEqual([(a, b) for a, b, _ in chain], [("p5-shop9", "p5-shop10"), ("p5-shop10", "p5-shop11")])
 
     def test_a_fault_found_on_what_was_carried_is_brought_along_as_that_was(self):
         import inspections
@@ -198,14 +198,14 @@ class Closing(C.Checking):
         self.assertEqual(self.closing.of(rec).phase(item["id"]), "6")
         self.assertNotIn(item["id"], self.closing.of(rec).unlisted("6"))
         import unplanned
-        self.assertEqual([r for r in unplanned.coverage_rows(rec) if "must-finish" in json.dumps(r) and "shop-g2" in json.dumps(r)], [])
-        for t in [t for t, x in rec.tasks.items() if self.board._goal_of(x) == "shop-g2" and t != item["id"]]:
+        self.assertEqual([r for r in unplanned.coverage_rows(rec) if "must-finish" in json.dumps(r) and "p6-shop2" in json.dumps(r)], [])
+        for t in [t for t, x in rec.tasks.items() if self.board._goal_of(x) == "p6-shop2" and t != item["id"]]:
             rec.tasks.pop(t)                          # a goal nobody has planned: the fault is no plan for it
-        self.assertIn(("6", "shop-g2"), self.floor.taskless_goals(rec))
+        self.assertIn(("6", "p6-shop2"), self.floor.taskless_goals(rec))
         with self.board.locked(self.vault):           # and nobody has listed the phase: it opens as it did before v22.3
             fresh = self.rec()
-            fresh.tasks["shop-t9"].pop("list", None)
-            self.board._save(self.vault, fresh, "tasks", fresh.tasks["shop-t9"], "test", NOW, "set", {})
+            fresh.tasks["p6-t1009-smiths"].pop("list", None)
+            self.board._save(self.vault, fresh, "tasks", fresh.tasks["p6-t1009-smiths"], "test", NOW, "set", {})
         self.cmd("owner", "sign", "6", "open")
         self.assertFalse(self.p("6").get("lists"))
 
@@ -213,19 +213,19 @@ class Closing(C.Checking):
         self.cmd("planner", "gap", "add", "5", "task", "which of the two?", "--holds", self.b)
         oid = self.work(self.a, "smiths")
         self.ended(self.under_way())
-        self.cmd("planner", "carry", "5", "--to", "shop-g2")
+        self.cmd("planner", "carry", "5", "--to", "p6-shop2")
         self.cmd("owner", "sign", "5", "close", "--confirm")
         return oid
 
     def test_a_question_on_what_is_carried_goes_along_and_keeps_no_goal_shut(self):
         import unplanned
         self.closed_with_a_gap()
-        self.assertEqual(self.rec().gaps["gap-1"]["phase"], "6")
-        self.assertEqual(unplanned.holding(self.rec(), "shop-g2"), [])
-        self.assertIn("gap-1", self.cmd("owner", "unplanned", "--phase", "6"))
+        self.assertEqual(self.gap(1)["phase"], "6")
+        self.assertEqual(unplanned.holding(self.rec(), "p6-shop2"), [])
+        self.assertIn("gap1", self.cmd("owner", "unplanned", "--phase", "6"))
         rec = self.rec()                              # and none once the next phase is open with no lists
-        rec.phases["phase-6"].update(opened=NOW, lists=None)
-        self.assertEqual(unplanned.holding(rec, "shop-g2"), [])
+        rec.phases["p6"].update(opened=NOW, lists=None)
+        self.assertEqual(unplanned.holding(rec, "p6-shop2"), [])
 
     def test_what_is_picked_before_the_next_phase_opens_is_punch_list_work(self):
         oid = self.closed_with_a_gap()

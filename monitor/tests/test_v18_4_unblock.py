@@ -5,9 +5,9 @@ import unittest
 
 import test_board_source as tb
 
-OLD = "2026-10-27-pipeworks-clock-t1-reindex"
-HEAD = "2026-10-28-pipeworks-clock-t5-load-test"
-BEHIND = "2026-10-29-pipeworks-clock-t6-restart"
+OLD = "2026-10-27-pipeworks-t1-reindex"
+HEAD = "2026-10-28-pipeworks-t5-load-test"
+BEHIND = "2026-10-29-pipeworks-t6-restart"
 
 
 def request(task, after=None):
@@ -21,9 +21,9 @@ class Unblock(tb.Board):
         self.write("correspondence/runs/%s.md" % name, request(task, after).replace("@ROOT@", self.root))
 
     def test_what_holds_most_leads_and_says_so(self):
-        self.add(OLD, "clock-t1")
-        self.add(HEAD, "clock-t5")
-        self.add(BEHIND, "clock-t6", after=HEAD)
+        self.add(OLD, "p1-t1-builders")
+        self.add(HEAD, "p1-t5-builders")
+        self.add(BEHIND, "p1-t6-builders", after=HEAD)
         queue = self.board()["queue"]
         ids = [r["id"] for r in queue]
         self.assertLess(ids.index(HEAD), ids.index(OLD))
@@ -39,8 +39,8 @@ class Badge(tb.Board):
     def add(self, n, age_h=0):
         import os
         import time
-        name = "2026-10-28-pipeworks-clock-t5-step-%d" % n
-        self.write("correspondence/runs/%s.md" % name, request("clock-t5").replace("@ROOT@", self.root))
+        name = "2026-10-28-pipeworks-t5-step-%d" % n
+        self.write("correspondence/runs/%s.md" % name, request("p1-t5-builders").replace("@ROOT@", self.root))
         t = tb.NOON - age_h * 3600                     # the sample's clock
         os.utime(self.P("correspondence/runs/%s.md" % name), (t, t))
 
@@ -68,7 +68,7 @@ class Numbers(tb.Board):
     """v18.4 (K11): the Board's doc carries the run numbers, through the kit's own reader (bin/runstats.numbers)."""
 
     def test_the_doc_has_them(self):
-        self.write("correspondence/runs/%s.md" % OLD, request("clock-t1").replace("@ROOT@", self.root))
+        self.write("correspondence/runs/%s.md" % OLD, request("p1-t1-builders").replace("@ROOT@", self.root))
         got = self.board()["run_numbers"]
         self.assertEqual(sorted(got), ["goals", "templates", "weeks"])
 

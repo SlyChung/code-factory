@@ -4,6 +4,7 @@
    "accomplished": "2026-09-28",
    "after": [],
    "broken": [],
+   "broken_task": null,
    "coverage": [
     {
      "built": 3,
@@ -25,7 +26,7 @@
     "review_kinds": []
    },
    "first_hold": null,
-   "id": "clock-g1",
+   "id": "p1-clock1",
    "owner_steps": [],
    "phase": null,
    "place": "accomplished",
@@ -44,7 +45,7 @@
     {
      "check": null,
      "commit": null,
-     "id": "clock-g1-r1",
+     "id": "p1-clock1-r1",
      "owner_run": false,
      "replaced_by": [],
      "result": null,
@@ -63,11 +64,12 @@
   {
    "accomplished": null,
    "after": [
-    "clock-g1"
+    "p1-clock1"
    ],
    "broken": [
-    "clock-t2-r1"
+    "t2-r1"
    ],
+   "broken_task": "p1-t2-builders",
    "coverage": [
     {
      "built": 3,
@@ -97,12 +99,12 @@
    },
    "first_hold": {
     "kind": "you",
-    "run_id": "2026-10-28-parcels-clock-t5-load-test",
+    "run_id": "2026-10-28-parcels-t5-load-test",
     "since": "2026-10-28",
     "source": "run",
     "text": "run the ledger's load test, which needs root"
    },
-   "id": "clock-g2",
+   "id": "p1-clock2",
    "owner_steps": [],
    "phase": null,
    "place": "current",
@@ -121,7 +123,7 @@
     {
      "check": null,
      "commit": null,
-     "id": "clock-g2-r1",
+     "id": "p1-clock2-r1",
      "owner_run": false,
      "replaced_by": [],
      "result": null,
@@ -135,16 +137,17 @@
    "time": null,
    "title": "The store commits each tick",
    "waiting": [
-    "clock-t4-r2"
+    "t4-r2"
    ],
    "week": null
   },
   {
    "accomplished": null,
    "after": [
-    "clock-g2"
+    "p1-clock2"
    ],
    "broken": [],
+   "broken_task": null,
    "coverage": [
     {
      "built": 0,
@@ -166,7 +169,7 @@
     "review_kinds": []
    },
    "first_hold": null,
-   "id": "clock-g3",
+   "id": "p1-clock3",
    "owner_steps": [],
    "phase": null,
    "place": "planned",
@@ -185,7 +188,7 @@
     {
      "check": null,
      "commit": null,
-     "id": "clock-g3-r1",
+     "id": "p1-clock3-r1",
      "owner_run": false,
      "replaced_by": [],
      "result": null,
@@ -204,9 +207,10 @@
   {
    "accomplished": null,
    "after": [
-    "clock-g3"
+    "p1-clock3"
    ],
    "broken": [],
+   "broken_task": null,
    "coverage": [],
    "design": {
     "backfilled": 0,
@@ -220,7 +224,7 @@
     "review_kinds": []
    },
    "first_hold": null,
-   "id": "ledger-g1",
+   "id": "p1-ledger1",
    "owner_steps": [],
    "phase": null,
    "place": "planned",
@@ -239,7 +243,7 @@
     {
      "check": null,
      "commit": null,
-     "id": "ledger-g1-r1",
+     "id": "p1-ledger1-r1",
      "owner_run": false,
      "replaced_by": [],
      "result": null,
@@ -257,7 +261,7 @@
   }
  ],
  "now": "2026-10-30T12:00:00-04:00",
- "snapshot": "4c91cc1e2a6bd088",
+ "snapshot": "e6410d364f281959",
  "sources": {
   "board": {
    "conformance": 5,

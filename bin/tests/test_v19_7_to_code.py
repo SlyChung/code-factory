@@ -22,7 +22,7 @@ class ToCode(C.Board):
         super().setUp()
         os.makedirs(os.path.join(self.root, "checker"), exist_ok=True)
         self.write_config('\n[agents.checker]\ntype = "inspector"\ndir = "checker"\n')
-        r = self.run_board("add", "order", "clock-t2", "builders", "--covers", "clock-t2-r1", where="planner")
+        r = self.add_order("--covers", "t2-r1", stem="builders")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.tests, self.code = r.stdout.split()[:2]
 
@@ -36,7 +36,7 @@ class ToCode(C.Board):
 
     def test_the_planner_neither_picks_reports_nor_rules_an_order(self):
         # R0221 (planner: work an order), R0222 (rule on one), R0042 (call a task done): BOARD-MAY
-        for args in (("pick", self.tests), ("done", self.tests, "--commit", "abc1234", "--test", "clock-t2-r1=test_x"),
+        for args in (("pick", self.tests), ("done", self.tests, "--commit", "abc1234", "--test", "t2-r1=test_x"),
                      ("rule", self.tests, "confirm")):
             with self.subTest(command=args[0]):
                 self.assertIn("`%s` is not the planner's (board.may)" % args[0], self.refused("planner", *args))
@@ -50,10 +50,10 @@ class ToCode(C.Board):
 
     def test_the_kit_numbers_an_order_and_takes_no_number_given(self):
         # R0194: only the kit issues an order's number (BOARD-ADD-ORDER: floor.issue numbers it)
-        self.assertRegex(self.tests, r"^wo-\d+$")
-        self.assertRegex(self.code, r"^wo-\d+$")
+        self.assertRegex(self.tests, r"^p1-t2-wo\d+-store-the-piece-tests$")
+        self.assertRegex(self.code, r"^p1-t2-wo\d+-store-the-piece$")
         before = sorted(self.board.load(self.vault).orders)
-        self.refused("planner", "add", "order", "clock-t2", "builders", "--id", "wo-%d" % 900)
+        self.refused("planner", "add", "order", "p1-t2-builders", "store-the-piece", "--id", "wo900")
         self.assertEqual(sorted(self.board.load(self.vault).orders), before)
 
     def test_a_code_order_is_not_picked_before_its_tests_order_is_done(self):
@@ -64,7 +64,7 @@ class ToCode(C.Board):
         # R0953 (package 18, E8): reported, waiting for the inspector, the code order is still held when the kit
         # settles; the inspector's confirmation opens it
         self.assertEqual(self.run_board("pick", self.tests, where="builders").returncode, 0)
-        r = self.run_board("done", self.tests, "--commit", "abc1234", "--test", "clock-t2-r1=test_x", where="builders")
+        r = self.run_board("done", self.tests, "--commit", "abc1234", "--test", "t2-r1=test_x", where="builders")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.order(self.tests)["status"], "reported")
         self.board.settle(self.vault, time.time())
@@ -76,7 +76,7 @@ class ToCode(C.Board):
 
     def test_a_second_pick_in_one_session_is_refused(self):
         # R1253: one order a session (BOARD-ONE-A-SESSION)
-        r = self.run_board("add", "order", "clock-t2", "builders", where="planner")
+        r = self.add_order(stem="builders")
         other = r.stdout.split()[0]
         self.assertEqual(self.run_board("pick", self.tests, where="builders").returncode, 0)
         self.assertIn("%s is picked" % self.tests, self.refused("builders", "pick", other))

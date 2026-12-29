@@ -44,12 +44,12 @@ class FloorHealth(Base):
 
     def test_an_order_two_windows_at_one_stage_is_stuck(self):
         self.write("orders.json", {"orders": {
-            "wo-%d" % 1: self.order("clock-t2", "tests out", "builders", 50),
-            "wo-%d" % 2: self.order("clock-t3", "tests with the inspector", "inspector", 30),   # one window: a poke only
-            "wo-%d" % 3: self.order("clock-t4", "code done", None, 90)}})                        # done: never stuck
+            "wo1": self.order("p1-t2-builders", "tests out", "builders", 50),
+            "wo2": self.order("p1-t3-builders", "tests with the inspector", "inspector", 30),   # one window: a poke only
+            "wo3": self.order("p1-t4-builders", "code done", None, 90)}})                        # done: never stuck
         got = self.doc()["stuck"]
         self.assertEqual([(s["order"], s["task"], s["stage"], s["waits_on"]) for s in got],
-                         [("wo-%d" % 1, "clock-t2", "tests out", "builders")])
+                         [("wo1", "p1-t2-builders", "tests out", "builders")])
         self.assertEqual(got[0]["since"], "2026-10-10T10:00:00-04:00")
 
     def test_the_three_daily_counts(self):
@@ -57,15 +57,15 @@ class FloorHealth(Base):
             {"kind": "acted", "letter": "a.md", "t": NOON - 25 * HOUR},
             {"kind": "left", "letter": "b.md", "t": NOON - 25 * HOUR},
             {"kind": "left", "letter": "c.md", "t": NOON - 24 * HOUR},
-            {"kind": "move", "order": "wo-%d" % 1, "t": NOON - 24 * HOUR},
-            {"kind": "stall", "order": "wo-%d" % 1, "t": NOON}])
+            {"kind": "move", "order": "wo1", "t": NOON - 24 * HOUR},
+            {"kind": "stall", "order": "wo1", "t": NOON}])
         self.assertEqual(self.doc()["days"], [{"d": "2026-10-11", "acted": 1, "left": 2, "stalled": 0},
                                               {"d": "2026-10-12", "acted": 0, "left": 0, "stalled": 1}])
 
     def test_the_findings_show(self):
-        self.write("findings.json", [{"t": NOON - HOUR, "letter": "2026-10-12-inspector-clock-t9-tests-accepted.md",
-                                      "what": "tests accepted names no order of clock-t9 with the inspector"}])
-        self.assertEqual([f["letter"] for f in self.doc()["findings"]], ["2026-10-12-inspector-clock-t9-tests-accepted.md"])
+        self.write("findings.json", [{"t": NOON - HOUR, "letter": "2026-10-12-inspector-t9-tests-accepted.md",
+                                      "what": "tests accepted names no order of p1-t9-builders with the inspector"}])
+        self.assertEqual([f["letter"] for f in self.doc()["findings"]], ["2026-10-12-inspector-t9-tests-accepted.md"])
 
     def test_no_floor_no_lines(self):
         self.assertEqual(self.doc(), {"stuck": [], "held": [], "idle_free": [], "trades_today": {}, "waiting": [], "days": [],

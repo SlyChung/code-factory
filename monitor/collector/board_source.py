@@ -36,6 +36,7 @@ for _part in ("hooks", "bin"):
         sys.path.insert(0, _p)
 import kept  # noqa: E402
 import mailnames  # noqa: E402
+import names as naming  # noqa: E402
 from vaultnotes import (  # noqa: E402  the one parser of the vault's formats, shared with `factory check vault`
     CONFORMANCE, GOALS, ID_RE, MAX_AFTER, OUTSIDE, SPECS, TASKS, Malformed, _notes, grouped_notes, link, note_id,
     parse_conformance, parse_goal, parse_spec_page, parse_task, read_note)
@@ -279,6 +280,7 @@ def read_queue(queue, config, today, problems):
     waiting, handled = [], []
     if not queue or not os.path.isdir(queue):
         return waiting, handled
+    known = runnumbers.known(config)
     numbers = runnumbers.numbers_by_id(config)          # v16.5: read only; the owner's readers give the numbers
     for name in sorted(os.listdir(queue)):
         path = os.path.join(queue, name)
@@ -292,7 +294,7 @@ def read_queue(queue, config, today, problems):
             continue
         row = request_row(req, fleetruns)
         if numbers.get(row["id"]):
-            row["number"] = numbers[row["id"]]
+            row["number"], row["name"] = numbers[row["id"]], runnumbers.name(numbers[row["id"]], row["id"], known)
         row["batch"] = fleetruns.shown(req["fields"].get("batch") or "") or None     # v17.11 (K7): a batch is one row
         try:
             row["t"] = os.lstat(path).st_mtime                                       # v17.11 (K7): "oldest 3 h"
@@ -320,7 +322,7 @@ def read_queue(queue, config, today, problems):
         for name in sorted(os.listdir(hdir)):
             if not name.endswith(".md") or name.endswith(".verdict.md"):
                 continue
-            named = mailnames.parse(name)
+            named = mailnames.about(name, known)
             if named is None or named["date"] < cutoff:
                 continue
             verdict = None
@@ -337,10 +339,10 @@ def read_queue(queue, config, today, problems):
                 when = os.lstat(vpath).st_mtime          # v17.11 (K7): the verdict's time, for the last day's failures
             except OSError:
                 when = None
-            done = {"id": name[:-3], "task": named["task"], "from": named["sender"], "date": named["date"],
+            done = {"id": name[:-3], "task": named["task"] or named["goal"], "from": named["sender"], "date": named["date"],
                     "verdict": verdict, "t": when}
             if numbers.get(done["id"]):
-                done["number"] = numbers[done["id"]]
+                done["number"], done["name"] = numbers[done["id"]], runnumbers.name(numbers[done["id"]], done["id"], known)
             handled.append(done)
     return waiting, handled
 
@@ -408,28 +410,33 @@ def request_row(req, fleetruns):
 
 
 # ------------------------------------------------------------------ deriving the board
-def owed_letters(verdicts, root=None):
+def owed_letters(verdicts, root=None, known=None):
     """The letters owed a reply, from the letters source's verdicts, each whose name carries a task's or goal's ID:
     [{box, name, task, date, sender, wo, subject}]. The subject (the owner, 18:42: every hold says which letter it is)
     is read from the letter's header block under root, never its body, and written out as the run console writes a
     field (fleetruns.shown); None without root or without a Subject line."""
     import fleetruns
-    out = []
+    known, out = known or naming.Known(), []
     for rel, why in (verdicts or {}).items():
         parts = rel.split("/")
         if why != "owed" or len(parts) != 2:
             continue
-        named = mailnames.parse(parts[1])
-        if not (named and named["task"]):
+        named = mailnames.about(parts[1], known)
+        if not named or not (named["task"] or named["goal"] or named["wo"]):
             continue
         subject = None
         if root:
             import letters_source
-            found = letters_source.read_headers(os.path.join(root, parts[0], parts[1]), labels=("subject",)) or {}
+            found = letters_source.read_headers(os.path.join(root, parts[0], parts[1]), labels=("subject", "task")) or {}
+            if not named["task"] and named["wo"]:           # an order the board does not know: the task its letter says
+                said = (found.get("task") or [""])[0].strip(" `")
+                named["task"] = known.now(said) if naming.number_in("tasks", said) is not None else None
             value = (found.get("subject") or [""])[0].strip()
             subject = fleetruns.shown(value) if value else None
-        out.append({"box": parts[0], "name": parts[1], "task": named["task"], "date": named["date"],
-                    "sender": named["sender"], "wo": named["wo"], "subject": subject})
+        if not (named["task"] or named["goal"]):
+            continue
+        out.append({"box": parts[0], "name": parts[1], "task": named["task"] or named["goal"], "date": named["date"],
+                    "sender": named["sender"], "wo": named["wo"], "order": named["order"], "subject": subject})
     return sorted(out, key=lambda o: (o["date"], o["name"]))
 
 
@@ -457,9 +464,9 @@ def progress(tasks):
 def order_goals(goals, problems):
     """Accomplished by the day signed off, then the current phase, then the planned ones along `after:`."""
     acc = sorted((g for g in goals.values() if g["state"] == "accomplished"),
-                 key=lambda g: (g["accomplished"] is None, g["accomplished"] or "", g["id"]))
+                 key=lambda g: (g["accomplished"] is None, g["accomplished"] or "", naming.sort_key(g["id"])))
     current = sorted((g for g in goals.values() if g["state"] in ("working", "ready for review")),
-                     key=lambda g: (g["started"] or "9999", g["id"]))
+                     key=lambda g: (g["started"] or "9999", naming.sort_key(g["id"])))
     if len(current) > 1:
         for g in current[1:]:
             problems.add("%s/%s.md" % (GOALS.replace(os.sep, "/"), g["id"]), "a second current phase: phases run one at a time")
@@ -475,7 +482,7 @@ def order_goals(goals, problems):
                 then[a].append(gid)
             elif a == gid:
                 waiting[gid] += 1      # after itself: a loop of one
-    key = lambda g: (g["target"] or "~", g["id"])  # noqa: E731
+    key = lambda g: (g["target"] or "~", naming.sort_key(g["id"]))  # noqa: E731
     ready = [(key(planned[gid]), gid) for gid, n in waiting.items() if n == 0]
     heapq.heapify(ready)
     out_planned = []
@@ -515,7 +522,7 @@ def floor_orders():
 
 
 def one_reading(number):
-    """v19 (K2): an order's number read as the floor reads it (bin/floor.py order_key): `WO-N`, `wo-N`, `N` are one
+    """v19 (K2): an order's number read as the floor reads it (bin/floor.py order_key): `wo27`, its full name and `27` are one
     order; anything else, its own text in small letters."""
     try:
         import floor
@@ -525,9 +532,8 @@ def one_reading(number):
 
 
 def order_key(number):
-    """An order number in its numeric place: job-2 before job-11."""
-    head, _, tail = number.rpartition("-")
-    return (head, int(tail)) if tail.isdigit() else (number, -1)
+    """An order in its numeric place: wo2 before wo11; what is none, first."""
+    return (naming.number_in("orders", number) or 0, str(number))
 
 
 def floor_log():
@@ -558,15 +564,18 @@ class Derive:
         self.floor = floor_orders()
         self.record = floor_log()                   # v18.5 (K7): the floor's log, for a task's hours
         self.results = {}
-        for note in vault["conformance"].values():
+        # v2.0.0 (K2): a task given away can have a note under each name: the one under the name it has now is read last
+        for nid, note in sorted(vault["conformance"].items(), key=lambda n: n[0] in vault["tasks"] or n[0] in vault["goals"]):
             for rid, row in note["rows"].items():
                 self.results[rid] = row
 
     def owners(self, t):
         if t["component"] == "vault" and site.SITE.types:    # the vault's own chore (the owner's call, 2026-11-01)
             return [s for s, ty in site.SITE.types.items() if ty == "vault"]
-        out = []
-        if t["component"] and t["component"] in self.crew:
+        out, named = [], naming.owner(t["id"])
+        if named in (site.SITE.types or {}):                 # v2.0.0 (K2): its name says whose it is
+            out.append(named)
+        elif t["component"] and t["component"] in self.crew:
             out.append(self.crew[t["component"]])
         if t["state"] in ("claimed", "held", "proposed done") and site.SITE.types:
             out += [s for s, ty in site.SITE.types.items() if ty == "orchestrator"]
@@ -676,7 +685,7 @@ class Derive:
         """The goal's tasks in the board's order, a task carried to it first (the floor starts it first)."""
         carried = self.carried()
         return sorted((t for t in self.v["tasks"].values() if self.home(t, carried) == gid),
-                      key=lambda t: (t["id"] not in carried, t["rank"], t["id"]))
+                      key=lambda t: (t["id"] not in carried, t["rank"], naming.sort_key(t["id"])))
 
     def signoff(self, g):
         if g["state"] != "ready for review":
@@ -696,6 +705,7 @@ class Derive:
                 "week": self.week_change(g["id"], p), "first_hold": first, "signoff": signoff,
                 "requirements": [self.requirement(r) for r in g["requirements"]],
                 "broken": sorted({b for r in rows for b in r["broken"]}),
+                "broken_task": min(((b, r["id"]) for r in rows for b in r["broken"]), default=(None, None))[1],
                 "owner_steps": self.owner_steps(g), "waiting": self.waiting(g, rows), "time": self.goal_time(rows)}
 
     @staticmethod
@@ -743,7 +753,7 @@ class Derive:
         named = {"stale": set(), "loop": set()}       # v16.6: the agents each part of "stuck" names, for their lanes
         elsewhere = []
         carried = self.carried()
-        for t in sorted(self.v["tasks"].values(), key=lambda t: (t["goal"], t["rank"], t["id"])):
+        for t in sorted(self.v["tasks"].values(), key=lambda t: (t["goal"], t["rank"], naming.sort_key(t["id"]))):
             if goal and self.home(t, carried) == goal["id"]:
                 continue
             ids = [r["id"] for r in t["requirements"]
@@ -809,8 +819,7 @@ def phase_of(line, goal):
     """The Board's `phase i of n`. v14.2: when the current goal has a phase:, i is it and n the highest phase: on the line
     (both as written); else i is the goal's place on the line and n the number of goals, as before."""
     if goal and goal.get("phase"):
-        top = max((g["phase"] for g in line if g.get("phase")), key=float)
-        return {"index": goal["phase"], "of": max(top, goal["phase"], key=float)}
+        return {"index": goal["phase"], "of": max([g["phase"] for g in line if g.get("phase")] + [goal["phase"]], key=naming.phase_key)}
     return {"index": line.index(goal) + 1 if goal else None, "of": len(line)}
 
 
@@ -855,7 +864,7 @@ class BoardSource:
         waiting, handled = read_queue(self.queue_dir, self.config, today, problems) if self.config is not None else ([], [])
         verdicts, loops, agents = self.inputs()
         week = self.store.goal_counts_on((today - datetime.timedelta(days=7)).isoformat()) if self.store is not None else {}
-        d = Derive(v, owed=owed_letters(verdicts, self.config.correspondence if self.config is not None else None), loops=loops, agents=agents, crew=self.crew, queue=waiting, now=now, tz=self.tz,
+        d = Derive(v, owed=owed_letters(verdicts, self.config.correspondence if self.config is not None else None, _known(self.vault)), loops=loops, agents=agents, crew=self.crew, queue=waiting, now=now, tz=self.tz,
                    week=week)
         board, p1 = d.board()
         board["handled"] = handled
@@ -957,14 +966,19 @@ class BoardSource:
         names = char_names(text)
         import runnumbers
         number = runnumbers.numbers_by_id(self.config).get(req["id"])          # v16.5: the commands name its number
-        name = "R-%d" % number if number else req["id"]
+        name = runnumbers.name(number, req["id"], runnumbers.known(self.config)) or req["id"]
         doc = {"id": req["id"], "text": text, "fingerprint": fleetruns.fingerprint(req["raw"]), "names": names,
                "odd": fleetruns.visible(text)[1], "user": req["fields"]["user"], "root": req["fields"]["user"] == "root",
                "sudo": bool(fleetruns.SUDO_RE.search(req["block"])),
                "commands": {"run": "factory run %s" % name, "deny": 'factory deny %s "<reason>"' % name}}
         if number:
-            doc["number"] = number
+            doc["number"], doc["name"] = number, name
         return 200, doc
+
+
+def _known(vault):
+    import board
+    return board.names_now(vault)
 
 
 def crew_of(config):

@@ -101,7 +101,7 @@ class HealthDocument(WithSite, Base):
         self.use_halt(where)
         write_halt(where, since="2026-10-12T15:00:00Z")
         with open(os.path.join(where, "interrupted.json"), "w") as h:
-            json.dump({"sessions": [{"agent": "builders", "order": "job-7", "uncommitted": 2,
+            json.dump({"sessions": [{"agent": "builders", "order": "wo7", "uncommitted": 2,
                                      "at": "2026-10-12T15:05:00Z"}]}, h)
         src = self.source()
         src.compute()

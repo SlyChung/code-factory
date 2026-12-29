@@ -5,7 +5,7 @@
 
 [48;5;236m❯ [38;5;231mcount the bins[39m                                                                                                                
 
-[38;5;211m[49m∷[39m [3m[38;5;211mRequest failed · the stand-in service answered with an error, so this turn stopped · Look at the clock-t2 [0m        
+[38;5;211m[49m∷[39m [3m[38;5;211mRequest failed · the stand-in service answered with an error, so this turn stopped · Look at the p1-t2-builders [0m        
   [3m[38;5;211mlog and send again when ready[0m                                                                            
                                                                                                                       
 [38;5;244m──────────────────────────────────────────────────────────────────────────────────────────────────────────────── vault ─

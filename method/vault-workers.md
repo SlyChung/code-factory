@@ -42,8 +42,8 @@ Its brief: the question in one or two sentences, and where to look (folders or p
 
 ### Example
 
-> Which tasks of goal `clock-g2` build sections of `Specs/Timekeeping/Clock.md` that are still planned? Look in
-> `Board/Tasks/clock-g2/` and `Specs/Timekeeping/Clock.md`. Cite `path:line` or the block ID for each.
+> Which tasks of goal `p1-clock2` build sections of `Specs/Timekeeping/Clock.md` that are still planned? Look in
+> `Board/Tasks/p1-clock2/` and `Specs/Timekeeping/Clock.md`. Cite `path:line` or the block ID for each.
 
 ## The scribe
 
@@ -66,13 +66,13 @@ that commit, never the mail folder and never a task note's `state`, `orders`, `h
 
 ### Example
 
-> Mark built what `clock-t4` built, per its `built` order:
-> - `Specs/Timekeeping/Clock.md`: sections `^clock-tick` and `^clock-store`: state line to `built`, tasks `[[clock-t4]]`;
+> Mark built what `p1-t4-builders` built, per its `built` order:
+> - `Specs/Timekeeping/Clock.md`: sections `^clock-tick` and `^clock-store`: state line to `built`, tasks `[[p1-t4-builders]]`;
 >   fold the pending callout under `^clock-store` into the section text, its words unchanged.
 > - `Specs/Interfaces/Store.md`: add the link `[[Clock#^clock-store]]` under "Callers".
 >
 > Run `factory check vault Specs/Timekeeping/Clock.md Specs/Interfaces/Store.md`; commit those two paths with the message
-> `clock-t4: sections built`. Change no other path.
+> `p1-t4-builders: sections built`. Change no other path.
 
 ## The mail clerk
 
@@ -91,22 +91,22 @@ It never opens a mailbox but yours, never the owner's, and never edits a letter.
 
 ### Example
 
-> Digest my inbox. Then file 2026-11-24-builders-clock-t4-which-table.md and
-> 2026-11-24-inspector-clock-t4-citation-moved.md. Then place, in `builders/`:
-> - name: 2026-11-25-vault-clock-t5-alarm-owner.md
+> Digest my inbox. Then file 2026-11-24-builders-t4-which-table.md and
+> 2026-11-24-inspector-t4-citation-moved.md. Then place, in `builders/`:
+> - name: 2026-11-25-vault-t5-alarm-owner.md
 > - text (verbatim):
 >
 >   ```
 >   **From:** vault
 >   **To:** builders
 >   **Date:** 2026-11-25 09:10 -05:00
->   **Subject:** clock-t5: whose alarm is it
+>   **Subject:** p1-t5-builders: whose alarm is it
 >   **Asking for:** awareness, no action
->   **Task:** clock-t5
+>   **Task:** p1-t5-builders
 >
 >   An alarm belongs to the account that set it; Specs/Timekeeping/Clock.md ^clock-alarm says so as of today.
 >   ```
-> - poke: "builders: a letter from the vault on clock-t5 is in your mailbox."
+> - poke: "builders: a letter from the vault on p1-t5-builders is in your mailbox."
 
 ## A dirty tree
 

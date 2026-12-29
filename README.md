@@ -73,7 +73,7 @@ A factory lives in your project, never in the kit. `factory init` asks seven que
 | `apply kit vN`, `verify`, `window check` | install a kit release and the fence; read it back |
 | `repair` | a millwright fix, in your window |
 | `runs`, `run <id>`, `deny <id> "<reason>"` | commands agents asked you to run: read one as it will run, then run it or say no |
-| `run R-n --chain`, `run --batch <name>` | a request and what follows it, or a batch, in one go |
+| `run <number> --chain`, `run --batch <name>` | a request and what follows it, or a batch, in one go |
 | `watch`, `fresh` | the loop `factory up` starts: the floor, each agent's list, mail |
 | `board <command>` | the board: read it; each change is one command |
 | `check vault` | check the spec and the board; read-only |

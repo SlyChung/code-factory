@@ -7,7 +7,7 @@ from it at every change and are never read back as the source (`method/board.md`
   phases/<phase>.json          a boundary the owner sets and signs
   goals/<goal>.json            a goal: its note's front matter and body, its requirements
   tasks/<goal>/<task>.json     a task: its note's front matter and body, its requirements, its log
-  orders/<wo-N>.json           one agent's piece of a task: its stage, its status, its links
+  orders/<its name>.json       one agent's piece of a task: its stage, its status, its links
   questions/<q-N>.json         what was asked, by whom, of whom, the answer; the orders it holds
   runs/<R-N>.json              a run request the record links: its number, who filed it, its result
   gaps/<gap-N>.json            what could not be planned
@@ -30,6 +30,7 @@ import threading
 import time
 
 import vaultnotes
+import names as naming  # noqa: E402  (hooks/, on the path from vaultnotes)
 
 SCHEMA = 1
 RECORD = os.path.join("Board", "record")
@@ -304,13 +305,25 @@ class Record:
         for k in KINDS:
             setattr(self, k, {})
         self.rel = {}                 # id -> its file, relative to the vault
+        self.numbers = {}             # kind -> the highest number ever given out (v2.0.0, K2)
+        self._known = None
 
     def find(self, nid):
-        """-> (kind, item) for an ID of any part, or (None, None)."""
+        """-> (kind, item) for a name of any part, in either form, or (None, None)."""
         for k in KINDS:
             if nid in getattr(self, k):
                 return k, getattr(self, k)[nid]
-        return None, None
+        now = self.known().now(nid) if isinstance(nid, str) else nid
+        return self.find(now) if now != nid else (None, None)
+
+    def known(self):
+        """The names as they are now, by number or former name (hooks/names.py)."""
+        parts = (self.goals, self.tasks, self.orders, self.questions, self.gaps)
+        sign = [(id(p), len(p)) for p in parts]
+        if self._known is None or self._known[0] != sign:
+            goals = {f: g for g, item in self.goals.items() for f in item.get("former") or []}
+            self._known = sign, naming.Known(dict(goals, **{g: g for g in self.goals}), *parts[1:])
+        return self._known[1]
 
 
 def _read_json(path, rel):
@@ -334,6 +347,31 @@ def item(vault, kind, nid):
     with _shared(vault), _KEPT_LOCK:
         data = _refresh(vault).by_id().get((kind, nid))
     return json.loads(data) if data is not None else None
+
+
+def known(vault):
+    """The board's names as they are now (hooks/names.py, Known), worked out once for each reading of the record."""
+    with _shared(vault), _KEPT_LOCK:
+        kept = _refresh(vault)
+        if kept.known is None:
+            ids = {kind: [nid for k, nid, _, _ in kept.items if k == kind] for kind in KINDS}
+            goals = {f: nid for k, nid, _, data in kept.items if k == "goals" for f in json.loads(data).get("former") or []}
+            kept.known = naming.Known(dict(goals, **{g: g for g in ids["goals"]}), ids["tasks"], ids["orders"], ids["questions"],
+                                      ids["gaps"])
+        return kept.known
+
+
+def names_now(vault):
+    """known, for a reader that goes on without a board it can read: none is known then. A board of notes alone, with no record
+    yet, says its goals and tasks by its notes' names."""
+    try:
+        return known(vault) if exists(vault) else naming.Known(*(_note_names(vault, kind) for kind in ("Goals", "Tasks")))
+    except (Unreadable, OSError):
+        return naming.Known()
+
+
+def _note_names(vault, folder):
+    return sorted(n[:-3] for _, _, files in os.walk(os.path.join(vault, "Board", folder)) for n in files if n.endswith(".md"))
 
 
 def note_item(vault, note):
@@ -383,7 +421,8 @@ class _Kept:
         self.files = {}        # path -> (its stat's signature, settled when read, its bytes)
         self.items = []        # [(kind, id, rel, bytes)] in the record's order
         self.blob = None       # the parsed record, pickled: a copy of it costs one loads
-        self._ids = self._notes = None
+        self.numbers = {}      # NUMBERS as read
+        self._ids = self._notes = self.known = None
 
     def by_id(self):
         if self._ids is None:
@@ -472,6 +511,11 @@ def _refresh(vault):
             if not isinstance(head, dict) or not isinstance(head.get("schema"), int) or head["schema"] > SCHEMA:
                 raise Unreadable("%s: schema %r is not one this kit reads (it reads %d): install the kit that wrote it" % (
                     head_rel, head.get("schema") if isinstance(head, dict) else head, SCHEMA))
+        numbers, numbers_path = {}, os.path.join(base, NUMBERS)
+        if os.path.exists(numbers_path):
+            numbers = _parse(_read_kept(kept, numbers_path, os.path.join(RECORD, NUMBERS))[0], os.path.join(RECORD, NUMBERS))
+            if not isinstance(numbers, dict) or not all(isinstance(n, int) for n in numbers.values()):
+                raise Unreadable("%s: not the numbers given out" % os.path.join(RECORD, NUMBERS))
         found = []
         for kind in KINDS:
             for name, path, rel in _record_files(os.path.join(base, kind), os.path.join(RECORD, kind)):
@@ -486,15 +530,16 @@ def _refresh(vault):
         broken.files = dict(kept.files)
         _CACHE[vault] = broken
         raise
-    if not whole or found != kept.items:
+    if not whole or found != kept.items or numbers != kept.numbers:
         fresh = _Kept()                     # a new one: a look under way in another thread keeps the one it read
-        here = {head_path} | {os.path.join(vault, rel) for _, _, rel, _ in found}
+        here = {head_path, numbers_path} | {os.path.join(vault, rel) for _, _, rel, _ in found}
         fresh.files = {p: v for p, v in kept.files.items() if p in here}
         parts, rels = {kind: {} for kind in KINDS}, {}
         for kind, nid, rel, data in found:
             parts[kind][nid] = json.loads(data)
             rels[nid] = rel
-        fresh.items, fresh.blob = found, pickle.dumps((parts, rels), pickle.HIGHEST_PROTOCOL)
+        fresh.items, fresh.numbers = found, numbers
+        fresh.blob = pickle.dumps((parts, rels, numbers), pickle.HIGHEST_PROTOCOL)
         _CACHE[vault] = kept = fresh
     if vault in looks:
         looks[vault] = (_WRITES[0], kept)
@@ -505,7 +550,7 @@ def _load(vault):
     with _KEPT_LOCK:
         blob = _refresh(vault).blob
     rec = Record()
-    parts, rec.rel = pickle.loads(blob)
+    parts, rec.rel, rec.numbers = pickle.loads(blob)
     for kind, items in parts.items():
         setattr(rec, kind, items)
     return rec
@@ -576,6 +621,15 @@ def _landed(vault, before):
     return bool(_git_dir(vault)) and all(_head_text(vault, rel) == _read_text(os.path.join(vault, rel)) for rel in before)
 
 
+def _no_empty_folders(vault, rels):
+    """v2.0.0 (K2): a goal's folder with nothing left in it goes with its last file: git shows none, and the vault's check has no
+    place for one of a name no goal has."""
+    for folder in {os.path.dirname(rel) for rel in rels}:
+        if naming.kind_of(os.path.basename(folder)) == "goals":
+            with contextlib.suppress(OSError):                    # not empty, or not there
+                os.rmdir(os.path.join(vault, folder))
+
+
 def _recover(vault):
     """A journal left by a write that died: the writer's, under the lock, never a reader's. When HEAD already holds
     every path as it reads on disk, the write landed (a kill after the commit): the journal goes and nothing is put
@@ -596,6 +650,7 @@ def _recover(vault):
             os.remove(os.path.join(vault, rel) + ".tmp")
     if _git_dir(vault) and not landed:
         git(vault, "reset", "-q", "--", *before)
+    _no_empty_folders(vault, before)
     os.remove(journal)
 
 
@@ -623,8 +678,9 @@ def write_files(vault, files, message):
             os.replace(path + ".tmp", path)
             _WRITES[0] += 1
         if _git_dir(vault):
-            rels = [rel for rel, text in files.items() if text is not None       # git names no removed path it never had
-                    or git(vault, "ls-files", "--error-unmatch", "--", rel).returncode == 0]
+            gone = [rel for rel, text in files.items() if text is None]
+            had = set(git(vault, "ls-files", "-z", "--", *gone).stdout.split("\0")) if gone else ()
+            rels = [rel for rel, text in files.items() if text is not None or rel in had]     # git names no path it never had
             r = git(vault, "add", "--", *rels)
             if r.returncode == 0:
                 r = git(vault, "commit", "-q", "--no-verify", "-m", message, "--", *rels)
@@ -636,7 +692,41 @@ def write_files(vault, files, message):
         if _ROLLBACK_ON_ERROR:
             _recover(vault)
         raise
+    _no_empty_folders(vault, [rel for rel, text in files.items() if text is None])
     os.remove(journal)
+
+
+NUMBERS = "numbers.json"        # v2.0.0 (K2): the highest number each kind has given out, for the whole project
+
+
+def _numbers(rec, items):
+    """{rel: text} of NUMBERS where an item written takes a number higher than any before: a number is given out once, and not
+    again once its item is withdrawn, or its file deleted."""
+    new = dict(rec.numbers)
+    for kind, item in items:
+        if kind in naming.KINDS and kind != "runs":           # a run request's are bin/runnumbers.py's
+            new[kind] = max(new.get(kind, 0), naming.number_in(kind, item["id"]) or 0)
+    if new == rec.numbers:
+        return {}
+    rec.numbers = new
+    return {os.path.join(RECORD, NUMBERS): json.dumps(new, sort_keys=True) + "\n"}
+
+
+def numbers_given(vault):
+    """{kind: the highest number ever given out}, read alone; {} before the first."""
+    path = os.path.join(record_dir(vault), NUMBERS)
+    with _shared(vault):
+        return _read_json(path, os.path.join(RECORD, NUMBERS)) if os.path.exists(path) else {}
+
+
+def next_number(rec, kind, also=()):
+    """The next number of a kind: above every one given out and every one in use (also: names made with it, not written yet)."""
+    return 1 + max([rec.numbers.get(kind, 0)] + [naming.number_in(kind, i) or 0 for i in [*getattr(rec, kind), *also]])
+
+
+def _next(rec, kind, task=None, phase=None, also=()):
+    """The next question's or gap's name: of a task, or of a phase, or of neither."""
+    return naming.beside(kind, next_number(rec, kind, also), task, phase)
 
 
 def _log_line(vault, now, entry):
@@ -666,7 +756,8 @@ def check_fields(rec, kind, item, fields):
         if not re.fullmatch(r"[a-z][a-z_]*", key):
             raise Refused("%r is not a field's name: lower-case words joined by _" % key)
         if key in ("id", "type"):
-            raise Refused("%s: an item's %s never changes; add a new item instead" % (key, key))
+            raise Refused("%s: an item's %s never changes; add a new item instead%s" % (key, key, (
+                " (a goal's name changes with `factory board rename`)" if kind == "goals" else "") if key == "id" else ""))
         if key in vaultnotes.LISTS and not (isinstance(value, list) and all(isinstance(v, str) for v in value)):
             raise Refused("%s: a list of names, like [a, b]" % key)
         if key not in vaultnotes.LISTS and not isinstance(value, str):
@@ -682,7 +773,7 @@ def check_fields(rec, kind, item, fields):
                 try:
                     name = vaultnotes.board_id(w)
                 except vaultnotes.Malformed:
-                    raise Refused("waits_for: %r is not a task's link, like \"[[clock-t1]]\"" % w)
+                    raise Refused("waits_for: %r is not a task's link, like \"[[p3-t212-work_room]]\"" % w)
                 if not name.startswith("setup:") and name not in rec.tasks:
                     raise Refused("waits_for: %s is no task of the board: name a task, or an owner's step as "
                                   "setup:<id>" % name)
@@ -694,7 +785,7 @@ def check_fields(rec, kind, item, fields):
             if g not in rec.goals:
                 raise Refused("goal: %s is no goal of the board" % value)
         if key == "phase" and value and not vaultnotes.PHASE_RE.fullmatch(value):
-            raise Refused("phase: a number, 0.5 allowed, one decimal at most, not %r" % value)
+            raise Refused("phase: a number, with a letter for one added between two (8, 8b), not %r" % value)
 
 
 # ---------------------------------------------------------------- one change
@@ -706,16 +797,24 @@ def _notes_of(kind, item):
     return {}
 
 
-def change(vault, nid, fields, who, now, why=None, _derived=False):
+def change(vault, nid, fields, who, now, why=None, _derived=False, _name=None):
     """Set named fields of one item: checked, written with its rendered note and a log line, committed alone.
     fields: front-matter fields of a goal or task ({"rank": "3"}; "log": a line for the note's log), or an order's,
-    a question's, a run request's, a gap's or a phase's own fields. -> the item as written."""
+    a question's, a run request's, a gap's or a phase's own fields. v2.0.0 (K2): a task's `owner` gives it to another agent, and a
+    goal's `phase` moves it: both are in its name, so every reference changes with it (_renaming). -> the item as written."""
     with locked(vault):
         rec = load(vault)
         kind, item = rec.find(nid)
         if item is None:
             raise Refused("%s is no part of the board: `factory board show <id>` names what is" % nid)
-        item = json.loads(json.dumps(item))
+        item, nid, new = json.loads(json.dumps(item)), item["id"], item["id"]
+        fields = dict(fields)
+        given = kind == "tasks" and fields.pop("owner", None)
+        if given:
+            new = _given_to(rec, nid, given)
+        elif kind == "goals" and ("phase" in fields or _name):
+            new = _goal_named(rec, nid, fields, _name, who)
+            fields["phase"] = naming.filed_in(new)              # p8b is said as 8b
         if kind in ("tasks", "goals") and "state" in fields and not _derived:     # v19.2 (K8)
             if kind == "tasks" and task_orders(rec, nid):
                 raise Refused("state: %s's state is worked out from its orders; nobody sets it" % nid)
@@ -747,10 +846,155 @@ def change(vault, nid, fields, who, now, why=None, _derived=False):
         rec.tasks = dict(rec.tasks, **kept)
         sent = _homed(rec, item, who, "set") if kind == "goals" and (shut or {"after", "state"} & set(fields)) else []
         sent = list({i["id"]: (k, i) for k, i in [("tasks", i) for i in kept.values()] + sent}.values())
+        if new != nid:
+            return _renaming(vault, rec, nid, new, [(kind, item)] + sent, who, now, fields)
         if sent:                                  # v22.3 (K1): `after` says where a line with no goal named sends a task;
             #                                       one accomplished gives on what its lines carry (closing.ways)
-            return _save_many(vault, rec, [(kind, item)] + sent, who, now, "set", fields)
+            _save_many(vault, rec, [(kind, item)] + sent, who, now, "set", fields)
+            return item
         return _save(vault, rec, kind, item, who, now, "set", fields, why)
+
+
+def _given_to(rec, task, stem):
+    """v2.0.0 (K2): the task's name as another agent's: its label is its owner. Refused while one of its orders is picked."""
+    if not isinstance(stem, str) or "," in stem:
+        raise Refused("owner: one task has one agent, not %r: what two do is two tasks" % (stem,))
+    if (rec.tasks[task]["front"].get("state") == "done" or rec.tasks[task].get("left")) and naming.owner(task) != stem:
+        raise Refused("owner: %s is over, and stays the agent's that worked it" % task)
+    at_work = sorted((o["id"] for o in rec.orders.values() if o.get("task") == task and o.get("status") in ("picked", "reported")), key=naming.sort_key)
+    if at_work and naming.owner(task) != stem:
+        raise Refused("owner: %s is %s, by %s: %s is given to another agent when none of its orders is picked or before the "
+                      "inspector" % (at_work[0], rec.orders[at_work[0]]["status"], rec.orders[at_work[0]].get("agent"), task))
+    try:
+        return naming.task(naming.filed_in(task), naming.number_in("tasks", task), stem)
+    except ValueError as e:
+        raise Refused("owner: %s" % e)
+
+
+def _goal_named(rec, goal, fields, name=None, who=None):
+    """v2.0.0 (K2): the goal's name in the phase fields sets (or the name given): fixed once its phase is signed open."""
+    old = naming.filed_in(goal)
+    phase = naming.filed_in(name) if name else naming.phase_number(fields["phase"])
+    if phase is None:
+        raise Refused("phase: a number, with a letter for one added between two (8, 8b), not %r" % fields.get("phase"))
+    new = name or naming.goal(phase, goal.split("-", 1)[1])
+    if new == goal:
+        return goal
+    here = str(rec.goals[goal]["front"].get("phase") or old)
+    if (rec.phases.get(phase_id(here)) or {}).get("opened"):
+        raise Refused("%s keeps its name and its phase: phase %s was signed open on %s, and a goal is renamed or moved until then" % (
+            goal, here, rec.phases[phase_id(here)]["opened"]))
+    if who != "owner" and phase != naming.filed_in(goal) and (rec.phases.get(phase_id(phase)) or {}).get("closed"):
+        raise Refused("phase: phase %s is closed: only the owner moves a goal into it, and none comes out" % phase)
+    if rec.known().goals.get(new, goal) != goal:
+        raise Refused("%s is taken: it finds %s" % (new, rec.known().goals[new]))
+    _tells_apart(rec, "rename", new, {goal, *(rec.goals[goal].get("former") or [])})
+    return new
+
+
+def _tells_apart(rec, what, name, own=()):
+    """v2.0.0 (K2): a letter about a goal says its name and then what it is about, in one name: no goal's name begins another's."""
+    for other in rec.known().goals:
+        if other not in own and (other + "-").startswith(name + "-") != (name + "-").startswith(other + "-"):
+            raise Refused("%s: %s and %s begin alike, and a letter about the one would read as about the other: give it other "
+                          "words" % (what, name, other))
+
+
+def rename(vault, goal, name, who, now):
+    """v2.0.0 (K2): a goal's new name, its phase in it, in every place that names it, in one commit. -> the goal."""
+    if not naming.GOAL_RE.fullmatch(name or ""):
+        raise Refused("rename: %r is no goal's name (its phase and its words, like p3-clock)" % (name,))
+    kind, item = load(vault).find(goal)
+    if kind != "goals":
+        raise Refused("rename: %s is no goal of the board: a task's name changes with `factory board set <task> owner=<agent>`, "
+                      "and no other name does" % goal)
+    if item["id"] == name:
+        raise Refused("rename: %s has that name" % name)
+    return change(vault, goal, {"phase": naming.filed_in(name)}, who, now, _name=name)
+
+
+def _renamed_in(value, moves):
+    """A part of the record with the names of moves as they are now, in each of its texts."""
+    if isinstance(value, str):
+        return naming.renamed(value, moves)
+    if isinstance(value, list):
+        return [_renamed_in(v, moves) for v in value]
+    if isinstance(value, dict):
+        return {naming.renamed(k, moves): _renamed_in(v, moves) for k, v in value.items()}
+    return value
+
+
+def _pages(vault):
+    """{rel: text} of the vault's own pages, those not committed yet too, the record and the board's notes aside."""
+    if not _git_dir(vault):
+        found = [os.path.relpath(os.path.join(d, n), vault) for d, _, ns in os.walk(vault) for n in ns if n.endswith(".md")]
+    else:
+        found = [r for r in git(vault, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.md").stdout.split("\0")
+                 if r]
+    out = {}
+    for rel in found:
+        if rel.startswith((RECORD + os.sep, "Board" + os.sep)) or os.path.islink(os.path.join(vault, rel)):
+            continue
+        try:
+            out[rel] = _read_text(os.path.join(vault, rel))
+        except (OSError, ValueError):
+            raise Refused("%s cannot be read, so whether it names what is renamed cannot be told: nothing was changed" % rel)
+    return {rel: text for rel, text in out.items() if text is not None}
+
+
+RENAMED = "Renamed:"           # a line of the commit that gives a thing its new name: the names in the specs change, no requirement does
+
+
+def is_renaming(message):
+    """Whether a commit's message is the one _renaming gives: a commit by hand with a line that begins alike is none."""
+    m = re.search(r"^%s (\S+), (\S+)$" % RENAMED, message, re.M)
+    return bool(m) and message.startswith("board: %s is %s now, " % m.groups())
+
+
+def _renaming(vault, rec, old, new, changed, who, now, fields):
+    """v2.0.0 (K2): old is new from now on: in the record, the board's notes, their folders and every page of the vault, in one
+    commit, as any write is (stopped half way, the next writer puts every file back). changed: [(kind, item)] written with
+    it. A goal keeps its former name, which finds it still. -> the item renamed."""
+    moves, files, items, result = {old: new}, {}, [], None
+    given = {i["id"]: (k, i) for k, i in changed}
+    for kind in KINDS:
+        for nid, was in getattr(rec, kind).items():
+            item = _renamed_in(given[nid][1] if nid in given else was, moves)
+            if nid == old:
+                result = item
+                if kind == "goals":
+                    item["former"] = [f for f in was.get("former") or [] if f != new] + [old]
+            elif kind == "orders" and item.get("task") == new and item.get("agent") == naming.owner(old) and naming.owner(
+                    new) and item.get("status") not in ("done", "withdrawn"):
+                item["agent"] = naming.owner(new)                # the task's orders go to its agent with it
+                if item.get("waits_on") == naming.owner(old):
+                    item["waits_on"] = naming.owner(new)
+            if item == was and nid not in given:                 # one given is changed already, in rec too
+                continue
+            items.append((kind, item))
+            files.update(dict.fromkeys(r for r in (rec.rel.get(nid), was.get("note")) if r))
+    for kind, item in items:
+        files[item_rel(kind, item)] = _dump(item)
+        files.update(_notes_of(kind, item))
+    pages = {rel: text for rel, text in _pages(vault).items() if naming.renamed(rel + "\n" + text, moves) != rel + "\n" + text}
+    if pages and _git_dir(vault):
+        held = [r[3:] for r in git(vault, "status", "--porcelain", "-z", "--", *pages).stdout.split("\0") if r]
+        if held:
+            raise Refused("%s has changes not committed yet, and names %s: commit them first, then rename" % (", ".join(held), old))
+    there = sorted(to for rel, to in ((rel, naming.renamed(rel, moves)) for rel in pages)
+                   if to != rel and os.path.lexists(os.path.join(vault, to)))
+    if there:
+        raise Refused("%s is there already, and the page of %s's would be written over it: make the two one page, and commit it, first"
+                      % (", ".join(there), old))
+    for rel, text in pages.items():
+        files[rel] = None
+        files[naming.renamed(rel, moves)] = naming.renamed(text, moves)
+    rel, text = _log_line(vault, now, {"what": "rename", "kind": rec.find(old)[0][:-1], "id": new, "who": who,
+                                       "fields": dict(fields, former=old)})
+    files[rel] = text
+    write_files(vault, files, "board: %s is %s now, in %d places (%s)\n\n%s %s, %s" % (old, new, len(items) + len(pages), who, RENAMED,
+                                                                                     old, new))
+    return result
 
 
 def _homes_with(rec, nid, goal):
@@ -783,6 +1027,7 @@ def _save(vault, rec, kind, item, who, now, what, fields, why=None):
     if old and old != item_rel(kind, item):
         files[old] = None
     files.update(_notes_of(kind, item))
+    files.update(_numbers(rec, [(kind, item)]))
     rel, text = _log_line(vault, now, {"what": what, "kind": kind[:-1], "id": item["id"], "who": who,
                                        "fields": fields, **({"why": why} if why else {}),
                                        **({"replaced": "a hand edit of the note"} if replaced else {})})
@@ -819,7 +1064,7 @@ def add(vault, kind, item, who, now, why=None):
         rec = load(vault)
         item = item(rec) if callable(item) else item
         if rec.find(item["id"])[1] is not None:
-            raise Refused("%s is taken: every part of the board has its own ID" % item["id"])
+            raise Refused("%s is taken: every part of the board has its own name" % item["id"])
         return _save(vault, rec, kind, item, who, now, "add", sorted(k for k in item if k != "id"), why)
 
 
@@ -906,6 +1151,7 @@ def _convert(vault, now, orders, who, extra):
         files[item_rel("orders", o)] = _dump(o)
     for kind, item in extra:
         files[item_rel(kind, item)] = _dump(item)
+    files.update(_numbers(Record(), [("tasks", t) for t in tasks] + [("orders", o) for o in orders] + list(extra)))
     rel, text = _log_line(vault, now, {"what": "convert", "kind": "board", "id": "board", "who": who,
                                        "fields": {"goals": len(goals), "tasks": len(tasks), "orders": len(orders)}})
     files[rel] = text
@@ -950,16 +1196,13 @@ MOVED_BY = {
     ("stuck", "done"): {"the kit", INSTALL},
     ("held", "done"): {"the kit"},
 }
-ORDER_RE = re.compile(r"^wo-([0-9]+)$")
-QUESTION_RE = re.compile(r"^q-([0-9]+)$")
-RUN_RE = re.compile(r"^R-([1-9][0-9]*)$")
 DENIAL_NOTE_WORDS = 150
 HELD_LIMIT_HOURS = 24
 
 
-def _next(ids, pattern, prefix, at_least=1):
-    used = [int(pattern.match(i).group(1)) for i in ids if pattern.match(i)]
-    return "%s%d" % (prefix, max([at_least - 1] + used) + 1)
+def order_number(oid):
+    """An order's number, what its lists sort by; 0 for what is no order's name."""
+    return naming.number_in("orders", oid) or 0
 
 
 def _move(order, to, how, now):
@@ -995,6 +1238,7 @@ def _save_many(vault, rec, items, who, now, what, fields=None):
             files[old] = None
         files[item_rel(kind, item)] = _dump(item)
         files.update(_notes_of(kind, item))
+    files.update(_numbers(rec, items))
     fields = dict(fields or {"status": items[0][1].get("status")})
     rel, text = _log_line(vault, now, {"what": what, "kind": items[0][0][:-1], "id": items[0][1]["id"], "who": who,
                                        "fields": fields})
@@ -1070,9 +1314,9 @@ def _loop(rec, start, adding):
 
 def _check_orders(rec, names, what):
     for n in names:
-        if not ORDER_RE.match(n or ""):
-            raise Refused("%s: %r is no order's number: an order waits only on something with a number (wo-<n>, a "
-                          "question q-<n>, a run request R-<n>)" % (what, n))
+        if not order_number(n):
+            raise Refused("%s: %r is no order's name: an order waits only on something with a number (an order like wo27, a "
+                          "question like q44, a run request like run12)" % (what, n))
         if n not in rec.orders:
             raise Refused("%s: %s is no work order of the board" % (what, n))
         o = rec.orders[_stands_for(rec, n)] if _stands_for(rec, n) in rec.orders else {}
@@ -1162,9 +1406,10 @@ def close_mail_order(vault, oid, now, who="kit"):
     _order_change(vault, oid, who, now, "closed by the kit", apply)
 
 
-def add_order(vault, task, agent, now, who="orchestrator", after=(), covers=(), number=None, extra=None):
+def add_order(vault, task, agent, now, who="orchestrator", after=(), covers=(), number=None, extra=None, what="work"):
     """A new work order of a task, for one agent: `new` until the kit's next pass. after: the orders it comes after
-    (linked); none, a free order. covers: the task's requirements it proves. -> its number."""
+    (linked); none, a free order. covers: the task's requirements it proves. number: its name, already taken; else the next, and
+    what it does. -> its name."""
     with locked(vault):
         rec = load(vault)
         if task not in rec.tasks:
@@ -1175,9 +1420,10 @@ def add_order(vault, task, agent, now, who="orchestrator", after=(), covers=(), 
         if missing:
             raise Refused("covers: %s %s not among %s's requirements (%s)" % (
                 ", ".join(missing), "is" if len(missing) == 1 else "are", task, ", ".join(sorted(reqs)) or "none"))
-        oid = number or _next(rec.orders, ORDER_RE, "wo-")
-        if oid in rec.orders:
-            raise Refused("%s is taken" % oid)
+        oid = number or naming.order(next_number(rec, "orders"), what, task)
+        taken = naming.find(rec.orders, "orders", oid)
+        if taken:
+            raise Refused("%s is taken: its number is %s's" % (oid, taken))
         order = dict({"id": oid, "task": task, "agent": agent, "status": "new", "since": now, "after": list(after),
                       "links": [], "covers": list(covers)}, **(extra or {}))
         loop = _loop(rec, oid, after)
@@ -1231,7 +1477,7 @@ def ask(vault, oid, to, text, who, now, where=None, default=None):
     stopped; default: the asker's own answer, if it has one (v19.2, K2)."""
     if not (text or "").strip():
         raise Refused("ask: the question's text")
-    return _link(vault, oid, who, now, "ask", "question", lambda rec: _next(rec.questions, QUESTION_RE, "q-"),
+    return _link(vault, oid, who, now, "ask", "question", lambda rec: _next(rec, "questions", rec.orders[oid].get("task")),
                  make=lambda rec, qid: ("questions", {"id": qid, "asked": text.strip(), "by": who, "to": to,
                                                       "answer": None, "orders": [oid], "at": now,
                                                       "default": (default or "").strip() or None,
@@ -1241,8 +1487,8 @@ def ask(vault, oid, to, text, who, now, where=None, default=None):
 
 def file_run(vault, oid, run, who, now):
     """A run request filed against a picked order, which it holds: -> the run request's number."""
-    if not RUN_RE.match(run or ""):
-        raise Refused("run: %r is no run request's number (R-<n>)" % run)
+    if naming.number_in("runs", run) is None:
+        raise Refused("run: %r is no run request's number (like run12)" % run)
 
     def make(rec, run):
         r = json.loads(json.dumps(rec.runs.get(run) or {"id": run, "by": who, "result": None, "orders": []}))
@@ -1297,19 +1543,20 @@ def request_run(config, f, who, now):
             o["status"] == "picked" or o["status"] == "held" and old and ("run", old) in _waits(o))):
         raise Refused("run: %s is %s, %s's; a run request is filed on your own picked order, or on one held on the "
                       "waiting request that --refiles names" % (oid, o["status"], o.get("agent")))
-    m = ORDER_RE.match(oid)
+    m = order_number(oid)
     letter = os.path.basename(o["letter"]) if o.get("kind") == "issue" and o.get("letter") else None
     task, named = o.get("task"), (f.get(RUN_FORM_TASK) or "").strip() or None
     if task and named and named != task:      # the first-day faults brief (K5)
         raise Refused("run: %s is %s's order: --task names its own task, or is left out" % (oid, task))
     if not task and named:
+        named = load(config.vault_dir).known().now(named)
         if named not in load(config.vault_dir).tasks:
             raise Refused("run: --task %s is no task of the board: name the task the run is for" % named)
         task = named
     if not task and not (letter and (config.agents.get(who) or {}).get("type") == "millwright"):
         raise Refused("run: %s is a %s order with no task: add --task <the task the run is for>" % (
             oid, o.get("kind") or "work"))
-    fields = [("task", task), ("wo", m.group(1) if m else "none"), ("from", who),
+    fields = [("task", task), ("wo", str(m) if m else "none"), ("from", who),
               ("letter", letter),            # v19.2 (K9): the millwright's names the issues letter its order came from
               ("purpose", f["--why"]), ("cwd", f["--cwd"]), ("user", f["--user"]), ("changes", f["--changes"]),
               ("undo", f["--undo"]), ("batch", f["--batch"])]
@@ -1323,7 +1570,7 @@ def request_run(config, f, who, now):
     text = "---\n%s\n---\n\n```sh\n%s\n```\n" % ("\n".join("%s: %s" % (k, v) for k, v in fields if v), command)
     day = datetime.datetime.fromtimestamp(now, datetime.timezone.utc).strftime("%Y-%m-%d")
     try:
-        name = mailnames.build(day, who, f["--why"], task=task, wo=int(m.group(1)) if m else None)
+        name = mailnames.build(day, who, f["--why"], task=task, wo=m or None)
     except ValueError as e:
         raise Refused("run: %s" % e)
     queue = fleetruns.queue(config)
@@ -1646,7 +1893,7 @@ def met(vault, rid, where, who, now):
         raise Refused("met: --where says where the code meets it (a path, a line, a test)")
     with locked(vault):
         rec = load(vault)
-        owner = rid.rsplit("-r", 1)[0] if re.search(r"-r[0-9]+$", rid or "") else None
+        owner = (naming.requirement_of(rid) or (None,))[0]
         kind, item = rec.find(owner) if owner else (None, None)
         if kind not in ("tasks", "goals") or rid not in {r["id"] for r in requirements(item)}:
             raise Refused("met: %s is no requirement of the board" % rid)
@@ -1699,7 +1946,7 @@ def settle(vault, now, who="kit"):
     moved = []
     with locked(vault):
         rec = load(vault)
-        for oid in sorted(rec.orders, key=lambda i: int(ORDER_RE.match(i).group(1)) if ORDER_RE.match(i) else 0):
+        for oid in sorted(rec.orders, key=order_number):
             o = rec.orders[oid]
             left = unresolved(rec, o)
             to = None
@@ -1749,7 +1996,7 @@ def aside(rec, task):
     for it since."""
     a = (rec.tasks.get(task) or {}).get("aside")
     return bool(a) and not (rec.tasks[task].get("left")) and not any(
-        ORDER_RE.match(o["id"]) and int(ORDER_RE.match(o["id"]).group(1)) > a["past"] for o in task_orders(rec, task))
+        order_number(o["id"]) > a["past"] for o in task_orders(rec, task))
 
 
 def owed(rec, task):
@@ -1825,8 +2072,13 @@ def run_task(rec, run):
 def _run_for(rec, run):
     """The task it was filed for: its own; or, on a record from before v2.0.0, the one its file's name carries, or its order's."""
     import mailnames
-    return run.get("task") or (mailnames.parse(run.get("request") or "") or {}).get("task") or next(
+    return run.get("task") or (mailnames.about(run.get("request") or "", rec.known()) or {}).get("task") or next(
         (rec.orders[o]["task"] for o in run.get("orders") or [] if (rec.orders.get(o) or {}).get("task")), None)
+
+
+def run_for(rec, rid):
+    """The task a request is for, by its id (its file's name): as its run on the record says, else as its name does; or None."""
+    return _run_for(rec, rec.runs.get(rid) or {"request": rid + ".md"})
 
 
 def worked_as(rec, task):
@@ -1912,12 +2164,12 @@ def derived(rec, hold=None):
     """derive's changes for a record, read or as it will be; nothing written. hold: "all", or the phases whose planned
     goals do not open yet (the review of #45: the planner is writing them, floor.planning)."""
     changes = []
-    for tid in sorted(rec.tasks):
+    for tid in sorted(rec.tasks, key=naming.sort_key):
         worked = task_state(rec, tid)
         kept = rec.tasks[tid]["front"].get("state")
         if worked and worked != kept:
             changes.append({"id": tid, "kind": "task", "kept": kept, "worked_out": worked})
-    for gid in sorted(rec.goals):
+    for gid in sorted(rec.goals, key=naming.sort_key):
         worked = goal_state(rec, gid)
         kept = rec.goals[gid]["front"].get("state")
         phase = str(rec.goals[gid]["front"].get("phase") or "")
@@ -1937,9 +2189,9 @@ def done_before(rec):
     """Each order of a task recorded done that sits at reported or picked: v19.0's floor left a finished order at
     `code done`, which v19.1's conversion mapped to reported. -> [(order, task, status)]."""
     out = []
-    for tid, t in sorted(rec.tasks.items()):
+    for tid, t in sorted(rec.tasks.items(), key=naming.first_filed):
         if (t.get("front") or {}).get("state") == "done":
-            out.extend((o["id"], tid, o["status"]) for o in sorted(task_orders(rec, tid), key=lambda o: o["id"])
+            out.extend((o["id"], tid, o["status"]) for o in sorted(task_orders(rec, tid), key=lambda o: naming.sort_key(o["id"]))
                        if o["status"] in ("reported", "picked"))
     return out
 
@@ -1989,7 +2241,7 @@ def for_owner(rec, now, limit_hours=HELD_LIMIT_HOURS, config=None):
     factory's, or its halt folder): V20, the halt (H4): the limit counts no time the factory was halted."""
     import halt                     # inside the function, as board's other kit imports: its top stays standard library
     out = []
-    for oid, o in sorted(rec.orders.items()):
+    for oid, o in sorted(rec.orders.items(), key=naming.first_filed):
         if o["status"] == "stuck":
             out.append({"order": oid, "agent": o.get("agent"), "why": "stuck"})
         elif o["status"] == "held" and (
@@ -2000,9 +2252,6 @@ def for_owner(rec, now, limit_hours=HELD_LIMIT_HOURS, config=None):
 
 
 # ---------------------------------------------------------------- K3: the parts the vault and the owner add
-
-GAP_RE = re.compile(r"^gap-([0-9]+)$")
-
 
 def one_line(text):
     """An agent's words as a line of a note: no block ID, no link and no line break of theirs is read as the note's."""
@@ -2024,24 +2273,31 @@ def _note_item(kind, nid, front, title, body_after=""):
 
 
 def add_goal(vault, gid, title, who, now, phase=None):
-    if not vaultnotes.ID_RE.fullmatch(gid or "") or not re.search(r"-g[0-9]+$", gid):
-        raise Refused("add goal: %r is no goal's ID (words and hyphens ending in g<n>, like clock-g1)" % gid)
-    front = {"type": "goal", "id": gid}
-    if phase:
-        front["phase"] = phase
+    """gid: its phase and its words, like p3-clock."""
+    if not naming.GOAL_RE.fullmatch(gid or ""):
+        raise Refused("add goal: %r is no goal's name (its phase and its words, like p3-clock; no word like t2 or wo7)" % gid)
+    if phase and naming.phase_number(phase) != naming.filed_in(gid):
+        raise Refused("add goal: %s is a goal of phase %s, not %s: its name says its phase" % (gid, naming.filed_in(gid), phase))
+    phase = naming.filed_in(gid)
+    front = {"type": "goal", "id": gid, "phase": phase}
     front.update({"after": [], "state": "planned", "tags": ["goal"]})
-    with locked(vault):
-        rec = load(vault)
-        check_fields(rec, "goals", {}, {"phase": phase} if phase else {})
-    return add(vault, "goals", _note_item("goals", gid, front, title), who, now)
+
+    def item(rec):
+        if gid in rec.known().goals:
+            raise Refused("add goal: %s is %s" % (gid, "taken: every part of the board has its own name" if gid in rec.goals else
+                                                  "the former name of %s, and still finds it" % rec.known().goals[gid]))
+        _tells_apart(rec, "add goal", gid)
+        return _note_item("goals", gid, front, title)
+    return add(vault, "goals", item, who, now)
 
 
 def add_task(vault, tid, goal, title, who, now, component=None, rank=None, kind="task", waits_for=(), needed=(),
-             because=None):
-    """needed, because (v22.3, K1): what puts it on the must-finish list; without either, one added to a phase that has its
-    lists is on the punch list."""
-    if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*-t[0-9]+", tid or ""):
-        raise Refused("add task: %r is no task's ID (words and hyphens ending in t<n>, like clock-t2)" % tid)
+             because=None, owner=None):
+    """tid: its name; None with owner (the agent's stem): the next number, in its goal's phase. needed, because (v22.3, K1):
+    what puts it on the must-finish list; without either, one added to a phase that has its lists is on the punch list.
+    -> the task."""
+    if tid is not None and not naming.TASK_RE.fullmatch(tid):
+        raise Refused("add task: %r is no task's name (its phase, its number and its agent, like p3-t212-work_room)" % tid)
     front = {"type": kind, "id": tid, "goal": "[[%s]]" % goal, "builds": [], "component": component or "",
              "waits_for": ["[[%s]]" % w for w in waits_for], "rank": str(rank if rank is not None else 0),
              "state": "planned", "orders": [], "replaces": [], "holds": [], "tags": [kind]}
@@ -2049,6 +2305,11 @@ def add_task(vault, tid, goal, title, who, now, component=None, rank=None, kind=
         rec = load(vault)
         check_fields(rec, "tasks", {}, {k: front[k] for k in ("goal", "rank", "waits_for")})
         import closing
+        if tid is None:
+            try:
+                tid = front["id"] = naming.task(naming.filed_in(goal), next_number(rec, "tasks"), owner)
+            except ValueError as e:
+                raise Refused("add task: %s: one task has one agent" % e)
         item = _note_item("tasks", tid, front, title)
         phase = str((rec.goals[goal].get("front") or {}).get("phase") or "")
         if needed or because or phase in closing.of(rec).on:
@@ -2058,11 +2319,11 @@ def add_task(vault, tid, goal, title, who, now, component=None, rank=None, kind=
                 "must-finish" if needed or because else "punch", ": for " + ", ".join(needed) if needed else
                 ": it " + closing.exceptions()[because][3:] if because else ""))
         if rec.find(tid)[1] is not None:
-            raise Refused("%s is taken: every part of the board has its own ID" % tid)
+            raise Refused("%s is taken: every part of the board has its own name" % tid)
         return _save(vault, rec, "tasks", item, who, now, "add", sorted(k for k in item if k != "id"))
 
 
-SPEC_ID_RE = re.compile(r"^\^?([a-z0-9][a-z0-9-]*-r[0-9]+)$")
+SPEC_ID_RE = re.compile(r"^\^?([a-z0-9][a-z0-9-]*-r[0-9]+)$")      # a spec page's own block ID, which the vault gives
 
 
 def add_requirement(vault, owner_id, sentence, who, now, run_owner=False, spec=None):
@@ -2079,8 +2340,9 @@ def add_requirement(vault, owner_id, sentence, who, now, run_owner=False, spec=N
         if kind not in ("tasks", "goals"):
             raise Refused("add requirement: %s is no task or goal of the board" % owner_id)
         item = json.loads(json.dumps(item))
-        used = [int(r["id"].rsplit("-r", 1)[1]) for r in requirements(item) if re.search(r"-r[0-9]+$", r["id"])]
-        rid = "%s-r%d" % (owner_id, max([0] + used) + 1)
+        used = [(naming.requirement_of(r["id"]) or (None, 0))[1] for r in requirements(item)]
+        rid = naming.requirement(item["id"], max([0, item.get("last") or 0] + used) + 1)
+        item["last"] = naming.requirement_of(rid)[1]        # none is given twice, not even once it is edited out
         entry = {"id": rid, "text": sentence, "lines": (["  run:: owner"] if run_owner else []) + (
             ["  spec:: ^" + SPEC_ID_RE.match(spec.strip()).group(1)] if spec is not None else [])}
         block = next((b for b in item["body"] if "requirements" in b), None)
@@ -2196,14 +2458,17 @@ def edit_line(vault, nid, old, new, who, now):
 
 
 def phase_id(number):
-    return "phase-%s" % number
+    try:
+        return naming.phase(number)
+    except ValueError as e:
+        raise Refused(str(e))
 
 
-def add_phase(vault, number, who, now, order=None):
-    if not vaultnotes.PHASE_RE.fullmatch(str(number)):
-        raise Refused("add phase: a number, 0.5 allowed, one decimal at most, not %r" % number)
-    return add(vault, "phases", {"id": phase_id(number), "number": str(number), "order": order if order is not None
-                                 else float(number), "opened": None, "closed": None}, who, now)["id"]
+def add_phase(vault, number, who, now):
+    if naming.phase_number(number) is None:
+        raise Refused("add phase: a number, with a letter for one added between two (8, 8b), not %r" % number)
+    return add(vault, "phases", {"id": phase_id(number), "number": naming.phase_number(number), "opened": None, "closed": None},
+               who, now)["id"]
 
 
 def sign(vault, number, what, who, now, limit=10, confirm=False, today=None):
@@ -2214,7 +2479,7 @@ def sign(vault, number, what, who, now, limit=10, confirm=False, today=None):
     import closing
     if what not in ("open", "close"):
         raise Refused("sign: open or close, not %r" % what)
-    pid = phase_id(number) if not str(number).startswith("phase-") else number
+    pid = phase_id(number)
     day = datetime.datetime.fromtimestamp(now, datetime.timezone.utc).strftime("%Y-%m-%d")
     with locked(vault):
         rec = load(vault)
@@ -2252,8 +2517,8 @@ def sign(vault, number, what, who, now, limit=10, confirm=False, today=None):
 
 
 def gap(vault, args, who, now):
-    """v19.3 (K3): `gap add <phase> <level> "<what is missing>" [--kind <kind>] [--holds id,...]`, `gap close <gap-n>
-    --by <what filled it>`, `gap escalate <gap-n> --why <why>` (bin/unplanned.py). -> the gap's ID."""
+    """v19.3 (K3): `gap add <phase> <level> "<what is missing>" [--kind <kind>] [--holds id,...]`, `gap close <gap>
+    --by <what filled it>`, `gap escalate <gap> --why <why>` (bin/unplanned.py). -> the gap's ID."""
     import unplanned
     return unplanned.gap(vault, args, who, now)
 
@@ -2279,19 +2544,19 @@ def idle(vault, agent, who, now):
 
 # ---------------------------------------------------------------- K3: `factory board`
 
-USAGE = """usage: factory board <command> ...      (method/board.md)
+USAGE = """usage: factory board <command> ...      (method/board.md). A name is said short (t212, wo27) or in full (method/naming.md).
   read      jobs <agent> | show <id> | unplanned [--phase <n>] [--closed] | brief <wo> [--check <the answer's file>] |
             brief <wo> --item <item> [--check <the answer's file>] | lists <phase>
-  vault     add goal <id> "<title>" [--phase <n>] | add task <id> <goal> "<title>" [--component <repo>] [--rank <n>]
+  vault     add goal p<phase>-<words> "<title>" | rename <goal> <new name> | add task <goal> "<title>" [--component <repo>] [--owner <agent>] [--rank <n>]
             [--chore] [--for <goal requirement>,... | --because "<exception>"] | add requirement <task|goal> "<sentence>" [--run-owner] [--spec <id>] | set <id> <field>=<value> ... |
             edit <id> "<line>" "<new line>" | priority <task> <n> | gap add <phase> scope|goal|task|order "<what is missing>"
-            [--kind <kind>] [--holds <id>,...] | gap close <gap-n> --by <what filled it> |
-            gap escalate <gap-n> --why <why>
+            [--kind <kind>] [--holds <id>,...] | gap close <gap> --by <what filled it> |
+            gap escalate <gap> --why <why>
   lists     list <task> must --for <goal requirement>,... | list <task> must --because "<exception>" | list <task> punch |
             merge <task> --into <task> --why "<why>" | drop <task> --why "<why>" | agree <task> |
             move <task> --to <a later phase's task> --why "<why>" | carry <phase|task> --to <a later goal>
             (method/closing-a-phase.md)
-  orders    add order <task> <agent> [--after <wo>,...] [--covers <requirement>,...] [--risk data,access,contract|none]
+  orders    add order <task> <what-it-does, 2 to 5 words> [--agent <stem>] [--after <wo>,...] [--covers <requirement>,...] [--risk data,access,contract|none]
             [--text "<the order's text>"] |
             withdraw <wo> --replaced-by <wo> | met <requirement> --where "<where the code meets it>"
   status    pick <wo> | done <wo> --commit <commit> [--test <requirement>=<test> ...] |
@@ -2301,7 +2566,7 @@ USAGE = """usage: factory board <command> ...      (method/board.md)
             --user --changes --undo --batch ... | rule <wo> --answer <the order-inspector's file> |
             fault <wo> [--requirement <requirement>] --where "<path:line>" --what "<the fault>" | checked <wo> <commit> |
             check plan <wo> --join "<part> -> <part>: <what is handed over>" ... | check plan <wo> --no-joins "<why>" |
-            check record <wo> <item> --answer <file> | check end <wo> | answer <q-n> "<answer>" | result <R-n> "<result>" | idle <agent>
+            check record <wo> <item> --answer <file> | check end <wo> | answer <question> "<answer>" | result <run> "<result>" | idle <agent>
   owner     add phase <n> | sign <phase> open|close [--confirm] | lists <phase> propose|approve | points <phase> <n> |
             free <wo> | rule <wo> confirm |
             rule <wo> deny --failed <requirement>[,...] "<notes>\""""
@@ -2332,9 +2597,9 @@ def command_name(argv):
 
 
 # the second review of #43 (finding 8): where each command's free text starts, and the options that take a value
-FREE_FROM = {"add goal": 3, "add task": 4, "add requirement": 3, "edit": 2, "rule": 3, "answer": 2, "result": 2,
+FREE_FROM = {"add goal": 3, "add task": 3, "add requirement": 3, "edit": 2, "rule": 3, "answer": 2, "result": 2,
              "gap": 4}
-VALUE_OPTIONS = ("--phase", "--component", "--rank", "--holds", "--after", "--covers", "--kind", "--by", "--for", "--because")
+VALUE_OPTIONS = ("--phase", "--component", "--owner", "--rank", "--holds", "--after", "--covers", "--kind", "--by", "--for", "--because")
 FLAG_OPTIONS = ("--chore", "--run-owner")
 # v19.2's forms (ask, stuck, wait, run, done) and `add order --text`: the fields that are free text, each counted in
 # place; every other field (an id, a path, a user, a yes or no) is kept
@@ -2384,7 +2649,7 @@ def _summary(argv):
     return head + opts + [_Text(f) for f in (free if name == "edit" else [" ".join(free)])]
 
 
-OPTIONS_OF = {"add goal": ("--phase",), "add task": ("--component", "--rank", "--chore", "--for", "--because"),     # what each takes, of the
+OPTIONS_OF = {"add goal": (), "add task": ("--component", "--owner", "--rank", "--chore", "--for", "--because"),     # what each takes, of the
               "add requirement": ("--run-owner", "--spec"), "rule": (), "answer": (), "result": ()}     # commands of free words
 OPTION_LIKE = re.compile(r"--[A-Za-z][A-Za-z0-9_-]*(=\S*)?")
 
@@ -2499,7 +2764,7 @@ def show(rec, nid, config=None):
         waits = [vaultnotes.board_id(w) for w in f.get("waits_for") or []]
         if waits:
             parts.append("waits for " + ", ".join(waits))
-        orders = sorted(o["id"] for o in task_orders(rec, nid))
+        orders = sorted((o["id"] for o in task_orders(rec, nid)), key=naming.sort_key)
         if orders:
             parts.append("orders " + ", ".join("%s %s" % (o, rec.orders[o]["status"]) for o in orders))
         reqs = requirements(item)
@@ -2546,7 +2811,7 @@ def form(argv, what, required, optional=(), repeat=()):
     list}. A field missing, or one the form does not take, is refused by its name."""
     args = list(argv[1:])
     if not args or args[0].startswith("--"):
-        raise Refused("%s: the order's number first, like factory board %s wo-<n> ..." % (what, what))
+        raise Refused("%s: the order's name first, like factory board %s wo27 ..." % (what, what))
     out = {"order": args.pop(0)}
     for r in repeat:
         out[r] = []
@@ -2564,6 +2829,87 @@ def form(argv, what, required, optional=(), repeat=()):
     missing = [k for k in required if not (out.get(k) or "").strip()]
     if missing:
         raise Refused("%s: %s %s missing" % (what, ", ".join(missing), "is" if len(missing) == 1 else "are"))
+    return out
+
+
+def _its_own(config, what, component, stem):
+    """The vault's own work and the owner's go by the component: the task is named for no other. A trade's task is in a repository it
+    keeps: the fence lets it write nowhere else."""
+    import fleetkit
+    keep = {s for repo, _, s in fleetkit.crew(config) if os.path.basename(repo) == component}
+    if keep and stem not in keep:
+        raise Refused("%s: %s keeps %s, and %s cannot write there: name its component in the same command (%s)" % (
+            what, " and ".join(sorted(keep)), component, stem, "--component" if what == "add task" else "component=<repo>"))
+    if component == "vault" and (config.agents.get(stem) or {}).get("type") != "vault" or component == "owner" and (
+            stem != config.owner_mailbox):
+        raise Refused("%s: a task with component %s is the %s's own work, not %s's: give it the component it is about, or leave it the "
+                      "%s's" % (what, component, component, stem, component))
+
+
+def whose(config, component, owner=None):
+    """v2.0.0 (K2): the one agent a new task is: the one named, or the one its component is kept by. Refuses two, and none."""
+    import fleetkit
+    if owner:
+        stems = _names(owner)
+        if len(stems) != 1:
+            raise Refused("add task: one task has one agent, not %s: make a task for each" % " and ".join(stems or ["none"]))
+        if stems[0] not in config.agents and stems[0] != config.owner_mailbox:
+            raise Refused("add task: --owner %s is no agent of this factory" % stems[0])
+        _its_own(config, "add task", component, stems[0])
+        return stems[0]
+    if component == "owner":
+        return config.owner_mailbox
+    if component == "vault":
+        stems = sorted(s for s, a in config.agents.items() if a.get("type") == "vault")
+    else:
+        stems = sorted({s for repo, _, s in fleetkit.crew(config) if os.path.basename(repo) == component})
+    if len(stems) == 1:
+        return stems[0]
+    raise Refused("add task: say whose it is, --owner <agent>: %s" % (
+        "two agents keep %s (%s), and one task has one: make a task for each" % (component, ", ".join(stems)) if stems else
+        "%s is no agent's repository" % component if component else "it names no component"))
+
+
+IN_LIST = re.compile(r"(?<![A-Za-z0-9_:#^-])[a-z0-9_-]+(?![A-Za-z0-9_:-])")
+
+
+def named_now(rec, argv, runs=None):
+    """v2.0.0 (K2): a command's words with each name in them, in either form, as the board has it now: a whole word, a list joined by
+    commas, `field=value`, `requirement=test`. Free text stands as it was given: a line of a note, a question, a command.
+    runs: {number: request id} (bin/runnumbers.py), as the board knows a run request by its file's name."""
+    known, name = rec.known(), command_name(argv)
+    start = None if name == "gap" and argv[1:2] != ["add"] else 2 if name == "rename" else FREE_FROM.get(name)
+
+    def free(i):
+        before = argv[i - 1]
+        return i == 0 or before in TEXT_FIELDS or start is not None and i >= start and before not in VALUE_OPTIONS + ("--failed",)
+
+    def one(word):
+        rid = naming.requirement_of(word.lstrip("^"))
+        if rid and naming.GOAL_RE.fullmatch(rid[0]):
+            return word.replace(rid[0], known.now(rid[0]))
+        n = naming.number_in("runs", word)
+        if n:                                                      # the kit's own hold on a request has its number for an ID
+            return next((r for r in rec.runs if naming.number_in("runs", r) == n), None) or (runs or {}).get(n, word)
+        return known.now(word)
+
+    def words(text):
+        parts = [w.strip() for w in text.split(",")]
+        if len(parts) > 1 and not (all(re.fullmatch(r"\^?[A-Za-z0-9_-]+", w) for w in parts) and any(
+                naming.kind_of(w) or naming.requirement_of(w.lstrip("^")) for w in parts)):
+            return text                                            # no list with a name in it
+        return ",".join(one(w) for w in parts) if len(parts) > 1 else one(text)
+    out = []
+    for i, arg in enumerate(argv):
+        key, eq, value = arg.partition("=")
+        if free(i) or name == "set" and key.strip() == "why":
+            out.append(arg)
+        elif eq and value.lstrip().startswith("["):                # a list: each name in it, in [[...]] or bare
+            out.append("%s=%s" % (key, IN_LIST.sub(lambda m: one(m.group(0)), value)))
+        elif eq and re.fullmatch(r"\^?[a-z0-9_-]+", key):
+            out.append("%s=%s" % (one(key), words(value)))
+        else:
+            out.append(words(arg))
     return out
 
 
@@ -2585,6 +2931,8 @@ def run(argv, config, who, now, out=print):
         return
     refuse_options(a)
     check_text(a, config.board["text_words"])
+    import runnumbers
+    a = named_now(load(vault), a, runnumbers.ids_by_number(config))
     if name == "show" and len(a) == 2:
         out(show(load(vault), a[1], config))
     elif name == "jobs" and len(a) == 2 and (config.agents.get(a[1]) or {}).get("type") == "planner":
@@ -2611,7 +2959,7 @@ def run(argv, config, who, now, out=print):
         fields = {}
         for pair in a[2:]:
             if "=" not in pair:
-                raise Refused("set: each change is field=value, like rank=3 or waits_for=[\"[[clock-t1]]\"]")
+                raise Refused("set: each change is field=value, like rank=3 or waits_for=[\"[[t212]]\"]")
             k, v = pair.split("=", 1)
             fields[k.strip()] = _value(v)
         check_set(load(vault), a[1], fields, who, (config.agents.get(who) or {}).get("type") == "vault")
@@ -2620,27 +2968,46 @@ def run(argv, config, who, now, out=print):
         why = str(fields.pop("why")) if fields.get("state") == "done" and "why" in fields else None
         if why:                                         # v22.2 (K4): a fault that is none, and the reason on its task
             fields["log"] = "closed with no order: " + " ".join(why.split())
-        change(vault, a[1], fields, who, now, why=why)
-        out("%s: %s (set by %s)" % (a[1], ", ".join("%s %s" % kv for kv in fields.items()), who))
+        if "owner" in fields and not isinstance(fields["owner"], str):
+            raise Refused("owner: one task has one agent, not %r: what two do is two tasks" % (fields["owner"],))
+        if "owner" in fields and fields["owner"] not in config.agents and fields["owner"] != config.owner_mailbox:
+            raise Refused("owner: %r is no agent of this factory" % (fields["owner"],))
+        kind, item = load(vault).find(a[1])
+        if "owner" in fields and item is not None and kind != "tasks":
+            raise Refused("owner: %s is no task: give each of its tasks to the agent" % a[1] if kind == "goals" else
+                          "owner: %s is no task" % a[1])
+        if kind == "tasks" and ("owner" in fields or "component" in fields and who != "owner"):
+            _its_own(config, "set", fields.get("component", item["front"].get("component")), fields.get("owner") or naming.owner(item["id"]))
+        if "owner" in fields and (config.agents.get(fields["owner"]) or {}).get("type") != "trade":
+            theirs = sorted((o["id"] for o in task_orders(load(vault), a[1]) if o.get("agent") == naming.owner(a[1]) and o.get(
+                "status") not in ("done", "withdrawn")), key=naming.sort_key)
+            if theirs:
+                raise Refused("owner: %s is no trade, and only a trade takes a work order: %s is not finished" % (
+                    fields["owner"], ", ".join(theirs)))
+        item = change(vault, a[1], fields, who, now, why=why)
+        out("%s: %s (set by %s)" % (item["id"], ", ".join("%s %s" % kv for kv in fields.items()), who))
     elif name == "edit" and len(a) == 4:
         edit_line(vault, a[1], a[2], a[3], who, now)
         out("%s: one line edited (by %s)" % (a[1], who))
     elif name == "priority" and len(a) == 3:
         change(vault, a[1], {"rank": a[2]}, who, now)
         out("%s: rank %s (set by %s)" % (a[1], a[2], who))
+    elif name == "rename" and len(a) == 3:             # v2.0.0 (K2)
+        out("%s is %s now, everywhere it is named (by %s)" % (a[1], rename(vault, a[1], a[2], who, now)["id"], who))
     elif name == "add goal" and len(a) >= 4:
-        a, phase = _option(a, "--phase")
-        add_goal(vault, a[2], " ".join(a[3:]), who, now, phase=phase)
+        add_goal(vault, a[2], " ".join(a[3:]), who, now)
         out("%s added by %s" % (a[2], who))
-    elif name == "add task" and len(a) >= 5:
+    elif name == "add task" and len(a) >= 4:
+        a, owner = _option(a, "--owner")
         a, component = _option(a, "--component")
         a, rank = _option(a, "--rank")
         a, chore = _option(a, "--chore", flag=True)
         a, needed = _option(a, "--for")                 # v22.3 (K1)
         a, because = _option(a, "--because")
-        add_task(vault, a[2], a[3], " ".join(a[4:]), who, now, component=component, rank=rank,
-                 kind="chore" if chore else "task", needed=[n.lstrip("^") for n in _names(needed)], because=because)
-        out("%s added by %s" % (a[2], who))
+        added = add_task(vault, None, a[2], " ".join(a[3:]), who, now, component=component, rank=rank,
+                         kind="chore" if chore else "task", needed=[n.lstrip("^") for n in _names(needed)], because=because,
+                         owner=whose(config, component, owner))
+        out("%s added by %s" % (added["id"], who))
     elif name == "add requirement" and len(a) >= 4:
         a, run_owner = _option(a, "--run-owner", flag=True)
         a, spec = _option(a, "--spec")
@@ -2651,10 +3018,15 @@ def run(argv, config, who, now, out=print):
         a, covers = _option(a, "--covers")
         a, text = _option(a, "--text")             # v19.2 (K7): the order's text, where the work-order letter was
         a, risk = _option(a, "--risk")
+        a, agent = _option(a, "--agent")
         if len(a) != 4:
             raise Refused(USAGE)
-        out("%s added by %s" % (issue_order(config, a[2], a[3], now, who, _names(after), _names(covers), text=text,
-                                            risk=None if risk is None else _risk(risk)), who))
+        rec = load(vault)
+        if a[2] not in rec.tasks:
+            raise Refused("%s is no task of the board" % a[2])
+        out("%s added by %s" % (issue_order(config, a[2], takes_orders(config, rec, a[2], agent), now, who, _names(after),
+                                            _names(covers), text=text, risk=None if risk is None else _risk(risk),
+                                            what=order_label(config, a[3])), who))
     elif name == "add phase" and len(a) == 3:
         out("%s added by %s" % (add_phase(vault, a[2], who, now), who))
     elif name == "pick" and len(a) == 2:
@@ -2671,7 +3043,7 @@ def run(argv, config, who, now, out=print):
         tests = {}
         for pair in f["--test"]:
             if "=" not in pair:
-                raise Refused("done: --test is <requirement>=<test>, like --test clock-t2-r1=test_one_commit")
+                raise Refused("done: --test is <requirement>=<test>, like --test t212-r1=test_one_commit")
             k, v = pair.split("=", 1)
             tests[k.strip()] = v.strip()
         mine(config, f["order"], who, "done")
@@ -2846,9 +3218,9 @@ SET_ELSEWHERE = {                    # the second review of #43: what moves each
     "orders": "an order's status moves by `factory board pick`, `done`, `stuck`, `ask`, `run`, `wait`, `factory board "
               "rule` and the owner's `free`; its agent, `after` and `covers` are set once, by `factory board add order`",
     "phases": "a phase moves by the owner's `factory board sign <phase> open|close`",
-    "questions": "a question is answered by `factory board answer <q-n> \"<answer>\"`",
-    "runs": "a run request's result is recorded by `factory board result <R-n> \"<result>\"`",
-    "gaps": "a gap closes by `factory board gap close <gap-n> --by <what filled it>`",
+    "questions": "a question is answered by `factory board answer <question> \"<answer>\"`",
+    "runs": "a run request's result is recorded by `factory board result <run> \"<result>\"`",
+    "gaps": "a gap closes by `factory board gap close <gap> --by <what filled it>`",
 }
 KIT_FIELDS = {                       # a task's fields the kit keeps as the work moves; the owner may set them
     "state": "the kit moves a task's state from its orders (only `planned` to `open` is set by hand, and the vault's "
@@ -2920,7 +3292,7 @@ def _moved(rec, now, who, verb):
             out.append(("tasks", item))
         if who not in ("owner", "kit") and here in st.on and not st.phases[here].get("closed") and not st.done(t):
             if verb == "set":                     # a line with no goal named goes where `after` says
-                giver, line = next(((g, l) for g, x in sorted(rec.goals.items()) for l in body_lines(x)
+                giver, line = next(((g, l) for g, x in sorted(rec.goals.items(), key=naming.first_filed) for l in body_lines(x)
                                     for c in vaultnotes.parse_carried([l])[0] if c["task"] == t and not c["to"]), ("<goal>", "<line>"))
                 raise Refused("set: %s stays in phase %s, whose lists the owner approved, and this `after` would send it to another by a "
                               "line of %s that names no goal: %s first, `factory board edit %s \"%s\" \"%s\"` (the owner may)" % (
@@ -2950,7 +3322,7 @@ def _carried_still(rec, nid, goal):
     """v22.3 (K7): a carried task is worked where the last `carried forward::` line sends it, whatever its own `goal` says."""
     at, after = _homes_with(rec, nid, goal)
     if at and at != _goal_of(rec.tasks[nid]) and after == at:
-        line = next((g for g, x in sorted(rec.goals.items()) for l in body_lines(x)
+        line = next((g for g, x in sorted(rec.goals.items(), key=naming.first_filed) for l in body_lines(x)
                      if "carried forward::" in l and "[[%s]]" % nid in l and "[[%s]]" % at in l), None)
         raise Refused("set: %s was carried to %s and is worked there, so its `goal` moves nothing: change the goal at the end of its "
                       "`carried forward::` line, `factory board edit %s \"<line>\" \"<new line>\"`" % (nid, at, line or "<goal>"))
@@ -3024,9 +3396,31 @@ def _risk(text):
     return [r for r in inspections.RISKS if r in got]
 
 
-def issue_order(config, task, agent, now, who, after=(), covers=(), text=None, risk=None):
+def takes_orders(config, rec, task, agent):
+    """v2.0.0 (K2): the agent an order of the task goes to: the task's own; a chore of the owner's, the one named."""
+    his = (rec.tasks[task].get("front") or {}).get("component") == "owner"
+    own = naming.owner(task)
+    if not agent and his:
+        raise Refused("add order: %s is a chore of the owner's: say whose order it is, --agent <stem>" % task)
+    if agent and agent != own and not his:
+        raise Refused("add order: %s is %s's: an order for %s is of a task of its own, or give it the task first (factory board set %s "
+                      "owner=%s)" % (task, own, agent, task, agent))
+    return agent or own
+
+
+def order_label(config, what):
+    """v2.0.0 (K2): what an order does, as its name ends: two to five words, with room for its tests order's `-tests`."""
+    two = config.board.get("tests_and_code", "two") == "two"
+    try:
+        return naming.label(what, least=2, length=naming.LABEL_LENGTH - (len("-tests") if two else 0))
+    except ValueError as e:
+        raise Refused("add order: %s%s" % (e, "; its tests order's name takes `-tests` more" if two else ""))
+
+
+def issue_order(config, task, agent, now, who, after=(), covers=(), text=None, risk=None, what="work"):
     """`factory board add order`: the work order the floor moves (floor.issue: its number, its stage `issued`), then
-    what it comes after and the requirements it covers, checked as add_order checks them. -> its number."""
+    what it comes after and the requirements it covers, checked as add_order checks them. what: what it does, its name's last
+    part. -> its name."""
     import floor
     vault = config.vault_dir
     rec = load(vault)
@@ -3052,12 +3446,12 @@ def issue_order(config, task, agent, now, who, after=(), covers=(), text=None, r
              # review of #43)
         if two:                      # v19.2 (K4): tests, then code, the second linked after the first
             tests = floor.issue(config, task, agent, now, extra=dict(said, kind="tests", after=list(after),
-                                                                     covers=list(covers)), who=who)
+                                                                     covers=list(covers)), who=who, what=what + "-tests")
             code = floor.issue(config, task, agent, now, extra=dict(said, kind="code", after=[tests],
-                                                                    covers=list(covers)), who=who)
+                                                                    covers=list(covers)), who=who, what=what)
             return "%s %s" % (tests, code)
         return floor.issue(config, task, agent, now, extra=dict(said, kind="one", phase="tests", after=list(after),
-                                                                covers=list(covers)), who=who)
+                                                                covers=list(covers)), who=who, what=what)
     except floor.Refused as problem:
         raise Refused(str(problem))
 
@@ -3156,7 +3550,7 @@ def jobs(rec, agent, rules=False, config=None, now=None):
                     "key": (GROUPS.index(("reported", True)) if o["status"] == "reported" else
                             GROUPS.index((o["status"], link)) if (o["status"], link) in GROUPS else len(GROUPS),
                             closing.report_key(config, rec, o, now) if o["status"] == "reported" else _rank(rec, o.get("task")),
-                            int(ORDER_RE.match(o["id"]).group(1)) if ORDER_RE.match(o["id"]) else 0)})
+                            order_number(o["id"]))})
         out[-1]["score"] = None
         if scores is not None and o["status"] == "open" and o.get("kind") != "merge":
             k = out[-1]["key"]
@@ -3283,7 +3677,7 @@ def _kit_links(rec, o, now, made):
     if held:
         if mine:
             return
-        if held.get("run") and RUN_RE.match(held["run"]):
+        if held.get("run") and naming.number_in("runs", held["run"]):
             run = json.loads(json.dumps(rec.runs.get(held["run"]) or {"id": held["run"], "by": o.get("agent"),
                                                                       "result": None, "orders": []}))
             run["orders"] = sorted(set(run.get("orders") or []) | {o["id"]})
@@ -3291,7 +3685,7 @@ def _kit_links(rec, o, now, made):
             made.append(("runs", run))
             o.setdefault("links", []).append({"kind": "run", "id": run["id"], "by": "kit"})
         else:
-            qid = _next(rec.questions, QUESTION_RE, "q-")
+            qid = _next(rec, "questions", o.get("task"))
             q = {"id": qid, "asked": "a reply to %s" % (held.get("letter") or "a letter"), "by": o.get("agent"),
                  "to": held.get("who"), "letter": held.get("letter"), "answer": None, "orders": [o["id"]], "at": now}
             rec.questions[qid] = q
@@ -3350,6 +3744,10 @@ def put_floor_orders(vault, changed, now, who="kit"):
             o = {k: json.loads(json.dumps(v)) for k, v in old.items() if k in RECORD_ONLY}
             o.update({k: v for k, v in fo.items() if k not in FLOOR_ONLY})     # a key the floor dropped is dropped
             o["id"], o["agent"] = number, fo.get("trade", o.get("agent"))
+            task = rec.known().now(o.get("task"))
+            if task != o.get("task"):                 # v2.0.0 (K2): the floor's copy is from before its task was given away
+                o["agent"] = naming.owner(task) if o["agent"] == naming.owner(o["task"]) else o["agent"]
+                o["task"] = task
             items.extend(sync_order(rec, o, now))
             rec.orders[number] = o
             items.insert(0, ("orders", o))

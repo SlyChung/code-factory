@@ -56,7 +56,7 @@ class MidFlight(unittest.TestCase):
 
     def test_every_order_in_flight_reached_an_ending_or_is_held_on_a_named_link(self):
         if not self.day.AT_REST:
-            self.assertEqual(sorted(self.day.flight), sorted(set(self.day.flight) | set(D.IN_FLIGHT)))
+            self.assertEqual(sorted(D.names.short(o) for o in self.day.in_flight()), D.IN_FLIGHT)
         self.assertEqual(self.day.flight_not_ended(), [])
 
     def test_every_type_was_told_of_its_first_job_and_no_line_twice_in_a_session(self):

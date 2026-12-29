@@ -124,7 +124,7 @@ class AnswerInAHold(T.Holds):
         new = self.an_idle_reader_with_a_new_order()
         config = self.config()
         T.holding_reading(config, NOW + 2 * MIN)
-        qo = self.board.add_question_order(self.vault, "readers", "q-1", floor.reserve_number(config), NOW + 2 * MIN)
+        qo = self.board.add_question_order(self.vault, "readers", "q1", floor.reserve_number(config, "work"), NOW + 2 * MIN)
         self.turn(NOW + 2 * MIN)
         self.turn(NOW + 3 * MIN)
         self.assertEqual(self.told_of(new), [], self.typed_to("readers"))
@@ -142,7 +142,7 @@ class LiftNotNamed(Wd.Watched):
 
     def setUp(self):
         super().setUp()
-        r = self.run_board("add", "order", "clock-t2", "readers", "--covers", "clock-t2-r1", where="planner")
+        r = self.add_order("--covers", "t2-r1")
         self.ro = r.stdout.split()[0]
         self.board.settle(self.vault, NOW)
         self.lane("readers", "idle", session="s1", session_t0=NOW - 3600, last_call=NOW - 3600)

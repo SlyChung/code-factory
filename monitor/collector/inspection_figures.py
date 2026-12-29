@@ -13,6 +13,9 @@ import datetime
 import json
 import statistics
 
+import factory_site  # noqa: F401
+import names as naming  # noqa: E402  (hooks/, on the path from factory_site)
+
 RISKS = ("light", "strict")
 SIDES = ("all",) + RISKS
 EARLY = 60.0            # a run may be seen this long before the brief its own subagent reads stamps the start
@@ -41,7 +44,7 @@ def spent(line, runs):
     lo = line.get("began") if line.get("began") is not None else line.get("reported")
     if lo is None:
         return None
-    got = [n for t0, n in runs.get(line.get("order")) or [] if lo - EARLY <= t0 <= line["t"]]
+    got = [n for t0, n in runs.get(naming.short(line.get("order"))) or [] if lo - EARLY <= t0 <= line["t"]]
     return sum(got) if got else None
 
 
@@ -72,7 +75,7 @@ def figures(lines, runs, tz, frm=None, to=None):
     kept = [l for l in lines if (frm is None or l["t"] >= frm) and (to is None or l["t"] < to)]
     by_order = {}
     for order, t0, n in runs:
-        by_order.setdefault(order, []).append((t0, n))
+        by_order.setdefault(naming.short(order), []).append((t0, n))
     rulings = [dict(l, tokens=spent(l, by_order)) for l in kept if l.get("what") == "ruling"]
     later = [l for l in kept if l.get("what") == "found later"]
     asked = {}

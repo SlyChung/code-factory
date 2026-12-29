@@ -17,7 +17,7 @@ sys.path.insert(0, HERE)
 import test_fleetwatch as W  # noqa: E402
 
 FACTORY = os.path.join(os.path.dirname(HERE), "factory")
-FIRST = "wo-%d" % 1                 # the first number the kit issues, built: no concrete number in a test
+FIRST = "p1-t2-wo1-work"      # the first order the kit names
 
 
 class InsideASession(W.Watch):
@@ -27,7 +27,7 @@ class InsideASession(W.Watch):
                               cwd=os.path.join(self.root, where))
 
     def test_the_orchestrator_takes_a_number_inside_its_session(self):
-        r = self.run_factory("order", "new", "clock-t2", "builders")
+        r = self.run_factory("order", "new", "p1-t2-builders", "builders")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout.strip(), FIRST)
 

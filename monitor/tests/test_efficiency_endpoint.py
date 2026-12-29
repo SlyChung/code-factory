@@ -44,10 +44,10 @@ class Endpoint(Toy):
 
     def test_a_row_carries_the_active_task_and_rework_after_the_first_rework_event(self):
         self.spend(2.1, "builders", 0)                  # a baseline
-        self.spend(2.5, "builders", 100)                # inside clock-t1's work package (day 2 10:00 .. day 3 09:00)
+        self.spend(2.5, "builders", 100)                # inside p1-t1-builders's work package (day 2 10:00 .. day 3 09:00)
         self.spend(3 + 10.5 / 24, "builders", 130)      # after its report: no task (overhead)
         got = self.ledger()
-        self.assertIn(("builders", "code", "clock-t1", 100), got)
+        self.assertIn(("builders", "code", "p1-t1-builders", 100), got)
         self.assertIn(("builders", "code", "", 30), got, "between tasks: overhead")
 
     def test_usage_by_the_hour_sums_to_the_agents_weighted(self):
@@ -68,10 +68,10 @@ class Endpoint(Toy):
         self.assertLess(len(later), len(events), "since leaves the earlier rows out")
 
     def test_tokens_on_a_task_after_its_first_rework_event_are_rework(self):
-        self.src.records["active"]["builders"] = [(T0 + 3 * DAY, None, "clock-t1")]   # back on the task, still open
+        self.src.records["active"]["builders"] = [(T0 + 3 * DAY, None, "p1-t1-builders")]   # back on the task, still open
         self.spend(3.1, "builders", 0)
         self.spend(3.6, "builders", 40)                 # after the rejection (day 3 11:00)
-        self.assertIn(("builders", "rework", "clock-t1", 40), self.ledger())
+        self.assertIn(("builders", "rework", "p1-t1-builders", 40), self.ledger())
 
     def test_the_document_and_its_privacy(self):
         self.spend(2.1, "builders", 0)
@@ -126,7 +126,7 @@ class Endpoint(Toy):
     def test_the_roadmap_s_estimates(self):
         # v15, K7: a planned goal is priced on its requirements, a working one on those left, a goal with no tasks is not
         self.spend(2.1, "builders", 0)
-        self.spend(2.5, "builders", 1000)                # 3000 weighted (Sonnet), in the week clock-t3 and clock-t1 were done
+        self.spend(2.5, "builders", 1000)                # 3000 weighted (Sonnet), in the week p1-t3-builders and p1-t1-builders were done
         src = ES.EfficiencySource(vault=self.vault, mail=self.mail, runs=os.path.join(self.mail, "runs"), roster=self.roster,
                                   owner="amelia", crew={self.store_repo: "builders"}, kit=self.kit, tz=UTC, store=self.store,
                                   clock=lambda: T0 + 16 * DAY, week_start=lambda: T0 + 16 * DAY)
@@ -145,7 +145,7 @@ class Endpoint(Toy):
         src = ES.EfficiencySource(vault=self.vault, mail=self.mail, runs=os.path.join(self.mail, "runs"), roster=self.roster,
                                   owner="amelia", crew={self.store_repo: "builders"}, kit=self.kit, tz=UTC, store=self.store,
                                   clock=lambda: self.t[0],
-                                  goals=lambda: [{"id": "clock-g1", "phase": "1", "title": "The clock ticks", "started": "2026-11-02",
+                                  goals=lambda: [{"id": "p1-clock1", "phase": "1", "title": "The clock ticks", "started": "2026-11-02",
                                                   "accomplished": None}],
                                   upgrades=lambda: [{"d": "2026-11-04", "short": "v14.2", "name": "Point releases"},
                                                     {"d": "2026-11-04", "short": "v14", "name": "The owner designs"}],

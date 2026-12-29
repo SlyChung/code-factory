@@ -50,7 +50,7 @@ item updates within the window"* is a different instruction from *"we have no sa
 ## The tests order
 
 **Every test proves one requirement, and says which:** it is tagged with the requirement's ID (in Python,
-`@pytest.mark.req("clock-t2-r1")`), and the requirement names the spec section it proves. **An untagged test is
+`@pytest.mark.req("t2-r1")`), and the requirement names the spec section it proves. **An untagged test is
 refused,** and a test the trade did not mean to keep is deleted, never left untagged.
 
 - **A new test fails on the current code.** It is the proof the code isn't there yet.
@@ -79,7 +79,7 @@ test whose code has not landed. **The list is never in a test,** so a frozen tes
 - **Pending is per test:** under a listed ID, a test marked existing still runs and passes, so one requirement may
   carry adopted tests and new ones (an adoption order); an ID whose every test is marked existing is never listed.
 - **A requirement built once, and since widened, lists only its new tests,** named after its ID:
-  `clock-t2-r1 tests/test_clock.py::test_new`, several apart by spaces. Its accepted tests still run and pass, untouched.
+  `t2-r1 tests/test_clock.py::test_new`, several apart by spaces. Its accepted tests still run and pass, untouched.
 - **A frozen test must be one that can pass:** its tests commit says, per new test, what it passes when, and the
   inspector refuses two that cannot both hold before freezing them.
 - **The trade adds the IDs with the tests commit and takes them off with the code.** The inspector refuses a

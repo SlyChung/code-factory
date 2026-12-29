@@ -25,8 +25,8 @@ import test_v18_2_floor_pass as F  # noqa: E402
 NOW = F.NOW
 TASK = """---
 type: task
-id: clock-t2
-goal: "[[clock-g1]]"
+id: p1-t2-builders
+goal: "[[p1-clock1]]"
 builds: ["[[The Tick Clock#^clock-store-commits]]"]
 component: store
 rank: 2
@@ -36,11 +36,11 @@ holds: []
 tags: [task]
 ---
 
-# clock-t2 · The store commits each tick
+# p1-t2-builders · The store commits each tick
 
 ## Requirements
 
-- The store makes exactly one commit for each tick that has observations. ^clock-t2-r1
+- The store makes exactly one commit for each tick that has observations. ^t2-r1
 
 ## Log
 
@@ -52,7 +52,7 @@ class TaskState(F.Floor):
     def setUp(self):
         super().setUp()
         self.vault = os.path.join(self.root, "vault")
-        self.note = os.path.join(self.vault, "Board", "Tasks", "clock-g1", "clock-t2.md")
+        self.note = os.path.join(self.vault, "Board", "Tasks", "p1-clock1", "p1-t2-builders.md")
         with open(self.note, "w") as h:
             h.write(TASK)
         self.git("init", "-q", "-b", "main")
@@ -88,18 +88,18 @@ class TaskState(F.Floor):
         props, text = self.props()
         self.assertEqual((props["state"], props["orders"]), ("claimed", [n]))
         self.assertRegex(text, r"(?m)^- \d\d-\d\d claimed; orders %s$" % n)
-        self.assertEqual(self.last_commit_paths(), ["Board/Tasks/clock-g1/clock-t2.md"], "the note alone")
+        self.assertEqual(self.last_commit_paths(), ["Board/Tasks/p1-clock1/p1-t2-builders.md"], "the note alone")
         self.assertEqual(self.git("status", "--porcelain"), "", "committed")
 
     def test_a_question_naming_the_task_holds_it_and_its_answer_releases_it(self):
         self.claimed()
-        q = self.put("keeper", "2026-11-13-builders-clock-t2-which-branch.md",
-                     [("From", "builders"), ("To", "keeper"), ("Asking for", "a decision"), ("Task", "clock-t2")],
+        q = self.put("keeper", "2026-11-13-builders-t2-which-branch.md",
+                     [("From", "builders"), ("To", "keeper"), ("Asking for", "a decision"), ("Task", "p1-t2-builders")],
                      "Which branch?\n")
         self.floor_pass()
         props, _ = self.props()
         self.assertEqual(props["state"], "held")
-        self.assertEqual(props["holds"], ["[[2026-11-13-builders-clock-t2-which-branch]]"])
+        self.assertEqual(props["holds"], ["[[2026-11-13-builders-t2-which-branch]]"])
         os.makedirs(os.path.join(self.root, "mail", "keeper", "handled"), exist_ok=True)
         os.rename(q, os.path.join(self.root, "mail", "keeper", "handled", os.path.basename(q)))
         self.floor_pass()
@@ -144,8 +144,8 @@ class TaskState(F.Floor):
     def test_a_done_accepted_a_trade_wrote_is_left(self):
         # the review of #35 (item 1)
         self.proposed()
-        v = self.put("orchestrator", "2027-01-15-builders-clock-t2-done-accepted.md",
-                     [("From", "builders"), ("To", "orchestrator"), ("Task", "clock-t2"), ("Verdict", "done accepted"),
+        v = self.put("orchestrator", "2027-01-15-builders-t2-done-accepted.md",
+                     [("From", "builders"), ("To", "orchestrator"), ("Task", "p1-t2-builders"), ("Verdict", "done accepted"),
                       ("Commit", "def5678")])
         self.floor_pass()
         self.assertEqual(self.props()[0]["state"], "proposed done")
@@ -164,10 +164,10 @@ class TaskState(F.Floor):
     def planned(self, waits_for, goal_state="working", other_state="done"):
         goals = os.path.join(self.vault, "Board", "Goals")
         os.makedirs(goals, exist_ok=True)
-        with open(os.path.join(goals, "clock-g1.md"), "w") as h:
-            h.write("---\ntype: goal\nid: clock-g1\nstate: %s\ntags: [goal]\n---\n\n# clock-g1\n" % goal_state)
-        with open(os.path.join(self.vault, "Board", "Tasks", "clock-g1", "clock-t1.md"), "w") as h:
-            h.write(TASK.replace("clock-t2", "clock-t1").replace("state: open", "state: %s" % other_state))
+        with open(os.path.join(goals, "p1-clock1.md"), "w") as h:
+            h.write("---\ntype: goal\nid: p1-clock1\nstate: %s\ntags: [goal]\n---\n\n# p1-clock1\n" % goal_state)
+        with open(os.path.join(self.vault, "Board", "Tasks", "p1-clock1", "p1-t1-builders.md"), "w") as h:
+            h.write(TASK.replace("p1-t2-builders", "p1-t1-builders").replace("state: open", "state: %s" % other_state))
         with open(self.note, "w") as h:
             h.write(TASK.replace("state: open", "state: planned").replace("component: store",
                     "component: store\nwaits_for: %s" % waits_for).replace("- 11-12 open", "- 11-12 planned"))
@@ -175,15 +175,15 @@ class TaskState(F.Floor):
         self.git("commit", "-q", "-m", "planned")
 
     def test_a_planned_task_opens_once_its_goal_works_and_what_it_waits_for_is_done(self):
-        self.planned('["[[clock-t1]]"]')
+        self.planned('["[[p1-t1-builders]]"]')
         self.floor_pass()
         props, text = self.props()
         self.assertEqual(props["state"], "open")
         self.assertRegex(text, r"(?m)^- \d\d-\d\d open$")
-        self.assertEqual(self.last_commit_paths(), ["Board/Tasks/clock-g1/clock-t2.md"])
+        self.assertEqual(self.last_commit_paths(), ["Board/Tasks/p1-clock1/p1-t2-builders.md"])
 
     def test_a_planned_task_stays_while_what_it_waits_for_is_not_done(self):
-        self.planned('["[[clock-t1]]"]', other_state="claimed")
+        self.planned('["[[p1-t1-builders]]"]', other_state="claimed")
         self.floor_pass()
         self.assertEqual(self.props()[0]["state"], "planned")
 
@@ -211,8 +211,8 @@ class TaskState(F.Floor):
         self.floor_pass()
         self.assertEqual(self.props()[0]["state"], "planned", "the vault opens its own chore")
         self.chore("claimed")
-        self.put("keeper", "2026-11-13-builders-clock-t2-which-branch.md",
-                 [("From", "builders"), ("To", "keeper"), ("Asking for", "a decision"), ("Task", "clock-t2")], "Which?\n")
+        self.put("keeper", "2026-11-13-builders-t2-which-branch.md",
+                 [("From", "builders"), ("To", "keeper"), ("Asking for", "a decision"), ("Task", "p1-t2-builders")], "Which?\n")
         self.floor_pass()
         self.assertEqual(self.props()[0]["state"], "claimed")
 
@@ -223,18 +223,18 @@ class TaskState(F.Floor):
         self.assertEqual(self.props()[0]["state"], "done")
         self.assertEqual([x for x in self.box("keeper") if "mark-built" in x], [], "a chore builds no section")
 
-    def test_an_order_number_in_capitals_is_the_same_order(self):
-        # the review of #35 (item 7): the first factory's notes write the number in capitals; the record in lower case
+    def test_an_order_under_another_label_is_the_same_order(self):
+        # the review of #35 (item 7), and v2.0.0: the number is the order, its label only what a person wrote
         with open(self.note, "w") as h:
-            h.write(TASK.replace("orders: []", "orders: [%s]" % ("WO-%d" % 1)))
+            h.write(TASK.replace("orders: []", "orders: [p1-t2-wo1-old-words]"))
         self.git("commit", "-q", "-am", "the vault's spelling")
         n = self.claimed()
-        self.assertEqual(self.props()[0]["orders"], ["WO-%d" % 1], "one order, in the note's own spelling: %s" % n)
+        self.assertEqual(self.props()[0]["orders"], ["p1-t2-wo1-old-words"], "one order: %s" % n)
 
     def test_a_done_letter_naming_the_order_in_capitals_moves_it(self):
         n = self.claimed()
-        self.put("orchestrator", "2027-01-15-builders-clock-t2-%s-done-tests.md" % n,       # the name as the template asks
-                 [("From", "builders"), ("To", "orchestrator"), ("Task", "clock-t2"), ("Order", n.upper()),
+        self.put("orchestrator", "2027-01-15-builders-%s-done-tests.md" % F.short(n),       # the name as the template asks
+                 [("From", "builders"), ("To", "orchestrator"), ("Task", "p1-t2-builders"), ("Order", n.upper()),
                   ("Stage", "tests"), ("Commit", "abc1234")], F.PASSES)
         self.floor_pass()
         self.assertEqual(self.order(n)["stage"], "tests with the inspector")
@@ -263,9 +263,9 @@ class TaskState(F.Floor):
         self.assertEqual(props["state"], "open", "never someone else's half-written text")
         self.assertIn("halfway through", text)
         import floor
-        self.assertFalse([f for f in floor.findings(self.config()) if "clock-t2" in f["what"]])
+        self.assertFalse([f for f in floor.findings(self.config()) if "p1-t2-builders" in f["what"]])
         self.floor_pass(now=NOW + 25 * 3600)
-        self.assertTrue([f for f in floor.findings(self.config()) if "clock-t2" in f["what"]], "Health says so")
+        self.assertTrue([f for f in floor.findings(self.config()) if "p1-t2-builders" in f["what"]], "Health says so")
 
 
 for _name in dir(F.Floor):          # the stage tests run once, in their own file; this class adds only the task's rows

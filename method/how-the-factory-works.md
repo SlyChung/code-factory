@@ -50,7 +50,8 @@ someone's work is unfinished.**
 
 - **Green first,** per `testing.md`: real exit code, counts, every skip named. Red means do not commit:
   park it and say where it stopped.
-- **Name the paths.** Never `commit -a`, so nothing a subagent left in the tree rides along.
+- **Name the paths.** Never `commit -a`, so nothing a subagent left in the tree rides along. **The message names
+  the order in full** (`method/naming.md`).
 - **Commit on the branch the repository is on.** If that branch looks wrong, say so rather than switching.
 - **One literal `git` command per repository.** The write fence refuses one built in a loop.
 - **Write only in your own crew's repositories.** Another trade's is a letter to its trade.
@@ -63,7 +64,7 @@ someone's work is unfinished.**
 **A command you are not allowed to run (an install, CI, anything as root) is a run request to the owner,
 never a script:** its form, `factory board run`, writes it into the mail folder's `runs/`, named as a letter is. One request is one purpose, one `cwd`, one `user`, in one batch; the block is everything that runs. Its
 result, or the owner's reason for denying it, comes back as a letter, with the output's log path, never the
-output. **Every request gets a number, `R-57`, the first time the owner's console sees it:** name it so in letters. **A
+output. **Every request gets a number, `run57`, the first time the owner's console sees it:** name it so in letters. **A
 request that replaces a waiting one names it in `--refiles`** (its number or its name): the kit withdraws the old one,
 and the console shows the new one only.
 
@@ -114,9 +115,9 @@ only the poke produces its next turn, until the kit makes the letter a mail orde
 means moving it to `handled/` and nothing else.** Never edit or delete a letter, yours included.
 **Where a letter and its poke differ, the letter governs.**
 
-**A letter about a task carries its ID in the filename, and a work order's number after it:**
-`YYYY-MM-DD-<sender>[-<task>][-wo-<n>]-<slug>.md`, so a hold on the board traces to its file. **A letter
-about neither carries neither, and never a made-up one.**
+**A letter about an order or a task carries its number in the filename,** `YYYY-MM-DD-<sender>[-<t212 or
+wo27>]-<slug>.md`, so a hold on the board traces to its file. **Every name, and what a commit's message names, is
+`method/naming.md`.**
 
 **A changed request supersedes; it is not resent.** The superseding letter is new, names the letter it
 replaces and says what changed. The earlier letter stays exactly as it was.

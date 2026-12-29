@@ -9,7 +9,7 @@ K1  One record of every work order and its stage, kept by the kit outside the va
                                               the kit stopped (rejected twice), back in the kit's hands at that stage
     factory order withdraw <number>           the orchestrator's: an order of its own, issued or stopped by the kit,
                                               withdrawn; it no longer counts toward its task's "every order code done"
-    factory floor move <number> <stage>       the owner's alone (the managed settings deny it to every agent): a move
+    factory floor move <order> <stage>       the owner's alone (the managed settings deny it to every agent): a move
                                               by hand, for when the kit is stuck; logged
 
 Numbers never repeat: the next is one above the highest in the record and in the mail folder's names, read under the
@@ -25,10 +25,12 @@ import re
 import sys
 import time
 
+sys.path[:0] = [p for p in (os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hooks"),) if p not in sys.path]
+import mailnames  # noqa: E402
+import names as naming  # noqa: E402
+
 STAGES = ("tests out", "tests with the inspector", "tests returned", "code out", "code done")
 ISSUED, UNPLACED, WITHDRAWN = "issued", "unplaced", "withdrawn"
-WO_RE = re.compile(r"^wo-([0-9]+)$")
-NAME_WO_RE = re.compile(r"-wo-([0-9]+)-")
 
 
 class Refused(Exception):
@@ -173,29 +175,31 @@ def highest_in_mail(config):
     top = 0
     for _, _, files in os.walk(config.correspondence):
         for name in files:
-            m = NAME_WO_RE.search(name)
-            if m:
-                top = max(top, int(m.group(1)))
+            top = max(top, (mailnames.parse(name) or {}).get("wo") or 0)
     return top
 
 
 def number_of(text):
-    m = WO_RE.match(text or "")
-    return int(m.group(1)) if m else None
+    return naming.number_in("orders", text)
 
 
 def order_key(value):
-    """One reading of an order's number, shared by the record and every reader (the review of #39): the number, as an
-    int or a string, or "wo-<n>" in any case, all read as "wo-<n>". None when it is none of these."""
+    """One reading of an order, shared by the record and every reader (the review of #39): its number, as an int or a string, or
+    its name in either form and any case, all read as its identity, "wo27". None when it is none of these."""
     if isinstance(value, bool) or value is None:
         return None
     if isinstance(value, int):
-        return "wo-%d" % value if value > 0 else None
+        return naming.beside("orders", value) if value > 0 else None
     text = str(value).strip().lower()
     if text.isdigit():
-        return "wo-%d" % int(text) if int(text) > 0 else None
+        return naming.beside("orders", int(text)) if int(text) > 0 else None
     n = number_of(text)
-    return "wo-%d" % n if n else None
+    return naming.beside("orders", n) if n else None
+
+
+def order_named(found, value):
+    """The order among found (its orders by name) that value says, in any form order_key reads; None when none does."""
+    return naming.find(found, "orders", value if value in found else order_key(value))
 
 
 def legacy_orchestrator(config):
@@ -219,13 +223,14 @@ def waits_on(config, order):
     return order["trade"]
 
 
-def reserve_number(config):
-    """v19.2 (K7): the next work-order number, taken and not recorded as a floor order (a mail order is the board's
-    alone, with no stage): 'wo-N'."""
+def reserve_number(config, what, task=None):
+    """v19.2 (K7): the next work order's name, its number taken and not recorded as a floor order (a mail order is the board's
+    alone, with no stage). what: what it does; task: the task it is of, if any: 'wo28-mail'."""
+    naming.label(what, most=6)                    # five words, and `-tests` after them
     with Locked(config, orders=False) as data:
         n = max([data.get("next") or 1] + [u + 1 for u in used_numbers(config, data)] + [highest_in_mail(config) + 1])
         data["next"] = n + 1
-    return "wo-%d" % n
+    return naming.order(n, what, task)
 
 
 def used_numbers(config, data):
@@ -234,21 +239,23 @@ def used_numbers(config, data):
     b = _board(config)
     if b:
         used += [number_of(n) or 0 for n in b.order_ids(config.vault_dir)]     # v20.1 (K4): the names, no order read
+        used.append(b.numbers_given(config.vault_dir).get("orders", 0))        # v2.0.0 (K2): one deleted is not given again
     return used
 
 
-def issue(config, task, trade, now=None, extra=None, record=None, who="kit"):
-    """The next work-order number, recorded against task (and the trade it goes to): 'wo-N'. record: the board record's
+def issue(config, task, trade, now=None, extra=None, record=None, who="kit", what="work"):
+    """The next work order, recorded against task (and the trade it goes to), named for it and for what it does. record: the board record's
     own fields of the new order (what it comes after, what it covers), in it before its status is first worked out.
     extra: the board's own fields of the order from its start (v19.2: kind, after, covers, phase). who: whose command
     issued it, as the record's log names it (V20, K2: the planner's `add order` is its own filing)."""
     if trade not in config.agents or config.agents[trade]["type"] != "trade":
         raise Refused("%s is not a trade of this factory" % trade)
-    if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*-[tg][0-9]+", task or ""):
-        raise Refused("%r is not a task's ID (words and hyphens ending in t<n>, like clock-t2)" % task)
+    if not naming.TASK_RE.fullmatch(task or "") and not naming.GOAL_RE.fullmatch(task or ""):
+        raise Refused("%r is not a task's name (its phase, its number and its agent, like p3-t212-work_room)" % task)
+    naming.label(what, most=6)                    # five words, and `-tests` after them
     with Locked(config, who=who) as data:
         n = max([data.get("next") or 1] + [u + 1 for u in used_numbers(config, data)] + [highest_in_mail(config) + 1])
-        number = "wo-%d" % n
+        number = naming.order(n, what, task)
         now = time.time() if now is None else now
         order = {"number": number, "task": task, "trade": trade, "stage": ISSUED, "commits": {}, "issued_at": now,
                  "moved_at": now, "rejections": 0, "verdicts": [], "letter": None}
@@ -261,12 +268,18 @@ def issue(config, task, trade, now=None, extra=None, record=None, who="kit"):
     return number
 
 
+def _in(found, number):
+    """An order's name among found from any form a person or an agent gives it; what is none of them, as it stands."""
+    return order_named(found, number) or number
+
+
 def move(config, number, stage, by, commit=None, why=None, now=None, **extra):
     """Move one order to stage; by: "kit", "owner" or "orchestrator". -> the order. Logged. now: the pass's clock (the
     stall's wait starts here, K4)."""
     if stage not in STAGES:
         raise Refused("%r is not a stage (%s)" % (stage, ", ".join(STAGES)))
     with Locked(config) as data:
+        number = _in(data["orders"], number)
         order = data["orders"].get(number)
         if order is None:
             raise Refused("%s is not an order the kit issued" % number)
@@ -294,6 +307,7 @@ def place_order(config, number, stage, commit=None):
     kit stopped (rejected twice) at the stage it chooses (the review of #35, item 4); the kit holds it from then on.
     An order at any other stage is the kit's, and is refused."""
     with Locked(config) as data:
+        number = _in(data["orders"], number)
         order = data["orders"].get(number)
         if order is None or not (order["stage"] == UNPLACED or order.get("kit_stopped")):
             raise Refused("%s is not an order waiting to be placed or stopped by the kit: the kit holds it" % number)
@@ -306,6 +320,7 @@ def withdraw(config, number, now=None):
     task's "every order code done"; the next pass looks at the task again. Logged."""
     now = time.time() if now is None else now
     with Locked(config) as data:
+        number = _in(data["orders"], number)
         order = data["orders"].get(number)
         if order is None or not (order["stage"] == ISSUED or order.get("kit_stopped")):
             raise Refused("%s is not an order issued or stopped by the kit: only those are withdrawn" % number)
@@ -321,9 +336,9 @@ def withdraw(config, number, now=None):
 
 # ---------------------------------------------------------------- the commands
 
-USAGE = ("usage: factory order new <task> <trade> | factory order place <number> <stage> [--commit <hash>]\n"
-         "       factory order withdraw <number>\n"
-         "       factory floor move <number> <stage> [--commit <hash>]   (the owner's)")
+USAGE = ("usage: factory order new <task> <trade> | factory order place <order> <stage> [--commit <hash>]\n"
+         "       factory order withdraw <order>\n"
+         "       factory floor move <order> <stage> [--commit <hash>]   (the owner's)")
 
 
 def lib():
@@ -344,7 +359,16 @@ def order_body(argv, ctx):
     config = lib().config()
     try:
         if argv[:1] == ["new"] and len(argv) == 3:
-            print(issue(config, argv[1], argv[2]))
+            b = _board(config)
+            task, rec = argv[1], b.load(config.vault_dir) if b else None
+            if b:
+                task = rec.known().now(task)
+                try:
+                    if task in rec.tasks:
+                        b.takes_orders(config, rec, task, argv[2])          # v2.0.0 (K2): one task, one agent
+                except b.Refused as e:
+                    raise Refused(str(e))
+            print(issue(config, task, argv[2]))
             return
         argv, commit = _commit(list(argv))
         if argv[:1] == ["place"] and len(argv) >= 3:
@@ -632,7 +656,6 @@ def render(template, values):
 
 def send(config, to, template, slug, task, number, values, poke=None):
     """One of the kit's letters, signed `factory`, from its template, in `to`'s mailbox, poked. -> its path."""
-    import mailnames
     import fleetagent
     today, stamp = fleetagent.lib().letter_date(config)
     box = os.path.join(config.correspondence, config.mailbox(to))
@@ -728,7 +751,6 @@ def floor_pass(config, now, poke=None):
                  cause={"kind": "board"})
             return [("board", "the record cannot be read")]
     import fleetwatch
-    import mailnames
     since = max(fleetwatch.started_at(config, now), own(config).get("since") or 0)   # K6: from the placing
     out = []
     recorded = orders(config)
@@ -745,7 +767,7 @@ def floor_pass(config, now, poke=None):
                 named = mailnames.parse(name)
                 if not named or named["sender"] != legacy_orchestrator(config) or not named["wo"]:
                     continue
-                number = "wo-%d" % named["wo"]
+                number = order_named(recorded, named["wo"])
                 o = recorded.get(number)
                 if o and o["stage"] == ISSUED and o["trade"] == stem:
                     move(config, number, "tests out", "kit", why="its work order filed", letter=name, now=now)
@@ -877,7 +899,7 @@ def floor_pass(config, now, poke=None):
 
 
 def on_done(config, name, path, f, now, poke, sender=None):
-    number = order_key(f.get("Order")) or f.get("Order", "").lower()       # #35 (item 7); v19: the one reading
+    number = order_named(orders(config), f.get("Order"))                    # #35 (item 7); v19: the one reading
     stage, commit = f.get("Stage", ""), f.get("Commit", "")
     o = orders(config).get(number)
     if o is None:
@@ -965,7 +987,6 @@ def in_flight(config):
     filed in a trade's mailbox (or its handled/), its task not done. Each is read from the letters already filed, the
     orchestrator's mailbox and its handled/, oldest first, as the pass reads them; where a trade's report cannot be read
     exactly, stage None: the orchestrator's to place. -> [{order, task, trade, stage, commits, letter, why}]"""
-    import mailnames
     recorded = orders(config)
     found = {}
     for stem, a in config.agents.items():
@@ -975,12 +996,13 @@ def in_flight(config):
         for where in (box, os.path.join(box, config.layout["handled"])):
             for name, path in letters_in(where):
                 named = mailnames.parse(name)
-                if not named or named["sender"] != legacy_orchestrator(config) or not named["wo"] or not named["task"]:
+                task = typed(path).get("Task") if named and named["wo"] else None        # its name carries the order alone
+                if not task or named["sender"] != legacy_orchestrator(config) or not naming.TASK_RE.fullmatch(task):
                     continue
-                number = "wo-%d" % named["wo"]
-                if number in recorded or number in found or task_state(config, named["task"], pending=False) == "done":
+                number = naming.order(named["wo"], "work", task)
+                if order_named(recorded, number) or number in found or task_state(config, task, pending=False) == "done":
                     continue
-                found[number] = {"order": number, "task": named["task"], "trade": stem, "stage": "tests out",
+                found[number] = {"order": number, "task": task, "trade": stem, "stage": "tests out",
                                  "commits": {}, "letter": name, "why": None}
     box = os.path.join(config.correspondence, legacy_orchestrator(config))
     about = []
@@ -1001,13 +1023,12 @@ def in_flight(config):
             if len(match) == 1 and f["Verdict"] in ("tests accepted", "tests rejected"):
                 match[0]["stage"] = "code out" if f["Verdict"] == "tests accepted" else "tests returned"
             continue
-        number = "wo-%d" % named["wo"] if named.get("wo") else order_key(f.get("Order"))
+        number = order_named(found, named["wo"] if named.get("wo") else f.get("Order"))
         p = found.get(number)
         if p is None or p["stage"] is None or named.get("sender") != p["trade"] or not reports_on(name):
             continue
         stage, commit = f.get("Stage"), f.get("Commit", "")
-        # v19 (K1): `WO-N` and `wo-N` are one order, read the one way every reader reads it (order_key)
-        if order_key(f.get("Order")) != number or stage not in DONE_STAGES or not COMMIT_RE.match(commit):
+        if order_named(found, f.get("Order")) != number or stage not in DONE_STAGES or not COMMIT_RE.match(commit):
             p["stage"], p["why"] = None, "%s has no Order, Stage and Commit lines the kit can read" % name
         elif stage == "tests":
             p["stage"], p["commits"]["tests"] = "tests with the inspector", commit
@@ -1222,7 +1243,7 @@ def board_tasks(config):
             goals[goal] = goal_state(config, goal) if goal else None
         out.append((task_rank(props), task, task_state(config, task, props=props, writes=writes),
                     "working" if st is not None and st.working(task) else goals[goal]))
-    return sorted(out, key=lambda r: (r[1] not in carried, r[0], r[1]))
+    return sorted(out, key=lambda r: (r[1] not in carried, r[0], naming.sort_key(r[1])))
 
 
 def tasks_with_orders(config):
@@ -1364,7 +1385,7 @@ def owner_chores_at(vault_dir):
                     under[-1].append(line)
             out.append({"task": props.get("id") or os.path.basename(rel)[:-3], "state": props.get("state"),
                         "run": _asks([{"lines": lines} for lines in under[1:]])})
-    return sorted(out, key=lambda c: c["task"])
+    return sorted(out, key=lambda c: naming.sort_key(c["task"]))
 
 
 def with_orders(config):
@@ -1476,6 +1497,7 @@ def spec_jobs(config, seen, now=None):
                      "%s..HEAD" % seen, "--", SPEC_DIR)
     if not out:
         return []
+    import board
     settle = config.planner_settings["settle_minutes"] * 60
     groups = []
     for chunk in out.split("\x1e")[1:]:
@@ -1483,6 +1505,8 @@ def spec_jobs(config, seen, now=None):
         if len(parts) < 4:
             continue
         sha, t, body, names = parts[0], int(parts[1]), parts[2], [n for n in parts[3].split("\n") if n.strip()]
+        if board.is_renaming(body):
+            continue                          # v2.0.0 (K2): the kit gave a goal or a task its new name in a spec's page
         moved, replaces = ([m.strip() for line in body.splitlines() if line.startswith(key)
                             for m in line[len(key):].split(",") if m.strip() and m.strip() != "none"]
                            for key in ("Moved:", "Replaces:"))   # the fourth review of #45 (4): and Replaces
@@ -1597,7 +1621,7 @@ def order_jobs(rec):
         waits = [w.strip("[]") for w in front.get("waits_for") or [] if not str(w).startswith("setup:")]
         if all(w in rec.tasks and passed(w) for w in waits):
             out.append((0 if st.goal_work(tid) else 1, board._rank(rec, tid), tid))
-    jobs = [{"id": "orders@" + tid, "kind": "orders", "task": tid} for _, _, tid in sorted(out)]
+    jobs = [{"id": "orders@" + tid, "kind": "orders", "task": tid} for _, _, tid in sorted(out, key=lambda x: (*x[:2], naming.sort_key(x[2])))]
     for j in jobs:                    # v2.0.0: a run of the owner's asked for from a letter, which nothing else here names
         ran = [r["id"] for r in board.runs_ended_well(rec, j["task"])]
         if ran and not board.task_orders(rec, j["task"]):
@@ -1635,7 +1659,7 @@ def met_pass(config, now):
         return []
     rec = board.load(config.vault_dir)
     out = []
-    for tid in sorted(rec.tasks):
+    for tid in sorted(rec.tasks, key=naming.sort_key):
         t = rec.tasks[tid]
         if t["front"].get("state") != "open" or board.task_orders(rec, tid) or not all_met(t) or board.aside(rec, tid):
             continue                            # v22.3 (K4): one set aside was denied so: its next order is the planner's
@@ -1646,7 +1670,7 @@ def met_pass(config, now):
         reqs = board.requirements(t)
         where = {r["id"]: [str(l).strip()[len("met::"):].strip() for l in r.get("lines") or []
                            if str(l).strip().startswith("met::")][-1] for r in reqs}
-        oid = board.add_order(config.vault_dir, tid, config.inspector, now, who="kit",
+        oid = board.add_order(config.vault_dir, tid, config.inspector, now, who="kit", number=reserve_number(config, "met", tid),
                               covers=[r["id"] for r in reqs],
                               extra=dict({"kind": "met", "status": "reported", "report": {"met": where}}, **(
                                   {"list": closing.of(rec).kind(tid)} if closing.of(rec).kind(tid) else {})))   # v22.3 (K8)
@@ -1787,9 +1811,9 @@ def escalated_gaps(config, now):
 
 
 def _by_number(oid):
-    """The review of #47: an order's place by its number (order 9 before order 10), any prefix."""
-    m = re.match(r"^[A-Za-z]+-([0-9]+)$", str(oid))
-    return (0, int(m.group(1)), "") if m else (1, 0, str(oid))
+    """The review of #47: an order's or a question's place by its number (order 9 before order 10); what is no name, last."""
+    n = naming.number_in("orders", oid) or naming.number_in("questions", oid)
+    return (0, n, "") if n else (1, 0, str(oid))
 
 
 def stuck_jobs(rec):
@@ -1909,7 +1933,7 @@ def carriers(rec, spec_ids):
             return None
         return next((r["id"] for i, r in carried(tid) if i == spec_id and closing.finished(rec, tid, r)), None)
 
-    for tid in sorted(rec.tasks):
+    for tid in sorted(rec.tasks, key=naming.sort_key):
         for spec_id in dict.fromkeys(i for i, _ in carried(tid)):
             at, seen = tid, set()
             while at in rec.tasks and rec.tasks[at].get("left") and at not in seen and not built(at, spec_id):
@@ -1948,7 +1972,7 @@ def taskless_goals(rec):
     import closing
     have = closing.planned_goals(rec)             # its own: one carried into it is no plan for it
     out = []
-    for gid in sorted(rec.goals):
+    for gid in sorted(rec.goals, key=naming.sort_key):
         front = rec.goals[gid]["front"]
         phase = str(front.get("phase") or "")
         p = rec.phases.get(board.phase_id(phase)) if phase else None
@@ -1986,8 +2010,9 @@ def openings_held(config, rec=None):
     import board
     import unplanned
     rec = rec if rec is not None else board.load_cached(config.vault_dir)
-    goals = sorted(gid for gid, g in rec.goals.items() if g["front"].get("state") in (None, "planned")
-                   and (hold == "all" or str(g["front"].get("phase") or "") in hold) and unplanned.opens(rec, gid))
+    goals = sorted((gid for gid, g in rec.goals.items() if g["front"].get("state") in (None, "planned")
+                    and (hold == "all" or str(g["front"].get("phase") or "") in hold) and unplanned.opens(rec, gid)),
+                   key=naming.sort_key)
     if not goals:
         return [], []
     st = own(config).get("planner") or {}
@@ -2399,7 +2424,7 @@ def stalled_for(stall_hours, order, now, config=None):
 def stall_pass(config, now, poke=None):
     """K4: an order whose stage has not moved in floor.stall_hours: one poke to whoever it waits on, once per window."""
     out = []
-    for number, o in sorted(orders(config).items()):
+    for number, o in sorted(orders(config).items(), key=naming.first_filed):
         if o["stage"] == ISSUED and halt.elapsed(config, o.get("issued_at") or now, now) >= config.floor["stall_hours"] * 3600:
             out += issued_too_long(config, number, o, now, poke)
             continue
@@ -2501,7 +2526,7 @@ def health_at(where, stall_hours, tz, now, vault=None, held_limit=24):
     stuck.sort(key=lambda r: (r.pop("_t"), r["order"]))
     held = [{"order": n, "task": o.get("task"), "stage": o.get("stage"), "on": o["held"].get("on"),
              "who": o["held"].get("who"), "since": iso(o["held"]["since"]) if isinstance(o["held"].get("since"), (int, float))
-             else None} for n, o in sorted(recorded.items()) if isinstance(o, dict) and isinstance(o.get("held"), dict)]
+             else None} for n, o in sorted(recorded.items(), key=naming.first_filed) if isinstance(o, dict) and isinstance(o.get("held"), dict)]
     days = {}
     try:
         with open(os.path.join(where, "floor.jsonl"), encoding="utf-8") as h:
@@ -2629,8 +2654,8 @@ def record_write(config, w, now):
     """v19.1 (K3): one queued task change, written to the record and its note rendered, at once (never waits on a vault
     edit). Raises board.Refused or OSError when it cannot be written; the change then stays queued."""
     import board
-    fields = {}
-    if w.get("state") and not board.task_orders(board.load(config.vault_dir), w["task"]):   # v19.2 (K8): else worked out
+    fields, rec = {}, board.load(config.vault_dir)
+    if w.get("state") and not board.task_orders(rec, rec.known().now(w["task"])):           # v19.2 (K8): else worked out
         fields["state"] = w["state"]
     if w.get("orders") is not None:
         fields["orders"] = list(w["orders"])
@@ -2642,13 +2667,18 @@ def record_write(config, w, now):
         board.change(config.vault_dir, w["task"], fields, who="kit", now=now)
 
 
+def _same(one, other):
+    """v2.0.0 (K2): whether two names are of one task, whatever agent each says it is: a change queued before it was given away."""
+    return naming.short(one) == naming.short(other)
+
+
 def queue_write(config, task, now, on=None, **change):
     """A change of a task note, queued: written by apply_writes, in order, when the note is clean. v18.5 (K7): a change
     of state is a `task` line in the log, with its time, and a hold with whom it waits on (on: hold_kinds). v19.1: in a
     converted vault it is written to the record at once; only one that cannot be written waits in the queue."""
     b = _board(config)
     written = False
-    if b and not (own(config).get("task_writes") and any(w["task"] == task for w in own(config)["task_writes"])):
+    if b and not (own(config).get("task_writes") and any(_same(w["task"], task) for w in own(config)["task_writes"])):
         try:
             record_write(config, dict(change, task=task), now)
             written = True
@@ -2673,6 +2703,8 @@ def overturned_pass(config, now):
         found = [d for d in provisional.read(config.vault_dir)["decisions"].values() if d["provisional"] == "overturned"]
     except Exception:
         return out
+    import board
+    now_called = board.names_now(config.vault_dir).now            # v2.0.0 (K2): a question keeps the name its task had
     with Locked(config, orders=False) as data:
         seen = set(data.get("overturned") or [])
         data["overturned"] = sorted(seen | {d["title"] for d in found})
@@ -2681,7 +2713,7 @@ def overturned_pass(config, now):
             continue
         if d.get("gap"):                            # v19.3 (K8): an overturned resolution reopens the gap it settled
             reopen_gap(config, d["gap"], d["title"], now)
-        for task in d["tasks"]:
+        for task in dict.fromkeys(now_called(t) for t in d["tasks"]):
             if task_state(config, task) in ("done", "proposed done"):
                 queue_write(config, task, now, state="open", log="%s open: %s overturned" % (today_mmdd(config, now),
                                                                                                 d["title"][:6]))
@@ -2697,7 +2729,7 @@ def reopen_gap(config, gid, title, now):
         return False
     with b.locked(config.vault_dir):
         rec = b.load(config.vault_dir)
-        g = rec.gaps.get(gid)
+        g = rec.gaps.get(rec.known().now(gid))         # a decision names it in either form
         if g is None or not g.get("closed"):
             return False
         new = dict(g, closed=None, closed_by=None, opened=now, reopened_by=title,
@@ -2728,7 +2760,7 @@ def apply_writes(config, now):
     left, held = [], set()
     b = _board(config)
     for w in queued:
-        if w["task"] in held:                    # an earlier change of this note is still waiting: keep the order
+        if naming.short(w["task"]) in held:                  # an earlier change of this note is still waiting: keep the order
             left.append(w)
             continue
         if b:                                    # v19.1: the record takes it at once; no wait on a vault edit
@@ -2737,7 +2769,7 @@ def apply_writes(config, now):
                 out.append((w["task"], w.get("state") or "holds"))
             except (b.Refused, b.Unreadable, OSError) as problem:
                 left.append(w)
-                held.add(w["task"])
+                held.add(naming.short(w["task"]))
                 if halt.elapsed(config, w["since"], now) >= config.floor["stall_hours"] * 3600:
                     find(config, w["task"], "the kit could not write %s to the board's record for %d h: %s" % (
                         w["task"], (halt.elapsed(config, w["since"], now)) // 3600, str(problem)[:200]), now,
@@ -2752,7 +2784,7 @@ def apply_writes(config, now):
         dirty = git_vault(config, "status", "--porcelain", "--", rel)
         if dirty.returncode != 0 or dirty.stdout.strip():
             left.append(w)
-            held.add(w["task"])
+            held.add(naming.short(w["task"]))
             if halt.elapsed(config, w["since"], now) >= config.floor["stall_hours"] * 3600:
                 find(config, w["task"], "%s's note has uncommitted changes: the kit has waited %d h to set it %s" % (
                     w["task"], (halt.elapsed(config, w["since"], now)) // 3600, w.get("state") or "its holds"), now,
@@ -2776,7 +2808,7 @@ def apply_writes(config, now):
                 os.replace(path + ".tmp", path)
                 git_vault(config, "reset", "-q", "--", rel)
                 left.append(w)
-                held.add(w["task"])
+                held.add(naming.short(w["task"]))
                 if halt.elapsed(config, w["since"], now) >= config.floor["stall_hours"] * 3600:
                     find(config, w["task"], "the kit could not commit %s's note for %d h: %s" % (
                         w["task"], (halt.elapsed(config, w["since"], now)) // 3600, r.stderr.strip()[:200]), now,
@@ -2795,7 +2827,7 @@ def task_state(config, task, pending=True, props=None, writes=None):
     state = (task_props(config, task) if props is None else props).get("state")
     if pending:
         for w in (own(config).get("task_writes") or []) if writes is None else writes:
-            if w["task"] == task and w.get("state"):
+            if _same(w["task"], task) and w.get("state"):
                 state = w["state"]
     return state
 
@@ -2803,7 +2835,7 @@ def task_state(config, task, pending=True, props=None, writes=None):
 def task_orders(config, task):
     orders_now = list(task_props(config, task).get("orders") or [])
     for w in own(config).get("task_writes") or []:
-        if w["task"] == task and w.get("orders") is not None:
+        if _same(w["task"], task) and w.get("orders") is not None:
             orders_now = list(w["orders"])
     return orders_now
 
@@ -2813,9 +2845,9 @@ def on_dispatched(config, number, now):
     o = orders(config)[number]
     task = o["task"]
     have = task_orders(config, task)
-    if number.lower() in [str(h).lower() for h in have]:     # the review of #35 (item 7): one order, whatever its case
+    if number_of(number) in [number_of(h) for h in have]:    # one order, whatever its label says
         return
-    have.append(number.upper() if have and str(have[0])[:1].isupper() else number)   # in the note's own spelling
+    have.append(number)
     state = task_state(config, task)
     if state == "open":
         queue_write(config, task, now, state="claimed", orders=have, log="%s claimed; orders %s" % (
@@ -2852,7 +2884,7 @@ def on_code_done(config, number, now, poke):
         return
     if task_once(config, task, "task-inspection"):
         send(config, config.inspector, "task-inspection.md", "task-inspection", task, None,
-             {"inspector": config.inspector, "orders": ", ".join(sorted(o["number"] for o in mine)),
+             {"inspector": config.inspector, "orders": ", ".join(sorted((o["number"] for o in mine), key=naming.sort_key)),
               "commits": ", ".join("%s at %s" % (o["number"], o["commits"].get("code")) for o in mine)}, poke)
     queue_write(config, task, now, state="proposed done", log="%s proposed done: every order's code done" % today_mmdd(config, now))
 
@@ -2952,7 +2984,7 @@ def work_package(config, box, name):
 
 
 def held_orders_pass(config, now, owed, waiting):
-    """v18.5 (K9): an order named by a waiting run request, or by a letter owed a reply (its name's `wo-<n>`), is held,
+    """v18.5 (K9): an order named by a waiting run request, or by a letter owed a reply (its name's `wo27`), is held,
     on the owner (a run request; a letter to the owner), a design session or an agent (the letter's reader). Its stage
     does not change. When the hold lifts it waits on its trade again and its stall clock starts fresh. A hold naming
     only its task holds no order. -> [(order, "held on <who>" | "released")]"""
@@ -2964,7 +2996,7 @@ def held_orders_pass(config, now, owed, waiting):
         if key:
             number = r.get("number")
             holds.setdefault(key, dict({"on": "owner", "who": "owner"},
-                                       **({"run": "R-%d" % number} if isinstance(number, int) else {})))
+                                       **({"run": naming.beside("runs", number)} if isinstance(number, int) else {})))
     for o in owed:
         key, box = order_key(o.get("wo")), o.get("box")
         # the review of #39: a hold is a letter the order's trade waits on someone else to answer; never a letter in

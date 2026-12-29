@@ -206,8 +206,7 @@ def words(s):
 def sort_key(rec, oid, scores):
     import board
     o = rec.orders.get(oid) or {}
-    m = board.ORDER_RE.match(oid)
-    return (-(scores.get(oid) or {}).get("total", 0), board._rank(rec, o.get("task")), int(m.group(1)) if m else 0)
+    return (-(scores.get(oid) or {}).get("total", 0), board._rank(rec, o.get("task")), board.order_number(oid) or 0)
 
 
 def higher(config, rec, stem, oid, now=None):

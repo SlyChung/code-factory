@@ -40,8 +40,8 @@ def regroup(vault):
         os.makedirs(os.path.join(vault, "Conformance", gid), exist_ok=True)
         os.rename(os.path.join(vault, "Conformance", name), os.path.join(vault, "Conformance", gid, name))
     for name in sorted(os.listdir(os.path.join(vault, "Decisions"))):
-        os.makedirs(os.path.join(vault, "Decisions", "clock-g1"), exist_ok=True)
-        os.rename(os.path.join(vault, "Decisions", name), os.path.join(vault, "Decisions", "clock-g1", name))
+        os.makedirs(os.path.join(vault, "Decisions", "p1-clock1"), exist_ok=True)
+        os.rename(os.path.join(vault, "Decisions", name), os.path.join(vault, "Decisions", "p1-clock1", name))
     return goal_of
 
 
@@ -96,44 +96,44 @@ class Moved(unittest.TestCase):
         path = os.path.join(self.vault, *rel.split("/"))
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w") as h:
-            h.write(TASK.format(kind="task", id="clock-t1", component="store", state=state))
+            h.write(TASK.format(kind="task", id="p1-t1-builders", component="store", state=state))
         git(self.vault, "add", "-A")
         git(self.vault, "commit", "-q", "-m", "board", when=T0 + n * DAY)
 
     def test_a_task_s_states_and_requirement_survive_the_move(self):
-        self.task("Board/Tasks/clock-t1.md", "open", 0)
-        self.task("Board/Tasks/clock-t1.md", "claimed", 1)
-        os.makedirs(os.path.join(self.vault, "Board", "Tasks", "clock-g1"))
-        git(self.vault, "mv", "Board/Tasks/clock-t1.md", "Board/Tasks/clock-g1/clock-t1.md")
+        self.task("Board/Tasks/p1-t1-builders.md", "open", 0)
+        self.task("Board/Tasks/p1-t1-builders.md", "claimed", 1)
+        os.makedirs(os.path.join(self.vault, "Board", "Tasks", "p1-clock1"))
+        git(self.vault, "mv", "Board/Tasks/p1-t1-builders.md", "Board/Tasks/p1-clock1/p1-t1-builders.md")
         git(self.vault, "commit", "-q", "-m", "filed", when=T0 + 2 * DAY)
-        self.task("Board/Tasks/clock-g1/clock-t1.md", "proposed done", 3)
-        self.task("Board/Tasks/clock-g1/clock-t1.md", "done", 4)
-        self.assertEqual(R.board_history(self.vault)["clock-t1"],
+        self.task("Board/Tasks/p1-clock1/p1-t1-builders.md", "proposed done", 3)
+        self.task("Board/Tasks/p1-clock1/p1-t1-builders.md", "done", 4)
+        self.assertEqual(R.board_history(self.vault)["p1-t1-builders"],
                          [(T0, "open"), (T0 + DAY, "claimed"), (T0 + 3 * DAY, "proposed done"), (T0 + 4 * DAY, "done")])
         h = R.notes_history(self.vault)
-        self.assertEqual(h["requirements"]["clock-t1-r1"], [(T0, "written")], "written once, not again at the move")
+        self.assertEqual(h["requirements"]["t1-r1"], [(T0, "written")], "written once, not again at the move")
         days = base_measures.days({"requirements": h["requirements"]}, UTC, today=datetime.date.fromtimestamp(T0 + 4 * DAY).isoformat())
         self.assertEqual(sum(d.get("requirements.written", 0) for d in days.values()), 1)
         self.assertTrue(all(d.get("requirements.state.written", 0) <= 1 for d in days.values()))
 
     def test_the_conformance_record_s_history_is_read_from_its_own_repository(self):
-        self.task("Board/Tasks/clock-g1/clock-t1.md", "claimed", 0)
+        self.task("Board/Tasks/p1-clock1/p1-t1-builders.md", "claimed", 0)
         conf = os.path.join(self.vault, "Conformance")
-        os.makedirs(os.path.join(conf, "clock-g1"))
+        os.makedirs(os.path.join(conf, "p1-clock1"))
         with open(os.path.join(self.vault, ".gitignore"), "w") as h:
             h.write("Conformance/\n")
         git(conf, "init", "-q")
-        for n, (acc, row) in enumerate((("abc1234", ""), ("abc1234", "| clock-t1-r1 | t.py::a | passing | def5678 |")), 1):
-            with open(os.path.join(conf, "clock-g1", "clock-t1.md"), "w") as h:
-                h.write('---\ntype: conformance\ntask: "[[clock-t1]]"\naccepted: %s\ntags: [conformance]\n---\n\n'
-                        "# clock-t1\n\n| Requirement | Test | Result | Commit |\n| --- | --- | --- | --- |\n%s\n" % (acc, row))
-            os.utime(os.path.join(conf, "clock-g1", "clock-t1.md"), (T0 + n * DAY, T0 + n * DAY))
+        for n, (acc, row) in enumerate((("abc1234", ""), ("abc1234", "| t1-r1 | t.py::a | passing | def5678 |")), 1):
+            with open(os.path.join(conf, "p1-clock1", "p1-t1-builders.md"), "w") as h:
+                h.write('---\ntype: conformance\ntask: "[[p1-t1-builders]]"\naccepted: %s\ntags: [conformance]\n---\n\n'
+                        "# p1-t1-builders\n\n| Requirement | Test | Result | Commit |\n| --- | --- | --- | --- |\n%s\n" % (acc, row))
+            os.utime(os.path.join(conf, "p1-clock1", "p1-t1-builders.md"), (T0 + n * DAY, T0 + n * DAY))
             git(conf, "add", "-A")
             git(conf, "commit", "-q", "-m", "record", when=T0 + n * DAY)
         h = R.notes_history(self.vault)
-        self.assertEqual(h["requirements"]["clock-t1-r1"], [(T0, "written"), (T0 + DAY, "tests accepted"),
+        self.assertEqual(h["requirements"]["t1-r1"], [(T0, "written"), (T0 + DAY, "tests accepted"),
                                                             (T0 + 2 * DAY, "passing")])
-        self.assertEqual(h["accepted"], [(T0 + DAY, "clock-t1")])
+        self.assertEqual(h["accepted"], [(T0 + DAY, "p1-t1-builders")])
 
 
 if __name__ == "__main__":

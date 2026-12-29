@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """v17.1 (K4): bin/mailclosed.py, the one test of "a letter about a closed task" and "a notice", shared by the drain
-hook, the monitor and `factory mail sweep`. On the toy vault: clock-t1 and clock-t2 done (orders job-1; job-7, job-8),
-clock-t5 held (job-9), clock-t3 open, clock-g1 accomplished, clock-g2 working.
+hook, the monitor and `factory mail sweep`. On the toy vault: p1-t1-builders and p1-t2-builders done (orders job-1; job-7, job-8),
+p1-t5-builders held (job-9), p1-t3-builders open, p1-clock1 accomplished, p1-clock2 working.
 
     python3 -m unittest discover -s bin/tests -p 'test_mailclosed.py'
 """
@@ -40,43 +40,43 @@ class Closed(T.Vault):
         os.utime(path, (t, t))
         return path
 
-    def closed(self, name, text, prefix="job"):
-        return M.closed(name, M.head(self.put(name, text)), self.board, prefix)
+    def closed(self, name, text):
+        return M.closed(name, M.head(self.put(name, text)), self.board)
 
     def test_the_board_s_states_and_orders(self):
-        self.assertEqual(self.board["states"]["clock-t2"], "done")
-        self.assertEqual(self.board["states"]["clock-g1"], "accomplished")
-        self.assertEqual(self.board["orders"]["job"], {1: "clock-t1", 7: "clock-t2", 8: "clock-t2", 9: "clock-t5"})
+        self.assertEqual(self.board["states"]["p1-t2-builders"], "done")
+        self.assertEqual(self.board["states"]["p1-clock1"], "accomplished")
+        self.assertEqual({n: t for n, (_, t) in self.board["orders"].items()}, {1: "p1-t1-builders", 7: "p1-t2-builders", 8: "p1-t2-builders", 9: "p1-t5-builders"})
 
     def test_the_task_header(self):
-        self.assertEqual(self.closed("2026-11-10-orchestrator-tests-stage.md", letter("clock-t2")), "clock-t2 done")
-        self.assertIsNone(self.closed("2026-11-10-orchestrator-tests-stage-2.md", letter("clock-t3")), "clock-t3 is open")
-        self.assertEqual(self.closed("2026-11-10-orchestrator-a-note.md", letter("`clock-g1`, the phase")),
-                         "clock-g1 accomplished")
+        self.assertEqual(self.closed("2026-11-10-orchestrator-tests-stage.md", letter("p1-t2-builders")), "p1-t2-builders done")
+        self.assertIsNone(self.closed("2026-11-10-orchestrator-tests-stage-2.md", letter("p1-t3-builders")), "p1-t3-builders is open")
+        self.assertEqual(self.closed("2026-11-10-orchestrator-a-note.md", letter("`p1-clock1`, the phase")),
+                         "p1-clock1 accomplished")
 
     def test_a_task_id_or_work_order_in_the_name(self):
-        self.assertEqual(self.closed("2026-11-10-orchestrator-clock-t1-wo-%d-code-stage.md" % 1, letter()), "clock-t1 done")
-        self.assertEqual(self.closed("2026-11-10-orchestrator-wo-%d-code-stage.md" % 8, letter()), "job-8 (clock-t2) done")
-        self.assertIsNone(self.closed("2026-11-10-orchestrator-wo-%d-code-stage.md" % 9, letter()), "job-9's task is held")
+        self.assertEqual(self.closed("2026-11-10-orchestrator-wo%d-code-stage.md" % 1, letter()), "p1-t1-wo1-work done")
+        self.assertEqual(self.closed("2026-11-10-orchestrator-wo%d-code-stage.md" % 8, letter()), "p1-t2-wo8-work done")
+        self.assertIsNone(self.closed("2026-11-10-orchestrator-wo%d-code-stage.md" % 9, letter()), "wo9's task is held")
 
     def test_a_task_id_or_work_order_in_the_subject(self):
-        self.assertEqual(self.closed("2026-11-10-orchestrator-held.md", letter(subject="JOB-7 held on the ledger")),
-                         "job-7 (clock-t2) done")
-        self.assertEqual(self.closed("2026-11-10-orchestrator-released.md", letter(subject="clock-t1: released")),
-                         "clock-t1 done")
-        self.assertIsNone(self.closed("2026-11-10-orchestrator-reworded.md", letter(subject="job-9 reworded")))
+        self.assertEqual(self.closed("2026-11-10-orchestrator-held.md", letter(subject="WO7 held on the ledger")),
+                         "p1-t2-wo7-work done")
+        self.assertEqual(self.closed("2026-11-10-orchestrator-released.md", letter(subject="p1-t1-builders: released")),
+                         "p1-t1-builders done")
+        self.assertIsNone(self.closed("2026-11-10-orchestrator-reworded.md", letter(subject="wo9 reworded")))
 
     def test_every_task_it_names_must_be_closed(self):
-        self.assertIsNone(self.closed("2026-11-10-orchestrator-clock-t2-both.md", letter(subject="and clock-t3")))
+        self.assertIsNone(self.closed("2026-11-10-orchestrator-t2-both.md", letter(subject="and p1-t3-builders")))
 
     def test_what_the_board_does_not_know_is_not_closed(self):
-        self.assertIsNone(self.closed("2026-11-10-orchestrator-clock-t99-gone.md", letter()), "no such task")
-        self.assertIsNone(self.closed("2026-11-10-orchestrator-wo-%d-gone.md" % 55, letter()), "no task lists job-55")
+        self.assertIsNone(self.closed("2026-11-10-orchestrator-t99-gone.md", letter()), "no such task")
+        self.assertIsNone(self.closed("2026-11-10-orchestrator-wo%d-gone.md" % 55, letter()), "no task lists it")
         self.assertIsNone(self.closed("2026-11-10-orchestrator-hello.md", letter()), "names nothing")
         self.assertIsNone(self.closed("notes.md", "not a letter\n"))
 
     def test_the_header_is_read_and_nothing_after_it(self):
-        path = self.put("2026-11-10-orchestrator-x.md", letter(subject="x", extra="") + "**Task:** clock-t2\n")
+        path = self.put("2026-11-10-orchestrator-x.md", letter(subject="x", extra="") + "**Task:** p1-t2-builders\n")
         self.assertNotIn("task", M.head(path), "a header line after the blank line is the body's")
 
     def test_a_notice(self):
@@ -103,19 +103,19 @@ class Closed(T.Vault):
 
     def test_finished_a_closed_task_s_letter_at_any_age_a_notice_once_old(self):
         now = 1_800_000_000
-        cases = [("2026-11-10-orchestrator-clock-t2-done.md", letter(), 0.0, ("closed task", "clock-t2 done")),
+        cases = [("2026-11-10-orchestrator-t2-done.md", letter(), 0.0, ("closed task", "p1-t2-builders done")),
                  ("2026-11-10-orchestrator-a-notice.md", letter(ask="awareness, no action"), 1.5, ("notice", "awareness, no action")),
                  ("2026-11-10-orchestrator-new-notice.md", letter(ask="awareness, no action"), 0.5, None),
-                 ("2026-11-10-orchestrator-clock-t3-open.md", letter(), 9.0, None)]
+                 ("2026-11-10-orchestrator-t3-open.md", letter(), 9.0, None)]
         for name, text, age, want in cases:
             with self.subTest(name=name):
                 path = self.put(name, text, age)
-                self.assertEqual(M.finished(path, self.board, "job", notice_seconds=DAY, now=now), want)
+                self.assertEqual(M.finished(path, self.board, notice_seconds=DAY, now=now), want)
 
     def test_a_vault_that_cannot_be_read_closes_nothing(self):
         empty = M.board(os.path.join(self.tmp, "nowhere"))
-        self.assertEqual(empty, {"states": {}, "orders": {}})
-        self.assertIsNone(M.closed("2026-11-10-orchestrator-clock-t2-x.md", {}, empty, "job"))
+        self.assertEqual(empty, {"states": {}, "orders": {}, "goals": {}})
+        self.assertIsNone(M.closed("2026-11-10-orchestrator-t2-x.md", {}, empty))
 
 
 if __name__ == "__main__":

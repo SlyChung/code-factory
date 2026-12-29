@@ -14,7 +14,7 @@ const DOC = {
   floor: {
     findings: [
       { letter: "builders", what: "builders has an order picked and its session is not up", kind: "stopped", tone: "red" },
-      { letter: "clock-t4", what: "clock-t4 has waited 30 h for the planner", kind: "planner wait", tone: "amber" },
+      { letter: "p1-t4-builders", what: "p1-t4-builders has waited 30 h for the planner", kind: "planner wait", tone: "amber" },
     ],
   },
 };
@@ -32,7 +32,7 @@ test("a red finding is a loop line, after the watcher's and before the meter's a
 
 test("an amber finding stays with the floor's lines", () => {
   const floor = H.signals(DOC).filter((s) => s.kind === "floor");
-  assert.deepEqual(floor.map((s) => [s.tone, s.text]), [["amber", "the floor: clock-t4 has waited 30 h for the planner"]]);
+  assert.deepEqual(floor.map((s) => [s.tone, s.text]), [["amber", "the floor: p1-t4-builders has waited 30 h for the planner"]]);
 });
 
 test("a loop line is shown in full at the top", () => {

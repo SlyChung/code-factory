@@ -37,6 +37,7 @@ for _part in ("hooks", "bin"):
     _p = os.path.join(KIT, _part)
     if _p not in sys.path:
         sys.path.insert(0, _p)
+import names as naming  # noqa: E402
 
 MAX_BYTES = 1024 * 1024            # the document's limit (the brief's "the monitor's limit"): a year of orders under it
 CACHE_SECONDS = 10.0
@@ -60,8 +61,8 @@ def _cut(text):
 
 
 def _n(nid):
-    m = re.match(r"^[a-z]+-([0-9]+)$", nid or "")
-    return int(m.group(1)) if m else 10 ** 9
+    kind = naming.kind_of(nid)
+    return naming.number_in(kind, nid) if kind in naming.KINDS else 10 ** 9
 
 
 def _day_start(day, tz=None):
@@ -82,11 +83,7 @@ def _opened_at(p, signed):
     return _day_start(day)
 
 
-def _phase_key(n):
-    try:
-        return (0, float(n), n)
-    except ValueError:
-        return (1, 0.0, n)
+_phase_key = naming.phase_key
 
 
 def _link_target(text):
@@ -327,7 +324,7 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
         return {"when": "later", "why": "not on the planner's list yet"}       # the review of #47 (data 6)
 
     tasks_out = []
-    for tid, t in sorted(rec.tasks.items(), key=lambda kv: (goal_of.get(kv[0]) or "", board._rank(rec, kv[0]), kv[0])):
+    for tid, t in sorted(rec.tasks.items(), key=lambda kv: (naming.sort_key(goal_of.get(kv[0])), board._rank(rec, kv[0]), naming.sort_key(kv[0]))):
         mine = by_task.get(tid, [])
         reqs = _requirements(t)
         tasks_out.append({
@@ -401,7 +398,7 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
             if not g.get("closed"):
                 open_by[unplanned.holder(g, added)[0]] += 1
         phases_out.append({
-            "id": (p or {}).get("id") or "phase-%s" % n, "number": n, "state": state,
+            "id": (p or {}).get("id") or "p%s" % n, "number": n, "state": state,
             "opened": (p or {}).get("opened"), "closed": (p or {}).get("closed"),
             # v21.11 (K9): the day the last of its goals was accomplished, for a phase the record has no closing of
             "accomplished": max((str(rec.goals[g["id"]]["front"].get("accomplished") or "") for g in gs), default="")

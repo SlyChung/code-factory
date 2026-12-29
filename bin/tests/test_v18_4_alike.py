@@ -34,7 +34,7 @@ class Alike(C.Machine):
         return [l for l in text.splitlines() if "alike" in l]
 
     def test_five_like_requests_give_the_hint(self):
-        self.load(*[entry("2026-11-02-builders-clock-t%d-move-%d" % (n, n), mover(n)) for n in range(1, 6)])
+        self.load(*[entry("2026-11-02-builders-t%d-move-%d" % (n, n), mover(n)) for n in range(1, 6)])
         got = self.hint()
         self.assertEqual(len(got), 1, got)
         self.assertIn("5 alike", got[0])
@@ -43,17 +43,17 @@ class Alike(C.Machine):
     def test_four_unlike_ones_do_not(self):
         blocks = ["pip install pkg==1.0\n", "ls -la /srv\n", "git tag v1.2\nGIT_ALLOW=1 git push --tags\n",
                   "systemctl --user restart the-service\n"]
-        self.load(*[entry("2026-11-02-builders-clock-t%d-x" % n, b) for n, b in enumerate(blocks, 1)])
+        self.load(*[entry("2026-11-02-builders-t%d-x" % n, b) for n, b in enumerate(blocks, 1)])
         self.assertEqual(self.hint(), [])
 
     def test_like_requests_ordered_by_after_are_no_hint(self):
-        ids = ["2026-11-02-builders-clock-t%d-move-%d" % (n, n) for n in range(1, 4)]
+        ids = ["2026-11-02-builders-t%d-move-%d" % (n, n) for n in range(1, 4)]
         self.load(*[entry(i, mover(n), after=ids[:n - 1][-1:]) for n, i in enumerate(ids, 1)])
         self.assertEqual(self.hint(), [])
 
     def test_alike_from_two_senders_is_no_hint(self):
-        self.load(entry("2026-11-02-builders-clock-t1-move-1", mover(1)),
-                  entry("2026-11-02-readers-clock-t2-move-2", mover(2), sender="readers"))
+        self.load(entry("2026-11-02-builders-t1-move-1", mover(1)),
+                  entry("2026-11-02-readers-t2-move-2", mover(2), sender="readers"))
         self.assertEqual(self.hint(), [])
 
 

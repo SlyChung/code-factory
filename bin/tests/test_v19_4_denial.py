@@ -21,7 +21,7 @@ NOW = Ls.NOW
 
 class Denial(Ls.Lists):
     def report(self, oid=None):
-        r = self.form("done", oid or self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one_commit")
+        r = self.form("done", oid or self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one_commit")
         self.assertEqual(r.returncode, 0, r.stderr)
 
     def deny(self, *args, oid=None):
@@ -38,25 +38,24 @@ class Refused(Denial):
 
     def test_one_naming_a_requirement_the_order_does_not_cover_is_refused(self):
         self.report()
-        r = self.deny("--failed", "clock-t2-r9", "the test pins setup")
+        r = self.deny("--failed", "t2-r9", "the test pins setup")
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn("clock-t2-r9", r.stderr + r.stdout)
+        self.assertIn("t2-r9", r.stderr + r.stdout)
         self.assertEqual(self.order()["status"], "reported")
 
     def test_an_order_with_no_requirement_to_name_is_denied_without_one(self):
         # a chore's order: no requirement covered, none on its task; a denial cannot name one, so none is asked
-        goal = str(self.board.load(self.vault).tasks["clock-t2"]["front"]["goal"]).strip("[]\"' ")
-        r = self.run_board("add", "task", "clock-t9", goal, "a chore", where="planner")
+        goal = str(self.board.load(self.vault).tasks["p1-t2-builders"]["front"]["goal"]).strip("[]\"' ")
+        chore = self.new_task("a chore", goal=goal)
+        r = self.add_order(task=chore)
         self.assertEqual(r.returncode, 0, r.stderr)
-        r = self.run_board("add", "order", "clock-t9", "readers", where="planner")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        oid = [o for o in self.board.load(self.vault).orders.values() if o.get("task") == "clock-t9"][0]["id"]
+        oid = [o for o in self.board.load(self.vault).orders.values() if o.get("task") == chore][0]["id"]
         self.run_pass()
         r = self.run_board("pick", oid, where="readers")
         self.assertEqual(r.returncode, 0, r.stderr)
         r = self.run_board("done", oid, "--commit", "abc1234", where="readers")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertNotEqual(self.deny("--failed", "clock-t2-r1", "not this", oid=oid).returncode, 0)
+        self.assertNotEqual(self.deny("--failed", "t2-r1", "not this", oid=oid).returncode, 0)
         r = self.deny("the chore is half done", oid=oid)
         self.assertEqual(r.returncode, 0, r.stderr)
         # the review of #46: denied again, it is stuck, and its text names no empty list of requirements
@@ -80,30 +79,30 @@ class Carried(Denial):
     def test_the_agent_s_line_carries_it(self):
         import theloop
         self.report()
-        r = self.deny("--failed", "clock-t2-r1", "the test pins setup")
+        r = self.deny("--failed", "t2-r1", "the test pins setup")
         self.assertEqual(r.returncode, 0, r.stderr)
         rec = self.board.load(self.vault)
         o = rec.orders[self.wo]
         self.assertEqual(o["status"], "picked")
-        self.assertEqual(o["rulings"][-1]["failed"], ["clock-t2-r1"])
+        self.assertEqual(o["rulings"][-1]["failed"], ["t2-r1"])
         line = theloop.tell_line(rec, o, "builders")
-        self.assertIn("clock-t2-r1", line)
+        self.assertIn("t2-r1", line)
         self.assertIn("the test pins setup", line)
 
     def test_the_stuck_order_and_the_planner_s_job_carry_it(self):
         import floor
         self.report()
-        self.assertEqual(self.deny("--failed", "clock-t2-r1", "pins setup").returncode, 0)
+        self.assertEqual(self.deny("--failed", "t2-r1", "pins setup").returncode, 0)
         self.report()
-        r = self.deny("--failed", "clock-t2-r1", "still pins setup")
+        r = self.deny("--failed", "t2-r1", "still pins setup")
         self.assertEqual(r.returncode, 0, r.stderr)
         o = self.order()
         self.assertEqual(o["status"], "stuck")
-        self.assertIn("clock-t2-r1", o["stuck"])
+        self.assertIn("t2-r1", o["stuck"])
         jobs = floor.stuck_jobs(self.board.load(self.vault))
-        self.assertEqual([(j["order"], j.get("failed")) for j in jobs], [(self.wo, ["clock-t2-r1"])])
+        self.assertEqual([(j["order"], j.get("failed")) for j in jobs], [(self.wo, ["t2-r1"])])
         r = self.run_board("jobs", "planner", where="planner")
-        self.assertIn("clock-t2-r1", r.stdout, r.stderr)
+        self.assertIn("t2-r1", r.stdout, r.stderr)
 
 
 class Old(Denial):
@@ -127,18 +126,18 @@ def floor_jobs(rec):
 
 
 class StuckOrder(unittest.TestCase):
-    def test_the_stuck_jobs_go_by_number_and_any_prefix_reads(self):
-        # the review of #47 (data 5): order_key gave strings, so the tenth sorted before the ninth, and an order
-        # numbered otherwise (the dashboard's sample, job-N) gave None and the sort raised
+    def test_the_stuck_jobs_go_by_number_whatever_phase_they_are_of(self):
+        # the review of #47 (data 5): order_key gave strings, so the tenth sorted before the ninth;
+        # v2.0.0 (K2): a name begins with its phase, which says nothing of what came first
         import types
         import floor
-        stuck = lambda oid: {"id": oid, "status": "stuck", "stuck_by": "denials", "task": "clock-t2"}  # noqa: E731
-        rec = types.SimpleNamespace(orders={oid: stuck(oid) for oid in ("wo-%d" % n for n in (10, 9, 2))},
+        stuck = lambda oid: {"id": oid, "status": "stuck", "stuck_by": "denials", "task": "p1-t2-builders"}  # noqa: E731
+        rec = types.SimpleNamespace(orders={oid: stuck(oid) for oid in ("wo%d" % n for n in (10, 9, 2))},
                                     tasks={}, goals={}, phases={})      # v22.3: the lists are read too
-        self.assertEqual([j["order"] for j in floor.stuck_jobs(rec)], ["wo-%d" % n for n in (2, 9, 10)])
-        rec = types.SimpleNamespace(orders={oid: stuck(oid) for oid in ("job-12", "job-3")},
+        self.assertEqual([j["order"] for j in floor.stuck_jobs(rec)], ["wo%d" % n for n in (2, 9, 10)])
+        rec = types.SimpleNamespace(orders={oid: stuck(oid) for oid in ("p1-t4-wo12-work", "p2-t9-wo3-work")},
                                     tasks={}, goals={}, phases={})
-        self.assertEqual([j["order"] for j in floor.stuck_jobs(rec)], ["job-3", "job-12"])
+        self.assertEqual([j["order"] for j in floor.stuck_jobs(rec)], ["p2-t9-wo3-work", "p1-t4-wo12-work"])
 
 
 if __name__ == "__main__":

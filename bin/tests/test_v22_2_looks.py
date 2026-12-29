@@ -22,11 +22,11 @@ class LightOrStrict(I.Inspected):
 
     def test_the_planner_marks_an_order(self):
         for words, want in ((["--risk", "access,data"], ["data", "access"]), (["--risk", "none"], []), ([], None)):
-            r = self.run_board("add", "order", "alpha-t1", "smiths", "--covers", "alpha-t1-r1", *words, where="planner")
+            r = self.add_order("--covers", "t1302-r1", *words, task="p1-t1302-smiths", stem="smiths")
             self.assertEqual(r.returncode, 0, r.stderr)
             for oid in r.stdout.split(" added")[0].split():
                 self.assertEqual(self.o(oid).get("risk"), want)
-        r = self.run_board("add", "order", "alpha-t1", "smiths", "--risk", "money", where="planner")
+        r = self.add_order("--risk", "money", task="p1-t1302-smiths", stem="smiths")
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("--risk is any of data (stored data)", r.stderr)
 
@@ -47,7 +47,7 @@ class LightOrStrict(I.Inspected):
 
     def test_a_light_mark_is_raised_and_stays_raised_onto_the_code_order(self):
         tests = self.report(risk=[])
-        code = self.board.add_order(self.vault, "alpha-t1", "smiths", NOW, who="planner", after=[tests],
+        code = self.board.add_order(self.vault, "p1-t1302-smiths", "smiths", NOW, who="planner", after=[tests],
                                     covers=self.reqs, extra={"kind": "code", "risk": []})
         self.deny(tests, self.fault(), risk="strict", touches=["contract"])
         self.assertEqual(self.o(tests)["raised"], ["contract"])
@@ -59,13 +59,13 @@ class LightOrStrict(I.Inspected):
 
     def test_a_raise_reaches_the_code_order_past_a_replaced_tests_order(self):
         tests = self.report()
-        code = self.board.add_order(self.vault, "alpha-t1", "smiths", NOW, who="planner", after=[tests],
+        code = self.board.add_order(self.vault, "p1-t1302-smiths", "smiths", NOW, who="planner", after=[tests],
                                     covers=self.reqs, extra={"kind": "code"})
         for n in (1, 2):
             self.deny(tests, self.fault(**({"on": "named"} if n == 2 else {})), risk="strict", touches=["data"])
             if n == 1:
                 self.report(oid=tests, at=NOW + MIN)
-        new = self.board.add_order(self.vault, "alpha-t1", "smiths", NOW, who="planner", covers=self.reqs,
+        new = self.board.add_order(self.vault, "p1-t1302-smiths", "smiths", NOW, who="planner", covers=self.reqs,
                                    extra={"kind": "tests"})
         self.board.withdraw(self.vault, tests, new, "planner", NOW + 2 * MIN)
         self.board.settle(self.vault, NOW + 2 * MIN)
@@ -79,13 +79,13 @@ class LightOrStrict(I.Inspected):
     def test_the_planner_s_mark_reaches_what_goes_on_from_the_order(self):
         """Marked by the planner and judged strict: its replacement and its code order are strict, marked or not."""
         tests = self.report(risk=["data"])
-        code = self.board.add_order(self.vault, "alpha-t1", "smiths", NOW, who="planner", after=[tests],
+        code = self.board.add_order(self.vault, "p1-t1302-smiths", "smiths", NOW, who="planner", after=[tests],
                                     covers=self.reqs, extra={"kind": "code"})
         for n in (1, 2):
             self.deny(tests, self.fault(**({"on": "named"} if n == 2 else {})), risk="strict", touches=["data"])
             if n == 1:
                 self.report(oid=tests, at=NOW + MIN)
-        new = self.board.add_order(self.vault, "alpha-t1", "smiths", NOW, who="planner", covers=self.reqs,
+        new = self.board.add_order(self.vault, "p1-t1302-smiths", "smiths", NOW, who="planner", covers=self.reqs,
                                    extra={"kind": "tests", "risk": []})
         self.board.withdraw(self.vault, tests, new, "planner", NOW + 2 * MIN)
         self.assertEqual(self.o(new).get("raised"), ["data"])
@@ -97,7 +97,7 @@ class LightOrStrict(I.Inspected):
 
     def test_a_raise_reaches_the_replacement_of_a_code_order_nobody_picked(self):
         tests = self.report()
-        code, new = [self.board.add_order(self.vault, "alpha-t1", "smiths", NOW, who="planner", after=[tests],
+        code, new = [self.board.add_order(self.vault, "p1-t1302-smiths", "smiths", NOW, who="planner", after=[tests],
                                           covers=self.reqs, extra={"kind": "code", "risk": risk}) for risk in (["access"], [])]
         self.board.change(self.vault, new, {"after": []}, "kit", NOW)
         self.filed(tests, self.answer(tests, risk="strict", touches=["data"]))
@@ -144,7 +144,7 @@ class LightOrStrict(I.Inspected):
 
     def test_every_commit_since_the_pick_counts_and_what_a_merge_brought_in(self):
         self.write_config(CONFIG + BOARD + '[board.strict_paths]\nalpha = ["store/"]\n')
-        oid = self.board.add_order(self.vault, "alpha-t1", "smiths", NOW, who="planner", covers=self.reqs,
+        oid = self.board.add_order(self.vault, "p1-t1302-smiths", "smiths", NOW, who="planner", covers=self.reqs,
                                    extra={"kind": "tests"})
         self.board.settle(self.vault, NOW)
         self.board.pick(self.vault, oid, "smiths", NOW)
@@ -160,7 +160,7 @@ class LightOrStrict(I.Inspected):
         self.git("checkout", "-q", "main")
         self.git("merge", "-q", "--no-ff", "-m", "m", "side")
         sha = self.git("rev-parse", "HEAD")
-        merge = self.board.add_order(self.vault, "alpha-t1", "smiths", NOW, who="planner", covers=self.reqs,
+        merge = self.board.add_order(self.vault, "p1-t1302-smiths", "smiths", NOW, who="planner", covers=self.reqs,
                                      extra={"kind": "tests"})
         self.board.settle(self.vault, NOW)
         self.board.pick(self.vault, merge, "smiths", NOW)
@@ -196,7 +196,7 @@ class SecondLook(I.Inspected):
         oid = self.looked(self.fault(question="not built"))
         far = self.fault(question="not built", where="tests/test_far.py:1", what="another stub passes")
         self.not_ruled(oid, self.answer(oid, "deny", faults=[dict(far, on="named")]),
-                       "no earlier denial named alpha-t1-r1 for 'not built' in tests/test_far.py")
+                       "no earlier denial named t1302-r1 for 'not built' in tests/test_far.py")
         self.filed(oid, self.answer(oid, "confirm", later=[far]))
 
     def test_a_new_fault_further_down_the_same_file_may_be_a_later_one(self):
@@ -226,8 +226,8 @@ class SecondLook(I.Inspected):
         for front, want in (({"type": "chore", "component": "vault"}, "open"), ({"type": "chore", "component": "alpha"}, "planned"),
                             ({"type": "task", "component": "alpha"}, "planned")):
             rec = self.rec()
-            rec.tasks["alpha-t1"]["front"].update(front)
-            item = self.ins._task_for(rec, {"id": "x", "task": "alpha-t1"}, self.fault(), [])
+            rec.tasks["p1-t1302-smiths"]["front"].update(front)
+            item = self.ins._task_for(rec, {"id": "x", "task": "p1-t1302-smiths"}, self.fault(), [])
             self.assertEqual((item["front"]["type"], item["front"]["tags"], item["front"]["state"]),
                              ("chore", ["chore"], want), "no section is behind it, and the loop orders an open one")
 
@@ -265,13 +265,13 @@ class SecondLook(I.Inspected):
     def test_one_found_beside_a_chore_of_the_owner_s_is_the_planner_s_to_give_out(self):
         import floor
         with self.board.locked(self.vault):
-            item = json.loads(json.dumps(self.rec().tasks["alpha-t1"]))
+            item = json.loads(json.dumps(self.rec().tasks["p1-t1302-smiths"]))
             item["front"].update(component="owner", type="chore")
             self.board._save(self.vault, self.rec(), "tasks", item, "test", NOW, "set", {})
         oid = self.looked()
         self.filed(oid, self.answer(oid, "confirm", later=[
             self.fault(2, "not built", where="tests/test_far.py:1", what="a stub passes the far test")]))
-        new = self.rec().tasks["alpha-t2"]
+        new = self.rec().tasks["p1-t1306-smiths"]
         self.assertEqual(new["front"]["component"], "alpha", "the repository its commit is in")
         self.assertFalse(floor.no_orders_for(new))
 
@@ -280,15 +280,15 @@ class SecondLook(I.Inspected):
         oid = self.looked()
         self.filed(oid, self.answer(oid, "confirm", later=[
             self.fault(2, "not built", where="tests/test_far.py:1", what="a stub passes the far test")]))
-        new = self.board.add_order(self.vault, "alpha-t2", "smiths", NOW, who="kit", covers=[], extra={"kind": "chore"})
+        new = self.board.add_order(self.vault, "p1-t1306-smiths", "smiths", NOW, who="kit", covers=[], extra={"kind": "chore"})
         self.board.settle(self.vault, NOW)
         self.board.pick(self.vault, new, "smiths", NOW)
         self.reqs = []
         self.report(oid=new, files={"tests/test_far.py": "far = 2\n"}, at=NOW + MIN)
         said = "\n".join(self.ins.brief(self.config(), new))
         self.assertIn("- none: a chore", said)
-        self.assertIn("alpha-t2 \u00b7 a stub passes the far test", said)
-        self.assertIn("alpha-t1-r2, not built, at tests/test_far.py:1: a stub passes the far test", said)
+        self.assertIn("p1-t1306-smiths \u00b7 a stub passes the far test", said)
+        self.assertIn("t1302-r2, not built, at tests/test_far.py:1: a stub passes the far test", said)
 
     def test_a_page_s_heading_and_a_line_s_anchor(self):
         for where, want in (("Specs/The Clock.md#Tick", ("Specs/The Clock.md", [])), ("a/b.py#L12", ("a/b.py", [(12, 12)])),
@@ -313,16 +313,16 @@ class SecondLook(I.Inspected):
         self.filed(oid, self.answer(oid, "confirm", later=[self.fault(2, "not built", where="tests/test_far.py:1")]))
         import floor
         floor.opens_pass(self.config(), NOW + 3 * MIN)
-        self.assertEqual(self.rec().tasks["alpha-t2"]["front"]["state"], "open", "the floor opens it by itself")
-        r = self.run_board("set", "alpha-t2", "state=done", where="planner")
+        self.assertEqual(self.rec().tasks["p1-t1306-smiths"]["front"]["state"], "open", "the floor opens it by itself")
+        r = self.run_board("set", "p1-t1306-smiths", "state=done", where="planner")
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("it says why it is no fault", r.stderr)
-        r = self.run_board("set", "alpha-t2", "state=done", "why=the page names a stub", where="planner")
+        r = self.run_board("set", "p1-t1306-smiths", "state=done", "why=the page names a stub", where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
-        task = self.rec().tasks["alpha-t2"]
+        task = self.rec().tasks["p1-t1306-smiths"]
         self.assertEqual(task["front"]["state"], "done")
         self.assertIn("closed with no order: the page names a stub", task["log"][-1])
-        r = self.run_board("set", "alpha-t1", "state=done", "why=x", where="planner")
+        r = self.run_board("set", "p1-t1302-smiths", "state=done", "why=x", where="planner")
         self.assertNotEqual(r.returncode, 0, "a task of the planner's own is ended by its orders")
 
     def looked(self, *faults, files=None):
@@ -339,8 +339,8 @@ class SecondLook(I.Inspected):
         o = self.o(oid)
         self.assertEqual(o["rulings"][-1]["failed"], self.reqs)
         self.assertEqual([f["question"] for f in o["rulings"][-1]["faults"]], ["exercises", "not built", "can pass"])
-        for words in ("1. alpha-t1-r1, exercises, at tests/test_clock.py:1: it pins the header", "a stub passes",
-                      "3. alpha-t1-r2, can pass"):
+        for words in ("1. t1302-r1, exercises, at tests/test_clock.py:1: it pins the header", "a stub passes",
+                      "3. t1302-r2, can pass"):
             self.assertIn(words, o["notes"][-1])
         import theloop
         self.assertIn("two fixtures disagree", theloop.tell_line(self.rec(), o, "smiths"))
@@ -361,14 +361,14 @@ class SecondLook(I.Inspected):
         r = self.filed(oid, self.answer(oid, "confirm", later=[far, far]))
         self.assertEqual(self.o(oid)["status"], "done")
         new = sorted(set(self.rec().tasks) - before)
-        self.assertEqual(new, ["alpha-t2"])
-        self.assertIn("filed for the planner: alpha-t2", r.stdout)
-        task = self.rec().tasks["alpha-t2"]
+        self.assertEqual(new, ["p1-t1306-smiths"])
+        self.assertIn("filed for the planner: p1-t1306-smiths", r.stdout)
+        task = self.rec().tasks["p1-t1306-smiths"]
         self.assertEqual((task["front"]["component"], task["front"]["goal"], task["from_order"]),
-                         ("alpha", "[[clock-g1]]", oid))
+                         ("alpha", "[[p1-clock1]]", oid))
         with open(os.path.join(self.vault, task["note"])) as h:
             self.assertIn("a stub passes the far test", h.read())
-        self.assertEqual([f["task"] for f in self.o(oid)["rulings"][-1]["filed"]], ["alpha-t2"])
+        self.assertEqual([f["task"] for f in self.o(oid)["rulings"][-1]["filed"]], ["p1-t1306-smiths"])
 
     def test_the_task_is_filed_once_not_at_each_look(self):
         self.write_config(CONFIG + BOARD + "denials_before_stuck = 3\n")
@@ -376,10 +376,10 @@ class SecondLook(I.Inspected):
         far = self.fault(2, "not built", where="tests/test_far.py:1", what="a stub passes the far test")
         self.deny(oid, self.fault(on="named"), later=[far])
         self.report(oid=oid, files={"tests/test_clock.py": "x = 4\n"}, at=NOW + 2 * MIN)
-        self.assertIn("filed already as tasks, not to be named again: alpha-t2",
+        self.assertIn("filed already as tasks, not to be named again: p1-t1306-smiths",
                       "\n".join(self.ins.brief(self.config(), oid)))
         self.filed(oid, self.answer(oid, "confirm", later=[dict(far, what="said in other words")]))
-        self.assertEqual(sorted(t for t in self.rec().tasks if t.startswith("alpha-")), ["alpha-t1", "alpha-t2"])
+        self.assertEqual(sorted(t for t, x in self.rec().tasks.items() if x["front"].get("component") == "alpha"), ["p1-t1302-smiths", "p1-t1306-smiths"])
 
     def test_each_of_the_four_exceptions_still_denies_naming_the_look_it_overturns(self):
         self.write_config(CONFIG + BOARD + "denials_before_stuck = 9\n")
@@ -406,7 +406,7 @@ class SecondLook(I.Inspected):
         self.assertEqual(self.o(oid)["status"], "stuck")
 
     def test_the_code_phase_begins_its_own_looks(self):
-        oid = self.board.add_order(self.vault, "alpha-t1", "smiths", NOW, who="planner", covers=self.reqs,
+        oid = self.board.add_order(self.vault, "p1-t1302-smiths", "smiths", NOW, who="planner", covers=self.reqs,
                                    extra={"kind": "one", "phase": "tests"})
         self.board.settle(self.vault, NOW)
         self.board.pick(self.vault, oid, "smiths", NOW)
@@ -436,9 +436,9 @@ class Measured(I.Inspected):
                          (oid, "tests", "deny", "strict", 1, "alpha"))
         self.assertEqual((first["waited"], first["took"]), (5 * MIN, 7 * MIN))
         self.assertEqual([(f["requirement"], f["question"]) for f in first["faults"]],
-                         [("alpha-t1-r1", "exercises"), ("alpha-t1-r2", "can pass")])
+                         [("t1302-r1", "exercises"), ("t1302-r2", "can pass")])
         self.assertEqual((second["look"], second["waited"], second["took"], second["filed"]),
-                         (2, MIN, 3 * MIN, ["alpha-t2"]))
+                         (2, MIN, 3 * MIN, ["p1-t1306-smiths"]))
 
     def test_the_time_it_was_the_owner_s_is_no_ruling_time(self):
         config, oid = self.config(), self.report(at=NOW)
@@ -456,7 +456,7 @@ class Measured(I.Inspected):
 
     def test_a_fault_found_later_in_confirmed_work_is_recorded_once(self):
         oid = self.report()
-        form = ("fault", oid, "--requirement", "alpha-t1-r1", "--where", "store/clock.py:1", "--what", "it drops a commit")
+        form = ("fault", oid, "--requirement", "t1302-r1", "--where", "store/clock.py:1", "--what", "it drops a commit")
         r = self.run_board(*form, where="smiths")
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("was never confirmed", r.stderr)
@@ -464,7 +464,7 @@ class Measured(I.Inspected):
         r = self.run_board(*form, where="smiths")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.o(oid)["status"], "done", "it moves nothing")
-        self.assertEqual([(f["requirement"], f["by"]) for f in self.o(oid)["found_later"]], [("alpha-t1-r1", "smiths")])
+        self.assertEqual([(f["requirement"], f["by"]) for f in self.o(oid)["found_later"]], [("t1302-r1", "smiths")])
         self.assertEqual([(l["order"], l["risk"]) for l in self.record("found later")], [(oid, "light")])
         self.assertNotEqual(self.run_board(*form, where="inspector").returncode, 0, "recorded already")
 

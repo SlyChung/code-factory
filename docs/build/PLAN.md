@@ -1281,8 +1281,9 @@ file under `docs/build/v2.0.0/`.
 
 - [x] K1, catch up, as its own pull request: `main` at v21.11 merged in; a chore of the owner's whose run an agent asks for is
   on the planner's list (`bin/floor.py`, `bin/tests/test_v2_0_0_catch_up.py`); the front door's test.
-- [ ] K2, the names.
-- [ ] K3, commits and letters.
+- [x] K2, the names: one file builds and reads them (`hooks/names.py`), one page says them (`method/naming.md`); numbers given once
+  (`bin/board.py`, `bin/tests/test_v2_0_0_names_board.py`, `tests/test_v2_0_0_names.py`).
+- [x] K3, commits and letters (`hooks/mailnames.py`, the fence's LETTER_NAME, the `commit-msg` hook).
 - [ ] K4, tests prove the spec.
 - [ ] K5, tags from before.
 - [ ] K6, the kit's own version.

@@ -6,8 +6,8 @@ import unittest
 
 import test_board_source as tb
 
-FIRST = "2026-10-28-parcels-clock-t5-load-test"
-DONE = "2026-10-27-pipeworks-clock-t2-reindex"
+FIRST = "2026-10-28-parcels-t5-load-test"
+DONE = "2026-10-27-pipeworks-t2-reindex"
 
 
 class Times(tb.Board):
@@ -15,7 +15,7 @@ class Times(tb.Board):
         path = self.P("correspondence", "runs", FIRST + ".md")
         os.utime(path, (tb.NOON - 3 * 3600, tb.NOON - 3 * 3600))
         row = self.board()["queue"][0]
-        self.assertEqual((row["batch"], row["t"]), ("clock-g2-close", tb.NOON - 3 * 3600))
+        self.assertEqual((row["batch"], row["t"]), ("p1-clock2-close", tb.NOON - 3 * 3600))
 
     def test_a_handled_request_carries_its_verdict_s_time(self):
         path = self.P("correspondence", "runs", "handled", DONE + ".verdict.md")

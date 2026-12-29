@@ -5,7 +5,7 @@ monitor (Health's counts, the waiting graph) and `factory mail sweep`.
 A letter is **about a closed task** when it names at least one task, goal or work order, and every one it names is
 closed on the board:
   - what it names: the `**Task:**` header's board IDs; a board ID in its file name (mailnames) or its subject; a work
-    order, `wo-<n>` in its name or `<wo_prefix>-<n>` (any case) in its subject;
+    order, in either form (wo27), in its name or its subject (hooks/names.py);
   - closed: a task `done`, a goal `accomplished`; a work order, when the task whose `orders:` lists it is done (the
     board is the record of which task a work order belongs to).
 Anything the board does not know (no such task, a work order no task lists) is not closed: nothing is filed on a guess.
@@ -16,7 +16,7 @@ it is filed once read (mail/PROTOCOL.md, "Finishing with a letter").
 Only a letter's header block is read (the lines before its first blank line), never its body. Standard library and
 the kit's own vaultnotes and mailnames.
 
-    mailclosed.py list <folder> --vault <dir> [--wo-prefix WO] [--notice-days 1] [--skip-sender <stem>]
+    mailclosed.py list <folder> --vault <dir> [--notice-days 1] [--skip-sender <stem>]
         one line per finished letter at the folder's top: <rule><TAB><name><TAB><reason>; exit 0 (nothing, or an
         unreadable vault, prints nothing)
 """
@@ -30,11 +30,11 @@ for _p in (HERE, os.path.join(os.path.dirname(HERE), "hooks")):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 import mailnames  # noqa: E402
+import names  # noqa: E402
 import vaultnotes as vn  # noqa: E402
 
 HEAD_BYTES = 8192
 HEADER_RE = re.compile(r"^\*\*([A-Za-z][A-Za-z ]{0,40}):\*\*\s*(.*)$")
-ID_IN_TEXT_RE = re.compile(r"(?<![a-z0-9-])((?:(?![tg][0-9]+-)[a-z0-9]+-)+[tg][0-9]+)(?![a-z0-9])")
 CLOSED = {"task": "done", "goal": "accomplished"}
 NOTICE_OPENINGS = ("nothing", "none", "awareness", "no action", "for the record", "for your information", "fyi")   # v17.3
 CLAUSE_RE = re.compile(r"\s*[,;:\u2014\u2013]\s*|\s+-\s+|\.(?:\s+|$)")   # a full stop too (#24's review)
@@ -72,8 +72,8 @@ def board(vault):
 
 
 def _board(vault):
-    """-> {"states": {board ID: state}, "orders": {prefix (lower case): {number: task ID}}} from the vault's goals and
-    tasks (flat or grouped); empty when the vault cannot be read."""
+    """-> {"states": {board ID: state}, "orders": {number: (order, task ID)}, "goals": {any name of a goal, a former one too: the
+    one it has}} from the vault's goals and tasks (flat or grouped); empty when the vault cannot be read."""
     states, orders = {}, {}
     for folder, parse in ((vn.GOALS, vn.parse_goal), (vn.TASKS, vn.parse_task)):
         found = vn.grouped_notes(os.path.join(vault, folder), vault=vault)
@@ -87,10 +87,10 @@ def _board(vault):
                 continue
             states[nid] = note["state"]
             for o in note.get("orders") or []:
-                m = re.fullmatch(r"\s*([A-Za-z][A-Za-z0-9_]*)-([0-9]{1,6})\s*", str(o))
-                if m:
-                    orders.setdefault(m.group(1).lower(), {})[int(m.group(2))] = nid
-    return {"states": states, "orders": orders}
+                n = names.number_in("orders", vn.board_id(str(o)))
+                if n:
+                    orders[n] = (vn.board_id(str(o)), nid)
+    return {"states": states, "orders": orders, "goals": vn.goal_names(vault)}
 
 
 class Cached:
@@ -136,49 +136,60 @@ def head(path):
     return out
 
 
-def named(name, hd, wo_prefix):
-    """-> (board IDs, work-order numbers) a letter names: its Task header, its name, its subject."""
+def named(name, hd):
+    """-> (the tasks by number and the goals by name, the work orders' numbers) a letter names: its Task header, its name, its
+    subject. A goal the letter's name may begin with is said as p3-clock-ready*: which goal it is, if any, only the board says."""
     ids, wos = set(), set()
-    ids.update(ID_IN_TEXT_RE.findall(_bare(hd.get("task", "")).lower()))
-    subject = _bare(hd.get("subject", ""))
-    ids.update(ID_IN_TEXT_RE.findall(subject.lower()))
-    parsed = mailnames.parse(name)
-    if parsed:
-        if parsed["task"]:
-            ids.add(parsed["task"])
-        if parsed["wo"]:
-            wos.add(parsed["wo"])
-    for p in {(wo_prefix or "WO").lower(), "wo"}:
-        wos.update(int(n) for n in re.findall(r"(?<![a-z0-9])%s-([0-9]{1,6})(?![0-9])" % re.escape(p), subject.lower()))
+    parsed = mailnames.parse(name) or {}
+    said = re.sub(r"[A-Za-z0-9]+", lambda m: m.group(0).lower() if names.kind_of(m.group(0).lower()) == "orders" else m.group(0),
+                  _bare(hd.get("subject", "")))                   # a subject's WO7 is an order; its T1 is no task, but a part or a type
+    text = _bare(hd.get("task", "")).lower() + " " + said
+    for n in names.in_text(text) + names.owners_in(text) + [parsed.get("task")]:
+        kind = names.kind_of(n)
+        if kind == "orders":
+            wos.add(names.number_in(kind, n))
+        elif kind in ("tasks", "goals"):
+            ids.add(names.short(n))
+    if names.goal_at(parsed.get("slug")) and not (parsed.get("task") or parsed.get("wo")):       # a number says it (mailnames.about)
+        ids.add(parsed["slug"] + "*")
+    if parsed.get("wo"):
+        wos.add(parsed["wo"])
     return ids, wos
 
 
-def closed(name, hd, brd, wo_prefix):
-    """-> why a letter is about a closed task ("clock-t2 done", "job-7 (clock-t2) done"), or None: it names nothing,
+def closed(name, hd, brd):
+    """-> why a letter is about a closed task ("p1-t2-builders done", "p1-t2-wo7-keep-old-store done"), or None: it names nothing,
     names something open, or something the board does not know."""
-    ids, wos = named(name, hd, wo_prefix)
-    return closed_named(ids, wos, brd, wo_prefix)
+    ids, wos = named(name, hd)
+    return closed_named(ids, wos, brd)
 
 
-def closed_named(ids, wos, brd, wo_prefix):
+def closed_named(ids, wos, brd):
     """closed(), from what named() found (a reader that keeps it per letter asks again as the board changes)."""
     if not ids and not wos:
         return None
     states = brd.get("states") or {}
-    by_number = (brd.get("orders") or {}).get((wo_prefix or "WO").lower(), {})
+    by_number, tasks = brd.get("orders") or {}, {names.short(i): i for i in states}
+    tasks.update((former, g) for former, g in (brd.get("goals") or {}).items() if g in states)
     why = []
     for i in sorted(ids):
-        st = states.get(i)
-        if st is None or st != CLOSED["goal" if re.search(r"-g[0-9]+$", i) else "task"]:
+        if i.endswith("*"):                                       # a slug's first words: the goal they begin with, if any
+            nid = tasks.get(max((g for g in tasks if (i[:-1] + "-").startswith(g + "-")), key=len, default=None))
+            if nid is None:
+                continue
+        else:
+            nid = tasks.get(i)
+        st = states.get(nid)
+        if st is None or st != CLOSED["goal" if names.kind_of(nid) == "goals" else "task"]:
             return None
-        why.append("%s %s" % (i, st))
+        why.append("%s %s" % (nid, st))
     for n in sorted(wos):
-        tid = by_number.get(n)
+        order, tid = by_number.get(n) or (None, None)
         if tid is None or states.get(tid) != "done":
             return None
-        if tid not in ids:
-            why.append("%s-%d (%s) done" % ((wo_prefix or "WO").lower(), n, tid))
-    return ", ".join(why)
+        if names.short(tid) not in ids:
+            why.append("%s done" % order)
+    return ", ".join(why) or None
 
 
 def is_notice(ask):
@@ -198,10 +209,10 @@ def is_notice(ask):
     return not any(asks(c) for c in [first[len(o):] for o in NOTICE_OPENINGS if first.startswith(o)][:1] + clauses[1:])
 
 
-def finished(path, brd, wo_prefix, notice_seconds, now=None):
+def finished(path, brd, notice_seconds, now=None):
     """-> ("closed task", why) at any age; ("notice", its ask) once its file is older than notice_seconds; else None."""
     hd = head(path)
-    why = closed(os.path.basename(path), hd, brd, wo_prefix)
+    why = closed(os.path.basename(path), hd, brd)
     if why:
         return ("closed task", why)
     if is_notice(hd.get("asking for")):
@@ -251,7 +262,6 @@ def main(argv):
     ls = sub.add_parser("list")
     ls.add_argument("folder")
     ls.add_argument("--vault", required=True)
-    ls.add_argument("--wo-prefix", default="WO")
     ls.add_argument("--notice-days", type=float, default=1.0)
     ls.add_argument("--skip-sender", default="")
     a = p.parse_args(argv)
@@ -262,7 +272,7 @@ def main(argv):
         parsed = mailnames.parse(name)
         if a.skip_sender and parsed and parsed["sender"] == a.skip_sender:
             continue
-        got = finished(path, brd, a.wo_prefix, a.notice_days * 86400)
+        got = finished(path, brd, a.notice_days * 86400)
         if got:
             print("%s\t%s\t%s" % (got[0], name, " ".join(got[1].split())[:120]))
     return 0

@@ -17,6 +17,8 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import test_v19_2_run_form as R  # noqa: E402
+import floor  # noqa: E402
+import names  # noqa: E402
 
 NOW = R.NOW
 
@@ -26,9 +28,8 @@ class AnyOrder(R.RunForm):
         return self.run_board(*args, where="readers")
 
     def mail_order(self, kind="mail"):
-        rec = self.board.load(self.vault)
-        oid = self.board._next(rec.orders, self.board.ORDER_RE, "wo-")
-        self.board.add_mail_order(self.vault, "readers", "readers/2026-11-20-conductor-clock-t2-stage.md", oid, NOW,
+        oid = floor.reserve_number(self.config(), "mail")
+        self.board.add_mail_order(self.vault, "readers", "readers/2026-11-20-conductor-t2-stage.md", oid, NOW,
                                   kind=kind)
         r = self.as_readers("pick", oid)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -36,34 +37,33 @@ class AnyOrder(R.RunForm):
 
     def test_a_mail_order_with_a_real_task_files_and_is_held(self):
         oid = self.mail_order()
-        r = self.as_readers("run", oid, "--task", "clock-t2", *self.whole())
+        r = self.as_readers("run", oid, "--task", "p1-t2-builders", *self.whole())
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        names = [n for n in self.queue() if "wo-%s" % oid[len("wo-"):] in n]
-        self.assertEqual(len(names), 1, self.queue())
+        found = [n for n in self.queue() if names.short(oid) in n]
+        self.assertEqual(len(found), 1, self.queue())
         import fleetruns
-        f = fleetruns.parse(self.config(), os.path.join(self.root, "mail", "runs", names[0]))["fields"]
-        self.assertEqual((f["task"], f["wo"]), ("clock-t2", oid[len("wo-"):]))
+        f = fleetruns.parse(self.config(), os.path.join(self.root, "mail", "runs", found[0]))["fields"]
+        self.assertEqual((f["task"], f["wo"]), ("p1-t2-builders", str(names.number_in("orders", oid))))
         o = self.order(oid)
         self.assertEqual(o["status"], "held")
-        self.assertEqual((o["links"][-1]["kind"], o["links"][-1]["id"]), ("run", names[0][:-3]))
+        self.assertEqual((o["links"][-1]["kind"], o["links"][-1]["id"]), ("run", found[0][:-3]))
 
     def test_an_answer_order_files_with_its_task(self):
-        rec = self.board.load(self.vault)
-        oid = self.board._next(rec.orders, self.board.ORDER_RE, "wo-")
-        self.board.add_question_order(self.vault, "readers", "q-9", oid, NOW)
+        oid = floor.reserve_number(self.config(), "answer")
+        self.board.add_question_order(self.vault, "readers", "q9", oid, NOW)
         r = self.as_readers("pick", oid)
         self.assertEqual(r.returncode, 0, r.stderr)
-        r = self.as_readers("run", oid, "--task", "clock-t2", *self.whole())
+        r = self.as_readers("run", oid, "--task", "p1-t2-builders", *self.whole())
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(self.order(oid)["status"], "held")
 
     def test_a_task_that_does_not_exist_is_refused_in_one_line(self):
         oid = self.mail_order()
         before = self.queue()
-        r = self.as_readers("run", oid, "--task", "clock-t999", *self.whole())
+        r = self.as_readers("run", oid, "--task", "p1-t999-builders", *self.whole())
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertEqual(len(r.stderr.strip().splitlines()), 1, r.stderr)
-        self.assertIn("clock-t999", r.stderr)
+        self.assertIn("p1-t999-builders", r.stderr)
         self.assertEqual(self.queue(), before)
         self.assertEqual(self.order(oid)["status"], "picked")
 
@@ -76,10 +76,10 @@ class AnyOrder(R.RunForm):
         self.assertEqual(self.order(oid)["status"], "picked")
 
     def test_a_task_order_behaves_as_today_and_names_only_its_own_task(self):
-        r = self.form("run", self.wo, "--task", "clock-t9", *self.whole())
+        r = self.form("run", self.wo, "--task", "p1-t9-builders", *self.whole())
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
-        self.assertIn("clock-t2", r.stderr)
-        r = self.form("run", self.wo, "--task", "clock-t2", *self.whole())
+        self.assertIn("p1-t2-builders", r.stderr)
+        r = self.form("run", self.wo, "--task", "p1-t2-builders", *self.whole())
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(self.order()["status"], "held")
 

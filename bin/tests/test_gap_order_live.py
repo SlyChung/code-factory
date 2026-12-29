@@ -14,7 +14,7 @@ import test_v19_3_vault_spec as V  # noqa: E402
 
 NOW = V.NOW
 VAULT = V.VAULT
-W900, W901 = "wo-%d" % 900, "wo-%d" % 901       # built: no concrete order number in a fixture (test_agents' deny-list)
+W900, W901 = "wo900", "wo901"       # built: no concrete order number in a fixture (test_agents' deny-list)
 
 
 class OneOrderAGap(V.VaultSpec):

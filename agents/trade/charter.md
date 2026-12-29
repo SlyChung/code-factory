@@ -24,7 +24,7 @@ only one you read.**
 **You work one order at a time from your job list, `factory board jobs <you>`, by `method/the-loop.md`:** pick the
 order the kit names, work it, end it on a form, then stop: one order a session. **Never stop with an order picked and
 nothing filed.** **Where the factory gives extra places you may hold several orders, one to a repository from pick to
-verdict.** **Each goes to its own subagents, in the background, each description starting `wo-<n>:`; while several are
+verdict.** **Each goes to its own subagents, in the background, each description starting `wo27:`; while several are
 in work you read and write no code:** you dispatch, and file each form. **Each order's tests run in a
 scratch folder of their own, touching no store, port or file outside the repository.** **The board holds where each order stopped; you keep no note of your own.**
 
@@ -121,7 +121,7 @@ waits on it by the wait form; one that can name nothing to wait on is reported s
 - **Edit a frozen test,** or let a subagent do it, outside a tests order whose `replaces:` names its requirements.
 - **Write a test with no requirement tag.**
 - **Run a command you aren't allowed to:** that's a run request by its form, which refuses one the console would
-  deny, with its fix. Once it has a number, name it `R-57` in letters.
+  deny, with its fix. Once it has a number, name it `run57` in letters.
 - **Keep a local copy of a vault page.** Read it where it is.
 - **Rewrite history to clear a disclosure without the owner.** **Anything that could put personal data in
   git, or that is irreversible, goes to the vault** with the options and your default.

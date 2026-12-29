@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """v17.9 (K5, K8): a request that names a waiting one replaces it (claude_code_dev's V17.9 brief).
 
-  refiles   a request's number (R-57) or its name; the sender's own; another sender's, no request, or itself makes
+  refiles   a request's number (run57) or its name; the sender's own; another sender's, no request, or itself makes
             the new request invalid, with the fix (the fence's check is fleetruns.parse_bytes, so it says so as the
             request is written; the console's auto-deny otherwise)
   replace   the new request valid and settled: the old one, still waiting, moves to <runs>/withdrawn/ with
             `withdrawn: superseded by <the new one>`: no denial, no letter, no poke; logged as auto-deny's are. Only a
             waiting one; a running, run, denied or withdrawn one is left alone. An invalid new request replaces nothing.
             Where auto-deny runs (`factory runs`, the console) and in the watcher's runs pass
-  console   the new one shows "replaces R-57 (withdrawn)"; `factory run R-57` and `factory deny R-57` refuse with "R-57
-            is withdrawn (superseded by R-58); nothing ran", also when the replacement lands between reading and
+  console   the new one shows "replaces run57 (withdrawn)"; `factory run run57` and `factory deny run57` refuse with "run57
+            is withdrawn (superseded by run58); nothing ran", also when the replacement lands between reading and
             confirming
   K8        a request for a task its sender already has waiting requests for is allowed, with a note naming them
 
@@ -38,10 +38,11 @@ class Fixture(T.Console):
         import factory_config
         return factory_config.load(self.toml)
 
-    def req(self, slug, refiles=None, sender="builders", user=None, settled=True, task="clock-t2"):
+    def req(self, slug, refiles=None, sender="builders", user=None, settled=True, task="p1-t2-builders"):
         extra = "refiles: %s\n" % refiles if refiles else ""
         rid, path = self.file(T.request(cwd=self.P("builders"), user=user or self.user, extra=extra, sender=sender,
-                                        task=task), sender=sender, slug=slug, task=task)
+                                        task=task, **({} if task == "p1-t2-builders" else {"wo": "none"})),
+                              sender=sender, slug=slug, task=task, wo=task == "p1-t2-builders")
         if settled:
             os.utime(path, (OLD, OLD))
         return rid, path
@@ -75,12 +76,12 @@ class Replace(Fixture):
     def test_by_number(self):
         first, _ = self.req("first")
         self.numbered()
-        second, _ = self.req("second", refiles="R-1")
+        second, _ = self.req("second", refiles="run1")
         self.assertEqual(self.supersede(), [(first, second)])
         self.assertEqual(self.where(first), "withdrawn")
         self.assertEqual(self.where(second), "waiting")
         self.numbered()
-        self.assertEqual(self.line(first), ["withdrawn: superseded by R-2"])
+        self.assertEqual(self.line(first), ["withdrawn: superseded by run2"])
         self.no_letter_no_poke()
 
     def test_by_name_before_the_console_numbered_it(self):
@@ -126,16 +127,16 @@ class Replace(Fixture):
 
     def test_another_sender_s_is_invalid(self):
         theirs, _ = self.req("theirs", sender="readers")
-        self.numbered()                                   # theirs is R-1
+        self.numbered()                                   # theirs is run1
         self.assertInvalid(theirs, "not a request of builders")
-        self.assertInvalid("R-1", "not a request of builders")
+        self.assertInvalid("run1", "not a request of builders")
 
     def test_no_request_is_invalid(self):
-        self.assertInvalid("R-99", "no request R-99")
-        self.assertInvalid("2026-10-29-builders-clock-t2-%s-nowhere" % T.WO, "no request")
+        self.assertInvalid("run99", "no request run99")
+        self.assertInvalid("2026-10-29-builders-%s-nowhere" % T.WO, "no request")
 
     def test_itself_is_invalid(self):
-        name = "2026-10-29-builders-clock-t2-%s-second" % T.WO
+        name = "2026-10-29-builders-%s-second" % T.WO
         self.assertInvalid(name, "itself")
 
     def test_the_console_auto_denies_it_and_it_replaces_nothing(self):
@@ -193,18 +194,18 @@ class Replace(Fixture):
     def test_the_console_shows_one_request_and_refuses_the_old_one_by_name(self):
         first, _ = self.req("first")
         self.numbered()
-        second, _ = self.req("second", refiles="R-1")
+        second, _ = self.req("second", refiles="run1")
         self.numbered()
         import fleetruns
         listed = fleetruns.entries(self.config())
         self.assertEqual([e["id"] for e in listed], [second])
-        self.assertEqual(listed[0]["replaces"], "replaces R-1 (withdrawn)")
-        self.assertIn("It replaces R-1 (withdrawn).", listed[0]["lines"])
-        for args in (("run", "R-1"), ("deny", "R-1", "no"), ("run", first)):
+        self.assertEqual(listed[0]["replaces"], "replaces run1 (withdrawn)")
+        self.assertIn("It replaces run1 (withdrawn).", listed[0]["lines"])
+        for args in (("run", "run1"), ("deny", "run1", "no"), ("run", first)):
             with self.subTest(args=args):
                 code, out = self.factory(*args, answers="y\n")
                 self.assertEqual(code, 2, out)
-                self.assertIn("is withdrawn (superseded by R-2); nothing ran", out)
+                self.assertIn("is withdrawn (superseded by run2); nothing ran", out)
 
     def test_a_replacement_between_reading_and_confirming_refuses_the_run(self):
         first, path = self.req("first")
@@ -214,11 +215,11 @@ class Replace(Fixture):
         config = self.config()
         req = fleetruns.parse(config, path)
         shown_print = fleetruns.fingerprint(req["raw"])
-        self.req("second", refiles="R-1")
-        fleetruns.supersede(config)                # the owner reads R-1; meanwhile the watcher replaces it
+        self.req("second", refiles="run1")
+        fleetruns.supersede(config)                # the owner reads run1; meanwhile the watcher replaces it
         with self.assertRaises(fleetlib.Refused) as caught:
             fleetruns.execute(config, req, path, shown_print)
-        self.assertIn("R-1 is withdrawn (superseded by R-2); nothing ran", str(caught.exception))
+        self.assertIn("run1 is withdrawn (superseded by run2); nothing ran", str(caught.exception))
         self.assertNotIn("sudo", self.calls_text())
 
 
@@ -243,7 +244,7 @@ class FenceNote(Fixture):
             return ""
         return json.loads(out)["hookSpecificOutput"]["additionalContext"]
 
-    NEW = "2026-10-30-builders-clock-t2-%s-again.md" % T.WO
+    NEW = "2026-10-30-builders-%s-again.md" % T.WO
 
     def test_the_fence_refuses_another_sender_s_refiles(self):
         theirs, _ = self.req("theirs", sender="readers")
@@ -258,7 +259,7 @@ class FenceNote(Fixture):
         code, out, err = self.fence(self.NEW, T.request(cwd=self.P("builders"), user=self.user))
         self.assertEqual(code, 0, err)
         note = self.note(out)
-        self.assertIn("R-1 %s" % first, note)
+        self.assertIn("run1 %s" % first, note)
         self.assertIn("if this replaces one, add `refiles:`", note)
 
     def test_two_waiting(self):
@@ -271,7 +272,7 @@ class FenceNote(Fixture):
         self.assertIn(second, note)
 
     def test_none_for_another_task_or_another_sender(self):
-        self.req("other-task", task="clock-t3")
+        self.req("other-task", task="p1-t3-builders")
         self.req("theirs", sender="readers")
         code, out, err = self.fence(self.NEW, T.request(cwd=self.P("builders"), user=self.user))
         self.assertEqual(code, 0, err)

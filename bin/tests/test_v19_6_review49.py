@@ -36,7 +36,7 @@ class WakeAfterClear(Wd.Watched):
         self.turn(NOW)                                 # builders works self.wo (picked in setUp)
         T.holding_reading(config, NOW + MIN)
         self.turn(NOW + MIN)
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         self.turn(NOW + 2 * MIN)
         r = self.run_board("rule", self.wo, "confirm", where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -59,7 +59,7 @@ class Stopped(Wd.Watched):
     def test_told_then_held_is_not_named_on_health(self):
         config = self.config()
         T.write_meter(config, 5, NOW, share=0.1)
-        r = self.run_board("add", "order", "clock-t2", "readers", "--covers", "clock-t2-r1", where="planner")
+        r = self.add_order("--covers", "t2-r1")
         ro = r.stdout.split()[0]
         self.board.settle(self.vault, NOW)
         self.lane("readers", "idle", session="s1", session_t0=NOW - 3600, last_call=NOW - 3600)
@@ -135,7 +135,7 @@ class Small(Wd.Watched):
         self.assertIn("lift", said[0])
 
     def test_a_refused_pick_says_refused_once(self):
-        r = self.run_board("add", "order", "clock-t2", "readers", "--covers", "clock-t2-r1", where="planner")
+        r = self.add_order("--covers", "t2-r1")
         ro = r.stdout.split()[0]
         self.board.settle(self.vault, NOW)
         T.holding_reading(self.config(), NOW)
@@ -146,7 +146,7 @@ class Small(Wd.Watched):
         self.assertNotIn("refused: refused", r.stderr)
 
     def test_not_told_is_said_once_a_hold_for_the_same_orders(self):
-        r = self.run_board("add", "order", "clock-t2", "readers", "--covers", "clock-t2-r1", where="planner")
+        r = self.add_order("--covers", "t2-r1")
         ro = r.stdout.split()[0]
         self.board.settle(self.vault, NOW)
         self.assertEqual(self.run_board("pick", ro, where="readers").returncode, 0)        # as T.Holds' idle reader
@@ -154,7 +154,7 @@ class Small(Wd.Watched):
         self.turn(NOW)
         self.assertEqual(self.run_board("idle", "readers", where="readers").returncode, 0)
         self.turn(NOW + MIN)
-        self.run_board("add", "order", "clock-t2", "readers", where="planner")
+        self.add_order()
         T.holding_reading(self.config(), NOW + 2 * MIN)
         said = []
         for k in range(2, 6):

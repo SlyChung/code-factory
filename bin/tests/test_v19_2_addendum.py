@@ -25,15 +25,15 @@ W = Ls.L.W
 
 class A1TwoDenials(Ls.Lists):
     def report(self):
-        r = self.form("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one_commit")
+        r = self.form("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one_commit")
         self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_the_first_denial_returns_it_the_second_makes_it_stuck(self):
         self.report()
-        self.assertEqual(self.run_board("rule", self.wo, "deny", "--failed", "clock-t2-r1", "the test pins setup", where="inspector").returncode, 0)
+        self.assertEqual(self.run_board("rule", self.wo, "deny", "--failed", "t2-r1", "the test pins setup", where="inspector").returncode, 0)
         self.assertEqual(self.order()["status"], "picked")
         self.report()
-        r = self.run_board("rule", self.wo, "deny", "--failed", "clock-t2-r1", "still pins setup", where="inspector")
+        r = self.run_board("rule", self.wo, "deny", "--failed", "t2-r1", "still pins setup", where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
         o = self.order()
         self.assertEqual(o["status"], "stuck")
@@ -67,18 +67,18 @@ class A3NoticesWait(Ls.Lists):
 
 class A4OwnersChores(Ls.Lists):
     def test_an_owner_s_chore_keeps_its_state_and_gets_no_order(self):
-        self.board.add_task(self.vault, "clock-t8", "clock-g1", "Order the hardware", "keeper", NOW, component="owner",
+        self.board.add_task(self.vault, "p1-t8-builders", "p1-clock1", "Order the hardware", "keeper", NOW, component="owner",
                             kind="chore")
-        self.board.change(self.vault, "clock-t8", {"state": "open"}, who="keeper", now=NOW)
+        self.board.change(self.vault, "p1-t8-builders", {"state": "open"}, who="keeper", now=NOW)
         self.run_pass()
         self.run_pass(NOW + MIN)
         self.board.derive(self.vault, NOW + 2 * MIN)
         rec = self.board.load(self.vault)
-        self.assertEqual(rec.tasks["clock-t8"]["front"]["state"], "open")
-        self.assertEqual([o for o in rec.orders.values() if o.get("task") == "clock-t8"], [])
+        self.assertEqual(rec.tasks["p1-t8-builders"]["front"]["state"], "open")
+        self.assertEqual([o for o in rec.orders.values() if o.get("task") == "p1-t8-builders"], [])
         import floor
         # v19.3 (K1): the planner's list, where the orchestrator's was: an owner's chore is never an orders job
-        self.assertNotIn("orders@clock-t8", [j["id"] for j in floor.planner_jobs(self.config(), NOW + 2 * MIN)])
+        self.assertNotIn("orders@p1-t8-builders", [j["id"] for j in floor.planner_jobs(self.config(), NOW + 2 * MIN)])
 
 
 for _cls in (A1TwoDenials, A3NoticesWait, A4OwnersChores):

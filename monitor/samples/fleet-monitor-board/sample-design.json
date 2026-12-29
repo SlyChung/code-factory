@@ -4,15 +4,15 @@
   "change": -0.915,
   "current": {
    "build": 2,
-   "goal": "clock-g2",
+   "goal": "p1-clock2",
    "per_req": 0.17
   },
   "last": {
    "build": 4,
-   "goal": "clock-g1",
+   "goal": "p1-clock1",
    "per_req": 2.0
   },
-  "text": "clock-g2: 0.17 gaps found in build per requirement so far · clock-g1 ended at 2.00"
+  "text": "p1-clock2: 0.17 gaps found in build per requirement so far · p1-clock1 ended at 2.00"
  },
  "kinds": {
   "order": [
@@ -35,7 +35,7 @@
      "silent": 2,
      "untestable": 0
     },
-    "goal": "clock-g1",
+    "goal": "p1-clock1",
     "notes": 5,
     "per_req": {
      "contradiction": 0.5,
@@ -67,7 +67,7 @@
      "silent": 1,
      "untestable": 0
     },
-    "goal": "clock-g2",
+    "goal": "p1-clock2",
     "notes": 4,
     "per_req": {
      "contradiction": 0.0,
@@ -94,7 +94,7 @@
  },
  "next": {
   "gap_hunt": false,
-  "goal": "clock-g3",
+  "goal": "p1-clock3",
   "kinds": [
    [
     "silent",
@@ -116,9 +116,9 @@
    "age_days": 10,
    "found": "build",
    "kind": "silent",
-   "rel": "Questions/clock-g2/A commit that fails halfway.md",
+   "rel": "Questions/p1-clock2/A commit that fails halfway.md",
    "tasks": [
-    "clock-t5"
+    "p1-t5-builders"
    ],
    "title": "A commit that fails halfway"
   },
@@ -126,9 +126,9 @@
    "age_days": 3,
    "found": "build",
    "kind": "prerequisite",
-   "rel": "Questions/clock-g2/The ledger key.md",
+   "rel": "Questions/p1-clock2/The ledger key.md",
    "tasks": [
-    "clock-t9"
+    "p1-t9-builders"
    ],
    "title": "The ledger key"
   }
@@ -140,7 +140,7 @@
    "catch_rate": 0.2,
    "frozen": true,
    "gap_hunt": null,
-   "goal": "clock-g1",
+   "goal": "p1-clock1",
    "per_req": 2.0,
    "phase": null,
    "place": "accomplished",
@@ -155,7 +155,7 @@
    "catch_rate": 0.5,
    "frozen": false,
    "gap_hunt": true,
-   "goal": "clock-g2",
+   "goal": "p1-clock2",
    "per_req": 0.17,
    "phase": null,
    "place": "current",
@@ -170,7 +170,7 @@
    "catch_rate": null,
    "frozen": false,
    "gap_hunt": false,
-   "goal": "clock-g3",
+   "goal": "p1-clock3",
    "per_req": null,
    "phase": null,
    "place": "planned",
@@ -185,7 +185,7 @@
    "catch_rate": null,
    "frozen": false,
    "gap_hunt": null,
-   "goal": "ledger-g1",
+   "goal": "p1-ledger1",
    "per_req": null,
    "phase": null,
    "place": "planned",

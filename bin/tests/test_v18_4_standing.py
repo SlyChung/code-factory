@@ -70,7 +70,7 @@ class Standing(T.Console):
     def ran(self, block, verdict="ran, exit 0", by="owner", sender="builders", user=None, day="2026-10-2%d"):
         """A handled request with its verdict, as the console leaves them."""
         self.n += 1
-        rid = "%s-%s-clock-t2-%s-step-%d" % (day % (self.n % 9), sender, T.WO, self.n)
+        rid = "%s-%s-%s-step-%d" % (day % (self.n % 9), sender, T.WO, self.n)
         with open(os.path.join(self.handled, rid + ".md"), "w") as h:
             h.write(T.request(cwd=self.P("builders"), user=user or self.user, block=block, sender=sender))
         with open(os.path.join(self.handled, rid + ".verdict.md"), "w") as h:
@@ -87,7 +87,7 @@ class Standing(T.Console):
         return standing.approve(self.config(), cid, **kw)
 
     def by_template(self, template, values, sender="builders", extra="", slug="by-template"):
-        lines = ["---", "task: clock-t2", "wo: %d" % T.ORDER, "from: %s" % sender, "purpose: the same look again",
+        lines = ["---", "task: p1-t2-builders", "wo: %d" % T.ORDER, "from: %s" % sender, "purpose: the same look again",
                  "batch: fix", "template: %s" % template] + ["value.%s: %s" % kv for kv in values.items()]
         text = "\n".join(lines) + "\n" + extra + "---\n"
         return self.file(text, sender=sender, slug=slug)
@@ -366,8 +366,8 @@ class Boundary(Standing):
         self.path_template([self.root])
         box = self.P("correspondence/readers")
         os.makedirs(box, exist_ok=True)
-        open(os.path.join(box, "2026-10-29-orchestrator-clock-t2-a-note.md"), "w").close()
-        rid, path = self.by_template("peek", {"b1": os.path.join(box, "2026-10-29-orchestrator-clock-t2-a-note.md")})
+        open(os.path.join(box, "2026-10-29-orchestrator-t2-a-note.md"), "w").close()
+        rid, path = self.by_template("peek", {"b1": os.path.join(box, "2026-10-29-orchestrator-t2-a-note.md")})
         self.refused(rid, path, "mailbox")
 
     def test_a_path_outside_the_roots_is_refused(self):

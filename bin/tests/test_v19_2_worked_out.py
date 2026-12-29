@@ -19,7 +19,7 @@ NOW = S.NOW
 
 
 class WorkedOut(S.Status):
-    def state(self, task="clock-t2"):
+    def state(self, task="p1-t2-builders"):
         board.derive(self.vault, NOW)
         return board.load(self.vault).tasks[task]["front"]["state"]
 
@@ -46,27 +46,27 @@ class WorkedOut(S.Status):
         self.assertEqual(self.state(), "done")
 
     def test_a_task_with_no_orders_keeps_its_state(self):
-        self.assertEqual(self.state("gauge-t1"), "planned")
+        self.assertEqual(self.state("p1-t1301-builders"), "planned")
 
     def test_nothing_else_sets_a_worked_out_state(self):
         self.order()
         with self.assertRaises(board.Refused) as e:
-            board.change(self.vault, "clock-t2", {"state": "done"}, who="vault", now=NOW)
+            board.change(self.vault, "p1-t2-builders", {"state": "done"}, who="vault", now=NOW)
         self.assertIn("worked out from its orders", str(e.exception))
-        board.change(self.vault, "gauge-t1", {"state": "open"}, who="vault", now=NOW)     # no orders: the vault's
+        board.change(self.vault, "p1-t1301-builders", {"state": "open"}, who="vault", now=NOW)     # no orders: the vault's
 
     def test_a_goal_between_its_opening_and_its_sign_off(self):
         a = self.order()
         self.settle()
         board.derive(self.vault, NOW)
-        self.assertEqual(board.load(self.vault).goals["clock-g1"]["front"]["state"], "working")
+        self.assertEqual(board.load(self.vault).goals["p1-clock1"]["front"]["state"], "working")
         board.pick(self.vault, a, who="builders", now=NOW)
         board.report_done(self.vault, a, "abc1234", {}, who="builders", now=NOW)
         board.rule(self.vault, a, "confirm", None, who="inspector", now=NOW)
         board.derive(self.vault, NOW)
-        self.assertEqual(board.load(self.vault).goals["clock-g1"]["front"]["state"], "ready for review")
+        self.assertEqual(board.load(self.vault).goals["p1-clock1"]["front"]["state"], "ready for review")
         with self.assertRaises(board.Refused):
-            board.change(self.vault, "clock-g1", {"state": "working"}, who="vault", now=NOW)
+            board.change(self.vault, "p1-clock1", {"state": "working"}, who="vault", now=NOW)
 
     def test_the_disagreements_are_gone(self):
         self.assertFalse(hasattr(board, "disagreements"))
@@ -76,8 +76,8 @@ class WorkedOut(S.Status):
         self.settle()
         board.pick(self.vault, a, who="builders", now=NOW)
         changes = board.derive(self.vault, NOW, dry=True)
-        self.assertEqual([(c["id"], c["kept"], c["worked_out"]) for c in changes], [("clock-t2", "held", "claimed")])
-        self.assertEqual(board.load(self.vault).tasks["clock-t2"]["front"]["state"], "held", "a dry run writes nothing")
+        self.assertEqual([(c["id"], c["kept"], c["worked_out"]) for c in changes], [("p1-t2-builders", "held", "claimed")])
+        self.assertEqual(board.load(self.vault).tasks["p1-t2-builders"]["front"]["state"], "held", "a dry run writes nothing")
 
 
 if __name__ == "__main__":

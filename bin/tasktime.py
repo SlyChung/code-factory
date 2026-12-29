@@ -13,8 +13,13 @@ line to its `done` line (or now), falls in one bucket, so the buckets sum to the
 A task whose `open` line is not in the record (opened before v18.5) counts from its first line there, and says so:
 `unknown_before` is that time. Counts and times only.
 """
+import functools
 import json
 import os
+import sys
+
+sys.path[:0] = [p for p in (os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hooks"),) if p not in sys.path]
+import names as naming  # noqa: E402
 
 BUCKETS = ("waiting", "grounding", "trade", "inspector", "design", "owner", "agent")
 HOUR = 3600.0
@@ -38,12 +43,16 @@ def read(path):
     return out
 
 
+_short = functools.lru_cache(maxsize=1 << 16)(naming.short)         # asked of every line of the log for each task of the board
+
+
 def events(record, task):
-    """The task's own lines and its orders', in time order."""
-    orders = {e.get("order") for e in record if e.get("kind") == "issue" and e.get("task") == task}
-    mine = [e for e in record if (e.get("kind") == "task" and e.get("task") == task)
+    """The task's own lines and its orders', in time order, under any name it had (v2.0.0: its number is what it is)."""
+    task = _short(task)
+    orders = {e.get("order") for e in record if e.get("kind") == "issue" and _short(e.get("task")) == task}
+    mine = [e for e in record if (e.get("kind") == "task" and _short(e.get("task")) == task)
             or (e.get("kind") in ("issue", "move", "place") and e.get("order") in orders)
-            or (e.get("kind") in ("start", "hand") and e.get("for") == task)]
+            or (e.get("kind") in ("start", "hand") and _short(e.get("for")) == task)]
     return sorted(enumerate(mine), key=lambda p: (p[1]["t"], p[0]))
 
 

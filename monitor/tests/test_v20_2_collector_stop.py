@@ -49,7 +49,7 @@ class Base(unittest.TestCase):
 
     def never_returns(self, agent_stem):
         self.release.wait(30)
-        return "job-7"
+        return "wo7"
 
     def call(self, aid="trade-a", session="s1", t=None):
         self.store.observe("tool_call", {"id": aid, "t": iso(self.t[0] if t is None else t), "session": session,
@@ -97,7 +97,7 @@ class NothingWaitsUnderTheLock(Base):
         self.assertGreaterEqual(self.store.orders_unread, 1)
 
     def test_a_read_that_answers_is_used_as_before(self):
-        self.store.track_orders(lambda stem: "job-7" if stem == "trade-a" else None)
+        self.store.track_orders(lambda stem: "wo7" if stem == "trade-a" else None)
         self.call()
         self.store.flush()
         con = sqlite3.connect(self.path)
@@ -106,7 +106,7 @@ class NothingWaitsUnderTheLock(Base):
                               "GROUP BY ord").fetchall()
         finally:
             con.close()
-        self.assertEqual(got, [("job-7", 1)])
+        self.assertEqual(got, [("wo7", 1)])
 
     def test_the_read_is_never_made_while_the_lock_is_held(self):
         held = []

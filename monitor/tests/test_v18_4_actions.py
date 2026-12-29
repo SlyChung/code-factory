@@ -141,10 +141,10 @@ class Actions(unittest.TestCase):
 
     # ------------------------------------------------------------------ never a run, a denial, an approval or an edit
     def test_no_route_runs_denies_or_approves(self):
-        for path in ("/api/runs", "/api/run", "/api/runs/R-1/run", "/api/runs/R-1/deny", "/api/deny", "/api/approve",
+        for path in ("/api/runs", "/api/run", "/api/runs/run1/run", "/api/runs/run1/deny", "/api/deny", "/api/approve",
                      "/api/templates", "/api/standing", "/api/rerun"):
             with self.subTest(path=path):
-                self.assertIn(self.post(path, {"id": "R-1"})[0], (404, 405))
+                self.assertIn(self.post(path, {"id": "run1"})[0], (404, 405))
         with open(collector.__file__) as h:
             text = h.read()
         for call in ("fleetruns.execute", "fleetruns.deny", "standing.offer", ".approve(", "run_body", "deny_body"):

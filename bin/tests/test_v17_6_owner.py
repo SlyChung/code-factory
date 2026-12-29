@@ -19,14 +19,14 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_fleetcheck as F  # noqa: E402
 
-GOAL2 = "Board/Goals/clock-g2.md"
+GOAL2 = "Board/Goals/p1-clock2.md"
 OWNER = "\nsetup::\n  - environment: ledger\n  - owner: a copy of last year's ledger in the store · ledger-copy\n"
 
 
 class OwnerSteps(F.Vault):
     def with_owner_step(self, item="  - owner: a copy of last year's ledger in the store · ledger-copy\n"):
-        self.edit(GOAL2, "# clock-g2 · The ledger keeps up\n",
-                  "# clock-g2 · The ledger keeps up\n\nsetup::\n  - environment: ledger\n" + item)
+        self.edit(GOAL2, "# p1-clock2 · The ledger keeps up\n",
+                  "# p1-clock2 · The ledger keeps up\n\nsetup::\n  - environment: ledger\n" + item)
 
     def test_the_owner_item_is_parsed(self):
         import vaultnotes
@@ -51,36 +51,36 @@ class OwnerSteps(F.Vault):
 
     def test_waits_for_resolved_and_not(self):
         self.with_owner_step()
-        self.edit("Board/Tasks/clock-t4.md", "state: open", "state: planned")
-        self.edit("Board/Tasks/clock-t4.md", "waits_for: []", 'waits_for: ["setup:ledger-copy"]')
+        self.edit("Board/Tasks/p1-t4-builders.md", "state: open", "state: planned")
+        self.edit("Board/Tasks/p1-t4-builders.md", "waits_for: []", 'waits_for: ["setup:ledger-copy"]')
         self.assertEqual(self.failures(), [])
-        self.edit("Board/Tasks/clock-t4.md", 'waits_for: ["setup:ledger-copy"]', 'waits_for: ["setup:no-such-step"]')
-        self.assertFails("board.resolve", "Board/Tasks/clock-t4.md", found="setup:no-such-step")
+        self.edit("Board/Tasks/p1-t4-builders.md", 'waits_for: ["setup:ledger-copy"]', 'waits_for: ["setup:no-such-step"]')
+        self.assertFails("board.resolve", "Board/Tasks/p1-t4-builders.md", found="setup:no-such-step")
 
     def test_a_task_stays_planned_until_the_step_is_ticked(self):
         self.with_owner_step()
-        self.edit("Board/Tasks/clock-t4.md", "waits_for: []", 'waits_for: ["setup:ledger-copy"]')
-        self.assertFails("board.waiting", "Board/Tasks/clock-t4.md", found="ledger-copy")
+        self.edit("Board/Tasks/p1-t4-builders.md", "waits_for: []", 'waits_for: ["setup:ledger-copy"]')
+        self.assertFails("board.waiting", "Board/Tasks/p1-t4-builders.md", found="ledger-copy")
         self.edit(GOAL2, "· ledger-copy\n", "· ledger-copy · done 2026-11-20\n")
         self.assertEqual(self.failures(), [], "released when ticked")
 
 
 class WaitingOnTheOwner(F.Vault):
-    def owner_run(self, task="clock-t1"):
-        self.edit("Conformance/%s.md" % task, "| passing | 2b3c4d5 |" if task == "clock-t1" else "| passing |",
+    def owner_run(self, task="p1-t1-builders"):
+        self.edit("Conformance/%s.md" % task, "| passing | 2b3c4d5 |" if task == "p1-t1-builders" else "| passing |",
                   "| owner run | |")
 
     def test_a_task_done_with_one_requirement_waiting(self):
-        self.edit("Board/Goals/clock-g1.md", "state: accomplished\n", "state: working\n")
-        self.edit("Board/Goals/clock-g1.md", "accomplished: 2026-10-20\n", "")
-        self.edit("Board/Goals/clock-g2.md", "state: working\n", "state: planned\n")
+        self.edit("Board/Goals/p1-clock1.md", "state: accomplished\n", "state: working\n")
+        self.edit("Board/Goals/p1-clock1.md", "accomplished: 2026-10-20\n", "")
+        self.edit("Board/Goals/p1-clock2.md", "state: working\n", "state: planned\n")
         self.owner_run()
         self.assertNotIn("board.owner_run", [f["rule"] for f in self.failures()],
                          "a task is done when every requirement passes or waits on the owner")
 
     def test_a_goal_is_accomplished_only_when_none_waits(self):
         self.owner_run()
-        self.assertFails("board.owner_run", "Board/Goals/clock-g1.md", found="clock-t1-r1")
+        self.assertFails("board.owner_run", "Board/Goals/p1-clock1.md", found="t1-r1")
 
     def test_and_after_the_run(self):
         self.assertEqual(self.failures(), [])

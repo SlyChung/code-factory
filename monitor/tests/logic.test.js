@@ -2,14 +2,11 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { parseRoute, formatClock, pageTitle } = require("../static/logic.js");
 
-test("taskOf: the task's or goal's ID a letter's name carries (hooks/mailnames.py), else null", () => {
+test("taskOf: the task or goal the collector says a letter is about, else null; a letter's name is never read here", () => {
   const { taskOf } = require("../static/logic.js");
-  assert.equal(taskOf("2026-10-27-pipeworks-clock-t10-which-size-unit"), "clock-t10");
-  assert.equal(taskOf("2026-10-28-parcels-clock-t5-" + "wo-" + 13 + "-load-test"), "clock-t5");
-  assert.equal(taskOf("2026-10-29-vault-mail-relay-g3-ready-for-sign-off"), "mail-relay-g3");
-  assert.equal(taskOf("2026-10-29-vault-no-task-here"), null);
-  assert.equal(taskOf("2026-10-29-vault-the-t-3-rule"), null, "a slug never carries a task-shaped word");
-  assert.equal(taskOf("msg-0412"), null);
+  assert.equal(taskOf({ id: "2026-10-27-pipeworks-t10-which-size-unit", task: "p1-t10-builders" }), "p1-t10-builders");
+  assert.equal(taskOf({ id: "2026-10-27-pipeworks-t10-which-size-unit", task: null }), null);
+  assert.equal(taskOf({ id: "2026-10-27-pipeworks-t10-which-size-unit" }), null, "a collector that does not say");
   assert.equal(taskOf(null), null);
 });
 

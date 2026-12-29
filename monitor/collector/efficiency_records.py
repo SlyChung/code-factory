@@ -39,14 +39,14 @@ for _part in ("hooks", "bin"):
         sys.path.insert(0, _p)
 from vaultnotes import (REQ_ID_RE, REQ_LINE_RE, Malformed, grouped_notes, looks_once, note_id, parse_conformance,  # noqa: E402
                         parse_goal, parse_result, parse_task, read_note)
+import mailnames  # noqa: E402
+import names as naming  # noqa: E402
 
 TASKS, GOALS, CONFORMANCE = os.path.join("Board", "Tasks"), os.path.join("Board", "Goals"), "Conformance"
 BYTES_PER_WORD = 6.3      # as Health counts a letter's words: from its size, so no letter is opened for them
 
 
-def wo_re():
-    """A work-order number in a letter's name, <mail.wo_prefix>-<digits> (any case), as Health reads it."""
-    return re.compile(r"(?<![a-z0-9])%s-([0-9]{1,6})(?![0-9])" % re.escape(factory_site.SITE.wo_prefix.lower()), re.I)
+
 SKIP_BOXES = ("runs", "_frozen", "everybody")
 FILE_RE = re.compile(r"^(\d{4}-\d\d-\d\d)-([^-]+)-(.+)\.md$")
 VERDICT_RE = re.compile(r"^\*\*Verdict:\*\*\s*(.*)$", re.M)
@@ -70,6 +70,11 @@ def _day(t, tz):
 
 
 # ------------------------------------------------------------------ the board
+def _known(vault):
+    import board
+    return board.names_now(vault)
+
+
 def board_history(vault):
     """{task id: [(t, state)]}, oldest first, one entry per change of state, from the vault's git history. v15.2: a
     note flat or in its goal's folder, and a `git mv` between them is a rename (-M), not a new note."""
@@ -77,6 +82,7 @@ def board_history(vault):
     text = _git(vault, "log", "--reverse", "-M", "--format=%x01%ct", "-p", "--unified=0", "--no-color", "--", TASKS)
     if text is None:
         return None
+    known = _known(vault)
     out, t, tid = {}, None, None
     for line in text.split("\n"):
         if line.startswith("\x01"):
@@ -86,7 +92,7 @@ def board_history(vault):
                 t = None
         elif line.startswith("diff --git "):
             m = re.search(r" b/Board/Tasks/(?:[^/]+/)?([^/]+)\.md$", line)
-            tid = m.group(1) if m else None
+            tid = known.now(m.group(1)) if m else None
         elif tid and t is not None and line.startswith("+state:"):
             state = line[len("+state:"):].strip()
             run = out.setdefault(tid, [])
@@ -116,10 +122,11 @@ def read_tasks(vault):
 
 
 def read_conformance(vault):
-    out = {}
-    for nid, path in _grouped(os.path.join(vault, CONFORMANCE)):
+    """{task or goal, by the name it has now: its rows}: a note keeps the name its task had when it was written."""
+    out, known = {}, _known(vault)
+    for nid, path in sorted(_grouped(os.path.join(vault, CONFORMANCE)), key=lambda n: known.now(n[0]) == n[0]):
         try:
-            out[nid] = parse_conformance(read_note(path), nid)["rows"]
+            out.setdefault(known.now(nid), {}).update(parse_conformance(read_note(path), nid)["rows"])
         except (Malformed, OSError, ValueError):
             continue
     return out
@@ -145,7 +152,8 @@ def _row(line):
 
 
 def _owner(rid):
-    return rid.rsplit("-r", 1)[0]
+    """A requirement's goal, or its task's identity (t212): what names.short gives of either."""
+    return (naming.requirement_of(rid) or (rid,))[0]
 
 
 @looks_once
@@ -158,9 +166,16 @@ def notes_history(vault):
       accepted      [(t, task)]: an `accepted:` written or changed (the inspector accepted a tests commit)
       reruns        [(t, commit)]: a commit rows were first read at that is no accepted commit (a merge's rerun)
     IDs, states and short commit names only."""
+    known = _known(vault)
     written, accepted, rows, goal_state, reviewed_val = {}, {}, {}, {}, {}
     out = {"requirements": {}, "goals": {}, "reviewed": [], "accepted": [], "reruns": []}
     seen_commits = set()
+    of = {}                                     # {a goal's name or a task's number: its requirements read so far}
+
+    def id_now(rid):
+        """A requirement as it is called now: a goal's by the name the goal has."""
+        whose, number = naming.requirement_of(rid) or (None, None)         # a spec requirement's ID is none of the board's
+        return "%s-r%d" % (known.now(whose), number) if naming.kind_of(whose) == "goals" else rid
 
     def status(rid):
         if rid in rows:
@@ -179,14 +194,16 @@ def notes_history(vault):
     def note_of(path):
         # v15.2: a note flat or in its goal's folder (method/vault-layout.md)
         m = re.match(r"^(Board/Tasks|Board/Goals|Conformance)/(?:[^/]+/)?([^/]+)\.md$", path)
-        return (m.group(1), m.group(2)) if m else (None, None)
+        return (m.group(1), known.now(m.group(2))) if m else (None, None)      # a note renamed since, as it is called now
 
     def apply(t, kind, nid, sign, text, touched):
         if kind in ("Board/Tasks", "Board/Goals"):
             m = REQ_LINE_RE.match(text)
             if m and REQ_ID_RE.fullmatch(m.group(2)):
-                written[m.group(2)] = written.get(m.group(2), 0) + (1 if sign == "+" else -1)
-                touched.add(m.group(2))
+                rid = id_now(m.group(2))
+                written[rid] = written.get(rid, 0) + (1 if sign == "+" else -1)
+                of.setdefault(_owner(rid), set()).add(rid)
+                touched.add(rid)
             if kind == "Board/Goals" and sign == "+" and text.startswith("state:"):
                 st = text[len("state:"):].strip()
                 run = out["goals"].setdefault(nid, [])
@@ -200,25 +217,26 @@ def notes_history(vault):
                 reviewed_val[nid] = v
         elif kind == "Conformance":
             if text.startswith("accepted:"):
+                task = naming.short(nid)
                 v = text[len("accepted:"):].strip().strip("'\"") or None
                 if sign == "+":
-                    if v and accepted.get(nid) != v:
+                    if v and accepted.get(task) != v:
                         out["accepted"].append((t, nid))
-                    accepted[nid] = v
-                elif accepted.get(nid) == v:
-                    accepted[nid] = None
-                touched.update(r for r in written if _owner(r) == nid)
-                touched.update(r for r in rows if _owner(r) == nid)
+                    accepted[task] = v
+                elif accepted.get(task) == v:
+                    accepted[task] = None
+                touched.update(of.get(task) or ())
                 return
             r = _row(text)
             if r is None:
                 return
-            rid, result, commit = r
+            rid, result, commit = id_now(r[0]), r[1], r[2]
             touched.add(rid)
             if sign == "-":
                 rows.pop(rid, None)
                 return
             rows[rid] = (result, commit)
+            of.setdefault(_owner(rid), set()).add(rid)
             if commit and commit not in seen_commits and commit not in accepted.values():
                 out["reruns"].append((t, commit))
             if commit:
@@ -283,6 +301,7 @@ def notes_history(vault):
     for rid, mt in now_reqs.items():
         if not written.get(rid):
             written[rid] = 1
+            of.setdefault(_owner(rid), set()).add(rid)
             settle_at = max(mt, (out["requirements"].get(rid) or [(mt,)])[-1][0])
             settle(settle_at, {rid})
     for nid, text_, mt in notes(CONFORMANCE):
@@ -291,10 +310,12 @@ def notes_history(vault):
         except (Malformed, ValueError):
             continue
         touched = set()
-        if c["accepted"] and accepted.get(nid) != c["accepted"]:
+        nid = known.now(nid)
+        task = naming.short(nid)
+        if c["accepted"] and accepted.get(task) != c["accepted"]:
             out["accepted"].append((mt, nid))
-            accepted[nid] = c["accepted"]
-            touched.update(r for r in written if _owner(r) == nid)
+            accepted[task] = c["accepted"]
+            touched.update(of.get(task) or ())
         for rid, row in c["rows"].items():
             if rows.get(rid) != (row["result"], row["commit"]):
                 if row["commit"] and row["commit"] not in seen_commits and row["commit"] not in accepted.values():
@@ -312,32 +333,16 @@ def notes_history(vault):
 
 
 # ------------------------------------------------------------------ letters
-def named_in(task_ids):
-    """-> find(slug): the board IDs a letter's name carries, whole (between hyphens or at an end), longest first.
-
-    v21.9: read from the name's own parts, never by a pattern an ID. Python keeps 512 compiled patterns; a board with
-    more tasks than that had every one compiled again for every letter, and a pass took minutes."""
-    order = {i: n for n, i in enumerate(sorted(task_ids, key=len, reverse=True))}
-    sizes = sorted({i.count("-") + 1 for i in order})
-
-    def find(slug):
-        parts = slug.split("-")
-        found = {"-".join(parts[at:at + n]) for n in sizes for at in range(len(parts) - n + 1)}
-        return sorted(found & order.keys(), key=order.get)
-    return find
-
-
-def read_letters(mail, task_ids):
+def read_letters(mail, known):
     """[{box, sender, t, ask, supersedes, tasks, slug_words}] for every letter in every mailbox and its handled/. The
     subject is read for the inspector's verdict words (`verdict`: "tests rejected", "done not accepted" or None) and
-    dropped. v17.3 (K5): a `Verdict:` line gives the verdict instead (any of the four; verdict_from "line"); one that is
+    dropped. known: the board's names as they are now (names.Known), which say the task a letter's order is of. v17.3 (K5): a `Verdict:` line gives the verdict instead (any of the four; verdict_from "line"); one that is
     none of the four gives none (verdict_from "bad"); no line, the words (verdict_from "words")."""
     out = []
     try:
         boxes = sorted(b for b in os.listdir(mail) if b not in SKIP_BOXES and os.path.isdir(os.path.join(mail, b)))
     except OSError:
         return out
-    ids = named_in(task_ids)
     for box in boxes:
         for folder in (os.path.join(mail, box), os.path.join(mail, box, letters_source.HANDLED)):
             try:
@@ -358,7 +363,8 @@ def read_letters(mail, task_ids):
                 except OSError:
                     continue
                 slug = m.group(3).lower()
-                tasks = ids(slug)
+                named = mailnames.about(name, known) or {}
+                tasks = [i for i in (named.get("task"), named.get("goal")) if i]
                 sender = letters_source.sender_of(headers, name)[0] or m.group(2)
                 if sender == factory_site.KIT_SENDER:
                     continue                  # v17.3 (K1): the kit's own letters (the watcher's) are no agent's
@@ -377,9 +383,8 @@ def read_letters(mail, task_ids):
                     size = os.lstat(path).st_size
                 except OSError:
                     size = 0
-                wo = wo_re().search(slug)
                 out.append({"box": box, "sender": sender, "t": t, "ask": ask, "tasks": tasks,
-                            "words": size / BYTES_PER_WORD, "wo": wo.group(1) if wo else None,
+                            "words": size / BYTES_PER_WORD, "wo": str(named["wo"]) if named.get("wo") else None,
                             "supersedes": bool(headers.get("supersedes")),
                             "correction": bool(re.search(r"(?:^|-)(?:correction|corrected|withdraw|withdrawal|withdrawn)(?:-|$)", slug)),
                             "verdict": verdict, "verdict_from": verdict_from, "digest": slug == "daily-digest"})
@@ -479,12 +484,13 @@ def _gained(vault):
 def read(vault, mail, runs, roster, owner, crew, kit=None, tz=datetime.timezone.utc):
     """-> {history, done, proven, tasks_done, mistakes, rework_from, active}. roster: {stem: type}; crew: {repository
     path: trade}; tz: the project's time zone, for days."""
+    import board
     tasks = read_tasks(vault)
     history = board_history(vault)
     if history is None:      # not a repository: the board as it stands
         history = {tid: [(t["t"], t["state"])] for tid, t in tasks.items()}
     by_component = {os.path.basename(repo): trade for repo, trade in crew.items()}
-    letters = read_letters(mail, set(tasks) | set(history))
+    letters = read_letters(mail, _known(vault) if board.exists(vault) else naming.Known(tasks=set(tasks) | set(history)))
     # v21.9: each letter looked at once here, never all of them again for a task or a work package
     packaged, sent = {}, {}                       # {task: the first trade given a package for it}; {(sender, task): [t]}
     for L in letters:
@@ -497,6 +503,8 @@ def read(vault, mail, runs, roster, owner, crew, kit=None, tz=datetime.timezone.
         t = tasks.get(tid) or {}
         if t.get("component") == "vault":
             return "vault"
+        if naming.owner(tid) in roster:                          # v2.0.0 (K2): its name says whose it is
+            return naming.owner(tid)
         if t.get("component") in by_component:
             return by_component[t["component"]]
         return packaged.get(tid)
@@ -504,7 +512,6 @@ def read(vault, mail, runs, roster, owner, crew, kit=None, tz=datetime.timezone.
     def sub_for(agent, sub):
         return sub if roster.get(agent) == "trade" else ""
 
-    import board
     done, proven, tasks_done, mistakes, rework = {}, [], [], [], {}
     unbuilt = board.unbuilt(vault)                # v22.3 (K3): merged, dropped or moved: no work done
     gained, reopened, part = _gained(vault), set(), board.unbuilt_requirements(vault)
@@ -546,7 +553,8 @@ def read(vault, mail, runs, roster, owner, crew, kit=None, tz=datetime.timezone.
                 continue
             mistakes.append({"kind": "correction", "agent": "design" if design(L["sender"]) else L["sender"], "sub": "",
                              "task": L["tasks"][0] if L["tasks"] else None, "t": L["t"]})
-    run_list = read_runs(runs)
+    known = _known(vault)
+    run_list = [dict(r, task=known.now(r["task"])) for r in read_runs(runs)]
     for r in run_list:
         if r["kind"] in ("run failed", "run denied"):
             mistakes.append({"kind": r["kind"], "agent": r["agent"], "sub": "", "task": r["task"], "t": r["t"]})

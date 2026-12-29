@@ -141,7 +141,7 @@ class MovedModel(unittest.TestCase):
         # (a): spec and phase jobs on spec_model, orders jobs on orders_model, by design
         n = self.NOW - 3600
         rows = [srow("s-1", "planner", n, "Opus", "spec@ab12cd34"), srow("s-2", "planner", n + 100, "Sonnet", "orders@t-1"),
-                srow("s-3", "planner", n + 200, "Opus", "phase@3"), srow("s-4", "planner", n + 300, "Sonnet", "stuck@job-4")]
+                srow("s-3", "planner", n + 200, "Opus", "phase@3"), srow("s-4", "planner", n + 300, "Sonnet", "stuck@p1-t1501-wo4-store-the-piece")]
         self.assertEqual(self.moved(rows), [])
         rows.append(srow("s-5", "planner", n + 400, "Haiku", "spec@ef56ab78"))
         self.assertEqual([(m["agent"], m["from"], m["to"]) for m in self.moved(rows)], [("planner", "Opus", "Haiku")])
@@ -183,7 +183,7 @@ class MovedModel(unittest.TestCase):
         self.addCleanup(shutil.rmtree, d, True)
         store = H.HistoryStore(os.path.join(d, "h.sqlite3"), iso, clock=lambda: t[0], repo=REPO)
         self.addCleanup(store.close)
-        store.order_of = lambda agent: "job-7" if agent == "inspector" else ""     # a roster name of the toy site
+        store.order_of = lambda agent: "p1-t1503-wo7-store-the-piece" if agent == "inspector" else ""     # a roster name of the toy site
         fleet = agent_ingest.Fleet(lambda e, dd: store.observe(e, json.loads(json.dumps(dd))), iso, clock=lambda: t[0])
         for dt, line in ((0, {"event": "hello", "session": "s-1", "agent": "inspector", "model": "Opus", "start": True}),
                          (5, {"event": "context", "session": "s-1", "tokens": {"input": 10, "output": 0, "cache_read": 0,
@@ -191,7 +191,7 @@ class MovedModel(unittest.TestCase):
                               "context_limit_kind": "compaction"})):
             t[0] = T0 + dt
             self.assertEqual(fleet.ingest([json.dumps(dict(line, v=1)).encode()]), "ok")
-        self.assertEqual([(s["session"], s["order"]) for s in store.session_models()], [("s-1", "job-7")])
+        self.assertEqual([(s["session"], s["order"]) for s in store.session_models()], [("s-1", "p1-t1503-wo7-store-the-piece")])
 
 
 class Unavailable(unittest.TestCase):
@@ -280,30 +280,30 @@ class Partial(unittest.TestCase):
     def test_covered_from_its_first_row_to_its_last_it_is_whole(self):
         import test_v19_6_opus_figures as O
         p = self.points([((O.M0 + 25) * 60.0, 10.0, 1.0), ((O.M0 + 35) * 60.0, 12.0, 1.0)])
-        self.assertEqual((p["job-1"]["partial"], p["job-2"]["partial"]), (False, False))
+        self.assertEqual((p["p1-t1-wo1-store-the-piece"]["partial"], p["p1-t1-wo2-store-the-piece"]["partial"]), (False, False))
 
     def test_no_reading_before_its_first_row_is_partial(self):
         import test_v19_6_opus_figures as O
         p = self.points([((O.M0 + 30.5) * 60.0, 10.0, 1.0), ((O.M0 + 35) * 60.0, 12.0, 1.0)])
-        self.assertTrue(p["job-1"]["partial"], "its 3000 at M0 + 30 fall before the first reading")
+        self.assertTrue(p["p1-t1-wo1-store-the-piece"]["partial"], "its 3000 at M0 + 30 fall before the first reading")
 
     def test_a_reset_in_the_middle_is_partial_and_a_flat_reading_is_not(self):
         import test_v19_6_opus_figures as O
         t = lambda m: (O.M0 + m) * 60.0  # noqa: E731
         p = self.points([(t(25), 10.0, 1.0), (t(30.5), 11.0, 1.0), (t(35), 0.5, 2.0)])
-        self.assertTrue(p["job-1"]["partial"])
+        self.assertTrue(p["p1-t1-wo1-store-the-piece"]["partial"])
         p = self.points([(t(25), 10.0, 1.0), (t(30.5), 11.0, 1.0), (t(35), 11.0, 1.0)])
-        self.assertFalse(p["job-1"]["partial"], "a reading that did not move still covers its minutes")
+        self.assertFalse(p["p1-t1-wo1-store-the-piece"]["partial"], "a reading that did not move still covers its minutes")
 
     def test_a_kind_holding_a_partial_order_is_partial(self):
         # the second review of #49 (figures 4): the tests/code line summed its orders' points and dropped `partial`
         import test_v19_6_opus_figures as O
-        rec = O.record({"job-1": "code", "job-2": "code", "job-3": "tests"})
-        costs = [O.crow("job-1", 1000), O.crow("job-2", 2000), O.crow("job-3", 4000)]
+        rec = O.record({"p1-t1-wo1-store-the-piece": "code", "p1-t1-wo2-store-the-piece": "code", "p1-t1501-wo3-store-the-piece-tests": "tests"})
+        costs = [O.crow("p1-t1-wo1-store-the-piece", 1000), O.crow("p1-t1-wo2-store-the-piece", 2000), O.crow("p1-t1501-wo3-store-the-piece-tests", 4000)]
         fig = {"week_tokens": 7000, "by_model": {}, "opus_share": None, "seats": [], "incomplete_days": [],
-               "points": {"job-1": {"pct": 1.0, "shared": 0, "partial": False},
-                          "job-2": {"pct": 0.5, "shared": 0, "partial": True},
-                          "job-3": {"pct": 2.0, "shared": 0, "partial": False}}}
+               "points": {"p1-t1-wo1-store-the-piece": {"pct": 1.0, "shared": 0, "partial": False},
+                          "p1-t1-wo2-store-the-piece": {"pct": 0.5, "shared": 0, "partial": True},
+                          "p1-t1501-wo3-store-the-piece-tests": {"pct": 2.0, "shared": 0, "partial": False}}}
         k = WS.spend_doc(rec, costs, O.NOW, {"confirmed": 0, "denied": 0}, None, O.TW, O.MW, figures=fig)["figures"]["kinds"]
         self.assertEqual({n: (x["points"], x["partial"]) for n, x in k.items()},
                          {"code": (1.5, True), "tests": (2.0, False)})

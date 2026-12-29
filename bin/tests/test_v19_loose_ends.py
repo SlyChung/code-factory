@@ -50,18 +50,18 @@ class IdleAfterEveryUp(HO.HeldOrders):
 
 
 class OneReading(unittest.TestCase):
-    """The Board reads an order's number as the floor does (floor.order_key): `WO-N`, `wo-N` and a bare `N` in a task
-    note are the record's `wo-N`."""
+    """The Board reads an order's number as the floor does (floor.order_key): `WO<N>`, `wo<N>`, its full name and a bare `N` in
+    a task note are the record's order."""
 
     def test_the_board_s_stages_match_the_note_s_spelling_to_the_record(self):
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "monitor", "collector"))
         import board_source
         d = board_source.Derive.__new__(board_source.Derive)
         n = 7
-        d.floor = {"wo-%d" % n: {"task": "clock-t2", "stage": "tests out", "waits_on": "builders"},
-                   "wo-%d" % (n + 1): {"task": "clock-t2", "stage": "code out", "waits_on": "builders"}}
-        got = d.stages({"id": "clock-t2", "orders": [str(n), "WO-%d" % (n + 1)]})
-        self.assertEqual([(g["order"], g["stage"]) for g in got], [(str(n), "tests out"), ("WO-%d" % (n + 1), "code out")],
+        d.floor = {"wo%d" % n: {"task": "p1-t2-builders", "stage": "tests out", "waits_on": "builders"},
+                   "wo%d" % (n + 1): {"task": "p1-t2-builders", "stage": "code out", "waits_on": "builders"}}
+        got = d.stages({"id": "p1-t2-builders", "orders": [str(n), "WO%d" % (n + 1)]})
+        self.assertEqual([(g["order"], g["stage"]) for g in got], [(str(n), "tests out"), ("WO%d" % (n + 1), "code out")],
                          "one order each, in the note's spelling, with the record's stage")
 
 

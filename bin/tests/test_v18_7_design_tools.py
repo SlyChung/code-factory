@@ -1,5 +1,5 @@
 """v18.7 (K4): tools for a design session (factory_mcp/design_tools.py), on the retired readiness check's sample vault
-(test_fleetcheck_ready.Ready: clock-g3, with its task clock-t7 and its review).
+(test_fleetcheck_ready.Ready: p1-clock3, with its task p1-t7-builders and its review).
 
   goal       one goal's state and what holds it (v19.3: the unplanned board), its open questions, its gaps by kind
   plan       the phase as rows: each task, what it waits for, its rank and its trade; the review's operations
@@ -37,7 +37,7 @@ The spec says hourly and says nothing of midnight, where the hour is 0. Options:
 
 default:: ring at midnight like any hour
 undo:: one line in the bell's schedule
-Concerns [[clock-t7]] and [[The Tick Clock#^clock-bell]].
+Concerns [[p1-t7-builders]] and [[The Tick Clock#^clock-bell]].
 """
 
 PROVISIONAL = """---
@@ -63,7 +63,7 @@ class DesignTools(R.Ready):
         super().setUp()
         os.makedirs(os.path.join(self.root, "mail", NAME, "handled"), exist_ok=True)
         os.makedirs(os.path.join(self.root, "mail", "vault", "handled"), exist_ok=True)
-        self.write("Questions/clock-g3/Does the bell ring at midnight.md", QUESTION)
+        self.write("Questions/p1-clock3/Does the bell ring at midnight.md", QUESTION)
 
     def vault_letters(self):
         box = os.path.join(self.root, "mail", "vault")
@@ -77,15 +77,15 @@ class DesignTools(R.Ready):
     def test_goal_is_its_state_its_questions_and_gaps(self):
         # v19.3 (K9): the readiness check retired; on a vault with no board record the goal's state is unknown here
         # (test_v19_3_goal_opens reads it from the unplanned board)
-        got = D.goal(self.config(), "clock-g3")
+        got = D.goal(self.config(), "p1-clock3")
         self.assertEqual((got["state"], got["opens"], got["held_by"]), (None, None, []))
         self.assertNotIn("failures", got)
         self.assertEqual(got["open_questions"], ["Does the bell ring at midnight"])
         self.assertEqual(got["gaps_by_kind"], {"silent": 1})
 
     def test_plan_is_the_phase_as_rows(self):
-        got = D.plan(self.config(), "clock-g3")
-        row = next(r for r in got["rows"] if r["id"] == "clock-t7")
+        got = D.plan(self.config(), "p1-clock3")
+        row = next(r for r in got["rows"] if r["id"] == "p1-t7-builders")
         for key in ("title", "state", "rank", "waits_for", "component", "trade", "stream"):
             self.assertIn(key, row)
         self.assertIsNone(row["stream"])
@@ -97,8 +97,8 @@ class DesignTools(R.Ready):
         self.assertEqual(q["default"], "ring at midnight like any hour")
         self.assertEqual(q["undo"], "one line in the bell's schedule")
         self.assertIn("Options: ring at 0, or skip it.", q["options"])
-        self.assertIn("clock-t7", q["touches"])
-        self.assertEqual(q["goal"], "clock-g3")
+        self.assertIn("p1-t7-builders", q["touches"])
+        self.assertEqual(q["goal"], "p1-clock3")
 
     def test_provisional_decisions_awaiting_this_name(self):
         for n in (3, 4, 5):
@@ -118,8 +118,8 @@ class DesignTools(R.Ready):
         rel, note = D.note_in(letter)
         self.assertTrue(rel.startswith("Decisions/"))
         self.write(rel, note)
-        self.edit("Questions/clock-g3/Does the bell ring at midnight.md", "Concerns [[clock-t7]]",
-                  "settled:: [[%s]]\nConcerns [[clock-t7]]" % rel.rsplit("/", 1)[1][:-3])
+        self.edit("Questions/p1-clock3/Does the bell ring at midnight.md", "Concerns [[p1-t7-builders]]",
+                  "settled:: [[%s]]\nConcerns [[p1-t7-builders]]" % rel.rsplit("/", 1)[1][:-3])
         self.assertEqual([f for f in self.failures() if f["path"] == rel], [])
         self.assertIn("by: %s" % NAME, note)
 
@@ -188,7 +188,7 @@ class DesignTools(R.Ready):
     # ------------------------------------------------------------------ the review of #40, items 3, 4 and 7
     def more_questions(self, n):
         for i in range(n):
-            self.write("Questions/clock-g3/Open question %02d.md" % i, QUESTION.replace(
+            self.write("Questions/p1-clock3/Open question %02d.md" % i, QUESTION.replace(
                 "# Does the bell ring at midnight", "# Open question %02d" % i))
 
     def test_rulings_in_a_row_take_three_numbers(self):
@@ -229,11 +229,13 @@ class DesignTools(R.Ready):
         self.assertEqual(got["total"], base + 30)
         self.assertLessEqual(len(json.dumps(got, ensure_ascii=False).encode("utf-8")), D.MAX_BYTES)
         self.assertEqual(got["cut"]["next_offset"], len(got["questions"]))
-        rest = D.questions(self.config(), NAME, offset=D.PAGE)
-        self.assertEqual(len(rest["questions"]), base + 30 - D.PAGE)
-        self.assertNotIn("cut", rest)
-        one = D.questions(self.config(), NAME, goal="clock-g3")
-        self.assertTrue(all(q["goal"] == "clock-g3" for q in one["questions"]))
+        read, rest = len(got["questions"]), got
+        while "cut" in rest:                                      # by the page, or by the bytes an answer may take
+            rest = D.questions(self.config(), NAME, offset=rest["cut"]["next_offset"])
+            read += len(rest["questions"])
+        self.assertEqual(read, base + 30)
+        one = D.questions(self.config(), NAME, goal="p1-clock3")
+        self.assertTrue(all(q["goal"] == "p1-clock3" for q in one["questions"]))
 
     def test_a_page_name_with_a_nul_is_refused_before_anything_is_made(self):
         box = os.path.join(self.root, "mail", "vault")

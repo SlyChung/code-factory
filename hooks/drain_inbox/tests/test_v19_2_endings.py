@@ -15,7 +15,7 @@ sys.path.insert(1, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 import factory_config  # noqa: E402
 import test_drain_inbox as D  # noqa: E402
 
-ORDER = "wo-%d" % 7
+ORDER = "wo7"
 
 
 class Endings(D.DrainCase):
@@ -25,7 +25,7 @@ class Endings(D.DrainCase):
         with open(os.path.join(rec, "board.json"), "w") as h:
             json.dump({"schema": 1}, h)
         with open(os.path.join(rec, "orders", ORDER + ".json"), "w") as h:
-            json.dump(dict({"id": ORDER, "task": "clock-t2", "agent": agent, "status": status}, **more), h)
+            json.dump(dict({"id": ORDER, "task": "p1-t2-builders", "agent": agent, "status": status}, **more), h)
 
     def test_a_picked_order_with_nothing_filed_is_told_the_three_endings_once(self):
         f = self.factory(mail=False)

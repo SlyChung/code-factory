@@ -42,11 +42,11 @@ class OnTheRecord(TS.TaskState):
 
     def planned(self, *args, **kw):
         super().planned(*args, **kw)
-        goal = os.path.join(self.vault, "Board", "Goals", "clock-g1.md")
+        goal = os.path.join(self.vault, "Board", "Goals", "p1-clock1.md")
         with open(goal) as h:
             text = h.read()
         with open(goal, "w") as h:          # a goal the board reads has its title, as `factory check vault` asks
-            h.write(text.replace("# clock-g1\n", "# clock-g1 · The system runs off one clock\n"))
+            h.write(text.replace("# p1-clock1\n", "# p1-clock1 · The system runs off one clock\n"))
         self.reconvert()
 
     def chore(self, state):
@@ -100,7 +100,7 @@ class Orders(TS.TaskState):
         with open(os.path.join(self.root, "_tools", "floor", "orders.json")) as h:
             self.assertEqual(json.load(h)["orders"], {}, "no order kept twice")
         self.assertEqual((self.record(n)["status"], self.record(n)["agent"], self.record(n)["task"]),
-                         ("open", "builders", "clock-t2"))
+                         ("open", "builders", "p1-t2-builders"))
 
     def test_the_kit_s_own_commits_to_the_record_start_nothing(self):
         n = self.issue()

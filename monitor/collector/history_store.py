@@ -29,7 +29,6 @@ import datetime
 import json
 import math
 import os
-import re
 import sqlite3
 import stat
 import threading
@@ -37,6 +36,7 @@ import time
 
 import factory_site as site  # noqa: E402
 import efficiency  # noqa: E402
+import names as naming  # noqa: E402  (hooks/, on the path from factory_site)
 
 SCHEMA_VERSION = 6            # 2: usage_samples (stage 4); 3: owed (item 7); 4: mail_open (mail health); 5: goal_days (the board, v11); 6: ledger (v15)
 TICK = 15.0                  # seconds between flushes and stale checks (the collector's ticker)
@@ -623,11 +623,11 @@ class HistoryStore:
         if not isinstance(a.get("tokens"), dict):
             self.fresh.add((aid, None))
         said = (a.get("task") or {}).get("title") if isinstance(a.get("task"), dict) else None
-        about = re.match(r"\s*(wo-[0-9]+)(?![0-9])", said) if isinstance(said, str) else None        # v22.2 (K5)
+        about = naming.opening(said) if isinstance(said, str) else None        # v22.2 (K5): `wo27: ...`, or its full name
         self.ops.append(("INSERT OR IGNORE INTO subagent_runs(key, ord, agent, name, model, t0, effort, about) "
                          "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (key, order or "", agent, sub, model, t0,
                                                              self._effort(aid, fresh=True),
-                                                             about.group(1) if about else "")))
+                                                             naming.beside("orders", about) if about else "")))
 
     def _state(self, aid, state, now):
         c = self.cur[aid]
@@ -1324,7 +1324,7 @@ class HistoryStore:
         return [{"name": n, "agent": a, "t": t, "start_size": s, "probe": bool(p)} for n, a, t, s, p in got]
 
     def about_runs(self, agents):
-        """v22.2 (K5): the runs of these agents' subagents whose description names an order: [(order, start, tokens)]."""
+        """v22.2 (K5): the runs of these agents' subagents whose description names an order: [(its identity, wo27, start, tokens)]."""
         self.flush()
         with self.lock:
             got = self.db.execute("SELECT about, t0, input + output + cache_read + cache_write, agent FROM subagent_runs "

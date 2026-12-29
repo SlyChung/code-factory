@@ -35,7 +35,7 @@ def sample_figures():
                           "roadmap": None, "design": None, "routes": None,
                           "times": {"spans": [{"kind": "letter to first read", "count": 3, "median": 1.5, "p90": 4.0,
                                                "oldest_open": None}],
-                                    "tasks": {"clock-t2": {"span": 30.0, "hours": {"with the trade": 20.0}, "done": True}}}})
+                                    "tasks": {"p1-t2-builders": {"span": 30.0, "hours": {"with the trade": 20.0}, "done": True}}}})
 
 
 class FiguresTools(unittest.TestCase):
@@ -109,17 +109,17 @@ class FiguresTools(unittest.TestCase):
         self.assertNotIn("purpose", json.dumps(runs))
 
     def test_orders_from_the_board_s_tasks(self):
-        doc = dict(self.doc, board=dict(self.doc["board"], tasks=[{"id": "clock-t2", "orders": [
-            {"number": "wo-%d" % n, "stage": "tests out", "trade": "builders", "waits_on": "builders"} for n in (1, 2)]}]))
+        doc = dict(self.doc, board=dict(self.doc["board"], tasks=[{"id": "p1-t2-builders", "orders": [
+            {"number": "wo%d" % n, "stage": "tests out", "trade": "builders", "waits_on": "builders"} for n in (1, 2)]}]))
         got = self.F.orders(doc)
         self.assertEqual(got["by_stage"], {"tests out": 2})
-        self.assertEqual([r["order"] for r in got["rows"]], ["wo-%d" % 1, "wo-%d" % 2])
+        self.assertEqual([r["order"] for r in got["rows"]], ["wo1", "wo2"])
         self.assertEqual(self.F.orders(doc, trade="readers")["rows"], [])
 
     def test_times(self):
         got = self.call("times")
         self.assertEqual(got["rows"][0]["kind"], "letter to first read")
-        self.assertEqual(self.call("times", task="clock-t2")["rows"][0]["span"], 30.0)
+        self.assertEqual(self.call("times", task="p1-t2-builders")["rows"][0]["span"], 30.0)
 
     # ------------------------------------------------------------------ the review of #40, item 2 (K3.1)
     def test_usage_by_worker_sums_to_usage_by_agent(self):
@@ -138,11 +138,11 @@ class FiguresTools(unittest.TestCase):
         spans = [{"kind": "letter to first read", "count": 3, "median": 1.5}]
         groups = {"agent": [{"kind": "letter to first read", "agent": "builders", "count": 2, "median": 1.0},
                             {"kind": "letter to first read", "agent": "keeper", "count": 1, "median": 4.0}],
-                  "goal": [{"kind": "order in issued", "goal": "clock-g1", "count": 1, "median": 2.0}]}
+                  "goal": [{"kind": "order in issued", "goal": "p1-clock1", "count": 1, "median": 2.0}]}
         doc = dict(self.doc, times={"spans": spans, "groups": groups, "tasks": {}})
         got = self.F.times(doc, group_by="agent", kind="letter to first read")
         self.assertEqual([r["agent"] for r in got["rows"]], ["builders", "keeper"])
-        self.assertEqual(self.F.times(doc, group_by="goal")["rows"][0]["goal"], "clock-g1")
+        self.assertEqual(self.F.times(doc, group_by="goal")["rows"][0]["goal"], "p1-clock1")
         with self.assertRaises(ValueError):
             self.F.times(doc, group_by="weather")
 
@@ -164,7 +164,7 @@ class FiguresTools(unittest.TestCase):
                                       "open": 0}],
                            "hourly": {"letters": {"by": ["sender", "mailbox"], "keys": [["keeper", "builders"]],
                                                   "rows": letters_rows or []},
-                                      "runs": {"by": ["agent", "goal"], "keys": [["builders", "clock-g1"]],
+                                      "runs": {"by": ["agent", "goal"], "keys": [["builders", "p1-clock1"]],
                                                "rows": runs_rows or []}}})
 
     def test_series_by_day_in_the_factory_s_zone(self):

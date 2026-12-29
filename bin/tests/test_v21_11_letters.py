@@ -36,11 +36,11 @@ class ThePlannersList(P.Planner):
     def setUp(self):
         super().setUp()
         self.phase_open()
-        self.task("clock-t5")
-        self.board.add_requirement(self.vault, "clock-t5", "The clock shall keep the hour", "planner", NOW - 3600)
+        self.task("p1-t5-builders")
+        self.board.add_requirement(self.vault, "p1-t5-builders", "The clock shall keep the hour", "planner", NOW - 3600)
 
     def stuck(self):
-        oid = self.board.add_order(self.vault, "clock-t2", "builders", NOW, "planner")
+        oid = self.board.add_order(self.vault, "p1-t2-builders", "builders", NOW, "planner")
         o = dict(self.board.load(self.vault).orders[oid], status="stuck", stuck_by="denials", stuck="denied twice: no")
         with self.board.locked(self.vault):
             self.board._save_many(self.vault, self.board.load(self.vault), [("orders", o)], "kit", NOW, "test")
@@ -58,22 +58,22 @@ class ThePlannersList(P.Planner):
     def test_an_order_stuck_by_denials_comes_before_a_spec_job(self):
         self.stuck()
         self.spec_commit("page", NOW)
-        self.assertEqual(self.ids(NOW + 10 * MIN)[:2], ["stuck@clock-t2", "spec"])
+        self.assertEqual(self.ids(NOW + 10 * MIN)[:2], ["stuck@p1-t2-builders", "spec"])
 
     def test_after_a_spec_job_the_others_come_before_the_next(self):
         self.spec_commit("page", NOW)
-        self.assertEqual(self.ids(NOW + 10 * MIN, self.last("orders")), ["spec", "orders@clock-t5"])
-        self.assertEqual(self.ids(NOW + 10 * MIN, self.last("spec")), ["orders@clock-t5", "spec"])
+        self.assertEqual(self.ids(NOW + 10 * MIN, self.last("orders")), ["spec", "orders@p1-t5-builders"])
+        self.assertEqual(self.ids(NOW + 10 * MIN, self.last("spec")), ["orders@p1-t5-builders", "spec"])
 
     def test_a_task_a_waiting_spec_job_moves_stays_behind_it(self):
-        self.board.add_requirement(self.vault, "clock-t5", "The clock shall commit", "planner", NOW - 3600,
+        self.board.add_requirement(self.vault, "p1-t5-builders", "The clock shall commit", "planner", NOW - 3600,
                                    spec="clock-store-commits-r1")
         self.moved("clock-store-commits-r1")
-        self.assertEqual(self.ids(NOW + 10 * MIN, self.last("spec")), ["spec", "orders@clock-t5"])
+        self.assertEqual(self.ids(NOW + 10 * MIN, self.last("spec")), ["spec", "orders@p1-t5-builders"])
 
     def test_it_is_not_started_while_that_spec_job_waits_or_settles(self):
         # its session down, a spec job waits floor.planner_restart_minutes, and the next on the list was started
-        self.board.add_requirement(self.vault, "clock-t5", "The clock shall commit", "planner", NOW - 3600,
+        self.board.add_requirement(self.vault, "p1-t5-builders", "The clock shall commit", "planner", NOW - 3600,
                                    spec="clock-store-commits-r1")
         self.moved("clock-store-commits-r1")
         self.turn(NOW + MIN)
@@ -93,28 +93,28 @@ class ThePlannersList(P.Planner):
 
     def test_a_stuck_order_of_a_task_a_waiting_spec_job_moves_stays_behind_it(self):
         self.stuck()
-        self.board.add_requirement(self.vault, "clock-t2", "The clock shall commit", "planner", NOW - 3600,
+        self.board.add_requirement(self.vault, "p1-t2-builders", "The clock shall commit", "planner", NOW - 3600,
                                    spec="clock-store-commits-r1")
         self.moved("clock-store-commits-r1")
-        self.assertEqual(self.ids(NOW + 10 * MIN)[:2], ["spec", "stuck@clock-t2"])
+        self.assertEqual(self.ids(NOW + 10 * MIN)[:2], ["spec", "stuck@p1-t2-builders"])
 
     def test_a_page_changed_by_hand_holds_the_tasks_that_carry_its_requirements(self):
-        self.board.add_requirement(self.vault, "clock-t5", "The clock shall commit", "planner", NOW - 3600,
+        self.board.add_requirement(self.vault, "p1-t5-builders", "The clock shall commit", "planner", NOW - 3600,
                                    spec="clock-store-commits-r1")
         with open(os.path.join(self.vault, "Specs", "face.png"), "wb") as h:
             h.write(b"\x89PNG\xff\xfe")                     # a picture beside a page stops no job
         self.vgit(NOW, "add", "Specs/face.png")
         self.spec_commit("Café clock", NOW, "- The clock shall commit twice. ^clock-store-commits-r1\n")
-        self.assertEqual(self.ids(NOW + 10 * MIN, self.last("spec")), ["spec", "orders@clock-t5"])
+        self.assertEqual(self.ids(NOW + 10 * MIN, self.last("spec")), ["spec", "orders@p1-t5-builders"])
         import floor
         seen = dict(self.last("spec"), seen=floor.vault_head(self.config()))
         self.spec_commit("Café clock", NOW + 20 * MIN, "Dropped.\n")
-        self.assertEqual(self.ids(NOW + 30 * MIN, seen), ["spec", "orders@clock-t5"], "a requirement the commit took off")
+        self.assertEqual(self.ids(NOW + 30 * MIN, seen), ["spec", "orders@p1-t5-builders"], "a requirement the commit took off")
         self.spec_commit("Café clock", NOW + 40 * MIN, "- The clock shall commit. ^clock-store-commits-r1\n" + "A line.\n" * 9)
         seen["seen"] = floor.vault_head(self.config())
         self.vgit(NOW + 50 * MIN, "mv", "Specs/Café clock.md", "Specs/Clock.md")
         self.spec_commit("Clock", NOW + 50 * MIN, "A line.\n" * 9)
-        self.assertEqual(self.ids(NOW + 60 * MIN, seen), ["spec", "orders@clock-t5"], "the page renamed in the same commit")
+        self.assertEqual(self.ids(NOW + 60 * MIN, seen), ["spec", "orders@p1-t5-builders"], "the page renamed in the same commit")
 
     def test_two_spec_jobs_are_not_started_one_after_the_other_while_a_task_waits(self):
         self.spec_commit("page-a", NOW)
@@ -124,7 +124,7 @@ class ThePlannersList(P.Planner):
         self.idle(NOW + 21 * MIN)
         self.turn(NOW + 22 * MIN)
         self.turn(NOW + 23 * MIN)
-        self.assertEqual([("spec@" in s[1], "orders@clock-t5" in s[1]) for s in self.planner_starts()],
+        self.assertEqual([("spec@" in s[1], "orders@p1-t5-builders" in s[1]) for s in self.planner_starts()],
                          [(True, False), (False, True)])
 
     def test_a_question_between_two_spec_jobs_takes_nobody_s_turn(self):
@@ -141,27 +141,27 @@ class ThePlannersList(P.Planner):
         self.idle(NOW + 24 * MIN)
         self.turn(NOW + 25 * MIN)
         self.turn(NOW + 26 * MIN)
-        self.assertEqual([next(k for k in ("spec@", "question@", "orders@clock-t5") if k in s[1]) for s in self.planner_starts()],
-                         ["spec@", "question@", "orders@clock-t5"])
+        self.assertEqual([next(k for k in ("spec@", "question@", "orders@p1-t5-builders") if k in s[1]) for s in self.planner_starts()],
+                         ["spec@", "question@", "orders@p1-t5-builders"])
 
     def test_a_carried_task_is_its_receiving_goal_s_once_its_own_is_accomplished(self):
         # its own goal's phase is closed or it has none: no order was ever asked for it
-        self.board.add_goal(self.vault, "clock-g8", "The next one", "planner", NOW - 3600, phase="8")
+        self.board.add_goal(self.vault, "p8-clock8", "The next one", "planner", NOW - 3600, phase="8")
         self.board.add_phase(self.vault, "8", "owner", NOW - 3600)
         rec = self.board.load(self.vault)
-        goal = dict(rec.goals["clock-g1"])
-        goal["body"] = list(goal.get("body") or []) + [{"text": ["", "carried forward:: [[clock-t5]] - not begun · to [[clock-g8]]", ""]}]
+        goal = dict(rec.goals["p1-clock1"])
+        goal["body"] = list(goal.get("body") or []) + [{"text": ["", "carried forward:: [[p1-t5-builders]] - not begun · to [[p8-clock8]]", ""]}]
         with self.board.locked(self.vault):
             self.board._save_many(self.vault, self.board.load(self.vault), [("goals", goal)], "kit", NOW, "test")
-        self.assertIn("orders@clock-t5", self.ids(NOW), "worked in its own goal while that one works")
+        self.assertIn("orders@p1-t5-builders", self.ids(NOW), "worked in its own goal while that one works")
         with self.board.locked(self.vault):
             rec = self.board.load(self.vault)
-            goal = dict(rec.goals["clock-g1"], front=dict(rec.goals["clock-g1"]["front"], state="accomplished"))
+            goal = dict(rec.goals["p1-clock1"], front=dict(rec.goals["p1-clock1"]["front"], state="accomplished"))
             self.board._save_many(self.vault, rec, [("goals", goal)], "kit", NOW, "test")
-        self.assertNotIn("orders@clock-t5", self.ids(NOW), "its receiving goal's phase is not open")
+        self.assertNotIn("orders@p1-t5-builders", self.ids(NOW), "its receiving goal's phase is not open")
         self.board.sign(self.vault, "8", "open", "owner", NOW)
         self.board.sign(self.vault, "1", "close", "owner", NOW)
-        self.assertIn("orders@clock-t5", self.ids(NOW))
+        self.assertIn("orders@p1-t5-builders", self.ids(NOW))
         self.finished_there()
 
     def again(self, rec):
@@ -170,59 +170,59 @@ class ThePlannersList(P.Planner):
         return rec
 
     def test_a_goal_waits_for_the_tasks_carried_to_it(self):
-        self.board.add_goal(self.vault, "clock-g8", "The next one", "planner", NOW, phase="8")
-        self.board.add_task(self.vault, "clock-t8", "clock-g8", "its own", "planner", NOW, component="store")
+        self.board.add_goal(self.vault, "p8-clock8", "The next one", "planner", NOW, phase="8")
+        self.board.add_task(self.vault, "p1-t8-builders", "p8-clock8", "its own", "planner", NOW, component="store")
         rec = self.board.load(self.vault)
-        rec.goals["clock-g8"]["front"]["state"] = "working"
-        rec.tasks["clock-t8"]["front"]["state"] = "done"
-        self.assertEqual(self.board.goal_state(self.again(rec), "clock-g8"), "ready for review")
-        rec.goals["clock-g1"]["body"].append({"text": ["", "carried forward:: [[clock-t5]] - not begun · to [[clock-g8]]", ""]})
-        rec.goals["clock-g1"]["front"]["state"] = "accomplished"
-        self.assertEqual(self.board.goal_state(self.again(rec), "clock-g8"), "working")
-        self.assertNotIn(("clock-g8", "ready for review"), [(c["id"], c["worked_out"]) for c in self.board.derived(rec)])
-        rec.tasks["clock-t5"]["front"]["state"] = "done"
-        self.assertEqual(self.board.goal_state(self.again(rec), "clock-g8"), "ready for review")
+        rec.goals["p8-clock8"]["front"]["state"] = "working"
+        rec.tasks["p1-t8-builders"]["front"]["state"] = "done"
+        self.assertEqual(self.board.goal_state(self.again(rec), "p8-clock8"), "ready for review")
+        rec.goals["p1-clock1"]["body"].append({"text": ["", "carried forward:: [[p1-t5-builders]] - not begun · to [[p8-clock8]]", ""]})
+        rec.goals["p1-clock1"]["front"]["state"] = "accomplished"
+        self.assertEqual(self.board.goal_state(self.again(rec), "p8-clock8"), "working")
+        self.assertNotIn(("p8-clock8", "ready for review"), [(c["id"], c["worked_out"]) for c in self.board.derived(rec)])
+        rec.tasks["p1-t5-builders"]["front"]["state"] = "done"
+        self.assertEqual(self.board.goal_state(self.again(rec), "p8-clock8"), "ready for review")
 
     def test_a_goal_is_not_planned_by_the_tasks_carried_to_it(self):
         # as v22.3 has it: they would open it, and take it off the planner's list, with none of its own work planned
         import floor
         import unplanned
-        self.board.add_goal(self.vault, "clock-g8", "The next one", "planner", NOW, phase="8")
+        self.board.add_goal(self.vault, "p8-clock8", "The next one", "planner", NOW, phase="8")
         self.phase_open("8")
         rec = self.board.load(self.vault)
-        rec.goals["clock-g1"]["body"].append({"text": ["", "carried forward:: [[clock-t5]] - not begun · to [[clock-g8]]", ""]})
-        rec.goals["clock-g1"]["front"]["state"] = "accomplished"
-        self.assertIn(("8", "clock-g8"), floor.taskless_goals(rec))
-        self.assertEqual(unplanned.why_not(rec, "clock-g8"), ["it has no tasks"])
+        rec.goals["p1-clock1"]["body"].append({"text": ["", "carried forward:: [[p1-t5-builders]] - not begun · to [[p8-clock8]]", ""]})
+        rec.goals["p1-clock1"]["front"]["state"] = "accomplished"
+        self.assertIn(("8", "p8-clock8"), floor.taskless_goals(rec))
+        self.assertEqual(unplanned.why_not(rec, "p8-clock8"), ["it has no tasks"])
 
     def test_a_task_carried_to_no_goal_of_the_record_stays_its_own_goal_s(self):
         import floor
         rec = self.board.load(self.vault)
-        rec.goals["clock-g1"]["body"].append({"text": ["", "carried forward:: [[clock-t5]] - not begun · to [[clock-g88]]", ""]})
+        rec.goals["p1-clock1"]["body"].append({"text": ["", "carried forward:: [[p1-t5-builders]] - not begun · to [[p1-clock88]]", ""]})
         self.phase_open("2")
-        rec.goals["clock-g1"]["front"].update(state="accomplished", phase="2")     # its phase still open
-        rec.phases["phase-2"] = self.board.load(self.vault).phases["phase-2"]
-        self.assertIn("orders@clock-t5", [j["id"] for j in floor.order_jobs(rec)])
+        rec.goals["p1-clock1"]["front"].update(state="accomplished", phase="2")     # its phase still open
+        rec.phases["p2"] = self.board.load(self.vault).phases["p2"]
+        self.assertIn("orders@p1-t5-builders", [j["id"] for j in floor.order_jobs(rec)])
 
     def test_a_task_carried_twice_moves_one_accomplished_goal_at_a_time(self):
-        for g in ("clock-g8", "clock-g9"):
+        for g in ("p8-clock8", "p9-clock9"):
             self.board.add_goal(self.vault, g, "The next one", "planner", NOW, phase=g[-1])
         rec = self.board.load(self.vault)
-        for g, to in (("clock-g1", "clock-g8"), ("clock-g8", "clock-g9")):
-            rec.goals[g]["body"].append({"text": ["", "carried forward:: [[clock-t5]] - not begun · to [[%s]]" % to, ""]})
+        for g, to in (("p1-clock1", "p8-clock8"), ("p8-clock8", "p9-clock9")):
+            rec.goals[g]["body"].append({"text": ["", "carried forward:: [[p1-t5-builders]] - not begun · to [[%s]]" % to, ""]})
         self.assertEqual(self.board.carried_goals(self.again(rec)), {})
-        rec.goals["clock-g1"]["front"]["state"] = "accomplished"
-        self.assertEqual(self.board.carried_goals(self.again(rec)), {"clock-t5": "clock-g8"}, "its second goal still works on it")
-        rec.goals["clock-g8"]["front"]["state"] = "accomplished"
-        self.assertEqual(self.board.carried_goals(self.again(rec)), {"clock-t5": "clock-g9"})
-        rec.goals["clock-g8"]["body"][-1]["text"][1] = "carried forward:: [[clock-t5]] - not begun"      # to the goal after it
-        rec.goals["clock-g9"]["front"]["after"] = ["[[clock-g8]]"]
-        self.assertEqual(self.board.carried_goals(self.again(rec)), {"clock-t5": "clock-g9"})
-        rec.goals["clock-g9"]["front"]["state"] = "accomplished"     # a loop stops
-        rec.goals["clock-g9"]["body"].append({"text": ["", "carried forward:: [[clock-t5]] - not begun · to [[clock-g8]]", ""]})
-        self.assertIn(self.board.carried_goals(self.again(rec))["clock-t5"], ("clock-g8", "clock-g9"))
+        rec.goals["p1-clock1"]["front"]["state"] = "accomplished"
+        self.assertEqual(self.board.carried_goals(self.again(rec)), {"p1-t5-builders": "p8-clock8"}, "its second goal still works on it")
+        rec.goals["p8-clock8"]["front"]["state"] = "accomplished"
+        self.assertEqual(self.board.carried_goals(self.again(rec)), {"p1-t5-builders": "p9-clock9"})
+        rec.goals["p8-clock8"]["body"][-1]["text"][1] = "carried forward:: [[p1-t5-builders]] - not begun"      # to the goal after it
+        rec.goals["p9-clock9"]["front"]["after"] = ["[[p8-clock8]]"]
+        self.assertEqual(self.board.carried_goals(self.again(rec)), {"p1-t5-builders": "p9-clock9"})
+        rec.goals["p9-clock9"]["front"]["state"] = "accomplished"     # a loop stops
+        rec.goals["p9-clock9"]["body"].append({"text": ["", "carried forward:: [[p1-t5-builders]] - not begun · to [[p8-clock8]]", ""]})
+        self.assertIn(self.board.carried_goals(self.again(rec))["p1-t5-builders"], ("p8-clock8", "p9-clock9"))
 
-    def carried(self, chain, task="clock-t5", kind=None, **states):
+    def carried(self, chain, task="p1-t5-builders", kind=None, **states):
         """The task planned, carried along chain; states: each goal's, by the number in its name."""
         for g in chain[1:]:
             self.board.add_goal(self.vault, g, "The next one", "planner", NOW, phase=g[-1])
@@ -239,31 +239,31 @@ class ThePlannersList(P.Planner):
 
     def test_the_vault_opens_a_chore_carried_to_a_working_goal(self):
         import unplanned
-        self.board.add_task(self.vault, "clock-t6", "clock-g1", "a chore", "planner", NOW, component="vault", kind="chore")
-        self.carried(["clock-g1", "clock-g8"], "clock-t6", g1="accomplished", g8="working")
+        self.board.add_task(self.vault, "p1-t6-builders", "p1-clock1", "a chore", "planner", NOW, component="vault", kind="chore")
+        self.carried(["p1-clock1", "p8-clock8"], "p1-t6-builders", g1="accomplished", g8="working")
         self.board.sign(self.vault, "1", "close", "owner", NOW)
-        self.assertIsNone(unplanned.opening_refused(self.board.load(self.vault), "clock-t6", "open"))
+        self.assertIsNone(unplanned.opening_refused(self.board.load(self.vault), "p1-t6-builders", "open"))
 
     def test_a_task_carried_twice_opens_in_the_goal_that_works_on_it(self):
         import floor
-        self.carried(["clock-g1", "clock-g8", "clock-g9"], g1="accomplished", g8="working", g9="planned")
-        self.assertIn(("clock-t5", "open"), floor.opens_pass(self.config(), NOW))
-        self.assertIn(("clock-t5", "working"), [(t, g) for _, t, _, g in floor.board_tasks(self.config())])
+        self.carried(["p1-clock1", "p8-clock8", "p9-clock9"], g1="accomplished", g8="working", g9="planned")
+        self.assertIn(("p1-t5-builders", "open"), floor.opens_pass(self.config(), NOW))
+        self.assertIn(("p1-t5-builders", "working"), [(t, g) for _, t, _, g in floor.board_tasks(self.config())])
 
     def test_the_install_files_a_gap_for_a_task_carried_to_an_open_phase(self):
         import plannerinstall
-        self.carried(["clock-g1", "clock-g8"], g1="accomplished", g8="working")
+        self.carried(["p1-clock1", "p8-clock8"], g1="accomplished", g8="working")
         self.board.sign(self.vault, "1", "close", "owner", NOW)
         rec = self.board.load(self.vault)
-        self.assertIn("clock-t5", plannerinstall.tasks_to_gap(rec))
-        self.assertEqual(plannerinstall.phase_of(rec, "clock-t5"), "8")
+        self.assertIn("p1-t5-builders", plannerinstall.tasks_to_gap(rec))
+        self.assertEqual(plannerinstall.phase_of(rec, "p1-t5-builders"), "8")
 
     def test_a_carried_task_s_coverage_row_is_in_its_receiving_goal_s_phase(self):
         import unplanned
-        self.board.add_order(self.vault, "clock-t5", "builders", NOW, "planner")
-        self.board.add_requirement(self.vault, "clock-t5", "The clock shall keep the minute", "planner", NOW)
-        self.carried(["clock-g1", "clock-g8"], g1="accomplished", g8="working")
-        rows = [r for r in unplanned.coverage_rows(self.board.load(self.vault)) if r["holds"] == ["clock-t5"]]
+        self.board.add_order(self.vault, "p1-t5-builders", "builders", NOW, "planner")
+        self.board.add_requirement(self.vault, "p1-t5-builders", "The clock shall keep the minute", "planner", NOW)
+        self.carried(["p1-clock1", "p8-clock8"], g1="accomplished", g8="working")
+        rows = [r for r in unplanned.coverage_rows(self.board.load(self.vault)) if r["holds"] == ["p1-t5-builders"]]
         self.assertTrue(rows)
         self.assertEqual({r["phase"] for r in rows}, {"8"})
 
@@ -272,26 +272,26 @@ class ThePlannersList(P.Planner):
         import floor
         import theloop
         keeper = next(s for s, a in self.config().agents.items() if a["type"] == "vault")
-        self.board.add_task(self.vault, "clock-t6", "clock-g1", "a chore", "planner", NOW, component="vault", kind="chore")
-        self.board.add_requirement(self.vault, "clock-t6", "The page shall say so", "planner", NOW)
+        self.board.add_task(self.vault, "p1-t6-builders", "p1-clock1", "a chore", "planner", NOW, component="vault", kind="chore")
+        self.board.add_requirement(self.vault, "p1-t6-builders", "The page shall say so", "planner", NOW)
         with self.board.locked(self.vault):
             rec = self.board.load(self.vault)
-            one, two = dict(rec.goals["clock-g1"]), dict(rec.goals["clock-g8"])
+            one, two = dict(rec.goals["p1-clock1"]), dict(rec.goals["p8-clock8"])
             one["front"], two["front"] = dict(one["front"], state="accomplished"), dict(two["front"], state="working")
-            one["body"] = list(one["body"]) + [{"text": ["", "carried forward:: [[clock-t6]] - not begun · to [[clock-g8]]", ""]}]
-            tasks = [("tasks", dict(rec.tasks[t], front=dict(rec.tasks[t]["front"], state="open"))) for t in ("clock-t5", "clock-t6")]
+            one["body"] = list(one["body"]) + [{"text": ["", "carried forward:: [[p1-t6-builders]] - not begun · to [[p8-clock8]]", ""]}]
+            tasks = [("tasks", dict(rec.tasks[t], front=dict(rec.tasks[t]["front"], state="open"))) for t in ("p1-t5-builders", "p1-t6-builders")]
             self.board._save_many(self.vault, rec, [("goals", one), ("goals", two)] + tasks, "kit", NOW, "test")
-        for r in self.board.requirements(self.board.load(self.vault).tasks["clock-t5"]):
+        for r in self.board.requirements(self.board.load(self.vault).tasks["p1-t5-builders"]):
             self.board.met(self.vault, r["id"], "store.py:1", "planner", NOW)
         self.assertEqual(len(floor.met_pass(self.config(), NOW)), 1, "its check order")
         import rollup
-        self.assertEqual(rollup._vault_chores(self.board.load(self.vault)), ["clock-t6"], "the install's plan says so")
+        self.assertEqual(rollup._vault_chores(self.board.load(self.vault)), ["p1-t6-builders"], "the install's plan says so")
         got = theloop.vault_orders(self.config(), self.board.load(self.vault), NOW, NOW)
-        self.assertEqual([(s, w.split(": ")[-1]) for s, w in got], [(keeper, "clock-t6")])
+        self.assertEqual([(s, w.split(": ")[-1]) for s, w in got], [(keeper, "p1-t6-builders")])
 
     # ---------------------------------------------------------------- K3
     def asked(self):
-        oid = self.board.add_order(self.vault, "clock-t2", "builders", NOW, "planner")
+        oid = self.board.add_order(self.vault, "p1-t2-builders", "builders", NOW, "planner")
         self.board.settle(self.vault, NOW)
         self.board.pick(self.vault, oid, "builders", NOW)
         return self.board.ask(self.vault, oid, "planner", "Which store?", "builders", NOW), oid
@@ -316,7 +316,7 @@ class ThePlannersList(P.Planner):
         import work_source
         qid, _ = self.asked()
         self.stuck()
-        self.board.add_goal(self.vault, "clock-g8", "The next one", "planner", NOW, phase="8")
+        self.board.add_goal(self.vault, "p8-clock8", "The next one", "planner", NOW, phase="8")
         self.board.add_phase(self.vault, "8", "owner", NOW)
         rec, config = self.board.load(self.vault), self.config()
         kinds = [j["kind"] for j in self.jobs(NOW)]
@@ -338,14 +338,14 @@ class TheWords(Forms_.Forms):
         super().setUp()
         os.makedirs(os.path.join(self.root, "inspector"), exist_ok=True)
         self.write_config("")
-        r = self.form("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one_commit")
+        r = self.form("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one_commit")
         self.assertEqual(r.returncode, 0, r.stderr)
 
     def ruled(self, *args):
         return self.run_board("rule", self.wo, *args, session=False)      # v22.2: the plain form is the owner's
 
     def test_asked_for_help_it_rules_nothing(self):
-        for args in (("confirm", "--help"), ("deny", "--failed", "clock-t2-r1", "--help"), ("confirm", "-h")):
+        for args in (("confirm", "--help"), ("deny", "--failed", "t2-r1", "--help"), ("confirm", "-h")):
             r = self.ruled(*args)
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertIn("usage: factory board", r.stdout)
@@ -355,31 +355,31 @@ class TheWords(Forms_.Forms):
             self.assertEqual((r.returncode, r.stdout.split(" <")[0].split(" ")[:3]), (0, ["usage:", "factory", "board"]), r.stderr)
 
     def test_an_option_it_does_not_take_is_refused_and_not_filed_as_text(self):
-        for args in (("deny", "--failed", "clock-t2-r1", "--no-such-option"), ("confirm", "--quietly"),
-                     ("deny", "it lost a commit", "--failed", "clock-t2-r1")):
+        for args in (("deny", "--failed", "t2-r1", "--no-such-option"), ("confirm", "--quietly"),
+                     ("deny", "it lost a commit", "--failed", "t2-r1")):
             r = self.ruled(*args)
             self.assertEqual(r.returncode, 2, args)
             self.assertIn("nothing was written", r.stderr)
             self.assertEqual(self.order()["status"], "reported", args)
-        r = self.run_board("add", "goal", "clock-g9", "A goal", "--phse", "2", where="planner")
+        r = self.run_board("add", "goal", "p1-clock9", "A goal", "--phse", "2", where="planner")
         self.assertEqual(r.returncode, 2)
-        self.assertNotIn("clock-g9", self.board.load(self.vault).goals)
-        for words in (("goal", "clock-g9", "A goal", "--rank", "3"), ("task", "clock-t9", "clock-g1", "A task", "--phase", "2"),
-                      ("requirement", "clock-t2", "The clock shall ring", "--chore")):       # another command's option
+        self.assertNotIn("p1-clock9", self.board.load(self.vault).goals)
+        for words in (("goal", "p1-clock9", "A goal", "--rank", "3"), ("task", "p1-t9-builders", "p1-clock1", "A task", "--phase", "2"),
+                      ("requirement", "p1-t2-builders", "The clock shall ring", "--chore")):       # another command's option
             r = self.run_board("add", *words, where="planner")
             self.assertEqual(r.returncode, 2, words)
             self.assertIn("nothing was written", r.stderr)
 
     def test_a_note_in_quotes_that_names_an_option_passes(self):
-        r = self.ruled("deny", "--failed", "clock-t2-r1", "--force is passed where the page forbids it")
+        r = self.ruled("deny", "--failed", "t2-r1", "--force is passed where the page forbids it")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.order()["notes"][-1], "--force is passed where the page forbids it")
 
     def test_the_options_each_command_takes_still_pass(self):
-        r = self.run_board("add", "task", "clock-t9", "clock-g1", "A task", "--component", "store", "--rank", "3", "--chore",
+        r = self.run_board("add", "task", "p1-clock1", "A task", "--component", "store", "--owner", "builders", "--rank", "3", "--chore",
                            where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
-        r = self.run_board("add", "requirement", "clock-t9", "The clock shall ring", "--run-owner", where="planner")
+        r = self.run_board("add", "requirement", r.stdout.split()[0], "The clock shall ring", "--run-owner", where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
 
 
@@ -391,9 +391,9 @@ class ADenial(Forms_.Forms):
 
     def test_it_may_name_a_requirement_added_while_the_order_ran_that_the_report_tests(self):
         for sentence in ("The clock shall chime", "The clock shall stop"):
-            self.board.add_requirement(self.vault, "clock-t2", sentence, "planner", NOW)
-        *_, tested, untested = [r["id"] for r in self.board.requirements(self.board.load(self.vault).tasks["clock-t2"])]
-        r = self.form("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one_commit", "--test", tested + "=test_chime")
+            self.board.add_requirement(self.vault, "p1-t2-builders", sentence, "planner", NOW)
+        *_, tested, untested = [r["id"] for r in self.board.requirements(self.board.load(self.vault).tasks["p1-t2-builders"])]
+        r = self.form("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one_commit", "--test", tested + "=test_chime")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.write_config("")
         r = self.run_board("rule", self.wo, "deny", "--failed", untested, "no test", where="inspector")
@@ -404,20 +404,20 @@ class ADenial(Forms_.Forms):
 
 
     def test_it_may_name_one_whose_test_was_frozen_for_the_code(self):
-        self.board.add_requirement(self.vault, "clock-t2", "The clock shall chime", "planner", NOW)
-        rid = self.board.requirements(self.board.load(self.vault).tasks["clock-t2"])[-1]["id"]
+        self.board.add_requirement(self.vault, "p1-t2-builders", "The clock shall chime", "planner", NOW)
+        rid = self.board.requirements(self.board.load(self.vault).tasks["p1-t2-builders"])[-1]["id"]
         rec = self.board.load(self.vault)
-        o = dict(rec.orders[self.wo], covers=["clock-t2-r1"], report={"commit": "abc1234"},
+        o = dict(rec.orders[self.wo], covers=["t2-r1"], report={"commit": "abc1234"},
                  frozen={"commit": "abc0000", "tests": {rid: "test_chime"}})
-        self.assertEqual(self.board.coverable(rec, o), ["clock-t2-r1", rid])
+        self.assertEqual(self.board.coverable(rec, o), ["t2-r1", rid])
 
 
 class AMovedTask(Forms_.Forms):
     """K5"""
     def setUp(self):
         super().setUp()
-        self.board.add_goal(self.vault, "clock-g8", "Another", "planner", NOW)
-        self.board.add_task(self.vault, "clock-t7", "clock-g1", "A task", "planner", NOW)
+        self.board.add_goal(self.vault, "p8-clock8", "Another", "planner", NOW)
+        self.board.add_task(self.vault, "p1-t7-builders", "p1-clock1", "A task", "planner", NOW)
         self.old = self.path()
 
     def git(self, *args):
@@ -427,21 +427,21 @@ class AMovedTask(Forms_.Forms):
         return r.stdout
 
     def path(self):
-        return self.board.load(self.vault).rel["clock-t7"]
+        return self.board.load(self.vault).rel["p1-t7-builders"]
 
     def folders(self):
-        return [p for p in self.git("ls-tree", "-r", "--name-only", "HEAD", "Board/record/tasks").split() if "clock-t7" in p]
+        return [p for p in self.git("ls-tree", "-r", "--name-only", "HEAD", "Board/record/tasks").split() if "p1-t7-builders" in p]
 
     def move(self):
         """The task under another goal, its record's folder with it."""
         import json
         with self.board.locked(self.vault):
             rec = self.board.load(self.vault)
-            item = json.loads(json.dumps(rec.tasks["clock-t7"]))
-            item["front"]["goal"] = "[[clock-g8]]"
+            item = json.loads(json.dumps(rec.tasks["p1-t7-builders"]))
+            item["front"]["goal"] = "[[p8-clock8]]"
             if item.get("note"):
-                item["note"] = item["note"].replace("clock-g1", "clock-g8")
-            self.board._save(self.vault, rec, "tasks", item, "planner", NOW, "set", {"goal": "clock-g8"})
+                item["note"] = item["note"].replace("p1-clock1", "p8-clock8")
+            self.board._save(self.vault, rec, "tasks", item, "planner", NOW, "set", {"goal": "p8-clock8"})
 
     def test_the_old_file_goes_in_the_same_commit(self):
         self.move()
@@ -467,7 +467,7 @@ class AMovedTask(Forms_.Forms):
         self.git("add", "--", self.old)
         self.git("commit", "-q", "-m", "both, as before v21.11")
         os.remove(kept)
-        lost = self.board.load(self.vault).rel["clock-t2"]
+        lost = self.board.load(self.vault).rel["p1-t2-builders"]
         os.remove(os.path.join(self.vault, lost))
         self.assertEqual(self.board.commit_moved(self.vault), [self.old])
         self.assertEqual(self.folders(), [self.path()])
@@ -517,7 +517,7 @@ class TheRunForm(RF.RunForm):
     def test_a_request_another_order_s_replaces_is_not_replaced_again(self):
         self.form("run", self.wo, *self.whole())
         [first] = self.queue()
-        other = self.board.add_order(self.vault, "clock-t2", "builders", NOW, "planner")
+        other = self.board.add_order(self.vault, "p1-t2-builders", "builders", NOW, "planner")
         self.board.settle(self.vault, NOW)
         self.board.pick(self.vault, other, "builders", NOW)
         r = self.form("run", other, *self.whole(**{"--refiles": first[:-3]}))
@@ -546,7 +546,7 @@ class TheCallout(F.Vault):
     def test_a_callout_that_names_its_change_order_passes_and_one_that_names_nothing_does_not(self):
         import changeorder
         line = changeorder._callout("2026-12-03-design-ticks", {"added": [], "changed": [], "removed": [], "prose": []})[0]
-        self.edit(self.SPEC, "> [!pending] [[clock-t5]]", line)
+        self.edit(self.SPEC, "> [!pending] [[p1-t5-builders]]", line)
         self.assertEqual([f for f in self.failures() if f["rule"] == "spec.pending"], [])
         self.edit(self.SPEC, line, "> [!pending] change order")
         self.assertFails("spec.pending", self.SPEC, 19, "names no change order and no task")

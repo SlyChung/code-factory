@@ -54,35 +54,35 @@ class Holds(unittest.TestCase):
         return self.orders[oid]["hold"]
 
     def test_an_order_held_on_a_question_names_it_and_who_has_it(self):
-        h = self.hold("job-5")
-        self.assertEqual((h["kind"], h["question"], h["to"], h["age"]), ("you", "q-1", "owner", 5 * H))
+        h = self.hold("p1-t1502-wo5-store-the-piece")
+        self.assertEqual((h["kind"], h["question"], h["to"], h["age"]), ("you", "q1", "owner", 5 * H))
         self.assertEqual(h["text"], "Which clock does the store read: the tick clock or the wall clock?")
-        self.assertEqual((self.hold("job-8")["kind"], self.hold("job-8")["to"]), ("vault", "keeper"))
-        self.assertEqual((self.hold("job-11")["kind"], self.hold("job-11")["to"], self.hold("job-11")["age"]),
+        self.assertEqual((self.hold("p1-t1504-wo8-store-the-piece")["kind"], self.hold("p1-t1504-wo8-store-the-piece")["to"]), ("vault", "keeper"))
+        self.assertEqual((self.hold("p1-t1305-wo11-store-the-piece")["kind"], self.hold("p1-t1305-wo11-store-the-piece")["to"], self.hold("p1-t1305-wo11-store-the-piece")["age"]),
                          ("other", "builders", 50 * H))
 
     def test_each_other_case(self):
-        self.assertIsNone(self.hold("job-4"))                                   # picked: nothing holds it
-        self.assertIsNone(self.hold("job-7"))                                   # open, free
-        self.assertEqual((self.hold("job-6")["kind"], self.hold("job-6")["run"]), ("run", "R-4"))
-        self.assertEqual((self.hold("job-9")["kind"], self.hold("job-9")["order"], self.hold("job-9")["status"],
-                          self.hold("job-9")["agent"]), ("order", "job-4", "picked", "builders"))
-        self.assertEqual((self.hold("job-12")["kind"], self.hold("job-12")["why"]),
+        self.assertIsNone(self.hold("p1-t1501-wo4-store-the-piece"))                                   # picked: nothing holds it
+        self.assertIsNone(self.hold("p1-t1503-wo7-store-the-piece"))                                   # open, free
+        self.assertEqual((self.hold("p1-t1503-wo6-store-the-piece")["kind"], self.hold("p1-t1503-wo6-store-the-piece")["run"]), ("run", "run4"))
+        self.assertEqual((self.hold("p1-t1301-wo9-store-the-piece")["kind"], self.hold("p1-t1301-wo9-store-the-piece")["order"], self.hold("p1-t1301-wo9-store-the-piece")["status"],
+                          self.hold("p1-t1301-wo9-store-the-piece")["agent"]), ("order", "p1-t1501-wo4-store-the-piece", "picked", "builders"))
+        self.assertEqual((self.hold("p1-t1302-wo12-store-the-piece")["kind"], self.hold("p1-t1302-wo12-store-the-piece")["why"]),
                          ("stuck", "the stale clock cannot be faked in a test"))
-        self.assertEqual((self.hold("job-13")["kind"], self.hold("job-13")["age"]), ("unnamed", 1 * H))
+        self.assertEqual((self.hold("p1-t1305-wo13-store-the-piece")["kind"], self.hold("p1-t1305-wo13-store-the-piece")["age"]), ("unnamed", 1 * H))
 
     def test_a_task_shows_its_most_pressing_hold(self):
         tasks = by_id(self.doc["tasks"])
         got = {t: (tasks[t]["hold"] or {}).get("kind") for t in tasks}
-        self.assertEqual(got, {"clock-t1": None, "store-t1": None, "store-t2": "you", "store-t3": "run",
-                               "store-t4": "vault", "gauge-t1": "order", "gauge-t2": "stuck", "gauge-t3": None,
-                               "gauge-t4": None, "gauge-t5": "other", "relay-t1": None, "panel-t1": None})
-        self.assertEqual(tasks["store-t3"]["hold"]["order"], "job-6")
+        self.assertEqual(got, {"p1-t1-builders": None, "p1-t1501-builders": None, "p1-t1502-builders": "you", "p1-t1503-builders": "run",
+                               "p1-t1504-builders": "vault", "p1-t1301-builders": "order", "p1-t1302-builders": "stuck", "p1-t1303-builders": None,
+                               "p1-t1304-builders": None, "p1-t1305-builders": "other", "p1-t1601-builders": None, "p1-t1901-builders": None})
+        self.assertEqual(tasks["p1-t1503-builders"]["hold"]["order"], "p1-t1503-wo6-store-the-piece")
 
     def test_the_owner_s_held_list_is_the_held_on_you_ones_past_the_limit(self):
         doc = build(held_limit_hours=24)
-        self.assertEqual(doc["summary"]["past_limit"], {"you": ["job-6"], "others": ["job-11"]})
-        self.assertEqual(doc["summary"]["stuck"], ["job-12"])
+        self.assertEqual(doc["summary"]["past_limit"], {"you": ["p1-t1503-wo6-store-the-piece"], "others": ["p1-t1305-wo11-store-the-piece"]})
+        self.assertEqual(doc["summary"]["stuck"], ["p1-t1302-wo12-store-the-piece"])
 
 
 class Figures(unittest.TestCase):
@@ -125,39 +125,39 @@ class Figures(unittest.TestCase):
 
     def test_a_goal_s_bar_adds_up_to_its_orders(self):
         goals = by_id(self.doc["goals"])
-        self.assertEqual(goals["store-g2"]["bar"], {"done": 1, "picked": 1, "held": 3, "open": 1})
-        self.assertEqual(goals["gauge-g3"]["bar"], {"held": 3, "stuck": 1})
-        for g in ("store-g2", "gauge-g3"):
+        self.assertEqual(goals["p1-store2"]["bar"], {"done": 1, "picked": 1, "held": 3, "open": 1})
+        self.assertEqual(goals["p1-gauge3"]["bar"], {"held": 3, "stuck": 1})
+        for g in ("p1-store2", "p1-gauge3"):
             self.assertEqual(sum(goals[g]["bar"].values()), goals[g]["counts"]["orders"])
-        self.assertEqual((goals["store-g2"]["requirements"], goals["store-g2"]["proven"]), (7, 0))
-        self.assertEqual((goals["gauge-g3"]["requirements"], goals["gauge-g3"]["proven"]), (6, 1))
+        self.assertEqual((goals["p1-store2"]["requirements"], goals["p1-store2"]["proven"]), (7, 0))
+        self.assertEqual((goals["p1-gauge3"]["requirements"], goals["p1-gauge3"]["proven"]), (6, 1))
 
     def test_a_task_s_orders_in_order_and_a_free_one_marked(self):
         tasks, orders = by_id(self.doc["tasks"]), by_id(self.doc["orders"])
-        self.assertEqual(tasks["store-t1"]["orders"], ["job-3", "job-4"])
-        self.assertEqual((orders["job-4"]["after"], orders["job-4"]["linked"]), (["job-3"], True))
-        self.assertEqual(orders["job-7"]["linked"], False)
+        self.assertEqual(tasks["p1-t1501-builders"]["orders"], ["p1-t1501-wo3-store-the-piece-tests", "p1-t1501-wo4-store-the-piece"])
+        self.assertEqual((orders["p1-t1501-wo4-store-the-piece"]["after"], orders["p1-t1501-wo4-store-the-piece"]["linked"]), (["p1-t1501-wo3-store-the-piece-tests"], True))
+        self.assertEqual(orders["p1-t1503-wo7-store-the-piece"]["linked"], False)
 
     def test_a_task_with_no_orders_says_when_the_planner_writes_them(self):
         tasks = by_id(self.doc["tasks"])
-        self.assertEqual(tasks["gauge-t4"]["no_orders"], {"when": "now", "why": "on the planner's list"})
-        self.assertEqual(tasks["gauge-t3"]["no_orders"], {"when": "gap", "why": "gap-3 holds it"})
-        self.assertEqual(tasks["relay-t1"]["no_orders"], {"when": "phase", "why": "when phase 3 opens"})
-        self.assertIsNone(tasks["store-t1"]["no_orders"])
+        self.assertEqual(tasks["p1-t1304-builders"]["no_orders"], {"when": "now", "why": "on the planner's list"})
+        self.assertEqual(tasks["p1-t1303-builders"]["no_orders"], {"when": "gap", "why": "gap3 holds it"})
+        self.assertEqual(tasks["p1-t1601-builders"]["no_orders"], {"when": "phase", "why": "when phase 3 opens"})
+        self.assertIsNone(tasks["p1-t1501-builders"]["no_orders"])
 
     def test_an_all_met_task_s_check_order_is_one_of_its_orders(self):
         """v19.3's check order (`kind: met`, #45's third review, merged in): the inspector's order for a task whose
         requirements are all met is the task's order, and a denied one is stuck on its goal's bar."""
         rec = WS.record()
-        rec.orders["job-15"] = WS._order("job-15", "gauge-t4", "inspector", "stuck", NOW - H, kind="met",
-                                         covers=("gauge-t4-r1",), stuck="denied: not met where it says",
+        rec.orders["p1-t1505-wo15-store-the-piece"] = WS._order("p1-t1505-wo15-store-the-piece", "p1-t1304-builders", "inspector", "stuck", NOW - H, kind="met",
+                                         covers=("t1304-r1",), stuck="denied: not met where it says",
                                          stuck_by="denials")
         doc = build(rec)
         tasks, orders, goals = by_id(doc["tasks"]), by_id(doc["orders"]), by_id(doc["goals"])
-        self.assertEqual(tasks["gauge-t4"]["orders"], ["job-15"])
-        self.assertIsNone(tasks["gauge-t4"]["no_orders"])
-        self.assertEqual(orders["job-15"]["agent"], "inspector")
-        self.assertEqual(goals["gauge-g3"]["bar"], {"held": 3, "stuck": 2})
+        self.assertEqual(tasks["p1-t1304-builders"]["orders"], ["p1-t1505-wo15-store-the-piece"])
+        self.assertIsNone(tasks["p1-t1304-builders"]["no_orders"])
+        self.assertEqual(orders["p1-t1505-wo15-store-the-piece"]["agent"], "inspector")
+        self.assertEqual(goals["p1-gauge3"]["bar"], {"held": 3, "stuck": 2})
 
     def test_the_week(self):
         self.assertEqual(self.doc["week"], {"runs": 1, "answered": 1, "confirmed": 1, "denied": 2})
@@ -168,7 +168,7 @@ class Figures(unittest.TestCase):
         self.assertEqual([j["order"] for j in agents["builders"]["jobs"]],
                          [j["order"] for j in board.jobs(WS.record(), "builders")])
         self.assertEqual((agents["builders"]["model"], agents["builders"]["doing"]), ("Sonnet", "working"))
-        held = [j for j in agents["builders"]["jobs"] if j["order"] == "job-5"][0]
+        held = [j for j in agents["builders"]["jobs"] if j["order"] == "p1-t1502-wo5-store-the-piece"][0]
         self.assertEqual(held["hold"]["kind"], "you")
 
 
@@ -177,17 +177,17 @@ class Unplanned(unittest.TestCase):
         self.u = build()["unplanned"]
 
     def test_three_tables_in_order(self):
-        self.assertEqual([r["gap"] for r in self.u["with_you"]], ["gap-1", "gap-7"])
-        self.assertEqual([r["gap"] for r in self.u["with_vault"]], ["gap-2", "gap-6", "gap-8"])
-        self.assertEqual([r["gap"] for r in self.u["planner"]["gaps"]], ["gap-3"])
-        self.assertEqual([t["task"] for t in self.u["planner"]["tasks"]], ["gauge-t3", "gauge-t4", "relay-t1",
-                                                                            "panel-t1"])
+        self.assertEqual([r["gap"] for r in self.u["with_you"]], ["gap1", "gap7"])
+        self.assertEqual([r["gap"] for r in self.u["with_vault"]], ["gap2", "gap6", "gap8"])
+        self.assertEqual([r["gap"] for r in self.u["planner"]["gaps"]], ["gap3"])
+        self.assertEqual([t["task"] for t in self.u["planner"]["tasks"]], ["p1-t1303-builders", "p1-t1304-builders", "p1-t1601-builders",
+                                                                            "p1-t1901-builders"])
 
     def test_a_gap_row(self):
         r = self.u["with_you"][0]
         self.assertEqual((r["level"], r["kind"], r["holds"], r["age"], r["phase"]),
-                         ("task", "contradiction", ["store-t4"], 2 * DAY, "2"))
-        self.assertEqual(r["where"], ["The Store#^store-t4-section"])
+                         ("task", "contradiction", ["p1-t1504-builders"], 2 * DAY, "2"))
+        self.assertEqual(r["where"], ["The Store#^p1-t1504-builders-section"])
         self.assertEqual(r["why"], "two tasks cannot both own the key, and the format has no way back")
         self.assertEqual(self.u["with_you"][1]["why"], None)   # escalated before `--why` (the second review of #47)
 
@@ -208,7 +208,7 @@ class Costs(unittest.TestCase):
     def test_an_order_with_three_subagents_shows_four_parts(self):
         doc = build(token_weights={"input": 1, "output": 5, "cache_read": 0.1, "cache_write": 1.25},
                     model_weights={"haiku": 1, "sonnet": 3, "opus": 5})
-        c = by_id(doc["orders"])["job-4"]["cost"]
+        c = by_id(doc["orders"])["p1-t1501-wo4-store-the-piece"]["cost"]
         self.assertEqual([p["name"] for p in c["parts"]], ["builders", "scout", "scout", "review"])
         own = (1000 + 5 * 6000 + 0.1 * 250000 + 1.25 * 15000) * 3
         self.assertAlmostEqual(c["parts"][0]["weighted"], own)
@@ -217,7 +217,7 @@ class Costs(unittest.TestCase):
 
     def test_with_no_cost_rows_an_order_has_none_and_the_doc_says_since_when(self):
         doc = build(costs=[], costs_since=None)
-        self.assertIsNone(by_id(doc["orders"])["job-4"]["cost"])
+        self.assertIsNone(by_id(doc["orders"])["p1-t1501-wo4-store-the-piece"]["cost"])
         self.assertEqual(doc["costs"], {"counted": False, "since": None, "costliest": []})
 
 
@@ -227,22 +227,22 @@ class Size(unittest.TestCase):
         import work_source
         rec = WS.record()
         for p in range(10, 62):                         # a phase a week: 52 finished, 60 orders each
-            rec.phases["phase-%d" % p] = {"id": "phase-%d" % p, "number": str(p), "order": float(p),
+            rec.phases["p%d" % p] = {"id": "p%d" % p, "number": str(p),
                                           "opened": "2026-01-01", "closed": "2026-01-07"}
-            gid = "year%d-g1" % p
+            gid = "p%d-a-week" % p
             rec.goals[gid] = WS._goal(gid, "A week's goal", str(p), "accomplished", accomplished="2026-01-07")
             for t in range(6):
-                tid = "year%d-t%d" % (p, t)
+                tid = "p%d-t%d-builders" % (p, 7000 + p * 10 + t)
                 rec.tasks[tid] = WS._task(tid, gid, "A week's task", "done", t, reqs=("It works.",))
                 for k in range(10):
-                    oid = "job-%d" % (1000 + p * 100 + t * 10 + k)
-                    rec.orders[oid] = WS._order(oid, tid, "builders", "done", NOW - 200 * DAY, covers=(tid + "-r1",),
+                    oid = "%s-wo%d-work" % (tid.rsplit("-", 1)[0], 1000 + p * 100 + t * 10 + k)
+                    rec.orders[oid] = WS._order(oid, tid, "builders", "done", NOW - 200 * DAY, covers=("t%d-r1" % (7000 + p * 10 + t),),
                                                 rulings=[{"verdict": "confirm", "by": "inspector", "at": NOW - 200 * DAY}])
         doc = build(rec=rec)
         size = len(json.dumps(doc).encode())
         self.assertLess(size, work_source.MAX_BYTES, size)
         self.assertEqual(len(doc["phases"]), 57)
-        self.assertNotIn("job-2000", {o["id"] for o in doc["orders"]})      # a finished phase's orders are counts
+        self.assertNotIn("wo2000", {o["id"] for o in doc["orders"]})      # a finished phase's orders are counts
         self.assertEqual(by_id(doc["phases"], "number")["10"]["counts"]["orders"], 60)
         self.assertTrue(board)
 
@@ -368,28 +368,28 @@ class Tools(unittest.TestCase):
             r = rows[o["id"]]
             self.assertEqual((r["status"], r["agent"], r["held"]), (o["status"], o["agent"], (o["hold"] or {}).get("kind")))
         self.assertEqual([r["order"] for r in T.orders(fig, status="held", agent="builders", now=NOW)["rows"]],
-                         ["job-5", "job-8", "job-13"])
-        self.assertEqual([r["order"] for r in T.orders(fig, held="you", now=NOW)["rows"]], ["job-5"])
+                         ["p1-t1502-wo5-store-the-piece", "p1-t1504-wo8-store-the-piece", "p1-t1305-wo13-store-the-piece"])
+        self.assertEqual([r["order"] for r in T.orders(fig, held="you", now=NOW)["rows"]], ["p1-t1502-wo5-store-the-piece"])
 
     def test_gaps_by_level_and_holder(self):
         import figures_tools as T
         doc, fig = self.figures()
         got = T.gaps(fig, holder="owner", now=NOW)
         self.assertEqual([r["gap"] for r in got["rows"]], [r["gap"] for r in doc["unplanned"]["with_you"]])
-        self.assertEqual([r["gap"] for r in T.gaps(fig, level="goal", now=NOW)["rows"]], ["gap-2", "gap-6"])
+        self.assertEqual([r["gap"] for r in T.gaps(fig, level="goal", now=NOW)["rows"]], ["gap2", "gap6"])
 
     def test_phases_and_an_order_s_cost_and_the_resolution_doc(self):
         import figures_tools as T
         doc, fig = self.figures()
         self.assertEqual([(r["phase"], r["state"], r["steps"]) for r in T.phases(fig, now=NOW)["rows"]],
                          [(p["number"], p["state"], p["steps"]) for p in doc["phases"]])
-        cost = T.order_cost(fig, order="job-4", now=NOW)["rows"]
+        cost = T.order_cost(fig, order="p1-t1501-wo4-store-the-piece", now=NOW)["rows"]
         self.assertEqual([(p["name"], p.get("runs")) for p in cost[0]["parts"]],        # the review of #47 (10f)
                          [("builders", None), ("review", 1), ("scout", 2)])
         self.assertEqual(T.resolution(fig, now=NOW)["rows"], [])
         every = T.order_cost(fig, now=NOW)["rows"]          # the review of #47 (10e): a done order's cost too
         self.assertEqual(every, sorted(every, key=lambda r: -r["weighted"]))
-        self.assertIn({"order": "job-4", "agent": "builders", "status": "picked", "weighted": cost[0]["weighted"],
+        self.assertIn({"order": "p1-t1501-wo4-store-the-piece", "agent": "builders", "status": "picked", "weighted": cost[0]["weighted"],
                        "parts": 4}, every)
 
 
@@ -418,18 +418,18 @@ class Design(unittest.TestCase):
 
     def test_each_open_question_with_the_orders_it_holds_and_who_has_it(self):
         q = {r["id"]: r for r in self.d["questions"]}
-        self.assertEqual(sorted(q), ["q-1", "q-2", "q-3"], "an answered question is not open")
-        self.assertEqual((q["q-1"]["holder"], q["q-1"]["to"], q["q-1"]["holds"], q["q-1"]["age"]),
-                         ("you", "owner", ["job-5"], 5 * H))
-        self.assertEqual((q["q-2"]["holder"], q["q-3"]["holder"], q["q-3"]["holds"]), ("vault", "other", ["job-11"]))
-        self.assertEqual(q["q-1"]["text"], "Which clock does the store read: the tick clock or the wall clock?")
-        self.assertEqual([r["id"] for r in self.d["questions"]], ["q-3", "q-1", "q-2"], "the oldest first")
+        self.assertEqual(sorted(q), ["q1", "q2", "q3"], "an answered question is not open")
+        self.assertEqual((q["q1"]["holder"], q["q1"]["to"], q["q1"]["holds"], q["q1"]["age"]),
+                         ("you", "owner", ["p1-t1502-wo5-store-the-piece"], 5 * H))
+        self.assertEqual((q["q2"]["holder"], q["q3"]["holder"], q["q3"]["holds"]), ("vault", "other", ["p1-t1305-wo11-store-the-piece"]))
+        self.assertEqual(q["q1"]["text"], "Which clock does the store read: the tick clock or the wall clock?")
+        self.assertEqual([r["id"] for r in self.d["questions"]], ["q3", "q1", "q2"], "the oldest first")
 
     def test_a_question_whose_order_is_done_holds_nothing(self):
         rec = WS.record()
-        rec.orders["job-5"] = dict(rec.orders["job-5"], status="done")
+        rec.orders["p1-t1502-wo5-store-the-piece"] = dict(rec.orders["p1-t1502-wo5-store-the-piece"], status="done")
         q = {r["id"]: r for r in build(rec=rec)["design"]["questions"]}
-        self.assertEqual(q["q-1"]["holds"], [])
+        self.assertEqual(q["q1"]["holds"], [])
 
 
 
@@ -445,16 +445,16 @@ class Spend(unittest.TestCase):
 
     def test_each_order_confirmed_one_mark_by_its_tokens_with_the_middle_and_the_85th(self):
         marks = self.s["confirmed"]["marks"]
-        self.assertEqual([m["order"] for m in marks], ["job-1", "job-2", "job-3"], "the confirmed, by when each ended")
-        ws = sorted(self.w[o]["weighted"] for o in ("job-1", "job-2", "job-3"))
+        self.assertEqual([m["order"] for m in marks], ["p1-t1-wo1-store-the-piece", "p1-t1-wo2-store-the-piece", "p1-t1501-wo3-store-the-piece-tests"], "the confirmed, by when each ended")
+        ws = sorted(self.w[o]["weighted"] for o in ("p1-t1-wo1-store-the-piece", "p1-t1-wo2-store-the-piece", "p1-t1501-wo3-store-the-piece-tests"))
         self.assertEqual((self.s["confirmed"]["median"], self.s["confirmed"]["p85"]), (ws[1], ws[2]))
         self.assertEqual(self.s["confirmed"]["by_type"], {"trade": {"orders": 3, "median": ws[1], "p85": ws[2]}})
 
     def test_the_marks_are_the_last_four_weeks_so_a_year_of_orders_stays_small(self):
-        rec = WS.record()       # a mark is at its confirm (the review of #47, data 9): job-1 confirmed 40 days ago
-        rec.orders["job-1"]["rulings"] = [dict(r, at=NOW - 40 * DAY) for r in rec.orders["job-1"]["rulings"]]
+        rec = WS.record()       # a mark is at its confirm (the review of #47, data 9): p1-t1-wo1-store-the-piece confirmed 40 days ago
+        rec.orders["p1-t1-wo1-store-the-piece"]["rulings"] = [dict(r, at=NOW - 40 * DAY) for r in rec.orders["p1-t1-wo1-store-the-piece"]["rulings"]]
         c = build(rec=rec)["spend"]["confirmed"]
-        self.assertEqual(([m["order"] for m in c["marks"]], c["days"]), (["job-2", "job-3"], 28))
+        self.assertEqual(([m["order"] for m in c["marks"]], c["days"]), (["p1-t1-wo2-store-the-piece", "p1-t1501-wo3-store-the-piece-tests"], 28))
 
     def test_the_document_says_whether_the_store_holds_any_subagent_run(self):
         self.assertTrue(self.s["subagents"])        # the review of #47 (data 4): counted from v19.4, and said so
@@ -463,11 +463,11 @@ class Spend(unittest.TestCase):
 
     def test_agents_this_week_own_session_beside_subagents_largest_first(self):
         a = {r["agent"]: r for r in self.s["agents"]}
-        # the first review of #49 (10c): the sample's denied order, job-10, was withdrawn this week
+        # the first review of #49 (10c): the sample's denied order, p1-t1302-wo10-store-the-piece, was withdrawn this week
         self.assertEqual([r["agent"] for r in self.s["agents"]], ["builders", "gauges", "inspector"])
-        self.assertEqual((a["gauges"]["own"], a["gauges"]["subagents"]), (self.w["job-10"]["parts"][0]["weighted"], 0))
-        own = self.w["job-3"]["parts"][0]["weighted"] + self.w["job-4"]["parts"][0]["weighted"]
-        subs = sum(p["weighted"] for p in self.w["job-4"]["parts"][1:])
+        self.assertEqual((a["gauges"]["own"], a["gauges"]["subagents"]), (self.w["p1-t1302-wo10-store-the-piece"]["parts"][0]["weighted"], 0))
+        own = self.w["p1-t1501-wo3-store-the-piece-tests"]["parts"][0]["weighted"] + self.w["p1-t1501-wo4-store-the-piece"]["parts"][0]["weighted"]
+        subs = sum(p["weighted"] for p in self.w["p1-t1501-wo4-store-the-piece"]["parts"][1:])
         self.assertEqual((a["builders"]["own"], a["builders"]["subagents"], a["builders"]["orders"]), (own, subs, 2))
         self.assertEqual(a["builders"]["subagent_runs"], 3)
 
@@ -501,10 +501,10 @@ class Spend(unittest.TestCase):
     def test_a_merge_and_a_mail_order_done_ten_days_ago_are_not_this_week(self):
         # the review of #47 (data 2): a row the cost record never saw end stayed "worked now" for good
         old = NOW - 10 * DAY
-        orders = [{"id": "job-90", "kind": "merge", "status": "done", "since": old, "agent": "inspector"},
-                  {"id": "job-91", "kind": "mail", "status": "done", "since": old, "agent": "builders"}]
-        rows = [self._row("job-90", "inspector", "inspector", "Opus", picked=old - H, ended=None, how=None),
-                self._row("job-91", "builders", "trade", "Sonnet", picked=old - H, ended=None, how=None)]
+        orders = [{"id": "wo90", "kind": "merge", "status": "done", "since": old, "agent": "inspector"},
+                  {"id": "wo91", "kind": "mail", "status": "done", "since": old, "agent": "builders"}]
+        rows = [self._row("wo90", "inspector", "inspector", "Opus", picked=old - H, ended=None, how=None),
+                self._row("wo91", "builders", "trade", "Sonnet", picked=old - H, ended=None, how=None)]
         s = self._with(orders, rows)
         self.assertEqual(s["agents"], self.s["agents"])
         self.assertEqual(s["figures"]["by_model"], self.s["figures"]["by_model"])
@@ -517,16 +517,16 @@ class Spend(unittest.TestCase):
         rows = WS.costs()
         rows[2] = dict(rows[2], sessions_on_record=False)
         c = build(costs=rows, costs_since=NOW - 30 * DAY)["spend"]["confirmed"]
-        self.assertEqual([m["order"] for m in c["marks"]], ["job-1", "job-2"])
+        self.assertEqual([m["order"] for m in c["marks"]], ["p1-t1-wo1-store-the-piece", "p1-t1-wo2-store-the-piece"])
 
     def test_a_reported_order_is_no_mark_until_its_confirm(self):
         # the review of #47 (data 9): "each order confirmed" took the reporter's done form
-        orders = [{"id": "job-95", "kind": "code", "status": "reported", "since": NOW - DAY, "agent": "builders",
-                   "task": "store-t1"}]
-        rows = [self._row("job-95", "builders", "trade", "Sonnet", picked=NOW - 2 * DAY, ended=NOW - DAY, how="done")]
+        orders = [{"id": "wo95", "kind": "code", "status": "reported", "since": NOW - DAY, "agent": "builders",
+                   "task": "p1-t1501-builders"}]
+        rows = [self._row("wo95", "builders", "trade", "Sonnet", picked=NOW - 2 * DAY, ended=NOW - DAY, how="done")]
         marks = self._with(orders, rows)["confirmed"]["marks"]
-        self.assertNotIn("job-95", [m["order"] for m in marks])
-        self.assertEqual([m["order"] for m in marks], ["job-1", "job-2", "job-3"])
+        self.assertNotIn("wo95", [m["order"] for m in marks])
+        self.assertEqual([m["order"] for m in marks], ["p1-t1-wo1-store-the-piece", "p1-t1-wo2-store-the-piece", "p1-t1501-wo3-store-the-piece-tests"])
 
     def test_with_no_order_costs_yet_it_says_since_when(self):
         s = build(costs=[], costs_since=None)["spend"]
@@ -547,15 +547,15 @@ class Waits(unittest.TestCase):
             "crew/gauge": {"trade": "gauges", "started": NOW - 2 * DAY, "head": "b" * 40, "deadline": NOW - 2 * DAY + 1200,
                            "outcome": "returned", "ended": NOW - 2 * DAY + 600,
                            "returned": {"fixed": [], "behaviour": ["gauge.py:12 reads the wall clock"], "security": [],
-                                        "gaps": ["gap-9"]}}}
+                                        "gaps": ["gap9"]}}}
 
     def setUp(self):
         self.h = build(housekeeping={"runs": self.RUNS, "every_days": 7})["health"]
 
     def test_every_held_or_stuck_order_by_its_wait_in_rows_by_what_it_waits_on(self):
         self.assertEqual([(w["order"], w["row"], w["age"]) for w in self.h["waiting"]], [
-            ("job-5", "you", 5 * H), ("job-6", "run", 30 * H), ("job-8", "vault", 2 * H), ("job-11", "other", 50 * H),
-            ("job-9", "order", 6 * H), ("job-13", "unnamed", 1 * H), ("job-12", "stuck", 4 * H)])
+            ("p1-t1502-wo5-store-the-piece", "you", 5 * H), ("p1-t1503-wo6-store-the-piece", "run", 30 * H), ("p1-t1504-wo8-store-the-piece", "vault", 2 * H), ("p1-t1305-wo11-store-the-piece", "other", 50 * H),
+            ("p1-t1301-wo9-store-the-piece", "order", 6 * H), ("p1-t1305-wo13-store-the-piece", "unnamed", 1 * H), ("p1-t1302-wo12-store-the-piece", "stuck", 4 * H)])
         self.assertEqual((self.h["usual"], self.h["limit"]), (5 * H, 24 * H))
 
     def test_the_top_line_counts_stuck_and_held_past_the_limit_on_you_and_on_others(self):
@@ -580,7 +580,7 @@ class Waits(unittest.TestCase):
         rows = {r["repository"]: r for r in self.h["housekeeping"]["rows"]}
         self.assertEqual((rows["crew/store"]["age"], rows["crew/store"]["late"]), (9 * DAY, True))
         self.assertEqual((rows["crew/gauge"]["late"], rows["crew/gauge"]["returned"]),
-                         (False, {"fixed": 0, "behaviour": 1, "security": 0, "gaps": ["gap-9"]}))
+                         (False, {"fixed": 0, "behaviour": 1, "security": 0, "gaps": ["gap9"]}))
         self.assertEqual(self.h["housekeeping"]["every_days"], 7)
 
     def test_without_a_housekeeping_record_it_says_what_it_waits_for(self):
@@ -619,8 +619,8 @@ class MailKind(unittest.TestCase):
     def kind(self, asking):
         import datetime
         import mail_source
-        text = "**From:** builders\n**Subject:** job-4\n" + ("**Asking for:** %s\n" % asking if asking else "") + "\nbody\n"
-        return mail_source.build_message("2026-11-20_builders_job-4", text, NOW, False, datetime.timezone.utc)["kind"]
+        text = "**From:** builders\n**Subject:** p1-t1501-wo4-store-the-piece\n" + ("**Asking for:** %s\n" % asking if asking else "") + "\nbody\n"
+        return mail_source.build_message("2026-11-20_builders_p1-t1501-wo4-store-the-piece", text, NOW, False, datetime.timezone.utc)["kind"]
 
     def test_each_letter_has_its_kind(self):
         self.assertEqual([self.kind(a) for a in ("a fix in your repo: run the migration", "a decision: which clock",
@@ -634,7 +634,7 @@ class Confirmed(unittest.TestCase):
 
     def test_every_confirmed_order_with_its_last_confirm(self):
         c = build()["confirmed"]
-        self.assertEqual([x["order"] for x in c], ["job-1", "job-2", "job-3"], "the finished phase's orders too")
+        self.assertEqual([x["order"] for x in c], ["p1-t1-wo1-store-the-piece", "p1-t1-wo2-store-the-piece", "p1-t1501-wo3-store-the-piece-tests"], "the finished phase's orders too")
         self.assertEqual(c[-1]["at"], NOW - 2 * DAY)
 
 
@@ -645,61 +645,61 @@ class Review47(unittest.TestCase):
         # data 5: "By agent" showed the planner's work orders, never its job list
         import floor
         rec = WS.record()
-        rec.orders["job-9"] = dict(rec.orders["job-9"], status="stuck", stuck_by="denials", stuck="denied twice: x")
+        rec.orders["p1-t1301-wo9-store-the-piece"] = dict(rec.orders["p1-t1301-wo9-store-the-piece"], status="stuck", stuck_by="denials", stuck="denied twice: x")
         agents = AGENTS + [{"name": "planner", "type": "planner", "model": "Opus", "doing": "idle"}]
         doc = build(rec=rec, agents=agents)
         planner = {a["name"]: a for a in doc["agents"]}["planner"]
         jobs = floor.stuck_jobs(rec) + floor.order_jobs(rec)    # named as its own list names them: the order or task
         self.assertEqual([j["order"] for j in planner["jobs"]], [j.get("order") or j.get("task") for j in jobs])
         self.assertEqual([j["job_id"] for j in planner["jobs"]], [j["id"] for j in jobs])
-        self.assertEqual(planner["jobs"][0]["order"], "job-9")
+        self.assertEqual(planner["jobs"][0]["order"], "p1-t1301-wo9-store-the-piece")
 
     def test_a_carried_task_waits_for_its_receiving_goal_s_phase(self):
         # v21.11 (K2): its own goal's phase is finished: it said "when phase 1 opens"
         rec = WS.record()
-        t = json.loads(json.dumps(rec.tasks["relay-t1"]))
-        t["id"] = "gauge-t9"
-        t["front"]["goal"] = "[[clock-g1]]"
-        rec.tasks["gauge-t9"] = t
-        g = rec.goals["clock-g1"] = json.loads(json.dumps(rec.goals["clock-g1"]))
+        t = json.loads(json.dumps(rec.tasks["p1-t1601-builders"]))
+        t["id"] = "p1-t1309-builders"
+        t["front"]["goal"] = "[[p1-clock1]]"
+        rec.tasks["p1-t1309-builders"] = t
+        g = rec.goals["p1-clock1"] = json.loads(json.dumps(rec.goals["p1-clock1"]))
         self.assertEqual(g["front"]["state"], "accomplished")
-        to = rec.tasks["relay-t1"]["front"]["goal"]
-        g["body"] = list(g.get("body") or []) + [{"text": ["", "carried forward:: [[gauge-t9]] - not begun · to %s" % to, ""]}]
+        to = rec.tasks["p1-t1601-builders"]["front"]["goal"]
+        g["body"] = list(g.get("body") or []) + [{"text": ["", "carried forward:: [[p1-t1309-builders]] - not begun · to %s" % to, ""]}]
         doc = build(rec=rec)
-        task = {x["id"]: x for x in doc["tasks"]}["gauge-t9"]
+        task = {x["id"]: x for x in doc["tasks"]}["p1-t1309-builders"]
         self.assertEqual(task["no_orders"], {"when": "phase", "why": "when phase 3 opens"})
         # and it is shown in the goal it keeps from being ready for review
-        self.assertEqual([x["id"] for x in doc["goals"] if "gauge-t9" in x["tasks"]], [task["goal"]])
+        self.assertEqual([x["id"] for x in doc["goals"] if "p1-t1309-builders" in x["tasks"]], [task["goal"]])
         self.assertEqual((task["goal"], task["phase"]), (to.strip("[]"), "3"))
 
     def test_a_goal_with_only_a_carried_task_is_still_being_planned(self):
         # v21.11 (K2): as floor.taskless_goals has it: the planner's list still holds the phase
         rec = WS.record()
-        gid = rec.tasks["relay-t1"]["front"]["goal"].strip("[]")
+        gid = rec.tasks["p1-t1601-builders"]["front"]["goal"].strip("[]")
         rec.goals = {g: x for g, x in rec.goals.items() if g == gid or str(x["front"].get("phase")) != "3"}
         for tid in [t for t, x in rec.tasks.items() if x["front"]["goal"].strip("[]") == gid]:
             rec.tasks[tid] = json.loads(json.dumps(rec.tasks[tid]))
-            rec.tasks[tid]["front"]["goal"] = "[[clock-g1]]"
-        g = rec.goals["clock-g1"] = json.loads(json.dumps(rec.goals["clock-g1"]))
-        g["body"] = list(g.get("body") or []) + [{"text": ["", "carried forward:: [[relay-t1]] - not begun · to [[%s]]" % gid, ""]}]
+            rec.tasks[tid]["front"]["goal"] = "[[p1-clock1]]"
+        g = rec.goals["p1-clock1"] = json.loads(json.dumps(rec.goals["p1-clock1"]))
+        g["body"] = list(g.get("body") or []) + [{"text": ["", "carried forward:: [[p1-t1601-builders]] - not begun · to [[%s]]" % gid, ""]}]
         doc = build(rec=rec)
-        self.assertEqual({x["id"]: x for x in doc["goals"]}[gid]["tasks"], ["relay-t1"])
-        phase = {p["id"]: p for p in doc["phases"]}["phase-3"]
+        self.assertEqual({x["id"]: x for x in doc["goals"]}[gid]["tasks"], ["p1-t1601-builders"])
+        phase = {p["id"]: p for p in doc["phases"]}["p3"]
         self.assertEqual((phase["steps"]["tasks"], phase["state"]), ({"done": 0, "of": 1}, "planning"))
 
     def test_an_owner_s_chore_with_no_orders_is_not_the_planner_s_now(self):
         # data 6: a task off the planner's list said "the planner writes them now"
         rec = WS.record()
-        t = json.loads(json.dumps(rec.tasks["gauge-t4"]))
-        t["id"] = "gauge-t9"
+        t = json.loads(json.dumps(rec.tasks["p1-t1304-builders"]))
+        t["id"] = "p1-t1309-builders"
         t.setdefault("front", {}).update({"type": "chore", "component": "owner"})
-        rec.tasks["gauge-t9"] = t
+        rec.tasks["p1-t1309-builders"] = t
         doc = build(rec=rec)
-        task = {x["id"]: x for x in doc["tasks"]}["gauge-t9"]
+        task = {x["id"]: x for x in doc["tasks"]}["p1-t1309-builders"]
         self.assertNotEqual(task["no_orders"]["when"], "now", task["no_orders"])
         self.assertIn("owner", task["no_orders"]["why"])
-        self.assertNotIn("gauge-t9", [x["task"] for x in doc["unplanned"]["planner"]["tasks"]])
-        self.assertEqual({x["id"]: x for x in doc["tasks"]}["gauge-t4"]["no_orders"]["when"], "now")
+        self.assertNotIn("p1-t1309-builders", [x["task"] for x in doc["unplanned"]["planner"]["tasks"]])
+        self.assertEqual({x["id"]: x for x in doc["tasks"]}["p1-t1304-builders"]["no_orders"]["when"], "now")
 
     def test_a_change_order_s_commit_names_its_sender(self):
         # data 7: the vault's commit says "From keeper;", with no colon, so every change order read "from design"
@@ -715,7 +715,7 @@ class Review47(unittest.TestCase):
         git("config", "user.email", "kit@example.invalid")
         git("config", "user.name", "kit")
         msg = changeorder.message({"subject": "the tick", "from": "keeper"}, "keeper/co.md",
-                                  {"sections": ["The Store"], "added": [], "changed": ["store-t4-r1"], "removed": [],
+                                  {"sections": ["The Store"], "added": [], "changed": ["t1504-r1"], "removed": [],
                                    "moved": []})
         git("commit", "-q", "--allow-empty", "-m", msg)
         got = work_source.applied_change_orders(d)
@@ -726,7 +726,7 @@ class Review47(unittest.TestCase):
         import datetime
         rec = WS.record()
         at = datetime.datetime(2026, 11, 19, 4, 6, tzinfo=datetime.timezone.utc).timestamp()
-        rec.orders["job-3"]["rulings"] = [dict(r, at=at) for r in rec.orders["job-3"]["rulings"]]
+        rec.orders["p1-t1501-wo3-store-the-piece-tests"]["rulings"] = [dict(r, at=at) for r in rec.orders["p1-t1501-wo3-store-the-piece-tests"]["rulings"]]
         west = datetime.timezone(datetime.timedelta(hours=-5))
         days = {d["day"]: d["n"] for d in build(rec=rec, tz=west)["health"]["confirmed_days"] if d["n"]}
         self.assertEqual(days, {"2026-11-18": 1})
@@ -809,7 +809,7 @@ class Review47Small(unittest.TestCase):
                 return {}
 
             def work_doc(self):
-                return 503, {"error": "the board's record cannot be read: orders/%s.json" % ("wo-%d" % 1)}
+                return 503, {"error": "the board's record cannot be read: orders/%s.json" % ("wo1")}
         for name in ("health_doc", "efficiency_doc", "board_doc", "design_doc", "routes_doc"):
             setattr(App, name, lambda self, *a: (503, {}))
         fig = figures.gather(App(), now=NOW)
@@ -831,7 +831,7 @@ class Review47Small(unittest.TestCase):
         many = [dict(rows[3]["subagents"][0], name="scout") for _ in range(70)]
         rows[3] = dict(rows[3], subagents=many)
         doc = build(costs=rows)
-        got = T.order_cost(self.figures(lambda: doc), order="job-4", now=NOW)
+        got = T.order_cost(self.figures(lambda: doc), order="p1-t1501-wo4-store-the-piece", now=NOW)
         self.assertEqual(len(got["rows"]), 1, got.get("cut"))
         self.assertEqual(got["rows"][0]["parts"][1]["runs"], 70)
 
@@ -840,10 +840,10 @@ class Review47Small(unittest.TestCase):
         parts = [{"name": "own", "model": "Opus", "tokens": 9, "start_size": 1, "weighted": 9.0}] + [
             {"name": "review-%d" % i, "model": "Sonnet", "tokens": 50000, "start_size": 21000, "weighted": 12345.6 - i}
             for i in range(80)]
-        doc = {"taken": NOW, "work": {"orders": [{"id": "job-1", "agent": "inspector", "status": "done", "cost": {
+        doc = {"taken": NOW, "work": {"orders": [{"id": "p1-t1-wo1-store-the-piece", "agent": "inspector", "status": "done", "cost": {
             "weighted": 1, "tokens": 1, "parts": parts, "picked": NOW, "ended": NOW, "how": "done"}}],
             "costs": {"counted": True}}}
-        got = T.order_cost(doc, order="job-1", now=NOW)
+        got = T.order_cost(doc, order="p1-t1-wo1-store-the-piece", now=NOW)
         self.assertEqual(len(got["rows"]), 1, got.get("cut"))
         p = got["rows"][0]["parts"]
         self.assertEqual(sum(x.get("runs", 1) for x in p[1:]), 80, "every run is counted in some part")
@@ -853,8 +853,8 @@ class Review47Small(unittest.TestCase):
         rec = WS.record()
         before = build(rec=rec)["week"]["answered"]
         q = json.loads(json.dumps(next(iter(rec.questions.values()))))
-        q.update(id="q-90", answer="answered: the letter left its mailbox", answered_by="kit", answered_at=NOW - H)
-        rec.questions["q-90"] = q
+        q.update(id="q90", answer="answered: the letter left its mailbox", answered_by="kit", answered_at=NOW - H)
+        rec.questions["q90"] = q
         self.assertEqual(build(rec=rec)["week"]["answered"], before)
 
 
@@ -869,8 +869,8 @@ class Review47b(unittest.TestCase):
         import datetime
         rec = WS.record()
         opened = datetime.datetime(2026, 11, 11, 2, 0, tzinfo=datetime.timezone.utc).timestamp()
-        rec.phases["phase-2"] = dict(rec.phases["phase-2"], opened="2026-11-11")
-        for gid, at in (("gap-1", opened + 2 * H), ("gap-2", opened - 3 * H), ("gap-3", opened + 3 * DAY)):
+        rec.phases["p2"] = dict(rec.phases["p2"], opened="2026-11-11")
+        for gid, at in (("gap1", opened + 2 * H), ("gap2", opened - 3 * H), ("gap3", opened + 3 * DAY)):
             rec.gaps[gid] = dict(rec.gaps[gid], opened=at)
         return rec, opened
 
@@ -886,16 +886,16 @@ class Review47b(unittest.TestCase):
     def test_the_sign_line_in_the_log_gives_the_hour_it_opened(self):
         # data 1, the better fix: a gap filed an hour before the phase was signed open, the same UTC day, is planning
         rec, opened = self._opened()
-        rec.gaps["gap-2"] = dict(rec.gaps["gap-2"], opened=opened - H)
-        log = WS.log() + [{"what": "sign open", "kind": "phase", "id": "phase-2", "who": "owner", "t": opened}]
+        rec.gaps["gap2"] = dict(rec.gaps["gap2"], opened=opened - H)
+        log = WS.log() + [{"what": "sign open", "kind": "phase", "id": "p2", "who": "owner", "t": opened}]
         g = by_id(build(rec=rec, log=log)["phases"], "number")["2"]["gaps"]
         self.assertEqual((g["found_build"], g["found_planning"]), (2, 1))
 
     def test_an_order_denied_long_ago_and_worked_now_is_this_week(self):
         # data 2: deny moves reported back to picked with no pick line, so the cost row keeps the denial as its end
-        orders = [{"id": "job-96", "kind": "code", "status": "picked", "since": NOW - 8 * DAY, "agent": "gauges",
-                   "task": "store-t1"}]
-        row = dict(WS.costs()[0], order="job-96", agent="gauges", type="trade", model="Sonnet", sessions=["s-job-96"],
+        orders = [{"id": "wo96", "kind": "code", "status": "picked", "since": NOW - 8 * DAY, "agent": "gauges",
+                   "task": "p1-t1501-builders"}]
+        row = dict(WS.costs()[0], order="wo96", agent="gauges", type="trade", model="Sonnet", sessions=["s-wo96"],
                    picked=NOW - 9 * DAY, ended=NOW - 8 * DAY, how="denied")
         rec = WS.record()
         for o in orders:
@@ -907,14 +907,14 @@ class Review47b(unittest.TestCase):
         # data 3: "By agent" left out the planner's phase jobs and said "No jobs." while a phase was being planned
         rec = WS.record()
         gid = next(g for g in sorted(rec.goals) if str(rec.goals[g]["front"].get("phase")) == "4")
-        rec.goals["panel-g9"] = json.loads(json.dumps(dict(rec.goals[gid], id="panel-g9")))
-        rec.goals["panel-g9"]["front"].update({"state": "planned", "phase": 4})
+        rec.goals["p1-panel9"] = json.loads(json.dumps(dict(rec.goals[gid], id="p1-panel9")))
+        rec.goals["p1-panel9"]["front"].update({"state": "planned", "phase": 4})
         agents = AGENTS + [{"name": "planner", "type": "planner", "model": "Opus", "doing": "idle"}]
         planner = {a["name"]: a for a in build(rec=rec, agents=agents)["agents"]}["planner"]
         jobs = {j["job_id"]: j for j in planner["jobs"]}
         self.assertIn("phase@4", jobs)
         self.assertEqual((jobs["phase@4"]["status"], jobs["phase@4"]["order"]), ("phase", "phase 4"))
-        self.assertIn("panel-g9", jobs["phase@4"]["task"])
+        self.assertIn("p1-panel9", jobs["phase@4"]["task"])
 
     def test_the_days_the_screens_print_are_the_factory_s(self):
         # data 5a: Design's change-order list and Efficiency's "counted since" printed UTC days beside the zone's marks
@@ -931,9 +931,9 @@ class Review47b(unittest.TestCase):
         # data 5b: a reported order's covers (its row says done, the inspector has not ruled) counted as requirements
         base = {a["agent"]: a for a in build(costs_since=NOW - 30 * DAY)["spend"]["agents"]}["builders"]
         rec = WS.record()
-        rec.orders["job-95"] = {"id": "job-95", "kind": "code", "status": "reported", "since": NOW - DAY,
-                                "agent": "builders", "task": "store-t1", "covers": ["store-t1-r1", "store-t1-r2"]}
-        row = dict(WS.costs()[0], order="job-95", agent="builders", type="trade", model="Sonnet", sessions=["s-95"],
+        rec.orders["wo95"] = {"id": "wo95", "kind": "code", "status": "reported", "since": NOW - DAY,
+                                "agent": "builders", "task": "p1-t1501-builders", "covers": ["t1501-r1", "t1501-r2"]}
+        row = dict(WS.costs()[0], order="wo95", agent="builders", type="trade", model="Sonnet", sessions=["s-95"],
                    picked=NOW - 2 * DAY, ended=NOW - DAY, how="done")
         got = {a["agent"]: a for a in build(rec=rec, costs=WS.costs() + [row],
                                             costs_since=NOW - 30 * DAY)["spend"]["agents"]}["builders"]

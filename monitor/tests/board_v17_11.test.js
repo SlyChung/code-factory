@@ -6,7 +6,7 @@ const B = require("../static/board-logic.js");
 
 const NOW = "2026-10-30T12:00:00-04:00", NOW_S = Date.parse(NOW) / 1000;
 const base = () => S.load("fleet-monitor-board", "sample-board.json").queue[0];
-const req = (n, extra) => Object.assign({}, base(), { id: "2026-10-29-parcels-clock-t5-step-" + n, number: n, root: false,
+const req = (n, extra) => Object.assign({}, base(), { id: "2026-10-29-parcels-t5-step-" + n, number: n, name: "run" + n, root: false,
   user: "amelia", batch: "fix", after: undefined, held: undefined, t: NOW_S - n * 3600 }, extra || {});
 
 test("the panel is one summary line until opened", () => {
@@ -14,14 +14,14 @@ test("the panel is one summary line until opened", () => {
   assert.equal(B.queueSummary(d), "Run requests waiting · 4 (2 root) · oldest 4 h");
   d.queue.push(req(60));
   assert.equal(B.queueSummary(d), "Run requests waiting · 5 (2 root) · oldest 2 d");
-  d.queue[1] = Object.assign(d.queue[1], { held: [{ after: "R-1", why: "which is waiting" }] });
+  d.queue[1] = Object.assign(d.queue[1], { held: [{ after: "run1", why: "which is waiting" }] });
   assert.match(B.queueSummary(d), /· 1 held$/);
 });
 
 test("a row's parts, and the purpose cut at 60", () => {
   const long = "run the ledger's load test, which needs root, then compare it with last week's figures";
   const r = B.requestLine(req(1, { purpose: long, root: true, user: "root" }), NOW);
-  assert.deepEqual([r.number, r.task, r.from, r.who, r.age], ["R-1", "clock-t5", "parcels", "ROOT", "1 h"]);
+  assert.deepEqual([r.number, r.task, r.from, r.who, r.age], ["run1", "p1-t5-builders", "parcels", "ROOT", "1 h"]);
   assert.equal(r.purpose.length, 60);
   assert.ok(r.purpose.endsWith("…"));
   assert.equal(r.purpose, long.slice(0, 59) + "…");
@@ -31,26 +31,26 @@ test("a row's parts, and the purpose cut at 60", () => {
 });
 
 test("five requests in one batch are one row, in run order; a fix request stands alone", () => {
-  const q = [1, 2, 3, 4, 5].map((n) => req(n, { batch: "clock-g2-close" })).concat([req(6), req(7)]);
-  q[0].after = ["R-3"];             // R-1 runs after R-3
+  const q = [1, 2, 3, 4, 5].map((n) => req(n, { batch: "p1-clock2-close" })).concat([req(6), req(7)]);
+  q[0].after = ["run3"];             // run1 runs after run3
   const g = B.queueGroups(q);
   assert.deepEqual(g.map((x) => [x.kind, x.members.length]), [["batch", 5], ["single", 1], ["single", 1]]);
-  assert.equal(g[0].title, "BATCH clock-g2-close · 5");
+  assert.equal(g[0].title, "BATCH p1-clock2-close · 5");
   const order = g[0].members.map((m) => m.number);
   assert.ok(order.indexOf(3) < order.indexOf(1), "dependency order: " + order);
 });
 
 test("requests joined by after: across batches are one sequence row, and a held one is marked with what it is after", () => {
-  const q = [req(1), req(2, { batch: "clock-g3-open", after: ["R-1"], held: [{ after: "R-1", why: "which is waiting" }] }), req(3)];
+  const q = [req(1), req(2, { batch: "p1-clock3-open", after: ["run1"], held: [{ after: "run1", why: "which is waiting" }] }), req(3)];
   const g = B.queueGroups(q);
   assert.deepEqual(g.map((x) => [x.kind, x.members.length]), [["sequence", 2], ["single", 1]]);
-  assert.equal(g[0].title, "SEQUENCE R-1 → R-2");
+  assert.equal(g[0].title, "SEQUENCE run1 → run2");
   const held = B.requestLine(q[1], NOW);
-  assert.equal(held.held, "held: R-1, which is waiting");
+  assert.equal(held.held, "held: run1, which is waiting");
 });
 
 test("40 handled requests with 3 failures: those 3 of the last day on top, the rest a count; the foot lists them all", () => {
-  const handled = Array.from({ length: 40 }, (_, i) => ({ id: "h" + i, task: "clock-t2", from: "pipeworks", date: "2026-10-29",
+  const handled = Array.from({ length: 40 }, (_, i) => ({ id: "h" + i, task: "p1-t2-builders", from: "pipeworks", date: "2026-10-29",
     verdict: "ran, exit 0", t: NOW_S - i * 3600 }));
   handled[2].verdict = "ran, exit 1";
   handled[5].verdict = "denied: not now";

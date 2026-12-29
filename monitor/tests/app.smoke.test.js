@@ -22,11 +22,11 @@ const boardSample = () => S.load("fleet-monitor-board", "sample-board.json");
 const roadmapSample = () => S.load("fleet-monitor-board", "sample-roadmap.json");
 const signoffSample = () => S.load("fleet-monitor-board", "sample-board-signoff.json");
 // GET /api/runs/<id> for the sample's waiting request, with a right-to-left override in its block (W4).
-const RUN_TEXT = "---\ntask: clock-t5\nwo: none\nfrom: parcels\npurpose: run the ledger's load test, which needs root\ncwd: /srv/toy\n" +
-  "user: root\nchanges: nothing\nundo: none\noutput: clock-t5-load.txt\nnotify: inspector\n---\n\n```sh\nsudo echo load\u202etest\n```\n";
+const RUN_TEXT = "---\ntask: p1-t5-builders\nwo: none\nfrom: parcels\npurpose: run the ledger's load test, which needs root\ncwd: /srv/toy\n" +
+  "user: root\nchanges: nothing\nundo: none\noutput: p1-t5-builders-load.txt\nnotify: inspector\n---\n\n```sh\nsudo echo load\u202etest\n```\n";
 const runSample = (url) => ({ id: decodeURIComponent(url.slice("/api/runs/".length)), text: RUN_TEXT, fingerprint: "0123456789abcdef",
   names: { "202E": "RIGHT-TO-LEFT OVERRIDE" }, odd: 1, user: "root", root: true, sudo: true,
-  commands: { run: "factory run 2026-10-28-parcels-clock-t5-load-test", deny: 'factory deny 2026-10-28-parcels-clock-t5-load-test "<reason>"' } });
+  commands: { run: "factory run 2026-10-28-parcels-t5-load-test", deny: 'factory deny 2026-10-28-parcels-t5-load-test "<reason>"' } });
 // The mail health sample as tools/serve_sample.py serves it: full dates, no-record days as open: null.
 function healthSample() {
   const d = S.load("fleet-monitor-mail-health", "sample-mail-health.json");
@@ -1584,31 +1584,31 @@ test("Board: draws the sample's current phase from /api/board, its rows in rank 
   const t = text(bd(ids));
   // v16.6 (K1): "stuck" said two ways
   assert.match(t, /phase 2 of 4 · 9 tasks · 2 waiting on you · 0 waiting on a stale agent · 0 in a loop · 3 waiting on others · 2 moving · 1 broken/);
-  assert.match(t, /clock-g2The store commits each ticktarget Nov 2026 · working since 2026-10-05/);
+  assert.match(t, /p1-clock2The store commits each ticktarget Nov 2026 · working since 2026-10-05/);
   assert.match(t, /22%2 of 9 tasks done · 3 in progress · 2 held · 2 to do · no figure for this week/);
-  assert.match(t, /Broken after done: clock-t2-r1/);
-  assert.deepEqual(cls(bd(ids), "bd-row").map((r) => r.attrs.id), ["clock-t2", "clock-t3", "clock-t4", "clock-t5", "clock-t6",
-    "clock-t7", "clock-t8", "clock-t9", "clock-t10"].map((x) => "task-" + x));
-  assert.match(boardRow(ids, "clock-t2").className, /tone-stuck/);
-  assert.match(boardRow(ids, "clock-t2").className, /open/, "a fresh visit opens the first row");
-  assert.match(text(boardRow(ids, "clock-t2")), /BROKEN AFTER DONEclock-t2-r1 fails/);
-  assert.match(text(boardRow(ids, "clock-t2")), /clock-t2-r2The store makes no commit on an empty tick\.replaced by clock-t3-r1/);
-  assert.match(text(boardRow(ids, "clock-t5")), /WAITING ON YOUrun the ledger's load test, which needs rootrun request · 2 d/);
-  assert.match(text(boardRow(ids, "clock-t9")), /CHORE/);
-  assert.match(text(boardRow(ids, "clock-t4")), /NOTHING HOLDING IT/);
-  assert.equal(cls(boardRow(ids, "clock-t8"), "bd-hold")[0].attrs.href, "#/board/clock-t7");
+  assert.match(t, /Broken after done: t2-r1/);
+  assert.deepEqual(cls(bd(ids), "bd-row").map((r) => r.attrs.id), ["p1-t2-builders", "p1-t3-builders", "p1-t4-builders", "p1-t5-builders", "p1-t6-builders",
+    "p1-t7-builders", "p1-t8-builders", "p1-t9-builders", "p1-t10-builders"].map((x) => "task-" + x));
+  assert.match(boardRow(ids, "p1-t2-builders").className, /tone-stuck/);
+  assert.match(boardRow(ids, "p1-t2-builders").className, /open/, "a fresh visit opens the first row");
+  assert.match(text(boardRow(ids, "p1-t2-builders")), /BROKEN AFTER DONEt2-r1 fails/);
+  assert.match(text(boardRow(ids, "p1-t2-builders")), /t2-r2The store makes no commit on an empty tick\.replaced by t3-r1/);
+  assert.match(text(boardRow(ids, "p1-t5-builders")), /WAITING ON YOUrun the ledger's load test, which needs rootrun request · 2 d/);
+  assert.match(text(boardRow(ids, "p1-t9-builders")), /CHORE/);
+  assert.match(text(boardRow(ids, "p1-t4-builders")), /NOTHING HOLDING IT/);
+  assert.equal(cls(boardRow(ids, "p1-t8-builders"), "bd-hold")[0].attrs.href, "#/board/p1-t7-builders");
   assert.equal(cls(bd(ids), "bd-banner").length, 0, "no sign-off banner while the phase is working");
 });
 
 test("Board: every hold on a letter says which letter it is; yours links to Mail (the owner, 18:42)", async () => {
   const { ids, settle } = await boot(null, { hash: "#/board" });
   await settle();
-  const hold = cls(boardRow(ids, "clock-t10"), "bd-hold")[0];
-  assert.equal(hold.attrs.href, "#/mail/2026-10-27-pipeworks-clock-t10-which-size-unit");
-  assert.match(text(hold), /WAITING ON YOUWhich unit for the store's sizefrom pipeworks · 2026-10-27 · 3 d2026-10-27-pipeworks-clock-t10-which-size-unit/);
-  const agent = cls(boardRow(ids, "clock-t9"), "bd-hold")[0];
+  const hold = cls(boardRow(ids, "p1-t10-builders"), "bd-hold")[0];
+  assert.equal(hold.attrs.href, "#/mail/2026-10-27-pipeworks-t10-which-size-unit");
+  assert.match(text(hold), /WAITING ON YOUWhich unit for the store's sizefrom pipeworks · 2026-10-27 · 3 d2026-10-27-pipeworks-t10-which-size-unit/);
+  const agent = cls(boardRow(ids, "p1-t9-builders"), "bd-hold")[0];
   assert.equal(agent.tag, "div", "a letter to an agent has no page in Mail, so no link");
-  assert.match(text(agent), /WAITING ONThe old tests that read the ledgerto parcels · from pipeworks · 2026-10-28 · 2 d2026-10-28-pipeworks-clock-t9-old-test-list/);
+  assert.match(text(agent), /WAITING ONThe old tests that read the ledgerto parcels · from pipeworks · 2026-10-28 · 2 d2026-10-28-pipeworks-t9-old-test-list/);
 });
 
 test("Board: the goal awaiting sign-off shows the amber banner first, with what the inspector reported", async () => {
@@ -1617,8 +1617,8 @@ test("Board: the goal awaiting sign-off shows the amber banner first, with what 
   await settle();
   const ban = cls(bd(ids), "bd-banner");
   assert.equal(ban.length, 1);
-  assert.match(text(ban[0]), /READY FOR YOUR SIGN-OFFThe phase is ready for your sign-off1 of 1 requirements passing at 0b1c2d31 requirement broken in this phase: clock-t2-r1clock-g2 · The store commits each tick/);
-  assert.equal(cls(ban[0], "bd-banner-t")[0].attrs.href, "#/mail/2026-10-29-vault-clock-g2-ready-for-sign-off");
+  assert.match(text(ban[0]), /READY FOR YOUR SIGN-OFFThe phase is ready for your sign-off1 of 1 requirements passing at 0b1c2d31 requirement broken in this phase: t2-r1p1-clock2 · The store commits each tick/);
+  assert.equal(cls(ban[0], "bd-banner-t")[0].attrs.href, "#/mail/2026-10-29-vault-p1-clock2-ready-for-sign-off");
   assert.equal(cls(bd(ids), "bd")[0].children[1], ban[0], "right under the summary, above the phase");
 });
 
@@ -1626,16 +1626,16 @@ test("Board: not read until the view opens; #/board/<task> opens that row; a row
   const { ids, fetches, settle, sandbox } = await boot(null);
   await settle();
   assert.ok(!fetches.some((u) => u.startsWith("/api/board")), "no /api/board read on Strips");
-  sandbox.location.hash = "#/board/clock-t4";
+  sandbox.location.hash = "#/board/p1-t4-builders";
   sandbox.winListeners.hashchange.forEach((f) => f());
   await settle();
-  assert.match(boardRow(ids, "clock-t4").className, /open/);
-  assert.doesNotMatch(boardRow(ids, "clock-t2").className, /open/, "a route to a task does not open the first row");
-  assert.match(text(boardRow(ids, "clock-t4")), /clock-t4-r2A crash between ticks loses at most one tick\.waiting on your run/);
-  const x = cls(boardRow(ids, "clock-t4"), "bd-x")[0];
+  assert.match(boardRow(ids, "p1-t4-builders").className, /open/);
+  assert.doesNotMatch(boardRow(ids, "p1-t2-builders").className, /open/, "a route to a task does not open the first row");
+  assert.match(text(boardRow(ids, "p1-t4-builders")), /t4-r2A crash between ticks loses at most one tick\.waiting on your run/);
+  const x = cls(boardRow(ids, "p1-t4-builders"), "bd-x")[0];
   assert.equal(x.attrs["aria-expanded"], "true");
   x.fire("click");
-  assert.doesNotMatch(boardRow(ids, "clock-t4").className, /open/);
+  assert.doesNotMatch(boardRow(ids, "p1-t4-builders").className, /open/);
   assert.equal(fetches.filter((u) => u.startsWith("/api/board")).length, 1, "opening a row does not re-read");
 });
 
@@ -1648,11 +1648,11 @@ test("Board: a failing /api/board says so on the screen and leaves the other vie
 });
 
 test("Board: malformed notes are listed by name under the board", async () => {
-  const board = () => { const d = boardSample(); d.sources.board.named = [{ note: "Board/Tasks/clock-t11.md", why: "state is not a task's" }];
+  const board = () => { const d = boardSample(); d.sources.board.named = [{ note: "Board/Tasks/p1-t11-builders.md", why: "state is not a task's" }];
     return Promise.resolve({ ok: true, json: () => Promise.resolve(d) }); };
   const { ids, settle } = await boot(null, { hash: "#/board", board });
   await settle();
-  assert.match(text(bd(ids)), /1 note not read as their format saysBoard\/Tasks\/clock-t11\.md: state is not a task's/);
+  assert.match(text(bd(ids)), /1 note not read as their format saysBoard\/Tasks\/p1-t11-builders\.md: state is not a task's/);
 });
 
 // ---------------------------------------------------------------- the Board from the record (v19.5), the review of #47
@@ -1666,12 +1666,12 @@ test("Board from the record (screens 5): held on the owner is amber in a goal's 
   await settle();
   const card = (id) => goalCards(ids).find((c) => c.attrs["aria-label"] === id);
   const segs = (id) => cls(card(id), "bd-seg").map((s) => s.className.replace("bd-seg ", "") + "/" + s.style.flexGrow);
-  assert.deepEqual(segs("store-g2"), ["seg-done/1", "seg-prog/1", "seg-todo/1", "seg-held tone-you/2", "seg-held tone-other/1"]);
-  assert.deepEqual(segs("gauge-g3"), ["seg-held tone-other/3", "seg-stuck/1"]);
-  assert.match(card("store-g2").className, /tone-you/);
-  assert.match(card("gauge-g3").className, /tone-stuck/);
-  assert.doesNotMatch(card("gauge-g3").className, /tone-moving/);
-  assert.match(text(card("store-g2")), /Orders: 1 done, 1 picked, 1 open, 2 held on you, 1 held on others/);
+  assert.deepEqual(segs("p1-store2"), ["seg-done/1", "seg-prog/1", "seg-todo/1", "seg-held tone-you/2", "seg-held tone-other/1"]);
+  assert.deepEqual(segs("p1-gauge3"), ["seg-held tone-other/3", "seg-stuck/1"]);
+  assert.match(card("p1-store2").className, /tone-you/);
+  assert.match(card("p1-gauge3").className, /tone-stuck/);
+  assert.doesNotMatch(card("p1-gauge3").className, /tone-moving/);
+  assert.match(text(card("p1-store2")), /Orders: 1 done, 1 picked, 1 open, 2 held on you, 1 held on others/);
 });
 
 test("Board from the record (screens 6): what needs the owner sits on top, above the views, each linked to its task", async () => {
@@ -1683,10 +1683,10 @@ test("Board from the record (screens 6): what needs the owner sits on top, above
   assert.ok(wrap.children.indexOf(p) >= 0 && wrap.children.indexOf(p) < wrap.children.indexOf(cls(bd(ids), "wk-views-root")[0]),
     "above the views");
   assert.match(text(p), /^Needs you · 5/);
-  assert.deepEqual(p.all((n) => n.tag === "a").map((a) => a.attrs.href), ["#/board/store-t3", "#/board/store-t2",
-    "#/board/:unplanned", "#/board/:unplanned", "#/board/gauge-t2"]);
-  assert.match(text(p), /job-6 · store-t3 · run request R-4 · 1d 6h · factory run R-4/);
-  assert.match(text(p), /gap-1 · gap: store-t1 and store-t4 both name the reading's key · 2d · rule it in a design session/);
+  assert.deepEqual(p.all((n) => n.tag === "a").map((a) => a.attrs.href), ["#/board/p1-t1503-builders", "#/board/p1-t1502-builders",
+    "#/board/:unplanned", "#/board/:unplanned", "#/board/p1-t1302-builders"]);
+  assert.match(text(p), /p1-t1503-wo6-store-the-piece · p1-t1503-builders · run request run4 · 1d 6h · factory run run4/);
+  assert.match(text(p), /gap1 · gap: p1-t1501-builders and p1-t1504-builders both name the reading's key · 2d · rule it in a design session/);
   assert.match(text(p), /Counts every order held on you or stuck, the kit's own too, and each gap with you\./);
   assert.match(text(cls(bd(ids), "wk-goal")[0]), /Counts the phase's work orders only; the kit's own orders/);
 });
@@ -1706,12 +1706,12 @@ test("Board from the record (screens 7): a task in the hash opens By goal and sc
   let release;
   const gate = new Promise((r) => { release = r; });
   const work = () => gate.then(() => ({ ok: true, json: () => Promise.resolve(workSample()) }));
-  const { ids, settle, advance } = await boot(null, { hash: "#/board/store-t4", work, storage });
+  const { ids, settle, advance } = await boot(null, { hash: "#/board/p1-t1504-builders", work, storage });
   await settle();                                   // the v11 board is drawn; the record not yet
   release();
   await settle();
   advance(0);                                       // the second review of #47 (screens 3): after the layout settles
-  const row = boardRow(ids, "store-t4");
+  const row = boardRow(ids, "p1-t1504-builders");
   assert.ok(row, "the task is on the page");
   assert.equal(cls(bd(ids), "wk-views")[0].children.find((b) => /\bon\b/.test(b.className)).textContent, "By goal");
   assert.equal(row.scrolled, 1, "scrolled to once the work view is drawn");
@@ -1739,10 +1739,10 @@ test("Health from the record (screens 2): the top line names each order, with it
   const top = cls(ids["body-health"], "hw-top")[0];
   assert.ok(top, "the top block is drawn");
   const links = top.all((n) => n.tag === "a" && /^#\/board\//.test(n.attrs.href || ""));
-  assert.deepEqual(links.map((a) => [a.attrs.href, a.textContent]), [["#/board/gauge-t2", "job-12 · gauge-t2"],
-    ["#/board/store-t3", "job-6 · store-t3"], ["#/board/gauge-t5", "job-11 · gauge-t5"]]);
-  assert.match(text(top), /factory board free job-12/);
-  assert.match(text(top), /factory run R-4, or factory deny R-4 "<reason>"/);
+  assert.deepEqual(links.map((a) => [a.attrs.href, a.textContent]), [["#/board/p1-t1302-builders", "p1-t1302-wo12-store-the-piece · p1-t1302-builders"],
+    ["#/board/p1-t1503-builders", "p1-t1503-wo6-store-the-piece · p1-t1503-builders"], ["#/board/p1-t1305-builders", "p1-t1305-wo11-store-the-piece · p1-t1305-builders"]]);
+  assert.match(text(top), /factory board free p1-t1302-wo12-store-the-piece/);
+  assert.match(text(top), /factory run run4, or factory deny run4 "<reason>"/);
   assert.ok(top.all((n) => n.tag === "a" && n.attrs.href === "#/board").length, "the full lists, on the Board");
 });
 
@@ -1780,11 +1780,11 @@ test("Roadmap: draws the sample's spine from /api/roadmap, oldest first, and no 
   assert.ok(fetches.includes("/api/roadmap"));
   const t = text(rm(ids));
   assert.match(t, /Accomplished 1Working 1Planned 2/);
-  assert.match(t, /SEPTEMBER 2026Mon 28 Sepsigned off▸clock-g1The clock ticksACCOMPLISHED/);
+  assert.match(t, /SEPTEMBER 2026Mon 28 Sepsigned off▸p1-clock1The clock ticksACCOMPLISHED/);
   assert.match(t, /OCTOBER 2026Thu 29 Octv10Draft 3: the spec and the boardFACTORY UPGRADE/);
   assert.match(t, /Fri 30 OctNOW · PHASE 2 OF 4/);
-  assert.match(t, /since Mon 05 Oct25 days▸clock-g2The store commits each tickWORKING/);
-  assert.match(t, /Dec 2026target▸clock-g3The ledger balances nightlyPLANNED.*after: clock-g2/);
+  assert.match(t, /since Mon 05 Oct25 days▸p1-clock2The store commits each tickWORKING/);
+  assert.match(t, /Dec 2026target▸p1-clock3The ledger balances nightlyPLANNED.*after: p1-clock2/);
   assert.equal(cls(rm(ids), "rm-go")[0].attrs.href, "#/board");
 });
 
@@ -1811,9 +1811,9 @@ test("Roadmap: a toggle hides its part and is remembered; a goal opens to its sp
   const btn = (re) => cls(rm(ids), "rm-tg").find((b) => re.test(b.textContent));
   btn(/^Planned/).fire("click");
   assert.equal(btn(/^Planned/).attrs["aria-pressed"], "false");
-  assert.doesNotMatch(text(rm(ids)), /clock-g3/);
+  assert.doesNotMatch(text(rm(ids)), /p1-clock3/);
   assert.equal(saved["fleet.roadmapShow"], "accomplished:1,current:1,planned:0");
-  const x = cls(rm(ids), "rm-x").find((b) => /clock-g2/.test(b.attrs["aria-label"]));
+  const x = cls(rm(ids), "rm-x").find((b) => /p1-clock2/.test(b.attrs["aria-label"]));
   x.fire("click");
   assert.match(text(rm(ids)), /The Tick Clock3 built · 1 pending · 0 planned/);
   assert.match(text(rm(ids)), /The Ledger0 built · 0 pending · 3 planned/);
@@ -1842,7 +1842,7 @@ test("Roadmap: with /api/roadmap at 503 and the record served, the phases are dr
   assert.match(t, /kit v19\.4/);
   // the second review of #47 (screens 6): the gaps with the owner in amber, as the mock-up drew them
   const you = cls(rm(ids), "rm-gaps-you").map((n) => [n.textContent, n.className]);
-  assert.deepEqual(you, [["1 with you", "rm-gaps-you tone-you"], ["1 with you", "rm-gaps-you tone-you"]], "phase 2's gap-1, phase 3's gap-7");
+  assert.deepEqual(you, [["1 with you", "rm-gaps-you tone-you"], ["1 with you", "rm-gaps-you tone-you"]], "phase 2's gap1, phase 3's gap7");
 });
 
 // the second review of #47 (screens 3): from another screen the row was scrolled to before /api/board's part was drawn,
@@ -1853,9 +1853,9 @@ test("Board: a deep link from another screen scrolls once both the record and /a
   const board = () => gate.then(() => ({ ok: true, json: () => Promise.resolve(boardSample()) }));
   const h = await boot(null, { hash: "#/health", work: okWork(), board });
   await h.settle();
-  await hashTo(h, "#/board/store-t4");
+  await hashTo(h, "#/board/p1-t1504-builders");
   h.advance(0);
-  const row = () => boardRow(h.ids, "store-t4");
+  const row = () => boardRow(h.ids, "p1-t1504-builders");
   assert.ok(row(), "the record's row is drawn");
   assert.equal(row().scrolled || 0, 0, "not yet: /api/board has not answered, and its part will move the row");
   release();
@@ -1870,7 +1870,7 @@ test("Roadmap from the record: toggles with counts, the key, each goal's bar and
   const saved = {};
   const storage = { getItem: (k) => (k in saved ? saved[k] : null), setItem: (k, v) => { saved[k] = String(v); } };
   const sample = S.load("fleet-monitor-board", "sample-roadmap.json");
-  sample.goals.find((g) => g.id === "clock-g2").id = "store-g2";            // the record's goal, with its coverage
+  sample.goals.find((g) => g.id === "p1-clock2").id = "p1-store2";            // the record's goal, with its coverage
   const roadmap = () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(sample) });
   const { ids, settle } = await boot(null, { hash: "#/roadmap", roadmap, work: okWork(), storage });
   await settle();
@@ -1878,13 +1878,13 @@ test("Roadmap from the record: toggles with counts, the key, each goal's bar and
   assert.deepEqual(cls(rm(ids), "rm-tg").map((b) => b.textContent), ["Finished 1", "Open 1", "To come 3"]);
   assert.ok(cls(rm(ids), "bd-key")[0], "the key");
   assert.match(text(cls(rm(ids), "bd-key")[0]), /held on you/);
-  const goal = cls(rm(ids), "rm-goal").find((g) => /store-g2/.test(text(g)));
+  const goal = cls(rm(ids), "rm-goal").find((g) => /p1-store2/.test(text(g)));
   assert.ok(cls(goal, "bd-track")[0], "its bar");
   assert.match(text(goal), /0%/);
   btn(/^Finished/).fire("click");
   assert.equal(saved["fleet.roadmapShow"], "accomplished:0,current:1,planned:1");
   assert.doesNotMatch(text(rm(ids)), /FINISHED · CLOSED/);
-  const x = cls(rm(ids), "rm-x").find((b) => /store-g2/.test(b.attrs["aria-label"]));
+  const x = cls(rm(ids), "rm-x").find((b) => /p1-store2/.test(b.attrs["aria-label"]));
   x.fire("click");
   assert.match(text(rm(ids)), /The Tick Clock3 built · 1 pending · 0 planned/);
 });
@@ -1907,7 +1907,7 @@ test("Run queue: a panel above the tasks while requests wait, one row each, root
   assert.equal(cls(p, "rq-row").length, 0, "closed: the summary line only");
   cls(p, "rq-sum")[0].fire("click");
   const row = cls(panel(ids), "rq-row")[0];
-  assert.match(text(row), /clock-t5parcelsROOT2 drun the ledger's load test, which needs root/);
+  assert.match(text(row), /p1-t5-buildersparcelsROOT2 drun the ledger's load test, which needs root/);
   assert.doesNotMatch(text(row), /owner-run test/, "the test line is behind Show the request");
   // v18 (#32's follow-up 2): closed, the row is one line, "Show the request" at its end; it goes under only on a wrap
   assert.equal(row.children.length, 1, "one line: " + row.children.map((n) => n.className).join(", "));
@@ -1915,7 +1915,7 @@ test("Run queue: a panel above the tasks while requests wait, one row each, root
   assert.equal(line.className, "rq-line");
   assert.equal(line.children[line.children.length - 1].className, "rq-open", "the control ends the line");
   assert.doesNotMatch(text(panel(ids)), /Handled in the last 7 days/);
-  assert.match(text(cls(bd(ids), "rq-handled").filter((n) => n.id === "bd-handled")[0]), /Handled in the last 7 days.*clock-t2.*pipeworks.*ran, exit 0/);
+  assert.match(text(cls(bd(ids), "rq-handled").filter((n) => n.id === "bd-handled")[0]), /Handled in the last 7 days.*p1-t2-builders.*pipeworks.*ran, exit 0/);
 });
 
 test("Run queue: opening a request shows it as factory run would, written out, with the two commands to copy", async () => {
@@ -1926,20 +1926,20 @@ test("Run queue: opening a request shows it as factory run would, written out, w
   cls(panel(ids), "rq-sum")[0].fire("click");            // v17.11 (K7): the panel opens from its summary line
   cls(panel(ids), "rq-open")[0].fire("click");
   await settle();
-  assert.ok(fetches.includes("/api/runs/2026-10-28-parcels-clock-t5-load-test"));
+  assert.ok(fetches.includes("/api/runs/2026-10-28-parcels-t5-load-test"));
   const t = text(panel(ids));
-  assert.match(t, /run request 2026-10-28-parcels-clock-t5-load-test, fingerprint 0123456789abcdef/);
+  assert.match(t, /run request 2026-10-28-parcels-t5-load-test, fingerprint 0123456789abcdef/);
   assert.match(t, /sudo echo load<U\+202E RIGHT-TO-LEFT OVERRIDE>test/);
   assert.doesNotMatch(t, /\u202e/, "the override itself never reaches the page");
   assert.match(t, /WARNING: 1 character that is not plain printable ASCII, written out above by code point\./);
   assert.match(t, /WARNING: the block runs sudo itself\./);
-  assert.match(t, /factory run 2026-10-28-parcels-clock-t5-load-test/);
-  assert.match(t, /factory deny 2026-10-28-parcels-clock-t5-load-test "<reason>"/);
+  assert.match(t, /factory run 2026-10-28-parcels-t5-load-test/);
+  assert.match(t, /factory deny 2026-10-28-parcels-t5-load-test "<reason>"/);
   const copy = cls(panel(ids), "rq-copy");
   assert.equal(copy.length, 2);
   copy[1].fire("click");
   await settle();
-  assert.deepEqual(copied, ['factory deny 2026-10-28-parcels-clock-t5-load-test "<reason>"']);
+  assert.deepEqual(copied, ['factory deny 2026-10-28-parcels-t5-load-test "<reason>"']);
   assert.equal(fetches.filter((u) => u.startsWith("/api/board")).length, 1, "opening a request does not re-read the board");
 });
 
@@ -1964,7 +1964,7 @@ test("Run queue: no panel while nothing waits, the handled list still shown; a f
   await one.settle();
   assert.equal(panel(one.ids), undefined);
   // review of #2: the handled list no longer disappears with the panel
-  assert.match(text(cls(bd(one.ids), "rq-handled")[0]), /Handled in the last 7 days.*clock-t2.*ran, exit 0/);
+  assert.match(text(cls(bd(one.ids), "rq-handled")[0]), /Handled in the last 7 days.*p1-t2-builders.*ran, exit 0/);
   const runs = () => Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({ error: "no such run request waiting" }) });
   const two = await boot(null, { hash: "#/board", runs });
   await two.settle();
@@ -1984,28 +1984,28 @@ test("Health: no work-released figure; the task-ID convention instead", async ()
 });
 
 test("Mail: a letter whose name carries a task shows it as a chip, and the reader links to it on the Board", async () => {
-  const id = "2026-10-27-pipeworks-clock-t10-which-size-unit";
-  const mutate = (snap) => { snap.mail.unshift(Object.assign({}, snap.mail[0], { id, subject: "Which unit for the store's size", handled: false,
+  const id = "2026-10-27-pipeworks-t10-which-size-unit";
+  const mutate = (snap) => { snap.mail.unshift(Object.assign({}, snap.mail[0], { id, task: "p1-t10-builders", subject: "Which unit for the store's size", handled: false,
     received_at: snap.now })); };
   const { ids, settle } = await boot(mutate, { hash: "#/mail/" + id });
   await settle();
   const item = ids["body-mail"].all((n) => n.tag === "button" && /\bitem\b/.test(n.className) && /Which unit/.test(n.textContent))[0];
-  assert.equal(cls(item, "tchip")[0].textContent, "clock-t10");
+  assert.equal(cls(item, "tchip")[0].textContent, "p1-t10-builders");
   assert.equal(item.all((n) => n.tag === "a").length, 0, "no link inside a button");
-  const link = ids["body-mail"].all((n) => n.tag === "a" && n.attrs.href === "#/board/clock-t10")[0];
+  const link = ids["body-mail"].all((n) => n.tag === "a" && n.attrs.href === "#/board/p1-t10-builders")[0];
   assert.ok(link, "the reader links the task to the Board");
-  assert.equal(link.textContent, "clock-t10");
+  assert.equal(link.textContent, "p1-t10-builders");
   const other = ids["body-mail"].all((n) => n.tag === "button" && /\bitem\b/.test(n.className) && !/Which unit/.test(n.textContent));
   assert.ok(other.length && other.every((b) => !cls(b, "tchip").length || cls(b, "tchip")[0].hidden), "no chip on a letter with no task");
 });
 
 test("Board: a break in an earlier phase is listed under the tasks, not counted in the phase's summary (review of #2, item 8)", async () => {
-  const board = () => { const d = boardSample(); d.broken_elsewhere = [{ task: "clock-t1", goal: "clock-g1", requirements: ["clock-t1-r1"] }];
+  const board = () => { const d = boardSample(); d.broken_elsewhere = [{ task: "p1-t1-builders", goal: "p1-clock1", requirements: ["t1-r1"] }];
     return Promise.resolve({ ok: true, json: () => Promise.resolve(d) }); };
   const { ids, settle } = await boot(null, { hash: "#/board", board });
   await settle();
   const older = cls(bd(ids), "bd-older")[0];
-  assert.match(text(older), /Broken after done in earlier phases.*clock-t1-r1.*clock-t1.*clock-g1/);
+  assert.match(text(older), /Broken after done in earlier phases.*t1-r1.*p1-t1-builders.*p1-clock1/);
   assert.equal(older.all((n) => n.tag === "a")[0].attrs.href, "#/roadmap");
   const wrap = cls(bd(ids), "bd")[0];
   assert.ok(wrap.children.indexOf(older) > wrap.children.indexOf(cls(bd(ids), "bd-rows")[0]), "below the tasks");
@@ -2018,8 +2018,8 @@ test("Board: the sign-off banner names the phase's own breaks in red, linking to
   await settle();
   const ban = cls(bd(ids), "bd-banner")[0];
   const line = cls(ban, "bd-banner-b")[0];
-  assert.equal(line.textContent, "1 requirement broken in this phase: clock-t2-r1");
-  assert.equal(line.attrs.href, "#/board/clock-t2");
+  assert.equal(line.textContent, "1 requirement broken in this phase: t2-r1");
+  assert.equal(line.attrs.href, "#/board/p1-t2-builders");
 });
 
 test("the page starts on Lanes: no hash, an unknown one, or a remembered Strips or Wall; a remembered view in the bar is kept", async () => {
@@ -2044,8 +2044,8 @@ test("#/strips and #/wall still render, out of the bar", async () => {
 
 test("Health: each letter from the wrong sender is listed by its name's parts; yours link to Mail", async () => {
   const health = () => { const d = healthSample(); d.stemLetters = [
-    { d: "2026-10-11", sender: "pipeworks", to: "amelia", task: "clock-t2", wo: null, stem: "a work package", mail_id: "2026-10-11-pipeworks-clock-t2-for-you" },
-    { d: "2026-10-11", sender: "vault", to: "pipeworks", task: "clock-t2", wo: 7, stem: "a work package", mail_id: null }];
+    { d: "2026-10-11", sender: "pipeworks", to: "amelia", task: "p1-t2-builders", order: null, stem: "a work package", mail_id: "2026-10-11-pipeworks-t2-for-you" },
+    { d: "2026-10-11", sender: "vault", to: "pipeworks", task: "p1-t2-builders", order: "wo7", stem: "a work package", mail_id: null }];
     d.days.forEach((r) => { r.stems = r.stems || 0; r.badStem = r.badStem || 0; });
     d.days.find((r) => r.d === "2026-10-11").badStem = 2;
     return Promise.resolve({ ok: true, json: () => Promise.resolve(d) }); };
@@ -2054,10 +2054,10 @@ test("Health: each letter from the wrong sender is listed by its name's parts; y
   const list = cls(ids["body-health"], "stem-list")[0];
   assert.ok(list, "the list under the row");
   // v17.11 (K3): a row's date as mm-dd, the brief's "builders to orchestrator · 11-20 × 14"
-  assert.match(text(list), /a work package from pipeworks to amelia · clock-t2 · 10-11/);
-  assert.ok(text(list).includes("a work package from vault to pipeworks · clock-t2 · " + "wo-" + 7 + " · 10-11"));
+  assert.match(text(list), /a work package from pipeworks to amelia · p1-t2-builders · 10-11/);
+  assert.ok(text(list).includes("a work package from vault to pipeworks · p1-t2-builders · " + "wo7 · 10-11"));
   const links = list.all((n) => n.tag === "a");
-  assert.deepEqual(links.map((a) => a.attrs.href), ["#/mail/2026-10-11-pipeworks-clock-t2-for-you"]);
+  assert.deepEqual(links.map((a) => a.attrs.href), ["#/mail/2026-10-11-pipeworks-t2-for-you"]);
 });
 
 test("v15 K9: History's 4 weeks and All read daily bins; All starts at the first record and does not step", async () => {
@@ -2323,7 +2323,7 @@ test("v16.6: the Roadmap carries the Board's key for its bars", async () => {
 
 // ---------------------------------------------------------------- v16.6 (K2): each lane says what its agent is on
 test("v16.6: a lane's line under the agent's name, its task linked to the Board; the session's own task as before", async () => {
-  const on = { task: "clock-t4", wo: "job-12", stage: "tests", activity: "writing tests", activity_since: null, activity_last: null,
+  const on = { task: "p1-t4-builders", wo: "wo12", stage: "tests", activity: "writing tests", activity_since: null, activity_last: null,
     letter: null, run: null, idle_since: null };
   const b = await boot((snap) => { snap.agents.find((a) => a.id === "parcels").on = on; }, { hash: "#/lanes" });
   await b.settle();
@@ -2331,8 +2331,8 @@ test("v16.6: a lane's line under the agent's name, its task linked to the Board;
   const line = cls(lane, "on")[0];
   assert.ok(line, "a line in the lane");
   assert.ok(cls(lane, "who")[0].all((n) => n === line).length, "under the agent's name");
-  assert.equal(text(line), "clock-t4 · job-12 · tests · writing tests");
-  assert.equal(line.all((n) => n.tag === "a")[0].attrs.href, "#/board/clock-t4");
+  assert.equal(text(line), "p1-t4-builders · wo12 · tests · writing tests");
+  assert.equal(line.all((n) => n.tag === "a")[0].attrs.href, "#/board/p1-t4-builders");
   assert.equal(text(cls(lane, "task")[0]), "no active task", "the session's own task list shows as before");
   const vault = cls(b.ids["body-lanes"], "lane").find((n) => /^vault,/.test(n.attrs["aria-label"] || ""));
   assert.equal(text(cls(vault, "task")[0]), "Reconcile vault index after TOYWORKS docs restructure");
@@ -2417,7 +2417,7 @@ test("v17.11 K2: a day of 4,000 letter files is clipped with its number, and the
 // ---------------------------------------------------------------- V20 (H5): the owner's halt, shown
 const HALT = { halted: true, since: "2026-10-09T08:30:00-04:00", why: "the update is built", now: false, unknown: false,
   spans: [{ from: "2026-10-09T08:30:00-04:00", to: null, why: "the update is built", now: false }],
-  days: { "2026-10-09": 32 }, interrupted: { sessions: [{ agent: "builders", order: "job-7", uncommitted: 3,
+  days: { "2026-10-09": 32 }, interrupted: { sessions: [{ agent: "builders", order: "wo7", uncommitted: 3,
     at: "2026-10-09T08:31:00-04:00" }], skipped: 0 } };
 const HALT_LINE = "Halted by the owner since Fri 09 Oct 08:30: the update is built";
 const laneHalt = (ids) => cls(ids["body-lanes"], "lanes-halt")[0];
@@ -2455,7 +2455,7 @@ test("H5 (ruling 9): Health's top gives one reason nothing moves, the halt; the 
   assert.deepEqual(cls(still, "hw-still-also").map((n) => n.textContent), [
     "The usage gate is shut: the seven_day limit at 91.2% used, the threshold 87%", "Pace: " + PACE_HOLD.words]);
   assert.match(text(still), /a resume under them moves nothing until they lift/);
-  assert.match(text(still), /Interrupted by the halt at 08:31: builders on job-7, 3 uncommitted changes in its repository/);
+  assert.match(text(still), /Interrupted by the halt at 08:31: builders on wo7, 3 uncommitted changes in its repository/);
   assert.equal(cls(ids["body-health"], "hw-pace").length, 0, "the pace hold is said once, in the reasons");
 });
 

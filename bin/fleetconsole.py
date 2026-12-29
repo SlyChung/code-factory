@@ -373,8 +373,8 @@ def cut_spans(spans, width):
 
 
 def tag(e):
-    """v16.5: a request's number as it is said, "R-57", or "" while it has none."""
-    return "R-%d" % e["number"] if e.get("number") else ""
+    """v16.5: a request's number as it is said, "p3-t212-run57", or "" while it has none."""
+    return e.get("name") or ""
 
 
 def batch_spans(n, row):
@@ -454,7 +454,7 @@ def render_spans(st, width, height):
             line([])
             line([("THE LAST %d VERDICTS" % HANDLED_SHOWN, "title")], "title")
             for h in st.handled[:HANDLED_SHOWN] or [{"id": "none yet", "verdict": ""}]:
-                num = "R-%d  " % h["number"] if h.get("number") else ""    # v16.5
+                num = h["name"] + "  " if h.get("name") else ""    # v16.5
                 if h.get("auto"):            # v16.3 (K1): an invalid request denied on its own, marked so
                     line([("    %s%s  auto  %s" % (num, h["id"], h["verdict"]), "auto")])
                 else:
@@ -573,6 +573,7 @@ def handled_verdicts(config, fleetruns):
         names = [n for n in os.listdir(folder) if n.endswith(".verdict.md")]
     except OSError:
         return []
+    import runnumbers
     dated = []
     for n in names:                          # handled/ only grows: sort by lstat, read only the newest few (review of #4)
         try:
@@ -590,9 +591,9 @@ def handled_verdicts(config, fleetruns):
         text = raw.decode("utf-8", "replace")
         first = text.split("\n", 1)[0].replace("**Verdict:**", "").strip()
         by = next((l for l in text.split("\n") if l.startswith("**By:**")), "")
-        num = next((l[len("**Number:** R-"):].strip() for l in text.split("\n") if l.startswith("**Number:** R-")), "")
+        called = next((l[len("**Number:**"):].strip() for l in text.split("\n") if l.startswith("**Number:**")), "")
         rows.append({"id": n[:-len(".verdict.md")], "verdict": fleetruns.shown(first), "auto": by.rstrip().endswith("(auto)"),
-                     "number": int(num) if num.isdigit() else None, "t": dated_at.get(n)})
+                     "number": runnumbers.parse_number(called), "name": fleetruns.shown(called), "t": dated_at.get(n)})
     rows += withdrawn_verdicts(config, fleetruns)              # v16.8 (K6): among the verdicts, newest first
     rows.sort(key=lambda r: -(r.pop("t") or 0))
     return rows[:HANDLED_SHOWN]
@@ -606,7 +607,7 @@ def withdrawn_verdicts(config, fleetruns):
         names = [n for n in os.listdir(folder) if n.endswith(".md")]
     except OSError:
         return []
-    numbers = runnumbers.numbers_by_id(config)
+    numbers, known = runnumbers.numbers_by_id(config), runnumbers.known(config)
     rows = []
     for n in names:
         p = os.path.join(folder, n)
@@ -615,7 +616,7 @@ def withdrawn_verdicts(config, fleetruns):
         except OSError:
             continue
         rows.append({"id": n[:-3], "verdict": fleetruns.shown(fleetruns.withdrawn_reason(p)), "auto": False,
-                     "number": numbers.get(n[:-3]), "t": t})
+                     "number": numbers.get(n[:-3]), "name": runnumbers.name(numbers.get(n[:-3]), n[:-3], known), "t": t})
     return rows
 
 

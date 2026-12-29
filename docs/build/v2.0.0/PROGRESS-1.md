@@ -74,3 +74,69 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   are V22.3's again.
 - 2026-12-28 K1, the twenty-first review: 2 findings, both real, fixed (1 test failing on the commit before): the rule holds while the
   inspector has the chore's check, too; and its refusal no longer names `withdraw`, which always leaves an order in its place.
+- 2026-12-29 v2.0.0 part 1, K2 and K3, on `claude/v2-names`, on top of K1. Shared files changed: `bin/board.py`, `bin/floor.py`,
+  `bin/theloop.py`, `hooks/factory_config.py`, the fence and the method pages. `hooks/names.py` builds and reads every name;
+  `method/naming.md` says them; the kit's own tests and samples use the new shapes throughout. Choices: OPEN, Q42.
+- 2026-12-29 K2, the tests the brief asks for (`test_v2_0_0_names_board.py`, `test_v2_0_0_names.py` twice), and what they found on
+  the way: a goal of 200 tasks took 17 s to rename (git asked once for each path that goes), 0.5 s now; housekeeping stopped on
+  a phase with a letter; three lists sorted phases as text; orders, tasks and gaps sorted as text in nine places.
+- 2026-12-29 K2 and K3, the first review: 11 findings, all real, each fixed (`test_v2_0_0_names_read.py`, failing on the
+  code before, and one of the monitor's): a decision names its gap short; a command's free text was rewritten; a phase with a zero before it;
+  a letter that names a requirement, or a goal by its former name; a run filed from an order of no task; a conformance note
+  written before its task was given away; `factory floor move` and `factory order` by number; a stem that reads as a number;
+  the Roadmap's PHASE i OF n with a letter; a renamed goal's requirements counted twice.
+- 2026-12-29 K2 and K3, the second review: 8 findings, all real, each fixed (7 tests failing on the code before): the kit's own check
+  orders take their numbers where every order does, and a number taken under other words is refused; `rename` stops at a page
+  not committed yet; a run request is found by its number, a list's names bare or linked; an order's floor copy from before a
+  task was given away does not hand it back; a task with orders not finished goes to a trade only; its time and its requests are
+  under the name it has now; the monitor reads whose a task is from its name.
+- 2026-12-29 K2 and K3, the third review: 7 findings, all real, each fixed (9 tests failing on the code before, 1 for speed): a
+  specification's row in a conformance note stopped the efficiency figures; the run queue and the mail list looked at the board
+  once a request or letter, now once in all; a task said by its number alone made half a name; the server's `goal`, `plan` and
+  `questions` take a goal's former name; a note of a task given away is that task's; an order held on a run reads by its number.
+  Decided: no goal's name begins another's, since a letter runs the goal's name into its subject (OPEN Q42).
+- 2026-12-29 K2 and K3, the fourth review: 5 findings, all real, each fixed (5 tests failing on the code before): `set <goal> phase=`
+  passes the begins-alike check too, under the lock; the millwright's held request is asked about to its letter whatever order it is
+  of; the server's `order_cost` takes `wo27`; a rename never writes over a page that is there already, it is refused; the efficiency
+  figures' notes no longer cost the square of the board (each task's requirements are kept by task).
+- 2026-12-29 K2 and K3, the fifth review: 5 findings, all real, each fixed (6 tests failing on the code before): a goal's own
+  conformance note stopped `factory check vault`; `carry` of a task whose phase is not added yet; `factory run` finds a request by
+  its task or its order in either form; a new name written into a spec's page is no change of the spec (the commit says `Renamed:`);
+  the efficiency figures read whose a task is from its name.
+- 2026-12-29 K2 and K3, the sixth review: 4 findings, all real, each fixed (5 tests failing on the code before): a task's hours read
+  each name of the log once, not once a task; `factory run <part>` takes any part of an ID again, a name the board has first;
+  the fence's advice for a work package gives the command as it is now; the Board reads the note under a task's present name last.
+- 2026-12-29 K2 and K3, the seventh review: 3 findings, all real, each fixed (3 tests failing on the code before): a rename is refused
+  over a page that names the old one too; a task changed with a goal's phase is written though it does not name the goal; a letter to
+  the owner under an order's name of before is refused, as any other is. The fence's own count is 3,172.
+- 2026-12-29 K2 and K3, the eighth review: 2 findings, both real, each fixed (2 tests failing on the code before): two goals that begin
+  alike filed at one moment; a list given as a task's owner. A full run of the tree before them passed.
+- 2026-12-29 K2 and K3, the ninth review: 6 findings, all real, each fixed (6 tests failing on the code before): changes queued for a
+  task keep their order under either name; a task is not given away while an order of it is before the inspector; an order's cost
+  is the agent's that picked it; a list's names are each read by themselves; the vault's and the owner's own work is named for no
+  other; the component charter and the board page say a requirement's ID as it is.
+- 2026-12-29 K2 and K3, the tenth review: 6 findings, all real, each fixed (7 tests failing on the code before): a subject's `T1` is no
+  task; a requirement in a list follows its goal's name; an overturned decision opens a task named by the label it had; a trade's
+  task is in a repository it keeps; a phase check's finding in a repository two keep goes to one of them; the owner's mailbox and
+  a chat's are refused where they are set when no letter or task could carry the name.
+- 2026-12-29 K2 and K3, the eleventh review: 2 findings, both real, each fixed (2 tests failing on the code before): a renamed goal's
+  emptied folder goes with its last file, or the vault's check found a folder git does not show; a subject's `WO7` is an order again.
+- 2026-12-29 K2 and K3, the twelfth review: 3 findings, all real, each fixed (3 tests failing on the code before): a repository's task is
+  named for one that keeps it, never for the inspector or the planner; only a task has an owner; a closed phase takes no goal, but
+  from the owner. A goal moved into an open phase stays there, as the brief says of every goal once its phase is signed open.
+- 2026-12-29 K2 and K3, the thirteenth review: 2 findings of one cause, fixed in one place (1 test failing on the code before): an
+  owner's mailbox that is no stem, `ci-runner`, is refused in the settings, with the stem it could be; no letter or task carries it.
+- 2026-12-29 K2 and K3, the fourteenth review: 2 findings, both real, each fixed (2 tests failing on the code before): the lists of
+  tasks and orders still sorted as text go by number (the planner's, the board's, the design tools'); an order's name takes five
+  words, as its page says, where its work is a tests order and a code order too. A full run of the tree the thirteenth read passed.
+- 2026-12-29 K2 and K3, the fifteenth review: 2 findings, both real, each fixed (2 tests failing on the code before): a letter or a
+  request whose name carries a number is about that, never the goal its words begin with; a task that is over stays its agent's.
+- 2026-12-29 K2 and K3, the sixteenth review: 4 findings, all real, each fixed (4 checks failing on the code before): a five-word
+  order's tests order is filed; `init` offers and takes only a mailbox the settings take, and `new` refuses an agent named like
+  `r1` before it makes anything; a finished letter named for a task is not held open by a goal in its words.
+- 2026-12-29 K2 and K3, the seventeenth review: 2 findings, both real, each fixed (2 tests failing on the code before): a phase check's
+  finding goes to an agent that keeps its repository now; only the kit's own rename commit is no change of a spec.
+- 2026-12-29 K2 and K3, the eighteenth review: 1 finding, real, fixed (1 test failing on the code before): `factory order new` gives a
+  task's order to its own agent only, as `factory board add order` does. A full run of the sixteenth's commit passed.
+- 2026-12-29 K2 and K3, the nineteenth review: clear. The test of the eighteenth's fix, which could not run as committed, is mended, and
+  shown failing on the code before.

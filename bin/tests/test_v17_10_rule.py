@@ -48,7 +48,7 @@ class Note(R.Fixture):
         code, out, err = self.fence(self.NEW, T.request(cwd=self.P("builders"), user=self.user))
         self.assertEqual(code, 0, err)
         note = self.note(out)
-        self.assertIn("R-1 %s" % first, note)
+        self.assertIn("run1 %s" % first, note)
         self.assertIn("if it must run after one, add `after:` naming it", note)
 
 

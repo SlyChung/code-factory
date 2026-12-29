@@ -86,14 +86,14 @@ class Served(unittest.TestCase):
         import places
         config = PS.config(self.root)
         write(places.capacity_path(config), [v21_7_line(LO + n * 600) for n in range(6)])
-        write(placelog.events_path(config), [{"t": LO + 60, "event": "picked", "order": "job-1", "agent": "weavers",
+        write(placelog.events_path(config), [{"t": LO + 60, "event": "picked", "order": "wo1", "agent": "weavers",
                                               "repo": "warp_lib", "place": "own"},
-                                             {"t": LO + 3 * 86400, "event": "picked", "order": "job-2", "agent": "weavers"}])
+                                             {"t": LO + 3 * 86400, "event": "picked", "order": "wo2", "agent": "weavers"}])
         self.app.places = places_source.PlacesSource(config)
         self.app.usage_src.tz = UTC
         st, doc = self.get("/api/places-record?from=2026-12-22&to=2026-12-22")
         self.assertEqual(st, 200, doc)
-        self.assertEqual([dict(zip(doc["events"]["columns"], r))["order"] for r in doc["events"]["rows"]], ["job-1"])
+        self.assertEqual([dict(zip(doc["events"]["columns"], r))["order"] for r in doc["events"]["rows"]], ["wo1"])
         first = dict(zip(doc["hours"]["columns"], doc["hours"]["rows"][0]))
         self.assertEqual((first["agent"], first["open"], first["working"], first["lent"]), ("", 6, 2, 1))
         for wrong in ("from=yesterday", "from=0001-01-01", "from=2026-01-01&to=9999-12-31", "to=0001-01-02", "from=2026-12-22&to=2026-12-01"):
@@ -196,11 +196,11 @@ class Export(unittest.TestCase):
     def test_the_day_s_events_and_place_hours(self):
         write(self.capacity, [v21_7_line(LO + n * 600) for n in range(13)])
         write(os.path.join(self.d, "floor", "place-events.jsonl"),
-              [{"t": LO - 60, "event": "told", "order": "job-1", "agent": "weavers"},
-               {"t": LO + 60, "event": "picked", "order": "job-1", "agent": "weavers", "repo": "warp_lib", "place": "extra"}])
+              [{"t": LO - 60, "event": "told", "order": "wo1", "agent": "weavers"},
+               {"t": LO + 60, "event": "picked", "order": "wo1", "agent": "weavers", "repo": "warp_lib", "place": "extra"}])
         got = self.files()
         self.assertEqual([(e["event"], e["order"], e["place"]) for e in got["place-events-2026-12-22.csv"]],
-                         [("picked", "job-1", "extra")])
+                         [("picked", "wo1", "extra")])
         hours = got["place-hours-2026-12-22.csv"]
         self.assertEqual({h["agent"] for h in hours}, {"", "weavers", "inspector"})
         first = next(h for h in hours if h["agent"] == "")
@@ -274,7 +274,7 @@ class Export(unittest.TestCase):
         import efficiency_source
         events = os.path.join(self.d, "floor", "place-events.jsonl")
         write(self.capacity, [v21_7_line(LO + n * 600) for n in range(3)])
-        write(events, [{"t": LO + 60, "event": "picked", "order": "job-1", "agent": "weavers"}])
+        write(events, [{"t": LO + 60, "event": "picked", "order": "wo1", "agent": "weavers"}])
         before = self.files()
         out = os.path.join(self.d, "out")
         write(self.capacity, [v21_7_line(LO + 86400 + 60)])  # begun again: nothing of the day before in it

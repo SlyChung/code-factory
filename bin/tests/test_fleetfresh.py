@@ -86,12 +86,12 @@ class Fresh(unittest.TestCase):
     def lane(self, ctx=120000, idle_minutes=10, subs=0, state="idle"):
         return {"context_tokens": ctx, "last_call": NOW - idle_minutes * 60, "state": state, "subs_running": subs}
 
-    def letter(self, box, name="2026-11-09-planner-clock-t4-some-news.md"):
+    def letter(self, box, name="2026-11-09-planner-t4-some-news.md"):
         with open(os.path.join(self.root, "mail", box, name), "w") as h:
             h.write("**From:** planner\n")
 
     def running(self, sender):
-        with open(os.path.join(self.root, "mail", "runs", "running", "2026-11-09-%s-clock-t4-load.md" % sender), "w") as h:
+        with open(os.path.join(self.root, "mail", "runs", "running", "2026-11-09-%s-t4-load.md" % sender), "w") as h:
             h.write("---\nfrom: %s\n---\n" % sender)
 
     def run_pass(self, lanes, dry_run=False, write_note=True, on_note=None):
@@ -106,7 +106,7 @@ class Fresh(unittest.TestCase):
                 return False
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w") as h:
-                h.write("waiting on the inspector's verdict on the tests; next, the code stage for clock-t4\n")
+                h.write("waiting on the inspector's verdict on the tests; next, the code stage for p1-t4-builders\n")
             if on_note:
                 on_note()
             return True

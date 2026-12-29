@@ -37,7 +37,7 @@ class AlsoDirs(C.Board):
         self.assertIn("painters: no work orders", r.stdout)
 
     def test_a_write_from_there_is_the_trade_s_and_refused_by_type(self):
-        r = self.run_board("set", "clock-t2", "rank=3", where="palette")
+        r = self.run_board("set", "p1-t2-builders", "rank=3", where="palette")
         self.assertEqual(r.returncode, 2)
         self.assertIn("`set` is not the trade's", r.stderr)
 

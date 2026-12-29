@@ -24,7 +24,7 @@ class Down(R.Review):
 
     def test_down_with_nothing_filed_it_is_started_again_after_15_minutes_three_times_then_named(self):
         self.phase_open()
-        self.task("clock-t5")
+        self.task("p1-t5-builders")
         self.turn(NOW)
         self.assertEqual(len(self.planner_starts()), 1)
         t = NOW
@@ -45,7 +45,7 @@ class Down(R.Review):
 
     def test_ended_up_with_nothing_filed_it_still_waits_two_hours(self):
         self.phase_open()
-        self.task("clock-t5")
+        self.task("p1-t5-builders")
         self.turn(NOW)
         self.up.add("planner")
         self.idle(NOW + 2 * MIN)

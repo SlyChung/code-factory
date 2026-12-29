@@ -127,28 +127,28 @@ class VaultOrders(Lists):
     worked out done (its last order done since the loop began) is one `built` order on the vault's list, telling it to
     mark the sections built, which its done form closes with no ruling. Neither counts in its task's state."""
 
-    def chore(self, tid="clock-t9"):
-        self.board.add_task(self.vault, tid, "clock-g1", "Mark the store", "keeper", NOW, component="vault",
+    def chore(self, tid="p1-t9-builders"):
+        self.board.add_task(self.vault, tid, "p1-clock1", "Mark the store", "keeper", NOW, component="vault",
                             kind="chore")
         self.board.add_requirement(self.vault, tid, "The store page says built.", "keeper", NOW)
         self.board.change(self.vault, tid, {"state": "open"}, who="keeper", now=NOW)
         return tid
 
     def finish_the_task(self, now=NOW):
-        """Every order of clock-t2 (two pairs, tests then code), reported and confirmed: the task is worked out done."""
+        """Every order of p1-t2-builders (two pairs, tests then code), reported and confirmed: the task is worked out done."""
         b = self.board
         for _ in range(4):
             b.settle(self.vault, now)
             rec = b.load(self.vault)
             for oid, o in sorted(rec.orders.items()):
-                if o.get("task") != "clock-t2" or o["status"] not in ("open", "picked"):
+                if o.get("task") != "p1-t2-builders" or o["status"] not in ("open", "picked"):
                     continue
                 if o["status"] == "open":
                     b.pick(self.vault, oid, who="builders", now=now)
                 b.report_done(self.vault, oid, "abc1234", {r: "test_one" for r in o.get("covers") or []}, "builders",
                               now)
                 b.rule(self.vault, oid, "confirm", None, "inspector", now)
-        self.assertEqual(b.task_state(b.load(self.vault), "clock-t2"), "done")
+        self.assertEqual(b.task_state(b.load(self.vault), "p1-t2-builders"), "done")
 
     def test_a_vault_chore_is_one_order_on_the_vault_s_list(self):
         tid = self.chore()
@@ -156,7 +156,7 @@ class VaultOrders(Lists):
         self.run_pass(NOW + MIN)
         orders = [o for o in self.board.load(self.vault).orders.values() if o.get("task") == tid]
         self.assertEqual([o["agent"] for o in orders], ["keeper"])
-        self.assertEqual(orders[0]["covers"], ["%s-r1" % tid])
+        self.assertEqual(orders[0]["covers"], ["t9-r1"])
 
     def test_a_task_done_is_one_built_order_closed_by_the_vault_s_done_form(self):
         self.run_pass(NOW - MIN)                                   # the loop's first run
@@ -164,8 +164,8 @@ class VaultOrders(Lists):
         self.run_pass(NOW + MIN)
         rec = self.board.load(self.vault)
         built = [o for o in rec.orders.values() if o.get("kind") == "built"]
-        self.assertEqual([(o["agent"], o["task"]) for o in built], [("keeper", "clock-t2")])
-        self.assertEqual(self.board.task_state(rec, "clock-t2"), "done", "the built order does not count")
+        self.assertEqual([(o["agent"], o["task"]) for o in built], [("keeper", "p1-t2-builders")])
+        self.assertEqual(self.board.task_state(rec, "p1-t2-builders"), "done", "the built order does not count")
         self.run_pass(NOW + 2 * MIN)
         self.assertEqual(len([o for o in self.board.load(self.vault).orders.values() if o.get("kind") == "built"]), 1)
         b = built[0]["id"]

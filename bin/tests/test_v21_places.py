@@ -195,11 +195,11 @@ class Unset(Places):
         self.assertFalse(self.places.multi(config, "builders"))
 
     def test_unset_a_second_pick_is_refused_as_in_v20_6(self):
-        r = self.run_board("add", "order", "gauge-t1", "builders", where="planner")
+        r = self.add_order(task="p1-t1301-builders", stem="builders")
         gauge = r.stdout.split()[0]
         self.board.settle(self.vault, NOW)
         self.turn(NOW)                         # the loop sees the order picked
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         self.turn(NOW + MIN)
         r = self.run_board("pick", gauge, where="builders")
         self.assertNotEqual(r.returncode, 0)
@@ -223,7 +223,7 @@ class AHold(Places):
         write_meter(config, 60, NOW + 10 * MIN)     # over the line: the pace holds
         self.places.step(config, NOW + 10 * MIN)
         self.assertEqual(self.places.allowed(config, NOW + 10 * MIN), 0)
-        r = self.run_board("add", "order", "gauge-t1", "builders", where="planner")
+        r = self.add_order(task="p1-t1301-builders", stem="builders")
         gauge = r.stdout.split()[0]
         self.board.settle(self.vault, NOW)
         import theloop

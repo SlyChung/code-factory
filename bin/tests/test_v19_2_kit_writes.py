@@ -20,7 +20,7 @@ NOW = V.NOW
 class KitWrites(V.Orders):
     def picked(self):
         import board
-        tests, _ = board.issue_order(self.config(), "clock-t2", "builders", NOW, "orchestrator").split()[:2]
+        tests, _ = board.issue_order(self.config(), "p1-t2-builders", "builders", NOW, "orchestrator").split()[:2]
         board.settle(self.vault, NOW)
         board.pick(self.vault, tests, who="builders", now=NOW)
         return tests
@@ -33,7 +33,7 @@ class KitWrites(V.Orders):
         props, text = self.props()
         self.assertEqual(props["state"], "claimed", "at once")
         self.assertNotIn("A hand edit", text, "the note is the record's")
-        replaced = [e for e in self.board.log_entries(self.vault) if e.get("id") == "clock-t2" and e.get("replaced")]
+        replaced = [e for e in self.board.log_entries(self.vault) if e.get("id") == "p1-t2-builders" and e.get("replaced")]
         self.assertTrue(replaced, "the record's log says a hand edit was replaced")
 
     def test_a_held_index_keeps_the_write_and_the_next_pass_makes_it(self):

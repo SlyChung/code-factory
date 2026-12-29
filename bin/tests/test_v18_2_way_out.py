@@ -29,7 +29,7 @@ class WayOut(TS.TaskState):
         import floor
         return floor
 
-    def issue(self, task="clock-t2", trade="builders"):
+    def issue(self, task="p1-t2-builders", trade="builders"):
         return self.floor().issue(self.config(), task, trade, now=NOW)     # on the test's clock
 
     def rejected_twice(self):

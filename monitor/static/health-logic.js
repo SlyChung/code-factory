@@ -372,7 +372,7 @@
   // date shown, opening to the dates (newest first). Rows keep the order of their newest date, newest first.
   function letterKey(l) {
     return (l.stem ? l.stem + " from " : "from ") + l.sender + " to " + l.to + (l.task ? " · " + l.task : "") +
-      (l.wo ? " · wo-" + l.wo : "") + (l.found ? " · " + l.found : "");
+      (l.order ? " · " + l.order : "") + (l.found ? " · " + l.found : "");
   }
   function groupLetters(letters) {
     var by = {}, order = [];

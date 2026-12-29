@@ -19,6 +19,9 @@ import os
 import sys
 import time
 
+sys.path[:0] = [p for p in (os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hooks"),) if p not in sys.path]
+import names as naming  # noqa: E402
+
 KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 LIST_TYPES = ("trade", "inspector", "vault", "millwright")
@@ -90,13 +93,13 @@ def unread(config, stem):
     import mailnames
     reads = fleetwatch.first_reads(config)
     brd, out = None, []
-    box, prefix = os.path.join(config.correspondence, config.mailbox(stem)), config.mail.get("wo_prefix", "WO")
+    box = os.path.join(config.correspondence, config.mailbox(stem))
     for name in fleetfresh.inbox(config, stem):
         named = mailnames.parse(name)
         if (stem, name) in reads or name.lower().startswith("readme") or (named is not None and named["sender"] == stem):
             continue
         brd = mailclosed.board(config.vault_dir) if brd is None else brd
-        if mailclosed.closed(name, mailclosed.head(os.path.join(box, name)), brd, prefix):
+        if mailclosed.closed(name, mailclosed.head(os.path.join(box, name)), brd):
             continue
         out.append(name)
     return out
@@ -226,7 +229,7 @@ def mail_orders(config, rec, now, first):
                 owner = config.owner_mailbox.lower()      # V20: it goes on in a pace hold; the fifth review of #48
                 if named_sender(name) == owner and letter_sender(path) == owner:      # (ruling 5): name and From:
                     extra["owner"] = True
-                number = board.add_mail_order(config.vault_dir, stem, rel, floor.reserve_number(config), now,
+                number = board.add_mail_order(config.vault_dir, stem, rel, floor.reserve_number(config, "issue" if issues else "change" if change else "mail"), now,
                                               kind="issue" if issues else "mail", extra=extra or None)
                 out.append((stem, "%s order %s: %s" % ("issue" if issues else "change" if change else "mail",
                                                        number, rel)))
@@ -311,7 +314,7 @@ def merge_orders(config, rec, now):
                     continue        # the review of #46 (8): picked since the pass read the record; the next order follows
                 out.append((stem, "merge order %s moved to %s" % (o["id"], commit[:12])))
         elif commit != last:
-            number = board.add_merge_order(config.vault_dir, stem, repo, commit, last, floor.reserve_number(config), now)
+            number = board.add_merge_order(config.vault_dir, stem, repo, commit, last, floor.reserve_number(config, "merge"), now)
             out.append((stem, "merge order %s: %s at %s" % (number, repo, commit[:12])))
     return out
 
@@ -344,11 +347,11 @@ def question_orders(config, rec, now):
     import floor
     out = []
     have = {o.get("question"): o for o in rec.orders.values() if o.get("kind") == "question"}
-    for qid, q in sorted(rec.questions.items()):
+    for qid, q in sorted(rec.questions.items(), key=naming.first_filed):
         to = q.get("to")
         o = have.get(qid)
         if o is None and not q.get("answer") and (config.agents.get(to) or {}).get("type") in LIST_TYPES:
-            number = board.add_question_order(config.vault_dir, to, qid, floor.reserve_number(config), now)
+            number = board.add_question_order(config.vault_dir, to, qid, floor.reserve_number(config, "answer"), now)
             out.append((to, "answer order %s: %s" % (number, qid)))
         elif o is not None and q.get("answer") and o["status"] in ("open", "picked"):
             board.close_mail_order(config.vault_dir, o["id"], now)
@@ -373,13 +376,13 @@ def gap_orders(config, rec, now):
     for o in rec.orders.values():
         if o.get("kind") == "gap" and o["status"] not in ("done", "withdrawn"):
             live.setdefault(o.get("gap"), []).append(o)
-    for gid, g in sorted(rec.gaps.items()):
+    for gid, g in sorted(rec.gaps.items(), key=lambda kv: naming.sort_key(kv[0])):
         vaults = not g.get("closed") and unplanned.holder(g)[0] == "vault"
         mine = sorted(live.get(gid, []), key=lambda o: (
             o["status"] != "picked", not any(l["kind"] in ("question", "run") for l in o.get("links") or []),
-            int(o["id"].split("-")[1])))
+            floor.number_of(o["id"]) or 0))
         if vaults and not mine:
-            number = board.add_gap_order(config.vault_dir, keeper, gid, floor.reserve_number(config), now)
+            number = board.add_gap_order(config.vault_dir, keeper, gid, floor.reserve_number(config, "gap"), now)
             out.append((keeper, "gap order %s: %s" % (number, gid)))
         for o in mine[1:] if vaults else mine:
             board.close_mail_order(config.vault_dir, o["id"], now)
@@ -416,7 +419,7 @@ def resolve_kit_links(config, vault, now):
                 continue
             if ids is None:
                 import runnumbers
-                ids = {"R-%d" % n: i for i, n in runnumbers.ensure(config).items()}
+                ids = {runnumbers.label(n): i for i, n in runnumbers.ensure(config).items()}
             rid = ids.get(nid)
             if rid is None:
                 continue
@@ -445,14 +448,14 @@ def vault_orders(config, rec, now, first):
     live = [o for o in rec.orders.values() if o.get("status") != "withdrawn"]
     have = {o.get("task") for o in live}
     built = {o.get("task") for o in live if o.get("kind") == "built"}
-    for tid, t in sorted(rec.tasks.items()):
+    for tid, t in sorted(rec.tasks.items(), key=naming.first_filed):
         f = t.get("front") or {}
         if f.get("type") == "chore" and f.get("component") == "vault":
             owes = board.owed(rec, tid)            # v22.3 (K3): what a merge gave it, once its own order has ended
             if f.get("state") in ("open", "claimed") and st.working(tid) and (
                     tid not in have or owes and all(o["status"] == "done" for o in board.task_orders(rec, tid))) and (
                     not board.aside(rec, tid) or st.goal_work(tid)):
-                oid = board.add_order(config.vault_dir, tid, keeper, now, who="kit", number=floor.reserve_number(config),
+                oid = board.add_order(config.vault_dir, tid, keeper, now, who="kit", number=floor.reserve_number(config, "vault-work", tid),
                                       covers=owes if tid in have else [r["id"] for r in board.requirements(t)])
                 out.append((keeper, "chore order %s: %s" % (oid, tid)))
             continue
@@ -464,7 +467,7 @@ def vault_orders(config, rec, now, first):
             continue
         if max(o.get("since") or 0 for o in mine) < first:
             continue                              # done before the loop began: marked by the letters of its day
-        oid = board.add_order(config.vault_dir, tid, keeper, now, who="kit", number=floor.reserve_number(config),
+        oid = board.add_order(config.vault_dir, tid, keeper, now, who="kit", number=floor.reserve_number(config, "mark-built", tid),
                               extra=dict({"kind": "built"}, **({"text": lists.part_built(rec, tid)} if lists.part_built(rec, tid) else {})))
         out.append((keeper, "built order %s: %s" % (oid, tid)))
     return out
@@ -651,7 +654,7 @@ def work_on_list(config, rec, stem, now=None):
     rules = (config.agents.get(stem) or {}).get("type") == "inspector"
     place = {j["order"]: n for n, j in enumerate(board.jobs(rec, stem, rules, config, now))}   # the second review of #46 (1): in
     out = []                                                                    # the list's rank, not by number
-    for o in sorted(rec.orders.values(), key=lambda o: (place.get(o["id"], len(place)), o["id"])):
+    for o in sorted(rec.orders.values(), key=lambda o: (place.get(o["id"], len(place)), naming.sort_key(o["id"]))):
         mine = o.get("agent") == stem and o["status"] in ("open", "picked")
         to_rule = rules and o["status"] == "reported" and (o.get("agent") != stem or o.get("kind") == "met")
         if (mine or to_rule) and not closing(config, rec, o) and not lists.waits(config, rec, o, now):     # v22.3 (K2, K6)
@@ -1099,7 +1102,7 @@ def resume_tells(config, rec, state, lanes, running, gate_shut, send, skip, type
     for stem, a in sorted(config.agents.items()):
         if a["type"] not in LIST_TYPES or stem in skip or (only is not None and stem not in only):
             continue
-        picked = sorted(o["id"] for o in rec.orders.values() if o.get("agent") == stem and o["status"] == "picked")
+        picked = sorted((o["id"] for o in rec.orders.values() if o.get("agent") == stem and o["status"] == "picked"), key=naming.sort_key)
         if not picked:
             continue
         oid, lane = picked[0], lanes.get(stem) or {}
@@ -1267,7 +1270,7 @@ def several_tells(config, rec, state, lanes, running, gate_shut, holding, send, 
                         or stem in (state.get("starts_owed") or {}) or stem in (state.get("clears_owed") or {})
                         or housekeep.open_run(config, stem)):
             continue
-        fresh = [o for o in sorted(rec.orders.values(), key=lambda o: o["id"]) if checking and o.get("agent") == stem
+        fresh = [o for o in sorted(rec.orders.values(), key=lambda o: naming.sort_key(o["id"])) if checking and o.get("agent") == stem
                  and o.get("status") == "open" and o.get("kind") != "phase" and (goes_on(o) or not hold)
                  and "beside:" + told_key(o) not in (told.get(stem) or [])]
         if fresh:                                 # v22.3 (K6): a merge or a question does not wait out a phase's check
@@ -1329,7 +1332,7 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
             continue
         lane = lanes.get(stem) or {}
         up = running(stem)
-        picked = sorted(o["id"] for o in rec.orders.values() if o.get("agent") == stem and o["status"] == "picked")
+        picked = sorted((o["id"] for o in rec.orders.values() if o.get("agent") == stem and o["status"] == "picked"), key=naming.sort_key)
         busy = picked or [o["id"] for o in rec.orders.values() if o.get("agent") == stem and o["status"] == "reported"
                           and o.get("kind") != "met"]    # a check order waits on its own ruling (#45, fourth review)
         if not up:
@@ -2072,7 +2075,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             elif status == "open":
                 st = {}
         if not st:
-            picked = sorted(o["id"] for o in rec.orders.values() if o.get("agent") == stem and o["status"] == "picked")
+            picked = sorted((o["id"] for o in rec.orders.values() if o.get("agent") == stem and o["status"] == "picked"), key=naming.sort_key)
             if picked:
                 st = {"order": picked[0], "phase": "working", "since": now}
         if st:

@@ -44,7 +44,7 @@ class Hold(Wd.Watched):
         self.lane("readers", "idle", session="s1", session_t0=NOW - 3600, last_call=NOW - 3600)
 
     def add_ordinary(self, t):
-        r = self.run_board("add", "order", "clock-t2", "readers", "--covers", "clock-t2-r1", where="planner")
+        r = self.add_order("--covers", "t2-r1")
         self.ords.append(r.stdout.split()[0])
         self.board.settle(self.vault, t)
 

@@ -60,15 +60,15 @@ CLEAR_SESSION_SECONDS = 600          # a clear took when its agent's next sessio
 SEED = [
     ["add", "phase", "1"],
     ["sign", "1", "open"],
-    ["add", "goal", "toy-g1", "Light parts and priced lists", "--phase", "1"],
-    ["add", "task", "toy-t1", "toy-g1", "List the parts lighter than a weight", "--component", "widgets"],
-    ["add", "requirement", "toy-t1", "widgets.lighter_than(w) returns every part in the catalog lighter than w grams."],
-    ["add", "task", "toy-t2", "toy-g1", "Total a list of parts", "--component", "gadgets"],
-    ["add", "requirement", "toy-t2", "gadgets.total(parts) returns the sum of the parts' prices, 0 for an empty list."],
+    ["add", "goal", "p1-toy1", "Light parts and priced lists"],
+    ["add", "task", "p1-toy1", "List the parts lighter than a weight", "--component", "widgets"],
+    ["add", "requirement", "t1", "widgets.lighter_than(w) returns every part in the catalog lighter than w grams."],
+    ["add", "task", "p1-toy1", "Total a list of parts", "--component", "gadgets"],
+    ["add", "requirement", "t2", "gadgets.total(parts) returns the sum of the parts' prices, 0 for an empty list."],
 ]
 ORDERS = [                           # each is two orders, its tests and then its code (v19.2, K4)
-    ("toy-t1", "--covers", "toy-t1-r1", "--text", "widgets.lighter_than, in widgets/widgets.py."),
-    ("toy-t2", "--covers", "toy-t2-r1", "--text", "gadgets.total, in gadgets/gadgets.py."),
+    ("t1", "light-parts", "--covers", "t1-r1", "--text", "widgets.lighter_than, in widgets/widgets.py."),
+    ("t2", "price-totals", "--covers", "t2-r1", "--text", "gadgets.total, in gadgets/gadgets.py."),
 ]
 
 ROWS = (
@@ -325,9 +325,9 @@ def seed_board(config, now):
     board.convert_factory(config, now)
     for argv in SEED:
         board.run(argv, config, "owner", now, out=lambda *_: None)
-    for task, *opts in ORDERS:
-        board.run(["add", "order", task, TRADE] + list(opts), config, "owner", now, out=lambda *_: None)
-    board.run(["set", "toy-g1", "state=working"], config, "owner", now, out=lambda *_: None)
+    for order in ORDERS:
+        board.run(["add", "order"] + list(order), config, "owner", now, out=lambda *_: None)
+    board.run(["set", "p1-toy1", "state=working"], config, "owner", now, out=lambda *_: None)
 
 
 SPENDS = ("The rehearsal's sessions spend this account's usage: the same weekly and five-hour limits as every factory "

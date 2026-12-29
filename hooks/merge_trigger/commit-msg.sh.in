@@ -7,6 +7,7 @@
 # run, when its message does not say it is housekeeping. It decides on paths only: what a change does inside a file
 # it may change is the housekeeper's charter. A run the kit stopped past its time leaves its marker saying so, and a
 # housekeeping commit then is refused. A commit that is neither goes as before. Housekeeping fails closed.
+# Any commit whose message names a work order by its number alone is refused (v2.0.0, K3).
 common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || exit 0
 case "$common" in */.git) repo=${common%/.git} ;; *) exit 0 ;; esac
 case "$repo" in
@@ -14,6 +15,13 @@ case "$repo" in
   *) exit 0 ;;
 esac
 marker="@OPEN@/$key"
+# v2.0.0 (K3): a repository's own history reads without the board, so a message names a work order in full.
+short=$(sed -e '/^# -* >8/,$d' -e '/^#/d' "$1" 2>/dev/null | sed -E -e 's/(^|[^A-Za-z0-9_-])@ORDER@/\1/g' |
+  grep -Eio '(^|[^A-Za-z0-9_-])@BARE@([^A-Za-z0-9_]|$)' | head -n 1 | tr -cd 'A-Za-z0-9-')
+if [ -n "$short" ]; then
+  echo "factory: refused, the commit's message says $short: name the order in full, like p3-t212-wo27-keep-old-store (\`factory board show\` gives its name)" >&2
+  exit 1
+fi
 first=$(sed -e '/^#/d' -e '/^[[:space:]]*$/d' "$1" 2>/dev/null | head -n 1)
 case "$first" in [Hh]ousekeeping*) said=1 ;; *) said= ;; esac
 [ -e "$marker" ] || [ -n "$said" ] || exit 0

@@ -82,7 +82,7 @@ class Planner(Owner, P.Planner):
     def test_a_parked_job_is_retried_once_at_its_own_time_the_halt_left_out(self):
         import floor
         self.phase_open()
-        self.task("clock-t5")
+        self.task("p1-t5-builders")
         self.turn(NOW)
         self.assertEqual(len(self.planner_starts()), 1)
         self.up.add("planner")
@@ -104,7 +104,7 @@ class Planner(Owner, P.Planner):
         for k in range(0, 3):                                  # before the first-day faults' restart (K8, 15 min)
             self.turn(due + k * 10 * MIN)
         self.assertEqual(len(self.planner_starts()), 2, "once, at its own time")
-        self.assertIn("clock-t5", self.planner_starts()[1][1])
+        self.assertIn("p1-t5-builders", self.planner_starts()[1][1])
         self.assertEqual([e["kind"] for e in floor.read_log(self.config()) if e.get("agent") == "planner"
                           and e.get("kind") == "start"], ["start", "start"])
 
@@ -155,7 +155,7 @@ class PaceHold(Owner, D.Halted):
     def setUp(self):
         super().setUp()
         self.own_shell()
-        r = self.run_board("add", "order", "clock-t2", "readers", "--covers", "clock-t2-r1", where="planner")
+        r = self.add_order("--covers", "t2-r1")
         self.ro = r.stdout.split()[0]
         self.board.settle(self.vault, NOW)
 

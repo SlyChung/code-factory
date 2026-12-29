@@ -15,11 +15,13 @@ import sys
 CORE_TYPES = ("vault", "planner", "inspector")   # v19.3: the planner took the retired orchestrator's place
 LEFT_OUT = ("millwright",)
 KIT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+if os.path.join(KIT, "hooks") not in sys.path:
+    sys.path.insert(0, os.path.join(KIT, "hooks"))     # hooks/names.py and mailnames.py: what every source reads a name with
 
 
 class Site:
     def __init__(self, owner="owner", owner_name=None, roster=(), aliases=None, timezone="UTC", title="FLEET",
-                 excluded=("_frozen", "everybody"), wo_prefix="WO", decision_log=None, moved_paths=None, name=None,
+                 excluded=("_frozen", "everybody"), decision_log=None, moved_paths=None, name=None,
                  pace_tolerance=1.0, decisions="Decisions", installs=None, changelog=None, runs="runs", outside=(),
                  waiting_stale_days=7, reads=None, pokes=None, outside_sessions=None, mail_old_hours=24, settings=None,
                  floor=None, stall_hours=24, on_demand=(), standing=None, permissions=None, mcp=None, vault_dir=None,
@@ -37,7 +39,6 @@ class Site:
         self.timezone = timezone
         self.title = title
         self.excluded = tuple(excluded)
-        self.wo_prefix = wo_prefix
         self.decision_log = decision_log      # the old Decision Log page, read only when named (v11)
         self.decisions = decisions            # vault.decisions: the decision notes, whose factory: lines are the upgrades
         self.moved_paths = moved_paths
@@ -104,7 +105,6 @@ def from_config(config):
                 owner=config.owner_mailbox, owner_name=config.owner, roster=roster, aliases=aliases,
                 timezone=config.timezone, title=config.monitor.get("title") or "FLEET",
                 excluded=(config.layout["frozen"], config.layout["broadcast"]),
-                wo_prefix=config.mail.get("wo_prefix", "WO"),
                 decision_log=vault.get("decision_log"), moved_paths=vault.get("moved_paths"), name=config.name,
                 decisions=vault.get("decisions") or "Decisions",
                 pace_tolerance=float(config.monitor.get("pace_tolerance", 1.0)),

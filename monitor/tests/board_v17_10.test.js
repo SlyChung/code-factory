@@ -5,18 +5,18 @@ const S = require("./_samples.js");
 const B = require("../static/board-logic.js");
 
 const sample = () => S.load("fleet-monitor-board", "sample-board.json");
-const held = (q) => Object.assign({}, q, { id: "2026-10-29-pipeworks-clock-t5-restart", number: 58, from: "pipeworks",
-  after: ["R-57"], held: [{ after: "R-57", why: "which is waiting" }] });
+const held = (q) => Object.assign({}, q, { id: "2026-10-29-pipeworks-t5-restart", number: 58, from: "pipeworks",
+  after: ["run57"], held: [{ after: "run57", why: "which is waiting" }] });
 
 test("a held request's row: HELD, what it is after and why", () => {
   const r = B.requestRow(held(sample().queue[0]), "2026-10-30");
-  assert.equal(r.after, "after R-57");
-  assert.equal(r.held, "held: R-57, which is waiting");
+  assert.equal(r.after, "after run57");
+  assert.equal(r.held, "held: run57, which is waiting");
 });
 
 test("a request after one that ran is free: it says what it is after, and is not held", () => {
   const r = B.requestRow(Object.assign(held(sample().queue[0]), { held: [] }), "2026-10-30");
-  assert.equal(r.after, "after R-57");
+  assert.equal(r.after, "after run57");
   assert.equal(r.held, null);
 });
 

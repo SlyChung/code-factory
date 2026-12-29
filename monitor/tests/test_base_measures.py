@@ -32,25 +32,25 @@ class FullList(unittest.TestCase):
         self.t = t
         rec = {
             "requirements": {
-                "clock-t4-r1": [(t(0), "written"), (t(1), "tests accepted"), (t(2), "pending"), (t(3), "passing"),
+                "t4-r1": [(t(0), "written"), (t(1), "tests accepted"), (t(2), "pending"), (t(3), "passing"),
                                 (t(4), "replaced")],
-                "clock-t4-r2": [(t(0), "written"), (t(1), "tests accepted"), (t(2), "pending"), (t(3), "failing")],
-                "clock-t5-r1": [(t(1), "written"), (t(2), "tests accepted"), (t(3), "owner run")]},
-            "proven": [{"day": day(3), "task": "clock-t4", "agent": "builders", "n": 1}],
-            "goals": {"clock-g1": [(t(0), "planned"), (t(1), "working"), (t(4), "ready for review"), (t(5), "accomplished")],
-                      "clock-g2": [(t(0), "planned")]},
-            "reviewed": [(t(5, 13), "clock-g1")],
-            "accepted": [(t(1), "clock-t4"), (t(2), "clock-t5")],
-            "gaps": [(t(1), "clock-g1", "build", "silent", False), (t(1, 15), "clock-g1", "build", "silent", False),
-                     (t(1), "clock-g1", "review", "interface", False), (t(4), "clock-g1", "build", "ruling", True),
-                     (t(2), "clock-g2", "build", "other", False)],
+                "t4-r2": [(t(0), "written"), (t(1), "tests accepted"), (t(2), "pending"), (t(3), "failing")],
+                "t5-r1": [(t(1), "written"), (t(2), "tests accepted"), (t(3), "owner run")]},
+            "proven": [{"day": day(3), "task": "p1-t4-builders", "agent": "builders", "n": 1}],
+            "goals": {"p1-clock1": [(t(0), "planned"), (t(1), "working"), (t(4), "ready for review"), (t(5), "accomplished")],
+                      "p1-clock2": [(t(0), "planned")]},
+            "reviewed": [(t(5, 13), "p1-clock1")],
+            "accepted": [(t(1), "p1-t4-builders"), (t(2), "p1-t5-builders")],
+            "gaps": [(t(1), "p1-clock1", "build", "silent", False), (t(1, 15), "p1-clock1", "build", "silent", False),
+                     (t(1), "p1-clock1", "review", "interface", False), (t(4), "p1-clock1", "build", "ruling", True),
+                     (t(2), "p1-clock2", "build", "other", False)],
             "reruns": [(t(3, 9), "c1"), (t(3, 10), "c2"), (t(3, 11), "c1")],
             "letters": [
-                L("builders", t(1), "orchestrator", "a work package: the tests stage", ["clock-t4"], 120.4, "7"),
-                L("builders", t(2), "orchestrator", "a work package: the code stage", ["clock-t4"], 80.2, "7"),
-                L("orchestrator", t(3), "builders", "a reply", ["clock-t4"], 40.0),
-                L("orchestrator", t(3, 15), "builders", "a reply", ["clock-t4"], 10.0),
-                L("builders", t(3, 16), "orchestrator", "a work package", ["clock-t5"], 50.0, "8")],
+                L("builders", t(1), "orchestrator", "a work package: the tests stage", ["p1-t4-builders"], 120.4, "7"),
+                L("builders", t(2), "orchestrator", "a work package: the code stage", ["p1-t4-builders"], 80.2, "7"),
+                L("orchestrator", t(3), "builders", "a reply", ["p1-t4-builders"], 40.0),
+                L("orchestrator", t(3, 15), "builders", "a reply", ["p1-t4-builders"], 10.0),
+                L("builders", t(3, 16), "orchestrator", "a work package", ["p1-t5-builders"], 50.0, "8")],
         }
         ups = [{"d": day(0), "short": "v14", "status": ""}, {"d": day(3), "short": "v14.2", "status": ""},
                {"d": day(3), "short": "v14.1", "status": ""}, {"d": day(2), "short": "v15", "status": "proposed"}]
@@ -61,11 +61,11 @@ class FullList(unittest.TestCase):
 
     def test_design_gaps_per_goal_and_day_by_found_and_kind(self):
         # v17.1 (K1): gaps.<found>.<kind>.<goal>, on the day the note was first filed; a backfilled one marked apart
-        self.assertEqual(self.n(1, "gaps.build.silent.clock-g1"), 2)
-        self.assertEqual(self.n(1, "gaps.review.interface.clock-g1"), 1)
-        self.assertEqual(self.n(2, "gaps.build.other.clock-g2"), 1)
-        self.assertEqual((self.n(4, "gaps.build.ruling.clock-g1"), self.n(4, "gaps.backfilled.clock-g1")), (1, 1))
-        self.assertEqual(self.n(1, "gaps.backfilled.clock-g1"), 0)
+        self.assertEqual(self.n(1, "gaps.build.silent.p1-clock1"), 2)
+        self.assertEqual(self.n(1, "gaps.review.interface.p1-clock1"), 1)
+        self.assertEqual(self.n(2, "gaps.build.other.p1-clock2"), 1)
+        self.assertEqual((self.n(4, "gaps.build.ruling.p1-clock1"), self.n(4, "gaps.backfilled.p1-clock1")), (1, 1))
+        self.assertEqual(self.n(1, "gaps.backfilled.p1-clock1"), 0)
 
     def test_a_requirement_s_states_at_each_day_s_end(self):
         want = {0: {"written": 2}, 1: {"written": 1, "tests accepted": 2}, 2: {"tests accepted": 1, "pending": 2},
@@ -159,7 +159,7 @@ class Measures(Toy):
     def test_tasks_by_state_and_their_changes(self):
         self.assertEqual(self.n(0, "tasks.state.open"), 3)
         self.assertEqual(self.n(5, "tasks.state.held"), 1)
-        self.assertEqual(self.n(5, "tasks.state.open"), 1, "clock-t2 still open; clock-t3 claimed")
+        self.assertEqual(self.n(5, "tasks.state.open"), 1, "p1-t2-builders still open; p1-t3-builders claimed")
         self.assertEqual(self.n(9, "tasks.state.done"), 3)
         for d, measure in ((2, "tasks.claimed"), (3, "tasks.proposed done"), (4, "tasks.done not accepted"), (5, "tasks.parked"),
                            (6, "tasks.resumed"), (8, "tasks.done"), (9, "tasks.done")):

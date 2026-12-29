@@ -6,14 +6,14 @@ import unittest
 
 import test_board_source as tb
 
-FIRST = "2026-10-28-parcels-clock-t5-load-test"
-DONE = "2026-10-27-pipeworks-clock-t2-reindex"
-SECOND = "2026-10-29-pipeworks-clock-t5-restart"
+FIRST = "2026-10-28-parcels-t5-load-test"
+DONE = "2026-10-27-pipeworks-t2-reindex"
+SECOND = "2026-10-29-pipeworks-t5-restart"
 
 
 def request(after):
-    return ("---\ntask: clock-t5\nwo: none\nfrom: pipeworks\npurpose: restart the store after the load test\n"
-            "cwd: @ROOT@\nuser: amelia\nchanges: restarts the store\nundo: none\nbatch: clock-g2-close\n"
+    return ("---\ntask: p1-t5-builders\nwo: none\nfrom: pipeworks\npurpose: restart the store after the load test\n"
+            "cwd: @ROOT@\nuser: amelia\nchanges: restarts the store\nundo: none\nbatch: p1-clock2-close\n"
             "after: %s\n---\n\n```sh\necho restart\n```\n" % after)
 
 
@@ -34,10 +34,10 @@ class Held(tb.Board):
 
     def test_a_held_request_says_what_it_is_after_and_why(self):
         self.number()
-        self.add("R-57")
+        self.add("run57")
         row = self.row(self.board(), SECOND)
-        self.assertEqual(row["after"], ["R-57"])
-        self.assertEqual(row["held"], [{"after": "R-57", "why": "which is waiting"}])
+        self.assertEqual(row["after"], ["p1-t5-run57"])
+        self.assertEqual(row["held"], [{"after": "p1-t5-run57", "why": "which is waiting"}])
 
     def test_by_name_without_numbers(self):
         self.add(FIRST)
@@ -50,13 +50,13 @@ class Held(tb.Board):
         # the verdict as the console writes it (bin/fleetruns.py), which state_of reads
         self.write("correspondence/runs/handled/%s.verdict.md" % DONE,
                    "**Verdict:** ran, exit 0\n**When:** 2026-10-27T15:02:00-04:00\n**By:** amelia\n")
-        self.add("R-12")
+        self.add("run12")
         row = self.row(self.board(), SECOND)
-        self.assertEqual((row["after"], row["held"]), (["R-12"], []))
+        self.assertEqual((row["after"], row["held"]), (["p1-t2-run12"], []))
 
     def test_held_counted_apart_from_waiting(self):
         self.number()
-        self.add("R-57")
+        self.add("run57")
         doc = self.board()
         self.assertEqual(doc["queue_counts"], {"waiting": 1, "held": 1})
 
@@ -65,7 +65,7 @@ class Held(tb.Board):
 
     def test_a_request_without_after_has_no_new_keys(self):
         self.number()
-        self.add("R-57")
+        self.add("run57")
         row = self.row(self.board(), FIRST)
         self.assertNotIn("after", row)
         self.assertNotIn("held", row)
