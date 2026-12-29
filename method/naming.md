@@ -46,6 +46,20 @@ the owner's, the second that something was added and `factory apply kit` install
 counted, not read as decimals: v2.10.0 comes after v2.9.0. The first generation, `v1` to `v21.11`, is no release any more: its tags stay,
 and nothing is installed over a factory that runs one.
 
+## The project's version
+
+**What a factory builds has a version of three numbers, and it follows the phases.** The kit makes it; nobody writes one by hand.
+
+- **Closing phase 3 makes `0.3.0`.** On the owner's signed close the kit records it on the board with the commit of every
+  repository, and tags each of them there, `v0.3.0`. **No agent tags:** the fence refuses it.
+- **A phase with a letter, or one closed after a later one, raises the last number:** 8b after `0.8.0` makes `0.8.1`. A version never goes
+  down.
+- **Only the owner makes `1.0.0`,** by `factory board sign 1.0.0`. It shows what he wrote down for it (`project.version_one`) and
+  which of that is not proven. From there each closed phase raises the middle number; the record says which phase it was.
+- **A project that arrives part way** starts at `project.version` in `factory.toml`.
+- **No tag is moved.** A close is refused while a repository has that tag at another commit. A tag that could not be made is made later, at
+  the commit recorded, and Health names it until then.
+
 ## One stem per agent
 
 **Every name an agent has derives from one stem:** the agent's table name in `factory.toml`.

@@ -317,3 +317,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   collector and its three screens. A first-generation factory is refused every install in one line, before anything is written; old
   tags are never listed or walked. The 34 `upgrades/` files are gone, and the installer's one-time steps for v19.2 to v19.4; an install
   sends one letter. The CHANGELOG is in two parts, with one entry for v2.0.0. 7 of 7 new tests failing on the code before.
+- 2026-12-29 K7: the project's version, `bin/projectversion.py`, a new kind of the board's record (`versions`). `sign <phase> close` writes it
+  with the phase, `sign 1.0.0` is the owner's own; tags still owed are the watcher's; NO_TAG in the fence (25 checks, 3,197 in all);
+  the Roadmap's version now and to come. 20 new tests, each failing on the code before, which has none of it.

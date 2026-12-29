@@ -958,7 +958,7 @@ class Review47b(unittest.TestCase):
 
     def test_the_day_subagent_runs_count_from_is_the_upgrade_s(self):
         # data 5c: for 28 days after v19.4 the marks mix costs with and without subagents, and nothing said so
-        s = build(upgrades=[{"version": "v19.3", "day": "2026-10-01"}, {"version": "v19.4", "day": "2026-11-15"},
-                            {"version": "v19.5", "day": "2026-11-18"}])["spend"]
+        s = build(upgrades=[{"version": "v19.3", "day": "2026-10-01"}, {"version": "v2.0.0", "day": "2026-11-15"},
+                            {"version": "v2.0.1", "day": "2026-11-18"}])["spend"]
         self.assertEqual(s["subagents_from"], "2026-11-15")
         self.assertIsNone(build(upgrades=[])["spend"]["subagents_from"])

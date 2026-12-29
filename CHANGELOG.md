@@ -29,6 +29,20 @@ released and is part of it.
   brought a running factory from one of its releases to the next.
 - **An install sends the vault one letter,** whatever it walks.
 
+### The project's version (part 1, K7)
+
+- **What a factory builds has a version, and it follows the phases:** the owner's signed close of phase 3 makes `0.3.0`. The board records
+  it with the commit every crew repository's branch is at, and the kit tags each of them `v0.3.0` there. `method/naming.md` is the page.
+- **8b after `0.8.0` makes `0.8.1`,** and so does any phase closed after a later one.
+- **`factory board sign 1.0.0`, the owner's:** it shows what `project.version_one` in `factory.toml` asks for, what of that is not proven and
+  which phases are open; `--confirm` makes it. From there each closed phase raises the middle number.
+- **`project.version`** is the version a project arrives with.
+- **A close is refused while a repository has that tag at another commit.** A tag git could not make is made by the watcher's next
+  pass, at the commit recorded; Health names it until then.
+- **No agent tags:** the fence refuses `git tag` but to read, and `git update-ref refs/tags/...`. A tag made by a program an agent runs is not
+  seen by the fence; `method/naming.md` carries the rule.
+- **The Roadmap** shows the version now, the one each phase made and the one each will make.
+
 ### Substantial completion
 
 From the owner's brief of 2026-12-23

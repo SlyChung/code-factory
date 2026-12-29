@@ -470,6 +470,7 @@ FINDING_RANK = ("board", "no lanes", "unreadable", "stopped", "untold", "unsent"
                 "grounding", "planner repeat", "planner up", "derive", "write", "note", "holds", "resolutions", "openings held",
                 "planner wait", "planner gap", "escalated", "task", "order", "budget", "met wait", "met failing",
                 "merge wait", "housekeeping", "retired letters", "elsewhere",
+                "version",         # v2.0.0 (K7): a repository without the tag of a version of the project; not red
                 "clear held",      # v21.4 (K6): an idle clear a letter not read holds; not red
                 "punch list", "lists failing",   # v22.3: a list that holds its phase and does not shrink; not red
                 "repair")          # v20.5: a repair on the kit, or a kit file changed with no record; not red
@@ -612,6 +613,9 @@ def cause_stands(config, f, now=None):
     if kind == "unsent":                                       # v20.3 (K1): that line still not seen to go in
         import typist
         return (typist.read_ledger(config, c.get("agent")).get("unsent") or {}).get("since") == c.get("since")
+    if kind == "version":                                      # v2.0.0 (K7): that tag still owed
+        import projectversion
+        return projectversion.stands(config, c)
     if kind == "repair":                                       # v20.5 (K4): a repair, or a hand change, still there
         import repair
         return repair.cause_stands(config, c)

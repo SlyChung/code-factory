@@ -400,6 +400,17 @@ K6, the kit's version:
 - **The installer's tests keep their walks** under three-number names (v18.2 as v2.18.2), with the manifests they walk as fixtures.
   The tests of the catch-ups from v15 and v16, and of those one-time steps, went with what they tested.
 
+K7, the project's version:
+
+- **The tag is `v0.3.0`,** an annotated one, in every repository of the crews. The vault is not tagged: its own history holds the record.
+- **A repository that already has the tag at another commit refuses the close,** as the kit moves and deletes no tag. The other way: close, and
+  leave that one untagged.
+- **From `1.0.0` on a phase with a letter raises the middle number too,** as "each closed phase" does: no version can go down there.
+- **What `1.0.0` needs is a list in `factory.toml`** (`project.version_one`), a requirement's ID or a sentence each. A sentence is his to judge,
+  and what was not proven when he signed is kept with the version.
+- **`factory board sign 1.0.0` may be signed with a phase still open;** it says which.
+- **A repository a crew no longer has owes no tag.**
+
 Until decided: as built.
 
 ## Closed

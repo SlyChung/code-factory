@@ -111,6 +111,7 @@ RULES = {
     "STATUS_LETTER": "no letter carries a status: a new letter written with the Write tool that carries an order's typed lines (Order, Stage, Commit, Verdict) or asks for a work package or an inspection is refused, naming the board command to use instead; a question or a blocked report written as a plain letter is the charter's rule, not this hook's (v19.2)",
     "TASK_NOTE": "the kit writes an existing task note's `state`, `orders`, `holds` and log as the work moves; the vault's write to the note leaves those four as they are, except `planned` to `open`, which stays the vault's where the kit cannot read it, and a `component: vault` chore, the vault's own; a note whose front matter the fence cannot read is refused (v18.2)",
     "OWNER_ONLY": "the rehearsal (`factory rehearsal`, or its file rehearsal.py), the way back (way-back/back.py) and the repair window's own commands (`factory repair open`, `close`, `undo`, `scout`: v20.5) are the owner's alone (the owner's rulings of 2026-12-05 on #48): a command that runs either, as its command word or by an interpreter (python, sh, bash, env and the like), is refused for every agent type; reading their text is not; each refuses a Claude Code caller itself too",
+    "NO_TAG": "no agent makes, moves or deletes a git tag, in any repository: a version's tags are the kit's, made on the owner's signed close (v2.0.0, part 1, K7); listing them passes",
     "OWNER_SHELL": "an agent's command never drops or empties its own environment's CLAUDECODE, by which a `factory` command tells an agent from the owner: read with quotes, backslashes and line continuations inside words removed, a command text that names it anywhere but as the pattern of grep, rg or git grep (the third review of #43), or lists it by a prefix expansion (${!CLAUDE@}), or runs env -S, or runs a `factory` command beside one that drops the environment (env -i, -, --ignore-env*, -u, by any path; exec -c; unset or export -n of a name built at run time; sudo, su), is refused for every agent type; a program that clears its own environment is past what the fence reads, and the command itself refuses a caller with Claude Code among its parents (the review of #43 and its second review)",
     "OUTSIDE_SESSION": "an agent starts no process outside its own session, whose parents would not be the agent's: tmux but its reads (ls, list-*, has-session, show-*, capture-pane, display without #()) and a send-keys with no target, to its own pane (the third review of #43); at, batch, systemd-run, crontab (but -l), screen (the second review of #43)",
     "KIT": "the installed kit (the checkout this fence came from, or --kit) is written by no agent, by any tool, in an update window or a repair window or out of one: the millwright's repair goes in by the owner's window and the kit's own command (`factory repair apply`), which checks the window itself; a program that writes the kit is past what the fence reads, and the charter carries that rule (v20.5)",
@@ -142,6 +143,8 @@ READ_ONLY_SUBAGENTS = ("scout", "reader", "second-reader",    # v17.6: named in 
 INSPECTOR_SUBAGENTS = ("test-inspector", "test-runner", "code-checker", "order-inspector", "phase-checker")
 INSPECTOR_SUBAGENT_GIT = ("commit", "push", "tag", "notes", "update-ref", "am", "merge", "rebase", "cherry-pick", "revert")
 # v19.4 (K5): the git a housekeeper may run, each reading only
+TAG_READS = {"-l", "--list", "-v", "--verify"}                  # v2.0.0 (part 1, K7): `git tag` that only reads
+TAG_READ_FORMS = ("-n", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at", "--sort", "--format", "--column")
 HOUSEKEEPER_GIT = ("status", "diff", "log", "show", "ls-files", "grep", "blame", "rev-parse", "describe", "shortlog")
 VAULT_WORKERS = ("scribe", "mail-clerk")                       # v18.3 (K2): the vault's two writing subagents
 WITHDRAWN = "withdrawn"      # v16.8 (K6): <runs>/withdrawn/, a requester's own waiting requests, withdrawn
@@ -1105,6 +1108,16 @@ class Fence:
                 raise Refusal("HALT", "`factory %s` is the owner's alone: it halts or resumes the whole factory; lane "
                               "missed: none, write to the owner" % c.args[0])
 
+    def judge_tags(self, scan):
+        """NO_TAG: `git tag` in any form but a list or a check of one, and a ref under refs/tags/ written another way."""
+        for c in scan.commands:
+            verb = self.git_verb(list(c.args)) if c.name == "git" else None
+            rest = list(c.args)[list(c.args).index(verb) + 1:] if verb else []
+            if verb == "tag" and rest and not (set(rest) & TAG_READS or rest[0].startswith(TAG_READ_FORMS)) \
+                    or verb == "update-ref" and any(a.startswith("refs/tags/") for a in rest):
+                raise Refusal("NO_TAG", "`git %s`: a tag is the kit's, made when the owner signs a version of the project; lane "
+                              "missed: none, name the commit instead" % verb)
+
     def judge_owner_only(self, scan):
         """OWNER_ONLY: the rehearsal and the way back, run by their name or an interpreter, are the owner's alone."""
         for c in scan.commands:
@@ -1372,6 +1385,7 @@ class Fence:
                         name, self.kind, ", ".join("factory board " + a for a in allowed) or "factory board jobs and show"))
         if getattr(self, "kind", None) is not None:
             self.judge_owner_only(scan)
+            self.judge_tags(scan)
         if getattr(self, "kind", None) not in (None, "planner") and any(     # v18.2 (K1): the kit's numbers; v19.3
                 c.name == "factory" and c.args and c.args[0] == "order" for c in scan.commands):
             raise Refusal("ORDERS", "`factory order` is the planner's: it takes a work order's number from the kit; "
