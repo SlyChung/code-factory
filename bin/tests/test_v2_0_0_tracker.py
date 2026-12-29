@@ -1713,6 +1713,47 @@ class TheEighteenthReview(Base):
                 tracker.settled(self.config, "q%s" % code, NOW)
 
 
+class TheNineteenthReview(Base):
+    """What the nineteenth review of it found."""
+
+    def test_the_letter_names_the_one_that_is_to_come_down(self):
+        self.ask(title="Old title")
+        self.pass_()
+        self.ask(title="New title", now=NOW + 1)
+        self.far.refuse, self.far.unrun = "no", True
+        for h in range(1, 6):
+            self.pass_(NOW + h * 6 * MIN)
+        told = self.letters()[0]
+        self.assertIn("Old title (T-1 on your tracker)", told)
+        self.assertNotIn("## New title\n\nIt is settled", told)
+
+    def test_as_the_tracker_is_taken_out_too(self):
+        self.ask(title="Old title")
+        self.pass_()
+        self.ask(title="New title", now=NOW + 1)
+        tracker.settled(self.config, "q1", NOW + 2)
+        self.settings(tables="")
+        self.pass_(NOW + 3)
+        self.assertIn("Old title (T-1 on your tracker)", self.letters()[0])
+
+    def test_a_password_in_an_address_as_it_is_and_as_it_is_spelled(self):
+        with open(os.path.join(self.tmp, ".env"), "w") as h:
+            h.write("SHOP=db://u:plain%40" + "words@db/x\n")
+        for said in ("plain%40words", "plain@words"):
+            self.assertIn("secret files", outgoing.refusal(self.config, "it is %s here" % said) or "")
+
+    def test_what_a_stopped_command_left_is_cleared(self):
+        import never_served
+        names, real = [], os.replace
+        with mock.patch.object(tracker.os, "replace", lambda a, b: (names.append(a), real(a, b))):
+            path = tracker.put_key(self.config, trackers.KEY)
+        self.assertTrue(never_served.secret_name(os.path.basename(names[0])))
+        with open(names[0].replace(str(os.getpid()), "1"), "w") as h:
+            h.write("x")
+        tracker.put_key(self.config, trackers.KEY)
+        self.assertEqual([n for n in os.listdir(os.path.dirname(path)) if "tmp" in n], [])
+
+
 class WithNoTracker(Base):
     def test_the_notices_go_to_the_owner_s_mailbox_and_health_says_since_when(self):
         self.settings(tables="")

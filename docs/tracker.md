@@ -90,7 +90,7 @@ folder, or rows of data is not posted: it goes to your mailbox, which says what 
 
 **The scan reads shapes and known values.** A secret spelled out in a sentence, or a person named in one, passes it.
 
-**What the key is safe from.** The read hook refuses its file to every agent, and the write fence keeps it from being
+**What the key is safe from.** The read hook closes its folder to every agent, and the write fence keeps it from being
 changed. But the agents run as your user on this machine: a program an agent starts by a way neither hook can read
 could open it, and the read hook reads the ordinary ways to a file, not a command built to pass it. Give the factory a key that can do only what the table asks, in one project of the tracker, if your
 tracker has such keys.

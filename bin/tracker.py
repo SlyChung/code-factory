@@ -19,6 +19,7 @@ Everything passes bin/outgoing.py's reading first: a text it refuses stays in th
 import contextlib
 import datetime
 import fcntl
+import glob
 import hashlib
 import json
 import os
@@ -373,11 +374,17 @@ def _failed(config, key, now, problem, refused=True):
             post.update(tried=now, why=str(problem), refusals=(post.get("refusals") or 0) + bool(refused))
 
 
+def _card_named(card, post, key):
+    """A card by the title it was posted under, which may not be the one wanted now, and its id on the tracker."""
+    title = card.get("title") or (post or {}).get("title") or key
+    return "%s (%s on your tracker)" % (title, card["id"]) if card.get("id") not in (None, "") else title
+
+
 def _tell(config, key, card, text):
     """A card the kit can do no more about: off the record, and the owner told."""
     with record(config) as r:
         post = r["posts"].get(key)
-        r.setdefault("tell", []).append("## %s\n\n%s" % (post["title"] if post else key, text))
+        r.setdefault("tell", []).append("## %s\n\n%s" % (_card_named(card, post, key), text))
     _card(config, key, card["token"], gone=True)
 
 
@@ -424,7 +431,7 @@ def _put_up(config, session, key, post, clock):
         if why:
             live.update(held=want, why="it holds %s, and stays in the factory" % why)
             return "%s: not posted: %s" % (key, live["why"])
-        card = {"token": secrets.token_hex(6), "digest": want, "t": clock()}
+        card = {"token": secrets.token_hex(6), "digest": want, "t": clock(), "title": post["title"]}
         live["cards"].append(card)
     op = _op(config, post)
     try:
@@ -643,9 +650,9 @@ def _moved(config, r, now):
             if p["op"] != "notice" or p.get("to") == "kit":
                 continue
             if p.get("down") and p["cards"]:      # ... and what was still to come down is told
-                r.setdefault("tell", []).append(
+                r.setdefault("tell", []).extend(
                     "## %s\n\nIt is settled, and was still up on your tracker, or may be, when the tracker was taken out of "
-                    "the settings: it is yours to take down." % p["title"])
+                    "the settings: it is yours to take down." % _card_named(c, p, key) for c in p["cards"])
                 del r["posts"][key]
             elif p.get("own") and _shown(p):
                 p["own"] = False
@@ -866,7 +873,9 @@ def put_key(config, key):
     """Write the key whole, for the owner's eyes only."""
     path = config.at_root(config.tracker["key_file"])
     os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
-    tmp = "%s.%d.tmp" % (path, os.getpid())
+    for left in glob.glob(glob.escape(path) + ".*.tmp.key"):       # by one that was stopped half way
+        os.unlink(left)
+    tmp = "%s.%d.tmp.key" % (path, os.getpid())   # a name never served, in a folder no agent reads
     try:
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
         with os.fdopen(fd, "w", encoding="ascii") as h:

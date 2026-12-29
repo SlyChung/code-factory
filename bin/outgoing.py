@@ -11,6 +11,7 @@ import ipaddress
 import os
 import re
 import shlex
+import urllib.parse
 
 import closing
 import never_served
@@ -103,6 +104,7 @@ def _values(path):
                 inside = re.search(r"://[^\s/:@]*:([^\s/@]{6,})@", value)   # an address with its password in it
                 if inside:
                     yield inside.group(1)
+                    yield urllib.parse.unquote(inside.group(1))
 
 
 def _rows(text):

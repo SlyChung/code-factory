@@ -84,3 +84,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K1, the eighteenth review: 1 finding, real, fixed (its test failing for 4 of its 5 codes on the commit before,
   the fifth being the one that is still tried again). A server's own error to a tool's call counts as an answer lost, but for
   the codes that say the tool never ran.
+- 2026-12-29 K1, the nineteenth review: 5 findings, all real, each fixed (5 of 5 tests, one of them the read fence's own,
+  failing on the commit before). The tracker's folder, with its key and its record, is closed whole: no read, search or
+  command that names it, runs in it or takes it in, whatever the command is (so `ls _tools/*` is refused once there is one,
+  and `ls _tools` is not); a letter about a notice to take down names it as it was posted, with its id; a password in an
+  address is looked for as it is as well as it is spelled; what a stopped `factory tracker key` left is cleared.
