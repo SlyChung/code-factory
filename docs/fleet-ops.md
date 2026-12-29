@@ -105,7 +105,8 @@ Each room's environment is built from it. The kit writes the file; nobody edits 
 
 - **A change is an order:** `factory board add version <library>==<version> --why "<why>"` (the planner's, or a trade's for its own
   room). `factory watch` starts `versions.py work`, one change at a time: a new environment beside the one in use for each room
-  that has the library, then the suite of every space in those rooms on it (`spaces.<name>.test`, in a copy of its branch). All
+  that has the library, then the suite of every space in those rooms on it (`spaces.<name>.test`, in a copy of its branch; the environment is
+  closed to writing by then, so a test command that installs fails). All
   green, the new ones take over in one write. Any red, nothing changes and the order goes back to the planner with each space
   that failed. `<tools_dir>/versions/logs/<n>.log` holds all of it.
 - **`factory versions`** shows the list, each room's environment and the libraries new today. **`factory versions back`** puts the set

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v2.0.0 (part 2, K2): what the ninth review of the versions found.
+"""v2.0.0 (part 2, K2): what the ninth and tenth reviews of the versions found.
 
     python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_versions_ninth.py'
 """
@@ -73,6 +73,58 @@ class ReviewNine(Made):
         p = subprocess.Popen(["sleep", "60"], env=dict(os.environ, CONDA_PREFIX=os.path.join(self.root, "by-a-link", env)))
         self.addCleanup(lambda: (p.kill(), p.wait()))
         self.assertIn(p.pid, [pid for pid, _ in versions.used_by(self.config(), env)])
+
+
+class ReviewTen(Made):
+    """The tenth review of K2."""
+
+    def test_the_first_work_of_all(self):
+        self.assertFalse(os.path.exists(versions.folder(self.config())))
+        popen = mock.Mock()
+        with mock.patch.object(versions.subprocess, "Popen", popen):
+            versions.start_work(self.config())
+        versions.RUNNING.clear()
+        self.assertEqual(popen.call_count, 1)
+
+    def test_a_suite_that_installs_changes_nothing(self):
+        self.start()
+        self.files("store", {"use.py": "import clock, os\nwith open(os.path.join(os.path.dirname(clock.__file__), 'more.py'), 'w') as h:\n    h.write('')\n"})
+        self.asked("clock==2.0", "--why", "a")
+        [(_, said)] = versions.work(self.config(), NOW)
+        self.assertIn("stuck: store: its suite failed", said)
+        self.assertIn("ermission", said)
+
+    def test_a_first_environment_that_waited(self):
+        with mock.patch.object(versions, "change", side_effect=versions.Waits("the index is away")):
+            versions.work(self.config(), NOW)
+        self.assertIn("version.waits", [r for r, _ in versions.check(self.config())])
+        begun = []
+        versions.versions_pass(self.config(), NOW + 9000, start=begun.append, running=lambda s: False)
+        self.assertEqual(len(begun), 1, "tried again, with no order that waits")
+        versions.env_for_start(self.config(), "builders")
+        self.assertEqual(versions.check(self.config()), [])
+
+    def test_going_back_is_not_undone_by_an_order_not_yet_closed(self):
+        import board
+        self.start()
+        oid = self.asked("clock==2.0", "--why", "a")
+        with mock.patch.object(board, "close_mail_order", side_effect=OSError("no room")):
+            versions.work(self.config(), NOW)
+        self.assertEqual(self.has("builders")["clock"], "2.0")
+        versions.go_back(self.config(), NOW)
+        self.assertEqual(versions.work(self.config(), NOW), [(oid, "done")])
+        self.assertEqual(self.has("builders")["clock"], "1.0")
+
+    def test_a_library_of_the_project_s_own_asked_for_again(self):
+        self.start()
+        oid = self.asked("dials==1.0", "--room", "builders", "--space", "store", "--why", "a")
+        versions.work(self.config(), NOW)
+        self.assertEqual(self.order(oid)["status"], "stuck")
+        self.assertIn("dials 1.0 (built from store; for builders)", self.run_board("show", oid, where="planner").stdout)
+        r = self.run_board("add", "version", "dials==1.0", "gears==1.0", "--room", "builders", "--why", "b", where="planner")
+        self.assertIn("--space store", r.stderr)
+        again = self.asked("dials==1.0", "--room", "builders", "--why", "mended")
+        self.assertEqual(self.order(again)["change"]["space"], "store")
 
 
 if __name__ == "__main__":

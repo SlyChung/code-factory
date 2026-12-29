@@ -957,6 +957,8 @@ def change(config, order, what, say=lambda line: None, now=None):
                         brought.setdefault(name, version)
         got = dict(got, brought={k: v for k, v in brought.items() if k not in got["libraries"]})
         red = []
+        for env in made.values():                         # before a suite runs on it: what one installs would go into use too
+            close(prefix(config, env))
         if what:
             for name, s in config.spaces.items():
                 if s["room"] in made:
@@ -966,8 +968,6 @@ def change(config, order, what, say=lambda line: None, now=None):
                         red.append(why)
         if red:
             raise Red("; ".join(red) + " (the whole of it: %s)" % log)
-        for env in made.values():
-            close(prefix(config, env))
     except BaseException as problem:
         for env in list(state["making"]["envs"]):
             remove(config, env)
@@ -990,6 +990,9 @@ def change(config, order, what, say=lambda line: None, now=None):
         state["before"] = state["now"]
     state["now"], state["writing"] = fresh, True
     state["built"] = sorted(set(state.get("built") or []) | set(fresh["rooms"]))
+    state.pop("waits", None)
+    if what:
+        state["made"] = [order]                           # until its order is closed, whatever set is in use by then
     write_state(config, state)                           # the one write that makes the change
     settled(config, state)
     return sorted(made)
@@ -1076,7 +1079,8 @@ def holds(config, rec, stem, o):
 
 def subject(o):
     c = o.get("change") or {}
-    return ", ".join("%s %s" % (n, v or "out") for n, v in sorted((c.get("libraries") or {}).items()))
+    more = (["built from " + c["space"]] if c.get("space") else []) + (["for " + ", ".join(c["rooms"])] if c.get("rooms") else [])
+    return ", ".join("%s %s" % (n, v or "out") for n, v in sorted((c.get("libraries") or {}).items())) + (" (%s)" % "; ".join(more) if more else "")
 
 
 def ask(config, who, words, why, now, room=None, space=None, after=()):
@@ -1119,6 +1123,12 @@ def ask(config, who, words, why, now, room=None, space=None, after=()):
     replaced = []
     with board.locked(vault):
         rec = board.load(vault)
+        for o in rec.orders.values():                        # the project's own library stays its own, though the one who asks again forgot
+            if o.get("kind") == "version" and o.get("status") == "stuck" and o["change"].get("space") and set(o["change"]["libraries"]) <= set(libraries):
+                if space is None and len(libraries) > 1:
+                    raise board.Refused("add version: %s built %s from %s: ask for that library alone, with --space %s" % (
+                        o["id"], ", ".join(o["change"]["libraries"]), o["change"]["space"], o["change"]["space"]))
+                change_["space"] = space or o["change"]["space"]
         board._check_orders(rec, after, "after")
         listed = in_use(config)["rooms"]
 
@@ -1224,8 +1234,6 @@ def work(config, now=None, say=lambda line: None):
                     h.writelines(json.dumps({"t": clock(), "library": n, "version": o["change"]["libraries"][n], "by": o.get("by"), "why": o.get("why"),
                                              "order": oid, "rooms": sorted(r for r, names in in_use(config)["rooms"].items() if n in names)},
                                             sort_keys=True) + "\n" for n in fresh)
-            if state.pop("waits", None):
-                write_state(config, state)
             if red:
                 def stop(rec, x, red=red):
                     board._move(x, "stuck", "stuck", clock())
@@ -1233,6 +1241,8 @@ def work(config, now=None, say=lambda line: None):
                 board._order_change(vault, oid, "kit", clock(), "stuck", stop)
             else:
                 board.close_mail_order(vault, oid, clock())
+            if any([state.pop(k, None) for k in ("waits", "made")]):
+                write_state(config, state)
         try:
             recover(config, read_state(config))
         except Exception as problem:
@@ -1243,9 +1253,9 @@ def work(config, now=None, say=lambda line: None):
                 change(config, "first", {}, say, now)
             except Exception as problem:
                 return waits("the first environment of " + ", ".join(lack), problem)
-            state = read_state(config)
-            if state.pop("waits", None):
-                write_state(config, state)
+        state = read_state(config)
+        if not waiting(board.load(vault)) and state.pop("waits", None):     # what it was about is over
+            write_state(config, state)
         while True:
             todo = waiting(board.load(vault))
             if not todo or out and halt.door(config):         # a halt stops the next one; the watcher begins none in it
@@ -1256,7 +1266,7 @@ def work(config, now=None, say=lambda line: None):
                 board.pick(vault, oid, "kit", clock())
             state = read_state(config)
             red = None
-            if (state.get("now") or {}).get("order") != oid:          # else it was made, and the kit stopped before it said so
+            if oid not in (state.get("made") or ()):                  # else it was made, and the kit stopped before it said so
                 try:
                     change(config, oid, o["change"], say, now)
                 except Red as problem:
@@ -1275,6 +1285,7 @@ RUNNING = []         # the process this watcher started, looked at so that it is
 
 def start_work(config):
     env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
+    os.makedirs(folder(config), exist_ok=True)
     with open(os.path.join(folder(config), "work.log"), "a", encoding="utf-8") as log:
         RUNNING.append(subprocess.Popen([sys.executable, os.path.abspath(__file__), "work"], stdin=subprocess.DEVNULL, stdout=log,
                                         stderr=subprocess.STDOUT, start_new_session=True, env=dict(env, FACTORY_TOML=config.path)))
@@ -1301,13 +1312,13 @@ def versions_pass(config, now, start=start_work, restart=None, running=None):
     if stopped:
         import floor
         floor.find(config, "versions", "%s waits: %s" % (stopped["order"], stopped["why"]), now, cause={"kind": "versions"})
-    if (todo or state.get("making") or state.get("writing")) and halt.elapsed(
+    if (todo or stopped or state.get("making") or state.get("writing")) and halt.elapsed(
             config, stopped.get("at") or 0, now) >= 60 * config.versions["retry_minutes"]:
         with only_one(config) as mine:
             pass
-        if mine and todo:
+        if mine and (todo or stopped):
             start(config)
-            out.append((todo[0]["id"], "begun" if todo[0]["status"] == "open" else "taken up again"))
+            out.append((todo[0]["id"], "begun" if todo[0]["status"] == "open" else "taken up again") if todo else (stopped["order"], "tried again"))
         elif mine:
             with only_one(config) as still:
                 if still:

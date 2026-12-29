@@ -110,3 +110,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   is named and stops nothing; the watcher's own start stands still for no build, which the kit's own process makes; who uses an
   environment is seen by whatever link; the fence follows a link to another's pip, and leaves `uv venv` and `conda activate` be. The
   fence's lines are 3,308.
+- 2026-12-29 v2.0.0 part 2, K2 and K3, the tenth review (5 findings, all real, 5 tests failing before the fixes): the first work of all makes
+  its folder; an environment is closed before a suite runs on it; a first environment that waited is tried again, and said no more once it
+  is there; `factory versions back` is not undone by an order made and not yet closed; the project's own library, asked for again, is
+  still built from its space.
