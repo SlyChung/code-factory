@@ -120,3 +120,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   template, the drain's python fallback, no python3.10).
 - 2026-12-29 K1, the twenty-sixth review: 1 finding, real, fixed (its three commands refused on the commit before). The tools
   folder quoted in backticks, or before a pattern's `$`, is no path worked out as the command runs.
+- 2026-12-29 K1, the twenty-seventh review: 1 finding, real, fixed (its test failing on the commit before). Going back a release
+  names only a key as a key to revoke, and never the kit's own lock.

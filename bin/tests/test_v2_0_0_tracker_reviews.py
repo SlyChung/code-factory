@@ -1529,6 +1529,12 @@ class TheTwentyFourthReview(Base):
                 got = wayback.left_open(point, "abc")
             self.assertEqual(len(got), lines)
         self.assertEqual(wayback.left_open({"kit": self.tmp}, "abc"), [])
+        self.settings(tables="")
+        os.unlink(os.path.join(self.tmp, "_tools", "tracker", "tracker.key"))
+        self.pass_()                              # its record and its locks are there, and no key
+        self.assertTrue(os.listdir(point["owner_folders"][0]))
+        with mock.patch.object(wayback, "_git", lambda *a: subprocess.CompletedProcess(a, 0, "", "")):
+            self.assertEqual(wayback.left_open(point, "abc"), [])
 
 
 class TheTwentyFifthReview(Base):
