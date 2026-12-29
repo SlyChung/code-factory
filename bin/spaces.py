@@ -14,6 +14,14 @@ def is_repository(path):
     return os.path.exists(os.path.join(path, ".git"))
 
 
+def has_branch(path, branch):
+    """Whether a repository has that branch, or is new and will: it is on it, with no commit yet."""
+    import subprocess
+    git = lambda *args: subprocess.run(["git", "-C", path, *args], capture_output=True, text=True)  # noqa: E731
+    return git("show-ref", "--verify", "--quiet", "refs/heads/" + branch).returncode == 0 or \
+        git("symbolic-ref", "--quiet", "HEAD").stdout.strip() == "refs/heads/" + branch
+
+
 def found(config):
     """[(name, its settings)] for each space whose folder is a repository, as factory.toml lists them."""
     return [(n, s) for n, s in config.spaces.items() if is_repository(s["dir"])]
@@ -45,7 +53,7 @@ def why_not(config, name):
 
 def _in_a_space(config, front, who):
     """Whether a task's work is in a space: a trade's is, and that of an agent this factory has no more."""
-    return who is not None and (front.get("component") not in ("vault", "owner")
+    return who not in (None, config.owner_mailbox) and (front.get("component") not in ("vault", "owner")
                                 and (config.agents.get(who) or {"type": "trade"})["type"] == "trade")
 
 
@@ -105,7 +113,11 @@ def check(config):
         why = why_not(config, name)
         if why:
             out.append(("space.missing", "%s: it takes no order" % why))
-        elif s["test"] is None:
+            continue
+        if not has_branch(s["dir"], s["branch"]):
+            out.append(("space.no-branch", "%s has no branch %s, the one spaces.%s says its merges are watched on: set its `branch`" % (
+                s["dir"], s["branch"], name)))
+        if s["test"] is None:
             out.append(("space.no-test", "spaces.%s has no `test`: the command that runs its whole suite" % name))
     return out
 

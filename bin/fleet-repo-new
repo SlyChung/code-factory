@@ -28,6 +28,9 @@ def check(config, room, names, folder):
     where = os.path.realpath(os.path.join(top, folder or ""))
     if where != top and not where.startswith(top + os.sep) or config.agent_of(where) != room:
         lib.refuse("%s is not in the folder of the room %s, %s" % (where, room, top))
+    import fleetkit
+    if not fleetkit.PLAIN_PATH.match(where):
+        lib.refuse("%s has a path the merge trigger cannot carry (letters, digits and _ . / - only)" % where)
     inside = where
     while inside != top and not spaces.is_repository(inside):
         inside = os.path.dirname(inside)

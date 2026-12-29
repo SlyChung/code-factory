@@ -486,13 +486,20 @@ def spaces_here(config, stem, directory):
     where there is one, else the one it is on (None: main). The name is its folder's; one that is taken, or can be no space's name, is refused, for the owner to say."""
     import spaces
     out = {}
-    for repo in spaces.under(directory):
+    top = os.path.realpath(directory)
+    inner = []
+    if spaces.is_repository(top):                # a room's folder kept in git, and no space, once it holds a repository of its own
+        inner = [r for d in sorted(os.scandir(top), key=lambda d: d.name) if d.is_dir(follow_symlinks=False) and d.name[0] != "."
+                 for r in spaces.under(d.path) if os.path.isdir(os.path.join(r, ".git"))]
+    for repo in inner or spaces.under(top):
         name = spaces.as_name(repo)
         if name is None or name in config.spaces or name in out:
             lib().refuse("the repository %s would be the space %s, %s: rename its folder, then run this again" % (
                 repo, name or os.path.basename(repo), "which is there already" if name else "which is no space's name"))
         r = subprocess.run(["git", "-C", repo, "symbolic-ref", "--quiet", "--short", "HEAD"], capture_output=True, text=True)
         has_main = subprocess.run(["git", "-C", repo, "show-ref", "--verify", "--quiet", "refs/heads/main"]).returncode == 0
+        if r.returncode and not has_main:
+            lib().refuse("%s has no branch main and is on none: check out the branch its merges go to, then run this again" % repo)
         branch = r.stdout.strip() if r.returncode == 0 and not has_main else "main"
         out[name] = (repo, None if branch == "main" else branch)
     return out
@@ -722,6 +729,17 @@ def retire_body(argv, ctx):
         refuse("%s already exists" % frozen)
     stamp = datetime.date.today().isoformat()
     its = [name for name, s in config.spaces.items() if s["room"] == stem]
+    retired = lambda text: comment_out_table(text, stem, stamp, its)  # noqa: E731
+    import factory_config
+    try:                                         # v2.0.0: refused by factory.toml's own reader before a step is done
+        import tomllib
+        with open(config.path, encoding="utf-8") as handle:
+            left = factory_config.Config(tomllib.loads(retired(handle.read())), config.path)
+    except (lib().Failed, factory_config.ConfigError, tomllib.TOMLDecodeError) as problem:
+        refuse("factory.toml would not load without %s: %s. Write each of its tables under a header of its own, [agents.%s] and "
+               "[spaces.<name>], then run this again" % (stem, problem, stem))
+    if stem in left.agents or set(its) & set(left.spaces):
+        refuse("%s is still in factory.toml once its tables are commented out: take what is left of it out by hand first" % stem)
     steps = []
     if os.path.isdir(mailbox):
         def move():
@@ -740,7 +758,7 @@ def retire_body(argv, ctx):
             return "factory.toml does not load: %s" % problem
     steps.append(("[agents.%s] in factory.toml commented out, dated %s (its lane and launcher entry end)%s" % (
         stem, stamp, "; and %s, whose tasks take no order until each is in another room" % ", ".join("[spaces.%s]" % s for s in its) if its else ""),
-                  lambda: edit_config(config, lambda text: comment_out_table(text, stem, stamp, its)), gone))
+                  lambda: edit_config(config, retired), gone))
     overlay = os.path.join(config.roots, stem + ".md")
     for to, asking, body in (
             (next((s for s, a in config.agents.items() if a["type"] == "vault"), None), "a vault update",

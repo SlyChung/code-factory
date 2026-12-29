@@ -14,3 +14,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   factory.toml's own reader before it writes a file, takes `main` where there is one, and gives a nested repository its page;
   an order whose space is gone counts as strict; the vault's strict paths are `board.vault_strict` (decided here: a space cannot be
   the vault); the monitor reads the spaces the watcher goes by.
+- 2026-12-29, K1, review 2: 6 findings, all real, 7 tests failing before the fixes. `factory retire` is refused by factory.toml's own
+  reader before a step; `repo-new --dir` refuses a path the merge trigger cannot carry; a room kept in git gives the repositories
+  inside it; a repository on no branch with no `main` is refused, and `factory check` names a space without its branch
+  (space.no-branch); the owner's task with no component is in no space; the planner is started for no order its space would refuse.

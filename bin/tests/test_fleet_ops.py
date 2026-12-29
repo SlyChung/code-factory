@@ -744,6 +744,7 @@ class TestRepoNew(Sandbox):
                          os.path.join(os.path.realpath(self.root), "daemons", "group", "inner", "alpha"))
         self.refused("x", "beta", "--dir", "../jobs")
         self.refused("x", "beta", "--dir", "group/inner/alpha")        # inside a repository
+        self.refused("x", "beta", "--dir", "front end")                # a path the merge trigger cannot carry
 
     def test_a_file_that_would_not_load_is_refused_and_nothing_is_made(self):
         with open(self.toml, "a", encoding="utf-8") as h:

@@ -244,7 +244,7 @@ class Orders(Wd.Board):
 
     def test_the_vault_s_and_the_owner_s_work_is_in_no_space(self):
         import spaces
-        for component, who in (("vault", "keeper"), ("owner", "builders"), (None, "keeper")):
+        for component, who in (("vault", "keeper"), ("owner", "builders"), (None, "keeper"), (None, self.config().owner_mailbox)):
             self.assertIsNone(spaces.holds(self.config(), {"component": component}, who, "wo7"))
 
     def check(self):
@@ -280,6 +280,11 @@ class Check(Wd.Board):
         self.spaces = {"store": {"room": "builders", "test": "make check"}, "gauge": {"room": "builders"}}
         self.write_config()
         self.assertEqual([line.split()[0] for rule, line in spaces.check(self.config()) if rule == "space.no-test"], ["spaces.gauge"])
+
+    def test_a_space_without_the_branch_it_names_is_named(self):
+        import spaces
+        self.space("store", "builders", branch="master")
+        self.assertEqual([line.split()[4] for rule, line in spaces.check(self.config()) if rule == "space.no-branch"], ["master,"])
 
     def test_a_bare_check_says_them(self):
         W.make_repository(os.path.join(self.root, "builders", "attic"))

@@ -225,6 +225,21 @@ class NewTests(Factory):
                 self.assertFalse(os.path.exists(self.P("correspondence/" + stem)), out)
                 self.assertFalse(os.path.exists(self.P(stem + "/CLAUDE.md")), out)
 
+    def test_a_room_kept_in_git_gives_the_repositories_in_it(self):
+        self.repository("store")
+        self.repository("store/alpha")
+        code, out = self.run_cmd("fleet-agent-new", "trade", "store", "--dir", "store", "--apply")
+        self.assertEqual(code, 0, out)
+        with open(self.toml, "rb") as h:
+            self.assertEqual(list(tomllib.load(h)["spaces"]), ["alpha"])
+        self.assertTrue(os.path.isfile(self.P("store/alpha/CLAUDE.md")))
+
+    def test_a_repository_on_no_branch_with_no_main_is_refused(self):
+        self.repository("store/alpha", "master")
+        subprocess.run(["git", "-C", self.P("store/alpha"), "checkout", "-q", "--detach"], check=True, capture_output=True)
+        code, out = self.run_cmd("fleet-agent-new", "trade", "store", "--dir", "store", "--apply")
+        self.assertEqual((code, "is on none" in out), (2, True), out)
+
     def test_each_space_of_a_new_trade_has_its_page_and_the_branch_its_merges_are_on(self):
         self.repository("store/alpha", "feature/parts", "main")
         self.repository("store/shelves/deep/gauge", "trunk")
@@ -257,7 +272,7 @@ class NewTests(Factory):
     def test_a_trade_that_is_one_repository_carries_its_description(self):
         # A crew of one: the trade's folder is the repository, so its CLAUDE.md is the import line, then the
         # repository's own description. No second CLAUDE.md is written below it.
-        os.makedirs(self.P("store/.git"))
+        self.repository("store")
         code, out = self.run_cmd("fleet-agent-new", "trade", "store", "--dir", "store", "--apply")
         self.assertEqual(code, 0, out)
         self.assertNotIn("FAIL", out)
@@ -298,8 +313,8 @@ class NewTests(Factory):
         self.assertNotIn("send-keys -t toyworks-boss:", calls, "the planner is never typed to")
 
     def test_component_page_in_each_repository(self):
-        os.makedirs(self.P("readers/alpha/.git"))
-        os.makedirs(self.P("readers/beta/.git"))
+        self.repository("readers/alpha")
+        self.repository("readers/beta")
         with open(self.P("readers/beta/CLAUDE.md"), "w") as h:
             h.write("kept\n")
         code, out = self.run_cmd("fleet-agent-new", "trade", "readers", "--dir", "readers", "--apply")
@@ -411,6 +426,15 @@ class RetireTests(Factory):
         self.assertEqual(len(os.listdir(self.P("correspondence/keeper"))), 1)
         # v19.3 (K10): no letter to the planner, which reads the agents from factory.toml at each job
         self.assertEqual(os.listdir(self.P("correspondence/boss")), [])
+
+    def test_a_space_it_cannot_comment_out_is_refused_before_a_step(self):
+        os.makedirs(self.P("correspondence/builders"), exist_ok=True)
+        with open(self.toml, "a") as h:
+            h.write('\n[spaces]\nparts = { room = "builders" }\n')
+        code, out = self.run_cmd("fleet-agent-retire", "builders", "--apply")
+        self.assertEqual(code, 2, out)
+        self.assertIn("under a header of its own", out)
+        self.assertTrue(os.path.isdir(self.P("correspondence/builders")))
 
     def test_retire_refusals(self):
         with open(self.sessions, "w") as h:
