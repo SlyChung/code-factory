@@ -1532,8 +1532,8 @@ def moved_words(job, carried):
     tasks that carry it; exactly those only when no commit came by hand; and a change order that moved nothing says
     so, which no list cannot."""
     built = job.get("replaces") or []          # the fourth review of #45 (4): a built section's change waits in a callout
-    tail = ("; built, so its change waits in the page's pending callout: %s, each changed by a new task carrying "
-            "`replaces:` with it, never by the done task that carries it" % ", ".join(built)) if built else ""
+    tail = ("; built, so its change waits in the page's pending callout: %s, each changed by a new task that "
+            "lists it (`add requirement <task> --spec <it>`), never by the done task that carries it" % ", ".join(built)) if built else ""
     return _moved_words(job, carried) + tail
 
 
@@ -1913,7 +1913,7 @@ def moving(config, rec, spec):
 
 
 def carriers(rec, spec_ids):
-    """{spec requirement ID: [the tasks whose requirement carries it, `spec:: ^<id>`]}, in the order given. A task merged or
+    """{spec requirement ID: [the tasks that list it]}, in the order given. A task merged or
     moved into another (v22.3) is worked as that one, and one dropped by nobody; what one had built when it was
     moved or dropped takes a new task."""
     import board
@@ -1922,10 +1922,8 @@ def carriers(rec, spec_ids):
 
     def carried(tid):
         for r in board.requirements(rec.tasks[tid]):
-            for line in r.get("lines") or []:
-                m = re.match(r"^\s*spec::\s*\^?(\S+)\s*$", line)
-                if m and m.group(1) in want:
-                    yield m.group(1), r
+            if r.get("spec") and r["id"] in want:
+                yield r["id"], r
 
     def built(tid, spec_id):
         """The requirement of a task moved or dropped that had built what spec_id says, or None."""

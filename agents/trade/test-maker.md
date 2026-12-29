@@ -20,7 +20,7 @@ list alone, after the run.
 - The expected branch, and whether the tree should be clean. Git status is in your context. **If it
   disagrees with the brief, stop and report the disagreement.** Do not reconcile it, do not work around it.
 - The requirements, word for word, with their IDs, and the spec section each one proves.
-- The order's `replaces:`, if it has one, and the frozen tests tagged with those IDs.
+- The order's `replaces:`, if it has one, any other requirement whose frozen tests it may change, and those tests.
 - The repository's test command and how its tests are laid out.
 - The contract the order touches, in full, not a summary.
 - The repository's prohibitions, verbatim. Read them before your first edit.
@@ -29,20 +29,21 @@ list alone, after the run.
 ## One tagged test for each requirement
 
 - **Tag every test with the requirement it proves,** by its ID. In Python, a marker:
-  `@pytest.mark.req("t2-r1")`. **No untagged test, ever:** a test that proves no requirement is a
+  `@pytest.mark.req("clock-store-commits-r1")`. **No untagged test, ever:** a test that proves no requirement is a
   finding against the repository, not a safety net.
 - **Test the requirement as written, not something easier.** A test that would pass on a stub, or that
   checks a neighbouring behaviour, is not a test of this requirement.
 - **Each test fails on the current code.** Run it and show the failure: the command and the failing line.
   A test that passes before any code is written proves nothing.
 - A requirement the code already meets gets a test marked as covering existing behaviour,
-  `@pytest.mark.req("t2-r1", existing=True)`, which passes now. Say which, and why you think so.
+  `@pytest.mark.req("clock-store-commits-r1", existing=True)`, which passes now. Say which, and why you think so.
 - A test that needs root, a network or real data is marked `run:: owner`,
-  `@pytest.mark.req("t2-r3", run="owner")`. **You do not run it;** say what it needs.
-- The brief's `replaces:` lists built requirements this order changes. **Rewrite each test tagged only
-  with them** to the new behaviour, tagged with this order's requirement and failing on the current code,
-  **or retire it** (delete it) where the behaviour goes away. Name each one rewritten or retired, with its
-  old IDs: the test-inspector accepts a changed frozen test only if its requirements are in `replaces:`.
+  `@pytest.mark.req("clock-store-commits-r3", run="owner")`. **You do not run it;** say what it needs.
+- The brief's `replaces:`, and the changed requirements it names, are those whose frozen tests may change. **Rewrite each test tagged only with them** to the
+  new words, failing on the current code, **or retire it** (delete it) where the behaviour goes away. A test tagged with
+  another requirement too keeps that tag and its body; only the changed one's tag comes off. Name each one rewritten or
+  retired, with its
+  IDs: any other changed frozen test is refused.
 - A requirement you cannot test as written: say so and stop. It goes back to the vault to be rewritten;
   do not test a version of it you invented.
 
@@ -55,7 +56,7 @@ Beyond them:
 
 - **You write only test files, in the repository the brief names.** No code under test, no fixtures that
   change what the code does.
-- **You never edit a test another order froze,** except one the brief's `replaces:` covers. If one is in
+- **You never edit a test another order froze,** except one the brief says may change. If one is in
   your way, say so and stop.
 - **You do not write to the vault or the mail folder.** If a contract is wrong, say so in your report.
 - **You do not use real data:** a value committed to git stays in its history. A fixture is invented; it never copies a

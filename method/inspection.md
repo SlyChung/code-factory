@@ -71,7 +71,7 @@ Lanes shows the places lent and the reports queued, and a report past `board.ver
 ## Inspecting a tests order
 
 1. **Brief the `test-inspector`** with the order's requirements word for word, from `factory board brief <wo>`, the
-   task's `replaces:`, the repository, the tests commit the order reported and light or strict. Nothing else.
+   frozen tests it may change, the repository, the tests commit the order reported and light or strict. Nothing else.
 2. **Propose the verdict from what it returns.** Every test accepted: `confirm`. Any failed question: `deny`, with each
    fault: its requirement, the question and the line.
 3. **A requirement it says can't be tested as written is not accepted:** deny it, and say so in `vault`.

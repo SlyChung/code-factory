@@ -41,14 +41,15 @@ sections: plan a phase, write a task's orders, file a gap.
 
 ## Planning is translation, never authorship
 
-- **Every requirement on a task is the spec's, word for word, with its spec ID.** **You may not reword one, drop one,
+- **Every requirement on a task is the spec's, word for word, with its spec ID.** The task lists the ID alone (`--spec`);
+  its orders give the words. **You may not reword one, drop one,
   add scope, or decide that something is worth building.** That stays the vault's and the owner's.
 - **Never decide a gap, set a phase or change a phase's order.** A phase opens and closes by the owner's sign.
 - **A goal or task that exists changes only where the spec changed under it,** and the change names the requirement
   that moved.
-- **A task that changes built behaviour carries `replaces:`:** the requirements whose tests prove what changes, taken
-  from the change order's `Replaces:`, the board and the conformance record, never from code. One left out breaks on the
-  next merge. Name the task's `replaces:` in its tests order's `--text`.
+- **A change to built behaviour is a new task that lists the requirements the spec changed or dropped,** taken from the
+  change order's `Replaces:`: its tests order may change their tests and no others. One left out breaks on the next merge. Only
+  another task's own requirement goes in `replaces:`. Name the task's `replaces:` in its tests order's `--text`.
 - **If planning finds a conflict** (the spec contradicts the code, or two requirements collide), **file a gap and move
   on;** do not resolve it by choosing.
 

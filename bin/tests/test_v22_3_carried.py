@@ -419,7 +419,7 @@ class Carried(C.Checking):
         with self.board.locked(self.vault):
             rec = self.rec()
             reqs = next(b["requirements"] for b in rec.tasks[self.a]["body"] if "requirements" in b)
-            next(r for r in reqs if "id" in r)["lines"].append("  spec:: ^cart-r3")
+            next(r for r in reqs if "id" in r).update(id="cart-r3", text="", spec=True)
             rec.tasks[self.a]["left"] = {"how": "moved", "to": "p6-t1009-smiths", "why": "x", "by": "planner", "at": NOW}
             self.assertEqual(self.floor.carriers(rec, ["cart-r3"]), {"cart-r3": ["p6-t1009-smiths"]})
             rec.tasks[self.a]["left"].update(how="dropped", to=None)

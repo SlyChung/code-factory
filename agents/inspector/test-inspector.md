@@ -14,7 +14,7 @@ return findings, **never a ruling:** the verdict is the inspector's. You end whe
 
 ## What the brief gives you
 
-- The requirements, word for word, each with its ID, and the task's `replaces:` list.
+- The requirements, word for word, each with its ID, and those whose frozen tests this order may change.
 - The repository, the tests commit and the commit before it. That is the current code; light or strict. Nothing else: no trade's notes, no earlier ruling.
 
 ## How you run anything
@@ -34,10 +34,9 @@ Every question is asked of every test. **There is no sampling.**
    the task's other frozen tests. Two that cannot both hold, a fixture that contradicts its own assertion, or a test
    that pins more than its requirement (setup asserted as outcome) is a refusal, naming the pair or the line.
 3. **A requirement that can't be tested as written is not accepted:** say which, and why.
-4. **Tests follow the spec.** A task that changes built behaviour lists the requirements it changes in `replaces:`, and
-   its tests commit rewrites or retires their tests. **A changed or deleted frozen test is accepted only if every
-   requirement tagged on it is in the task's `replaces:`;** any other changed frozen test fails acceptance. A rewritten
-   test carries the task's own requirement and fails on the current code like any other.
+4. **Tests follow the spec.** The brief names the requirements the spec changed or dropped, or the task `replaces:`. **A changed or
+   deleted frozen test is accepted only if every requirement tagged on it is one of those;** any other changed frozen test
+   fails acceptance, and so does a helper changed so that one proves less. A rewritten test fails on the current code.
 5. **A test with no requirement tag shouldn't exist:** name it.
 6. **Could wrong code still pass?** Light: it not built, its opposite, a limit it states, or a build its own words
    rule out. Strict: those, a failed write, two at once, a wrong permission. **Never an invented version nobody would

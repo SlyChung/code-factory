@@ -18,6 +18,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import specpages  # noqa: E402
 import answers  # noqa: E402
 import test_v21_several as V  # noqa: E402
 
@@ -417,7 +418,7 @@ class TheBrief(Inspected):
     def test_it_says_which_requirement_nobody_here_runs_a_test_for(self):
         r = self.run_board("add", "requirement", "p1-t1302-smiths", "The clock keeps commit 3", "--run-owner", where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self.ins._marks({"lines": ["  check:: vault \u00b7 Specs/The clock.md", "  spec:: ^clock-r7"]}),
+        self.assertEqual(self.ins._marks({"lines": ["  check:: vault \u00b7 Specs/The clock.md"]}),
                          ["  no test: `factory check vault 'Specs/The clock.md'` decides it, at the vault's commit"])
         self.assertIn("its row is `passing`", self.ins._marks({"lines": ["  run:: owner"]}, "met", ["r-1"])[0])
         self.assertIn("`factory check vault` decides it", self.ins._marks({"lines": ["  check:: vault"]})[0])
@@ -428,14 +429,12 @@ class TheBrief(Inspected):
         self.assertIn("its row is `owner run`, with its `run`", self.brief(self.report("code")).split("^t1302-r3")[1])
 
     def test_it_says_where_the_section_of_each_requirement_is(self):
-        for text, spec in (("The clock keeps commit 3", "clock-r7"), ("The clock keeps commit 4", "clock-r8")):
-            r = self.run_board("add", "requirement", "p1-t1302-smiths", text, "--spec", spec, where="planner")
+        page = specpages.put(self.vault, "clock-r7", "clock-r8", title="The clock")
+        for spec in ("clock-r7", "clock-r8"):
+            r = self.run_board("add", "requirement", "p1-t1302-smiths", "--spec", spec, where="planner")
             self.assertEqual(r.returncode, 0, r.stderr)
-        page = os.path.join(self.vault, "Specs", "The clock.md")
-        os.makedirs(os.path.dirname(page), exist_ok=True)
-        with open(page, "w") as h:
-            h.write("# The clock\n\n## Keeping\n\n- The clock keeps commit 3 ^clock-r7\n")
-        self.reqs += ["t1302-r3", "t1302-r4"]
+        specpages.put(self.vault, "clock-r7", title="The clock")
+        self.reqs += ["clock-r7", "clock-r8"]
         said = self.brief(self.report())
         self.assertIn("its section: the one holding ^clock-r7 in %s" % page, said)
         self.assertIn("its section: ^clock-r8, on no spec page", said)

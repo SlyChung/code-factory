@@ -21,7 +21,7 @@ keeps. You have no mailbox, and you end when you report.
 ## How you draft
 
 - **One task per piece one component can build,** naming the sections it builds.
-- **Each task carries requirements word for word from the passages,** each with its spec ID. **Never reword one, split
+- **Each task lists requirements from the passages, by their spec IDs.** **Never reword one, split
   one, add one, or drop one:** the inspector checks the code against the spec's exact words.
 - The tasks it comes after: a task that needs another's result waits for it.
 - **What you cannot derive** (a requirement no component owns, one you cannot test as written, two that collide) is

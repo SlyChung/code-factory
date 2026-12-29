@@ -23,6 +23,7 @@ from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import specpages  # noqa: E402
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "monitor", "collector"))
 import test_fleetcheck as F  # noqa: E402
 import test_v19_2_forms as Forms_  # noqa: E402
@@ -66,15 +67,13 @@ class ThePlannersList(P.Planner):
         self.assertEqual(self.ids(NOW + 10 * MIN, self.last("spec")), ["orders@p1-t5-builders", "spec"])
 
     def test_a_task_a_waiting_spec_job_moves_stays_behind_it(self):
-        self.board.add_requirement(self.vault, "p1-t5-builders", "The clock shall commit", "planner", NOW - 3600,
-                                   spec="clock-store-commits-r1")
+        self.board.add_requirement(self.vault, "p1-t5-builders", "", "planner", NOW - 3600, spec=self.page())
         self.moved("clock-store-commits-r1")
         self.assertEqual(self.ids(NOW + 10 * MIN, self.last("spec")), ["spec", "orders@p1-t5-builders"])
 
     def test_it_is_not_started_while_that_spec_job_waits_or_settles(self):
         # its session down, a spec job waits floor.planner_restart_minutes, and the next on the list was started
-        self.board.add_requirement(self.vault, "p1-t5-builders", "The clock shall commit", "planner", NOW - 3600,
-                                   spec="clock-store-commits-r1")
+        self.board.add_requirement(self.vault, "p1-t5-builders", "", "planner", NOW - 3600, spec=self.page())
         self.moved("clock-store-commits-r1")
         self.turn(NOW + MIN)
         self.assertEqual(self.planner_starts(), [], "the commit has not settled")
@@ -83,6 +82,11 @@ class ThePlannersList(P.Planner):
         for k in (13, 14, 15):
             self.turn(NOW + k * MIN)
         self.assertEqual(["spec@" in s[1] for s in self.planner_starts()], [True])
+
+    def page(self):
+        """A spec page, not committed, with the requirement a task is given. -> its ID"""
+        specpages.put(self.vault, "clock-store-commits-r1")
+        return "clock-store-commits-r1"
 
     def moved(self, rid):
         path = os.path.join(self.vault, "Specs", "clock.md")
@@ -93,14 +97,12 @@ class ThePlannersList(P.Planner):
 
     def test_a_stuck_order_of_a_task_a_waiting_spec_job_moves_stays_behind_it(self):
         self.stuck()
-        self.board.add_requirement(self.vault, "p1-t2-builders", "The clock shall commit", "planner", NOW - 3600,
-                                   spec="clock-store-commits-r1")
+        self.board.add_requirement(self.vault, "p1-t2-builders", "", "planner", NOW - 3600, spec=self.page())
         self.moved("clock-store-commits-r1")
         self.assertEqual(self.ids(NOW + 10 * MIN)[:2], ["spec", "stuck@p1-t2-builders"])
 
     def test_a_page_changed_by_hand_holds_the_tasks_that_carry_its_requirements(self):
-        self.board.add_requirement(self.vault, "p1-t5-builders", "The clock shall commit", "planner", NOW - 3600,
-                                   spec="clock-store-commits-r1")
+        self.board.add_requirement(self.vault, "p1-t5-builders", "", "planner", NOW - 3600, spec=self.page())
         with open(os.path.join(self.vault, "Specs", "face.png"), "wb") as h:
             h.write(b"\x89PNG\xff\xfe")                     # a picture beside a page stops no job
         self.vgit(NOW, "add", "Specs/face.png")

@@ -352,6 +352,17 @@ K2 and K3, the names:
 - **`wo_prefix` is no setting any more:** an order is `wo<n>` in every factory.
 - **The code that turns a first-generation board into a record stays** until K6 refuses such an install.
 
+K4 and K5, tests and the spec:
+
+- **A task holds a spec requirement's ID and no words.** A change of the spec reaches its orders and the screens by itself; each order
+  keeps which words its tests were accepted on, and one met on other words is owed again.
+- **A requirement's record is read, never stored:** `factory board show <requirement>`.
+- **It is proven for each task that lists it,** and the newest task's row is the one the screens count.
+- **The kit refuses the confirm itself** for a Python test. A helper, a fixture or another language stays the inspector's reading.
+- **A commit of the owner's own that changes a frozen test** is taken once a merge order has checked it.
+- **The old tags are in `Board/Old tags.md`,** a row a pair, and one bad row or one clash refuses the whole list.
+- **A spec requirement comes off a task only while no order covers it.** A goal lists none of the spec's.
+
 Until decided: as built.
 
 ## Closed

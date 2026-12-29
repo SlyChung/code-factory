@@ -105,6 +105,14 @@ def read_vault(vault, decisions=DECISIONS):
         if t["goal"] not in goals:
             problems.add("%s/%s.md" % (TASKS.replace(os.sep, "/"), tid), "its goal is not on the board")
             del tasks[tid]
+    try:                                          # v2.0.0 (K4): a requirement of the spec's is read where it stands
+        import specreqs
+        spec = specreqs.read(vault) if any(r.get("spec") for t in tasks.values() for r in t["requirements"]) else {}
+        for t in tasks.values():
+            for r in t["requirements"]:
+                r["text"] = specreqs.said(r, spec)
+    except (ImportError, OSError, ValueError) as e:
+        problems.add(SPECS, "the requirements' words could not be read (%s)" % type(e).__name__)
     gaps = read_gaps(vault, goals)
     import health_source
     ups, found = health_source.read_upgrades(vault, decisions)    # Health's own source, the old page too when named (W5)
@@ -565,8 +573,9 @@ class Derive:
         self.record = floor_log()                   # v18.5 (K7): the floor's log, for a task's hours
         self.results = {}
         # v2.0.0 (K2): a task given away can have a note under each name: the one under the name it has now is read last
-        for nid, note in sorted(vault["conformance"].items(), key=lambda n: n[0] in vault["tasks"] or n[0] in vault["goals"]):
-            for rid, row in note["rows"].items():
+        for nid, note in sorted(vault["conformance"].items(), key=lambda n: (
+                n[0] in vault["tasks"] or n[0] in vault["goals"], naming.sort_key(n[0]))):      # and of a spec requirement's, the
+            for rid, row in note["rows"].items():                                               # newest task's (v2.0.0, K4)
                 self.results[rid] = row
 
     def owners(self, t):

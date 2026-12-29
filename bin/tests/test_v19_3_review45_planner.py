@@ -101,8 +101,7 @@ class EndedBeforeIdle(Review):
 class NoOrdersNeeded(Review):
     def met_task(self, tid):
         self.task(tid)
-        r = self.run_board("add", "requirement", tid, "When x, the y shall z.", "--spec", "clock-a-r1",
-                           where="planner")
+        r = self.run_board("add", "requirement", tid, "When x, the y shall z.", where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
         rid = [q["id"] for q in self.board.requirements(self.board.load(self.vault).tasks[tid])][0]
         r = self.run_board("met", rid, "--where", "store/x.py:1", where="planner")

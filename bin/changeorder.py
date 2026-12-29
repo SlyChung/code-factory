@@ -583,7 +583,7 @@ def message(order, rel, result, digested=None):
 
 
 def carried_warnings(rec, removed):
-    """The review of #45 (spec 9): a requirement removed from the spec that a task still carries (`spec:: ^<id>`) is
+    """The review of #45 (spec 9): a requirement removed from the spec that a task still lists is
     flagged; the planner's start names it with its tasks, and the planner changes them."""
     import floor
     return ["%s, removed, is carried by %s: the planner is told, and changes %s" % (

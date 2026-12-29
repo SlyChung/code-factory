@@ -1,0 +1,71 @@
+"""v2.0.0 (part 1, K4): a requirement of the spec's that several tasks list, as the screens read it.
+
+    python3 -m unittest discover -s tests -p 'test_v2_0_0_spec_board.py'     (from monitor/)
+"""
+import os
+import subprocess
+import tempfile
+import unittest
+
+from _collector_support import factory_site  # noqa: F401  (collector/ on sys.path)
+
+RID = "clock-store-commits-r1"
+SPEC = """# The Clock
+
+## The store commits
+state:: planned ^clock-store-commits
+
+- When a tick has observations, the store shall make one commit. ^clock-store-commits-r1
+"""
+
+
+def note(tid, result):
+    return ("---\ntype: conformance\ntask: \"[[%s]]\"\naccepted: abc1234\n---\n\n| Requirement | Test | Result | Commit |\n"
+            "| --- | --- | --- | --- |\n| %s | a::b | %s | %s |\n" % (tid, RID, result, "abc1234" if result == "passing" else ""))
+
+
+class OneRequirementOnTwoTasks(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.vault = tmp.name
+        self.write("Specs/The Clock.md", SPEC)
+        self.write("Board/Goals/p1-clock.md", "---\ntype: goal\nid: p1-clock\nphase: 1\nstate: planned\n---\n\n# p1-clock · The clock\n\n"
+                   "## Requirements\n\n- The clock keeps time. ^p1-clock-r1\n")
+        for n in (2, 10):
+            tid = "p1-t%d-builders" % n
+            self.write("Board/Tasks/%s.md" % tid, "---\ntype: task\nid: %s\ngoal: \"[[p1-clock]]\"\ncomponent: shop\nrank: 1\nstate: open\n"
+                       "---\n\n# %s · A part\n\n## Requirements\n\n- %s\n" % (tid, tid, RID))
+            self.write("Conformance/%s.md" % tid, note(tid, "passing"))
+        subprocess.run(["git", "init", "-q", self.vault], check=True, capture_output=True)
+        self.commit()
+
+    def commit(self):
+        for args in (("add", "-A"), ("-c", "user.name=x", "-c", "user.email=x@example.invalid", "-c",
+                                                     "commit.gpgsign=false", "commit", "-qm", "x")):
+            subprocess.run(["git", "-C", self.vault, *args], check=True, capture_output=True)
+
+    def write(self, rel, text):
+        path = os.path.join(self.vault, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as h:
+            h.write(text)
+
+    def test_the_board_gives_the_spec_s_words(self):
+        import board_source
+        got = board_source.read_vault(self.vault)
+        for n in (2, 10):
+            r, = got["tasks"]["p1-t%d-builders" % n]["requirements"]
+            self.assertEqual((r["id"], r["text"]), (RID, "When a tick has observations, the store shall make one commit."))
+
+    def test_the_figures_read_the_newest_task_s_row(self):
+        """t10 after t2, by number: its row counts, not the one written last."""
+        import efficiency_records
+        self.write("Conformance/p1-t2-builders.md", note("p1-t2-builders", "failing"))
+        self.commit()
+        got = efficiency_records.notes_history(self.vault)["requirements"]
+        self.assertEqual(got[RID][-1][1], "passing")
+
+
+if __name__ == "__main__":
+    unittest.main()

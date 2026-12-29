@@ -25,6 +25,7 @@ import shlex
 import time
 
 import board
+import specreqs
 import names as naming  # noqa: E402  (hooks/, on the path from vaultnotes)
 
 # K3: the three things that make an order strict, by the words the planner and the answer mark them with
@@ -42,7 +43,7 @@ QUESTIONS = {
     "fails now": ((TESTS,), False, "a new test that does not fail on the current code"),
     "can pass": ((TESTS,), False, "a test that cannot pass, or pins more than its requirement"),
     "testable": ((TESTS,), False, "a requirement that cannot be tested as written"),
-    "replaces": ((TESTS,), False, "a frozen test changed that `replaces:` does not name"),
+    "replaces": ((TESTS,), False, "a frozen test changed whose requirement the spec did not change, nor `replaces:` names"),
     "not built": ((TESTS,), False, "the tests pass with the requirement not built"),
     "opposite": ((TESTS,), False, "the tests pass with the requirement's opposite built"),
     "limit": ((TESTS,), False, "the tests pass past a limit the requirement itself states"),
@@ -519,9 +520,69 @@ def judge(config, rec, o, answer):
         if unproved:
             raise Wrong("it confirms, and its row for %s reads %s: a requirement confirmed is %s" % (
                 unproved[0]["requirement"], unproved[0]["result"], " or ".join(PROVED)))
+        wrong = tests_wrong(config, rec, o, asked, now, at)[1] if now and at and asked != MET else []
+        if wrong:
+            raise Wrong("it confirms, and at %s %s" % (now, "; ".join(wrong)))
     had = set(o.get("risk") or []) | set(o.get("raised") or [])
     answer["commit"] = now or answer["commit"]             # as it was reported, whatever length the answer gave it in
     return {"raised": [r for r in answer["touches"] if r not in had], "why": [w for _, w in why]}
+
+
+def accepted_at(rec, o, name):
+    """The commits of a repository whose tests stand accepted: each tests and code order's the inspector confirmed, and each merge
+    he checked; o's own tests, where it is the code order of them."""
+    import places
+    out = [(o.get("frozen") or {}).get("commit")]
+    for x in rec.orders.values():
+        if x["id"] == o["id"] or name is not None and places.repo_of(rec, x) not in (name, None):
+            continue
+        out.append((x.get("frozen") or {}).get("commit"))
+        if x.get("status") == "done" and x.get("kind") != "built":
+            out += [(x.get("report") or {}).get("commit"), x.get("checked")]
+    return [c for c in dict.fromkeys(out) if c]
+
+
+def may_change(rec, spec, o, asked):
+    """{requirement: why}: those whose frozen tests a report of this order may have changed. A code order changes none."""
+    if asked != TESTS:
+        return {}
+    out = {r: "its task replaces it" for r in ((rec.tasks.get(o.get("task") or "") or {}).get("front") or {}).get("replaces") or []}
+    out.update({r: "the spec %s it" % ("changed" if how == "changed" else "drops") for r, how in specreqs.may_change(rec, spec, o).items()})
+    return out
+
+
+def tests_wrong(config, rec, o, asked, commit, path):
+    """v2.0.0 (K4): what the kit reads itself of the tests a report changed. -> ([what the brief says], [what no confirm passes])."""
+    import testtags
+    spec = specreqs.read(config.vault_dir)
+    may, name = may_change(rec, spec, o, asked), repository(config, rec, o)[0]
+    said = ["frozen tests it may change: %s" % ("; ".join("those of ^%s (%s)" % kv for kv in sorted(may.items())) or "none")]
+    got = testtags.changes(path, commit, accepted_at(rec, o, name))
+    if got is None:
+        return said + ["the kit could not read what it did to the tests: find it yourself"], []
+    known, wrong = specreqs.known(rec, spec), []
+    old = specreqs.old_tags(config.vault_dir, known)
+    for was, now in got["frozen"]:
+        tags = specreqs.meant(was.tags, old)
+        of = {t[0] for t in tags}
+        dropped = now is not None and now.body == was.body and {t for t in tags if t[0] not in may} <= specreqs.meant(now.tags, old)
+        if not (of <= set(may) or dropped):
+            wrong.append("the frozen test %s (%s) is %s, which this order may not do" % (
+                was.where, ", ".join(sorted(of)), "deleted" if now is None else "changed"))
+    for t in got["wrote"]:
+        if not t.tags:
+            wrong.append("the test %s is tagged with no requirement" % t.where)
+        for rid in sorted({x[0] for x in specreqs.meant(t.tags, old)} - known):
+            wrong.append("the test %s is tagged %s, which is %s" % (t.where, rid if rid != testtags.UNREAD else "with no plain ID",
+                         "in neither the spec, nor a task, nor the old tags" if rid != testtags.UNREAD else "read by nobody: write the ID out"))
+    gone = {r for r, why in may.items() if why == "the spec drops it"}
+    left = [t for t in testtags.tagged(path, commit) or [] if gone & {x[0] for x in specreqs.meant(t.tags, old)}] if gone else []
+    wrong += ["the test %s still names %s, which the spec drops" % (t.where, ", ".join(sorted(gone & {x[0] for x in specreqs.meant(t.tags, old)}))) for t in left]
+    said += ["tests tagged %s count for ^%s (%s)" % (", ".join(sorted(t for t in old if r in old[t])), r, specreqs.OLD_TAGS)
+             for r in sorted(board.coverable(rec, o)) if any(r in x for x in old.values())]
+    said += ["refused as it stands: " + w for w in wrong]
+    said += ["the kit could not read %s: judge its tests yourself" % f for f in got["unread"]]
+    return said + ["the kit reads the tests' own text; a helper or a fixture they use is yours to read in the diff"], wrong
 
 
 def _judge_fault(config, what, f, asked, risk, may, oid):
@@ -782,21 +843,25 @@ def brief(config, oid, now=None, start=False):
     tests = dict(frozen.get("tests") or {}, **(report.get("tests") or {}))
     out.append("helpers: at most %d at once" % config.subagent_limits["inspector"]["concurrent"])
     out.append("procedure: skill %s" % ("inspect-a-tests-order" if asked == TESTS else "inspect-a-code-order"))
-    may = set(board.coverable(rec, o))
+    may, spec = set(board.coverable(rec, o)), specreqs.read(config.vault_dir)
     out.append("requirements:")
     ran = ["%s (%s, %s)" % (x["id"], ", ".join(x.get("orders") or []), datetime.datetime.fromtimestamp(
         board.ended(x), datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")) for x in board.runs_ended_well(rec, o.get("task"))]
     for r in board.requirements(task) if task else []:
         if r["id"] in may:
-            out.append("- ^%s %s%s%s" % (r["id"], r["text"], " [test: %s]" % tests[r["id"]] if tests.get(r["id"]) else "",
+            out.append("- ^%s %s%s%s" % (r["id"], specreqs.said(r, spec), " [test: %s]" % tests[r["id"]] if tests.get(r["id"]) else "",
                                          " [met at: %s]" % report["met"][r["id"]] if (report.get("met") or {}).get(r["id"])
                                          else ""))
-            out += _marks(r, asked, report.get("ran"), ran, r["id"] in (report.get("met") or {})) + _section(config, r)
+            out += _marks(r, asked, report.get("ran"), ran, r["id"] in (report.get("met") or {})) + [
+                "  " + l for l in specreqs.under(r, spec)] + _section(config, r, spec)
     if not may:
         out.append("- none: a chore; its text is what it is judged by")
         out += _said(task or {})
-    replaces = (task or {}).get("front", {}).get("replaces") or []
-    out.append("replaces: %s" % (", ".join(replaces) or "nothing"))
+    if report.get("commit") and path and asked != MET:
+        out += tests_wrong(config, rec, o, asked, report["commit"], path)[0]
+    else:
+        out.append("frozen tests it may change: %s" % ("; ".join("those of ^%s (%s)" % kv for kv in sorted(may_change(
+            rec, spec, o, asked).items())) or "none"))
     if o.get("text"):
         out.append("the order's text: %s" % o["text"])
     if why:
@@ -849,19 +914,15 @@ def _marks(r, asked=CODE, ran=None, others=(), met=False):
     return out
 
 
-def _section(config, r):
+def _section(config, r, spec):
     """Where the spec section a requirement proves is read, [a line]: the code-checker is briefed with it, as text."""
-    import changeorder
-    for line in r.get("lines") or []:
-        m = re.match(r"^\s*spec::\s*\^?(\S+)\s*$", line)
-        if not m:
-            continue
-        for page in sorted(os.path.join(config.vault_dir, p) for got in changeorder.spec_pages(config.vault_dir).values()
-                           for p in got):
-            if re.search(r"^(?!\s*spec::).*\^%s\s*$" % re.escape(m.group(1)), board._read_text(page) or "", re.M):
-                return ["  its section: the one holding ^%s in %s" % (m.group(1), page)]
-        return ["  its section: ^%s, on no spec page: say it in `vault`" % m.group(1)]
-    return []
+    if not specreqs.is_spec(r) or specreqs.is_removed(r):
+        return []
+    if r["id"] not in spec:
+        return ["  its section: ^%s, on no spec page: say it in `vault`" % r["id"]]
+    got = spec[r["id"]]
+    return ["  its section: the one holding ^%s in %s%s" % (r["id"], os.path.join(config.vault_dir, got.path),
+                                                          ", in a pending callout" if got.how else "")]
 
 
 def _second(config, rec, o):

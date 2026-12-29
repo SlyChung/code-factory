@@ -140,3 +140,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   task's order to its own agent only, as `factory board add order` does. A full run of the sixteenth's commit passed.
 - 2026-12-29 K2 and K3, the nineteenth review: clear. The test of the eighteenth's fix, which could not run as committed, is mended, and
   shown failing on the code before.
+- 2026-12-29 K4 and K5 built (before the reviews): a task lists the spec's requirements by their IDs, `bin/specreqs.py` reads their words and
+  the old tags, `bin/testtags.py` the tests' tags at a commit; the confirm is refused where a frozen test changed that may not.
+  `test_v2_0_0_spec_tests.py`: 27 tests, all 27 failing on the code before; the monitor's 2, likewise. Signed rules of v19.7 that these replace are
+  named in `tests/test_v19_7_step2.py` with the words that say them now. Choices: OPEN Q42.
