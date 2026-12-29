@@ -207,6 +207,26 @@ class TheThirtyEighthReview(S.Spec):
             found = [f["found"] for f in fleetcheck.check_vault(self.config()) if f["rule"] == "board.owner_run"]
             self.assertEqual(bool(found), waits, found)
 
+    # the forty-fifth review
+    def test_a_task_closed_with_no_order_leaves_it_proven(self):
+        self.confirmed(kind="code", covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        other = self.another(R1)
+        self.assertIn("%s · not proven: open on %s" % (R1, other), self.show(R1))
+        with self.board.locked(self.vault):              # as `factory board set <task> state=done why=` closes one the inspector found
+            rec = self.rec()
+            rec.tasks[other]["front"]["state"] = "done"
+            self.board._save(self.vault, rec, "tasks", rec.tasks[other], "test", NOW, "set", {})
+        self.assertIn("%s · proven" % R1, self.show(R1))
+
+    def test_one_the_spec_drops_is_no_changed_one_before_its_task_is_told(self):
+        import specreqs
+        self.confirmed(kind="code", covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        other = self.another(R1)
+        self.spec(state="pending", callout=self.GONE % R1)
+        oid = self.order(other, covers=(R1,), kind="tests", one=page(test(R2, "assert clock() == 2", "two")), more=page(test(R1, name="more")))
+        self.assertEqual(specreqs.may_change(self.rec(), self.o(oid), specreqs.read(self.vault)), {})
+        self.not_ruled(oid, self.answer(oid), "test_one.py::test_one (%s) is" % R1)
+
     def test_a_done_task_is_named_as_done_in_the_spec_job(self):
         import floor
         self.assertEqual(floor.carriers(self.rec(), [R1]), {R1: [S.TASK]})

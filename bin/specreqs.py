@@ -334,7 +334,7 @@ def may_change(rec, spec, o, until=None):
         if is_removed(r):
             if now is None or now.how == "removed":          # or the change that dropped it was taken back (board.unmeet)
                 out[r["id"]] = "removed"
-        elif now is not None and (last["says"][r["id"]] != digest(now) if last else now.how == "changed"):
+        elif now is not None and now.how != "removed" and (last["says"][r["id"]] != digest(now) if last else now.how == "changed"):
             out[r["id"]] = "changed"
     return out
 
@@ -393,7 +393,8 @@ def record(rec, rid, spec, conf=None, before=()):
     built = [t for t in tasks if closing.finished(rec, t, entry[t]) and (dropped_now or not is_removed(entry[t])) and (
         is_removed(entry[t]) or t in checked or closing._built(rec, t, rid) or board.task_state(rec, t) == "done" or rec.tasks[t].get("left")
         or any(l.strip().startswith("met:: built by ") for l in entry[t].get("lines") or []))]
-    left = [t for t in tasks if t not in built and not rec.tasks[t].get("left") and board.task_state(rec, t) != "done"]
+    left = [t for t in tasks if t not in built and not rec.tasks[t].get("left")
+            and (board.task_state(rec, t) or rec.tasks[t]["front"].get("state")) != "done"]      # one closed with no order was no fault
     tests = {}
     for o in orders:
         for src in ((o.get("frozen") or {}).get("tests"), (o.get("report") or {}).get("tests")):

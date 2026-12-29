@@ -1973,7 +1973,7 @@ def carriers(rec, spec_ids):
                 continue
             done = built(at, spec_id)
             says = "%s, done with it built: a new task takes %s's place, if none has" % (at, done) if done else at + (
-                ", done" if board.task_state(rec, at) == "done" else "")
+                ", done" if (board.task_state(rec, at) or rec.tasks[at]["front"].get("state")) == "done" else "")
             if says not in want[spec_id]:
                 want[spec_id].append(says)
     return want
