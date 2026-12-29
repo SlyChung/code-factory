@@ -2839,7 +2839,8 @@ def _its_own(config, what, component, stem):
     room = spaces.room_of(config, component)
     if room and stem != room:
         raise Refused("%s: %s is in %s's room, and %s cannot write there: name the space in the same command (%s)" % (
-            what, component, room, stem, "--component" if what == "add task" else "component=<space>"))
+            what, component, room, stem, "--component" if what == "add task" else "component=<space>, and owner=<its room> with it: "
+            "component=%s owner=%s" % (component, room)))
     if not room and component not in ("vault", "owner") and (config.agents.get(stem) or {}).get("type") == "trade":
         raise Refused("%s: %s" % (what, spaces.why_not(config, component) if component else
                                   "a task of %s's names the space it is in (%s)" % (stem, "--component <space>")))
@@ -2977,7 +2978,8 @@ def run(argv, config, who, now, out=print):
         if "owner" in fields and item is not None and kind != "tasks":
             raise Refused("owner: %s is no task: give each of its tasks to the agent" % a[1] if kind == "goals" else
                           "owner: %s is no task" % a[1])
-        if kind == "tasks" and ("owner" in fields or "component" in fields and who != "owner"):
+        if kind == "tasks" and ("owner" in fields or "component" in fields and (
+                who != "owner" or fields["component"] not in ("vault", "owner"))):
             _its_own(config, "set", fields.get("component", item["front"].get("component")), fields.get("owner") or naming.owner(item["id"]))
         if "owner" in fields and (config.agents.get(fields["owner"]) or {}).get("type") != "trade":
             theirs = sorted((o["id"] for o in task_orders(load(vault), a[1]) if o.get("agent") == naming.owner(a[1]) and o.get(
@@ -3513,9 +3515,9 @@ def _open_key(rec, o, scores, config=None, now=None):
     import closing
     import places
     import score
-    if places.is_work(o) and closing.of(rec).on:             # v22.3 (K2): goal work first; then as ever within each list
-        if closing.tier(rec, o) or (config is not None and closing.waits(config, rec, o, now)):
-            late = config is not None and closing.waits(config, rec, o, now)
+    if places.is_work(o) and (closing.of(rec).on or config is not None):             # v22.3 (K2): goal work first; then as ever within each list
+        late = config is not None and closing.waits(config, rec, o, now)       # v2.0.0: its space's too
+        if closing.tier(rec, o) or late:
             return (6 if late else 5, 0 if score.denied_back(o) else 1, -(scores.get(o["id"]) or {"total": 0})["total"],
                     _rank(rec, o.get("task")))
     if places.is_work(o) and score.denied_back(o):
@@ -3538,6 +3540,7 @@ def jobs(rec, agent, rules=False, config=None, now=None):
     import closing
     import places
     import score as _score
+    import spaces
     scores = _score.table(config, rec) if _score.on(config) else None
     mine = [o for o in rec.orders.values() if o.get("status") not in ("done", "withdrawn")
             and (o.get("agent") == agent or (rules and o.get("status") == "reported"))]
@@ -3563,10 +3566,14 @@ def jobs(rec, agent, rules=False, config=None, now=None):
             out[-1]["key"] = (GROUPS.index(("open", True)), _open_key(rec, o, scores, config, now), k[2])
             if o["id"] in scores:
                 out[-1]["score"] = _score.words(scores[o["id"]])
-        on = closing.of(rec).kind(o.get("task")) if o["status"] == "open" and places.is_work(o) else None
-        if on:                                    # v22.3 (K2): goal work is listed first, with no score too
-            late = closing.waits(config, rec, o, now) if config is not None else None
-            out[-1]["list"] = "must finish" if on == closing.MUST else "punch list, waits" if late else "punch list"
+        work = o["status"] == "open" and places.is_work(o)
+        on = closing.of(rec).kind(o.get("task")) if work else None
+        late = closing.waits(config, rec, o, now) if work and config is not None else None
+        if on or late:                            # v22.3 (K2): goal work is listed first, with no score too
+            space = config is not None and spaces.holds(config, (rec.tasks.get(o.get("task")) or {}).get("front"),
+                                                        naming.owner(o.get("task") or ""), o["id"])       # v2.0.0
+            said = "must finish" if on == closing.MUST else "" if not on else "punch list, waits" if late and not space else "punch list"
+            out[-1]["list"] = ", ".join(w for w in (said, "waits for its space" if space else "" if on else "waits") if w)
             if scores is None and (closing.tier(rec, o) or late):
                 out[-1]["key"] = (GROUPS.index(("open", False)) + 0.5,) + out[-1]["key"][1:]
     out.sort(key=lambda j: j["key"])

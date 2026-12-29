@@ -170,7 +170,7 @@ def first_jobs(config, record, planner_found=None, window=False):
         if job is None and kind == "planner" and planner_found:
             jobs = []
             if record is not None:
-                jobs = floor.record_jobs(record, stem, planner_found.get("phases") or [])
+                jobs = floor.record_jobs(record, stem, planner_found.get("phases") or [], config)
             if jobs:
                 j = jobs[0]
                 job = ("plan phase %s" % j["phase"] if j["kind"] == "phase" else

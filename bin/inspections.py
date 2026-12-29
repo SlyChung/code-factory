@@ -301,9 +301,9 @@ def strict_why(config, rec, o):
     known = name == "vault" or name in config.spaces
     paths = config.board["vault_strict"] if name == "vault" else config.spaces[name]["strict"] if known else []
     where = "board.vault_strict" if name == "vault" else "spaces.%s.strict" % name
-    if not known and kind_of(o) != MET and (name or any(s["strict"] for s in config.spaces.values())):       # never in silence
+    if not known and kind_of(o) != MET and (name or config.board["vault_strict"] or any(s["strict"] for s in config.spaces.values())):       # never in silence
         out.append((None, "%s is no space of this factory, so its `strict` cannot be told" % name if name else
-                    "a space's `strict` is set, and the order's space is not known"))
+                    "a `strict` or `board.vault_strict` is set, and the order's space is not known"))
     if paths and kind_of(o) != MET:
         changed = touched(config, rec, o)
         if changed is None:

@@ -207,7 +207,7 @@ class LightOrStrict(I.Inspected):
         with mock.patch.object(places, "repo_of", lambda rec, o: None), mock.patch.object(self.ins, "_holds", lambda *a: False):
             self.assertEqual(self.strict(oid), [])
             self.strict_in(["store/"])
-            self.assertEqual(self.strict(oid), ["a space's `strict` is set, and the order's space is not known"])
+            self.assertEqual(self.strict(oid), ["a `strict` or `board.vault_strict` is set, and the order's space is not known"])
 
 
 class SecondLook(I.Inspected):

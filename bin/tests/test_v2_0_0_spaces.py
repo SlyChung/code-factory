@@ -73,7 +73,7 @@ class Table(Wd.Board):
                             ({"branch": "a b"}, "branch"), ({"strict": ["../x"]}, "strict"), ({"dir": ""}, "dir")):
             with self.subTest(more=more):
                 self.refused(table("parts", "builders", **more), words)
-        for name in ("Parts", "t2", "vault", "owner", "wo7"):
+        for name in ("Parts", "t2", "vault", "owner", "wo7", "t2-store", "wo7-parts", "p1-store", "t2-r1"):
             with self.subTest(name=name):
                 self.refused(table(name, "builders"), "a space's name is")
 
@@ -192,6 +192,40 @@ class Orders(Wd.Board):
         self.assertIn("the folder of the space store is missing", r.stdout + r.stderr)
         self.assertIn("space.missing", [rule for rule, _ in self.check()])
 
+    def test_a_link_out_of_its_room_stops_that_space_alone(self):
+        _, oid = self.ordered()
+        store = os.path.join(self.root, "builders", "store")
+        for to in (os.path.join(self.root, "elsewhere"), self.vault, os.path.join(self.root, "builders", "gauge")):
+            with self.subTest(to=to):
+                shutil.rmtree(store) if not os.path.islink(store) else os.unlink(store)
+                if not os.path.isdir(to):
+                    W.make_repository(to)
+                os.symlink(to, store)
+                code, said = self.pick(oid)
+                self.assertNotEqual(code, 0)
+                self.assertIn("the folder of the space store is a link", said)
+                import spaces
+                self.assertEqual(spaces.why_not(self.config(), "gauge"), None)
+                self.assertNotIn("store", [n for n, _ in spaces.found(self.config())])
+                self.assertIn("space.missing", [rule for rule, _ in self.check()])
+
+    def test_a_worktree_or_a_submodule_takes_no_order_and_is_named(self):
+        """Its merges are the other repository's: none is seen as this space's."""
+        import spaces
+        _, oid = self.ordered()
+        store = os.path.join(self.root, "builders", "store")
+        for to in ("../main/.git/worktrees/store", "../.git/modules/store"):
+            with self.subTest(to=to):
+                shutil.rmtree(store)
+                os.makedirs(store)
+                with open(os.path.join(store, ".git"), "w") as h:
+                    h.write("gitdir: %s\n" % to)
+                code, said = self.pick(oid)
+                self.assertNotEqual(code, 0)
+                self.assertIn("is part of another repository", said)
+                self.assertNotIn("store", [n for n, _ in spaces.found(self.config())])
+                self.assertIn("space.missing", [rule for rule, _ in self.check()])
+
     def test_a_repository_with_no_entry_takes_no_order_and_is_named(self):
         _, oid = self.ordered()
         del self.spaces["store"]
@@ -213,6 +247,144 @@ class Orders(Wd.Board):
         self.assertNotEqual(code, 0)
         self.assertIn("store is in readers's room now, not builders's", said)
         self.assertIn(("space.moved", "%s is in store, readers's room now: factory board set %s owner=readers" % (tid, tid)), self.check())
+
+    def test_the_vault_s_order_for_a_built_task_waits_for_no_space(self):
+        import closing
+        tid, _ = self.ordered()
+        oid = self.board.add_order(self.vault, tid, "keeper", NOW, "kit", what="mark-it-built", extra={"kind": "built"})
+        self.board.settle(self.vault, NOW)
+        shutil.rmtree(os.path.join(self.root, "builders", "store"))
+        rec = self.board.load(self.vault)
+        self.assertEqual(rec.orders[oid]["status"], "open")
+        self.assertIsNone(closing.waits(self.config(), rec, rec.orders[oid], NOW))
+
+    def test_the_work_screen_goes_by_the_spaces_the_watcher_does(self):
+        sys.path.insert(0, os.path.join(KIT, "monitor", "collector"))
+        self.addCleanup(sys.path.remove, os.path.join(KIT, "monitor", "collector"))
+        import places
+        import work_source
+        source = work_source.WorkSource(self.config(), clock=lambda: NOW)
+        self.space("attic", "builders")
+        W.make_repository(os.path.join(self.root, "builders", "attic")) if not os.path.isdir(
+            os.path.join(self.root, "builders", "attic", ".git")) else None
+        places.step(self.config(), NOW)
+        bare = self.new_task("Sweep the attic", component="attic")
+        doc = source._work(self.board.load(self.vault), [], NOW, "keeper", None, None, None)
+        self.assertEqual(next(t for t in doc["tasks"] if t["id"] == bare)["no_orders"]["when"], "now")
+        import halt                                                  # halted, and the watcher's state grows old
+        halt.halt_factory(self.config(), NOW, why="a pause", found={"idle": ["builders", "readers"], "working": [], "down": []})
+        doc = source._work(self.board.load(self.vault), [], NOW + 60 * MIN, "keeper", None, None, None)
+        self.assertEqual(next(t for t in doc["tasks"] if t["id"] == bare)["no_orders"]["when"], "now")
+
+    def test_a_held_order_is_listed_after_one_that_can_be_picked_and_says_so(self):
+        first = self.ordered()[1]
+        second = self.board.add_order(self.vault, self.new_task("Keep the gauge", component="gauge"), "builders", NOW, "planner", what="keep-the-gauge")
+        self.board.settle(self.vault, NOW)
+        lines = lambda: self.board.job_lines(self.board.load(self.vault), "builders", config=self.config(), now=NOW)  # noqa: E731
+        self.assertIn(first, lines()[0])
+        shutil.rmtree(os.path.join(self.root, "builders", "store"))
+        self.assertIn(second, lines()[0])
+        self.assertIn(first, lines()[1])
+        self.assertIn("waits for its space", lines()[1])
+        self.assertNotIn("waits for its space", lines()[0])
+
+    def test_the_planner_is_started_for_no_order_its_space_would_refuse(self):
+        import floor
+        tid, oid = self.ordered()
+        with self.board.locked(self.vault):
+            rec = self.board.load(self.vault)
+            o = dict(rec.orders[oid], status="stuck", stuck_by="denials", stuck="denied twice")
+            self.board._save(self.vault, rec, "orders", o, "test", NOW, "set", {})
+        bare = self.new_task("Sweep the store", component="store")
+        listed = lambda: [[j["id"] for j in jobs if j["kind"] in ("stuck", "orders")] for jobs in (  # noqa: E731
+            floor.planner_jobs(self.config()), floor.record_jobs(self.board.load(self.vault), "planner", config=self.config()))]
+        self.assertEqual(listed(), [["stuck@" + oid, "orders@" + bare]] * 2)
+        entry = self.spaces.pop("store")
+        self.space("store", "readers")                              # moved: what the planner can put right stays its job
+        self.assertEqual(listed(), [["stuck@" + oid, "orders@" + bare]] * 2)
+        for job in floor.record_jobs(self.board.load(self.vault), "planner", config=self.config()):
+            if job["kind"] in ("stuck", "orders"):
+                self.assertIn("factory board set %s owner=readers" % job["task"], floor.ran_words(job))
+        self.assertIn("%(ran)s", floor.PLANNER_PROMPTS["stuck"])
+        with self.board.locked(self.vault):                         # one in hand: the task is given away once it ends
+            rec = self.board.load(self.vault)
+            self.board._save(self.vault, rec, "orders", dict(rec.orders[oid], id="p1-t1302-wo9-count", status="reported"), "test", NOW, "set", {})
+        self.assertEqual(listed(), [["orders@" + bare]] * 2)
+        os.unlink(os.path.join(self.board.record_dir(self.vault), "orders", "p1-t1302-wo9-count.json"))
+        self.spaces["store"] = entry
+        self.write_config()
+        shutil.rmtree(os.path.join(self.root, "builders", "store"))
+        self.assertEqual(listed(), [[], []])
+        floor.planner_waits(self.config(), NOW)                     # nobody is started for them: Health names both
+        self.assertEqual({t for t, _ in floor.planner_waits(self.config(), NOW + 100 * 60 * MIN)}, {tid, bare})
+        found = json.dumps(floor.findings(self.config()))
+        self.assertIn("the folder of the space store is missing", found)
+        W.make_repository(os.path.join(self.root, "builders", "store"))      # back: from here on it is the planner's wait
+        back = NOW + 101 * 60 * MIN
+        self.assertEqual(floor.planner_waits(self.config(), back), [])
+        self.assertEqual([f for f in floor.findings(self.config()) if floor.cause_stands(self.config(), f)], [])
+        self.assertEqual([t for t, _ in floor.planner_waits(self.config(), back + 100 * 60 * MIN)], [bare])
+
+    def test_an_open_order_its_space_holds_is_named_on_health(self):
+        """Nobody may pick it, and a phase check waits for one denied before: Health is where both are said."""
+        import floor
+        tid, oid = self.ordered()
+        floor.planner_waits(self.config(), NOW)
+        self.assertEqual(floor.planner_waits(self.config(), NOW + 100 * 60 * MIN), [])
+        entry = self.spaces.pop("store")
+        self.space("store", "readers")
+        later = NOW + 100 * 60 * MIN
+        floor.planner_waits(self.config(), later)
+        self.assertEqual([t for t, _ in floor.planner_waits(self.config(), later + 100 * 60 * MIN)], [tid])
+        self.assertIn("store is in readers's room now", json.dumps(floor.findings(self.config())))
+        self.spaces["store"] = entry
+        self.write_config()
+        self.assertEqual(floor.planner_waits(self.config(), later + 200 * 60 * MIN), [])
+
+    def test_an_order_of_no_known_repository_is_strict_where_only_the_vault_s_paths_are_set(self):
+        import inspections
+        _, oid = self.ordered()
+        rec, config = self.board.load(self.vault), self.config()
+        config.spaces.clear()
+        rec.tasks[rec.orders[oid]["task"]]["front"]["component"] = ""
+        self.assertEqual(inspections.strict_why(config, rec, rec.orders[oid]), [])
+        config.board["vault_strict"] = ["Specs/Interfaces/"]
+        self.assertIn("the order's space is not known", inspections.strict_why(config, rec, rec.orders[oid])[0][1])
+
+    def test_the_work_screen_says_what_a_task_waits_for(self):
+        sys.path.insert(0, os.path.join(KIT, "monitor", "collector"))
+        self.addCleanup(sys.path.remove, os.path.join(KIT, "monitor", "collector"))
+        import work_source
+        bare = self.new_task("Sweep the store", component="store")
+
+        def said():
+            doc = work_source.work(self.board.load(self.vault), [], NOW, vault=self.vault, config=self.config(),
+                                   agents=[{"name": "planner", "type": "planner"}])
+            return next(t for t in doc["tasks"] if t["id"] == bare)["no_orders"], [j["job_id"] for a in doc["agents"] if a["name"] == "planner" for j in a["jobs"]]
+        self.assertEqual(said(), ({"when": "now", "why": "on the planner's list"}, ["orders@" + bare]))
+        shutil.rmtree(os.path.join(self.root, "builders", "store"))
+        no_orders, jobs = said()
+        self.assertEqual((no_orders["when"], jobs), ("waits", []))
+        self.assertIn("the folder of the space store is missing", no_orders["why"])
+
+    def test_a_task_that_names_no_space_is_the_planner_s_to_give_one(self):
+        import floor
+        bare = self.new_task("Sweep the store", component="store")
+        self.board.change(self.vault, bare, {"component": ""}, "owner", NOW)
+        job = next(j for j in floor.order_jobs(self.board.load(self.vault), self.config()) if j["task"] == bare)
+        self.assertIn("factory board set %s component=<space>" % bare, floor.ran_words(job))
+        self.assertIn("owner=<its room>", floor.ran_words(job))
+        r = self.run_board("set", bare, "component=shelf", where="planner")
+        self.assertIn("component=shelf owner=readers", r.stdout + r.stderr)
+        r = self.run_board("set", bare, "component=store", where="planner")
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_the_owner_too_is_refused_a_space_that_is_not_there(self):
+        tid, _ = self.ordered()
+        for space, words in (("stor", "stor is no space of this factory"), ("shelf", "component=shelf owner=readers")):
+            r = self.run_board("set", tid, "component=" + space, where=".", session=False)
+            self.assertNotEqual(r.returncode, 0, r.stdout)
+            self.assertIn(words, r.stderr)
 
     def test_a_task_of_a_retired_agent_takes_no_order(self):
         import spaces

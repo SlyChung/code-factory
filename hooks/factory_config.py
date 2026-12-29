@@ -1151,9 +1151,10 @@ class Config:
         out, plain = {}, {}
         for name, entry in table.items():
             where = "%s: spaces.%s" % (self.path, name)
-            if not SPACE_RE.fullmatch(name) or not naming.STEM_RE.fullmatch(name.replace("-", "_")) or name in NO_SPACE:
-                raise ConfigError("%s: a space's name is a lowercase letter, then letters, digits, - and _, 64 at most; not a number of "
-                                  "the board's (t2, wo7), nor %s" % (where, " or ".join(NO_SPACE)))
+            if not SPACE_RE.fullmatch(name) or not naming.STEM_RE.fullmatch(name.replace("-", "_")) or name in NO_SPACE or (
+                    naming.kind_of(name) or naming.requirement_of(name)):         # t2-store is read as the task t2
+                raise ConfigError("%s: a space's name is a lowercase letter, then letters, digits, - and _, 64 at most; no name of "
+                                  "the board's, nor one that starts as one does (t2, wo7, p1-), nor %s" % (where, " or ".join(NO_SPACE)))
             if not isinstance(entry, dict):
                 raise ConfigError("%s is not a table" % where)
             same = plain.setdefault(name.replace("-", "_"), name)
@@ -1170,7 +1171,7 @@ class Config:
             folder = space.setdefault("dir", os.path.join(self.agents[room]["dir"], name))
             if not isinstance(folder, str) or not folder.strip():
                 raise ConfigError("%s.dir is a folder, relative to project.root" % where)
-            space["dir"] = path = os.path.realpath(self.at_root(folder))
+            space["dir"] = path = self._in_its_room(folder)
             holds = self.agent_of(path)
             if holds != room:
                 raise ConfigError("%s.dir %s is not in the folder of its room, %s (%s)%s" % (
@@ -1194,6 +1195,14 @@ class Config:
             self.strict_list("spaces.%s.strict" % name, space["strict"])
             out[name] = dict(space, strict=list(space["strict"]))
         return out
+
+    def _in_its_room(self, folder):
+        """A space's folder as it is written, under the real folder of the agent it is in. A link further in is not followed, so
+        one put there later stops that space (bin/spaces.py, why_not) and never the reading of factory.toml."""
+        said = os.path.normpath(self.at_root(folder))
+        tops = [os.path.normpath(self.at_root(d)) for a in self.agents.values() for d in [a["dir"]] + a["also_dirs"]]
+        top = max((t for t in tops if said == t or said.startswith(t + os.sep)), key=len, default=None)
+        return os.path.realpath(said) if top is None else os.path.realpath(top) + said[len(top):]
 
     def agent_of(self, path):
         """The agent whose folder holds this real path, the deepest first (as the fence reads it, session_agent), or None."""

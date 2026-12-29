@@ -11,7 +11,13 @@ import re
 
 
 def is_repository(path):
-    return os.path.exists(os.path.join(path, ".git"))
+    """Whether a folder is a repository of its own: its .git is a folder (linked)."""
+    return os.path.isdir(os.path.join(path, ".git"))
+
+
+def linked(path):
+    """Whether a folder is part of a repository that is elsewhere, a linked worktree or a submodule: its .git is a file."""
+    return os.path.isfile(os.path.join(path, ".git"))
 
 
 def has_branch(path, branch):
@@ -23,8 +29,8 @@ def has_branch(path, branch):
 
 
 def found(config):
-    """[(name, its settings)] for each space whose folder is a repository, as factory.toml lists them."""
-    return [(n, s) for n, s in config.spaces.items() if is_repository(s["dir"])]
+    """[(name, its settings)] for each space whose folder is a repository, as factory.toml lists them; never a link."""
+    return [(n, s) for n, s in config.spaces.items() if is_repository(s["dir"]) and os.path.realpath(s["dir"]) == s["dir"]]
 
 
 def name_of(config, path):
@@ -44,15 +50,24 @@ def why_not(config, name):
     if s is None:
         return "%s is no space of this factory: the owner adds it with `factory repo-new`, or writes [spaces.%s] for a repository " \
                "that is there" % (name, name)
+    if os.path.realpath(s["dir"]) != s["dir"]:
+        return "the folder of the space %s is a link, or in one, to %s: a space's repository is in its room's own folder (%s)" % (
+            name, os.path.realpath(s["dir"]), s["dir"])
     if not os.path.isdir(s["dir"]):
         return "the folder of the space %s is missing: %s" % (name, s["dir"])
+    if linked(s["dir"]):
+        return "the folder of the space %s is part of another repository, a worktree or a submodule, and its merges would be that one's: " \
+               "%s" % (name, s["dir"])
     if not is_repository(s["dir"]):
         return "the folder of the space %s is no git repository: %s" % (name, s["dir"])
     return None
 
 
 def _in_a_space(config, front, who):
-    """Whether a task's work is in a space: a trade's is, and that of an agent this factory has no more."""
+    """Whether a task's work is in a space: a trade's is, and that of an agent this factory has no more. Settings that name no
+    spaces (a reader's own few) can tell of none."""
+    if getattr(config, "spaces", None) is None:
+        return False
     return who not in (None, config.owner_mailbox) and (front.get("component") not in ("vault", "owner")
                                 and (config.agents.get(who) or {"type": "trade"})["type"] == "trade")
 
@@ -76,12 +91,27 @@ def holds(config, front, who, what):
     return None
 
 
+def to_put_right(config, front, who, tid):
+    """What the planner does so that a task held by its space (holds) is held no more, or None: only the owner can. It gives a task
+    that names no space one, and one whose space is in another room now to the agent there."""
+    if front is None or not _in_a_space(config, front, who):
+        return None
+    name = front.get("component")
+    if not name:
+        return "it names no space: give it one first, `factory board set %s component=<space>`, with owner=<its room> too where " \
+               "that is another agent's" % tid
+    if why_not(config, name) is None and room_of(config, name) != who:
+        return "its space, %s, is in %s's room now: `factory board set %s owner=%s` first" % (name, room_of(config, name), tid,
+                                                                                             room_of(config, name))
+    return None
+
+
 def under(top, spaces=(), skip=lambda folder: False):
     """Each repository at any depth in a folder, itself among them, but the ones `spaces` lists. A repository's own folders are not
-    looked in, nor a hidden one or a link; a repository that holds one of `spaces` is a room's folder kept in git, and no space."""
+    looked in, nor a hidden one, a link, a linked worktree or a submodule; a repository that holds one of `spaces` is a room's folder kept in git, and no space."""
     out = []
     for folder, names, _ in os.walk(top):
-        if skip(folder) or folder in spaces:
+        if skip(folder) or folder in spaces or linked(folder):
             names[:] = []
         elif is_repository(folder) and not any(d.startswith(folder + os.sep) for d in spaces):
             names[:] = []

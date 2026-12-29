@@ -484,17 +484,34 @@ def poke(config, to, subject, path, line=None, plain=False, now=None):
 
 # ---------------------------------------------------------------- fleet-agent-new
 
-def spaces_here(config, stem, directory):
+def spaces_here(config, stem, directory, which=None):
     """v2.0.0 (part 2, K1): each repository in a new trade's folder, as a space: {name: (its folder, its branch)}. The branch is main
-    where there is one, else the one it is on (None: main). The name is its folder's; one that is taken, or can be no space's name, is refused, for the owner to say."""
+    where there is one, else the one it is on (None: main). The name is its folder's; one that is taken, or can be no space's name,
+    is refused, for the owner to say. Those directly in the folder are the product's; so is the folder itself, where it is a
+    repository that holds no other. Anything else may be a clone of somebody else's, and is refused until `which` says whose:
+    "itself" (the folder's own repository), "direct" (those directly in it) or "inside" (all it holds)."""
+    import fleetkit
     import spaces
     out = {}
     top = os.path.realpath(directory)
-    inner = []
-    if spaces.is_repository(top):                # a room's folder kept in git, and no space, once it holds a repository of its own
-        inner = [r for d in sorted(os.scandir(top), key=lambda d: d.name) if d.is_dir(follow_symlinks=False) and d.name[0] != "."
-                 for r in spaces.under(d.path) if os.path.isdir(os.path.join(r, ".git"))]
-    for repo in inner or spaces.under(top):
+    if spaces.linked(top):
+        lib().refuse("%s is a worktree of another repository, or a submodule, and a space is a repository of its own: make the trade in "
+                     "the repository's folder" % top)
+    its_own = spaces.is_repository(top)
+    if which == "itself" and not its_own:
+        lib().refuse("%s is no repository: --repositories direct makes a space of each one directly in it, inside of all it holds" % top)
+    inner = [r for d in (sorted(os.scandir(top), key=lambda d: d.name) if os.path.isdir(top) else []) if d.name[0] != "."
+             and d.is_dir(follow_symlinks=False) for r in spaces.under(d.path)]
+    direct = [r for r in inner if os.path.dirname(r) == top]
+    if which is None and inner and (its_own or inner != direct):
+        lib().refuse("%s %s: %s. Say which are the product's, and run this again with --repositories: `itself`, the folder's own; `direct`, "
+                     "those directly in it; `inside`, all of them. The others take no order" % (
+                         top, "is a repository, and it holds others" if its_own else "holds repositories deeper in",
+                         ", ".join(os.path.relpath(r, config.root) for r in inner)))
+    for repo in {"itself": [top], "direct": direct, "inside": inner}.get(which, inner or ([top] if its_own else [])):
+        if not fleetkit.PLAIN_PATH.match(repo):
+            lib().refuse("%s has a path the merge trigger cannot carry (letters, digits and _ . / - only): rename its folder, then "
+                         "run this again" % repo)
         name = spaces.as_name(repo)
         if name is None or name in config.spaces or name in out:
             lib().refuse("the repository %s would be the space %s, %s: rename its folder, then run this again" % (
@@ -508,7 +525,7 @@ def spaces_here(config, stem, directory):
     return out
 
 
-def plan_new(config, kind, stem, directory, adopt, model, context):
+def plan_new(config, kind, stem, directory, adopt, model, context, which=None):
     """-> list of (label, do, check) steps, after every refusal has run. do() makes the change; check() -> None or problem."""
     type_model, type_context = sys.modules["factory_config"].TYPE_DEFAULTS[kind]
     values = values_for(config, stem, kind, directory, model, context)
@@ -528,7 +545,7 @@ def plan_new(config, kind, stem, directory, adopt, model, context):
     overlay = os.path.join(config.roots, stem + ".md")
     if os.path.exists(overlay):
         lib().refuse("the overlay %s exists" % overlay)
-    own = spaces_here(config, stem, directory) if kind == "trade" else {}        # v2.0.0 (part 2, K1): each repository there, a space
+    own = spaces_here(config, stem, directory, which) if kind == "trade" else {}        # v2.0.0 (part 2, K1): each repository there, a space
     repos = sorted(repo for repo, _ in own.values() if repo != directory and not os.path.exists(os.path.join(repo, "CLAUDE.md"))
                    ) if kind == "trade" else sorted(d for d in (os.path.join(directory, n) for n in (os.listdir(directory) if os.path.isdir(directory) else []))
                    if os.path.isdir(os.path.join(d, ".git")) and not os.path.exists(os.path.join(d, "CLAUDE.md")))
@@ -675,7 +692,7 @@ def confirm(question):
 
 
 def new_body(argv, ctx):
-    """factory new trade [name] [--dir D]: the directory defaults to the current one and the name to the
+    """factory new trade [name] [--dir D] [--repositories itself|direct|inside]: the directory defaults to the current one and the name to the
     directory's last part; when either was taken by default, both are shown for a yes (or --yes) before the dry run."""
     refuse = lib().refuse
     if argv and argv[0] == "specialist":
@@ -685,6 +702,7 @@ def new_body(argv, ctx):
     parser.add_argument("name", nargs="?")
     parser.add_argument("--dir")
     parser.add_argument("--adopt", action="store_true")
+    parser.add_argument("--repositories", choices=("itself", "direct", "inside"))     # v2.0.0: a repository that holds others (spaces_here)
     parser.add_argument("--model")
     parser.add_argument("--context", type=int)
     parser.add_argument("--apply", action="store_true")
@@ -703,7 +721,7 @@ def new_body(argv, ctx):
     if args.context is not None and not factory_config.CONTEXT_MIN <= args.context <= factory_config.CONTEXT_MAX:
         refuse("--context must be from %d to %d: Claude Code ignores any other window" % (
             factory_config.CONTEXT_MIN, factory_config.CONTEXT_MAX))
-    steps = plan_new(config, args.type, name, directory, args.adopt, args.model or type_model, args.context or type_context)
+    steps = plan_new(config, args.type, name, directory, args.adopt, args.model or type_model, args.context or type_context, args.repositories)
     print("new %s %s in %s" % (args.type, name, directory))
     print("   1  the name is free: agents, mailboxes, tmux sessions, environments, lanes")
     run_steps(steps, args.apply)

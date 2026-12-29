@@ -18,3 +18,36 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   reader before a step; `repo-new --dir` refuses a path the merge trigger cannot carry; a room kept in git gives the repositories
   inside it; a repository on no branch with no `main` is refused, and `factory check` names a space without its branch
   (space.no-branch); the owner's task with no component is in no space; the planner is started for no order its space would refuse.
+- 2026-12-29, K1, review 3: 6 findings, all real, 6 tests failing before the fixes. `factory new trade` says when the room's folder is
+  a repository that is made no space, as it holds others, and makes a linked worktree none; an order whose space takes none is
+  listed after those that can be picked, and says it waits for its space; its replacement is no job of the planner's while it does;
+  the Work screen says what such a task waits for; a task that names no space is on the planner's list, to be given one.
+- 2026-12-29, K1, review 4: 3 findings, all real, 4 tests failing before the fixes. Decided: in a folder that is a repository and
+  holds others, `factory new trade` asks which are the product's (`--repositories itself|inside`), as no rule of the kit's can tell
+  a vendored clone from a room; a space's folder that is a link stops that space, never the reading of `factory.toml`; a path no
+  install would take is refused when the trade is made.
+- 2026-12-29, K1, review 5: 5 findings, all real, 5 tests failing before the fixes. `--repositories inside` makes no space of the room's
+  own folder; the Work screen goes by the spaces the watcher does; the vault's order for a built task waits for no space; the
+  words for a task with no space say its owner too; `factory repo-new` asks about a room that is itself a repository
+  (`--room-in-git`), as `factory new trade` does.
+- 2026-12-29, K1, review 6: 1 finding, real, 4 cases failing before the fix: a space's name that starts as a name of the board's
+  does (`t2-store`, `wo7-parts`, `p1-store`) is refused, as the board's commands read it as that.
+- 2026-12-29, K1, review 7: 2 findings, both real, 2 tests failing before the fixes. The Work screen keeps to the watcher's spaces in a
+  halt too; what the planner can put right about a task's space (none named, or moved to another room) stays its job, for an
+  order stuck as for one to write, and its first words say the command (`spaces.to_put_right`).
+- 2026-12-29, K1, review 8: 3 findings, all real, 2 tests failing before the fixes. An order of no known repository is strict where
+  only `board.vault_strict` is set too; Health names a task its space holds, after `floor.stall_hours`, with why; one whose order
+  is in hand is no job of the planner's until that ends, as a task is given away only then.
+- 2026-12-29, K1, review 9: 1 finding, real, its test failing before the fix: `factory new trade` in a folder that is a worktree of
+  another repository is refused.
+- 2026-12-29, K1, review 10: clear. The first whole run after it found older tests failing with the fixes of reviews 5 to 8 (a reader's
+  settings with no spaces table; a met task whose space has no repository in its fixture); both put right.
+- 2026-12-29, K1, review 11: 2 findings, both real, one test failing before the fix: Health names a task with an open order its space
+  holds, with why. That is also what a phase check waiting on such an order is waiting for, so the check itself stays as it was.
+- 2026-12-29, K1, review 12: 1 finding, real, its test failing before the fix: the owner too is refused a space that is not there, or
+  is another room's, with `factory board set <task> component=`.
+- 2026-12-29, K1, review 13: 1 finding, real, its test failing before the fix. One rule now for all of them: a space is a repository
+  whose `.git` is its own folder; a worktree or a submodule takes no order, is named by `factory check`, and nothing is made in one.
+- 2026-12-29, K1, review 14: 2 findings, both real, 3 tests failing before the fixes. A task's wait on Health is counted from when its
+  reason began, and goes with it; `factory new trade` asks about every repository that may be somebody else's: one deeper in, or
+  one inside another (`--repositories itself|direct|inside`).
