@@ -63,7 +63,8 @@ refused,** and so is a tag that is in neither the spec, nor a task, nor the old 
   `run="owner"`;** the trade doesn't run it.
 - An order may change the frozen tests of a requirement it covers that the spec changed or dropped since they were accepted
   (`method/spec-system.md`). A task's `replaces:` adds those of other tasks' own that it names. Each is rewritten to the
-  new words, failing on the current code, or retired where the behaviour goes away. **No other frozen test is touched.**
+  new words, failing on the current code, or retired where the behaviour goes away. Its tag stays, but one of a replaced
+  requirement takes the task's own ID. **No other frozen test is touched.**
 - **Each new test comes with one line, "passes when …":** what makes it pass.
 
 What the inspector refuses at the tests commit, naming the test or the pair: an untagged test; a test that pins

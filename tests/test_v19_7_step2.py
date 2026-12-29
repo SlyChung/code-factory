@@ -313,15 +313,14 @@ LATER_WORDS["method/planning.md"].append(("v2.0.0", 152))
 for _f, _n in {
     "agents/planner/charter.md": 30,
     "agents/planner/task-drafter.md": -4,
-    "agents/trade/charter.md": -3,
-    "agents/trade/test-maker.md": 18,
+    "agents/trade/test-maker.md": 34,
     "method/board.md": 3,
     "method/change-orders.md": 3,
     "method/how-the-factory-works.md": 1,
     "method/inspection.md": 4,
     "method/naming.md": 4,
-    "method/spec-system.md": 13,
-    "method/testing.md": 74,
+    "method/spec-system.md": 14,
+    "method/testing.md": 88,
 }.items():
     LATER_WORDS.setdefault(_f, []).append(("v2.0.0, K4", _n))
 # Files a later release changes outside the signed table's rows, with the release: v20.6 renders every hook command under

@@ -43,7 +43,7 @@ with the requirement's ID.
 - **A test that needs root, a network or real data is marked `run:: owner`.** You don't run it; say so.
 - **No untagged test, ever.** Every test proves a requirement.
 - **A requirement the spec changed since its tests were accepted, or one in `replaces:`:** the test-maker rewrites its
-  frozen tests to the new words, failing on the current code, or retires them where the behaviour goes away. **No other
+  frozen tests to the new words, failing on the current code, or retires them; a replaced one's take the order's own ID. **No other
   frozen test is touched;** the inspector refuses the commit if one is.
 
 A generated file in the order's package: install it with `factory table install`, unchanged, at a path you

@@ -269,3 +269,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K4 and K5, the forty-first review: 4 findings, all real and fixed (3 tests failing on the code before, and one page): one only
   said met is not proven until it is confirmed; one built in two repositories is proven on the new words in each; the spec job says
   which tasks are done; the test-inspector takes a frozen test that only lost a changed one's tag. PRs 77 and 78 merged; v2-dev in.
+- 2026-12-29 K4 and K5, the forty-second review: 4 findings, all real and fixed (3 tests failing on the code before, and two pages): an
+  acceptance in no known repository gives way to a newer one anywhere; the spec job says apart which requirements the spec dropped and
+  that each is listed again; `show` says which ID replaced a task's own; the test-inspector takes a frozen test given an `existing=True` tag.
+- 2026-12-29 K4 and K5, the forty-third review: 2 findings, both real and fixed (1 test failing on the code before, and four pages): a
+  dropped requirement no task lists and no test proved asks the planner for nothing; a test rewritten under `replaces:` takes the new ID.

@@ -127,7 +127,7 @@ has not landed; rules in `method/testing.md`.
 2. **In the tests stage the test-maker rewrites that requirement's tests** to the new words, the tag kept, failing on
    the current code, or retires (deletes) a dropped one's.
 3. **A frozen test changes only if the order covers every requirement tagged on it, and the spec changed each since its
-   tests were accepted;** any other change fails acceptance, but taking off such a one's tag. The accepted commit freezes them.
+   tests were accepted;** any other fails, but losing such a tag or gaining an `existing=True` one. The accepted commit freezes them.
 4. When the task is done, the vault folds the callout in.
 5. **A task's own requirement is changed by `replaces: [t212-r1]`:** its tests take the new task's ID, and it closes as
    `replaced by t215-r1`. A requirement left out of `replaces:`, or not listed, keeps its old test, which fails on the

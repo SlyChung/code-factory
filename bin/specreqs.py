@@ -401,16 +401,18 @@ def record(rec, rid, spec, conf=None, before=()):
                 tests[src[rid]] = o["id"]
     row = next((conf[t][rid] for t in reversed(tasks) if rid in (conf or {}).get(t, {})), None)
     state, now = "proven" if built and not left else "not proven", spec.get(rid)
-    said_then = {}                                # {repository: what each acceptance there had, by its tests, or met}
+    said_then = {}                                # {repository, None where not known: what each acceptance there had, by its tests, or met}
     for o in orders:
         if o["task"] in built and (o.get("says") or o.get("checked_on") or {}).get(rid):
             said_then.setdefault(places.repo_of(rec, o), []).append((o.get("said_at") or 0, (o.get("says") or o["checked_on"])[rid]))
     for t in built:
         if entry[t].get("says"):
             said_then.setdefault(places.repo_of(rec, {"task": t}), []).append((entry[t].get("said_at") or 0, entry[t]["says"]))
+    anywhere = said_then.pop(None, [])            # one not known counts as every repository (places.repo_of)
+    said_then = {r: had + anywhere for r, had in said_then.items()} or ({"": anywhere} if anywhere else {})
     old = [r for r, had in said_then.items() if max(had)[1] != digest(now)]
     if state == "proven" and old and now is not None and now.how != "removed":
-        state = "not proven since the spec changed it" + (" in " + ", ".join(sorted(map(str, old))) if len(said_then) > 1 else "")
+        state = "not proven since the spec changed it" + (" in " + ", ".join(sorted(old)) if len(said_then) > 1 else "")
     held = tests_left(rec, rid, before)
     if state == "proven" and not dropped_now and not held and any(rid in (o.get("retired") or []) for o in rec.orders.values()):
         state = "not proven: its tests were retired"          # the spec dropped it, and has it again
@@ -418,6 +420,8 @@ def record(rec, rid, spec, conf=None, before=()):
         gone = [t for t in built if is_removed(entry[t])]
         state, tests = ("removed", {}) if gone and not left and not held else ("dropped by the spec, its tests not retired yet%s" % (
             " in " + ", ".join(sorted(r for r in held if r)) if held - {None} else ""), tests)
+    elif row and row["result"] == "replaced" and not is_spec(entry[tasks[-1]]):             # by the task that has it in `replaces:`; its tests bear the new IDs
+        state, tests = "replaced by %s" % ", ".join(row["by"]), {}
     elif state == "proven" and row and row["result"] in ("failing", "owner run"):
         state = {"failing": "failing", "owner run": "waits on the owner's run"}[row["result"]]
     return {"id": rid, "state": state, "tests": sorted(tests), "tasks": tasks, "open": left, "orders": [o["id"] for o in orders],

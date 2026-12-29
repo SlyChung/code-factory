@@ -1547,12 +1547,16 @@ def _moved_words(job, carried):
     by_hand = "%d commit%s by hand, which name nothing moved: read %s diff%s too" % (
         hand, "" if hand == 1 else "s", "its" if hand == 1 else "their", "" if hand == 1 else "s")
     if job.get("moved"):
-        listed = ", ".join("%s (on %s)" % (m, ", ".join(carried.get(m) or []) or "no task") for m in job["moved"])
+        again = [i for i, to_do in (job.get("dropped") or {}).items() if to_do]
+        listed = ", ".join("%s (on %s)%s" % (m, ", ".join(carried.get(m) or []) or "no task", "" if (job.get("dropped") or {}).get(m, True)
+                                             else ": dropped, nothing to do") for m in job["moved"])
+        gone = "; dropped by the spec, each to be listed again on its open task, or on a new one where that is done (`add requirement " \
+               "<task> --spec <it>`), so that its tests are retired: %s" % ", ".join(again) if again else ""
         if hand:
-            return "; the requirements its change orders moved, each with the tasks that carry it: %s; and %s" % (
-                listed, by_hand)
+            return "; the requirements its change orders moved, each with the tasks that carry it: %s%s; and %s" % (
+                listed, gone, by_hand)
         return "; the requirements it moved, each with the tasks that carry it: %s (no other task changes; one still open reads the new words " \
-               "by itself, and a done one is never changed: a new task lists it, `add requirement <task> --spec <it>`, as one dropped is)" % listed
+               "by itself, and a done one is never changed: a new task lists it, `add requirement <task> --spec <it>`)%s" % (listed, gone)
     if n and not hand:
         return "; its change order%s moved no requirement (prose only): read the diff for what else it changes" % (
             "" if n == 1 else "s")
@@ -1889,6 +1893,7 @@ def planner_jobs(config, now=None, state=None):
         for j in waiting:                       # K2: each moved requirement with the tasks that carry it
             if j.get("moved"):
                 j["carried"] = carriers(rec, j["moved"])
+                j["dropped"] = dropped(config, rec, j["moved"], j["carried"])
         import closing                          # v22.3: what the two lists ask of the planner
         rest = phase_jobs(rec, st.get("first") or []) + closing.planner_jobs(rec) + order_jobs(rec)
         stuck, behind = stuck_jobs(rec), moving(config, rec, waiting)
@@ -1927,6 +1932,16 @@ def moving(config, rec, spec):
             for at in (j["commits"][0] + "^", j["commits"][-1]):
                 ids.update(re.findall(r"\^([\w-]+)[ \t]*$", _vault_git(config, "show", "%s:%s" % (at, name)) or "", re.M))
     return out | {t for tasks in carriers(rec, sorted(ids)).values() for t in tasks}
+
+
+def dropped(config, rec, spec_ids, carried):
+    """{those of them the spec no longer has, or has in a pending removal: whether a task is to list it again}: one no task lists and
+    no test ever proved asks for nothing (board._listed refuses it)."""
+    import specreqs
+    spec = specreqs.read(config.vault_dir)
+    before = specreqs.proved_before(config.vault_dir)
+    return {i: bool(carried.get(i) or i in before or specreqs.accepted(rec, i) is not None)
+            for i in spec_ids if specreqs.digest(spec.get(i)) == ""}
 
 
 def carriers(rec, spec_ids):

@@ -441,6 +441,46 @@ class TheThirtyEighthReview(S.Spec):
         self.assertEqual({places.repo_of(rec, o) for t in (S.TASK, other) for o in board_orders(rec, t) if o.get("says")}, {"alpha", "beta"})
         self.assertEqual(specreqs.record(rec, R1, spec)["state"], "not proven since the spec changed it in alpha")
 
+    # the forty-second review
+    def test_an_acceptance_in_no_known_repository_gives_way_to_a_newer_one(self):
+        import specreqs
+        self.confirmed(kind="code", covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        other = self.another(R1)
+        self.spec(words={R1: "The clock shall commit twice."})
+        rec, spec = self.rec(), specreqs.read(self.vault)
+        old, = [o for o in board_orders(rec, S.TASK) if o.get("says")]
+        for repo, new, state in ((None, "alpha", "proven"), ("alpha", None, "proven"), (None, None, "proven"),
+                                 ("alpha", "beta", "not proven since the spec changed it in alpha")):
+            rec.tasks[S.TASK]["front"]["component"] = rec.tasks[other]["front"]["component"] = None
+            old["repo"] = repo
+            rec.orders["wo%d" % 900] = dict(old, id="wo%d" % 900, task=other, repo=new, said_at=(old.get("said_at") or 0) + 60,
+                                            covers=[R1], says={R1: specreqs.digest(spec[R1])})
+            self.assertEqual(specreqs.record(rec, R1, spec)["state"], state, (repo, new))
+
+    def test_the_spec_job_says_what_a_dropped_one_asks(self):
+        import floor
+        self.spec(state="pending", callout=self.GONE % R1)
+        rec, ids = self.rec(), [R1, R2, "clock-gone-r9"]
+        gone = floor.dropped(self.config(), rec, ids, floor.carriers(rec, ids))
+        self.assertEqual(gone, {R1: True, "clock-gone-r9": False})     # the forty-third: no task lists it, no test ever proved it
+        self.assertIn("is on no spec page", self.lists(S.TASK, "clock-gone-r9", ok=False).stderr)
+        job = {"moved": ids, "commits": ["a"], "dropped": gone}
+        words = "listed again on its open task, or on a new one where that is done (`add requirement <task> --spec <it>`), so that its tests are retired: " + R1
+        for hand in (0, 1):
+            said = floor.moved_words(dict(job, hand=hand), {})
+            self.assertIn(words + (";" if hand else ""), said + ("" if hand else ";"))
+            self.assertIn("clock-gone-r9 (on no task): dropped, nothing to do", said)
+        self.assertNotIn("dropped", floor.moved_words(dict(job, dropped={}), {}))
+
+    def test_one_replaced_says_by_what(self):
+        import specreqs
+        own = "t%d-r1" % 212
+        rec = self.rec()
+        task, rid = next((t, r["id"]) for t in rec.tasks for r in self.board.requirements(rec.tasks[t]) if not specreqs.is_spec(r))
+        row = {"result": "replaced", "by": [own], "test": None, "commit": None}
+        got = specreqs.record(rec, rid, specreqs.read(self.vault), {task: {rid: row}})
+        self.assertEqual((got["state"], got["tests"]), ("replaced by " + own, []))
+
     def test_a_done_task_is_named_as_done_in_the_spec_job(self):
         import floor
         self.assertEqual(floor.carriers(self.rec(), [R1]), {R1: [S.TASK]})

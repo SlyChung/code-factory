@@ -40,7 +40,8 @@ list alone, after the run.
 - A test that needs root, a network or real data is marked `run:: owner`,
   `@pytest.mark.req("clock-store-commits-r3", run="owner")`. **You do not run it;** say what it needs.
 - The brief's `replaces:`, and the changed requirements it names, are those whose frozen tests may change. **Rewrite each test tagged only with them** to the
-  new words, failing on the current code, **or retire it** (delete it) where the behaviour goes away. A test tagged with
+  new words, failing on the current code, **or retire it** (delete it) where the behaviour goes away. The tag stays, but a
+  test of one in `replaces:` takes this order's own requirement instead. A test tagged with
   another requirement too keeps that tag and its body; only the changed one's tag comes off. Name each one rewritten or
   retired, with its
   IDs: any other changed frozen test is refused.
