@@ -193,8 +193,25 @@ class TheThirtiethReview(unittest.TestCase):
         was, now = testtags.tests(text % "", "t.py"), testtags.tests(text % "    @pytest.mark.skip\n", "t.py")
         self.assertFalse(testtags.stands(was["t.py::TestPg::test_put"], now["t.py::TestPg::test_put"]))
 
+    def test_a_class_has_the_tests_it_runs_and_no_other(self):
+        """The thirty-sixth review: a class inside a base, and one test given in both branches."""
+        import testtags
 
-class TheThirtyFifthReview(S.Spec):
+        def got(text):
+            return {w[6:]: (sorted(x[0] for x in t.tags), sorted(x[0] for x in t.written)) for w, t in testtags.tests(text, "t.py").items()}
+        inner = "class TestBase:\n    class TestPut:\n        @pytest.mark.req('a-r1')\n        def test_x(self):\n            assert x()\n"
+        a, b = (["a-r1"], []), (["b-r1"], [])
+        self.assertEqual(got(inner + "class TestSub(TestBase):\n    class TestPut:\n        @pytest.mark.req('b-r1')\n        def test_x(self):\n            pass\n"),
+                         {"TestBase::TestPut::test_x": a, "TestSub::TestPut::test_x": b})
+        self.assertEqual(got(inner + "@pytest.mark.req('b-r1')\nclass TestSub(TestBase):\n    pass\n"),
+                         {"TestBase::TestPut::test_x": a, "TestSub::TestPut::test_x": (["a-r1", "b-r1"], ["a-r1"])})
+        own = "        @pytest.mark.req('b-r1')\n        def test_put(self):\n            pass\n"
+        self.assertEqual(got(self.TEST % ("TestStore", 1, "put", "put") + "class TestSub(TestStore):\n    if A:\n" + own + "    else:\n" + own),
+                         {"TestStore::test_put": a, "TestSub::test_put": b})
+
+
+class OneRunByTwoClasses(S.Spec):
+    """The reviews from the thirty-fourth to the thirty-seventh."""
     judged = TheTwentySixthReview.judged
 
     def two(self, r1="assert put() == 1", sub="    url = 'x'\n"):
@@ -218,12 +235,94 @@ class TheThirtyFifthReview(S.Spec):
         self.taken()
         self.spec(state="pending", callout=CHANGED, words={R1: "The clock shall commit twice."})
         oid = self.judged({"tests/test_store.py": self.two("assert put() == 2", "    __test__ = False\n")}, (R1,))
-        self.not_ruled(oid, self.answer(oid), "TestPg::test_put")
+        self.not_ruled(oid, self.answer(oid), "TestPg::test_put (")
 
     def test_nor_by_an_order_for_another_requirement(self):
         self.taken()
         oid = self.judged({"tests/test_store.py": self.two("pass")})
-        self.not_ruled(oid, self.answer(oid), "TestPg::test_put")
+        self.not_ruled(oid, self.answer(oid), "TestStore::test_put")
+
+    def changed(self):
+        self.spec(state="pending", callout=CHANGED, words={R1: "The clock shall commit twice."})
+
+    def after(self, text, covers=(R1,)):
+        """An order that leaves the store's tests as this."""
+        return self.judged({"tests/test_store.py": text}, covers)
+
+    def test_one_renamed_or_taken_away_as_its_own_requirement_allows(self):
+        self.taken()
+        self.changed()
+        oid = self.after(self.two("assert put() == 2").replace("test_put", "test_put_twice"))
+        self.filed(oid, self.answer(oid))
+
+    def test_a_tag_given_to_it_changes_nothing_for_the_other_class(self):
+        self.confirmed(covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        tag = "    @pytest.mark.req(\"%s\"" % R1
+        two = self.two().replace("TestStore", "StoreContract")
+        for text in (two.replace(tag + ")\n", ""), two.replace(tag, tag + ", existing=True")):
+            oid = self.after(text, (R1, R2))
+            self.filed(oid, self.answer(oid))
+
+    def test_one_no_longer_met_by_the_code_and_given_in_both_branches(self):
+        """The tag loses its `existing=True` with the change, and one test becomes two."""
+        self.confirmed(covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        two, tag = self.two(), "    @pytest.mark.req(\"%s\"" % R1
+        oid = self.after(two.replace(tag, tag + ", existing=True"), (R1, R2))
+        self.filed(oid, self.answer(oid))
+        self.changed()
+        own = two[two.index(tag):two.index("\n\n\n@pytest")].replace("== 1", "== 2")
+        under = "\n".join("    " + l for l in own.splitlines())
+        oid = self.after(two.replace(own.replace("== 2", "== 1"), "    if FAST:\n%s\n    else:\n%s" % (under, under)))
+        self.filed(oid, self.answer(oid))
+
+    def test_a_test_moved_to_a_base_its_class_takes_is_the_same_test(self):
+        one = page("class TestStore:\n    @pytest.mark.req(\"%s\")\n    def test_put(self):\n        assert put()\n" % R1, test(R2, "assert clock()", "two"))
+        self.confirmed(covers=(R1, R2), store=one)
+        based = one.replace("class TestStore:", "class StoreContract:") + "\n\n%sclass TestStore(StoreContract):\n    pass\n"
+        oid = self.after(based % "", (R2,))
+        self.filed(oid, self.answer(oid))
+        self.confirmed(covers=(R1, R2), other=page("class TestStore:\n    @pytest.mark.req(\"%s\")\n    def test_put(self):\n        assert put()\n" % R1))
+        oid = self.judged({"tests/test_other.py": page("class StoreContract:\n    @pytest.mark.req(\"%s\")\n    def test_put(self):\n        assert put()\n"
+                                                      "\n\n@pytest.mark.skip\nclass TestStore(StoreContract):\n    pass\n" % R1)})
+        self.not_ruled(oid, self.answer(oid), "tests/test_other.py::TestStore::test_put")
+
+    def test_one_no_class_tags_is_named(self):
+        self.confirmed(covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        text = "class StoreContract:\n    def test_put(self):\n        assert put()\n\n\nclass TestPg(StoreContract):\n    pass\n"
+        oid = self.after(text)
+        self.not_ruled(oid, self.answer(oid), "TestPg::test_put is tagged with no requirement")
+
+    STORE = page("class StoreContract:\n    @pytest.mark.req(\"%s\")\n    def test_put(self):\n        assert put()\n\n"
+                 "    @pytest.mark.req(\"%s\")\n    def test_get(self):\n        assert get()\n" % (R1, R2))
+
+    def stored(self, more):
+        self.confirmed(covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        oid = self.after(self.STORE + more, (R1, R2))
+        self.filed(oid, self.answer(oid))
+
+    def test_one_given_again_is_judged_by_its_own_requirement(self):
+        pg = "\n\nclass TestPg(StoreContract):\n    url = 'x'\n"
+        own = "\n    @pytest.mark.req(\"%s\")\n    def test_put(self):\n        assert pg()\n" % R1
+        self.stored(pg)
+        oid = self.after(self.STORE + pg + own, (R2,))
+        self.not_ruled(oid, self.answer(oid), "TestPg::test_put (%s) is changed" % R1)
+        self.git("revert", "--no-edit", "-n", "HEAD")
+        self.git("commit", "-qm", "back")
+        self.changed()
+        oid = self.after(self.STORE + pg + own)
+        self.filed(oid, self.answer(oid))
+
+    def test_a_class_given_another_base_runs_other_tests(self):
+        quick = "\n\nclass Quick:\n    @pytest.mark.req(\"%s\")\n    def test_put(self):\n        pass\n" % R1
+        self.stored("\n\nclass TestPg(StoreContract):\n    url = 'x'\n")
+        oid = self.after(self.STORE + quick + "\n\nclass TestPg(Quick, StoreContract):\n    url = 'x'\n", (R2,))
+        self.not_ruled(oid, self.answer(oid), "TestPg::test_put (%s) is changed" % R1)
+
+    def test_one_moved_to_a_base_with_its_tag_on_the_class(self):
+        tests, tag = "    def test_put(self):\n        assert put()\n", "@pytest.mark.usefixtures('db')\n@pytest.mark.req(\"%s\")\n" % R1
+        self.confirmed(covers=(R1, R2), store=page(tag + "class TestStore:\n" + tests, test(R2)))
+        oid = self.after(page("class StoreContract:\n" + tests, tag + "class TestStore(StoreContract):\n    pass\n", test(R2)), (R2,))
+        self.filed(oid, self.answer(oid))
 
 
 if __name__ == "__main__":

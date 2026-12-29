@@ -253,3 +253,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K4 and K5, the thirty-fifth review: 4 findings, all real and fixed (2 tests failing on the code before): a test one class takes
   from another is read whole under each, and where only the requirement of the class it is written in changed, it may change under
   the others too. The tests of the reviews from the twenty-sixth are in `test_v2_0_0_spec_reading.py`, to keep each file under 30 s.
+- 2026-12-29 K4 and K5, the thirty-sixth and thirty-seventh reviews: 11 findings, all about a test that two classes run (4 tests failing on
+  the code before). A class has every test it runs, as pytest runs them; a taken one follows the requirement it is tagged with where
+  it is written. Reading each test once, which the thirty-seventh review judged, was tried and dropped: it hid a changed base.
+- 2026-12-29 K4: `test_v2_0_0_spec_runs.py` holds the kit's reading of tests against what Python makes of them: 3,000 invented files with an
+  edit each, every edit that changes what a tagged test does must be seen. A longer run by hand, 21,217 pairs, found none unseen.

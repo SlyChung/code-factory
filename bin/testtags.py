@@ -13,8 +13,9 @@ import re
 import subprocess
 
 # where: path::Class::name. tags: {(requirement, existing, run)}. body: what the test does, its tags apart. line: its first.
-# For one a class takes from another of its file, written: the tags it bears there, and adds: what the class that takes it adds, as text
-Test = collections.namedtuple("Test", "where tags body line written adds", defaults=(frozenset(), ""))
+# A class has the tests it runs, its own and those it takes from a class of its file. For a taken one, origin: where it is written,
+# written: the tags it bears there, and adds: what the class that takes it puts on it, as text
+Test = collections.namedtuple("Test", "where tags body line written adds origin", defaults=(frozenset(), "", None))
 FILE_RE = re.compile(r"(?:^|/)(?:test_[^/]*|[^/]*_test)\.py$")
 TAG_RE = re.compile(rb"\bmark\.req\b|\breq\s*\(")        # in a file of another name (`tests.py`): a repository says which it runs
 PLAIN = ("object", "dict", "list", "set", "tuple", "str", "int", "Exception", "ValueError", "RuntimeError")     # a base that is no case
@@ -63,6 +64,19 @@ def _stops(f):
     """Whether what is called stops the file (`pytest.skip`), and does not make a mark (`pytest.mark.skip`), which stops only what bears it."""
     return getattr(f, "attr", getattr(f, "id", None)) in STOPS and getattr(getattr(f, "value", None), "attr", getattr(
         getattr(f, "value", None), "id", None)) != "mark"
+
+
+def _name(n):
+    return getattr(n, "name", None)
+
+
+def _always(body):
+    """The names some statements define whichever way their conditions go."""
+    got = {_name(n) for n in body} - {None}
+    for n in body:
+        if isinstance(n, ast.If):
+            got |= _always(n.body) & _always(n.orelse)
+    return got
 
 
 def _classes(n):
@@ -162,8 +176,9 @@ def _tests(tree, path):
         """A name defined twice, in the two branches of an `if`: one test that does what each says, and tagged only where both are."""
         had = out.get(where)
         none = frozenset() if had is None or bool(had.tags) == bool(t.tags) else frozenset([(UNREAD, False, None)])
-        out[where] = t if had is None else Test(where, had.tags | t.tags | none, had.body + "\n" + t.body, had.line, (
-            had.written | t.written) if had.written and t.written else frozenset(), had.adds + "\n" + t.adds)
+        both = had is not None and had.origin is not None and had.origin == t.origin
+        out[where] = t if had is None else Test(where, had.tags | t.tags | none, had.body + "\n" + t.body, had.line, *(
+            (had.written | t.written, had.adds if had.adds == t.adds else had.adds + "\n" + t.adds, t.origin) if both else ()))
 
     def holds(c):
         return any(isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef)) and x.name.startswith("test") for x in ast.walk(c))
@@ -175,12 +190,14 @@ def _tests(tree, path):
     def walk(body, prefix, tags, above, lent=False, again=(), given=(), taken=None):
         """lent: in a class that is not run by itself, whose tests a class of another file may take: the tagged ones are read, under
         its own name. again: the classes given twice where this stands, which is a part of what each of their tests does. given: the
-        tests the class has already, from itself or a base before this one. taken: (the tags of the base this is, as text what the
-        class adds to it)."""
+        tests and classes the class has already, from itself or a base before this one. taken: (the tags of the base this is, what the
+        class adds to it as text, where the base is)."""
         again = _again(body).union(again)
         last = {n.name: n for n in body if isinstance(n, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))}
         for n in body:
             if last.get(getattr(n, "name", None), n) is not n:                # defined again below: this one never runs
+                continue
+            if _name(n) in given:
                 continue
             if isinstance(n, ast.ClassDef):
                 every, had = held(n), set()
@@ -192,11 +209,10 @@ def _tests(tree, path):
                         m for x in cs for m in marks(x.decorator_list) + marks(_pytestmark(x.body)) + _switches(x.body, named, not testcase(n))]
                 for c in every if collected(n) else [n]:
                     walk(c.body, prefix + [n.name], tags | tags_on(every), on(every), lent or not collected(n), given=frozenset(had),
-                         taken=None if c is n else (tags | tags_on(held(c)), on([x for x in every if x not in held(c)]) + ["from class " + c.name]))
-                    had |= {getattr(y, "name", "") for y in c.body}          # one under a condition leaves the base's for when it is false
+                         taken=(tags | tags_on(held(c)), on([x for x in every if x not in held(c)]), [path, c.name]) if c is not n else taken and (
+                             taken[0] | tags_on(every), taken[1], taken[2] + [n.name]))
+                    had |= _always(c.body)        # one under a condition leaves the base's for when it is false
             elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name.startswith("test"):
-                if n.name in given:
-                    continue
                 where, line, bears = "::".join([path] + prefix + [n.name]), n.lineno, of(n.decorator_list)
                 if not any(_fixture(_meant(d, marked)) for d in n.decorator_list):          # a fixture may take a test's place
                     real.add(where)
@@ -204,7 +220,7 @@ def _tests(tree, path):
                     borne.add(where)
                 n = _Untagged(names, marked).visit(copy.deepcopy(n))        # a class may share it with another
                 put(where, Test(where, frozenset(tags | bears), "\n".join(above + [ast.dump(n)]), line, *(
-                    (frozenset(taken[0] | bears), "\n".join(taken[1])) if taken else ())))
+                    (frozenset(taken[0] | bears), "\n".join(taken[1]), "::".join(taken[2] + [n.name])) if taken else ())))
             elif not isinstance(n, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):          # under a condition, a `try`, a `with` or a loop: which, and where in it, is its own
                 on = [type(n).__name__] + [ast.dump(x) for x in (getattr(n, "test", None), getattr(n, "iter", None)) if x is not None] + [
                     ast.dump(x.context_expr) for x in getattr(n, "items", []) if isinstance(x, ast.withitem)]

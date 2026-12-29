@@ -642,10 +642,12 @@ def tests_wrong(config, rec, o, asked, commit, path):
     for was, now in got["frozen"]:
         tags = specreqs.meant(was.tags, old)
         of, written = {t[0] for t in tags}, {t[0] for t in specreqs.meant(was.written, old)}
-        same = now is not None and (now.body == was.body or bool(written) and written <= changing and now.adds == was.adds)
-        if of <= changing or same and testtags.only_more(tags, specreqs.meant(now.tags, old)) and {        # or taken from a class whose
-                t for t in tags if t[0] not in changing} <= specreqs.meant(now.tags, old):       # test may change; an old tag may give way
-            continue
+        after, kept = specreqs.meant(now.tags, old) if now else set(), {t for t in tags if t[0] not in changing}
+        if of <= changing or now is not None and now.body == was.body and testtags.only_more(tags, after) and kept <= after:
+            continue                                      # an old tag may give way to what it proves
+        if written and written <= changing and (now.adds == was.adds and kept <= after and testtags.only_more(kept, {
+                t for t in after if t[0] not in changing}) if now else was.origin not in (testtags.at(path, commit, was.origin.split("::")[0]) or {})):
+            continue                                      # its class takes it from one where it may change, and puts on it what it did
         if not (before and testtags.holds(path, before, was)) and _never_taken(rec, here, path, was, of):
             continue                                      # no inspector took it yet: it came in under a confirm of something else
         wrong.append("the frozen test %s (%s) is %s, here or in a commit this stands on, which this order may not do" % (
