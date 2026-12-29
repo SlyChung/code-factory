@@ -554,6 +554,9 @@ class App:
         if out.get("file"):
             box, _ = out["file"].split("/", 1)
             try:
+                if self.answers.gate_is_shut():          # nothing starts a turn past the gate: the watcher tells the vault
+                    out["poke"] = "poke owed: the usage gate is shut; the watcher pokes about waiting mail once it opens"
+                    return 200, out
                 out["poke"] = (self.reply_poke(box, os.path.join(self.answers.mail, out["file"])) if self.reply_poke
                                else "poke owed: no poke configured")
             except Exception as e:
@@ -1603,6 +1606,10 @@ class Answers:
 
     def give(self, kind, nid, text, now, since=None):
         return self._mod.give(self._config, kind, nid, text, now, since)
+
+    def gate_is_shut(self):
+        import fleetwatch
+        return fleetwatch.gate_is_shut(self._config)
 
 
 def answers_of(args, config):

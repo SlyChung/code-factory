@@ -171,3 +171,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K3 and K5, the twelfth review: 4 findings, all real, fixed (each with a test that fails on the commit before). A gap is "with
   the vault" only by a read made after it was raised; `list_projects` reads a changed factory.toml; his answer to a gap goes on in a
   pace hold; an answer on its way is found under the title a renaming gave its question.
+- 2026-12-29 K3 and K5, the thirteenth review: 3 findings, all real, fixed (each with a test that fails on the commit before). A
+  question's title is matched as written and as renamed; an answer pokes nobody while the usage gate is shut; a letter the disk had
+  no room for leaves no half of itself.

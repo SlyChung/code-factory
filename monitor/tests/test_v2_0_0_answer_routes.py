@@ -80,6 +80,9 @@ class Answers(unittest.TestCase):
     def serve(self, **kw):
         kw.setdefault("handled_enabled", True)
         kw.setdefault("answers", collector.Answers(self.config))
+        self.shut = False
+        if kw["answers"] is not None:
+            kw["answers"].gate_is_shut = lambda: self.shut
         h = Http(self.t.app(clock=Clock(NOW), actions_log=self.log,
                             reply_poke=lambda stem, path: self.pokes.append((stem, path)) or "poked " + stem, **kw))
         self.addCleanup(h.close)
@@ -173,6 +176,15 @@ class Answers(unittest.TestCase):
         path = os.path.join(self.root, "mail", doc["file"])
         self.assertTrue(os.path.exists(path))
         self.assertEqual((self.pokes, doc["poke"]), ([("keeper", path)], "poked keeper"))
+
+    def test_nothing_is_typed_while_the_usage_gate_is_shut(self):
+        with open(os.path.join(self.vault, "Questions", "p1-clock1", "Which clock rings.md"), "w") as h:
+            h.write(NOTE)
+        self.assertTrue(collector.Answers(self.config).gate_is_shut(), "a meter it cannot read is shut")
+        self.shut = True
+        st, doc = self.post({"kind": "vault", "id": "Which clock rings", "answer": "The tick clock."})
+        self.assertEqual((st, self.pokes), (200, []))
+        self.assertIn("poke owed: the usage gate is shut", doc["poke"])
 
     def test_an_agent_made_since_the_start_has_a_mailbox_to_reply_to(self):
         own = collector.mailboxes_of(self.config)

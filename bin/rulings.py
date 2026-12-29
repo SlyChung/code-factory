@@ -90,13 +90,13 @@ def waiting(config):
     titles, "gaps": ids}. An answer on its way is not asked for again; another's letter takes no question from him."""
     out = {"questions": set(), "decisions": set(), "gaps": set()}
     import board
-    known = board.names_now(config.vault_dir)          # a goal or a task renamed since he wrote took its pages' titles with it
+    known = board.names_now(config.vault_dir)          # a goal or a task renamed since he wrote took its pages' titles with it: both are his
     his = (config.owner_mailbox.lower(), "owner")
     for name, text in _letters(config):               # his by its name, which the fence holds to the writer, and by From:
         if (mailnames.parse(name) or {}).get("sender") not in his or str((FROM_RE.search(text) or [None, ""])[1]).lower() not in his:
             continue
-        out["questions"].update(_title_now(known, t) for t in RULES_RE.findall(text))
-        out["decisions"].update(_title_now(known, t) for t in SETTLES_RE.findall(text))
+        out["questions"].update(n for t in RULES_RE.findall(text) for n in (t, _title_now(known, t)))
+        out["decisions"].update(n for t in SETTLES_RE.findall(text) for n in (t, _title_now(known, t)))
         out["gaps"].update(g.strip() for line in GAP_RE.findall(text) for g in line.split(",") if g.strip())
     return out
 

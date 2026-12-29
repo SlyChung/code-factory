@@ -33,6 +33,17 @@ def one_line(text, limit=200):
     return t[:limit]
 
 
+def _create(path, text):
+    """A new file with text in it, whole or not at all: half a letter is a letter to its reader."""
+    with open(path, "x", encoding="utf-8") as f:
+        try:
+            f.write(text)
+            f.flush()
+        except BaseException:
+            os.unlink(path)
+            raise
+
+
 def write(root, sender, recipients, subject, asking_for, body, now, component=None, in_reply_to=None, task=None,
           wo=None, slug=None, handled="handled"):
     """File one letter in each recipient's mailbox under root. now: an aware datetime (the factory's zone). ->
@@ -64,8 +75,7 @@ def write(root, sender, recipients, subject, asking_for, body, now, component=No
             try:
                 if os.path.lexists(os.path.join(root, r, handled, name)):
                     raise FileExistsError(name)
-                with open(path, "x", encoding="utf-8") as f:
-                    f.write(text)
+                _create(path, text)
                 break
             except FileExistsError:
                 name = "%s-%d.md" % (base, n)

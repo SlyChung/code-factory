@@ -449,6 +449,43 @@ class AVaultNote(Answers):
                 self.assertIsNone(mailclosed.closed("2026-12-29-sam-x.md", dict(hd, **{"from": "sam"}), done, "sam"))
             self.assertEqual(mailclosed.closed("2026-12-29-%s-x.md" % sender, hd, done), why, (sender, ask))
 
+    def test_a_title_that_names_a_task_wrongly_is_answered_once_too(self):
+        folder = os.path.join(self.vault, "Questions", "p1-clock1")
+        os.rename(os.path.join(folder, "Which clock rings.md"), os.path.join(folder, "Does p1-t2-makers ring.md"))
+        self.give("vault", "Does p1-t2-makers ring", "one")
+        self.assertEqual(self.rows(), {})
+        self.assertIn("answered already", self.refused("vault", "Does p1-t2-makers ring", "two"))
+
+    def test_a_letter_half_written_is_no_letter(self):
+        import letterfile
+        real = open
+
+        class Full:
+            def __init__(self, *a, **kw):
+                self.h = real(*a, **kw)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                self.h.close()
+
+            def write(self, text):
+                self.h.write(text[:260])
+                self.h.flush()
+                raise OSError(28, "No space left on device")
+
+            def flush(self):
+                pass
+        letterfile.open = Full
+        try:
+            self.assertIn("could not be filed", self.refused("vault", "Which clock rings", "The tick clock."))
+        finally:
+            del letterfile.open
+        self.assertEqual(self.letters(), [])
+        self.give("vault", "Which clock rings", "The tick clock.")
+        self.assertEqual(len(self.letters()), 1)
+
     def test_a_name_in_its_title_changed_while_his_answer_waits(self):
         folder = os.path.join(self.vault, "Questions", "p1-clock1")
         os.rename(os.path.join(folder, "Which clock rings.md"), os.path.join(folder, "What p1-clock1 and p1-t2-builders show.md"))
