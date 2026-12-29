@@ -772,10 +772,11 @@ def check_fields(rec, kind, item, fields):
             if value not in states:
                 raise Refused("state: one of %s, not %r" % (", ".join(states), value))
         if key == "replaces":
+            value = fields[key] = [r.lstrip("^") for r in value]          # copied as the kit prints one
             for r in value:
-                if not naming.requirement_of(r.lstrip("^")):
+                if not naming.requirement_of(r):
                     raise Refused("replaces: %s is the spec's: a task lists it (`add requirement <task> --spec %s`), and may change "
-                                  "its tests once the spec changed it" % (r, r.lstrip("^")))
+                                  "its tests once the spec changed it" % (r, r))
         if key == "waits_for":
             for w in value:
                 try:

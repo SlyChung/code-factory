@@ -319,9 +319,9 @@ class TheTwentyFifthReview(S.Spec):
 
 class TheTwentySixthReview(S.Spec):
     def judged(self, files, covers=(R2,)):
-        oid = self.order(covers=covers, again=page(test(R2, name="again")))
+        oid = self.order(covers=covers, **{"at%d" % len(self.rec().orders): page(test(R2, name="again"))})
         E.TheTwelfthReview.no(self, oid, R2)
-        self.board.report_done(self.vault, oid, self.commit(files), {R2: "test_again"}, "smiths", NOW)
+        self.board.report_done(self.vault, oid, self.commit(files), {r: "test_again" for r in covers}, "smiths", NOW)
         return oid
 
     def test_a_frozen_test_moved_where_pytest_does_not_look_is_refused(self):
@@ -365,6 +365,26 @@ class TheTwentySeventhReview(S.Spec):
         sha = self.commit({"shop/tests.py": page(test(R1)) + "def broken(:\n"})
         self.assertEqual(testtags.changes(self.repo, sha, [first])["unread"], ["shop/tests.py"])
         self.assertEqual(testtags.tagged(self.repo, sha)[1], ["shop/tests.py"])
+
+
+class TheTwentyEighthReview(S.Spec):
+    judged = TheTwentySixthReview.judged
+    CONTRACT = ("import pytest\n\n\nclass StoreContract:\n    @pytest.mark.req(\"%s\")\n    def test_put(self):\n        %s\n\n"
+                "    def test_help(self):\n        return 1\n")
+
+    def test_a_frozen_test_that_another_file_s_class_runs_is_read(self):
+        self.confirmed(covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        runs = "from test_contract import StoreContract\n\n\nclass TestSqlite(StoreContract):\n    pass\n"
+        oid = self.judged({"tests/test_contract.py": self.CONTRACT % (R1, "assert self.put() == 1"), "tests/test_sqlite.py": runs}, (R1, R2))
+        self.filed(oid, self.answer(oid))
+        oid = self.judged({"tests/test_contract.py": self.CONTRACT % (R1, "pass")})
+        self.not_ruled(oid, self.answer(oid), "tests/test_contract.py::StoreContract::test_put")
+
+    def test_a_requirement_replaced_is_kept_as_it_is_named(self):
+        """`^` is how the kit prints one, so it is how one is copied."""
+        tid = self.o(self.confirmed(covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two"))))["task"]
+        self.board.change(self.vault, tid, {"replaces": ["^t1306-r1"]}, "planner", NOW)
+        self.assertEqual(self.rec().tasks[tid]["front"]["replaces"], ["t1306-r1"])
 
 
 if __name__ == "__main__":

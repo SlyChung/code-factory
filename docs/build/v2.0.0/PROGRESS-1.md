@@ -233,3 +233,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K4 and K5, the twenty-seventh review: 3 findings, all real and fixed (3 tests failing on the code before): a frozen test moves
   only to a file named as a test file is or as the one it was in; a tagged file of another name that cannot be read is named; the
   dashboard counts a requirement the spec dropped as finished as the kit does.
+- 2026-12-29 K4 and K5, the twenty-eighth review: 2 findings, both real and fixed (2 tests failing on the code before): the tagged tests of a
+  class that only another file's class runs are read, under its own name; `replaces` drops the `^` the kit prints an ID with. The full
+  run on the commit before: 0 failed, 5 usual skips.

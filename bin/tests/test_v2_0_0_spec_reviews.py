@@ -137,7 +137,7 @@ class TheSecondReview(S.Spec):
     def test_two_classes_that_share_a_base_each_have_its_tags(self):
         got = self.tags_of("class Base:\n    @pytest.mark.req('a-r1')\n    def test_a(self):\n        pass\n\n\nclass TestA(Base):\n    pass\n\n\n"
                          "class TestB(Base):\n    pass\n")
-        self.assertEqual([len(t.tags) for t in got.values()], [1, 1])
+        self.assertEqual({w: len(t.tags) for w, t in got.items()}, {"t.py::Base::test_a": 1, "t.py::TestA::test_a": 1, "t.py::TestB::test_a": 1})
 
     def test_a_tag_by_a_name_is_no_change_of_what_the_test_does(self):
         named = "clock = pytest.mark.req('a-r2')\n\n\n"
