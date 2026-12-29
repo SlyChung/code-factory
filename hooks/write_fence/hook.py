@@ -86,6 +86,7 @@ RULES = {
     "MAILBOX_LETTER_ONLY": "in another agent's mailbox a file may only be CREATED, directly at <mail folder>/<agent>/<name>.md",
     "MAILBOX_HANDLED": "nothing is written below another agent's handled/",
     "MAILBOX_OLD_NAME": "nothing is written into a folder that is an agent's old name (its aliases, the millwright's stem): nothing delivers it; the refusal names the mailbox to use (v17.3)",
+    "MAILBOX_NOBODYS": "nothing is written into a mail folder that is no mailbox of the factory's: no agent reads it, and no chat has one (v2.0.0)",
     "BROADCAST_DELETE": "the broadcast folder may be written and edited, never deleted from",
     "UNRESOLVED": "a Bash write whose target the command text does not fix is refused (Bash sees text, not what a script opens)",
     "NO_AGENT": "a session under a factory's root that is none of its agents writes nothing",
@@ -445,6 +446,11 @@ class Fence:
                 raise Refusal("MAILBOX_OLD_NAME", "%s is in %s/%s/, an old name of %s's mailbox: no hook, drain or poke "
                               "delivers it; lane missed: send it to %s/%s/<name>.md" % (real, self.corr, parts[0], old_box,
                                                                                         self.corr, old_box))
+            # v2.0.0 (part 5, K5): a chat outside the factory has no mailbox, so a letter there reaches nobody
+            if op in ("write", "create") and len(parts) >= 2 and parts[0] not in self.config.own_mailboxes():
+                raise Refusal("MAILBOX_NOBODYS", "%s: %s is no mailbox of this factory's, and nobody reads it; lane missed: an "
+                              "agent's mailbox, or the vault's, which tells the owner (its digest) what a chat of the owner's needs to "
+                              "know" % (real, parts[0]))
             # the third review of #35: a file in a handled/ folder is trusted as a letter already judged, so nothing is
             # created there but by the move of a letter already in the mail folder (its name kept)
             # (another agent's handled/ stays MAILBOX_HANDLED's: refused whatever the write)

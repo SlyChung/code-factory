@@ -182,3 +182,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   now, `answerNote` in `monitor/static/work-logic.js`, tested read by read: his words are in it once the card holds them no more.
 - 2026-12-29 K3 and K5, the seventeenth review: 1 finding, real, fixed (3 page tests fail on the commit before). "Answer it here" is said of
   a gap only when its card is on the page; else the row gives the command.
+- 2026-12-29 K3 and K5, the eighteenth review: 1 finding, real, fixed (3 fence checks fail on the commit before). The fence refuses a
+  letter to a folder that is no mailbox of the factory's: since v17.3 it had let one through for the design sessions' (3,243 checks).

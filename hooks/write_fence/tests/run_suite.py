@@ -2235,9 +2235,8 @@ def v16_8_reads():
 
 def v17_3_old_names():
     """v17.3 (K4): a new letter into a folder that is an agent's old name (agents.<stem>.aliases, and the millwright's
-    stem, whose mailbox is issues) is refused, by every tool and every agent, the vault too, and the refusal names the
-    mailbox to use. A folder no setting names is let through as before (the mailroom refuses it; `factory check mail`
-    reports it)."""
+    stem, whose mailbox is issues), or that no setting names, is refused, by every tool and every agent, the vault too, and the refusal names the
+    mailbox to use."""
     write_config(CONFIG, agents={"vault": ['aliases = ["keeper"]']})
     try:
         for a in ("builders", "planner", "inspector", VAULT):
@@ -2255,7 +2254,10 @@ def v17_3_old_names():
                                                      "content": "y"}})
         record("v17.3 and for the millwright, issues", got == 2 and P("correspondence/issues/") in err, err)
         W("v17.3 the current mailbox still takes it", "builders", P("correspondence/vault/2026-11-17-builders-c.md"), 0)
-        W("v17.3 a folder no setting names: as before", "builders", P("correspondence/nobody/2026-11-17-builders-d.md"), 0)
+        for a in ("builders", VAULT):                # v2.0.0 (part 5, K5): no chat has a mailbox
+            W("v2.0.0 K5: a folder no setting names takes no letter", a, P("correspondence/nobody/2026-11-17-%s-d.md" % a), 2,
+              "MAILBOX_NOBODYS")
+        B("v2.0.0 K5: nor by Bash", "builders", "echo hi > %s" % P("correspondence/nobody/2026-11-17-builders-e.md"), 2, "MAILBOX_NOBODYS")
     finally:
         write_config(CONFIG)
 
@@ -3128,7 +3130,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_tracker)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3241
+CHECKS = 3243
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

@@ -222,6 +222,7 @@ anywhere else.
   factory's mail, spec, board, open questions, goals and plans, figures and listed files.
 - **It is named `<project> factory`,** from `[project] name`, wherever a client shows a name, and its instructions say it in
   their first line, with where a change is sent instead.
+- **The fence refuses a letter to a folder that is no mailbox of the factory's** (`MAILBOX_NOBODYS`), an old design session's among them.
 - **No mailbox belongs to anyone outside the factory.** `factory mailbox new` is gone, and `[mcp] senders` and `poke_skip` are
   read by nothing: a file that names them is told to take them out. Letters still in a design session's old mailbox stay
   where they are, and `factory check mail` names it.
