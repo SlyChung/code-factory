@@ -593,31 +593,37 @@ def beside(rec, o, name, crews=()):
 
 
 def in_change(rec, spec, o, path, commit, name, crews):
-    """The requirements whose frozen tests other orders may be changing beneath this one: those each tests order picked here may change,
-    until a commit of its task's that this one stands on has their tests accepted. Whoever of the two wrote the change, that order's
-    own inspection reads it."""
+    """The requirements whose frozen tests other orders may be changing beneath this one: those each open tests order picked here may
+    change, or one confirmed since whose accepted commit this one does not stand on. Whoever of the two wrote the change, that order's own
+    inspection reads it; a withdrawn order has none, so its change is taken out again."""
     import testtags
     below, out = testtags.under(path, commit), set()
-    here = _here(rec, name, crews)
-    for y in here:
-        if y["id"] == o["id"] or not y.get("picked_at") or y.get("kind") != "tests" and board.phase_of(y) is None:
-            continue
-        since = [z for z in here if z.get("task") == y.get("task") and _taken(z) and board.order_number(z["id"]) >= board.order_number(y["id"])]
-        if not any(testtags.full(path, c) in below for z in since for c in _taken(z)):
-            out |= set(may_change(rec, spec, y, TESTS, min((z["said_at"] for z in since if z.get("said_at")), default=None)))
+    for y in _here(rec, name, crews):
+        if y["id"] != o["id"] and y.get("picked_at") and y.get("status") != "withdrawn" and (
+                y.get("kind") == "tests" or board.phase_of(y) is not None) and not any(testtags.full(path, c) in below for c in _taken(y)):
+            out |= set(may_change(rec, spec, y, TESTS, y.get("said_at")))
     return out
+
+
+def _never_taken(rec, here, path, was, of):
+    """Whether no inspector took a test (of: the requirements it is tagged with): no order for one of them was confirmed with it there, nor,
+    once one was, a merge he checked: the owner may have renamed it."""
+    import testtags
+    taken = [z for z in here if _taken(z) and of & set(board.coverable(rec, z))]
+    return not any(testtags.holds(path, c, was) for z in taken + ([z for z in here if z.get("checked")] if taken else []) for c in _taken(z))
 
 
 def tests_wrong(config, rec, o, asked, commit, path):
     """v2.0.0 (K4): what the kit reads itself of the tests a report changed. -> ([what the brief says], [what no confirm passes])."""
     import fleetkit
+    import places
     import testtags
     spec = specreqs.read(config.vault_dir)
     may, name = may_change(rec, spec, o, asked), repository(config, rec, o)[0]
     crews = {os.path.basename(p) for p, _ in fleetkit.crew_repositories(config)} | {"vault"}
     said = may_lines(rec, spec, o, asked)
     stand, here = accepted_at(rec, o, name, crews), _here(rec, name, crews)
-    first = min((x["picked_at"] for x in here if x.get("picked_at")), default=None)
+    first = min((x["picked_at"] for x in here if x.get("picked_at") and x.get("kind") not in places.NOT_WORK), default=None)
     got = testtags.changes(path, commit, stand, beside(rec, o, name, crews), first)
     if got is None:
         why = "the kit could not read what it did to the tests" if _holds(path, commit) else "the repository holds no such commit"
@@ -633,8 +639,7 @@ def tests_wrong(config, rec, o, asked, commit, path):
         if of <= changing or now is not None and now.body == was.body and testtags.only_more(tags, specreqs.meant(now.tags, old)) and {
                 t for t in tags if t[0] not in changing} <= specreqs.meant(now.tags, old):        # an old tag may give way to what it proves
             continue
-        if not (before and testtags.holds(path, before, was)) and not any(
-                testtags.holds(path, c, was) for z in here if of & set(board.coverable(rec, z)) for c in _taken(z)):
+        if not (before and testtags.holds(path, before, was)) and _never_taken(rec, here, path, was, of):
             continue                                      # no inspector took it yet: it came in under a confirm of something else
         wrong.append("the frozen test %s (%s) is %s, here or in a commit this stands on, which this order may not do" % (
             was.where, ", ".join(sorted(of)), "changed" if now is not None else "deleted" if was.where.split("::")[0] not in got["unread"]

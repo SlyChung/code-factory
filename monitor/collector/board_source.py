@@ -573,10 +573,11 @@ class Derive:
         self.record = floor_log()                   # v18.5 (K7): the floor's log, for a task's hours
         self.results = {}
         # v2.0.0 (K2): a task given away can have a note under each name: the one under the name it has now is read last
+        # and of a spec requirement's, the newest task's that is done, before one still in work (v2.0.0, K4)
         for nid, note in sorted(vault["conformance"].items(), key=lambda n: (
-                n[0] in vault["tasks"] or n[0] in vault["goals"], naming.sort_key(n[0]))):      # and of a spec requirement's, the
-            for rid, row in note["rows"].items():                                               # newest task's (v2.0.0, K4)
-                self.results[rid] = row
+                n[0] in vault["tasks"] or n[0] in vault["goals"], (vault["tasks"].get(n[0]) or {"state": "done"})["state"] == "done",
+                naming.sort_key(n[0]))):
+            self.results.update(note["rows"])
         for rid in vault.get("retired") or ():          # its tests are gone: it neither fails nor waits on a run
             self.results.pop(rid, None)
 
@@ -621,8 +622,11 @@ class Derive:
             found.setdefault(one_reading(n), {"order": n, "stage": None, "waits_on": None})["order"] = n
         return [found[n] for n in sorted(found, key=order_key)]
 
-    def requirement(self, r):
+    def requirement(self, r, t):
+        """A requirement as a task's row shows it: by its own note while it is in work."""
         row = self.results.get(r["id"])
+        if row and t["state"] != "done":
+            row = ((self.v["conformance"].get(t["id"]) or {}).get("rows") or {}).get(r["id"], row)
         return {"id": r["id"], "text": r["text"], "owner_run": r["owner_run"], "check": r["check"],
                 "result": row["result"] if row else None, "replaced_by": row["by"] if row else [],
                 "commit": row["commit"] if row else None}
@@ -635,7 +639,7 @@ class Derive:
         return t["state"] == "done" and r["id"] not in (self.v.get("unbuilt") or ())
 
     def task_row(self, t):
-        reqs = [self.requirement(r) for r in t["requirements"]]
+        reqs = [self.requirement(r, t) for r in t["requirements"]]
         broken = [r["id"] for r in reqs if self.built(t, r) and r["result"] == "failing"]
         return {"id": t["id"], "title": t["title"], "type": t["type"], "component": t["component"], "state": t["state"],
                 "rank": t["rank"], "orders": t["orders"] if t["state"] in ("claimed", "held", "proposed done") else [],

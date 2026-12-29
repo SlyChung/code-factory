@@ -83,6 +83,23 @@ class OneRequirementOnTwoTasks(unittest.TestCase):
         vault["retired"] = {RID}
         self.assertNotIn(RID, board_source.Derive(vault).results)
 
+    def test_a_done_task_is_not_broken_by_the_row_of_one_in_work(self):
+        import board_source
+        self.write("Conformance/p1-t10-builders.md", note("p1-t10-builders", "failing"))
+        path = os.path.join(self.vault, "Board", "Tasks", "p1-t2-builders.md")
+        with open(path) as h:
+            text = h.read().replace("state: open", "state: done")
+        with open(path, "w") as h:
+            h.write(text)
+        derive = board_source.Derive(board_source.read_vault(self.vault))
+        rows = {t["id"]: derive.task_row(t) for t in derive.v["tasks"].values()}
+        self.assertEqual([(rows[t]["broken"], rows[t]["requirements"][0]["result"]) for t in ("p1-t2-builders", "p1-t10-builders")],
+                         [([], "passing"), ([], "failing")])
+        with open(os.path.join(self.vault, "Conformance", "p1-t2-builders.md"), "w") as h:
+            h.write(note("p1-t2-builders", "failing"))
+        derive = board_source.Derive(board_source.read_vault(self.vault))
+        self.assertEqual(derive.task_row(derive.v["tasks"]["p1-t2-builders"])["broken"], [RID])
+
     def test_the_figures_read_the_newest_task_s_row(self):
         """t10 after t2, by number: its row counts, not the one written last."""
         import efficiency_records
