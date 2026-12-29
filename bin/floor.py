@@ -1551,7 +1551,8 @@ def _moved_words(job, carried):
         if hand:
             return "; the requirements its change orders moved, each with the tasks that carry it: %s; and %s" % (
                 listed, by_hand)
-        return "; the requirements it moved, each with the tasks that carry it (change exactly those): %s" % listed
+        return "; the requirements it moved, each with the tasks that carry it: %s (no other task changes; one still open reads the new words " \
+               "by itself, and a done one is never changed: a new task lists it, `add requirement <task> --spec <it>`, as one dropped is)" % listed
     if n and not hand:
         return "; its change order%s moved no requirement (prose only): read the diff for what else it changes" % (
             "" if n == 1 else "s")
@@ -1956,7 +1957,8 @@ def carriers(rec, spec_ids):
             if at not in rec.tasks or at in seen:
                 continue
             done = built(at, spec_id)
-            says = "%s, done with it built: a new task takes %s's place, if none has" % (at, done) if done else at
+            says = "%s, done with it built: a new task takes %s's place, if none has" % (at, done) if done else at + (
+                ", done" if board.task_state(rec, at) == "done" else "")
             if says not in want[spec_id]:
                 want[spec_id].append(says)
     return want

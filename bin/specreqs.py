@@ -381,6 +381,7 @@ def record(rec, rid, spec, conf=None, before=()):
     rows}: a row that reads failing or waits on the owner says so, that of the newest task that has one. before: proved_before(vault)."""
     import board
     import closing
+    import places
     tasks = sorted((t for t in rec.tasks if any(r["id"] == rid for r in board.requirements(rec.tasks[t]))), key=naming.sort_key)
     if not tasks:
         return None
@@ -388,7 +389,10 @@ def record(rec, rid, spec, conf=None, before=()):
     orders = sorted((o for o in rec.orders.values() if o.get("task") in entry and rid in board.coverable(rec, o)
                      and o.get("status") != "withdrawn"), key=lambda o: naming.sort_key(o["id"]))
     dropped_now = digest(spec.get(rid)) == "" and is_spec(entry[tasks[-1]])
-    built = [t for t in tasks if closing.finished(rec, t, entry[t]) and (dropped_now or not is_removed(entry[t]))]
+    checked = {o["task"] for o in orders if o.get("kind") == "met" and o["status"] == "done"}          # one said met is, once it is confirmed
+    built = [t for t in tasks if closing.finished(rec, t, entry[t]) and (dropped_now or not is_removed(entry[t])) and (
+        is_removed(entry[t]) or t in checked or closing._built(rec, t, rid) or board.task_state(rec, t) == "done" or rec.tasks[t].get("left")
+        or any(l.strip().startswith("met:: built by ") for l in entry[t].get("lines") or []))]
     left = [t for t in tasks if t not in built and not rec.tasks[t].get("left") and board.task_state(rec, t) != "done"]
     tests = {}
     for o in orders:
@@ -397,10 +401,16 @@ def record(rec, rid, spec, conf=None, before=()):
                 tests[src[rid]] = o["id"]
     row = next((conf[t][rid] for t in reversed(tasks) if rid in (conf or {}).get(t, {})), None)
     state, now = "proven" if built and not left else "not proven", spec.get(rid)
-    said_then = [(o.get("said_at") or 0, (o.get("says") or o["checked_on"])[rid]) for o in orders if o["task"] in built and (o.get("says") or o.get("checked_on") or {}).get(rid)] + [
-        (entry[t].get("said_at") or 0, entry[t]["says"]) for t in built if entry[t].get("says")]      # by its tests, or met
-    if state == "proven" and said_then and now is not None and now.how != "removed" and max(said_then)[1] != digest(now):
-        state = "not proven since the spec changed it"
+    said_then = {}                                # {repository: what each acceptance there had, by its tests, or met}
+    for o in orders:
+        if o["task"] in built and (o.get("says") or o.get("checked_on") or {}).get(rid):
+            said_then.setdefault(places.repo_of(rec, o), []).append((o.get("said_at") or 0, (o.get("says") or o["checked_on"])[rid]))
+    for t in built:
+        if entry[t].get("says"):
+            said_then.setdefault(places.repo_of(rec, {"task": t}), []).append((entry[t].get("said_at") or 0, entry[t]["says"]))
+    old = [r for r, had in said_then.items() if max(had)[1] != digest(now)]
+    if state == "proven" and old and now is not None and now.how != "removed":
+        state = "not proven since the spec changed it" + (" in " + ", ".join(sorted(map(str, old))) if len(said_then) > 1 else "")
     held = tests_left(rec, rid, before)
     if state == "proven" and not dropped_now and not held and any(rid in (o.get("retired") or []) for o in rec.orders.values()):
         state = "not proven: its tests were retired"          # the spec dropped it, and has it again

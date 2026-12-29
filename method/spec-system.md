@@ -104,8 +104,8 @@ def test_one_commit_per_tick_with_observations():
 
 - **Tests come first,** each failing on the current code: the tests and the pending list are committed
   alone, before any code.
-- **A requirement the code already meets** gets `existing=True` in its marker; the
-  inspector confirms it as already met.
+- **A requirement the code already meets** gets `existing=True`; the
+  inspector confirms it.
 - **A test that needs root, a network or real data** is marked `run:: owner` on the requirement and
   `run="owner"` in the test's marker.
 - **A vault chore's requirement names the vault check, not a test:**
@@ -127,7 +127,7 @@ has not landed; rules in `method/testing.md`.
 2. **In the tests stage the test-maker rewrites that requirement's tests** to the new words, the tag kept, failing on
    the current code, or retires (deletes) a dropped one's.
 3. **A frozen test changes only if the order covers every requirement tagged on it, and the spec changed each since its
-   tests were accepted;** any other change fails acceptance. The accepted commit freezes them.
+   tests were accepted;** any other change fails acceptance, but taking off such a one's tag. The accepted commit freezes them.
 4. When the task is done, the vault folds the callout in.
 5. **A task's own requirement is changed by `replaces: [t212-r1]`:** its tests take the new task's ID, and it closes as
    `replaced by t215-r1`. A requirement left out of `replaces:`, or not listed, keeps its old test, which fails on the

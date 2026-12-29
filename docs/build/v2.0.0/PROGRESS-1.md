@@ -266,3 +266,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   section may name a task open again to retire tests.
 - 2026-12-29 K4 and K5, the fortieth review: 1 finding, real and fixed (1 test failing on the code before): a confirmed order keeps the
   repository it was read in, whatever component its task is given later.
+- 2026-12-29 K4 and K5, the forty-first review: 4 findings, all real and fixed (3 tests failing on the code before, and one page): one only
+  said met is not proven until it is confirmed; one built in two repositories is proven on the new words in each; the spec job says
+  which tasks are done; the test-inspector takes a frozen test that only lost a changed one's tag. PRs 77 and 78 merged; v2-dev in.

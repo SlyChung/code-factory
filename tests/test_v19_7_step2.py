@@ -311,7 +311,6 @@ LATER_WORDS.setdefault("agents/inspector/test-runner.md", []).append(("v21.11", 
 LATER_WORDS["method/planning.md"].append(("v2.0.0", 152))
 # v2.0.0 (part 1, K4 and K5): a task lists the spec's requirements by their IDs, and the tests carry them
 for _f, _n in {
-    "agents/inspector/test-inspector.md": -3,
     "agents/planner/charter.md": 30,
     "agents/planner/task-drafter.md": -4,
     "agents/trade/charter.md": -3,
@@ -321,7 +320,7 @@ for _f, _n in {
     "method/how-the-factory-works.md": 1,
     "method/inspection.md": 4,
     "method/naming.md": 4,
-    "method/spec-system.md": 12,
+    "method/spec-system.md": 13,
     "method/testing.md": 74,
 }.items():
     LATER_WORDS.setdefault(_f, []).append(("v2.0.0, K4", _n))

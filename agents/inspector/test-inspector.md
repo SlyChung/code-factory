@@ -36,7 +36,7 @@ Every question is asked of every test. **There is no sampling.**
 3. **A requirement that can't be tested as written is not accepted:** say which, and why.
 4. **Tests follow the spec.** The brief names the requirements the spec changed or dropped, or the task `replaces:`. **A changed or
    deleted frozen test is accepted only if every requirement tagged on it is one of those;** any other changed frozen test
-   fails acceptance, and so does a helper changed so that one proves less. A rewritten test fails on the current code.
+   fails acceptance (losing such tags doesn't), as does a helper changed so that one proves less. A rewritten test fails on the current code.
 5. **A test with no requirement tag shouldn't exist:** name it.
 6. **Could wrong code still pass?** Light: it not built, its opposite, a limit it states, or a build its own words
    rule out. Strict: those, a failed write, two at once, a wrong permission. **Never an invented version nobody would

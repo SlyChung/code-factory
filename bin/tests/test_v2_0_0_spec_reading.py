@@ -423,6 +423,34 @@ class TheThirtyEighthReview(S.Spec):
         oid = self.confirmed(covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
         self.assertEqual(self.o(oid)["repo"], "alpha")
 
+    # the forty-first review
+    def test_one_only_said_met_is_not_proven(self):
+        self.board.met(self.vault, R1, "x:1", "planner", NOW)
+        self.assertIn("%s · not proven: open on %s" % (R1, S.TASK), self.show(R1))
+
+    def test_one_built_in_two_repositories_is_proven_on_the_new_words_in_both(self):
+        import places
+        import specreqs
+        other, new = self.another(R1), {R1: "The clock shall commit twice."}
+        self.confirmed(kind="code", covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        self.confirmed(other, kind="code", two=page(test(R1, name="two")))
+        self.spec(words=new)
+        rec, spec = self.rec(), specreqs.read(self.vault)
+        for o in board_orders(rec, other):
+            o.update(repo="beta", says={R1: specreqs.digest(spec[R1])})
+        self.assertEqual({places.repo_of(rec, o) for t in (S.TASK, other) for o in board_orders(rec, t) if o.get("says")}, {"alpha", "beta"})
+        self.assertEqual(specreqs.record(rec, R1, spec)["state"], "not proven since the spec changed it in alpha")
+
+    def test_a_done_task_is_named_as_done_in_the_spec_job(self):
+        import floor
+        self.assertEqual(floor.carriers(self.rec(), [R1]), {R1: [S.TASK]})
+        self.confirmed(kind="code", covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        self.assertEqual(floor.carriers(self.rec(), [R1]), {R1: [S.TASK + ", done"]})
+
+
+def board_orders(rec, task):
+    return [o for o in rec.orders.values() if o.get("task") == task]
+
 
 if __name__ == "__main__":
     unittest.main()
