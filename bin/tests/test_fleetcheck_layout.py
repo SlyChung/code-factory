@@ -25,8 +25,8 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # tests/test_bin.py loads this file by its path
 from test_fleetcheck import Vault  # noqa: E402
 
-GOAL_OF = {"clock-t1": "clock-g1", "clock-t2": "clock-g1", "clock-t3": "clock-g2", "clock-t4": "clock-g2",
-           "clock-t5": "clock-g2", "clock-t6": "clock-g2"}
+GOAL_OF = {"p1-t1-builders": "p1-clock1", "p1-t2-builders": "p1-clock1", "p1-t3-builders": "p1-clock2", "p1-t4-builders": "p1-clock2",
+           "p1-t5-builders": "p1-clock2", "p1-t6-builders": "p1-clock2"}
 
 
 class Layout(Vault):
@@ -38,13 +38,13 @@ class Layout(Vault):
         """The toy vault moved into the grouped layout."""
         for tid, gid in GOAL_OF.items():
             self.move("Board/Tasks/%s.md" % tid, "Board/Tasks/%s/%s.md" % (gid, tid))
-        for tid in ("clock-t1", "clock-t2"):
+        for tid in ("p1-t1-builders", "p1-t2-builders"):
             self.move("Conformance/%s.md" % tid, "Conformance/%s/%s.md" % (GOAL_OF[tid], tid))
-        self.move("Questions/How Far May the Ledger Lag.md", "Questions/clock-g2/How Far May the Ledger Lag.md")
+        self.move("Questions/How Far May the Ledger Lag.md", "Questions/p1-clock2/How Far May the Ledger Lag.md")
         self.move("Decisions/D-0001 Ticks Are UTC.md", "Decisions/Before phases/D-0001 Ticks Are UTC.md")
         self.move("Specs/The Tick Clock.md", "Specs/Clock/The Tick Clock.md")
         # a `check:: vault` line names paths, the one place the vault does: the move rewrites them in the same commit
-        rel = "Board/Tasks/clock-g2/clock-t6.md"
+        rel = "Board/Tasks/p1-clock2/p1-t6-builders.md"
         with open(self.P(rel)) as h:
             text = h.read()
         self.write(rel, text.replace("Specs/The Tick Clock.md", "Specs/Clock/The Tick Clock.md"))
@@ -65,7 +65,7 @@ class Grouped(Layout):
         failures, findings = self.checked()
         self.assertEqual(failures, [])
         self.assertEqual(sorted(f["path"] for f in findings if f["rule"] == "layout.ungrouped"),
-                         sorted(["Board/Tasks/%s.md" % t for t in GOAL_OF] + ["Conformance/clock-t1.md", "Conformance/clock-t2.md",
+                         sorted(["Board/Tasks/%s.md" % t for t in GOAL_OF] + ["Conformance/p1-t1-builders.md", "Conformance/p1-t2-builders.md",
                                  "Questions/How Far May the Ledger Lag.md", "Decisions/D-0001 Ticks Are UTC.md",
                                  "Specs/The Tick Clock.md"]))
         self.assertTrue(all(f["rule"] == "layout.ungrouped" for f in findings), findings)
@@ -76,7 +76,7 @@ class Grouped(Layout):
         self.addCleanup(os.environ.pop, "FACTORY_TOML", None)
         out, err = io.StringIO(), io.StringIO()
         self.assertEqual(fleetcheck.main(["vault"], out, err), 0, err.getvalue())
-        self.assertIn("Board/Tasks/clock-t1.md:0: layout.ungrouped (a finding):", out.getvalue())
+        self.assertIn("Board/Tasks/p1-t1-builders.md:0: layout.ungrouped (a finding):", out.getvalue())
         self.assertIn("the vault passes, with 11 findings", out.getvalue())
         out = io.StringIO()
         self.assertEqual(fleetcheck.main(["vault", "--json"], out, err), 0)
@@ -84,12 +84,12 @@ class Grouped(Layout):
         self.assertEqual((doc["ok"], len(doc["findings"])), (True, 11))
 
     def test_a_board_note_is_found_by_id_in_either_place(self):
-        self.move("Board/Tasks/clock-t3.md", "Board/Tasks/clock-g2/clock-t3.md")     # half moved
+        self.move("Board/Tasks/p1-t3-builders.md", "Board/Tasks/p1-clock2/p1-t3-builders.md")     # half moved
         failures, _ = self.checked()
         self.assertEqual(failures, [])
-        self.edit("Board/Tasks/clock-g2/clock-t3.md", "state: open", "state: nonsense")
+        self.edit("Board/Tasks/p1-clock2/p1-t3-builders.md", "state: open", "state: nonsense")
         failures, _ = self.checked()
-        self.assertTrue(any(f["rule"] == "board.malformed" and f["path"] == "Board/Tasks/clock-g2/clock-t3.md"
+        self.assertTrue(any(f["rule"] == "board.malformed" and f["path"] == "Board/Tasks/p1-clock2/p1-t3-builders.md"
                             for f in failures), failures)
 
 
@@ -103,28 +103,28 @@ class Misfiled(Layout):
         self.assertTrue(any(f["rule"] == rule and f["path"] == path for f in failures), failures)
 
     def test_a_task_under_another_goal_s_folder(self):
-        self.move("Board/Tasks/clock-g2/clock-t3.md", "Board/Tasks/clock-g1/clock-t3.md")
-        self.assertOne("layout.goal", "Board/Tasks/clock-g1/clock-t3.md")
+        self.move("Board/Tasks/p1-clock2/p1-t3-builders.md", "Board/Tasks/p1-clock1/p1-t3-builders.md")
+        self.assertOne("layout.goal", "Board/Tasks/p1-clock1/p1-t3-builders.md")
 
     def test_a_conformance_note_under_another_goal_s_folder(self):
-        self.move("Conformance/clock-g1/clock-t1.md", "Conformance/clock-g2/clock-t1.md")
-        self.assertOne("layout.goal", "Conformance/clock-g2/clock-t1.md")
+        self.move("Conformance/p1-clock1/p1-t1-builders.md", "Conformance/p1-clock2/p1-t1-builders.md")
+        self.assertOne("layout.goal", "Conformance/p1-clock2/p1-t1-builders.md")
 
     def test_a_task_twice(self):
-        shutil.copy(self.P("Board/Tasks/clock-g2/clock-t3.md"), self.P("Board/Tasks/clock-t3.md"))
-        self.assertOne("board.duplicate", "Board/Tasks/clock-t3.md")
+        shutil.copy(self.P("Board/Tasks/p1-clock2/p1-t3-builders.md"), self.P("Board/Tasks/p1-t3-builders.md"))
+        self.assertOne("board.duplicate", "Board/Tasks/p1-t3-builders.md")
 
     def test_folders_that_are_not_the_layout_s(self):
-        for rel in ("Board/Goals/clock-g1/x.md", "Board/Tasks/clock-g2/deeper/x.md", "Specs/Clock/Deeper/x.md",
+        for rel in ("Board/Goals/p1-clock1/x.md", "Board/Tasks/p1-clock2/deeper/x.md", "Specs/Clock/Deeper/x.md",
                     "Specs/01 Clock/x.md", "Questions/shared/x.md", "Decisions/Misc/x.md", "Board/Tasks/no-such-goal/x.md"):
             self.write(rel, "---\ntype: note\ntags: [note]\n---\n\n# x\n")
         failures, _ = self.checked()
         got = {f["path"] for f in failures if f["rule"] == "layout.folder"}
-        self.assertEqual(got, {"Board/Goals/clock-g1/", "Board/Tasks/clock-g2/deeper/", "Specs/Clock/Deeper/",
+        self.assertEqual(got, {"Board/Goals/p1-clock1/", "Board/Tasks/p1-clock2/deeper/", "Specs/Clock/Deeper/",
                                "Specs/01 Clock/", "Questions/shared/", "Decisions/Misc/", "Board/Tasks/no-such-goal/"})
 
     def test_questions_later_and_decisions_before_phases_are_the_layout_s(self):
-        self.move("Questions/clock-g2/How Far May the Ledger Lag.md", "Questions/Later/How Far May the Ledger Lag.md")
+        self.move("Questions/p1-clock2/How Far May the Ledger Lag.md", "Questions/Later/How Far May the Ledger Lag.md")
         self.assertEqual(self.checked(), ([], []))
 
     def test_a_decision_under_a_goal_that_had_not_started_when_it_was_made(self):
@@ -135,14 +135,14 @@ class Misfiled(Layout):
                      **({"GIT_AUTHOR_DATE": when, "GIT_COMMITTER_DATE": when} if when else {})))
         git("init", "-q")
         git("add", "-A")
-        git("commit", "-q", "-m", "the vault", when="2026-10-10T12:00:00+00:00")   # before clock-g2 started (10-21)
-        self.move("Decisions/Before phases/D-0001 Ticks Are UTC.md", "Decisions/clock-g2/D-0001 Ticks Are UTC.md")
+        git("commit", "-q", "-m", "the vault", when="2026-10-10T12:00:00+00:00")   # before p1-clock2 started (10-21)
+        self.move("Decisions/Before phases/D-0001 Ticks Are UTC.md", "Decisions/p1-clock2/D-0001 Ticks Are UTC.md")
         git("add", "-A")
         git("commit", "-q", "-m", "filed", when="2026-10-25T12:00:00+00:00")       # the move is not its making
-        self.assertOne("layout.decision-goal", "Decisions/clock-g2/D-0001 Ticks Are UTC.md")
-        self.move("Decisions/clock-g2/D-0001 Ticks Are UTC.md", "Decisions/clock-g1/D-0001 Ticks Are UTC.md")
+        self.assertOne("layout.decision-goal", "Decisions/p1-clock2/D-0001 Ticks Are UTC.md")
+        self.move("Decisions/p1-clock2/D-0001 Ticks Are UTC.md", "Decisions/p1-clock1/D-0001 Ticks Are UTC.md")
         failures, _ = self.checked()
-        self.assertEqual([f for f in failures if f["rule"] == "layout.decision-goal"], [], "clock-g1 started 10-01")
+        self.assertEqual([f for f in failures if f["rule"] == "layout.decision-goal"], [], "p1-clock1 started 10-01")
 
 
 class PathLinks(Layout):

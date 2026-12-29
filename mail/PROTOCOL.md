@@ -55,15 +55,15 @@ is versioned, and no large output: link to a path instead.
 
 ## Sending a letter
 
-1. **File it in the recipient's mailbox as `YYYY-MM-DD-<sender>[-<task>][-wo-<n>]-<slug>.md`:** the task's ID
-   when the letter is about one, then the work order's number when there is one, never a made-up one.
-   `2026-10-29-pipes-clock-t2-lock-timeout.md`. **No word of a slug looks like `t<n>` or `g<n>`**
-   (write `t-3`), so a name reads back one way. A run request is named the same way.
+1. **File it in the recipient's mailbox as `YYYY-MM-DD-<sender>[-<t212 or wo27>]-<slug>.md`:** the work order's
+   number when the letter is about one, else the task's, never a made-up one. `2026-10-29-pipes-t2-lock-timeout.md`.
+   **No other word looks like a number, `t3` or `wo7`** (write `t-3`), so a name reads back one way; the fence refuses
+   any other shape (`method/naming.md`).
 2. **Open with the header block.** Every field is required; `Component:` only when there is one. **`Date:`
    carries the time and zone;** the name keeps the date alone, and a date without a time is still read.
 3. **Say what you want the reader to do, near the top.**
 4. **Anchor every claim with a `path:line`.** **Name a run request
-   by its number, `R-57`, once it has one,** as a decision is `D-0042` and a task its ID.
+   by its number, `run57`, once it has one,** as a decision is `D-0042`; a task and an order by their full names.
 5. **Check the file exists, then poke.**
 
 ```markdown

@@ -56,7 +56,7 @@ class Core(F.Fresh):
     def test_the_inspector_held_by_an_inspection_in_hand(self):
         # v19.2 (K6): the inspector works from its job list and is never restarted, so an inspection in hand is never
         # cut short: no line, no restart
-        with open(os.path.join(self.root, "mail", "inspector", "2026-11-20-planner-clock-t4-tests.md"), "w") as h:
+        with open(os.path.join(self.root, "mail", "inspector", "2026-11-20-planner-t4-tests.md"), "w") as h:
             h.write("**From:** planner\n**Asking for:** an inspection: the tests commit 1a2b3c4\n")
         out = dict(self.run_pass({"inspector": self.lane(ctx=130000, idle_minutes=20)}))
         self.assertEqual(out["inspector"], F.LISTED)
@@ -107,7 +107,7 @@ class TheVaultCheckNeverListsIt(C.Vault):
     def test_the_vault_s_note_is_no_note_of_the_vault(self):
         os.makedirs(self.P(".factory"))
         with open(self.P(".factory/handoff.md"), "w") as h:
-            h.write("the job in hand: the readiness review of clock-g3, half read\n")
+            h.write("the job in hand: the readiness review of p1-clock3, half read\n")
         with open(self.P(".factory/.gitignore"), "w") as h:
             h.write("*\n")
         self.assertEqual(self.failures(), [])

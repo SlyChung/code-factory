@@ -27,7 +27,7 @@ class Two(C.Board):
         self.write_config(MAY + ('\n[board]\ntests_and_code = "%s"\n' % self.mode if self.mode else ""))
 
     def add(self):
-        r = self.run_board("add", "order", "clock-t2", "builders", "--covers", "clock-t2-r1", where="planner")
+        r = self.add_order("--covers", "t2-r1", stem="builders")
         self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout.split()[0:3]
 
@@ -46,18 +46,17 @@ class Two(C.Board):
 class TwoOrders(Two):
     def test_the_default_is_two_and_add_order_writes_tests_then_code(self):
         self.assertEqual(self.config().board["tests_and_code"], "two")
-        r = self.run_board("add", "order", "clock-t2", "builders", "--covers", "clock-t2-r1", where="planner")
+        r = self.add_order("--covers", "t2-r1", stem="builders")
         tests, code = r.stdout.split()[0], r.stdout.split()[1]
         self.assertEqual((self.o(tests)["kind"], self.o(code)["kind"]), ("tests", "code"))
         self.assertEqual(self.o(code)["after"], [tests])
-        self.assertEqual((self.o(tests)["covers"], self.o(code)["covers"]), (["clock-t2-r1"], ["clock-t2-r1"]))
+        self.assertEqual((self.o(tests)["covers"], self.o(code)["covers"]), (["t2-r1"], ["t2-r1"]))
 
     def test_the_order_s_text_is_written_with_it_and_shown(self):
         """K7 retired the work-order letter: the grounding (the repository, the paths, the sequence, how each
         requirement is verified) is the orders' text, given with --text and shown by `factory board show`."""
         text = "In the store repository: src/clock.py; prove r1 by a test of one commit per tick."
-        r = self.run_board("add", "order", "clock-t2", "builders", "--covers", "clock-t2-r1", "--text", text,
-                           where="planner")
+        r = self.add_order("--covers", "t2-r1", "--text", text, stem="builders")
         self.assertEqual(r.returncode, 0, r.stderr)
         tests, code = r.stdout.split()[:2]
         self.assertEqual((self.o(tests)["text"], self.o(code)["text"]), (text, text))
@@ -65,17 +64,17 @@ class TwoOrders(Two):
         self.assertIn(text, shown)
 
     def test_the_code_order_cannot_be_picked_before_the_tests_order_is_done(self):
-        r = self.run_board("add", "order", "clock-t2", "builders", "--covers", "clock-t2-r1", where="planner")
+        r = self.add_order("--covers", "t2-r1", stem="builders")
         tests, code = r.stdout.split()[0], r.stdout.split()[1]
         self.settle()
         self.assertEqual((self.o(tests)["status"], self.o(code)["status"]), ("open", "held"))
         self.b("pick", code, code=2)
         self.b("pick", tests)
-        self.b("done", tests, "--commit", "abc1234", "--test", "clock-t2-r1=tests/test_store.py::test_one")
+        self.b("done", tests, "--commit", "abc1234", "--test", "t2-r1=tests/test_store.py::test_one")
         self.b("rule", tests, "confirm", where="inspector")
         self.assertEqual(self.o(tests)["status"], "done")
         self.assertEqual(self.o(code)["frozen"], {"commit": "abc1234",
-                                                  "tests": {"clock-t2-r1": "tests/test_store.py::test_one"}},
+                                                  "tests": {"t2-r1": "tests/test_store.py::test_one"}},
                          "accepting the tests freezes them onto the code order")
         self.settle()
         self.b("pick", code)
@@ -83,15 +82,15 @@ class TwoOrders(Two):
         self.assertEqual(self.o(code)["report"]["commit"], "def5678", "the commit at which the frozen tests pass")
 
     def test_a_frozen_test_cannot_be_named_again_by_the_code_order(self):
-        r = self.run_board("add", "order", "clock-t2", "builders", "--covers", "clock-t2-r1", where="planner")
+        r = self.add_order("--covers", "t2-r1", stem="builders")
         tests, code = r.stdout.split()[0], r.stdout.split()[1]
         self.settle()
         self.b("pick", tests)
-        self.b("done", tests, "--commit", "abc1234", "--test", "clock-t2-r1=tests/test_store.py::test_one")
+        self.b("done", tests, "--commit", "abc1234", "--test", "t2-r1=tests/test_store.py::test_one")
         self.b("rule", tests, "confirm", where="inspector")
         self.settle()
         self.b("pick", code)
-        r = self.b("done", code, "--commit", "def5678", "--test", "clock-t2-r1=tests/test_store.py::test_other", code=2)
+        r = self.b("done", code, "--commit", "def5678", "--test", "t2-r1=tests/test_store.py::test_other", code=2)
         self.assertIn("frozen", r.stderr)
 
 
@@ -99,13 +98,13 @@ class OneOrder(Two):
     mode = "one"
 
     def test_one_keeps_a_single_order_that_reports_tests_then_code(self):
-        r = self.run_board("add", "order", "clock-t2", "builders", "--covers", "clock-t2-r1", where="planner")
+        r = self.add_order("--covers", "t2-r1", stem="builders")
         self.assertEqual(len(r.stdout.split(" added")[0].split()), 1)
         wo = r.stdout.split()[0]
         self.settle()
         self.assertEqual((self.o(wo)["kind"], self.o(wo)["phase"]), ("one", "tests"))
         self.b("pick", wo)
-        self.b("done", wo, "--commit", "abc1234", "--test", "clock-t2-r1=tests/test_store.py::test_one")
+        self.b("done", wo, "--commit", "abc1234", "--test", "t2-r1=tests/test_store.py::test_one")
         self.b("rule", wo, "confirm", where="inspector")
         self.assertEqual((self.o(wo)["status"], self.o(wo)["phase"]), ("picked", "code"), "tests accepted: the code next")
         self.b("done", wo, "--commit", "def5678")

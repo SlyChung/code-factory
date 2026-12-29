@@ -10,7 +10,7 @@ what the collector already reads, a line per agent, most specific first:
   Privacy   no path, file or argument: only IDs, words and times
   Served    the snapshot's agents and their `agent` events carry it as `on`; the session's own task (`task`) is unchanged
 
-Invented values only: the toy factory's agents, clock-t4, job-12.
+Invented values only: the toy factory's agents, p1-t4-builders, wo12.
 """
 import datetime
 import json
@@ -24,7 +24,7 @@ import lane_line  # noqa: E402
 UTC = datetime.timezone.utc
 NOW = datetime.datetime(2026, 11, 9, 21, 46, tzinfo=UTC).timestamp()
 MIN = 60.0
-WO = "wo-%d" % 7          # built, never written out: the kit's deny list refuses a work order
+WO = "wo7"          # built, never written out: the kit's deny list refuses a work order
 ROSTER = {"orchestrator": "orchestrator", "inspector": "inspector", "vault": "vault", "parcels": "trade",
           "pipeworks": "trade"}
 
@@ -50,42 +50,42 @@ class Line(unittest.TestCase):
         base.update(kw)
         return lane_line.build(agents, **base)
 
-    TASKS = {"clock-t4": {"state": "claimed", "orders": ["job-11", "job-12"]},
-             "clock-t7": {"state": "open", "orders": []},
-             "clock-t2": {"state": "done", "orders": []}}
+    TASKS = {"p1-t4-builders": {"state": "claimed", "orders": ["wo11", "wo12"]},
+             "p1-t7-builders": {"state": "open", "orders": []},
+             "p1-t2-builders": {"state": "done", "orders": []}}
 
     def test_a_trade_with_an_active_span_shows_its_task_order_and_stage(self):
-        lines = self.build([agent("parcels")], active={"parcels": [(NOW - 7200, None, "clock-t4")]}, tasks=self.TASKS,
-                           work_packages=[{"box": "parcels", "tasks": ["clock-t4"], "ask": "a work package: the tests stage",
+        lines = self.build([agent("parcels")], active={"parcels": [(NOW - 7200, None, "p1-t4-builders")]}, tasks=self.TASKS,
+                           work_packages=[{"box": "parcels", "tasks": ["p1-t4-builders"], "ask": "a work package: the tests stage",
                                            "t": NOW - 7200}])
         on = lines["parcels"]
-        self.assertEqual((on["task"], on["wo"], on["stage"]), ("clock-t4", "job-12", "tests"))
+        self.assertEqual((on["task"], on["wo"], on["stage"]), ("p1-t4-builders", "wo12", "tests"))
 
     def test_the_code_stage_once_its_letter_is_the_newest(self):
-        wp = [{"box": "parcels", "tasks": ["clock-t4"], "ask": "a work package: the tests stage", "t": NOW - 7200},
-              {"box": "parcels", "tasks": ["clock-t4"], "ask": "a work package: the code stage", "t": NOW - 600}]
-        on = self.build([agent("parcels")], active={"parcels": [(NOW - 7200, None, "clock-t4")]}, tasks=self.TASKS,
+        wp = [{"box": "parcels", "tasks": ["p1-t4-builders"], "ask": "a work package: the tests stage", "t": NOW - 7200},
+              {"box": "parcels", "tasks": ["p1-t4-builders"], "ask": "a work package: the code stage", "t": NOW - 600}]
+        on = self.build([agent("parcels")], active={"parcels": [(NOW - 7200, None, "p1-t4-builders")]}, tasks=self.TASKS,
                         work_packages=wp)["parcels"]
         self.assertEqual(on["stage"], "code")
 
     def test_a_span_that_ended_is_no_task(self):
-        on = self.build([agent("parcels")], active={"parcels": [(NOW - 7200, NOW - 60, "clock-t4")]},
+        on = self.build([agent("parcels")], active={"parcels": [(NOW - 7200, NOW - 60, "p1-t4-builders")]},
                         tasks=self.TASKS)["parcels"]
         self.assertIsNone(on["task"])
 
     def test_the_orchestrator_shows_its_task_from_its_spans(self):
-        on = self.build([agent("orchestrator", kind="core")], active={"orchestrator": [(NOW - 50, None, "clock-t4")]},
+        on = self.build([agent("orchestrator", kind="core")], active={"orchestrator": [(NOW - 50, None, "p1-t4-builders")]},
                         tasks=self.TASKS)["orchestrator"]
-        self.assertEqual((on["task"], on["wo"]), ("clock-t4", "job-12"))
+        self.assertEqual((on["task"], on["wo"]), ("p1-t4-builders", "wo12"))
 
     def test_the_inspector_shows_the_task_of_its_last_conformance_note(self):
-        conf = {"clock-t4": NOW - 900, "clock-t7": NOW - 300, "clock-t2": NOW - 10}
+        conf = {"p1-t4-builders": NOW - 900, "p1-t7-builders": NOW - 300, "p1-t2-builders": NOW - 10}
         on = self.build([agent("inspector", kind="core")], tasks=self.TASKS, conformance=conf)["inspector"]
-        self.assertEqual(on["task"], "clock-t7", "the newest note on a task still open; clock-t2 is done")
+        self.assertEqual(on["task"], "p1-t7-builders", "the newest note on a task still open; p1-t2-builders is done")
 
     def test_no_task_and_a_waiting_letter_shows_the_oldest_letter(self):
-        inbox = [{"box": "parcels", "name": "2026-11-09-orchestrator-clock-t4-%s-tests-ready.md" % WO},
-                 {"box": "parcels", "name": "2026-11-08-vault-clock-t4-store-question.md"},
+        inbox = [{"box": "parcels", "name": "2026-11-09-orchestrator-%s-tests-ready.md" % WO},
+                 {"box": "parcels", "name": "2026-11-08-vault-t4-store-question.md"},
                  {"box": "pipeworks", "name": "2026-11-01-vault-older-elsewhere.md"}]
         on = self.build([agent("parcels")], inbox=inbox)["parcels"]
         self.assertIsNone(on["task"])
@@ -98,24 +98,24 @@ class Line(unittest.TestCase):
         waiting = [{"from": "parcels", "number": 56, "date": "2026-11-08"}, {"from": "parcels", "number": 57, "date": "2026-11-09"},
                    {"from": "pipeworks", "number": 58, "date": "2026-11-09"}]
         on = self.build([agent("parcels")], waiting=waiting)["parcels"]
-        self.assertEqual(on["run"], {"number": 57})
+        self.assertEqual(on["run"], {"number": 57, "name": None})
         self.assertIsNone(on["letter"])
-        unnumbered = [{"from": "parcels", "number": None, "id": "2026-11-09-parcels-clock-t4-load", "date": "2026-11-09"}]
-        self.assertEqual(self.build([agent("parcels")], waiting=unnumbered)["parcels"]["run"], {"number": None})
+        unnumbered = [{"from": "parcels", "number": None, "id": "2026-11-09-parcels-t4-load", "date": "2026-11-09"}]
+        self.assertEqual(self.build([agent("parcels")], waiting=unnumbered)["parcels"]["run"], {"number": None, "name": None})
 
     def test_a_task_comes_before_a_letter_and_a_letter_before_a_run(self):
-        inbox = [{"box": "parcels", "name": "2026-11-08-vault-clock-t4-store-question.md"}]
+        inbox = [{"box": "parcels", "name": "2026-11-08-vault-t4-store-question.md"}]
         waiting = [{"from": "parcels", "number": 57, "date": "2026-11-09"}]
-        on = self.build([agent("parcels")], active={"parcels": [(NOW - 60, None, "clock-t4")]}, tasks=self.TASKS,
+        on = self.build([agent("parcels")], active={"parcels": [(NOW - 60, None, "p1-t4-builders")]}, tasks=self.TASKS,
                         inbox=inbox, waiting=waiting)["parcels"]
-        self.assertEqual((on["task"], on["letter"], on["run"]), ("clock-t4", None, None))
+        self.assertEqual((on["task"], on["letter"], on["run"]), ("p1-t4-builders", None, None))
         on = self.build([agent("parcels")], inbox=inbox, waiting=waiting)["parcels"]
         self.assertEqual((on["letter"]["slug"], on["run"]), ("store-question", None))
 
     def test_neither_shows_idle_since_its_last_task_or_else_its_state(self):
         on = self.build([agent("parcels", state="idle", since=NOW - 1800)])["parcels"]
         self.assertEqual(on["idle_since"], iso(NOW - 1800))
-        on = self.build([agent("parcels", state="idle")], active={"parcels": [(NOW - 7200, NOW - 600, "clock-t4")]},
+        on = self.build([agent("parcels", state="idle")], active={"parcels": [(NOW - 7200, NOW - 600, "p1-t4-builders")]},
                         tasks=self.TASKS)["parcels"]
         self.assertEqual(on["idle_since"], iso(NOW - 600), "since its last task ended")
         on = self.build([agent("parcels", state="working")], ledger=[row(1, "parcels", "spec")])["parcels"]
@@ -139,20 +139,20 @@ class Line(unittest.TestCase):
     def test_a_subagent_inherits_its_parent_s_line_with_its_own_activity(self):
         ledger = [row(3, "parcels", "code"), row(1, "parcels", "tests", sub="test-maker")]
         lines = self.build([agent("parcels"), agent("test-maker", kind="subagent", parent="parcels")],
-                           active={"parcels": [(NOW - 7200, None, "clock-t4")]}, tasks=self.TASKS, ledger=ledger)
+                           active={"parcels": [(NOW - 7200, None, "p1-t4-builders")]}, tasks=self.TASKS, ledger=ledger)
         sub = lines["parcels/test-maker"]
-        self.assertEqual((sub["task"], sub["wo"]), ("clock-t4", "job-12"))
+        self.assertEqual((sub["task"], sub["wo"]), ("p1-t4-builders", "wo12"))
         self.assertEqual(sub["activity"], "writing tests")
         self.assertEqual(lines["parcels"]["activity"], "writing code")
         # seen in a screenshot: with no task, a subagent shows its own activity, not its parent's letter or run
         lines = self.build([agent("parcels"), agent("test-maker", kind="subagent", parent="parcels")], ledger=ledger,
-                           inbox=[{"box": "parcels", "name": "2026-11-08-vault-clock-t4-store-question.md"}])
+                           inbox=[{"box": "parcels", "name": "2026-11-08-vault-t4-store-question.md"}])
         sub = lines["parcels/test-maker"]
         self.assertEqual((sub["letter"], sub["run"], sub["idle_since"], sub["activity"]), (None, None, None, "writing tests"))
 
     def test_no_path_or_argument_reaches_the_line(self):
-        ledger = [dict(row(1, "parcels", "code"), tool="Edit /srv/toy/secret.py", task="clock-t4")]
-        inbox = [{"box": "parcels", "name": "2026-11-08-vault-clock-t4-store-question.md", "path": "/srv/mail/parcels/x.md"}]
+        ledger = [dict(row(1, "parcels", "code"), tool="Edit /srv/toy/secret.py", task="p1-t4-builders")]
+        inbox = [{"box": "parcels", "name": "2026-11-08-vault-t4-store-question.md", "path": "/srv/mail/parcels/x.md"}]
         lines = self.build([agent("parcels")], ledger=ledger, inbox=inbox)
         text = json.dumps(lines)
         for bad in ("/srv", ".py", ".md", "Edit", "secret"):
@@ -174,7 +174,7 @@ class Served(unittest.TestCase):
         app.fleet.ingest([json.dumps(hello("parcels")).encode()])
         before = [dict(a) for a in app.snapshot()["agents"]]
         line = dict.fromkeys(lane_line.KEYS)
-        line.update(task="clock-t4", wo="job-12", stage="tests")
+        line.update(task="p1-t4-builders", wo="wo12", stage="tests")
         app.lane_lines = lambda: {"parcels": line}
         sent = []
         app.broadcast = lambda event, data: sent.append((event, data))
@@ -207,7 +207,7 @@ class EndToEnd(Board):
         app.poll_board()
         on = next(a for a in app.snapshot()["agents"] if a["id"] == "parcels")["on"]
         self.assertEqual(set(on), set(lane_line.KEYS))
-        self.assertEqual(on["run"], {"number": None}, "the toy queue's clock-t5 from parcels, not numbered yet")
+        self.assertEqual(on["run"], {"number": None, "name": None}, "the toy queue's p1-t5-builders from parcels, not numbered yet")
 
 if __name__ == "__main__":
     unittest.main()

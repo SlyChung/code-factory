@@ -1109,7 +1109,7 @@ class ToldOnlyWhenStarted(Wd.Watched):
         floor.session_start = lambda config, stem, prompt, model=None: self.launched.append(stem) or self.says
 
     def test_an_order_whose_start_failed_is_offered_again(self):
-        r = self.run_board("add", "order", "clock-t2", "readers", "--covers", "clock-t2-r1", where="planner")
+        r = self.add_order("--covers", "t2-r1")
         first = r.stdout.split()[0]
         self.board.settle(self.vault, NOW)
         self.assertEqual(self.run_board("pick", first, where="readers").returncode, 0)
@@ -1119,7 +1119,7 @@ class ToldOnlyWhenStarted(Wd.Watched):
         self.turn(NOW - MIN)
         self.up.discard("readers")
         self.turn(NOW)
-        r = self.run_board("add", "order", "clock-t2", "readers", where="planner")
+        r = self.add_order()
         self.assertEqual(r.returncode, 0, r.stderr)
         self.board.settle(self.vault, NOW)
         self.turn(NOW + MIN)
@@ -1144,13 +1144,13 @@ class ToldOnlyWhenStarted(Wd.Watched):
         import floor
         import theloop
         self.test_an_order_whose_start_failed_is_offered_again()
-        r = self.run_board("add", "order", "clock-t2", "readers", where="planner")
+        r = self.add_order()
         self.assertEqual(r.returncode, 0, r.stderr)
         self.board.settle(self.vault, NOW)
         self.launched.clear()
         self.turn(NOW + 5 * MIN)
         self.assertNotIn("readers", theloop.read_state(self.config()).get("absent") or [])
-        r = self.run_board("add", "order", "clock-t2", "readers", where="planner")
+        r = self.add_order()
         self.board.settle(self.vault, NOW)
         floor.start_result(self.config(), "readers", 1, "", "readers: claude did not start", NOW + 5 * MIN)
         self.launched.clear()
@@ -1194,7 +1194,7 @@ class ToldOnlyWhenStarted(Wd.Watched):
         self.turn(NOW - MIN)
         self.up -= {"readers", "builders"}
         for stem in ("readers", "builders"):
-            self.assertEqual(self.run_board("add", "order", "clock-t2", stem, where="planner").returncode, 0)
+            self.assertEqual(self.add_order(stem=stem).returncode, 0)
         self.board.settle(self.vault, NOW)
         self.launched.clear()
 

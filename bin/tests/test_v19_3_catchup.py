@@ -25,8 +25,8 @@ C.real_kit_path()
 import board  # noqa: E402
 
 WALK = ["v18.%d" % n for n in range(1, 8)] + ["v19", "v19.0", "v19.1", "v19.2"]
-FLIGHT = {"clock-t19": 560, "clock-t20": 561, "clock-t21": 562, "clock-t22": 563, "clock-t23": 564, "clock-t24": 565,
-          "clock-t25": 566}
+FLIGHT = {"p1-t19-builders": 560, "p1-t20-builders": 561, "p1-t21-builders": 562, "p1-t22-builders": 563, "p1-t23-builders": 564, "p1-t24-builders": 565,
+          "p1-t25-builders": 566}
 
 
 class OnTheFirstFactory(C.Running):
@@ -74,7 +74,7 @@ class OnTheFirstFactory(C.Running):
         # the plan
         self.assertIn("the planner's folder, made as `factory new` makes an agent (planner):", out)
         self.assertRegex(out, r"planner: \d+ tasks of an open phase with no work orders become an `order` gap")
-        self.assertIn("2026-11-26-assessor-clock-t21-tests-accepted.md", out, "the orchestrator's waiting letter")
+        self.assertIn("2026-11-26-assessor-t21-tests-accepted.md", out, "the orchestrator's waiting letter")
         # the review of #45 (planner 9): a retired setting is never dropped in silence, in the plan and in verify
         self.assertIn("ignored: agents.conductor: the orchestrator was retired in v19.3", out)
         code, said = self.kit_cmd("verify")
@@ -83,17 +83,17 @@ class OnTheFirstFactory(C.Running):
         # nothing open changed hands or state
         self.assertEqual(rec.goals[C.WORKING_GOAL]["front"]["state"], "working")
         for tid, n in FLIGHT.items():
-            o = rec.orders["wo-%d" % n]
+            o = rec.find("wo%d" % n)[1]
             self.assertEqual(o["task"], tid)
             self.assertNotEqual(o["status"], "withdrawn")
-        self.assertEqual(rec.tasks["clock-t7"]["front"]["state"], "done")
+        self.assertEqual(rec.tasks["p1-t7-builders"]["front"]["state"], "done")
         # the gaps: one per task of the open goal with no orders; none about a done task, an owner's chore, or orders
         held = {h: g for g in rec.gaps.values() for h in g.get("holds") or []}
-        for tid in ("clock-t3", "clock-t26", "clock-t100", "clock-t%d" % (100 + C.WORKING - 1)):
+        for tid in ("p1-t3-builders", "p1-t26-builders", "p1-t100-builders", "p1-t%d-builders" % (100 + C.WORKING - 1)):
             self.assertEqual((held[tid]["level"], held[tid]["filed_by"]), ("order", "kit"), tid)
-        for tid in ["clock-t7", "clock-t28", "clock-t30", "clock-t31"] + list(FLIGHT):
+        for tid in ["p1-t7-builders", "p1-t28-builders", "p1-t30-builders", "p1-t31-builders"] + list(FLIGHT):
             self.assertNotIn(tid, held, tid)
-        self.assertNotIn("clock-t41", held, "a planned goal's task is no open phase's")
+        self.assertNotIn("p1-t41-builders", held, "a planned goal's task is no open phase's")
         # the planner's folder and table; the orchestrator's folder and mailbox as they were
         self.assertTrue(os.path.isfile(self.P("planner/CLAUDE.md")))
         with open(self.toml) as h:

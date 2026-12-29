@@ -18,6 +18,7 @@ import json
 import os
 
 import board
+import names as naming  # noqa: E402  (hooks/, on the path from vaultnotes)
 
 LEVEL = "order"                 # unplanned.LEVELS: a task with no work orders, the planner's
 MISSING = ("no work orders: planned before v19.3, when the orchestrator wrote a task's orders as it opened; the "
@@ -52,8 +53,8 @@ def tasks_to_gap(rec):
             continue
         if not floor.phase_open(rec, closing.of(rec).homes[tid]):
             continue
-        out.append((board._rank(rec, tid), tid))
-    return [tid for _, tid in sorted(out)]
+        out.append((board._rank(rec, tid), naming.sort_key(tid), tid))
+    return [tid for *_, tid in sorted(out)]
 
 
 def phase_of(rec, tid):
@@ -65,7 +66,7 @@ def phase_of(rec, tid):
 def first_phases(rec):
     """The phases not yet open that no goal names: the planner's first jobs. A phase with goals is planned."""
     named = {str((g.get("front") or {}).get("phase") or "") for g in rec.goals.values()}
-    return [p["number"] for p in sorted(rec.phases.values(), key=lambda p: (p.get("order") or 0, p["number"]))
+    return [p["number"] for p in sorted(rec.phases.values(), key=lambda p: (p.get("order") or 0, naming.phase_key(p["number"])))
             if not p.get("opened") and str(p["number"]) not in named]
 
 
@@ -89,7 +90,7 @@ def opening(rec):
     """The review of #45 (spec 7): the planned goals K9 opens at the first pass (those that waited for the retired
     readiness review): the plan names them."""
     import unplanned
-    return [gid for gid in sorted(rec.goals) if rec.goals[gid]["front"].get("state") in (None, "planned")
+    return [gid for gid in sorted(rec.goals, key=naming.sort_key) if rec.goals[gid]["front"].get("state") in (None, "planned")
             and unplanned.opens(rec, gid)]
 
 
@@ -106,7 +107,7 @@ def apply(config, now, dry=False):
             return found
         items = []
         for tid in found["gaps"]:
-            gid = board._next(list(rec.gaps) + [i["id"] for _, i in items], board.GAP_RE, "gap-")
+            gid = board._next(rec, "gaps", tid, also=[i["id"] for _, i in items])
             items.append(("gaps", {"id": gid, "phase": phase_of(rec, tid), "level": LEVEL, "missing": MISSING,
                                    "holds": [tid], "closed": None, "filed_by": "kit"}))
         if items:
@@ -115,7 +116,7 @@ def apply(config, now, dry=False):
     if found["phases"]:
         with floor.Locked(config) as data:
             st = data.setdefault("planner", {})
-            st["first"] = sorted(set(st.get("first") or []) | set(found["phases"]), key=lambda p: float(p))
+            st["first"] = sorted(set(st.get("first") or []) | set(found["phases"]), key=naming.phase_key)
     return found
 
 
@@ -158,7 +159,7 @@ def close_filled(config, now):
         rec = board.load(config.vault_dir)
         by_task = _orders_by_task(rec)
         items = []
-        for g in sorted(rec.gaps.values(), key=lambda g: g["id"]):
+        for g in sorted(rec.gaps.values(), key=lambda g: naming.sort_key(g["id"])):
             holds = g.get("holds") or []
             if kit_gap(g) and holds and all(by_task.get(t) for t in holds):
                 orders = sorted({o for t in holds for o in by_task[t]}, key=floor.order_key)

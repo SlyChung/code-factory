@@ -55,7 +55,7 @@ class Clear(F.Fresh):
         # v19.2 (K6): the inspector works from its job list and is never restarted, so its inspection is never cut short:
         # no line, no restart
         self.put("inspector", "release-out", NOTICE)
-        self.put("inspector", "clock-t4-tests", "an inspection: the tests commit 1a2b3c4")
+        self.put("inspector", "p1-t4-builders-tests", "an inspection: the tests commit 1a2b3c4")
         out = dict(self.run_pass({"inspector": self.lane(ctx=130000, idle_minutes=20)}))
         self.assertEqual(out["inspector"], F.LISTED)
         self.assertEqual((self.said, self.restarted), ([], []))

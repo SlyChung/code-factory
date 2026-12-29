@@ -31,24 +31,24 @@ class CheckOrderTold(T3.AllMet):
 
     def test_an_idle_inspector_is_told_of_the_check_order_once(self):
         self.phase_open()
-        self.met_task("clock-t5")
+        self.met_task("p1-t5-builders")
         self.run_idle_inspector(120)
-        oid = self.checks("clock-t5")[0]["id"]
+        oid = self.checks("p1-t5-builders")[0]["id"]
         told = [t for t in self.typed_to(self.insp()) if oid in t]
         self.assertEqual(len(told), 1, self.typed_to(self.insp()))
         self.assertIn("to rule on", told[0])
 
     def test_once_it_confirms_the_task_is_done_and_the_goal_ready_for_review(self):
         self.phase_open()
-        self.met_task("clock-t5")
+        self.met_task("p1-t5-builders")
         self.run_idle_inspector(30)
-        oid = self.checks("clock-t5")[0]["id"]
+        oid = self.checks("p1-t5-builders")[0]["id"]
         self.assertTrue([t for t in self.typed_to(self.insp()) if oid in t])
         r = self.run_board("rule", oid, "confirm", where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.turn(NOW + 40 * MIN)
         self.turn(NOW + 50 * MIN)
-        self.assertEqual(self.worked("clock-t5"), "done")
+        self.assertEqual(self.worked("p1-t5-builders"), "done")
         self.assertEqual(self.goal(), "ready for review")
 
     def health(self):
@@ -59,17 +59,17 @@ class CheckOrderTold(T3.AllMet):
 
     def test_unruled_past_stall_hours_it_is_named_on_health_until_ruled(self):
         self.phase_open()
-        self.met_task("clock-t5")
+        self.met_task("p1-t5-builders")
         stall = self.config().floor["stall_hours"]
         self.run_idle_inspector(int(stall * 60) - 60, step=60)
-        oid = self.checks("clock-t5")[0]["id"]
+        oid = self.checks("p1-t5-builders")[0]["id"]
         self.assertEqual([h for h in self.health() if oid in h], [], "not before floor.stall_hours")
         for k in range(int(stall * 60), int(stall * 60) + 121, 60):
             self.lane(self.insp(), state="idle", last_call=NOW - 600)
             self.turn(NOW + k * MIN)
         named = [h for h in self.health() if oid in h]
         self.assertEqual(len(named), 1, self.health())
-        self.assertIn("clock-t5", named[0])
+        self.assertIn("p1-t5-builders", named[0])
         r = self.run_board("rule", oid, "confirm", where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.turn(NOW + (stall + 3) * HOUR)
@@ -105,8 +105,8 @@ class HeldPlanner(T3.EndedWithoutIdle):
 
     def test_a_held_job_is_started_once_more_when_the_hold_lapses_and_a_clean_end_takes_it(self):
         self.phase_open()
-        for args in (("add", "goal", "clock-g9", "A goal", "--phase", "1"),
-                     ("add", "task", "clock-t9", "clock-g9", "Its first task")):
+        for args in (("add", "goal", "p1-clock9", "A goal"),
+                     ("add", "task", "p1-clock9", "Its first task", "--owner", "builders")):
             r = self.run_board(*args, where="planner")
             self.assertEqual(r.returncode, 0, r.stderr)
         jid, t = self.hold()
@@ -127,7 +127,7 @@ class HeldPlanner(T3.EndedWithoutIdle):
         for k in range(3, 40, 10):
             self.turn(t2 + k * MIN)
         self.assertEqual([f for f in self.found("planner down") if jid in f["what"]], [], "its finding goes")
-        self.assertNotEqual(self.board.load(self.vault).goals["clock-g9"]["front"].get("state"), "planned",
+        self.assertNotEqual(self.board.load(self.vault).goals["p1-clock9"]["front"].get("state"), "planned",
                             "the goal opens once no spec job holds openings")
 
     def test_a_later_spec_jobs_clean_end_does_not_take_the_held_one(self):
@@ -228,7 +228,7 @@ class ReplacesInTheStart(P.Planner):
                   "clock-store-commits-r1, clock-store-commits-r4\nReplaces: clock-store-commits-r1")
         job = self.jobs(NOW + 10 * MIN)[0]
         self.assertEqual(job["replaces"], ["clock-store-commits-r1"])
-        words = floor.moved_words(job, {"clock-store-commits-r1": ["clock-t2"]})
+        words = floor.moved_words(job, {"clock-store-commits-r1": ["p1-t2-builders"]})
         self.assertIn("pending callout: clock-store-commits-r1, each changed by a new task", words)
         self.assertIn("a new task", words)
         self.assertIn("`replaces:`", words)

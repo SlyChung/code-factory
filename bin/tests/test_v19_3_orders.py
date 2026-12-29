@@ -32,10 +32,10 @@ class Orders(Wd.Watched):
 
     def denied_past(self):
         """The fixture's picked order reported and denied twice: stuck by denials (board.denials_before_stuck 1)."""
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one", where="builders")
-        self.b("rule", self.wo, "deny", "--failed", "clock-t2-r1", "the test does not prove r1", where="inspector")
-        self.b("done", self.wo, "--commit", "abc1235", "--test", "clock-t2-r1=test_one", where="builders")
-        self.b("rule", self.wo, "deny", "--failed", "clock-t2-r1", "still not", where="inspector")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one", where="builders")
+        self.b("rule", self.wo, "deny", "--failed", "t2-r1", "the test does not prove r1", where="inspector")
+        self.b("done", self.wo, "--commit", "abc1235", "--test", "t2-r1=test_one", where="builders")
+        self.b("rule", self.wo, "deny", "--failed", "t2-r1", "still not", where="inspector")
         self.assertEqual(self.status(self.wo), "stuck")
 
     def planner_jobs(self):
@@ -48,12 +48,12 @@ class Orders(Wd.Watched):
 
 class AlreadyTrue(Orders):
     def test_a_requirement_already_true_is_recorded_and_shows_on_the_task(self):
-        r = self.b("met", "clock-t2-r2", "--where", "store/commit.py:40, test_no_empty_commit")
-        self.assertIn("clock-t2-r2", r.stdout)
-        req = next(q for q in self.board.requirements(self.board.load(self.vault).tasks["clock-t2"])
-                   if q["id"] == "clock-t2-r2")
+        r = self.b("met", "t2-r2", "--where", "store/commit.py:40, test_no_empty_commit")
+        self.assertIn("t2-r2", r.stdout)
+        req = next(q for q in self.board.requirements(self.board.load(self.vault).tasks["p1-t2-builders"])
+                   if q["id"] == "t2-r2")
         self.assertIn("met:: store/commit.py:40, test_no_empty_commit", [l.strip() for l in req.get("lines") or []])
-        with open(os.path.join(self.vault, "Board", "Tasks", "clock-g1", "clock-t2.md")) as h:
+        with open(os.path.join(self.vault, "Board", "Tasks", "p1-clock1", "p1-t2-builders.md")) as h:
             self.assertIn("met:: store/commit.py:40", h.read())
 
     def test_a_requirement_already_true_is_not_uncovered_on_the_unplanned_board(self):
@@ -61,20 +61,20 @@ class AlreadyTrue(Orders):
         def uncovered():
             rec = self.board.load(self.vault)
             return [r["missing"] for r in unplanned.coverage_rows(rec) if r["rule"] == "uncovered"
-                    and r["holds"] == ["clock-t2"]]
-        self.b("add", "order", "clock-t2", "builders", "--covers", "clock-t2-r1")
-        self.assertIn("clock-t2-r2: no order covers it", uncovered())
-        self.b("met", "clock-t2-r2", "--where", "store/commit.py:40, test_no_empty_commit")
-        self.assertNotIn("clock-t2-r2: no order covers it", uncovered(), "met:: is covered: it gets no order")
+                    and r["holds"] == ["p1-t2-builders"]]
+        self.b("add", "order", "p1-t2-builders", "store-the-piece", "--covers", "t2-r1")
+        self.assertIn("t2-r2: no order covers it", uncovered())
+        self.b("met", "t2-r2", "--where", "store/commit.py:40, test_no_empty_commit")
+        self.assertNotIn("t2-r2: no order covers it", uncovered(), "met:: is covered: it gets no order")
 
     def test_met_is_the_planners(self):
-        r = self.run_board("met", "clock-t2-r2", "--where", "x", where="builders")
+        r = self.run_board("met", "t2-r2", "--where", "x", where="builders")
         self.assertNotEqual(r.returncode, 0)
 
     def test_met_names_a_requirement_of_the_board(self):
-        r = self.run_board("met", "clock-t2-r9", "--where", "x", where="planner")
+        r = self.run_board("met", "t2-r9", "--where", "x", where="planner")
         self.assertEqual(r.returncode, 2)
-        self.assertIn("clock-t2-r9", r.stderr)
+        self.assertIn("t2-r9", r.stderr)
 
 
 class StuckByDenials(Orders):
@@ -89,7 +89,7 @@ class StuckByDenials(Orders):
 
     def test_replaced_it_leaves_both_lists_and_the_two_link(self):
         self.denied_past()
-        new = self.b("add", "order", "clock-t2", "builders", "--covers", "clock-t2-r1").stdout.split()[0]
+        new = self.b("add", "order", "p1-t2-builders", "store-the-piece", "--covers", "t2-r1").stdout.split()[0]
         r = self.b("withdraw", self.wo, "--replaced-by", new)
         self.assertIn(new, r.stdout)
         rec = self.board.load(self.vault)
@@ -101,14 +101,14 @@ class StuckByDenials(Orders):
 
     def test_only_an_order_stuck_by_denials_is_withdrawn_so(self):
         self.b("stuck", self.wo, "--where", "the build", "--why", "nothing to name", where="builders")
-        new = self.b("add", "order", "clock-t2", "builders").stdout.split()[0]
+        new = self.b("add", "order", "p1-t2-builders", "store-the-piece").stdout.split()[0]
         r = self.run_board("withdraw", self.wo, "--replaced-by", new, where="planner")
         self.assertEqual(r.returncode, 2)
         self.assertIn("stuck by the stuck form", r.stderr)
 
     def test_the_replacement_is_an_order_of_the_same_task(self):
         self.denied_past()
-        r = self.run_board("withdraw", self.wo, "--replaced-by", "wo-%d" % 99, where="planner")
+        r = self.run_board("withdraw", self.wo, "--replaced-by", "wo99", where="planner")
         self.assertEqual(r.returncode, 2)
 
 
@@ -177,7 +177,7 @@ class ThePage(unittest.TestCase):
         with open(os.path.join(KIT, "method", "planning.md")) as h:
             text = h.read()
         for row in ("| Already true in the code? | no order", "| Can it be tested as written? | next | a `task` gap for the vault",
-                    "| Does it touch more than one trade? | one piece for each trade | one piece",
+                    "| Does it touch more than one trade? | a task for each trade, this one its own part | one task |",
                     "| Does a piece need another order's result? | linked after that order | a free order"):
             self.assertIn(row, text)
         self.assertIn("split an order you expect to exceed it", text)

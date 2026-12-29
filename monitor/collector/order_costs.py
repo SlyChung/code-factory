@@ -11,7 +11,6 @@ Counts, names, ids and times only: the record's notes, questions and reports are
 vault not converted) both answer nothing, and no order row is written.
 """
 import os
-import re
 import sys
 import time
 
@@ -19,6 +18,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 BIN = os.path.join(os.path.dirname(os.path.dirname(HERE)), "bin")
 if BIN not in sys.path:
     sys.path.insert(0, BIN)
+import factory_site  # noqa: E402,F401
+import names as naming  # noqa: E402  (hooks/, on the path from factory_site)
 
 # a log entry's `what` -> how the order ended with it; a confirm that leaves it picked or open (tests accepted) ends none
 ENDINGS = {"done": "done", "ask": "held", "run": "held", "wait": "held", "stuck": "stuck", "rule deny": "denied",
@@ -48,19 +49,20 @@ class OrderCosts:
             if o.get("status") == "picked":
                 out.setdefault(o.get("agent"), []).append(o["id"])
         for ids in out.values():
-            ids.sort(key=lambda i: (len(i), i))
+            ids.sort(key=b.order_number)
         self._last = (key, now, out)
         return out
 
     def order_of(self, agent, hint=None):
-        """v21 (K5): with several orders picked, a subagent's run goes to the one its description names (`wo-<n>`, as
+        """v21 (K5): with several orders picked, a subagent's run goes to the one its description names (`wo27`, as
         the charters ask), else to the first picked by number, as a main session's tokens do."""
         try:
             b = self._board()
             if b is None:
                 return None
             picked = self._picked(b).get(agent, [])
-            named = [i for i in picked if hint and re.search(r"(?<![0-9a-z-])%s(?![0-9])" % re.escape(i), hint)]
+            said = {naming.number_in("orders", n) for n in naming.in_text(hint)}
+            named = [i for i in picked if naming.number_in("orders", i) in said]
             if named or picked:
                 return (named or picked)[0]
             if self.types.get(agent) == "planner":      # v19.3 (K1): the job the kit started it for, until stopped
@@ -93,6 +95,8 @@ class OrderCosts:
             if what == "pick":
                 if r["picked"] is None:
                     r["picked"] = t
+                if e.get("who") in self.types:                  # v2.0.0 (K2): its task may be another agent's by now
+                    r["agent"], r["type"] = e["who"], self.types[e["who"]]
                 r["ended"], r["how"] = None, None
             elif what in ENDINGS and r["picked"] is not None:
                 if what == "rule confirm" and (e.get("fields") or {}).get("status") in ("picked", "open"):

@@ -2,9 +2,9 @@
 
 Every test proves a requirement and says which (method/spec-system.md):
 
-    @pytest.mark.req("clock-t2-r1")                   a requirement this test proves
-    @pytest.mark.req("clock-t2-r2", existing=True)    one the code already meets: passes from the start
-    @pytest.mark.req("clock-t2-r3", run="owner")      needs root, a network or real data: skipped unless --run-owner
+    @pytest.mark.req("t2-r1")                   a requirement this test proves
+    @pytest.mark.req("t2-r2", existing=True)    one the code already meets: passes from the start
+    @pytest.mark.req("t2-r3", run="owner")      needs root, a network or real data: skipped unless --run-owner
 
 A repository's pending list, pending-requirements.txt at its root (the ini option pending_requirements moves it),
 holds one requirement ID a line for each accepted test whose code has not landed; `#` starts a comment. The list is
@@ -14,7 +14,7 @@ never in a test, so a frozen test is never edited to change it.
   test that starts passing fails the suite, so the code cannot land without its ID coming off.
 - Pending is a property of the test (v16.8): under a listed ID, a test marked existing still runs and passes, so one
   requirement may carry adopted tests that pass and new tests that are pending (an adoption order).
-- A line may name tests after its ID (v21.11), `clock-t2-r1 tests/test_clock.py::test_new`, apart by spaces: only those are
+- A line may name tests after its ID (v21.11), `t2-r1 tests/test_clock.py::test_new`, apart by spaces: only those are
   pending under it, and the ID's other tests, accepted when it was first built, run and pass. A name is a test's node ID, or a
   class's or a file's for every test in it; one that names no test tagged with the ID is an error.
 - A listed ID with no test behind it is an error, whatever paths the run names; only --req-partial, a trade's quick
@@ -81,7 +81,7 @@ def read_pending(config):
                 continue
             text, tests = words[0], words[1:]
             if not ID.fullmatch(text):
-                problems.append("%s:%d: %r is not a requirement ID (like clock-t2-r1)" % (rel, number, text))
+                problems.append("%s:%d: %r is not a requirement ID (like t2-r1)" % (rel, number, text))
             elif text in ids:
                 problems.append("%s:%d: %s is listed twice" % (rel, number, text))
             elif not all(".py" in t for t in tests):
@@ -99,7 +99,7 @@ def requirements_of(item):
     for mark in item.iter_markers("req"):
         unknown = sorted(set(mark.kwargs) - set(KEYWORDS))
         if len(mark.args) != 1 or not isinstance(mark.args[0], str) or not ID.fullmatch(mark.args[0]) or unknown:
-            raise pytest.UsageError("%s: a req marker takes one requirement ID (like clock-t2-r1) and only %s; got %r %r"
+            raise pytest.UsageError("%s: a req marker takes one requirement ID (like t2-r1) and only %s; got %r %r"
                                     % (item.nodeid, " and ".join(KEYWORDS), mark.args, mark.kwargs))
         run = mark.kwargs.get("run")
         if run not in (None, "owner"):

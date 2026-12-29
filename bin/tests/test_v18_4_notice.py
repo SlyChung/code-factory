@@ -89,7 +89,7 @@ class Notice(T.Console):
         given = " ".join(" ".join(c) + " " + l for c, l in self.ran)
         self.assertNotIn(SECRET, given)
         self.assertNotIn(rid, given)
-        self.assertNotIn("clock-t2", given)
+        self.assertNotIn("p1-t2-builders", given)
         self.assertNotIn("builders", given)
 
     def test_the_defaults(self):

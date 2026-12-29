@@ -21,9 +21,9 @@ import tempfile
 import unittest
 
 from _collector_support import REPO  # noqa: F401  (puts collector/ on sys.path)
-import _samples
 
 import efficiency_records as R
+import names
 
 DAY = 86400
 T0 = datetime.datetime(2026, 11, 2, tzinfo=datetime.timezone.utc).timestamp()   # day 0, 00:00 UTC
@@ -34,10 +34,16 @@ def day(n):
     return datetime.datetime.fromtimestamp(T0 + n * DAY, UTC).date().isoformat()
 
 
-TASK = """---
+class _Task(str):
+    """A task's note, its requirement by the task's number alone."""
+    def format(self, **kw):
+        return super().format(short=names.short(kw["id"]), **kw)
+
+
+TASK = _Task("""---
 type: {kind}
 id: {id}
-goal: "[[clock-g1]]"
+goal: "[[p1-clock1]]"
 component: {component}
 rank: 1
 state: {state}
@@ -48,8 +54,8 @@ tags: [task]
 
 ## Requirements
 
-- One. ^{id}-r1
-"""
+- One. ^{short}-r1
+""")
 
 CONF = """---
 type: conformance
@@ -86,33 +92,33 @@ class Toy(unittest.TestCase):
         for d in (self.vault, self.store, self.kit):
             os.makedirs(d)
             git(d, "init", "-q")
-        self.states = {"clock-t1": "open", "clock-t2": "open", "clock-t3": "open"}
-        self.kinds = {"clock-t1": ("task", "store"), "clock-t2": ("task", "store"), "clock-t3": ("chore", "vault")}
+        self.states = {"p1-t1-builders": "open", "p1-t2-builders": "open", "p1-t3-builders": "open"}
+        self.kinds = {"p1-t1-builders": ("task", "store"), "p1-t2-builders": ("task", "store"), "p1-t3-builders": ("chore", "vault")}
         self.board(0)
-        for n, changes in ((2, {"clock-t1": "claimed", "clock-t3": "claimed"}), (3, {"clock-t1": "proposed done"}),
-                           (4, {"clock-t1": "open"}), (5, {"clock-t1": "held"}), (6, {"clock-t1": "claimed"}),
-                           (7, {"clock-t1": "proposed done", "clock-t3": "done"}), (8, {"clock-t1": "done", "clock-t2": "claimed"}),
-                           (9, {"clock-t2": "done"})):
+        for n, changes in ((2, {"p1-t1-builders": "claimed", "p1-t3-builders": "claimed"}), (3, {"p1-t1-builders": "proposed done"}),
+                           (4, {"p1-t1-builders": "open"}), (5, {"p1-t1-builders": "held"}), (6, {"p1-t1-builders": "claimed"}),
+                           (7, {"p1-t1-builders": "proposed done", "p1-t3-builders": "done"}), (8, {"p1-t1-builders": "done", "p1-t2-builders": "claimed"}),
+                           (9, {"p1-t2-builders": "done"})):
             self.states.update(changes)
             self.board(n + 0.5)
-        self.write("vault/Conformance/clock-t1.md", CONF.format(id="clock-t1", rows="\n".join([
-            "| clock-t1-r1 | t.py::a | passing | 1 |", "| clock-t1-r2 | t.py::b | replaced by clock-t2-r1 | 1 |",
-            "| clock-t1-r3 | t.py::c | owner run | |"])))
-        self.write("vault/Conformance/clock-t2.md", CONF.format(id="clock-t2", rows="| clock-t2-r1 | t.py::d | passing | 2 |"))
-        self.write("vault/Conformance/clock-t3.md", CONF.format(id="clock-t3", rows="| clock-t3-r1 | factory check vault | passing | 3 |"))
+        self.write("vault/Conformance/p1-t1-builders.md", CONF.format(id="p1-t1-builders", rows="\n".join([
+            "| t1-r1 | t.py::a | passing | 1 |", "| t1-r2 | t.py::b | replaced by t2-r1 | 1 |",
+            "| t1-r3 | t.py::c | owner run | |"])))
+        self.write("vault/Conformance/p1-t2-builders.md", CONF.format(id="p1-t2-builders", rows="| t2-r1 | t.py::d | passing | 2 |"))
+        self.write("vault/Conformance/p1-t3-builders.md", CONF.format(id="p1-t3-builders", rows="| t3-r1 | factory check vault | passing | 3 |"))
         # letters
-        self.letter("builders", 2 + 10 / 24, "orchestrator", "clock-t1-work-order", "a work package")
-        self.letter("orchestrator", 3 + 9 / 24, "builders", "clock-t1-tests-ready", "a reply")
-        self.letter("inspector", 3 + 10 / 24, "orchestrator", "clock-t1-tests", "an inspection")
-        self.letter("orchestrator", 3 + 11 / 24, "inspector", "clock-t1-tests-rejected", "a reply")
-        self.letter("vault", 5, "builders", "clock-t1-store-question", "a decision", extra="**Supersedes:** vault/x.md\n")
+        self.letter("builders", 2 + 10 / 24, "orchestrator", "t1-work-order", "a work package")
+        self.letter("orchestrator", 3 + 9 / 24, "builders", "t1-tests-ready", "a reply")
+        self.letter("inspector", 3 + 10 / 24, "orchestrator", "t1-tests", "an inspection")
+        self.letter("orchestrator", 3 + 11 / 24, "inspector", "t1-tests-rejected", "a reply")
+        self.letter("vault", 5, "builders", "t1-store-question", "a decision", extra="**Supersedes:** vault/x.md\n")
         self.letter("vault", 6, "claude_sigma", "correction-to-the-ledger-spec", "a vault update")
-        self.letter("vault", 6.5, "orchestrator", "clock-t2-withdrawal", "awareness, no action")
+        self.letter("vault", 6.5, "orchestrator", "t2-withdrawal", "awareness, no action")
         # run requests and their verdicts
-        for rid, verdict, n in (("2026-11-05-builders-clock-t1-install", "ran, exit 2", 5),
-                                ("2026-11-05-builders-clock-t1-load-test", "denied: not today", 5),
-                                ("2026-11-06-builders-clock-t2-env", "ran, exit 0", 6)):
-            self.write("mail/runs/handled/%s.md" % rid, "---\ntask: clock-t1\nfrom: builders\npurpose: CANARY\n---\n")
+        for rid, verdict, n in (("2026-11-05-builders-t1-install", "ran, exit 2", 5),
+                                ("2026-11-05-builders-t1-load-test", "denied: not today", 5),
+                                ("2026-11-06-builders-t2-env", "ran, exit 0", 6)):
+            self.write("mail/runs/handled/%s.md" % rid, "---\ntask: p1-t1-builders\nfrom: builders\npurpose: CANARY\n---\n")
             self.write("mail/runs/handled/%s.verdict.md" % rid,
                        "**Verdict:** %s\n**When:** %sT12:00:00Z\n**By:** amelia\n" % (verdict, day(n)))
         # a revert in the crew repository, review fixes in the kit
@@ -154,31 +160,41 @@ class Toy(unittest.TestCase):
 
 class Board(Toy):
     def test_a_task_s_states_over_the_vault_s_history(self):
-        h = self.rec["history"]["clock-t1"]
+        h = self.rec["history"]["p1-t1-builders"]
         self.assertEqual([s for _, s in h], ["open", "claimed", "proposed done", "open", "held", "claimed", "proposed done", "done"])
-        self.assertEqual(self.rec["done"]["clock-t1"], day(8))
+        self.assertEqual(self.rec["done"]["p1-t1-builders"], day(8))
 
     def test_a_vault_chore_is_the_vault_s_active_task_from_claimed_to_done(self):
-        self.assertEqual(self.rec["active"]["vault"], [(T0 + 2.5 * DAY, T0 + 7.5 * DAY, "clock-t3")])
+        self.assertEqual(self.rec["active"]["vault"], [(T0 + 2.5 * DAY, T0 + 7.5 * DAY, "p1-t3-builders")])
 
 
 class Proven(Toy):
     def test_each_requirement_once_on_its_task_s_done_day_to_its_agent(self):
         got = sorted((p["day"], p["task"], p["agent"], p["n"]) for p in self.rec["proven"])
-        self.assertEqual(got, [(day(7), "clock-t3", "vault", 1), (day(8), "clock-t1", "builders", 2),
-                               (day(9), "clock-t2", "builders", 1)])
+        self.assertEqual(got, [(day(7), "p1-t3-builders", "vault", 1), (day(8), "p1-t1-builders", "builders", 2),
+                               (day(9), "p1-t2-builders", "builders", 1)])
 
     def test_an_owner_run_row_counts_once_it_passes(self):
-        self.write("vault/Conformance/clock-t1.md", CONF.format(id="clock-t1", rows="\n".join([
-            "| clock-t1-r1 | t.py::a | passing | 1 |", "| clock-t1-r2 | t.py::b | replaced by clock-t2-r1 | 1 |",
-            "| clock-t1-r3 | t.py::c | passing | 9 |"])))
+        self.write("vault/Conformance/p1-t1-builders.md", CONF.format(id="p1-t1-builders", rows="\n".join([
+            "| t1-r1 | t.py::a | passing | 1 |", "| t1-r2 | t.py::b | replaced by t2-r1 | 1 |",
+            "| t1-r3 | t.py::c | passing | 9 |"])))
         rec = R.read(vault=self.vault, mail=self.mail, runs=os.path.join(self.mail, "runs"), roster=self.roster,
                      owner="amelia", crew={self.store: "builders"}, kit=self.kit, tz=UTC)
-        self.assertEqual([p["n"] for p in rec["proven"] if p["task"] == "clock-t1"], [3])
+        self.assertEqual([p["n"] for p in rec["proven"] if p["task"] == "p1-t1-builders"], [3])
 
     def test_tasks_done_per_agent(self):
         self.assertEqual(sorted((d["day"], d["task"], d["agent"]) for d in self.rec["tasks_done"]),
-                         [(day(7), "clock-t3", "vault"), (day(8), "clock-t1", "builders"), (day(9), "clock-t2", "builders")])
+                         [(day(7), "p1-t3-builders", "vault"), (day(8), "p1-t1-builders", "builders"), (day(9), "p1-t2-builders", "builders")])
+
+
+class GivenAway(Toy):
+    def test_a_task_s_work_is_its_agent_s_whatever_its_component(self):
+        roster = dict(self.roster, pipes="trade")
+        from unittest import mock
+        with mock.patch.object(R.naming, "owner", lambda tid: "pipes" if tid == "p1-t1-builders" else "builders"):
+            rec = R.read(vault=self.vault, mail=self.mail, runs=os.path.join(self.mail, "runs"), roster=roster, owner="amelia",
+                         crew={self.store: "builders"}, kit=self.kit, tz=UTC)
+        self.assertEqual({d["task"]: d["agent"] for d in rec["tasks_done"]}["p1-t1-builders"], "pipes")
 
 
 class Mistakes(Toy):
@@ -196,32 +212,32 @@ class Mistakes(Toy):
 
     def test_each_mistake_names_its_task_where_there_is_one(self):
         by = {(m["kind"], m["agent"]): m for m in self.rec["mistakes"]}
-        self.assertEqual(by[("tests rejected", "builders")]["task"], "clock-t1")
-        self.assertEqual(by[("done not accepted", "builders")]["task"], "clock-t1")
+        self.assertEqual(by[("tests rejected", "builders")]["task"], "p1-t1-builders")
+        self.assertEqual(by[("done not accepted", "builders")]["task"], "p1-t1-builders")
         self.assertEqual(by[("done not accepted", "builders")]["t"], T0 + 4.5 * DAY)
 
 
 class Rework(Toy):
     def test_a_task_s_first_rework_event(self):
-        self.assertEqual(self.rec["rework_from"], {"clock-t1": T0 + (3 + 11 / 24) * DAY})
+        self.assertEqual(self.rec["rework_from"], {"p1-t1-builders": T0 + (3 + 11 / 24) * DAY})
 
 
 class Active(Toy):
     def test_a_trade_s_task_from_its_work_package_to_its_report(self):
-        self.assertEqual(self.rec["active"]["builders"], [(T0 + (2 + 10 / 24) * DAY, T0 + (3 + 9 / 24) * DAY, "clock-t1")])
-        self.assertEqual(R.task_at(self.rec["active"], "builders", T0 + 3 * DAY), "clock-t1")
+        self.assertEqual(self.rec["active"]["builders"], [(T0 + (2 + 10 / 24) * DAY, T0 + (3 + 9 / 24) * DAY, "p1-t1-builders")])
+        self.assertEqual(R.task_at(self.rec["active"], "builders", T0 + 3 * DAY), "p1-t1-builders")
         self.assertIsNone(R.task_at(self.rec["active"], "builders", T0 + 4 * DAY), "overhead between tasks")
 
     def test_the_orchestrator_s_from_its_claim_to_proposed_done(self):
         # v15 re-review: the orchestrator's active task runs from the task's claim to its report of it proposed done,
-        # from the board's history (clock-t1: claimed day 2, proposed done day 3; again day 6 to day 7)
-        spans = [s for s in self.rec["active"]["orchestrator"] if s[2] == "clock-t1"]
-        self.assertEqual(spans, [(T0 + 2.5 * DAY, T0 + 3.5 * DAY, "clock-t1"), (T0 + 6.5 * DAY, T0 + 7.5 * DAY, "clock-t1")])
-        self.assertEqual([s[2] for s in self.rec["active"]["orchestrator"] if s[2] != "clock-t1"], ["clock-t2"],
+        # from the board's history (p1-t1-builders: claimed day 2, proposed done day 3; again day 6 to day 7)
+        spans = [s for s in self.rec["active"]["orchestrator"] if s[2] == "p1-t1-builders"]
+        self.assertEqual(spans, [(T0 + 2.5 * DAY, T0 + 3.5 * DAY, "p1-t1-builders"), (T0 + 6.5 * DAY, T0 + 7.5 * DAY, "p1-t1-builders")])
+        self.assertEqual([s[2] for s in self.rec["active"]["orchestrator"] if s[2] != "p1-t1-builders"], ["p1-t2-builders"],
                          "a vault chore is the vault's, not the orchestrator's")
 
     def test_the_inspector_s_from_the_inspection_to_its_answer(self):
-        self.assertEqual(self.rec["active"]["inspector"], [(T0 + (3 + 10 / 24) * DAY, T0 + (3 + 11 / 24) * DAY, "clock-t1")])
+        self.assertEqual(self.rec["active"]["inspector"], [(T0 + (3 + 10 / 24) * DAY, T0 + (3 + 11 / 24) * DAY, "p1-t1-builders")])
 
 
 
@@ -233,25 +249,25 @@ class ActiveEndsAtDone(Toy):
 
     def setUp(self):
         super().setUp()
-        # clock-t2: claimed day 8.5, done day 9.5; its work package day 8.6, and builders never writes about it again
-        self.letter("builders", 8.6, "orchestrator", "clock-t2-work-order", "a work package")
-        # a late work package for clock-t1, which is done on day 8.5
-        self.letter("builders", 10, "orchestrator", "clock-t1-late-order", "a work package")
+        # p1-t2-builders: claimed day 8.5, done day 9.5; its work package day 8.6, and builders never writes about it again
+        self.letter("builders", 8.6, "orchestrator", "t2-work-order", "a work package")
+        # a late work package for p1-t1-builders, which is done on day 8.5
+        self.letter("builders", 10, "orchestrator", "t1-late-order", "a work package")
         self.rec = R.read(vault=self.vault, mail=self.mail, runs=os.path.join(self.mail, "runs"), roster=self.roster,
                           owner="amelia", crew={self.store: "builders"}, kit=self.kit, tz=UTC)
 
     def test_a_trade_s_span_ends_when_its_task_is_done(self):
-        spans = [s for s in self.rec["active"]["builders"] if s[2] == "clock-t2"]
-        self.assertEqual(spans, [(T0 + 8.6 * DAY, T0 + 9.5 * DAY, "clock-t2")])
-        self.assertEqual(R.task_at(self.rec["active"], "builders", T0 + 9 * DAY), "clock-t2")
+        spans = [s for s in self.rec["active"]["builders"] if s[2] == "p1-t2-builders"]
+        self.assertEqual(spans, [(T0 + 8.6 * DAY, T0 + 9.5 * DAY, "p1-t2-builders")])
+        self.assertEqual(R.task_at(self.rec["active"], "builders", T0 + 9 * DAY), "p1-t2-builders")
         self.assertIsNone(R.task_at(self.rec["active"], "builders", T0 + 30 * DAY), "weeks later: no finished task")
 
     def test_a_work_package_after_its_task_is_done_opens_nothing(self):
         self.assertEqual([s for s in self.rec["active"]["builders"] if s[0] >= T0 + 10 * DAY], [])
 
     def test_the_orchestrator_s_open_span_ends_at_done(self):
-        spans = [s for s in self.rec["active"]["orchestrator"] if s[2] == "clock-t2"]
-        self.assertEqual(spans, [(T0 + 8.5 * DAY, T0 + 9.5 * DAY, "clock-t2")])
+        spans = [s for s in self.rec["active"]["orchestrator"] if s[2] == "p1-t2-builders"]
+        self.assertEqual(spans, [(T0 + 8.5 * DAY, T0 + 9.5 * DAY, "p1-t2-builders")])
 
     def test_no_span_of_any_agent_runs_past_its_task_s_done(self):
         done_at = {tid: next(t for t, st in h if st == "done") for tid, h in self.rec["history"].items()
@@ -267,32 +283,32 @@ class ActiveEndsAtDone(Toy):
         import efficiency_source
         src = efficiency_source.EfficiencySource.__new__(efficiency_source.EfficiencySource)
         src.records = self.rec
-        self.assertEqual(src.task_of("builders", "test-maker", T0 + 9 * DAY), "clock-t2")
+        self.assertEqual(src.task_of("builders", "test-maker", T0 + 9 * DAY), "p1-t2-builders")
         self.assertIsNone(src.task_of("builders", "test-maker", T0 + 30 * DAY))
         self.assertIsNone(src.task_of("builders", "", T0 + 0.5 * DAY), "a fresh session before any work package: none")
 
 GOAL = """---
 type: goal
-id: clock-g1
+id: p1-clock1
 state: {state}
 tags: [goal]
 ---
 
-# clock-g1 · CANARY goal title
+# p1-clock1 · CANARY goal title
 
 ## Requirements
 
-- The clock ticks. ^clock-g1-r1
+- The clock ticks. ^p1-clock1-r1
 {reviewed}"""
 
 CONF4 = """---
 type: conformance
-task: "[[clock-t4]]"
+task: "[[p1-t4-builders]]"
 accepted: {accepted}
 tags: [conformance]
 ---
 
-# clock-t4
+# p1-t4-builders
 
 | Requirement | Test | Result | Commit |
 | --- | --- | --- | --- |
@@ -311,18 +327,18 @@ class NotesHistory(unittest.TestCase):
         steps = [
             (0, {"task": "open", "goal": "planned"}),
             (1, {"goal": "working", "conf": ("abc1234", "")}),
-            (2, {"conf": ("abc1234", "| clock-t4-r1 | t.py::a | pending | abc1234 |")}),
-            (3, {"conf": ("abc1234", "| clock-t4-r1 | t.py::a | passing | def5678 |")}),
-            (4, {"conf": ("abc1234", "| clock-t4-r1 | t.py::a | replaced by clock-t5-r1 | def5678 |"), "goal": "ready for review"}),
+            (2, {"conf": ("abc1234", "| t4-r1 | t.py::a | pending | abc1234 |")}),
+            (3, {"conf": ("abc1234", "| t4-r1 | t.py::a | passing | def5678 |")}),
+            (4, {"conf": ("abc1234", "| t4-r1 | t.py::a | replaced by t5-r1 | def5678 |"), "goal": "ready for review"}),
             (5, {"goal": "accomplished", "reviewed": "reviewed:: 2026-11-07\n"}),
         ]
         cur = {"reviewed": ""}
         for n, ch in steps:
             cur.update(ch)
-            self.write("Board/Tasks/clock-t4.md", TASK.format(kind="task", id="clock-t4", component="store", state="open"))
-            self.write("Board/Goals/clock-g1.md", GOAL.format(state=cur["goal"], reviewed=cur["reviewed"]))
+            self.write("Board/Tasks/p1-t4-builders.md", TASK.format(kind="task", id="p1-t4-builders", component="store", state="open"))
+            self.write("Board/Goals/p1-clock1.md", GOAL.format(state=cur["goal"], reviewed=cur["reviewed"]))
             if "conf" in cur:
-                self.write("Conformance/clock-t4.md", CONF4.format(accepted=cur["conf"][0], rows=cur["conf"][1]))
+                self.write("Conformance/p1-t4-builders.md", CONF4.format(accepted=cur["conf"][0], rows=cur["conf"][1]))
             git(self.vault, "add", "-A")
             git(self.vault, "commit", "-q", "-m", "vault", when=T0 + n * DAY + 3600)
         self.h = R.notes_history(self.vault)
@@ -337,26 +353,26 @@ class NotesHistory(unittest.TestCase):
         return T0 + n * DAY + 3600
 
     def test_a_requirement_accepted_pending_passing_replaced(self):
-        self.assertEqual(self.h["requirements"]["clock-t4-r1"],
+        self.assertEqual(self.h["requirements"]["t4-r1"],
                          [(self.at(0), "written"), (self.at(1), "tests accepted"), (self.at(2), "pending"), (self.at(3), "passing"),
                           (self.at(4), "replaced")])
-        self.assertEqual(self.h["requirements"]["clock-g1-r1"], [(self.at(0), "written")], "a goal's own requirement")
+        self.assertEqual(self.h["requirements"]["p1-clock1-r1"], [(self.at(0), "written")], "a goal's own requirement")
 
     def test_a_goal_s_states_and_its_review(self):
-        self.assertEqual(self.h["goals"]["clock-g1"], [(self.at(0), "planned"), (self.at(1), "working"),
+        self.assertEqual(self.h["goals"]["p1-clock1"], [(self.at(0), "planned"), (self.at(1), "working"),
                                                        (self.at(4), "ready for review"), (self.at(5), "accomplished")])
-        self.assertEqual(self.h["reviewed"], [(self.at(5), "clock-g1")])
+        self.assertEqual(self.h["reviewed"], [(self.at(5), "p1-clock1")])
 
     def test_tests_accepted_and_the_commits_rows_were_rerun_at(self):
-        self.assertEqual(self.h["accepted"], [(self.at(1), "clock-t4")])
+        self.assertEqual(self.h["accepted"], [(self.at(1), "p1-t4-builders")])
         self.assertEqual(self.h["reruns"], [(self.at(3), "def5678")], "the accepted commit is no rerun; one commit once")
 
     def test_a_note_not_yet_committed_counts_at_its_time(self):
-        self.write("Conformance/clock-t4.md", CONF4.format(accepted="abc1234", rows="| clock-t4-r1 | t.py::a | failing | 9999999 |"))
+        self.write("Conformance/p1-t4-builders.md", CONF4.format(accepted="abc1234", rows="| t4-r1 | t.py::a | failing | 9999999 |"))
         later = T0 + 6 * DAY
-        os.utime(os.path.join(self.vault, "Conformance", "clock-t4.md"), (later, later))
+        os.utime(os.path.join(self.vault, "Conformance", "p1-t4-builders.md"), (later, later))
         h = R.notes_history(self.vault)
-        self.assertEqual(h["requirements"]["clock-t4-r1"][-1], (later, "failing"))
+        self.assertEqual(h["requirements"]["t4-r1"][-1], (later, "failing"))
 
     def test_counts_names_and_ids_only(self):
         text = repr(self.h)
@@ -373,26 +389,26 @@ class DesignGaps(Toy):
                    % (found, kind, "backfilled: true\n" if backfilled else "", title))
 
     def test_each_gap_on_its_first_commit_s_time(self):
-        self.note("clock-g1", "CANARY a silent spec", "build", "silent")
-        self.note("clock-g1", "CANARY two sections", "review", "contradiction")
+        self.note("p1-clock1", "CANARY a silent spec", "build", "silent")
+        self.note("p1-clock1", "CANARY two sections", "review", "contradiction")
         git(self.vault, "add", "-A")
         git(self.vault, "commit", "-q", "-m", "questions", when=T0 + 3 * DAY)
-        self.note("clock-g1", "CANARY filed later", "build", "ruling", backfilled=True)
-        os.utime(self.P("vault", "Questions", "clock-g1", "CANARY filed later.md"), (T0 + 5 * DAY, T0 + 5 * DAY))
-        git(self.vault, "mv", "Questions/clock-g1/CANARY a silent spec.md", "Questions/clock-g1/CANARY renamed.md")
+        self.note("p1-clock1", "CANARY filed later", "build", "ruling", backfilled=True)
+        os.utime(self.P("vault", "Questions", "p1-clock1", "CANARY filed later.md"), (T0 + 5 * DAY, T0 + 5 * DAY))
+        git(self.vault, "mv", "Questions/p1-clock1/CANARY a silent spec.md", "Questions/p1-clock1/CANARY renamed.md")
         git(self.vault, "commit", "-q", "-m", "rename", when=T0 + 4 * DAY)
         rec = R.read(vault=self.vault, mail=self.mail, runs=os.path.join(self.mail, "runs"), roster=self.roster,
                      owner="amelia", crew={self.store: "builders"}, kit=self.kit, tz=UTC)
         self.assertEqual(sorted(rec["gaps"]), [
-            (T0 + 3 * DAY, "clock-g1", "build", "silent", False),
-            (T0 + 3 * DAY, "clock-g1", "review", "contradiction", False),
-            (T0 + 5 * DAY, "clock-g1", "build", "ruling", True)], "a move keeps its first commit's time")
+            (T0 + 3 * DAY, "p1-clock1", "build", "silent", False),
+            (T0 + 3 * DAY, "p1-clock1", "review", "contradiction", False),
+            (T0 + 5 * DAY, "p1-clock1", "build", "ruling", True)], "a move keeps its first commit's time")
         self.assertNotIn("CANARY", repr(rec["gaps"]))
 
 
 class LetterSize(Toy):
     def test_a_letter_s_words_from_its_size_and_its_work_order(self):
-        slug = "clock-t2-%s-12-the-store" % _samples.TOY_WO_PREFIX.lower()   # the factory's own prefix, as Health reads it
+        slug = "wo12-the-store"
         self.letter("builders", 6, "orchestrator", slug, "a work package: the tests stage")
         rec = R.read(vault=self.vault, mail=self.mail, runs=os.path.join(self.mail, "runs"), roster=self.roster,
                      owner="amelia", crew={self.store: "builders"}, kit=self.kit, tz=UTC)

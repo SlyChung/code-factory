@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_fleetcheck as F  # noqa: E402
 from test_v17_7_tables import SPEC, TABLE  # noqa: E402
 
-T3 = "Board/Tasks/clock-t3.md"
+T3 = "Board/Tasks/p1-t3-builders.md"
 
 
 class Stale(F.Vault):

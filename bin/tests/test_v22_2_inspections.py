@@ -39,10 +39,11 @@ class Inspected(V.Several):
         os.makedirs(self.repo)
         self.git("init", "-q", "-b", "main")
         self.base = self.commit({"store/clock.py": "a = 1\n", "ui/page.py": "p = 1\n"})
+        self.tasks["alpha"] = self.owned_by("smiths", self.tasks["alpha"])
         for n in (1, 2):
-            r = self.run_board("add", "requirement", "alpha-t1", "The clock keeps commit %d" % n, where="planner")
+            r = self.run_board("add", "requirement", "p1-t1302-smiths", "The clock keeps commit %d" % n, where="planner")
             self.assertEqual(r.returncode, 0, r.stderr)
-        self.reqs = ["alpha-t1-r1", "alpha-t1-r2"]
+        self.reqs = ["t1302-r1", "t1302-r2"]
 
     def git(self, *args):
         r = subprocess.run(["git", "-C", self.repo, "-c", "user.name=t", "-c", "user.email=t@example.com"] + list(args),
@@ -67,9 +68,9 @@ class Inspected(V.Several):
         return self.rec().orders[oid]
 
     def report(self, kind="tests", files=None, oid=None, at=NOW, **extra):
-        """An order of alpha-t1 reported at a commit that changed `files`. -> its number."""
+        """An order of p1-t1302-smiths reported at a commit that changed `files`. -> its number."""
         if oid is None:
-            oid = self.board.add_order(self.vault, "alpha-t1", "smiths", at, who="planner", covers=self.reqs,
+            oid = self.board.add_order(self.vault, "p1-t1302-smiths", "smiths", at, who="planner", covers=self.reqs,
                                        extra=dict({"kind": kind}, **extra))
             self.board.settle(self.vault, at)
             self.board.pick(self.vault, oid, "smiths", at)
@@ -82,7 +83,7 @@ class Inspected(V.Several):
                              name or oid + ".json")
 
     def fault(self, n=1, question="exercises", where="tests/test_clock.py:1", what="it checks the name only", **more):
-        return dict({"requirement": "alpha-t1-r%d" % n, "question": question, "where": where, "what": what}, **more)
+        return dict({"requirement": "t1302-r%d" % n, "question": question, "where": where, "what": what}, **more)
 
     def file(self, oid, path):
         return self.run_board("rule", oid, "--answer", path, where="inspector")
@@ -116,7 +117,7 @@ class TheAnswer(Inspected):
         r = self.filed(oid, self.answer(oid, vault=["drift: ui/page.py:1 prints twice"]))
         self.assertEqual(self.o(oid)["status"], "done")
         self.assertIn("%s confirmed by inspector, light" % oid, r.stdout)
-        self.assertIn("row: ^alpha-t1-r1 · test_one · pending · %s" % self.o(oid)["report"]["commit"], r.stdout)
+        self.assertIn("row: ^t1302-r1 · test_one · pending · %s" % self.o(oid)["report"]["commit"], r.stdout)
         self.assertIn("tell the vault: drift: ui/page.py:1 prints twice", r.stdout)
 
     def test_the_session_s_own_reading_for_a_ruling_is_two_lines_and_a_row_each(self):
@@ -130,13 +131,13 @@ class TheAnswer(Inspected):
 
     def test_a_denial_s_rows_prove_nothing_it_denies_and_ask_nothing_of_the_owner(self):
         tests = self.report()
-        row = lambda n, result, **more: dict({"requirement": "alpha-t1-r%d" % n, "test": "t", "result": result}, **more)
+        row = lambda n, result, **more: dict({"requirement": "t1302-r%d" % n, "test": "t", "result": result}, **more)
         self.not_ruled(tests, self.answer(tests, "deny", faults=[self.fault()], rows=[row(2, "passing")]),
                        "its code is not written")
         code = self.report("code")
         fault = self.fault(question="matches", where="store/clock.py:1")
         self.not_ruled(code, self.answer(code, "deny", faults=[fault], rows=[row(1, "passing")]),
-                       "it denies alpha-t1-r1, and its row reads passing")
+                       "it denies t1302-r1, and its row reads passing")
         r = self.filed(code, self.answer(code, "deny", faults=[fault], rows=[
             row(1, "failing"), row(2, "owner run", run={"command": "make root-test", "cwd": "x", "user": "root"})]))
         self.assertNotIn("run request", r.stdout)
@@ -144,7 +145,7 @@ class TheAnswer(Inspected):
 
     def test_tests_accepted_once_it_was_freed_are_told_as_accepted(self):
         import theloop
-        oid = self.board.add_order(self.vault, "alpha-t1", "smiths", NOW, who="planner", covers=self.reqs,
+        oid = self.board.add_order(self.vault, "p1-t1302-smiths", "smiths", NOW, who="planner", covers=self.reqs,
                                    extra={"kind": "one", "phase": "tests"})
         self.board.settle(self.vault, NOW)
         self.board.pick(self.vault, oid, "smiths", NOW)
@@ -188,7 +189,7 @@ class TheAnswer(Inspected):
     def test_an_answer_in_the_wrong_form_is_never_ruled_on(self):
         oid = self.report()
         good = answers.make(self.board, self.rec(), oid, "confirm")
-        deny = answers.make(self.board, self.rec(), oid, "deny", failed=["alpha-t1-r1"])
+        deny = answers.make(self.board, self.rec(), oid, "deny", failed=["t1302-r1"])
         cases = [("looks good to me, confirm", "no JSON object"), ("[]", "no JSON object"),
                  (dict(good, verdict="accepted"), "`verdict` is confirm or deny"),
                  (dict(good, risk="medium"), "`risk` is light or strict"),
@@ -196,15 +197,15 @@ class TheAnswer(Inspected):
                  ({k: v for k, v in good.items() if k != "verdict"}, "`verdict` is missing"),
                  (dict(good, note="x"), "note: no field of the answer"),
                  (dict(good, touches=["money"], risk="strict"), "`touches`: money"),
-                 (dict(good, rows=[]), "no row for alpha-t1-r1, alpha-t1-r2"),
-                 (dict(good, rows=good["rows"] + [{"requirement": "clock-t2-r1", "result": "passing"}]), "a row names"),
+                 (dict(good, rows=[]), "no row for t1302-r1, t1302-r2"),
+                 (dict(good, rows=good["rows"] + [{"requirement": "t2-r1", "result": "passing"}]), "a row names"),
                  (dict(good, faults=deny["faults"]), "it confirms and names 1 fault"),
                  (dict(deny, faults=[]), "it denies and names no fault"),
                  (dict(deny, faults=["r1 fails"]), "fault 1 is not an object"),
                  (dict(deny, faults=[dict(deny["faults"][0], where="")]), "fault 1's `where` is missing"),
                  (dict(deny, faults=[self.fault(question="could be better")]), "is no question"),
                  (dict(deny, faults=[self.fault(question="matches")]), "is no question of a tests order"),
-                 (dict(deny, faults=[self.fault(9)]), "alpha-t1-r9 is no requirement"),
+                 (dict(deny, faults=[self.fault(9)]), "t1302-r9 is no requirement"),
                  (dict(deny, faults=[self.fault(what="word " * 600)]), "over board.answer_words (500)")]
         for doc, words in cases:
             with self.subTest(words=words):
@@ -214,7 +215,7 @@ class TheAnswer(Inspected):
         self.give(3)
         first = self.report()
         second = self.reported("beta")
-        a, b = self.answer(first, "deny", failed=["alpha-t1-r1"]), self.answer(second)
+        a, b = self.answer(first, "deny", failed=["t1302-r1"]), self.answer(second)
         self.not_ruled(first, b, "it is the answer for %s, not %s" % (second, first))
         self.filed(second, b)
         self.filed(first, a)
@@ -228,18 +229,18 @@ class TheAnswer(Inspected):
 
     def test_the_inspector_rules_from_an_answer_only_and_the_owner_as_before(self):
         oid = self.report()
-        for words in (("confirm",), ("deny", "--failed", "alpha-t1-r1", "no")):
+        for words in (("confirm",), ("deny", "--failed", "t1302-r1", "no")):
             with self.assertRaises(self.board.Refused) as e:
                 self.board.run(["rule", oid] + list(words), self.config(), "inspector", NOW)
             self.assertIn("--answer", str(e.exception))
-        self.board.run(["rule", oid, "deny", "--failed", "alpha-t1-r1", "no"], self.config(), "owner", NOW, out=lambda *_: 0)
+        self.board.run(["rule", oid, "deny", "--failed", "t1302-r1", "no"], self.config(), "owner", NOW, out=lambda *_: 0)
         self.assertEqual(self.o(oid)["status"], "picked")
 
     def test_its_own_check_says_what_the_ruling_would_refuse(self):
         oid = self.report()
         bad = self.run_board("brief", oid, "--check", self.answer(oid, rows=[]), where="inspector")
         self.assertNotEqual(bad.returncode, 0)
-        self.assertIn("no row for alpha-t1-r1", bad.stderr)
+        self.assertIn("no row for t1302-r1", bad.stderr)
         good = self.run_board("brief", oid, "--check", self.answer(oid), where="inspector")
         self.assertEqual(good.returncode, 0, good.stderr)
         self.assertEqual(self.o(oid)["status"], "reported")
@@ -261,17 +262,17 @@ class TheAnswer(Inspected):
         oid = self.report("code")
         rows = lambda got: [{"requirement": r, "test": "t", "result": g} for r, g in zip(self.reqs, got)]
         for bad in ("failing", "pending"):
-            self.not_ruled(oid, self.answer(oid, rows=rows(("passing", bad))), "its row for alpha-t1-r2 reads " + bad)
+            self.not_ruled(oid, self.answer(oid, rows=rows(("passing", bad))), "its row for t1302-r2 reads " + bad)
         twice = rows(("failing", "passing")) + rows(("passing",))
-        self.not_ruled(oid, self.answer(oid, rows=twice), "its row for alpha-t1-r1 reads failing")
+        self.not_ruled(oid, self.answer(oid, rows=twice), "its row for t1302-r1 reads failing")
         mine = rows(("passing", "owner run"))
         self.not_ruled(oid, self.answer(oid, rows=mine), "row 2 is the owner's to run: `run` holds its command, cwd and user")
         mine[1]["run"] = {"command": "make root-test", "cwd": "~/alpha", "user": "root"}
         r = self.filed(oid, self.answer(oid, rows=mine))
-        self.assertIn("run request to file, where the goal's close batch has none for it, factory board run %s: ^alpha-t1-r2, in "
+        self.assertIn("run request to file, where the goal's close batch has none for it, factory board run %s: ^t1302-r2, in "
                       "~/alpha as root: make root-test" % oid, r.stdout)
         form = ("run", oid, "--command", "make root-test", "--why", "the root test", "--where", "its row", "--cwd", self.repo,
-                "--user", "root", "--changes", "nothing", "--undo", "nothing", "--batch", "clock-g1-close")
+                "--user", "root", "--changes", "nothing", "--undo", "nothing", "--batch", "p1-clock1-close")
         self.assertNotEqual(self.run_board(*form, where="smiths").returncode, 0, "the inspector's, which ruled it")
         run = self.run_board(*form, where="inspector")
         self.assertEqual(run.returncode, 0, run.stderr)
@@ -280,11 +281,11 @@ class TheAnswer(Inspected):
         self.assertIn("run request", logged)
         self.assertNotIn("run", logged, "an order held on one, and the monitor would show it so")
         self.assertEqual((self.o(oid)["status"], [x["orders"] for x in self.rec().runs.values()]), ("done", [[oid]]))
-        self.assertIn("row: ^alpha-t1-r2 \u00b7 t \u00b7 owner run", r.stdout)
+        self.assertIn("row: ^t1302-r2 \u00b7 t \u00b7 owner run", r.stdout)
         tests = self.report()
         for bad in ("failing", "passing", "owner run"):
             row = dict(rows(("pending", bad))[1], run={"command": "x", "cwd": "x", "user": "root"})
-            self.not_ruled(tests, self.answer(tests, rows=rows(("pending",)) + [row]), "its row for alpha-t1-r2 reads " + bad,
+            self.not_ruled(tests, self.answer(tests, rows=rows(("pending",)) + [row]), "its row for t1302-r2 reads " + bad,
                            "its code is not written")
         done = rows(("pending", "passing"))
         done[1]["existing"] = True
@@ -292,8 +293,8 @@ class TheAnswer(Inspected):
         self.filed(tests, self.answer(tests, rows=done))
 
     def test_what_a_task_replaces_is_closed_with_its_last_order(self):
-        self.board.change(self.vault, "alpha-t1", {"replaces": ["clock-t2-r1"]}, "owner", NOW)
-        first, last = (self.board.add_order(self.vault, "alpha-t1", "smiths", NOW, who="planner", covers=[r],
+        self.board.change(self.vault, "p1-t1302-smiths", {"replaces": ["t2-r1"]}, "owner", NOW)
+        first, last = (self.board.add_order(self.vault, "p1-t1302-smiths", "smiths", NOW, who="planner", covers=[r],
                                             extra={"kind": "code"}) for r in self.reqs)
         self.board.settle(self.vault, NOW)
         self.board.pick(self.vault, first, "smiths", NOW)
@@ -301,7 +302,7 @@ class TheAnswer(Inspected):
         self.assertNotIn("close, each", self.filed(first, self.answer(first)).stdout)
         self.board.pick(self.vault, last, "smiths", NOW)
         self.report(oid=last)
-        self.assertIn("close, each in its own task's note: ^clock-t2-r1, replaced by ^alpha-t1-r1, ^alpha-t1-r2",
+        self.assertIn("close, each in its own task's note: ^t2-r1, replaced by ^t1302-r1, ^t1302-r2",
                       self.filed(last, self.answer(last)).stdout)
 
 
@@ -353,14 +354,14 @@ class TheBrief(Inspected):
         return r.stdout
 
     def test_a_run_recorded_met_is_not_asked_for_again(self):
-        r = {"id": "alpha-t1-r3", "text": "It is installed", "lines": ["  run:: owner", "  met:: he ran it on 12-20, exit 0"]}
+        r = {"id": "t1302-r3", "text": "It is installed", "lines": ["  run:: owner", "  met:: he ran it on 12-20, exit 0"]}
         self.assertIn("its row is `passing` where the place it is met at shows that he ran it, with exit 0",
                       " ".join(self.ins._marks(r, self.ins.MET, met=True)))
 
     def test_it_names_a_run_of_the_owner_s_that_ended_well(self):
-        r = self.run_board("add", "requirement", "alpha-t1", "The clock is installed", "--run-owner", where="planner")
+        r = self.run_board("add", "requirement", "p1-t1302-smiths", "The clock is installed", "--run-owner", where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.reqs.append("alpha-t1-r3")
+        self.reqs.append("t1302-r3")
         first = self.report()
         self.filed(first, self.answer(first))
         oid = self.report("code", files={"store/clock.py": "a = 3\n"})
@@ -375,28 +376,28 @@ class TheBrief(Inspected):
         words = "or `passing` where one that ended with exit 0 is that run, made on the code as it is now: a-run (%s, 2027-01-15 08:00 UTC)" % first
         self.assertNotIn("a-run", said("ran, exit 2", NOW))
         self.assertIn(words, said("ran, exit 0", NOW))
-        self.board.rule(self.vault, oid, "deny", "no", "inspector", NOW + MIN, failed=["alpha-t1-r1"], denials_before_stuck=9)
+        self.board.rule(self.vault, oid, "deny", "no", "inspector", NOW + MIN, failed=["t1302-r1"], denials_before_stuck=9)
         self.report("code", files={"store/clock.py": "a = 4\n"}, oid=oid, at=NOW + 2 * MIN)
         self.assertNotIn("a-run", self.brief(oid), "run before the denial: the code has changed since")
         self.assertIn("a-run", said("ran, exit 0", NOW + 3 * MIN))
         with self.board.locked(self.vault):                  # the denied order withdrawn, another in its place
             o = json.loads(json.dumps(self.o(oid)))
-            new = dict(o, id="wo-%d" % 99, rulings=[])
+            new = dict(o, id="wo99", rulings=[])
             self.board._save_many(self.vault, self.rec(), [("orders", dict(o, status="withdrawn")), ("orders", new)], "test", NOW, "set")
-        self.assertNotIn("a-run", said("ran, exit 0", NOW, "wo-%d" % 99), "it ran on the code of the order denied")
+        self.assertNotIn("a-run", said("ran, exit 0", NOW, "wo99"), "it ran on the code of the order denied")
 
     def test_it_gives_the_order_whole(self):
         oid = self.report()
         said = self.brief(oid)
-        for words in ("a tests order of alpha-t1", "look 1", self.repo, self.o(oid)["report"]["commit"],
-                      "- ^alpha-t1-r1 The clock keeps commit 1 [test: test_r1]", "skill inspect-a-tests-order",
+        for words in ("a tests order of p1-t1302-smiths", "look 1", self.repo, self.o(oid)["report"]["commit"],
+                      "- ^t1302-r1 The clock keeps commit 1 [test: test_r1]", "skill inspect-a-tests-order",
                       "at most 500 words", "%s-look-1.json" % oid, "not marked", "not built ("):
             with self.subTest(words=words):
                 self.assertIn(words, said)
         self.assertNotIn("matches (", said, "a code order's question")
 
     def test_an_order_whose_task_names_no_repository_is_found_by_its_commit(self):
-        self.board.change(self.vault, "alpha-t1", {"component": ""}, "planner", NOW)
+        self.board.change(self.vault, "p1-t1302-smiths", {"component": ""}, "planner", NOW)
         oid = self.report()
         self.assertIn("repository: alpha at %s" % self.repo, self.brief(oid))
         os.rename(self.repo, self.repo + "-gone")
@@ -414,27 +415,27 @@ class TheBrief(Inspected):
         self.assertIn("helpers: at most 5 at once", self.brief(oid))
 
     def test_it_says_which_requirement_nobody_here_runs_a_test_for(self):
-        r = self.run_board("add", "requirement", "alpha-t1", "The clock keeps commit 3", "--run-owner", where="planner")
+        r = self.run_board("add", "requirement", "p1-t1302-smiths", "The clock keeps commit 3", "--run-owner", where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.ins._marks({"lines": ["  check:: vault \u00b7 Specs/The clock.md", "  spec:: ^clock-r7"]}),
                          ["  no test: `factory check vault 'Specs/The clock.md'` decides it, at the vault's commit"])
         self.assertIn("its row is `passing`", self.ins._marks({"lines": ["  run:: owner"]}, "met", ["r-1"])[0])
         self.assertIn("`factory check vault` decides it", self.ins._marks({"lines": ["  check:: vault"]})[0])
-        self.reqs.append("alpha-t1-r3")
+        self.reqs.append("t1302-r3")
         said = self.brief(self.report())
         self.assertEqual(said.count("the owner's to run"), 1)
         self.assertNotIn("its row is `owner run`", said, "a tests order's is `pending`")
-        self.assertIn("its row is `owner run`, with its `run`", self.brief(self.report("code")).split("^alpha-t1-r3")[1])
+        self.assertIn("its row is `owner run`, with its `run`", self.brief(self.report("code")).split("^t1302-r3")[1])
 
     def test_it_says_where_the_section_of_each_requirement_is(self):
         for text, spec in (("The clock keeps commit 3", "clock-r7"), ("The clock keeps commit 4", "clock-r8")):
-            r = self.run_board("add", "requirement", "alpha-t1", text, "--spec", spec, where="planner")
+            r = self.run_board("add", "requirement", "p1-t1302-smiths", text, "--spec", spec, where="planner")
             self.assertEqual(r.returncode, 0, r.stderr)
         page = os.path.join(self.vault, "Specs", "The clock.md")
         os.makedirs(os.path.dirname(page), exist_ok=True)
         with open(page, "w") as h:
             h.write("# The clock\n\n## Keeping\n\n- The clock keeps commit 3 ^clock-r7\n")
-        self.reqs += ["alpha-t1-r3", "alpha-t1-r4"]
+        self.reqs += ["t1302-r3", "t1302-r4"]
         said = self.brief(self.report())
         self.assertIn("its section: the one holding ^clock-r7 in %s" % page, said)
         self.assertIn("its section: ^clock-r8, on no spec page", said)
@@ -444,18 +445,18 @@ class TheBrief(Inspected):
         self.deny(oid, self.fault(1, what="it pins the header"), self.fault(2, "can pass"))
         self.report(oid=oid, files={"tests/test_other.py": "y = 2\n"}, at=NOW + MIN)
         said = self.brief(oid)
-        for words in ("look 2", "alpha-t1-r1, exercises, at tests/test_clock.py:1: it pins the header",
-                      "alpha-t1-r2, can pass", "changed since the last look: tests/test_other.py", "`later`",
+        for words in ("look 2", "t1302-r1, exercises, at tests/test_clock.py:1: it pins the header",
+                      "t1302-r2, can pass", "changed since the last look: tests/test_other.py", "`later`",
                       "it loses data (loses data)"):
             with self.subTest(words=words):
                 self.assertIn(words, said)
 
     def test_a_denial_from_before_this_release_is_given_by_its_notes(self):
         oid = self.report()
-        self.board.rule(self.vault, oid, "deny", "the old notes", "inspector", NOW, failed=["alpha-t1-r1"])
+        self.board.rule(self.vault, oid, "deny", "the old notes", "inspector", NOW, failed=["t1302-r1"])
         self.report(oid=oid, at=NOW + MIN)
         said = self.brief(oid)
-        self.assertIn("failed alpha-t1-r1: the old notes", said)
+        self.assertIn("failed t1302-r1: the old notes", said)
         self.assertIn("changed since the last look: it cannot be told", said)
 
     def test_only_the_inspector_s_own_reading_starts_the_ruling(self):

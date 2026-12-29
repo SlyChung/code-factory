@@ -39,7 +39,7 @@ ORDER_READS_A_TURN = 2500
 
 def WO(n):
     """An invented order id (`wo-` and a number), spelled as catchup.py and day.py spell theirs."""
-    return "wo-%d" % n
+    return "wo%d" % n
 
 COUNTING = [None]
 OPENS = collections.Counter()
@@ -191,7 +191,7 @@ class TheWatchersTurn(unittest.TestCase):
         with open(floor.record_path(config), "rb") as h:
             before = h.read()
         now = self.day.end if getattr(self.day, "end", None) else time.time()
-        for name, call in (("reserve_number", lambda: floor.reserve_number(config)),
+        for name, call in (("reserve_number", lambda: floor.reserve_number(config, "work")),
                            ("task_once", lambda: floor.task_once(config, task, "a-key-no-one-took")),
                            ("start_result", lambda: floor.start_result(config, "builders", 0, "", "", now)),
                            ("counted", lambda: floor.counted(config, "a-kind", "a-name", now)),
@@ -214,7 +214,7 @@ class TheWatchersTurn(unittest.TestCase):
             before = h.read()
         with self.assertRaises(RuntimeError):
             with floor.Locked(config, orders=False) as data:
-                data["orders"][WO(9998)] = {"task": "x-t1"}
+                data["orders"][WO(9998)] = {"task": "p1-t2201-builders"}
                 data["counted"] = ["changed"]
         with open(floor.record_path(config), encoding="utf-8") as h:
             self.assertEqual(h.read(), before)        # fails closed: nothing written
@@ -268,7 +268,7 @@ class TheWatchersTurn(unittest.TestCase):
             raise D.board.Refused("the vault's index is held")
         D.board.put_floor_orders = refuse
         self.addCleanup(setattr, D.board, "put_floor_orders", real)
-        self.assertGreater(floor.number_of(floor.reserve_number(config)), 5000)
+        self.assertGreater(floor.number_of(floor.reserve_number(config, "work")), 5000)
         self.assertIn(WO(5000), floor.own(config)["orders_pending"])
 
     @staticmethod

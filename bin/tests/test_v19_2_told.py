@@ -32,7 +32,7 @@ class Told(L.Loop):
 
     def held_on_both(self):
         q = self.board.ask(self.vault, self.wo, "keeper", "Which clock?", who="builders", now=NOW)
-        self.board.file_run(self.vault, self.wo, "R-%d" % 3, who="builders", now=NOW)
+        self.board.file_run(self.vault, self.wo, "run3", who="builders", now=NOW)
         return q
 
     def told(self, stem="builders"):
@@ -49,7 +49,7 @@ class Told(L.Loop):
         self.run_pass(NOW + MIN)
         self.assertEqual(self.board.load(self.vault).orders[self.wo]["status"], "held")
         self.assertEqual(self.told(), [])
-        self.board.result(self.vault, "R-%d" % 3, "passed", who="kit", now=NOW)
+        self.board.result(self.vault, "run3", "passed", who="kit", now=NOW)
         self.run_pass(NOW + 2 * MIN)
         self.assertEqual(self.board.load(self.vault).orders[self.wo]["status"], "open")
         self.assertEqual(len(self.told()), 1)
@@ -60,7 +60,7 @@ class Told(L.Loop):
     def test_being_told_changes_nothing_on_the_board(self):
         q = self.held_on_both()
         self.board.answer(self.vault, q, "yes", who="keeper", now=NOW)
-        self.board.result(self.vault, "R-%d" % 3, "passed", who="kit", now=NOW)
+        self.board.result(self.vault, "run3", "passed", who="kit", now=NOW)
         self.run_pass()
         log = self.board.log_entries(self.vault)
         self.run_pass(NOW + MIN)
@@ -71,7 +71,7 @@ class Told(L.Loop):
         self.up.discard("builders")
         q = self.held_on_both()
         self.board.answer(self.vault, q, "yes", who="keeper", now=NOW)
-        self.board.result(self.vault, "R-%d" % 3, "passed", who="kit", now=NOW)
+        self.board.result(self.vault, "run3", "passed", who="kit", now=NOW)
         self.run_pass()
         self.assertEqual(self.told(), [])
         self.up.add("builders")

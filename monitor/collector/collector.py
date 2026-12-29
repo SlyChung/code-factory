@@ -52,6 +52,7 @@ import efficiency        # noqa: E402
 import history_store     # noqa: E402
 import compactions       # noqa: E402  (v17.9, K1)
 import letters_source    # noqa: E402
+import mailnames         # noqa: E402
 import figures           # noqa: E402  (v18.7, K3: the figures file for the MCP server's tools)
 import devices as devices_mod  # noqa: E402
 import front_door as front_door_mod  # noqa: E402  (v21.1, K1)
@@ -172,7 +173,7 @@ class App:
         self._sent = {"alarm": "null"}     # event name -> last JSON broadcast by poll_once (v17.3: no alarm to start)
         self._sent["halt"] = json.dumps(self.halt(), ensure_ascii=False)   # V20 (H5): the snapshot carries the first
         self.failing = {}   # v15.1: a polled part that keeps failing -> {since, error}, its first failure and its type
-        self.mail = None
+        self.mail, self._vault = None, vault_dir
         if mail_dir:
             self.mail = mail_source.MailSource(mail_dir, self.usage_src.tz)
             self.mail.refresh()     # the initial load: in the snapshot, no events
@@ -449,11 +450,15 @@ class App:
                 doc["idle_compaction"] = []
         return code, doc
 
-    def _asking(self, msg):
-        return dict(msg, asks=msg["id"] in self._asks and not msg.get("handled"))
+    def _asking(self, msg, known=None):
+        about = mailnames.about(msg["id"] + ".md", known or health_source.names_now(self._vault)) or {}
+        return dict(msg, asks=msg["id"] in self._asks and not msg.get("handled"), task=about.get("task") or about.get("goal"))
 
     def messages(self):
-        return [self._asking(m) for m in self.mail.messages()] if self.mail is not None else []
+        if self.mail is None:
+            return []
+        known = health_source.names_now(self._vault)             # once for them all: each asking looks at every file of the board
+        return [self._asking(m, known) for m in self.mail.messages()]
 
     def poll_mail(self):
         """Rescan the mail directories; one `mail` event per new or changed message. Logs nothing about letters."""

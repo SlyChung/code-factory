@@ -8,5 +8,5 @@ tags: [home]
 The toy factory: an invented store that commits on a tick clock.
 
 - [[The Tick Clock]] · [[Store to Ledger]]
-- [[clock-g1]] · [[clock-g2]]
+- [[p1-clock1]] · [[p1-clock2]]
 - [[Rules]] · [[Components]] · [[Glossary]]

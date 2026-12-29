@@ -22,7 +22,7 @@ class RunForm(L.Loop):
     def whole(self, **change):
         fields = {"--command": "make install", "--why": "the clock needs its service installed",
                   "--where": "the code is built, the service is not installed", "--cwd": self.root, "--user": "root",
-                  "--changes": "installs the clock's service", "--undo": "make uninstall", "--batch": "clock-g1-open"}
+                  "--changes": "installs the clock's service", "--undo": "make uninstall", "--batch": "p1-clock1-open"}
         fields.update(change)
         args = []
         for k, v in fields.items():
@@ -50,8 +50,8 @@ class RunForm(L.Loop):
         req = fleetruns.parse(self.config(), os.path.join(self.root, "mail", "runs", name))
         f = req["fields"]
         self.assertEqual((f["task"], f["wo"], f["from"], f["purpose"], f["cwd"], f["user"], f["batch"]),
-                         ("clock-t2", self.wo[len("wo-"):], "builders", "the clock needs its service installed",
-                          self.root, "root", "clock-g1-open"))
+                         ("p1-t2-builders", str(self.board.order_number(self.wo)), "builders", "the clock needs its service installed",
+                          self.root, "root", "p1-clock1-open"))
         self.assertEqual(req["block"].strip(), "make install")
         o = self.order()
         self.assertEqual((o["status"], o["where"]), ("held", "the code is built, the service is not installed"))

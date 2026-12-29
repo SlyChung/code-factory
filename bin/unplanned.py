@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """v19.3 (K3, K9): the unplanned board, and when a goal opens.
 
-The unplanned board is every open gap of the board's record (`gaps/gap-<n>.json`): its level (scope, goal, task, or
+The unplanned board is every open gap of the board's record (`gaps/<gap>.json`): its level (scope, goal, task, or
 order: a task with no work orders), its phase, what is missing, its kind (the gap hunt's kinds), what it holds up, who
 has it and since when; and the rows a kit check adds, computed at every read and never stored. Who has a gap is worked
 out, never set: the owner for one the vault escalated, from its escalation; the planner for a work-order gap; the vault
@@ -21,6 +21,7 @@ import re
 
 import board
 import vaultnotes
+import names as naming  # noqa: E402
 
 LEVELS = ("scope", "goal", "task", "order")
 OPENING = ("goal", "task")                  # the levels that hold a goal from opening (K9)
@@ -29,16 +30,15 @@ RULES = ("uncovered", "covers nothing", "untested", "no orders", "no must-finish
 WORK = ("tests", "code", "one", None)       # a task's work orders by kind; mail, issue, question and built are not
 BY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:#/-]{0,79}$")
 USAGE = ("usage: factory board gap add <phase> <level> \"<what is missing>\" [--kind <kind>] [--holds <id>,...] | "
-         "gap close <gap-n> --by <change order or board change> | gap escalate <gap-n> --why \"<why the owner>\"")
+         "gap close <gap> --by <change order or board change> | gap escalate <gap> --why \"<why the owner>\"")
 
 
 # ---------------------------------------------------------------- the gap commands
 
 def _phase(text):
-    p = str(text or "")
-    p = p[len("phase-"):] if p.startswith("phase-") else p
-    if not vaultnotes.PHASE_RE.fullmatch(p):
-        raise board.Refused("gap add: the phase is a number, 0.5 allowed, one decimal at most, not %r" % text)
+    p = naming.phase_number(text)
+    if p is None:
+        raise board.Refused("gap add: the phase is a number, with a letter for one added between two (8, 8b), not %r" % text)
     return p
 
 
@@ -50,7 +50,7 @@ def gap(vault, args, who, now):
             raise board.Refused(USAGE)
         if not by or not BY_RE.fullmatch(by):
             raise board.Refused("gap close: --by names what filled it, one name: the change order, or the board's part "
-                                "or commit that landed (like --by co-3, --by clock-t4)")
+                                "or commit that landed (like --by co-3, --by p1-t4-builders)")
         # the review of #45 (spec 8): who settled it, from who closes it: an escalated gap was the owner's ruling
         return _settle(vault, rest[1], who, now, "gap close", lambda g: dict(
             g, closed=now, closed_by=by, settled_by="owner" if g.get("escalated") else who))
@@ -84,13 +84,19 @@ def gap(vault, args, who, now):
     if not missing:
         raise board.Refused("gap add: say what is missing")
     return board.add(vault, "gaps", lambda rec: {
-        "id": board._next(rec.gaps, board.GAP_RE, "gap-"), "phase": phase, "level": level, "kind": kind,
+        "id": board._next(rec, "gaps", *_of(rec, board._names(holds), phase)), "phase": phase, "level": level, "kind": kind,
         "missing": missing, "holds": board._names(holds), "opened": now, "closed": None}, who, now)["id"]
+
+
+def _of(rec, holds, phase):
+    """The task a gap's name says it is of, where it holds that one alone, and its phase."""
+    return holds[0] if len(holds) == 1 and holds[0] in rec.tasks else None, phase
 
 
 def _settle(vault, gid, who, now, what, apply):
     with board.locked(vault):
         rec = board.load(vault)
+        gid = rec.known().now(gid)
         if gid not in rec.gaps:
             raise board.Refused("%s: %s is no gap of the board" % (what, gid))
         if rec.gaps[gid].get("closed"):
@@ -105,8 +111,7 @@ def _settle(vault, gid, who, now, what, apply):
 
 def _n(nid):
     """A gap's or an order's number, for order."""
-    m = re.match(r"^(?:gap|wo)-([0-9]+)$", nid or "")
-    return int(m.group(1)) if m else 10 ** 9
+    return naming.number_in("gaps", nid) or naming.number_in("orders", nid) or 10 ** 9
 
 
 def _added(log):
@@ -169,12 +174,12 @@ def coverage_rows(rec, log=None):
 
     import closing
     st = closing.of(rec)                       # v22.3 (K1): a goal's requirement no must-finish task proves
-    for n in sorted(n for n, p in st.phases.items() if not p.get("closed") and (
-            n in st.on or any(closing.listed(rec.tasks[t]) for t in st.tasks(n)))):
+    for n in sorted((n for n, p in st.phases.items() if not p.get("closed") and (
+            n in st.on or any(closing.listed(rec.tasks[t]) for t in st.tasks(n)))), key=naming.phase_key):
         out.extend({"gap": "kit", "rule": "no must-finish", "level": "goal", "phase": n, "kind": "coverage",
                     "missing": "%s: no must-finish task proves it" % r, "holds": [gid], "who": "planner", "since": None,
                     "closed": None, "closed_by": None} for gid, r in st.uncovered(n))
-    for tid in sorted(rec.tasks):
+    for tid in sorted(rec.tasks, key=naming.sort_key):
         if board.aside(rec, tid):               # v22.3 (K4): set aside: no order is asked for it
             continue
         orders = sorted((o for o in board.task_orders(rec, tid) if o.get("kind") in WORK), key=lambda o: _n(o["id"]))
@@ -211,7 +216,7 @@ def view(rec, log=None, phase=None, closed=False):
         rows = [r for r in rows if r["phase"] == _phase(phase)]
 
     def key(r):
-        return (str(r["phase"] or ""), LEVELS.index(r["level"]) if r["level"] in LEVELS else len(LEVELS), _n(r["gap"]),
+        return (bool(r["phase"]), naming.phase_key(r["phase"]), LEVELS.index(r["level"]) if r["level"] in LEVELS else len(LEVELS), _n(r["gap"]),
                 RULES.index(r["rule"]) if r["rule"] in RULES else -1, r["missing"])
     return sorted(rows, key=key)
 

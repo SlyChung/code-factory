@@ -31,18 +31,18 @@ by: owner
 
 # D-0001 One commit a tick
 
-Proven by [[clock-t2#^clock-t2-r1]] and [[clock-g1#^clock-g1-r1]].
+Proven by [[p1-t2-builders#^t2-r1]] and [[p1-clock1#^p1-clock1-r1]].
 """
 CONFORMANCE = """---
 type: conformance
-task: "[[clock-t2]]"
+task: "[[p1-t2-builders]]"
 ---
 
-# clock-t2 conformance
+# p1-t2-builders conformance
 
 | Requirement | Test | Result |
 | --- | --- | --- |
-| [[clock-t2#^clock-t2-r1]] | test_one_commit | passing |
+| [[p1-t2-builders#^t2-r1]] | test_one_commit | passing |
 """
 LINK_RE = re.compile(r"\[\[([^\]|#]+)#\^([^\]|]+)\]\]")
 
@@ -52,8 +52,8 @@ class Rendered(W.Watch):
         super().setUp()
         shutil.rmtree(os.path.join(self.root, "vault"))
         self.vault = R.toy_vault(self.root)
-        for rel, text in (("Specs/The Tick Clock.md", SPEC), ("Decisions/clock-g1/D-0001 One commit a tick.md", DECISION),
-                          ("Conformance/clock-g1/clock-t2.md", CONFORMANCE)):
+        for rel, text in (("Specs/The Tick Clock.md", SPEC), ("Decisions/p1-clock1/D-0001 One commit a tick.md", DECISION),
+                          ("Conformance/p1-clock1/p1-t2-builders.md", CONFORMANCE)):
             path = os.path.join(self.vault, rel)
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w") as h:
@@ -70,7 +70,7 @@ class Rendered(W.Watch):
     def links_resolve(self):
         """Every [[note#^block]] in the spec, the decision and the conformance note names a block its note holds."""
         missing = []
-        for rel in ("Decisions/clock-g1/D-0001 One commit a tick.md", "Conformance/clock-g1/clock-t2.md"):
+        for rel in ("Decisions/p1-clock1/D-0001 One commit a tick.md", "Conformance/p1-clock1/p1-t2-builders.md"):
             with open(os.path.join(self.vault, rel)) as h:
                 for note, block in LINK_RE.findall(h.read()):
                     hits = [os.path.join(d, f) for d, _, fs in os.walk(os.path.join(self.vault, "Board")) for f in fs
@@ -84,35 +84,35 @@ class Rendered(W.Watch):
         before = self.check()
         self.board.convert(self.vault, now=W.NOW)
         self.assertEqual(self.check(), before)
-        self.board.change(self.vault, "clock-t2", {"rank": "4", "log": "11-29 ranked"}, who="vault", now=W.NOW)
-        self.board.add_requirement(self.vault, "clock-t2", "The store keeps every tick.", who="vault", now=W.NOW)
+        self.board.change(self.vault, "p1-t2-builders", {"rank": "4", "log": "11-29 ranked"}, who="vault", now=W.NOW)
+        self.board.add_requirement(self.vault, "p1-t2-builders", "The store keeps every tick.", who="vault", now=W.NOW)
         self.assertEqual(self.check(), before)
 
     def test_links_to_requirements_resolve_after_a_change(self):
         self.assertEqual(self.links_resolve(), [])
         self.board.convert(self.vault, now=W.NOW)
-        self.board.change(self.vault, "clock-t2", {"rank": "4"}, who="vault", now=W.NOW)
-        self.board.add_requirement(self.vault, "clock-t2", "The store keeps every tick.", who="vault", now=W.NOW)
-        self.board.change(self.vault, "clock-g1", {"target": "2026-12"}, who="vault", now=W.NOW)
+        self.board.change(self.vault, "p1-t2-builders", {"rank": "4"}, who="vault", now=W.NOW)
+        self.board.add_requirement(self.vault, "p1-t2-builders", "The store keeps every tick.", who="vault", now=W.NOW)
+        self.board.change(self.vault, "p1-clock1", {"target": "2026-12"}, who="vault", now=W.NOW)
         self.assertEqual(self.links_resolve(), [])
-        self.assertTrue(os.path.isfile(os.path.join(self.vault, "Board/Tasks/clock-g1/clock-t2.md")), "today's path")
+        self.assertTrue(os.path.isfile(os.path.join(self.vault, "Board/Tasks/p1-clock1/p1-t2-builders.md")), "today's path")
 
     def test_each_rendered_note_says_it_is_generated(self):
         self.board.convert(self.vault, now=W.NOW)
-        for rel in ("Board/Tasks/clock-g1/clock-t2.md", "Board/Tasks/gauge-g2/gauge-t1.md", "Board/Goals/clock-g1.md"):
+        for rel in ("Board/Tasks/p1-clock1/p1-t2-builders.md", "Board/Tasks/p1-gauge2/p1-t1301-builders.md", "Board/Goals/p1-clock1.md"):
             with open(os.path.join(self.vault, rel)) as h:
                 self.assertIn(self.board.GENERATED, h.read(), rel)
 
     def test_a_rendered_note_is_never_read_back_as_the_source(self):
         self.board.convert(self.vault, now=W.NOW)
-        note = os.path.join(self.vault, "Board/Tasks/clock-g1/clock-t2.md")
+        note = os.path.join(self.vault, "Board/Tasks/p1-clock1/p1-t2-builders.md")
         with open(note) as h:
             text = h.read()
         with open(note, "w") as h:            # a hand edit past the fence
             h.write(text.replace("rank: 2", "rank: 99"))
         import floor
-        self.assertEqual(floor.task_props(self.config(), "clock-t2")["rank"], "2")
-        self.assertEqual(dict(self.board.note_texts(self.vault, "Tasks"))["Board/Tasks/clock-g1/clock-t2.md"].count(
+        self.assertEqual(floor.task_props(self.config(), "p1-t2-builders")["rank"], "2")
+        self.assertEqual(dict(self.board.note_texts(self.vault, "Tasks"))["Board/Tasks/p1-clock1/p1-t2-builders.md"].count(
             "rank: 2"), 1)
 
 
@@ -123,28 +123,28 @@ class EveryReader(Rendered):
     def test_the_shared_reader_reads_the_record_not_the_file(self):
         import vaultnotes
         self.board.convert(self.vault, now=W.NOW)
-        note = os.path.join(self.vault, "Board/Tasks/clock-g1/clock-t2.md")
+        note = os.path.join(self.vault, "Board/Tasks/p1-clock1/p1-t2-builders.md")
         with open(note) as h:
             text = h.read()
         with open(note, "w") as h:            # a hand edit past the fence
             h.write(text.replace("rank: 2", "rank: 99"))
         self.assertIn("rank: 2", vaultnotes.read_note(note))
-        stray = os.path.join(self.vault, "Board/Tasks/clock-g1/clock-t9.md")
+        stray = os.path.join(self.vault, "Board/Tasks/p1-clock1/p1-t9-builders.md")
         with open(stray, "w") as h:
-            h.write(text.replace("clock-t2", "clock-t9"))
+            h.write(text.replace("p1-t2-builders", "p1-t9-builders"))
         listed = [rel for rel, _ in vaultnotes.grouped_notes(os.path.join(self.vault, "Board", "Tasks"), vault=self.vault)]
-        self.assertNotIn(os.path.join("clock-g1", "clock-t9.md"), listed, "a note the record does not hold is not read")
-        self.assertIn(os.path.join("clock-g1", "clock-t2.md"), listed)
+        self.assertNotIn(os.path.join("p1-clock1", "p1-t9-builders.md"), listed, "a note the record does not hold is not read")
+        self.assertIn(os.path.join("p1-clock1", "p1-t2-builders.md"), listed)
         with self.assertRaises(vaultnotes.Malformed):
             vaultnotes.read_note(stray)
 
     def test_an_unreadable_record_moves_nothing_and_says_so(self):
         import vaultnotes
         self.board.convert(self.vault, now=W.NOW)
-        with open(os.path.join(self.vault, "Board/record/tasks/clock-g1/clock-t2.json"), "w") as h:
+        with open(os.path.join(self.vault, "Board/record/tasks/p1-clock1/p1-t2-builders.json"), "w") as h:
             h.write("{ not json")
         with self.assertRaises(vaultnotes.Malformed) as e:
-            vaultnotes.read_note(os.path.join(self.vault, "Board/Tasks/clock-g1/clock-t2.md"))
+            vaultnotes.read_note(os.path.join(self.vault, "Board/Tasks/p1-clock1/p1-t2-builders.md"))
         self.assertIn("record", str(e.exception))
         import floor
         # v19.3 (K1): the planner's list, where the orchestrator's was

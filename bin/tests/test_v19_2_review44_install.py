@@ -38,10 +38,10 @@ class DoneBeforeTheConversion(C.Running):
 
     def setUp(self):
         super().setUp()
-        self.wo = "wo-%d" % 41
+        self.wo = "wo41"
         os.makedirs(self.P("_tools/floor"), exist_ok=True)
         with open(self.P("_tools/floor/orders.json"), "w") as h:     # what v19.0's floor left: finished, at code done
-            json.dump({"orders": {self.wo: {"number": self.wo, "task": "clock-t7", "trade": "builders",
+            json.dump({"orders": {self.wo: {"number": self.wo, "task": "p1-t7-builders", "trade": "builders",
                                             "stage": "code done", "commits": {"tests": "abc1234", "code": "def5678"},
                                             "issued_at": self.T0 - 9 * C.DAY, "moved_at": self.T0 - 8 * C.DAY,
                                             "rejections": 0, "verdicts": [], "waits_on": []}},
@@ -76,26 +76,26 @@ class DoneBeforeTheConversion(C.Running):
         out = self.install()
         rec = board.load(self.P("vault"))
         self.assertEqual(rec.orders[self.wo]["status"], "done")
-        self.assertEqual(rec.tasks["clock-t7"]["front"]["state"], "done")
-        self.assertIn("%s (clock-t7, reported): done, its task was done before the conversion" % self.wo, out)
+        self.assertEqual(rec.tasks["p1-t7-builders"]["front"]["state"], "done")
+        self.assertIn("%s (p1-t7-builders, reported): done, its task was done before the conversion" % self.wo, out)
         self.assertIn("worked-out states the install leaves", out)
         end = out.find("window open until")
         self.assertLess(out.index("worked-out states the install leaves"), end if end >= 0 else out.index("installed v19.2"),
                         "in the plan, before anything is written")
         self.watcher_turn()
         rec = board.load(self.P("vault"))
-        self.assertEqual(rec.tasks["clock-t7"]["front"]["state"], "done", "the watcher's turn keeps it")
+        self.assertEqual(rec.tasks["p1-t7-builders"]["front"]["state"], "done", "the watcher's turn keeps it")
         self.assertNotIn(self.wo, [j["order"] for j in board.jobs(rec, "inspector", rules=True)])
         self.assertEqual([o["id"] for o in rec.orders.values() if o.get("kind") == "built"], [],
                          "no built order for a task done before the loop began")
 
     def test_a_task_whose_tests_are_with_the_inspector_stays_claimed(self):
         out = self.install()
-        self.assertNotIn("clock-t22 claimed -> proposed done", out)
+        self.assertNotIn("p1-t22-builders claimed -> proposed done", out)
         self.watcher_turn()
         rec = board.load(self.P("vault"))
-        self.assertEqual([o["status"] for o in board.task_orders(rec, "clock-t22")], ["reported"])
-        self.assertEqual(rec.tasks["clock-t22"]["front"]["state"], "claimed")
+        self.assertEqual([o["status"] for o in board.task_orders(rec, "p1-t22-builders")], ["reported"])
+        self.assertEqual(rec.tasks["p1-t22-builders"]["front"]["state"], "claimed")
 
 
 if __name__ == "__main__":

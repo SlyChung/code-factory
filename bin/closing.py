@@ -28,6 +28,7 @@ import time
 
 import board
 import vaultnotes
+import names as naming  # noqa: E402
 
 MUST, PUNCH = "must", "punch"
 WAYS = ("merged", "dropped", "moved")
@@ -153,7 +154,7 @@ class Standing:
         return str((goal.get("front") or {}).get("phase") or "")
 
     def tasks(self, number):
-        return sorted(t for t in self.rec.tasks if self.phase(t) == number)
+        return sorted((t for t in self.rec.tasks if self.phase(t) == number), key=naming.sort_key)
 
     def done(self, task):
         if task not in self._done:
@@ -431,7 +432,7 @@ def demand(config, rec):
 # ---------------------------------------------------------------- setting the lists (K1)
 
 def _phase_of(rec, number):
-    pid = number if str(number).startswith("phase-") else board.phase_id(number)
+    pid = board.phase_id(number)
     if pid not in rec.phases:
         raise board.Refused("%s is no phase of the board" % pid)
     return rec.phases[pid]
@@ -611,7 +612,7 @@ def left_words(item):
 
 def _under_way(rec, tid):
     """The first order of a task whose work is begun and not over (under_way)."""
-    for o in sorted(rec.orders.values(), key=lambda o: o["id"]):
+    for o in sorted(rec.orders.values(), key=lambda o: naming.sort_key(o["id"])):
         if o.get("task") == tid and under_way(rec, o):
             return o
     return None
@@ -788,7 +789,7 @@ def merge(vault, tid, into, why, who, now, ticked=()):
         if bare:                                  # no test proves the vault's, and its check reads form only: the words are its own
             raise board.Refused("merge: %s has no requirement yet, and would be judged by its text no more: first `factory board add "
                                 "requirement %s \"<one sentence>\"`" % (bare[0], bare[0]))
-        used = [int(r["id"].rsplit("-r", 1)[1]) for r in board.requirements(target) if re.search(r"-r[0-9]+$", r["id"])]
+        used = [(naming.requirement_of(r["id"]) or (None, 0))[1] for r in board.requirements(target)] + [target.get("last") or 0]
         n, block = max([0] + used), next((b for b in target["body"] if "requirements" in b), None)
         moved = board.requirements(rec.tasks[tid]) or [_said_as_one(rec.tasks[tid], tid)]
         if block is None:
@@ -796,21 +797,22 @@ def merge(vault, tid, into, why, who, now, ticked=()):
             target["body"] += [{"text": ["", "## Requirements", ""]}, block]
         if not board.requirements(target):        # its own fault first
             n += 1
-            block["requirements"].insert(0, _said_as_one(target, "%s-r%d" % (into, n)))
+            block["requirements"].insert(0, _said_as_one(target, naming.requirement(into, n)))
         own = [r["id"] for r in board.requirements(target)]       # what an order that covers none was written for, and is judged by
         orders = [("orders", dict(o, covers=own)) for o in board.task_orders(rec, into) if o["status"] != "withdrawn" and not o.get("covers")]
         for r in moved:
             n += 1
             at = max([i + 1 for i, x in enumerate(block["requirements"]) if "id" in x] or [0])
             by = _built(rec, tid, r["id"])
-            r = dict(_copy(r), id="%s-r%d" % (into, n))
+            r = dict(_copy(r), id=naming.requirement(into, n))
             if by:
                 r["lines"] = list(r.get("lines") or []) + ["  met:: built by %s, before the merge" % by]
             block["requirements"].insert(at, r)
-            target.setdefault("gained", []).append("%s-r%d" % (into, n))
+            target.setdefault("gained", []).append(naming.requirement(into, n))
         if len(rec.tasks[tid].get("carried") or []) > len(target.get("carried") or []):
             had = {c.get("phase"): c.get("requirements") or 0 for c in target.get("carried") or []}         # merging starts no count again
             target["carried"] = [dict(c, requirements=had.pop(c.get("phase"), 0)) for c in rec.tasks[tid]["carried"]]
+        target["last"] = n
         board.stands(rec, target, "merge")
         front = target["front"]
         for key in ("builds", "tables", "replaces"):          # what of the spec it was to build, and the tests it may replace
@@ -849,7 +851,7 @@ def drop(vault, tid, why, who, now, keeper=None):
             raise board.Refused("drop: %s waits for the vault's word (%s)" % (tid, asked["question"]))
         if not keeper:
             raise board.Refused("drop: %s holds %s of the spec, and the factory has no vault to agree" % (tid, ", ".join(held)))
-        qid = board._next(rec.questions, board.QUESTION_RE, "q-")
+        qid = board._next(rec, "questions", tid)
         item = _copy(rec.tasks[tid])
         item["drop"] = {"question": qid, "holds": held, "why": " ".join(why.split()), "by": who, "at": now}
         q = {"id": qid, "asked": "May %s be dropped? It holds %s of the spec, which would then say something nobody builds. "
@@ -886,7 +888,7 @@ def move(vault, tid, to, why, who, now):
         if to not in rec.tasks:
             raise board.Refused("move: --to names the later phase's task that covers it; %s is no task of the board" % (to or "none"))
         here, there = st.phases.get(st.phase(tid)) or {}, st.phases.get(st.phase(to)) or {}
-        if not there or there.get("closed") or (there.get("order") or 0) <= (here.get("order") or 0):
+        if not there or there.get("closed") or naming.phase_key(there["number"]) <= naming.phase_key(here.get("number") or 0):
             raise board.Refused("move: %s is in phase %s, not a later one that is still to close" % (to, st.phase(to) or "none"))
         if st.done(to):
             raise board.Refused("move: %s is done" % to)
@@ -902,7 +904,7 @@ def move(vault, tid, to, why, who, now):
 def end_denied(rec, o, now, words):
     """A punch-list order denied past the setting ends, with no replacement, and so does every unfinished order that comes
     after it: what they build on is not coming. Each one's task is set aside. o is changed where it is. -> [(kind, item)]."""
-    past = max([int(m.group(1)) for m in map(board.ORDER_RE.match, rec.orders) if m] or [0])
+    past = max(map(board.order_number, rec.orders), default=0)
     ended, todo, out, tasks = {o["id"]}, [o["id"]], [], {o["task"]: o["id"]}
     o["ended"] = words
     while todo:
@@ -970,7 +972,7 @@ def questions(config, now):
             o = rec.orders[oid]
             if o.get("asked") or not in_question(rec, o):
                 continue
-            o, qid = _copy(o), board._next(rec.questions, board.QUESTION_RE, "q-")
+            o, qid = _copy(o), board._next(rec, "questions", o["task"])
             o["asked"] = qid
             q = {"id": qid, "asked": "Is the requirement right as it is written? %s of %s was denied, and so were the %d orders "
                  "before it: %s. The last denial: %s" % (oid, o["task"], replaced(rec, o), ", ".join(board.coverable(rec, o)) or
@@ -1007,7 +1009,7 @@ def planner_jobs(rec):
     def job(kind, n, what=""):
         out.append({"id": "%s@%s" % (kind, n), "kind": "list", "about": kind, "phase": n,
                     "what": JOB_WORDS[kind] % {"phase": n, "what": what}})
-    for n in sorted(st.phases, key=lambda n: (st.phases[n].get("order") or 0, n)):
+    for n in sorted(st.phases, key=naming.phase_key):
         p = st.phases[n]
         if p.get("closed"):
             continue
@@ -1368,16 +1370,32 @@ def read_answer(config, rec, p, item, path):
     return doc
 
 
-def _found_task(rec, n, f, oid, item, taken, who, now):
-    """A finding, as a task: must-finish when it blocks, on the punch list otherwise."""
+def _keeper(config, rec, n, repository):
+    """v2.0.0 (K2): the agent a finding's task goes to: the one that keeps its repository; where two do or none does, the one
+    whose task was the last filed there, in phase n first."""
+    try:
+        return board.whose(config, repository)
+    except board.Refused:
+        here = set(of(rec).tasks(n))
+        last = max((t for t in rec.tasks if rec.tasks[t]["front"].get("component") == repository),
+                   key=lambda t: (t in here, naming.number_in("tasks", t) or 0), default=None)
+        if last and naming.owner(last):
+            return naming.owner(last)
+        import fleetkit
+        keep = sorted(s for repo, _, s in fleetkit.crew(config) if os.path.basename(repo) == repository)
+        if not keep:
+            raise
+        return keep[0]                              # two keep it: the planner gives it to the other with `set <task> owner=`
+
+
+def _found_task(rec, n, f, oid, item, taken, who, now, whose):
+    """A finding, as a task: must-finish when it blocks, on the punch list otherwise. whose: the agent of its repository."""
     st = of(rec)
     goals = sorted(g for g in rec.goals if str((rec.goals[g].get("front") or {}).get("phase") or "") == n)
     goal = next((g for g in goals if f.get("breaks") in {r["id"] for r in board.requirements(rec.goals[g])}), None)
     goal = goal or next((st.homes[t] for t in st.tasks(n) if rec.tasks[t]["front"].get("component") == f["repository"]
                          and st.homes[t] in goals), goals[0])
-    prefix = re.sub(r"-g[0-9]+$", "", goal)
-    used = [int(m.group(1)) for t in list(rec.tasks) + taken for m in [re.fullmatch(re.escape(prefix) + r"-t([0-9]+)", t)] if m]
-    tid, plain = "%s-t%d" % (prefix, max([0] + used) + 1), board.one_line(f["what"])
+    tid, plain = naming.task(n, board.next_number(rec, "tasks", taken), whose), board.one_line(f["what"])
     vaults = f["repository"] == "vault"                   # the vault's own: the loop orders it from there, nobody plans it
     kind = "chore"                                        # no section of the spec behind it (method/spec-system.md)
     front = {"type": kind, "id": tid, "goal": "[[%s]]" % goal, "builds": [], "component": f["repository"], "waits_for": [],
@@ -1407,7 +1425,8 @@ def record(config, oid, item, path, who, now):
         made = []
         for f in doc.get("findings") or []:
             if f["weight"] != "dropped":
-                made.append(_found_task(rec, str(p["number"]), f, oid, item, [t["id"] for t in made], who, now))
+                made.append(_found_task(rec, str(p["number"]), f, oid, item, [t["id"] for t in made], who, now,
+                                        _keeper(config, rec, str(p["number"]), f["repository"])))
                 f["task"] = made[-1]["id"]
         x["answer"] = {k: doc.get(k) for k in ("how", "said", "rows", "findings") if doc.get(k)}
         x["at"] = now
@@ -1507,7 +1526,7 @@ def no_receiver(rec, p):
 def _later(rec, p, goal):
     g = rec.goals.get(goal or "") or {}
     q = of(rec).phases.get(str((g.get("front") or {}).get("phase") or "")) or {}
-    return bool(q) and not q.get("closed") and (q.get("order") or 0) > (p.get("order") or 0) \
+    return bool(q) and not q.get("closed") and naming.phase_key(q["number"]) > naming.phase_key(p["number"]) \
         and g["front"].get("state") != "accomplished"
 
 
@@ -1522,7 +1541,7 @@ def receive(vault, what, goal, who, now):
         rec = board.load(vault)
         if what in rec.tasks:
             item, kind = _copy(rec.tasks[what]), "tasks"
-            p = of(rec).phases.get(of(rec).phase(what)) or {}
+            p = of(rec).phases.get(of(rec).phase(what)) or {"number": of(rec).phase(what)}
         else:
             item, kind = _copy(_phase_of(rec, what)), "phases"
             p = item
@@ -1886,7 +1905,7 @@ def follow(config, now):
             if step == "check":        # a number is taken before the board's lock, as everywhere: the orders' lock is the outer
                 rec, wanted = board.load(vault), []
                 check_pass(config, rec, _copy(of(rec).phases[n]), now, lambda: wanted.append(n))
-                fresh = floor.reserve_number(config) if wanted else None
+                fresh = floor.reserve_number(config, "phase-check") if wanted else None
             with board.locked(vault):
                 rec = board.load(vault)
                 p = _copy(of(rec).phases[n])

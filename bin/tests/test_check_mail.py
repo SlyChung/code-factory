@@ -86,7 +86,7 @@ class RetiredMailbox(CheckMail):
         self.mail = os.path.join(self.root, "mail")
         for box in ("builders", "conductor", "stage"):
             os.makedirs(os.path.join(self.mail, box, "handled"), exist_ok=True)
-        open(os.path.join(self.mail, "conductor", "2026-11-26-assessor-clock-t21-tests-accepted.md"), "w").close()
+        open(os.path.join(self.mail, "conductor", "2026-11-26-assessor-t21-tests-accepted.md"), "w").close()
         open(os.path.join(self.mail, "stage", "2026-11-03-builders-a.md"), "w").close()
 
     def test_the_retired_agent_s_folders_are_someone_s(self):

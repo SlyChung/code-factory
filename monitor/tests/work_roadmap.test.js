@@ -42,8 +42,8 @@ test("a finished phase: its goals, tasks and orders, gaps found in build and per
 test("the open phase: each goal's orders done and requirements proven, the orders held on you with the oldest's age", () => {
   const p = phase("2");
   assert.deepEqual(p.goals.map((g) => [g.id, g.text]), [
-    ["gauge-g3", "0 of 4 orders done · 1 of 6 requirements proven"],
-    ["store-g2", "1 of 6 orders done · 0 of 7 requirements proven"]]);
+    ["p1-gauge3", "0 of 4 orders done · 1 of 6 requirements proven"],
+    ["p1-store2", "1 of 6 orders done · 0 of 7 requirements proven"]]);
   assert.deepEqual(p.you, { text: "2 orders held on you · the oldest 1d 6h", tone: "you" });
   assert.equal(step(p, "Tasks with orders").text, "7 of 9");
   assert.equal(p.fill, 1 / 13, "the marker fills by the share of requirements proven");
@@ -84,10 +84,10 @@ test("no phases says so in words", () => {
 test("each goal's bar, split as the Board's, and its percentage of requirements proven", () => {
   const seg = (g) => g.segments.map((s) => s.key + "/" + s.n);
   assert.deepEqual(phase("2").goals.map((g) => [g.id, g.pct, seg(g)]), [
-    ["gauge-g3", "17%", ["held/3", "stuck/1"]],
-    ["store-g2", "0%", ["done/1", "picked/1", "open/1", "held-you/2", "held/1"]]]);
-  assert.deepEqual(phase("1").goals.map((g) => [g.id, g.pct, seg(g)]), [["clock-g1", "100%", ["done/2"]]]);
-  assert.deepEqual(phase("4").goals.map((g) => [g.id, g.pct, seg(g)]), [["panel-g5", "–", []]]);
+    ["p1-gauge3", "17%", ["held/3", "stuck/1"]],
+    ["p1-store2", "0%", ["done/1", "picked/1", "open/1", "held-you/2", "held/1"]]]);
+  assert.deepEqual(phase("1").goals.map((g) => [g.id, g.pct, seg(g)]), [["p1-clock1", "100%", ["done/2"]]]);
+  assert.deepEqual(phase("4").goals.map((g) => [g.id, g.pct, seg(g)]), [["p1-panel5", "–", []]]);
 });
 
 test("the toggles: finished, open and to come, each with its count; Now is always shown", () => {

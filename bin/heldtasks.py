@@ -37,6 +37,7 @@ def candidates(rec):
 
 def holding(config, rec, tid, owed, waiting):
     """-> the links of what holds tid now, as the Board reads them."""
+    import board
     import taskholds
     found = taskholds.holds(tid, "held", owed, waiting, config.owner_mailbox, list(config.agents))
     links = taskholds.names(taskholds.for_state(found, config.correspondence))
@@ -46,7 +47,7 @@ def holding(config, rec, tid, owed, waiting):
     import mailnames
     for name, _ in floor.letters_in(os.path.join(config.correspondence, config.owner_mailbox)):
         link = "[[%s]]" % name[:-3]
-        if (mailnames.parse(name) or {}).get("task") == tid and link not in links:
+        if (mailnames.about(name, rec.known()) or {}).get("task") == tid and link not in links:
             links.append(link)
     # a run request the console has claimed (moved to runs/running/) is no longer in the queue the Board reads, but it
     # holds the task until its verdict is written: released now, its exit 0 would never be read. Read by the task its
@@ -54,7 +55,7 @@ def holding(config, rec, tid, owed, waiting):
     import fleetruns
     for name in claimed(config):
         link = "[[%s]]" % name
-        if (mailnames.parse(name + ".md") or {}).get("task") == tid and link not in links:
+        if board.run_for(rec, name) == tid and link not in links:
             links.append(link)
     for h in rec.tasks[tid]["front"].get("holds") or []:
         link = "[[%s]]" % _bare(h)
@@ -143,7 +144,8 @@ def release_pass(config, now):
             reqs = board.requirements(rec.tasks[tid])
             place = "the owner's run %s, which ran with exit 0" % ", ".join(runs)
             try:
-                oid = board.add_order(config.vault_dir, tid, inspector, now, who="kit", covers=[r["id"] for r in reqs],
+                oid = board.add_order(config.vault_dir, tid, inspector, now, who="kit",
+                                      number=floor.reserve_number(config, "met", tid), covers=[r["id"] for r in reqs],
                                       extra={"kind": "met", "status": "reported",
                                              "report": {"met": {r["id"]: place for r in reqs}, "ran": runs}})
             except (board.Refused, OSError) as problem:      # this task only: the others are still released

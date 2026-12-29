@@ -42,10 +42,10 @@ class Batches(Console):
     # ------------------------------------------------------------------ batch:
     def test_every_request_names_its_batch(self):
         self.invalid(self.with_fields(""), "missing batch")
-        for good in ("batch: clock-g3-open\n", "batch: clock-g3-close\n", "batch: fix\n", "batch: the-store-g12-open\n"):
+        for good in ("batch: p1-clock3-open\n", "batch: p1-clock3-close\n", "batch: fix\n", "batch: p1-the-store12-open\n"):
             with self.subTest(batch=good):
                 self.assertEqual(self.parse(self.with_fields(good))["fields"]["batch"], good.split(": ")[1].strip())
-        for bad in ("batch: clock-g3\n", "batch: open\n", "batch: clock-t3-open\n", "batch: Clock-g3-open\n", "batch: fixes\n"):
+        for bad in ("batch: p1-clock3\n", "batch: open\n", "batch: p1-t3-builders-open\n", "batch: Cp1-lock3-open\n", "batch: fixes\n"):
             with self.subTest(batch=bad):
                 self.invalid(self.with_fields(bad), "batch:")
 
@@ -62,7 +62,7 @@ class Batches(Console):
         self.invalid(self.with_fields("batch: fix\ncheck: true\n"), "check:")
 
     def test_a_reinstall_whose_check_fails_runs_nothing(self):
-        text = self.with_fields("batch: clock-g3-close\nkind: reinstall\ncheck: test ! -e marker.txt\n",
+        text = self.with_fields("batch: p1-clock3-close\nkind: reinstall\ncheck: test ! -e marker.txt\n",
                                 block="touch ran-the-block.txt\n")
         rid, _ = self.file(text)
         code, out = self.factory("run", rid, answers="y\n")
@@ -75,7 +75,7 @@ class Batches(Console):
         self.assertTrue(self.mailbox("builders"), "the sender hears why")
 
     def test_a_reinstall_whose_check_passes_runs(self):
-        text = self.with_fields("batch: clock-g3-close\nkind: reinstall\ncheck: test -e marker.txt\n",
+        text = self.with_fields("batch: p1-clock3-close\nkind: reinstall\ncheck: test -e marker.txt\n",
                                 block="touch ran-the-block.txt\n")
         rid, _ = self.file(text)
         code, out = self.factory("run", rid, answers="y\n")
@@ -101,16 +101,16 @@ class Batches(Console):
     def test_entries_carry_the_batch(self):
         import factory_config
         import fleetruns
-        self.file(self.with_fields("batch: clock-g3-open\n"))
-        self.assertEqual([e["batch"] for e in fleetruns.entries(factory_config.load(self.toml))], ["clock-g3-open"])
+        self.file(self.with_fields("batch: p1-clock3-open\n"))
+        self.assertEqual([e["batch"] for e in fleetruns.entries(factory_config.load(self.toml))], ["p1-clock3-open"])
 
     def test_an_invalid_request_stays_in_its_batch(self):
         # so its batch shows Back only, never runs without it
         import factory_config
         import fleetruns
-        self.file(self.with_fields("batch: clock-g3-open\n").replace("purpose:", "purposes:"))
+        self.file(self.with_fields("batch: p1-clock3-open\n").replace("purpose:", "purposes:"))
         got = fleetruns.entries(factory_config.load(self.toml))
-        self.assertEqual([(e["batch"], e["problem"] is not None) for e in got], [("clock-g3-open", True)])
+        self.assertEqual([(e["batch"], e["problem"] is not None) for e in got], [("p1-clock3-open", True)])
 
 
 if __name__ == "__main__":

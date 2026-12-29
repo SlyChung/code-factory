@@ -51,7 +51,7 @@ class Here(Presence):
         return presence.here(self.config(), minutes, now or time.time(), gate_shut=lambda: shut, poke=self.poke)
 
     def test_only_agents_with_work_in_flight_are_told_once(self):
-        self.orders((7, "clock-t2", "builders", "code out"), (8, "clock-t3", "readers", "code done"))
+        self.orders((7, "p1-t2-builders", "builders", "code out"), (8, "p1-t3-builders", "readers", "code done"))
         got = self.here(60)
         self.assertEqual([s for s, _ in self.poked], ["builders"])
         line = self.poked[0][1]
@@ -60,7 +60,7 @@ class Here(Presence):
         self.assertEqual(got["told"], ["builders"])
 
     def test_a_second_call_extends_and_tells_nobody(self):
-        self.orders((7, "clock-t2", "builders", "code out"))
+        self.orders((7, "p1-t2-builders", "builders", "code out"))
         now = time.time()
         first = self.here(30, now=now)
         again = self.here(60, now=now + 60)
@@ -70,7 +70,7 @@ class Here(Presence):
 
     def test_end_closes_it(self):
         import presence
-        self.orders((7, "clock-t2", "builders", "code out"))
+        self.orders((7, "p1-t2-builders", "builders", "code out"))
         now = time.time()
         self.here(60, now=now)
         presence.end(self.config(), now + 5)
@@ -80,7 +80,7 @@ class Here(Presence):
 
     def test_the_gate_shut_tells_nobody(self):
         import presence
-        self.orders((7, "clock-t2", "builders", "code out"))
+        self.orders((7, "p1-t2-builders", "builders", "code out"))
         got = self.here(60, shut=True)
         self.assertEqual(self.poked, [])
         self.assertIn("usage gate is shut", got["refused"])
@@ -88,7 +88,7 @@ class Here(Presence):
 
     def test_the_two_counts(self):
         import presence
-        self.orders((7, "clock-t2", "builders", "code out"))
+        self.orders((7, "p1-t2-builders", "builders", "code out"))
         now = time.time()
         self.here(60, now=now - 30)
         _, path = self.file(T.request(cwd=self.P("builders"), user=self.user), slug="filed-in-the-window")

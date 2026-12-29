@@ -321,7 +321,9 @@ def collect(config, now=None):
     import runnumbers
     import fleetruns
     now = time.time() if now is None else now
-    log = _read_lines(floor.log_path(config))
+    import board
+    now_called = board.names_now(config.vault_dir).now         # v2.0.0 (K2): a line keeps the name its task had when it was written
+    log = [dict(e, task=now_called(e["task"])) if e.get("task") else e for e in _read_lines(floor.log_path(config))]
     items = order_items(log)
     tools = config.at_root(config.layout["tools_dir"])
     reads = _read_lines(os.path.join(tools, "watch", "reads.jsonl"))
@@ -349,6 +351,8 @@ def collect(config, now=None):
     items += ruling_items(decisions)
     goals = _task_goals(config)
     for i in items:
+        if i.get("task"):
+            i["task"] = now_called(i["task"])
         if "goal" not in i:
             i["goal"] = goals.get(i.get("task"))
     kinds = _by_kind(items, now)

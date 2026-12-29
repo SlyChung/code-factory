@@ -21,7 +21,7 @@ What it checks, each failure one line: the note's path in the vault, the line, t
                 pending section names its tasks (`tasks::`), each on the board and done
   block.duplicate  a block ID is on one line of the whole vault
   board.*       a goal or task note reads as the monitor reads it (its reasons); a requirement line is `- <one
-                sentence> ^<note id>-r<n>`; a task's builds name sections that exist, and a chore has none; goal,
+                sentence> ^<t212 or its goal>-r<n>`; a task's builds name sections that exist, and a chore has none; goal,
                 waits_for, replaces, after and spec resolve; a `check:: vault · <path> ...` line names notes of the
                 vault; no `after:` loop; a goal's `setup::` block has the shape spec-system.md gives (board.setup,
                 v14). v19.3 (K9): board.current (at most one goal working) retired: the kit opens every goal planned
@@ -58,6 +58,7 @@ KIT = os.path.dirname(BIN)
 for _p in (BIN, os.path.join(KIT, "hooks"), os.path.join(KIT, "hooks", "capcheck")):
     if _p not in sys.path:
         sys.path.insert(0, _p)
+import names as naming  # noqa: E402
 import vaultnotes as vn  # noqa: E402
 
 TOP_ALWAYS = (".git", ".obsidian", ".gitignore")
@@ -509,15 +510,15 @@ class Check:
     def owner_runs(self):
         """v17.6 (K4): a goal is accomplished only when no requirement of it or its tasks waits on the owner (`owner run`
         in its conformance note). A task may be done with one waiting; its goal may not be accomplished."""
-        rows = {}
-        for note in self.under("Conformance"):
+        rows, now = {}, naming.Known(list(self.goals), list(self.tasks)).now       # a note keeps the name its task had when it was written
+        for note in sorted(self.under("Conformance"), key=lambda n: now(n.title) == n.title):
             if note.error:
                 continue
             try:
                 conf = vn.parse_conformance(note.text, note.title)
             except vn.Malformed:
                 continue                                # its own failure is the conformance check's
-            rows[note.title] = conf["rows"]
+            rows.setdefault(now(note.title), {}).update(conf["rows"])
         for gid, g in sorted(self.goals.items()):
             if g["state"] != "accomplished":
                 continue
@@ -531,8 +532,8 @@ class Check:
                           "waits" % (", ".join(waiting), "s" if len(waiting) == 1 else ""))
 
     def requirement_lines(self, note):
-        """Every top-level item under `## Requirements` is `- <one sentence> ^<note id>-r<n>`."""
-        inside = False
+        """Every top-level item under `## Requirements` is `- <one sentence> ^<its own>-r<n>`: a goal's by its name, a task's by its number (names.requirement)."""
+        inside, whose = False, naming.requirement(note.title, 1)[:-1]
         for i, line in enumerate(note.plain):
             if note.in_front_matter(i):
                 continue
@@ -548,11 +549,11 @@ class Check:
                 continue
             m = vn.REQ_LINE_RE.match(line)
             if not m or not vn.REQ_ID_RE.fullmatch(m.group(2)):
-                self.fail(note.rel, i + 1, "board.requirement", "a requirement with no `^%s-r<n>` ID" % note.title)
+                self.fail(note.rel, i + 1, "board.requirement", "a requirement with no `^%s<n>` ID" % whose)
                 continue
             rid, text = m.group(2), m.group(1)
-            if not re.fullmatch(re.escape(note.title) + r"-r[0-9]+", rid):
-                self.fail(note.rel, i + 1, "board.requirement", "%s is not %s-r<n>" % (rid, note.title))
+            if not re.fullmatch(re.escape(whose) + r"[0-9]+", rid):
+                self.fail(note.rel, i + 1, "board.requirement", "%s is not %s<n>" % (rid, whose))
             if not text.rstrip().endswith((".", "?", "!")) or SENTENCE_BREAK_RE.search(text.rstrip()[:-1]):
                 self.fail(note.rel, i + 1, "board.requirement", "%s is not one sentence" % rid)
 

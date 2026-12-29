@@ -191,7 +191,7 @@ class TheOrder(Merges):
         self.turn(NOW)
         (o,) = self.merge_orders()
         self.inspector("pick", o["id"])
-        r = self.inspector("done", o["id"], "--commit", sha[:12], "--test", "clock-t2-r1=test_one")
+        r = self.inspector("done", o["id"], "--commit", sha[:12], "--test", "t2-r1=test_one")
         self.assertEqual(r.returncode, 2, r.stdout)
         self.assertIn("checked", r.stderr)
         r = self.inspector("rule", o["id"], "confirm")
@@ -224,7 +224,7 @@ class Review46(Merges):
 
     def test_a_verdict_ranks_above_an_open_merge_order(self):
         self.turn(NOW)
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         self.commit("builders")
         self.turn(NOW + MIN)
         lines = self.inspector("jobs", "inspector").stdout.strip().splitlines()
@@ -237,7 +237,7 @@ class Review46(Merges):
         self.turn(NOW)
         (o,) = self.merge_orders()
         self.assertEqual(self.inspector("pick", o["id"]).returncode, 0)
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         self.turn(NOW + MIN)
         lines = self.inspector("jobs", "inspector").stdout.strip().splitlines()
         self.assertIn(o["id"], lines[0])

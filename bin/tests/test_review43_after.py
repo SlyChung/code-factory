@@ -25,7 +25,7 @@ import test_v19_1_commands as C  # noqa: E402
 
 class After(C.Board):
     def add(self, *more):
-        r = self.run_board("add", "order", "clock-t2", "builders", *more, where="planner")
+        r = self.add_order(*more, stem="builders")
         self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout.split()[0]
 
@@ -47,7 +47,7 @@ class After(C.Board):
         floor.move(self.config(), first, "code done", "kit", now=W.NOW)
         self.assertEqual(self.status(first), "reported")
         self.assertEqual(self.status(second), "held")
-        self.board.orders_done(self.vault, "clock-t2", now=W.NOW)              # `done accepted`
+        self.board.orders_done(self.vault, "p1-t2-builders", now=W.NOW)              # `done accepted`
         self.assertEqual(self.status(first), "done")
         self.assertEqual(self.status(second), "held", "v19.2: until the loop's pass")
         self.board.settle(self.vault, W.NOW)

@@ -17,7 +17,7 @@ function doc() {
       { seat: "test-inspector", label: "the test-inspector subagent", weighted: 0, share: 0, models: [] }],
     kinds: { code: { orders: 2, weighted: 18000, median: 9000, points: 0.42 },
       tests: { orders: 1, weighted: 3000, median: 3000, points: null } },
-    denied_passes: [{ order: "job-3", agent: "builders", type: "trade", denied_at: 1, first: 3300, second: 1500 }],
+    denied_passes: [{ order: "p1-t1501-wo3-store-the-piece-tests", agent: "builders", type: "trade", denied_at: 1, first: 3300, second: 1500 }],
     incomplete_days: ["2026-11-17"]
   });
   d.spend.confirmed.marks[0].points = { pct: 1.64, shared: 1 };
@@ -112,7 +112,7 @@ test("the second review of #49 (figures 4): a kind holding a partial order says 
 
 test("a denied order's first pass and its second", () => {
   const f = fig(W.spendView(doc()), "Denied orders this week, first pass and second, in weighted tokens");
-  assert.equal(f.text, "job-3 (builders) 3.3k, then 1.5k");
+  assert.equal(f.text, "p1-t1501-wo3-store-the-piece-tests (builders) 3.3k, then 1.5k");
   const d = doc();
   d.spend.figures.denied_passes = [];
   assert.equal(fig(W.spendView(d), "Denied orders this week, first pass and second, in weighted tokens").text,
@@ -121,10 +121,10 @@ test("a denied order's first pass and its second", () => {
 
 test("an order's mark carries its estimated points, and says when another order shared them", () => {
   const m = W.spendView(doc()).confirmed.marks;
-  assert.equal(m[0].label, "job-1 · builders · 441k weighted · 1 part · about 1.6 points of the weekly limit " +
+  assert.equal(m[0].label, "p1-t1-wo1-store-the-piece · builders · 441k weighted · 1 part · about 1.6 points of the weekly limit " +
     "(an estimate, shared with 1 other order)");
   assert.equal(m[1].label.split(" · ").pop(), "under 0.1 points of the weekly limit (an estimate)");
-  assert.equal(m[2].label, "job-3 · builders · 334.5k weighted · 1 part");
+  assert.equal(m[2].label, "p1-t1501-wo3-store-the-piece-tests · builders · 334.5k weighted · 1 part");
 });
 
 test("a day holding marked ledger rows is incomplete, not quiet", () => {

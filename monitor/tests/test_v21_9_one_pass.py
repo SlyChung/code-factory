@@ -2,12 +2,11 @@
 (collector/efficiency_records.py, efficiency_source.py). A real board passed 512 tasks; Python keeps that many compiled
 patterns, so one a task was compiled again for every letter, and the collector stopped beating.
 
-  Names     a letter's tasks are read from its name with no pattern a task, and are the ones the patterns found
+  Names     a letter's tasks are read from its name with no pattern a task
   Letters   a pass looks at each letter a fixed number of times, not once more for each work package or task
   One pass  a request that finds a pass under way goes on with the records there are; only the first ones wait
 """
 import os
-import random
 import re
 import threading
 import time
@@ -22,41 +21,29 @@ import collector
 import efficiency_records as R
 import efficiency_source as ES
 import history_store as H
-
-
-def by_patterns(task_ids, slug):
-    """What v21.8 found: a pattern a task."""
-    return [i for i in sorted(task_ids, key=len, reverse=True) if re.search(r"(?:^|-)%s(?:-|$)" % re.escape(i), slug)]
+import names
 
 
 class Names(Toy):
     def test_no_pattern_is_compiled_for_a_task(self):
         for n in range(4):
-            self.letter("builders", 2 + n, "orchestrator", "clock-t%d-extra-work" % (300 + n), "a work package")
-        ids = {"clock-t%d" % n for n in range(700)}
+            self.letter("builders", 2 + n, "orchestrator", "t%d-extra-work" % (300 + n), "a work package")
+        ids = names.Known(tasks=["p1-t%d-builders" % n for n in range(1, 700)])
         re.purge()
         compiler = getattr(re, "_compiler", None) or re.sre_compile      # 3.10 has it under its old name
         with mock.patch.object(compiler, "compile", side_effect=compiler.compile) as compiled:
             got = R.read_letters(self.mail, ids)
-        self.assertIn(["clock-t303"], [L["tasks"] for L in got])
+        self.assertIn(["p1-t303-builders"], [L["tasks"] for L in got])
         self.assertLess(compiled.call_count, 50, "a pattern a task a letter")
 
-    def test_the_tasks_a_name_carries_are_the_ones_the_patterns_found(self):
-        rnd = random.Random(9)
-        words = ["clock", "g1", "t1", "t11", "t2", "wo", "7", "store", "a.b", "", "x"]
-        ids = {"-".join(rnd.choices(words, k=rnd.randint(1, 3))) for _ in range(150)} - {""}
-        find = R.named_in(ids)
-        carried = 0
-        for _ in range(2000):
-            slug = "-".join(rnd.choices(words + ["t12", "report"], k=rnd.randint(1, 7)))
-            want = by_patterns(ids, slug)
-            carried += len(want)
-            self.assertEqual(sorted(find(slug)), sorted(want), slug)
-            self.assertEqual([len(i) for i in find(slug)], [len(i) for i in want], slug)
-        self.assertGreater(carried, 1000)
-        self.assertEqual(R.named_in({"clock-t1", "clock-t1-b"})("re-clock-t1-b"), ["clock-t1-b", "clock-t1"],
-                         "the longest first: a correction is counted on the first")
-        self.assertEqual(R.named_in(set())("clock-t1"), [])
+    def test_a_letter_s_tasks_are_the_task_and_the_goal_its_name_carries(self):
+        # v2.0.0 (K2): by number, whatever task's name is the longer
+        known = names.Known(goals=["p1-clock", "p1-clock-face"], tasks=["p1-t1-builders", "p1-t11-work_room"],
+                            orders=["p1-t11-wo7-store-the-piece"])
+        for n, slug in enumerate(("t1-tests-ready", "t11-tests-ready", "wo7-tests-ready", "p1-clock-face-is-done", "t-1-and-wo-%d" % 7)):
+            self.letter("trade", 20 + n, "orchestrator", slug, "a reply")
+        self.assertEqual([L["tasks"] for L in R.read_letters(self.mail, known) if L["box"] == "trade"],
+                         [["p1-t1-builders"], ["p1-t11-work_room"], ["p1-t11-work_room"], ["p1-clock-face"], []])
 
 
 class Counted(list):
@@ -71,11 +58,11 @@ class Counted(list):
 class Letters(Toy):
     def looks(self, packages):
         """How often a pass looks at a letter, each, with this many work packages nobody answered."""
-        letters = [{"box": "builders", "sender": "orchestrator", "t": T0 + n, "ask": "a work package", "tasks": ["old-t%d" % n],
+        letters = [{"box": "builders", "sender": "orchestrator", "t": T0 + n, "ask": "a work package", "tasks": ["p1-t14%02d-builders" % n],
                     "words": 1, "wo": None, "supersedes": False, "correction": False, "verdict": None,
                     "verdict_from": None, "digest": False} for n in range(packages)]
         Counted.looks = 0
-        history = {"old-t%d" % n: [(T0, "open")] for n in range(packages)}        # tasks of no known component
+        history = {"p1-t14%02d-builders" % n: [(T0, "open")] for n in range(packages)}        # tasks of no known component
         with mock.patch.object(R, "read_letters", return_value=Counted(letters)), \
                 mock.patch.object(R, "board_history", return_value=history):
             rec = R.read(vault=self.vault, mail=self.mail, runs=os.path.join(self.mail, "runs"), roster=self.roster,
@@ -90,18 +77,18 @@ class Letters(Toy):
         def letter(box, sender, t, ask, task):
             return {"box": box, "sender": sender, "t": t, "ask": ask, "tasks": [task], "words": 1, "wo": None,
                     "supersedes": False, "correction": False, "verdict": None, "verdict_from": None, "digest": False}
-        letters = [letter("vault", "builders", 1, "a reply", "old-t1"),                 # before it
-                   letter("builders", "orchestrator", 2, "a work package", "old-t1"),
-                   letter("vault", "builders", 2, "a reply", "old-t1"),                 # the same moment: not after it
-                   letter("vault", "builders", 3, "a reply", "old-t2"),                 # another task
-                   letter("vault", "inspector", 4, "a reply", "old-t1"),                # another agent
-                   letter("vault", "builders", 5, "a reply", "old-t1"), letter("vault", "builders", 6, "a reply", "old-t1"),
-                   letter("builders", "orchestrator", 7, "a work package", "old-t1")]
+        letters = [letter("vault", "builders", 1, "a reply", "p1-t1401-builders"),                 # before it
+                   letter("builders", "orchestrator", 2, "a work package", "p1-t1401-builders"),
+                   letter("vault", "builders", 2, "a reply", "p1-t1401-builders"),                 # the same moment: not after it
+                   letter("vault", "builders", 3, "a reply", "p1-t1402-builders"),                 # another task
+                   letter("vault", "inspector", 4, "a reply", "p1-t1401-builders"),                # another agent
+                   letter("vault", "builders", 5, "a reply", "p1-t1401-builders"), letter("vault", "builders", 6, "a reply", "p1-t1401-builders"),
+                   letter("builders", "orchestrator", 7, "a work package", "p1-t1401-builders")]
         with mock.patch.object(R, "read_letters", return_value=letters), \
-                mock.patch.object(R, "board_history", return_value={"old-t1": [(0, "open")]}):
+                mock.patch.object(R, "board_history", return_value={"p1-t1401-builders": [(0, "open")]}):
             rec = R.read(vault=self.vault, mail=self.mail, runs=os.path.join(self.mail, "runs"), roster=self.roster,
                          owner="amelia", crew={self.store: "builders"}, kit=self.kit, tz=UTC)
-        self.assertEqual(rec["active"]["builders"], [(2, 5, "old-t1"), (7, None, "old-t1")])
+        self.assertEqual(rec["active"]["builders"], [(2, 5, "p1-t1401-builders"), (7, None, "p1-t1401-builders")])
 
 
 class OnePass(unittest.TestCase):

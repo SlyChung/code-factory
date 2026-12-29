@@ -8,6 +8,7 @@ import _collector_support  # noqa: F401  (puts collector/ on the path)
 
 import efficiency_records as R  # noqa: E402
 import factory_site  # noqa: E402
+import names  # noqa: E402  (hooks/, on the path from the collector)
 from test_health_source import Base
 
 
@@ -32,7 +33,7 @@ class EfficiencyLetters(unittest.TestCase):
                              ("2026-10-10-factory-stuck-letters.md", "factory")):
             with open(os.path.join(root, "vault", name), "w") as h:
                 h.write("**From:** %s\n**Asking for:** awareness, no action\n" % sender)
-        got = R.read_letters(root, set())
+        got = R.read_letters(root, names.Known())
         self.assertEqual([L["sender"] for L in got], ["orchestrator"])
 
 

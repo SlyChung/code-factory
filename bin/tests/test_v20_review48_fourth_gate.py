@@ -72,7 +72,7 @@ class HoldKeepsTheClock(Wd.Watched):
 
     def setUp(self):
         super().setUp()
-        self.run_board("add", "order", "clock-t2", "readers", "--covers", "clock-t2-r1", where="planner")
+        self.add_order("--covers", "t2-r1")
         self.board.settle(self.vault, NOW)
         self.lane("readers", "idle", session="s1", session_t0=NOW - 3600, last_call=NOW - 3600)
 

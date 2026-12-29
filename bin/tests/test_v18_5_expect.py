@@ -61,12 +61,12 @@ class Expect(T.Console):
     def test_a_proof_without_expect_is_refused_with_the_form(self):
         import factory_config
         import fleetruns
-        text = T.request(cwd=self.P("builders"), user=self.user, extra="requirement: clock-t7-r1\n")
+        text = T.request(cwd=self.P("builders"), user=self.user, extra="requirement: t7-r1\n")
         with self.assertRaises(fleetruns.Invalid) as got:
-            fleetruns.parse_bytes(factory_config.load(self.toml), "2026-10-29-builders-clock-t2-%s-a-proof.md" % T.WO,
+            fleetruns.parse_bytes(factory_config.load(self.toml), "2026-10-29-builders-%s-a-proof.md" % T.WO,
                                   text.encode(), writing=True)
         self.assertIn("expect:", str(got.exception) + got.exception.fix)
-        self.assertIn("clock-t7-r1", str(got.exception) + got.exception.fix)
+        self.assertIn("t7-r1", str(got.exception) + got.exception.fix)
 
     def test_an_ordinary_request_runs_as_today(self):
         rid, code, out = self.run_one("echo hello\n", slug="ordinary")

@@ -44,7 +44,7 @@ def free_reading(config, now):
 class Holds(Wd.Watched):
     def setUp(self):
         super().setUp()
-        r = self.run_board("add", "order", "clock-t2", "readers", "--covers", "clock-t2-r1", where="planner")
+        r = self.add_order("--covers", "t2-r1")
         self.ro = r.stdout.split()[0]
         self.board.settle(self.vault, NOW)
 
@@ -58,7 +58,7 @@ class Holds(Wd.Watched):
         self.turn(NOW)
         self.assertEqual(self.run_board("idle", "readers", where="readers").returncode, 0)
         self.turn(NOW + MIN)
-        r = self.run_board("add", "order", "clock-t2", "readers", where="planner")
+        r = self.add_order()
         return r.stdout.split()[0]
 
     def test_a_new_order_is_not_told_during_a_hold_and_is_told_once_when_it_lifts(self):
@@ -111,14 +111,14 @@ class Holds(Wd.Watched):
         self.turn(NOW)                                            # builders' order is picked
         holding_reading(self.config(), NOW + MIN)
         self.turn(NOW + MIN)
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         self.turn(NOW + 2 * MIN)
-        r = self.run_board("rule", self.wo, "deny", "--failed", "clock-t2-r1", "the test does not prove r1",
+        r = self.run_board("rule", self.wo, "deny", "--failed", "t2-r1", "the test does not prove r1",
                            where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.turn(NOW + 3 * MIN)
         self.assertIn("the test does not prove r1", self.typed_to("builders")[-1], "its fix after a denial goes on")
-        self.b("done", self.wo, "--commit", "abc1235", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1235", "--test", "t2-r1=test_one")
         self.turn(NOW + 4 * MIN)
         r = self.run_board("rule", self.wo, "confirm", where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -130,7 +130,7 @@ class Holds(Wd.Watched):
         config = self.config()
         holding_reading(config, NOW)
         self.turn(NOW)
-        merge = self.board.add_merge_order(self.vault, "inspector", "builders", "abc1234", None, "wo-%d" % 90, NOW)
+        merge = self.board.add_merge_order(self.vault, "inspector", "builders", "abc1234", None, "wo90", NOW)
         self.assertIsNone(theloop.pick_refused(config, "inspector", merge, now=NOW))
         self.assertIn("pace", theloop.pick_refused(config, "readers", self.ro, now=NOW) or "")
 

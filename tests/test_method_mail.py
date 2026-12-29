@@ -394,8 +394,8 @@ class TestSpecSystem(unittest.TestCase):
         self.assertIn("retired (v19.2)", row)          # a chore is an order on the vault's list (test_v19_2_lists)
 
     def test_requirements_tests_and_owner_runs(self):
-        for needle in ('@pytest.mark.req("clock-t2-r1")', "existing=True", 'run="owner"', "run:: owner",
-                       "clock-t2-r1", "untagged"):
+        for needle in ('@pytest.mark.req("t2-r1")', "existing=True", 'run="owner"', "run:: owner",
+                       "t2-r1", "untagged"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, self.text)
 
@@ -459,7 +459,7 @@ class TestSetup(unittest.TestCase):
         # v14.2, K2: the optional phase: the Roadmap labels a goal by
         text = " ".join((METHOD / "spec-system.md").read_text().split())
         # "`phase`": label, bold off (v19.7, R1172)
-        for needle in ("phase: 1", "`phase`", "`0.5`", "PHASE", "`factory check vault`"):
+        for needle in ("phase: 1", "`phase`", "`8b`", "PHASE", "`factory check vault`"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
 
@@ -576,32 +576,31 @@ class TestRunRequestsChecked(unittest.TestCase):
 
 
 class TestRunNumbersNamed(unittest.TestCase):
-    """v16.5 (K2): once a run request has a number, letters refer to it as R-57. The protocol lists it with the other
+    """v16.5 (K2): once a run request has a number, letters refer to it as run57. The protocol lists it with the other
     references a letter may use; the trades' charter and the run-request page say it in one line; the template carries
-    the optional refiles: field. The mailroom's own reading of a name never takes R-57 for a task."""
+    the optional refiles: field. The mailroom's own reading of a name never takes run57 for a task."""
 
     def test_the_protocol_the_charter_and_the_page(self):
         protocol = " ".join((MAIL / "PROTOCOL.md").read_text().split())
-        self.assertIn("`R-57`", protocol)
+        self.assertIn("`run57`", protocol)
         self.assertIn("`D-0042`", protocol)
         self.assertLess(words(MAIL / "PROTOCOL.md"), PAGE_WORDS)
         for path in (REPO / "agents" / "trade" / "charter.md", METHOD / "how-the-factory-works.md"):
             text = " ".join(path.read_text().split())
             with self.subTest(page=path.name):
-                self.assertIn("`R-57`", text)
+                self.assertIn("`run57`", text)
 
     def test_the_template_names_refiles(self):
         sys.path.insert(0, str(REPO / "bin"))                   # v19.2: the form's own field
         import board
         self.assertIn("--refiles", board.RUN_FORM_OPTIONAL)
 
-    def test_the_mailroom_never_reads_r_57_as_a_task(self):
-        import re
+    def test_the_mailroom_never_reads_run57_as_a_task(self):
         sys.path.insert(0, str(REPO / "hooks"))
         import mailnames                       # v18.7 (K1.4): the server's one copy of the rules
-        task_re = mailnames.TASK_RE
-        self.assertIsNone(task_re.fullmatch("r-57"))
-        self.assertIsNone(task_re.search("see R-57 and D-0042".lower()))
+        import names
+        self.assertEqual((names.kind_of("run57"), names.kind_of("p1-t2-run57"), names.kind_of("D-0042")), ("runs", "runs", None))
+        self.assertIsNone(mailnames.parse("2026-10-29-pipes-run57-denied.md"))
 
 
 class TestLetterTime(unittest.TestCase):

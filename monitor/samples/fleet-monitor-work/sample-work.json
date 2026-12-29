@@ -6,11 +6,11 @@
     {
      "hold": null,
      "linked": true,
-     "order": "job-4",
+     "order": "p1-t1501-wo4-store-the-piece",
      "rank": 1,
      "score": null,
      "status": "picked",
-     "task": "store-t1",
+     "task": "p1-t1501-builders",
      "waits": []
     },
     {
@@ -18,19 +18,19 @@
       "age": 18000.0,
       "kind": "you",
       "letter": null,
-      "question": "q-1",
+      "question": "q1",
       "since": 1795158000.0,
       "text": "Which clock does the store read: the tick clock or the wall clock?",
       "to": "owner"
      },
      "linked": false,
-     "order": "job-5",
+     "order": "p1-t1502-wo5-store-the-piece",
      "rank": 2,
      "score": null,
      "status": "held",
-     "task": "store-t2",
+     "task": "p1-t1502-builders",
      "waits": [
-      "q-1"
+      "q1"
      ]
     },
     {
@@ -38,19 +38,19 @@
       "age": 7200.0,
       "kind": "vault",
       "letter": null,
-      "question": "q-2",
+      "question": "q2",
       "since": 1795168800.0,
       "text": "Is a reading's name unique per store or per gauge?",
       "to": "keeper"
      },
      "linked": false,
-     "order": "job-8",
+     "order": "p1-t1504-wo8-store-the-piece",
      "rank": 4,
      "score": null,
      "status": "held",
-     "task": "store-t4",
+     "task": "p1-t1504-builders",
      "waits": [
-      "q-2"
+      "q2"
      ]
     },
     {
@@ -60,11 +60,11 @@
       "since": 1795172400.0
      },
      "linked": false,
-     "order": "job-13",
+     "order": "p1-t1305-wo13-store-the-piece",
      "rank": 5,
      "score": null,
      "status": "held",
-     "task": "gauge-t5",
+     "task": "p1-t1305-builders",
      "waits": []
     }
    ],
@@ -80,18 +80,18 @@
       "age": 21600.0,
       "agent": "builders",
       "kind": "order",
-      "order": "job-4",
+      "order": "p1-t1501-wo4-store-the-piece",
       "since": 1795154400.0,
       "status": "picked"
      },
      "linked": false,
-     "order": "job-9",
+     "order": "p1-t1301-wo9-store-the-piece",
      "rank": 1,
      "score": null,
      "status": "held",
-     "task": "gauge-t1",
+     "task": "p1-t1301-builders",
      "waits": [
-      "job-4"
+      "p1-t1501-wo4-store-the-piece"
      ]
     },
     {
@@ -99,19 +99,19 @@
       "age": 180000.0,
       "kind": "other",
       "letter": null,
-      "question": "q-3",
+      "question": "q3",
       "since": 1794996000.0,
       "text": "Which limit does a gauge read?",
       "to": "builders"
      },
      "linked": false,
-     "order": "job-11",
+     "order": "p1-t1305-wo11-store-the-piece",
      "rank": 5,
      "score": null,
      "status": "held",
-     "task": "gauge-t5",
+     "task": "p1-t1305-builders",
      "waits": [
-      "q-3"
+      "q3"
      ]
     },
     {
@@ -123,11 +123,11 @@
       "why": "the stale clock cannot be faked in a test"
      },
      "linked": false,
-     "order": "job-12",
+     "order": "p1-t1302-wo12-store-the-piece",
      "rank": 2,
      "score": null,
      "status": "stuck",
-     "task": "gauge-t2",
+     "task": "p1-t1302-builders",
      "waits": []
     }
    ],
@@ -141,28 +141,28 @@
     {
      "hold": null,
      "linked": false,
-     "order": "job-7",
+     "order": "p1-t1503-wo7-store-the-piece",
      "rank": 3,
      "score": null,
      "status": "open",
-     "task": "store-t3",
+     "task": "p1-t1503-builders",
      "waits": []
     },
     {
      "hold": {
       "age": 108000.0,
       "kind": "run",
-      "run": "R-4",
+      "run": "run4",
       "since": 1795068000.0
      },
      "linked": false,
-     "order": "job-6",
+     "order": "p1-t1503-wo6-store-the-piece",
      "rank": 3,
      "score": null,
      "status": "held",
-     "task": "store-t3",
+     "task": "p1-t1503-builders",
      "waits": [
-      "R-4"
+      "run4"
      ]
     }
    ],
@@ -176,7 +176,7 @@
     {
      "hold": null,
      "linked": true,
-     "order": "job-14",
+     "order": "wo14-merge",
      "rank": 1000000000,
      "score": null,
      "status": "picked",
@@ -201,10 +201,10 @@
     {
      "hold": null,
      "job": true,
-     "job_id": "orders@gauge-t4",
-     "order": "gauge-t4",
+     "job_id": "orders@p1-t1304-builders",
+     "order": "p1-t1304-builders",
      "status": "orders",
-     "task": "gauge-t4"
+     "task": "p1-t1304-builders"
     }
    ],
    "model": "Opus",
@@ -244,57 +244,57 @@
  "confirmed": [
   {
    "at": 1793448000.0,
-   "order": "job-1"
+   "order": "p1-t1-wo1-store-the-piece"
   },
   {
    "at": 1793534400.0,
-   "order": "job-2"
+   "order": "p1-t1-wo2-store-the-piece"
   },
   {
    "at": 1795003200.0,
-   "order": "job-3"
+   "order": "p1-t1501-wo3-store-the-piece-tests"
   }
  ],
  "costs": {
   "costliest": [
    {
     "agent": "builders",
-    "order": "job-2",
+    "order": "p1-t1-wo2-store-the-piece",
     "parts": 1,
     "status": "done",
     "weighted": 789000.0
    },
    {
     "agent": "builders",
-    "order": "job-1",
+    "order": "p1-t1-wo1-store-the-piece",
     "parts": 1,
     "status": "done",
     "weighted": 441000.0
    },
    {
     "agent": "builders",
-    "order": "job-4",
+    "order": "p1-t1501-wo4-store-the-piece",
     "parts": 4,
     "status": "picked",
     "weighted": 383550.0
    },
    {
     "agent": "builders",
-    "order": "job-3",
+    "order": "p1-t1501-wo3-store-the-piece-tests",
     "parts": 1,
     "status": "done",
     "weighted": 334500.0
    },
    {
     "agent": "gauges",
-    "order": "job-10",
+    "order": "p1-t1302-wo10-store-the-piece",
     "parts": 1,
     "status": "withdrawn",
     "weighted": 300600.0
    },
    {
     "agent": "inspector",
-    "order": "job-14",
+    "order": "wo14-merge",
     "parts": 1,
     "status": "picked",
     "weighted": 77000.0
@@ -398,9 +398,9 @@
     "by": "gauges",
     "holder": "other",
     "holds": [
-     "job-11"
+     "p1-t1305-wo11-store-the-piece"
     ],
-    "id": "q-3",
+    "id": "q3",
     "letter": null,
     "since": 1794996000.0,
     "text": "Which limit does a gauge read?",
@@ -411,9 +411,9 @@
     "by": "builders",
     "holder": "you",
     "holds": [
-     "job-5"
+     "p1-t1502-wo5-store-the-piece"
     ],
-    "id": "q-1",
+    "id": "q1",
     "letter": null,
     "since": 1795158000.0,
     "text": "Which clock does the store read: the tick clock or the wall clock?",
@@ -424,9 +424,9 @@
     "by": "builders",
     "holder": "vault",
     "holds": [
-     "job-8"
+     "p1-t1504-wo8-store-the-piece"
     ],
-    "id": "q-2",
+    "id": "q2",
     "letter": null,
     "since": 1795168800.0,
     "text": "Is a reading's name unique per store or per gauge?",
@@ -446,14 +446,14 @@
     "stuck": 0,
     "tasks": 1
    },
-   "id": "clock-g1",
+   "id": "p1-clock1",
    "lists": null,
    "phase": "1",
    "proven": 3,
    "requirements": 3,
    "state": "accomplished",
    "tasks": [
-    "clock-t1"
+    "p1-t1-builders"
    ],
    "title": "The system runs off one clock"
   },
@@ -469,18 +469,18 @@
     "stuck": 1,
     "tasks": 5
    },
-   "id": "gauge-g3",
+   "id": "p1-gauge3",
    "lists": null,
    "phase": "2",
    "proven": 1,
    "requirements": 6,
    "state": "working",
    "tasks": [
-    "gauge-t1",
-    "gauge-t2",
-    "gauge-t3",
-    "gauge-t4",
-    "gauge-t5"
+    "p1-t1301-builders",
+    "p1-t1302-builders",
+    "p1-t1303-builders",
+    "p1-t1304-builders",
+    "p1-t1305-builders"
    ],
    "title": "The gauges read the store"
   },
@@ -498,17 +498,17 @@
     "stuck": 0,
     "tasks": 4
    },
-   "id": "store-g2",
+   "id": "p1-store2",
    "lists": null,
    "phase": "2",
    "proven": 0,
    "requirements": 7,
    "state": "working",
    "tasks": [
-    "store-t1",
-    "store-t2",
-    "store-t3",
-    "store-t4"
+    "p1-t1501-builders",
+    "p1-t1502-builders",
+    "p1-t1503-builders",
+    "p1-t1504-builders"
    ],
    "title": "The store keeps every reading"
   },
@@ -521,14 +521,14 @@
     "stuck": 0,
     "tasks": 1
    },
-   "id": "relay-g4",
+   "id": "p1-relay4",
    "lists": null,
    "phase": "3",
    "proven": 0,
    "requirements": 1,
    "state": "planned",
    "tasks": [
-    "relay-t1"
+    "p1-t1601-builders"
    ],
    "title": "The relay forwards readings"
   },
@@ -541,14 +541,14 @@
     "stuck": 0,
     "tasks": 1
    },
-   "id": "panel-g5",
+   "id": "p1-panel5",
    "lists": null,
    "phase": "4",
    "proven": 0,
    "requirements": 1,
    "state": "planned",
    "tasks": [
-    "panel-t1"
+    "p1-t1901-builders"
    ],
    "title": "The panel shows the relay"
   }
@@ -626,7 +626,7 @@
       "behaviour": 1,
       "fixed": 0,
       "gaps": [
-       "gap-9"
+       "gap9"
       ],
       "security": 0
      },
@@ -663,7 +663,7 @@
    {
     "agent": "gauges",
     "from": "Sonnet",
-    "session": "s-job-12",
+    "session": "s-p1-t1302-wo12-store-the-piece",
     "t": 1795161600.0,
     "to": "Opus",
     "type": "trade"
@@ -700,44 +700,44 @@
   "waiting": [
    {
     "age": 18000.0,
-    "held": "job-5",
-    "order": "job-5",
+    "held": "p1-t1502-wo5-store-the-piece",
+    "order": "p1-t1502-wo5-store-the-piece",
     "row": "you"
    },
    {
     "age": 108000.0,
-    "held": "job-6",
-    "order": "job-6",
+    "held": "p1-t1503-wo6-store-the-piece",
+    "order": "p1-t1503-wo6-store-the-piece",
     "row": "run"
    },
    {
     "age": 7200.0,
-    "held": "job-8",
-    "order": "job-8",
+    "held": "p1-t1504-wo8-store-the-piece",
+    "order": "p1-t1504-wo8-store-the-piece",
     "row": "vault"
    },
    {
     "age": 180000.0,
-    "held": "job-11",
-    "order": "job-11",
+    "held": "p1-t1305-wo11-store-the-piece",
+    "order": "p1-t1305-wo11-store-the-piece",
     "row": "other"
    },
    {
     "age": 21600.0,
-    "held": "job-9",
-    "order": "job-9",
+    "held": "p1-t1301-wo9-store-the-piece",
+    "order": "p1-t1301-wo9-store-the-piece",
     "row": "order"
    },
    {
     "age": 3600.0,
-    "held": "job-13",
-    "order": "job-13",
+    "held": "p1-t1305-wo13-store-the-piece",
+    "order": "p1-t1305-wo13-store-the-piece",
     "row": "unnamed"
    },
    {
     "age": 14400.0,
-    "held": "job-12",
-    "order": "job-12",
+    "held": "p1-t1302-wo12-store-the-piece",
+    "order": "p1-t1302-wo12-store-the-piece",
     "row": "stuck"
    }
   ]
@@ -767,13 +767,13 @@
     "weighted": 334500.0
    },
    "covers": [
-    "store-t1-r1",
-    "store-t1-r2"
+    "t1501-r1",
+    "t1501-r2"
    ],
    "denials": 0,
-   "goal": "store-g2",
+   "goal": "p1-store2",
    "hold": null,
-   "id": "job-3",
+   "id": "p1-t1501-wo3-store-the-piece-tests",
    "kind": "tests",
    "linked": true,
    "phase": "2",
@@ -782,12 +782,12 @@
    "score": null,
    "since": 1795003200.0,
    "status": "done",
-   "subject": "store-t1",
-   "task": "store-t1"
+   "subject": "p1-t1501-builders",
+   "task": "p1-t1501-builders"
   },
   {
    "after": [
-    "job-3"
+    "p1-t1501-wo3-store-the-piece-tests"
    ],
    "agent": "builders",
    "cost": {
@@ -833,13 +833,13 @@
     "weighted": 383550.0
    },
    "covers": [
-    "store-t1-r1",
-    "store-t1-r2"
+    "t1501-r1",
+    "t1501-r2"
    ],
    "denials": 0,
-   "goal": "store-g2",
+   "goal": "p1-store2",
    "hold": null,
-   "id": "job-4",
+   "id": "p1-t1501-wo4-store-the-piece",
    "kind": "code",
    "linked": true,
    "phase": "2",
@@ -848,28 +848,28 @@
    "score": null,
    "since": 1795165200.0,
    "status": "picked",
-   "subject": "store-t1",
-   "task": "store-t1"
+   "subject": "p1-t1501-builders",
+   "task": "p1-t1501-builders"
   },
   {
    "after": [],
    "agent": "builders",
    "cost": null,
    "covers": [
-    "store-t2-r1"
+    "t1502-r1"
    ],
    "denials": 0,
-   "goal": "store-g2",
+   "goal": "p1-store2",
    "hold": {
     "age": 18000.0,
     "kind": "you",
     "letter": null,
-    "question": "q-1",
+    "question": "q1",
     "since": 1795158000.0,
     "text": "Which clock does the store read: the tick clock or the wall clock?",
     "to": "owner"
    },
-   "id": "job-5",
+   "id": "p1-t1502-wo5-store-the-piece",
    "kind": "one",
    "linked": false,
    "phase": "2",
@@ -878,25 +878,25 @@
    "score": null,
    "since": 1795158000.0,
    "status": "held",
-   "subject": "store-t2",
-   "task": "store-t2"
+   "subject": "p1-t1502-builders",
+   "task": "p1-t1502-builders"
   },
   {
    "after": [],
    "agent": "ops",
    "cost": null,
    "covers": [
-    "store-t3-r1"
+    "t1503-r1"
    ],
    "denials": 0,
-   "goal": "store-g2",
+   "goal": "p1-store2",
    "hold": {
     "age": 108000.0,
     "kind": "run",
-    "run": "R-4",
+    "run": "run4",
     "since": 1795068000.0
    },
-   "id": "job-6",
+   "id": "p1-t1503-wo6-store-the-piece",
    "kind": "one",
    "linked": false,
    "phase": "2",
@@ -905,20 +905,20 @@
    "score": null,
    "since": 1795068000.0,
    "status": "held",
-   "subject": "store-t3",
-   "task": "store-t3"
+   "subject": "p1-t1503-builders",
+   "task": "p1-t1503-builders"
   },
   {
    "after": [],
    "agent": "ops",
    "cost": null,
    "covers": [
-    "store-t3-r2"
+    "t1503-r2"
    ],
    "denials": 0,
-   "goal": "store-g2",
+   "goal": "p1-store2",
    "hold": null,
-   "id": "job-7",
+   "id": "p1-t1503-wo7-store-the-piece",
    "kind": "one",
    "linked": false,
    "phase": "2",
@@ -927,28 +927,28 @@
    "score": null,
    "since": 1795172400.0,
    "status": "open",
-   "subject": "store-t3",
-   "task": "store-t3"
+   "subject": "p1-t1503-builders",
+   "task": "p1-t1503-builders"
   },
   {
    "after": [],
    "agent": "builders",
    "cost": null,
    "covers": [
-    "store-t4-r1"
+    "t1504-r1"
    ],
    "denials": 0,
-   "goal": "store-g2",
+   "goal": "p1-store2",
    "hold": {
     "age": 7200.0,
     "kind": "vault",
     "letter": null,
-    "question": "q-2",
+    "question": "q2",
     "since": 1795168800.0,
     "text": "Is a reading's name unique per store or per gauge?",
     "to": "keeper"
    },
-   "id": "job-8",
+   "id": "p1-t1504-wo8-store-the-piece",
    "kind": "one",
    "linked": false,
    "phase": "2",
@@ -957,27 +957,27 @@
    "score": null,
    "since": 1795168800.0,
    "status": "held",
-   "subject": "store-t4",
-   "task": "store-t4"
+   "subject": "p1-t1504-builders",
+   "task": "p1-t1504-builders"
   },
   {
    "after": [],
    "agent": "gauges",
    "cost": null,
    "covers": [
-    "gauge-t1-r1"
+    "t1301-r1"
    ],
    "denials": 0,
-   "goal": "gauge-g3",
+   "goal": "p1-gauge3",
    "hold": {
     "age": 21600.0,
     "agent": "builders",
     "kind": "order",
-    "order": "job-4",
+    "order": "p1-t1501-wo4-store-the-piece",
     "since": 1795154400.0,
     "status": "picked"
    },
-   "id": "job-9",
+   "id": "p1-t1301-wo9-store-the-piece",
    "kind": "one",
    "linked": false,
    "phase": "2",
@@ -986,8 +986,8 @@
    "score": null,
    "since": 1795154400.0,
    "status": "held",
-   "subject": "gauge-t1",
-   "task": "gauge-t1"
+   "subject": "p1-t1301-builders",
+   "task": "p1-t1301-builders"
   },
   {
    "after": [],
@@ -1010,42 +1010,42 @@
     "weighted": 300600.0
    },
    "covers": [
-    "gauge-t2-r1"
+    "t1302-r1"
    ],
    "denials": 2,
-   "goal": "gauge-g3",
+   "goal": "p1-gauge3",
    "hold": null,
-   "id": "job-10",
+   "id": "p1-t1302-wo10-store-the-piece",
    "kind": "one",
    "linked": false,
    "phase": "2",
-   "replaced_by": "job-12",
+   "replaced_by": "p1-t1302-wo12-store-the-piece",
    "replaces": null,
    "score": null,
    "since": 1795082400.0,
    "status": "withdrawn",
-   "subject": "gauge-t2",
-   "task": "gauge-t2"
+   "subject": "p1-t1302-builders",
+   "task": "p1-t1302-builders"
   },
   {
    "after": [],
    "agent": "gauges",
    "cost": null,
    "covers": [
-    "gauge-t5-r1"
+    "t1305-r1"
    ],
    "denials": 0,
-   "goal": "gauge-g3",
+   "goal": "p1-gauge3",
    "hold": {
     "age": 180000.0,
     "kind": "other",
     "letter": null,
-    "question": "q-3",
+    "question": "q3",
     "since": 1794996000.0,
     "text": "Which limit does a gauge read?",
     "to": "builders"
    },
-   "id": "job-11",
+   "id": "p1-t1305-wo11-store-the-piece",
    "kind": "one",
    "linked": false,
    "phase": "2",
@@ -1054,18 +1054,18 @@
    "score": null,
    "since": 1794996000.0,
    "status": "held",
-   "subject": "gauge-t5",
-   "task": "gauge-t5"
+   "subject": "p1-t1305-builders",
+   "task": "p1-t1305-builders"
   },
   {
    "after": [],
    "agent": "gauges",
    "cost": null,
    "covers": [
-    "gauge-t2-r1"
+    "t1302-r1"
    ],
    "denials": 0,
-   "goal": "gauge-g3",
+   "goal": "p1-gauge3",
    "hold": {
     "age": 14400.0,
     "by": "form",
@@ -1073,33 +1073,33 @@
     "since": 1795161600.0,
     "why": "the stale clock cannot be faked in a test"
    },
-   "id": "job-12",
+   "id": "p1-t1302-wo12-store-the-piece",
    "kind": "one",
    "linked": false,
    "phase": "2",
    "replaced_by": null,
-   "replaces": "job-10",
+   "replaces": "p1-t1302-wo10-store-the-piece",
    "score": null,
    "since": 1795161600.0,
    "status": "stuck",
-   "subject": "gauge-t2",
-   "task": "gauge-t2"
+   "subject": "p1-t1302-builders",
+   "task": "p1-t1302-builders"
   },
   {
    "after": [],
    "agent": "builders",
    "cost": null,
    "covers": [
-    "gauge-t5-r1"
+    "t1305-r1"
    ],
    "denials": 0,
-   "goal": "gauge-g3",
+   "goal": "p1-gauge3",
    "hold": {
     "age": 3600.0,
     "kind": "unnamed",
     "since": 1795172400.0
    },
-   "id": "job-13",
+   "id": "p1-t1305-wo13-store-the-piece",
    "kind": "one",
    "linked": false,
    "phase": "2",
@@ -1108,8 +1108,8 @@
    "score": null,
    "since": 1795172400.0,
    "status": "held",
-   "subject": "gauge-t5",
-   "task": "gauge-t5"
+   "subject": "p1-t1305-builders",
+   "task": "p1-t1305-builders"
   },
   {
    "after": [],
@@ -1139,7 +1139,7 @@
    "denials": 0,
    "goal": null,
    "hold": null,
-   "id": "job-14",
+   "id": "wo14-merge",
    "kind": "merge",
    "linked": false,
    "phase": null,
@@ -1207,9 +1207,9 @@
     "to_owner": 0
    },
    "goals": [
-    "clock-g1"
+    "p1-clock1"
    ],
-   "id": "phase-1",
+   "id": "p1",
    "lists": null,
    "number": "1",
    "oldest_on_you": null,
@@ -1292,10 +1292,10 @@
     "to_owner": 1
    },
    "goals": [
-    "gauge-g3",
-    "store-g2"
+    "p1-gauge3",
+    "p1-store2"
    ],
-   "id": "phase-2",
+   "id": "p2",
    "lists": null,
    "number": "2",
    "oldest_on_you": 108000.0,
@@ -1378,9 +1378,9 @@
     "to_owner": 1
    },
    "goals": [
-    "relay-g4"
+    "p1-relay4"
    ],
-   "id": "phase-3",
+   "id": "p3",
    "lists": null,
    "number": "3",
    "oldest_on_you": null,
@@ -1463,9 +1463,9 @@
     "to_owner": 0
    },
    "goals": [
-    "panel-g5"
+    "p1-panel5"
    ],
-   "id": "phase-4",
+   "id": "p4",
    "lists": null,
    "number": "4",
    "oldest_on_you": null,
@@ -1548,7 +1548,7 @@
     "to_owner": 0
    },
    "goals": [],
-   "id": "phase-5",
+   "id": "p5",
    "lists": null,
    "number": "5",
    "oldest_on_you": null,
@@ -1581,7 +1581,7 @@
  "resolution": {
   "closed": 0,
   "open": [
-   "- gap-4 \u00b7 settled by keeper \u00b7 change order co-1.md \u00b7 2026-10-29 \u00b7 [[The tick's format]] \u00b7 provisional"
+   "- gap4 \u00b7 settled by keeper \u00b7 change order co-1.md \u00b7 2026-10-29 \u00b7 [[The tick's format]] \u00b7 provisional"
   ],
   "read": true
  },
@@ -1631,7 +1631,7 @@
     {
      "agent": "builders",
      "ended": 1793448000.0,
-     "order": "job-1",
+     "order": "p1-t1-wo1-store-the-piece",
      "parts": 1,
      "points": null,
      "type": "trade",
@@ -1640,7 +1640,7 @@
     {
      "agent": "builders",
      "ended": 1793534400.0,
-     "order": "job-2",
+     "order": "p1-t1-wo2-store-the-piece",
      "parts": 1,
      "points": null,
      "type": "trade",
@@ -1649,7 +1649,7 @@
     {
      "agent": "builders",
      "ended": 1795003200.0,
-     "order": "job-3",
+     "order": "p1-t1501-wo3-store-the-piece-tests",
      "parts": 1,
      "points": null,
      "type": "trade",
@@ -1676,7 +1676,7 @@
      "agent": "gauges",
      "denied_at": 1795032000.0,
      "first": 170100.0,
-     "order": "job-10",
+     "order": "p1-t1302-wo10-store-the-piece",
      "second": 130500.0,
      "type": "trade"
     }
@@ -1794,14 +1794,14 @@
   "late_verdicts": [],
   "past_limit": {
    "others": [
-    "job-11"
+    "p1-t1305-wo11-store-the-piece"
    ],
    "you": [
-    "job-6"
+    "p1-t1503-wo6-store-the-piece"
    ]
   },
   "stuck": [
-   "job-12"
+   "p1-t1302-wo12-store-the-piece"
   ],
   "verdict_wait": 1800
  },
@@ -1812,14 +1812,14 @@
    ],
    "carried": 0,
    "component": "store",
-   "goal": "clock-g1",
+   "goal": "p1-clock1",
    "hold": null,
-   "id": "clock-t1",
+   "id": "p1-t1-builders",
    "list": null,
    "no_orders": null,
    "orders": [
-    "job-1",
-    "job-2"
+    "p1-t1-wo1-store-the-piece",
+    "p1-t1-wo2-store-the-piece"
    ],
    "phase": "1",
    "proven": 2,
@@ -1834,21 +1834,21 @@
    ],
    "carried": 0,
    "component": "gauges",
-   "goal": "gauge-g3",
+   "goal": "p1-gauge3",
    "hold": {
     "age": 21600.0,
     "agent": "builders",
-    "held": "job-9",
+    "held": "p1-t1301-wo9-store-the-piece",
     "kind": "order",
-    "order": "job-4",
+    "order": "p1-t1501-wo4-store-the-piece",
     "since": 1795154400.0,
     "status": "picked"
    },
-   "id": "gauge-t1",
+   "id": "p1-t1301-builders",
    "list": null,
    "no_orders": null,
    "orders": [
-    "job-9"
+    "p1-t1301-wo9-store-the-piece"
    ],
    "phase": "2",
    "proven": 0,
@@ -1863,21 +1863,21 @@
    ],
    "carried": 0,
    "component": "gauges",
-   "goal": "gauge-g3",
+   "goal": "p1-gauge3",
    "hold": {
     "age": 14400.0,
     "by": "form",
-    "held": "job-12",
+    "held": "p1-t1302-wo12-store-the-piece",
     "kind": "stuck",
-    "order": "job-12",
+    "order": "p1-t1302-wo12-store-the-piece",
     "since": 1795161600.0,
     "why": "the stale clock cannot be faked in a test"
    },
-   "id": "gauge-t2",
+   "id": "p1-t1302-builders",
    "list": null,
    "no_orders": null,
    "orders": [
-    "job-12"
+    "p1-t1302-wo12-store-the-piece"
    ],
    "phase": "2",
    "proven": 0,
@@ -1890,13 +1890,13 @@
    "agents": [],
    "carried": 0,
    "component": "gauges",
-   "goal": "gauge-g3",
+   "goal": "p1-gauge3",
    "hold": null,
-   "id": "gauge-t3",
+   "id": "p1-t1303-builders",
    "list": null,
    "no_orders": {
     "when": "gap",
-    "why": "gap-3 holds it"
+    "why": "gap3 holds it"
    },
    "orders": [],
    "phase": "2",
@@ -1910,9 +1910,9 @@
    "agents": [],
    "carried": 0,
    "component": "gauges",
-   "goal": "gauge-g3",
+   "goal": "p1-gauge3",
    "hold": null,
-   "id": "gauge-t4",
+   "id": "p1-t1304-builders",
    "list": null,
    "no_orders": {
     "when": "now",
@@ -1933,24 +1933,24 @@
    ],
    "carried": 0,
    "component": "gauges",
-   "goal": "gauge-g3",
+   "goal": "p1-gauge3",
    "hold": {
     "age": 180000.0,
-    "held": "job-11",
+    "held": "p1-t1305-wo11-store-the-piece",
     "kind": "other",
     "letter": null,
-    "order": "job-11",
-    "question": "q-3",
+    "order": "p1-t1305-wo11-store-the-piece",
+    "question": "q3",
     "since": 1794996000.0,
     "text": "Which limit does a gauge read?",
     "to": "builders"
    },
-   "id": "gauge-t5",
+   "id": "p1-t1305-builders",
    "list": null,
    "no_orders": null,
    "orders": [
-    "job-11",
-    "job-13"
+    "p1-t1305-wo11-store-the-piece",
+    "p1-t1305-wo13-store-the-piece"
    ],
    "phase": "2",
    "proven": 0,
@@ -1963,9 +1963,9 @@
    "agents": [],
    "carried": 0,
    "component": "panel",
-   "goal": "panel-g5",
+   "goal": "p1-panel5",
    "hold": null,
-   "id": "panel-t1",
+   "id": "p1-t1901-builders",
    "list": null,
    "no_orders": {
     "when": "phase",
@@ -1983,9 +1983,9 @@
    "agents": [],
    "carried": 0,
    "component": "relay",
-   "goal": "relay-g4",
+   "goal": "p1-relay4",
    "hold": null,
-   "id": "relay-t1",
+   "id": "p1-t1601-builders",
    "list": null,
    "no_orders": {
     "when": "phase",
@@ -2005,14 +2005,14 @@
    ],
    "carried": 0,
    "component": "store",
-   "goal": "store-g2",
+   "goal": "p1-store2",
    "hold": null,
-   "id": "store-t1",
+   "id": "p1-t1501-builders",
    "list": null,
    "no_orders": null,
    "orders": [
-    "job-3",
-    "job-4"
+    "p1-t1501-wo3-store-the-piece-tests",
+    "p1-t1501-wo4-store-the-piece"
    ],
    "phase": "2",
    "proven": 0,
@@ -2027,23 +2027,23 @@
    ],
    "carried": 0,
    "component": "store",
-   "goal": "store-g2",
+   "goal": "p1-store2",
    "hold": {
     "age": 18000.0,
-    "held": "job-5",
+    "held": "p1-t1502-wo5-store-the-piece",
     "kind": "you",
     "letter": null,
-    "order": "job-5",
-    "question": "q-1",
+    "order": "p1-t1502-wo5-store-the-piece",
+    "question": "q1",
     "since": 1795158000.0,
     "text": "Which clock does the store read: the tick clock or the wall clock?",
     "to": "owner"
    },
-   "id": "store-t2",
+   "id": "p1-t1502-builders",
    "list": null,
    "no_orders": null,
    "orders": [
-    "job-5"
+    "p1-t1502-wo5-store-the-piece"
    ],
    "phase": "2",
    "proven": 0,
@@ -2058,21 +2058,21 @@
    ],
    "carried": 0,
    "component": "ops",
-   "goal": "store-g2",
+   "goal": "p1-store2",
    "hold": {
     "age": 108000.0,
-    "held": "job-6",
+    "held": "p1-t1503-wo6-store-the-piece",
     "kind": "run",
-    "order": "job-6",
-    "run": "R-4",
+    "order": "p1-t1503-wo6-store-the-piece",
+    "run": "run4",
     "since": 1795068000.0
    },
-   "id": "store-t3",
+   "id": "p1-t1503-builders",
    "list": null,
    "no_orders": null,
    "orders": [
-    "job-6",
-    "job-7"
+    "p1-t1503-wo6-store-the-piece",
+    "p1-t1503-wo7-store-the-piece"
    ],
    "phase": "2",
    "proven": 0,
@@ -2087,23 +2087,23 @@
    ],
    "carried": 0,
    "component": "store",
-   "goal": "store-g2",
+   "goal": "p1-store2",
    "hold": {
     "age": 7200.0,
-    "held": "job-8",
+    "held": "p1-t1504-wo8-store-the-piece",
     "kind": "vault",
     "letter": null,
-    "order": "job-8",
-    "question": "q-2",
+    "order": "p1-t1504-wo8-store-the-piece",
+    "question": "q2",
     "since": 1795168800.0,
     "text": "Is a reading's name unique per store or per gauge?",
     "to": "keeper"
    },
-   "id": "store-t4",
+   "id": "p1-t1504-builders",
    "list": null,
    "no_orders": null,
    "orders": [
-    "job-8"
+    "p1-t1504-wo8-store-the-piece"
    ],
    "phase": "2",
    "proven": 0,
@@ -2131,18 +2131,18 @@
    "gaps": [
     {
      "age": 21600.0,
-     "gap": "gap-3",
+     "gap": "gap3",
      "holds": [
-      "gauge-t3"
+      "p1-t1303-builders"
      ],
      "kind": "untestable",
      "level": "order",
-     "missing": "gauge-t3-r1 cannot be tested as written: an hour of readings in a test",
+     "missing": "t1303-r1 cannot be tested as written: an hour of readings in a test",
      "phase": "2",
      "rule": null,
      "since": 1795154400.0,
      "where": [
-      "The Store#^gauge-t3-section"
+      "The Store#^p1-t1303-builders-section"
      ],
      "who": "planner",
      "why": null
@@ -2154,21 +2154,21 @@
       "already_true": 0,
       "gaps": 1
      },
-     "goal": "gauge-g3",
+     "goal": "p1-gauge3",
      "phase": "2",
-     "task": "gauge-t3",
+     "task": "p1-t1303-builders",
      "title": "Gauge history",
      "when": "gap",
-     "why": "gap-3 holds it"
+     "why": "gap3 holds it"
     },
     {
      "found": {
       "already_true": 1,
       "gaps": 0
      },
-     "goal": "gauge-g3",
+     "goal": "p1-gauge3",
      "phase": "2",
-     "task": "gauge-t4",
+     "task": "p1-t1304-builders",
      "title": "Gauge units",
      "when": "now",
      "why": "on the planner's list"
@@ -2178,9 +2178,9 @@
       "already_true": 0,
       "gaps": 1
      },
-     "goal": "relay-g4",
+     "goal": "p1-relay4",
      "phase": "3",
-     "task": "relay-t1",
+     "task": "p1-t1601-builders",
      "title": "Forward a reading",
      "when": "phase",
      "why": "when phase 3 opens"
@@ -2190,9 +2190,9 @@
       "already_true": 0,
       "gaps": 0
      },
-     "goal": "panel-g5",
+     "goal": "p1-panel5",
      "phase": "4",
-     "task": "panel-t1",
+     "task": "p1-t1901-builders",
      "title": "Draw the relay's readings",
      "when": "phase",
      "why": "when phase 4 opens"
@@ -2202,9 +2202,9 @@
   "with_vault": [
    {
     "age": 86400.0,
-    "gap": "gap-2",
+    "gap": "gap2",
     "holds": [
-     "gauge-g3"
+     "p1-gauge3"
     ],
     "kind": "silent",
     "level": "goal",
@@ -2220,9 +2220,9 @@
    },
    {
     "age": 172800.0,
-    "gap": "gap-6",
+    "gap": "gap6",
     "holds": [
-     "relay-g4"
+     "p1-relay4"
     ],
     "kind": "prerequisite",
     "level": "goal",
@@ -2238,7 +2238,7 @@
    },
    {
     "age": 345600.0,
-    "gap": "gap-8",
+    "gap": "gap8",
     "holds": [],
     "kind": "silent",
     "level": "scope",
@@ -2254,27 +2254,27 @@
   "with_you": [
    {
     "age": 172800.0,
-    "gap": "gap-1",
+    "gap": "gap1",
     "holds": [
-     "store-t4"
+     "p1-t1504-builders"
     ],
     "kind": "contradiction",
     "level": "task",
-    "missing": "store-t1 and store-t4 both name the reading's key",
+    "missing": "p1-t1501-builders and p1-t1504-builders both name the reading's key",
     "phase": "2",
     "rule": null,
     "since": 1795003200.0,
     "where": [
-     "The Store#^store-t4-section"
+     "The Store#^p1-t1504-builders-section"
     ],
     "who": "owner",
     "why": "two tasks cannot both own the key, and the format has no way back"
    },
    {
     "age": 72000.0,
-    "gap": "gap-7",
+    "gap": "gap7",
     "holds": [
-     "relay-t1"
+     "p1-t1601-builders"
     ],
     "kind": "ruling",
     "level": "task",
@@ -2283,7 +2283,7 @@
     "rule": null,
     "since": 1795104000.0,
     "where": [
-     "The Store#^relay-t1-section"
+     "The Store#^p1-t1601-builders-section"
     ],
     "who": "owner",
     "why": null

@@ -66,7 +66,7 @@ class WindowCarriesNoCheck(R.Window):
         import factory_config
         import fleetruns
         text = T.request(cwd=self.P("builders"), user=self.user, extra="kind: reinstall\ncheck: true\n")
-        req = fleetruns.parse_bytes(factory_config.load(self.toml), "2026-10-29-builders-clock-t2-%s-reinstall.md" % T.WO,
+        req = fleetruns.parse_bytes(factory_config.load(self.toml), "2026-10-29-builders-%s-reinstall.md" % T.WO,
                                     text.encode(), writing=True)
         self.assertEqual(req["fields"]["kind"], "reinstall")
 
@@ -111,7 +111,7 @@ class PreflightRefusesOnlyWhatCannotRun(T.Console):
         import factory_config
         import fleetruns
         text = T.request(cwd=self.P("builders"), user=self.user, block=block)
-        return fleetruns.parse_bytes(factory_config.load(self.toml), "2026-10-29-builders-clock-t2-%s-a-run.md" % T.WO,
+        return fleetruns.parse_bytes(factory_config.load(self.toml), "2026-10-29-builders-%s-a-run.md" % T.WO,
                                      text.encode(), writing=True)
 
     def refused(self, block):

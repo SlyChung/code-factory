@@ -38,10 +38,10 @@ class MailEdges(Base):
         return {(e["from"], e["to"]): e for e in (res or self.scan())["mail_edges"]}
 
     def test_counts_and_times_per_pair(self):
-        self.put("pipeworks/2026-10-09-orchestrator-job-1.md", letter("orchestrator", ask="a fix in your repo"), T0)
-        self.put("pipeworks/2026-10-09-orchestrator-job-2.md", letter("orchestrator", ask="a fix in your repo"), T0 + 600)
+        self.put("pipeworks/2026-10-09-orchestrator-wo1.md", letter("orchestrator", ask="a fix in your repo"), T0)
+        self.put("pipeworks/2026-10-09-orchestrator-wo2.md", letter("orchestrator", ask="a fix in your repo"), T0 + 600)
         self.put("pipeworks/2026-10-09-orchestrator-fyi.md", letter("orchestrator", ask="awareness, no action"), T0 + 1200)
-        self.record(("pipeworks", "2026-10-09-orchestrator-job-1.md"))
+        self.record(("pipeworks", "2026-10-09-orchestrator-wo1.md"))
         e = self.edges()[("orchestrator", "pipeworks")]
         self.assertEqual((e["count"], e["unread"], e["read"], e["owed"]), (3, 2, 1, 2), "a notice is open mail, owed nothing")
         self.assertEqual(e["oldest"], "2026-10-09T08:00:00-04:00")
@@ -65,8 +65,8 @@ class MailEdges(Base):
         self.assertEqual(list(self.edges()), [], "the reply is filed; the question answered")
 
     def test_a_closed_task_s_letters_are_left_out(self):
-        self.put("vault/2026-10-09-parcels-clock-t2-a-question.md", letter("parcels", ask="a reply: which"), T0)
-        self.put("vault/2026-10-09-parcels-clock-t3-another.md", letter("parcels", ask="a reply: when"), T0)
+        self.put("vault/2026-10-09-parcels-t2-a-question.md", letter("parcels", ask="a reply: which"), T0)
+        self.put("vault/2026-10-09-parcels-t3-another.md", letter("parcels", ask="a reply: when"), T0)
         self.assertEqual(self.edges()[("parcels", "vault")]["count"], 1)
 
     def test_the_owner_and_a_design_session(self):

@@ -101,9 +101,9 @@ test("formatting", () => {
 const DAYMS = 86400000;
 const T = Date.parse("2026-11-01T00:00:00Z");
 const TL = {
-  goals: [{ id: "clock-g1", phase: "1", title: "The clock ticks", started: "2026-11-02", accomplished: "2026-11-05" },
-          { id: "clock-g2", phase: null, title: "The store commits", started: "2026-11-06", accomplished: null },
-          { id: "ledger-g1", phase: "2", title: "Not started", started: null, accomplished: null }],
+  goals: [{ id: "p1-clock1", phase: "1", title: "The clock ticks", started: "2026-11-02", accomplished: "2026-11-05" },
+          { id: "p1-clock2", phase: null, title: "The store commits", started: "2026-11-06", accomplished: null },
+          { id: "p1-ledger1", phase: "2", title: "Not started", started: null, accomplished: null }],
   releases: [{ d: "2026-11-04", short: "v14.2", name: "Point releases" }, { d: "2026-11-04", short: "v14", name: "The owner designs" },
              { d: "2026-11-08", short: "v15", name: "Token efficiency" }],
   marks: [{ kind: "trial", t: "2026-11-07T12:00:00Z", label: "trial: builders.review on haiku" },
@@ -114,9 +114,9 @@ const TL = {
 test("K9: phases are bands, from started to accomplished or now, labelled as the Roadmap labels them", () => {
   const g = E.timeline(TL, T, T + 10 * DAYMS, T + 9.5 * DAYMS, 0);
   assert.deepEqual(g.bands.map((b) => [b.id, b.label, Math.round(b.left), Math.round(b.width)]),
-    [["clock-g1", "PHASE 1 · The clock ticks", 10, 40], ["clock-g2", "The store commits", 50, 45]]);
-  assert.equal(g.bands[1].title, "clock-g2 · The store commits · since 2026-11-06");
-  assert.equal(g.bands[0].title, "clock-g1 · PHASE 1 · The clock ticks · 2026-11-02 to 2026-11-05");
+    [["p1-clock1", "PHASE 1 · The clock ticks", 10, 40], ["p1-clock2", "The store commits", 50, 45]]);
+  assert.equal(g.bands[1].title, "p1-clock2 · The store commits · since 2026-11-06");
+  assert.equal(g.bands[0].title, "p1-clock1 · PHASE 1 · The clock ticks · 2026-11-02 to 2026-11-05");
   assert.equal(g.bands[0].href, "#/roadmap");
 });
 
@@ -130,7 +130,7 @@ test("K9: releases are ticks; two on one day share one, in release order; trials
   assert.deepEqual([Math.round(g.partial.pct), g.partial.text], [20, "the ledger starts here: before it, the meter and the base measures only"]);
   const late = E.timeline(TL, T + 5 * DAYMS, T + 10 * DAYMS, T + 9.5 * DAYMS, 0);
   assert.equal(late.partial, null, "a window after the ledger began says nothing");
-  assert.deepEqual(late.bands.map((b) => b.id), ["clock-g2"], "only what the window touches");
+  assert.deepEqual(late.bands.map((b) => b.id), ["p1-clock2"], "only what the window touches");
 });
 
 // ---- v15 review: the span's window is in the factory's days, from the page's synced clock
@@ -245,13 +245,13 @@ test("v16.7: the footer says how many ledger rows are fitted and how many estima
 test("v17.1: the phases' design gaps, oldest first, frozen ones marked, the change against the phase before", () => {
   const d = doc();
   d.phases = [
-    { goal: "clock-g1", phase: "1", requirements: 11, gaps_build: 3, gaps_review: 2, gaps_per_req: 0.27, frozen: true, backfilled: 1 },
-    { goal: "clock-g2", phase: "2", requirements: 20, gaps_build: 2, gaps_review: 5, gaps_per_req: 0.1, frozen: false, backfilled: 0 },
-    { goal: "clock-g3", phase: "3", requirements: null, gaps_build: null, gaps_review: null, gaps_per_req: null, frozen: false, backfilled: 0 }];
+    { goal: "p1-clock1", phase: "1", requirements: 11, gaps_build: 3, gaps_review: 2, gaps_per_req: 0.27, frozen: true, backfilled: 1 },
+    { goal: "p1-clock2", phase: "2", requirements: 20, gaps_build: 2, gaps_review: 5, gaps_per_req: 0.1, frozen: false, backfilled: 0 },
+    { goal: "p1-clock3", phase: "3", requirements: null, gaps_build: null, gaps_review: null, gaps_per_req: null, frozen: false, backfilled: 0 }];
   const rows = E.designPhases(d);
   assert.deepEqual(rows.map((r) => [r.goal, r.phase, r.build, r.review, r.perReq, r.change, r.state]), [
-    ["clock-g1", "1", "3", "2", "0.27", "", "final · 1 backfilled"],
-    ["clock-g2", "2", "2", "5", "0.10", "−63%", "so far"],
-    ["clock-g3", "3", "—", "—", "—", "", "so far"]]);
+    ["p1-clock1", "1", "3", "2", "0.27", "", "final · 1 backfilled"],
+    ["p1-clock2", "2", "2", "5", "0.10", "−63%", "so far"],
+    ["p1-clock3", "3", "—", "—", "—", "", "so far"]]);
   assert.deepEqual(E.designPhases({ phases: [] }), []);
 });

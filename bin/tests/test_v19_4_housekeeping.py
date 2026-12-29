@@ -105,7 +105,7 @@ class TheWeek(Housekeeping):
         self.assertEqual(last["outcome"], "returned")
 
     def test_a_trade_with_an_order_open_starts_none(self):
-        r = self.run_board("add", "order", "clock-t2", "builders", "--covers", "clock-t2-r1", where="planner")
+        r = self.add_order("--covers", "t2-r1", stem="builders")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.board.settle(self.vault, NOW)
         repo, why = self.start()
@@ -260,8 +260,25 @@ class TheCommit(Housekeeping):
 
     def test_no_run_open_a_work_commit_goes_as_before(self):
         self.change("tests/test_app.py", "# the trade's own test\n")
-        r = self.commit("clock-t2: the test")
+        r = self.commit("p1-t2-builders: the test")
         self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_a_message_that_names_an_order_by_its_number_alone_is_refused(self):
+        # v2.0.0 (K3): a repository's own history reads without the board
+        for said in ("wo27: the test", "the test\n\nfor WO27, first half", "wo-%d: the test" % 27, "p1-t2-wo27: the test", "(wo27)"):
+            with self.subTest(said=said):
+                self.change("README.md")
+                r = self.commit(said)
+                self.assertNotEqual(r.returncode, 0)
+                self.assertIn("name the order in full, like p3-t212-wo27-keep-old-store", r.stderr)
+
+    def test_one_that_names_it_in_full_or_names_none_commits(self):
+        for said in ("p1-t2-wo27-keep-old-store: the test", "the test\n\np1-t2-wo27-keep-old-store, after wo3-mail.",
+                     "a heading's case", "two words, a two27 and swo27"):
+            with self.subTest(said=said):
+                self.change("README.md")
+                r = self.commit(said)
+                self.assertEqual(r.returncode, 0, r.stderr)
 
 
 import test_v19_4_merges as M  # noqa: E402
@@ -333,7 +350,7 @@ class Review46(Housekept):
                 self.board._order_change(self.vault, oid, "kit", NOW - 60, "withdrawn (test)",
                                          lambda rec, o: o.__setitem__("status", "withdrawn"))
         self.turn(NOW)
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         self.turn(NOW + MIN)
         self.assertEqual(self.status(self.wo), "reported")
         repo, why = self.hk.start(self.config(), "builders", NOW + 2 * MIN)

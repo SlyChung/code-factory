@@ -94,10 +94,7 @@ class TheScreen(Log):
     def the_mock_up(self):
         """One working on its own place, one lent on an extra one, four ready in free repositories, one behind the first."""
         for name in ("epsilon", "zeta"):
-            r = self.run_board("add", "task", name + "-t1", "clock-g1", "a piece in " + name, "--component", name,
-                               where="planner")
-            self.assertEqual(r.returncode, 0, r.stderr)
-            self.tasks[name] = name + "-t1"
+            self.tasks[name] = self.new_task("a piece in " + name, component=name)
         self.pass_(NOW - 100 * MIN)
         first, lent = self.order("zeta"), self.order("beta")
         self.take(first, NOW - 90 * MIN)
@@ -184,7 +181,7 @@ class TheScreen(Log):
         orders = [self.order(r) for r in ("alpha", "beta", "gamma", "delta", "store")]
         for n, oid in enumerate(orders):
             self.take(oid, NOW - 20 * MIN + n)
-            self.board.report_done(self.vault, oid, "abc1234", {"clock-t2-r1": "test_one"}, "builders", NOW - 10 * MIN + n)
+            self.board.report_done(self.vault, oid, "abc1234", {"t2-r1": "test_one"}, "builders", NOW - 10 * MIN + n)
         self.pass_(NOW)
         i = self.view(NOW)["inspector"]
         self.assertEqual((i["limit"], i["ruling"]), (4, 4))
@@ -469,7 +466,7 @@ class TheRecord(Log):
         self.lane("inspector", state="working", ctx=20000)
         self.pass_(NOW + 21 * MIN)
         self.assertEqual(self.view(NOW + 21 * MIN)["inspector"]["slots"][0]["reported"], NOW + 20 * MIN)
-        self.moved(oid, "done", NOW + 30 * MIN, "done accepted", {"task": "alpha-t1"})
+        self.moved(oid, "done", NOW + 30 * MIN, "done accepted", {"task": "p1-t1302-builders"})
         self.pass_(NOW + 31 * MIN)
         got = self.events(oid)
         self.assertEqual([e["event"] for e in got], list(self.log.TELL_KINDS))

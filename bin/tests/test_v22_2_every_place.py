@@ -28,9 +28,7 @@ class EveryPlace(V.Several):
         self.addCleanup(lambda: setattr(factory_config, "cli_subagents", old))
         factory_config.cli_subagents = lambda memory=None: self.cli
         for name in SIX[4:]:
-            r = self.run_board("add", "task", name + "-t1", "clock-g1", "a piece", "--component", name, where="planner")
-            self.assertEqual(r.returncode, 0, r.stderr)
-            self.tasks[name] = name + "-t1"
+            self.tasks[name] = self.new_task("a piece in " + name, component=name)
 
     def board_set(self, text):
         self.write_config(V.Wd.CONFIG + V.EXTRA + "\n[board]\nextra_places_max = 5\n" + text)

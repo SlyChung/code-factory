@@ -29,6 +29,7 @@ if _hooks not in sys.path:
     sys.path.insert(0, _hooks)
 import efficiency_records  # noqa: E402
 import mailnames  # noqa: E402
+import names as naming  # noqa: E402
 
 KEYS = ("task", "wo", "stage", "activity", "activity_since", "activity_last", "letter", "run", "idle_since", "fresh")
 FRESH_SECONDS = 3600.0          # v16.7 (K3): a lane restarted fresh within this long says so
@@ -65,7 +66,7 @@ def _letter(name):
     p = mailnames.parse(name)
     if not p:
         return None
-    slug = ("wo-%d-" % p["wo"] if p.get("wo") else "") + p["slug"]
+    slug = (naming.beside("orders", p["wo"]) + "-" if p.get("wo") else "") + p["slug"]
     return {"slug": slug, "sender": p["sender"]}
 
 
@@ -132,7 +133,7 @@ def build(agents, active=None, tasks=None, roster=None, work_packages=(), inbox=
         runs = [w for w in waiting if w.get("from") == name]
         if runs:
             newest = max(runs, key=lambda w: (w.get("date") or "", w.get("number") or 0))
-            line["run"] = {"number": newest.get("number")}
+            line["run"] = {"number": newest.get("number"), "name": newest.get("name")}
             return line
         if a.get("state") in IDLE_STATES:      # a working agent is never called idle: its activity says what it does
             ended = [e for _, e, _ in active.get(name, ()) if e is not None and e <= now]
@@ -176,17 +177,21 @@ def inbox_of(verdicts):
 
 
 def conformance_times(vault):
-    """{task: mtime} for each conformance note (Conformance/<task>.md, grouped folders too); {} with no vault."""
+    """{task, by the name it has now: mtime} for each conformance note (Conformance/<task>.md, grouped folders too), the newest of a
+    task given away since; {} with no vault."""
     out = {}
     root = os.path.join(vault, efficiency_records.CONFORMANCE) if vault else None
     if not root or not os.path.isdir(root):
         return out
+    import board
+    now = board.names_now(vault).now
     for top, dirs, files in os.walk(root):
         dirs[:] = [d for d in dirs if not d.startswith(".") and not os.path.islink(os.path.join(top, d))]
         for f in files:
             if f.endswith(".md") and not f.startswith("."):
                 try:
-                    out[f[:-3]] = os.lstat(os.path.join(top, f)).st_mtime
+                    task = now(f[:-3])
+                    out[task] = max(os.lstat(os.path.join(top, f)).st_mtime, out.get(task) or 0)
                 except OSError:
                     continue
     return out

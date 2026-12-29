@@ -223,7 +223,7 @@ if [ -n "${VAULT:-}" ] && [ -f "$KIT/bin/mailclosed.py" ]; then
     finished+=("$line")
     name="${line#*$'\t'}"; name="${name%%$'\t'*}"
     finished_name["$name"]=1
-  done < <("$PY" "$KIT/bin/mailclosed.py" list "$INBOX" --vault "$VAULT" --wo-prefix "${WO_PREFIX:-WO}" \
+  done < <("$PY" "$KIT/bin/mailclosed.py" list "$INBOX" --vault "$VAULT" \
              --notice-days "${NOTICE_DAYS:-1}" --skip-sender "$AGENT" 2>/dev/null || true)
 fi
 

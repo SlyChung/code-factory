@@ -50,8 +50,19 @@ class Millwright(T.Console):
         self.assertEqual(len([n for n in got if n != LETTER]), 1, "the result letter is in issues, the millwright's inbox")
         self.assertFalse(os.path.isdir(self.P("correspondence/wright")), "never a mailbox named for its stem")
 
+    def test_its_held_request_is_asked_about_to_the_letter_whatever_order_it_is_of(self):
+        first = self.file(T.request("p1-t1-builders", self.P("builders"), self.user), name="2026-11-05-builders-t1-first.md")[0]
+        self.factory("runs")
+        text = fix_request(self.P("builders"), self.user).replace("cwd:", "after: %s\ncwd:" % first, 1)
+        self.file(text, name="2026-11-05-wright-%s-the-hook.md" % ("wo%d" % 31))
+        self.assertEqual(self.factory("deny", first, "not now")[0], 0)
+        got = [n for n in self.mailbox("issues") if n != LETTER]
+        self.assertEqual(len(got), 1, got)
+        with open(self.P("correspondence/issues/%s" % got[0])) as h:
+            self.assertIn("**Asking for:** a reply to the letter the job came from: whether", h.read())
+
     def test_any_other_batch_is_refused(self):
-        rid, _ = self.millwright_file(fix_request(self.P("builders"), self.user, batch="clock-g3-open"))
+        rid, _ = self.millwright_file(fix_request(self.P("builders"), self.user, batch="p1-clock3-open"))
         code, out = self.factory("run", rid, answers="y\n")
         self.assertEqual(code, 2, out)
         self.assertIn("batch: fix", out)

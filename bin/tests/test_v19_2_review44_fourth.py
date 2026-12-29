@@ -55,7 +55,7 @@ class Fourth(Wd.Watched):
         con.close()
 
     def new_order(self, stem="readers"):
-        r = self.run_board("add", "order", "clock-t2", stem, "--covers", "clock-t2-r1", where="planner")
+        r = self.add_order("--covers", "t2-r1", stem=stem)
         self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout.split()[0]
 
@@ -89,7 +89,7 @@ class Millwright(Fourth):
 
     def mine(self):
         return sorted((o["id"] for o in self.board.load(self.vault).orders.values() if o["agent"] == "wright"),
-                      key=lambda i: int(i.split("-")[1]))
+                      key=self.board.order_number)
 
     def test_an_issue_order_filed_is_cleared_and_the_next_is_picked(self):
         first_letter = self.issue("2026-11-30-builders-hook-refuses-a-pick.md")
@@ -166,7 +166,7 @@ class OneLineAPass(Fourth):
         self.assertEqual(self.run_board("pick", wo, where="readers").returncode, 0)
         self.L("working")
         self.turn(NOW + MIN)
-        r = self.run_board("done", wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one", where="readers")
+        r = self.run_board("done", wo, "--commit", "abc1234", "--test", "t2-r1=test_one", where="readers")
         self.assertEqual(r.returncode, 0, r.stderr)
         for k in (3, 5, 9, 13, 17):                   # it waits for its verdict, idle, inside the 30 min wait
             self.L("idle")
@@ -176,7 +176,7 @@ class OneLineAPass(Fourth):
     def test_a_denial_is_the_one_line_at_its_pass(self):
         wo = self.reported()
         before = len(self.typed_to("readers"))
-        r = self.run_board("rule", wo, "deny", "--failed", "clock-t2-r1", "the test does not prove r1", where="inspector")
+        r = self.run_board("rule", wo, "deny", "--failed", "t2-r1", "the test does not prove r1", where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.L("idle")
         self.turn(NOW + 19 * MIN)
@@ -235,7 +235,7 @@ class ToldOnceASession(Fourth):
         self.assertEqual(self.run_board("pick", wo, where="readers").returncode, 0)
         self.L("working")
         self.turn(NOW + MIN)
-        r = self.run_board("done", wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one", where="readers")
+        r = self.run_board("done", wo, "--commit", "abc1234", "--test", "t2-r1=test_one", where="readers")
         self.assertEqual(r.returncode, 0, r.stderr)
         t = 2
         for k in range(7):

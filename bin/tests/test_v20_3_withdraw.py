@@ -32,7 +32,7 @@ class Withdraw(C.Board):
         self.write_config('\n[board.may]\ntrade = ["pick", "done", "stuck", "ask", "run", "wait", "idle"]\n')
 
     def add(self, *extra, covers=None):
-        args = ["add", "order", "clock-t2", "builders"] + list(extra)
+        args = ["add", "order", "p1-t2-builders", "store-the-piece"] + list(extra)
         if covers:
             args += ["--covers", covers]
         r = self.run_board(*args, where="planner")
@@ -40,7 +40,7 @@ class Withdraw(C.Board):
         return r.stdout.split()[0]
 
     def chain(self):
-        a = self.add(covers="clock-t2-r1")
+        a = self.add(covers="t2-r1")
         b = self.add("--after", a)
         c = self.add("--after", b)
         self.board.settle(self.vault, NOW)
@@ -62,7 +62,7 @@ class Withdraw(C.Board):
 class Chain(Withdraw):
     def test_withdrawn_at_the_first_the_rest_follow_its_replacement(self):
         a, b, c = self.chain()
-        a2 = self.add(covers="clock-t2-r1")
+        a2 = self.add(covers="t2-r1")
         r = self.withdraw(a, a2)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.status(a), "withdrawn")
@@ -111,25 +111,25 @@ class Strand(Withdraw):
 class Covers(Withdraw):
     def pair(self, covers=None):
         """`add order` issues an order's two halves (tests, then code: the default tests_and_code = "two")."""
-        args = ["add", "order", "clock-t2", "builders"] + (["--covers", covers] if covers else [])
+        args = ["add", "order", "p1-t2-builders", "store-the-piece"] + (["--covers", covers] if covers else [])
         r = self.run_board(*args, where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout.split()[:2]
 
     def test_a_covered_requirement_left_uncovered_is_named(self):
-        (a, a_code), (a2, a2_code) = self.pair(covers="clock-t2-r1"), self.pair()
+        (a, a_code), (a2, a2_code) = self.pair(covers="t2-r1"), self.pair()
         self.board.settle(self.vault, NOW)
         r = self.withdraw(a, a2)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn("warning", r.stdout)          # its code half still covers it
         r = self.withdraw(a_code, a2_code)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("warning: %s covered clock-t2-r1" % a_code, r.stdout)
-        self.assertIn("no order of clock-t2 covers it now", r.stdout)
+        self.assertIn("warning: %s covered t2-r1" % a_code, r.stdout)
+        self.assertIn("no order of p1-t2-builders covers it now", r.stdout)
 
     def test_a_requirement_the_replacement_covers_is_not_named(self):
-        a = self.add(covers="clock-t2-r1")
-        a2 = self.add(covers="clock-t2-r1")
+        a = self.add(covers="t2-r1")
+        a2 = self.add(covers="t2-r1")
         r = self.withdraw(a, a2)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn("warning", r.stdout)
@@ -162,7 +162,7 @@ class Review53(Withdraw):
         def held(rec, o):                                           # picked before v19.3 wrote picked_at, then asked
             o["status"] = "held"
             o.pop("picked_at", None)
-            o["links"] = [{"kind": "question", "id": "q-1"}]
+            o["links"] = [{"kind": "question", "id": "q1"}]
         self.board._order_change(self.vault, a, "kit", NOW + 5, "test", held)
         r = self.withdraw(a, b)
         self.assertNotEqual(r.returncode, 0, r.stdout)
@@ -185,8 +185,8 @@ class Review53(Withdraw):
         import board
         a = self.add()
         rec = board.load(self.vault)
-        o1 = dict(rec.orders[a], id="wo-%d" % 901, task=None, kind="issue", after=[], covers=[])
-        o2 = dict(rec.orders[a], id="wo-%d" % 902, task=None, kind="question", after=[], covers=[])
+        o1 = dict(rec.orders[a], id="wo901", task=None, kind="issue", after=[], covers=[])
+        o2 = dict(rec.orders[a], id="wo902", task=None, kind="question", after=[], covers=[])
         o1["status"] = o2["status"] = "open"
         board._save_many(self.vault, rec, [("orders", o1), ("orders", o2)], "kit", NOW, "test", {})
         r = self.withdraw(o1["id"], o2["id"])
@@ -216,7 +216,7 @@ class Review53Second(Withdraw):
         def held(rec, o):                                           # held by the kit on a letter, never picked
             o["status"] = "held"
             o.pop("picked_at", None)
-            o["links"] = [{"kind": "question", "id": "q-1", "by": "kit"}]
+            o["links"] = [{"kind": "question", "id": "q1", "by": "kit"}]
         self.board._order_change(self.vault, a, "kit", NOW + 5, "test", held)
         r = self.withdraw(a, b)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -229,10 +229,10 @@ class Review53Third(Withdraw):
         def held(rec, o):
             o["status"] = "held"
             o.pop("picked_at", None)
-            q = {"id": "q-7", "asked": "a reply to a letter", "by": o.get("agent"), "to": "keeper", "letter": "x.md",
+            q = {"id": "q7", "asked": "a reply to a letter", "by": o.get("agent"), "to": "keeper", "letter": "x.md",
                  "answer": None, "orders": [o["id"]], "at": NOW}
-            rec.questions["q-7"] = q
-            o["links"] = [{"kind": "question", "id": "q-7", "by": "kit"}]
+            rec.questions["q7"] = q
+            o["links"] = [{"kind": "question", "id": "q7", "by": "kit"}]
             return [("questions", q)]
         self.board._order_change(self.vault, oid, "kit", NOW + 5, "test", held)
 
@@ -243,7 +243,7 @@ class Review53Third(Withdraw):
         self.kit_held(a)
         r = self.withdraw(a, b)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        q = self.board.load(self.vault).questions["q-7"]
+        q = self.board.load(self.vault).questions["q7"]
         self.assertTrue(q.get("answer"), q)
         self.assertIn("withdrawn", q["answer"])
 
@@ -266,7 +266,7 @@ class Review53Fourth(Withdraw):
         b = self.add()
         c = self.add()
         self.board.settle(self.vault, NOW)
-        run = {"id": "R-%d" % 2, "by": "builders", "result": None, "orders": [a, b]}
+        run = {"id": "run2", "by": "builders", "result": None, "orders": [a, b]}
 
         def held(rec, o):
             o["status"] = "held"
@@ -292,7 +292,7 @@ class Review53Fifth(Withdraw):
         b = self.add()
         c = self.add()
         self.board.settle(self.vault, NOW)
-        run = {"id": "R-%d" % 3, "by": "builders", "result": None, "orders": [a, b]}   # b since freed: no link
+        run = {"id": "run3", "by": "builders", "result": None, "orders": [a, b]}   # b since freed: no link
 
         def held(rec, o):
             o["status"] = "held"

@@ -38,7 +38,7 @@ def lrow(minute, agent, model, inp, sub=""):
 
 def week():
     """vault 1000 Opus input, the planner 2000 Opus on the spec job, the inspector's test-inspector 500 Opus, the
-    builders 3000 Sonnet on job-1 and 1000 Sonnet on job-2, and 100 Sonnet the builders spent on no order."""
+    builders 3000 Sonnet on p1-t1-wo1-store-the-piece and 1000 Sonnet on p1-t1-wo2-store-the-piece, and 100 Sonnet the builders spent on no order."""
     ledger = [lrow(M0, "vault", "Opus", 1000),
               lrow(M0 + 10, "planner", "Opus", 2000),
               lrow(M0 + 20, "inspector", "Opus", 500, sub="test-inspector"),
@@ -46,9 +46,9 @@ def week():
               lrow(M0 + 31, "builders", "Sonnet", 1000, sub="scout"),       # its subagent, on the order it had
               lrow(M0 + 30, "others", "Sonnet", 1000),
               lrow(M0 + 50, "builders", "Sonnet", 100)]
-    timeline = {"planner": [(M0 + 5, SPEC)], "builders": [(M0 + 29, "job-1")],
-                "others": [(M0 + 29, "job-2")]}
-    ends = {SPEC: None, "job-1": (M0 + 40) * 60.0, "job-2": (M0 + 40) * 60.0}
+    timeline = {"planner": [(M0 + 5, SPEC)], "builders": [(M0 + 29, "p1-t1-wo1-store-the-piece")],
+                "others": [(M0 + 29, "p1-t1-wo2-store-the-piece")]}
+    ends = {SPEC: None, "p1-t1-wo1-store-the-piece": (M0 + 40) * 60.0, "p1-t1-wo2-store-the-piece": (M0 + 40) * 60.0}
     return ledger, timeline, ends
 
 
@@ -96,11 +96,11 @@ class Points(unittest.TestCase):
         return WS.week_figures(ledger, timeline, ends, samples, NOW, "vault", TW, MW)["points"]
 
     def test_a_rise_is_shared_by_the_tokens_spent_in_it_and_says_so(self):
-        t0, t1 = (M0 + 25) * 60.0, (M0 + 35) * 60.0       # job-1 (3000 + 1000 Sonnet) beside job-2 (1000 Sonnet)
+        t0, t1 = (M0 + 25) * 60.0, (M0 + 35) * 60.0       # p1-t1-wo1-store-the-piece (3000 + 1000 Sonnet) beside p1-t1-wo2-store-the-piece (1000 Sonnet)
         p = self.points([(t0, 10.0, 1.0), (t1, 12.0, 1.0)])
-        self.assertAlmostEqual(p["job-1"]["pct"], 2.0 * 4 / 5)
-        self.assertAlmostEqual(p["job-2"]["pct"], 2.0 * 1 / 5)
-        self.assertEqual((p["job-1"]["shared"], p["job-2"]["shared"]), (1, 1))
+        self.assertAlmostEqual(p["p1-t1-wo1-store-the-piece"]["pct"], 2.0 * 4 / 5)
+        self.assertAlmostEqual(p["p1-t1-wo2-store-the-piece"]["pct"], 2.0 * 1 / 5)
+        self.assertEqual((p["p1-t1-wo1-store-the-piece"]["shared"], p["p1-t1-wo2-store-the-piece"]["shared"]), (1, 1))
 
     def test_an_order_alone_in_a_rise_takes_its_share_of_everything_spent(self):
         t0, t1 = (M0 + 5) * 60.0, (M0 + 15) * 60.0         # only the planner's spec job spent
@@ -120,7 +120,7 @@ class Points(unittest.TestCase):
         self.assertEqual(self.points([(t0, 50.0, 1.0), (t2, 52.0, 2.0)]), {})
 
     def test_after_its_end_an_agent_s_tokens_are_no_longer_the_order_s(self):
-        t0, t1 = (M0 + 41) * 60.0, (M0 + 60) * 60.0        # job-1 ended at M0 + 40; the builders' 100 are no order's
+        t0, t1 = (M0 + 41) * 60.0, (M0 + 60) * 60.0        # p1-t1-wo1-store-the-piece ended at M0 + 40; the builders' 100 are no order's
         self.assertEqual(self.points([(t0, 10.0, 1.0), (t1, 11.0, 1.0)]), {})
 
 
@@ -129,7 +129,7 @@ class Attribution(unittest.TestCase):
         _, timeline, ends = week()
         at = lambda agent, m: WS.order_at(timeline, ends, agent, m)     # noqa: E731
         self.assertEqual([at("builders", M0 + 28), at("builders", M0 + 31), at("builders", M0 + 46),
-                          at("planner", M0 + 9000), at("nobody", M0)], [None, "job-1", None, SPEC, None])
+                          at("planner", M0 + 9000), at("nobody", M0)], [None, "p1-t1-wo1-store-the-piece", None, SPEC, None])
 
 
 def record(kinds, denied=()):
@@ -149,23 +149,23 @@ def crow(oid, inp, picked=NOW - 7200, ended=NOW - 600):
 
 class Kinds(unittest.TestCase):
     def test_tests_orders_and_code_orders_are_shown_apart(self):
-        rec = record({"job-1": "tests", "job-2": "code", "job-3": "code", "job-4": "merge"})
-        costs = [crow("job-1", 1000), crow("job-2", 2000), crow("job-3", 4000), crow("job-4", 8000)]
+        rec = record({"p1-t1-wo1-store-the-piece": "tests", "p1-t1-wo2-store-the-piece": "code", "p1-t1501-wo3-store-the-piece-tests": "code", "p1-t1501-wo4-store-the-piece": "merge"})
+        costs = [crow("p1-t1-wo1-store-the-piece", 1000), crow("p1-t1-wo2-store-the-piece", 2000), crow("p1-t1501-wo3-store-the-piece-tests", 4000), crow("p1-t1501-wo4-store-the-piece", 8000)]
         k = WS.spend_doc(rec, costs, NOW, {"confirmed": 0, "denied": 0}, None, TW, MW)["figures"]["kinds"]
         self.assertEqual(sorted(k), ["code", "tests"])
         self.assertEqual((k["tests"]["orders"], k["tests"]["weighted"]), (1, 3000))
         self.assertEqual((k["code"]["orders"], k["code"]["weighted"], k["code"]["median"]), (2, 18000, 9000))
 
     def test_a_denied_order_s_first_pass_and_second(self):
-        rec = record({"job-1": "code", "job-2": "code"}, denied={"job-1"})
-        passes = {"job-1": {"first": dict(crow("job-1", 1000), subagents=[{"name": "scout", "model": "Sonnet",
+        rec = record({"p1-t1-wo1-store-the-piece": "code", "p1-t1-wo2-store-the-piece": "code"}, denied={"p1-t1-wo1-store-the-piece"})
+        passes = {"p1-t1-wo1-store-the-piece": {"first": dict(crow("p1-t1-wo1-store-the-piece", 1000), subagents=[{"name": "scout", "model": "Sonnet",
                                                                              "input": 100, "output": 0,
                                                                              "cache_read": 0, "cache_write": 0}]),
-                            "second": crow("job-1", 500)}}
-        f = WS.spend_doc(rec, [crow("job-1", 1500), crow("job-2", 10)], NOW, {"confirmed": 0, "denied": 1}, None, TW,
+                            "second": crow("p1-t1-wo1-store-the-piece", 500)}}
+        f = WS.spend_doc(rec, [crow("p1-t1-wo1-store-the-piece", 1500), crow("p1-t1-wo2-store-the-piece", 10)], NOW, {"confirmed": 0, "denied": 1}, None, TW,
                          MW, passes=passes)["figures"]
         (d,) = f["denied_passes"]
-        self.assertEqual((d["order"], d["first"], d["second"]), ("job-1", 3300, 1500))
+        self.assertEqual((d["order"], d["first"], d["second"]), ("p1-t1-wo1-store-the-piece", 3300, 1500))
 
 
 class Marked(unittest.TestCase):
@@ -198,7 +198,7 @@ class Wired(unittest.TestCase):
                 return [lrow(int((now - 3600) // 60), "keeper", "Opus", 1000), lrow(m, "builders", "Sonnet", 2000)]
 
             def order_timeline(self, frm, to):
-                return {"builders": [(int((now - 10800) // 60), "job-4")]}
+                return {"builders": [(int((now - 10800) // 60), "p1-t1501-wo4-store-the-piece")]}
 
             def meter_samples(self):
                 return [(now - 2400, 10.0, 1.0), (now - 600, 12.0, 1.0)]
@@ -220,7 +220,7 @@ class Wired(unittest.TestCase):
         self.assertEqual((vault["seat"], vault["weighted"]), ("vault", 5000))
         self.assertAlmostEqual(vault["share"], 5000 / 11000)
         self.assertAlmostEqual(f["opus_share"], 5000 / 11000)
-        job4 = {o["id"]: o for o in doc["orders"]}["job-4"]
+        job4 = {o["id"]: o for o in doc["orders"]}["p1-t1501-wo4-store-the-piece"]
         self.assertEqual(job4["cost"]["points"], {"pct": 2.0, "shared": 0, "partial": False})
         self.assertEqual(f["kinds"]["code"]["points"], 2.0)
         self.assertEqual(len(f["incomplete_days"]), 1)

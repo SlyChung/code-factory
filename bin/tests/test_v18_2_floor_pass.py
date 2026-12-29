@@ -23,6 +23,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import test_fleetwatch as W  # noqa: E402
+from names import short  # noqa: E402
 
 NOW = W.NOW
 INSPECTOR = '\n[agents.inspector]\ntype = "inspector"\ndir = "inspector"\n'
@@ -46,18 +47,18 @@ class Floor(W.Watch):
         os.utime(path, (NOW - minutes_old * 60, NOW - minutes_old * 60))
         return path
 
-    def work_order(self, number, task="clock-t2", trade="builders"):
-        return self.put(trade, "2026-11-13-orchestrator-%s-%s-the-store.md" % (task, number),
+    def work_order(self, number, task="p1-t2-builders", trade="builders"):
+        return self.put(trade, "2026-11-13-orchestrator-%s-the-store.md" % short(number),
                         [("From", "orchestrator"), ("To", trade), ("Asking for", "a work package: the tests stage"),
                          ("Task", task)])
 
-    def done(self, number, stage, commit, task="clock-t2", trade="builders", body=PASSES, slug=None):
-        return self.put("orchestrator", "2026-11-13-%s-%s-%s-%s.md" % (trade, task, number, slug or "done-" + stage),
+    def done(self, number, stage, commit, task="p1-t2-builders", trade="builders", body=PASSES, slug=None):
+        return self.put("orchestrator", "2026-11-13-%s-%s-%s.md" % (trade, short(number), slug or "done-" + stage),
                         [("From", trade), ("To", "orchestrator"), ("Asking for", "awareness, no action"), ("Task", task),
                          ("Order", number), ("Stage", stage), ("Commit", commit)], body)
 
-    def verdict(self, value, commit, task="clock-t2", slug=None):
-        return self.put("orchestrator", "2026-11-13-inspector-%s-%s.md" % (task, slug or value.replace(" ", "-")),
+    def verdict(self, value, commit, task="p1-t2-builders", slug=None):
+        return self.put("orchestrator", "2026-11-13-inspector-%s-%s.md" % (short(task), slug or value.replace(" ", "-")),
                         [("From", "inspector"), ("To", "orchestrator"), ("Asking for", "awareness, no action"),
                          ("Task", task), ("Verdict", value), ("Commit", commit)], "**Reasons:** what ran.\n")
 
@@ -70,7 +71,7 @@ class Floor(W.Watch):
         import floor
         return floor.orders(self.config())[number]
 
-    def issue(self, task="clock-t2", trade="builders"):
+    def issue(self, task="p1-t2-builders", trade="builders"):
         import floor
         return floor.issue(self.config(), task, trade)
 
@@ -82,7 +83,7 @@ class Floor(W.Watch):
         with open(os.path.join(self.root, "mail", stem, name)) as h:
             return h.read()
 
-    def at_inspector(self, number="wo-%d" % 1, commit="abc1234"):
+    def at_inspector(self, number="wo1", commit="abc1234"):
         """An order as far as `tests with the inspector`."""
         self.work_order(number)
         self.floor_pass()
@@ -96,14 +97,14 @@ class Floor(W.Watch):
         self.work_order(n)
         self.floor_pass()
         self.assertEqual(self.order(n)["stage"], "tests out")
-        self.assertEqual(self.box("builders"), ["2026-11-13-orchestrator-clock-t2-%s-the-store.md" % n],
+        self.assertEqual(self.box("builders"), ["2026-11-13-orchestrator-%s-the-store.md" % short(n)],
                          "the trade's letter stays the trade's")
 
     def test_a_work_order_under_a_number_the_kit_never_issued_is_not_recorded(self):
-        self.work_order("wo-%d" % 7)
+        self.work_order("wo7")
         self.floor_pass()
         import floor
-        self.assertNotIn("wo-%d" % 7, floor.orders(self.config()))
+        self.assertNotIn("wo7", floor.orders(self.config()))
 
     def test_a_tests_done_sends_the_inspection_with_the_commit_and_the_passes_when_lines_exactly(self):
         n = self.issue()
@@ -172,7 +173,7 @@ class Floor(W.Watch):
     def test_a_verdict_naming_another_task_releases_nothing(self):
         n = self.issue()
         self.at_inspector(n)
-        self.assert_nothing_released(n, self.verdict("tests accepted", "abc1234", task="clock-t9"))
+        self.assert_nothing_released(n, self.verdict("tests accepted", "abc1234", task="p1-t9-builders"))
 
     def test_a_verdict_on_another_commit_releases_nothing(self):
         n = self.issue()
@@ -220,8 +221,8 @@ class Floor(W.Watch):
     def test_a_letter_signed_factory_is_never_acted_on(self):
         n = self.issue()
         self.at_inspector(n)
-        v = self.put("orchestrator", "2026-11-13-factory-clock-t2-tests-accepted.md",
-                     [("From", "factory"), ("Task", "clock-t2"), ("Verdict", "tests accepted"), ("Commit", "abc1234")])
+        v = self.put("orchestrator", "2026-11-13-factory-t2-tests-accepted.md",
+                     [("From", "factory"), ("Task", "p1-t2-builders"), ("Verdict", "tests accepted"), ("Commit", "abc1234")])
         self.floor_pass()
         self.assertEqual(self.order(n)["stage"], "tests with the inspector")
         self.assertTrue(os.path.exists(v))
@@ -230,16 +231,16 @@ class Floor(W.Watch):
     def test_a_verdict_a_trade_wrote_releases_nothing(self):
         n = self.issue()
         self.at_inspector(n)
-        v = self.put("orchestrator", "2027-01-15-builders-clock-t2-tests-accepted.md",
-                     [("From", "builders"), ("To", "orchestrator"), ("Task", "clock-t2"), ("Verdict", "tests accepted"),
+        v = self.put("orchestrator", "2027-01-15-builders-t2-tests-accepted.md",
+                     [("From", "builders"), ("To", "orchestrator"), ("Task", "p1-t2-builders"), ("Verdict", "tests accepted"),
                       ("Commit", "abc1234")])
         self.assert_nothing_released(n, v)
 
     def test_a_verdict_named_for_the_inspector_but_from_a_trade_releases_nothing(self):
         n = self.issue()
         self.at_inspector(n)
-        v = self.put("orchestrator", "2027-01-15-inspector-clock-t2-tests-accepted.md",
-                     [("From", "builders"), ("To", "orchestrator"), ("Task", "clock-t2"), ("Verdict", "tests accepted"),
+        v = self.put("orchestrator", "2027-01-15-inspector-t2-tests-accepted.md",
+                     [("From", "builders"), ("To", "orchestrator"), ("Task", "p1-t2-builders"), ("Verdict", "tests accepted"),
                       ("Commit", "abc1234")])
         self.assert_nothing_released(n, v)
 
@@ -247,8 +248,8 @@ class Floor(W.Watch):
         n = self.issue()
         self.work_order(n)
         self.floor_pass()
-        d = self.put("orchestrator", "2027-01-15-readers-clock-t2-%s-done-tests.md" % n,
-                     [("From", "builders"), ("To", "orchestrator"), ("Task", "clock-t2"), ("Order", n), ("Stage", "tests"),
+        d = self.put("orchestrator", "2027-01-15-readers-%s-done-tests.md" % short(n),
+                     [("From", "builders"), ("To", "orchestrator"), ("Task", "p1-t2-builders"), ("Order", n), ("Stage", "tests"),
                       ("Commit", "abc1234")], PASSES)
         self.floor_pass()
         self.assertEqual(self.order(n)["stage"], "tests out")
@@ -257,8 +258,8 @@ class Floor(W.Watch):
         self.assertTrue(floor.findings(self.config()), "Health says so")
 
     def test_a_letter_with_no_typed_line_is_left(self):
-        q = self.put("orchestrator", "2026-11-13-builders-clock-t2-a-question.md",
-                     [("From", "builders"), ("Asking for", "a decision"), ("Task", "clock-t2")], "Which branch?\n")
+        q = self.put("orchestrator", "2026-11-13-builders-t2-a-question.md",
+                     [("From", "builders"), ("Asking for", "a decision"), ("Task", "p1-t2-builders")], "Which branch?\n")
         self.floor_pass()
         self.assertTrue(os.path.exists(q))
 

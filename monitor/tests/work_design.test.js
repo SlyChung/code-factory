@@ -56,7 +56,7 @@ test("by kind, for the open phase: found while planning beside found in build", 
 
 test("the resolution doc: what the vault settled, waiting for a design session; empty says nothing to review", () => {
   assert.deepEqual(W.designView(doc()).resolution.lines,
-    ["gap-4 · settled by keeper · change order co-1.md · 2026-10-29 · The tick's format · provisional"]);
+    ["gap4 · settled by keeper · change order co-1.md · 2026-10-29 · The tick's format · provisional"]);
   const d = doc();
   d.resolution = { open: [], closed: 0, read: true };
   assert.equal(W.designView(d).resolution.empty, "Nothing to review: the vault has settled nothing that waits for a design session.");
@@ -67,7 +67,7 @@ test("the resolution doc: what the vault settled, waiting for a design session; 
 test("open questions, the oldest first, each with the orders it holds and who has it", () => {
   const q = W.designView(doc()).questions;
   assert.deepEqual(q.map((r) => [r.id, r.who, r.holds, r.age]), [
-    ["q-3", "builders", "job-11", "2d 2h"], ["q-1", "you", "job-5", "5h"], ["q-2", "the vault (keeper)", "job-8", "2h"]]);
+    ["q3", "builders", "p1-t1305-wo11-store-the-piece", "2d 2h"], ["q1", "you", "p1-t1502-wo5-store-the-piece", "5h"], ["q2", "the vault (keeper)", "p1-t1504-wo8-store-the-piece", "2h"]]);
   assert.deepEqual(q.map((r) => r.tone), ["other", "you", "other"]);
 });
 
@@ -98,7 +98,7 @@ test("no amber where nothing needs the owner: the waits chart's limit line and t
 
 // the review of #47 (screens 17): a spec anchor is shown as its page (and heading), not raw
 test("spec links read as words: a block anchor drops, a heading reads after its page, an alias wins", () => {
-  assert.equal(W.readable("The Store#^store-t4-section"), "The Store");
+  assert.equal(W.readable("The Store#^p1-t1504-builders-section"), "The Store");
   assert.equal(W.readable("[[The tick's format]]"), "The tick's format");
   assert.equal(W.readable("[[The Store#Readings]]"), "The Store › Readings");
   assert.equal(W.readable("[[The Store#^b1|the store's key]]"), "the store's key");

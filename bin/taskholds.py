@@ -8,6 +8,11 @@ import datetime
 import os
 import sys
 
+_HOOKS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hooks")
+if _HOOKS not in sys.path:
+    sys.path.append(_HOOKS)
+import names as naming  # noqa: E402
+
 
 def holds(task, state, owed, queue, owner, roster):
     """The letters and run requests holding task: [{kind, source, ...}], as the Board shows them. [] once done."""
@@ -15,15 +20,15 @@ def holds(task, state, owed, queue, owner, roster):
         return []
     out = []
     for o in owed:
-        if o["task"] != task:
+        if naming.short(o["task"]) != naming.short(task):
             continue
-        letter = {"letter": o["name"][:-3], "since": o["date"], "sender": o["sender"], "wo": o["wo"], "subject": o["subject"]}
+        letter = {"letter": o["name"][:-3], "since": o["date"], "sender": o["sender"], "wo": o["wo"], "order": o.get("order"), "subject": o["subject"]}
         if o["box"] == owner:
             out.append(dict(letter, kind="you", source="letter", mail_id=o["name"][:-3]))
         else:     # Mail lists only the owner's mailbox: a letter elsewhere has no page there
             out.append(dict(letter, kind="agent", to=o["box"], design=o["box"] not in roster, mail_id=None))
     for r in queue:
-        if r["task"] == task:
+        if naming.short(r["task"]) == naming.short(task):
             out.append({"kind": "you", "source": "run", "run_id": r["id"], "text": r["purpose"], "since": r["date"]})
     return out
 
@@ -59,6 +64,7 @@ def inputs(config, now):
         sys.path.insert(0, collector)
     import zoneinfo
     import factory_site
+    import runnumbers
     import letters_source
     import board_source
     factory_site.use(factory_site.from_config(config))
@@ -67,7 +73,7 @@ def inputs(config, now):
     except (zoneinfo.ZoneInfoNotFoundError, ValueError):
         tz = datetime.timezone.utc
     verdicts = letters_source.LettersSource(config.correspondence, tz, vault=config.vault_dir).scan().get("verdicts") or {}
-    owed = board_source.owed_letters(verdicts, config.correspondence)
+    owed = board_source.owed_letters(verdicts, config.correspondence, runnumbers.known(config))
     today = datetime.datetime.fromtimestamp(now, tz).date()
     waiting, _ = board_source.read_queue(os.path.join(config.correspondence, config.layout["runs"]), config, today,
                                          board_source.Problems())

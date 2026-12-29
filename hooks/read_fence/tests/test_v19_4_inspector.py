@@ -53,7 +53,7 @@ class ItsOwnSession(Inspector):
 
     def test_what_it_still_does_in_its_own_session(self):
         self.allowed("inspector", "Read", {"file_path": self.P("vault/Specs/Clock.md")})
-        self.allowed("inspector", "Read", {"file_path": self.P("mail/vault/2026-10-29-shop-clock-t2-q.md")})
+        self.allowed("inspector", "Read", {"file_path": self.P("mail/vault/2026-10-29-shop-t2-q.md")})
         self.allowed("inspector", "Glob", {"pattern": "**/*.py", "path": self.P("shop")})      # names, not text
         self.allowed("inspector", "LS", {"path": self.P("shop")})
         for command in ("ls %s" % self.P("shop"),
@@ -61,7 +61,7 @@ class ItsOwnSession(Inspector):
                         "git -C %s rev-parse HEAD" % self.P("shop"),
                         "factory table check %s" % self.P("shop/app.py"),
                         "factory check citations",
-                        "factory board show wo-%d" % 7):
+                        "factory board show wo%d" % 7):
             with self.subTest(command=command):
                 self.allowed("inspector", "Bash", {"command": command})
 

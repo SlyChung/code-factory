@@ -33,6 +33,7 @@ KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 for _p in (os.path.join(KIT, "hooks"), os.path.join(KIT, "hooks", "capcheck")):
     if _p not in sys.path:
         sys.path.insert(0, _p)
+import names as naming  # noqa: E402
 import reqform  # noqa: E402
 
 SPECS = reqform.SPECS
@@ -213,8 +214,8 @@ def parse(text):
             seen[rid] = True
     h = headers(text)
     gaps = [g.strip() for g in (h.get("gap") or "").split(",") if g.strip()]       # v19.3 (K8)
-    problems += ["**Gap:** %r is no gap's ID (`gap-<n>`, several by commas)" % g for g in gaps
-                 if not re.fullmatch(r"gap-[0-9]+", g)]
+    problems += ["**Gap:** %r is no gap's name (like gap115 or p3-t212-gap115, several by commas)" % g for g in gaps
+                 if naming.number_in("gaps", g) is None]
     if problems:
         raise Refused(problems)
     return {"subject": h.get("subject") or "", "from": h.get("from") or "", "sections": sections,
@@ -688,11 +689,12 @@ def apply(config, name, now=None, dry=False):
 
 
 def gap_check(config, rec, order, result):
-    """v19.3 (K8): the gaps a change order closes (`**Gap:** gap-n`), each open; a change the vault makes itself to close
+    """v19.3 (K8): the gaps a change order closes (`**Gap:** <gap>`), each open; a change the vault makes itself to close
     one touches at most vault.gap_section_limit spec sections, or it is the owner's: escalate it. A change order
     that closes only escalated gaps (a design session's answer) has no limit. -> the gaps; or raise Refused."""
     problems = []
-    for gid in order.get("gaps") or []:
+    gaps = list(dict.fromkeys(rec.known().now(g) for g in order.get("gaps") or []))        # named in either form
+    for gid in gaps:
         g = rec.gaps.get(gid)
         if g is None:
             problems.append("**Gap:** %s is no gap of the board (`factory board unplanned`)" % gid)
@@ -700,15 +702,15 @@ def gap_check(config, rec, order, result):
             problems.append("**Gap:** %s closed already (by %s)" % (gid, g.get("closed_by") or "-"))
     limit = config.vault["gap_section_limit"]
     # the review of #45 (spec 8): a gap not escalated is the vault's to settle, whatever the letter's From says
-    own = [g for g in order.get("gaps") or [] if g in rec.gaps and not rec.gaps[g].get("escalated")]
+    own = [g for g in gaps if g in rec.gaps and not rec.gaps[g].get("escalated")]
     if own and len(result["sections"]) > limit:
         problems.append("it touches %d spec sections (%s) to close %s, past vault.gap_section_limit (%d): a change that "
                         "large is the owner's. Escalate it: %s" % (
-                            len(result["sections"]), ", ".join(result["sections"]), ", ".join(order["gaps"]), limit,
-                            "; ".join("`factory board gap escalate %s --why \"<why>\"`" % g for g in order["gaps"])))
+                            len(result["sections"]), ", ".join(result["sections"]), ", ".join(gaps), limit,
+                            "; ".join("`factory board gap escalate %s --why \"<why>\"`" % g for g in gaps)))
     if problems:
         raise Refused(problems)
-    return list(order.get("gaps") or [])
+    return gaps
 
 
 def close_gaps(config, order, rel, result, now):

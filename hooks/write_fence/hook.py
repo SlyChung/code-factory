@@ -105,6 +105,7 @@ RULES = {
     "WORKER_LANE": "under the vault, the hook input's agent_type decides what a subagent writes: the scribe the vault's pages (its shell the check and the commit of the vault's repository), the mail clerk a new letter signed as the vault and a letter's move to the vault's handled/, any other subagent of the vault nothing (v18.3)",
     "LETTER_KEPT": "a letter already in the mail folder is never written again, by any agent: no Write, Edit or shell write to it; a correction is a new letter (the review of #36)",
     "LETTER_MOVES": "only the vault moves a letter into another mailbox; any other agent's move of a letter leaves its mailbox only for that mailbox's handled/ (the millwright's: within issues) (the review of #36)",
+    "LETTER_NAME": "a new letter is named <date>-<your stem>[-<t212 or wo27>]-<slug>.md (hooks/mailnames.py): a name of another shape, the first generation's included, says nothing the kit can read (v2.0.0, K3)",
     "LETTER_SENDER": "a letter's name says who wrote it: a new letter is named for the writer's own stem, never another agent's or the kit's (`factory`); a letter moved keeps its name (the review of #35)",
     "BOARD": "in a vault with a board record (Board/record/), the record and the goal and task notes it renders are the kit's: no agent writes, edits, moves or deletes them by any tool; every change is a `factory board` command, run by the agent type [board.may] names, and reading (jobs, show, v19.3's unplanned and v22.2's brief) is anyone's; READY and TASK_NOTE judge a vault not converted yet (v19.1)",
     "STATUS_LETTER": "no letter carries a status: a new letter written with the Write tool that carries an order's typed lines (Order, Stage, Commit, Verdict) or asks for a work package or an inspection is refused, naming the board command to use instead; a question or a blocked report written as a plain letter is the charter's rule, not this hook's (v19.2)",
@@ -434,7 +435,7 @@ class Fence:
                         and not os.path.lexists(real) and not os.path.lexists(literal)):
                     return
                 raise Refusal("RUNS", "%s (%s) in the run-request queue; lane missed: %s" % (
-                    real, op, "a NEW .md directly at %s/%s/<date>-%s-<task>[-wo-<n>]-<slug>.md" % (self.corr, self.runs, self.agent)
+                    real, op, "a NEW .md directly at %s/%s/<date>-%s[-<t212 or wo27>]-<slug>.md" % (self.corr, self.runs, self.agent)
                     if self.kind in ("trade", "inspector") else
                     "the millwright files one by the Write tool, `from:` its own name, `batch: fix` and `letter:` naming "
                     "the issues letter the job came from" if self.kind == "millwright" else
@@ -457,7 +458,7 @@ class Fence:
             if (len(parts) == 2 and parts[1].endswith(".md") and op in ("write", "create") and not makes_directory
                     and parts[0] != self.config.owner_mailbox          # the owner's mailbox: OWNER_MAIL's own rule
                     and not getattr(self, "_kept_name", False) and not os.path.lexists(real)):
-                self.judge_letter_name(real, parts[1])
+                self.judge_letter_name(real, parts[1], sent=parts[0] not in (self.own_box, self.broadcast))
             if parts[0] == ISSUES and len(parts) >= 2 and parts[1] == "waiting":     # v17.4 (K3)
                 self.judge_waiting(real, literal, op, makes_directory, parts)
                 return
@@ -504,7 +505,7 @@ class Fence:
                     ("**Commit:**", "factory board done <wo> --commit <sha> --test <requirement>=<test> ..."),
                     ("**Verdict:**", "factory board rule <wo> confirm, or deny --failed <requirement>[,...] "
                                      "\"<notes>\""))       # v19.4 (K3): a denial names the requirement that failed
-    STATUS_ASKS = (("a work package", "factory board add order <task> <trade>"),
+    STATUS_ASKS = (("a work package", "factory board add order <task> <what-it-does>"),
                    ("an inspection", "factory board done <wo> ...: a done report puts the inspection on the "
                                      "inspector's list"))
 
@@ -534,18 +535,23 @@ class Fence:
                         raise Refusal("STATUS_LETTER", "%s asks for %s: that is the board's, not a letter's; lane "
                                       "missed: %s" % (os.path.basename(real), kind, command))
 
-    def judge_letter_name(self, real, name):
+    def judge_letter_name(self, real, name, sent=True):
         """The review of #35 (item 1): a letter's name says who wrote it, and the kit's floor pass acts on it so. A new
         letter whose name parses to a sender other than the writer's own stem (or one of its old names) is refused;
-        `factory`, the kit's own, included. A name that does not parse is judged as before."""
+        `factory`, the kit's own, included. v2.0.0 (K3): a letter sent to
+        another's mailbox under a name that is no letter's, the first generation's included, is refused with the right shape."""
         import mailnames
+        why = mailnames.misshapen(name)
+        if why and sent:
+            raise Refusal("LETTER_NAME", "%s: %s; lane missed: the same letter under a name of that shape, like "
+                          "<date>-%s-wo27-<slug>.md" % (real, why, self.agent))
         named = mailnames.parse(name)
         if named is None:
             return
         own = {self.agent} | set(self.config.agents.get(self.agent, {}).get("aliases") or [])
         if named["sender"] not in own:
             raise Refusal("LETTER_SENDER", "%s is named for %s, not for you (%s); lane missed: a letter you write carries "
-                          "your own name, <date>-%s-<task>-<slug>.md" % (real, named["sender"], self.agent, self.agent))
+                          "your own name, <date>-%s[-<t212 or wo27>]-<slug>.md" % (real, named["sender"], self.agent, self.agent))
 
     def judge_generated(self, literal, real, op):
         """v17.7 (K4): the kit's record names every installed generated file; none is written, moved or deleted but by
@@ -1614,29 +1620,32 @@ class Fence:
         the one its refiles: already names. A note that cannot be made is no refusal."""
         try:
             import mailnames
-            named, mine = req["named"], req["fields"]["from"]
-            if not named.get("task"):
+            import runnumbers
+            task, mine, known = req["fields"].get("task"), req["fields"]["from"], runnumbers.known(self.config)
+            if not task:
                 return
+            order = (mailnames.about(os.path.basename(real), known) or {}).get("order") or task
             folder = os.path.dirname(real)
             named_target = req["fields"].get("refiles")
             numbers = {i: n for n, i in (fleetruns.record_ids(self.config) or {}).items()}
             waiting = []
             for name in sorted(os.listdir(folder)):
-                other = mailnames.parse(name) if name.endswith(".md") else None
+                other = mailnames.about(name, known) if name.endswith(".md") else None
                 if (other is None or os.path.join(folder, name) == real or other["sender"] != mine
-                        or other["task"] != named["task"]):
+                        or (other["task"] or other["goal"] or other["order"]) not in (task, order)):
                     continue
                 rid = name[:-3]
-                if named_target and named_target.strip() in (rid, name, "R-%s" % numbers.get(rid)):
+                called = runnumbers.name(numbers.get(rid), rid, known)
+                if named_target and (named_target.strip() in (rid, name) or runnumbers.parse_number(named_target) == numbers.get(rid, 0)):
                     continue
-                waiting.append(("R-%d %s" % (numbers[rid], rid)) if numbers.get(rid) else rid)
+                waiting.append((called + " " + rid).strip())
         except Exception:
             return
         if waiting:
             self.notes.append("You already have %s waiting for %s: %s. Two requests for one task are allowed; if this "
                               "replaces one, add `refiles:` naming it (its number or its name), and the kit withdraws "
                               "the old one; if it must run after one, add `after:` naming it (v17.10)." % ("a request" if len(waiting) == 1 else "%d requests" % len(waiting),
-                                                named["task"], "; ".join(waiting)))
+                                                task, "; ".join(waiting)))
 
     # ---------------------------------------------------------------- v16.8, K6: a run request withdrawn
     def withdrawn_dir(self):
@@ -1945,6 +1954,8 @@ class Fence:
         if named is None or named["sender"] != stem or named["date"] != today:
             raise Refusal("OWNER_MAIL", "%s: lane missed: a letter to the owner named %s-%s-<slug>.md, today's and in the "
                           "vault's own name" % (real, today, stem))
+        if mailnames.misshapen(name):                            # v2.0.0 (K3): an order it is about must be read from its name
+            raise Refusal("OWNER_MAIL", "%s: lane missed: %s" % (real, mailnames.misshapen(name)))
         asking = next((l.split("**Asking for:**", 1)[1].strip() for l in inp["content"].splitlines()[:12]
                        if l.startswith("**Asking for:**")), "")
         if asking.lower().startswith(EMERGENCY):

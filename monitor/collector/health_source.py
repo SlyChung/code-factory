@@ -35,6 +35,8 @@ import time
 
 import letters_source
 import factory_site as site  # noqa: E402
+import mailnames  # noqa: E402  (hooks/, on the path from factory_site)
+import names as naming  # noqa: E402  (hooks/, on the path from factory_site)
 
 # The routing groups, in column order. The last is the owner's mailbox (site.SITE.owner), so groups() builds the tuple.
 CORE_GROUPS = ("vault", "planner", "inspector")
@@ -84,11 +86,6 @@ MAX_DECISIONS = 5000           # decision notes read at once
 LETTER_RE = re.compile(r"^(\d{4}-\d\d-\d\d)-(.+)\.md$")
 DATE_RE = re.compile(r"(\d{4}-\d\d-\d\d)")
 NAME_RE = re.compile(r"[a-z0-9_]{1,64}")
-
-
-def wo_re():
-    """A work-order number in a letter's slug: <mail.wo_prefix>-<digits>, any case."""
-    return re.compile(r"(?<![a-z0-9])%s-(\d{1,6})(?![0-9])" % re.escape(site.SITE.wo_prefix.lower()), re.I)
 
 
 ACK_RE = re.compile(r"received|acknowledg|noted|thanks|accepted|logged|recorded|confirmed", re.I)
@@ -312,7 +309,8 @@ class Letter:
         self.key = (date, sender, hash(slug))         # a distinct letter: (date, sender, slug); the slug is not kept
         self.words = size / BYTES_PER_WORD
         self.ack = bool(ACK_RE.search(slug))
-        self.wos = tuple(sorted({int(n) for n in wo_re().findall(slug)}))
+        n = naming.number_in("orders", slug)          # wo27-tests-ready: the order its name carries
+        self.wos = (n,) if n else ()
 
 
 def _median(values):
@@ -455,22 +453,23 @@ def vault_chores(vault):
     return frozenset(out)
 
 
+def names_now(vault):
+    """The board's names as they are now (hooks/names.py), from the kit's own reader."""
+    binp = os.path.join(site.KIT, "bin")
+    if binp not in sys.path:
+        sys.path.insert(0, binp)
+    import board
+    return board.names_now(vault) if vault else naming.Known()
+
+
 def _named(name):
-    hooks = os.path.join(site.KIT, "hooks")
-    if hooks not in sys.path:
-        sys.path.insert(0, hooks)
-    import mailnames
     return mailnames.parse(name)
 
 
 def _carries_task(name):
-    """True when a letter's file name carries a task's or goal's ID (hooks/mailnames.py, the kit's own parser)."""
-    hooks = os.path.join(site.KIT, "hooks")
-    if hooks not in sys.path:
-        sys.path.insert(0, hooks)
-    import mailnames
+    """True when a letter's file name says a task, a work order or a goal (hooks/mailnames.py, the kit's own parser)."""
     named = mailnames.parse(name)
-    return bool(named and named["task"])
+    return bool(named and (named["task"] or named["wo"] or naming.goal_at(named["slug"])))
 
 
 def read_upgrades(vault, decisions=None):
@@ -880,10 +879,10 @@ class HealthSource:
                     continue
                 key = (box, name)
                 prev = self._about.get(key)
-                about = prev[2] if prev and prev[:2] == (st.st_size, st.st_mtime_ns) else mc.named(name, mc.head(path), site.SITE.wo_prefix)
+                about = prev[2] if prev and prev[:2] == (st.st_size, st.st_mtime_ns) else mc.named(name, mc.head(path))
                 seen[key] = (st.st_size, st.st_mtime_ns, about)
                 n += 1
-                done += 1 if mc.closed_named(about[0], about[1], brd, site.SITE.wo_prefix) else 0
+                done += 1 if mc.closed_named(about[0], about[1], brd) else 0
             if n:
                 out.append({"mailbox": box, "count": n, "finished": done})
         self._about = seen
@@ -1294,6 +1293,7 @@ class HealthSource:
             ups, found = read_upgrades(self.vault)
             by = found.pop("by", None)
             src.update(found)
+        known_names = names_now(self.vault)
         chores = vault_chores(self.vault)          # the vault's own tasks: it may send `an inspection` for them (v12)
         try:
             boxes = self._mailboxes()
@@ -1341,7 +1341,8 @@ class HealthSource:
                         line, form, verdict = _head_of(fpath)
                     kind = ask_kind(line) if mailbox == site.SITE.owner else None
                     named = _named(name)
-                    stem = stem_rule(line, sender, mailbox, named["task"] if named else None, chores)
+                    about = mailnames.about(name, known_names) or {}
+                    stem = stem_rule(line, sender, mailbox, about.get("task"), chores)
                     asks_seen[key] = (size, mtime_ns, line, form, verdict)
                     if verdict == "bad":           # v17.3 (K5): none of the four: a finding, never a guess
                         bad_verdict.append({"d": date, "sender": sender if sender in names else UNKNOWN_SENDER,
@@ -1354,8 +1355,8 @@ class HealthSource:
                                           "mail_id": name[:-3] if mailbox == site.SITE.owner else None,
                                           "found": FOUND.get(form, "another block")})
                     if stem is not None and not stem[1]:
-                        offending.append({"d": date, "sender": sender, "to": mailbox, "task": named["task"] if named else None,
-                                          "wo": named["wo"] if named else None, "stem": stem[0],
+                        offending.append({"d": date, "sender": sender, "to": mailbox, "task": about.get("task"),
+                                          "order": about.get("order"), "stem": stem[0],
                                           "mail_id": name[:-3] if mailbox == site.SITE.owner else None})
             src["mailboxes"] += 1
         src["letters"] = len(letters)

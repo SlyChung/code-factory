@@ -14,6 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "monitor", "collector"))
 import phases as P  # noqa: E402
+import names as naming  # noqa: E402
 import test_v22_3_phase_check as C  # noqa: E402
 
 
@@ -33,10 +34,10 @@ class WhatLeaves(C.Checking):
         self.assertTrue(before)
         with self.board.locked(self.vault):
             rec = self.rec()
-            p = rec.phases["phase-5"]
-            items = self.closing.closing_items(rec, dict(p, receiver="shop-g2"), "owner", P.NOW, "2027-01-15")
+            p = rec.phases["p5"]
+            items = self.closing.closing_items(rec, dict(p, receiver="p6-shop2"), "owner", P.NOW, "2027-01-15")
             self.board._save_many(self.vault, rec, items + [("phases", dict(p, closed="2027-01-15")), (
-                "phases", dict(rec.phases["phase-6"], opened="2027-01-15", lists={"approved": P.NOW, "by": "owner"}))], "test", P.NOW, "sign", {})
+                "phases", dict(rec.phases["p6"], opened="2027-01-15", lists={"approved": P.NOW, "by": "owner"}))], "test", P.NOW, "sign", {})
         self.assertEqual(self.closing.of(self.rec()).phase(self.b), "6")
         self.assertEqual(per(), before)
         self.board.add_requirement(self.vault, self.a, "One more", "planner", P.NOW)
@@ -100,7 +101,7 @@ class WhatLeaves(C.Checking):
         with self.board.locked(self.vault):
             rec = self.rec()
             f = {"repository": repository, "where": where, "what": what, "weight": "punch"}
-            item = self.closing._found_task(rec, "5", f, "x", "goal:shop-g1", [], "inspector", P.NOW)
+            item = self.closing._found_task(rec, "5", f, "x", "goal:p5-shop1", [], "inspector", P.NOW, "keeper" if repository == "vault" else "smiths")
             self.board._save(self.vault, rec, "tasks", item, "test", P.NOW, "add", {})
         return item["id"]
 
@@ -137,7 +138,7 @@ class WhatLeaves(C.Checking):
         a = self.found("gamma", "store/run.sh:4", "Two faults:\n1. the script's [[ -z $STORE ]] test ^a\n2. it names [[Old Prices]]")
         self.assertEqual(self.wrong_of(a), [])
         self.cmd("planner", "merge", a, "--into", self.found("gamma", "store/run.sh:9", "It ends with 0"), "--why", "one cause")
-        said = self.board.requirements(self.t("shop-t%d" % (int(a.rsplit("t", 1)[1]) + 1)))[-1]["text"]
+        said = self.board.requirements(self.t("p5-t%d-smiths" % (naming.number_in("tasks", a) + 1)))[-1]["text"]
         self.assertIn("Old Prices", said)
         self.assertNotIn("[[", said)
 
@@ -166,7 +167,7 @@ class WhatLeaves(C.Checking):
 
     def test_what_left_the_list_unbuilt_breaks_nothing(self):
         import board_source
-        self.confirmed("shop-t2")
+        self.confirmed("p5-t1002-smiths")
         self.reported(self.work(self.b, "smiths"))
         self.rule(self.board.task_orders(self.rec(), self.b)[0]["id"])
         self.board.add_requirement(self.vault, self.b, "And one more", "planner", P.NOW)
@@ -174,7 +175,7 @@ class WhatLeaves(C.Checking):
             rec = self.rec()
             rec.tasks[self.b]["left"] = {"how": "dropped", "to": None, "why": "x", "by": "planner", "at": P.NOW}
             self.board._save(self.vault, rec, "tasks", rec.tasks[self.b], "test", P.NOW, "set", {})
-        self.assertEqual({r for r in self.board.unbuilt_requirements(self.vault)}, {self.b + "-r2"})
+        self.assertEqual({r for r in self.board.unbuilt_requirements(self.vault)}, {P.rq(self.b, 2)})
         self.board.derive(self.vault, P.NOW)
         self.cmd("planner", "drop", self.a, "--why", "nobody will use it")
         kept = board_source.read_vault
@@ -187,9 +188,9 @@ class WhatLeaves(C.Checking):
         with mock.patch.object(board_source, "read_vault", failing):
             _, board, roadmap = board_source.BoardSource(self.vault, datetime.timezone.utc).build()
         broken = str([g.get("broken") for g in roadmap["goals"]]) + str(board.get("broken_elsewhere"))
-        self.assertIn("shop-t2-r1", broken, "one that was built does")
-        self.assertIn(self.b + "-r1", broken, "and what was built of one dropped after")
-        self.assertNotIn(self.a + "-r1", broken)
+        self.assertIn("t1002-r1", broken, "one that was built does")
+        self.assertIn(P.rq(self.b, 1), broken, "and what was built of one dropped after")
+        self.assertNotIn(P.rq(self.a, 1), broken)
         import theloop
         said = " ".join(w for _, w in theloop.vault_orders(self.config(), self.rec(), P.NOW, P.NOW))
         self.assertIn(": " + self.b, said, "the vault marks its section")
@@ -207,13 +208,13 @@ class WhatLeaves(C.Checking):
     def test_a_merge_brings_along_what_of_the_spec_the_task_builds(self):
         with self.board.locked(self.vault):
             rec = self.rec()
-            rec.tasks[self.a]["front"].update(builds=["[[Shop#^a]]", "[[Shop#^c]]"], tables=["carts"], replaces=["shop-t1-r1"])
+            rec.tasks[self.a]["front"].update(builds=["[[Shop#^a]]", "[[Shop#^c]]"], tables=["carts"], replaces=["t1001-r1"])
             rec.tasks[self.b]["front"].update(builds=["[[Shop#^b]]", "[[Shop#^c]]"])
             self.board._save_many(self.vault, rec, [("tasks", rec.tasks[t]) for t in (self.a, self.b)], "test", P.NOW, "set", {})
         self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
         front = self.t(self.b)["front"]
         self.assertEqual((front["builds"], front["tables"], front["replaces"]),
-                         (["[[Shop#^b]]", "[[Shop#^c]]", "[[Shop#^a]]"], ["carts"], ["shop-t1-r1"]))
+                         (["[[Shop#^b]]", "[[Shop#^c]]", "[[Shop#^a]]"], ["carts"], ["t1001-r1"]))
 
 
 if __name__ == "__main__":

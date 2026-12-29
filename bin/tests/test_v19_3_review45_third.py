@@ -27,12 +27,12 @@ NOW, MIN, HOUR = R.NOW, R.MIN, R.HOUR
 
 class AllMet(R.Review):
     def met_task(self, tid, met=("When x, the y shall z.",), unmet=(), working=True):
-        """A task of its own goal, clock-g7 (the fixture's clock-g1 has tasks of its own), working or left planned."""
-        if "clock-g7" not in self.board.load(self.vault).goals:
-            self.board.add_goal(self.vault, "clock-g7", "A goal", "planner", NOW - 3600, phase="1")
+        """A task of its own goal, p1-clock7 (the fixture's p1-clock1 has tasks of its own), working or left planned."""
+        if "p1-clock7" not in self.board.load(self.vault).goals:
+            self.board.add_goal(self.vault, "p1-clock7", "A goal", "planner", NOW - 3600, phase="1")
             if working:
-                self.board.change(self.vault, "clock-g7", {"state": "working"}, "owner", NOW - 3600)
-        self.board.add_task(self.vault, tid, "clock-g7", "a task " + tid, "planner", NOW - 3600, component="store")
+                self.board.change(self.vault, "p1-clock7", {"state": "working"}, "owner", NOW - 3600)
+        self.board.add_task(self.vault, tid, "p1-clock7", "a task " + tid, "planner", NOW - 3600, component="store")
         for text in list(met) + list(unmet):
             r = self.run_board("add", "requirement", tid, text, "--spec", "clock-a-r1", where="planner")
             self.assertEqual(r.returncode, 0, r.stderr)
@@ -52,42 +52,42 @@ class AllMet(R.Review):
 
     def goal(self):
         rec = self.board.load(self.vault)
-        return self.board.goal_state(rec, "clock-g7") or rec.goals["clock-g7"]["front"].get("state")
+        return self.board.goal_state(rec, "p1-clock7") or rec.goals["p1-clock7"]["front"].get("state")
 
     def test_an_all_met_task_of_a_working_goal_is_proposed_done_with_one_check_order(self):
         self.phase_open()
-        reqs = self.met_task("clock-t5")
+        reqs = self.met_task("p1-t5-builders")
         for k in range(4):
             self.turn(NOW + k * 10 * MIN)
-        got = self.checks("clock-t5")
+        got = self.checks("p1-t5-builders")
         self.assertEqual(len(got), 1, "one check order, once")
         o = got[0]
         self.assertEqual((o["agent"], o["status"]), (self.config().inspector, "reported"))
         self.assertEqual(sorted(o["covers"]), sorted(reqs))
-        self.assertEqual(self.worked("clock-t5"), "proposed done")
+        self.assertEqual(self.worked("p1-t5-builders"), "proposed done")
         listed = self.run_board("jobs", self.config().inspector, where="inspector")
         self.assertIn(o["id"], listed.stdout)
 
     def test_confirmed_the_task_is_done_and_its_goal_ready_for_review(self):
         self.phase_open()
-        self.met_task("clock-t5")
+        self.met_task("p1-t5-builders")
         self.turn(NOW)
         self.turn(NOW + 10 * MIN)
-        oid = self.checks("clock-t5")[0]["id"]
+        oid = self.checks("p1-t5-builders")[0]["id"]
         r = self.run_board("rule", oid, "confirm", where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.turn(NOW + 20 * MIN)
         self.turn(NOW + 30 * MIN)
-        self.assertEqual(self.worked("clock-t5"), "done")
+        self.assertEqual(self.worked("p1-t5-builders"), "done")
         self.assertEqual(self.goal(), "ready for review")
 
     def test_denied_it_is_stuck_at_once_and_the_planner_writes_its_replacement(self):
         self.phase_open()
-        self.met_task("clock-t5")
+        self.met_task("p1-t5-builders")
         self.turn(NOW)
         self.turn(NOW + 10 * MIN)
-        oid = self.checks("clock-t5")[0]["id"]
-        rid = self.board.requirements(self.board.load(self.vault).tasks["clock-t5"])[0]["id"]
+        oid = self.checks("p1-t5-builders")[0]["id"]
+        rid = self.board.requirements(self.board.load(self.vault).tasks["p1-t5-builders"])[0]["id"]
         r = self.run_board("rule", oid, "deny", "--failed", rid, "store/x.py:1 does not meet it: the lock is never taken",
                            where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -95,21 +95,21 @@ class AllMet(R.Review):
         self.assertIn("stuck@" + oid, [j["id"] for j in self.jobs(NOW + 20 * MIN)])
         self.turn(NOW + 20 * MIN)
         self.turn(NOW + 30 * MIN)
-        self.assertEqual(len(self.checks("clock-t5")), 1, "no second check order while the first stands")
+        self.assertEqual(len(self.checks("p1-t5-builders")), 1, "no second check order while the first stands")
 
     def test_a_task_with_one_requirement_not_met_is_untouched(self):
         self.phase_open()
-        self.met_task("clock-t5", unmet=("When a, the b shall c.",))
+        self.met_task("p1-t5-builders", unmet=("When a, the b shall c.",))
         for k in range(4):
             self.turn(NOW + k * 10 * MIN)
-        self.assertEqual(self.checks("clock-t5"), [])
-        self.assertNotEqual(self.worked("clock-t5"), "proposed done")
+        self.assertEqual(self.checks("p1-t5-builders"), [])
+        self.assertNotEqual(self.worked("p1-t5-builders"), "proposed done")
 
     def test_a_task_of_a_goal_not_working_is_untouched(self):
-        self.met_task("clock-t5", working=False)                   # its phase is not open: the goal stays planned
+        self.met_task("p1-t5-builders", working=False)                   # its phase is not open: the goal stays planned
         for k in range(4):
             self.turn(NOW + k * 10 * MIN)
-        self.assertEqual(self.checks("clock-t5"), [])
+        self.assertEqual(self.checks("p1-t5-builders"), [])
 
 
 class EndedWithoutIdle(R.Review):
@@ -163,11 +163,11 @@ class EndedWithoutIdle(R.Review):
     def test_a_session_that_goes_down_after_filing_waits_too(self):
         # the second review's planner 4: started again at once after each such end, with no bound
         self.phase_open()
-        self.task("clock-t5")
+        self.task("p1-t5-builders")
         self.turn(NOW)
         self.assertEqual(len(self.planner_starts()), 1)
         self.up.add("planner")
-        r = self.run_board("add", "goal", "clock-g9", "Half a plan", where="planner")
+        r = self.run_board("add", "goal", "p2-clock9", "Half a plan", where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.lane("planner", state="offline", last_call=NOW + 5 * MIN)
         self.turn(NOW + 20 * MIN)
@@ -199,38 +199,38 @@ class HalfFiled(R.Review):
     written left the task off the list with a requirement no order covers, on the unplanned board only."""
     def two_reqs(self):
         self.phase_open()
-        self.task("clock-t5")
+        self.task("p1-t5-builders")
         for text in ("When x, the y shall z.", "When a, the b shall c."):
-            r = self.run_board("add", "requirement", "clock-t5", text, "--spec", "clock-a-r1", where="planner")
+            r = self.run_board("add", "requirement", "p1-t5-builders", text, "--spec", "clock-a-r1", where="planner")
             self.assertEqual(r.returncode, 0, r.stderr)
-        return [q["id"] for q in self.board.requirements(self.board.load(self.vault).tasks["clock-t5"])]
+        return [q["id"] for q in self.board.requirements(self.board.load(self.vault).tasks["p1-t5-builders"])]
 
     def test_a_task_with_an_order_and_a_requirement_neither_covered_nor_met_keeps_its_job(self):
         r1, r2 = self.two_reqs()
-        r = self.run_board("add", "order", "clock-t5", "readers", "--covers", r1, where="planner")
+        r = self.add_order("--covers", r1, task="p1-t5-builders")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("orders@clock-t5", [j["id"] for j in self.jobs()])
+        self.assertIn("orders@p1-t5-builders", [j["id"] for j in self.jobs()])
 
     def test_every_requirement_covered_or_met_it_leaves_the_list(self):
         r1, r2 = self.two_reqs()
-        r = self.run_board("add", "order", "clock-t5", "readers", "--covers", r1, where="planner")
+        r = self.add_order("--covers", r1, task="p1-t5-builders")
         self.assertEqual(r.returncode, 0, r.stderr)
         r = self.run_board("met", r2, "--where", "store/x.py:1", where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertNotIn("orders@clock-t5", [j["id"] for j in self.jobs()])
+        self.assertNotIn("orders@p1-t5-builders", [j["id"] for j in self.jobs()])
 
     def test_an_order_from_before_v19_3_covering_nothing_leaves_it_off(self):
         self.two_reqs()
-        r = self.run_board("add", "order", "clock-t5", "readers", where="planner")
+        r = self.add_order(task="p1-t5-builders")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertNotIn("orders@clock-t5", [j["id"] for j in self.jobs()], "an order with no covers: not the planner's")
+        self.assertNotIn("orders@p1-t5-builders", [j["id"] for j in self.jobs()], "an order with no covers: not the planner's")
 
     def test_half_filed_then_down_it_is_started_again(self):
         r1, r2 = self.two_reqs()
         self.turn(NOW)
         self.assertEqual(len(self.planner_starts()), 1)
         self.up.add("planner")
-        r = self.run_board("add", "order", "clock-t5", "readers", "--covers", r1, where="planner")
+        r = self.add_order("--covers", r1, task="p1-t5-builders")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.up.discard("planner")                                 # down before it registered idle
         self.turn(NOW + 5 * MIN)
@@ -270,8 +270,8 @@ class HoldOpenings(R.Review):
     goal ready to open and the job it waits on, and `factory board unplanned` says the same at once."""
     def ready_goal(self):
         self.phase_open()
-        for args in (("add", "goal", "clock-g9", "A goal", "--phase", "1"),
-                     ("add", "task", "clock-t9", "clock-g9", "Its first task")):
+        for args in (("add", "goal", "p1-clock9", "A goal"),
+                     ("add", "task", "p1-clock9", "Its first task", "--owner", "builders")):
             r = self.run_board(*args, where="planner")
             self.assertEqual(r.returncode, 0, r.stderr)
 
@@ -281,16 +281,16 @@ class HoldOpenings(R.Review):
         self.spec_commit("page-a", NOW)                       # a spec change arrives; the planner never comes up
         for k in range(10, 30 * 60, 30):
             self.turn(NOW + k * MIN)
-        self.assertEqual(self.board.load(self.vault).goals["clock-g9"]["front"].get("state"), "planned")
+        self.assertEqual(self.board.load(self.vault).goals["p1-clock9"]["front"].get("state"), "planned")
         job = [j["id"] for j in self.spec_jobs(NOW + 30 * HOUR)]
         self.assertEqual(len(job), 1)
-        got = [f["what"] for f in floor.findings(self.config()) if "clock-g9" in f["what"]]
+        got = [f["what"] for f in floor.findings(self.config()) if "p1-clock9" in f["what"]]
         self.assertEqual(len(got), 1, floor.findings(self.config()))
         self.assertIn(job[0], got[0])
         self.assertIn("no goal opens", got[0])
         r = self.run_board("unplanned", where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("clock-g9", r.stdout)
+        self.assertIn("p1-clock9", r.stdout)
         self.assertIn(job[0], r.stdout)
 
     def test_no_finding_before_floor_stall_hours(self):
@@ -299,7 +299,7 @@ class HoldOpenings(R.Review):
         self.spec_commit("page-a", NOW)
         for k in range(10, 20 * 60, 30):
             self.turn(NOW + k * MIN)
-        self.assertEqual([f for f in floor.findings(self.config()) if "clock-g9" in f["what"]], [])
+        self.assertEqual([f for f in floor.findings(self.config()) if "p1-clock9" in f["what"]], [])
 
 
 class BuiltSection(S.Spec):
@@ -321,14 +321,14 @@ class BuiltSection(S.Spec):
         got = self.apply(S.letter(S.section(changed=[(S.T.R1, S.T.R1_NEW)])))
         text = self.page()
         self.assertIn(S.T.R1, text, "the built text stays")
-        self.assertIn("state:: pending · tasks:: [[clock-t2]] ^clock-store-commits", text)
+        self.assertIn("state:: pending · tasks:: [[p1-t2-builders]] ^clock-store-commits", text)
         box = self.callout(text)
         self.assertIn("within a second", box)
         self.assertIn("Changed, clock-store-commits-r1, to read:", box)
         self.assertNotIn("^", box.replace("[!pending]", ""), "no block ID twice on a page (fleetcheck)")
         self.assertEqual(S.CO().moved(self.vault)["replaces"], ["clock-store-commits-r1"])
         self.assertEqual(got["changed"], ["clock-store-commits-r1"])
-        self.assertEqual(text.count("> [!pending] [[clock-t5]]"), 1, "the callout already there is kept")
+        self.assertEqual(text.count("> [!pending] [[p1-t5-builders]]"), 1, "the callout already there is kept")
 
     def test_added_and_removed_in_a_built_section_are_pending_too(self):
         self.apply(S.letter(S.section(added=[S.T.ADDED.replace(" ^clock-store-commits-r4", "")],

@@ -48,7 +48,7 @@ def two_sections():
     ])
 
 
-def gap_letter(sections, gaps="gap-1", sender=VAULT):
+def gap_letter(sections, gaps="gap1", sender=VAULT):
     text = K6.letter(sections, sender=sender, subject="The tick's batching, settled")
     return text.replace("**Asking for:**", "**Gap:** %s\n**Asking for:**" % gaps, 1)
 
@@ -58,7 +58,7 @@ class VaultSpec(K6.ChangeOrders):
         super().setUp()
         os.makedirs(os.path.join(self.root, "mail", VAULT, "handled"), exist_ok=True)
 
-    def gap(self, level="task", holds="clock-t2", who="planner"):
+    def gap(self, level="task", holds="p1-t2-builders", who="planner"):
         import unplanned
         return unplanned.gap(self.vault, ["add", "1", level, "nothing says how a tick batches", "--holds", holds],
                              who, NOW)
@@ -108,7 +108,7 @@ class ItsList(VaultSpec):
 
     def test_closed_or_escalated_its_order_is_done(self):
         a = self.gap()
-        b = self.gap(holds="gauge-t1")
+        b = self.gap(holds="p1-t1301-builders")
         self.loop_orders()
         import unplanned
         unplanned.gap(self.vault, ["close", a, "--by", "co-1"], VAULT, NOW)
@@ -116,7 +116,7 @@ class ItsList(VaultSpec):
         self.loop_orders(NOW + 60)
         self.assertEqual(sorted(s for _, _, _, s in self.vault_jobs()), ["done", "done"])
         g = self.gaps()[b]
-        self.assertEqual((unplanned.holder(g)[0], g["holds"]), ("owner", ["gauge-t1"]))
+        self.assertEqual((unplanned.holder(g)[0], g["holds"]), ("owner", ["p1-t1301-builders"]))
 
     def test_done_by_the_kit_never_by_a_form(self):
         self.gap()
@@ -195,8 +195,8 @@ class TheLimit(VaultSpec):
 
     def test_a_gap_it_names_must_be_open(self):
         with self.assertRaises(K6.CO().Refused) as e:
-            self.apply(gap_letter(two_sections(), gaps="gap-9"))
-        self.assertIn("gap-9", str(e.exception))
+            self.apply(gap_letter(two_sections(), gaps="gap9"))
+        self.assertIn("gap9", str(e.exception))
 
     def test_the_limit_is_a_setting(self):
         gid = self.gap()
@@ -232,7 +232,7 @@ class TheDoc(VaultSpec):
         # the review of #45 (spec 8): `gap close` set no settled_by, so the doc never listed it
         import unplanned
         gid = self.gap()
-        unplanned.gap(self.vault, ["close", gid, "--by", "clock-t2"], VAULT, NOW)
+        unplanned.gap(self.vault, ["close", gid, "--by", "p1-t2-builders"], VAULT, NOW)
         self.assertEqual(self.gaps()[gid]["settled_by"], VAULT)
         self.assertIn("%s · settled by %s" % (gid, VAULT), self.doc())
 
@@ -240,7 +240,7 @@ class TheDoc(VaultSpec):
         import unplanned
         gid = self.gap()
         unplanned.gap(self.vault, ["escalate", gid, "--why", "the owner decides it"], VAULT, NOW)
-        unplanned.gap(self.vault, ["close", gid, "--by", "clock-t2"], VAULT, NOW)
+        unplanned.gap(self.vault, ["close", gid, "--by", "p1-t2-builders"], VAULT, NOW)
         self.assertEqual(self.gaps()[gid]["settled_by"], "owner")
         self.assertNotIn("%s · settled by" % gid, self.doc())
 

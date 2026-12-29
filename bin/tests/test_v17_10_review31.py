@@ -139,9 +139,9 @@ class HeaderOnly(Fixture):
 
 class Chain(Fixture):
     def test_the_failed_request_s_letter_names_its_sender_s_own_held_ones(self):
-        r1, _ = self.req("r1", block="exit 1\n")
-        r2, _ = self.req("r2", after=r1)
-        r3, _ = self.req("r3", after=r2)
+        r1, _ = self.req("step-1", block="exit 1\n")
+        r2, _ = self.req("step-2", after=r1)
+        r3, _ = self.req("step-3", after=r2)
         self.assertIn("exit 1", self.run_it(r1)[1])
         mine = self.letters("builders")
         self.assertEqual(len(mine), 1, "the result letter only")
@@ -151,16 +151,16 @@ class Chain(Fixture):
         self.assertIn(self.label(r3) + " (yours)", line)
 
     def test_a_dependent_further_down_the_chain_from_another_agent_is_told(self):
-        r1, _ = self.req("r1")
-        r2, _ = self.req("r2", after=r1)
-        r3, _ = self.req("r3", sender="readers", after=r2)
+        r1, _ = self.req("step-1")
+        r2, _ = self.req("step-2", after=r1)
+        r3, _ = self.req("step-3", sender="readers", after=r2)
         self.assertEqual(self.factory("deny", r1, "not now")[0], 0)
         told = self.letters("readers")
         self.assertEqual(len(told), 1, told)
         self.assertIn(self.label(r3) + " runs after", self.text("readers", told[0]))
 
     def test_one_letter_per_sender_naming_each_of_its_held_requests(self):
-        r1, _ = self.req("r1")
+        r1, _ = self.req("step-1")
         a, _ = self.req("a", sender="readers", after=r1)
         b, _ = self.req("b", sender="readers", after=a)
         self.assertEqual(self.factory("deny", r1, "not now")[0], 0)
@@ -172,22 +172,22 @@ class Chain(Fixture):
 
 class ExitCodes(Fixture):
     def test_chain_exits_non_zero_when_it_stops_at_a_failed_run(self):
-        r1, _ = self.req("r1", block="exit 1\n")
-        r2, _ = self.req("r2", after=r1)
+        r1, _ = self.req("step-1", block="exit 1\n")
+        r2, _ = self.req("step-2", after=r1)
         code, out = self.factory("run", r2, "--chain", answers="y\ny\n")
         self.assertIn("stopped at", out)
         self.assertNotEqual(code, 0, out)
 
     def test_batch_exits_non_zero_when_it_stops_at_one_not_confirmed(self):
-        self.req("r1")
-        self.req("r2")
+        self.req("step-1")
+        self.req("step-2")
         code, out = self.factory("run", "--batch", "fix", answers="y\nn\n")
         self.assertIn("stopped at", out)
         self.assertNotEqual(code, 0, out)
 
     def test_zero_when_every_one_ran(self):
-        r1, _ = self.req("r1")
-        r2, _ = self.req("r2", after=r1)
+        r1, _ = self.req("step-1")
+        r2, _ = self.req("step-2", after=r1)
         code, out = self.factory("run", r2, "--chain", answers="y\ny\n")
         self.assertEqual(code, 0, out)
 

@@ -8,20 +8,20 @@ const { laneLine } = require("../static/logic.js");
 const NOW = Date.UTC(2026, 10, 9, 21, 46);
 const base = () => ({ task: null, wo: null, stage: null, activity: null, activity_since: null, activity_last: null,
   letter: null, run: null, idle_since: null });
-const SLUG = "wo-" + 7 + "-tests-ready";   // built, never written out: the kit's deny list refuses a work order
+const SLUG = "wo7-tests-ready";   // built, never written out: the kit's deny list refuses a work order
 const words = (l) => l.parts.map((p) => p.text).join("");
 
 test("a task with its work order and stage, the task linked to its Board row, then the activity and how long", () => {
-  const on = Object.assign(base(), { task: "clock-t4", wo: "job-12", stage: "tests", activity: "writing tests",
+  const on = Object.assign(base(), { task: "p1-t4-builders", wo: "wo12", stage: "tests", activity: "writing tests",
     activity_since: "2026-11-09T21:37:00+00:00", activity_last: "2026-11-09T21:42:00+00:00" });
   const l = laneLine(on, NOW, 0);
-  assert.equal(words(l), "clock-t4 · job-12 · tests · writing tests for 6 min");
-  assert.equal(l.parts[0].href, "#/board/clock-t4");
-  assert.equal(l.text, "clock-t4 · job-12 · tests · writing tests for 6 min", "the same words for a screen reader");
+  assert.equal(words(l), "p1-t4-builders · wo12 · tests · writing tests for 6 min");
+  assert.equal(l.parts[0].href, "#/board/p1-t4-builders");
+  assert.equal(l.text, "p1-t4-builders · wo12 · tests · writing tests for 6 min", "the same words for a screen reader");
 });
 
 test("a task with no order or stage yet reads as the task alone", () => {
-  assert.equal(words(laneLine(Object.assign(base(), { task: "clock-t7" }), NOW, 0)), "clock-t7");
+  assert.equal(words(laneLine(Object.assign(base(), { task: "p1-t7-builders" }), NOW, 0)), "p1-t7-builders");
 });
 
 test("no task: the oldest letter waiting, by its slug and sender", () => {
@@ -31,8 +31,8 @@ test("no task: the oldest letter waiting, by its slug and sender", () => {
 });
 
 test("no task and no letter: its newest run request waiting, by number once it has one", () => {
-  assert.equal(words(laneLine(Object.assign(base(), { run: { number: 57 } }), NOW, 0)), "waiting on R-57");
-  assert.equal(words(laneLine(Object.assign(base(), { run: { number: null } }), NOW, 0)), "waiting on a run request");
+  assert.equal(words(laneLine(Object.assign(base(), { run: { number: 57, name: "p1-t4-run57" } }), NOW, 0)), "waiting on p1-t4-run57");
+  assert.equal(words(laneLine(Object.assign(base(), { run: { number: null, name: null } }), NOW, 0)), "waiting on a run request");
 });
 
 test("none of these: idle since, in the factory's time; a day ago or more names the day", () => {
@@ -42,9 +42,9 @@ test("none of these: idle since, in the factory's time; a day ago or more names 
 });
 
 test("an hour or more of one activity reads in hours", () => {
-  const on = Object.assign(base(), { task: "clock-t4", activity: "reading spec", activity_since: "2026-11-09T20:00:00+00:00",
+  const on = Object.assign(base(), { task: "p1-t4-builders", activity: "reading spec", activity_since: "2026-11-09T20:00:00+00:00",
     activity_last: "2026-11-09T21:14:00+00:00" });
-  assert.equal(words(laneLine(on, NOW, 0)), "clock-t4 · reading spec for 1h 15m");
+  assert.equal(words(laneLine(on, NOW, 0)), "p1-t4-builders · reading spec for 1h 15m");
 });
 
 test("no line from the collector: nothing (an older collector, or the board off)", () => {
@@ -53,8 +53,8 @@ test("no line from the collector: nothing (an older collector, or the board off)
 });
 
 test("v16.7 (K3): a lane restarted fresh in the last hour says so, after the rest of its line", () => {
-  const on = Object.assign(base(), { task: "clock-t4", fresh: { at: "2026-11-09T21:40:00+00:00", from: 184000 } });
-  assert.equal(words(laneLine(on, NOW, 0)), "clock-t4 · fresh 21:40, from 184k");
+  const on = Object.assign(base(), { task: "p1-t4-builders", fresh: { at: "2026-11-09T21:40:00+00:00", from: 184000 } });
+  assert.equal(words(laneLine(on, NOW, 0)), "p1-t4-builders · fresh 21:40, from 184k");
   const idle = Object.assign(base(), { idle_since: "2026-11-09T21:41:00+00:00", fresh: { at: "2026-11-09T21:40:00+00:00", from: 90000 } });
   assert.equal(words(laneLine(idle, NOW, 0)), "idle since 21:41 · fresh 21:40, from 90k");
 });

@@ -31,11 +31,11 @@ def install(t, short, carried=(), backfilled=False):
 
 class ByActivity(unittest.TestCase):
     def setUp(self):
-        self.rows = [row(W0 + DAY, "builders", "code", "clock-t1", i=1000),
-                     row(W0 + DAY + 60, "builders", "code", "clock-t1", sub="test-maker", i=100),
+        self.rows = [row(W0 + DAY, "builders", "code", "p1-t1-builders", i=1000),
+                     row(W0 + DAY + 60, "builders", "code", "p1-t1-builders", sub="test-maker", i=100),
                      row(W0 + DAY + 120, "vault", "mail", "", model="Opus", i=100),
                      row(W0 + 2 * DAY, "builders", "mail", "", i=200),
-                     row(W0 - 9 * DAY, "builders", "code", "clock-t0", i=5000)]      # outside the window
+                     row(W0 - 9 * DAY, "builders", "code", "p1-t50-builders", i=5000)]      # outside the window
 
     def doc(self):
         return E.figures(self.rows, records(), [], TW, MW, now=W0 + 3 * DAY, tz=UTC, week_start=W0, frm=W0)
@@ -66,16 +66,16 @@ class ByRelease(unittest.TestCase):
         # installs: v17 on day 0 at 10:00; v17.1 on day 2 at 09:00 and v17.2 the same day at 15:00 (6 hours later)
         self.ups = [install(W0 + 10 * 3600, "v17", carried=["v16.7", "v16.8"]),
                     install(W0 + 2 * DAY + 9 * 3600, "v17.1"), install(W0 + 2 * DAY + 15 * 3600, "v17.2")]
-        self.rows = [row(W0 + DAY, "builders", "code", "clock-t1", i=1000),                          # v17: 3000
+        self.rows = [row(W0 + DAY, "builders", "code", "p1-t1-builders", i=1000),                          # v17: 3000
                      row(W0 + DAY + 60, "builders", "mail", "", i=500),                              # v17: 1500 overhead
-                     row(W0 + DAY + 120, "vault", "rework", "clock-t1", model="Opus", i=100),        # v17: 500 rework
-                     row(W0 + 2 * DAY + 10 * 3600, "builders", "tests", "clock-t2", i=400),          # v17.1: 1200
-                     row(W0 + 2 * DAY + 16 * 3600, "builders", "code", "clock-t3", i=300)]           # v17.2: 900
-        self.rec = records(proven=[(W0 + DAY, "clock-t1", "builders", 12)], done=[(W0 + DAY, "clock-t1", "builders")])
-        self.rec["gaps"] = [(W0 + DAY + 5, "clock-g1", "build", "silent", False),
-                            (W0 + DAY + 6, "clock-g1", "build", "interface", False),
-                            (W0 + DAY + 7, "clock-g1", "review", "silent", False),
-                            (W0 + DAY + 8, "clock-g1", "build", "ruling", True)]          # backfilled: not this window's
+                     row(W0 + DAY + 120, "vault", "rework", "p1-t1-builders", model="Opus", i=100),        # v17: 500 rework
+                     row(W0 + 2 * DAY + 10 * 3600, "builders", "tests", "p1-t2-builders", i=400),          # v17.1: 1200
+                     row(W0 + 2 * DAY + 16 * 3600, "builders", "code", "p1-t3-builders", i=300)]           # v17.2: 900
+        self.rec = records(proven=[(W0 + DAY, "p1-t1-builders", "builders", 12)], done=[(W0 + DAY, "p1-t1-builders", "builders")])
+        self.rec["gaps"] = [(W0 + DAY + 5, "p1-clock1", "build", "silent", False),
+                            (W0 + DAY + 6, "p1-clock1", "build", "interface", False),
+                            (W0 + DAY + 7, "p1-clock1", "review", "silent", False),
+                            (W0 + DAY + 8, "p1-clock1", "build", "ruling", True)]          # backfilled: not this window's
         self.now = W0 + 3 * DAY
 
     def doc(self, ups=None):
@@ -119,7 +119,7 @@ class ByRelease(unittest.TestCase):
         rows = self.doc()["releases"]
         self.assertIsNone(rows[0]["change"], "nothing before it")
         self.assertIsNone(rows[1]["change"], "v17.1 proved 0, under %d" % E.JUDGE_MIN)
-        self.rec["proven"] += [{"day": d(W0 + 2 * DAY), "task": "clock-t2", "agent": "builders", "n": 10}]
+        self.rec["proven"] += [{"day": d(W0 + 2 * DAY), "task": "p1-t2-builders", "agent": "builders", "n": 10}]
         self.ups = [install(W0 + 10 * 3600, "v17"), install(W0 + 2 * DAY - 5 * 3600, "v17.1")]   # day 2's midnight
         rows = self.doc()["releases"]
         self.assertAlmostEqual(rows[1]["change"], (2100 / 10) / (5000 / 12) - 1)

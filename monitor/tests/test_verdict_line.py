@@ -20,6 +20,7 @@ import base_measures as B  # noqa: E402
 import efficiency as E  # noqa: E402
 import efficiency_records as R  # noqa: E402
 import letters_source  # noqa: E402
+import names  # noqa: E402  (hooks/, on the path from the collector)
 from test_base_measures import L, T0, UTC, day  # noqa: E402
 from test_efficiency_figures import MW, TW, W0, records  # noqa: E402
 from test_health_source import Base  # noqa: E402
@@ -55,30 +56,30 @@ class ReadLetters(unittest.TestCase):
 
     def test_each_of_the_four_read_from_the_line(self):
         for i, v in enumerate(FOUR):
-            self.put("2026-11-1%d-inspector-clock-t1-ruling.md" % i, verdict=v)
-        self.assertEqual([(L["verdict"], L["verdict_from"]) for L in R.read_letters(self.root, {"clock-t1"})],
+            self.put("2026-11-1%d-inspector-t1-clock-ruling.md" % i, verdict=v)
+        self.assertEqual([(L["verdict"], L["verdict_from"]) for L in R.read_letters(self.root, names.Known(tasks=["p1-t1-builders"]))],
                          [(v, "line") for v in FOUR])
 
     def test_the_line_wins_over_the_words(self):
-        self.put("2026-11-10-inspector-clock-t1-tests-rejected.md", verdict="tests accepted")
-        self.assertEqual([(L["verdict"], L["verdict_from"]) for L in R.read_letters(self.root, {"clock-t1"})],
+        self.put("2026-11-10-inspector-t1-tests-rejected.md", verdict="tests accepted")
+        self.assertEqual([(L["verdict"], L["verdict_from"]) for L in R.read_letters(self.root, names.Known(tasks=["p1-t1-builders"]))],
                          [("tests accepted", "line")])
 
     def test_no_line_the_words_as_before(self):
-        self.put("2026-11-10-inspector-clock-t1-tests-rejected.md")
-        self.put("2026-11-11-inspector-clock-t1-ruling.md", subject="clock-t1: done not accepted")
-        self.put("2026-11-12-inspector-clock-t1-fine.md")
-        self.assertEqual([(L["verdict"], L["verdict_from"]) for L in R.read_letters(self.root, {"clock-t1"})],
+        self.put("2026-11-10-inspector-t1-tests-rejected.md")
+        self.put("2026-11-11-inspector-t1-ruling.md", subject="p1-t1-builders: done not accepted")
+        self.put("2026-11-12-inspector-t1-fine.md")
+        self.assertEqual([(L["verdict"], L["verdict_from"]) for L in R.read_letters(self.root, names.Known(tasks=["p1-t1-builders"]))],
                          [("tests rejected", "words"), ("done not accepted", "words"), (None, None)])
 
     def test_a_line_none_of_the_four_is_no_verdict(self):
-        self.put("2026-11-10-inspector-clock-t1-tests-rejected.md", verdict="mostly fine")
-        self.assertEqual([(L["verdict"], L["verdict_from"]) for L in R.read_letters(self.root, {"clock-t1"})],
+        self.put("2026-11-10-inspector-t1-tests-rejected.md", verdict="mostly fine")
+        self.assertEqual([(L["verdict"], L["verdict_from"]) for L in R.read_letters(self.root, names.Known(tasks=["p1-t1-builders"]))],
                          [(None, "bad")], "never a guess, not even from the words")
 
 
 def V(t, verdict, source):
-    x = L("orchestrator", t, "inspector", "awareness, no action", ["clock-t1"], 10)
+    x = L("orchestrator", t, "inspector", "awareness, no action", ["p1-t1-builders"], 10)
     x.update(verdict=verdict, verdict_from=source)
     return x
 
@@ -92,7 +93,7 @@ class Measures(unittest.TestCase):
                            V(t2 + 120, "done not accepted", "line"), V(t2 + 180, "tests rejected", "line"),
                            V(t2 + 240, "tests rejected", "words")],
                "accepted": [(t1, "c0"), (t2 + 300, "c1")],
-               "history": {"clock-t1": [(t1, "proposed done"), (t1 + 60, "done"),
+               "history": {"p1-t1-builders": [(t1, "proposed done"), (t1 + 60, "done"),
                                         (t2 + 400, "proposed done"), (t2 + 460, "done")]}}
         got = B.days(rec, tz=UTC)
         d0, d1 = got[day(0)], got[day(1)]
@@ -129,11 +130,11 @@ def day_of(t):
 
 class HealthFinding(Base):
     def test_a_line_none_of_the_four_is_a_finding(self):
-        self.put("orchestrator/2026-10-10-inspector-clock-t1-ruling.md",
+        self.put("orchestrator/2026-10-10-inspector-t1-ruling.md",
                  "**From:** inspector\n**Asking for:** awareness, no action\n**Verdict:** looks fine\n\nx\n")
-        self.put("orchestrator/2026-10-11-inspector-clock-t2-ruling.md",
+        self.put("orchestrator/2026-10-11-inspector-t2-ruling.md",
                  "**From:** inspector\n**Asking for:** awareness, no action\n**Verdict:** tests accepted\n\nx\n")
-        self.put("orchestrator/2026-10-11-inspector-clock-t3-ruling.md",
+        self.put("orchestrator/2026-10-11-inspector-t3-ruling.md",
                  "**From:** inspector\n**Asking for:** awareness, no action\n\nx\n")
         src = self.source()
         src.compute()

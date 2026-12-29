@@ -39,9 +39,10 @@ import test_v20_install as V  # noqa: E402
 
 C.real_kit_path()
 import board  # noqa: E402
+import names  # noqa: E402
 
 MIN = 60.0
-IN_FLIGHT = ["wo-%d" % n for n in range(560, 567)]
+IN_FLIGHT = ["wo%d" % n for n in range(560, 567)]
 
 # tmux's reads: every other call types, starts or ends something, and the halt's check counts it (the first review of #48,
 # H-7, as the list of typists' scan knows the forms)
@@ -144,7 +145,7 @@ class Day(V.Install):
     WEEK_LEFT = 3 * 86400.0
     STEP = 10 * MIN
     HOURS = 24
-    DENY = "wo-%d" % 561                # the one order the inspector denies, once
+    DENY = "wo561"                # the one order the inspector denies, once
     RESTART_AT = 6 * 60             # minutes into the day the owner restarts a trade (`factory restart`)
     RESTARTED = "builders"
     NEVER_IDLE = ("dyers",)         # a trade that never registers idle: its lane alone says its turn is over
@@ -188,7 +189,7 @@ class Day(V.Install):
         tasks done; no verdict awaited; the rerun withdrawn."""
         for d, _, files in os.walk(self.P("correspondence")):
             for n in files:
-                if re.search(r"wo-" r"56\d", n) and "/handled" not in d and not d.endswith("/runs"):
+                if re.search(r"wo56\d", n) and "/handled" not in d and not d.endswith("/runs"):
                     os.makedirs(os.path.join(d, "handled"), exist_ok=True)
                     os.rename(os.path.join(d, n), os.path.join(d, "handled", n))
         for n in os.listdir(self.P("correspondence/runs")):
@@ -198,7 +199,7 @@ class Day(V.Install):
         for n in range(560, 567):
             for d, _, files in os.walk(self.P("correspondence")):
                 for name in files:
-                    if "wo-%d" % n in name:
+                    if "wo%d" % n in name:
                         os.remove(os.path.join(d, name))
 
     # ------------------------------------------------------------ the world outside the kit
@@ -559,22 +560,20 @@ class Day(V.Install):
 
     def plan(self, config, a, now):
         """The planner's session: the one job the kit started it for (its start line names it; here, read from the
-        floor's record of it). Orders for a task nearing opening: a tests order and a code order after it, to a trade,
-        each covering the task's requirements; a stuck order: its replacement, the stuck one withdrawn; a phase or a
+        floor's record of it). Orders for a task nearing opening: a tests order and a code order after it, to the
+        task's owner, each covering the task's requirements; a stuck order: its replacement, the stuck one withdrawn; a phase or a
         spec change: a gap for what it cannot plan. Then `factory board idle planner`."""
         job = (self.floor.read(config).get("planner") or {}).get("job") or {}
         rec = board.load(config.vault_dir)
         kind = job.get("kind")
-        trades = sorted(s for s, x in config.agents.items() if x["type"] == "trade")
         if kind in ("orders", "stuck") and job.get("task") in rec.tasks:
             task = job["task"]
-            trade = trades[sum(map(ord, task)) % len(trades)]
             covers = ",".join(r["id"] for r in board.requirements(rec.tasks[task]))
-            args = ["add", "order", task, trade] + (["--covers", covers] if covers else [])
+            args = ["add", "order", task, "build-its-part"] + (["--covers", covers] if covers else [])
             code, said = self.board_cmd(a.stem, *args)          # the tests order and the code order after it
-            m = re.search(r"(wo-\d+)", said)
+            m = re.search(r"(?:p\d+[a-z]?-t\d+-)?wo\d+(?:-[a-z0-9]+)+", said)
             if code == 0 and m and kind == "stuck":
-                self.board_cmd(a.stem, "withdraw", job["order"], "--replaced-by", m.group(1))
+                self.board_cmd(a.stem, "withdraw", job["order"], "--replaced-by", m.group(0))
         elif kind == "phase":
             self.board_cmd(a.stem, "gap", "add", job["phase"], "goal", "the phase's goals wait on the spec's words")
         self.board_cmd(a.stem, "idle", a.stem)
@@ -583,14 +582,16 @@ class Day(V.Install):
 
 
     # ------------------------------------------------------------ what must hold at the end of the day
+    def in_flight(self):
+        """The orders in flight at the install, by their full names."""
+        return [oid for oid in self.flight if names.short(oid) in IN_FLIGHT]
+
     def flight_not_ended(self):
         """Each order in flight at the install that has neither reached an ending (done, stuck, withdrawn) nor is held
         on a named link; and each that changed hands. -> [what]."""
         rec = board.load(self.P("vault"))
         bad = []
-        for oid in IN_FLIGHT:
-            if oid not in self.flight:
-                continue
+        for oid in self.in_flight():
             o = rec.orders[oid]
             held = o["status"] == "held" and bool(board.unresolved(rec, o))
             if o["status"] not in ("done", "stuck", "withdrawn") and not held:

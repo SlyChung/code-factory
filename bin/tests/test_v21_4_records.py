@@ -145,7 +145,7 @@ class UnreadLetter(Wd.Watched):
         self.letter()
         self.idles(NOW)
         self.turn(NOW + MIN)
-        order = self.run_board("add", "order", "clock-t2", "builders", where="planner").stdout.split()[0]
+        order = self.add_order(stem="builders").stdout.split()[0]
         self.board.settle(self.vault, NOW + 2 * MIN)
         self.read()
         self.lane("builders", state="working", last_call=NOW + 2 * MIN)
@@ -179,7 +179,7 @@ class UnreadLetter(Wd.Watched):
     def test_a_letter_about_closed_work_holds_nothing(self):
         import mailclosed
         self.addCleanup(setattr, mailclosed, "closed", mailclosed.closed)
-        mailclosed.closed = lambda *a: "clock-t2 done"
+        mailclosed.closed = lambda *a: "p1-t2-builders done"
         self.letter()
         self.idles(NOW)
         self.turn(NOW + MIN)
@@ -189,7 +189,7 @@ class UnreadLetter(Wd.Watched):
         self.letter()
         self.idles(NOW)
         self.turn(NOW + MIN)
-        r = self.run_board("add", "order", "clock-t2", "builders", where="planner")
+        r = self.add_order(stem="builders")
         self.board.settle(self.vault, NOW + 2 * MIN)
         self.assertEqual(self.run_board("pick", r.stdout.split()[0], where="builders").returncode, 0)
         before = self.cleared()

@@ -15,7 +15,8 @@ sys.path.insert(0, HERE)
 import test_v18_2_floor_pass as F  # noqa: E402
 
 NOW = F.NOW
-A, B, C = ("wo-%d" % n for n in (3, 4, 5))
+A, B, C = ("p1-t%d-wo%d-work" % (n - 1, n) for n in (3, 4, 5))
+a, b, c = (F.short(n) for n in (A, B, C))
 
 
 class Placement(F.Floor):
@@ -23,19 +24,19 @@ class Placement(F.Floor):
         super().setUp()
         os.makedirs(os.path.join(self.root, "mail", "builders", "handled"), exist_ok=True)
         # A: its work order filed, nothing back yet                                        -> tests out
-        self.work_order(A, task="clock-t2", minutes=120)
+        self.work_order(A, task="p1-t2-builders", minutes=120)
         # B: tests reported in the typed lines, the inspector accepted them                 -> code out
-        self.work_order(B, task="clock-t3", minutes=120)
-        self.handled("orchestrator", self.done(B, "tests", "abc1234", task="clock-t3"))
-        self.verdict_b = self.verdict("tests accepted", "abc1234", task="clock-t3")   # still in the inbox
+        self.work_order(B, task="p1-t3-builders", minutes=120)
+        self.handled("orchestrator", self.done(B, "tests", "abc1234", task="p1-t3-builders"))
+        self.verdict_b = self.verdict("tests accepted", "abc1234", task="p1-t3-builders")   # still in the inbox
         # C: a done letter from before the typed lines                                       -> the orchestrator's
-        self.work_order(C, task="clock-t4", minutes=120)
+        self.work_order(C, task="p1-t4-builders", minutes=120)
         self.handled("orchestrator", self.put(
-            "orchestrator", "2027-01-15-builders-clock-t4-%s-done.md" % C,
+            "orchestrator", "2027-01-15-builders-%s-done.md" % c,
             [("From", "builders"), ("To", "orchestrator"), ("Asking for", "awareness, no action")], "Tests in.\n", 90))
         self.poked = []
 
-    def work_order(self, number, task="clock-t2", trade="builders", minutes=10):
+    def work_order(self, number, task="p1-t2-builders", trade="builders", minutes=10):
         path = super().work_order(number, task=task, trade=trade)
         os.utime(path, (NOW - minutes * 60, NOW - minutes * 60))
         return path
@@ -75,15 +76,15 @@ class Placement(F.Floor):
     def test_the_next_event_moves_each_correctly(self):
         import floor
         self.place()
-        self.put("orchestrator", "2027-01-15-builders-clock-t2-%s-done-tests.md" % A,
-                 [("From", "builders"), ("To", "orchestrator"), ("Task", "clock-t2"), ("Order", A), ("Stage", "tests"),
+        self.put("orchestrator", "2027-01-15-builders-%s-done-tests.md" % a,
+                 [("From", "builders"), ("To", "orchestrator"), ("Task", "p1-t2-builders"), ("Order", A), ("Stage", "tests"),
                   ("Commit", "aaa1111")], F.PASSES, minutes_old=-5)
-        self.put("orchestrator", "2027-01-15-builders-clock-t3-%s-done-code.md" % B,
-                 [("From", "builders"), ("To", "orchestrator"), ("Task", "clock-t3"), ("Order", B), ("Stage", "code"),
+        self.put("orchestrator", "2027-01-15-builders-%s-done-code.md" % b,
+                 [("From", "builders"), ("To", "orchestrator"), ("Task", "p1-t3-builders"), ("Order", B), ("Stage", "code"),
                   ("Commit", "bbb2222")], minutes_old=-5)
         floor.place_order(self.config(), C, "tests with the inspector", commit="ccc3333")
-        self.put("orchestrator", "2027-01-15-inspector-clock-t4-tests-accepted.md",
-                 [("From", "inspector"), ("To", "orchestrator"), ("Task", "clock-t4"), ("Verdict", "tests accepted"),
+        self.put("orchestrator", "2027-01-15-inspector-t4-tests-accepted.md",
+                 [("From", "inspector"), ("To", "orchestrator"), ("Task", "p1-t4-builders"), ("Verdict", "tests accepted"),
                   ("Commit", "ccc3333")], minutes_old=-5)
         self.floor_pass(now=NOW + 600)
         self.assertEqual((self.order(A)["stage"], self.order(B)["stage"], self.order(C)["stage"]),
@@ -93,8 +94,8 @@ class Placement(F.Floor):
 
     def test_until_placed_the_kit_never_moves_it(self):
         self.place()
-        self.put("orchestrator", "2027-01-15-builders-clock-t4-%s-done-tests-2.md" % C,
-                 [("From", "builders"), ("To", "orchestrator"), ("Task", "clock-t4"), ("Order", C), ("Stage", "tests"),
+        self.put("orchestrator", "2027-01-15-builders-%s-done-tests-2.md" % c,
+                 [("From", "builders"), ("To", "orchestrator"), ("Task", "p1-t4-builders"), ("Order", C), ("Stage", "tests"),
                   ("Commit", "ddd4444")], F.PASSES, minutes_old=-5)
         self.floor_pass(now=NOW + 600)
         self.assertEqual(self.order(C)["stage"], "unplaced")
@@ -105,9 +106,9 @@ class Placement(F.Floor):
         self.assertEqual(self.place(), [])
 
     def test_a_task_already_done_is_not_in_flight(self):
-        note = os.path.join(self.root, "vault", "Board", "Tasks", "clock-g1", "clock-t2.md")
+        note = os.path.join(self.root, "vault", "Board", "Tasks", "p1-clock1", "p1-t2-builders.md")
         with open(note, "w") as h:
-            h.write("---\ntype: task\nid: clock-t2\nstate: done\n---\n# clock-t2\n")
+            h.write("---\ntype: task\nid: p1-t2-builders\nstate: done\n---\n# p1-t2-builders\n")
         self.assertNotIn(A, [p["order"] for p in self.place(dry=True)])
 
 

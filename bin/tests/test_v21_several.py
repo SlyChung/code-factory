@@ -44,19 +44,15 @@ class Several(Wd.Watched):
             self.lane(stem, ctx=20000)
         self.tasks = {}
         for repo in REPOS:
-            tid = "%s-t1" % repo
-            r = self.run_board("add", "task", tid, "clock-g1", "a piece in %s" % repo, "--component", repo,
-                               where="planner")
-            self.assertEqual(r.returncode, 0, r.stderr)
-            self.tasks[repo] = tid
+            self.tasks[repo] = self.new_task("a piece in %s" % repo, component=repo)
 
     def give(self, n):
         # the loop's clock (NOW) and the board command's (the wall clock) both read it as fresh
         self.places._write_state(self.config(), {"places": n, "t": max(NOW, time.time())})
 
     def order(self, repo, agent="builders", kind=None):
-        """An open order of `agent` in `repo` (the toy's store: clock-t2). -> its number."""
-        task = "clock-t2" if repo == "store" else self.tasks[repo]
+        """An open order of `agent` in `repo` (the toy's store: p1-t2-builders). -> its number."""
+        task = "p1-t2-builders" if repo == "store" else self.tasks[repo]
         oid = self.board.add_order(self.vault, task, agent, NOW, who="planner",
                                    extra={"kind": kind} if kind else None)
         self.board.settle(self.vault, NOW)
@@ -159,20 +155,20 @@ class OneToARepository(Several):
 
     def test_an_order_whose_task_names_no_repository_counts_as_every_one(self):
         self.give(3)
-        self.board.change(self.vault, "alpha-t1", {"component": ""}, "planner", NOW)
+        self.board.change(self.vault, "p1-t1302-builders", {"component": ""}, "planner", NOW)
         self.refused(self.order("alpha"), "every repository")
 
     def test_a_pick_straight_after_a_report(self):
         self.give(1)
         self.turn(NOW)
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         self.turn(NOW + MIN)
         self.picked(self.order("alpha"))
         self.assertEqual(self.typed_to("builders"), [], "nothing cleared, nothing typed")
 
     def test_with_no_place_free_a_report_still_holds_its_one(self):
         self.give(0)
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         self.refused(self.order("alpha"), "no extra place free: 0 now")
 
     def test_an_ending_never_clears_while_another_order_is_in_work(self):
@@ -195,10 +191,10 @@ class OneToARepository(Several):
         self.turn(NOW)
         alpha = self.order("alpha")
         self.picked(alpha)
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         self.turn(NOW + MIN)
         self.board.rule(self.vault, self.wo, "deny", "the test proves nothing", "inspector", NOW,
-                        failed=["clock-t2-r1"])
+                        failed=["t2-r1"])
         self.turn(NOW + 2 * MIN)
         self.assertIn("the test proves nothing", self.typed_to("builders")[-1])
         self.assertNotIn("/clear", self.typed_to("builders"))
@@ -215,20 +211,20 @@ class TheClear(Several):
         self.turn(NOW + MIN)
         typed = self.typed_to("builders")
         self.assertEqual(typed[0], "/clear", typed)
-        self.assertIn("2 orders in work: %s (picked), %s (picked)" % tuple(sorted([self.wo, alpha])), typed[1])
+        self.assertIn("2 orders in work: %s (picked), %s (picked)" % tuple(sorted([self.wo, alpha], key=self.board.naming.sort_key)), typed[1])
         self.lane("builders", ctx=20000)
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         self.b("done", alpha, "--commit", "abc1235")
         self.assertEqual((self.status(self.wo), self.status(alpha)), ("reported", "reported"))
 
     def test_only_reports_left_past_the_wait_it_is_cleared_and_a_denial_returns_open(self):
         self.give(1)
         self.turn(NOW)
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         self.turn(NOW + MIN)
         self.turn(NOW + 32 * MIN)
         self.assertIn("/clear", self.typed_to("builders"))
-        r = self.run_board("rule", self.wo, "deny", "--failed", "clock-t2-r1", "no", where="inspector")
+        r = self.run_board("rule", self.wo, "deny", "--failed", "t2-r1", "no", where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.status(self.wo), "open")
 
@@ -238,7 +234,7 @@ class TheClear(Several):
         next pass types it, not refuses it for the reports in work."""
         self.give(1)
         self.turn(NOW)
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         self.turn(NOW + MIN)
         self.lane("builders", state="working", ctx=20000)          # under its cap
         self.turn(NOW + 32 * MIN)
@@ -253,16 +249,16 @@ class TheClear(Several):
         self.lane("builders", ctx=20000)                          # under its cap: only the wait clears it
         self.give(1)
         self.turn(NOW)
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         self.turn(NOW + MIN)
         self.turn(NOW + 32 * MIN)
         self.assertEqual(self.typed_to("builders").count("/clear"), 1)
-        r = self.run_board("rule", self.wo, "deny", "--failed", "clock-t2-r1", "no", where="inspector")
+        r = self.run_board("rule", self.wo, "deny", "--failed", "t2-r1", "no", where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.turn(NOW + 33 * MIN)
         self.picked(self.wo)
         self.turn(NOW + 34 * MIN)
-        self.b("done", self.wo, "--commit", "abc1236", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1236", "--test", "t2-r1=test_one")
         self.turn(NOW + 35 * MIN)
         before = self.typed_to("builders").count("/clear")
         self.turn(NOW + 70 * MIN)
@@ -274,11 +270,11 @@ class TheClear(Several):
         picked again in the same turn, the busy guard applies again."""
         self.give(1)
         self.turn(NOW)
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         self.turn(NOW + MIN)
         self.lane("builders", state="working", ctx=20000)
         self.turn(NOW + 32 * MIN)
-        r = self.run_board("rule", self.wo, "deny", "--failed", "clock-t2-r1", "no", where="inspector")
+        r = self.run_board("rule", self.wo, "deny", "--failed", "t2-r1", "no", where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.picked(self.wo)                                       # picked again in the same session
         self.lane("builders", ctx=20000)
@@ -290,14 +286,14 @@ class TheClear(Several):
         self.lane("builders", ctx=20000)
         self.give(1)
         self.turn(NOW)
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         self.turn(NOW + MIN)
         self.turn(NOW + 32 * MIN)
         self.assertEqual(self.typed_to("builders").count("/clear"), 1)
-        r = self.run_board("rule", self.wo, "deny", "--failed", "clock-t2-r1", "no", where="inspector")
+        r = self.run_board("rule", self.wo, "deny", "--failed", "t2-r1", "no", where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.picked(self.wo)
-        self.b("done", self.wo, "--commit", "abc1236", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1236", "--test", "t2-r1=test_one")
         self.turn(NOW + 33 * MIN)
         before = self.typed_to("builders").count("/clear")
         self.turn(NOW + 70 * MIN)
@@ -308,7 +304,7 @@ class TheClear(Several):
         import typist
         self.give(1)
         self.turn(NOW)
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         self.turn(NOW + MIN)
         self.lane("builders", state="working", ctx=20000)
         self.turn(NOW + 32 * MIN)
@@ -327,14 +323,14 @@ class TheClear(Several):
         report has not waited, so the clear is not forced."""
         self.give(1)
         self.turn(NOW)
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         self.turn(NOW + MIN)
         self.lane("builders", state="working", ctx=20000)
         self.turn(NOW + 32 * MIN)
-        r = self.run_board("rule", self.wo, "deny", "--failed", "clock-t2-r1", "no", where="inspector")
+        r = self.run_board("rule", self.wo, "deny", "--failed", "t2-r1", "no", where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.picked(self.wo)
-        self.b("done", self.wo, "--commit", "abc1236", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1236", "--test", "t2-r1=test_one")
         self.lane("builders", ctx=20000)
         self.turn(NOW + 34 * MIN)
         self.assertNotIn("/clear", self.typed_to("builders"), "a fresh report: not cleared on the old wait")
@@ -376,7 +372,7 @@ class TheClear(Several):
         import theloop
         self.give(1)
         self.turn(NOW)
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         self.turn(NOW + MIN)
         config = self.config()
         st = theloop.read_state(config)

@@ -31,17 +31,17 @@ class Told(A.Fixture):
     def test_another_agent_s_dependent_is_told_once_and_asked(self):
         first, _ = self.req("first")
         self.numbered()
-        second, _ = self.req("second", sender="readers", after="R-1")
+        second, _ = self.req("second", sender="readers", after="run1")
         self.numbered()
         self.assertEqual(self.factory("deny", first, "not now")[0], 0)
         told = self.letters("readers")
         self.assertEqual(len(told), 1, told)
         text = self.text("readers", told[0])
-        for needle in ("R-2", "R-1", "denied: not now"):
+        for needle in ("run2", "run1", "denied: not now"):
             self.assertIn(needle, text)
         ask = next(l for l in text.splitlines() if l.startswith("**Asking for:**"))[len("**Asking for:**"):].strip()
         # #30's follow-up 2: the reply's reader named
-        self.assertEqual(ask, "a reply to the orchestrator: whether R-2 waits for R-1's replacement or is withdrawn")
+        self.assertEqual(ask, "a reply to the orchestrator: whether run2 waits for run1's replacement or is withdrawn")
         import mailclosed
         self.assertFalse(mailclosed.is_notice(ask))
         self.factory("runs", "--list")                         # a second pass sends nothing

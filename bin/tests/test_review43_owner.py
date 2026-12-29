@@ -51,20 +51,20 @@ class UnderClaude(C.Board):
                               cwd=os.path.join(self.root, where), stdin=subprocess.DEVNULL)
 
     def test_board_set_is_refused(self):
-        r = self.under_claude("board", "set", "clock-t2", "state=done")
+        r = self.under_claude("board", "set", "p1-t2-builders", "state=done")
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertIn("Claude Code", r.stderr)
         self.assertEqual(self.front()["state"], "held")
 
     def test_the_owner_s_board_commands_are_refused(self):
-        for args in (("board", "sign", "1", "open"), ("board", "free", "wo-%d" % 1), ("board", "add", "phase", "2")):
+        for args in (("board", "sign", "1", "open"), ("board", "free", "wo1"), ("board", "add", "phase", "2")):
             r = self.under_claude(*args)
             self.assertEqual(r.returncode, 2, args)
             self.assertIn("Claude Code", r.stderr, args)
 
     def test_the_older_owner_commands_are_refused(self):
-        for args in (("floor", "move", "wo-%d" % 1, "code out"), ("deny", "R-%d" % 1, "no"), ("run", "R-%d" % 1),
-                     ("apply", "kit", "v0"), ("mail", "sweep"), ("order", "new", "clock-t2", "builders"),
+        for args in (("floor", "move", "wo1", "code out"), ("deny", "run1", "no"), ("run", "run1"),
+                     ("apply", "kit", "v0"), ("mail", "sweep"), ("order", "new", "p1-t2-builders", "builders"),
                      ("init", "--dry-run")):
             r = self.under_claude(*args, where=".")
             self.assertEqual(r.returncode, 2, args)
@@ -73,7 +73,7 @@ class UnderClaude(C.Board):
     def test_the_owner_s_terminal_is_the_owner(self):
         env = dict(os.environ, FACTORY_TOML=self.toml)
         env.pop("CLAUDECODE", None)
-        r = subprocess.run([sys.executable, FACTORY, "board", "set", "clock-t2", "state=done"], capture_output=True,
+        r = subprocess.run([sys.executable, FACTORY, "board", "set", "p1-t2-builders", "state=done"], capture_output=True,
                            text=True, env=env, cwd=self.root)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("by owner", r.stdout)

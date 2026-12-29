@@ -36,8 +36,8 @@ class Order(unittest.TestCase):
         found = [
             {"t": T0 + 1, "letter": "2026-12-01-builders-a-note.md", "what": "a letter the floor left", "cause": None},
             {"t": T0 + 2, "letter": "wo-" "7", "what": "over its budget", "cause": {"kind": "budget", "order": "wo-" "7"}},
-            {"t": T0 + 3, "letter": "clock-t4", "what": "waited for the planner",
-             "cause": {"kind": "planner wait", "task": "clock-t4"}},
+            {"t": T0 + 3, "letter": "p1-t4-builders", "what": "waited for the planner",
+             "cause": {"kind": "planner wait", "task": "p1-t4-builders"}},
             {"t": T0 + 4, "letter": "builders", "what": "builders has an order picked and its session is not up",
              "cause": {"kind": "stopped", "agent": "builders"}},
             {"t": T0 + 5, "letter": "loop", "what": "no monitor lanes", "cause": {"kind": "no lanes", "since": T0}},

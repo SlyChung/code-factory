@@ -29,16 +29,16 @@ list alone, after the run.
 ## One tagged test for each requirement
 
 - **Tag every test with the requirement it proves,** by its ID. In Python, a marker:
-  `@pytest.mark.req("clock-t2-r1")`. **No untagged test, ever:** a test that proves no requirement is a
+  `@pytest.mark.req("t2-r1")`. **No untagged test, ever:** a test that proves no requirement is a
   finding against the repository, not a safety net.
 - **Test the requirement as written, not something easier.** A test that would pass on a stub, or that
   checks a neighbouring behaviour, is not a test of this requirement.
 - **Each test fails on the current code.** Run it and show the failure: the command and the failing line.
   A test that passes before any code is written proves nothing.
 - A requirement the code already meets gets a test marked as covering existing behaviour,
-  `@pytest.mark.req("clock-t2-r1", existing=True)`, which passes now. Say which, and why you think so.
+  `@pytest.mark.req("t2-r1", existing=True)`, which passes now. Say which, and why you think so.
 - A test that needs root, a network or real data is marked `run:: owner`,
-  `@pytest.mark.req("clock-t2-r3", run="owner")`. **You do not run it;** say what it needs.
+  `@pytest.mark.req("t2-r3", run="owner")`. **You do not run it;** say what it needs.
 - The brief's `replaces:` lists built requirements this order changes. **Rewrite each test tagged only
   with them** to the new behaviour, tagged with this order's requirement and failing on the current code,
   **or retire it** (delete it) where the behaviour goes away. Name each one rewritten or retired, with its

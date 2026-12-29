@@ -14,8 +14,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import test_fleetconsole as T  # noqa: E402  (the module: its own tests are not found here again)
 
-ROOT_ID = "2026-10-29-builders-clock-t2-r-root"
-BAD = "2026-10-29-builders-clock-t2-x-broken"
+ROOT_ID = "2026-10-29-builders-t2-r-root"
+BAD = "2026-10-29-builders-t2-x-broken"
 
 
 class Spans(T.Machine):
@@ -30,10 +30,10 @@ class Spans(T.Machine):
         self.assertEqual(self.roles(self.lines()[0]), [("RUN REQUESTS WAITING - 1", "title")])
 
     def test_a_batch_row(self):
-        self.load(T.entry(T.A, batch="clock-g3-open"), T.entry(T.B, batch="clock-g3-open", user="root"))
+        self.load(T.entry(T.A, batch="p1-clock3-open"), T.entry(T.B, batch="p1-clock3-open", user="root"))
         row = next(l for l in self.lines() if "BATCH" in "".join(t for t, _ in l["spans"]))
         got = self.roles(row)
-        self.assertIn(("BATCH clock-g3-open", "batch"), got)
+        self.assertIn(("BATCH p1-clock3-open", "batch"), got)
         self.assertIn(("2 requests", "count"), [(t.strip(), r) for t, r in got])
         self.assertIn(("ROOT", "root"), [(t.strip(), r) for t, r in got])
 
@@ -79,7 +79,7 @@ class Spans(T.Machine):
 
     def test_the_joined_spans_are_today_s_lines(self):
         self.load(T.entry(T.A), T.entry(ROOT_ID, user="root"), T.entry(BAD, problem="x"),
-                  T.entry(T.B, batch="clock-g3-open"), handled=[{"id": T.C, "verdict": "ran", "auto": False}])
+                  T.entry(T.B, batch="p1-clock3-open"), handled=[{"id": T.C, "verdict": "ran", "auto": False}])
         self.st.show_handled = True
         for width in (40, 80, 120):
             with self.subTest(width=width):

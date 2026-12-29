@@ -18,7 +18,8 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # tests/test_bin.py loads this file by its path
 import test_fleetkit_catchup_v18 as V18  # noqa: E402
 
-A, C = ("wo-%d" % n for n in (31, 32))
+A, C = ("wo%d" % n for n in (31, 32))
+ORDER_A, ORDER_C = "p1-t2-%s-work" % A, "p1-t4-%s-work" % C      # their full names, as the install gives them
 
 
 class InFlight(V18.CatchUpV18):
@@ -26,13 +27,13 @@ class InFlight(V18.CatchUpV18):
         super().setUp()
         for box in ("builders", "conductor", "conductor/handled"):
             os.makedirs(self.P("correspondence/" + box), exist_ok=True)
-        self.letter("builders", "2026-11-20-conductor-clock-t2-%s-the-store.md" % A,
+        self.letter("builders", "2026-11-20-conductor-%s-the-store.md" % A,
                     [("From", "conductor"), ("To", "builders"), ("Asking for", "a work package: the tests stage"),
-                     ("Task", "clock-t2")])
-        self.letter("builders", "2026-11-20-conductor-clock-t4-%s-the-till.md" % C,
+                     ("Task", "p1-t2-builders")])
+        self.letter("builders", "2026-11-20-conductor-%s-the-till.md" % C,
                     [("From", "conductor"), ("To", "builders"), ("Asking for", "a work package: the tests stage"),
-                     ("Task", "clock-t4")])
-        self.letter("conductor/handled", "2026-11-21-builders-clock-t4-%s-done.md" % C,
+                     ("Task", "p1-t4-builders")])
+        self.letter("conductor/handled", "2026-11-21-builders-%s-done.md" % C,
                     [("From", "builders"), ("To", "conductor"), ("Asking for", "awareness, no action")], "Tests in.\n")
 
     def letter(self, box, name, header, body=""):
@@ -60,9 +61,9 @@ class InFlight(V18.CatchUpV18):
     def test_the_plan_lists_them_and_the_install_places_them(self):
         code, out = self.kit_cmd("v18", "--yes")
         self.assertEqual(code, 0, out)
-        self.assertIn("work orders in flight: %s at tests out" % A, out)
-        self.assertIn("%s the orchestrator places (factory order place)" % C, out)
-        self.assertEqual(self.floor_record(), {A: "tests out", C: "unplaced"})
+        self.assertIn("work orders in flight: %s at tests out" % ORDER_A, out)
+        self.assertIn("%s the orchestrator places (factory order place)" % ORDER_C, out)
+        self.assertEqual(self.floor_record(), {ORDER_A: "tests out", ORDER_C: "unplaced"})
         self.assertEqual(self.release(), "v18")
 
     def test_an_install_that_cannot_place_them_stops_before_the_release_line_and_runs_again_whole(self):
@@ -82,7 +83,7 @@ class InFlight(V18.CatchUpV18):
         code, out = self.kit_cmd("v18", "--yes")
         self.assertEqual(code, 0, out)
         self.assertEqual(self.release(), "v18")
-        self.assertEqual(self.floor_record(), {A: "tests out", C: "unplaced"})
+        self.assertEqual(self.floor_record(), {ORDER_A: "tests out", ORDER_C: "unplaced"})
         self.assertEqual(self.vault_letters(), sent, "each vault letter once: the run continued, it did not resend")
 
 

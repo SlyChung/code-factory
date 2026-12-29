@@ -271,7 +271,6 @@ it); the `session_files` key of the M1 draft is dropped.
 
 | Key | Default | ELIOT |
 | --- | --- | --- |
-| `wo_prefix` | `"WO"` | same |
 | `decision_prefix` | `"DL"` | same |
 | `design_sessions` | `["claude_*"]` | same (claude_core, claude_server_stats, claude_graph, claude_epochs) |
 | `issues_project` | `"factory"` | the mailroom project that holds the `issues` mailbox |

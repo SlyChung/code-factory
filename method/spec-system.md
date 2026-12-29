@@ -53,7 +53,7 @@ and recovery.
 
 ```markdown
 ## The store commits each tick
-state:: built · tasks:: [[clock-t2]] ^clock-store-commits
+state:: built · tasks:: [[p1-t2-builders]] ^clock-store-commits
 
 The store commits once per tick.
 
@@ -84,29 +84,29 @@ shall"), with at least one when-and-then example:
 **The spec changes by change order:** `method/change-orders.md`.
 
 **Write for Obsidian's core features,** never a community plugin: wikilinks, block IDs, properties, callouts
-and Bases. **Filenames are titles;** board notes are named by their ID (`clock-t2`), decisions as
+and Bases. **Filenames are titles;** board notes are named by their ID (`p1-t2-builders`), decisions as
 `D-0042 Short Title`, four digits. **Every page has `type` and `tags` properties,** and a property holding a link
 is quoted.
 
 ## Requirements and tests
 
 **A requirement is one sentence with one ID, testable as written, and names the section it proves.** Its ID
-is the task's plus `-r` and a number: `clock-t2-r1`; its `spec::` names the spec's.
+is the task's plus `-r` and a number: `t2-r1`; its `spec::` names the spec's.
 
 **Every requirement becomes a test, tagged with its ID.** In Python, a marker:
 
 ```python
-@pytest.mark.req("clock-t2-r1")
+@pytest.mark.req("t2-r1")
 def test_one_commit_per_tick_with_observations():
     ...
 ```
 
 - **Tests come first,** each failing on the current code: the tests and the pending list are committed
   alone, before any code.
-- **A requirement the code already meets** gets `@pytest.mark.req("clock-t2-r1", existing=True)`; the
+- **A requirement the code already meets** gets `@pytest.mark.req("t2-r1", existing=True)`; the
   inspector confirms it as already met.
 - **A test that needs root, a network or real data** is marked `run:: owner` on the requirement and
-  `@pytest.mark.req("clock-t2-r3", run="owner")` on the test.
+  `@pytest.mark.req("t2-r3", run="owner")` on the test.
 - **A vault chore's requirement names the vault check, not a test:**
   `check:: vault · <paths>`, or bare: the whole vault. The inspector runs `factory check vault <paths>` and writes its
   row.
@@ -120,14 +120,14 @@ has not landed; rules in `method/testing.md`.
 **When a task changes built behaviour, its tests change with it.**
 
 1. **The vault writes the change as a pending callout** (`factory spec apply`), and the planner gives the task
-   `replaces: [clock-t2-r1]` (the commit's `Replaces:`): the requirements whose tests prove the changed behaviour.
+   `replaces: [t2-r1]` (the commit's `Replaces:`): the requirements whose tests prove the changed behaviour.
 2. **In the tests stage the test-maker rewrites each replaced requirement's tests** to the new behaviour,
    tagged with the task's own requirement and failing on the current code, or retires (deletes) them
    where the behaviour goes away.
 3. **The inspector accepts a change to a frozen test only if every requirement tagged on it is in
    `replaces:`;** any other changed frozen test fails acceptance. The accepted commit freezes the new versions.
 4. When the task is done, each replaced requirement closes in conformance as `replaced`
-   (`replaced by clock-t5-r1`), no longer checked; the vault folds the callout in.
+   (`replaced by t5-r1`), no longer checked; the vault folds the callout in.
 5. A requirement left out of `replaces:` keeps its old test, which fails on the next merge and is
    reported broken.
 
@@ -138,12 +138,12 @@ requirement:
 ```markdown
 | Requirement | Test | Result | Commit |
 | --- | --- | --- | --- |
-| clock-t2-r1 | tests/test_store.py::test_one_commit_per_tick | passing | 3f2a9c1 |
-| clock-t2-r3 | tests/test_crash.py::test_loses_one_tick | owner run | |
+| t2-r1 | tests/test_store.py::test_one_commit_per_tick | passing | 3f2a9c1 |
+| t2-r3 | tests/test_crash.py::test_loses_one_tick | owner run | |
 ```
 
 - A result is one of `passing`, `failing`, `pending` (on the pending list), `owner run` (waiting on the
-  owner's run: its task may be done, its goal not accomplished) and `replaced by clock-t5-r1`. The commit is the one the result was read at.
+  owner's run: its task may be done, its goal not accomplished) and `replaced by t5-r1`. The commit is the one the result was read at.
 
 ## The board
 
@@ -157,29 +157,29 @@ task's state.**
 ```markdown
 ---
 type: goal
-id: clock-g1
+id: p1-clock1
 phase: 1
 spec: ["[[The Tick Clock]]"]
 target: 2026-11
-after: ["[[store-g1]]"]
+after: ["[[p1-store1]]"]
 state: working
 started: 2026-10-20
 tags: [goal]
 ---
 
-# clock-g1 · The system runs off one clock
+# p1-clock1 · The system runs off one clock
 
 setup::
   - environment: store
 
 ## Requirements
 
-- No scheduled job remains outside the clock. ^clock-g1-r1
+- No scheduled job remains outside the clock. ^p1-clock1-r1
 ```
 
 - `after` names the goals that must be accomplished first. `target` is a date, a month or `later`.
-- `phase`, optional, is the number the Roadmap shows, `PHASE 1`: whole, or `0.5` for a step between, one decimal
-  at most. `factory check vault` refuses anything else.
+- `phase` is the one its name begins with, `PHASE 1` on the Roadmap; one added between two takes a letter, `8b`
+  (`method/naming.md`). `factory check vault` refuses anything else.
 - `started:` and `accomplished:` are the days it went working and was signed off.
 - **A goal's requirements are system-level** and become integration tests.
 - States: `planned` until it opens; `working` while any task is open; `ready for review` when its last
@@ -200,26 +200,26 @@ setup::
 ```markdown
 ---
 type: task
-id: clock-t2
-goal: "[[clock-g1]]"
+id: p1-t2-builders
+goal: "[[p1-clock1]]"
 builds: ["[[The Tick Clock#^clock-store-commits]]"]
 component: store
-waits_for: ["[[clock-t1]]"]
+waits_for: ["[[p1-t1-builders]]"]
 rank: 2
 state: held
-orders: [job-7, job-8]
+orders: [p1-t2-wo7-store-each-tick, p1-t2-wo8-crash-loses-one]
 replaces: []
-holds: ["[[2026-10-30-store-clock-t2-job-7-lock-timeout]]"]
+holds: ["[[2026-10-30-store-wo7-lock-timeout]]"]
 tags: [task]
 ---
 
-# clock-t2 · The store commits each tick
+# p1-t2-builders · The store commits each tick
 
 ## Requirements
 
-- When a tick has observations, the store shall make exactly one commit. ^clock-t2-r1
+- When a tick has observations, the store shall make exactly one commit. ^t2-r1
   spec:: ^clock-store-commits-r1
-- A crash between ticks loses at most one tick's observations. ^clock-t2-r3
+- A crash between ticks loses at most one tick's observations. ^t2-r3
   run:: owner · it needs root
 ```
 

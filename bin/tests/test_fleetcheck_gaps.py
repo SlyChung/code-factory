@@ -22,7 +22,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from test_fleetcheck import Vault  # noqa: E402
 
-REVIEW = "Design/clock-g2 readiness review.md"
+REVIEW = "Design/p1-clock2 readiness review.md"
 
 
 def question(title, found="build", kind="silent", extra=""):
@@ -35,7 +35,7 @@ def question(title, found="build", kind="silent", extra=""):
 
 
 def review(misses=""):
-    return ("---\ntype: review\ngoal: \"[[clock-g2]]\"\ntags: [review]\n---\n\n# clock-g2 readiness review\n\n"
+    return ("---\ntype: review\ngoal: \"[[p1-clock2]]\"\ntags: [review]\n---\n\n# p1-clock2 readiness review\n\n"
             "- [x] [[The Tick Clock#^clock-purpose]] ready\n\n## Misses\n\n" + misses)
 
 
@@ -48,7 +48,7 @@ class Gaps(Vault):
         return [(f["path"], f["found"]) for f in findings if f["rule"] == rule]
 
     def gap(self, title, **kw):
-        rel = "Questions/clock-g2/%s.md" % title
+        rel = "Questions/p1-clock2/%s.md" % title
         self.write(rel, question(title, **kw))
         return rel
 
@@ -77,7 +77,7 @@ class Checks(Gaps):
         self.assertEqual(self.found("question.kind"), [])
 
     def test_only_a_working_goal_s_folder_is_held_to_it(self):
-        self.write("Questions/clock-g1/An Old One.md", question("An Old One", found=None, kind=None))
+        self.write("Questions/p1-clock1/An Old One.md", question("An Old One", found=None, kind=None))
         self.write("Questions/Later/Some Day.md", question("Some Day", found=None, kind=None))
         self.assertEqual(self.found("question.found") + self.found("question.kind"), [])
 
@@ -90,7 +90,7 @@ class Checks(Gaps):
 
 
 class MissesList(Gaps):
-    def misses(self, goal="clock-g2"):
+    def misses(self, goal="p1-clock2"):
         import fleetcheck
         return fleetcheck.misses(self.config(), goal)
 
@@ -114,7 +114,7 @@ class MissesList(Gaps):
         os.environ["FACTORY_TOML"] = self.toml
         self.addCleanup(os.environ.pop, "FACTORY_TOML", None)
         out, err = io.StringIO(), io.StringIO()
-        self.assertEqual(fleetcheck.main(["vault", "--misses", "clock-g2"], out, err), 0, err.getvalue())
+        self.assertEqual(fleetcheck.main(["vault", "--misses", "p1-clock2"], out, err), 0, err.getvalue())
         self.assertEqual(out.getvalue(), "## Misses\n\n- [[Where the Lag Is Read]] · silent\n")
         self.assertEqual(fleetcheck.main(["vault", "--misses"], out, err), 2)
 

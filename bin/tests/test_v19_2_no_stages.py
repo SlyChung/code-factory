@@ -32,7 +32,7 @@ class NoStages(V.Orders):
 
     def board_issue(self):
         import board
-        out = board.issue_order(self.config(), "clock-t2", "builders", NOW, "orchestrator")
+        out = board.issue_order(self.config(), "p1-t2-builders", "builders", NOW, "orchestrator")
         return out.split()
 
     def test_a_typed_done_letter_moves_nothing(self):
@@ -50,8 +50,8 @@ class NoStages(V.Orders):
 
     def test_a_letter_naming_the_order_holds_nothing(self):
         n = self.picked()
-        self.put("keeper", "2026-11-13-builders-clock-t2-%s-which-branch.md" % n,
-                 [("From", "builders"), ("To", "keeper"), ("Asking for", "a decision"), ("Task", "clock-t2")], "?\n")
+        self.put("keeper", "2026-11-13-builders-%s-which-branch.md" % n,
+                 [("From", "builders"), ("To", "keeper"), ("Asking for", "a decision"), ("Task", "p1-t2-builders")], "?\n")
         self.floor_pass()
         self.assertEqual(self.record(n)["status"], "picked", "a hold is a link the form files")
 
@@ -81,7 +81,7 @@ class CarriedHolds(NoStages):
 
     def test_a_letter_s_hold_resolves_when_the_letter_is_filed(self):
         n = self.picked()
-        letter = self.put("keeper", "2026-11-13-builders-clock-t2-%s-which-branch.md" % n,
+        letter = self.put("keeper", "2026-11-13-builders-%s-which-branch.md" % n,
                           [("From", "builders"), ("To", "keeper"), ("Asking for", "a decision")], "?\n")
         self.held_on(n, {"who": "keeper", "letter": os.path.basename(letter)[:-3]})
         self.loop(NOW + 60)
@@ -96,12 +96,12 @@ class CarriedHolds(NoStages):
         n = self.picked()
         queue = os.path.join(self.root, "mail", "runs")
         os.makedirs(queue, exist_ok=True)
-        rid = "2026-11-13-builders-clock-t2-%s-install" % n
+        rid = "2026-11-13-builders-%s-install" % n
         with open(os.path.join(queue, rid + ".md"), "w") as h:
-            h.write("---\ntask: clock-t2\n---\n")
+            h.write("---\ntask: p1-t2-builders\n---\n")
         import runnumbers
         number = runnumbers.ensure(self.config())[rid]
-        self.held_on(n, {"who": "owner", "run": "R-%d" % number})
+        self.held_on(n, {"who": "owner", "run": "run%d" % number})
         self.loop(NOW + 60)
         self.assertEqual(self.record(n)["status"], "held", "the request still waits")
         import fleetruns

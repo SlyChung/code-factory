@@ -17,7 +17,7 @@ tags: [question]
 
 # How far may the ledger lag?
 
-[[clock-t4]] needs a bound. default:: is below.
+[[p1-t4-builders]] needs a bound. default:: is below.
 
 default:: one tick
 undo:: change the bound
@@ -33,17 +33,17 @@ def decision(made):
 
 class OnTheBoard(tb.Board):
     def test_a_task_built_on_one_is_marked(self):
-        self.write("vault/Questions/clock-g2/How Far May the Ledger Lag.md", QUESTION)
-        self.write("vault/Decisions/clock-g2/D-0007 Lag Is One Tick.md", decision("2026-10-28T09:00"))
+        self.write("vault/Questions/p1-clock2/How Far May the Ledger Lag.md", QUESTION)
+        self.write("vault/Decisions/p1-clock2/D-0007 Lag Is One Tick.md", decision("2026-10-28T09:00"))
         doc = self.board()
-        self.assertEqual(self.task(doc, "clock-t4")["provisional"], ["D-0007 Lag Is One Tick"])
-        self.assertEqual(self.task(doc, "clock-t5")["provisional"], [])
+        self.assertEqual(self.task(doc, "p1-t4-builders")["provisional"], ["D-0007 Lag Is One Tick"])
+        self.assertEqual(self.task(doc, "p1-t5-builders")["provisional"], [])
 
     def test_confirmed_no_mark(self):
-        self.write("vault/Questions/clock-g2/How Far May the Ledger Lag.md", QUESTION)
-        self.write("vault/Decisions/clock-g2/D-0007 Lag Is One Tick.md", decision("2026-10-28T09:00").replace(
+        self.write("vault/Questions/p1-clock2/How Far May the Ledger Lag.md", QUESTION)
+        self.write("vault/Decisions/p1-clock2/D-0007 Lag Is One Tick.md", decision("2026-10-28T09:00").replace(
             "provisional: true", "provisional: confirmed\nanswered: 2026-10-29T09:00\nanswered_by: claude_design"))
-        self.assertEqual(self.task(self.board(), "clock-t4")["provisional"], [])
+        self.assertEqual(self.task(self.board(), "p1-t4-builders")["provisional"], [])
 
 
 class OnHealth(unittest.TestCase):
@@ -56,15 +56,15 @@ class OnHealth(unittest.TestCase):
         import provisional
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d, True)
-        os.makedirs(os.path.join(d, "Questions", "clock-g2"))
-        os.makedirs(os.path.join(d, "Decisions", "clock-g2"))
-        with open(os.path.join(d, "Questions", "clock-g2", "Q.md"), "w") as h:
+        os.makedirs(os.path.join(d, "Questions", "p1-clock2"))
+        os.makedirs(os.path.join(d, "Decisions", "p1-clock2"))
+        with open(os.path.join(d, "Questions", "p1-clock2", "Q.md"), "w") as h:
             h.write(QUESTION)
-        with open(os.path.join(d, "Decisions", "clock-g2", "D-0007 Lag Is One Tick.md"), "w") as h:
+        with open(os.path.join(d, "Decisions", "p1-clock2", "D-0007 Lag Is One Tick.md"), "w") as h:
             h.write(decision("2026-11-22T09:00"))
         now = datetime.datetime(2026, 11, 25, 9, 0).timestamp()
         self.assertEqual(provisional.health_at(d, now), "provisional decisions: 1 unconfirmed, the oldest 3 d")
-        os.remove(os.path.join(d, "Decisions", "clock-g2", "D-0007 Lag Is One Tick.md"))
+        os.remove(os.path.join(d, "Decisions", "p1-clock2", "D-0007 Lag Is One Tick.md"))
         self.assertIsNone(provisional.health_at(d, now))
 
 

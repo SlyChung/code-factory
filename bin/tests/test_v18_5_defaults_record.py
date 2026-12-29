@@ -31,11 +31,11 @@ class Record(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.vault, True)
         n = 0
         for goal, kind, state, made, answered in (
-                ("clock-g2", "silent", "confirmed", "2026-11-20T09:00", "2026-11-20T11:00"),     # 2 h
-                ("clock-g2", "silent", "confirmed", "2026-11-20T09:00", "2026-11-20T15:00"),     # 6 h
-                ("clock-g2", "silent", "overturned", "2026-11-20T09:00", "2026-11-21T09:00"),    # 24 h
-                ("clock-g2", "interface", "true", "2026-11-22T09:00", None),
-                ("clock-g3", "ruling", "confirmed", "2026-11-23T09:00", "2026-11-23T10:00")):     # 1 h
+                ("p1-clock2", "silent", "confirmed", "2026-11-20T09:00", "2026-11-20T11:00"),     # 2 h
+                ("p1-clock2", "silent", "confirmed", "2026-11-20T09:00", "2026-11-20T15:00"),     # 6 h
+                ("p1-clock2", "silent", "overturned", "2026-11-20T09:00", "2026-11-21T09:00"),    # 24 h
+                ("p1-clock2", "interface", "true", "2026-11-22T09:00", None),
+                ("p1-clock3", "ruling", "confirmed", "2026-11-23T09:00", "2026-11-23T10:00")):     # 1 h
             n += 1
             title = "D-%04d Default %d" % (n, n)
             for folder, text in (("Questions", QUESTION % (kind, title)), ("Decisions", decision(title, state, made, answered))):
@@ -44,16 +44,16 @@ class Record(unittest.TestCase):
                 with open(os.path.join(d, ("Q%d.md" % n) if folder == "Questions" else title + ".md"), "w") as h:
                     h.write(text)
         # an ordinary decision is not counted
-        with open(os.path.join(self.vault, "Decisions", "clock-g2", "D-0099 Instead.md"), "w") as h:
+        with open(os.path.join(self.vault, "Decisions", "p1-clock2", "D-0099 Instead.md"), "w") as h:
             h.write("---\ntype: decision\nby: claude_design\ntags: [decision]\n---\n\n# D-0099 Instead\n")
 
     def test_each_figure_from_a_sample_vault(self):
         import provisional
         got = provisional.record(self.vault)
-        self.assertEqual(got["clock-g2"]["silent"], {"made": 3, "confirmed": 2, "overturned": 1, "median_hours": 6.0})
-        self.assertEqual(got["clock-g2"]["interface"], {"made": 1, "confirmed": 0, "overturned": 0, "median_hours": None})
-        self.assertEqual(got["clock-g3"]["ruling"], {"made": 1, "confirmed": 1, "overturned": 0, "median_hours": 1.0})
-        self.assertEqual(sorted(got), ["clock-g2", "clock-g3"])
+        self.assertEqual(got["p1-clock2"]["silent"], {"made": 3, "confirmed": 2, "overturned": 1, "median_hours": 6.0})
+        self.assertEqual(got["p1-clock2"]["interface"], {"made": 1, "confirmed": 0, "overturned": 0, "median_hours": None})
+        self.assertEqual(got["p1-clock3"]["ruling"], {"made": 1, "confirmed": 1, "overturned": 0, "median_hours": 1.0})
+        self.assertEqual(sorted(got), ["p1-clock2", "p1-clock3"])
 
     def test_counts_and_times_only(self):
         import json

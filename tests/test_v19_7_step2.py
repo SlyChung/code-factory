@@ -245,6 +245,16 @@ WHOLE_SENTENCE = {"R0583": "The fence refuses them, and the mail folder."}
 STOPPED_FILES = {}
 # A later release that changes a file of the three folders changes docs/build/v19.7/files.sha256 in the same commit,
 # and its words here: {file: [(release, words added)]}.
+# v2.0.0 (K2): the examples in the pages carry the new names; a row's words are read with them
+NEW_NAMES = (("clock-t2-r3", "t2-r3"), ("inspector-clock-t4", "inspector-t4"), ("`answer <q-n> ", "`answer <question> "), ("<gap-n>", "<gap>"))
+
+
+def as_named_now(text):
+    for old, new in NEW_NAMES:
+        text = text.replace(old, new)
+    return text
+
+
 LATER_WORDS = {"method/the-loop.md": [("v20.2", 34)],    # K5: `--task` on a mail, answer or issue order
                # v20.3 (K5): an order nobody has picked is withdrawn, its followers follow the replacement
                "agents/planner/charter.md": [("v20.3", 6)], "method/board.md": [("v20.3", 58)],
@@ -288,12 +298,17 @@ ADDED_FILES = {"agents/inspector/order-inspector.md": "v22.2", "agents/inspector
                "method/closing-a-phase.md": "v22.3"}
 # v21.11 (K2, K3): a question put to the planner is a job, and what comes first in its list; the pending list's names
 LATER_WORDS["method/planning.md"].append(("v21.11", 81))
+# v2.0.0 (part 1, K2 and K3): every name on one page, and the pages that point there
+LATER_WORDS["method/board.md"].append(("v2.0.0", 4))
+LATER_WORDS["method/how-the-factory-works.md"].append(("v2.0.0", 5))
+LATER_WORDS.setdefault("method/naming.md", []).append(("v2.0.0", 461))
+LATER_WORDS.setdefault("method/spec-system.md", []).append(("v2.0.0", 1))
 LATER_WORDS["agents/planner/charter.md"].append(("v21.11", 21))
 LATER_WORDS.setdefault("method/testing.md", []).append(("v21.11", 44))
 LATER_WORDS["method/inspection.md"].append(("v21.11", 13))
 LATER_WORDS.setdefault("agents/inspector/test-runner.md", []).append(("v21.11", 17))
 # v2.0.0 (part 1, K1): the orders of a chore of the owner's whose run an agent asks for
-LATER_WORDS["method/planning.md"].append(("v2.0.0", 81))
+LATER_WORDS["method/planning.md"].append(("v2.0.0", 89))
 # Files a later release changes outside the signed table's rows, with the release: v20.6 renders every hook command under
 # the factory's own interpreter ({{python}}), so every type's settings template changes.
 LATER_FILES = {"agents/%s/settings.template.json" % t: "v20.6"
@@ -576,7 +591,7 @@ class EverySignedRowIsWhereTheTableSays(unittest.TestCase):
             if not applied_edit(e, self.t) or e["id"] in ("C72", "C82"):
                 continue
             text = flat(e["file"]) + " " + whole(e["file"])         # a description is in the front matter
-            if e["new"] != "—" and words(e["new"]) not in text:
+            if e["new"] != "—" and words(as_named_now(e["new"])) not in text:
                 wrong.append("%s %s: new words missing" % (e["id"], e["file"]))
             old = SPAN_OLD.get(e["id"]) if e["old"].startswith("lines ") else e["old"]
             if old != "—" and words(old) not in words(e["new"]) and words(old) in text:
@@ -737,8 +752,6 @@ ACROSS_ITEMS = {
     "R0724": "method/change-orders.md:29: the change order's example, a heading and its list",
     "R0725": "method/change-orders.md:33: the same example, its requirement and example:: line",
     "R0726": "method/change-orders.md:63: the same example, a new section",
-    "R1169": "method/spec-system.md:156: a goal note's example, in a code block",
-    "R1181": "method/spec-system.md:199: a task note's example, in a code block",
 }
 
 # Keep rows a later release's brief changed on purpose: the old words are gone and the new ones are on the page.
@@ -761,6 +774,17 @@ RELEASED = {
     "R1017": ("v22.2", "**Then propose: `confirm`, or `deny` with every fault.**"),
     "R1021": ("v22.2", "**Propose: confirm only if each meets its requirement there.**"),
     "R1590": ("v22.2", "Otherwise `deny` with each requirement that does not and where;"),
+    # v2.0.0 (part 1, K2 and K3): the names (method/naming.md is the one page; tests/test_v2_0_0_names.py)
+    "R0614": ("v2.0.0", "**File it in the recipient's mailbox as `YYYY-MM-DD-<sender>[-<t212 or wo27>]-<slug>.md`:**"),
+    "R0615": ("v2.0.0", "**No other word looks like a number, `t3` or `wo7`**"),
+    "R0620": ("v2.0.0", "**Name a run request by its number, `run57`, once it has one,**"),
+    "R0748": ("v2.0.0", "gap115` among its headers names each gap it fills,"),
+    "R0968": ("v2.0.0", "**Every request gets a number, `run57`, the first time the owner's console sees it:**"),
+    "R0989": ("v2.0.0", "**A letter about an order or a task carries its number in the filename,**"),
+    "R0990": ("v2.0.0", "**Every name, and what a commit's message names, is `method/naming.md`.**"),
+    "R1598": ("v2.0.0", "| Does it touch more than one trade? | a task for each trade, this one its own part | one task |"),
+    "R1169": ("v2.0.0", "id: p1-clock1 phase: 1"),
+    "R1181": ("v2.0.0", "id: p1-t2-builders goal: \"[[p1-clock1]]\""),
 }
 
 
@@ -821,11 +845,12 @@ class AKeptRowKeepsItsWords(unittest.TestCase):
         self.assertEqual(set(REWRITTEN) & set(ACROSS_ITEMS), set())
         self.assertLessEqual(set(RELEASED), {r["id"] for r in rows} - set(REWRITTEN) - set(ACROSS_ITEMS))
         for r in rows:
-            w, now = words(r["words"]), flat(r["file"])
+            w, now = words(as_named_now(r["words"])), flat(r["file"])
             with self.subTest(row=r["id"], file=r["file"]):
                 if r["id"] in RELEASED:
                     self.assertNotIn(w, now, "the words are back: take it out of RELEASED")
-                    self.assertIn(words(RELEASED[r["id"]][1]), now)
+                    self.assertNotIn(w, whole(r["file"]))
+                    self.assertIn(words(RELEASED[r["id"]][1]), whole(r["file"]))
                 elif r["id"] in ACROSS_ITEMS:
                     self.assertTrue(ACROSS_ITEMS[r["id"]].startswith(r["file"] + ":"))
                     self.assertNotIn(w, now, "found whole now: take it out of ACROSS_ITEMS")

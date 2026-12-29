@@ -28,19 +28,19 @@ class Orders(W.Watch):
 
     def test_a_number_is_issued_against_its_task_and_recorded(self):
         f = self.floor()
-        n = f.issue(self.config(), "clock-t2", "builders")
-        self.assertEqual(n, "wo-%d" % 1)
+        n = f.issue(self.config(), "p1-t2-builders", "builders")
+        self.assertEqual(n, "p1-t2-wo1-work")
         o = f.orders(self.config())[n]
-        self.assertEqual((o["task"], o["trade"], o["stage"], o["waits_on"]), ("clock-t2", "builders", "issued", "builders"))
-        self.assertEqual(f.issue(self.config(), "clock-t2", "readers"), "wo-%d" % 2)
+        self.assertEqual((o["task"], o["trade"], o["stage"], o["waits_on"]), ("p1-t2-builders", "builders", "issued", "builders"))
+        self.assertEqual(f.issue(self.config(), "p1-t2-builders", "readers"), "p1-t2-wo2-work")
 
     def test_numbers_start_after_the_highest_the_mail_already_holds(self):
-        self.letter("builders", "clock-t2-wo-%d-the-store" % 41, 60)
-        self.assertEqual(self.floor().issue(self.config(), "clock-t3", "builders"), "wo-%d" % 42)
+        self.letter("builders", "wo%d-the-store" % 41, 60)
+        self.assertEqual(self.floor().issue(self.config(), "p1-t3-builders", "builders"), "p1-t3-wo42-work")
 
     def test_two_calls_at_once_never_share_a_number(self):
         code = ("import sys; sys.path[:0] = [%r, %r]\nimport factory_config, floor\n"
-                "c = factory_config.load(%r)\nprint('\\n'.join(floor.issue(c, 'clock-t2', 'builders') for _ in range(15)))"
+                "c = factory_config.load(%r)\nprint('\\n'.join(floor.issue(c, 'p1-t2-builders', 'builders') for _ in range(15)))"
                 % (W.BIN, os.path.join(os.path.dirname(W.BIN), "hooks"), self.toml))
         procs = [subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True) for _ in range(4)]
         got = []
@@ -54,7 +54,7 @@ class Orders(W.Watch):
 
     def test_the_owner_moves_an_order_by_hand_and_it_is_logged(self):
         f = self.floor()
-        n = f.issue(self.config(), "clock-t2", "builders")
+        n = f.issue(self.config(), "p1-t2-builders", "builders")
         f.owner_move(self.config(), n, "code out", commit="abc1234")
         o = f.orders(self.config())[n]
         self.assertEqual((o["stage"], o["waits_on"]), ("code out", "builders"))
@@ -65,11 +65,11 @@ class Orders(W.Watch):
 
     def test_a_stage_that_is_none_of_the_five_is_refused(self):
         f = self.floor()
-        n = f.issue(self.config(), "clock-t2", "builders")
+        n = f.issue(self.config(), "p1-t2-builders", "builders")
         with self.assertRaises(f.Refused):
             f.owner_move(self.config(), n, "almost done")
         with self.assertRaises(f.Refused):
-            f.owner_move(self.config(), "wo-%d" % 99, "code out")
+            f.owner_move(self.config(), "wo99", "code out")
 
 
 

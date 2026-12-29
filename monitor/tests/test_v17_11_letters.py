@@ -11,19 +11,19 @@ import unittest
 
 import test_health_source as T
 
-RUN = "---\ntask: clock-t2\nfrom: pipeworks\npurpose: reindex\n---\n\n```sh\necho hi\n```\n"
+RUN = "---\ntask: p1-t2-builders\nfrom: pipeworks\npurpose: reindex\n---\n\n```sh\necho hi\n```\n"
 FRONT = "---\nfrom: orchestrator\nsubject: x\n---\n\nBody\n"
 
 
 class Walk(T.Base):
     def queue(self, day="2026-10-11", n=5):
         for i in range(n):
-            self.put("runs/%s-pipeworks-clock-t2-step-%d.md" % (day, i), RUN)
+            self.put("runs/%s-pipeworks-t2-step-%d.md" % (day, i), RUN)
 
     def test_a_run_queue_of_five_and_two_front_matter_letters_count_two(self):
         self.queue()
-        self.put("runs/handled/2026-10-11-pipeworks-clock-t2-old.md", RUN)
-        self.put("vault/2026-10-11-orchestrator-clock-t2-claim.md", FRONT)
+        self.put("runs/handled/2026-10-11-pipeworks-t2-old.md", RUN)
+        self.put("vault/2026-10-11-orchestrator-t2-claim.md", FRONT)
         self.put("amelia/2026-10-11-orchestrator-install-done.md", FRONT)
         src = self.source()
         src.compute()
@@ -44,7 +44,7 @@ class Walk(T.Base):
 
     def test_a_recompute_corrects_an_earlier_day(self):
         self.queue(day="2026-10-09")
-        self.put("vault/2026-10-09-orchestrator-clock-t2-claim.md", FRONT)
+        self.put("vault/2026-10-09-orchestrator-t2-claim.md", FRONT)
         self.assertEqual(self.days()["2026-10-09"]["badFormat"], 1)
 
 

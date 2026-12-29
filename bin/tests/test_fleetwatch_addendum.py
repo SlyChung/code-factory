@@ -114,12 +114,12 @@ class NoLane(Base):
     """A3: no lane in the monitor's history is not busy."""
 
     def test_an_agent_with_no_lane_and_a_waiting_letter_is_poked(self):
-        self.letter("builders", "clock-t4-tests-ready", 10)
+        self.letter("builders", "t4-tests-ready", 10)
         out = self.run_pass(NOW, {})
-        self.assertEqual(self.poked, [("builders", "1 unread letter: clock-t4-tests-ready")], out)
+        self.assertEqual(self.poked, [("builders", "1 unread letter: t4-tests-ready")], out)
 
     def test_not_when_its_session_is_down(self):
-        self.letter("builders", "clock-t4-tests-ready", 10)
+        self.letter("builders", "t4-tests-ready", 10)
         self.run_pass(NOW, {}, running=lambda s: False)
         self.assertEqual(self.poked, [])
 
@@ -167,7 +167,7 @@ class SmallLog(Base):
         self.assertEqual(os.path.getsize(os.path.join(folder, "pokes.jsonl")), size, "once a day")
 
     def test_a_letter_stuck_twenty_days_ago_is_not_reported_again(self):
-        name = self.letter("builders", "clock-t4-tests-ready", 20 * 24 * 60)
+        name = self.letter("builders", "t4-tests-ready", 20 * 24 * 60)
         self.started(NOW - 30 * DAY)
         self.write_log([{"kind": "poke", "agent": "builders", "letter": name, "t": NOW - 20 * DAY - 600 * i}
                         for i in range(3)] +
@@ -180,7 +180,7 @@ class SmallLog(Base):
         self.assertEqual([e["kind"] for e in self.log()].count("stuck"), 1)
 
 
-NINE = "".join('\n[agents.t%d]\ntype = "trade"\ndir = "t%d"\n' % (i, i) for i in range(1, 5))
+NINE = "".join('\n[agents.hand%d]\ntype = "trade"\ndir = "hand%d"\n' % (i, i) for i in range(1, 5))
 
 
 class Silent(Base):
@@ -200,7 +200,7 @@ class Silent(Base):
         return [(e["kind"], e.get("agent")) for e in self.log(every=True) if e["kind"] in wanted]
 
     def test_a_poke_with_no_sign_of_life_makes_the_agent_silent_and_a_tool_call_clears_it(self):
-        self.letter("builders", "clock-t4-tests-ready", 10)
+        self.letter("builders", "t4-tests-ready", 10)
         dead = {"builders": {"last_call": NOW - 3600, "state": "idle"}}
         self.run_pass(NOW, dead)
         self.run_pass(NOW + 540, dead)
@@ -212,8 +212,8 @@ class Silent(Base):
         self.assertEqual(self.kinds("silent", "answered"), [("silent", "builders"), ("answered", "builders")])
 
     def test_a_first_read_clears_it_too(self):
-        name = self.letter("builders", "clock-t4-tests-ready", 10)
-        self.letter("builders", "clock-t5-more", 10)
+        name = self.letter("builders", "t4-tests-ready", 10)
+        self.letter("builders", "t5-more", 10)
         self.run_pass(NOW, {})
         self.run_pass(NOW + 600, {})
         self.assertEqual(self.kinds("silent"), [("silent", "builders")])
@@ -222,7 +222,7 @@ class Silent(Base):
         self.assertEqual(self.kinds("silent", "answered"), [("silent", "builders"), ("answered", "builders")])
 
     def test_a_silent_agent_s_letters_never_go_stuck_and_it_is_probed_on_its_own_clock(self):
-        self.letter("builders", "clock-t4-tests-ready", 10)
+        self.letter("builders", "t4-tests-ready", 10)
         dead = {"builders": {"last_call": NOW - 3600, "state": "idle"}}
         for i in range(60):                                       # two hours of passes
             self.run_pass(NOW + i * 120, dead)
@@ -234,7 +234,7 @@ class Silent(Base):
         self.assertEqual(pokes, [0, 360], "the normal clock only until it is silent")
 
     def test_a_session_that_is_down_gives_one_line_and_no_stuck_record(self):
-        self.letter("builders", "clock-t4-tests-ready", 10)
+        self.letter("builders", "t4-tests-ready", 10)
         for i in range(20):
             self.run_pass(NOW + i * 360, {"builders": self.lane()}, running=lambda s: s != "builders")
         self.assertEqual(self.poked, [])
@@ -255,15 +255,15 @@ class Alarm(Base):
         super().setUp()
         self.write_config(NINE + '\n[watch]\nalarm_cmd = ["notify", "--to", "phone"]\n')
         self.calls = []
-        self.silent_ones = self.with_mail = ["builders", "readers", "t1", "t2", "t3"]
+        self.silent_ones = self.with_mail = ["builders", "readers", "hand1", "hand2", "hand3"]
         for stem in self.with_mail:
             os.makedirs(os.path.join(self.root, "mail", stem), exist_ok=True)
-            self.letter(stem, "clock-t4-for-%s" % stem, 10)
+            self.letter(stem, "t4-for-%s" % stem, 10)
 
     def lanes(self, answering=()):
         # The review of #24 (item 1) changed this: the four without mail work through every pass (a call 30 s before
         # it), so the roll call asks none of them and the alarm is judged at once, over the five silent of nine
-        out = {s: {"last_call": self.now - 30, "state": "working"} for s in ("keeper", "planner", "inspector", "t4")}
+        out = {s: {"last_call": self.now - 30, "state": "working"} for s in ("keeper", "planner", "inspector", "hand4")}
         for s in self.with_mail:
             out[s] = {"last_call": (self.now - 30) if s in answering else NOW - 3600, "state": "idle"}
         return out
@@ -300,12 +300,12 @@ class Alarm(Base):
             self.assertIn(stem, text)
         for text_ in (line, text):
             self.assertNotIn(".md", text_, "no letter's name in the alarm")
-            self.assertNotIn("clock-t4", text_)
+            self.assertNotIn("p1-t4-builders", text_)
 
     def test_one_silent_of_nine_gives_no_alarm(self):
         self.silent_ones = ["builders"]
         for i in range(20):
-            self.run_at(NOW + i * 120, answering=("readers", "t1", "t2", "t3"))
+            self.run_at(NOW + i * 120, answering=("readers", "hand1", "hand2", "hand3"))
         self.assertEqual(self.alarms(), [])
         self.assertEqual(self.calls, [])
 
@@ -355,9 +355,9 @@ class AlarmCommand(Base):
     def test_the_failure_is_recorded_once_and_not_retried(self):
         self.write_config(NINE + '\n[watch]\nalarm_cmd = ["notify"]\n')
         calls = []
-        for stem in ("builders", "readers", "t1", "t2", "t3"):
+        for stem in ("builders", "readers", "hand1", "hand2", "hand3"):
             os.makedirs(os.path.join(self.root, "mail", stem), exist_ok=True)
-            self.letter(stem, "clock-t4-x", 10)
+            self.letter(stem, "t4-x", 10)
         for i in range(30):
             fleetwatch.mail_pass(self.config(), NOW + i * 120, lanes={}, poke=lambda s, l: None, running=lambda s: True,
                                  gate_shut=lambda: False, reads=set(), alarm_run=lambda argv, **kw: calls.append(argv) or "exit 3",
@@ -368,7 +368,7 @@ class AlarmCommand(Base):
     def test_nothing_runs_when_unset(self):
         calls = []
         for stem in ("builders", "readers", "keeper"):
-            self.letter(stem, "clock-t4-x", 10, sender="orchestrator")
+            self.letter(stem, "t4-x", 10, sender="orchestrator")
         for i in range(16):         # the review of #24 (item 1): judged answer_minutes after the roll call of the other two
             fleetwatch.mail_pass(self.config(), NOW + i * 120, lanes={}, poke=lambda s, l: None, running=lambda s: True,
                                  gate_shut=lambda: False, reads=set(), alarm_run=lambda argv, **kw: calls.append(argv),

@@ -18,7 +18,7 @@ import mailclosed  # noqa: E402
 
 class Asks(unittest.TestCase):
     def test_two_real_questions_ask(self):
-        for ask in ("nothing; a question on the closed task clock-t2", "awareness, no action; is the ruling settled?",
+        for ask in ("nothing; a question on the closed task p1-t2-builders", "awareness, no action; is the ruling settled?",
                     "nothing; closed, one question remains", "nothing; your question answered?"):
             self.assertFalse(mailclosed.is_notice(ask), ask)
 

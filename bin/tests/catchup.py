@@ -93,6 +93,10 @@ def real_kit_path():
         sys.path.insert(0, p)
 
 
+real_kit_path()
+import names  # noqa: E402
+
+
 class Factory(T.Kit):
     """The kit and the factory as they stand the day before the install."""
 
@@ -263,28 +267,28 @@ CHATS = ["claude_%s" % n for n in ("alpha", "beta", "gamma", "delta", "sigma", "
 SCRIPT = "claude_nightly"            # a project's own script, signing under a chat-shaped name: no agent, not the owner
 WORKING = 112                        # the working goal's tasks the kit generates, besides the toy's own
 TOP = 566                            # the newest work order's number
-WORKING_GOAL = "relay-g2"            # the working goal: another prefix than its tasks' (the clock's)
-RERUN = "wo-%d" % TOP                # F's order, which the rerun names
+WORKING_GOAL = "p1-relay2"            # the working goal: another prefix than its tasks' (the clock's)
+RERUN = "wo%d" % TOP                # F's order, which the rerun names
 
 
 def note(kind, tid, goal, state, rank, extra="", title=None, waits=(), component="store"):
     return ("---\ntype: %s\nid: %s\ngoal: \"[[%s]]\"\ncomponent: %s\nwaits_for: [%s]\nrank: %d\nstate: %s\n%s"
             "replaces: []\ntags: [%s]\n---\n\n# %s · %s\n\n## Requirements\n\n- %s holds. ^%s-r1\n"
             % (kind, tid, goal, component, ", ".join('"[[%s]]"' % w for w in waits), rank, state, extra, kind, tid,
-               title or "Step %s" % tid, title or tid, tid))
+               title or "Step %s" % tid, title or tid, names.short(tid)))
 
 
 class Running(Factory):
     """The factory on the day it installs: its board, work in flight, mail, run queue and records, then the install.
     Orders in flight (each a work order the orchestrator filed in its trade's mailbox):
 
-      A  TOP-5  clock-t20  builders  nothing back yet                                    -> tests out
-      G  TOP-6  clock-t19  weavers   nothing back yet: weavers' free order               -> tests out
-      B  TOP-4  clock-t21  readers   tests reported (its Order line in capitals), accepted -> code out
-      C  TOP-3  clock-t22  carvers   tests reported, with the inspector                  -> tests with the inspector
-      D  TOP-2  clock-t23  smiths    a done letter from before the typed lines           -> the orchestrator's to place
-      E  TOP-1  clock-t24  weavers   tests out; the trade's question to the inspector, owed, names it
-      F  TOP    clock-t25  tanners   tests out; the rerun the inspector asked for waits on the owner
+      A  TOP-5  p1-t20-builders  builders  nothing back yet                                    -> tests out
+      G  TOP-6  p1-t19-builders  weavers   nothing back yet: weavers' free order               -> tests out
+      B  TOP-4  p1-t21-builders  readers   tests reported (its Order line in capitals), accepted -> code out
+      C  TOP-3  p1-t22-builders  carvers   tests reported, with the inspector                  -> tests with the inspector
+      D  TOP-2  p1-t23-builders  smiths    a done letter from before the typed lines           -> the orchestrator's to place
+      E  TOP-1  p1-t24-builders  weavers   tests out; the trade's question to the inspector, owed, names it
+      F  TOP    p1-t25-builders  tanners   tests out; the rerun the inspector asked for waits on the owner
       old orders under ten, finished long ago (their tasks done): no record
     """
 
@@ -326,77 +330,77 @@ class Running(Factory):
             src, dest = os.path.join(TOY_VAULT, name), self.P("vault/" + name)
             (shutil.copytree if os.path.isdir(src) else shutil.copyfile)(src, dest)
         # each goal its own prefix, every task the clock's: a task's goal is its goal: line alone, never its ID
-        os.rename(self.P("vault/Board/Goals/clock-g2.md"), self.P("vault/Board/Goals/%s.md" % WORKING_GOAL))
+        os.rename(self.P("vault/Board/Goals/p1-clock2.md"), self.P("vault/Board/Goals/%s.md" % WORKING_GOAL))
         for d, _, files in os.walk(self.P("vault")):
             for n in files:
                 if n.endswith(".md"):
                     path = os.path.join(d, n)
                     with open(path) as h:
                         text = h.read()
-                    if "clock-g2" in text:
+                    if "p1-clock2" in text:
                         with open(path, "w") as h:
-                            h.write(text.replace("clock-g2", WORKING_GOAL))
+                            h.write(text.replace("p1-clock2", WORKING_GOAL))
         def g(rel):
             with open(self.P("vault/" + rel)) as h:
                 return h.read()
-        t5 = g("Board/Tasks/clock-t5.md").replace("2026-10-30-store-clock-t5-job-9-checkpoint-interval",
-                                                  "2026-11-22-builders-clock-t5-checkpoint-interval")
-        self.vnote("Board/Tasks/clock-t5.md", t5.replace("orders: [job-9]", "orders: [WO-%d]" % 9))
+        t5 = g("Board/Tasks/p1-t5-builders.md").replace("2026-10-30-store-wo9-checkpoint-interval",
+                                                  "2026-11-22-builders-t5-checkpoint-interval")
+        self.vnote("Board/Tasks/p1-t5-builders.md", t5)
         # the accomplished goal: nothing left undone. Its two carried forward:: lines each name a requirement that
         # exists: one on a task now the working goal's (done; its ID keeps the old goal's prefix), one on an open task
         # of a planned goal
-        g1 = g("Board/Goals/clock-g1.md").replace(
+        g1 = g("Board/Goals/p1-clock1.md").replace(
             "## Tasks\n",
-            "carried forward:: [[clock-t7]]-`r1`, the side-by-side run\n"
-            "carried forward:: [[clock-t40]]-`r1`, waits on the gauge\n\n## Tasks\n")
-        self.vnote("Board/Goals/clock-g1.md", g1)
-        self.vnote("Board/Tasks/clock-t7.md", note("chore", "clock-t7", WORKING_GOAL, "done", 3))
+            "carried forward:: [[p1-t7-builders]]-`r1`, the side-by-side run\n"
+            "carried forward:: [[p1-t40-builders]]-`r1`, waits on the gauge\n\n## Tasks\n")
+        self.vnote("Board/Goals/p1-clock1.md", g1)
+        self.vnote("Board/Tasks/p1-t7-builders.md", note("chore", "p1-t7-builders", WORKING_GOAL, "done", 3))
         # the working goal: the toy's tasks, the orders in flight, a claimed task with no order, a held one, one
         # proposed done by rulings alone, the owner's two chores, and over a hundred more waiting on them
-        flight = {"clock-t19": 560, "clock-t20": 561, "clock-t21": 562, "clock-t22": 563, "clock-t23": 564,
-                  "clock-t24": 565, "clock-t25": 566}
-        tasks = ["clock-t3", "clock-t4", "clock-t5", "clock-t6", "clock-t7"]
+        flight = {"p1-t19-builders": 560, "p1-t20-builders": 561, "p1-t21-builders": 562, "p1-t22-builders": 563, "p1-t23-builders": 564,
+                  "p1-t24-builders": 565, "p1-t25-builders": 566}
+        tasks = ["p1-t3-builders", "p1-t4-builders", "p1-t5-builders", "p1-t6-builders", "p1-t7-builders"]
         for i, (tid, n) in enumerate(sorted(flight.items())):
             self.vnote("Board/Tasks/%s.md" % tid, note("chore", tid, WORKING_GOAL, "claimed", 10 + i,
                                                         extra="orders: [WO-%d]\n" % n))
             tasks.append(tid)
-        self.vnote("Board/Tasks/clock-t26.md", note("chore", "clock-t26", WORKING_GOAL, "claimed", 20))
-        self.vnote("Board/Tasks/clock-t27.md", note(
-            "chore", "clock-t27", WORKING_GOAL, "held", 21,
-            extra='orders: []\nholds: ["[[2026-11-25-conductor-clock-t27-ruling]]"]\n'))
-        self.vnote("Board/Tasks/clock-t28.md", note("chore", "clock-t28", WORKING_GOAL, "proposed done", 22,
+        self.vnote("Board/Tasks/p1-t26-builders.md", note("chore", "p1-t26-builders", WORKING_GOAL, "claimed", 20))
+        self.vnote("Board/Tasks/p1-t27-builders.md", note(
+            "chore", "p1-t27-builders", WORKING_GOAL, "held", 21,
+            extra='orders: []\nholds: ["[[2026-11-25-conductor-t27-ruling]]"]\n'))
+        self.vnote("Board/Tasks/p1-t28-builders.md", note("chore", "p1-t28-builders", WORKING_GOAL, "proposed done", 22,
                                                     extra="orders: []\n"))
         # the owner's chores: open, waiting on a task not done and ranked before the open tasks; and held
-        self.vnote("Board/Tasks/clock-t30.md", note("chore", "clock-t30", WORKING_GOAL, "open", 0, extra="orders: []\n",
-                                                    component="owner", waits=["clock-t20"]))
-        self.vnote("Board/Tasks/clock-t31.md", note(
-            "chore", "clock-t31", WORKING_GOAL, "held", 23, component="owner",
-            extra='orders: []\nholds: ["[[2026-11-26-conductor-clock-t31-the-signing-key]]"]\n'))
-        tasks += ["clock-t30", "clock-t31"]
+        self.vnote("Board/Tasks/p1-t30-builders.md", note("chore", "p1-t30-builders", WORKING_GOAL, "open", 0, extra="orders: []\n",
+                                                    component="owner", waits=["p1-t20-builders"]))
+        self.vnote("Board/Tasks/p1-t31-builders.md", note(
+            "chore", "p1-t31-builders", WORKING_GOAL, "held", 23, component="owner",
+            extra='orders: []\nholds: ["[[2026-11-26-conductor-t31-the-signing-key]]"]\n'))
+        tasks += ["p1-t30-builders", "p1-t31-builders"]
         # an open task ranked first whose only wait is the owner's step, ticked (the review of #41)
-        self.vnote("Board/Tasks/clock-t32.md", note("chore", "clock-t32", WORKING_GOAL, "open", 0,
+        self.vnote("Board/Tasks/p1-t32-builders.md", note("chore", "p1-t32-builders", WORKING_GOAL, "open", 0,
                                                     waits=["setup:fence-key"]))
-        tasks.append("clock-t32")
-        tasks += ["clock-t26", "clock-t27", "clock-t28"]
+        tasks.append("p1-t32-builders")
+        tasks += ["p1-t26-builders", "p1-t27-builders", "p1-t28-builders"]
         for k in range(WORKING):
-            tid = "clock-t%d" % (100 + k)
+            tid = "p1-t%d-builders" % (100 + k)
             self.vnote("Board/Tasks/%s.md" % tid, note("chore", tid, WORKING_GOAL, "planned", 100 + k,
                                                         waits=[sorted(flight)[k % len(flight)]]))
             tasks.append(tid)
-        g2 = g("Board/Goals/%s.md" % WORKING_GOAL).replace("- [[clock-t3]] · [[clock-t4]] · [[clock-t5]]",
+        g2 = g("Board/Goals/%s.md" % WORKING_GOAL).replace("- [[p1-t3-builders]] · [[p1-t4-builders]] · [[p1-t5-builders]]",
                                                             "- " + " · ".join("[[%s]]" % t for t in tasks))
         g2 = g2.replace("## Tasks", "setup::\n  - owner: install the fence key · fence-key · done 2026-11-20\n\n## Tasks", 1)
         self.vnote("Board/Goals/%s.md" % WORKING_GOAL, g2)
         # the planned goals, one of whose tasks the accomplished goal's line names
-        for gid, after, first in (("gauge-g3", WORKING_GOAL, 40), ("gauge-g4", "gauge-g3", 50)):
+        for gid, after, first in (("p1-gauge3", WORKING_GOAL, 40), ("p1-gauge4", "p1-gauge3", 50)):
             self.vnote("Board/Goals/%s.md" % gid, g2.replace(WORKING_GOAL, gid).replace("state: working", "state: planned")
-                       .replace('after: ["[[clock-g1]]"]', 'after: ["[[%s]]"]' % after)
+                       .replace('after: ["[[p1-clock1]]"]', 'after: ["[[%s]]"]' % after)
                        .replace("started: 2026-10-21\n", "")
                        .replace("setup::\n  - owner: install the fence key · fence-key · done 2026-11-20\n\n", "")
-                       .split("## Tasks")[0] + "## Tasks\n\n- " + " · ".join("[[clock-t%d]]" % (first + i) for i in range(3)) + "\n")
+                       .split("## Tasks")[0] + "## Tasks\n\n- " + " · ".join("[[p1-t%d-builders]]" % (first + i) for i in range(3)) + "\n")
             for i in range(3):
-                tid = "clock-t%d" % (first + i)
-                self.vnote("Board/Tasks/%s.md" % tid, note("chore", tid, gid, "open" if tid == "clock-t40" else "planned",
+                tid = "p1-t%d-builders" % (first + i)
+                self.vnote("Board/Tasks/%s.md" % tid, note("chore", tid, gid, "open" if tid == "p1-t40-builders" else "planned",
                                                             i + 1))
         subprocess.run(["git", "-C", self.P("vault"), "init", "-q"], check=True)
         subprocess.run(["git", "-C", self.P("vault"), "-c", "user.name=t", "-c", "user.email=t@example.invalid", "add", "-A"],
@@ -411,50 +415,50 @@ class Running(Factory):
             os.makedirs(self.P("correspondence/%s/handled" % box), exist_ok=True)
         for box in ["owner", "masons"] + CHATS:          # masons: carvers' old name, beside the new one
             os.makedirs(self.P("correspondence/%s/handled" % box), exist_ok=True)
-        wo = lambda n: "wo-%d" % n          # noqa: E731
-        orders = {560: ("clock-t19", "weavers"), 561: ("clock-t20", "builders"), 562: ("clock-t21", "readers"), 563: ("clock-t22", "carvers"),
-                  564: ("clock-t23", "smiths"), 565: ("clock-t24", "weavers"), 566: ("clock-t25", "tanners")}
+        wo = lambda n: "wo%d" % n          # noqa: E731
+        orders = {560: ("p1-t19-builders", "weavers"), 561: ("p1-t20-builders", "builders"), 562: ("p1-t21-builders", "readers"), 563: ("p1-t22-builders", "carvers"),
+                  564: ("p1-t23-builders", "smiths"), 565: ("p1-t24-builders", "weavers"), 566: ("p1-t25-builders", "tanners")}
         for n, (task, trade) in orders.items():
             where = trade if n in (560, 561, 565, 566) else trade + "/handled"
-            self.letter(where, "2026-11-2%d-conductor-%s-%s-the-work.md" % (n % 7, task, wo(n)),
+            self.letter(where, "2026-11-2%d-conductor-%s-the-work.md" % (n % 7, wo(n)),
                         [("From", "conductor"), ("To", trade), ("Asking for", "a work package: the tests stage"),
                          ("Task", task)], hours_ago=60 - (n - 561) * 4)
         # B: tests in, its Order line in capitals, and accepted; the verdict still in the orchestrator's inbox
-        self.letter("conductor/handled", "2026-11-26-readers-clock-t21-%s-done-tests.md" % wo(562),
-                    [("From", "readers"), ("To", "conductor"), ("Asking for", "awareness, no action"), ("Task", "clock-t21"),
+        self.letter("conductor/handled", "2026-11-26-readers-%s-done-tests.md" % wo(562),
+                    [("From", "readers"), ("To", "conductor"), ("Asking for", "awareness, no action"), ("Task", "p1-t21-builders"),
                      ("Order", wo(562).upper()), ("Stage", "tests"), ("Commit", "b2b2b2b")], hours_ago=30)
-        self.letter("conductor", "2026-11-26-assessor-clock-t21-tests-accepted.md",
+        self.letter("conductor", "2026-11-26-assessor-t21-tests-accepted.md",
                     [("From", "assessor"), ("To", "conductor"), ("Asking for", "awareness, no action"),
-                     ("Task", "clock-t21"), ("Verdict", "tests accepted"), ("Commit", "b2b2b2b")], hours_ago=28)
+                     ("Task", "p1-t21-builders"), ("Verdict", "tests accepted"), ("Commit", "b2b2b2b")], hours_ago=28)
         # C: tests in, with the inspector; D: a done letter before the typed lines
-        self.letter("conductor/handled", "2026-11-27-carvers-clock-t22-%s-done-tests.md" % wo(563),
-                    [("From", "carvers"), ("To", "conductor"), ("Asking for", "awareness, no action"), ("Task", "clock-t22"),
+        self.letter("conductor/handled", "2026-11-27-carvers-%s-done-tests.md" % wo(563),
+                    [("From", "carvers"), ("To", "conductor"), ("Asking for", "awareness, no action"), ("Task", "p1-t22-builders"),
                      ("Order", wo(563)), ("Stage", "tests"), ("Commit", "c3c3c3c")], hours_ago=20)
-        self.letter("conductor/handled", "2026-11-27-smiths-clock-t23-%s-done.md" % wo(564),
+        self.letter("conductor/handled", "2026-11-27-smiths-%s-done.md" % wo(564),
                     [("From", "smiths"), ("To", "conductor"), ("Asking for", "awareness, no action")], "Tests in.\n",
                     hours_ago=18)
         # E: the trade's question to the inspector, owed a reply, naming its order
-        self.letter("assessor", "2026-11-28-weavers-clock-t24-%s-which-fixture.md" % wo(565),
-                    [("From", "weavers"), ("To", "assessor"), ("Asking for", "a reply"), ("Task", "clock-t24")], hours_ago=6)
+        self.letter("assessor", "2026-11-28-weavers-%s-which-fixture.md" % wo(565),
+                    [("From", "weavers"), ("To", "assessor"), ("Asking for", "a reply"), ("Task", "p1-t24-builders")], hours_ago=6)
         # old orders, finished long ago: their work orders and done letters in handled/, their tasks done (the toy's)
-        for n, task in ((3, "clock-t1"), (7, "clock-t2"), (8, "clock-t2")):
-            self.letter("builders/handled", "2026-10-0%d-conductor-%s-%s-the-old-work.md" % (n, task, wo(n)),
+        for n, task in ((3, "p1-t1-builders"), (7, "p1-t2-builders"), (8, "p1-t2-builders")):
+            self.letter("builders/handled", "2026-10-0%d-conductor-%s-the-old-work.md" % (n, wo(n)),
                         [("From", "conductor"), ("To", "builders"), ("Asking for", "a work package: the tests stage"),
                          ("Task", task)], hours_ago=1200 - n)
         # done reports and verdicts from the last days, in mailboxes and handled/ (twenty to fifty a day)
         for i in range(40):
             box = "conductor" if i % 2 else "conductor/handled"
-            self.letter(box, "2026-11-2%d-assessor-clock-t%d-done-accepted-%d.md" % (i % 8, 1 + i % 2, i),
+            self.letter(box, "2026-11-2%d-assessor-t%d-done-accepted-%d.md" % (i % 8, 1 + i % 2, i),
                         [("From", "assessor"), ("To", "conductor"), ("Asking for", "awareness, no action"),
-                         ("Task", "clock-t%d" % (1 + i % 2)), ("Verdict", "done accepted"), ("Commit", "a%06d" % i)],
+                         ("Task", "p1-t%d-builders" % (1 + i % 2)), ("Verdict", "done accepted"), ("Commit", "a%06d" % i)],
                         hours_ago=24 + i)
         # a letter under the old name; the script's letters to agents, one naming an order in flight
         self.letter("masons", "2026-11-20-conductor-old-name-letter.md",
                     [("From", "conductor"), ("To", "masons"), ("Asking for", "awareness, no action")], hours_ago=200)
-        self.letter("assessor", "2026-11-28-%s-clock-t20-%s-nightly-run.md" % (SCRIPT, wo(561)),
-                    [("From", SCRIPT), ("To", "assessor"), ("Asking for", "a reply"), ("Task", "clock-t20")], hours_ago=5)
-        self.letter("conductor", "2026-11-28-%s-clock-t20-%s-nightly-report.md" % (SCRIPT, wo(561)),
-                    [("From", SCRIPT), ("To", "conductor"), ("Asking for", "awareness, no action"), ("Task", "clock-t20")],
+        self.letter("assessor", "2026-11-28-%s-%s-nightly-run.md" % (SCRIPT, wo(561)),
+                    [("From", SCRIPT), ("To", "assessor"), ("Asking for", "a reply"), ("Task", "p1-t20-builders")], hours_ago=5)
+        self.letter("conductor", "2026-11-28-%s-%s-nightly-report.md" % (SCRIPT, wo(561)),
+                    [("From", SCRIPT), ("To", "conductor"), ("Asking for", "awareness, no action"), ("Task", "p1-t20-builders")],
                     "The nightly run passed.\n", hours_ago=5)
         # the rest of the fifty waiting in the orchestrator's mailbox: the trades' notes
         waiting = len(self.box("conductor"))
@@ -471,15 +475,15 @@ class Running(Factory):
         for i in range(3):
             self.letter("claude_design", "2026-11-2%d-keeper-question-%d.md" % (i, i),
                         [("From", "keeper"), ("To", "claude_design"), ("Asking for", "a decision")], hours_ago=72 + i)
-        # the letters holding clock-t27 and the owner's held chore, clock-t31
-        self.letter("owner", "2026-11-26-conductor-clock-t31-the-signing-key.md",
-                    [("From", "conductor"), ("To", "owner"), ("Asking for", "a decision"), ("Task", "clock-t31")],
+        # the letters holding p1-t27-builders and the owner's held chore, p1-t31-builders
+        self.letter("owner", "2026-11-26-conductor-t31-the-signing-key.md",
+                    [("From", "conductor"), ("To", "owner"), ("Asking for", "a decision"), ("Task", "p1-t31-builders")],
                     hours_ago=80)
-        self.letter("owner", "2026-11-22-builders-clock-t5-checkpoint-interval.md",
+        self.letter("owner", "2026-11-22-builders-t5-checkpoint-interval.md",
                     [("From", "builders"), ("To", "owner"), ("Asking for", "a decision: the checkpoint interval"),
-                     ("Task", "clock-t5")], hours_ago=150)
-        self.letter("owner", "2026-11-25-conductor-clock-t27-ruling.md",
-                    [("From", "conductor"), ("To", "owner"), ("Asking for", "a decision"), ("Task", "clock-t27")],
+                     ("Task", "p1-t5-builders")], hours_ago=150)
+        self.letter("owner", "2026-11-25-conductor-t27-ruling.md",
+                    [("From", "conductor"), ("To", "owner"), ("Asking for", "a decision"), ("Task", "p1-t27-builders")],
                     hours_ago=90)
 
     def box(self, rel):
@@ -493,16 +497,16 @@ class Running(Factory):
         os.makedirs(os.path.join(queue, "handled"), exist_ok=True)
         lines = []
         for n in range(1, 205):
-            rid = "2026-11-%02d-tanners-clock-t25-%s-run-%03d" % (1 + n % 27, RERUN, n)
-            self.put("correspondence/runs/handled/%s.md" % rid, self.request("tanners", "clock-t25", "the suite",
+            rid = "2026-11-%02d-tanners-%s-run-%03d" % (1 + n % 27, RERUN, n)
+            self.put("correspondence/runs/handled/%s.md" % rid, self.request("tanners", "p1-t25-builders", "the suite",
                                                                              wo="566"), 24 * 30 - n)
             self.put("correspondence/runs/handled/%s.verdict.md" % rid,
-                     "**Verdict:** ran, exit 0\n**When:** %s\n**By:** owner\n**Fingerprint:** %s\n**Number:** R-%d\n"
+                     "**Verdict:** ran, exit 0\n**When:** %s\n**By:** owner\n**Fingerprint:** %s\n**Number:** run%d\n"
                      % (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(self.at(24 * 30 - n) + 600)), "f" * 16, n),
                      24 * 30 - n)
             lines.append({"n": n, "id": rid, "seen": self.at(24 * 30 - n), "batch": None})
-        rid = "2026-11-28-tanners-clock-t25-%s-the-rerun" % RERUN
-        self.put("correspondence/runs/%s.md" % rid, self.request("tanners", "clock-t25", "the rerun the inspector asked for",
+        rid = "2026-11-28-tanners-%s-the-rerun" % RERUN
+        self.put("correspondence/runs/%s.md" % rid, self.request("tanners", "p1-t25-builders", "the rerun the inspector asked for",
                                                               wo="566"), 3)
         lines.append({"n": 205, "id": rid, "seen": self.at(3), "batch": None})
         os.makedirs(self.P("_tools/fleet"), exist_ok=True)

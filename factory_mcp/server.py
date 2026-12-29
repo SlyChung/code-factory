@@ -3,7 +3,7 @@
 Gives a claude.ai session (or anything else that speaks MCP) the factory's correspondence, following the protocol in
 mail/PROTOCOL.md, its vault and listed folders read-only, and (v18.7) the dashboard's figures as small tools:
 
-  * a letter is YYYY-MM-DD-<sender>[-<task>][-wo-<n>]-<slug>.md with the bold header block (hooks/mailnames.py)
+  * a letter is YYYY-MM-DD-<sender>[-<t212 or wo27>]-<slug>.md with the bold header block (hooks/mailnames.py)
   * <sender> is always the signer's own name; the server builds the name itself
   * nothing is ever edited, overwritten or deleted
   * moving a letter into your OWN handled/ is the only change a recipient makes
@@ -67,10 +67,11 @@ ISSUES = "issues"
 EMERGENCY = "an emergency"
 
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_]*$")
-# A letter's name: the kit's own rules, hooks/mailnames.py, the one copy (v18.7, K1.4): the task's ID after the sender,
-# then the work order, then a slug in which no word looks like t<n> or g<n>.
+# A letter's name: the kit's own rules, hooks/mailnames.py, the one copy (v18.7, K1.4): the task's
+# or the work order's number after the sender, then a slug.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "hooks"))
 import mailnames  # noqa: E402
+import names  # noqa: E402
 MAX_BODY = 64 * 1024        # "No large output. Link to a path instead."
 MAX_READ = 256 * 1024
 HEADER_LINES = 8            # what the Stop hook quotes; enough to triage
@@ -365,6 +366,15 @@ def _head(path: Path, n: int = HEADER_LINES) -> list[str]:
 _FACTORIES: dict = {}
 
 
+def _named_now(p: Project, name: str) -> str:
+    """v2.0.0 (K2): a task's or a goal's name as the board has it now, whichever form it was given in."""
+    kit_bin = str(KIT / "bin")
+    if kit_bin not in sys.path:
+        sys.path.insert(0, kit_bin)
+    import board
+    return board.names_now(str(p.vault)).now(name) if p.vault else name
+
+
 def _kit_poke(p: Project, mailbox: str, text: str) -> str:
     """v18.7 (K1.4): a factory project's poke is the kit's own (bin/fleetagent.poke), so the usage gate holds it as it
     holds every other poke: while the gate is shut the letter is filed and the poke waits for the watcher."""
@@ -597,9 +607,9 @@ def send_letter(
                  A trade's components are addressed through the trade; name the part in `component`.
     asking_for:  begins with a README stem, prose may follow ("a reply, by Friday").
     in_reply_to: mailbox/filename of the letter you are answering.
-    task:        the board's task ID the letter is about (clock-t2); it goes in the filename after the sender and in
-                 a Task: line, so a hold on the board traces to this file.
-    wo:          work-order number; goes in the filename after the task, as wo-NN.
+    task:        the board's task the letter is about (t212, or its full name); its number goes in the filename after the
+                 sender, its name in a Task: line, so a hold on the board traces to this file. A goal's name works too.
+    wo:          the work order's number (27): it goes in the filename in the task's place, for the order says its task.
     slug:        optional filename slug; otherwise built from the subject.
     body:        markdown, no header block (the server writes it). Keep it short; link paths.
     """
@@ -652,13 +662,14 @@ def send_letter(
         _inside(p.root, p.root / in_reply_to)
     if component:
         component = _one_line(component, 80)
-    if task is not None and not mailnames.TASK_RE.fullmatch(task):
-        raise MailError(f"task {task!r} is not a board ID (words and hyphens ending in t<n> or g<n>, like clock-t2)")
+    if task is not None and names.kind_of(task) not in ("tasks", "goals"):
+        raise MailError(f"task {task!r} is not a task or a goal of the board (like t212, p3-t212-work_room or p3-clock)")
+    if task is not None:
+        task = _named_now(p, task)
     if wo is not None and (isinstance(wo, bool) or not isinstance(wo, int) or wo < 1):
         raise MailError(f"wo {wo!r} is not a work-order number")
 
-    # --- file it: letterfile.write names it YYYY-MM-DD-<sender>[-<task>][-wo-<n>]-<slug>.md, exclusive create, never
-    # overwrites (v17.1, K5: the one writer, which the monitor's Reply uses too)
+    # --- file it: letterfile.write names it (hooks/mailnames.py), exclusive create, never overwrites (v17.1, K5: the one writer, which the monitor's Reply uses too)
     try:
         written = letterfile.write(str(p.root), sender, recipients, subject, asking_for, body, datetime.now(TZ),
                                    component=component, in_reply_to=in_reply_to, task=task, wo=wo, slug=slug)
@@ -1029,8 +1040,9 @@ def _figures(project: str, name: str, **filters) -> dict:
     p = _project(project)
     if not p.figures:
         raise MailError(f"project {project} has no figures: they come with a factory's own server (factory up)")
+    filters = {k: _named_now(p, v) if k in ("task", "goal", "order") else v for k, v in filters.items() if v is not None}
     try:
-        return figures_tools.answer_from(p.figures, name, **{k: v for k, v in filters.items() if v is not None})
+        return figures_tools.answer_from(p.figures, name, **filters)
     except ValueError as e:
         raise MailError(str(e))
 
@@ -1151,7 +1163,7 @@ def _poked(project: str, sent: dict) -> dict:
 def goal(project: str, goal: str) -> dict:
     """One goal's state and, read from the unplanned board, what holds it from opening (the goals it comes after, its
     phase, the gaps at goal or task level); its open questions, its gaps by kind."""
-    return _design(project, design_tools.goal, goal)
+    return _design(project, design_tools.goal, _named_now(_project(project), goal))
 
 
 @tool()
@@ -1166,7 +1178,7 @@ def unplanned(project: str, phase: Optional[str] = None, closed: bool = False, o
 def plan(project: str, goal: str) -> dict:
     """The phase as rows: each task, what it waits for, its rank, its component and trade; the goal's `## Operations`.
     Read-only."""
-    return _design(project, design_tools.plan, goal)
+    return _design(project, design_tools.plan, _named_now(_project(project), goal))
 
 
 @tool()
@@ -1175,7 +1187,7 @@ def questions(project: str, sender: str, goal: Optional[str] = None, offset: int
     (offset pages; total says how many), each as one packet (the question, its options, the vault's default, what it
     touches, what undoing it costs); the provisional decisions you are to confirm; and the gaps escalated to the owner
     (escalated: what is missing, what it holds), which a ruling settles. At most 4 KB an answer."""
-    return _design(project, design_tools.questions, sender, goal=goal, offset=offset)
+    return _design(project, design_tools.questions, sender, goal=_named_now(_project(project), goal), offset=offset)
 
 
 @tool()

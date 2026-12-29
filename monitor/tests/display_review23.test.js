@@ -61,15 +61,15 @@ test("3: the Design screen's By kind chart has ticks with values and its first a
   assert.equal(c.ticks[0].label, "0.00");
   assert.equal(c.ticks[c.ticks.length - 1].value, c.top, "the top tick is the scale's top");
   assert.ok(c.top >= Math.max(...c.series.flatMap((s) => s.points.map((p) => p.value || 0))));
-  assert.deepEqual(c.labels, { first: "clock-g1", last: "clock-g2" });
+  assert.deepEqual(c.labels, { first: "p1-clock1", last: "p1-clock2" });
 });
 
 test("4: a goal that hasn't opened shows no catch rate", () => {
   const d = S.load("fleet-monitor-board", "sample-design.json");
   const rows = D.phaseRows(d);
-  const g3 = rows.find((r) => r.goal === "clock-g3");
+  const g3 = rows.find((r) => r.goal === "p1-clock3");
   assert.equal(g3.place, "planned");
   assert.equal(g3.catchRate, "—", "a review gap and nothing built: no rate yet");
-  d.phases.find((p) => p.goal === "clock-g3").catch_rate = 1;
-  assert.equal(D.phaseRows(d).find((r) => r.goal === "clock-g3").catchRate, "—", "even if a collector sends one");
+  d.phases.find((p) => p.goal === "p1-clock3").catch_rate = 1;
+  assert.equal(D.phaseRows(d).find((r) => r.goal === "p1-clock3").catchRate, "—", "even if a collector sends one");
 });

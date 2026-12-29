@@ -8,7 +8,7 @@ into a terminal for anyone, and what runs is exactly what the owner read.
 A request is front matter and one command block, nothing else:
 
     ---
-    task: clock-t2                  the board's task (the name carries it too); none for the millwright's
+    task: p1-t2-builders                  the board's task (the name carries it too); none for the millwright's
     wo: 7                           the work order, or none (the name carries it when there is one); none for the millwright's
     from: builders                  the sender: a trade, the inspector or the millwright, and the name's sender
     letter: <name>                  v15.2: the millwright's only, and required: the issues letter the job came from
@@ -17,10 +17,10 @@ A request is front matter and one command block, nothing else:
     user: root                      one user; root and any other user than the owner's go through sudo
     changes: what it changes on the machine
     undo: how to undo it, or none
-    batch: clock-g3-open            v14: <goal>-open, <goal>-close, or fix (a fault fix); the console groups by it
+    batch: p1-clock3-open            v14: <goal>-open, <goal>-close, or fix (a fault fix); the console groups by it
     kind: reinstall                 optional (v14): environment, install, reinstall, test or other
     check: <command>                a reinstall's: run first, as the block runs; non-zero, and nothing in it runs
-    output: clock-t2-results.txt    optional: a file name; the output is written there too, in <queue>/results/
+    output: p1-t2-builders-results.txt    optional: a file name; the output is written there too, in <queue>/results/
     notify: inspector               optional: an agent that gets the result letter too
     ---
 
@@ -41,6 +41,7 @@ and runs nothing. Every field the console prints, and the reason it mails, goes 
 """
 import datetime
 import getpass
+import functools
 import hashlib
 import json
 import os
@@ -52,12 +53,17 @@ import sys
 import time
 import unicodedata
 
+sys.path[:0] = [p for p in (os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hooks"),) if p not in sys.path]
+import mailnames  # noqa: E402
+import names as naming  # noqa: E402
+import runnumbers  # noqa: E402
+
 BIN = os.path.dirname(os.path.abspath(__file__))
 
 FIELDS = ("task", "wo", "from", "purpose", "cwd", "user", "changes", "undo", "batch")
-OPTIONAL = ("output", "notify", "id", "kind", "check", "letter", "refiles", "after", "expect", "requirement")  # v18.5 (K3)   # v17.10 (K1): after   # v16.5: refiles, its predecessor's R-<n>   # v15.2 (K6): letter, the millwright's only
+OPTIONAL = ("output", "notify", "id", "kind", "check", "letter", "refiles", "after", "expect", "requirement")  # v18.5 (K3)   # v17.10 (K1): after   # v16.5: refiles, its predecessor's number   # v15.2 (K6): letter, the millwright's only
 # v14 (K4): setup comes in two batches per goal, <goal>-open and <goal>-close; anything else is a fault fix, `fix`
-BATCH_RE = re.compile(r"(?:[a-z0-9]+-)+g[0-9]+-(?:open|close)|fix")
+BATCH_RE = re.compile(r"%s-(?:open|close)|fix" % naming.GOAL)
 KINDS = ("environment", "install", "reinstall", "test", "other")
 EXIT_REPORT_RE = re.compile(r"\$\?|\$\{\?\}")         # a line that reports the last exit code
 OR_TRUE_RE = re.compile(r"\|\|\s*(?:true|:)\s*(?:#.*)?$")
@@ -104,15 +110,12 @@ TEMPLATE = "the request `factory board run` writes (method/the-loop.md)"    # v1
 def refile(named, fields):
     """The fix for a name that disagrees with task: or wo:: the name the fields give, built with mailnames.build (the
     request's date, sender and slug as named); in words when the fields cannot make a name."""
-    import mailnames
     task = fields.get("task") or None
     wo = fields.get("wo", "none")
     try:
-        wo = None if wo == "none" else int(wo)
+        wo = None if wo == "none" else int(wo) if wo.isdigit() else wo
         right = mailnames.build(named["date"], named["sender"], named["slug"], task=task, wo=wo)
     except (ValueError, TypeError):
-        return "Make the name's task and work order the same as task: and wo:."
-    if mailnames.parse(right) is None:
         return "Make the name's task and work order the same as task: and wo:."
     return "Refile the same body as `%s`." % right
 
@@ -151,12 +154,12 @@ def withdrawn_reason(path):
 
 
 def withdrawn_why(path):
-    """The reason after `withdrawn:`, for a refusal: "superseded by R-58"."""
+    """The reason after `withdrawn:`, for a refusal: "superseded by run58"."""
     return withdrawn_reason(path).partition("withdrawn:")[2].strip() or "withdrawn by its requester"
 
 
 def withdrawn_refusal(config, rid):
-    """v17.9 (K5): "R-57 is withdrawn (superseded by R-58); nothing ran", when rid is in withdrawn/; else None."""
+    """v17.9 (K5): "run57 is withdrawn (superseded by run58); nothing ran", when rid is in withdrawn/; else None."""
     gone = os.path.join(withdrawn_dir(config), rid + ".md")
     if not os.path.isfile(gone):
         return None
@@ -243,10 +246,9 @@ def ended_at(config, rid):
 
 
 def resolve(config, part):
-    """-> (the full id, its path) for a number (v16.5: 57 or R-57), an id, or any part of one that names exactly one
+    """-> (the full id, its path) for a number (57 or run57, or the full name), an id, or any part of one that names exactly one
     request in the queue (v13). Several matches are refused with the matches listed. A bare number is a request's number
     and only that: never a part of an id (it would match dates and work orders)."""
-    import runnumbers
     if not part or "/" in part or "\0" in part or part.startswith("."):
         lib().refuse("%s is not a run request's id (its file name without .md)" % shown(repr(part)))
     n = runnumbers.parse_number(part)
@@ -254,31 +256,45 @@ def resolve(config, part):
         ids = {r: i for i, r in runnumbers.ensure(config).items()}
         rid = ids.get(n)
         if rid is None:
-            lib().refuse("no request R-%s" % (n if n is not None else shown(part)))
+            lib().refuse("no request %s" % (runnumbers.label(n) or shown(part)))
         state, verdict, _ = state_of(config, rid)
         if state == "waiting":
             return rid, os.path.join(queue(config), rid + ".md")
         if state == "running":
-            lib().refuse("R-%d (%s) is being run, or a run that stopped short left it in %s; nothing ran"
-                         % (n, shown(rid), running_dir(config)))
+            lib().refuse("%s (%s) is being run, or a run that stopped short left it in %s; nothing ran"
+                         % (label_of(config, rid), shown(rid), running_dir(config)))
         if state == "withdrawn":
             lib().refuse(withdrawn_refusal(config, rid))
-        lib().refuse("R-%d is %s (%s): %s; nothing ran" % (n, state or "gone", shown(rid), shown(verdict or "no verdict")))
+        lib().refuse("%s is %s (%s): %s; nothing ran" % (label_of(config, rid), state or "gone", shown(rid), shown(verdict or "no verdict")))
     folder = queue(config)
     if os.path.isfile(os.path.join(folder, part + ".md")):
         return part, os.path.join(folder, part + ".md")
+    known = runnumbers.known(config)
+    asked, kind = known.now(part), naming.kind_of(part)       # v2.0.0 (K2): a task's or an order's name, in either form
+
+    def is_of(rid):
+        if kind == "orders":
+            return (mailnames.parse(rid + ".md") or {}).get("wo") == naming.number_in("orders", asked)
+        return kind in ("tasks", "goals") and task_of(config, rid) == asked
+
+    def those(rids):
+        """Those with the part in their ID, else those of the task or the order it names; one the board has, the other way about."""
+        ways = [lambda rid: part in rid, is_of]
+        if kind and part in (naming.short(part), known.get(kind, part)) and (kind != "goals" or part in known.goals):
+            ways.reverse()
+        return next(filter(None, ([rid for rid in rids if way(rid)] for way in ways)), [])
     names = sorted(n[:-3] for n in os.listdir(folder) if n.endswith(".md")) if os.path.isdir(folder) else []
-    found = [n for n in names if part in n]
+    found = those(names)
     if not found:
         held = running_dir(config)
         busy = sorted(n[:-3] for n in os.listdir(held) if n.endswith(".md")) if os.path.isdir(held) else []
-        busy = [n for n in busy if part in n]
+        busy = those(busy)
         if busy:
             lib().refuse("%s is being run (in %s since %s), or a run that stopped short left it there; nothing ran"
                          % (shown(busy[0]), held, since(os.path.join(held, busy[0] + ".md"))))
         gone = withdrawn_dir(config)
         out = sorted(n[:-3] for n in os.listdir(gone) if n.endswith(".md")) if os.path.isdir(gone) else []
-        out = [n for n in out if part in n]
+        out = those(out)
         if out:                                   # v16.8 (K6): withdrawn by its requester, never run or denied
             lib().refuse(withdrawn_refusal(config, out[0]))
         lib().refuse("no run request %s in %s" % (shown(part), folder))
@@ -319,7 +335,6 @@ def read_request(path):
 
 def parse(config, path):
     """-> the request's fields and its command block. Raises Invalid with the reason."""
-    import mailnames
     name = os.path.basename(path)
     named = mailnames.parse(name)
     if named is None:
@@ -335,11 +350,10 @@ def parse_bytes(config, name, raw, named=None, writing=False):
     """parse on a request's bytes, as filed under name: the console's reading, and the write fence's on a Write's
     content before the file exists (v16.3, K1). Raises Invalid with the problem and its fix. writing (v17.10): the
     fence's reading, as the request is written, which also asks that what it runs after has not failed."""
-    import mailnames
     named = named or mailnames.parse(name)
     if named is None:
-        raise Invalid("%s is not a run request's name (<date>-<sender>-<task>[-wo-<n>]-<slug>.md)" % name,
-                      "Refile it named <date>-<your stem>-<task>[-wo-<n>]-<slug>.md, as mail/templates/run-request.md shows.")
+        raise Invalid("%s is not a run request's name (<date>-<sender>[-<t212 or wo27>]-<slug>.md)" % name,
+                      "Refile it named %s, as mail/templates/run-request.md shows." % mailnames.SHAPE)
     if b"\0" in raw:
         raise Invalid("the file holds a NUL byte", "Write it again as plain text, with no NUL byte.")
     try:
@@ -400,14 +414,25 @@ def parse_bytes(config, name, raw, named=None, writing=False):
     elif "letter" in fields:
         raise Invalid("letter: belongs to the millwright's request; a trade's or the inspector's names its task",
                       "Remove letter: and name the task in task:.")
-    if fields.get("task") != named["task"] and (fields.get("task") or not wright):
-        raise Invalid("task: %s, but the name carries %s" % (fields.get("task"), named["task"]), refile(named, fields))
     wo = None if fields.get("wo", "none") == "none" else fields["wo"]
-    if wo is not None and not re.fullmatch(r"[1-9][0-9]*", wo):
-        raise Invalid("wo: %s is not a work-order number or none" % fields["wo"], "Set wo: to the work order's number, or to none.")
-    if (int(wo) if wo else None) != named["wo"]:
-        raise Invalid("wo: %s, but the name carries %s" % (fields.get("wo", "none"), "wo-%d" % named["wo"] if named["wo"] else "none"),
+    number = int(wo) if re.fullmatch(r"[1-9][0-9]*", wo or "") else naming.number_in("orders", wo)
+    if wo is not None and not number:
+        raise Invalid("wo: %s is not a work order (its number, or its name) or none" % fields["wo"], "Set wo: to the work order, or to none.")
+    if number != named["wo"]:
+        raise Invalid("wo: %s, but the name carries %s" % (fields.get("wo", "none"), naming.beside("orders", named["wo"]) if named["wo"] else "none"),
                       refile(named, fields))
+    if number:
+        fields["wo"] = str(number)
+    if fields.get("task") or not wright:                # v2.0.0 (K3): the name says the order alone where there is one
+        said = fields.get("task") or ""
+        if naming.kind_of(said) not in ("tasks", "goals"):
+            raise Invalid("task: %s is no task's name" % said, "Set task: to the task the run is for, like p3-t212-work_room.")
+        known = runnumbers.known(config)
+        about = mailnames.about(name, known)
+        fields["task"] = known.now(said)
+        carried = about["task"] if about["task"] or number else about["goal"]
+        if carried and naming.short(carried) != naming.short(fields["task"]) or not carried and not number:
+            raise Invalid("task: %s, but the name carries %s" % (said, carried or "none"), refile(named, fields))
     if not BATCH_RE.fullmatch(fields["batch"]):
         raise Invalid("batch: %s is not <goal>-open, <goal>-close or fix" % fields["batch"],
                       "Set batch: to the goal's open or close batch (<goal>-open, <goal>-close), or fix.")
@@ -485,7 +510,7 @@ def check_expect(fields):
     req, want = fields.get("requirement"), fields.get("expect")
     if req is not None and not REQUIREMENT_RE.fullmatch(req):
         raise Invalid("requirement: %s is not a requirement's ID" % req, "Set requirement: to the requirement's ID "
-                      "as the spec writes it (clock-t7-r1).")
+                      "as the spec writes it (t7-r1).")
     if req is not None and not want:
         raise Invalid("requirement: %s: a request that reads a requirement's result is a proof, and carries expect:"
                       % req, "Add expect: with what the output must contain to prove %s, from the requirement's own "
@@ -626,14 +651,13 @@ def run_environment(block, user, runtime_root="/run/user"):
     return env
 
 
-REFILES_FIX = ("Set refiles: to the number (R-57) or the name of your own request this one replaces, or remove "
+REFILES_FIX = ("Set refiles: to the number (run57) or the name of your own request this one replaces, or remove "
                "refiles:.")
 
 
 def record_ids(config):
     """{number: id} from the numbers' record; {} when there is none yet; None when it cannot be read (the fence, run
     as an agent that may not read the owner's record: the console decides then)."""
-    import runnumbers
     try:
         with open(runnumbers.path(config), encoding="utf-8") as h:
             records = runnumbers._records(h)
@@ -648,19 +672,17 @@ def record_ids(config):
 
 
 def refiles_target(config, value, sender, own_id):
-    """v17.9 (K5): the request `refiles:` names, by its number (R-57) or its name (with or without .md). It must be a
+    """v17.9 (K5): the request `refiles:` names, by its number (run57) or its name (with or without .md). It must be a
     request of sender's, not this one, and exist (waiting, running, withdrawn or handled). -> its id; None when a number
     cannot be looked up here (the fence without the record). Raises Invalid otherwise."""
-    import mailnames
-    import runnumbers
     value = value.strip()
-    if re.fullmatch(r"[Rr]-[1-9][0-9]*", value):
+    if naming.number_in("runs", value) is not None:
         ids = record_ids(config)
         if ids is None:
             return None
         target = ids.get(runnumbers.parse_number(value))
         if target is None:
-            raise Invalid("refiles: %s: no request %s" % (value, value.upper()), REFILES_FIX)
+            raise Invalid("refiles: %s: no request %s" % (value, value), REFILES_FIX)
     else:
         target = value[:-3] if value.endswith(".md") else value
         if mailnames.parse(target + ".md") is None:
@@ -676,7 +698,7 @@ def refiles_target(config, value, sender, own_id):
     return target
 
 
-AFTER_FIX = ("Set after: to the number (R-57) or the name of each request this one runs after, one that is waiting, "
+AFTER_FIX = ("Set after: to the number (run57) or the name of each request this one runs after, one that is waiting, "
              "running or ran with exit 0 (or its replacement), never this one, or remove after:.")
 
 
@@ -688,10 +710,8 @@ def after_refs(value):
 def ref_id(config, ref, ids=None):
     """A request named by number or by name -> its id; None for a number not in the record (or when the record cannot
     be read: ids None). Raises Invalid for something that is neither."""
-    import mailnames
-    import runnumbers
     ref = ref.strip()
-    if re.fullmatch(r"[Rr]-[1-9][0-9]*", ref):
+    if naming.number_in("runs", ref) is not None:
         ids = record_ids(config) if ids is None else ids
         return None if ids is None else ids.get(runnumbers.parse_number(ref), False) or False
     rid = ref[:-3] if ref.endswith(".md") else ref
@@ -741,8 +761,6 @@ def replacements(config):
     whose own `refiles:` names the old one, whatever the old one's state (withdrawn, run with an exit other than 0,
     refused by its check, denied). Read from the refiles: field, never from a withdrawn request's reason text. Kept
     while the four folders and the numbers' record are unchanged."""
-    import mailnames
-    import runnumbers
     folders = (queue(config), running_dir(config), withdrawn_dir(config),
                os.path.join(queue(config), config.layout["handled"]), runnumbers.path(config))
     key = []
@@ -839,7 +857,7 @@ def after_targets(config, value, own_id, writing=False):
         if rid is None:
             continue                          # the fence, without the owner's record: the console decides
         if rid is False:
-            raise Invalid("after: %s: no request %s" % (ref, ref.upper()), AFTER_FIX)
+            raise Invalid("after: %s: no request %s" % (ref, ref), AFTER_FIX)
         if rid == own_id:
             raise Invalid("after: %s is this request itself" % ref, AFTER_FIX)
         if state_of(config, rid)[0] is None:
@@ -900,7 +918,7 @@ def held_by(config, req):
 
 
 def held_refusal(config, req, rid):
-    """"R-59 is held: it runs after R-57, which is waiting; nothing ran", or None when it is free."""
+    """"run59 is held: it runs after run57, which is waiting; nothing ran", or None when it is free."""
     held = held_by(config, req)
     if not held:
         return None
@@ -908,15 +926,40 @@ def held_refusal(config, req, rid):
                                                          "; and after ".join("%s, %s" % (l, w) for l, w in held))
 
 
+def one_look(fn):
+    """For a reader of many requests: the board's names, asked for each, all come from one look at the record."""
+    @functools.wraps(fn)
+    def reader(config, *args, **kw):
+        import vaultnotes
+        with vaultnotes.one_look(config.vault_dir):
+            return fn(config, *args, **kw)
+    return reader
+
+
 def label_of(config, rid, numbers=None):
-    import runnumbers
+    """What a request is called where one is shown: its full name (v2.0.0, K2), or its file's name while it has no number."""
     n = (numbers if numbers is not None else runnumbers.numbers_by_id(config)).get(rid)
-    return "R-%d" % n if n else rid
+    return runnumbers.name(n, rid, runnumbers.known(config)) or rid
+
+
+def task_of(config, rid):
+    """The task (or the goal) a request is for, as its file's name and the board say, else as its run on the record does (one filed
+    from an order of no task); None when none does."""
+    about = mailnames.about(rid + ".md", runnumbers.known(config)) or {}
+    return about.get("task") or about.get("goal") or _run_on_record(config, rid)
+
+
+def _run_on_record(config, rid):
+    import board
+    try:
+        return board.run_for(board.load(config.vault_dir), rid) if board.exists(config.vault_dir) else None
+    except (board.Unreadable, OSError):
+        return None
 
 
 def replaces_text(config, fields, rid, numbers=None):
-    """The console's line for a request's refiles: "replaces R-57 (withdrawn)" once its predecessor is withdrawn, else
-    "refiles R-57" (a label, as before v17.9). None without refiles."""
+    """The console's line for a request's refiles: "replaces run57 (withdrawn)" once its predecessor is withdrawn, else
+    "refiles run57" (a label, as before v17.9). None without refiles."""
     if not fields.get("refiles"):
         return None
     try:
@@ -934,7 +977,6 @@ def supersede(config, listed=None, now=None, dry=False):
     poke; each logged as `factory withdraw (superseded)`. A running, run, denied or withdrawn predecessor is left alone;
     an invalid request replaces nothing. Oldest first, so a chain ends with the newest waiting. dry (v18, K1): what it
     would do, for `factory apply kit`'s plan; nothing moves and nothing is logged. -> [(old, new)]."""
-    import runnumbers
     now = time.time() if now is None else now
     numbers = runnumbers.ensure(config)
     listed = entries(config) if listed is None else listed
@@ -998,7 +1040,6 @@ def file_result(config, req_or_sender, verdict, log=None, output=None, ran_by=No
     """The result letter to the sender (and to notify), poked with its path only. ran_by (v18.4): what ran it unasked,
     said in the letter. -> the lines to print."""
     import fleetagent
-    import mailnames
     if isinstance(req_or_sender, dict):
         fields, named, rid = req_or_sender["fields"], req_or_sender["named"], req_or_sender["id"]
         to = [fields["from"]] + ([fields["notify"]] if fields.get("notify") and fields["notify"] != fields["from"] else [])
@@ -1007,9 +1048,9 @@ def file_result(config, req_or_sender, verdict, log=None, output=None, ran_by=No
         rid, to, task, wo = req_or_sender
         to, about = [to], "run request"
     today, stamp = lib().letter_date(config)            # v16.8 (K7): the name keeps the day, the Date line the time
-    import runnumbers
     number = runnumbers.numbers_by_id(config).get(rid)          # v16.5: the letter leads with it
-    tag = "R-%d " % number if number else ""
+    called = label_of(config, rid)
+    tag = called + " " if number else ""
     lines = ["**Request:** %s`%s`" % (tag, shown(os.path.join(queue(config), config.layout["handled"], rid + ".md"))),
              "**Verdict:** %s" % shown(verdict)]
     if log:
@@ -1045,7 +1086,7 @@ def file_result(config, req_or_sender, verdict, log=None, output=None, ran_by=No
         while os.path.lexists(path):
             path, n = os.path.join(box, name[:-3] + "-%d.md" % n), n + 1
         header = ["**From:** %s" % config.owner_mailbox, "**To:** %s" % stem, "**Date:** %s" % stamp,
-                  "**Subject:** %s" % (("R-%d %s" % (number, short_verdict(verdict))) if number else
+                  "**Subject:** %s" % (("%s %s" % (called, short_verdict(verdict))) if number else
                                        "run request %s: %s" % (shown(rid), shown(verdict.split("\n")[0][:120]))),
                   "**Asking for:** %s" % ask] + (["**Task:** %s" % task] if task else [])
         with open(path, "x", encoding="utf-8") as handle:
@@ -1142,10 +1183,10 @@ def what_happened(verdict):
             else "failed")
 
 
-def held_ask(theirs, mine, task):
-    """#30's follow-up 2: the held letter's `Asking for:` names who reads the reply: the orchestrator for a request with
-    a task, else the letter the job came from (the millwright's)."""
-    who = "a reply to the orchestrator" if task else "a reply to the letter the job came from"
+def held_ask(theirs, mine, wright):
+    """#30's follow-up 2: the held letter's `Asking for:` names who reads the reply: the letter the job
+    came from for the millwright's, else the orchestrator."""
+    who = "a reply to the letter the job came from" if wright else "a reply to the orchestrator"
     one = len(theirs) == 1
     return "%s: whether %s %s for %s's replacement or %s withdrawn" % (
         who, ", ".join(theirs), "waits" if one else "wait", mine, "is" if one else "are")
@@ -1158,8 +1199,6 @@ def tell_dependents(config, rid, verdict, told, held=None):
     step. Never to a sender in told (the failed request's own, whose result letter names them); never for a withdrawn
     one. -> the lines to print."""
     import fleetagent
-    import mailnames
-    import runnumbers
     numbers = runnumbers.numbers_by_id(config)
     mine = shown(label_of(config, rid, numbers))
     held = held_after(config, rid) if held is None else held
@@ -1174,7 +1213,7 @@ def tell_dependents(config, rid, verdict, told, held=None):
     printed = []
     for sender, deps in by_sender.items():
         theirs = [shown(label_of(config, d, numbers)) for d, _ in deps]
-        task, wo = deps[0][1]["task"], deps[0][1]["wo"]
+        task, wo = task_of(config, deps[0][0]), deps[0][1]["wo"]
         box = os.path.join(config.correspondence, config.mailbox(sender))
         os.makedirs(box, exist_ok=True)
         letter = mailnames.build(today, lib().owner_sender(config), "run held", task=task, wo=wo)
@@ -1183,7 +1222,7 @@ def tell_dependents(config, rid, verdict, told, held=None):
             path, n = os.path.join(box, letter[:-3] + "-%d.md" % n), n + 1
         header = ["**From:** %s" % config.owner_mailbox, "**To:** %s" % sender, "**Date:** %s" % stamp,
                   "**Subject:** %s held: %s %s" % (", ".join(theirs), mine, short_verdict(verdict)),
-                  "**Asking for:** %s" % held_ask(theirs, mine, task)] + (["**Task:** %s" % task] if task else [])
+                  "**Asking for:** %s" % held_ask(theirs, mine, config.agents[sender].get("type") == "millwright")] + (["**Task:** %s" % task] if task else [])
         one = len(theirs) == 1
         body = ("%s %s after %s, directly or through a chain of `after:`, and %s %s: %s. %s cannot run again: %s "
                 "held until a request that replaces %s with `refiles:` runs with exit 0. Wait for that, or withdraw "
@@ -1238,25 +1277,24 @@ def close(config, rid, verdict, print_fingerprint, src=None, by=None):
         base, n = "%s-%d" % (rid, n), n + 1
     dest = os.path.join(handled, base + ".md")
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    import runnumbers
     number = runnumbers.ensure(config).get(rid)
     with open(os.path.join(handled, base + ".verdict.md"), "x", encoding="utf-8") as handle:
         handle.write("**Verdict:** %s\n**When:** %s\n**By:** %s\n**Fingerprint:** %s\n"
                      % (shown(verdict), stamp, by or config.owner_mailbox, print_fingerprint or "-") +
-                     ("**Number:** R-%d\n" % number if number else ""))
+                     ("**Number:** %s\n" % runnumbers.name(number, rid, runnumbers.known(config)) if number else ""))
     os.rename(src or os.path.join(queue(config), rid + ".md"), dest)
     return dest
 
 
 # ---------------------------------------------------------------- the commands
 
+@one_look
 def entries(config, owner=None):
     """The queue in its order, one dict a request, for the list and the console (v13): its id and path, the fingerprint
     of its bytes, its fields when it is valid (task, from, user, sudo: the block calls sudo, purpose) or the problem
     when it is not, and the lines `factory run` shows for it (preview_lines), or for an invalid one its file written out."""
     folder = queue(config)
     names = sorted(n for n in os.listdir(folder) if n.endswith(".md")) if os.path.isdir(folder) else []
-    import runnumbers
     numbers = runnumbers.ensure(config)           # v16.5: every request numbered at first sight
     out = []
     for name in names:
@@ -1288,11 +1326,10 @@ def entries(config, owner=None):
             entry["after"] = after_refs(f.get("after"))
             entry.update(fingerprint=fingerprint(req["raw"]), task=f.get("task") or f.get("letter"), user=f["user"], purpose=shown(f["purpose"]),
                          sudo=bool(SUDO_RE.search(req["block"])), batch=f["batch"],
-                         lines=preview_lines(req, owner, numbers.get(name[:-3]), entry["replaces"]))
+                         lines=preview_lines(req, owner, label_of(config, name[:-3], numbers) if entry["number"] else "", entry["replaces"]))
             entry["from"] = f["from"]
             entry["block"] = req["block"]                                       # v18.4 (K4): the console's "alike"
         out.append(entry)
-    import mailnames
     for entry in out:                         # v17.10 (K3): what each runs after, for the console's sequences
         entry["after_ids"] = after_ids(config, entry["id"])
     held = holds_up(out)                      # v18.4 (K9): what each holds up, and the queue led by what unblocks most
@@ -1301,14 +1338,15 @@ def entries(config, owner=None):
     out = unblock_order(out, held)
     held = running_dir(config)
     for name in sorted(n for n in os.listdir(held) if n.endswith(".md")) if os.path.isdir(held) else []:
-        path, named = os.path.join(held, name), mailnames.parse(name)
+        path, named = os.path.join(held, name), mailnames.about(name, runnumbers.known(config))
         out.append({"id": name[:-3], "path": path, "problem": None, "fingerprint": None,
-                    "task": named["task"] if named else None, "from": named["sender"] if named else None, "user": None,
+                    "task": task_of(config, name[:-3]), "from": named["sender"] if named else None, "user": None,
                     "sudo": False, "purpose": None, "running": since(path), "batch": None, "number": numbers.get(name[:-3]), "refiles": None,
                     "lines": ["%s is being run, or a run that stopped short left it in %s; nothing runs it again from "
                               "here. Move it back into the queue to run it again." % (name[:-3], held)]})
     for entry in out:
         entry.setdefault("after_ids", after_ids(config, entry["id"]))
+        entry["name"] = label_of(config, entry["id"], numbers) if entry["number"] else ""
     return out
 
 
@@ -1375,13 +1413,13 @@ def chain_of(config, rid):
     return dependency_order(sorted(waiting), {x: after_ids(config, x) for x in waiting})
 
 
-def preview_lines(req, owner=None, number=None, replaces=None):
+def preview_lines(req, owner=None, called="", replaces=None):
     """What `factory run` shows before it asks: the number (v16.5), the id and fingerprint, the file verbatim through
     visible(), the warning for characters that are not plain printable ASCII, the line saying who it runs as and where,
     the sudo warning."""
     f, owner = req["fields"], owner or getpass.getuser()
     text, odd = visible(req["raw"].decode("utf-8"))
-    lines = ["%srun request %s, fingerprint %s" % ("R-%d  " % number if number else "", req["id"], fingerprint(req["raw"])),
+    lines = ["%srun request %s, fingerprint %s" % (called + "  " if called else "", req["id"], fingerprint(req["raw"])),
              ""] + text.rstrip("\n").split("\n") + [""]
     if f.get("template"):                     # v18.4 (K1): the block the kit builds from the template, as it runs
         lines += ["By standing approval %s, the block it builds:" % shown(f["template"])] + \
@@ -1406,12 +1444,12 @@ def preview_lines(req, owner=None, number=None, replaces=None):
 
 RUN_STATES = ("waiting", "running", "run", "denied", "refused", "withdrawn")
 RUNS_USAGE = ("usage: factory runs [--list] | factory runs list [--state waiting|running|run|denied|refused|withdrawn] [--batch B] "
-              "| factory runs show <R-n|id>")
+              "| factory runs show <run|id>")
 
 
+@one_look
 def runs_list(config, argv):
-    """v16.5: every numbered request, newest first: `R-57  <state>  <batch>  <id>`, filtered by --state and --batch."""
-    import runnumbers
+    """v16.5: every numbered request, newest first: `<name>  <state>  <batch>  <id>`, filtered by --state and --batch."""
     want = {}
     rest = list(argv)
     while rest:
@@ -1428,23 +1466,22 @@ def runs_list(config, argv):
         batch = batches.get(rid) or "-"
         if want.get("--state") not in (None, state) or want.get("--batch") not in (None, batch):
             continue
-        print(shown("R-%d  %-9s  %s  %s" % (n, state, batch, rid)))
+        print(shown("%s  %-9s  %s  %s" % (label_of(config, rid, numbers), state, batch, rid)))
 
 
 def runs_show(config, part):
     """v16.5: one request: its number, id, state, verdict and result letters, then the file as written."""
-    import runnumbers
     n = runnumbers.parse_number(part)
     numbers = runnumbers.ensure(config)
     if n is not None:
         rid = {v: k for k, v in numbers.items()}.get(n)
         if rid is None:
-            lib().refuse("no request R-%d" % n)
+            lib().refuse("no request %s" % runnumbers.label(n))
     else:
         rid = resolve(config, part)[0]
         n = numbers.get(rid)
     state, verdict, letters = state_of(config, rid)
-    print(shown("R-%d  %s" % (n, rid)) if n else shown(rid))
+    print(shown("%s  %s" % (label_of(config, rid, numbers), rid)) if n else shown(rid))
     print("state: %s" % (state or "gone"))
     if verdict:
         print(shown("verdict: %s" % verdict))
@@ -1491,7 +1528,7 @@ def runs_body(argv, ctx):
     if not numbered:
         listed = [e for e in listed if not e["running"]]       # the plain list is v12's, unchanged
     for e in listed:
-        lead = "%-6s" % ("R-%d" % e["number"] if e.get("number") else "-") if numbered else ""
+        lead = (e["name"] or "-") + "  " if numbered else ""
         if e["running"]:
             print(shown("%s%s  running since %s" % (lead, e["id"], e["running"])))
             continue
@@ -1518,7 +1555,7 @@ def run_body(argv, ctx):
     if again:
         argv = argv[:1]
     if len(argv) != 1:
-        lib().refuse("usage: factory run <R-n|id> [--chain | --again]  |  factory run --batch <name>")
+        lib().refuse("usage: factory run <number|id> [--chain | --again]  |  factory run --batch <name>")
     config = lib().config()
     rid, path = resolve(config, argv[0])
     try:
@@ -1530,8 +1567,7 @@ def run_body(argv, ctx):
     held = held_refusal(config, req, rid)     # v17.10 (K2)
     if held:
         lib().refuse(held)
-    import runnumbers
-    print("\n".join(preview_lines(req, number=runnumbers.numbers_by_id(config).get(rid),
+    print("\n".join(preview_lines(req, called=label_of(config, rid) if runnumbers.numbers_by_id(config).get(rid) else "",
                                    replaces=replaces_text(config, req["fields"], rid))))
     sys.stdout.flush()
     if not ask("Run it?"):
@@ -1585,7 +1621,7 @@ def run_many(argv, ctx):
 
 
 def closing_line(config, what, ran, total, stopped, members):
-    """v17.10 (K3): "<what>: ran 1 of 3; stopped at <id> (exit 1); now held: R-58, R-59"."""
+    """v17.10 (K3): "<what>: ran 1 of 3; stopped at <id> (exit 1); now held: run58, run59"."""
     held = []
     for rid in members if config is not None else ():
         p = os.path.join(queue(config), rid + ".md")
@@ -1752,7 +1788,7 @@ def auto_deny(config, listed=None, now=None):
 
 def deny_body(argv, ctx):
     if len(argv) != 2 or not argv[1].strip():
-        lib().refuse('usage: factory deny <R-n|id> "<reason>"')
+        lib().refuse('usage: factory deny <number|id> "<reason>"')
     config = lib().config()
     rid, path = resolve(config, argv[0])
     for line in deny(config, rid, path, argv[1]):
@@ -1782,12 +1818,11 @@ def deny(config, rid, path, reason, auto=False):
     verdict = "denied: %s" % reason
     dest = close(config, rid, verdict, fingerprint(raw), src=claimed, by="%s (auto)" % config.owner_mailbox if auto else None)
     if req is None:
-        import mailnames
         named = mailnames.parse(rid + ".md")
         sender = named["sender"] if named else None
         if sender not in config.agents:
             return [shown("the request's sender %s is no agent; no letter filed" % sender)]
-        printed = file_result(config, (rid, sender, named["task"] if named else None, named["wo"] if named else None), verdict)
+        printed = file_result(config, (rid, sender, task_of(config, rid), named["wo"] if named else None), verdict)
     else:
         printed = file_result(config, req, verdict)
     note_letters(dest, printed)

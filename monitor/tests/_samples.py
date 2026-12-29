@@ -26,21 +26,19 @@ TOY_OWNER_NAME = "Amelia"
 TOY_ALIASES = {"vault_prior": "vault", "memory_trove": "trove", "dragline_daemon": "dragline", "sandpit_daemon": "sandpit"}
 TOY_SESSIONS = ("claude_alpha", "claude_beta", "claude_gamma", "claude_sigma")
 TOY_TIMEZONE = "EST5EDT"        # the samples' offsets: UTC-4 in summer, UTC-5 in winter
-TOY_WO_PREFIX = "job"
 TOY_NAME = "Toyworks"
 
 
 def toy_site():
     return factory_site.Site(owner=TOY_OWNER, owner_name=TOY_OWNER_NAME, roster=TOY_ROSTER, aliases=TOY_ALIASES,
-                             timezone=TOY_TIMEZONE, wo_prefix=TOY_WO_PREFIX, name=TOY_NAME)
+                             timezone=TOY_TIMEZONE, name=TOY_NAME)
 
 
 def toy_factory_toml(root, correspondence="correspondence", vault="vault", meter=None, extra=""):
     """A factory.toml for the toy factory rooted at root (for tests that start the real collector)."""
     lines = ['[project]', 'name = "%s"' % TOY_NAME, 'root = "%s"' % root, 'timezone = "%s"' % TOY_TIMEZONE, '',
              '[owner]', 'name = "%s"' % TOY_OWNER_NAME, 'mailbox = "%s"' % TOY_OWNER, '',
-             '[layout]', 'vault = "%s"' % vault, 'correspondence = "%s"' % correspondence, '',
-             '[mail]', 'wo_prefix = "%s"' % TOY_WO_PREFIX, '']
+             '[layout]', 'vault = "%s"' % vault, 'correspondence = "%s"' % correspondence, '']
     if meter:
         lines += ['[gate]', 'meter_file = "%s"' % meter, '']
     aliases = {}

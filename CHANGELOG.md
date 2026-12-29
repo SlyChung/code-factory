@@ -170,6 +170,34 @@ rework has been rehearsed.**
 - The front door's test failed in a full run on some machines only: it read the settings an earlier test had left in the
   process. A fault of the test's.
 
+### Names (v2.0.0's part 1, K2 and K3)
+
+`method/naming.md` is the one page, and `hooks/names.py` the one file that builds or reads a name; a test finds a name's pattern
+anywhere else.
+
+- **A number is what a thing is, its words a label.** Phase `p3` or `p8b`, goal `p3-clock`, task `p3-t212-work_room` (`t212`),
+  order `p3-t212-wo27-keep-old-store` (`wo27`), question `p3-t212-q44`, run request `p3-t212-run12`, gap `p3-t212-gap115`,
+  an order of no task `wo28-mail`. One counter for each kind, for the whole project, kept on the record: no number is
+  given twice, its item withdrawn or its file deleted.
+- **Every command takes either form,** finds the item by its number whatever the words say, and answers with the name it has
+  now. All the kit shows, sends or files says the full name.
+- **`add order <task> <what-it-does>`** takes two to five words; `add task <goal> "<title>" [--owner <agent>]` takes one agent.
+  `set <task> owner=<agent>` gives it away, its orders with it, never while one is picked or reported, and to a trade only
+  in a repository it keeps (`component=` in the same command).
+- **`rename <goal> <new name>`** changes every reference in one commit, until the goal's phase is signed open. Its former name
+  finds it. Stopped half way, the next write puts every file back. No goal's name begins another's (`p3-clock`,
+  `p3-clock-store`): a letter about the one would read as about the other.
+- **Phases sort 8, 8b, 9, 10,** on every screen and in every list. Decimals are gone.
+- **A commit's message names its order in full;** the `commit-msg` hook refuses one that names it by number alone.
+- **A letter is `<date>-<sender>[-<t212 or wo27>]-<slug>.md`.** The fence refuses a new letter of another shape to another's
+  mailbox, and says the right one.
+- **Limits.** A commit that names no order is not refused: housekeeping and the vault's own have none, and the charter carries the
+  rule. A broadcast, or a letter in an agent's own mailbox, is not checked for its shape. A name in a page outside the vault
+  is not changed by `rename`.
+- **Fixed on the way:** orders and questions were sorted as text in places (order 10 before order 9); a write that removed many
+  files asked git about each in turn, so a goal of 200 tasks took 17 seconds to rename, now half a second.
+- The setting `wo_prefix` is gone: an order is `wo<n>` in every factory.
+
 ### Defaults one edit can undo
 
 | Default | Where | Value |

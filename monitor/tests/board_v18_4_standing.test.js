@@ -16,11 +16,11 @@ test("one line a template", () => {
 test("the run numbers' lines", () => {
   const lines = B.runNumberLines({ run_numbers: {
     weeks: { "2026-W46": { filed: 6, clean: 4, failed: 1, denied: 1, refused: 3, hours_waited: 7.4, sittings: 2, per_sitting: 2, standing: 1, rerun: 1 } },
-    goals: { "clock-g3": { filed: 5, clean: 3, failed: 1, denied: 1, refused: 0, hours_waited: 5.4, sittings: 1, per_sitting: 3, standing: 1, rerun: 1 } },
+    goals: { "p1-clock3": { filed: 5, clean: 3, failed: 1, denied: 1, refused: 0, hours_waited: 5.4, sittings: 1, per_sitting: 3, standing: 1, rerun: 1 } },
     templates: { look: { runs: 2, suspensions: 1, refused: { list: 1 } } } } });
   assert.deepEqual(lines, [
     "WEEK 2026-W46 · filed 6 · clean 4 · failed 1 · denied 1 · refused at filing 3 · waited 7.4 h · 2 sittings, 2 a sitting · by standing approval 1 · by rerun window 1",
-    "GOAL clock-g3 · filed 5 · clean 3 · failed 1 · denied 1 · refused at filing 0 · waited 5.4 h · 1 sitting, 3 a sitting · by standing approval 1 · by rerun window 1",
+    "GOAL p1-clock3 · filed 5 · clean 3 · failed 1 · denied 1 · refused at filing 0 · waited 5.4 h · 1 sitting, 3 a sitting · by standing approval 1 · by rerun window 1",
     "TEMPLATE look · runs 2 · suspended 1 · refused: list 1"]);
   assert.deepEqual(B.runNumberLines({}), []);
 });

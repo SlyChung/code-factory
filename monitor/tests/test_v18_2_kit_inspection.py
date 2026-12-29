@@ -10,9 +10,9 @@ from test_health_source import Stems
 
 class KitInspection(Stems):
     def test_the_kit_s_inspection_is_never_counted_as_from_the_wrong_sender(self):
-        self.letter("inspector/2026-10-11-factory-clock-t2-inspection.md", "an inspection")
-        self.letter("inspector/2026-10-11-factory-clock-t2-task-inspection.md", "an inspection")
-        self.letter("inspector/2026-10-11-pipeworks-clock-t2-judge.md", "an inspection: judge me")      # still wrong
+        self.letter("inspector/2026-10-11-factory-t2-inspection.md", "an inspection")
+        self.letter("inspector/2026-10-11-factory-t2-task-inspection.md", "an inspection")
+        self.letter("inspector/2026-10-11-pipeworks-t2-judge.md", "an inspection: judge me")      # still wrong
         day = self.days()["2026-10-11"]
         self.assertEqual((day["stems"], day["badStem"]), (1, 1), "the kit's two are left out; the trade's is wrong")
 

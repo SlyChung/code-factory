@@ -45,9 +45,9 @@ class MailOrders(L.Loop):
     def test_it_ranks_after_linked_orders_and_before_free_ones(self):
         self.run_pass(NOW - 3600)
         self.letter("builders", "2026-11-30-readers-a-note.md", age_minutes=600)
-        first = self.board.add_order(self.vault, "clock-t2", "builders", now=NOW, who="orchestrator")
-        self.board.add_order(self.vault, "clock-t2", "builders", now=NOW, who="orchestrator", after=[first])
-        self.board.add_order(self.vault, "gauge-t1", "builders", now=NOW, who="orchestrator")      # a free one
+        first = self.board.add_order(self.vault, "p1-t2-builders", "builders", now=NOW, who="orchestrator")
+        self.board.add_order(self.vault, "p1-t2-builders", "builders", now=NOW, who="orchestrator", after=[first])
+        self.board.add_order(self.vault, "p1-t1301-builders", "builders", now=NOW, who="orchestrator")      # a free one
         self.board.settle(self.vault, NOW)
         self.run_pass()
         jobs = self.board.jobs(self.board.load(self.vault), "builders")

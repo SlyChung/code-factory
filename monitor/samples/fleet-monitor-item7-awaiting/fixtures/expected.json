@@ -56,7 +56,7 @@
   "claude_alpha/2026-10-08-graph-ledger-path-v1.md": "superseded by the v2 letter from the same sender",
   "claude_alpha/2026-10-09-graph-ledger-path-v2.md": "ask is 'nothing'",
   "claude_alpha/2026-10-09-claude_beta-handoff.md": "sender is a design session, not a roster agent: skipped",
-  "claude_sigma/2026-10-09-orchestrator-job-70-brief.md": "answered: reply in orchestrator/handled/ names it"
+  "claude_sigma/2026-10-09-orchestrator-wo70-brief.md": "answered: reply in orchestrator/handled/ names it"
  },
  "asks": {
   "amelia/2026-10-09-orchestrator-design-brief-onboarding.md": true,

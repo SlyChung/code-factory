@@ -103,7 +103,7 @@ class Interrupted(D.Halted):
         self.assertFalse(os.path.exists(halt.path(config, halt.INTERRUPTED)))
         self.assertEqual(halt.interrupted(config), [])
         with open(halt.path(config, halt.INTERRUPTED), "w") as h:
-            json.dump({"sessions": [{"agent": "builders", "order": "wo-%d" % 7, "uncommitted": 2, "at": halt.iso(NOW)}]}, h)
+            json.dump({"sessions": [{"agent": "builders", "order": "wo7", "uncommitted": 2, "at": halt.iso(NOW)}]}, h)
         self.assertEqual([s["agent"] for s in halt.interrupted(config)], ["builders"])
         halt.resume_factory(config, NOW + MIN)
         self.assertFalse(os.path.exists(halt.path(config, halt.INTERRUPTED)))

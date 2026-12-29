@@ -73,7 +73,7 @@ class EachState(Status):
         self.assertEqual(self.state_of("keeper", lanes=self.lanes_now(keeper="working"))["state"], "working")
 
     def test_waiting_on_a_verdict(self):
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         got = self.build(NOW + HOUR)
         self.assertEqual(got["agents"]["builders"]["state"], "verdict")
         self.assertEqual(got["counts"]["waiting"], 1)

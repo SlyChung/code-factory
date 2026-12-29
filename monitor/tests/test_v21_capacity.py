@@ -18,6 +18,7 @@ import unittest
 from _collector_support import REPO
 
 import base_export
+import names
 from test_v19_2_order_costs import UTC, WHO, T0, board
 from test_v19_4_subagent_costs import Subagents
 
@@ -43,15 +44,15 @@ class ToTheOrderItNames(Subagents):
         a, b = self.two_picked()
         self.run_sub(30, "w0", "test-maker", task="%s: tests for the parser" % b)
         self.run_sub(40, "w1", "scout")
-        board.report_done(self.vault, a, "abc1234", {"clock-t2-r1": "test_one"}, WHO, T0 + 50)
-        board.report_done(self.vault, b, "abc1235", {"clock-t2-r1": "test_one"}, WHO, T0 + 51)
+        board.report_done(self.vault, a, "abc1234", {"t2-r1": "test_one"}, WHO, T0 + 50)
+        board.report_done(self.vault, b, "abc1235", {"t2-r1": "test_one"}, WHO, T0 + 51)
         rows = self.rows()
         self.assertEqual([s["name"] for s in rows[b]["subagents"]], ["test-maker"])
         self.assertEqual([s["name"] for s in rows[a]["subagents"]], ["scout"], "named none: the first picked")
 
     def test_a_number_inside_another_is_not_a_name(self):
         a, b = self.two_picked()
-        longer = b + "0"
+        longer = "p1-t2-wo%d0-work" % names.number_in("orders", b)
         self.assertEqual(self.costs.order_of(WHO, "%s: something" % longer), a)
         self.assertEqual(self.costs.order_of(WHO, "brief for %s." % b), b)
 

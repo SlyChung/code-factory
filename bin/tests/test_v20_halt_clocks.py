@@ -264,7 +264,7 @@ class Resumed(D.Halted):
 
     def test_a_verdict_wait_through_the_halt_clears_no_session_until_its_own_time(self):
         self.turn(NOW)
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         self.turn(NOW + MIN)
         self.halt(NOW + 2 * MIN)
         for h in range(1, 72):
@@ -337,7 +337,7 @@ class Resumed(D.Halted):
         self.assertEqual(len(self.typed_to("builders")), 1, "told on the new week's reading")
 
     def test_the_tells_are_staggered_as_factory_up_starts_sessions(self):
-        r = self.run_board("add", "order", "clock-t2", "readers", where="planner")
+        r = self.add_order()
         theirs = r.stdout.split()[0]
         self.assertEqual(self.run_board("pick", theirs, where="readers").returncode, 0)
         self.turn(NOW)
@@ -361,7 +361,7 @@ class Held(D.Halted):
                                 "now": False}) + "\n")
 
         class Rec:
-            orders = {"wo-%d" % 4: {"status": "held", "since": NOW - 4 * DAY + 2 * HOUR, "agent": "builders"}}
+            orders = {"wo4": {"status": "held", "since": NOW - 4 * DAY + 2 * HOUR, "agent": "builders"}}
         limit = board.HELD_LIMIT_HOURS
         self.assertGreater(4 * DAY, limit * HOUR)
         self.assertEqual(board.for_owner(Rec, NOW, config=config), [], "a day held, the halt left out")

@@ -80,7 +80,6 @@ def settings(config, agent):
         "VAULT": config.vault_dir,
         # v21.5: a trade with extra places hands its orders to background subagents and ends its turn
         "SEVERAL": 1 if several(config, agent) else 0,
-        "WO_PREFIX": config.mail.get("wo_prefix", "WO"),
         "NOTICE_DAYS": float(drain["notice_days"]),
     }
 

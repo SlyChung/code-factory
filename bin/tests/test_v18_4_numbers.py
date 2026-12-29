@@ -41,7 +41,7 @@ class Numbers(T.Console):
         import factory_config
         return factory_config.load(self.toml)
 
-    def handle(self, filed, decided, verdict, by="owner", batch="clock-g3-open", task="clock-t2"):
+    def handle(self, filed, decided, verdict, by="owner", batch="p1-clock3-open", task="p1-t2-builders"):
         """One request, numbered when first seen at filed, its verdict written at decided."""
         self.n += 1
         rid = "2026-11-%02d-builders-%s-%s-%s-%d" % (9, task, T.WO, SECRET, self.n)
@@ -90,7 +90,7 @@ class Numbers(T.Console):
         self.assertEqual(w["hours_waited"], round((1 + 65 / 60 + 130 / 60 + 2 + 0.5 + 40 / 60), 1))
         self.assertEqual((w["sittings"], w["per_sitting"]), (2, 2.0))
         g = got["goals"]
-        self.assertEqual(g["clock-g3"]["filed"], 5)
+        self.assertEqual(g["p1-clock3"]["filed"], 5)
         self.assertEqual(g["fix"]["filed"], 1)
 
     def test_per_template(self):
@@ -107,7 +107,7 @@ class Numbers(T.Console):
         text = json.dumps(runstats.numbers(self.config()))
         self.assertNotIn(SECRET, text)
         self.assertNotIn("builders", text)
-        self.assertNotIn("clock-t2", text)
+        self.assertNotIn("p1-t2-builders", text)
 
     def test_the_fence_notes_a_refusal_at_filing_with_its_boundary(self):
         import fleetruns

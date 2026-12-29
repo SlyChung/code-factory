@@ -481,10 +481,10 @@ def build_lanes_scenario(sample, scale=1.0):
     tasks = {t["id"]: {"state": t["state"], "orders": t["orders"]} for t in board["tasks"]}
     vault, orch, insp = ROSTER[:3]
     roster = {vault: "vault", orch: "orchestrator", insp: "inspector", TRADE_A: "trade", TRADE_B: "trade"}
-    active = {TRADE_A: [(now - 3 * 3600, None, "clock-t10")], orch: [(now - 5400, None, "clock-t4")]}
-    packages = [{"box": TRADE_A, "tasks": ["clock-t10"], "ask": "a work package: the tests stage", "t": now - 3 * 3600},
-                {"box": TRADE_A, "tasks": ["clock-t10"], "ask": "a work package: the code stage", "t": now - 1800}]
-    inbox = [{"box": TRADE_B, "name": "2026-10-28-%s-clock-t9-old-test-list.md" % TRADE_A}]
+    active = {TRADE_A: [(now - 3 * 3600, None, "p1-t10-builders")], orch: [(now - 5400, None, "p1-t4-builders")]}
+    packages = [{"box": TRADE_A, "tasks": ["p1-t10-builders"], "ask": "a work package: the tests stage", "t": now - 3 * 3600},
+                {"box": TRADE_A, "tasks": ["p1-t10-builders"], "ask": "a work package: the code stage", "t": now - 1800}]
+    inbox = [{"box": TRADE_B, "name": "2026-10-28-%s-t9-old-test-list.md" % TRADE_A}]
     minute = int(now // 60)
     ledger = [{"minute": minute - m, "agent": who, "sub": sub, "activity": act} for who, sub, act, ms in (
         (TRADE_A, "", "code", range(1, 13)), (TRADE_B, "", "mail", range(2, 5)), (orch, "", "mail", range(1, 3)),
@@ -495,7 +495,7 @@ def build_lanes_scenario(sample, scale=1.0):
             ledger += [{"minute": minute - m, "agent": a["parent"], "sub": a["name"], "activity": "tests"} for m in range(1, 5)]
     lines = lane_line.build(sample["agents"], active=active, tasks=tasks, roster=roster, work_packages=packages,
                             inbox=inbox, waiting=board.get("queue") or [], ledger=ledger,
-                            conformance={"clock-t4": now - 600}, now=now,
+                            conformance={"p1-t4-builders": now - 600}, now=now,
                             iso=lambda t: datetime.datetime.fromtimestamp(t, tz).isoformat())
     return [(0.3 * scale, "agent", dict(copy.deepcopy(a), on=lines[a["id"]])) for a in sample["agents"]]
 
@@ -560,16 +560,16 @@ def v18_2_health(doc):
     names = [n for n, _ in sample_roster()]
     trade = names[3 % len(names)]
     doc["floor"] = {
-        "stuck": [{"order": "job-13", "task": "clock-t5", "stage": "tests out", "waits_on": trade,
+        "stuck": [{"order": "wo13", "task": "p1-t5-builders", "stage": "tests out", "waits_on": trade,
                    "since": "2026-10-10T09:00:00-04:00"}],
         "days": [{"d": "2026-10-11", "acted": 7, "left": 1, "stalled": 0},
                  {"d": "2026-10-12", "acted": 3, "left": 1, "stalled": 1}],
         "findings": [
-            {"letter": "2026-10-09-inspector-clock-t9-tests-accepted.md", "since": "2026-10-09T15:40:00-04:00",
-             "what": "tests accepted names no order of clock-t9 with the inspector at tests commit 4e5f6a7: nothing released"},
-            {"letter": "job-17", "since": "2026-10-12T10:00:00-04:00",
-             "what": "job-17, issued for clock-t10 26 h ago, has no work order filed: dispatch it or withdraw it "
-                     "(`factory order withdraw job-17`)"}]}
+            {"letter": "2026-10-09-inspector-t9-tests-accepted.md", "since": "2026-10-09T15:40:00-04:00",
+             "what": "tests accepted names no order of p1-t9-builders with the inspector at tests commit 4e5f6a7: nothing released"},
+            {"letter": "wo17", "since": "2026-10-12T10:00:00-04:00",
+             "what": "wo17, issued for p1-t10-builders 26 h ago, has no work order filed: dispatch it or withdraw it "
+                     "(`factory order withdraw wo17`)"}]}
     return doc
 
 
@@ -657,23 +657,23 @@ def v17_11_board(doc):
     base = doc["queue"][0] if doc.get("queue") else {}
 
     def req(n, slug, batch, frm, purpose, hours, after=None, held=None, root=False):
-        r = dict(base, id="2026-10-30-%s-clock-t6-%s" % (frm, slug), task="clock-t6", wo=None, **{"from": frm},
+        r = dict(base, id="2026-10-30-%s-t6-%s" % (frm, slug), task="p1-t6-builders", wo=None, **{"from": frm},
                  purpose=purpose, user="root" if root else "amelia", root=root, date="2026-10-30", output=None,
                  notify=None, owner_test=False, batch=batch, t=now - hours * 3600, number=n)
         if after:
             r["after"], r["held"] = after, held or []
         return r
-    extra = [req(61, "migrate", "clock-g2-tidy", "pipeworks", "migrate the ledger's tables to the new key", 5, root=True),
-             req(62, "reindex", "clock-g2-tidy", "pipeworks", "reindex the store after the migration", 5, after=["R-61"],
-                 held=[{"after": "R-61", "why": "which is waiting"}]),
-             req(63, "vacuum", "clock-g2-tidy", "parcels", "vacuum the ledger's database", 4),
-             req(64, "warm", "clock-g2-tidy", "parcels", "warm the read cache for the morning batch", 4),
-             req(65, "report", "clock-g2-tidy", "pipeworks", "write the close report from the ledger's figures for the "
+    extra = [req(61, "migrate", "p1-clock2-tidy", "pipeworks", "migrate the ledger's tables to the new key", 5, root=True),
+             req(62, "reindex", "p1-clock2-tidy", "pipeworks", "reindex the store after the migration", 5, after=["run61"],
+                 held=[{"after": "run61", "why": "which is waiting"}]),
+             req(63, "vacuum", "p1-clock2-tidy", "parcels", "vacuum the ledger's database", 4),
+             req(64, "warm", "p1-clock2-tidy", "parcels", "warm the read cache for the morning batch", 4),
+             req(65, "report", "p1-clock2-tidy", "pipeworks", "write the close report from the ledger's figures for the "
                  "inspector and attach the load test's results", 3),
              req(66, "seed", "fix", "parcels", "seed the test clock", 2),
-             req(67, "replay", "clock-g3-open", "parcels", "replay last week's ticks against the seeded clock", 1,
-                 after=["R-66"], held=[{"after": "R-66", "why": "which is waiting"}])]
-    # #32's follow-up 3: as read_queue gives them: R-62 is held by R-61 (same batch) and R-67 by R-66 (a sequence
+             req(67, "replay", "p1-clock3-open", "parcels", "replay last week's ticks against the seeded clock", 1,
+                 after=["run66"], held=[{"after": "run66", "why": "which is waiting"}])]
+    # #32's follow-up 3: as read_queue gives them: run62 is held by run61 (same batch) and run67 by run66 (a sequence
     # across batches), both still waiting, so the head reads "2 held"
     doc["queue"] = list(doc.get("queue") or []) + extra
     held = sum(1 for q in doc["queue"] if q.get("held"))
@@ -681,7 +681,7 @@ def v17_11_board(doc):
     handled = list(doc.get("handled") or [])
     for i in range(40):
         verdict = {2: "ran, exit 1", 5: "denied: not now, the store is busy", 9: "refused: its check failed"}.get(i, "ran, exit 0")
-        handled.append({"id": "2026-10-%02d-pipeworks-clock-t3-step-%d" % (30 - i // 8, i), "task": "clock-t3",
+        handled.append({"id": "2026-10-%02d-pipeworks-t3-step-%d" % (30 - i // 8, i), "task": "p1-t3-builders",
                         "from": "pipeworks" if i % 2 else "parcels", "date": "2026-10-%02d" % (30 - i // 8),
                         "verdict": verdict, "t": now - (1 + i) * 3600 * (1 if i < 10 else 4), "number": 20 + i})
     doc["handled"] = handled
@@ -893,7 +893,7 @@ def sample_efficiency(sample):
                     break
                 if is_trade and (task is None or rng.random() < 0.03):
                     task_n[0] += 1
-                    task = "clock-t%d" % task_n[0]
+                    task = "p1-t%d-builders" % task_n[0]
                 act = "startup" if i == 0 else rng.choices(*zip(*acts["trade" if is_trade else "core"]))[0]
                 if rework and act in ("code", "tests") and minute > 15 * 60:
                     act = "rework"
@@ -910,7 +910,7 @@ def sample_efficiency(sample):
             if is_trade and day.timestamp() <= now:
                 k = rng.randint(1, 3)
                 for _ in range(k):
-                    done.append({"day": dstr, "task": "clock-t%d" % rng.randint(100, task_n[0]), "agent": agent})
+                    done.append({"day": dstr, "task": "p1-t%d-builders" % rng.randint(100, task_n[0]), "agent": agent})
                     proven.append({"day": dstr, "task": done[-1]["task"], "agent": agent, "n": rng.randint(1, 4)})
                 if rework:
                     mistakes.append({"kind": rng.choice(["tests rejected", "done not accepted", "run failed"]),

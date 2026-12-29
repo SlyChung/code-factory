@@ -34,14 +34,14 @@ class RollCall(Base):
 
     # v19.3 (K1): the fifth session up was the standing orchestrator; it retired, and the planner is never a standing
     # session, so the fifth is another trade (t3)
-    UP = ("t3", "builders", "readers", "t1", "t2")
+    UP = ("hand3", "builders", "readers", "hand1", "hand2")
 
     def setUp(self):
         super().setUp()
         self.write_config(NINE + '\n[watch]\nalarm_cmd = ["notify"]\n')
         self.calls = []
         for stem in ("builders", "readers"):
-            self.letter(stem, "clock-t4-for-%s" % stem, 10)
+            self.letter(stem, "p1-t4-builders-for-%s" % stem, 10)
 
     def run_at(self, now, lanes):
         return fleetwatch.mail_pass(self.config(), now, lanes=lanes, poke=lambda s, l: self.poked.append((now, s, l)),
@@ -67,9 +67,9 @@ class RollCall(Base):
             self.run_at(NOW + i * 120, dead)
         calls = self.entries("rollcall")
         self.assertEqual(len(calls), 1, "never per pass")
-        self.assertEqual(sorted(calls[0]["agents"]), ["t1", "t2", "t3"], "the running ones not yet silent")
-        asked = [(s, l) for t, s, l in self.poked if t == calls[0]["t"] and s in ("t1", "t2", "t3")]
-        self.assertEqual(sorted(s for s, _ in asked), ["t1", "t2", "t3"])
+        self.assertEqual(sorted(calls[0]["agents"]), ["hand1", "hand2", "hand3"], "the running ones not yet silent")
+        asked = [(s, l) for t, s, l in self.poked if t == calls[0]["t"] and s in ("hand1", "hand2", "hand3")]
+        self.assertEqual(sorted(s for s, _ in asked), ["hand1", "hand2", "hand3"])
         for _, line in asked:
             self.assertTrue(line.startswith(PROBE_ASK), line)
         alarm = self.entries("alarm")[0]
@@ -80,7 +80,7 @@ class RollCall(Base):
             now = NOW + i * 120
             calls = self.entries("rollcall")
             lanes = {s: {"last_call": NOW - 3600, "state": "idle"} for s in ("builders", "readers")}
-            for s in ("t3", "t1", "t2"):
+            for s in ("hand3", "hand1", "hand2"):
                 lanes[s] = {"last_call": (calls[0]["t"] + 60) if calls and now > calls[0]["t"] + 60 else NOW - 3600,
                             "state": "idle"}
             self.run_at(now, lanes)
@@ -97,11 +97,11 @@ class SilentWithoutMail(Base):
     test_v19_3_planner's). The probe on the clock, mail or none, is the test below."""
 
     def test_a_silent_agent_with_no_mail_is_probed_on_the_clock_not_every_pass(self):
-        self.letter("builders", "clock-t4-tests-ready", 10)
+        self.letter("builders", "p1-t4-builders-tests-ready", 10)
         dead = {"builders": {"last_call": NOW - 3600, "state": "idle"}}
         self.run_pass(NOW, dead)
         self.run_pass(NOW + 600, dead)
-        os.remove(os.path.join(self.root, "mail", "builders", "2026-11-13-orchestrator-clock-t4-tests-ready.md"))
+        os.remove(os.path.join(self.root, "mail", "builders", "2026-11-13-orchestrator-p1-t4-builders-tests-ready.md"))
         for i in range(6, 60):
             self.run_pass(NOW + i * 120, dead)
         probes = [e["t"] - NOW for e in self.log(every=True) if e["kind"] == "probe"]

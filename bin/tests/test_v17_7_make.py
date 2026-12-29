@@ -26,7 +26,7 @@ from test_v17_7_tables import SPEC, TABLE  # noqa: E402
 
 KIT = F.KIT
 REF = "The Tick Clock#^names-table"
-PKG = "mail/builders/2026-11-20-orchestrator-clock-t3-names"
+PKG = "mail/builders/2026-11-20-orchestrator-t3-names"
 
 
 def git(cwd, *args):

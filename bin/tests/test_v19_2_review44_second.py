@@ -83,10 +83,10 @@ class F12DenialsBeforeStuck(Wd.Watched):
         self.write_config(Wd.CONFIG + "\n[board]\ndenials_before_stuck = %s\n" % value)
 
     def report(self):
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one_commit")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one_commit")
 
     def deny(self, notes):
-        r = self.run_board("rule", self.wo, "deny", "--failed", "clock-t2-r1", notes, where="inspector")
+        r = self.run_board("rule", self.wo, "deny", "--failed", "t2-r1", notes, where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_the_default_is_one_the_second_denial_makes_it_stuck(self):
@@ -108,11 +108,11 @@ class F12DenialsBeforeStuck(Wd.Watched):
             self.deny("not yet, round %d" % n)
             self.turn(NOW + (3 * n - 1) * MIN)
             self.assertEqual(self.status(self.wo), "picked", "denial %d goes back" % n)
-            self.assertIn("%s was denied: failed clock-t2-r1: 1. clock-t2-r1, exercises, at store/x.py:1: not yet, round %d" % (self.wo, n), " ".join(self.typed_to("builders")))
+            self.assertIn("%s was denied: failed t2-r1: 1. t2-r1, exercises, at store/x.py:1: not yet, round %d" % (self.wo, n), " ".join(self.typed_to("builders")))
         self.report()
         self.deny("not yet, round 4")
         self.assertEqual(self.status(self.wo), "stuck")
-        self.assertIn("denied 4 times (failed clock-t2-r1): 1. clock-t2-r1, exercises, at store/x.py:1: not yet, round 4", self.order()["stuck"])
+        self.assertIn("denied 4 times (failed t2-r1): 1. t2-r1, exercises, at store/x.py:1: not yet, round 4", self.order()["stuck"])
 
     def test_a_value_that_is_not_a_whole_number_of_1_or_more_is_refused(self):
         import factory_config
@@ -216,7 +216,7 @@ class F10NoReplay(Wd.Watched):
 
     def test_an_idle_registration_never_clears_a_session_with_an_order_reported(self):
         self.turn(NOW)
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         self.turn(NOW + MIN)
         self.board.idle(self.vault, "builders", "builders", NOW + MIN)
         self.turn(NOW + 2 * MIN)
@@ -226,7 +226,7 @@ class F10NoReplay(Wd.Watched):
 class F11OneClearAPass(Wd.Watched):
     def setUp(self):
         super().setUp()
-        r = self.run_board("add", "order", "clock-t2", "readers", where="planner")
+        r = self.add_order()
         self.ro = r.stdout.split()[0]
         self.board.settle(self.vault, NOW)
         self.assertEqual(self.run_board("pick", self.ro, where="readers").returncode, 0)
@@ -248,13 +248,13 @@ class F11OneClearAPass(Wd.Watched):
 
 class F9TheInspectorIsCleared(Wd.Watched):
     def test_the_inspector_is_cleared_once_after_each_ruling(self):
-        r = self.run_board("add", "order", "clock-t2", "readers", "--covers", "clock-t2-r1", where="planner")
+        r = self.add_order("--covers", "t2-r1")
         ro = r.stdout.split()[0]
         self.board.settle(self.vault, NOW)
         self.assertEqual(self.run_board("pick", ro, where="readers").returncode, 0)
         self.turn(NOW)
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
-        r = self.run_board("done", ro, "--commit", "abc1234", "--test", "clock-t2-r1=test_two", where="readers")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
+        r = self.run_board("done", ro, "--commit", "abc1234", "--test", "t2-r1=test_two", where="readers")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.turn(NOW + MIN)
         self.assertEqual(self.run_board("rule", self.wo, "confirm", where="inspector").returncode, 0)
@@ -263,7 +263,7 @@ class F9TheInspectorIsCleared(Wd.Watched):
         self.assertIn("factory board jobs inspector", self.typed_to("inspector")[-1])
         self.turn(NOW + 3 * MIN)
         self.assertEqual(self.clears("inspector"), ["/clear"], "once")
-        self.assertEqual(self.run_board("rule", ro, "deny", "--failed", "clock-t2-r1", "the test pins setup", where="inspector").returncode, 0)
+        self.assertEqual(self.run_board("rule", ro, "deny", "--failed", "t2-r1", "the test pins setup", where="inspector").returncode, 0)
         self.lane("inspector", state="working", last_call=NOW + 4 * MIN)
         self.turn(NOW + 4 * MIN)
         self.assertEqual(self.clears("inspector"), ["/clear"], "not while its turn runs")
@@ -275,7 +275,7 @@ class F9TheInspectorIsCleared(Wd.Watched):
 class F3IdleAgentsAreToldOfTheirWork(Wd.Watched):
     def setUp(self):
         super().setUp()
-        r = self.run_board("add", "order", "clock-t2", "readers", "--covers", "clock-t2-r1", where="planner")
+        r = self.add_order("--covers", "t2-r1")
         self.ro = r.stdout.split()[0]
         self.board.settle(self.vault, NOW)
 
@@ -294,7 +294,7 @@ class F3IdleAgentsAreToldOfTheirWork(Wd.Watched):
         self.turn(NOW)
         self.idle()
         self.turn(NOW + MIN)
-        r = self.run_board("add", "order", "clock-t2", "readers", where="planner")
+        r = self.add_order()
         new = r.stdout.split()[0]
         self.turn(NOW + 2 * MIN)
         self.turn(NOW + 3 * MIN)
@@ -305,14 +305,14 @@ class F3IdleAgentsAreToldOfTheirWork(Wd.Watched):
         """B: no verdict in 30 minutes, the reporter cleared, idle; the inspector then denies (reported -> open)."""
         self.assertEqual(self.run_board("pick", self.ro, where="readers").returncode, 0)
         self.turn(NOW)
-        r = self.run_board("done", self.ro, "--commit", "abc1234", "--test", "clock-t2-r1=test_one", where="readers")
+        r = self.run_board("done", self.ro, "--commit", "abc1234", "--test", "t2-r1=test_one", where="readers")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.turn(NOW + MIN)
         self.turn(NOW + 32 * MIN)
         self.assertEqual(self.clears("readers"), ["/clear"], "cleared past the verdict wait")
         self.idle()
         self.turn(NOW + 33 * MIN)
-        self.assertEqual(self.run_board("rule", self.ro, "deny", "--failed", "clock-t2-r1", "the test pins setup", where="inspector").returncode, 0)
+        self.assertEqual(self.run_board("rule", self.ro, "deny", "--failed", "t2-r1", "the test pins setup", where="inspector").returncode, 0)
         self.assertEqual(self.status(self.ro), "open")
         self.turn(NOW + 34 * MIN)
         self.turn(NOW + 35 * MIN)
@@ -384,16 +384,16 @@ class F4OneOrderASession(Wd.Watched):
         self.turn(NOW + 3 * MIN)
         self.turn(NOW + 4 * MIN)
         self.assertEqual(self.clears(), ["/clear"], "no clear while it waits for its verdict")
-        r = self.run_board("rule", self.other, "deny", "--failed", "clock-t2-r1", "the test pins setup", where="inspector")
+        r = self.run_board("rule", self.other, "deny", "--failed", "t2-r1", "the test pins setup", where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.turn(NOW + 5 * MIN)
-        self.assertIn("%s was denied: failed clock-t2-r1: 1. clock-t2-r1, exercises, at store/x.py:1: the test pins setup" % self.other, self.typed_to("builders")[-1])
+        self.assertIn("%s was denied: failed t2-r1: 1. t2-r1, exercises, at store/x.py:1: the test pins setup" % self.other, self.typed_to("builders")[-1])
         self.assertEqual(self.clears(), ["/clear"])
         self.assertEqual(self.status(self.other), "picked")
 
     def test_a_pick_while_an_order_waits_for_its_verdict_is_refused(self):
         self.turn(NOW)
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         self.turn(NOW + MIN)
         r = self.pick(self.other)
         self.assertEqual(r.returncode, 2, r.stdout)
@@ -426,7 +426,7 @@ class A7TheClearIsJudgedByTheNewSession(Wd.Watched):
 
     def setUp(self):
         super().setUp()
-        r = self.run_board("add", "order", "clock-t2", "readers", "--covers", "clock-t2-r1", where="planner")
+        r = self.add_order("--covers", "t2-r1")
         self.ro = r.stdout.split()[0]
         self.board.settle(self.vault, NOW)
         self.assertEqual(self.run_board("pick", self.ro, where="readers").returncode, 0)

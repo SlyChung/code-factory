@@ -1,17 +1,22 @@
 """letterfile.py -- the one writer of a protocol letter (mail/PROTOCOL.md, "Sending a letter"): its name, its header block,
 and its exclusive create. The factory's MCP server's send_letter() calls it after its own checks, and so does the monitor's Reply
-(v17.1, K5): one writer, not a copy. Standard library only, so the collector can import it; it imports nothing from the
-kit (the server names letters by hooks/mailnames.py, and tests/test_mailnames.py checks this slug agrees).
+(v17.1, K5): one writer, not a copy. Standard library only, so the collector can import it; the name is hooks/mailnames.py's.
 
     write(root, sender, recipients, subject, asking_for, body, now, component=None, in_reply_to=None, task=None,
           wo=None, slug=None) -> [(mailbox, file name)]
 
 The caller has checked the sender, the recipients' mailboxes and the stem; write() makes each field one line, names
-the letter `YYYY-MM-DD-<sender>[-<task>][-wo-<n>]-<slug>.md`, never overwrites one (a second of a name gets -2, -3 ...)
+the letter as hooks/mailnames.py does, never overwrites one (a second of a name gets -2, -3 ...)
 and pokes nobody: the caller pokes.
 """
 import os
 import re
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hooks"))
+import mailnames  # noqa: E402
+
+slugify = mailnames.slugify
 
 # The five openings a person's letter may begin with (the MCP server's instructions; the monitor's Reply box offers them)
 OPENINGS = ("a fix in your repo", "a decision", "awareness, no action", "a reply", "a vault update")
@@ -19,17 +24,6 @@ OPENINGS = ("a fix in your repo", "a decision", "awareness, no action", "a reply
 
 class WriteError(Exception):
     """The letter could not be written; nothing was filed for the recipient named."""
-
-
-def slugify(text, limit=70):
-    """A slug from any text: lowercase words joined by hyphens, a task-shaped word split (t3 -> t-3), at most limit long."""
-    s = text.lower()
-    s = re.sub(r"[’'`]", "", s)
-    s = re.sub(r"[^a-z0-9]+", "-", s).strip("-")
-    s = re.sub(r"(?<![a-z0-9])([tg])([0-9]+)(?![a-z0-9])", r"\1-\2", s)
-    if len(s) > limit:
-        s = s[:limit].rsplit("-", 1)[0]
-    return s or "letter"
 
 
 def one_line(text, limit=200):
@@ -47,10 +41,7 @@ def write(root, sender, recipients, subject, asking_for, body, now, component=No
     today = now.strftime("%Y-%m-%d")
     zone = now.strftime("%z")
     stamp = now.strftime("%Y-%m-%d %H:%M ") + zone[:3] + ":" + zone[3:]   # v16.8 (K7): the Date line carries the time
-    s = slugify(slug or subject)
-    if wo is not None and s.startswith("wo-%d-" % wo):
-        s = s[len("wo-%d-" % wo):] or "letter"
-    base = "-".join([today, sender] + ([task] if task else []) + (["wo-%d" % wo] if wo is not None else []) + [s])
+    base = mailnames.build(today, sender, slug or subject, task=task, wo=wo)[:-len(".md")]
     header = ["**From:** %s" % sender, "**To:** %s" % ", ".join(recipients)]
     if component:
         header.append("**Component:** %s" % one_line(component, 80))     # immediately after To: (the protocol)

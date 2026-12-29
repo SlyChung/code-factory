@@ -15,6 +15,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import catchup as C  # noqa: E402
+from catchup import names  # noqa: E402
 
 
 class Install(C.Factory):
@@ -158,18 +159,19 @@ class AfterInstall(C.Running):
 
     # ------------------------------------------------------------ (5) placed, never replayed
     def test_5_the_install_places_the_work_in_flight_and_replays_nothing(self):
-        wo = lambda n: "wo-%d" % n          # noqa: E731
+        wo = lambda n: "wo%d" % n          # noqa: E731
+        stages = {names.short(n): stage for n, stage in self.stages().items()}
         want = {wo(560): "tests out", wo(561): "tests out", wo(562): "code out", wo(563): "tests with the inspector",
                 wo(564): "unplaced", wo(565): "tests out", wo(566): "tests out"}
-        self.assertEqual(self.stages(), want, "an order's number in capitals and in small letters is one order")
+        self.assertEqual(stages, want, "an order's number in capitals and in small letters is one order")
         placed = [l for l in self.out.splitlines() if "work orders in flight:" in l]
         self.assertEqual(len(placed), 1, self.out)
         self.assertEqual([l for l in self.out.splitlines() if "the orchestrator places" in l],
-                         ["  %s the orchestrator places (factory order place), once: 2026-11-27-smiths-clock-t23-%s-done.md "
+                         ["  p1-t23-%s-work the orchestrator places (factory order place), once: 2026-11-27-smiths-%s-done.md "
                           "has no Order, Stage and Commit lines the kit can read" % (wo(564), wo(564))])
         resume = [l for l in self.out.splitlines() if "tasks claimed with no work order" in l]
         self.assertEqual(len(resume), 1, self.out)
-        self.assertIn("claimed with no work order: clock-t26 (", resume[0],
+        self.assertIn("claimed with no work order: p1-t26-builders (", resume[0],
                       "a task whose order the install placed is not one to ground")
         self.assertEqual(self.sent_by_the_kit(), [], "nothing sent about what was placed")
         before = self.stages()
@@ -178,7 +180,7 @@ class AfterInstall(C.Running):
         self.assertEqual([(s, l) for s, l in self.pokes if " is free: take it up" not in l], [],
                          "no trade poked about a report or a verdict (the free order's line is item 9's)")
         self.assertEqual(self.sent_by_the_kit(), [], "no inspection asked for")
-        self.assertIn("2026-11-26-assessor-clock-t21-tests-accepted.md", self.box("conductor"), "left where it was")
+        self.assertIn("2026-11-26-assessor-t21-tests-accepted.md", self.box("conductor"), "left where it was")
 
     # ------------------------------------------------------------ (6) the orchestrator's letters
     def test_6_the_retired_orchestrator_s_fifty_letters_stay_and_it_is_never_started(self):
@@ -202,23 +204,23 @@ class AfterInstall(C.Running):
     def test_7_the_working_goal_goes_on(self):
         import floor
         self.floor_pass(self.now + 60)
-        self.assertEqual(floor.to_resume(self.config), ["clock-t26"], "claimed, no order: grounded")
-        self.assertNotIn("clock-t27", floor.to_resume(self.config), "a held task blocks nothing")
-        self.assertEqual(floor.task_state(self.config, "clock-t28"), "proposed done", "left to its rulings")
-        self.assertEqual(floor.task_state(self.config, "clock-t41"), "planned", "a planned goal's task is not started")
+        self.assertEqual(floor.to_resume(self.config), ["p1-t26-builders"], "claimed, no order: grounded")
+        self.assertNotIn("p1-t27-builders", floor.to_resume(self.config), "a held task blocks nothing")
+        self.assertEqual(floor.task_state(self.config, "p1-t28-builders"), "proposed done", "left to its rulings")
+        self.assertEqual(floor.task_state(self.config, "p1-t41-builders"), "planned", "a planned goal's task is not started")
         # v19.3 (K1): the planner's list, where the orchestrator's was: the claimed task with no order gets its orders
         # written; never the owner's chore
         jobs = [j["id"] for j in floor.planner_jobs(self.config, self.now)]
-        self.assertIn("orders@clock-t26", jobs)
-        self.assertNotIn("orders@clock-t30", jobs, "never the owner's chore")
-        self.assertNotIn("orders@clock-t31", jobs, "never the owner's chore")
+        self.assertIn("orders@p1-t26-builders", jobs)
+        self.assertNotIn("orders@p1-t30-builders", jobs, "never the owner's chore")
+        self.assertNotIn("orders@p1-t31-builders", jobs, "never the owner's chore")
 
     def test_7_a_wait_on_an_owner_s_step(self):
         """The review of #41, item 1: a wait is read as the check reads it: a task's, met when that task is done;
         `setup:<id>`, met when the owner's step is ticked. One not met keeps the task from being handed out, and Health
         names it with what it waits on."""
         import floor
-        self.assertTrue(floor.kit_hands(self.config, "clock-t32"), "its owner's step is ticked")
+        self.assertTrue(floor.kit_hands(self.config, "p1-t32-builders"), "its owner's step is ticked")
         path = self.P("vault/Board/Goals/%s.md" % C.WORKING_GOAL)
         import board
         if board.exists(self.P("vault")):       # v19.1: the install converted the board; the vault edits it by command
@@ -230,15 +232,15 @@ class AfterInstall(C.Running):
                 text = h.read()
             with open(path, "w") as h:
                 h.write(text.replace(" · done 2026-11-20", ""))
-        self.assertFalse(floor.kit_hands(self.config, "clock-t32"))
-        # v19.3 (K1): the orchestrator's list, which left clock-t32 off, retired; the planner writes a task's orders
+        self.assertFalse(floor.kit_hands(self.config, "p1-t32-builders"))
+        # v19.3 (K1): the orchestrator's list, which left p1-t32-builders off, retired; the planner writes a task's orders
         # whatever its owner's step, and the hand-out waits on it (kit_hands, above). The planner's list still holds
         # the next open task.
-        self.assertIn("orders@clock-t3", [j["id"] for j in floor.planner_jobs(self.config, self.now)])
+        self.assertIn("orders@p1-t3-builders", [j["id"] for j in floor.planner_jobs(self.config, self.now)])
         self.floor_pass(self.now + 60)
         waiting = floor.health(self.config, self.now + 120).get("waiting") or []
-        self.assertIn({"task": "clock-t32", "on": ["setup:fence-key"]}, waiting, "named on Health, with its wait")
-        self.assertNotIn("clock-t30", [w["task"] for w in waiting], "the owner's chore is listed as his, not here")
+        self.assertIn({"task": "p1-t32-builders", "on": ["setup:fence-key"]}, waiting, "named on Health, with its wait")
+        self.assertNotIn("p1-t30-builders", [w["task"] for w in waiting], "the owner's chore is listed as his, not here")
 
     def test_7_the_owner_s_chores_are_his(self):
         """The kit never claims or hands out a chore that is not a trade's (the owner's, as the vault's), nor a task that
@@ -254,12 +256,12 @@ class AfterInstall(C.Running):
             self.floor_pass(self.now + 60 * k)
             floor.planner_pass(self.config, self.now + 60 * k + 1, running=lambda s: False, lanes={}, **args)
         self.assertTrue(starts, "the planner was started for its next job")
-        self.assertFalse([p for _, p in starts if "clock-t30" in p or "clock-t31" in p], starts)
-        self.assertEqual((floor.task_state(self.config, "clock-t30"), floor.task_state(self.config, "clock-t31")),
+        self.assertFalse([p for _, p in starts if "p1-t30-builders" in p or "p1-t31-builders" in p], starts)
+        self.assertEqual((floor.task_state(self.config, "p1-t30-builders"), floor.task_state(self.config, "p1-t31-builders")),
                          ("open", "held"), "never claimed by the kit")
-        self.assertNotIn("clock-t30", floor.to_resume(self.config))
-        self.assertEqual(floor.owner_chores_at(self.config.vault_dir), [{"task": "clock-t30", "state": "open", "run": None},
-                                                                        {"task": "clock-t31", "state": "held", "run": None}],
+        self.assertNotIn("p1-t30-builders", floor.to_resume(self.config))
+        self.assertEqual(floor.owner_chores_at(self.config.vault_dir), [{"task": "p1-t30-builders", "state": "open", "run": None},
+                                                                        {"task": "p1-t31-builders", "state": "held", "run": None}],
                          "Health lists them as his")
 
     # ------------------------------------------------------------ (8) the accomplished goal
@@ -271,32 +273,32 @@ class AfterInstall(C.Running):
         import floor
         import fleetcheck
         import vaultnotes
-        with open(self.P("vault/Board/Goals/clock-g1.md")) as h:
+        with open(self.P("vault/Board/Goals/p1-clock1.md")) as h:
             _, body = vaultnotes.front_matter(h.read())
         carried, problems = vaultnotes.parse_carried(body)
         self.assertEqual(problems, [])
         self.assertEqual([(c["task"], c["requirement"]) for c in carried],
-                         [("clock-t7", "clock-t7-r1"), ("clock-t40", "clock-t40-r1")], "read as written")
+                         [("p1-t7-builders", "t7-r1"), ("p1-t40-builders", "t40-r1")], "read as written")
         for c in carried:
             with open(floor.task_path(self.config, c["task"])) as h:
                 self.assertIn("^%s" % c["requirement"], h.read(), "the requirement exists")
         self.assertEqual(fleetcheck.check_vault(self.config), [], "the check reports nothing")
-        self.assertEqual(floor.carried_home(self.config).get("clock-t7"), C.WORKING_GOAL, "its goal: line, not its ID")
-        before = {t: floor.task_state(self.config, t) for t in ("clock-t7", "clock-t40")}
+        self.assertEqual(floor.carried_home(self.config).get("p1-t7-builders"), C.WORKING_GOAL, "its goal: line, not its ID")
+        before = {t: floor.task_state(self.config, t) for t in ("p1-t7-builders", "p1-t40-builders")}
         for k in range(3):
             self.floor_pass(self.now + 60 * k)
             floor.planner_jobs(self.config, self.now + 60 * k)          # v19.3 (K1): the planner's list, read
         self.assertEqual({t: floor.task_state(self.config, t) for t in before}, before, "the floor moves nothing")
-        self.assertEqual(floor.left_elsewhere(self.config), ["clock-t40"])
-        said = [f for f in floor.health(self.config, self.now + 300)["findings"] if "clock-t40" in f.get("what", "")]
+        self.assertEqual(floor.left_elsewhere(self.config), ["p1-t40-builders"])
+        said = [f for f in floor.health(self.config, self.now + 300)["findings"] if "p1-t40-builders" in f.get("what", "")]
         # v19.3: kept red on purpose. The finding was raised in floor.orchestrator_pass, which retired; nothing raises it
         # now (floor.left_elsewhere is still read by cause_stands). A kit regression to decide, not a stale test.
         self.assertEqual(len(said), 1, "counted on Health once")
         # V20 (K2, the day): and it says what to do, as every finding does
-        self.assertIn("-> the owner: open the goal once it is planned, `factory board set gauge-g3 state=working`",
+        self.assertIn("-> the owner: open the goal once it is planned, `factory board set p1-gauge3 state=working`",
                       said[0]["what"], "its own goal, the gauge's, named")
-        self.assertNotIn("clock-t40", floor.to_resume(self.config))
-        self.assertNotIn("orders@clock-t40", [j["id"] for j in floor.planner_jobs(self.config, self.now)],
+        self.assertNotIn("p1-t40-builders", floor.to_resume(self.config))
+        self.assertNotIn("orders@p1-t40-builders", [j["id"] for j in floor.planner_jobs(self.config, self.now)],
                          "not on the planner's list (v19.3, K1: the orchestrator's was)")
 
     # ------------------------------------------------------------ (9, 13) held orders; the script's letters
@@ -305,20 +307,20 @@ class AfterInstall(C.Running):
         the waiting rerun), which the loop resolves (test_v19_2_no_stages.CarriedHolds); no letter adds a hold since (the
         script's letter holds nothing), nobody is told a free order by a poke, and a stall is Health's, read from the
         status, never a poke. The script's letters move no stage."""
-        wo = lambda n: "wo-%d" % n          # noqa: E731
+        wo = lambda n: "wo%d" % n          # noqa: E731
         self.floor_pass(self.now + 60)
         import board
         rec = board.load(self.config.vault_dir)
-        kit = lambda n: [(l["kind"], l.get("by")) for l in rec.orders[wo(n)].get("links") or []]     # noqa: E731
-        self.assertEqual((rec.orders[wo(565)]["status"], kit(565)), ("held", [("question", "kit")]),
+        kit = lambda n: [(l["kind"], l.get("by")) for l in rec.find(wo(n))[1].get("links") or []]     # noqa: E731
+        self.assertEqual((rec.find(wo(565))[1]["status"], kit(565)), ("held", [("question", "kit")]),
                          "converted held on the trade's question: a kit link, resolved when its letter is filed")
-        self.assertEqual((rec.orders[wo(566)]["status"], kit(566)), ("held", [("run", "kit")]),
+        self.assertEqual((rec.find(wo(566))[1]["status"], kit(566)), ("held", [("run", "kit")]),
                          "converted held on the waiting rerun: resolved when it leaves the queue")
-        self.assertNotEqual(rec.orders[wo(561)]["status"], "held", "the script's letter naming it holds nothing")
-        self.assertNotEqual(rec.orders[wo(560)]["status"], "held")
+        self.assertNotEqual(rec.find(wo(561))[1]["status"], "held", "the script's letter naming it holds nothing")
+        self.assertNotEqual(rec.find(wo(560))[1]["status"], "held")
         self.assertEqual([l for s, l in self.pokes if s == "weavers"], [], "no free-order poke: the job lists")
         self.floor_pass(self.now + 120)
-        self.assertEqual(self.stages()[wo(561)], "tests out", "the script's letters move no stage")
+        self.assertEqual({names.short(n): s for n, s in self.stages().items()}[wo(561)], "tests out", "the script's letters move no stage")
         self.pokes = []
         self.floor_pass(self.now + 25 * 3600)
         self.assertEqual([s for s, l in self.pokes if "stall" in l.lower()], [], "no stall poke: Health reads it")
@@ -353,7 +355,7 @@ class AfterInstall(C.Running):
         found = standing.candidates(self.config)
         self.assertTrue(found, "`factory standing candidates` lists templates from this history")
         self.assertGreaterEqual(found[0]["clean"], self.config.runs["suggest_min"])
-        rerun = self.P("correspondence/runs/2026-11-28-tanners-clock-t25-%s-the-rerun.md" % C.RERUN)
+        rerun = self.P("correspondence/runs/2026-11-28-tanners-%s-the-rerun.md" % C.RERUN)
         fleetruns.parse(self.config, rerun)                # the preflight refuses no waiting request that can run
 
     # ------------------------------------------------------------ (12) the permission record

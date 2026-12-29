@@ -148,7 +148,7 @@ def sample_tree(root):
         ai = 0
         for i, (snd, box) in enumerate(files):
             f, h = flags[i], head[i]
-            slug = "job-%d-task-%d" % (100 + h, h) if f == "wo" else "received-%d" % h if f == "ack" else "note-%d" % h
+            slug = "wo%d-the-piece" % (100 + h) if f == "wo" else "received-%d" % h if f == "ack" else "note-%d" % h
             name = "%s-%s-%s.md" % (day, snd, slug)
             if box == "amelia":
                 amelia.append((day, name, amelia_letter(snd, kinds[ai])))
@@ -324,21 +324,19 @@ class Rules(Base):
         self.assertEqual(src.doc["sources"]["mail"]["skipped"], 1)    # README.md: a .md that is not a letter
 
     def test_work_orders_released_and_same_day(self):
-        self.put("pipeworks/2026-10-09-orchestrator-job-12-build.md")
-        self.put("trove/2026-10-09-vault-job-12-note.md")
-        self.put("vault/2026-10-10-pipeworks-job-12-done.md")
-        self.put("vault/handled/2026-10-10-pipeworks-job-12-done.md")      # a copy: one distinct letter
-        self.put("pipeworks/2026-10-10-orchestrator-job-7-x.md")
-        self.put("pipeworks/2026-10-10-orchestrator-two-job-3-and-job-4.md")
+        self.put("pipeworks/2026-10-09-orchestrator-wo12-build.md")
+        self.put("trove/2026-10-09-vault-wo12-note.md")
+        self.put("vault/2026-10-10-pipeworks-wo12-done.md")
+        self.put("vault/handled/2026-10-10-pipeworks-wo12-done.md")      # a copy: one distinct letter
+        self.put("pipeworks/2026-10-10-orchestrator-wo7-x.md")
+        self.put("pipeworks/2026-10-10-orchestrator-two-wo3-and-wo4.md")           # one its name does not begin with is in none
         self.put("pipeworks/2026-10-10-orchestrator-swo-9.md")             # not wo-NN
         src = self.source()
         src.compute()
         days = {r["d"]: r for r in src.doc["days"]}
         self.assertEqual([(days[k]["wo"], days[k]["woTD"], days[k]["woOrch"]) for k in ("2026-10-09", "2026-10-10")],
-                         [(2, 2, 1), (4, 2, 2)])
-        self.assertEqual(src.doc["wos"], [{"n": 3, "a": "2026-10-10", "b": "2026-10-10", "l": 1},
-                                          {"n": 4, "a": "2026-10-10", "b": "2026-10-10", "l": 1},
-                                          {"n": 7, "a": "2026-10-10", "b": "2026-10-10", "l": 1},
+                         [(2, 2, 1), (3, 1, 1)])
+        self.assertEqual(src.doc["wos"], [{"n": 7, "a": "2026-10-10", "b": "2026-10-10", "l": 1},
                                           {"n": 12, "a": "2026-10-09", "b": "2026-10-10", "l": 3}])
 
     def test_acknowledgements_design_sessions_and_old_names(self):
@@ -619,9 +617,9 @@ class TaskIds(Base):
     """W5 (v11): letters carry their task's ID (hooks/mailnames.py); Health counts the letter files that do."""
 
     def test_a_task_id_in_a_letter_s_name_is_counted(self):
-        self.put("vault/2026-10-11-orchestrator-clock-t2-claimed.md")
-        self.put("orchestrator/2026-10-11-pipeworks-clock-t2-" + "wo-%d" % 7 + "-done.md")
-        self.put("amelia/2026-10-11-vault-clock-g2-ready-for-sign-off.md")
+        self.put("vault/2026-10-11-orchestrator-t2-claimed.md")
+        self.put("orchestrator/2026-10-11-pipeworks-wo7-done.md")
+        self.put("amelia/2026-10-11-vault-p1-clock2-ready-for-sign-off.md")
         self.put("vault/2026-10-11-orchestrator-no-task-here.md")
         self.assertEqual(self.days()["2026-10-11"]["task"], 3)
 
@@ -641,39 +639,39 @@ class Stems(Base):
         self.put(rel, "**From:** x\n**Asking for:** %s\n\nBODY-CANARY\n" % ask)
 
     def test_work_packages_and_inspections_from_the_right_sender(self):
-        self.letter("pipeworks/2026-10-11-orchestrator-clock-t2-order.md", "a work package: the tests stage")
-        self.letter("pipeworks/2026-10-11-vault-clock-t2-order.md", "a work package: do this")                # wrong
-        self.letter("inspector/2026-10-11-orchestrator-clock-t2-accept.md", "an inspection: accept these tests")
-        self.letter("inspector/2026-10-11-amelia-clock-t2-look.md", "an inspection: look at this")             # by hand
-        self.letter("inspector/2026-10-11-pipeworks-clock-t2-judge.md", "**an inspection**: judge me")         # wrong
-        self.letter("vault/2026-10-11-pipeworks-clock-t2-done.md", "a vault update: done")
-        self.letter("vault/2026-10-11-orchestrator-clock-t2-claim.md", "a vault update: claimed")
+        self.letter("pipeworks/2026-10-11-orchestrator-t2-order.md", "a work package: the tests stage")
+        self.letter("pipeworks/2026-10-11-vault-t2-order.md", "a work package: do this")                # wrong
+        self.letter("inspector/2026-10-11-orchestrator-t2-accept.md", "an inspection: accept these tests")
+        self.letter("inspector/2026-10-11-amelia-t2-look.md", "an inspection: look at this")             # by hand
+        self.letter("inspector/2026-10-11-pipeworks-t2-judge.md", "**an inspection**: judge me")         # wrong
+        self.letter("vault/2026-10-11-pipeworks-t2-done.md", "a vault update: done")
+        self.letter("vault/2026-10-11-orchestrator-t2-claim.md", "a vault update: claimed")
         # the owner, 18:42: a vault update to anyone but the vault (a rule on the recipient)
-        self.letter("parcels/2026-10-11-orchestrator-clock-t2-misfiled.md", "a vault update: to the wrong box")  # wrong
-        self.letter("amelia/2026-10-11-pipeworks-clock-t2-for-you.md", "a work package: from a trade")             # wrong
-        self.letter("vault/2026-10-11-pipeworks-clock-t2-question.md", "a reply: anything else")                  # other stem
+        self.letter("parcels/2026-10-11-orchestrator-t2-misfiled.md", "a vault update: to the wrong box")  # wrong
+        self.letter("amelia/2026-10-11-pipeworks-t2-for-you.md", "a work package: from a trade")             # wrong
+        self.letter("vault/2026-10-11-pipeworks-t2-question.md", "a reply: anything else")                  # other stem
         day = self.days()["2026-10-11"]
         self.assertEqual((day["stems"], day["badStem"]), (9, 4))
 
     def test_each_offending_letter_is_listed_by_its_name_s_parts(self):
-        wo = "wo-%d" % 7
-        self.letter("pipeworks/2026-10-11-vault-clock-t2-%s-order.md" % wo, "a work package: SLUG-FREE")
-        self.letter("parcels/2026-10-10-orchestrator-clock-t3-misfiled.md", "a vault update: x")
-        self.letter("amelia/2026-10-11-pipeworks-clock-t2-for-you.md", "a work package: x")
+        wo = "wo7"
+        self.letter("pipeworks/2026-10-11-vault-%s-order.md" % wo, "a work package: SLUG-FREE")
+        self.letter("parcels/2026-10-10-orchestrator-t3-misfiled.md", "a vault update: x")
+        self.letter("amelia/2026-10-11-pipeworks-t2-for-you.md", "a work package: x")
         src = self.source()
         src.compute()
         self.assertEqual(src.doc["stemLetters"], [
-            {"d": "2026-10-11", "sender": "pipeworks", "to": "amelia", "task": "clock-t2", "wo": None, "stem": "a work package",
-             "mail_id": "2026-10-11-pipeworks-clock-t2-for-you"},
-            {"d": "2026-10-11", "sender": "vault", "to": "pipeworks", "task": "clock-t2", "wo": 7, "stem": "a work package",
+            {"d": "2026-10-11", "sender": "pipeworks", "to": "amelia", "task": "t2", "order": None, "stem": "a work package",
+             "mail_id": "2026-10-11-pipeworks-t2-for-you"},
+            {"d": "2026-10-11", "sender": "vault", "to": "pipeworks", "task": None, "order": "wo7", "stem": "a work package",
              "mail_id": None},
-            {"d": "2026-10-10", "sender": "orchestrator", "to": "parcels", "task": "clock-t3", "wo": None, "stem": "a vault update",
+            {"d": "2026-10-10", "sender": "orchestrator", "to": "parcels", "task": "t3", "order": None, "stem": "a vault update",
              "mail_id": None}])
-        self.assertNotIn("order", json.dumps(src.doc["stemLetters"]), "no slug of a letter outside the owner's mailbox")
+        self.assertNotIn("-order", json.dumps(src.doc["stemLetters"]), "no slug of a letter outside the owner's mailbox")
 
     def test_v15_2_a_letter_not_in_the_protocol_s_block_is_counted_and_listed_by_sender(self):
         # v15.2 (K5): the millwright's first letters had YAML front matter; Health counts them as it counts wrong stems
-        self.letter("vault/2026-10-11-orchestrator-clock-t2-claim.md", "a vault update: claimed")
+        self.letter("vault/2026-10-11-orchestrator-t2-claim.md", "a vault update: claimed")
         self.put("issues/2026-10-11-orchestrator-install-report.md",
                  "---\nfrom: orchestrator\nto: owner\nsubject: SUBJ-CANARY\n---\n\nBODY-CANARY\n")
         self.put("amelia/2026-10-11-orchestrator-install-done.md", "---\nfrom: orchestrator\nsubject: x\n---\n\nBody\n")
@@ -690,23 +688,23 @@ class Stems(Base):
 
     def chore(self, tid, component):
         write(os.path.join(self.vault, "Board", "Tasks", tid + ".md"),
-              '---\ntype: chore\nid: %s\ngoal: "[[clock-g2]]"\ncomponent: %s\nrank: 1\nstate: claimed\ntags: [chore]\n---\n\n'
+              '---\ntype: chore\nid: %s\ngoal: "[[p1-clock2]]"\ncomponent: %s\nrank: 1\nstate: claimed\ntags: [chore]\n---\n\n'
               "# %s · A chore\n\n## Requirements\n\n- It is done. ^%s-r1\n" % (tid, component, tid, tid))
 
     def test_the_vault_sends_an_inspection_for_its_own_chores_only(self):
         # v12, the owner's call of 2026-11-01: a component: vault task is the vault's, and it asks for the verdict
-        self.chore("clock-t6", "vault")
-        self.chore("clock-t2", "pipeworks")
-        self.letter("inspector/2026-10-11-vault-clock-t6-verdict.md", "an inspection: the chore is done")
-        self.letter("inspector/2026-10-11-vault-clock-t2-verdict.md", "an inspection: not the vault's task")  # wrong
+        self.chore("p1-t6-builders", "vault")
+        self.chore("p1-t2-builders", "pipeworks")
+        self.letter("inspector/2026-10-11-vault-t6-verdict.md", "an inspection: the chore is done")
+        self.letter("inspector/2026-10-11-vault-t2-verdict.md", "an inspection: not the vault's task")  # wrong
         self.letter("inspector/2026-10-11-vault-verdict.md", "an inspection: no task at all")                # wrong
         src = self.source(vault=self.vault)
         src.compute()
         day = {r["d"]: r for r in src.doc["days"]}["2026-10-11"]
         self.assertEqual((day["stems"], day["badStem"]), (3, 2))
-        self.assertEqual(sorted(o["task"] or "" for o in src.doc["stemLetters"]), ["", "clock-t2"])
-        # the rule follows the board, not a cached answer: clock-t2 becomes the vault's
-        self.chore("clock-t2", "vault")
+        self.assertEqual(sorted(o["task"] or "" for o in src.doc["stemLetters"]), ["", "p1-t2-builders"])
+        # the rule follows the board, not a cached answer: p1-t2-builders becomes the vault's
+        self.chore("p1-t2-builders", "vault")
         self.clock.t += 1
         src.compute()
         day = {r["d"]: r for r in src.doc["days"]}["2026-10-11"]
@@ -714,7 +712,7 @@ class Stems(Base):
 
     def test_a_figure_kept_and_nothing_else(self):
         self.assertIn("badStem", hs.METRIC_IDS)
-        self.letter("pipeworks/2026-10-11-vault-clock-t2-order.md", "a work package: ASK-CANARY")
+        self.letter("pipeworks/2026-10-11-vault-t2-order.md", "a work package: ASK-CANARY")
         src = self.source()
         src.compute()
         self.assertNotIn("ASK-CANARY", json.dumps(src.doc))
@@ -772,12 +770,12 @@ class Schedule(Base):
 
     def test_the_range(self):
         for d in ("2026-10-09", "2026-10-10", "2026-10-11"):
-            self.put("vault/%s-orchestrator-job-%s-a.md" % (d, d[-1]))
+            self.put("vault/%s-orchestrator-wo%d-a.md" % (d, int(d[-2:])))
         src = self.source()
         src.compute()
         st, doc = src.document("from=2026-10-10&to=2026-10-11")
         self.assertEqual((st, [r["d"] for r in doc["days"]], [w["n"] for w in doc["wos"]]),
-                         (200, ["2026-10-10", "2026-10-11"], [0, 1]))
+                         (200, ["2026-10-10", "2026-10-11"], [10, 11]))
         for q in ("from=10-10", "to=2026-02-30", "from=2026-10-11&to=2026-10-10", "x=1", "from=a&from=b"):
             self.assertEqual(src.document(q)[0], 400, q)
 
@@ -905,7 +903,7 @@ class Privacy(Base):
         self.vault = os.path.join(self.tmp, "PATH-CANARY", "vault")
         body = "**Subject:** SUBJ-CANARY\n\nBODY-CANARY " + "z" * 3000 + "\n"
         self.put("vault/2026-10-11-orchestrator-SLUG-CANARY-a.md", "**Asking for:** ASK-CANARY run it\n" + body)
-        self.put("claude_alpha/2026-10-11-vault-SLUG-CANARY-job-5.md", body)
+        self.put("claude_alpha/2026-10-11-vault-wo5-SLUG-CANARY.md", body)
         self.put("amelia/2026-10-11-inspector-SLUG-CANARY-b.md",
                  "**From:** inspector\n**Subject:** SUBJ-CANARY\n**Asking for:** ASK-CANARY which one\n\nBODY-CANARY\n")
         self.put("_frozen/2026-10-11-vault-SLUG-CANARY-c.md", body)
@@ -942,7 +940,7 @@ class Privacy(Base):
         # the owner, 2026-10-30: every letter's header block is read, for its stem (the review of #2); never a body
         self.assertEqual(sorted(letters_opened), sorted(os.path.join(self.root, r) for r in (
             "amelia/2026-10-11-inspector-SLUG-CANARY-b.md", "vault/2026-10-11-orchestrator-SLUG-CANARY-a.md",
-            "claude_alpha/2026-10-11-vault-SLUG-CANARY-job-5.md")))      # v17.11 (Q26): the frozen letter is never opened
+            "claude_alpha/2026-10-11-vault-wo5-SLUG-CANARY.md")))      # v17.11 (Q26): the frozen letter is never opened
         self.assertEqual(sorted(p for p in opened if p.startswith(self.vault)),
                          sorted(os.path.join(self.vault, p) for p in (MOVED, LOG, os.path.join("Decisions", "D-0002 Kit.md"))))
         self.assertLessEqual(sum(reads), letters_source.CHUNK * 2 * len(letters_opened))   # header blocks, not letters

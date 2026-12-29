@@ -52,7 +52,7 @@ each gap you find, as above, `found: review`; step 9 comes after the build.
 8. **Each gap becomes a row of the unplanned board, which the vault files from your letter:** `factory board gap add
    <phase> <level> "<what is missing>" --kind <kind> --holds <ids>`, naming its question note. One at goal or task level
    holds its goal from opening. The design session with the owner settles it; the change that fills it closes it (`gap
-   close <gap-n> --by`).
+   close <gap> --by`).
 
 9. **After the build.** When the goal is accomplished, compare the kinds under its `## Misses` with the kinds this
    hunt found. A kind that keeps getting through, found in build more than in review, earns a step on

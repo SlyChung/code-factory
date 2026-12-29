@@ -19,11 +19,11 @@ NOW = F.NOW
 HOUR = 3600
 
 
-def run_request(wo, task="clock-t2"):
+def run_request(wo, task="p1-t2-builders"):
     return {"id": "2026-11-13-builders-%s-%s-ci" % (task, wo), "task": task, "wo": wo, "purpose": "x", "date": "2026-11-13"}
 
 
-def letter(box, wo, task="clock-t2"):
+def letter(box, wo, task="p1-t2-builders"):
     return {"box": box, "name": "2026-11-13-builders-%s-%s-which-bound.md" % (task, wo or "x"), "task": task,
             "date": "2026-11-13", "sender": "builders", "wo": wo, "subject": "which bound"}
 
@@ -101,7 +101,7 @@ class FreeOrder(HeldOrders):
         self.with_holds(waiting=[run_request(a)], now=NOW + HOUR)
         self.assertEqual(len(self.lines()), 1, self.poked)
         self.assertIn(b, self.lines()[0])
-        self.assertIn("%s (clock-t2) is held on the owner" % a, self.lines()[0])
+        self.assertIn("%s (p1-t2-builders) is held on the owner" % a, self.lines()[0])
         self.with_holds(waiting=[run_request(a)], now=NOW + 2 * HOUR)
         self.assertEqual(len(self.lines()), 1, "once per hold")
 
@@ -129,7 +129,7 @@ class OnHealth(HeldOrders):
         self.with_holds(waiting=[run_request(n)], now=NOW + HOUR)
         got = floor.health_at(floor.folder(self.config()), 24, datetime.timezone.utc, NOW + 2 * HOUR)
         self.assertEqual([(h["order"], h["task"], h["on"], h["who"]) for h in got["held"]],
-                         [(n, "clock-t2", "owner", "owner")])
+                         [(n, "p1-t2-builders", "owner", "owner")])
 
 
 class RealFiles(HeldOrders):
@@ -137,21 +137,21 @@ class RealFiles(HeldOrders):
     whose order numbers come back as numbers. A question letter naming the order holds it on its reader; a waiting run
     request naming it holds it on the owner; the order's own work-order letter, in its trade's mailbox, never holds it."""
 
-    def question(self, n, box="keeper", task="clock-t2", trade="builders"):
-        return self.put(box, "2026-11-13-%s-%s-%s-which-bound.md" % (trade, task, n),
+    def question(self, n, box="keeper", task="p1-t2-builders", trade="builders"):
+        return self.put(box, "2026-11-13-%s-%s-which-bound.md" % (trade, F.short(n)),
                         [("From", trade), ("To", box), ("Asking for", "a decision"), ("Task", task),
                          ("Subject", "which bound")], "Which bound applies?\n")
 
-    def run_waiting(self, n, task="clock-t2", trade="builders"):
+    def run_waiting(self, n, task="p1-t2-builders", trade="builders"):
         import test_fleetruns as R
         folder = os.path.join(self.root, "mail", "runs")
         os.makedirs(folder, exist_ok=True)
-        path = os.path.join(folder, "2026-11-13-%s-%s-%s-ci.md" % (trade, task, n))
+        path = os.path.join(folder, "2026-11-13-%s-%s-ci.md" % (trade, F.short(n)))
         with open(path, "w") as h:
             import getpass
             cwd = os.path.join(self.root, self.config().agents[trade]["dir"])
             os.makedirs(cwd, exist_ok=True)
-            h.write(R.request(task=task, wo=n.split("-")[1], sender=trade, cwd=cwd, user=getpass.getuser()))
+            h.write(R.request(task=task, wo=F.short(n)[2:], sender=trade, cwd=cwd, user=getpass.getuser()))
         return path
 
     def test_a_question_letter_naming_the_order_holds_it_on_its_reader(self):
@@ -196,7 +196,7 @@ class RealFiles(HeldOrders):
             self.floor_pass(now=NOW + HOUR)
         lines = [p[1] for p in self.poked if p[0] == "builders" and "is free" in p[1]]
         self.assertEqual(len(lines), 1, self.poked)
-        self.assertIn("%s (clock-t2) is held on keeper; %s (clock-t2) is free: take it up" % (a, b), lines[0])
+        self.assertIn("%s (p1-t2-builders) is held on keeper; %s (p1-t2-builders) is free: take it up" % (a, b), lines[0])
 
     def test_the_hold_lifts_when_the_letter_is_handled(self):
         n = self.first_order_out()

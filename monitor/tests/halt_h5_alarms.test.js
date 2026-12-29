@@ -16,10 +16,10 @@ function doc() {
       silent: [{ agent: "builders", since: "2026-10-12T11:00:00-04:00", held: true },
         { agent: "gauges", since: "2026-10-12T09:00:00-04:00" }], down: [], nolane: [] },
     floor: { findings: [{ tone: "red", what: "builders not working: 3 told, no reply", held: true }],
-      stuck: [{ order: "job-7", task: "clock-t2", stage: "tests", since: "2026-10-12T11:00:00-04:00", held: true }],
-      idle_free: [{ trade: "builders", hours: 30, free: "job-9", held: true }],
-      board: { for_owner: [{ order: "job-11", agent: "gauges", why: "held 30 h", held: true }] } },
-    stuck: [{ agent: "builders", letter: "2026-10-12-orchestrator-clock-t2-go.md", pokes: 3,
+      stuck: [{ order: "wo7", task: "p1-t2-builders", stage: "tests", since: "2026-10-12T11:00:00-04:00", held: true }],
+      idle_free: [{ trade: "builders", hours: 30, free: "wo9", held: true }],
+      board: { for_owner: [{ order: "wo11", agent: "gauges", why: "held 30 h", held: true }] } },
+    stuck: [{ agent: "builders", letter: "2026-10-12-orchestrator-t2-go.md", pokes: 3,
       since: "2026-10-12T11:00:00-04:00", held: true }],
   };
 }
@@ -37,7 +37,7 @@ test("each held item is still shown, muted, under held while halted", () => {
   assert.ok(texts.includes("held while halted: alarm: 5 of 9 agents silent"), texts.join("\n"));
   assert.ok(texts.includes("held while halted: builders: not answering since 11:00 (session up)"));
   assert.ok(texts.includes("held while halted: builders not working: 3 told, no reply"));
-  assert.ok(texts.includes("held while halted: held 30 h: job-11 (gauges)"));
+  assert.ok(texts.includes("held while halted: held 30 h: wo11 (gauges)"));
   assert.ok(texts.some((t) => /^held while halted: stuck: builders has not answered /.test(t)));
 });
 

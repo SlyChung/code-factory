@@ -13,6 +13,10 @@ import datetime
 import os
 import re
 import stat
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hooks"))
+import names  # noqa: E402
 
 GOALS, TASKS, SPECS, CONFORMANCE = os.path.join("Board", "Goals"), os.path.join("Board", "Tasks"), "Specs", "Conformance"
 MAX_BYTES = 256 * 1024                           # a note larger than this is not read (and is named)
@@ -22,8 +26,8 @@ TASK_STATES = ("planned", "open", "claimed", "held", "proposed done", "done")
 SECTION_STATES = ("planned", "built", "pending")
 RESULTS = ("passing", "failing", "pending", "owner run")       # and "replaced by <ids>"
 
-ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
-REQ_ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*-r[0-9]+")
+ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9_]+)*")
+REQ_ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*-r[0-9]+")   # the spec's, a goal's or a task's
 LINK_RE = re.compile(r"^\[\[([^\]|#]+)(?:#\^?([^\]|]+))?(?:\|[^\]]*)?\]\]$")
 TITLE_RE = re.compile(r"^#\s+(\S+)\s+·\s+(.+?)\s*$")
 REQ_LINE_RE = re.compile(r"^\s*-\s+(.+?)\s+\^([a-z0-9-]+)\s*$")
@@ -32,7 +36,7 @@ DATE_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 CHECK_RE = re.compile(r"^\s+check::\s*(.*?)\s*$")
 CHECKS = ("vault",)                              # the checks a requirement may name in place of a test (v12)
 TARGET_RE = re.compile(r"^(?:[0-9]{4}-[0-9]{2}(?:-[0-9]{2})?|later)$")
-PHASE_RE = re.compile(r"^[0-9]{1,3}(?:\.[0-9])?$")      # v14.2: a goal's phase:, a number, 0.5 allowed
+PHASE_RE = names.PHASE_NUMBER_RE                # a goal's phase:, a number, with a letter for one added between two (8b)
 # v14: a goal's setup (K4) and the owner's sign-off of its readiness review (K3), lines of the goal note's body
 SETUP_RE = re.compile(r"^setup::\s*(.*?)\s*$")
 SETUP_ITEM_RE = re.compile(r"^\s+-\s+(.*?)\s*$")
@@ -47,7 +51,7 @@ GAP_FOUND = ("build", "review")
 GAP_KINDS = ("silent", "contradiction", "interface", "untestable", "prerequisite", "ruling", "other")
 MISSES_HEADING_RE = re.compile(r"^##\s+misses\s*$", re.I)
 WIKILINK_RE = re.compile(r"\[\[([^\]|#]+)")
-TASK_LINK_RE = re.compile(r"(?:[a-z0-9]+-)+t[0-9]+")         # a task's board ID, as a question links the task it parks
+TASK_LINK_RE = names.TASK_RE                   # a task's name, as a question links the task it parks
 
 
 class Malformed(ValueError):
@@ -74,6 +78,15 @@ def one_look(vault):
         return contextlib.nullcontext()
     import board                                  # bin/board.py, which imports this module
     return board.look(vault)
+
+
+def goal_names(vault):
+    """v2.0.0 (K2): {any name of a goal, one it had too: the name it has}, from the board's record; {} in a vault without one, whose
+    goals never had another."""
+    if not os.path.isfile(os.path.join(vault, "Board", "record", "board.json")):
+        return {}
+    import board
+    return board.names_now(vault).goals
 
 
 def looks_once(fn):
@@ -204,7 +217,7 @@ def front_matter(text):
 
 
 def link(text):
-    """`[[clock-t1]]` -> ("clock-t1", None); `[[The Tick Clock#^clock-store-commits]]` -> (page, block)."""
+    """`[[p1-t1-builders]]` -> ("p1-t1-builders", None); `[[The Tick Clock#^clock-store-commits]]` -> (page, block)."""
     m = LINK_RE.match(_scalar(text))
     if not m:
         raise Malformed("a link is not [[...]]")
@@ -212,7 +225,7 @@ def link(text):
 
 
 def board_id(text):
-    """A list item naming a board note: `[[clock-t1]]` or a bare `clock-t1`."""
+    """A list item naming a board note: `[[p1-t1-builders]]` or a bare `p1-t1-builders`."""
     t = _scalar(text)
     return link(t)[0] if t.startswith("[[") else t
 
@@ -324,7 +337,7 @@ def parse_setup(lines):
 
 
 CARRIED_RE = re.compile(r"^\s*(?:-\s+)?carried forward::\s*(.*?)\s*$")
-# The review of #39 (K6): spaces around the hyphen optional, the requirement written whole (`clock-t9-r3`) or as the
+# The review of #39 (K6): spaces around the hyphen optional, the requirement written whole (`t9-r3`) or as the
 # suffix that completes the task's ID (`r3`), and a comma before the why optional, as the first factory writes it
 CARRIED_FORM_RE = re.compile(r"^\[\[([^\]|#]+)(?:\|[^\]]*)?\]\]\s*-\s*(?:`((?:[a-z0-9]+(?:-[a-z0-9]+)*-)?r[0-9]+)`\s*)?"
                              r",?\s*(.*?)(?:\s+·\s+to\s+\[\[([^\]|#]+)(?:\|[^\]]*)?\]\])?\s*$")
@@ -346,8 +359,8 @@ def parse_carried(lines):
                                     "<why>` (the requirement optional; `· to [[<goal>]]` at the end names the receiver)"))
             continue
         task, req = f.group(1).strip(), f.group(2)
-        if req and "-" not in req:                       # the suffix: it completes the linked task's ID
-            req = "%s-%s" % (task, req)
+        if req and "-" not in req:                       # the suffix: it completes the linked task's number
+            req = names.requirement(task, int(req[1:]))
         out.append({"task": task, "requirement": req, "to": f.group(4).strip() if f.group(4) else None,
                     "why": f.group(3).strip(), "line": i + 1})
     return out, problems
@@ -436,8 +449,8 @@ def parse_goal(text, nid):
     if target is not None and not TARGET_RE.match(target):
         raise Malformed("target is not a date, a month or later")
     phase = props.get("phase") or None
-    if phase is not None and not PHASE_RE.match(phase):
-        raise Malformed("phase is not a number (1, or 0.5: one decimal place at most)")
+    if phase is not None and not PHASE_RE.fullmatch(phase):
+        raise Malformed("phase is not a number, with a letter for one added between two (8, 8b)")
     title, reqs = title_and_requirements(body, nid)
     reviewed = [REVIEWED_RE.match(line).group(1) for line in body if REVIEWED_RE.match(line)]
     if len(reviewed) > 1:

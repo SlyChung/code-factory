@@ -47,8 +47,8 @@ def record():
     rec = board.Record()
 
     def order(n, status, since, **more):
-        rec.tasks["piece-t%d" % n] = {"id": "piece-t%d" % n, "front": {"component": REPOS[n], "rank": str(n)}}
-        rec.orders["job-%d" % n] = dict({"id": "job-%d" % n, "task": "piece-t%d" % n, "agent": "weavers", "kind": "one",
+        rec.tasks["p1-t18%02d-builders" % n] = {"id": "p1-t18%02d-builders" % n, "front": {"component": REPOS[n], "rank": str(n)}}
+        rec.orders["wo%d" % n] = dict({"id": "wo%d" % n, "task": "p1-t18%02d-builders" % n, "agent": "weavers", "kind": "one",
                                          "status": status, "since": since, "after": [], "links": [], "covers": []}, **more)
     order(41, "picked", NOW - 10 * MIN)
     order(42, "reported", NOW - 12 * MIN, report={"at": NOW - 12 * MIN})
@@ -78,7 +78,7 @@ def happenings():
     for n, wait in enumerate((9, 11, 13, 15, 22, 34)):
         t = NOW - (20 - 2 * n) * HOUR
         for event, at in (("told", t), ("picked", t + wait * MIN)):
-            out.append({"t": at, "event": event, "order": "job-%d" % (20 + n), "agent": "weavers", "repo": "loom_lib"})
+            out.append({"t": at, "event": event, "order": "wo%d" % (20 + n), "agent": "weavers", "repo": "loom_lib"})
     return out
 
 
@@ -96,13 +96,13 @@ def document():
         os.makedirs(os.path.join(root, "tools", "usage"))
         with open(conf.at_root(conf.gate["meter_file"]), "w") as h:
             json.dump(dict(week, limits={"seven_day": week}), h)
-        ready = {"weavers": ["job-%d" % n for n in (43, 44, 45, 46)]}
+        ready = {"weavers": ["wo%d" % n for n in (43, 44, 45, 46)]}
         land = {"landing": 1.0, "ceiling": 87, "used": 1.0, "line": 14.0, "holding": False}
         with open(places.state_path(conf), "w") as h:
             json.dump({"places": 8, "target": 8, "max": 8, "t": NOW - 20, "landing": land,
                        "fillable": {"n": 4, "orders": ready, "last": NOW - 20, "seconds": 34 * MIN}}, h)
-        held = {"job-41": {"agent": "weavers", "repo": REPOS[41], "place": "own", "picked": NOW - 10 * MIN},
-                "job-42": {"agent": "weavers", "repo": REPOS[42], "place": "extra", "picked": NOW - 70 * MIN,
+        held = {"wo41": {"agent": "weavers", "repo": REPOS[41], "place": "own", "picked": NOW - 10 * MIN},
+                "wo42": {"agent": "weavers", "repo": REPOS[42], "place": "extra", "picked": NOW - 70 * MIN,
                            "reported": NOW - 12 * MIN, "ruling": NOW - 6 * MIN}}
         with open(placelog.state_path(conf), "w") as h:
             json.dump({"t": NOW - 20, "since": NOW - 12 * 86400, "held": held, "ready": ready,

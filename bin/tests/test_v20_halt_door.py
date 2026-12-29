@@ -594,7 +594,7 @@ class Watcher(Halted):
         self.halt(NOW + MIN)
         got = self.turn(NOW + 2 * MIN)
         self.assertEqual(list(got), ["halt"])
-        r = self.run_board("add", "order", "clock-t2", "readers", where="planner")
+        r = self.add_order()
         self.assertEqual(r.returncode, 0, r.stderr)
         for k in range(3, 40):
             self.turn(NOW + k * MIN)
@@ -605,7 +605,7 @@ class Watcher(Halted):
         self.turn(NOW)
         self.assertEqual(self.run_board("idle", "readers", where="readers").returncode, 0)
         self.turn(NOW + 2 * MIN)
-        r = self.run_board("add", "order", "clock-t2", "readers", where="planner")
+        r = self.add_order()
         self.assertEqual(r.returncode, 0, r.stderr)
         for k in range(3, 40):
             self.turn(NOW + k * MIN)
@@ -724,7 +724,7 @@ class FactoryUp(unittest.TestCase):
         os.makedirs(os.path.dirname(record))
         with open(record, "w") as h:
             h.write(json.dumps({"since": "2026-12-10T12:00:00Z", "why": None, "now": False}))
-        code, out, err = box.run_up("up", "planner", CLAUDE_ARGS="'The kit started you for orders@clock-t2.'")
+        code, out, err = box.run_up("up", "planner", CLAUDE_ARGS="'The kit started you for orders@p1-t2-builders.'")
         self.assertNotEqual(code, 0)
         self.assertIn("halted since", out + err)
         self.assertNotIn("toy-planner", box.sessions())

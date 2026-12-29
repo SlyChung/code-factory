@@ -221,8 +221,8 @@ class Made(unittest.TestCase):
         rec = board.load(self.config.vault_dir)
         orders = sorted((oid, o["task"], o["agent"]) for oid, o in rec.orders.items())
         self.assertEqual([o[2] for o in orders], [rehearsal.TRADE] * 4)
-        self.assertEqual(sorted({o[1] for o in orders}), ["toy-t1", "toy-t2"])
-        self.assertEqual(rec.goals["toy-g1"]["front"]["state"], "working")
+        self.assertEqual(sorted({o[1] for o in orders}), ["p1-t1-workshop", "p1-t2-workshop"])
+        self.assertEqual(rec.goals["p1-toy1"]["front"]["state"], "working")
 
     def test_nothing_a_registered_factory_owns_is_written(self):
         self.assertEqual(self.m.snapshot(self.m.real, self.m.dispatch), self.before)
@@ -341,8 +341,8 @@ class Read(unittest.TestCase):
             t = time.mktime(time.localtime(t + 86400)[:3] + (12, 0, 0, 0, 0, -1))  # tomorrow's, or the making follows
         trade, inspector = rehearsal.TRADE, c.inspector
         rec = board.load(c.vault_dir)
-        first = sorted(oid for oid, o in rec.orders.items() if o["task"] == "toy-t1")
-        other = sorted(oid for oid, o in rec.orders.items() if o["task"] == "toy-t2")
+        first = sorted(oid for oid, o in rec.orders.items() if o["task"] == "p1-t1-workshop")
+        other = sorted(oid for oid, o in rec.orders.items() if o["task"] == "p1-t2-workshop")
 
         def as_(who, *argv, at):
             if argv[0] == "rule":                   # v22.2 (K1): the inspector files an answer
@@ -353,21 +353,21 @@ class Read(unittest.TestCase):
             return subprocess.run(["git", "-C", os.path.join(c.root, trade, repo), "rev-parse", "HEAD"],
                                   capture_output=True, text=True).stdout.strip()
 
-        # toy-t1: its tests, accepted; its code in the same session, confirmed; the session cleared; the next order
+        # p1-t1-workshop: its tests, accepted; its code in the same session, confirmed; the session cleared; the next order
         for n, oid in enumerate(first):
             at = t + n * 300
             board.settle(c.vault_dir, at)
             as_(trade, "pick", oid, at=at + 10)
-            as_(trade, "done", oid, "--commit", head("widgets"), "--test", "toy-t1-r1=test_widgets.py", at=at + 60)
+            as_(trade, "done", oid, "--commit", head("widgets"), "--test", "t1-r1=test_widgets.py", at=at + 60)
             as_(inspector, "rule", oid, "confirm", at=at + 120)
         theloop.record_clear(c, trade, "cleared", "%s confirmed" % first[1], t + 480)
-        # toy-t2's tests: denied, and denied again past board.denials_before_stuck
+        # p1-t2-workshop's tests: denied, and denied again past board.denials_before_stuck
         board.settle(c.vault_dir, t + 500)
         as_(trade, "pick", other[0], at=t + 540)
         for n in range(c.board["denials_before_stuck"] + 1):
-            as_(trade, "done", other[0], "--commit", head("gadgets"), "--test", "toy-t2-r1=test_gadgets.py",
+            as_(trade, "done", other[0], "--commit", head("gadgets"), "--test", "t2-r1=test_gadgets.py",
                 at=t + 600 + n * 60)
-            as_(inspector, "rule", other[0], "deny", "--failed", "toy-t2-r1", "the total of an empty list is not 0",
+            as_(inspector, "rule", other[0], "deny", "--failed", "t2-r1", "the total of an empty list is not 0",
                 at=t + 630 + n * 60)
         board.job_log(c.vault_dir, "start", "spec@0a1b2c3d", c.planner, t + 900)
         db = c.at_root(c.monitor["history_db"])
@@ -377,7 +377,7 @@ class Read(unittest.TestCase):
             h.execute("INSERT INTO sessions VALUES ('s-2', ?, ?, 20000)", (trade, t + 500))
             for n, stem in enumerate(sorted(set(c.agents) - {trade})):     # package 19: every agent's first session
                 h.execute("INSERT INTO sessions VALUES (?, ?, ?, 20000)", ("s-first-%d" % n, stem, t + 20 + n))
-        # V20 addendum (A4): the pace held while toy-t1's code order ran to its verdict, and lifted before toy-t2's pick;
+        # V20 addendum (A4): the pace held while p1-t1-workshop's code order ran to its verdict, and lifted before p1-t2-workshop's pick;
         # `factory probe` measured every subagent definition
         self.hold(t + 330, t + 450)
         self.probes(t + 1000)
@@ -520,7 +520,7 @@ class Read(unittest.TestCase):
         """V20 addendum (A4): a new order picked while the pace held is the pace row failing."""
         import board
         c, t = self.config, time.time()
-        new = sorted(oid for oid, o in board.load(c.vault_dir).orders.items() if o["task"] == "toy-t1")[0]
+        new = sorted(oid for oid, o in board.load(c.vault_dir).orders.items() if o["task"] == "p1-t1-workshop")[0]
         self.hold(t)
         self.assertTrue(self.rows()["pace"].startswith("not seen"), self.rows()["pace"])
         board.settle(c.vault_dir, t + 5)

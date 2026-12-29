@@ -98,7 +98,7 @@ class DecisionBy(Everyday):
 class InterfaceContract(Everyday):
     def test_an_interface_page_that_is_not_a_contract(self):
         self.write(IFACE, "---\ntype: interface\ntags: [spec, interface]\n---\n\n# Store to Ledger\n\n"
-                          "## The store hands each tick to the ledger\nstate:: planned · tasks:: [[clock-t3]] ^iface-hand-off\n\n"
+                          "## The store hands each tick to the ledger\nstate:: planned · tasks:: [[p1-t3-builders]] ^iface-hand-off\n\n"
                           "Each committed tick is handed to the ledger once, in order.\n")
         got = self.found("interface.contract")
         self.assertEqual([p for p, _ in got], [IFACE] * 3)

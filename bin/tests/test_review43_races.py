@@ -49,7 +49,7 @@ class Races(R.Base):
         board.convert(self.vault, now=R.NOW)
         self.orders = []
         for n in range(1, N + 1):
-            oid = board.add_order(self.vault, "clock-t2", "builders", now=R.NOW, number="wo-%d" % (20 + n))
+            oid = board.add_order(self.vault, "p1-t2-builders", "builders", now=R.NOW, number="wo%d" % (20 + n))
             board.settle(self.vault, now=R.NOW)
             board.pick(self.vault, oid, who="builders", now=R.NOW)
             self.orders.append(oid)
@@ -77,7 +77,7 @@ class Races(R.Base):
         calls = []
         for n in range(N):
             calls.append(lambda n=n: board.idle(self.vault, "builders", who="kit", now=R.NOW))
-            calls.append(lambda n=n: board.change(self.vault, "gauge-t1", {"rank": str(n + 1)}, who="keeper", now=R.NOW))
+            calls.append(lambda n=n: board.change(self.vault, "p1-t1301-builders", {"rank": str(n + 1)}, who="keeper", now=R.NOW))
         errors = together(calls)
         self.assertEqual(errors, [])
         entries = board.log_entries(self.vault)[before:]

@@ -17,7 +17,7 @@ sys.path.insert(0, BIN)
 OWNER = "kit"
 
 
-def entry(rid, user=OWNER, sudo=False, problem=None, fp="f1", task="clock-t2", sender="builders",
+def entry(rid, user=OWNER, sudo=False, problem=None, fp="f1", task="p1-t2-builders", sender="builders",
           purpose="list the builders' folder", lines=None, running=None, batch=None):
     return {"id": rid, "path": "/q/%s.md" % rid, "problem": problem, "fingerprint": fp, "task": None if problem else task,
             "from": None if problem else sender, "user": None if problem else user, "sudo": sudo,
@@ -25,9 +25,9 @@ def entry(rid, user=OWNER, sudo=False, problem=None, fp="f1", task="clock-t2", s
             "lines": lines if lines is not None else ["run request %s, fingerprint %s" % (rid, fp), "", "the file", ""]}
 
 
-A = "2026-10-29-builders-clock-t2-a-first"
-B = "2026-10-29-builders-clock-t2-b-second"
-C = "2026-10-29-builders-clock-t2-c-third"
+A = "2026-10-29-builders-t2-a-first"
+B = "2026-10-29-builders-t2-b-second"
+C = "2026-10-29-builders-t2-c-third"
 
 
 class Machine(unittest.TestCase):
@@ -91,7 +91,7 @@ class TheList(Machine):
         self.assertEqual(self.fc.press(st, "esc"), ("quit",))
 
     def test_h_toggles_the_last_verdicts(self):
-        handled = [{"id": "2026-10-28-builders-clock-t1-x", "verdict": "ran, exit 0"}]
+        handled = [{"id": "2026-10-28-builders-t1-x", "verdict": "ran, exit 0"}]
         self.load(entry(A), handled=handled)
         self.assertFalse(self.st.show_handled)
         self.keys("h")
@@ -154,7 +154,7 @@ class ThePreview(Machine):
     def test_a_request_being_run_offers_only_back_and_cannot_be_denied(self):
         # the review of #4: a request claimed in running/, by a run elsewhere or left by one that stopped short
         self.load(entry(A, running="2026-11-01 21:30"), entry(B))
-        rows = [text for text, _ in self.fc.render(self.st, 100, 30) if "clock-t2" in text]
+        rows = [text for text, _ in self.fc.render(self.st, 100, 30) if "p1-t2-builders" in text]
         self.assertIn("running since 2026-11-01 21:30", rows[0])
         self.keys("enter")
         self.assertEqual(self.fc.buttons(self.st), ["Back"])
@@ -217,7 +217,7 @@ class TheReason(Machine):
         self.assertEqual(self.st.reason, "")
 
 
-G = "clock-g3-open"
+G = "p1-clock3-open"
 
 
 class Batches(Machine):
@@ -316,7 +316,7 @@ class TheScreen(Machine):
     def test_a_row_shows_its_number_task_sender_root_or_sudo_and_purpose_cut_to_the_width(self):
         self.load(entry(A, user="root", purpose="x" * 300), entry(B, sudo=True), entry(C, problem="missing purpose"))
         lines = [text for text, _ in self.fc.render(self.st, 80, 30)]
-        rows = [l for l in lines if "clock-t2" in l or "invalid" in l]
+        rows = [l for l in lines if "p1-t2-builders" in l or "invalid" in l]
         self.assertTrue(rows[0].lstrip().startswith("1") and "ROOT" in rows[0] and "builders" in rows[0], rows)
         self.assertIn("sudo", rows[1])
         self.assertIn("invalid: missing purpose", rows[2])
@@ -488,7 +488,7 @@ class UnderAPty(Console):
         self.assertIn("refused:", out)
         self.assertIn("changed since it was shown", out)
         self.assertEqual(self.ran(), 0)
-        self.assertIn("refused:", self.run_shown("2026-10-29-builders-clock-t2-gone", shown_print), "a request gone")
+        self.assertIn("refused:", self.run_shown("2026-10-29-builders-t2-gone", shown_print), "a request gone")
 
     def test_ctrl_c_on_the_list_closes_it_cleanly(self):
         self.spawn()
@@ -521,7 +521,7 @@ class UnderAPty(Console):
         handled = self.P("correspondence/runs/handled")
         os.makedirs(handled, exist_ok=True)
         for i in range(50):
-            path = os.path.join(handled, "2026-10-%02d-builders-clock-t2-v%02d.verdict.md" % (1 + i % 28, i))
+            path = os.path.join(handled, "2026-10-%02d-builders-t2-v%02d.verdict.md" % (1 + i % 28, i))
             with open(path, "w") as h:
                 h.write("**Verdict:** ran, exit %d\n" % i)
             os.utime(path, (1_000_000 + i, 1_000_000 + i))

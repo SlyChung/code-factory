@@ -44,38 +44,38 @@ def ready_for_review(root):
         path = os.path.join(tasks, name)
         with open(path) as h:
             text = h.read()
-        if 'goal: "[[clock-g2]]"' in text:
+        if 'goal: "[[p1-clock2]]"' in text:
             with open(path, "w") as h:
                 h.write(re.sub(r"(?m)^state: .*$", "state: done", text))
-    goal = os.path.join(vault, "Board", "Goals", "clock-g2.md")
+    goal = os.path.join(vault, "Board", "Goals", "p1-clock2.md")
     with open(goal) as h:
         text = h.read()
     with open(goal, "w") as h:
         h.write(text.replace("state: working", "state: ready for review"))
-    with open(os.path.join(vault, "Conformance", "clock-g2.md"), "w") as h:
-        h.write('---\ntype: conformance\ntask: "[[clock-g2]]"\naccepted: 0b1c2d3\ntags: [conformance]\n---\n\n# clock-g2\n\n'
+    with open(os.path.join(vault, "Conformance", "p1-clock2.md"), "w") as h:
+        h.write('---\ntype: conformance\ntask: "[[p1-clock2]]"\naccepted: 0b1c2d3\ntags: [conformance]\n---\n\n# p1-clock2\n\n'
                 "| Requirement | Test | Result | Commit |\n| --- | --- | --- | --- |\n"
-                "| clock-g2-r1 | tests/test_system.py::test_no_job_outside_the_clock | passing | 0b1c2d3 |\n")
-    with open(os.path.join(root, "correspondence", "amelia", "2026-10-29-vault-clock-g2-ready-for-sign-off.md"), "w") as h:
-        h.write("**From:** vault\n**To:** amelia\n**Date:** 2026-10-29\n**Subject:** clock-g2 is ready for your sign-off\n"
+                "| p1-clock2-r1 | tests/test_system.py::test_no_job_outside_the_clock | passing | 0b1c2d3 |\n")
+    with open(os.path.join(root, "correspondence", "amelia", "2026-10-29-vault-p1-clock2-ready-for-sign-off.md"), "w") as h:
+        h.write("**From:** vault\n**To:** amelia\n**Date:** 2026-10-29\n**Subject:** p1-clock2 is ready for your sign-off\n"
                 "**Asking for:** a decision: sign the phase off\n\nAn invented letter for the toy factory's board sample.\n")
 
 
 GAPS = (   # v17.2 (K3): invented gap notes for the Design sample: (goal, title, found, kind, day, settled, links)
-    ("clock-g1", "Which clock does the store read", "build", "silent", "2026-09-08", True, ""),
-    ("clock-g1", "Two answers for a missed tick", "build", "contradiction", "2026-09-12", True, ""),
-    ("clock-g1", "The tick event nobody raises", "build", "interface", "2026-09-15", True, ""),
-    ("clock-g1", "When a tick arrives late", "build", "silent", "2026-09-19", True, ""),
-    ("clock-g1", "The clock's zone", "review", "silent", "2026-08-28", True, ""),
-    ("clock-g2", "What the store keeps of a tick", "review", "silent", "2026-10-01", True, ""),
-    ("clock-g2", "The ledger's lag", "review", "untestable", "2026-10-02", True, ""),
-    ("clock-g2", "A commit that fails halfway", "build", "silent", "2026-10-20", False, "[[clock-t5]]"),
-    ("clock-g2", "The ledger key", "build", "prerequisite", "2026-10-27", False, "[[clock-t9]]"),
-    ("clock-g3", "Balancing across a month's end", "review", "silent", "2026-10-28", False, ""))
+    ("p1-clock1", "Which clock does the store read", "build", "silent", "2026-09-08", True, ""),
+    ("p1-clock1", "Two answers for a missed tick", "build", "contradiction", "2026-09-12", True, ""),
+    ("p1-clock1", "The tick event nobody raises", "build", "interface", "2026-09-15", True, ""),
+    ("p1-clock1", "When a tick arrives late", "build", "silent", "2026-09-19", True, ""),
+    ("p1-clock1", "The clock's zone", "review", "silent", "2026-08-28", True, ""),
+    ("p1-clock2", "What the store keeps of a tick", "review", "silent", "2026-10-01", True, ""),
+    ("p1-clock2", "The ledger's lag", "review", "untestable", "2026-10-02", True, ""),
+    ("p1-clock2", "A commit that fails halfway", "build", "silent", "2026-10-20", False, "[[p1-t5-builders]]"),
+    ("p1-clock2", "The ledger key", "build", "prerequisite", "2026-10-27", False, "[[p1-t9-builders]]"),
+    ("p1-clock3", "Balancing across a month's end", "review", "silent", "2026-10-28", False, ""))
 
 
 def with_gaps(root):
-    """The sample with GAPS filed as question notes (dated by their files' times), clock-g2's and clock-g3's reviews."""
+    """The sample with GAPS filed as question notes (dated by their files' times), p1-clock2's and p1-clock3's reviews."""
     import datetime
     for goal, title, found, kind, day, settled, links in GAPS:
         folder = os.path.join(root, "vault", "Questions", goal)
@@ -87,9 +87,9 @@ def with_gaps(root):
         t = datetime.datetime.fromisoformat(day + "T12:00:00").replace(tzinfo=TZ).timestamp()
         os.utime(path, (t, t))
     os.makedirs(os.path.join(root, "vault", "Design"), exist_ok=True)
-    for goal, text in (("clock-g2", "# clock-g2 readiness review\n\n- [x] [[The Ledger#^ledger-post]] ready\n\n## Gap hunt\n\n"
+    for goal, text in (("p1-clock2", "# p1-clock2 readiness review\n\n- [x] [[The Ledger#^ledger-post]] ready\n\n## Gap hunt\n\n"
                         "Steps 1 to 8. Found: silent 1 \u00b7 untestable 1.\n\n## Misses\n"),
-                       ("clock-g3", "# clock-g3 readiness review\n\n- [ ] [[The Ledger#^ledger-balance]] the month's end\n")):
+                       ("p1-clock3", "# p1-clock3 readiness review\n\n- [ ] [[The Ledger#^ledger-balance]] the month's end\n")):
         with open(os.path.join(root, "vault", "Design", goal + " readiness review.md"), "w") as h:
             h.write(text)
 

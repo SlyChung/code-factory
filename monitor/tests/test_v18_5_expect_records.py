@@ -15,9 +15,9 @@ class Records(unittest.TestCase):
         self.addCleanup(shutil.rmtree, d, True)
         h = os.path.join(d, "handled")
         os.makedirs(h)
-        rid = "2026-11-09-pipeworks-clock-t5-a-proof"
+        rid = "2026-11-09-pipeworks-t5-a-proof"
         with open(os.path.join(h, rid + ".md"), "w") as f:
-            f.write("---\ntask: clock-t5\nfrom: pipeworks\nbatch: fix\n---\n")
+            f.write("---\ntask: p1-t5-builders\nfrom: pipeworks\nbatch: fix\n---\n")
         with open(os.path.join(h, rid + ".verdict.md"), "w") as f:
             f.write("**Verdict:** expectation not met (ran, exit 0)\n**When:** 2026-11-09T10:00:00Z\n**By:** amelia\n")
         got = efficiency_records.read_runs(d)

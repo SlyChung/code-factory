@@ -40,6 +40,9 @@ import os
 import sys
 import time
 
+sys.path[:0] = [p for p in (os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hooks"),) if p not in sys.path]
+import names as naming  # noqa: E402
+
 KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 NOT_WORK = ("mail", "issue", "question", "gap", "merge", "met", "built")   # orders outside the count
@@ -428,18 +431,18 @@ def is_work(o):
 def in_work(rec, stem):
     """The agent's work orders from its pick to its verdict: picked or reported. -> [order]"""
     return sorted((o for o in rec.orders.values() if o.get("agent") == stem and is_work(o)
-                   and o.get("status") in ("picked", "reported")), key=lambda o: o["id"])
+                   and o.get("status") in ("picked", "reported")), key=lambda o: naming.sort_key(o["id"]))
 
 
 def busy(rec, stem):
     """Everything the agent has in work: any order of its own picked, and its work orders reported."""
     return sorted((o for o in rec.orders.values() if o.get("agent") == stem and (
-        o.get("status") == "picked" or (o.get("status") == "reported" and is_work(o)))), key=lambda o: o["id"])
+        o.get("status") == "picked" or (o.get("status") == "reported" and is_work(o)))), key=lambda o: naming.sort_key(o["id"]))
 
 
 def to_rule(rec):
     """The reports waiting for the inspector's verdict."""
-    return sorted((o for o in rec.orders.values() if o.get("status") == "reported"), key=lambda o: o["id"])
+    return sorted((o for o in rec.orders.values() if o.get("status") == "reported"), key=lambda o: naming.sort_key(o["id"]))
 
 
 def at_once(rec, orders):
@@ -485,7 +488,7 @@ def pickable(rec, stem):
     import board
     import closing
     mine, st = in_work(rec, stem), closing.of(rec)
-    return [o for o in sorted(rec.orders.values(), key=lambda o: o["id"])
+    return [o for o in sorted(rec.orders.values(), key=lambda o: naming.sort_key(o["id"]))
             if o.get("agent") == stem and o.get("status") == "open" and is_work(o) and not board.unresolved(rec, o)
             and clash(rec, o, mine) is None and not (st.on and st.still(o.get("task"), o))]
 
@@ -530,7 +533,7 @@ def to_rule_now(config, rec, stem=None, now=None):
     the limit is queued, its place parked (counted by repository, as the inspector rules them)."""
     waiting = [o for o in to_rule(rec) if stem is None or o.get("agent") != stem or o.get("kind") == "met"]
     import closing                                # v22.3 (K2): goal work's reports first, then as before
-    waiting.sort(key=lambda o: (closing.report_key(config, rec, o, now), o["id"]))
+    waiting.sort(key=lambda o: (closing.report_key(config, rec, o, now), naming.sort_key(o["id"])))
     limit, first = rulings_limit(config), []
     for o in waiting:
         if len(first) >= limit:
@@ -668,8 +671,7 @@ def pick_key(config, rec, scores, o):
     tier = (closing.tier(rec, o),)                # v22.3 (K2)
     if score.on(config):
         return tier + (0 if order_class(rec, o) == 0 else 1,) + score.sort_key(rec, o["id"], scores)
-    m = board.ORDER_RE.match(o["id"])
-    return tier + (order_class(rec, o), board._rank(rec, o.get("task")), int(m.group(1)) if m else 0)
+    return tier + (order_class(rec, o), board._rank(rec, o.get("task")), board.order_number(o["id"]) or 0)
 
 
 def fill(config, rec, now=None, places=None, skip=(), later=()):

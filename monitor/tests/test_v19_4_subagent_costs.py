@@ -148,7 +148,7 @@ class Served(EE.Endpoint):
     """GET /api/efficiency carries the orders table, each row with its subagents: the figures file's source."""
 
     def test_the_document_carries_the_order_rows(self):
-        order = "wo-%d" % 7
+        order = "wo7"
         self.store.track_orders(lambda stem: order if stem == "trade-a" else None)
         self.at(2.1)
         self.store.observe("agent", agent("trade-a", kind="trade", t=self.t[0]))

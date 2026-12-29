@@ -36,13 +36,9 @@
     return { view: view, id: null };
   }
 
-  // A letter's Mail id (its file name without .md) -> the task's or goal's ID its name carries, else null. The kit's
-  // hooks/mailnames.py LETTER_RE: <date>-<sender>[-<task>][-wo-<n>]-<slug>; no slug word is task-shaped.
-  var LETTER_RE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9][a-z0-9_]*-(?:((?:(?![tg][0-9]+-)[a-z0-9]+-)+?[tg][0-9]+)-)?(?:wo-[0-9]+-)?[a-z0-9]+(?:-[a-z0-9]+)*$/;
-  function taskOf(id) {
-    var m = LETTER_RE.exec(String(id == null ? "" : id));
-    return m && m[1] ? m[1] : null;
-  }
+  // The task (or the goal) a letter is about, by its full name: the collector reads the letter's name with the kit's own
+  // parser and the board (collector.py _asking); a screen never reads a name itself (v2.0.0, K2). Else null.
+  function taskOf(msg) { return (msg && msg.task) || null; }
 
   // Local time of the given Date: "Fri 09 Oct · 09:01:42" (24h).
   function formatClock(d) {
@@ -356,7 +352,7 @@
   }
 
   // v16.6 (K2): the line under a lane's name, from the collector's `on` (collector/lane_line.py), most specific first:
-  // "clock-t4 · job-12 · tests", else "answering <slug> from <sender>", else "waiting on R-57", else "idle since 21:40";
+  // "p1-t4-builders · wo12 · tests", else "answering <slug> from <sender>", else "waiting on p1-t4-run57", else "idle since 21:40";
   // then "· writing tests for 6 min". -> {parts: [{text, href?, cls?}], text} or null when the collector sent none.
   function laneLine(on, nowMs, offsetMin) {
     if (!on || typeof on !== "object") return null;
@@ -369,7 +365,7 @@
     } else if (on.letter) {
       parts.push({ text: "answering " }, { text: on.letter.slug, cls: "mono" }, { text: " from " + on.letter.sender });
     } else if (on.run) {
-      parts.push({ text: "waiting on " + (on.run.number ? "R-" + on.run.number : "a run request") });
+      parts.push({ text: "waiting on " + (on.run.name || "a run request") });
     } else if (on.idle_since) {
       var t = Date.parse(on.idle_since);
       if (isFinite(t)) {

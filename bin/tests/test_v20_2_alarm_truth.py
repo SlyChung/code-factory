@@ -99,7 +99,7 @@ class Future(Truth):
         later = NOW + 5400                                  # an hour and a half ahead
         for stem in ("builders", "readers"):
             fleetwatch.record(self.config(), {"kind": "silent", "agent": stem, "since": later, "t": NOW - 60})
-        for stem in ("t1", "t2", "t3"):
+        for stem in ("hand1", "hand2", "hand3"):
             fleetwatch.record(self.config(), {"kind": "silent", "agent": stem, "since": NOW - 1200, "t": NOW - 60})
         self.run_at(NOW)
         self.run_at(NOW + 60)

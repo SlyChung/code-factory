@@ -34,13 +34,13 @@ class BoardJobs(P.Planner):
     def test_board_jobs_lists_it_for_the_planner(self):
         # v19.3 (K1): retargeted from the orchestrator: a task with no orders yet is a line on the planner's list
         self.phase_open()
-        self.task("clock-t5")
+        self.task("p1-t5-builders")
         import board
         lines = []
         board.run(["jobs", "planner"], self.config(), "planner", NOW, out=lines.append)
-        self.assertEqual([l for l in lines if "clock-t5" in l and "nears opening with no work orders" in l],
-                         [l for l in lines if "clock-t5" in l])
-        self.assertTrue([l for l in lines if "clock-t5" in l], lines)
+        self.assertEqual([l for l in lines if "p1-t5-builders" in l and "nears opening with no work orders" in l],
+                         [l for l in lines if "p1-t5-builders" in l])
+        self.assertTrue([l for l in lines if "p1-t5-builders" in l], lines)
 
 
 for _name in [n for n in dir(P.Planner) if n.startswith("test")]:    # the planner's own tests run in their file

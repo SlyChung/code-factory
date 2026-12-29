@@ -20,31 +20,31 @@ NOW = S.NOW
 class Jobs(S.Status):
     def setUp(self):
         super().setUp()
-        board.change(self.vault, "gauge-t1", {"rank": "1"}, who="vault", now=NOW)      # gauge-t1 before clock-t2 (2)
+        board.change(self.vault, "p1-t1301-builders", {"rank": "1"}, who="vault", now=NOW)      # p1-t1301-builders before p1-t2-builders (2)
 
     def ids(self, agent="builders"):
         return [j["order"] for j in board.jobs(board.load(self.vault), agent)]
 
     def test_the_order_of_a_sample_list(self):
-        free_late = self.order(task="clock-t2")                 # free, rank 2
-        free_soon = self.order(task="gauge-t1")                 # free, rank 1
-        first = self.order(task="clock-t2")                     # linked: second comes after it
-        second = self.order(task="clock-t2", after=[first])     # linked, held on first
-        other = self.order(task="gauge-t1", agent="readers")
+        free_late = self.order(task="p1-t2-builders")                 # free, rank 2
+        free_soon = self.order(task="p1-t1301-builders")                 # free, rank 1
+        first = self.order(task="p1-t2-builders")                     # linked: second comes after it
+        second = self.order(task="p1-t2-builders", after=[first])     # linked, held on first
+        other = self.order(task="p1-t1301-builders", agent="readers")
         self.settle()
-        doing = self.order(task="clock-t2")
+        doing = self.order(task="p1-t2-builders")
         self.settle()
         board.pick(self.vault, doing, who="builders", now=NOW)
         self.assertEqual(self.ids(), [doing, first, free_soon, free_late, second])
         self.assertEqual(self.ids("readers"), [other])
         lines = board.job_lines(board.load(self.vault), "builders")
-        self.assertIn("%s · held · clock-t2 · rank 2 · linked · waits on %s" % (second, first), lines[-1])
+        self.assertIn("%s · held · p1-t2-builders · rank 2 · linked · waits on %s" % (second, first), lines[-1])
         self.assertTrue(lines[0].startswith("1. %s · picked" % doing), lines[0])
 
     def test_a_held_linked_order_lets_a_free_one_rise_above_it(self):
-        linked = self.order(task="gauge-t1")
-        after = self.order(task="gauge-t1", after=[linked])
-        free = self.order(task="clock-t2")
+        linked = self.order(task="p1-t1301-builders")
+        after = self.order(task="p1-t1301-builders", after=[linked])
+        free = self.order(task="p1-t2-builders")
         self.settle()
         self.assertEqual(self.ids(), [linked, free, after])
         board.pick(self.vault, linked, who="builders", now=NOW)
@@ -52,8 +52,8 @@ class Jobs(S.Status):
         self.assertEqual(self.ids(), [free, linked, after], "the free order rises above the held linked one")
 
     def test_a_freed_order_returns_at_its_priority(self):
-        soon = self.order(task="gauge-t1")
-        late = self.order(task="clock-t2")
+        soon = self.order(task="p1-t1301-builders")
+        late = self.order(task="p1-t2-builders")
         self.settle()
         board.pick(self.vault, soon, who="builders", now=NOW)
         board.stuck(self.vault, soon, "nothing to name", who="builders", now=NOW)

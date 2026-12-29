@@ -126,7 +126,7 @@ class Picks(D.Halted):
     """H-3: a pick asks the door first."""
 
     def open_order(self, stem="readers"):
-        r = self.run_board("add", "order", "clock-t2", stem, where="planner")
+        r = self.add_order(stem=stem)
         self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout.split()[0]
 
@@ -149,7 +149,7 @@ class Picks(D.Halted):
         import theloop
         self.assertEqual(theloop.read_state(self.config()), {}, "no loop state: the one-order check has nothing")
         self.halt(NOW)
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         r = self.run_board("pick", self.other, where="builders")
         self.assert_refused_halted(r, self.other)
 
@@ -164,7 +164,7 @@ class Picks(D.Halted):
         self.assertEqual(self.run_board("pick", oid, where="readers").returncode, 0)
         self.turn(NOW)
         self.halt(NOW + MIN)
-        self.b("done", self.wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one")
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         r = self.run_board("stuck", oid, "--where", "the parser", "--why", "it hangs and no log says why",
                            where="readers")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

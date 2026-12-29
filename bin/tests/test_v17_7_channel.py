@@ -73,7 +73,7 @@ class Channel(C.CheckFixture):
         stale = self.vault_check()
         self.assertEqual([f["rule"] for f in stale], ["spec.stale"])
         self.assertIn("builders", stale[0]["found"])
-        self.edit("Board/Tasks/clock-t3.md", "rank:", 'tables: ["[[The Tick Clock#^names-table]]"]\nrank:')
+        self.edit("Board/Tasks/p1-t3-builders.md", "rank:", 'tables: ["[[The Tick Clock#^names-table]]"]\nrank:')
         self.assertEqual(self.vault_check(), [], "a task that is not done names the mark")
         # 6
         second = M.PKG + "-hourly"

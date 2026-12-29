@@ -78,23 +78,23 @@ class FirstFactory(C.Running):
         """The review of #43 (item 3): a letter from a sender that is neither an agent nor the owner, an old package
         folder with no cover letter, and a mailbox with dozens of letters waiting. None becomes a link; none stops the
         install."""
-        wo = lambda n: "wo-%d" % n          # noqa: E731
+        wo = lambda n: "wo%d" % n          # noqa: E731
         for box in ("builders", "conductor"):
-            self.letter(box, "2026-11-28-stranger-clock-t20-%s-which-branch.md" % wo(561),
-                        [("From", "stranger"), ("To", box), ("Asking for", "a reply: which branch?"), ("Task", "clock-t20")],
+            self.letter(box, "2026-11-28-stranger-%s-which-branch.md" % wo(561),
+                        [("From", "stranger"), ("To", box), ("Asking for", "a reply: which branch?"), ("Task", "p1-t20-builders")],
                         hours_ago=5)
-        self.put("correspondence/builders/2026-11-01-conductor-clock-t20-%s-pack/table.json" % wo(561), "[]\n",
+        self.put("correspondence/builders/2026-11-01-conductor-%s-pack/table.json" % wo(561), "[]\n",
                  hours_ago=600)
         for k in range(40):
-            self.letter("tanners", "2026-11-28-builders-clock-t25-note-%d.md" % k,
+            self.letter("tanners", "2026-11-28-builders-t25-note-%d.md" % k,
                         [("From", "builders"), ("To", "tanners"), ("Asking for", "awareness, no action"),
-                         ("Task", "clock-t25")], hours_ago=3 + k / 10.0)
+                         ("Task", "p1-t25-builders")], hours_ago=3 + k / 10.0)
         self.install()
         rec = board.load(self.P("vault"))
         letters = [q.get("letter") or "" for q in rec.questions.values()]
         self.assertFalse([l for l in letters if "stranger" in l or "-pack" in l or "-note-" in l], letters)
-        self.assertNotEqual(rec.orders[wo(561)]["status"], "held", "a stranger's letter holds nothing")
-        self.assertEqual([(l["kind"]) for l in rec.orders[wo(566)].get("links") or []], ["run"],
+        self.assertNotEqual(rec.find(wo(561))[1]["status"], "held", "a stranger's letter holds nothing")
+        self.assertEqual([(l["kind"]) for l in rec.find(wo(566))[1].get("links") or []], ["run"],
                          "the tanners' order held on its rerun alone; forty notes hold nothing")
 
     def test_each_order_a_free_order_of_its_task_at_its_stage_s_status_in_its_agent_s_hands(self):
@@ -123,14 +123,14 @@ class FirstFactory(C.Running):
         self.assertEqual(board.for_owner(rec, time.time() + 3600, 24), [], "the held limit counts from the install")
 
     def test_a_note_it_cannot_read_stops_the_install_before_anything_is_written(self):
-        bad = self.P("vault/Board/Tasks/clock-t26.md")
+        bad = self.P("vault/Board/Tasks/p1-t26-builders.md")
         with open(bad) as h:
             text = h.read()
         with open(bad, "w") as h:
             h.write(text.replace("---\n", "", 1))          # no front matter left
         code, out = self.kit_cmd(self.TARGET, "--yes")
         self.assertNotEqual(code, 0)
-        self.assertIn("Board/Tasks/clock-t26.md", out)
+        self.assertIn("Board/Tasks/p1-t26-builders.md", out)
         self.assertFalse(os.path.exists(self.P("vault/Board/record")), "nothing written")
         with open(self.toml) as h:
             self.assertRegex(h.read(), r'(?m)^kit_release = "%s"' % re.escape(self.FROM))
@@ -151,18 +151,18 @@ class SeveralHundred(unittest.TestCase):
         root = tempfile.mkdtemp()
         vault = os.path.join(root, "vault")
         os.makedirs(os.path.join(vault, "Board", "Goals"))
-        with open(os.path.join(vault, "Board", "Goals", "tick-g1.md"), "w") as h:
-            h.write("---\ntype: goal\nid: tick-g1\nphase: 1\nstate: working\ntags: [goal]\n---\n\n# tick-g1 · Ticks\n\n"
-                    "## Requirements\n\n- Ticks run. ^tick-g1-r1\n")
+        with open(os.path.join(vault, "Board", "Goals", "p1-tick1.md"), "w") as h:
+            h.write("---\ntype: goal\nid: p1-tick1\nphase: 1\nstate: working\ntags: [goal]\n---\n\n# p1-tick1 · Ticks\n\n"
+                    "## Requirements\n\n- Ticks run. ^p1-tick1-r1\n")
         for n in range(1, 401):
-            d = os.path.join(vault, "Board", "Tasks", "tick-g1")
+            d = os.path.join(vault, "Board", "Tasks", "p1-tick1")
             os.makedirs(d, exist_ok=True)
             log = "".join("- 11-%02d moved, line %d of a long log\n" % (1 + i % 28, i) for i in range(60))
-            with open(os.path.join(d, "tick-t%d.md" % n), "w") as h:
-                h.write("---\ntype: task\nid: tick-t%d\ngoal: \"[[tick-g1]]\"\nbuilds: []\ncomponent: clock\n"
+            with open(os.path.join(d, "p1-t23%02d-builders.md" % n), "w") as h:
+                h.write("---\ntype: task\nid: p1-t23%02d-builders\ngoal: \"[[p1-tick1]]\"\nbuilds: []\ncomponent: clock\n"
                         "waits_for: [%s]\nrank: %d\nstate: done\norders: []\nholds: []\ntags: [task]\n---\n\n"
-                        "# tick-t%d · Tick %d\n\n## Requirements\n\n- Tick %d is counted. ^tick-t%d-r1\n\n## Log\n\n%s"
-                        % (n, '"[[tick-t%d]]"' % (n - 1) if n > 1 else "", n, n, n, n, n, log))
+                        "# p1-t23%02d-builders · Tick %d\n\n## Requirements\n\n- Tick %d is counted. ^t23%02d-r1\n\n## Log\n\n%s"
+                        % (n, '"[[p1-t23%02d-builders]]"' % (n - 1) if n > 1 else "", n, n, n, n, n, log))
         subprocess.run(["git", "-C", vault, "init", "-q"], check=True)
         subprocess.run(["git", "-C", vault, "add", "-A"], check=True)
         subprocess.run(["git", "-C", vault, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q",
@@ -175,7 +175,7 @@ class SeveralHundred(unittest.TestCase):
             self.assertEqual(open(os.path.join(vault, rel)).read().replace(board.GENERATED + "\n", ""), text, rel)
         self.assertLess(took, 60, "converted in %.1f s" % took)
         started = time.time()
-        board.change(vault, "tick-t200", {"rank": "7"}, who="vault", now=started)
+        board.change(vault, "p1-t23200-builders", {"rank": "7"}, who="vault", now=started)
         self.assertLess(time.time() - started, 10)
         subprocess.run(["rm", "-rf", root])
 

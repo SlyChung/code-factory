@@ -338,6 +338,20 @@ K1, the catch up:
   component is refused; its words can be put right. What is new is a chore of its own. An
   order covers every run of his left. One given out before this release is read as V22.3 read it.
 
+K2 and K3, the names:
+
+- **The commands' forms:** `add order <task> <what-it-does>`, `add task <goal> "<title>" --owner <agent>`, `rename <goal> <new name>`,
+  `set <task> owner=<agent>`. `set <goal> phase=<n>` is a rename.
+- **A task's agent is only in its name,** kept nowhere else. Its orders not finished go to the new agent with it.
+- **Once its phase is signed open nobody renames a goal,** the owner included.
+- **No goal's name begins another's,** `p3-clock` and `p3-clock-store`, as a letter's name runs the goal's into its subject.
+- **A phase check's finding is a task of the agent that keeps that repository,** or of the last who had a task in it.
+- **The kit names its own orders:** `mail`, `issue`, `change`, `answer`, `gap`, `merge`, `phase-check` and the like.
+- **The commit hook refuses an order's number alone, and lets a message with no order pass.** The fence checks a new letter's name
+  only in another agent's mailbox, not in a broadcast.
+- **`wo_prefix` is no setting any more:** an order is `wo<n>` in every factory.
+- **The code that turns a first-generation board into a record stays** until K6 refuses such an install.
+
 Until decided: as built.
 
 ## Closed

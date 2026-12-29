@@ -149,7 +149,6 @@ def sweep(config, apply=False, days=DAYS, now=None, old_names=False):
         return deliver_old_names(config, apply)
     now = time.time() if now is None else now
     brd = mailclosed.board(config.vault_dir)
-    prefix = config.mail.get("wo_prefix", "WO")
     handled = config.layout["handled"]
     lines = ["factory mail sweep: %s; letters about a closed task, and notices older than %g days"
              % ("moving them" if apply else "a dry run, nothing is moved (add --apply)", days)]
@@ -159,7 +158,7 @@ def sweep(config, apply=False, days=DAYS, now=None, old_names=False):
         for name, path in mailclosed.letters(folder):
             if mailclosed.has_package(folder, name):
                 continue                      # a cover letter stays beside its package (the review of #22, item 4)
-            got = mailclosed.finished(path, brd, prefix, days * 86400.0, now)
+            got = mailclosed.finished(path, brd, days * 86400.0, now)
             if not got:
                 continue
             rule, why = got

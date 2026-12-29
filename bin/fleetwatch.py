@@ -14,7 +14,7 @@ monitor's collector. While the usage gate is shut it pokes no one and restarts n
           listing what became stuck; only unread letters count (no first read), none about a closed task, no notice,
           none older than the watcher's first run (watch/started.json): "N unread letters: <slug>".
   open    every 2 minutes, when watch.open_enabled: the board's tasks open (unclaimed) for watch.open_minutes, by their
-          notes' file times, poke an idle orchestrator, "open, unclaimed: clock-t45, clock-t46"; again only after
+          notes' file times, poke an idle orchestrator, "open, unclaimed: p1-t45-builders, p1-t46-builders"; again only after
           watch.open_minutes. One line {kind: open, agent, tasks, t}.
 
   In a converted vault (the second review of #44, F6) the mail pass and its notice batches type nothing into an agent
@@ -509,7 +509,6 @@ def waiting(config, stem, reads=frozenset(), board=None, since=None, moved=froze
     folder = os.path.join(config.correspondence, box)
     out = []
     import mailnames
-    prefix = config.mail.get("wo_prefix", "WO")
     for name in fresh().inbox(config, stem):
         named = mailnames.parse(name)
         if name.lower().startswith("readme") or (named is not None and named["sender"] == stem):
@@ -529,14 +528,14 @@ def waiting(config, stem, reads=frozenset(), board=None, since=None, moved=froze
         hd = mailclosed.head(path)
         if mailclosed.is_notice(hd.get("asking for")) != notices:
             continue
-        if board is not None and mailclosed.closed(name, hd, board, prefix):
+        if board is not None and mailclosed.closed(name, hd, board):
             continue
         out.append((name, t))
     return sorted(out, key=lambda nm: (nm[1], nm[0]))
 
 
 def slug_of(name):
-    """What the letter is about, as its name says it after the date and the sender: `clock-t4-tests-ready`."""
+    """What the letter is about, as its name says it after the date and the sender: `p1-t4-builders-tests-ready`."""
     import mailnames
     named = mailnames.parse(name)
     if named is None:

@@ -24,7 +24,7 @@ def at(hours):
     return T0 + hours * H
 
 
-def task(t, state, on=None, name="clock-t2"):
+def task(t, state, on=None, name="p1-t2-builders"):
     e = {"kind": "task", "task": name, "state": state, "t": at(t)}
     if on is not None:
         e["on"] = on
@@ -36,9 +36,9 @@ def task(t, state, on=None, name="clock-t2"):
 # done at 13. And another task's lines, which do not count.
 RECORD = [
     task(0, "open"),
-    {"kind": "start", "agent": "orchestrator", "for": "clock-t2", "t": at(2)},
+    {"kind": "start", "agent": "orchestrator", "for": "p1-t2-builders", "t": at(2)},
     task(2, "claimed"),
-    {"kind": "issue", "order": "job-1", "task": "clock-t2", "trade": "builders", "t": at(3)},
+    {"kind": "issue", "order": "job-1", "task": "p1-t2-builders", "trade": "builders", "t": at(3)},
     task(5, "held", on=["owner"]),
     task(6, "claimed"),
     {"kind": "move", "order": "job-1", "from": "issued", "to": "tests with the inspector", "t": at(7)},
@@ -48,13 +48,13 @@ RECORD = [
     {"kind": "move", "order": "job-1", "from": "tests returned", "to": "code done", "t": at(12)},
     task(12, "proposed done"),
     task(13, "done"),
-    task(1, "open", name="clock-t9"),
-    {"kind": "issue", "order": "job-2", "task": "clock-t9", "trade": "builders", "t": at(4)},
+    task(1, "open", name="p1-t9-builders"),
+    {"kind": "issue", "order": "job-2", "task": "p1-t9-builders", "trade": "builders", "t": at(4)},
 ]
 
 
 class Buckets(unittest.TestCase):
-    def times(self, record=RECORD, name="clock-t2", now=at(20)):
+    def times(self, record=RECORD, name="p1-t2-builders", now=at(20)):
         import tasktime
         return tasktime.of_task(record, name, now)
 
@@ -92,15 +92,15 @@ class Buckets(unittest.TestCase):
         self.assertIn("not recorded before", tasktime.line(got, lambda t: "11-25 09:00"))
 
     def test_a_task_the_record_does_not_name(self):
-        self.assertIsNone(self.times(name="clock-t5"))
+        self.assertIsNone(self.times(name="p1-t5-builders"))
 
     def test_summed_per_goal(self):
         import tasktime
-        got = tasktime.of_goal(RECORD, ["clock-t2", "clock-t9", "clock-t5"], at(20))
+        got = tasktime.of_goal(RECORD, ["p1-t2-builders", "p1-t9-builders", "p1-t5-builders"], at(20))
         self.assertEqual(got["tasks"], 2)
         self.assertEqual(got["hours"]["trade"], 5.0 + 16.0)
         self.assertEqual(got["hours"]["waiting"], 2.0 + 3.0)
-        self.assertEqual(got["unknown"], 1, "clock-t5 has no line in the record")
+        self.assertEqual(got["unknown"], 1, "p1-t5-builders has no line in the record")
 
 
 class TheFloorWritesIt(unittest.TestCase):
@@ -110,11 +110,11 @@ class TheFloorWritesIt(unittest.TestCase):
         t.setUp()
         self.addCleanup(t.doCleanups)
         import floor
-        floor.queue_write(t.config(), "clock-t2", at(1), state="held", on=["owner"], holds=["[[x]]"], log="11-25 held")
+        floor.queue_write(t.config(), "p1-t2-builders", at(1), state="held", on=["owner"], holds=["[[x]]"], log="11-25 held")
         with open(floor.log_path(t.config())) as h:
             lines = [json.loads(l) for l in h]
         mine = [l for l in lines if l.get("kind") == "task"]
-        self.assertEqual(mine, [{"kind": "task", "task": "clock-t2", "state": "held", "on": ["owner"], "t": at(1),
+        self.assertEqual(mine, [{"kind": "task", "task": "p1-t2-builders", "state": "held", "on": ["owner"], "t": at(1),
                                  "at": "2027-01-15T09:00:00+00:00"}])   # v21.4 (K4)
 
     def test_the_kinds_of_a_task_s_holds(self):

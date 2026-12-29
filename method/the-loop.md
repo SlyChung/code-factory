@@ -30,7 +30,7 @@ trade or the inspector may hold more than one order in work:
 - **Pick every order the kit names, in the order named,** hand each to its own background subagents, then end your
   turn. A result coming back is a new turn: file that order's form in it.
 - **You dispatch, your subagents work.** Each order runs through its own subagents, in the background, each
-  subagent's description starting with its order (`wo-<n>: ...`). **While more than one order is in work you read no
+  subagent's description starting with its order (`wo27: ...`). **While more than one order is in work you read no
   code and write none:** you start subagents, read what they return, and file each order's form by itself.
 - **Tests do not share.** Each order's tests run in their own scratch folder and touch no store, port or file outside
   their repository.

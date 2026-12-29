@@ -10,6 +10,7 @@ is never denied on its own.
 """
 import ast
 import os
+import re
 import sys
 import time
 import unittest
@@ -29,12 +30,13 @@ class EveryCase(unittest.TestCase):
             tree = ast.parse(h.read())
         raised = [n.exc for n in ast.walk(tree) if isinstance(n, ast.Raise) and isinstance(n.exc, ast.Call)
                   and getattr(n.exc.func, "id", None) == "Invalid"]
-        self.assertEqual(len(raised), 56, "fleetruns' 36 cases, v17.9's five refiles: cases (its shape, no such "
+        self.assertEqual(len(raised), 57, "fleetruns' 36 cases, v17.9's five refiles: cases (its shape, no such "
                                           "number, itself, another sender's, no request), which replace v16.5's one, "
                                           "v17.10's seven after: cases (its shape, none named, no such number, itself, "
                                           "no request, not waiting or run with exit 0 as written, a loop), and v18.4's "
                                           "preflight (a path that cannot run, a name not on the PATH: the review of #37) and value lines with no "
-                                          "template: (K1; a template's own cases are bin/standing.py's), and v18.5's five for a proof (K3: the requirement's ID, a proof with no expect:, an empty one, one anchored at one end, a pattern that does not compile)")
+                                          "template: (K1; a template's own cases are bin/standing.py's), and v18.5's five for a proof (K3: the requirement's ID, a proof with no expect:, an empty one, one anchored at one end, a pattern that does not compile), "
+                                          "and v2.0.0's one: a task: that is no task's name")
         for call in raised:
             with self.subTest(line=call.lineno):
                 self.assertEqual(len(call.args), 2, "Invalid(problem, fix)")
@@ -52,9 +54,9 @@ class Queue(T.Console):
         then = time.time() - ago
         os.utime(path, (then, then))
 
-    def misnamed(self, wo_in_name=False, task_in_name="clock-t2"):
+    def misnamed(self, wo_in_name=False, task_in_name="p1-t2-builders"):
         """A request whose file says wo: ORDER; its name, as filed, carries none (or the wrong task)."""
-        name = "%s-builders-%s%s-%s.md" % (DATE, task_in_name, ("-" + T.WO) if wo_in_name else "", SLUG)
+        name = "%s-builders-%s-%s.md" % (DATE, T.WO if wo_in_name else re.sub(r"^p1-(t[0-9]+)-.*", r"\1", task_in_name), SLUG)
         return self.file(T.request(cwd=self.P("builders"), user=self.user), name=name)
 
     def parse_problem(self, path):
@@ -69,17 +71,17 @@ class Fixes(Queue):
         _, path = self.misnamed()
         problem, fix = self.parse_problem(path)
         self.assertEqual(problem, "wo: %d, but the name carries none" % T.ORDER)
-        right = "%s-builders-clock-t2-%s-%s.md" % (DATE, T.WO, SLUG)
+        right = "%s-builders-%s-%s.md" % (DATE, T.WO, SLUG)
         self.assertEqual(fix, "Refile the same body as `%s`." % right)
         import fleetruns
         _, fixed = self.file(T.request(cwd=self.P("builders"), user=self.user), name=right)
         self.assertEqual(fleetruns.parse(self.config, fixed)["id"], right[:-3], "the corrected name is valid")
 
     def test_a_name_with_the_wrong_task_gets_the_corrected_name_with_the_work_order_too(self):
-        _, path = self.misnamed(task_in_name="clock-t3")
+        _, path = self.misnamed(task_in_name="p1-t3-builders")
         problem, fix = self.parse_problem(path)
-        self.assertEqual(problem, "task: clock-t2, but the name carries clock-t3")
-        self.assertEqual(fix, "Refile the same body as `%s-builders-clock-t2-%s-%s.md`." % (DATE, T.WO, SLUG))
+        self.assertEqual(problem, "wo: %d, but the name carries none" % T.ORDER)
+        self.assertEqual(fix, "Refile the same body as `%s-builders-%s-%s.md`." % (DATE, T.WO, SLUG))
 
     def test_a_case_with_no_mechanical_fix_says_what_to_change(self):
         _, path = self.file(T.request(cwd=self.P("builders"), user=self.user, extra="colour: red\n"))
@@ -109,7 +111,7 @@ class AutoDeny(Queue):
         self.assertFalse(os.path.exists(path), "denied: it no longer waits")
         with open(self.P("correspondence/runs/handled/%s.verdict.md" % rid)) as h:
             verdict = h.read()
-        right = "%s-builders-clock-t2-%s-%s.md" % (DATE, T.WO, SLUG)
+        right = "%s-builders-%s-%s.md" % (DATE, T.WO, SLUG)
         self.assertIn("**Verdict:** denied: invalid: wo: %d, but the name carries none. Refile the same body as `%s`."
                       % (T.ORDER, right), verdict)
         self.assertIn("(auto)", verdict)
@@ -154,7 +156,7 @@ class AutoDeny(Queue):
         fleetconsole.poll(config, st)
         self.assertTrue(os.path.exists(path), "kept")
         fleetconsole.press(st, "d")
-        right = "%s-builders-clock-t2-%s-%s.md" % (DATE, T.WO, SLUG)
+        right = "%s-builders-%s-%s.md" % (DATE, T.WO, SLUG)
         reason = "invalid: wo: %d, but the name carries none. Refile the same body as `%s`." % (T.ORDER, right)
         self.assertEqual(st.reason, reason, "the owner never types it")
         self.assertEqual(fleetconsole.press(st, "enter"), ("deny", rid, reason), "Enter files it")

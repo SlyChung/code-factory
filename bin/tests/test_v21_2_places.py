@@ -25,10 +25,7 @@ W = S.W
 
 class Travels(V.Several):
     def add_repo(self, name):
-        tid = "%s-t1" % name
-        r = self.run_board("add", "task", tid, "clock-g1", "a piece in %s" % name, "--component", name, where="planner")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.tasks[name] = tid
+        self.tasks[name] = self.new_task("a piece in %s" % name, component=name)
 
     def capped(self, n):
         self.write_config(V.Wd.CONFIG + V.EXTRA + "\n[board]\nextra_places_max = 3\ninspector_rulings = %d\n" % n)
@@ -167,12 +164,12 @@ class WhyIdle(unittest.TestCase):
         b.o(W(2), "t", "held", after=[W(1)])
         self.assertEqual(self.classes(b), "behind")
         b = S.Board()
-        b.o(W(2), "t", "held", links=[{"kind": "question", "id": "q-1"}])
-        b.rec.questions["q-1"] = {"id": "q-1"}
+        b.o(W(2), "t", "held", links=[{"kind": "question", "id": "q1"}])
+        b.rec.questions["q1"] = {"id": "q1"}
         self.assertEqual(self.classes(b), "question")
         b = S.Board()
-        b.o(W(2), "t", "held", links=[{"kind": "run", "id": "R-1"}])
-        b.rec.runs["R-1"] = {"id": "R-1"}
+        b.o(W(2), "t", "held", links=[{"kind": "run", "id": "run1"}])
+        b.rec.runs["run1"] = {"id": "run1"}
         self.assertEqual(self.classes(b), "question")
         self.assertEqual(self.classes(S.Board()), "no work")
 
@@ -193,12 +190,12 @@ class WhyIdle(unittest.TestCase):
         b = S.Board()
         b.o(W(9), "o", "picked")
         b.o(W(2), "t", "held", after=[W(9)])
-        b.o(W(3), "t", "held", links=[{"kind": "question", "id": "q-1"}])
-        b.rec.questions["q-1"] = {"id": "q-1"}
+        b.o(W(3), "t", "held", links=[{"kind": "question", "id": "q1"}])
+        b.rec.questions["q1"] = {"id": "q1"}
         self.assertEqual(self.classes(b), "behind", "behind another's order before held on a question")
         b = S.Board()
-        b.o(W(8), "t", "held", links=[{"kind": "question", "id": "q-1"}])
-        b.rec.questions["q-1"] = {"id": "q-1"}
+        b.o(W(8), "t", "held", links=[{"kind": "question", "id": "q1"}])
+        b.rec.questions["q1"] = {"id": "q1"}
         b.o(W(2), "t", "held", after=[W(8)])
         self.assertEqual(self.classes(b), "question", "held behind its own order, which waits on a question")
 

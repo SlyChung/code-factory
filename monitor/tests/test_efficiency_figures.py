@@ -46,19 +46,19 @@ def records(proven=(), done=(), mistakes=()):
 class Figures(unittest.TestCase):
     def setUp(self):
         now = W0 + 3 * DAY
-        # this week: builders 1000 input on clock-t1 (Sonnet: 3000), 200 input overhead (600); its test-maker 100 output
+        # this week: builders 1000 input on p1-t1-builders (Sonnet: 3000), 200 input overhead (600); its test-maker 100 output
         # (Sonnet: 1500); the vault 100 input (Opus: 500) as startup with one start
-        self.rows = [row(W0 + DAY, "builders", "code", "clock-t1", i=1000),
+        self.rows = [row(W0 + DAY, "builders", "code", "p1-t1-builders", i=1000),
                      row(W0 + DAY + 60, "builders", "mail", "", i=200),
-                     row(W0 + DAY + 120, "builders", "tests", "clock-t1", sub="test-maker", o=100),
-                     row(W0 + 2 * DAY, "builders", "rework", "clock-t1", i=100),
+                     row(W0 + DAY + 120, "builders", "tests", "p1-t1-builders", sub="test-maker", o=100),
+                     row(W0 + 2 * DAY, "builders", "rework", "p1-t1-builders", i=100),
                      row(W0 + DAY, "vault", "startup", "", model="Opus", i=100, starts=1),
-                     # last week: builders 2000 input on clock-t0 (6000)
-                     row(W0 - 3 * DAY, "builders", "code", "clock-t0", i=2000)]
-        self.rec = records(proven=[(W0 + 2 * DAY, "clock-t1", "builders", 3), (W0 - 2 * DAY, "clock-t0", "builders", 2)],
-                           done=[(W0 + 2 * DAY, "clock-t1", "builders"), (W0 - 2 * DAY, "clock-t0", "builders")],
-                           mistakes=[(W0 + DAY, "tests rejected", "builders", "test-maker", "clock-t1"),
-                                     (W0 + DAY, "run failed", "builders", "", "clock-t1")])
+                     # last week: builders 2000 input on p1-t50-builders (6000)
+                     row(W0 - 3 * DAY, "builders", "code", "p1-t50-builders", i=2000)]
+        self.rec = records(proven=[(W0 + 2 * DAY, "p1-t1-builders", "builders", 3), (W0 - 2 * DAY, "p1-t50-builders", "builders", 2)],
+                           done=[(W0 + 2 * DAY, "p1-t1-builders", "builders"), (W0 - 2 * DAY, "p1-t50-builders", "builders")],
+                           mistakes=[(W0 + DAY, "tests rejected", "builders", "test-maker", "p1-t1-builders"),
+                                     (W0 + DAY, "run failed", "builders", "", "p1-t1-builders")])
         self.doc = E.figures(self.rows, self.rec, [], TW, MW, now=now, tz=UTC, week_start=W0)
 
     def test_the_headline_is_tokens_per_requirement_this_week_and_last_overhead_included(self):
@@ -136,10 +136,10 @@ class TheFleetsOwn(unittest.TestCase):
 
     def test_a_fleet_with_requirements_proven_gives_the_orchestrator_a_number(self):
         rows = [row(W0 + DAY, "orchestrator", "mail", "", model="Opus", i=600),          # 3000 weighted
-                row(W0 + DAY, "builders", "code", "clock-t1", i=1000),
-                row(W0 + DAY, "vault", "spec", "clock-t9", model="Opus", i=200)]
-        doc = self.doc(rows, [(W0 + DAY, "clock-t1", "builders", 4), (W0 + DAY, "clock-t9", "vault", 2)],
-                       [(W0 + DAY, "clock-t1", "builders"), (W0 + DAY, "clock-t9", "vault")])
+                row(W0 + DAY, "builders", "code", "p1-t1-builders", i=1000),
+                row(W0 + DAY, "vault", "spec", "p1-t9-builders", model="Opus", i=200)]
+        doc = self.doc(rows, [(W0 + DAY, "p1-t1-builders", "builders", 4), (W0 + DAY, "p1-t9-builders", "vault", 2)],
+                       [(W0 + DAY, "p1-t1-builders", "builders"), (W0 + DAY, "p1-t9-builders", "vault")])
         a = {x["agent"]: x for x in doc["agents"]}
         self.assertEqual((a["orchestrator"]["proven"], a["orchestrator"]["per_req"]), (6, 3000 / 6))
         self.assertEqual((a["orchestrator"]["tasks"], a["orchestrator"]["per_task"]), (2, 3000 / 2))
@@ -182,31 +182,31 @@ class Timeline(unittest.TestCase):
     def test_per_phase_and_per_kit_release(self):
         rows = [row(W0 + DAY, "builders", "code", "a", i=1000), row(W0 + 4 * DAY, "builders", "code", "b", i=2000)]
         rec = records([(W0 + DAY, "a", "builders", 1), (W0 + 4 * DAY, "b", "builders", 2)])
-        goals = [{"id": "clock-g1", "phase": "1", "started": d(W0), "accomplished": d(W0 + 2 * DAY)},
-                 {"id": "clock-g2", "phase": None, "started": d(W0 + 3 * DAY), "accomplished": None}]
+        goals = [{"id": "p1-clock1", "phase": "1", "started": d(W0), "accomplished": d(W0 + 2 * DAY)},
+                 {"id": "p1-clock2", "phase": None, "started": d(W0 + 3 * DAY), "accomplished": None}]
         ups = [{"d": d(W0 - DAY), "short": "v14"}, {"d": d(W0 + 3 * DAY), "short": "v14.2"}]
         doc = E.figures(rows, rec, [], TW, MW, now=W0 + 5 * DAY, tz=UTC, week_start=W0, goals=goals, upgrades=ups)
-        self.assertEqual([(p["goal"], p["per_req"]) for p in doc["phases"]], [("clock-g1", 3000), ("clock-g2", 3000)])
+        self.assertEqual([(p["goal"], p["per_req"]) for p in doc["phases"]], [("p1-clock1", 3000), ("p1-clock2", 3000)])
         self.assertEqual([(r["release"], r["per_req"]) for r in doc["releases"]], [("v14", 3000), ("v14.2", 3000)])
 
     def test_design_gaps_per_requirement_phase_by_phase(self):
         # v17.1 (K1): each phase carries its goal's design score from the Roadmap card, so the next compares against it
-        goals = [{"id": "clock-g1", "phase": "1", "started": d(W0), "accomplished": d(W0 + 2 * DAY), "req_total": 11,
+        goals = [{"id": "p1-clock1", "phase": "1", "started": d(W0), "accomplished": d(W0 + 2 * DAY), "req_total": 11,
                   "design": {"build": 3, "review": 2, "per_req": 0.27, "frozen": True, "backfilled": 1}},
-                 {"id": "clock-g2", "phase": "2", "started": d(W0 + 3 * DAY), "accomplished": None, "req_total": None,
+                 {"id": "p1-clock2", "phase": "2", "started": d(W0 + 3 * DAY), "accomplished": None, "req_total": None,
                   "design": None}]
         doc = E.figures([], records([]), [], TW, MW, now=W0 + 5 * DAY, tz=UTC, week_start=W0, goals=goals)
         self.assertEqual([(p["goal"], p["gaps_build"], p["gaps_review"], p["gaps_per_req"], p["requirements"],
                            p["frozen"], p["backfilled"]) for p in doc["phases"]],
-                         [("clock-g1", 3, 2, 0.27, 11, True, 1), ("clock-g2", None, None, None, None, False, 0)])
+                         [("p1-clock1", 3, 2, 0.27, 11, True, 1), ("p1-clock2", None, None, None, None, False, 0)])
 
     def test_the_roadmap_s_goals_as_efficiency_reads_them(self):
         import efficiency_source as ES
-        doc = {"goals": [{"id": "clock-g1", "phase": "1", "title": "The clock ticks", "started": "2026-09-01",
+        doc = {"goals": [{"id": "p1-clock1", "phase": "1", "title": "The clock ticks", "started": "2026-09-01",
                           "accomplished": "2026-09-28", "req_total": 11, "progress": {}, "coverage": [],
                           "design": {"build": 3, "review": 2, "per_req": 0.27, "kinds": [["silent", 3]]}}]}
         self.assertEqual(ES.goals_from_roadmap(doc), [{
-            "id": "clock-g1", "phase": "1", "title": "The clock ticks", "started": "2026-09-01",
+            "id": "p1-clock1", "phase": "1", "title": "The clock ticks", "started": "2026-09-01",
             "accomplished": "2026-09-28", "req_total": 11,
             "design": {"build": 3, "review": 2, "per_req": 0.27, "kinds": [["silent", 3]]}}])
 

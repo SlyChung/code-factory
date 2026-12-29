@@ -1,19 +1,26 @@
 #!/usr/bin/env python3
-"""v22.3: an invented shop's phases, for the tests of the two lists (bin/closing.py). Phase 5 holds the goal shop-g1 with
-two requirements, phase 6 the goal shop-g2; each trade has a repository of its own to work in (test_v21_several). A command
+"""v22.3: an invented shop's phases, for the tests of the two lists (bin/closing.py). Phase 5 holds the goal p5-shop1 with
+two requirements, phase 6 the goal p6-shop2; each trade has a repository of its own to work in (test_v21_several). A command
 runs as `factory board` runs it, may-table and all, on the test's clock, in this process."""
 import json
 import os
 import sys
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import answers  # noqa: E402
 import test_v21_several as V  # noqa: E402
+import names as naming  # noqa: E402
 
 NOW, MIN, HOUR = V.NOW, V.MIN, 60 * V.MIN
 CONFIG = '\n[agents.inspector]\ntype = "inspector"\ndir = "inspector"\n' + V.EXTRA + "\n[board]\nextra_places_max = 3\n"
-R1, R2 = "shop-g1-r1", "shop-g1-r2"
+R1, R2 = "p5-shop1-r1", "p5-shop1-r2"
+
+
+def rq(owner, n):
+    """A requirement's ID: a task's by its number, a goal's by its name."""
+    return naming.requirement(owner, n)
 
 
 class Phases(V.Several):
@@ -27,14 +34,14 @@ class Phases(V.Several):
         import floor
         self.closing, self.floor = closing, floor
         b = self.board
-        for n, goal in (("5", "shop-g1"), ("6", "shop-g2")):
+        for n, goal in (("5", "p5-shop1"), ("6", "p6-shop2")):
             b.add_phase(self.vault, n, "owner", NOW)
             b.add_goal(self.vault, goal, "The shop, part %s" % n, "planner", NOW, phase=n)
-        for goal, words in (("shop-g1", "A customer buys a clock"), ("shop-g1", "A bill adds up"), ("shop-g2", "A clock is sent")):
+        for goal, words in (("p5-shop1", "A customer buys a clock"), ("p5-shop1", "A bill adds up"), ("p6-shop2", "A clock is sent")):
             b.add_requirement(self.vault, goal, words, "planner", NOW)
-        self.task("shop-t1", "alpha", needed=R1)
-        self.task("shop-t2", "beta", needed=R2)
-        self.task("shop-t9", "alpha", goal="shop-g2")
+        self.task("p5-t1001-smiths", "alpha", needed=R1)
+        self.task("p5-t1002-smiths", "beta", needed=R2)
+        self.task("p6-t1009-smiths", "alpha", goal="p6-shop2")
         self.withdraw_toy()
         if self.opened:
             self.sign("open")
@@ -61,7 +68,10 @@ class Phases(V.Several):
         return self.rec().tasks[tid]
 
     def p(self, n="5"):
-        return self.rec().phases["phase-" + n]
+        return self.rec().phases["p" + n]
+
+    def gap(self, n):
+        return self.rec().find("gap%d" % n)[1]
 
     def cmd(self, who, *args, now=NOW):
         """`factory board <args>` by who ("owner", or an agent's stem). -> what it says; a refusal is raised."""
@@ -87,12 +97,17 @@ class Phases(V.Several):
     def sign(self, what, n="5", *more):
         return self.cmd("owner", "sign", n, what, *more)
 
-    def task(self, tid, repo, goal="shop-g1", needed=None, because=None, reqs=1):
+    def add_task(self, who, tid, *args):
+        """`factory board add task`, at the number the test names."""
+        with mock.patch.object(self.board, "next_number", lambda rec, kind, *a: naming.number_in("tasks", tid)):
+            self.assertIn(tid, self.cmd(who, *args))
+
+    def task(self, tid, repo, goal="p5-shop1", needed=None, because=None, reqs=1):
         """A task with a requirement of its own, on the list the words put it on."""
-        args = ["add", "task", tid, goal, "a piece in " + repo, "--component", repo]
+        args = ["add", "task", goal, "a piece in " + repo, "--component", repo, "--owner", "smiths"]
         args += ["--for", needed] if needed else []
         args += ["--because", because] if because else []
-        self.cmd("planner", *args)
+        self.add_task("planner", tid, *args)
         for n in range(reqs):
             self.board.add_requirement(self.vault, tid, "Piece %d of %s holds" % (n + 1, tid), "planner", NOW)
         return tid
@@ -133,12 +148,12 @@ class Phases(V.Several):
         return oid
 
     def goals_met(self, at=NOW):
-        for t in ("shop-t1", "shop-t2"):
+        for t in ("p5-t1001-smiths", "p5-t1002-smiths"):
             self.confirmed(t, at=at)
 
     def punch(self, n, first=20, repo="gamma"):
         """n open tasks on phase 5's punch list. -> their IDs."""
-        return [self.task("shop-t%d" % i, repo) for i in range(first, first + n)]
+        return [self.task("p5-t10%02d-smiths" % i, repo) for i in range(first, first + n)]
 
     # ------------------------------------------------------------ the watcher
     def follow(self, now=NOW):

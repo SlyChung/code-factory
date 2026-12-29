@@ -58,7 +58,7 @@ class Kept(C.Board):
             COUNTING[0] = None
         return sorted(OPENED)
 
-    def path(self, tid="clock-t2"):
+    def path(self, tid="p1-t2-builders"):
         return os.path.join(self.vault, self.board.load(self.vault).rel[tid])
 
     def elsewhere(self, code, *args):
@@ -79,29 +79,29 @@ class AtRest(Kept):
             self.assertEqual(self.everything(self.got), first)
 
     def test_the_floor_s_orders_and_one_item_open_none_either(self):
-        self.board.add_order(self.vault, "clock-t2", "builders", C.W.NOW, who="planner")
-        first = self.board.floor_orders(self.vault), self.board.load(self.vault).tasks["clock-t2"]
+        self.board.add_order(self.vault, "p1-t2-builders", "builders", C.W.NOW, who="planner")
+        first = self.board.floor_orders(self.vault), self.board.load(self.vault).tasks["p1-t2-builders"]
         self.assertEqual(self.opened(self.board.floor_orders, self.vault), [])
         self.assertEqual(self.got, first[0])
-        self.assertEqual(self.opened(self.board.item, self.vault, "tasks", "clock-t2"), [])
+        self.assertEqual(self.opened(self.board.item, self.vault, "tasks", "p1-t2-builders"), [])
         self.assertEqual(self.got, first[1])
         self.assertEqual(self.opened(self.board.note_item, self.vault, first[1]["note"]), [])
         self.assertEqual(self.got, first[1])
-        self.assertIsNone(self.board.item(self.vault, "tasks", "clock-t999"))
+        self.assertIsNone(self.board.item(self.vault, "tasks", "p1-t999-builders"))
 
     def test_what_a_caller_changes_reaches_no_other(self):
         for read in (self.board.load, self.board.load_cached):
             mine = read(self.vault)
-            mine.tasks["clock-t2"]["front"]["state"] = "scribbled"
-            del mine.goals["clock-g1"]
+            mine.tasks["p1-t2-builders"]["front"]["state"] = "scribbled"
+            del mine.goals["p1-clock1"]
             mine.rel.clear()
             other = read(self.vault)
-            self.assertNotEqual(other.tasks["clock-t2"]["front"]["state"], "scribbled")
-            self.assertIn("clock-g1", other.goals)
+            self.assertNotEqual(other.tasks["p1-t2-builders"]["front"]["state"], "scribbled")
+            self.assertIn("p1-clock1", other.goals)
             self.assertTrue(other.rel)
-        one = self.board.item(self.vault, "tasks", "clock-t2")
+        one = self.board.item(self.vault, "tasks", "p1-t2-builders")
         one["front"]["state"] = "scribbled"
-        self.assertNotEqual(self.board.item(self.vault, "tasks", "clock-t2")["front"]["state"], "scribbled")
+        self.assertNotEqual(self.board.item(self.vault, "tasks", "p1-t2-builders")["front"]["state"], "scribbled")
 
 
 SET_RANK = ("p = sys.argv[1]\nitem = json.load(open(p))\nitem['front']['rank'] = sys.argv[2]\n"
@@ -111,9 +111,9 @@ IN_PLACE = "p = sys.argv[1]\nitem = json.load(open(p))\nitem['front']['rank'] = 
 
 class NeverOld(Kept):
     def rank(self):
-        ranks = {self.board.load(self.vault).tasks["clock-t2"]["front"]["rank"],
-                 self.board.load_cached(self.vault).tasks["clock-t2"]["front"]["rank"],
-                 self.board.item(self.vault, "tasks", "clock-t2")["front"]["rank"]}
+        ranks = {self.board.load(self.vault).tasks["p1-t2-builders"]["front"]["rank"],
+                 self.board.load_cached(self.vault).tasks["p1-t2-builders"]["front"]["rank"],
+                 self.board.item(self.vault, "tasks", "p1-t2-builders")["front"]["rank"]}
         self.assertEqual(len(ranks), 1)
         return ranks.pop()
 
@@ -123,7 +123,7 @@ class NeverOld(Kept):
             self.rank()
             self.elsewhere(how, path, rank)
             self.assertEqual(self.rank(), rank)
-        r = self.run_board("set", "clock-t2", "rank=73", where="vault")
+        r = self.run_board("set", "p1-t2-builders", "rank=73", where="vault")
         if r.returncode == 0:
             self.assertEqual(self.rank(), "73")
 
@@ -136,13 +136,13 @@ class NeverOld(Kept):
     def test_a_file_added_and_one_taken_away_are_seen(self):
         path = self.path()
         self.board.load(self.vault)
-        new = os.path.join(os.path.dirname(path), "clock-t88.json")
-        self.elsewhere("item = json.load(open(sys.argv[1]))\nitem['id'] = 'clock-t88'\n"
+        new = os.path.join(os.path.dirname(path), "p1-t88-builders.json")
+        self.elsewhere("item = json.load(open(sys.argv[1]))\nitem['id'] = 'p1-t88-builders'\n"
                        "json.dump(item, open(sys.argv[2], 'w'))\n", path, new)
-        self.assertIn("clock-t88", self.board.load(self.vault).tasks)
+        self.assertIn("p1-t88-builders", self.board.load(self.vault).tasks)
         os.remove(new)
-        self.assertNotIn("clock-t88", self.board.load(self.vault).tasks)
-        self.assertIsNone(self.board.item(self.vault, "tasks", "clock-t88"))
+        self.assertNotIn("p1-t88-builders", self.board.load(self.vault).tasks)
+        self.assertIsNone(self.board.item(self.vault, "tasks", "p1-t88-builders"))
 
     def test_a_file_that_cannot_be_read_raises_by_name_every_time_and_is_read_once_mended(self):
         path = self.path()
@@ -158,12 +158,12 @@ class NeverOld(Kept):
                 for read in (self.board.load, self.board.load_cached, self.board.load):
                     with self.assertRaises(self.board.Unreadable) as e:
                         read(self.vault)
-                    self.assertIn("clock-t2.json", str(e.exception))
+                    self.assertIn("p1-t2-builders.json", str(e.exception))
                 with self.assertRaises(self.board.Unreadable):      # one item too: the record is whole or is not read
-                    self.board.item(self.vault, "goals", "clock-g1")
+                    self.board.item(self.vault, "goals", "p1-clock1")
                 os.chmod(path, 0o644)
                 self.put(path, good)
-                self.assertIn("clock-t2", self.board.load(self.vault).tasks)
+                self.assertIn("p1-t2-builders", self.board.load(self.vault).tasks)
 
     def put(self, path, text):
         with open(path, "w") as h:
@@ -199,9 +199,9 @@ class TwoWritesInOneTick(Kept):
         self.tick = real(path).st_ctime_ns
         with mock.patch.object(self.board.os, "stat", coarse), \
                 mock.patch.object(self.board, "SETTLED_NS", 20 * 10 ** 9, create=True):
-            self.assertEqual(self.board.load(self.vault).tasks["clock-t2"]["front"]["rank"], "71")
+            self.assertEqual(self.board.load(self.vault).tasks["p1-t2-builders"]["front"]["rank"], "71")
             self.put_rank(path, "72")
-            self.assertEqual(self.board.load(self.vault).tasks["clock-t2"]["front"]["rank"], "72")
+            self.assertEqual(self.board.load(self.vault).tasks["p1-t2-builders"]["front"]["rank"], "72")
 
     def put_rank(self, path, rank):
         with open(path) as h:
@@ -232,15 +232,15 @@ class OneLook(Kept):
     def test_another_process_s_write_inside_it_is_seen_after_it(self):
         path = self.path()
         with self.board.look(self.vault):
-            before = self.board.load(self.vault).tasks["clock-t2"]["front"]["rank"]
+            before = self.board.load(self.vault).tasks["p1-t2-builders"]["front"]["rank"]
             self.elsewhere(SET_RANK, path, "71")
-            self.assertEqual(self.board.item(self.vault, "tasks", "clock-t2")["front"]["rank"], before)
-        self.assertEqual(self.board.item(self.vault, "tasks", "clock-t2")["front"]["rank"], "71")
+            self.assertEqual(self.board.item(self.vault, "tasks", "p1-t2-builders")["front"]["rank"], before)
+        self.assertEqual(self.board.item(self.vault, "tasks", "p1-t2-builders")["front"]["rank"], "71")
 
     def test_this_process_s_own_write_inside_it_is_seen_inside_it(self):
         with self.board.look(self.vault):
             before = set(self.board.load(self.vault).orders)
-            oid = self.board.add_order(self.vault, "clock-t2", "builders", C.W.NOW, who="planner")
+            oid = self.board.add_order(self.vault, "p1-t2-builders", "builders", C.W.NOW, who="planner")
             self.assertEqual(set(self.board.load(self.vault).orders) - before, {oid})
             self.assertEqual(self.board.item(self.vault, "orders", oid)["id"], oid)
 
@@ -251,13 +251,13 @@ class OneLook(Kept):
         with self.board.look(self.vault):
             self.board.load(self.vault)
             self.elsewhere(SET_RANK, path, "71")
-            self.board.change(self.vault, "clock-t2", {"log": "a line"}, "planner", C.W.NOW)
-        self.assertEqual(self.board.item(self.vault, "tasks", "clock-t2")["front"]["rank"], "71")
+            self.board.change(self.vault, "p1-t2-builders", {"log": "a line"}, "planner", C.W.NOW)
+        self.assertEqual(self.board.item(self.vault, "tasks", "p1-t2-builders")["front"]["rank"], "71")
 
     def test_the_floor_opens_no_task_from_a_look_that_is_over(self):
         """The second review of v22.1: opens_pass wrote inside its look."""
         import floor
-        self.board.change(self.vault, "clock-t2", {"state": "planned", "waits_for": []}, "planner", C.W.NOW, _derived=True)
+        self.board.change(self.vault, "p1-t2-builders", {"state": "planned", "waits_for": []}, "planner", C.W.NOW, _derived=True)
         written = []
 
         def write(config, task, now, **change):
@@ -265,20 +265,20 @@ class OneLook(Kept):
             self.assertEqual(board._looks(), {})
             written.append(task)
         with mock.patch.object(floor, "queue_write", write):
-            self.assertIn(("clock-t2", "open"), floor.opens_pass(self.config(), C.W.NOW))
-        self.assertIn("clock-t2", written)
+            self.assertIn(("p1-t2-builders", "open"), floor.opens_pass(self.config(), C.W.NOW))
+        self.assertIn("p1-t2-builders", written)
 
     def test_the_floor_asks_everything_again_before_it_opens_a_task(self):
         """The third review of v22.1: only the task's own state was, so a wait added since the look was passed over."""
         import floor
-        self.board.change(self.vault, "clock-t2", {"state": "planned", "waits_for": []}, "planner", C.W.NOW, _derived=True)
+        self.board.change(self.vault, "p1-t2-builders", {"state": "planned", "waits_for": []}, "planner", C.W.NOW, _derived=True)
         real, found = floor.may_open, floor.may_open(self.config())
-        self.assertIn("clock-t2", found)
-        for field, value in (("waits_for", ["[[gauge-t1]]"]), ("after", ["[[gauge-g2]]"])):
+        self.assertIn("p1-t2-builders", found)
+        for field, value in (("waits_for", ["[[p1-t1301-builders]]"]), ("after", ["[[p1-gauge2]]"])):
             with self.subTest(field):
                 if field == "after":
-                    self.board.change(self.vault, "clock-t2", {"waits_for": []}, "planner", C.W.NOW)
-                rec = self.board.load(self.vault).tasks["clock-t2"]
+                    self.board.change(self.vault, "p1-t2-builders", {"waits_for": []}, "planner", C.W.NOW)
+                rec = self.board.load(self.vault).tasks["p1-t2-builders"]
                 rec["front"][field] = value
                 with open(self.path(), "w") as h:
                     json.dump(rec, h)

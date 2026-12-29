@@ -22,7 +22,7 @@ import test_fleetcheck as F  # noqa: E402
 
 KIT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SPEC = "Specs/The Tick Clock.md"
-TABLE = ("\n## The registered names\nstate:: planned · tasks:: [[clock-t3]] ^clock-names\n\n"
+TABLE = ("\n## The registered names\nstate:: planned · tasks:: [[p1-t3-builders]] ^clock-names\n\n"
          "| Name | Kind | Note |\n| --- | :---: | --- |\n| store | job |  |\n| ledger \\| books | job | daily |\n"
          "generates:: names.json ^names-table\n")
 
@@ -120,7 +120,7 @@ class TheCheck(F.Vault):
 
     def test_a_task_names_the_mark(self):
         self.mark()
-        t3 = "Board/Tasks/clock-t3.md"
+        t3 = "Board/Tasks/p1-t3-builders.md"
         self.edit(t3, "rank:", 'tables: ["[[The Tick Clock#^names-table]]"]\nrank:')
         self.assertEqual(self.failures(), [])
         self.edit(t3, "#^names-table]]", "#^clock-names]]")
@@ -130,8 +130,8 @@ class TheCheck(F.Vault):
 
     def test_the_task_s_field_is_parsed(self):
         import vaultnotes
-        text = open(self.P("Board/Tasks/clock-t3.md")).read().replace("rank:", 'tables: ["[[The Tick Clock#^names-table]]"]\nrank:')
-        self.assertEqual(vaultnotes.parse_task(text, "clock-t3")["tables"], [{"page": "The Tick Clock", "block": "names-table"}])
+        text = open(self.P("Board/Tasks/p1-t3-builders.md")).read().replace("rank:", 'tables: ["[[The Tick Clock#^names-table]]"]\nrank:')
+        self.assertEqual(vaultnotes.parse_task(text, "p1-t3-builders")["tables"], [{"page": "The Tick Clock", "block": "names-table"}])
 
 
 class ThePage(unittest.TestCase):

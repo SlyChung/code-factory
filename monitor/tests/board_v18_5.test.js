@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const B = require("../static/board-logic.js");
 
 test("a carried task's mark names the goal it came from", () => {
-  assert.equal(B.carriedText({ carried_from: "clock-g1" }), "CARRIED FROM clock-g1");
+  assert.equal(B.carriedText({ carried_from: "p1-clock1" }), "CARRIED FROM p1-clock1");
   assert.equal(B.carriedText({ carried_from: null }), null);
   assert.equal(B.carriedText({}), null);
 });

@@ -25,14 +25,14 @@ test("the five counts, and the last four add up to the first", () => {
 test("each row says its place, its state and since when, and opens its order on the Board", () => {
   const d = doc(), rows = d.trades[0].rows.map((r) => P.row(d, r));
   assert.deepEqual(rows.map((r) => [r.place, r.order, r.repo, r.detail, r.state]), [
-    ["Own", "job-41", "shuttle_lib", "picked 14:00 · 10 min", "Working"],
-    ["Extra", "job-42", "warp_lib", "reported 13:58 · 12 min", "Lent to inspector"],
-    ["Extra", "job-43", "reed_lib", "score 5: a single order 5 · ready 77 min", "Could be filled"],
-    ["Extra", "job-44", "heddle_lib", "score 5: a single order 5 · ready 77 min", "Could be filled"],
-    ["Extra", "job-45", "beam_lib", "score 5: a single order 5 · ready 76 min", "Could be filled"],
-    ["Extra", "job-46", "treadle_lib", "score 5: a single order 5 · ready 74 min", "Could be filled"],
-    ["Waits", "job-47", "shuttle_lib", "behind job-41", "Repository in use"]]);
-  assert.equal(rows[0].href, "#/board/piece-t41");
+    ["Own", "wo41", "shuttle_lib", "picked 14:00 · 10 min", "Working"],
+    ["Extra", "wo42", "warp_lib", "reported 13:58 · 12 min", "Lent to inspector"],
+    ["Extra", "wo43", "reed_lib", "score 5: a single order 5 · ready 77 min", "Could be filled"],
+    ["Extra", "wo44", "heddle_lib", "score 5: a single order 5 · ready 77 min", "Could be filled"],
+    ["Extra", "wo45", "beam_lib", "score 5: a single order 5 · ready 76 min", "Could be filled"],
+    ["Extra", "wo46", "treadle_lib", "score 5: a single order 5 · ready 74 min", "Could be filled"],
+    ["Waits", "wo47", "shuttle_lib", "behind wo41", "Repository in use"]]);
+  assert.equal(rows[0].href, "#/board/p1-t1841-builders");
   assert.deepEqual(L.parseRoute(rows[0].href).view, "board");
   assert.equal(P.tradeHead(d.trades[0]), "holds 2 places · could fill 4 more");
   assert.equal(P.foldNote(d), "5 own places free · no work");
@@ -47,25 +47,25 @@ test("a place that could be filled is plain with its words, and striped only whe
 });
 
 test("an order open since before the record reads not measured, in every state", () => {
-  const d = doc(), of = (state) => P.row(d, { state, order: "job-1", repo: null, place: "own", at: null });
+  const d = doc(), of = (state) => P.row(d, { state, order: "wo1", repo: null, place: "own", at: null });
   assert.equal(of("working").detail, "picked: not measured");
   assert.equal(of("lent").detail, "reported: not measured");
   assert.equal(of("denied").detail, "verdict: not measured");
   assert.equal(of("denied").state, "Denied, back in work");
   assert.equal(of("working").repo, "repository not named");
   assert.match(P.slots(Object.assign(d, { inspector: { names: ["inspector"], limit: 1, ruling: 1, queue: [], longest_since: null,
-    slots: [{ order: "job-1", repo: "a_lib", agent: "weavers", reported: null, ruling: null, mark: 1 }] } }))[0].detail, /ruling: not measured/);
+    slots: [{ order: "wo1", repo: "a_lib", agent: "weavers", reported: null, ruling: null, mark: 1 }] } }))[0].detail, /ruling: not measured/);
 });
 
 test("the inspector: a slot for each report it may rule, then the queue with its longest wait", () => {
   const d = doc();
-  assert.deepEqual(P.slots(d).map((s) => [s.title, s.detail]), [["job-42 · warp_lib", "from weavers · ruling 6 min"],
+  assert.deepEqual(P.slots(d).map((s) => [s.title, s.detail]), [["wo42 · warp_lib", "from weavers · ruling 6 min"],
     ["Free", "no report waiting"], ["Free", "no report waiting"], ["Free", "no report waiting"]]);
   assert.equal(P.queueNote(d), "Queued 0 · longest wait 12 min");
-  assert.equal(P.slots(Object.assign(doc(), { inspector: Object.assign(doc().inspector, { queue: [{ order: "job-9" }] }) }))[1].detail,
+  assert.equal(P.slots(Object.assign(doc(), { inspector: Object.assign(doc().inspector, { queue: [{ order: "wo9" }] }) }))[1].detail,
     "the queued reports wait for their repository");
-  d.inspector.queue = [{ order: "job-9", repo: "loom_lib", agent: "dyers", reported: d.now - 1200, mark: 5 }];
-  assert.deepEqual(P.queue(d)[0], { mark: 5, title: "job-9 · loom_lib", detail: "from dyers · waiting 20 min" });
+  d.inspector.queue = [{ order: "wo9", repo: "loom_lib", agent: "dyers", reported: d.now - 1200, mark: 5 }];
+  assert.deepEqual(P.queue(d)[0], { mark: 5, title: "wo9 · loom_lib", detail: "from dyers · waiting 20 min" });
 });
 
 test("no ceiling: the own places alone, and extra places are off", () => {
@@ -139,7 +139,7 @@ test("a time from before the clocks changed is shown as the clock stood then", (
 });
 
 test("a report the record does not follow is never said to be unbegun", () => {
-  const d = doc(), slot = { order: "job-9", agent: "vault", repo: null, reported: d.now - 2400, ruling: null, untracked: true };
+  const d = doc(), slot = { order: "wo9", agent: "vault", repo: null, reported: d.now - 2400, ruling: null, untracked: true };
   const i = Object.assign({}, d.inspector, { slots: [slot], limit: 1 });
   assert.equal(P.slots(Object.assign(d, { inspector: i }))[0].detail, "from vault · reported 40 min ago · ruling: not measured");
 });
@@ -217,7 +217,7 @@ test("the page draws every part, and every square and column says its state in w
   assert.equal(body.all("pl-tile").length, 10);
   const squares = body.all("pl-sq");
   assert.equal(squares.length, 14);
-  assert.deepEqual(squares.slice(0, 2).map((s) => s.attrs["aria-label"]), ["Lent to inspector: job-42, weavers", "Could be filled: job-43, weavers"]);
+  assert.deepEqual(squares.slice(0, 2).map((s) => s.attrs["aria-label"]), ["Lent to inspector: wo42, weavers", "Could be filled: wo43, weavers"]);
   assert.equal(body.all("pl-row").length, 7);
   assert.equal(body.all("pl-slot").length, 4);
   assert.match(body.all("pl-fold")[0].textContent, /carders · dyers · finishers · fullers · spinners/);

@@ -54,7 +54,7 @@ USAGE = """usage: factory <command> [arguments]
   repo-new | env-promote ...        a repository under a trade; a rebuilt conda environment
   runs [--list]                     the console: the run requests waiting, driven with the arrow keys
                                     (--list prints them, numbered; off a terminal, runs prints them)
-  run <R-n|id> [--chain]  |  run --batch <name>
+  run <number|id> [--chain]  |  run --batch <name>
                                     show one exactly as it will run, ask, run it, mail the result; <id> may be
                                     any part of an id that names one request; --chain: it and what runs after it
                                     in one go; --batch: every request of one batch, in run order

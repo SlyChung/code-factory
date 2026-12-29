@@ -25,7 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 BIN = os.path.dirname(HERE)
 KIT = os.path.dirname(BIN)
 ORDER = 7
-WO = "wo-%d" % ORDER  # built, so no work-order number is written out in the kit
+WO = "wo%d" % ORDER  # built, so no work-order number is written out in the kit
 
 FAKE_TMUX = """#!/bin/sh
 echo "tmux $*" >> "$FAKE_CALLS"
@@ -66,7 +66,7 @@ dir = "readers"
 BLOCK = "echo hello from the run\nls\n"
 
 
-def request(task="clock-t2", wo=ORDER, sender="builders", purpose="list the builders' folder, for the test", cwd=None,
+def request(task="p1-t2-builders", wo=ORDER, sender="builders", purpose="list the builders' folder, for the test", cwd=None,
             user=None, changes="nothing", undo="none", block=BLOCK, extra="", fence="```sh", batch="fix"):
     lines = ["---", "task: %s" % task, "wo: %s" % wo, "from: %s" % sender, "purpose: %s" % purpose, "cwd: %s" % cwd,
              "user: %s" % user, "changes: %s" % changes, "undo: %s" % undo] + (["batch: %s" % batch] if batch else [])
@@ -112,8 +112,8 @@ class Console(unittest.TestCase):
                            cwd=self.root, input=answers, timeout=60, stdin=None if answers is not None else subprocess.DEVNULL)
         return r.returncode, r.stdout + r.stderr
 
-    def file(self, text, name=None, sender="builders", task="clock-t2", wo=True, slug="list-the-folder"):
-        name = name or "2026-10-29-%s-%s%s-%s.md" % (sender, task, ("-" + WO) if wo else "", slug)
+    def file(self, text, name=None, sender="builders", task="p1-t2-builders", wo=True, slug="list-the-folder"):
+        name = name or "2026-10-29-%s-%s-%s.md" % (sender, WO if wo else re.sub(r"^p[0-9a-z]+-(t[0-9]+)-.*", r"\1", task), slug)
         path = self.P("correspondence/runs/" + name)
         with open(path, "w") as h:
             h.write(text)
@@ -143,7 +143,7 @@ class TheQueue(Console):
         self.assertEqual(code, 0, out)
         lines = {line.split()[0]: line for line in out.splitlines() if line.startswith("2026-")}
         self.assertEqual(sorted(lines), sorted([mine, root, bad]))
-        self.assertIn("clock-t2", lines[mine])
+        self.assertIn("p1-t2-builders", lines[mine])
         self.assertIn("builders", lines[mine])
         self.assertIn("list the builders' folder", lines[mine])
         self.assertIn("ROOT", lines[root])
@@ -187,11 +187,10 @@ class Refusals(Console):
 
     def test_the_name_and_the_fields_agree(self):
         self.refused(request(cwd=self.P("builders"), user=self.user, sender="readers"), "from: readers", sender="builders")
-        self.refused(request(cwd=self.P("builders"), user=self.user, task="clock-t3"), "task: clock-t3")
+        self.refused(request(cwd=self.P("builders"), user=self.user, task="p1-t3-builders", wo="none"), "task: p1-t3-builders", wo=False)
         self.refused(request(cwd=self.P("builders"), user=self.user, wo=8), "wo: 8")
         self.refused(request(cwd=self.P("builders"), user=self.user, wo="none"), "wo: none", wo=True)
-        self.refused(request(cwd=self.P("builders"), user=self.user, task="Clock T2"), "is not a run request's name",
-                     task="Clock T2")
+        self.refused(request(cwd=self.P("builders"), user=self.user, task="Clock T2"), "is no task's name")
 
     def test_who_may_file_one(self):
         self.refused(request(cwd=self.P("builders"), user=self.user, sender="orchestrator"), "trades, the inspector and the millwright",
@@ -277,10 +276,10 @@ class Running(Console):
         # the sender's letter carries the verdict and the log's path, never the output
         letters = self.mailbox("builders")
         self.assertEqual(len(letters), 1, letters)
-        self.assertTrue(letters[0].startswith("20") and ("-owner-clock-t2-%s-" % WO) in letters[0], letters)
+        self.assertTrue(letters[0].startswith("20") and ("-owner-%s-" % WO) in letters[0], letters)
         with open(self.P("correspondence/builders/" + letters[0])) as h:
             letter = h.read()
-        self.assertIn("**Task:** clock-t2", letter)
+        self.assertIn("**Task:** p1-t2-builders", letter)
         self.assertIn("exit 0", letter)
         self.assertIn(log, letter)
         self.assertNotIn("hello from the run", letter)
@@ -334,7 +333,7 @@ class Running(Console):
     def test_a_fifo_where_a_request_should_be_is_refused_not_waited_on(self):
         # review of #2, item 4: parse opened with a plain open(), which blocks on a FIFO
         os.makedirs(self.P("correspondence/runs"), exist_ok=True)
-        path = self.P("correspondence/runs/2026-10-29-builders-clock-t2-blocker.md")
+        path = self.P("correspondence/runs/2026-10-29-builders-t2-blocker.md")
         os.mkfifo(path)
         r = subprocess.run([sys.executable, "-c", "import sys; sys.path[:0] = %r\nimport fleetruns\n"
                             "class C: pass\n"
@@ -346,7 +345,7 @@ class Running(Console):
     def test_a_request_larger_than_64_kib_is_refused_unread(self):
         # the review of #2: read_request read a regular file to the end with no cap
         os.makedirs(self.P("correspondence/runs"), exist_ok=True)
-        path = self.P("correspondence/runs/2026-10-29-builders-clock-t2-huge.md")
+        path = self.P("correspondence/runs/2026-10-29-builders-t2-huge.md")
         with open(path, "w") as h:
             h.write("x" * (64 * 1024 + 1))
         r = subprocess.run([sys.executable, "-c", "import sys; sys.path[:0] = %r\nimport fleetruns\n"
@@ -390,9 +389,9 @@ class Running(Console):
         self.assertEqual(glob.glob(self.P("data/primary/fleet-ops/runs/%s.*.log" % rid)), [])
 
     def test_output_and_notify(self):
-        results = self.P("correspondence/runs/results/clock-t2-results.txt")
+        results = self.P("correspondence/runs/results/p1-t2-builders-results.txt")
         rid, _ = self.file(request(cwd=self.P("builders"), user=self.user, sender="builders",
-                                   extra="output: clock-t2-results.txt\nnotify: readers\n"))
+                                   extra="output: p1-t2-builders-results.txt\nnotify: readers\n"))
         code, out = self.factory("run", rid, answers="y\n")
         self.assertEqual(code, 0, out)
         with open(results) as h:

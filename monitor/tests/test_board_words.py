@@ -36,7 +36,7 @@ class Snapshot(Board):
         first = src.board_doc()[1]["snapshot"]
         self.clock.t += 30
         self.assertEqual(src.board_doc()[1]["snapshot"], first, "nothing changed: the same snapshot")
-        self.edit("vault/Board/Tasks/clock-t7.md", "state: open", "state: claimed")
+        self.edit("vault/Board/Tasks/p1-t7-builders.md", "state: open", "state: claimed")
         board, road = src.board_doc()[1], src.roadmap_doc()[1]
         self.assertNotEqual(board["snapshot"], first)
         self.assertEqual(board["snapshot"], road["snapshot"])
@@ -55,7 +55,7 @@ class Snapshot(Board):
         self.assertEqual(sent, [("board", {"snapshot": stamp})], "the first build is news")
         app.poll_board()
         self.assertEqual(len(sent), 1, "an unchanged build is not")
-        self.edit("vault/Board/Tasks/clock-t7.md", "state: open", "state: claimed")
+        self.edit("vault/Board/Tasks/p1-t7-builders.md", "state: open", "state: claimed")
         app.poll_board()
         self.assertEqual(sent[-1], ("board", {"snapshot": app.board.board_doc()[1]["snapshot"]}))
         self.assertEqual(len(sent), 2)

@@ -2,7 +2,7 @@
 """v17.10 (K3): a sequence is run in one go.
 
   sequence  requests joined by after: are a sequence, whatever their batch: the console shows it as one row, in order
-            ("SEQUENCE R-1 → R-2 → R-3"), its members under it; its preview is every member's file in the order they
+            ("SEQUENCE run1 → run2 → run3"), its members under it; its preview is every member's file in the order they
             will run, and "Run all N" runs them so. A sequence wholly inside one goal batch stays in that batch, whose
             "Run all N" runs in dependency order, the queue's order where nothing says otherwise
   stop      at the first that fails, is refused or is not confirmed; the closing line says what ran, what failed and
@@ -63,8 +63,8 @@ class Fixture(A.Fixture):
 
 class Sequence(Fixture):
     def test_three_steps_across_two_agents_and_two_batches(self):
-        a, _ = self.breq("a-step", batch="clock-g3-open")
-        b, _ = self.breq("b-step", batch="clock-g3-close", sender="readers", after=a)
+        a, _ = self.breq("a-step", batch="p1-clock3-open")
+        b, _ = self.breq("b-step", batch="p1-clock3-close", sender="readers", after=a)
         c, _ = self.breq("c-step", after=b)
         self.numbered()
         import fleetconsole
@@ -74,9 +74,9 @@ class Sequence(Fixture):
         self.assertEqual(len(seq), 1, rows)
         self.assertEqual([m["id"] for m in seq[0]["members"]], [a, b, c])
         text = "".join(s for s, _ in fleetconsole.batch_spans(1, seq[0]))
-        tags = [fleetconsole.tag(m) for m in seq[0]["members"]]       # numbered by name: a R-1, c R-2, b R-3
+        tags = [fleetconsole.tag(m) for m in seq[0]["members"]]       # numbered by name: a run1, c run2, b run3
         self.assertIn("SEQUENCE %s → %s → %s" % tuple(tags), text)
-        self.assertEqual(tags, ["R-1", "R-3", "R-2"], "the run order, not the numbers' order")
+        self.assertEqual(tags, ["run1", "run3", "run2"], "the run order, not the numbers' order")
         self.assertFalse([r for r in rows if r["kind"] == "batch" and not r.get("sequence")], "its members left their batches")
         st.selected = seq[0]["id"]
         fleetconsole.open_preview(st)
@@ -89,12 +89,12 @@ class Sequence(Fixture):
         self.assertIn("ran 3 of 3", message)
 
     def test_a_batch_runs_in_dependency_order(self):
-        second, _ = self.breq("a-second", batch="clock-g3-open")
-        first, _ = self.breq("b-first", batch="clock-g3-open")
+        second, _ = self.breq("a-second", batch="p1-clock3-open")
+        first, _ = self.breq("b-first", batch="p1-clock3-open")
         with open(self.P("correspondence/runs/%s.md" % second)) as h:
             text = h.read()
         with open(self.P("correspondence/runs/%s.md" % second), "w") as h:
-            h.write(text.replace("batch: clock-g3-open\n", "batch: clock-g3-open\nafter: %s\n" % first))
+            h.write(text.replace("batch: p1-clock3-open\n", "batch: p1-clock3-open\nafter: %s\n" % first))
         os.utime(self.P("correspondence/runs/%s.md" % second), (A.OLD, A.OLD))
         import fleetconsole
         st = self.console()
@@ -106,8 +106,8 @@ class Sequence(Fixture):
         self.assertEqual(self.ran_order(), [first, second])
 
     def test_a_batch_with_no_after_runs_as_before(self):
-        x, _ = self.breq("a-x", batch="clock-g3-open")
-        y, _ = self.breq("b-y", batch="clock-g3-open")
+        x, _ = self.breq("a-x", batch="p1-clock3-open")
+        y, _ = self.breq("b-y", batch="p1-clock3-open")
         import fleetconsole
         st = self.console()
         batch = [r for r in fleetconsole.rows(st) if r["kind"] == "batch"][0]
@@ -125,7 +125,7 @@ class Sequence(Fixture):
         labels, action, message = self.run_all(st, seq["id"])
         self.assertIn("ran 1 of 2", message)
         self.assertIn("stopped at %s (exit 1)" % a, message)
-        self.assertIn("now held: R-2", message)
+        self.assertIn("now held: run2", message)
 
     def test_an_invalid_or_running_member_cannot_be_run_whole(self):
         a, _ = self.breq("a-step")
@@ -150,14 +150,14 @@ class OffTheConsole(Fixture):
         self.assertEqual(out.count("Run it?"), 3, "each shown and confirmed as factory run does")
 
     def test_batch(self):
-        second, _ = self.breq("a-second", batch="clock-g3-open")
-        first, _ = self.breq("b-first", batch="clock-g3-open")
+        second, _ = self.breq("a-second", batch="p1-clock3-open")
+        first, _ = self.breq("b-first", batch="p1-clock3-open")
         path = self.P("correspondence/runs/%s.md" % second)
         with open(path) as h:
             text = h.read()
         with open(path, "w") as h:
-            h.write(text.replace("batch: clock-g3-open\n", "batch: clock-g3-open\nafter: %s\n" % first))
-        code, out = self.factory("run", "--batch", "clock-g3-open", answers="y\ny\n")
+            h.write(text.replace("batch: p1-clock3-open\n", "batch: p1-clock3-open\nafter: %s\n" % first))
+        code, out = self.factory("run", "--batch", "p1-clock3-open", answers="y\ny\n")
         self.assertEqual(code, 0, out)
         self.assertEqual(self.ran_order(), [first, second])
 
@@ -165,7 +165,7 @@ class OffTheConsole(Fixture):
         a, _ = self.breq("a-step")
         b, _ = self.breq("b-step", after=a)
         self.numbered()
-        code, out = self.factory("run", "R-2", "--chain", answers="y\nn\n")
+        code, out = self.factory("run", "run2", "--chain", answers="y\nn\n")
         self.assertEqual(self.ran_order(), [a])
         self.assertIn("stopped at %s: not run: the request stays in the queue" % b, out)
 

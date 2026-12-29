@@ -28,7 +28,7 @@ class Commands(unittest.TestCase):
     def test_the_usage_text_names_each(self):
         for w in self.WANT:
             self.assertIn(w, factorycli.USAGE, w)
-        self.assertRegex(factorycli.USAGE, r"run <R-n\|id> \[--chain\]")
+        self.assertRegex(factorycli.USAGE, r"run <number\|id> \[--chain\]")
         self.assertRegex(factorycli.USAGE, r"run --batch <name>")
 
     def test_the_readme_command_list_names_each(self):

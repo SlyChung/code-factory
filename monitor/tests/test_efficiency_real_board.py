@@ -20,9 +20,10 @@ from test_efficiency_records import DAY, T0, TASK, UTC, day, git
 import efficiency_records as R
 import efficiency_source as ES
 import history_store as H
+import names  # noqa: E402  (hooks/, on the path from the collector)
 
 ROSTER = {"vault": "vault", "orchestrator": "orchestrator", "inspector": "inspector", "builders": "trade"}
-TASKS = ("clock-t1", "clock-t2", "clock-t3")
+TASKS = ("p1-t1-builders", "p1-t2-builders", "p1-t3-builders")
 
 
 class RealBoard(unittest.TestCase):
@@ -34,15 +35,15 @@ class RealBoard(unittest.TestCase):
         git(self.vault, "init", "-q")
         states = dict.fromkeys(TASKS, "open")
         for n, change in ((0, {}), (1, dict.fromkeys(TASKS, "claimed")),          # one commit claims all three
-                          (2, {"clock-t1": "proposed done"}), (3, {"clock-t2": "proposed done"})):
+                          (2, {"p1-t1-builders": "proposed done"}), (3, {"p1-t2-builders": "proposed done"})):
             states.update(change)
             for tid, st in states.items():
                 self.write("vault/Board/Tasks/%s.md" % tid, TASK.format(kind="task", id=tid, component="store", state=st))
             git(self.vault, "add", "-A")
             git(self.vault, "commit", "-q", "-m", "board", when=T0 + n * DAY)
         same = T0 + DAY + 10 * 3600                                                 # two letters, one minute
-        for tid in ("clock-t1", "clock-t2"):
-            self.write("mail/builders/%s-orchestrator-%s-work-order.md" % (day(1), tid),
+        for tid in ("p1-t1-builders", "p1-t2-builders"):
+            self.write("mail/builders/%s-orchestrator-%s-work-order.md" % (day(1), names.short(tid)),
                        "**From:** orchestrator\n**To:** builders\n**Asking for:** a work package: the tests stage\n",
                        when=same)
         self.rec = R.read(vault=self.vault, mail=self.mail, runs=os.path.join(self.mail, "runs"), roster=ROSTER,
@@ -61,11 +62,11 @@ class RealBoard(unittest.TestCase):
 
     def test_read_returns_the_spans_in_a_fixed_order_an_open_one_last(self):
         orch = self.rec["active"]["orchestrator"]
-        self.assertEqual(orch, [(T0 + DAY, T0 + 2 * DAY, "clock-t1"), (T0 + DAY, T0 + 3 * DAY, "clock-t2"),
-                                (T0 + DAY, None, "clock-t3")])
+        self.assertEqual(orch, [(T0 + DAY, T0 + 2 * DAY, "p1-t1-builders"), (T0 + DAY, T0 + 3 * DAY, "p1-t2-builders"),
+                                (T0 + DAY, None, "p1-t3-builders")])
         same = T0 + DAY + 10 * 3600
-        self.assertEqual(self.rec["active"]["builders"], [(same, None, "clock-t1"), (same, None, "clock-t2")])
-        self.assertEqual(R.task_at(self.rec["active"], "orchestrator", T0 + 3.5 * DAY), "clock-t3")
+        self.assertEqual(self.rec["active"]["builders"], [(same, None, "p1-t1-builders"), (same, None, "p1-t2-builders")])
+        self.assertEqual(R.task_at(self.rec["active"], "orchestrator", T0 + 3.5 * DAY), "p1-t3-builders")
 
     def test_the_orchestrator_s_tokens_land_on_its_tasks_and_the_endpoint_answers(self):
         t = [T0 + 1.5 * DAY]

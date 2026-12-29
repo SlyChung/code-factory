@@ -26,7 +26,7 @@ OLD = R.OLD
 
 
 class Fixture(R.Fixture):
-    def req(self, slug, after=None, refiles=None, sender="builders", user=None, task="clock-t2", block=None, settled=True):
+    def req(self, slug, after=None, refiles=None, sender="builders", user=None, task="p1-t2-builders", block=None, settled=True):
         extra = ("after: %s\n" % after if after else "") + ("refiles: %s\n" % refiles if refiles else "")
         kw = {"block": block} if block else {}
         rid, path = self.file(T.request(cwd=self.P("builders"), user=user or self.user, extra=extra, sender=sender,
@@ -57,17 +57,17 @@ class After(Fixture):
         first, _ = self.req("first")
         theirs, _ = self.req("theirs", sender="readers")
         self.numbered()
-        for after in ("R-1", first, theirs, "R-1, R-2", "%s %s" % (first, theirs)):
+        for after in ("run1", first, theirs, "run1, run2", "%s %s" % (first, theirs)):
             with self.subTest(after=after):
                 _, path = self.req("second", after=after)
                 self.assertEqual(self.parse(path, writing=True)["fields"]["after"], after)
 
     def test_a_missing_one_itself_and_a_loop_are_invalid(self):
-        _, path = self.req("second", after="R-99")
-        self.invalid(path, "no request R-99")
-        _, path = self.req("third", after="2026-10-29-builders-clock-t2-%s-nowhere" % T.WO)
+        _, path = self.req("second", after="run99")
+        self.invalid(path, "no request run99")
+        _, path = self.req("third", after="2026-10-29-builders-%s-nowhere" % T.WO)
         self.invalid(path, "no request")
-        name = "2026-10-29-builders-clock-t2-%s-itself" % T.WO
+        name = "2026-10-29-builders-%s-itself" % T.WO
         _, path = self.req("itself", after=name)
         self.invalid(path, "itself")
 
@@ -81,7 +81,7 @@ class After(Fixture):
         self.invalid(c_path, "loop", writing=True)
 
     def test_the_console_auto_denies_one_that_names_no_request(self):
-        rid, _ = self.req("second", after="R-99")
+        rid, _ = self.req("second", after="run99")
         code, out = self.factory("runs", "--list")
         self.assertIn("denied automatically: %s" % rid, out)
 
@@ -93,11 +93,11 @@ class After(Fixture):
         self.parse(path)                       # the console's check: valid, and held (K2)
 
     def test_the_fence_refuses_it_as_it_is_written(self):
-        rid = "2026-10-30-builders-clock-t2-%s-again.md" % T.WO
+        rid = "2026-10-30-builders-%s-again.md" % T.WO
         code, out, err = R.FenceNote.fence(self, rid, T.request(cwd=self.P("builders"), user=self.user,
-                                                                  extra="after: R-99\n"))
+                                                                  extra="after: run99\n"))
         self.assertEqual(code, 2, out + err)
-        self.assertIn("no request R-99", err)
+        self.assertIn("no request run99", err)
 
     def test_a_request_without_after_is_unchanged(self):
         _, path = self.req("plain")
@@ -116,21 +116,21 @@ class Hold(Fixture):
     def test_the_wording_for_a_waiting_a_running_a_failed_and_a_denied_predecessor(self):
         first, path = self.req("first")
         self.numbered()
-        second, _ = self.req("second", after="R-1")
+        second, _ = self.req("second", after="run1")
         self.numbered()
-        self.refused(second, "R-2 is held: it runs after R-1, which is waiting")
+        self.refused(second, "run2 is held: it runs after run1, which is waiting")
         os.makedirs(self.P("correspondence/runs/running"), exist_ok=True)
         os.rename(path, self.P("correspondence/runs/running/%s.md" % first))
-        self.refused(second, "R-2 is held: it runs after R-1, which is running")
+        self.refused(second, "run2 is held: it runs after run1, which is running")
         os.rename(self.P("correspondence/runs/running/%s.md" % first), path)
         self.assertEqual(self.factory("deny", first, "no")[0], 0)
-        self.refused(second, "R-2 is held: it runs after R-1, which was denied")
+        self.refused(second, "run2 is held: it runs after run1, which was denied")
         failing, _ = self.req("failing", block="exit 1\n")
         self.numbered()
         self.assertIn("exit 1", self.run_it(failing)[1])
         third, _ = self.req("third", after=failing)
         self.numbered()
-        self.refused(third, "it runs after R-3, which ran with exit 1")
+        self.refused(third, "it runs after run3, which ran with exit 1")
 
     def test_free_after_exit_0_and_after_the_replacement_s_exit_0(self):
         first, _ = self.req("first")
@@ -159,20 +159,20 @@ class Hold(Fixture):
     def test_the_console_s_row_and_buttons(self):
         first, _ = self.req("first")
         self.numbered()
-        second, _ = self.req("second", after="R-1")
+        second, _ = self.req("second", after="run1")
         self.numbered()
         import fleetruns
         import fleetconsole
         entries = fleetruns.entries(self.config())
         e = next(x for x in entries if x["id"] == second)
-        self.assertEqual(e["held"], "after R-1")
+        self.assertEqual(e["held"], "after run1")
         st = fleetconsole.State(owner=self.user)
         fleetconsole.update(st, entries, [])
         st.selected = second
         fleetconsole.open_preview(st)
         self.assertEqual(fleetconsole.buttons(st), ["Back", "Deny"])
         text = "".join(s for s, _ in fleetconsole.row_spans(2, e, False))
-        self.assertIn("held · after R-1", text)
+        self.assertIn("held · after run1", text)
 
 
 if __name__ == "__main__":

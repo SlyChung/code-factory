@@ -31,7 +31,7 @@ class Third(Wd.Watched):
     sessions = True
 
     def new_order(self, stem="readers"):
-        r = self.run_board("add", "order", "clock-t2", stem, "--covers", "clock-t2-r1", where="planner")
+        r = self.add_order("--covers", "t2-r1", stem=stem)
         self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout.split()[0]
 
@@ -41,7 +41,7 @@ class Third(Wd.Watched):
 
     def open_of(self, stem="readers"):
         return sorted((o["id"] for o in self.board.load(self.vault).orders.values()
-                       if o["agent"] == stem and o["status"] == "open"), key=lambda i: int(i.split("-")[1]))
+                       if o["agent"] == stem and o["status"] == "open"), key=self.board.order_number)
 
     def state(self):
         return self.loop.read_state(self.config())
@@ -169,7 +169,7 @@ class Item2Stopped(Third):
         self.assertEqual(self.pick(wo).returncode, 0)
         self.lane("readers", state="working", last_call=NOW, session="a", session_t0=NOW - 60)
         self.turn(NOW + MIN)
-        r = self.run_board("done", wo, "--commit", "abc1234", "--test", "clock-t2-r1=test_one", where="readers")
+        r = self.run_board("done", wo, "--commit", "abc1234", "--test", "t2-r1=test_one", where="readers")
         self.assertEqual(r.returncode, 0, r.stderr)
         wait = self.config().board["verdict_wait_minutes"]
         self.lane("readers", state="idle", last_call=NOW + 2 * MIN, session="a", session_t0=NOW - 60)
@@ -178,7 +178,7 @@ class Item2Stopped(Third):
         t0 = NOW + (wait + 4) * MIN + 5
         self.lane("readers", state="idle", last_call=t0 + 30, session="b", session_t0=t0)
         self.turn(NOW + (wait + 6) * MIN)
-        r = self.run_board("rule", wo, "deny", "--failed", "clock-t2-r1", "the store is not read", where="inspector")
+        r = self.run_board("rule", wo, "deny", "--failed", "t2-r1", "the store is not read", where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.status(wo), "open")
         self.stay_idle([wait + k for k in (7, 20, 60, 200)], t0=t0, last=t0 + 30)

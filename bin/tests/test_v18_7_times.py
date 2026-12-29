@@ -38,8 +38,8 @@ class Stats(unittest.TestCase):
 
 class OrderStages(unittest.TestCase):
     def test_each_stage_and_the_one_still_open(self):
-        n = "wo-%d" % 1
-        log = [{"kind": "issue", "order": n, "task": "clock-t2", "trade": "builders", "t": T0},
+        n = "wo1"
+        log = [{"kind": "issue", "order": n, "task": "p1-t2-builders", "trade": "builders", "t": T0},
                {"kind": "move", "order": n, "from": "issued", "to": "tests out", "t": T0 + 1 * H},
                {"kind": "move", "order": n, "from": "tests out", "to": "tests with the inspector", "t": T0 + 4 * H},
                {"kind": "move", "order": n, "from": "tests with the inspector", "to": "code out", "t": T0 + 6 * H}]
@@ -58,7 +58,7 @@ class TheRest(unittest.TestCase):
     def test_a_letter_to_its_first_read(self):
         mail = os.path.join(self.tmp, "mail", "builders")
         os.makedirs(mail)
-        name = "2026-11-20-keeper-clock-t2-a-note.md"
+        name = "2026-11-20-keeper-t2-a-note.md"
         with open(os.path.join(mail, name), "w") as h:
             h.write("**From:** keeper\n**Date:** 2026-11-20 09:00 +00:00\n\nBody.\n")
         reads = [{"agent": "builders", "letter": name, "first_read": "2026-11-20T11:30:00Z"}]
@@ -70,7 +70,7 @@ class TheRest(unittest.TestCase):
         one-minute read fifteen hours. With no clock on the Date line, the span starts at the file's time."""
         mail = os.path.join(self.tmp, "mail", "builders")
         os.makedirs(mail)
-        name = "2026-11-20-keeper-clock-t2-a-note.md"
+        name = "2026-11-20-keeper-t2-a-note.md"
         path = os.path.join(mail, name)
         with open(path, "w") as h:
             h.write("**From:** keeper\n**Date:** 2026-11-20\n\nBody.\n")
@@ -116,8 +116,8 @@ class TheRest(unittest.TestCase):
         tasks = os.path.join(self.tmp, "vault", "Board", "Tasks")
         os.makedirs(tasks)
         os.makedirs(os.path.join(self.tmp, "mail"))
-        with open(os.path.join(tasks, "clock-t2.md"), "w") as h:
-            h.write("---\ntype: task\ngoal: \"[[clock-g1]]\"\nstate: claimed\n---\n\n# clock-t2\n")
+        with open(os.path.join(tasks, "p1-t2-builders.md"), "w") as h:
+            h.write("---\ntype: task\ngoal: \"[[p1-clock1]]\"\nstate: claimed\n---\n\n# p1-t2-builders\n")
         with open(toml, "w") as h:
             h.write('[project]\nname = "Toy"\nroot = "%s"\n\n[owner]\nname = "Owner"\n\n[layout]\nvault = "vault"\n'
                     'correspondence = "mail"\n' % self.tmp)
@@ -125,17 +125,17 @@ class TheRest(unittest.TestCase):
         import floor
         os.makedirs(os.path.dirname(floor.log_path(config)), exist_ok=True)
         with open(floor.log_path(config), "w") as h:
-            for e in ({"kind": "issue", "order": "wo-%d" % 1, "task": "clock-t2", "trade": "builders", "t": T0},
-                      {"kind": "move", "order": "wo-%d" % 1, "from": "issued", "to": "tests out", "t": T0 + 2 * H},
-                      {"kind": "issue", "order": "wo-%d" % 2, "task": "clock-t9", "trade": "readers", "t": T0},
-                      {"kind": "move", "order": "wo-%d" % 2, "from": "issued", "to": "tests out", "t": T0 + 1 * H}):
+            for e in ({"kind": "issue", "order": "wo1", "task": "p1-t2-builders", "trade": "builders", "t": T0},
+                      {"kind": "move", "order": "wo1", "from": "issued", "to": "tests out", "t": T0 + 2 * H},
+                      {"kind": "issue", "order": "wo2", "task": "p1-t9-builders", "trade": "readers", "t": T0},
+                      {"kind": "move", "order": "wo2", "from": "issued", "to": "tests out", "t": T0 + 1 * H}):
                 h.write(json.dumps(e) + "\n")
         got = factorytimes.collect(config, now=T0 + 3 * H)
         by_agent = {(g["kind"], g["agent"]): g for g in got["groups"]["agent"]}
         self.assertEqual(by_agent[("order in issued", "builders")]["median"], 2.0)
         self.assertEqual(by_agent[("order in issued", "readers")]["median"], 1.0)
         by_goal = {(g["kind"], g["goal"]): g for g in got["groups"]["goal"]}
-        self.assertEqual(by_goal[("order in issued", "clock-g1")]["count"], 1)
+        self.assertEqual(by_goal[("order in issued", "p1-clock1")]["count"], 1)
         self.assertEqual(by_goal[("order in issued", None)]["count"], 1, "a task the board has no note for")
         spans = {s["kind"]: s for s in got["spans"]}
         for key in ("agent", "goal"):
@@ -170,9 +170,9 @@ class TheRest(unittest.TestCase):
         import floor
         os.makedirs(os.path.dirname(floor.log_path(config)), exist_ok=True)
         with open(floor.log_path(config), "w") as h:
-            for e in ({"kind": "issue", "order": "wo-%d" % 1, "task": "clock-t2", "trade": "builders", "t": T0},
-                      {"kind": "move", "order": "wo-%d" % 1, "from": "issued", "to": "tests out", "t": T0 + 2 * H},
-                      {"kind": "task", "task": "clock-t2", "state": "done", "t": T0 + 5 * H}):
+            for e in ({"kind": "issue", "order": "wo1", "task": "p1-t2-builders", "trade": "builders", "t": T0},
+                      {"kind": "move", "order": "wo1", "from": "issued", "to": "tests out", "t": T0 + 2 * H},
+                      {"kind": "task", "task": "p1-t2-builders", "state": "done", "t": T0 + 5 * H}):
                 h.write(json.dumps(e) + "\n")
         tools = os.path.join(self.tmp, "_tools", "watch")
         os.makedirs(tools)

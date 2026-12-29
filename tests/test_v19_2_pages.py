@@ -24,7 +24,7 @@ LIST_TYPES = ("trade", "inspector", "vault", "millwright")
 # changed: its jobs are five, and it authors a kit change inside the owner's window (bin/tests/test_v20_5_repair.py
 # holds the new words).
 WHY = ("the loop", "the forms", "two orders", "clean starts", "mail without status", "the job list", "the board",
-       "to code (v19.7)", "dropped (v19.7)", "corrected (v19.7)", "the repair window (v20.5)")
+       "to code (v19.7)", "dropped (v19.7)", "corrected (v19.7)", "the repair window (v20.5)", "the names (v2.0.0)")
 REMOVED = {
     "agents/trade/charter.md": {
         "Your work arrives as work orders from the orchestrator, each carrying the requirements it must satisfy, word "
@@ -51,6 +51,12 @@ REMOVED = {
         "When a line asks for your handoff note, and when you start, follow `method/handoff.md`.": "clean starts",
     },
     "mail/PROTOCOL.md": {
+        "File it in the recipient's mailbox as `YYYY-MM-DD-<sender>[-<task>][-wo-<n>]-<slug>.md`:":
+            "the names (v2.0.0)",
+        "No word of a slug looks like `t<n>` or `g<n>`":
+            "the names (v2.0.0)",
+        "Name a run request by its number, `R-57`, once it has one,":
+            "the names (v2.0.0)",
         "Write only when you are blocked or done. No acknowledgements, status updates or thanks. 400 words at most":
             "mail without status",
         "work to be done:": "mail without status",
@@ -65,6 +71,12 @@ REMOVED = {
         "letters.": "the job list",
     },
     "method/how-the-factory-works.md": {
+        "Every request gets a number, `R-57`, the first time the owner's console sees it:":
+            "the names (v2.0.0)",
+        "A letter about a task carries its ID in the filename, and a work order's number after it:":
+            "the names (v2.0.0)",
+        "A letter about neither carries neither, and never a made-up one.":
+            "the names (v2.0.0)",
         "Every order runs in two stages.": "two orders",
         "The code stage starts only when the kit releases it,": "two orders",
         "Tell the orchestrator the order is held on it.": "the forms",

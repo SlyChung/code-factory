@@ -32,7 +32,7 @@ tags: [spec]
 # The Tick Clock
 
 ## The store commits each tick
-state:: built · tasks:: [[clock-t2]] ^clock-store-commits
+state:: built · tasks:: [[p1-t2-builders]] ^clock-store-commits
 
 The store commits once per tick, batching whatever arrived since the last one.
 
@@ -42,7 +42,7 @@ The store commits once per tick, batching whatever arrived since the last one.
   example:: when a tick passes with nothing observed, then the store's history has no new commit
 - The store loses at most one tick on a crash. ^clock-store-commits-r3
 
-> [!pending] [[clock-t5]]
+> [!pending] [[p1-t5-builders]]
 > The store posts a still checkpoint every 30 seconds instead of every minute.
 
 ## The bell rings each hour
@@ -56,7 +56,7 @@ The bell rings on the hour.
 
 # The owner's ruling (2026-12-04): a built section's change waits in a pending callout (test_v19_3_review45_third's
 # BuiltSection), so the deltas themselves are tested where they apply in place: the same page, its section planned.
-PLANNED = PAGE.replace("state:: built · tasks:: [[clock-t2]] ^clock-store-commits", "state:: planned ^clock-store-commits")
+PLANNED = PAGE.replace("state:: built · tasks:: [[p1-t2-builders]] ^clock-store-commits", "state:: planned ^clock-store-commits")
 
 R1 = ("- When a tick has observations, the store shall make exactly one commit. ^clock-store-commits-r1\n"
       "  example:: when a tick has three observations, then the store makes one commit holding all three")

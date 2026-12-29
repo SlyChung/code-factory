@@ -130,11 +130,11 @@ class SpecPages(Vault):
         self.assertFails("spec.state-line", self.SPEC, 8)
 
     def test_a_state_line_ends_in_a_block_id(self):
-        self.edit(self.SPEC, "state:: built · tasks:: [[clock-t1]] ^clock-purpose", "state:: built · tasks:: [[clock-t1]]")
+        self.edit(self.SPEC, "state:: built · tasks:: [[p1-t1-builders]] ^clock-purpose", "state:: built · tasks:: [[p1-t1-builders]]")
         self.assertFails("spec.state-line", self.SPEC, 9)
 
     def test_a_state_is_planned_built_or_pending(self):
-        self.edit(self.SPEC, "state:: built · tasks:: [[clock-t1]]", "state:: drafted · tasks:: [[clock-t1]]")
+        self.edit(self.SPEC, "state:: built · tasks:: [[p1-t1-builders]]", "state:: drafted · tasks:: [[p1-t1-builders]]")
         self.assertFails("spec.state-line", self.SPEC, 9)
 
     def test_block_ids_are_unique_across_the_vault(self):
@@ -143,46 +143,46 @@ class SpecPages(Vault):
         self.assertTrue(any(f["rule"] == "block.duplicate" and f["path"] in ("Glossary.md", self.SPEC) for f in got), got)
 
     def test_a_pending_section_names_its_task_in_a_callout(self):
-        self.edit(self.SPEC, "> [!pending] [[clock-t5]]\n> The store posts", "> The store posts")
+        self.edit(self.SPEC, "> [!pending] [[p1-t5-builders]]\n> The store posts", "> The store posts")
         self.assertFails("spec.pending", self.SPEC, 14)
 
     def test_a_pending_callout_names_a_task_that_exists(self):
-        self.edit(self.SPEC, "> [!pending] [[clock-t5]]", "> [!pending] [[clock-t99]]")
-        self.assertFails("spec.pending", self.SPEC, 19, "clock-t99")
+        self.edit(self.SPEC, "> [!pending] [[p1-t5-builders]]", "> [!pending] [[p1-t99-builders]]")
+        self.assertFails("spec.pending", self.SPEC, 19, "p1-t99-builders")
 
     def test_a_planned_or_built_section_has_no_pending_callout(self):
-        self.edit(self.SPEC, "^clock-ledger-posts\n", "^clock-ledger-posts\n\n> [!pending] [[clock-t5]]\n> More.\n")
+        self.edit(self.SPEC, "^clock-ledger-posts\n", "^clock-ledger-posts\n\n> [!pending] [[p1-t5-builders]]\n> More.\n")
         self.assertFails("spec.pending", self.SPEC, 25)
 
     def test_a_built_section_s_tasks_exist_and_are_done(self):
-        self.edit("Board/Tasks/clock-t1.md", "state: done", "state: claimed")
-        self.assertFails("spec.built", self.SPEC, 9, "clock-t1")
+        self.edit("Board/Tasks/p1-t1-builders.md", "state: done", "state: claimed")
+        self.assertFails("spec.built", self.SPEC, 9, "p1-t1-builders")
 
     def test_a_built_section_names_a_task(self):
-        self.edit(self.SPEC, "state:: built · tasks:: [[clock-t1]] ^clock-purpose", "state:: built ^clock-purpose")
+        self.edit(self.SPEC, "state:: built · tasks:: [[p1-t1-builders]] ^clock-purpose", "state:: built ^clock-purpose")
         self.assertFails("spec.built", self.SPEC, 9)
 
     def test_a_pending_section_s_own_tasks_are_done_too(self):
         # a pending section is a built one with a change on the way (spec-system.md)
-        self.edit("Board/Tasks/clock-t2.md", "state: done", "state: proposed done")
-        self.assertFails("spec.built", self.SPEC, 14, "clock-t2")
+        self.edit("Board/Tasks/p1-t2-builders.md", "state: done", "state: proposed done")
+        self.assertFails("spec.built", self.SPEC, 14, "p1-t2-builders")
 
 
 class BoardNotes(Vault):
-    T2 = "Board/Tasks/clock-t2.md"
+    T2 = "Board/Tasks/p1-t2-builders.md"
 
     def test_a_note_the_monitor_cannot_read_is_named_with_the_monitor_s_reason(self):
         self.edit(self.T2, "rank: 2", "rank: second")
         self.assertFails("board.malformed", self.T2, found="rank is not a number")
 
-    def test_a_goal_s_phase_is_a_number_and_may_be_a_half(self):
+    def test_a_goal_s_phase_is_a_number_and_may_take_a_letter(self):
         # v14.2, K2: the optional phase: the Roadmap shows, PHASE <n>
-        g1 = "Board/Goals/clock-g1.md"
-        for good in ("1", "0.5", "2.5", "12", "0"):
+        g1 = "Board/Goals/p1-clock1.md"
+        for good in ("1", "2b", "8b", "12", "0"):
             with self.subTest(good=good):
                 self.write(g1, self.original(g1).replace("state: accomplished", "phase: %s\nstate: accomplished" % good))
                 self.assertEqual(self.failures(), [])
-        for bad in ("one", "-1", "1/2", "0.5.1", ".5", "1.", "1,5", "1e2", "0.55", "1000"):
+        for bad in ("one", "-1", "1/2", "2.5", ".5", "1.", "1,5", "2bb", "b2", "1000"):
             with self.subTest(bad=bad):
                 self.write(g1, self.original(g1).replace("state: accomplished", "phase: %s\nstate: accomplished" % bad))
                 self.assertFails("board.malformed", g1, found="phase is not a number")
@@ -192,15 +192,15 @@ class BoardNotes(Vault):
             return h.read()
 
     def test_a_requirement_id_is_the_task_s_plus_r_n(self):
-        self.edit(self.T2, "^clock-t2-r2", "^clock-t3-r2")
-        self.assertFails("board.requirement", self.T2, 20, "clock-t3-r2")
+        self.edit(self.T2, "^t2-r2", "^t3-r2")
+        self.assertFails("board.requirement", self.T2, 20, "t3-r2")
 
     def test_a_requirement_is_one_sentence(self):
-        self.edit(self.T2, "no observations. ^clock-t2-r2", "no observations. It logs the skip. ^clock-t2-r2")
+        self.edit(self.T2, "no observations. ^t2-r2", "no observations. It logs the skip. ^t2-r2")
         self.assertFails("board.requirement", self.T2, 20)
 
     def test_every_requirement_line_has_an_id(self):
-        self.edit(self.T2, "no observations. ^clock-t2-r2", "no observations.")
+        self.edit(self.T2, "no observations. ^t2-r2", "no observations.")
         self.assertFails("board.requirement", self.T2, 20)
 
     def test_builds_resolve_to_a_section(self):
@@ -208,38 +208,38 @@ class BoardNotes(Vault):
         self.assertFails("board.builds", self.T2, 5, "clock-store-commit")
 
     def test_a_chore_has_no_builds(self):
-        self.edit("Board/Tasks/clock-t4.md", "component: store", 'builds: ["[[The Tick Clock#^clock-purpose]]"]\ncomponent: store')
-        self.assertFails("board.builds", "Board/Tasks/clock-t4.md", 5)
+        self.edit("Board/Tasks/p1-t4-builders.md", "component: store", 'builds: ["[[The Tick Clock#^clock-purpose]]"]\ncomponent: store')
+        self.assertFails("board.builds", "Board/Tasks/p1-t4-builders.md", 5)
 
     def test_a_task_has_builds(self):
-        self.edit("Board/Tasks/clock-t3.md",
+        self.edit("Board/Tasks/p1-t3-builders.md",
                   'builds: ["[[The Tick Clock#^clock-ledger-posts]]", "[[Store to Ledger#^iface-hand-off]]"]\n', "")
-        self.assertFails("board.builds", "Board/Tasks/clock-t3.md", 1)
+        self.assertFails("board.builds", "Board/Tasks/p1-t3-builders.md", 1)
 
     def test_goal_waits_for_and_replaces_resolve(self):
-        self.edit(self.T2, 'waits_for: ["[[clock-t1]]"]', 'waits_for: ["[[clock-t0]]"]')
-        self.edit("Board/Tasks/clock-t5.md", "replaces: [clock-t2-r1]", "replaces: [clock-t2-r9]")
-        self.assertFails("board.resolve", self.T2, 7, "clock-t0")
-        self.assertFails("board.resolve", "Board/Tasks/clock-t5.md", 11, "clock-t2-r9")
+        self.edit(self.T2, 'waits_for: ["[[p1-t1-builders]]"]', 'waits_for: ["[[p1-t50-builders]]"]')
+        self.edit("Board/Tasks/p1-t5-builders.md", "replaces: [t2-r1]", "replaces: [t2-r9]")
+        self.assertFails("board.resolve", self.T2, 7, "p1-t50-builders")
+        self.assertFails("board.resolve", "Board/Tasks/p1-t5-builders.md", 11, "t2-r9")
 
     def test_a_task_whose_goal_is_not_on_the_board(self):
-        self.edit(self.T2, 'goal: "[[clock-g1]]"', 'goal: "[[clock-g9]]"')
-        self.assertFails("board.resolve", self.T2, 4, "clock-g9")
+        self.edit(self.T2, 'goal: "[[p1-clock1]]"', 'goal: "[[p1-clock9]]"')
+        self.assertFails("board.resolve", self.T2, 4, "p1-clock9")
 
     def test_no_after_loop(self):
-        self.edit("Board/Goals/clock-g1.md", "after: []", 'after: ["[[clock-g2]]"]')
+        self.edit("Board/Goals/p1-clock1.md", "after: []", 'after: ["[[p1-clock2]]"]')
         got = self.failures()
         self.assertTrue(any(f["rule"] == "board.after-loop" for f in got), got)
 
     def test_two_goals_working_or_ready_for_review_pass(self):
         # v19.3 (K9): board.current retired; the kit opens every goal that is planned, two in a phase among them
-        self.edit("Board/Goals/clock-g1.md", "state: accomplished", "state: ready for review")
+        self.edit("Board/Goals/p1-clock1.md", "state: accomplished", "state: ready for review")
         self.assertEqual([f for f in self.failures() if f["rule"] == "board.current"], [])
 
 
 class VaultChecks(Vault):
     """v12, K4: a vault chore's requirement names the check, `check:: vault · <path> ...`, in place of a test."""
-    T6 = "Board/Tasks/clock-t6.md"
+    T6 = "Board/Tasks/p1-t6-builders.md"
 
     def test_the_paths_a_check_names_are_notes_of_the_vault(self):
         self.edit(self.T6, "check:: vault · Specs/The Tick Clock.md\n- Both", "check:: vault · Specs/The Tock Clock.md\n- Both")
@@ -251,8 +251,8 @@ class VaultChecks(Vault):
 
     def test_a_bare_check_is_the_whole_vault(self):
         # v13, the review of #4, item 5: it was malformed in v12; the command with no path checks the whole vault
-        self.edit("Board/Goals/clock-g2.md", "within one tick. ^clock-g2-r1\n",
-                  "within one tick. ^clock-g2-r1\n- The whole vault passes the vault check. ^clock-g2-r2\n  check:: vault\n")
+        self.edit("Board/Goals/p1-clock2.md", "within one tick. ^p1-clock2-r1\n",
+                  "within one tick. ^p1-clock2-r1\n- The whole vault passes the vault check. ^p1-clock2-r2\n  check:: vault\n")
         self.assertEqual(self.failures(), [], "the goal reads, and the toy vault passes")
         import fleetcheck
         self.assertEqual(fleetcheck.prove(self.config(), []), [], "proven: nothing failed")
@@ -310,29 +310,29 @@ class Links(Vault):
         self.assertEqual(self.failures(), [])
 
     def test_a_hold_resolves_to_a_file_in_the_mail_folder_by_name(self):
-        self.edit("Board/Tasks/clock-t5.md", "job-9-checkpoint-interval]]", "job-9-checkpoint-intervals]]")
-        self.assertFails("link.hold", "Board/Tasks/clock-t5.md", 12, "checkpoint-intervals")
+        self.edit("Board/Tasks/p1-t5-builders.md", "wo9-checkpoint-interval]]", "wo9-checkpoint-intervals]]")
+        self.assertFails("link.hold", "Board/Tasks/p1-t5-builders.md", 12, "checkpoint-intervals")
 
     def test_a_hold_whose_file_is_handled_is_stale(self):
-        name = "2026-10-30-store-clock-t5-job-9-checkpoint-interval.md"
+        name = "2026-10-30-store-wo9-checkpoint-interval.md"
         mail = os.path.join(self.root, "mail", "owner")
         os.rename(os.path.join(mail, name), os.path.join(mail, "handled", name))
-        self.assertFails("link.hold", "Board/Tasks/clock-t5.md", 12, "handled")
+        self.assertFails("link.hold", "Board/Tasks/p1-t5-builders.md", 12, "handled")
 
     def test_a_hold_on_a_request_being_run_resolves(self):
         # the review of #4: a request is claimed into the queue's running/ while it runs
-        name = "2026-10-30-store-clock-t5-job-9-run-the-crash-test"
+        name = "2026-10-30-store-t5-job-9-run-the-crash-test"
         os.makedirs(os.path.join(self.root, "mail", "runs", "running"))
         with open(os.path.join(self.root, "mail", "runs", "running", name + ".md"), "w") as h:
             h.write("an invented request\n")
-        self.edit("Board/Tasks/clock-t5.md", "checkpoint-interval]]\"]", "checkpoint-interval]]\", \"[[%s]]\"]" % name)
+        self.edit("Board/Tasks/p1-t5-builders.md", "checkpoint-interval]]\"]", "checkpoint-interval]]\", \"[[%s]]\"]" % name)
         self.assertEqual(self.failures(), [])
 
     def test_a_hold_on_a_run_request_resolves_in_the_queue(self):
-        name = "2026-10-30-store-clock-t5-job-9-run-the-crash-test"
+        name = "2026-10-30-store-t5-job-9-run-the-crash-test"
         with open(os.path.join(self.root, "mail", "runs", name + ".md"), "w") as h:
             h.write("an invented request\n")
-        self.edit("Board/Tasks/clock-t5.md", "checkpoint-interval]]\"]", "checkpoint-interval]]\", \"[[%s]]\"]" % name)
+        self.edit("Board/Tasks/p1-t5-builders.md", "checkpoint-interval]]\"]", "checkpoint-interval]]\", \"[[%s]]\"]" % name)
         self.assertEqual(self.failures(), [])
 
 
@@ -345,7 +345,7 @@ class Caps(Vault):
 class Paths(Vault):
     def test_with_paths_only_those_notes_are_reported(self):
         self.edit("Home.md", "[[Glossary]]", "[[Glosary]]")
-        self.edit("Board/Tasks/clock-t2.md", "rank: 2", "rank: second")
+        self.edit("Board/Tasks/p1-t2-builders.md", "rank: 2", "rank: second")
         got = self.failures("Home.md")
         self.assertEqual(sorted({f["path"] for f in got}), ["Home.md"], got)
         self.assertEqual(self.failures("Glossary.md"), [])
