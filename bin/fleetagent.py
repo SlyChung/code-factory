@@ -483,25 +483,29 @@ def poke(config, to, subject, path, line=None, plain=False, now=None):
 
 def spaces_here(config, stem, directory, which=None):
     """v2.0.0 (part 2, K1): each repository in a new trade's folder, as a space: {name: (its folder, its branch)}. The branch is main
-    where there is one, else the one it is on (None: main). The name is its folder's; one that is taken, or can be no space's name, is refused, for the owner to say.
-    A folder that is a repository and holds others is refused too, until `which` says whose code the product's is: "itself" makes it
-    the space, "inside" those it holds."""
+    where there is one, else the one it is on (None: main). The name is its folder's; one that is taken, or can be no space's name,
+    is refused, for the owner to say. Those directly in the folder are the product's; so is the folder itself, where it is a
+    repository that holds no other. Anything else may be a clone of somebody else's, and is refused until `which` says whose:
+    "itself" (the folder's own repository), "direct" (those directly in it) or "inside" (all it holds)."""
     import fleetkit
     import spaces
     out = {}
     top = os.path.realpath(directory)
     if spaces.linked(top):
-        lib().refuse("%s is a worktree of another repository, or a submodule, and a space is a repository of its own: make the trade in the "
-                     "repository's folder" % top)
-    inner = []
-    if spaces.is_repository(top) and which != "itself":
-        inner = [r for d in sorted(os.scandir(top), key=lambda d: d.name) if d.is_dir(follow_symlinks=False) and d.name[0] != "."
-                 for r in spaces.under(d.path)]
-    if inner and which is None:
-        lib().refuse("%s is a repository, and it holds others: %s. If its own code is the product's, run this again with "
-                     "--repositories itself; if it is only the folder they are in, with --repositories inside: it takes no order then"
-                     % (top, ", ".join(os.path.relpath(r, config.root) for r in inner)))
-    for repo in inner if inner or which == "inside" and spaces.is_repository(top) else spaces.under(top):
+        lib().refuse("%s is a worktree of another repository, or a submodule, and a space is a repository of its own: make the trade in "
+                     "the repository's folder" % top)
+    its_own = spaces.is_repository(top)
+    if which == "itself" and not its_own:
+        lib().refuse("%s is no repository: --repositories direct makes a space of each one directly in it, inside of all it holds" % top)
+    inner = [r for d in (sorted(os.scandir(top), key=lambda d: d.name) if os.path.isdir(top) else []) if d.name[0] != "."
+             and d.is_dir(follow_symlinks=False) for r in spaces.under(d.path)]
+    direct = [r for r in inner if os.path.dirname(r) == top]
+    if which is None and inner and (its_own or inner != direct):
+        lib().refuse("%s %s: %s. Say which are the product's, and run this again with --repositories: `itself`, the folder's own; `direct`, "
+                     "those directly in it; `inside`, all of them. The others take no order" % (
+                         top, "is a repository, and it holds others" if its_own else "holds repositories deeper in",
+                         ", ".join(os.path.relpath(r, config.root) for r in inner)))
+    for repo in {"itself": [top], "direct": direct, "inside": inner}.get(which, inner or ([top] if its_own else [])):
         if not fleetkit.PLAIN_PATH.match(repo):
             lib().refuse("%s has a path the merge trigger cannot carry (letters, digits and _ . / - only): rename its folder, then "
                          "run this again" % repo)
@@ -685,7 +689,7 @@ def confirm(question):
 
 
 def new_body(argv, ctx):
-    """factory new trade [name] [--dir D] [--repositories itself|inside]: the directory defaults to the current one and the name to the
+    """factory new trade [name] [--dir D] [--repositories itself|direct|inside]: the directory defaults to the current one and the name to the
     directory's last part; when either was taken by default, both are shown for a yes (or --yes) before the dry run."""
     refuse = lib().refuse
     if argv and argv[0] == "specialist":
@@ -695,7 +699,7 @@ def new_body(argv, ctx):
     parser.add_argument("name", nargs="?")
     parser.add_argument("--dir")
     parser.add_argument("--adopt", action="store_true")
-    parser.add_argument("--repositories", choices=("itself", "inside"))     # v2.0.0: a repository that holds others (spaces_here)
+    parser.add_argument("--repositories", choices=("itself", "direct", "inside"))     # v2.0.0: a repository that holds others (spaces_here)
     parser.add_argument("--model")
     parser.add_argument("--context", type=int)
     parser.add_argument("--apply", action="store_true")

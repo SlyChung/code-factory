@@ -245,6 +245,18 @@ class NewTests(Factory):
         with open(self.toml, "rb") as h:
             self.assertEqual(tomllib.load(h).get("spaces", {}), {})
 
+    def test_a_clone_deeper_in_is_left_alone_when_the_owner_says_so(self):
+        self.repository("store/alpha")
+        self.repository("store/env/src/somelib")
+        new = ("fleet-agent-new", "trade", "store", "--dir", "store", "--apply", "--repositories")
+        code, out = self.run_cmd(*new, "itself")
+        self.assertEqual((code, "is no repository" in out), (2, True), out)
+        code, out = self.run_cmd(*new, "direct")
+        self.assertEqual(code, 0, out)
+        with open(self.toml, "rb") as h:
+            self.assertEqual(list(tomllib.load(h)["spaces"]), ["alpha"])
+        self.assertFalse(os.path.exists(self.P("store/env/src/somelib/CLAUDE.md")))
+
     def test_a_repository_that_holds_a_clone_is_the_space_when_the_owner_says_so(self):
         self.repository("store")
         self.repository("store/vendor/lib")
@@ -256,7 +268,7 @@ class NewTests(Factory):
 
     def test_a_repository_whose_path_no_install_would_take_is_refused(self):
         self.repository("store/front end/parts")
-        code, out = self.run_cmd("fleet-agent-new", "trade", "store", "--dir", "store", "--apply")
+        code, out = self.run_cmd("fleet-agent-new", "trade", "store", "--dir", "store", "--apply", "--repositories", "inside")
         self.assertEqual((code, "a path the merge trigger cannot carry" in out), (2, True), out)
         self.assertFalse(os.path.exists(self.P("store/CLAUDE.md")))
 
@@ -287,6 +299,8 @@ class NewTests(Factory):
         self.repository("store/alpha", "feature/parts", "main")
         self.repository("store/shelves/deep/gauge", "release")
         code, out = self.run_cmd("fleet-agent-new", "trade", "store", "--dir", "store", "--apply")
+        self.assertEqual((code, "store/shelves/deep/gauge" in out, "--repositories" in out), (2, True, True), out)   # deeper in: whose is it
+        code, out = self.run_cmd("fleet-agent-new", "trade", "store", "--dir", "store", "--apply", "--repositories", "inside")
         self.assertEqual(code, 0, out)
         self.assertIn("[spaces.gauge] (branch release)", out)
         with open(self.toml, "rb") as h:

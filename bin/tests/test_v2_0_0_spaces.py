@@ -319,6 +319,11 @@ class Orders(Wd.Board):
         self.assertEqual({t for t, _ in floor.planner_waits(self.config(), NOW + 100 * 60 * MIN)}, {tid, bare})
         found = json.dumps(floor.findings(self.config()))
         self.assertIn("the folder of the space store is missing", found)
+        W.make_repository(os.path.join(self.root, "builders", "store"))      # back: from here on it is the planner's wait
+        back = NOW + 101 * 60 * MIN
+        self.assertEqual(floor.planner_waits(self.config(), back), [])
+        self.assertEqual([f for f in floor.findings(self.config()) if floor.cause_stands(self.config(), f)], [])
+        self.assertEqual([t for t, _ in floor.planner_waits(self.config(), back + 100 * 60 * MIN)], [bare])
 
     def test_an_open_order_its_space_holds_is_named_on_health(self):
         """Nobody may pick it, and a phase check waits for one denied before: Health is where both are said."""

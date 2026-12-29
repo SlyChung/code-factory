@@ -575,7 +575,9 @@ def cause_stands(config, f, now=None):
     if kind == "met wait":                                     # the fourth review of #45 (1): still unruled
         return c.get("order") in (own(config).get("met_waits") or {})
     if kind == "planner wait":                                 # v19.3: a task still waiting on the planner
-        return c.get("task") in (own(config).get("planner_waits") or {})
+        mine = own(config)                                     # v2.0.0: for the reason it was named for
+        return c.get("task") in (mine.get("planner_waits") or {}) and c.get("why") == (mine.get("planner_waits_why") or {}).get(
+            c.get("task"))
     if kind == "retired letters":                              # first-day faults (K8): letters still waiting there
         import fleetmail
         return any(stem == c.get("agent") and n for stem, _, _, n in fleetmail.retired_waiting(config))
@@ -1732,17 +1734,19 @@ def planner_waits(config, now):
             if why:
                 near[o["task"]] = why
     with Locked(config, orders=False) as data:
-        seen = {t: s for t, s in (data.get("planner_waits") or {}).items() if t in near}
+        was = data.get("planner_waits_why") or {}
+        seen = {t: s for t, s in (data.get("planner_waits") or {}).items() if t in near and was.get(t) == near[t]}      # what it
         for t in near:
             seen.setdefault(t, now)
-        data["planner_waits"] = seen
+        data["planner_waits"] = seen                                # waits for changed: counted from here
+        data["planner_waits_why"] = {t: why for t, why in near.items() if why}
     out = []
     for t in near:
         hours = int(halt.elapsed(config, seen[t], now) // 3600)
         if halt.elapsed(config, seen[t], now) >= config.floor["stall_hours"] * 3600:
             find(config, t, "%s, and has for %d h; no order of it is written or picked until then" % (near[t], hours) if near[t] else
                  "%s nears opening with no work orders and has waited %d h for the planner" % (t, hours),
-                 now, cause={"kind": "planner wait", "task": t})
+                 now, cause=dict({"kind": "planner wait", "task": t}, **({"why": near[t]} if near[t] else {})))
             out.append((t, "waited on the planner"))
     return out
 

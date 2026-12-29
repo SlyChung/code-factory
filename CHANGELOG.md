@@ -103,8 +103,8 @@ Built on `v2-dev`, part by part (`docs/build/v2.0.0/`). Its row in the table abo
   no repository, and with a task whose space has gone, or has moved to another agent's room.
 - **`factory repo-new <room> <name>` makes the repository in its room's folder and writes its entry.** `--dir <folder>` puts it
   deeper, `--test "<command>"` gives its test command. `factory new trade` writes an entry for each repository already in the new
-  agent's folder; where that folder is a repository and holds others, it asks which are the product's (`--repositories itself` or
-  `inside`). `factory retire` takes a retired agent's out.
+  agent's folder; where that folder is a repository and holds others, or holds one deeper in, it asks which are the product's
+  (`--repositories itself`, `direct` or `inside`). `factory retire` takes a retired agent's out.
 - **A space's folder that is a link takes no order,** and `factory check` says where it leads.
 - **Refused in `factory.toml` now, each with where it went:** `agents.<stem>.branch` and `board.strict_paths` (both a space's),
   and `ops.trades_dirs` is no setting any more.

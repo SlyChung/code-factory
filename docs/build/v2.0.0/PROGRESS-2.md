@@ -48,3 +48,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   is another room's, with `factory board set <task> component=`.
 - 2026-12-29, K1, review 13: 1 finding, real, its test failing before the fix. One rule now for all of them: a space is a repository
   whose `.git` is its own folder; a worktree or a submodule takes no order, is named by `factory check`, and nothing is made in one.
+- 2026-12-29, K1, review 14: 2 findings, both real, 3 tests failing before the fixes. A task's wait on Health is counted from when its
+  reason began, and goes with it; `factory new trade` asks about every repository that may be somebody else's: one deeper in, or
+  one inside another (`--repositories itself|direct|inside`).
