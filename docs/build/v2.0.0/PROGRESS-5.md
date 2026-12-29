@@ -166,3 +166,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   owner's; a question whose orders have all ended is asked no longer.
 - 2026-12-29 K3 and K5, the tenth review: 1 finding, real, fixed (2 page tests fail on the commit before). With answering on the
   dashboard off, each card says how it is answered instead: the command for its kind, and for a note of the vault's that none does.
+- 2026-12-29 K3 and K5, the eleventh review: 1 finding, real, fixed (2 page tests fail on the commit before). A send whose answer
+  was lost says so, and the next read of the list says what became of it: it still waits and his words are kept, or it waits no more.

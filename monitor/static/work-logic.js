@@ -784,9 +784,14 @@
     if (status === 200) {
       return { settled: true, bad: false, text: "Answered: " + ((j && j.answered) || "") + (j && j.file ? " \u00b7 sent to the vault" : "") };
     }
-    var why = (j && j.error) || "no answer from the server";
     if (status === 401) return { settled: false, bad: true, text: "You are signed out. Sign in again: your words are kept here." };
-    return { settled: false, bad: true, text: "Not written: " + why };
+    if (!j || !j.error) return { settled: false, bad: true, unknown: true, text: "No answer came back: whether it was written is not known yet" };
+    return { settled: false, bad: true, text: "Not written: " + j.error };
+  }
+  // the next read of the list says what became of a send no answer came back for
+  function answerFound(waits, words) {
+    return waits ? "Not written: no answer came back. Your words are kept: send them again."
+      : "No longer waiting: your answer was written, or it was settled elsewhere. The board says what stands. You wrote: " + words;
   }
 
   function healthView(w) {
@@ -982,7 +987,7 @@
     phaseLine: phaseLine, segments: segments, goalTone: goalTone, orderChips: orderChips, noOrdersText: noOrdersText, goalView: goalView,
     agentView: agentView, gapRow: gapRow, readable: readable, unplannedView: unplannedView, viewKey: viewKey, planSteps: planSteps,
     phaseSpine: phaseSpine, phaseCounts: phaseCounts, BAR_KEY: BAR_KEY, barKeys: barKeys, segmentsText: segmentsText, designView: designView, spendView: spendView, orderParts: orderParts, tok: tok,
-    answersView: answersView, answerRequest: answerRequest, answerResult: answerResult, healthView: healthView, orderItem: orderItem, ownerView: ownerView, kitTimeline: kitTimeline, mailView: mailView, laneOrder: laneOrder, placesLine: placesLine, idleReason: idleReason, subagentLabel: subagentLabel,
+    answersView: answersView, answerRequest: answerRequest, answerResult: answerResult, answerFound: answerFound, healthView: healthView, orderItem: orderItem, ownerView: ownerView, kitTimeline: kitTimeline, mailView: mailView, laneOrder: laneOrder, placesLine: placesLine, idleReason: idleReason, subagentLabel: subagentLabel,
     historyMarks: historyMarks };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.WorkLogic = api;

@@ -234,7 +234,7 @@ test("an answer's request and what each status says: his words are dropped only 
     body: '{"kind":"vault","id":"Which clock rings","answer":"Yes.","since":null}' }, "a note has no time it was raised");
   assert.equal(JSON.parse(W.answerRequest({ kind: "gap", id: "gap7", since: 12.5 }, "x").body).since, 12.5);
   assert.deepEqual(W.answerResult(200, { answered: "Yes.", file: "keeper/x.md" }), { settled: true, bad: false, text: "Answered: Yes. · sent to the vault" });
-  for (const [st, j, re] of [[401, null, /signed out/], [409, { error: "settled already" }, /Not written: settled already/], [500, null, /no answer/]]) {
+  for (const [st, j, re] of [[401, null, /signed out/], [409, { error: "settled already" }, /Not written: settled already/], [500, null, /No answer came back/]]) {
     const r = W.answerResult(st, j);
     assert.equal(r.settled, false);
     assert.match(r.text, re);

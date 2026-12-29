@@ -53,6 +53,13 @@
   function forget(a) {
     var since = {};
     a.items.forEach(function (it) { since[it.kind + ":" + it.id] = it.since || 0; });
+    Object.keys(S.notes).forEach(function (k) {
+      var said = S.notes[k];
+      if (!said.unknown || S.sending[k]) return;
+      said.unknown = false;
+      said.text = W.answerFound(said.since === since[k], said.words);
+      if (!(k in since)) said.bad = false;
+    });
     Object.keys(S.drafts).forEach(function (k) { if (!S.sending[k] && S.drafts[k].since !== since[k]) delete S.drafts[k]; });
     Object.keys(S.notes).forEach(function (k) { if (k in since && !S.sending[k] && S.notes[k].since !== since[k]) delete S.notes[k]; });
     keepDrafts();
@@ -82,9 +89,10 @@
       .then(function (res) {
         var got = W.answerResult(res.s, res.j);
         got.since = it.since;
+        got.words = text;
         S.notes[it.key] = got;
         if (got.settled) { delete S.drafts[it.key]; keepDrafts(); }
-      }, function (e) { S.notes[it.key] = { text: "Not sent: " + ((e && e.message) || "no connection"), bad: true, since: it.since }; })
+      }, function () { S.notes[it.key] = Object.assign(W.answerResult(0, null), { since: it.since, words: text }); })
       .then(function () { S.sending[it.key] = false; render(it.key); fetchAnswers(); fetchWork(); });
   }
 

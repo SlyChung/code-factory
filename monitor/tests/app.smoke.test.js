@@ -2831,6 +2831,23 @@ test("Board: a refused answer's words and refusal do not come back when the gap 
   assert.doesNotMatch(text(bd(h.ids)), /Not written/);
 });
 
+test("Board: a send no answer came back for is told by the next read: written, or his words kept", async () => {
+  let list = askedSample(), lost = () => Promise.reject(new Error("Failed to fetch"));
+  const h = await boot(null, { hash: "#/board", work: okWork(), answers: () => answerJson(list), post: () => lost() });
+  await h.settle();
+  const sendIt = () => { clickOn(cls(askCards(h.ids)[0], "wk-q-pick")[0]); clickOn(askBtn(askCards(h.ids)[0], /Send this answer/)); };
+  sendIt();                                        // it never arrived: the question still waits
+  await h.settle();
+  assert.match(text(askCards(h.ids)[0]), /Not written: no answer came back\. Your words are kept: send them again\./);
+  assert.equal(cls(askCards(h.ids)[0], "wk-q-own")[0].value, "the tick clock");
+  lost = () => { list = askedSample(list.items.slice(1)); return Promise.resolve({ ok: false, status: 502, json: () => Promise.reject(new Error("html")) }); };
+  sendIt();                                        // it was written, and the answer was lost on the way back
+  await h.settle();
+  assert.equal(askCards(h.ids).length, 1);
+  assert.match(text(bd(h.ids)), /q1: No longer waiting: your answer was written, or it was settled elsewhere\..*You wrote: the tick clock/);
+  assert.doesNotMatch(text(bd(h.ids)), /q1: Not (sent|written)/);
+});
+
 test("Board: words typed for a gap's first raising are not in the box of its second", async () => {
   const gap = (since) => askedSample([{ kind: "gap", id: "gap7", text: "Which tick?", holds: [], since, choices: ["the next"] }]);
   let list = gap(1000);
