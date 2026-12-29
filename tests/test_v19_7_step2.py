@@ -312,6 +312,10 @@ LATER_WORDS["method/planning.md"].append(("v2.0.0", 89))
 # v2.0.0 (part 2, K1): a task names its space, and the space's room says who gets it
 for page, more in (("inspection", 2), ("naming", 53), ("planning", 15), ("spec-system", -1)):
     LATER_WORDS["method/%s.md" % page].append(("v2.0.0 part 2", more))
+# v2.0.0 (part 2, K2): a change of version is an order the kit works, and no agent installs into an environment
+for page, more in (("agents/planner/charter", 2), ("method/board", 3), ("method/may-do-without-asking", 32),
+                   ("method/naming", 62), ("method/planning", 54)):
+    LATER_WORDS.setdefault(page + ".md", []).append(("v2.0.0 part 2, K2", more))
 # Files a later release changes outside the signed table's rows, with the release: v20.6 renders every hook command under
 # the factory's own interpreter ({{python}}), so every type's settings template changes.
 LATER_FILES = {"agents/%s/settings.template.json" % t: "v20.6"

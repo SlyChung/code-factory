@@ -1465,6 +1465,15 @@ def turn(config, now):
         followed = [("*", "what followed the pokes cannot be written: %s" % type(problem).__name__)]
     if followed:
         yield "pokes", followed
+    try:                                  # v2.0.0 (part 2, K2): changes of version, and the sessions they move
+        import versions
+        changed = versions.versions_pass(config, now)
+        own_failure("versions")
+    except Exception as problem:
+        own_failure("versions", problem)
+        changed = [("*", "the changes of version cannot be worked out: %s" % type(problem).__name__)]
+    if changed:
+        yield "versions", changed
     if not config.floor["enabled"]:       # v21.5: the floor pass, which clears each finding once its cause is gone, is off
         import floor
         floor.clear_findings(config, now)

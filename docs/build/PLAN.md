@@ -1294,5 +1294,5 @@ file under `docs/build/v2.0.0/`.
 
 - [x] K1, a space's settings (`hooks/factory_config.py` `spaces_table`, `bin/spaces.py`, `bin/fleet-repo-new`,
   `bin/tests/test_v2_0_0_spaces.py`).
-- [ ] K2, one set of versions, one environment for each room.
+- [x] K2, one set of versions, one environment for each room (`bin/versions.py`, `bin/tests/test_v2_0_0_versions.py`).
 - [ ] K3, a space's page.

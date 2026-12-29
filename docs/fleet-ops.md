@@ -1,6 +1,6 @@
 # Fleet ops commands
 
-`factory apply`, `factory repo-new` and `factory env-promote` run the first three of these under their old
+`factory apply` and `factory repo-new` run the first two of these under their old
 names, which keep working; the managed settings refuse both names to every agent.
 
 Four commands that turn the recurring "needs your hands" install letters into one command each, with
@@ -10,7 +10,6 @@ mechanical checks in place of a diff review. Nothing runs unless the owner types
 |---|---|
 | `bin/fleet-apply` | `fleet-apply <repo> [--commit SHA] [--yes]`: install one registered repo's cron block or units. `fleet-apply kit ...`: install a kit release (`bin/fleetkit.py`) |
 | `bin/fleet-repo-new` | `fleet-repo-new <room> <name> [<name> ...] [--dir <folder>] [--test "<command>"]`: make new spaces, each a repository with an empty first commit and its `[spaces.<name>]` |
-| `bin/fleet-env-promote` | `fleet-env-promote <env> [--rollback] [--allow-missing-editables]`: replace a live conda env with a rebuilt one |
 | `bin/fleet-seal` | `sudo /usr/local/sbin/fleet-seal-<slug> <path>` (`ops.seal_bin`, one per factory): set append-only under the seal root. A template: the installed copy is rendered from it. Imports nothing from the kit |
 | `bin/fleetlib.py` | Shared by the first three: the guards, the run log, the registry loader, the settings; `render_seal()` |
 | `bin/tests/test_fleet_ops.py` | `python3 -m unittest discover -s bin/tests` (fake `crontab`, `conda`, `systemctl`; a throwaway factory tree; nothing live) |
@@ -31,13 +30,12 @@ command with exit 1 before any work.** Nothing is logged then, because the log's
 | `ops.registry` | `<layout.tools_dir>/fleet/registry.json` | `fleet-apply` |
 | `ops.run_log` | `<project.data_dir>/primary/fleet-ops/fleet-ops.log` | all three |
 | `[agents.<stem>].dir`, `[spaces.<name>]` | the rooms, and the spaces in them | `fleet-repo-new`, which writes the second |
-| `naming.env_prefix`, `[agents.<stem>].env` | `<slug>_`; `auto` for trades | `fleet-env-promote` |
-| `naming.python` | `3.10` | `fleet-env-promote` |
+| `naming.env_prefix`, `[agents.<stem>].env` | `<slug>_`; `auto` for trades | `bin/versions.py`: the environments' names |
+| `naming.python` | `3.10` | `bin/versions.py`: the Python of every environment |
 | `ops.system_python` | `/usr/bin/python3` | `fleet-apply` runs the crontab installer with it |
 | `ops.installer_path` | `tools/install_crontab.py` | `fleet-apply`, inside each repo |
 | `ops.conda_envs_dir` | `~/miniconda3/envs` | `fleet-apply`, where a cron interpreter may live |
-| `ops.rebuild_script` | none: `fleet-env-promote` refuses until it is set | `fleet-env-promote` |
-| `ops.rebuild_python` | `/usr/bin/python3` | `fleet-env-promote` runs the rehearsal with it |
+| `versions.*` | see `docs/build/factory.toml.md` | `bin/versions.py` |
 | `ops.seal_root` | `<project.data_dir>/primary` | rendering `fleet-seal` (not read by it) |
 
 Relative paths are relative to `project.root`; `~` and `$VARS` expand.
@@ -99,20 +97,25 @@ yet (`--room-in-git` says it is only the folder they are in), and an entry `fact
 `[spaces.<name>]` at the end of `factory.toml`. If git or the entry fails, the directory it just made is removed. The
 merge trigger is on it from the next `factory apply kit`.
 
-## fleet-env-promote
+## The versions, and each room's environment
 
-Refuses a name that is not the env of some `[agents.<stem>]` table (`<naming.env_prefix><stem>` for `env =
-"auto"`, or the name an agent sets outright; never one with `__` in it). Refuses while any process's
-`/proc/<pid>/exe` or argv[0] is under the live env, naming the PIDs; checked before the rehearsal and again
-before the swap. Runs `<ops.rebuild_python> <ops.rebuild_script> build --only <env> --keep` and refuses
-unless it exits 0, so the rebuilt `<env>__rebuild` has passed every repository suite. Refuses unless that
-env runs `naming.python`. **Refuses if the live env has editable installs the rebuilt one lacks**
-(`--allow-missing-editables` overrides): a rebuild installs pins, not the repositories, and a cron line may
-run `-m <package>` from an editable install.
+`bin/versions.py` (v2.0.0). One file, `versions.file`, lists every library of the project at one version and which rooms have it.
+Each room's environment is built from it. The kit writes the file; nobody edits it.
 
-The swap is by `conda rename`: live to `<env>__prev` (an older `__prev` is removed first), rebuilt to
-`<env>`; if the second rename fails the first is undone. `--rollback`: live to `<env>__rolledback`, `__prev`
-back to `<env>`. A rename is a copy, so each takes as long as copying the env.
+- **A change is an order:** `factory board add version <library>==<version> --why "<why>"` (the planner's, or a trade's for its own
+  room). `factory watch` starts `versions.py work`, one change at a time: a new environment beside the one in use for each room
+  that has the library, then the suite of every space in those rooms on it (`spaces.<name>.test`, in a copy of its branch). All
+  green, the new ones take over in one write. Any red, nothing changes and the order goes back to the planner with each space
+  that failed. `<tools_dir>/versions/logs/<n>.log` holds all of it.
+- **`factory versions`** shows the list, each room's environment and the libraries new today. **`factory versions back`** puts the set
+  before this one in use again, the whole product at once.
+- **Where things are:** environments are `<ops.conda_envs_dir>/<naming.env_prefix><room>__<n>`, never changed once built.
+  `<naming.env_prefix><room>` beside them is a link to the one in use: write that name in a cron line or a unit. What is in use is
+  in `<tools_dir>/versions/state.json`.
+- **A session keeps the environment it started on.** Its room takes no new order until what it began is done; then the kit starts it
+  again on the new one. An old environment goes once no process, session or order uses it and it is not the set before.
+- **No room on the disk:** nothing changes, Health says so, and it is tried again every `versions.retry_minutes`.
+- **At the start of a project** the file may be written by hand, before the first `factory up` builds the first environments from it.
 
 ## fleet-seal
 
@@ -162,4 +165,4 @@ script that calls one; the scripts' own refusal is the second control.
 ## Not verified by the tests
 
 The suite does not run a real `crontab`, `systemctl`, `conda`, `sudo` or the set ioctl. The get ioctl runs
-on a temp file. The fake `conda rename` stands in for the real one.
+on a temp file. 

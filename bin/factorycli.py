@@ -22,14 +22,13 @@ SCRIPTS = {
     "apply": ("fleet-apply", []),
     "verify": ("fleet-apply", ["kit", "verify"]),
     "repo-new": ("fleet-repo-new", []),
-    "env-promote": ("fleet-env-promote", []),
 }
 
 # every command `factory` knows; `init` and `help` are answered before a factory is looked for
 COMMANDS = ("init", "help") + tuple(SCRIPTS) + ("new", "retire", "runs", "run", "deny", "check", "trial", "monitor",
                                                "fresh", "watch", "mail", "table", "window", "order", "floor", "here",
                                                "poke", "standing", "mailbox", "mcp", "board", "ledger", "spec",
-                                               "housekeep", "rehearsal", "probe", "halt", "resume", "repair", "usage")
+                                               "housekeep", "rehearsal", "probe", "halt", "resume", "repair", "usage", "versions")
 
 USAGE = """usage: factory <command> [arguments]
 
@@ -51,8 +50,9 @@ USAGE = """usage: factory <command> [arguments]
                                     asked first; a hand edit factory.toml does not explain is never overwritten
   verify                            read a kit release back and close its update window; report every agent
                                     whose settings differ from what factory.toml gives, as a diff
-  repo-new <room> <name> ... | env-promote ...
-                                    a new space: its repository and its [spaces.<name>]; a rebuilt conda environment
+  repo-new <room> <name> ...        a new space: its repository and its [spaces.<name>]
+  versions [show] | versions back   every library's one version and each room's environment; back: the set before this
+                                    one in use again. A change is an order: factory board add version
   runs [--list]                     the console: the run requests waiting, driven with the arrow keys
                                     (--list prints them, numbered; off a terminal, runs prints them)
   run <number|id> [--chain]  |  run --batch <name>
@@ -213,6 +213,9 @@ def run(command, argv, prog=None):
     if command == "probe":               # v19.6 (K2): each subagent's start size, measured once; the owner's
         import fleetprobe
         return fleetagent.main(prog or "factory probe", fleetprobe.probe_body, argv)
+    if command == "versions":            # v2.0.0 (part 2, K2): the owner's
+        import versions
+        return fleetagent.main(prog or "factory versions", versions.body, argv)
     if command == "usage":               # v21.6 (K1): one usage check now; the owner's
         import usagecheck
         return fleetagent.main(prog or "factory usage", usagecheck.usage_body, argv)

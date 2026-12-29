@@ -112,6 +112,7 @@ RULES = {
     "TASK_NOTE": "the kit writes an existing task note's `state`, `orders`, `holds` and log as the work moves; the vault's write to the note leaves those four as they are, except `planned` to `open`, which stays the vault's where the kit cannot read it, and a `component: vault` chore, the vault's own; a note whose front matter the fence cannot read is refused (v18.2)",
     "OWNER_ONLY": "the rehearsal (`factory rehearsal`, or its file rehearsal.py), the way back (way-back/back.py) and the repair window's own commands (`factory repair open`, `close`, `undo`, `scout`: v20.5) are the owner's alone (the owner's rulings of 2026-12-05 on #48): a command that runs either, as its command word or by an interpreter (python, sh, bash, env and the like), is refused for every agent type; reading their text is not; each refuses a Claude Code caller itself too",
     "OWNER_SHELL": "an agent's command never drops or empties its own environment's CLAUDECODE, by which a `factory` command tells an agent from the owner: read with quotes, backslashes and line continuations inside words removed, a command text that names it anywhere but as the pattern of grep, rg or git grep (the third review of #43), or lists it by a prefix expansion (${!CLAUDE@}), or runs env -S, or runs a `factory` command beside one that drops the environment (env -i, -, --ignore-env*, -u, by any path; exec -c; unset or export -n of a name built at run time; sudo, su), is refused for every agent type; a program that clears its own environment is past what the fence reads, and the command itself refuses a caller with Claude Code among its parents (the review of #43 and its second review)",
+    "INSTALLS": "no agent installs into an environment, or takes anything out of one (pip, conda, uv pip): a library, or another version of one, is an order the kit works, `factory board add version`; a pip called by its own path outside the factory's environments passes (v2.0.0, part 2)",
     "OUTSIDE_SESSION": "an agent starts no process outside its own session, whose parents would not be the agent's: tmux but its reads (ls, list-*, has-session, show-*, capture-pane, display without #()) and a send-keys with no target, to its own pane (the third review of #43); at, batch, systemd-run, crontab (but -l), screen (the second review of #43)",
     "KIT": "the installed kit (the checkout this fence came from, or --kit) is written by no agent, by any tool, in an update window or a repair window or out of one: the millwright's repair goes in by the owner's window and the kit's own command (`factory repair apply`), which checks the window itself; a program that writes the kit is past what the fence reads, and the charter carries that rule (v20.5)",
     "REPAIR": "`factory repair apply`, `report` and `file` are the millwright's: every other agent is refused them; `open`, `close`, `undo` and `scout` are the owner's alone, refused to every agent (OWNER_ONLY), and the command refuses a Claude Code caller itself; `show` and `status` only read (v20.5)",
@@ -1276,6 +1277,31 @@ class Fence:
                                   "has-session, show-options, capture-pane, display), and send-keys with no target, "
                                   "to its own pane" % (" ".join(c.args)[:60], why))
 
+    def judge_installs(self, scan):
+        """INSTALLS (v2.0.0, part 2, K2), for agents: nothing goes into, or out of, an environment but by an order for a change of
+        version. A pip called by its own path outside the factory's environments is a throwaway one's, and passes."""
+        envs = os.path.realpath(os.path.expanduser(os.path.expandvars(self.config.ops["conda_envs_dir"])))
+        for c in scan.commands:
+            name, args, word = c.name, list(c.args), c.word
+            if re.fullmatch(r"python[0-9.]*", name) and "-m" in args:
+                args = args[args.index("-m") + 1:]
+                name = args.pop(0) if args else ""
+            if name == "uv" and args[:1] == ["pip"]:
+                name, args, word = "pip", args[1:], ""
+            verbs = [a for a in args if not a.startswith("-")]
+            if re.fullmatch(r"pip[0-9.]*", name) and verbs[:1] in (["install"], ["uninstall"]):
+                at = os.path.realpath(os.path.join(c.cwd or "/", os.path.dirname(word))) if "/" in word else envs
+                own = not (at + os.sep).startswith(envs + os.sep) and at not in ("/bin", "/usr/bin", "/usr/local/bin")
+                if own or "--dry-run" in args or any(a in ("-t", "--target") or a.startswith("--target=") for a in args):
+                    continue
+            elif not (name in ("conda", "mamba", "micromamba") and any(v in (
+                    "create", "install", "update", "upgrade", "remove", "uninstall", "rename") for v in verbs[:2])):
+                continue
+            raise Refusal("INSTALLS", "`%s %s`: no agent installs into an environment; lane missed: ask for the change, `factory board "
+                          "add version <library>==<version> --why \"<why>\"`, and wait for it, `factory board wait <wo> --on <that order>`. "
+                          "To try a library first, make a throwaway environment in your scratchpad and call its own pip by its path" % (
+                              name, " ".join(verbs)[:60]))
+
     def tmux_refusal(self, c):
         """-> why a tmux command may start a process, or None for a read (or keys sent to the agent's own pane)."""
         args, i = list(c.args), 0
@@ -1345,6 +1371,7 @@ class Fence:
         self.judge_halt_commands(scan)
         if getattr(self, "kind", None) is not None:
             self.judge_outside_session(scan)
+            self.judge_installs(scan)
         self.judge_git_config(scan)
         for u in scan.unresolved:
             if u.operation in WRITE_OPS or u.operation == "exec":

@@ -109,8 +109,9 @@ change alone; reading is a command too.
 | `gap add <phase> <level> "<what is missing>" [--kind <kind>] [--holds <id>,...]`, `gap close <gap> --by <what filled it>` | a gap | the vault and the planner |
 | `gap escalate <gap> --why "<why>"` | the owner's gap, and why | the vault |
 | `add order <task> <what-it-does> [--after <wo>,...] [--covers <requirement>,...] [--risk <which>] [--text "<text>"]` | a work order, numbered by the kit | the planner |
+| `add version <library>==<version> ... --why "<why>"`; `withdraw <wo> --why "<why>"` | a change of version, made by the kit; given up | the planner; a trade for its room |
 | `met <requirement> --where "<where>"` | a requirement already true in the code: no order, `met::` under it | the planner |
-| `withdraw <wo> --replaced-by <wo>` | an order stuck by denials, or never picked, replaced; the orders after it follow the replacement | the planner |
+| `withdraw <wo> --replaced-by <wo>` | an order stuck by denials, or never picked, replaced | the planner |
 | `rule <wo> --answer <file>` | the ruling on a reported order, from its order-inspector's answer (`method/inspection.md`) | the inspector |
 | `fault <wo> --requirement <id> --where --what` | a fault found later in confirmed work | whoever finds it |
 | `checked <wo> <commit>` | a merge order's commit, checked | the inspector |
@@ -122,8 +123,6 @@ change alone; reading is a command too.
 
 - A rank is a whole number, a state one of the states, a wait a task of
   the board or `setup:<id>`, a goal one of the board's.
-- Where a hook cannot see what a command will do,
-  the command checks it itself, and the CHANGELOG says so.
 - **An agent never runs an owner's command, by any route:** past the fence and the command's parent check, a process
   that clears its environment and leaves its parents, `ssh localhost` or `systemctl --user` is beyond any hook.
 

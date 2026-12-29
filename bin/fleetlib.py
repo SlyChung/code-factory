@@ -1,4 +1,4 @@
-"""Shared helpers for the owner's fleet-* commands (apply, repo-new, env-promote). Standard library only.
+"""Shared helpers for the owner's fleet-* commands (apply, repo-new). Standard library only.
 
 Every value that differs between factories comes from the factory's factory.toml, read through the kit's
 hooks/factory_config.py ($FACTORY_TOML, else factory.toml beside the kit): the root, the registry, the run

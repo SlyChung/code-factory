@@ -547,7 +547,6 @@ def plan_new(config, kind, stem, directory, adopt, model, context, which=None):
                    ) if kind == "trade" else sorted(d for d in (os.path.join(directory, n) for n in (os.listdir(directory) if os.path.isdir(directory) else []))
                    if os.path.isdir(os.path.join(d, ".git")) and not os.path.exists(os.path.join(d, "CLAUDE.md")))
     mailbox = os.path.join(config.correspondence, stem)
-    env = config.naming["env_prefix"] + stem
     rel_dir = os.path.relpath(directory, config.root)
     steps = []
 
@@ -631,15 +630,10 @@ def plan_new(config, kind, stem, directory, adopt, model, context, which=None):
         stem, "; " + ", ".join("[spaces.%s]%s" % (n, " (branch %s)" % b if b else "") for n, (_, b) in own.items()) if own else ""),
                   lambda: edit_config(config, with_it), has_agent))
     declared = [d for d in DECLARATIONS if os.path.exists(os.path.join(directory, d))]
-    if declared and shutil.which("conda"):
-        def make_env():
-            r = subprocess.run(["conda", "create", "-y", "-n", env, "python=%s" % config.naming["python"]], capture_output=True, text=True)
-            if r.returncode != 0:
-                raise lib().Failed("conda create %s failed: %s" % (env, r.stderr.strip()[-300:]))
-        steps.append(("9  environment %s at Python %s (declared: %s)" % (env, config.naming["python"], ", ".join(declared)),
-                      make_env, lambda: None if env in conda_envs() else "missing"))
-    else:
-        steps.append(("9  environment %s: not yet (%s)" % (env, "no conda" if declared else "no code and declaration yet"), lambda: None, lambda: None))
+    if kind == "trade":
+        steps.append(("9  its environment: `factory up %s` builds it from the list of versions, %s%s" % (
+            stem, config.versions["file"], "; what %s declares goes on the list by `factory board add version`" % ", ".join(declared) if declared else ""),
+                      lambda: None, lambda: None))
     letters = []
     if any(a["type"] == "vault" for a in config.agents.values()):
         vault_stem = next(s for s, a in config.agents.items() if a["type"] == "vault")

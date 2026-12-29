@@ -653,6 +653,18 @@ def review_43b_owner_shell():
                           ("crontab", "crontab -l | { cat; echo '* * * * * factory board sign 3 open'; } | crontab -"),
                           ("screen", "screen -dm factory board sign 3 open")):
             B("second review #43: %s is refused [%s]" % (name, agent), agent, cmd, 2, "OUTSIDE_SESSION")
+        for name, cmd in (("pip install", "pip install numpy"), ("pip3 uninstall", "pip3 uninstall -y numpy"),
+                          ("python -m pip", "python3.11 -m pip install -r requirements.txt"), ("uv pip", "uv pip install numpy"),
+                          ("conda install", "conda install -y numpy"), ("conda env remove", "conda env remove -n toy_builders"),
+                          ("mamba create", "mamba create -n x python"), ("in a chain", "cd store && pip install -e ."),
+                          ("by an environment's path", "~/miniconda3/envs/toy_x__3/bin/pip install numpy"),
+                          ("by the system's path", "/usr/bin/pip install numpy")):
+            B("v2.0.0 part 2: %s is refused [%s]" % (name, agent), agent, cmd, 2, "INSTALLS")
+        for name, cmd in (("pip list", "pip list"), ("pip show", "python -m pip show numpy"), ("conda list", "conda list -n toy_builders"),
+                          ("a dry run", "pip install --dry-run numpy"),
+                          ("a throwaway environment's own pip", "/tmp/claude-1/try/bin/pip install numpy"),
+                          ("grep for it", "grep -rn 'pip install' docs/")):
+            B("v2.0.0 part 2: %s is not [%s]" % (name, agent), agent, cmd, 0)
         for name, cmd in (("grep for the name", "grep -rn CLAUDECODE bin/"),
                           ("grep env -ri", "grep env -ri src/"),
                           ('grep "env" -i', 'grep "env" -i notes.md'),

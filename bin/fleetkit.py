@@ -59,9 +59,9 @@ KIT = os.environ[CHECKOUT] if os.environ.get(HANDOVER) and os.environ.get(CHECKO
 # a release is vN or vN.M (v14.2), each part 1 to 4 digits; \Z, so a name with a newline after it is no release
 RELEASE = re.compile(r"^v([0-9]{1,4})(?:\.([0-9]{1,4}))?\Z")
 CHECKS = ("first_line", "contains", "settings_hook", "exists", "same_as", "settings_value")
-FLEET_COMMANDS = ("fleet-apply", "fleet-repo-new", "fleet-env-promote", "fleet-seal")
+FLEET_COMMANDS = ("fleet-apply", "fleet-repo-new", "fleet-seal")
 # the same commands under `factory` (factorycli.py): the owner's alone, refused like their old names
-FACTORY_SUBCOMMANDS = ("apply", "verify", "repo-new", "env-promote", "runs", "run", "deny", "floor",   # v18.2: floor
+FACTORY_SUBCOMMANDS = ("apply", "verify", "repo-new", "versions", "runs", "run", "deny", "floor",   # v18.2: floor
                        "rehearsal",              # the owner's rulings of 2026-12-05 on #48 (3)
                        "halt", "resume")         # V20, the halt addendum (H1)
 # the dispatcher's bound and the harness's: a factory's fence.timeout_seconds must stay under the first
@@ -381,7 +381,7 @@ def managed_settings(config):
     for sub in FACTORY_SUBCOMMANDS:
         deny += ["Bash(factory %s)" % sub, "Bash(factory %s:*)" % sub]
     deny += ["Bash(sudo fleet-seal:*)"]
-    pattern = (r"fleet-(apply|repo-new|env-promote)(?![A-Za-z0-9_-])|fleet-seal"
+    pattern = (r"fleet-(apply|repo-new)(?![A-Za-z0-9_-])|fleet-seal"
                r"|(?<![A-Za-z0-9_.-])factory\s+(%s)(?![A-Za-z0-9_-])" % "|".join(FACTORY_SUBCOMMANDS))
     refusal = ("python3 -c 'import sys,json,re;d=json.load(sys.stdin);c=str((d.get(\"tool_input\") or {}).get(\"command\",\"\"));"
                "sys.exit(2 if d.get(\"tool_name\")==\"Bash\" and re.search(r\"%s\",c) else 0)' || "

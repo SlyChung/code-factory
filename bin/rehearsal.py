@@ -438,8 +438,7 @@ def outside(config, marker, home):
     out = []
     for path, what in ((config.drain["state_dir"], "the drain's state"),
                        (os.path.dirname(config.monitor["history_db"]), "the monitor's history"),
-                       (os.path.dirname(config.monitor["socket"]), "the monitor's socket"),
-                       (config.launcher["env_log_dir"], "the environments' logs")):
+                       (os.path.dirname(config.monitor["socket"]), "the monitor's socket")):
         path = config.at_root(path)
         if os.path.basename(path).startswith(slug + "-") and os.path.exists(path):
             out.append((path, what))

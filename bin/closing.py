@@ -383,6 +383,10 @@ def waits(config, rec, o, now=None):
         config, (rec.tasks.get(o["task"]) or {}).get("front"), naming.owner(o["task"]), o["id"])
     if held:
         return held
+    import versions                                 # ... (K2): its agent's session still on the versions before the last change
+    held = versions.holds(config, rec, o.get("agent"), o)
+    if held:
+        return held
     asked = drop_asked(rec, o["task"])
     if asked and not o.get("picked_at"):
         return "%s waits: the vault is being asked whether %s may be dropped (%s)" % (o["id"], o["task"], asked)

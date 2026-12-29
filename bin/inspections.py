@@ -766,6 +766,9 @@ def brief(config, oid, now=None, start=False):
     out = ["%s: %s order of %s, reported by %s, look %d" % (
         oid, {MET: "a check", TESTS: "a tests", CODE: "a code"}[asked], o.get("task") or "no task", o.get("agent"), n),
         "repository: %s%s" % (name or "not named", " at %s" % path if path else _where_to_look(config, o))]
+    if o.get("env"):                                      # v2.0.0 (part 2, K2): the versions it was built and tested on
+        import versions
+        out.append("environment: %s (run its tests with %s)" % (o["env"], versions.python(config, o["env"])))
     if report.get("commit"):
         out.append("commit: %s" % report["commit"])
     else:                                                 # a check order's: the kit made it, and reported no commit
