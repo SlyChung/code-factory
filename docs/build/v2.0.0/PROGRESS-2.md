@@ -42,3 +42,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   another repository is refused.
 - 2026-12-29, K1, review 10: clear. The first whole run after it found older tests failing with the fixes of reviews 5 to 8 (a reader's
   settings with no spaces table; a met task whose space has no repository in its fixture); both put right.
+- 2026-12-29, K1, review 11: 2 findings, both real, one test failing before the fix: Health names a task with an open order its space
+  holds, with why. That is also what a phase check waiting on such an order is waiting for, so the check itself stays as it was.

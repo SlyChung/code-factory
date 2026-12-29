@@ -1724,6 +1724,13 @@ def planner_waits(config, now):
         why = held_on_others(config, rec, j["task"])
         if why:
             near[j["task"]] = why
+    import places
+    import spaces
+    for o in rec.orders.values():                                  # and those with an order written that nobody may pick for it
+        if o.get("status") == "open" and o.get("task") in rec.tasks and places.is_work(o):
+            why = spaces.holds(config, rec.tasks[o["task"]].get("front"), naming.owner(o["task"]), o["task"])
+            if why:
+                near[o["task"]] = why
     with Locked(config, orders=False) as data:
         seen = {t: s for t, s in (data.get("planner_waits") or {}).items() if t in near}
         for t in near:
@@ -1733,7 +1740,7 @@ def planner_waits(config, now):
     for t in near:
         hours = int(halt.elapsed(config, seen[t], now) // 3600)
         if halt.elapsed(config, seen[t], now) >= config.floor["stall_hours"] * 3600:
-            find(config, t, "%s, and has for %d h; no order of it is written until then" % (near[t], hours) if near[t] else
+            find(config, t, "%s, and has for %d h; no order of it is written or picked until then" % (near[t], hours) if near[t] else
                  "%s nears opening with no work orders and has waited %d h for the planner" % (t, hours),
                  now, cause={"kind": "planner wait", "task": t})
             out.append((t, "waited on the planner"))

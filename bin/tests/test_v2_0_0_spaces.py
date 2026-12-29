@@ -303,6 +303,22 @@ class Orders(Wd.Board):
         found = json.dumps(floor.findings(self.config()))
         self.assertIn("the folder of the space store is missing", found)
 
+    def test_an_open_order_its_space_holds_is_named_on_health(self):
+        """Nobody may pick it, and a phase check waits for one denied before: Health is where both are said."""
+        import floor
+        tid, oid = self.ordered()
+        floor.planner_waits(self.config(), NOW)
+        self.assertEqual(floor.planner_waits(self.config(), NOW + 100 * 60 * MIN), [])
+        entry = self.spaces.pop("store")
+        self.space("store", "readers")
+        later = NOW + 100 * 60 * MIN
+        floor.planner_waits(self.config(), later)
+        self.assertEqual([t for t, _ in floor.planner_waits(self.config(), later + 100 * 60 * MIN)], [tid])
+        self.assertIn("store is in readers's room now", json.dumps(floor.findings(self.config())))
+        self.spaces["store"] = entry
+        self.write_config()
+        self.assertEqual(floor.planner_waits(self.config(), later + 200 * 60 * MIN), [])
+
     def test_an_order_of_no_known_repository_is_strict_where_only_the_vault_s_paths_are_set(self):
         import inspections
         _, oid = self.ordered()
