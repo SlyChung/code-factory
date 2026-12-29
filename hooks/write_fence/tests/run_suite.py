@@ -431,10 +431,14 @@ def v2_0_0_tags():
     """v2.0.0 (part 1, K7): no agent makes, moves or deletes a git tag; a list of them passes."""
     repo = P(AGENTS["builders"])
     for cmd in ("git tag v0.3.0", "git tag -a v0.3.0 -m closed", "git -C %s tag -f v0.3.0 HEAD" % repo, "git tag -d v0.3.0",
-                "bash -c 'git tag v0.3.0'", "git update-ref refs/tags/v0.3.0 HEAD"):
+                "bash -c 'git tag v0.3.0'", "git update-ref refs/tags/v0.3.0 HEAD", "git update-ref --stdin",
+                "git tag --sort=refname v0.4.0", "git tag --column v0.4.0", "git tag -a v0.4.0 -m -v", "git tag -n3 -d v0.3.0",
+                "git fetch . HEAD:refs/tags/v0.4.0", "git push . HEAD:refs/tags/v0.4.0", "git push origin :refs/tags/v0.3.0",
+                "git push origin --delete v0.3.0"):
         for agent in ("builders", "vault", "millwright"):
             B("v2.0.0: no agent tags: %s" % cmd[:48], agent, cmd, 2, "NO_TAG")
-    for cmd in ("git tag", "git tag --list 'v0*'", "git tag -l", "git tag --contains HEAD", "git tag --sort=-creatordate",
+    for cmd in ("git tag", "git tag --list 'v0*'", "git tag -l", "git tag --contains HEAD", "git tag --sort=-creatordate", "git tag -l --sort refname 'v0*'",
+                "git tag -n3 v0.3.0", "git push origin main", "git push origin HEAD:refs/heads/work", "git fetch origin",
                 "git show v0.3.0", "git update-ref refs/heads/work HEAD"):
         B("v2.0.0: a tag is read: %s" % cmd[:48], "builders", "cd %s && %s" % (repo, cmd), 0)
 
@@ -3103,7 +3107,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           review_48b_disguised, review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3197
+CHECKS = 3229
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

@@ -16,6 +16,7 @@ import board
 import names as naming
 
 ONE = "1.0.0"
+FAULTS = (board.Refused, board.Unreadable, OSError)
 
 
 def made(rec):
@@ -49,6 +50,15 @@ def _commit(repo, ref):
     return got.stdout.strip() if got.returncode == 0 and got.stdout.strip() else None
 
 
+def _empty(repo):
+    """Whether a repository has no commit at all; one git cannot read is not said to be empty."""
+    try:
+        got = board.git(repo, "rev-list", "--all", "--max-count=1")
+    except OSError:
+        return False
+    return got.returncode == 0 and not got.stdout.strip()
+
+
 def _crews(config):
     """{a repository's path, as the record says it: (its folder, its branch)}."""
     import fleetkit
@@ -63,6 +73,9 @@ def _new(config, version, phase, who, now):
     tag, repositories, taken = naming.version_tag(version), [], []
     for path, (repo, branch) in sorted(_crews(config).items()):
         commit, there = _commit(repo, "refs/heads/" + branch), _commit(repo, "refs/tags/" + tag)
+        if commit is None and not _empty(repo):
+            raise board.Refused("sign: %s has work, but the kit finds no commit on its branch %s: set the branch its trade has in "
+                                "factory.toml, or make it there, then sign again" % (path, branch))
         if there and there != commit:
             taken.append(path)
         repositories.append({"path": path, "commit": commit, "tagged": False})
@@ -137,7 +150,10 @@ def _make(config, now, who="kit"):
 
 def tag(config, now):
     """The tags just signed for, made. -> [what is said of each version]."""
-    (done, failed), out = _make(config, now), []
+    try:
+        (done, failed), out = _make(config, now), []
+    except FAULTS as problem:
+        return ["its tags are not all recorded: %s; the watcher tries again at each pass" % problem]
     for version in sorted(set(done) | set(failed), key=naming.version_key):
         if version in done:
             out.append("version %s: tagged in %s" % (version, _count(len(done[version]))))
@@ -157,7 +173,12 @@ def tag_pass(config, now):
     if not owed:
         return []
     import floor
-    done, failed = _make(config, now)
+    try:
+        done, failed = _make(config, now)
+    except FAULTS as problem:                     # the pass goes on: the floor, the planner and the rest come after it
+        done, failed = {}, {}
+        for v, r, _ in owed:
+            failed.setdefault(v["id"], []).append((r["path"], "the board does not record it: %s" % problem))
     for version, whys in failed.items():
         for path, why in whys:
             floor.find(config, "%s %s" % (version, path), "version %s is not tagged in %s: %s" % (version, path, why), now,

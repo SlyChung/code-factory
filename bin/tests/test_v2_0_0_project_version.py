@@ -131,6 +131,12 @@ class TheClose(Versions):
         import projectversion
         self.assertEqual(projectversion.tag_pass(self.config(), P.NOW), [])
 
+    def test_a_repository_whose_work_is_on_another_branch_refuses_the_close(self):
+        self.git("cases", "branch", "-m", "main", "trunk")
+        self.cmd("owner", "add", "phase", "3")
+        self.sign("open", "3")
+        self.no("smiths/cases has work, but the kit finds no commit on its branch main", "owner", "sign", "3", "close")
+
     def test_a_project_that_arrives_part_way(self):
         self.set_project('version = "0.4.2"')
         self.close("4b")
@@ -196,6 +202,16 @@ class StoppedPartWay(Versions):
         projectversion.tag_pass(self.config(), P.NOW)
         self.floor.clear_findings(self.config(), P.NOW)
         self.assertEqual(self.floor.findings(self.config()), [])
+
+    def test_a_board_that_takes_no_write_stops_no_other_pass(self):
+        import projectversion
+        self.closed_after_three()
+        with mock.patch.object(self.board, "write_files", side_effect=OSError("index.lock is there")):
+            got = projectversion.tag_pass(self.config(), P.NOW)
+            self.assertIn("index.lock is there", " ".join(projectversion.tag(self.config(), P.NOW)))
+        self.assertEqual(got[0], ("0.3.0", "not tagged in smiths/gears"))
+        self.assertIn("index.lock is there", self.floor.findings(self.config())[0]["what"])
+        self.assertEqual(len(projectversion.tag_pass(self.config(), P.NOW)), 2)
 
     def test_a_repository_the_crews_have_no_more_owes_nothing(self):
         import shutil

@@ -320,3 +320,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K7: the project's version, `bin/projectversion.py`, a new kind of the board's record (`versions`). `sign <phase> close` writes it
   with the phase, `sign 1.0.0` is the owner's own; tags still owed are the watcher's; NO_TAG in the fence (25 checks, 3,197 in all);
   the Roadmap's version now and to come. 20 new tests, each failing on the code before, which has none of it.
+- 2026-12-29 K6 and K7, the first review: 7 findings, all real and fixed. Three in the code: a tag made past NO_TAG by a list's options or by
+  `fetch`, `push` or `update-ref --stdin`; a vault that takes no write stopped every pass after the tags'; a repository whose work is on
+  another branch was left out of a version unsaid (it refuses the close now). Four in the installer's tests, which still asked for steps
+  that are gone; the way back's test of what crossing v19.6 leaves went, as no install crosses it. The fence: 57 checks for it, 3,229 in all.

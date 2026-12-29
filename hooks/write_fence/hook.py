@@ -143,8 +143,9 @@ READ_ONLY_SUBAGENTS = ("scout", "reader", "second-reader",    # v17.6: named in 
 INSPECTOR_SUBAGENTS = ("test-inspector", "test-runner", "code-checker", "order-inspector", "phase-checker")
 INSPECTOR_SUBAGENT_GIT = ("commit", "push", "tag", "notes", "update-ref", "am", "merge", "rebase", "cherry-pick", "revert")
 # v19.4 (K5): the git a housekeeper may run, each reading only
-TAG_READS = {"-l", "--list", "-v", "--verify"}                  # v2.0.0 (part 1, K7): `git tag` that only reads
-TAG_READ_FORMS = ("-n", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at", "--sort", "--format", "--column")
+# v2.0.0 (part 1, K7): `git tag` that only reads: options that make it a list or a check of names, and those that only shape a list
+TAG_LISTS = re.compile(r"-l|--list|-v|--verify|-n[0-9]*|--(?:no-)?(?:contains|merged)(?:=.*)?|--points-at(?:=.*)?")
+TAG_SHAPES = re.compile(r"-i|--ignore-case|--(?:sort|format)(?:=.*)?|--(?:no-)?column(?:=.*)?", re.S)
 HOUSEKEEPER_GIT = ("status", "diff", "log", "show", "ls-files", "grep", "blame", "rev-parse", "describe", "shortlog")
 VAULT_WORKERS = ("scribe", "mail-clerk")                       # v18.3 (K2): the vault's two writing subagents
 WITHDRAWN = "withdrawn"      # v16.8 (K6): <runs>/withdrawn/, a requester's own waiting requests, withdrawn
@@ -1108,13 +1109,37 @@ class Fence:
                 raise Refusal("HALT", "`factory %s` is the owner's alone: it halts or resumes the whole factory; lane "
                               "missed: none, write to the owner" % c.args[0])
 
+    @staticmethod
+    def writes_tag(verb, rest):
+        """Whether a git command makes, moves or deletes a tag. An option of `git tag` not known to read counts as one that writes."""
+        def is_tag(ref):
+            return ref.startswith(("refs/tags/", "tags/")) or factory_config.naming.version_key(ref[1:] if ref[:1] == "v" else ref) is not None
+        if verb == "tag":
+            lists, words, value = False, False, False
+            for a in rest:
+                if value:
+                    value = False
+                elif TAG_LISTS.fullmatch(a):
+                    lists = True
+                elif a in ("--sort", "--format"):
+                    value = True
+                elif a.startswith("-") and not TAG_SHAPES.fullmatch(a):
+                    return True
+                elif not a.startswith("-"):
+                    words = True
+            return words and not lists
+        if verb == "update-ref":
+            return "--stdin" in rest or any(a.startswith("refs/tags/") for a in rest)
+        if verb in ("push", "fetch"):
+            deletes = verb == "push" and bool({"-d", "--delete"} & set(rest))
+            return any(is_tag(a.rpartition(":")[2]) for a in rest if ":" in a or deletes)
+        return False
+
     def judge_tags(self, scan):
         """NO_TAG: `git tag` in any form but a list or a check of one, and a ref under refs/tags/ written another way."""
         for c in scan.commands:
             verb = self.git_verb(list(c.args)) if c.name == "git" else None
-            rest = list(c.args)[list(c.args).index(verb) + 1:] if verb else []
-            if verb == "tag" and rest and not (set(rest) & TAG_READS or rest[0].startswith(TAG_READ_FORMS)) \
-                    or verb == "update-ref" and any(a.startswith("refs/tags/") for a in rest):
+            if verb is not None and self.writes_tag(verb, list(c.args)[list(c.args).index(verb) + 1:]):
                 raise Refusal("NO_TAG", "`git %s`: a tag is the kit's, made when the owner signs a version of the project; lane "
                               "missed: none, name the commit instead" % verb)
 

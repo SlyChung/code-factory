@@ -465,14 +465,14 @@ NOW = Wd.NOW
 
 
 class InstallAnchor(Wd.Watched):
-    """Install 2. From v19.5 to v20, the week a tenth gone with 60 used: far over the week's usual line."""
+    """Install 2. A factory's first install, the week a tenth gone with 60 used: far over the week's usual line."""
 
     def install(self, reading):
         import fleetkit
         config = self.config()
         if reading is not None:
             P.write_meter(config, 60, reading, share=0.1, resets=NOW + 0.9 * P.WEEK)
-        config.kit_release = "v2.19.5"
+        config.kit_release = "unreleased"
         said = io.StringIO()
         with contextlib.redirect_stdout(said):
             fleetkit.pace_install(config, "v2.20.0", NOW)

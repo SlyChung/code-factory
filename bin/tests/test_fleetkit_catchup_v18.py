@@ -144,9 +144,9 @@ class CatchUpV18(T.Kit):
 
         # (1) the walk: v17.1 ... v17.11, v18, each with its CHANGELOG line
         self.assertIn("from v2.17.0, 12 releases, in order:", out)
-        walked = [l.split()[0] for l in out.splitlines() if l.startswith("    v2.1.0")]
+        walked = [l.split()[0] for l in out.splitlines() if l.startswith("    v2.")]
         self.assertEqual(walked, WALK)
-        self.assertRegex(out, r"(?m)^    v2.17.0\.9\s+The dashboard counts compactions")
+        self.assertRegex(out, r"(?m)^    v2\.17\.9\s+The dashboard counts compactions")
 
         # (2) the merged window: each charter once, the later release's; a settings file keeps every release's change
         lines = self.plan_lines(out)
@@ -260,7 +260,7 @@ class CatchUpV18(T.Kit):
 
         # (11) the plan says the waiting request with refiles: will replace its sender's waiting one
         self.assertIn("run queue: %s replaces %s on the watcher's first runs pass (its refiles:)" % (second, first),
-                      out[:out.index("letter to keeper")])
+                      out[:out.index("\nletter to keeper: ")])
         self.assertTrue(os.path.isdir(self.P("correspondence/runs/withdrawn")), "(11) withdrawn/ after the install")
 
         # (5) the window's work, then verify passes and writes one line: v18, from v17, the walk

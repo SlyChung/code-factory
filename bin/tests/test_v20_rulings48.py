@@ -157,13 +157,13 @@ class Asks(unittest.TestCase):
 
     def test_a_yes_to_the_question_starts_it(self):
         self.assertEqual(self.run_make("--apply", ask=lambda q: "y"), 0, self.err)
-        self.assertEqual(self.calls, ["apply kit v2.20.0", "up"])
+        self.assertEqual(self.calls, ["apply kit v2.0.0", "up"])
 
     def test_yes_on_the_command_line_asks_nothing(self):
         def never(q):
             raise AssertionError("asked: " + q)
         self.assertEqual(self.run_make("--apply", "--yes", ask=never), 0, self.err)
-        self.assertEqual(self.calls, ["apply kit v2.20.0", "up"])
+        self.assertEqual(self.calls, ["apply kit v2.0.0", "up"])
         self.assertIn("the usage gate:", "\n".join(self.out))
 
 

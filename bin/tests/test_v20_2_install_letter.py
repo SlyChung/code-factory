@@ -54,8 +54,8 @@ class InstallLetter(unittest.TestCase):
 
     def test_the_vaults_letter_says_no_agents_file_changed_for_a_release_with_no_manifest(self):
         with mock.patch.object(fleetkit, "notes_place", lambda target, r: "the kit's CHANGELOG.md"):
-            fleetkit.tell_the_vault_once(Config(), "v2.9.2", ["v2.9.1", "v2.9.2"],
-                                         manifest_of={"v2.9.2": {"release": "v2.9.2"}}.get)
+            fleetkit.tell_the_vault(Config(), "v2.9.2", ["v2.9.1", "v2.9.2"],
+                                    manifest_of={"v2.9.2": {"release": "v2.9.2"}}.get)
         body = self.letters[-1]
         row = [line for line in body.splitlines() if line.startswith("- v2.9.1")]
         self.assertEqual(len(row), 1, body)
@@ -64,8 +64,8 @@ class InstallLetter(unittest.TestCase):
 
     def test_a_release_carried_by_another_is_not_said_to_have_no_manifest(self):
         with mock.patch.object(fleetkit, "notes_place", lambda target, r: "the kit's CHANGELOG.md"):
-            fleetkit.tell_the_vault_once(Config(), "v2.9.2", ["v2.9.1", "v2.9.2"], carried_only={"v2.9.1": "v2.9.2"},
-                                         manifest_of={"v2.9.2": {"release": "v2.9.2"}}.get)
+            fleetkit.tell_the_vault(Config(), "v2.9.2", ["v2.9.1", "v2.9.2"], carried_only={"v2.9.1": "v2.9.2"},
+                                    manifest_of={"v2.9.2": {"release": "v2.9.2"}}.get)
         row = [line for line in self.letters[-1].splitlines() if line.startswith("- v2.9.1")][0]
         self.assertIn("carried by v2.9.2", row)
         self.assertNotIn("no manifest", row, "no tag was walked for it: its manifest is its carrier's to read")
