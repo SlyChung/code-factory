@@ -590,6 +590,8 @@ def plan_new(config, kind, stem, directory, adopt, model, context):
     import spaces
     table = agent_table(stem, kind, rel_dir, model, context, type_model, type_context) + "".join(
         spaces.table(name, stem, os.path.relpath(repo, config.root), branch=branch) for name, (repo, branch) in own.items())
+    kept = "; %s is a repository too, and no space, as it holds others: it takes no order" % os.path.basename(directory) \
+        if own and spaces.is_repository(directory) and os.path.realpath(directory) not in [r for r, _ in own.values()] else ""
     with_it = lambda text: text.rstrip("\n") + "\n" + table  # noqa: E731
     try:                                         # refused by factory.toml's own reader before a step is done
         import tomllib
@@ -610,8 +612,8 @@ def plan_new(config, kind, stem, directory, adopt, model, context):
         if [n for n, (repo, _) in own.items() if (loaded.spaces.get(n) or {}).get("dir") != repo]:
             return "its spaces are not as written"
         return None
-    steps.append(("8  [agents.%s] in factory.toml: lane, launcher entry, monitor roster%s" % (
-        stem, "; " + ", ".join("[spaces.%s]%s" % (n, " (branch %s)" % b if b else "") for n, (_, b) in own.items()) if own else ""),
+    steps.append(("8  [agents.%s] in factory.toml: lane, launcher entry, monitor roster%s%s" % (
+        stem, "; " + ", ".join("[spaces.%s]%s" % (n, " (branch %s)" % b if b else "") for n, (_, b) in own.items()) if own else "", kept),
                   lambda: edit_config(config, with_it), has_agent))
     declared = [d for d in DECLARATIONS if os.path.exists(os.path.join(directory, d))]
     if declared and shutil.which("conda"):

@@ -18,3 +18,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   reader before a step; `repo-new --dir` refuses a path the merge trigger cannot carry; a room kept in git gives the repositories
   inside it; a repository on no branch with no `main` is refused, and `factory check` names a space without its branch
   (space.no-branch); the owner's task with no component is in no space; the planner is started for no order its space would refuse.
+- 2026-12-29, K1, review 3: 6 findings, all real, 6 tests failing before the fixes. `factory new trade` says when the room's folder is
+  a repository that is made no space, as it holds others, and makes a linked worktree none; an order whose space takes none is
+  listed after those that can be picked, and says it waits for its space; its replacement is no job of the planner's while it does;
+  the Work screen says what such a task waits for; a task that names no space is on the planner's list, to be given one.

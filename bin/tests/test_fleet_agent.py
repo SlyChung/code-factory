@@ -233,6 +233,17 @@ class NewTests(Factory):
         with open(self.toml, "rb") as h:
             self.assertEqual(list(tomllib.load(h)["spaces"]), ["alpha"])
         self.assertTrue(os.path.isfile(self.P("store/alpha/CLAUDE.md")))
+        self.assertIn("store is a repository too, and no space, as it holds others: it takes no order", out)
+
+    def test_a_worktree_of_a_repository_is_no_space(self):
+        self.repository("store/alpha")
+        subprocess.run(["git", "-C", self.P("store/alpha"), "worktree", "add", "-q", "-b", "fix", self.P("store/alpha-fix")],
+                       check=True, capture_output=True)
+        code, out = self.run_cmd("fleet-agent-new", "trade", "store", "--dir", "store", "--apply")
+        self.assertEqual(code, 0, out)
+        with open(self.toml, "rb") as h:
+            self.assertEqual(list(tomllib.load(h)["spaces"]), ["alpha"])
+        self.assertFalse(os.path.exists(self.P("store/alpha-fix/CLAUDE.md")))
 
     def test_a_repository_on_no_branch_with_no_main_is_refused(self):
         self.repository("store/alpha", "master")

@@ -214,6 +214,57 @@ class Orders(Wd.Board):
         self.assertIn("store is in readers's room now, not builders's", said)
         self.assertIn(("space.moved", "%s is in store, readers's room now: factory board set %s owner=readers" % (tid, tid)), self.check())
 
+    def test_a_held_order_is_listed_after_one_that_can_be_picked_and_says_so(self):
+        first = self.ordered()[1]
+        second = self.board.add_order(self.vault, self.new_task("Keep the gauge", component="gauge"), "builders", NOW, "planner", what="keep-the-gauge")
+        self.board.settle(self.vault, NOW)
+        lines = lambda: self.board.job_lines(self.board.load(self.vault), "builders", config=self.config(), now=NOW)  # noqa: E731
+        self.assertIn(first, lines()[0])
+        shutil.rmtree(os.path.join(self.root, "builders", "store"))
+        self.assertIn(second, lines()[0])
+        self.assertIn(first, lines()[1])
+        self.assertIn("waits for its space", lines()[1])
+        self.assertNotIn("waits for its space", lines()[0])
+
+    def test_the_planner_is_started_for_no_order_its_space_would_refuse(self):
+        import floor
+        tid, oid = self.ordered()
+        with self.board.locked(self.vault):
+            rec = self.board.load(self.vault)
+            o = dict(rec.orders[oid], status="stuck", stuck_by="denials", stuck="denied twice")
+            self.board._save(self.vault, rec, "orders", o, "test", NOW, "set", {})
+        bare = self.new_task("Sweep the store", component="store")
+        listed = lambda: [[j["id"] for j in jobs if j["kind"] in ("stuck", "orders")] for jobs in (  # noqa: E731
+            floor.planner_jobs(self.config()), floor.record_jobs(self.board.load(self.vault), "planner", config=self.config()))]
+        self.assertEqual(listed(), [["stuck@" + oid, "orders@" + bare]] * 2)
+        shutil.rmtree(os.path.join(self.root, "builders", "store"))
+        self.assertEqual(listed(), [[], []])
+
+    def test_the_work_screen_says_what_a_task_waits_for(self):
+        sys.path.insert(0, os.path.join(KIT, "monitor", "collector"))
+        self.addCleanup(sys.path.remove, os.path.join(KIT, "monitor", "collector"))
+        import work_source
+        bare = self.new_task("Sweep the store", component="store")
+
+        def said():
+            doc = work_source.work(self.board.load(self.vault), [], NOW, vault=self.vault, config=self.config(),
+                                   agents=[{"name": "planner", "type": "planner"}])
+            return next(t for t in doc["tasks"] if t["id"] == bare)["no_orders"], [j["job_id"] for a in doc["agents"] if a["name"] == "planner" for j in a["jobs"]]
+        self.assertEqual(said(), ({"when": "now", "why": "on the planner's list"}, ["orders@" + bare]))
+        shutil.rmtree(os.path.join(self.root, "builders", "store"))
+        no_orders, jobs = said()
+        self.assertEqual((no_orders["when"], jobs), ("waits", []))
+        self.assertIn("the folder of the space store is missing", no_orders["why"])
+
+    def test_a_task_that_names_no_space_is_the_planner_s_to_give_one(self):
+        import floor
+        bare = self.new_task("Sweep the store", component="store")
+        self.board.change(self.vault, bare, {"component": ""}, "owner", NOW)
+        job = next(j for j in floor.order_jobs(self.board.load(self.vault), self.config()) if j["task"] == bare)
+        self.assertIn("factory board set %s component=<space>" % bare, floor.ran_words(job))
+        r = self.run_board("set", bare, "component=store", where="planner")
+        self.assertEqual(r.returncode, 0, r.stderr)
+
     def test_a_task_of_a_retired_agent_takes_no_order(self):
         import spaces
         tid, oid = self.ordered()

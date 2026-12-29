@@ -1620,8 +1620,8 @@ def order_jobs(rec, config=None):
             continue
         if not phase_open(rec, st.homes[tid]):
             continue
-        if config is not None and spaces.holds(config, front, naming.owner(tid), tid):
-            continue
+        if config is not None and front.get("component") and spaces.holds(config, front, naming.owner(tid), tid):
+            continue                  # one that names no space stays: the planner gives it one (ran_words)
         waits = [w.strip("[]") for w in front.get("waits_for") or [] if not str(w).startswith("setup:")]
         if all(w in rec.tasks and passed(w) for w in waits):
             out.append((0 if st.goal_work(tid) else 1, board._rank(rec, tid), tid))
@@ -1630,12 +1630,15 @@ def order_jobs(rec, config=None):
         ran = [r["id"] for r in board.runs_ended_well(rec, j["task"])]
         if ran and not board.task_orders(rec, j["task"]):
             j["ran"] = ran
+        if config is not None and spaces.holds(config, rec.tasks[j["task"]].get("front"), naming.owner(j["task"]), j["task"]):
+            j["no_space"] = True
     return jobs
 
 
 def ran_words(job):
-    return "; the owner ran %s for it with exit 0: record what that proves met, and order only what is left" % ", ".join(
-        job["ran"]) if job.get("ran") else ""
+    return ("; it names no space: give it one first, `factory board set %s component=<space>`" % job["task"] if job.get(
+        "no_space") else "") + ("; the owner ran %s for it with exit 0: record what that proves met, and order only what is left" % ", ".join(
+        job["ran"]) if job.get("ran") else "")
 
 
 def half_planned(task, orders):
@@ -1820,14 +1823,18 @@ def _by_number(oid):
     return (0, n, "") if n else (1, 0, str(oid))
 
 
-def stuck_jobs(rec):
+def stuck_jobs(rec, config=None):
     """The orders made stuck by denials (K4), not yet replaced; one the stuck form made stays the owner's. v22.3 (K4): one
-    replaced as often as it may be is a question to the vault, not the planner's, until it is answered."""
+    replaced as often as it may be is a question to the vault, not the planner's, until it is answered. v2.0.0: with the factory's
+    config, one whose space takes no order waits for it, as its replacement would be refused; `factory check` names the space."""
     import closing
+    import spaces
     return [{"id": "stuck@" + o["id"], "kind": "stuck", "order": o["id"], "task": o.get("task"),
              "failed": list(((o.get("rulings") or [{}])[-1]).get("failed") or [])}       # v19.4 (K3)
             for o in sorted(rec.orders.values(), key=lambda o: _by_number(o["id"]))
-            if closing.denied_out(o) and not closing.in_question(rec, o) and not closing.drop_asked(rec, o.get("task"))]
+            if closing.denied_out(o) and not closing.in_question(rec, o) and not closing.drop_asked(rec, o.get("task"))
+            and not (config is not None and spaces.holds(config, (rec.tasks.get(o.get("task")) or {}).get("front"),
+                                                         naming.owner(o.get("task") or ""), o["id"]))]
 
 
 def question_jobs(rec, planner):
@@ -1878,7 +1885,7 @@ def planner_jobs(config, now=None, state=None):
                 j["carried"] = carriers(rec, j["moved"])
         import closing                          # v22.3: what the two lists ask of the planner
         rest = phase_jobs(rec, st.get("first") or []) + closing.planner_jobs(rec) + order_jobs(rec, config)
-        stuck, behind = stuck_jobs(rec), moving(config, rec, waiting)
+        stuck, behind = stuck_jobs(rec, config), moving(config, rec, waiting)
         for j in stuck + rest:
             if j.get("task") in behind:
                 j["behind"] = True              # listed, and not started while that spec job waits (planner_pass)
@@ -1887,11 +1894,12 @@ def planner_jobs(config, now=None, state=None):
     return jobs
 
 
-def record_jobs(rec, planner, first=()):
+def record_jobs(rec, planner, first=(), config=None):
     """The planner's jobs that the record alone holds, in the order planner_jobs gives them with no spec job waiting: for the
-    install's plan and the monitor."""
+    install's plan and the monitor. config: the factory's, for the tasks whose space takes no order."""
     import closing                              # v22.3: what the two lists ask of the planner
-    return question_jobs(rec, planner) + stuck_jobs(rec) + phase_jobs(rec, first) + closing.planner_jobs(rec) + order_jobs(rec)
+    return question_jobs(rec, planner) + stuck_jobs(rec, config) + phase_jobs(rec, first) + closing.planner_jobs(rec) + order_jobs(
+        rec, config)
 
 
 def in_turn(spec, rest, last):

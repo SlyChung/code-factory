@@ -14,6 +14,16 @@ def is_repository(path):
     return os.path.exists(os.path.join(path, ".git"))
 
 
+def linked(path):
+    """Whether a folder is a linked worktree: another folder of a repository that is elsewhere, and none of its own."""
+    try:
+        with open(os.path.join(path, ".git"), encoding="utf-8") as h:
+            to = h.read().removeprefix("gitdir:").strip()
+    except (OSError, UnicodeDecodeError):                        # a folder: a repository's own
+        return False
+    return os.path.basename(os.path.dirname(to)) == "worktrees"
+
+
 def has_branch(path, branch):
     """Whether a repository has that branch, or is new and will: it is on it, with no commit yet."""
     import subprocess
@@ -78,10 +88,10 @@ def holds(config, front, who, what):
 
 def under(top, spaces=(), skip=lambda folder: False):
     """Each repository at any depth in a folder, itself among them, but the ones `spaces` lists. A repository's own folders are not
-    looked in, nor a hidden one or a link; a repository that holds one of `spaces` is a room's folder kept in git, and no space."""
+    looked in, nor a hidden one, a link or a linked worktree; a repository that holds one of `spaces` is a room's folder kept in git, and no space."""
     out = []
     for folder, names, _ in os.walk(top):
-        if skip(folder) or folder in spaces:
+        if skip(folder) or folder in spaces or linked(folder):
             names[:] = []
         elif is_repository(folder) and not any(d.startswith(folder + os.sep) for d in spaces):
             names[:] = []
