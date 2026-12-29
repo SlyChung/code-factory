@@ -49,7 +49,8 @@ the server. Both tables at once is refused.
   `questions` gives what is open and no letter waiting for the vault settles: the vault's question notes, the decisions to
   confirm and the gaps the owner has, 20 at a time and 4 KB at most.
 
-The owner answers on his dashboard (the board page, "To answer") or with `factory board answer`. The server reads
+The owner answers on his dashboard (the board page, "To answer") or with `factory board answer` (a
+gap: `factory board gap answer`). The server reads
 factory.toml again when it changes; one that no longer reads is refused until it does.
 
 ## The record

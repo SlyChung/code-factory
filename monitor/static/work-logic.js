@@ -750,7 +750,8 @@
       .concat((((w && w.unplanned) || {}).with_you || []).map(function (r) {
         return { order: r.gap, task: null, href: "#/board/:unplanned", tone: "you", kind: "gap",
           what: "gap: " + readableLinks(r.missing || "what is missing is not recorded"), age: dur(r.age),
-          action: open && open.indexOf("gap:" + r.gap) < 0 ? "with the vault: your answer or change order waits for it" : "answer it here", seconds: r.age || 0 };
+          action: open && open.indexOf("gap:" + r.gap) < 0 ? "with the vault: your answer or change order waits for it"
+            : asked && !asked.enabled ? byHand({ kind: "gap", id: r.gap }) : "answer it here", seconds: r.age || 0 };
       }))
       .sort(function (a, b) { return OWNER_ORDER.indexOf(a.kind) - OWNER_ORDER.indexOf(b.kind) || b.seconds - a.seconds; });
     return { title: "Needs you · " + items.length, items: items, empty: items.length ? null : "Nothing on the board waits on you.",
@@ -759,16 +760,21 @@
 
   // v2.0.0 (part 5, K3): what waits for the owner's answer (GET /api/answers), one card each
   var ANSWER_KIND = { question: "Question", gap: "Gap raised to you", vault: "Open question in the vault" };
+  // with answering here off: how each kind is answered instead
+  function byHand(it) {
+    return it.kind === "vault" ? "No command answers a note of the vault's: set monitor.handled on, or send the vault a ruling"
+      : "factory board " + (it.kind === "gap" ? "gap answer " : "answer ") + it.id + " \"<your answer>\"";
+  }
   function answerKey(it) { return it.kind + ":" + it.id; }
   function answersView(doc) {
     var items = ((doc && doc.items) || []).map(function (it) {
       return { since: it.since || 0, key: answerKey(it), kind: it.kind, id: it.id, head: (ANSWER_KIND[it.kind] || it.kind) + (it.by ? ", from " + it.by : ""),
         text: it.text || "", why: it.why || "", holds: (it.holds || []).length ? "Holds up " + it.holds.join(", ") : "Holds nothing up",
-        age: it.since && doc.now ? dur(Math.max(0, doc.now - it.since)) : "",
+        hand: doc.enabled ? null : byHand(it), age: it.since && doc.now ? dur(Math.max(0, doc.now - it.since)) : "",
         choices: (it.choices || []).map(function (c) { return { text: c, mark: c === it.default ? "the asker's own" : "" }; }) };
     });
     return { title: "To answer \u00b7 " + items.length, items: items, enabled: !!(doc && doc.enabled), max: (doc && doc.max_chars) || 8000,
-      off: doc && !doc.enabled ? "Answering here is off (monitor.handled): use factory board answer in your terminal." : null };
+      off: doc && !doc.enabled ? "Answering here is off (monitor.handled): each one says how to answer it." : null };
   }
   function answerRequest(it, text) {
     return { url: "/api/answers", method: "POST", body: JSON.stringify({ kind: it.kind, id: it.id, answer: text, since: it.since || null }) };

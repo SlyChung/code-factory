@@ -220,7 +220,10 @@ test("each screen says what it counts", () => {
 
 // v2.0.0 (part 5, K3): the questions the owner answers on the board
 test("a gap with no card to answer it on is not said to be answered here", () => {
-  const gaps = W.ownerView(doc(), { items: [{ kind: "gap", id: "gap7" }] }).items.filter((i) => i.kind === "gap");
+  const off = W.ownerView(doc(), { enabled: false, items: [{ kind: "gap", id: "gap7" }, { kind: "vault", id: "Which clock" }] });
+  assert.equal(off.items.find((i) => i.order === "gap7").action, 'factory board gap answer gap7 "<your answer>"');
+  assert.match(W.answersView({ enabled: false, items: [{ kind: "vault", id: "Which clock" }] }).items[0].hand, /^No command answers a note.*monitor\.handled/);
+  const gaps = W.ownerView(doc(), { enabled: true, items: [{ kind: "gap", id: "gap7" }] }).items.filter((i) => i.kind === "gap");
   assert.deepEqual(gaps.map((g) => [g.order, g.action]), [["gap1", "with the vault: your answer or change order waits for it"], ["gap7", "answer it here"]]);
 });
 

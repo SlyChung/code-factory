@@ -164,3 +164,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   before). One reply to each of his letters whatever the day; words typed for a gap's first raising never
   fill the box of its second; the old settings file's server says which mailboxes it serves no more, and how to name the
   owner's; a question whose orders have all ended is asked no longer.
+- 2026-12-29 K3 and K5, the tenth review: 1 finding, real, fixed (2 page tests fail on the commit before). With answering on the
+  dashboard off, each card says how it is answered instead: the command for its kind, and for a note of the vault's that none does.

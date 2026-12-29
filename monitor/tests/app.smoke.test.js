@@ -2871,5 +2871,7 @@ test("Board: with answering switched off the questions show and nothing can be s
   await h.settle();
   assert.equal(askCards(h.ids).length, 2);
   assert.equal(cls(bd(h.ids), "wk-q-own").length, 0);
-  assert.match(text(bd(h.ids)), /Answering here is off \(monitor\.handled\): use factory board answer in your terminal\./);
+  assert.match(text(bd(h.ids)), /Answering here is off \(monitor\.handled\): each one says how to answer it\./);
+  assert.match(text(askCards(h.ids)[0]), /factory board answer q1 "<your answer>"/);
+  assert.match(text(askCards(h.ids)[1]), /factory board gap answer gap7 "<your answer>"/);
 });

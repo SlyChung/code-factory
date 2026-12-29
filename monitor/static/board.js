@@ -118,7 +118,7 @@
     card.setAttribute("aria-label", it.id);
     append(card, [append(el("p", "wk-q-h"), [el("span", "bd-id", it.id), " \u00b7 " + it.head + (it.age ? " \u00b7 " + it.age : "")]),
       el("p", "wk-q-t", it.text), it.why ? el("p", "bd-note", it.why) : null, el("p", "bd-note", it.holds)]);
-    if (!v.enabled) return card;
+    if (!v.enabled) return append(card, [el("code", "wk-act", it.hand)]);
     var busy = !!S.sending[it.key];
     var box = el("textarea", "reply-body wk-q-own");
     box.value = S.drafts[it.key] && S.drafts[it.key].since === it.since ? S.drafts[it.key].text : "";     // words for this raising alone
