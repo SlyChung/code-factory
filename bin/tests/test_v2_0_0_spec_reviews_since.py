@@ -452,6 +452,14 @@ class TheThirtiethReview(unittest.TestCase):
             got = testtags.tests("@%s\ndef test_client():\n    return 1\n\n@pytest.mark.req('a-r1')\ndef test_put(test_client):\n    pass\n" % by, "t.py")
             self.assertEqual(list(got), ["t.py::test_put"], by)
 
+    def test_a_fixture_that_takes_a_test_s_name_is_a_change_of_it(self):
+        fixture = "%s@pytest.fixture\n%sdef test_put(%s):\n%s    return 1\n"
+        text = self.TEST % ("Contract", 1, "put", "put") + "class TestPg(Contract):\n    url = 'x'\n\n"
+        self.assertFalse(self.stands(text, fixture % ("    ", "    ", "self", "    "), "t.py::TestPg::test_put"))
+        self.assertTrue(self.stands(text, (fixture % ("    ", "    ", "self", "    ")).replace("test_put", "test_client"), "t.py::TestPg::test_put"))
+        alone = "@pytest.mark.req('a-r1')\ndef test_put():\n    assert put()\n\n"
+        self.assertFalse(self.stands(alone, "if X:\n" + fixture % ("    ", "    ", "", "    "), "t.py::test_put"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -127,7 +127,7 @@ def _tests(tree, path):
     names = {t.id for n in tree.body if isinstance(n, ast.Assign) and isinstance(n.value, ast.Attribute) and n.value.attr == "req"
              for t in n.targets if isinstance(t, ast.Name)}
     marked = {t.id: n.value for n in tree.body if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name)}
-    out, borne = {}, set()                        # borne: read in a class that is not run by itself
+    out, borne, real = {}, set(), set()           # borne: read in a class that is not run by itself. real: a test, not only a fixture
 
     def of(nodes):
         """The tags of some decorators, one that is a name in the file by what the name stands for."""
@@ -183,9 +183,9 @@ def _tests(tree, path):
                                  m for x in held(n) for m in marks(x.decorator_list) + marks(_pytestmark(x.body)) + _switches(
                                  x.body, {getattr(y, "name", "") for z in held(n) for y in z.body}, not testcase(n))], lent or not collected(n))
             elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name.startswith("test"):
-                if any(_fixture(_meant(d, marked)) for d in n.decorator_list):
-                    continue
                 where, line = "::".join([path] + prefix + [n.name]), n.lineno
+                if not any(_fixture(_meant(d, marked)) for d in n.decorator_list):          # a fixture may take a test's place
+                    real.add(where)
                 got = tags | of(n.decorator_list)
                 if lent:
                     borne.add(where)
@@ -199,7 +199,7 @@ def _tests(tree, path):
                         if isinstance(x, list):
                             walk(x, prefix, tags, above + [" ".join(on + [part])], lent, again)
     walk(tree.body, [], _tags_in(tree.body, of), marks(_pytestmark(tree.body)) + _switches(tree.body))
-    return {w: t for w, t in out.items() if t.tags or w not in borne}
+    return {w: t for w, t in out.items() if w in real and (t.tags or w not in borne)}
 
 
 def _pytestmark(body):

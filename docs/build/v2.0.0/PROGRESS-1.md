@@ -243,3 +243,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   twice is read: only one that holds tests counts, inside a block too, and a class inside a test is not the file's.
 - 2026-12-29 K4 and K5, the thirty-first review: 3 findings, all real and fixed (3 tests failing on the code before): a class given twice
   changes its own tests and those that take from it, no other's; a fixture is no test, whatever its name.
+- 2026-12-29 K4 and K5, the thirty-second review: 1 finding, real and fixed (1 test failing on the code before): a fixture that takes a
+  frozen test's name counts as a change of it.
