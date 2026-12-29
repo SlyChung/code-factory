@@ -242,13 +242,13 @@ class NewTests(Factory):
 
     def test_each_space_of_a_new_trade_has_its_page_and_the_branch_its_merges_are_on(self):
         self.repository("store/alpha", "feature/parts", "main")
-        self.repository("store/shelves/deep/gauge", "trunk")
+        self.repository("store/shelves/deep/gauge", "release")
         code, out = self.run_cmd("fleet-agent-new", "trade", "store", "--dir", "store", "--apply")
         self.assertEqual(code, 0, out)
-        self.assertIn("[spaces.gauge] (branch trunk)", out)
+        self.assertIn("[spaces.gauge] (branch release)", out)
         with open(self.toml, "rb") as h:
             spaces = tomllib.load(h)["spaces"]
-        self.assertEqual({n: s.get("branch") for n, s in spaces.items()}, {"alpha": None, "gauge": "trunk"})
+        self.assertEqual({n: s.get("branch") for n, s in spaces.items()}, {"alpha": None, "gauge": "release"})
         for rel in ("store/alpha", "store/shelves/deep/gauge"):
             self.assertTrue(os.path.isfile(self.P(rel + "/CLAUDE.md")), rel)
 
