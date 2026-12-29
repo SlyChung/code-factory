@@ -111,7 +111,9 @@ Each room's environment is built from it. The kit writes the file; nobody edits 
 - **`factory versions`** shows the list, each room's environment and the libraries new today. **`factory versions back`** puts the set
   before this one in use again, the whole product at once.
 - **Where things are:** environments are `<ops.conda_envs_dir>/<naming.env_prefix><room>__<n>`, never changed once built.
-  `<naming.env_prefix><room>` beside them is a link to the one in use: write that name in a cron line or a unit. What is in use is
+  `<naming.env_prefix><room>` beside them is a link to the one in use: write that name in a cron line. A service that
+  runs on goes by it only at its start, or its later imports come from the next one: `ExecStart=/bin/sh -c 'exec "$(readlink -f
+  <the link>)/bin/python" -m <it>'`, and a restart takes it to the new one. What is in use is
   in `<tools_dir>/versions/state.json`.
 - **A session keeps the environment it started on.** Its room takes no new order until the one in its hand is done or put down; then
   the kit starts it again on the new one, and an order put down goes on there. An old environment goes once no process, session or order uses it and it is not the set before.

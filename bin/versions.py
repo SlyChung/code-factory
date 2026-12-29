@@ -93,6 +93,8 @@ def read_list(path):
         for name, value in (data.get(part) or {}).items():
             if not isinstance(value, str) or part != "own" and not VERSION_RE.fullmatch(value):
                 raise ValueError("%s: %s.%s is %r, not %s" % (path, part, name, value, "a space" if part == "own" else "a version"))
+            if plain(name) in MAKERS and part != "brought":
+                raise ValueError("%s: %s is what an environment is made with, so it is on no list: take it out" % (path, name))
             if plain(name) in out[part]:
                 raise ValueError("%s: %s is there twice" % (path, plain(name)))
             out[part][plain(name)] = value
@@ -197,7 +199,8 @@ def applies(marker, python_):
     this machine. Words it does not know, an extra among them, apply."""
     import platform
     here = {"python_version": python_, "sys_platform": sys.platform, "platform_system": platform.system(), "os_name": os.name,
-            "platform_machine": platform.machine()}
+            "platform_machine": platform.machine(),
+            "platform_python_implementation": platform.python_implementation(), "implementation_name": sys.implementation.name}
     words, at = [], 0
     while at < len(marker.rstrip()):
         m = MARKER.match(marker, at)
@@ -273,7 +276,7 @@ def _poetry(library, asked):
     more = asked if isinstance(asked, dict) else {}
     words, out = more.get("version", "") if isinstance(asked, dict) else str(asked), []
     if any(k in more for k in ("git", "path", "url", "file")):
-        return "%s @ a link" % library
+        words = ""
     for one in words.split(",") if "||" not in words else ["||"]:               # `||`: a choice, which allows() does not read
         one = one.strip()
         m = re.fullmatch(r"([\^~])\s*(\d+(?:\.\d+)*)(\S*)", one)
@@ -283,8 +286,14 @@ def _poetry(library, asked):
             out += [">=" + m.group(2) + m.group(3), "<" + ".".join(map(str, n[:at] + [n[at] + 1]))]
         elif one not in ("", "*"):
             out.append("==" + one if re.match(r"\d", one) else one)
-    marks = [m for m in (more.get("markers"),) if m]
-    return "%s%s %s%s" % (library, "[%s]" % ",".join(more["extras"]) if more.get("extras") else "", ",".join(out), "; " + marks[0] if marks else "")
+    marks = ["(%s)" % more["markers"]] if more.get("markers") else []
+    if more.get("python"):                                    # for which Python it is, as a marker says it
+        marks += ["python_version %s '%s'" % m for m in re.findall(r"([<>=!~]+)\s*([\w.*]+)", _poetry("python", str(more["python"])))]
+    if more.get("platform"):
+        marks.append("sys_platform == '%s'" % more["platform"])
+    if any(k in more for k in ("git", "path", "url", "file")):
+        out = ["@ a link"]
+    return "%s%s %s%s" % (library, "[%s]" % ",".join(more["extras"]) if more.get("extras") else "", ",".join(out), "; " + " and ".join(marks) if marks else "")
 
 
 def at_branch(repo, branch):
@@ -420,14 +429,14 @@ def parts_lacking(config, now, room):
     return {n: e for n, e in wants.items() if e and n in now["list"]["rooms"].get(room, ())}
 
 
-def disagreements(config, got, rooms=None, conda=True):
-    """[(space, words)]: each declaration of a space that the list does not hold to. conda: what it asks of conda too, or with
-    no library's name, which the list may not know: it holds what pip installs."""
+def disagreements(config, got):
+    """[(space, words)]: each declaration of a space that the list does not hold to. `factory check` says them;
+    a change is judged by the suites alone, so no declaration that is read wrongly, or is wrong, stops one."""
     import spaces
     out = []
     for name, s in spaces.found(config):
         room = s["room"]
-        if rooms is not None and room not in rooms or room not in globals()["rooms"](config):
+        if room not in rooms(config):
             continue
         mine = {n for n, space in got["own"].items() if space == name}
         for library, words, where in declared(at_branch(s["dir"], s["branch"]), config.naming["python"]):
@@ -441,13 +450,11 @@ def disagreements(config, got, rooms=None, conda=True):
                 continue
             version = got["libraries"].get(library) if library in got["rooms"].get(room, ()) else None
             if where.endswith(UNNAMED[2:]):
-                if conda:
-                    out.append((name, "%s, asks for `%s`: write the library's name before it, `<library> @ <the link>`, or take it out: the "
-                                "list says every version" % (where, library)))
+                out.append((name, "%s, asks for `%s`: write the library's name before it, `<library> @ <the link>`, or take it out: the "
+                            "list says every version" % (where, library)))
             elif version is None and where == CONDA:
-                if conda:
-                    out.append((name, "%s, asks for %s, which is not on the list for its room, %s: a library goes on the list; what is none "
-                                "is a program of the machine's, which the owner installs" % (where, library, room)))
+                out.append((name, "%s, asks for %s, which is not on the list for its room, %s: a library goes on the list; what is none "
+                            "is a program of the machine's, which the owner installs" % (where, library, room)))
             elif version is None:
                 out.append((name, "%s declares %s, which is not on the list for its room, %s" % (where, library, room)))
             elif words is None:
@@ -642,6 +649,10 @@ def used_by(config, env):
     """[(pid, program)] of the processes that run from an environment, or whose shell has it as its own."""
     at = os.path.realpath(prefix(config, env)) + os.sep
     out = []
+    if not os.path.isdir("/proc/self"):                       # macOS
+        r = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True, text=True)
+        told = [l.split(None, 1) for l in r.stdout.splitlines()]
+        return [(int(l[0]), l[1]) for l in told if len(l) == 2 and at in l[1] and int(l[0]) != os.getpid()]
     for pid in filter(str.isdigit, os.listdir("/proc")):
         if int(pid) == os.getpid():
             continue
@@ -779,6 +790,14 @@ def build(config, env, room, got, brought, commits, log, python_):
     return {n: v for n, v in have.items() if n not in names}
 
 
+# the submodules of a copy, from the space's own folder where it has them, so that no network is asked
+SUBMODULES = """git submodule init -q || exit 1
+git config --file .gitmodules --get-regexp '^submodule[.].*[.]path$' | while read -r key path; do
+  [ -e "$1/$path/.git" ] && git config "${key%.path}.url" "$1/$path"
+done
+git -c protocol.file.allow=always submodule update -q --recursive"""
+
+
 def suite(config, name, env, log, minutes):
     """Run a space's whole suite on an environment, in a copy of its branch's newest commit. -> None, or why it is not green."""
     import spaces
@@ -798,6 +817,9 @@ def suite(config, name, env, log, minutes):
         if _run(["git", "clone", "-q", "--no-hardlinks", "--branch", s["branch"], s["dir"], copy], log):
             filled_up(log, tempfile.gettempdir(), envs_dir(config))
             return "%s: no copy of its branch %s could be made: %s" % (name, s["branch"], tail(log))
+        if os.path.exists(os.path.join(copy, ".gitmodules")) and _run(["sh", "-c", SUBMODULES, "sh", s["dir"]], log, cwd=copy):
+            filled_up(log, tempfile.gettempdir(), envs_dir(config))
+            return "%s: its submodules could not be copied: %s" % (name, tail(log))
         code = _run(["bash", "-c", s["test"]], log, cwd=copy, timeout=minutes * 60, env=dict(surroundings(config, env), PWD=copy))
     if code:
         filled_up(log, tempfile.gettempdir(), envs_dir(config))
@@ -878,10 +900,6 @@ def change(config, order, what, say=lambda line: None, now=None):
     if not touched and got == was["list"]:
         return []
     room_on_disk(config, touched, was)
-    if what:
-        faults = ["%s: %s" % f for f in disagreements(config, got, touched, conda=False)]
-        if faults:
-            raise Red("; ".join(faults))
     commits = {n: commit_of(config, got, n, was) for n in got["own"]}
     n = (state.get("last") or 0) + 1
     logs = os.path.join(folder(config), "logs")
@@ -1164,11 +1182,14 @@ def news_path(config):
 
 def news(config, since=None):
     """The libraries new to the list, for the owner's day: [{"t", "library", "version", "rooms", "by", "why", "order"}]."""
-    try:
-        with open(news_path(config), encoding="utf-8") as h:
-            return [n for n in map(json.loads, filter(str.strip, h)) if since is None or n["t"] >= since]
-    except FileNotFoundError:
-        return []
+    out = []
+    with contextlib.suppress(FileNotFoundError), open(news_path(config), encoding="utf-8", errors="replace") as h:
+        for line in h:
+            with contextlib.suppress(ValueError, KeyError, TypeError):           # half a line: the kit was stopped as it wrote it
+                n = json.loads(line)
+                if since is None or n["t"] >= since:
+                    out.append(n)
+    return out
 
 
 def work(config, now=None, say=lambda line: None):
@@ -1187,6 +1208,26 @@ def work(config, now=None, say=lambda line: None):
             state["waits"] = {"order": oid, "at": clock(), "why": why}
             write_state(config, state)
             return out + [(oid, "waits: %s" % why)]
+        def tell(oid, o, red):                                # what became of a change: the news, and the order closed
+            state = read_state(config)
+            told = {n["library"] for n in news(config) if n["order"] == oid}
+            made = state.get("now") or {}
+            fresh = [n for n in made.get("new") or [] if n not in told] if made.get("order") == oid and not red else []
+            if fresh:
+                with open(news_path(config), "a", encoding="utf-8") as h:
+                    h.write("\n")                               # a half line before it stays its own
+                    h.writelines(json.dumps({"t": clock(), "library": n, "version": o["change"]["libraries"][n], "by": o.get("by"), "why": o.get("why"),
+                                             "order": oid, "rooms": sorted(r for r, names in in_use(config)["rooms"].items() if n in names)},
+                                            sort_keys=True) + "\n" for n in fresh)
+            if state.pop("waits", None):
+                write_state(config, state)
+            if red:
+                def stop(rec, x, red=red):
+                    board._move(x, "stuck", "stuck", clock())
+                    x.update(stuck=red, stuck_by="version")
+                board._order_change(vault, oid, "kit", clock(), "stuck", stop)
+            else:
+                board.close_mail_order(vault, oid, clock())
         try:
             recover(config, read_state(config))
         except Exception as problem:
@@ -1208,24 +1249,10 @@ def work(config, now=None, say=lambda line: None):
                     red = str(problem)
                 except Exception as problem:
                     return waits(oid, problem)
-            state = read_state(config)
-            told = {n["library"] for n in news(config) if n["order"] == oid}
-            made = state.get("now") or {}
-            fresh = [n for n in made.get("new") or [] if n not in told] if made.get("order") == oid and not red else []
-            if fresh:
-                with open(news_path(config), "a", encoding="utf-8") as h:
-                    h.writelines(json.dumps({"t": clock(), "library": n, "version": o["change"]["libraries"][n], "by": o.get("by"), "why": o.get("why"),
-                                             "order": oid, "rooms": sorted(r for r, names in in_use(config)["rooms"].items() if n in names)},
-                                            sort_keys=True) + "\n" for n in fresh)
-            if state.pop("waits", None):
-                write_state(config, state)
-            if red:
-                def stop(rec, x, red=red):
-                    board._move(x, "stuck", "stuck", clock())
-                    x.update(stuck=red, stuck_by="version")
-                board._order_change(vault, oid, "kit", clock(), "stuck", stop)
-            else:
-                board.close_mail_order(vault, oid, clock())
+            try:
+                tell(oid, o, red)
+            except Exception as problem:                          # made, and not yet said: said the next time
+                return waits(oid, problem)
             out.append((oid, "stuck: %s" % red if red else "done"))
 
 
@@ -1277,12 +1304,17 @@ def versions_pass(config, now, start=start_work, restart=None, running=None):
     def at_rest(stem):                                   # read again for each: starting one takes a while, and others go on meanwhile
         if not free_to_restart(config, board.load(config.vault_dir), stem):
             return False
-        lanes = fleetfresh.read_lanes(config, now + time.monotonic() - began)
-        if not lanes:                                    # the monitor says nothing, so nobody knows who is in a turn
+        at = now + time.monotonic() - began
+        lanes = fleetfresh.read_lanes(config, at)
+        if lanes:
+            return fleetwatch.idle(lanes.get(stem), at)
+        import theloop
+        lane = theloop.read_lanes(config, at).get(stem)     # the monitor says nothing: its pane and its Stop hook, as the job loop
+        if lane is None:
             import floor
-            floor.find(config, "versions", "%s's session is on the versions of before, and is started again once the monitor says it is in "
-                       "no turn: the monitor says nothing, so see that it runs" % stem, now, cause={"kind": "behind", "agent": stem})
-        return bool(lanes) and fleetwatch.idle(lanes.get(stem), now)
+            floor.find(config, "versions", "%s's session is on the versions of before, and is started again once it is in no turn: neither the "
+                       "monitor nor its pane says whether it is" % stem, now, cause={"kind": "behind", "agent": stem})
+        return lane is not None and fleetwatch.idle(lane, at)
     began = time.monotonic()
     kept = [o["env"] for o in rec.orders.values() if o.get("env") and (
         begun(o) or o.get("status") == "stuck" and o.get("stuck_from") == "reported")]       # it goes back to its inspection

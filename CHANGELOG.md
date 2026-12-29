@@ -122,7 +122,7 @@ Built on `v2-dev`, part by part (`docs/build/v2.0.0/`). Its row in the table abo
 
 - **One file lists every library of the project, its own shared ones too, each at one version** (`versions.file`), and which rooms
   have it. Each room's environment is built from it (`bin/versions.py`). The kit writes the file. `factory check` names a repository
-  whose own declaration does not allow the list's version, and a list changed by hand.
+  whose own declaration does not allow the list's version, and a list changed by hand; a change is judged by the suites alone.
 - **A change of version is an order of its own, and the kit works it:** `factory board add version <library>==<version> ... --why
   "<why>"`, the planner's, or a trade's for its own room. A new environment is built beside the one in use for each room that has
   the library; the suite of every space in those rooms runs on it; all green, the new ones take over in one write. Any red, nothing

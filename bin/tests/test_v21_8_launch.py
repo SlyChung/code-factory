@@ -503,7 +503,7 @@ class Failed(Real):
         os.rename(fake, fake + "-itself")
         with open(fake, "w") as h:
             h.write('#!/bin/bash\nif [ ! -e "%s" ]; then : > "%s"; ( %s ) > "%s" 2>&1; fi\nexec "%s-itself" "$@"\n' % (
-                mark, mark, said.replace("UP", "bash " + shlex.quote(FACTORY_UP)), mark, fake))
+                mark, mark, "unset CLAUDECODE; export FACTORY_TOML=%s; " % shlex.quote(self.toml) + said.replace("UP", "bash " + shlex.quote(FACTORY_UP)), mark, fake))
         os.chmod(fake, 0o755)
         code, out, err = self.run_up("up", *([] if names == ("all",) else names or ["builders"]))
         with open(mark) as h:

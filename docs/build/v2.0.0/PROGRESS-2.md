@@ -100,3 +100,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   that cannot be cleared, wait and are told; each wait is a line of its own on Health; Poetry's and the groups' declarations are read; the
   brief for an order in work says its requirements' marks; the environment of a report the inspector is stuck on stays. The fence's
   lines are 3,300.
+- 2026-12-29 v2.0.0 part 2, K2 and K3, the eighth review (8 findings, all real, 8 tests failing before the fixes). One simple rule more: a
+  declaration that disagrees is `factory check`'s to say, as the brief has it, and stops no change; the suites alone judge one. Poetry's
+  `python` and `platform`, and the implementation, are read as marks; a list that names pip or setuptools is said to be wrong; macOS has
+  no `/proc`; with the monitor silent a session's pane says whether it is at rest; half a line of news, or news that cannot be written,
+  stops nothing for good; a space's submodules are in the copy its suite runs in; a service goes by the link only at its start.
