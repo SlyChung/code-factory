@@ -8,6 +8,7 @@ of test_v2_0_0_millwright.py.
     python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_watching.py'
 """
 import os
+import shutil
 import sys
 import time
 import unittest
@@ -455,6 +456,32 @@ class WhoWatchesIt(R.Base):
             w.up.discard(w.watch)
             self.after(w, ["bin/theloop.py"], by_hand=True)
         self.assertIn("within a minute the kit starts one", self.letter("owner", "watch-again"))
+
+    def test_what_a_repair_ended_for_good_is_started_on_the_files_put_back(self):
+        c = self.config()
+        repair.write_json(repair.applying_path(c), {"repair": "p1", "at": 1.0})
+        with World(self) as w, mock.patch.dict(c.mcp, enabled=True), mock.patch.object(self, "config", lambda: c):
+            w.up.add(c.mcp["tmux_session"])
+            self.assertEqual(self.after(w, ["bin/fleetlib.py"]), ["mcp", "watcher"])
+            w.up -= {c.mcp["tmux_session"], w.watch}           # neither came up on the repair
+            self.assertEqual(self.after(w, ["bin/fleetlib.py"]), ["mcp", "watcher"])
+
+    def test_a_letter_that_cannot_be_written_waits_and_nothing_waits_for_it(self):
+        import restarts
+        c, begun, box = self.config(), [], self.P("correspondence/issues")
+        shutil.rmtree(box, ignore_errors=True)
+        os.makedirs(os.path.dirname(box), exist_ok=True)
+        with open(box, "w"):
+            pass
+        with World(self, ("wright",)), mock.patch.object(restarts, "pending", lambda *a: ["repairs"]), \
+                mock.patch.object(restarts, "note_running", lambda *a: ["wright", "builders"]), \
+                mock.patch.object(restarts, "DOWN_SECONDS", 0):
+            turn = lambda: restarts.watch_over(c, time.time(), spawn=lambda config, kind: begun.append(kind) or True)     # noqa: E731
+            turn()
+            self.assertEqual(begun, ["repairs"])
+            os.remove(box)
+            turn()
+        self.assertEqual(len(self.letters("issues")), 1, "once, though a turn later")
 
     def test_no_watcher_is_ended_in_the_middle_of_its_turn(self):
         import restarts

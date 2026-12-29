@@ -79,3 +79,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   repair is refused; an undo of the owner's ends a repair's suites, as an install does; a `factory down` whose mark cannot be written
   says so and exits 1; a letter that cannot be written holds up no repair and no start; a repair's tests end with the kit that runs
   them, killed or not (Linux). `test_v20_5_repair.py` is three files now, each under 30 s.
+- 2026-12-29 part 6, K1, review 18: 3 findings, all fixed, 4 tests failing first. What ran before a repair is on record while it is
+  applied, so it is started again on the files put back though the repair ended it; a letter of the kit's that cannot be written is
+  kept and written at a later turn, and no work waits for it; the record of what was tried is written whole, and one that cannot be
+  read is told to the owner, once.

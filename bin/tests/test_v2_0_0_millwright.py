@@ -414,8 +414,35 @@ class Twice(R.Base):
         self.assertEqual(repair.tried(c, ["x"], now), {"x": 1})
         with open(repair.tries_path(c), "a") as h:
             h.write("half a li")
-        with self.assertRaises(repair.Refused):
-            repair.refuse_tried(c, ["x"], "y", now)
+        for _ in range(2):
+            with self.assertRaises(repair.Refused):
+                repair.refuse_tried(c, ["x"], "y", now)
+        self.assertIn("every count starts again", self.letter("owner", "tries-unreadable"), "once")
+
+    def test_a_disk_that_fills_leaves_no_half_line(self):
+        c, now = self.config(), time.time()
+        repair.note_try(c, "repair", ["x"], "p1", now)
+
+        class Full:
+            def __init__(self, h):
+                self.h = h
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                self.h.close()
+
+            def __getattr__(self, name):
+                return getattr(self.h, name)
+
+            def write(self, what):
+                self.h.write(what[:len(what) - 9])
+                self.h.flush()
+                raise OSError(28, "No space left on device")
+        with mock.patch.object(repair, "open", lambda *a, **k: Full(open(*a, **k)), create=True), self.assertRaises(OSError):
+            repair.note_try(c, "repair", ["x"], "p2", now)
+        self.assertEqual(repair.tried(c, ["x"], now), {"x": 1})
 
 
 class Asked(R.Base):

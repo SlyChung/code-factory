@@ -466,6 +466,10 @@ def after_repair(config, files):
         if not got:
             return "a restart was still going on, so what runs these files could not be started again"
         marks, up, wrong = asked(config), fleetagent.tmux_sessions(), []
+        j = repair.read_json(repair.applying_path(config), None)
+        if isinstance(j, dict):                   # what a repair ended is started on the files put back too, though it is not up now
+            up |= set(j.get("ran") or [])
+            repair.write_json(repair.applying_path(config), dict(j, ran=sorted(up)))
         if stopped(config):                       # the rest is down: the owner's next start reads the new files
             up = {s for s in up if s == config.monitor["tmux_session"]}
         if config.monitor.get("enabled") and config.monitor["tmux_session"] in up and tops & {"bin", "monitor"}:
@@ -900,6 +904,7 @@ def watch_over(config, now, spawn=None, up=None, loop=True):
     out = []
     sessions = up_now() if up is None else up
     want = note_running(config, now, sessions, loop)
+    out += repair.send_unsent(config)
     if halt.door(config) is None and not quiet(config) and not repair.installing(config, now):
         out += keep_millwright(config, now, want, sessions)
         out += tell_down(config, now, want, sessions)

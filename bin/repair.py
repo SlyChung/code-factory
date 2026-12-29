@@ -903,12 +903,20 @@ def note_try(config, kind, causes, what, now):
 
 
 def append(config, entry):
+    """One line more, the file written whole: half a line would make how often a fault was tried unknown (tries)."""
     path = tries_path(config)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "a", encoding="utf-8") as h:
-        h.write(json.dumps(entry, sort_keys=True) + "\n")
-        h.flush()
-        os.fsync(h.fileno())
+    with open(path + ".lock", "a", encoding="utf-8") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        before = b""
+        if os.path.lexists(path):
+            with open(path, "rb") as h:
+                before = h.read()
+        with open(path + ".new", "wb") as h:
+            h.write(before + json.dumps(entry, sort_keys=True).encode() + b"\n")
+            h.flush()
+            os.fsync(h.fileno())
+        os.replace(path + ".new", path)
 
 
 def tries(config):
@@ -952,7 +960,17 @@ def tried(config, causes, now=None, but=None):
 def refuse_tried(config, causes, what, now=None, but=None):
     """Twice for one fault, then the kit stops and tells the owner, once for that stop. but: the one asked for itself."""
     now = time.time() if now is None else now
-    over = [c for c, n in sorted(tried(config, causes, now, but).items()) if n >= setting(config, "tries")]
+    said = tries_path(config) + ".unreadable"
+    try:
+        over = [c for c, n in sorted(tried(config, causes, now, but).items()) if n >= setting(config, "tries")]
+    except Refused as problem:
+        if not os.path.exists(said):              # once: nothing else says that the kit repairs and restarts nothing any more
+            write_json(said, {"t": now})
+            tell_owner(config, "tries-unreadable", "The kit cannot read what it tried", "%s.\n\nTake the line that is no JSON out of "
+                       "it, or the whole file away: then every count starts again." % problem)
+        raise
+    if os.path.exists(said):
+        os.remove(said)
     if not over:
         return
     told = [e for e in tries(config) if e.get("told") in over or e.get("again") in over]
@@ -977,11 +995,41 @@ def again(config, cause, now=None):
 
 # ---------------------------------------------------------------- who is told
 
-def tell_owner(config, slug, subject, text):
-    """One letter to the owner, from the factory. -> its path."""
+def letter(config, *what):
+    """One letter of the kit's own. -> its path, or None where it could not be written: no work of the kit's waits for a letter,
+    so it is kept, and written at a later turn (send_unsent)."""
     import fleetagent
-    return fleetagent.file_letter(config, config.owner_mailbox, slug, subject, "awareness, no action", text, next_free=True,
-                                  sender="factory")
+    try:
+        return fleetagent.file_letter(config, *what, next_free=True, sender="factory")
+    except Exception as problem:
+        try:
+            write_json(os.path.join(folder(config), "unsent", "%d.json" % time.time_ns()), list(what))
+        except OSError:
+            pass
+        print("a letter could not be written (%s: %s): %s" % (type(problem).__name__, problem, what[2]), file=sys.stderr)
+        return None
+
+
+def send_unsent(config):
+    """The letters that could not be written, oldest first, until one still cannot. -> lines."""
+    import fleetagent
+    out, d = [], os.path.join(folder(config), "unsent")
+    for n in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+        what = read_json(os.path.join(d, n), None) if n.endswith(".json") else None
+        if not isinstance(what, list) or len(what) != 5:
+            continue
+        try:
+            fleetagent.file_letter(config, *what, next_free=True, sender="factory")
+            os.remove(os.path.join(d, n))
+        except Exception as problem:
+            return out + ["a letter still cannot be written: %s: %s" % (type(problem).__name__, problem)]
+        out.append("a letter that could not be written is there now: %s" % what[2])
+    return out
+
+
+def tell_owner(config, slug, subject, text):
+    """One letter to the owner, from the factory. -> its path (letter)."""
+    return letter(config, config.owner_mailbox, slug, subject, "awareness, no action", text)
 
 
 def millwright(config):
@@ -991,11 +1039,8 @@ def millwright(config):
 
 def tell_millwright(config, slug, subject, text, asking="a reply: your report, by its command"):
     """One letter in `issues`, which is an order on the millwright's list at once. -> its path, or None with none."""
-    import fleetagent
     stem = millwright(config)
-    if stem is None:
-        return None
-    return fleetagent.file_letter(config, stem, slug, subject, asking, text, next_free=True, sender="factory")
+    return None if stem is None else letter(config, stem, slug, subject, asking, text)
 
 
 # ---------------------------------------------------------------- repairs filed
@@ -1270,17 +1315,21 @@ def recover(config, kit=KIT, after=None, now=None):
     out = ["%s was half applied: put back %s" % (pid, ", ".join(back))]
     if failed:
         out += refused(config, p, p.get("why") or "it was put back", time.time() if now is None else now, back=True)
-    os.remove(applying_path(config))
     if j.get("undo"):
         tell_undone(config, p)
     if p["state"] == "refused":
         out += refused(config, p, "it was stopped half way %d times" % p["begun"], time.time() if now is None else now)
-    return out + still_down(config, after, back)
+    out += still_down(config, after, back)        # it reads there what ran when the repair came (restarts.after_repair)
+    os.remove(applying_path(config))
+    return out
 
 
 def still_down(config, after, files):
     """What runs these files, put back, started again; what does not come up is told to the owner. -> lines."""
-    failed = after(files) if after else None
+    try:
+        failed = after(files) if after else None
+    except Exception as problem:                  # the files are back: what runs them is the owner's to look at
+        failed = "what runs them could not be started again (%s: %s)" % (type(problem).__name__, problem)
     if not failed:
         return []
     tell_owner(config, "not-up-again", "After a repair was taken out, something is still down",
@@ -1512,8 +1561,9 @@ def undo(config, pid, now=None, kit=KIT, after=None):
     mine[0]["state"], mine[0]["undone_at"] = "undone", now
     write_json(record_path(config), rec)
     save(config, dict(on_file(config, pid), state="undone"))
+    out = ["undone %s: %s are as they were before it" % (pid, ", ".join(back))] + still_down(config, after, files)
     os.remove(applying_path(config))
-    return ["undone %s: %s are as they were before it" % (pid, ", ".join(back))] + still_down(config, after, files)
+    return out
 
 
 # ---------------------------------------------------------------- what differs from the release
