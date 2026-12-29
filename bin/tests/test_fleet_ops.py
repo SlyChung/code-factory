@@ -659,8 +659,8 @@ class TestRepoNew(Sandbox):
         for name in ("alpha", "beta_2"):
             repo = os.path.join(self.root, "daemons", name)
             self.assertEqual(self.git(repo, "symbolic-ref", "--short", "HEAD"), "main")
-            self.assertEqual(self.git(repo, "log", "--format=%s"), "%s: empty first commit" % name)
-            self.assertEqual(self.git(repo, "rev-list", "--count", "HEAD"), "1")
+            self.assertEqual(self.git(repo, "log", "--format=%s"), "%s: its page\n%s: empty first commit" % (name, name))
+            self.assertIn("# %s\n" % name, self.git(repo, "show", "HEAD:CLAUDE.md"))
             self.assertEqual(self.git(repo, "status", "--porcelain"), "")
         self.assertEqual(self.last_status(), "ok")
 

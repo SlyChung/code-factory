@@ -281,6 +281,7 @@ DEFAULTS = {
         # v22.2 (K1, K3, K4): the words an order-inspector's answer may run to; and what still denies on a second look in a part
         # that did not change (any other new fault there is filed as a task)
         "answer_words": 500,
+        "page_words": 600,           # v2.0.0 (part 2, K3): the words a space's page, its repository's CLAUDE.md, may run to
         "vault_strict": [],          # v2.0.0 (part 2, K1): the paths in the vault that count so; a repository's are its space's
         "second_look_denies": ["loses data", "records something false", "stops for good", "security hole"],
         # v21.5 (K3): places a trade could fill, standing unfilled this long, are a red item on Health; so is a trade told
@@ -1117,6 +1118,10 @@ class Config:
         if type(v) is not int or v < 50:
             raise ConfigError("%s: board.answer_words is a whole number, 50 or more: the words an order-inspector's "
                               "answer may run to, not %r" % (self.path, v))
+        v = self.board.get("page_words")
+        if type(v) is not int or v < 100:
+            raise ConfigError("%s: board.page_words is a whole number, 100 or more: the words a space's page may run to, not %r" % (
+                self.path, v))
         if "strict_paths" in self.board:                  # v2.0.0 (part 2, K1)
             raise ConfigError("%s: board.strict_paths: the paths that always count as strict are a space's now: write `strict` in "
                               "[spaces.<name>], and the vault's in board.vault_strict" % self.path)

@@ -56,3 +56,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   space it touches, and taken over in one write, or nothing changes; an order in work ends on the environment it began on;
   `factory versions back` undoes the last. The fence refuses an agent's install (INSTALLS). `fleet-env-promote` is gone. 23 new tests,
   for a module that was not there; the fence's lines are 3,204, from 3,172. The choices are in OPEN.md, Q44.
+- 2026-12-29 v2.0.0 part 2, K3: a space's page. `spaces.page` reads it, `spaces.check_page` names one missing, past `board.page_words`
+  (600) or with the template's blanks in it; `factory board brief <wo>` answers for an order in work, with the page whole
+  (`inspections.work_brief`), and an inspection reads it as the commit has it and may deny for one left false (`page false`).
+  8 new tests, for a function and a command answer that were not there. Decided: the import line of a room whose folder is the
+  repository is no word of the page; `factory repo-new` commits the template, for the owner or the trade to fill in.

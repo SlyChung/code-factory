@@ -153,6 +153,22 @@ Built on `v2-dev`, part by part (`docs/build/v2.0.0/`). Its row in the table abo
 | How many earlier sets are kept to go back to | `bin/versions.py`, the state's `before` | 1 |
 | Who asks for a change | `board.may`, `add version` | the planner and the trades |
 
+### A space's page (part 2, K3)
+
+- **Each space has a page, its repository's `CLAUDE.md`:** what it does, what others rely on, what is forbidden, how to test it,
+  known traps, in 600 words at most. `factory check` names a space with none, one past the cap and one with the template's blanks
+  still in it. `factory repo-new` makes it from the template.
+- **`factory board brief <wo>` prints what a subagent needs for an order in work:** the order, its requirements with where each
+  one's section is, the tests accepted, and the space's page whole. Before, it answered for a reported order only.
+- **An order that makes the page untrue changes it in the same commit.** The inspection reads the page as the commit has it, and may
+  deny for one left false (`page false`). One that could merely say more is no fault.
+
+**Defaults one edit can undo**
+
+| What | Where | Default |
+| --- | --- | --- |
+| The words a space's page may run to | `board.page_words` | 600 |
+
 ## v22.3
 
 **v22.3: substantial completion.** From the owner's brief of 2026-12-23

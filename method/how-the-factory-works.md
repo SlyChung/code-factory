@@ -137,7 +137,8 @@ the factory.**
 
 **An agent's `CLAUDE.md` is one line importing its overlay; the overlay's first line imports its type's
 charter from the kit.** A repository's `CLAUDE.md` is its own description, with one line pointing at this
-page. A trade whose crew is one repository works in it, so its `CLAUDE.md` is both: the import line, then the
+page. **It is its space's page: what it does, what others rely on, what is forbidden, how to test it, known traps,** in
+`board.page_words` at most; a commit that changes something it states changes it too. A trade whose crew is one repository works in it, so its `CLAUDE.md` is both: the import line, then the
 repository's description.
 
 **Updating an overlay or a charter updates the agent at its next restart. Until then the running session

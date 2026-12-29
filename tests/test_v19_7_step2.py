@@ -316,6 +316,10 @@ for page, more in (("inspection", 2), ("naming", 53), ("planning", 15), ("spec-s
 for page, more in (("agents/planner/charter", 2), ("method/board", 3), ("method/may-do-without-asking", 32),
                    ("method/naming", 62), ("method/planning", 54)):
     LATER_WORDS.setdefault(page + ".md", []).append(("v2.0.0 part 2, K2", more))
+# v2.0.0 (part 2, K3): a space's page, read by every subagent sent there and kept true by the order that changes what it says
+for page, more in (("agents/component/CLAUDE", -49), ("agents/trade/implementation", 59), ("agents/trade/review", 7), ("agents/trade/scout", 37),
+                   ("agents/trade/test-maker", 37), ("method/how-the-factory-works", 35), ("method/inspection", 33), ("method/the-loop", 18)):
+    LATER_WORDS.setdefault(page + ".md", []).append(("v2.0.0 part 2, K3", more))
 # Files a later release changes outside the signed table's rows, with the release: v20.6 renders every hook command under
 # the factory's own interpreter ({{python}}), so every type's settings template changes.
 LATER_FILES = {"agents/%s/settings.template.json" % t: "v20.6"

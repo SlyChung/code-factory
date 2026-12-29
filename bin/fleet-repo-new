@@ -2,7 +2,8 @@
 """fleet-repo-new <room> <name> [<name> ...] [--dir <folder in the room>] [--test "<command>"] [--room-in-git]: make new spaces in a room.
 
 Every name is checked before any is created. For each: its repository in the room's folder (or in --dir inside it, at any
-depth), with git init -b main and an empty first commit "<name>: empty first commit", and its entry [spaces.<name>] in
+depth), with git init -b main, an empty first commit "<name>: empty first commit" and its page, CLAUDE.md, the kit's
+template to fill in; and its entry [spaces.<name>] in
 factory.toml. A name is one no space or agent has, and no folder there. The owner runs this; no agent may. Exit 0 ok, 2
 refused, 1 error.
 """
@@ -56,12 +57,15 @@ def check(config, room, names, folder, in_git=False):
     return where
 
 
-def create(where, name):
+def create(where, name, page):
     path = os.path.join(where, name)
     os.mkdir(path)
     try:
+        with open(os.path.join(path, "CLAUDE.md"), "x", encoding="utf-8", newline="\n") as handle:    # v2.0.0 (part 2, K3)
+            handle.write(page)
         for cmd in (["git", "init", "-q", "-b", "main"],
-                    ["git", "commit", "-q", "--allow-empty", "-m", "%s: empty first commit" % name]):
+                    ["git", "commit", "-q", "--allow-empty", "-m", "%s: empty first commit" % name],
+                    ["git", "add", "CLAUDE.md"], ["git", "commit", "-q", "-m", "%s: its page" % name]):
             result = lib.sh(cmd, cwd=path)
             if result.returncode != 0:
                 raise lib.Failed("%s failed in %s: %s" % (" ".join(cmd[:2]), path, lib.sanitize(result.stderr)))
@@ -99,17 +103,22 @@ def body(argv, ctx):
             factory_config.Config(tomllib.loads(with_entries(handle.read())), config.path)
     except (factory_config.ConfigError, tomllib.TOMLDecodeError) as problem:
         lib.refuse(str(problem))
+    values = fleetagent.values_for(config, args.room, "trade", room, "", 0)
+    if args.test:
+        values["test_command"] = args.test
+    template = fleetagent.template("component", "CLAUDE.md")
     made = []
     os.makedirs(where, exist_ok=True)
     for name in args.names:
         try:
-            made.append(create(where, name))
+            made.append(create(where, name, fleetagent.fill_text(template, dict(values, component=name))))
             fleetagent.edit_config(config, lambda text: text.rstrip("\n") + "\n" + entry(name))
         except (lib.Failed, OSError) as failure:
             if len(made) and made[-1] == os.path.join(where, name):      # made, but no entry: taken away again
                 shutil.rmtree(made.pop(), ignore_errors=True)
             raise lib.Failed("%s (already created in this call: %s)" % (failure, ", ".join(made) or "none"))
         print("created %s, [spaces.%s] in %s" % (made[-1], name, config.path))
+    print("fill in each one's page, its CLAUDE.md: `factory check` names one with the template's blanks in it")
     if os.path.isdir(fleetkit.trigger_dir(config)):
         print("its merges are seen once the merge trigger is on it: factory apply kit %s" % (config.kit_release or "<release>"))
 

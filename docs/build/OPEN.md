@@ -383,6 +383,11 @@ K2, one set of versions:
   carry.
 - **Until the first environments are built the list may be written by hand,** for a project that starts with libraries.
 
+K3, a space's page:
+
+- **The page is the repository's `CLAUDE.md`,** and a missing or long one stops nothing: `factory check` names it.
+- **A trade changes its own repositories' pages itself,** in the commit that makes the change; the millwright's upkeep of references stays.
+
 Until decided: as built.
 
 ## Closed
