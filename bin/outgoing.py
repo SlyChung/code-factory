@@ -44,7 +44,7 @@ def secret_files(config):
 def _values(path):
     """The values in one such file worth looking for: each of a setting named like a secret, else a long mixed one; a
     file of one bare line is that line. OSError when it cannot be read."""
-    with open(path, encoding="utf-8", errors="replace") as h:
+    with open(path, encoding="utf-8-sig", errors="replace") as h:
         lines = h.read(READ_MOST).splitlines()
     lines = [s for s in lines if s.strip() and not s.lstrip().startswith("#")]
     for line in lines:

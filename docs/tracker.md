@@ -35,7 +35,7 @@ The first three are required; the last three come together or not at all. Two mo
 (`{id}`, `{line}`), a document sent back with its task left open, and `[tracker.kit]` (as `notice`), where a notice
 about the kit itself goes.
 
-`{key}` in `args` is twelve letters and digits, new each time a notice is put up, to find it by (never the tracker's key). An answer is read at a dotted path, a
+`args` holds texts, numbers, true or false, lists and tables: a date goes in quotes. `{key}` in it is twelve letters and digits, new each time a notice is put up, to find it by (never the tracker's key). An answer is read at a dotted path, a
 number for a place in a list: `task.id`, `tasks.0.id`.
 
 ```toml

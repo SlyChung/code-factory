@@ -1148,6 +1148,90 @@ class TheSeventhReview(Base):
             self.assertIn("address", outgoing.refusal(self.config, "see https://mcp.shop.example.invalid/x") or "")
 
 
+class TheEighthReview(Base):
+    """What the eighth review of it found."""
+
+    def test_what_cannot_be_sent_is_refused_by_the_settings(self):
+        for value in ("2026-12-31", "[07:30:00]", "{ a = nan }", "inf"):
+            with self.subTest(value=value), self.assertRaises(factory_config.ConfigError):
+                self.settings(tables=trackers.SETTINGS.format(port=1, find="", more="").replace('["factory"]', value))
+
+    def test_the_kit_s_notices_stay_with_the_old_tracker(self):
+        self.settings(rest='\n[tracker.kit]\ntool = "add_task"\nargs = { title = "{title}", notes = "{text}" }\n')
+        self.assertTrue(tracker.notice(self.config, "f1", "A fault", "x", to="kit", now=NOW))
+        self.far = trackers.Tracker().start()
+        self.addCleanup(self.far.stop)
+        self.settings()
+        self.pass_(NOW + 1)
+        self.pass_(NOW + HOUR)
+        self.assertEqual((self.far.tasks, self.letters(), self.health()["tone"]), ([], [], "green"))
+
+    def test_a_notice_and_a_line_of_one_key(self):
+        tracker.want_progress(self.config, "wo7", "One.", NOW)
+        self.pass_()
+        self.ask(key="wo7")
+        self.pass_(NOW + 1)
+        self.ask(key="wo8")
+        tracker.want_progress(self.config, "wo8", "Two.", NOW + 2)
+        self.pass_(NOW + 2)
+        self.assertEqual((len(self.far.tasks), self.far.lines), (2, ["One.", "Two."]))
+
+    def test_a_line_that_gave_way_never_comes_back(self):
+        for key, text in (("a", "A."), ("b", "B."), ("a", "A.")):
+            tracker.want_progress(self.config, key, text, NOW)
+        self.pass_()
+        tracker.want_progress(self.config, "a", "A.", NOW + 1)
+        self.pass_(NOW + 1)
+        self.assertEqual(self.far.lines, ["B."])
+
+    def test_a_caller_told_that_it_is_not_up_does_its_own_telling(self):
+        self.far.lose = 1
+        self.assertFalse(tracker.notice(self.config, "d1", "t", "x", now=NOW))
+        self.far = trackers.Tracker().start()
+        self.addCleanup(self.far.stop)
+        self.settings()
+        self.pass_(NOW + 1)
+        self.assertEqual(self.far.tasks, [])
+
+    def test_a_letter_filed_is_filed_once_whatever_fails_after(self):
+        self.settings(tables="")
+        self.ask()
+        with mock.patch.object(fleetwatch, "record", side_effect=IsADirectoryError):
+            for n in range(3):
+                self.pass_(NOW + n)
+        self.assertEqual(len(self.letters()), 1)
+
+    def test_what_is_up_as_the_tracker_is_taken_out_is_mailed(self):
+        self.ask()
+        self.pass_()
+        self.settings(tables="")
+        self.pass_(NOW + 1)
+        self.assertIn("it may still be up on the one that was", self.letters()[0])
+        self.settings()
+        self.pass_(NOW + 2)
+        self.assertEqual((len(self.far.tasks), len(self.letters())), (1, 1))
+
+    def test_a_takedown_the_key_may_not_do(self):
+        self.ask()
+        self.pass_()
+        tracker.settled(self.config, "q1", NOW)
+        self.far.fails = {"finish_task": (403, -1)}
+        for h in range(1, 8):
+            self.pass_(NOW + h * HOUR)
+        self.assertEqual(len(self.letters()), 1)
+        self.assertEqual(self.health()["tone"], "green")
+
+    def test_the_key_s_place_is_named(self):
+        for old, new in (('adapter = "mcp"', 'adapter = "mcp"\nkey_value = "Bearer {KEY}"'), ('adapter = "mcp"', 'adapter = "mcp"\nkey_header = ""')):
+            with self.subTest(new=new), self.assertRaises(factory_config.ConfigError):
+                self.settings(tables=trackers.SETTINGS.format(port=1, find="", more="").replace(old, new))
+
+    def test_an_env_file_with_a_mark_before_its_first_name(self):
+        with open(os.path.join(self.tmp, ".env"), "w", encoding="utf-8-sig") as h:
+            h.write("DB_PASSWORD=plainwords\nMODE=x\n")
+        self.assertIn("secret files", outgoing.refusal(self.config, "it is plainwords") or "")
+
+
 class WithNoTracker(Base):
     def test_the_notices_go_to_the_owner_s_mailbox_and_health_says_since_when(self):
         self.settings(tables="")

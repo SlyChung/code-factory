@@ -40,3 +40,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K1, the seventh review: 6 findings, all real, each fixed (6 of 6 new tests failing on the commit before). What
   is up goes along to a tracker newly set, its wait begun again, a caller's own included. The fifth review's reading of a
   takedown refused after a lost answer is taken back: a no may mean "not now", so it is asked five times like any other.
+- 2026-12-29 K1, the eighth review: 10 findings, all real, each fixed (10 of 10 new tests failing on the commit before).
+  Settings that cannot be sent, or hold the key itself, are refused; what is up as the tracker is taken out of the settings is
+  mailed; a letter filed is filed once, whatever fails after it; lines of progress and notices keep their keys apart.

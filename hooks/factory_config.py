@@ -435,6 +435,15 @@ TRACKER_FINDS = ("notice", "kit")        # may say how a post whose answer was l
 TRACKER_NAME = re.compile(r"\{([a-z_]+)\}")
 
 
+def tracker_sends(value):
+    """Whether an operation's args hold only what can be sent: TOML's dates and times, and its inf and nan, cannot be."""
+    if isinstance(value, dict):
+        return all(map(tracker_sends, value.values()))
+    if isinstance(value, list):
+        return all(map(tracker_sends, value))
+    return isinstance(value, (str, int)) or isinstance(value, float) and value - value == 0
+
+
 def tracker_names(value):
     """The {names} used anywhere in an operation's args."""
     if isinstance(value, dict):
@@ -1078,6 +1087,8 @@ class Config:
             if len(t) > len(DEFAULTS["tracker"]) + 1 or t["url"] is not None:
                 no("adapter is not set, and the rest of the table is: set adapter = \"mcp\", or take the table out")
             return
+        if not (t["key_header"] and "{key}" in t["key_value"] or "{key}" in (t["url"] or "")):
+            no("key_value %r has no {key}, nor has url: the key itself is in its own file, never here" % t["key_value"])
         if t["adapter"] != "mcp":
             no("adapter %r is \"mcp\", an MCP server over HTTP: the one adapter the kit has" % t["adapter"])
         from urllib.parse import urlsplit
@@ -1117,6 +1128,8 @@ class Config:
             no("%s.tool is the name of one of the tracker's tools" % name)
         if not isinstance(op["args"], dict):
             no("%s.args is a table: what the tool is given" % name)
+        if not tracker_sends(op["args"]):
+            no("%s.args holds a date, a time or no number at all: put it in quotes" % name)
         used = tracker_names(op["args"])
         if used - set(may):
             no("%s.args uses {%s}; it may use %s" % (name, "}, {".join(sorted(used - set(may))),

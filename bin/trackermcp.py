@@ -327,6 +327,10 @@ class Client:
         asked = {"name": name, "arguments": args}
         try:
             got = self.ask("tools/call", asked)
+        except Down as problem:                   # the server works and will not take this call: this tool's no
+            if problem.status is None or problem.status == 401 or problem.status in BUSY:
+                raise
+            raise Refused("%s, for the tool %s" % (problem, name), 0, problem.status) from None
         except Refused as problem:
             if problem.code != MISMATCH:
                 raise

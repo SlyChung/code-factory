@@ -202,8 +202,8 @@ def digest(post):
 
 
 def _named(key, to):
-    """A notice's key on the record: the kit's own place keeps its own."""
-    return "kit " + key if to == "kit" else key
+    """A key on the record: the notices in the kit's own place, and the lines of progress, keep to themselves."""
+    return {"kit": "kit ", "progress": "progress "}.get(to, "") + key
 
 
 def _want(r, key, title, text, now, own=False, to="owner"):
@@ -230,12 +230,13 @@ def want_notice(config, key, title, text, now=None):
 
 def want_progress(config, key, text, now=None):
     """A line of progress: once a key, ever; one still waiting gives way to it."""
-    now = time.time() if now is None else now
+    now, key = time.time() if now is None else now, _named(key, "progress")
     with record(config) as r:
         if key in r["posts"]:
             return
-        for k in [k for k, p in r["posts"].items() if p["op"] == "progress" and not p.get("done")]:
-            del r["posts"][k]
+        for p in r["posts"].values():
+            if p["op"] == "progress" and not p.get("done"):
+                p["done"] = now                   # never sent, and out of date
         r["posts"][key] = {"op": "progress", "since": now, "text": text}
 
 
@@ -293,7 +294,7 @@ def _to_mail(config, post, now):
     import halt
     if post["op"] != "notice" or post.get("own") or post.get("down") or post.get("mailed") == digest(post):
         return False
-    here = [c for c in post["cards"] if c["digest"] == digest(post)]
+    here = [c for c in post["cards"] if c["digest"] == digest(post)] if is_set(config) else []     # up on no tracker of his
     if post.get("held") == digest(post) or here and not here[0].get("up") and not _found_by(config, post, here[0]):
         return True
     return not (here and here[0].get("up")) and (
@@ -382,10 +383,8 @@ def _say(config, session, key, post, now):
         ask(config, session, _op(config, post), {"key": secrets.token_hex(6), "text": post["text"]})
     except (Down, Refused):                       # it was not taken
         with record(config) as r:
-            if any(p["op"] == "progress" and not p.get("done") for p in r["posts"].values()):
-                r["posts"].pop(key, None)         # a newer line waits by now
-            else:
-                r["posts"][key].pop("done", None)
+            if not any(p["op"] == "progress" and p["since"] > post["since"] for p in r["posts"].values()):
+                r["posts"][key].pop("done", None)       # and no newer one has come since
         raise
     return "%s: posted" % key
 
@@ -528,16 +527,17 @@ def _bring(config, session, key, clock, asked=False):
 def _why_mailed(config, post):
     if post.get("held") == digest(post):
         return "It was not posted to the tracker: %s." % post.get("why")
+    if not is_set(config):
+        return "No tracker is set (factory.toml's [tracker])%s." % (
+            ": it may still be up on the one that was" if post["cards"] else "")
     here = [c for c in post["cards"] if c["digest"] == digest(post)]
     if here:
         return ("It was sent to the tracker and no answer came, so it may be up there too%s." % (
             "" if _found_by(config, post, here[0]) else ": it is not sent again"))
-    if not is_set(config):
-        return "No tracker is set (factory.toml's [tracker])."
     return "The tracker has not taken it%s." % (": %s" % post["why"] if post.get("why") else "")
 
 
-def _mail(config, now, write=None):
+def _mail(config, now):
     """The notices whose time has come, and what else the owner is to know, in one letter to his own mailbox."""
     with record(config) as r:
         keys = [k for k, p in sorted(r["posts"].items(), key=lambda kp: (kp[1]["since"], kp[0])) if _to_mail(config, p, now)]
@@ -547,11 +547,22 @@ def _mail(config, now, write=None):
             return []
         if r.get("down") and is_set(config):
             parts.insert(0, "The tracker has not answered since %s: %s." % (_when(config, r["down"]["since"]), r["down"]["why"]))
+        import fleetagent
         import fleetwatch
+        filed = []
+
+        def letter(*a, **k):
+            fleetagent.file_letter(*a, **k)
+            filed.append(1)
         n = len(keys) + len(r.get("tell") or ())
-        (write or fleetwatch.write_report)(
-            config, config.owner_mailbox, "notices", "%d notice%s that would be on your tracker, or may still be" % (
-                n, "" if n == 1 else "s"), "\n\n".join(parts) + "\n", n, now, ceiling=False, kind="tracker_report")
+        try:
+            fleetwatch.write_report(
+                config, config.owner_mailbox, "notices", "%d notice%s that would be on your tracker, or may still be" % (
+                    n, "" if n == 1 else "s"), "\n\n".join(parts) + "\n", n, now, file_letter=letter, ceiling=False,
+                kind="tracker_report")
+        except Exception:
+            if not filed:                         # the letter is there; what failed is the watcher's own line about it
+                raise
         r.pop("tell", None)
         for k in keys:
             r["posts"][k]["mailed"] = digest(r["posts"][k])
@@ -577,9 +588,11 @@ def _moved(config, r, now):
         for key, p in list(r["posts"].items()):
             for name in ("tried", "refusals", "why"):
                 p.pop(name, None)
-            if p["op"] == "notice":
+            if p.get("to") == "kit":
+                del r["posts"][key]               # that place stays with the old one
+            elif p["op"] == "notice":
                 p["since"] = now                  # its wait for this tracker begins; one its caller has been told is up
-                p["own"] = bool(p.get("own") and not p["cards"])        # ... is the pass's to put up here
+                p["own"] = bool(p.get("own") and not any(c.get("up") and c["digest"] == digest(p) for c in p["cards"]))
                 p["cards"] = []
                 _tidy(r, key)
         r.pop("down", None)
