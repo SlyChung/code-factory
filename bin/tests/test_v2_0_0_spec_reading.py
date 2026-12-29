@@ -374,6 +374,50 @@ class TheThirtyEighthReview(S.Spec):
                                  ("if not DB:\n    needs_net = pytest.mark.skip\n", True)):
                 self.assertEqual(testtags.stands(was, testtags.tests(mark % (more, on), "t.py")[where]), stands, more)
 
+    # the thirty-ninth review
+    GONE = "\n> [!pending] change order 2026-12-29-design-once\n> Removed: %s\n"
+
+    def owes(self):
+        self.board.unmeet(self.vault, NOW)
+        return self.board.owed_why(self.rec(), S.TASK)
+
+    def test_one_met_that_the_spec_drops_asks_for_no_order_of_its_words(self):
+        self.board.met(self.vault, R2, "x:1", "planner", NOW)
+        self.order(kind="code", one=page(test(R1)))
+        self.spec(state="pending", callout=self.GONE % R2)
+        self.assertEqual((self.owes(), self.board.owed(self.rec(), S.TASK)), ({}, []))
+
+    def test_one_no_order_covers_is_named_too(self):
+        self.board.met(self.vault, R2, "x:1", "planner", NOW)
+        self.order(kind="code", one=page(test(R1)))
+        self.spec(words={R2: "The clock shall stop."})
+        self.assertEqual(self.owes(), {R2: "no order covers it"})
+
+    def test_one_whose_check_was_denied_reads_its_new_words_by_itself(self):
+        import closing
+        self.board.met(self.vault, R2, "x:1", "planner", NOW)
+        rec = self.rec()
+        (_, item), = closing.not_met(rec, {"kind": "met", "task": S.TASK, "covers": [R2]}, [R2], [])
+        r, = [x for x in self.board.requirements(item) if x["id"] == R2]
+        self.assertFalse({"says", "said_at"} & set(r))
+        self.assertFalse(any("met::" in l for l in r["lines"]))
+
+    def test_a_built_section_may_name_a_task_that_retires_tests(self):
+        import fleetcheck
+        from specpages import put
+        oid = self.confirmed(kind="code", covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        put(self.vault, R1, R2, title="The Clock", state="pending", callout=self.GONE % R1)
+        self.lists(S.TASK, R1)
+        self.assertNotEqual(self.board.task_state(self.rec(), S.TASK), "done", oid)
+        path = os.path.join(self.vault, "Specs", "The Clock.md")
+        with open(path) as h:
+            text = h.read()
+        self.assertIn("state:: pending", text)
+        with open(path, "w") as h:
+            h.write(text.replace("state:: pending", "state:: pending · tasks:: [[%s]]" % S.TASK))
+        found = [f["found"] for f in fleetcheck.check_vault(self.config()) if f["rule"] == "spec.built"]
+        self.assertEqual([f for f in found if S.TASK in f], [])
+
 
 if __name__ == "__main__":
     unittest.main()

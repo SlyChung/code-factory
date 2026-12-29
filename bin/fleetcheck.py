@@ -739,13 +739,15 @@ class Check:
                     self.fail(note.rel, j + 1, "spec.pending", "a pending callout that names no change order and no task")
                 elif task[0].strip() not in self.tasks:
                     self.fail(note.rel, j + 1, "spec.pending", "the callout's task %s is not on the board" % task[0].strip())
+            import specreqs
             if state in ("built", "pending"):
                 if not named:
                     self.fail(note.rel, h + 2, "spec.built", "a %s section that names no task (`tasks::`)" % state)
                 for t in (x.strip() for x in named):
                     if t not in self.tasks:
                         self.fail(note.rel, h + 2, "spec.built", "its task %s is not on the board" % t)
-                    elif self.tasks[t]["state"] != "done":
+                    elif self.tasks[t]["state"] != "done" and not any(        # v2.0.0 (K4): or open again to retire what the spec dropped
+                            specreqs.is_removed(r) and not specreqs.settled(r) for r in self.tasks[t]["requirements"]):
                         self.fail(note.rel, h + 2, "spec.built", "its task %s is %s, not done" % (t, self.tasks[t]["state"]))
 
     # ------------------------------------------------------------------ block IDs, unique in the vault

@@ -722,7 +722,7 @@ def not_met(rec, o, failed, extra):
         extra = extra + [("tasks", item)]
     for r in board.requirements(item):
         if r["id"] in (failed or o.get("covers") or []):
-            r["lines"] = [l for l in r.get("lines") or [] if not l.strip().startswith("met::")]
+            specreqs.unmet(r)
     return extra
 
 

@@ -200,6 +200,8 @@ def coverage_rows(rec, log=None):
             if r["id"] not in covered and not _met(r):
                 row("uncovered", tid, "%s: no order covers it" % r["id"], first)
         for rid, why in sorted(board.owed_why(rec, tid).items()):          # v2.0.0 (K4)
+            if rid not in covered:
+                continue
             row("uncovered", tid, "%s: %s" % (rid, why), first)
         for o in orders:
             if not o.get("covers"):

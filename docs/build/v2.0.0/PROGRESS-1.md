@@ -261,3 +261,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K4 and K5, the thirty-eighth review: 4 findings, all real and fixed (4 tests failing on the code before): the planner's job, the
   task and the unplanned board name a requirement that needs another order since the spec changed it; a task is not done with one
   met on the old words; `run:: owner` goes under one of the spec's with `edit`; a mark given again under a condition is a change.
+- 2026-12-29 K4 and K5, the thirty-ninth review: 4 findings, all real and fixed (4 tests failing on the code before): one met that the spec
+  drops asks for no order; one whose check was denied reads its new words by itself; a job names every requirement owed; a built
+  section may name a task open again to retire tests.

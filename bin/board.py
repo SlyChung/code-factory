@@ -2159,11 +2159,12 @@ def owed(rec, task):
 
 
 def owed_why(rec, task):
-    """{each requirement a task owes though an order of it covers it already: why}, which nothing else on the board shows (v2.0.0, K4)."""
+    """{each requirement a task with orders owes: why} (v2.0.0, K4)."""
     covered = {c for o in task_orders(rec, task) for c in o.get("covers") or []}
     rows = {r["id"]: r for r in requirements(rec.tasks.get(task) or {})}
     return {i: "the spec dropped it: a tests order retires its tests" if specreqs.is_removed(rows[i]) else
-            "it changed since its last order was written: it needs one written now" for i in owed(rec, task) if i in covered}
+            "it changed since its last order was written: it needs one written now" if i in covered else "no order covers it"
+            for i in (owed(rec, task) if task_orders(rec, task) else [])}
 
 
 def rollup(rec, task):

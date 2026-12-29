@@ -298,13 +298,14 @@ def to_retire(vault, rec, rid, item):
 
 def met_before(r, spec):
     """Whether a task's requirement was said met on other words than the spec's now. One on no page may be on its way to another, and the
-    check names it."""
-    return "says" in r and r["id"] in spec and r["says"] != digest(spec[r["id"]])
+    check names it; one the spec drops needs nothing built, and is listed again as dropped."""
+    return "says" in r and bool(digest(spec.get(r["id"]))) and r["says"] != digest(spec[r["id"]])
 
 
 def unmet(r):
     for k in KEPT:
-        r.pop(k, None)
+        if k != "past":
+            r.pop(k, None)
     r["lines"] = [l for l in r.get("lines") or [] if not l.strip().startswith("met::")]
 
 
