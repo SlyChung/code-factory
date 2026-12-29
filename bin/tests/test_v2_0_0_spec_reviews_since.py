@@ -208,5 +208,30 @@ class TheTwentySecondReview(S.Spec):
         self.assertEqual(rows[TASK][R1]["result"], "passing")
 
 
+class TheTwentyThirdReview(S.Spec):
+    def test_a_repository_that_colours_what_git_says_is_read_all_the_same(self):
+        self.confirmed(covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        self.spec(R2)
+        for name in ("color.ui", "color.grep"):
+            self.git("config", name, "always")
+        oid = self.order(self.another(R1), **{"%s" % "more": page(test(R2, name="more"))})
+        self.not_ruled(oid, self.answer(oid), "still names %s, which the spec drops" % R1)
+
+    def test_an_owner_s_chore_that_owes_a_retiring_is_the_planner_s_job(self):
+        import floor
+        self.confirmed(covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        r = self.run_board("add", "task", "p1-clock1", "He looks at it", "--component", "owner", "--chore", where="planner")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        tid = r.stdout.split()[0]
+        r = self.run_board("add", "requirement", tid, "--spec", R1, "--run-owner", where="planner")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.confirmed(tid, run=page(test(R1, name="run")))
+        self.spec(R2)
+        self.lists(tid, R1)
+        rec = self.rec()
+        self.assertEqual(self.board.owed(rec, tid), [R1])
+        self.assertIn(tid, [j["task"] for j in floor.order_jobs(rec)])
+
+
 if __name__ == "__main__":
     unittest.main()

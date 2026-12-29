@@ -329,6 +329,10 @@ def tagged(repo, ref):
     None when git cannot tell."""
     if _git(repo, "rev-parse", "--verify", "--quiet", ref + "^{commit}") is None:
         return None
-    files = [p.split(":", 1)[1] for p in (_git(repo, "grep", "-lz", "-w", "req", ref, "--", "*.py") or "").split("\0") if ":" in p]
+    found = subprocess.run(["git", "-C", repo, "-c", "color.ui=false", "-c", "color.grep=false", "-c", "grep.fullName=true", "grep", "-lz", "-w",
+                            "-e", "req", ref, "--", "*.py"], capture_output=True)
+    if found.returncode not in (0, 1):                        # 1: no file says it
+        return None
+    files = [p.split(":", 1)[1] for p in found.stdout.decode("utf-8", "surrogateescape").split("\0") if ":" in p]
     got = {f: at(repo, ref, f) for f in files if FILE_RE.search(f)}
     return [t for x in got.values() for t in (x or {}).values() if t.tags], sorted(f for f in got if got[f] is None)

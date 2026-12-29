@@ -218,3 +218,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K4 and K5, the twenty-second review: 3 findings, all real and fixed (3 tests failing on the code before): accepted tests the
   repository lost refuse the code; a second look can deny what the kit itself refuses, wherever it is; `show` reads a task given away by its
   note under the name it has now.
+- 2026-12-29 K4 and K5, the twenty-third review: 2 findings, both real and fixed (2 tests failing on the code before): git's colours hide no
+  tagged test, and a list git cannot give refuses the confirm; an owner's chore that owes a dropped requirement's tests is the planner's job.
+  The full run showed the simulated day's invented tests commits refused: each is a real one now.

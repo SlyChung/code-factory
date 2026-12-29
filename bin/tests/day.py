@@ -166,12 +166,29 @@ class Day(V.Install):
         self.install_out = self.install()
         self.letter("planner", "2026-12-01-builders-a-question-for-the-planner.md",     # a letter in every mailbox
                     [("From", "builders"), ("To", "planner"), ("Asking for", "a reply")], hours_ago=1)
+        self.accepted_in_git()
         self.flight = {oid: dict(o) for oid, o in board.load(self.P("vault")).orders.items()}
         self.up_fakes()
         self.factory_down_out = self.factory_up("down")
         self.factory_up_out = self.factory_up("up")
         self.watch_fakes()
         self.config_cache = None
+
+    def accepted_in_git(self):
+        """v2.0.0 (K4): the record names the tests commits its shape invented; each is its trade's own newest one instead."""
+        with board.locked(self.P("vault")):
+            rec, changed = board.load(self.P("vault")), []
+            for o in rec.orders.values():
+                named = [(o[k], c) for k, c in (("frozen", "commit"), ("report", "commit"), ("commits", "tests")) if (o.get(k) or {}).get(c)]
+                if named:
+                    repo = self.P("%s/api" % o["agent"])
+                    sha = subprocess.run(["git", "-C", repo if os.path.isdir(repo) else self.P(C.DIRS.get(o["agent"], o["agent"])),
+                                          "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+                    for part, key in named:
+                        part[key] = sha
+                    changed.append(("orders", o))
+            if changed:
+                board._save_many(self.P("vault"), rec, changed, "test", time.time(), "set", {})
 
     # ------------------------------------------------------------ installed mid-week (V20 addendum, A3)
     def mid_week(self):

@@ -657,7 +657,10 @@ def tests_wrong(config, rec, o, asked, commit, path):
             wrong.append("the test %s is tagged %s, which is %s" % (t.where, rid if rid != testtags.UNREAD else "with no plain ID",
                          "in neither the spec, nor a task, nor the old tags" if rid != testtags.UNREAD else "read by nobody: write the ID out"))
     gone = {r for r, why in may.items() if why == "the spec drops it"}
-    tagged, unread = (testtags.tagged(path, commit) or ([], [])) if gone else ([], [])
+    found = testtags.tagged(path, commit) if gone else ([], [])
+    if found is None:
+        wrong.append("the kit could not list its tagged tests, and the spec drops %s" % ", ".join(sorted(gone)))
+    tagged, unread = found or ([], [])
     left = [t for t in tagged if gone & {x[0] for x in specreqs.meant(t.tags, old)}]
     wrong += ["the test %s still names %s, which the spec drops" % (t.where, ", ".join(sorted(gone & {x[0] for x in specreqs.meant(t.tags, old)}))) for t in left]
     said += ["tests tagged %s count for ^%s (%s)" % (", ".join(sorted(t for t in old if r in old[t])), r, specreqs.OLD_TAGS)

@@ -1262,12 +1262,15 @@ def tasks_with_orders(config):
 NOT_A_TRADE = ("vault", "owner")      # v19: a chore of these components is never the kit's to hand out
 
 
-def no_orders_for(task):
+def no_orders_for(task, rec=None):
     """Whether no work order is written for a task: a chore of the vault's or the owner's. v2.0.0 (K1): one of the owner's
     with a run of his to ask for (`run:: owner`), and no step he takes himself first, has one, for the agent that files the
-    request: nobody was told."""
+    request: nobody was told. (K4): and one that owes the tests of a requirement the spec dropped (rec), which an order retires."""
     import board
     front = task.get("front") or {}
+    if rec is not None and front.get("component") != "vault" and any(
+            board.specreqs.is_removed(r) for r in board.requirements(task) if r["id"] in board.owed(rec, task["id"])):
+        return False
     if front.get("type") != "chore" or front.get("component") not in NOT_A_TRADE:
         return False
     return front["component"] != "owner" or _asks(board.requirements(task)) != "run"
@@ -1614,7 +1617,7 @@ def order_jobs(rec):
                                                                  and not board.owed(rec, tid))
                 or tid in gapped or (all_met(t) and not aside)):
             continue
-        if no_orders_for(t) or run_asked(rec, tid):
+        if no_orders_for(t, rec) or run_asked(rec, tid):
             continue
         if not phase_open(rec, st.homes[tid]):
             continue
