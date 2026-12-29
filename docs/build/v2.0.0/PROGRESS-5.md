@@ -51,3 +51,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   maybe down; one still to come down as the tracker is taken out is told by letter; a line of progress still asked for is
   remembered past 14 days; what is in the kit's own place is never forgotten; no session runs `tracker.py pass`; an address
   with the key or a password in its host is refused; the page says which `.env` values are looked for.
+- 2026-12-29 K1, the eleventh review: 6 findings, all real, each fixed (7 of 7 new tests failing on the commit before). A
+  notice whose takedown got no answer is no more counted as up, so one asked again is mailed after its wait like any other
+  (an older test asked at each hour and now asks within the wait); `.env` values are looked for with their escapes undone and
+  over several lines; one settled after the tracker was taken out is told; the same tracker put back is tried; a no to the
+  call asked again with its headers is a refusal; a path that begins with a number reads an answer that is a bare list.

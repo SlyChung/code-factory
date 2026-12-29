@@ -98,10 +98,16 @@ def fill(args, values):
 NOTHING = object()
 
 
+def _opened(answer, path):
+    """An answer that is a bare list comes wrapped, {"result": the list}: a path that begins with a number is into the list."""
+    bare = isinstance(answer, dict) and set(answer) == {"result"} and path.split(".")[0].isdigit()
+    return answer["result"] if bare else answer
+
+
 def pick(answer, path):
     """What the answer holds at a dotted path (tasks.0.id): NOTHING for a list too short or a null on the way, the ways
     a tracker says there is none; Refused for any other shape, which is not an answer to this question."""
-    at = answer
+    at = _opened(answer, path)
     for part in path.split("."):
         if at is None:
             return NOTHING
@@ -290,12 +296,17 @@ def _next(config, post, now, asked=False):
     return "up", None
 
 
+def _is_up(card):
+    """Whether a card is up as far as is known: one whose takedown was sent and not answered may be down."""
+    return bool(card.get("up") and not card.get("asked"))
+
+
 def _to_mail(config, post, now):
     """Whether this notice goes to the owner's mailbox now. A halt's time is left out of its wait."""
     import halt
     if post["op"] != "notice" or post.get("own") or post.get("down") or post.get("mailed") == digest(post):
         return False
-    here = [c for c in post["cards"] if c["digest"] == digest(post)] if is_set(config) else []     # up on no tracker of his
+    here = [c for c in post["cards"] if c["digest"] == digest(post) and not c.get("asked")] if is_set(config) else []
     if post.get("held") == digest(post) or here and not here[0].get("up") and not _found_by(config, post, here[0]):
         return True
     return not (here and here[0].get("up")) and (
@@ -308,7 +319,9 @@ def due(config, now, r=None):
     posts = r["posts"].values()
     if r.get("broke") or r.get("tell") or r.get("place") != (place(config) or r.get("place")) or bool(r.get("unset")) == is_set(config) or any(_to_mail(config, p, now) for p in posts):
         return True
-    if not is_set(config) or r.get("down") and now - r["down"]["last"] < RETRY:
+    if not is_set(config):                        # one settled since, still up on the tracker taken out: to be told
+        return any(p.get("down") and p["cards"] and p.get("to") != "kit" for p in posts)
+    if r.get("down") and now - r["down"]["last"] < RETRY:
         return False
     return bool(r.get("down") or r.get("untried")) or any(_next(config, p, now)[0] for p in posts)
 
@@ -486,7 +499,7 @@ def _found(answer, path, token):
     NOTHING when it found none; Refused when it cannot be told."""
     steps = path.split(".")
     cut = max([n + 1 for n, s in enumerate(steps) if s.isdigit()] or [len(steps) - 1])
-    rows = [row for row in _rows(answer, steps[:cut]) if row is not None]
+    rows = [row for row in _rows(_opened(answer, path), steps[:cut]) if row is not None]
     for row in rows:
         if token in json.dumps(row):
             ref = pick(row, ".".join(steps[cut:])) if steps[cut:] else row
@@ -599,7 +612,7 @@ def _when(config, t):
 
 def _shown(post):
     """Whether what is wanted is up, as far as the record knows."""
-    return any(c.get("up") and c["digest"] == digest(post) for c in post["cards"])
+    return any(_is_up(c) and c["digest"] == digest(post) for c in post["cards"])
 
 
 def _moved(config, r, now):
@@ -665,7 +678,8 @@ def flush(config, now=None, open_client=client):
             for key in list(r["posts"]):
                 _tidy(r, key, own=True)
             if is_set(config):
-                r.pop("unset", None)
+                if r.pop("unset", None) is not None:
+                    r["untried"] = True           # the same one put back: whether it answers is not known
             else:
                 r.setdefault("unset", now)
                 r.pop("down", None)
@@ -744,7 +758,7 @@ def notice(config, key, title, text, to="owner", now=None):
                 post = _entry(config, key) or {"cards": []}
                 with record(config) as r:
                     _tidy(r, key, own=True)
-            return any(c.get("up") and (to == "kit" or c["digest"] == digest(post)) for c in post["cards"])
+            return any(_is_up(c) and (to == "kit" or c["digest"] == digest(post)) for c in post["cards"])
     except Exception:
         return False
 

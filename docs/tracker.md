@@ -36,7 +36,7 @@ The first three are required; the last three come together or not at all. Two mo
 about the kit itself goes.
 
 `args` holds texts, numbers, true or false, lists and tables: a date goes in quotes. `{key}` in it is twelve letters and digits, new each time a notice is put up, to find it by (never the tracker's key). An answer is read at a dotted path, a
-number for a place in a list: `task.id`, `tasks.0.id`.
+number for a place in a list: `task.id`, `tasks.0.id`; `0.id` when the answer is itself a list.
 
 ```toml
 [tracker]

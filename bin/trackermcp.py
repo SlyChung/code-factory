@@ -320,17 +320,20 @@ class Client:
         self.schemas = out
         return out
 
-    def call(self, name, args):
-        """One tool's answer, a table: its structured content, else its text read as JSON, else {"text": it}. Each call has
-        the whole of the time allowed."""
-        self.until = self.clock() + self.timeout
-        asked = {"name": name, "arguments": args}
+    def _run(self, name, args, *headers):
         try:
-            got = self.ask("tools/call", asked)
+            return self.ask("tools/call", {"name": name, "arguments": args}, *headers)
         except Down as problem:                   # the server works and will not take this call: this tool's no
             if problem.status is None or problem.status == 401 or problem.status in BUSY:
                 raise
             raise Refused("%s, for the tool %s" % (problem, name), 0, problem.status) from None
+
+    def call(self, name, args):
+        """One tool's answer, a table: its structured content, else its text read as JSON, else {"text": it}. Each call has
+        the whole of the time allowed."""
+        self.until = self.clock() + self.timeout
+        try:
+            got = self._run(name, args)
         except Refused as problem:
             if problem.code != MISMATCH:
                 raise
@@ -338,7 +341,7 @@ class Client:
                 schema = (self.schemas or self.tools()).get(name)
             except Lost as second:
                 raise Down(str(second)) from None
-            got = self.ask("tools/call", asked, _mirrored(schema, args))
+            got = self._run(name, args, _mirrored(schema, args))
         if got.get("resultType", "complete") != "complete":
             raise Refused("the tool %s asks for something more before it answers, and nobody is there to give it" % name)
         text = "\n".join(c["text"] for c in got.get("content") or () if isinstance(c, dict) and c.get("type") == "text"

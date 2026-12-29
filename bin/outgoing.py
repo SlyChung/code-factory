@@ -41,13 +41,31 @@ def secret_files(config):
     return sorted(p for p in out if os.path.isfile(p) and not p.endswith((".example", ".sample", ".template")))
 
 
+def _readings(value, rest):
+    """What a setting's value may be, as one program or another reads the file: as it stands or with its escapes undone,
+    to the first quote or to the first not escaped, which may be lines below; and each line of a long one. rest: the
+    value and all that follows it."""
+    found = {re.split(r"\s+#", value)[0]}
+    if value[0] in "\"'":
+        quote = value[0]
+        found = {value[1:value.index(quote, 1)]} if quote in value[1:] else found
+        long = re.match(r"%s((?:\\.|[^\\%s])*)%s" % (quote, quote, quote), rest, re.S)
+        if long:
+            found |= {long.group(1)} | set(long.group(1).splitlines())
+    found |= {re.sub(r"\\(.)", r"\1", v) for v in found} | {
+        line for v in found for line in v.replace("\\r", "").split("\\n")}
+    return sorted(v.strip() for v in found)
+
+
 def _values(path):
     """The values in one such file worth looking for: each of a setting named like a secret, else a long mixed one; a
     file of one bare line is that line. OSError when it cannot be read."""
     with open(path, encoding="utf-8-sig", errors="replace") as h:
-        lines = h.read(READ_MOST).splitlines()
-    lines = [s for s in lines if s.strip() and not s.lstrip().startswith("#")]
-    for line in lines:
+        whole = h.read(READ_MOST).splitlines()
+    lines = [s for s in whole if s.strip() and not s.lstrip().startswith("#")]
+    for at, line in enumerate(whole):
+        if line not in lines:
+            continue
         m = ENV_LINE.match(line)
         if len(lines) == 1 and len(line.strip()) >= 6:
             yield line.strip()
@@ -56,13 +74,13 @@ def _values(path):
         name, value = m.group(1), m.group(2)
         if not value:
             continue
-        value = value[1:value.index(value[0], 1)] if value[:1] in "\"'" and value[:1] in value[1:] else re.split(r"\s+#", value)[0]
-        if SECRET_NAME.search(name) and len(value) >= 6 or (
-                len(value) >= 12 and re.search(r"\d", value) and re.search(r"[A-Za-z]", value)):
-            yield value
-        inside = re.search(r"://[^\s/:@]*:([^\s/@]{6,})@", value)       # an address with its password in it
-        if inside:
-            yield inside.group(1)
+        for value in _readings(value, "\n".join([value] + whole[at + 1:])):
+            if SECRET_NAME.search(name) and len(value) >= 6 or (
+                    len(value) >= 12 and re.search(r"\d", value) and re.search(r"[A-Za-z]", value)):
+                yield value
+            inside = re.search(r"://[^\s/:@]*:([^\s/@]{6,})@", value)   # an address with its password in it
+            if inside:
+                yield inside.group(1)
 
 
 def _rows(text):

@@ -1013,8 +1013,9 @@ class TheSixthReview(Base):
         self.pass_(NOW + 1)
         self.ask(now=NOW + 2)
         self.far.before = lambda name: setattr(self.far, "refuse", "already done" if name == "finish_task" else None)
-        for h in range(1, 7):
-            self.pass_(NOW + h * HOUR)
+        self.config.tracker["mail_after_minutes"] = 60
+        for n in range(1, 7):                     # five times refused, and up before it would be mailed
+            self.pass_(NOW + n * 310)
         self.assertEqual(len(self.far.open_tasks()), 1)
 
     def test_a_halt_between_two_steps(self):
@@ -1350,6 +1351,84 @@ class TheTenthReview(Base):
         for url in ("https://{key}.example.invalid/mcp", "https://:" + "pw@tracker.example.invalid/mcp"):
             with self.subTest(url=url), self.assertRaises(factory_config.ConfigError):
                 self.settings(tables=trackers.SETTINGS.format(port=1, find="", more="").replace("http://127.0.0.1:1/mcp", url))
+
+
+class TheEleventhReview(Base):
+    """What the eleventh review of it found."""
+
+    def test_one_asked_again_as_the_tracker_goes_down_is_mailed(self):
+        self.ask()
+        self.pass_()
+        tracker.settled(self.config, "q1", NOW)
+        self.far.lose = 1
+        self.pass_(NOW + 1)
+        self.far.stop()
+        self.ask(now=NOW + 2)
+        self.pass_(NOW + 3)
+        self.assertEqual(self.letters(), [], "it still has its wait")
+        for h in range(1, 4):
+            self.pass_(NOW + h * HOUR)
+        self.assertEqual("".join(self.letters()).count("Which paint?"), 1)
+
+    def test_a_caller_is_not_told_one_is_up_that_may_be_down(self):
+        self.assertTrue(tracker.notice(self.config, "d1", "t", "x", now=NOW))
+        tracker.settled(self.config, "d1", NOW)
+        self.far.lose = 1
+        self.pass_(NOW + 1)
+        self.far.stop()
+        self.assertFalse(tracker.notice(self.config, "d1", "t", "x", now=NOW + 2))
+
+    def test_a_value_however_its_file_writes_it(self):
+        for line, said in ((r'DB_PASSWORD="blue\$door-paint"', "blue$door-paint"), (r'DB_PASSWORD="ab\"door-paint"', 'ab"door-paint'),
+                           (r'DB_PASSWORD="blue\\door"', "blue\\door"), ('DB_PASSWORD="plain\ndoor-paint"\nA=b', "door-paint"),
+                           ('DB_PASSWORD="plain\ndoor-paint"\nA=b', "plain\ndoor-paint"), (r"DB_PASSWORD='blue$door' # x", "blue$door"),
+                           (r'DB_PASSWORD="plain\ndoor-paint"', "door-paint"), (r"DB_PASSWORD=blue\$door", "blue$door")):
+            with self.subTest(line=line):
+                with open(os.path.join(self.tmp, ".env"), "w") as h:
+                    h.write("MODE=quiet\n%s\n" % line)
+                self.assertIn("secret files", outgoing.refusal(self.config, "it is %s here" % said) or "")
+                self.assertIsNone(outgoing.refusal(self.config, "it is quiet here"))
+
+    def test_one_settled_after_the_tracker_was_taken_out_is_told(self):
+        self.ask()
+        self.pass_()
+        self.settings(tables="")
+        self.pass_(NOW + 1)
+        self.assertFalse(tracker.due(self.config, NOW + 2))
+        tracker.settled(self.config, "q1", NOW + 2)
+        self.assertTrue(tracker.due(self.config, NOW + 3))
+        self.pass_(NOW + 3)
+        self.assertIn("yours to take down", "".join(self.letters()))
+        self.assertFalse(tracker.due(self.config, NOW + 4))
+
+    def test_the_same_tracker_put_back_is_tried(self):
+        self.ask()
+        self.pass_()
+        self.settings(tables="")
+        self.pass_(NOW + 1)
+        self.settings()
+        self.far.stop()
+        self.pass_(NOW + 2)
+        self.assertEqual(self.health()["tone"], "red")
+
+    def test_a_no_to_a_call_asked_again_with_its_headers(self):
+        self.far.mirror = True
+        answer = self.far.answer
+
+        def forbids(http, m):
+            if "Mcp-Param-Title" in http.headers:
+                return self.far.send(http, 403, {"error": "no"})
+            return answer(http, m)
+        self.far.answer = forbids
+        with tracker.client(self.config) as session, self.assertRaises(trackermcp.Refused):
+            session.call("add_task", {"title": "t"})
+
+    def test_an_answer_that_is_a_bare_list(self):
+        got = {"result": [{"id": "OWN"}, {"id": "OURS", "notes": "ref abcdef"}]}
+        self.assertEqual(tracker.pick(got, "0.id"), "OWN")
+        self.assertEqual(tracker.pick(got, "result.1.id"), "OURS")
+        self.assertEqual(tracker._found(got, "0.id", "abcdef"), "OURS")
+        self.assertIs(tracker._found({"result": []}, "0.id", "abcdef"), tracker.NOTHING)
 
 
 class WithNoTracker(Base):
