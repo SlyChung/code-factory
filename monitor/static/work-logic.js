@@ -760,7 +760,7 @@
   function answerKey(it) { return it.kind + ":" + it.id; }
   function answersView(doc) {
     var items = ((doc && doc.items) || []).map(function (it) {
-      return { key: answerKey(it), kind: it.kind, id: it.id, head: (ANSWER_KIND[it.kind] || it.kind) + (it.by ? ", from " + it.by : ""),
+      return { since: it.since, key: answerKey(it), kind: it.kind, id: it.id, head: (ANSWER_KIND[it.kind] || it.kind) + (it.by ? ", from " + it.by : ""),
         text: it.text || "", why: it.why || "", holds: (it.holds || []).length ? "Holds up " + it.holds.join(", ") : "Holds nothing up",
         age: it.since && doc.now ? dur(Math.max(0, doc.now - it.since)) : "",
         choices: (it.choices || []).map(function (c) { return { text: c, mark: c === it.default ? "the asker's own" : "" }; }) };

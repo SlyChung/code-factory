@@ -2735,6 +2735,9 @@ def reopen_gap(config, gid, title, now):
         new = dict(g, closed=None, closed_by=None, opened=now, reopened_by=title,
                    was_closed_by=g.get("closed_by"))
         new.pop("settled_by", None)
+        if new.get("answered"):                        # v2.0.0 (part 5, K3): his answer went with the decision overturned
+            for k in ("answer", "answered", "answered_by", "default", "choices", "escalated", "escalated_why"):
+                new.pop(k, None)
         b._save(config.vault_dir, rec, "gaps", new, "kit", now, "gap reopen",
                 {"reopened_by": title, "was_closed_by": g.get("closed_by")})
     return True

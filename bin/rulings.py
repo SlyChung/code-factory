@@ -18,7 +18,8 @@ PLACE_RE = re.compile(r"^\*\*Place:\*\* Decisions/D-(\d+)\b", re.M)
 NOTE_RE = re.compile(r"^\*\*Place:\*\* (.+?)\s*$\n+(`{3,})markdown\n(.*?)\n\2[ \t]*$", re.M | re.S)
 RULES_RE = re.compile(r"^\*\*Rules:\*\* \[\[([^\]]+)\]\]", re.M)
 SETTLES_RE = re.compile(r"^\*\*(?:Confirms|Overturns):\*\* \[\[([^\]]+)\]\]", re.M)
-GAP_RE = re.compile(r"^\*\*Gap:\*\* (\S+)\s*$", re.M)
+FROM_RE = re.compile(r"^\*\*From:\*\*[ \t]*`?([A-Za-z0-9_-]+)", re.M)
+GAP_RE = re.compile(r"^\*\*Gap:\*\*[ \t]*(\S.*?)[ \t]*$", re.M)          # one, or several by commas
 ASKING = "a vault update"
 MAX_ANSWER = 8000         # characters in a ruling's answer
 
@@ -81,14 +82,16 @@ def questions(config):
     return out
 
 
-def waiting(config):
-    """What a letter still waiting in the vault's mailbox settles, whoever sent it: {"questions": titles, "decisions":
-    titles, "gaps": ids}. An answer on its way is not asked for again."""
+def waiting(config, sender=None):
+    """What a letter still waiting in the vault's mailbox settles, whoever sent it (or sent by sender): {"questions":
+    titles, "decisions": titles, "gaps": ids}. An answer on its way is not asked for again."""
     out = {"questions": set(), "decisions": set(), "gaps": set()}
     for text in _letters(config):
+        if sender is not None and (FROM_RE.search(text) or [None, None])[1] != sender:
+            continue
         out["questions"].update(RULES_RE.findall(text))
         out["decisions"].update(SETTLES_RE.findall(text))
-        out["gaps"].update(GAP_RE.findall(text))
+        out["gaps"].update(g.strip() for line in GAP_RE.findall(text) for g in line.split(",") if g.strip())
     return out
 
 

@@ -50,11 +50,18 @@
   try { S.drafts = JSON.parse(sessionStorage.getItem(DRAFTS)) || {}; } catch (e) { S.drafts = {}; }
 
   function fetchAnswers() {
-    fetch("/api/answers", { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (a) {
-      if (!a || !Array.isArray(a.items)) return;           // the last list stays: a send says what became of an item
+    fetch("/api/answers", { cache: "no-store" }).then(function (r) {
+      return r.ok ? r.json() : r.json().then(function (j) { throw new Error((j && j.error) || "HTTP " + r.status); }, function () { throw new Error("HTTP " + r.status); });
+    }).then(function (a) {
+      if (!a || !Array.isArray(a.items)) return;
       S.answers = a;
+      S.answersError = null;
+      a.items.forEach(function (it) {                      // raised to him again: what he answered before is not its answer
+        var k = it.kind + ":" + it.id;
+        if (S.notes[k] && S.notes[k].settled && S.notes[k].since !== it.since) delete S.notes[k];
+      });
       render();
-    }).catch(function () { /* the next read asks again */ });
+    }).catch(function (e) { S.answersError = (e && e.message) || "no connection"; render(); });     // the last list stays, said to be old
   }
 
   function sendAnswer(it, text) {
@@ -67,6 +74,7 @@
       .then(function (r) { return r.json().then(function (j) { return { s: r.status, j: j }; }, function () { return { s: r.status, j: null }; }); })
       .then(function (res) {
         var got = W.answerResult(res.s, res.j);
+        got.since = it.since;
         S.notes[it.key] = got;
         if (got.settled) { delete S.drafts[it.key]; keepDrafts(); }
         fetchAnswers();
@@ -87,10 +95,11 @@
     var v = W.answersView(doc), here = {};
     v.items.forEach(function (it) { here[it.key] = true; });
     var gone = Object.keys(S.notes).filter(function (k) { return !here[k]; });
-    if (!v.items.length && !gone.length) return null;
+    if (!v.items.length && !gone.length && !S.answersError) return null;
     var n = el("section", "wk-you wk-ask" + (v.items.length ? " some" : ""));
     n.setAttribute("aria-label", "Questions for you");
     n.appendChild(el("h3", "wk-th", v.title));
+    if (S.answersError) n.appendChild(el("p", "bd-note bad", "Questions could not be read: " + S.answersError + (S.answers ? ". These are from the last read." : "")));
     if (v.off) n.appendChild(el("p", "bd-note", v.off));
     gone.forEach(function (k) {                    // answered, or settled elsewhere: said until the next visit
       n.appendChild(el("p", "bd-note" + (S.notes[k].bad ? " bad" : ""), k.slice(k.indexOf(":") + 1) + ": " + S.notes[k].text));
@@ -183,7 +192,7 @@
     if (!views) wrap.appendChild(bar(d));
     if (d.goal && d.goal.signoff) wrap.appendChild(banner(d.goal, day));
     if (views) wrap.appendChild(ownerPanel(S.work));         // the review of #47 (screens 6): what needs you, first
-    var asked = W && S.answers ? answersPanel(S.answers) : null;       // v2.0.0 (part 5, K3)
+    var asked = W && (S.answers || S.answersError) ? answersPanel(S.answers) : null;       // v2.0.0 (part 5, K3)
     if (asked) wrap.appendChild(asked);
     if (d.queue && d.queue.length) wrap.appendChild(queuePanel(d, day));
     if (views) {
@@ -742,7 +751,9 @@
       S.ctx = ctx;
       if (viewShown() && S.readAt !== null && ctx.mono() - S.readAt >= RELOAD_MS) fetchDoc();
     },
-    hide: function () {},
+    hide: function () {                         // what he answered is said until he leaves the screen
+      Object.keys(S.notes).forEach(function (k) { if (S.notes[k].settled) delete S.notes[k]; });
+    },
     redraw: function () { if (S.doc && viewShown()) render(); },
     // shared with the Roadmap screen, so the current phase's bar and hold read the same on both
     parts: { progressBar: progressBar, holdNode: holdNode, barKey: barKey }

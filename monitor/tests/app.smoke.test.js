@@ -2780,6 +2780,38 @@ test("Board: a card he is in is not drawn again under him, by a refresh or by an
   assert.ok(box(1), "and it goes on being drawn");
 });
 
+test("Board: questions that cannot be read are said to be, first or later; the last list stays", async () => {
+  const down = () => answerJson({ error: "the questions could not be read (OSError)" }, 503);
+  const first = await boot(null, { hash: "#/board", work: okWork(), answers: down });
+  await first.settle();
+  assert.match(text(bd(first.ids)), /Questions could not be read: the questions could not be read \(OSError\)/);
+  let answers = () => answerJson(askedSample());
+  const h = await boot(null, { hash: "#/board", work: okWork(), answers: () => answers() });
+  await h.settle();
+  answers = down;
+  h.advance(61);
+  await h.settle();
+  assert.equal(askCards(h.ids).length, 2);
+  assert.match(text(bd(h.ids)), /could not be read \(OSError\)\. These are from the last read\./);
+});
+
+test("Board: a gap raised to him again does not carry the answer he gave the first time", async () => {
+  const gap = (since) => askedSample([{ kind: "gap", id: "gap7", text: "Which tick?", holds: [], since, choices: ["the next"] }]);
+  let list = gap(1000);
+  const h = await boot(null, { hash: "#/board", work: okWork(), answers: () => answerJson(list),
+    post: () => { list = askedSample([]); return answerJson({ answered: "the next" }); } });
+  await h.settle();
+  clickOn(cls(askCards(h.ids)[0], "wk-q-pick")[0]);
+  clickOn(askBtn(askCards(h.ids)[0], /Send this answer/));
+  await h.settle();
+  assert.match(text(bd(h.ids)), /gap7: Answered: the next/);
+  list = gap(5000);
+  h.advance(61);
+  await h.settle();
+  assert.equal(askCards(h.ids).length, 1);
+  assert.doesNotMatch(text(bd(h.ids)), /Answered:/);
+});
+
 test("Board: with answering switched off the questions show and nothing can be sent; an unreadable list keeps the last", async () => {
   const h = await boot(null, { hash: "#/board", work: okWork(), answers: () => answerJson(Object.assign(askedSample(), { enabled: false })) });
   await h.settle();

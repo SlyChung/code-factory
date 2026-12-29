@@ -242,6 +242,43 @@ class TheReviews(Answers):
             h.write(NOTE + "settled:: [[D-0001 The tick clock]]\n")
         self.assertIn("file", self.give("vault", "Which clock rings", "The tick clock."))
 
+    def test_answered_before_the_pass_ends_the_order_that_raised_it(self):
+        self.board.gap(self.vault, ["add", "1", "task", "forward within a second, or a tick?", "--holds", "p1-t2-builders"], "keeper", NOW)
+        gid = sorted(self.rec().gaps)[-1]
+        self.run_pass(NOW + 1)
+        first = next(o["id"] for o in self.rec().orders.values() if o.get("gap") == gid)
+        self.board.gap(self.vault, ["escalate", gid, "--why", "his"], "keeper", NOW + 2)
+        self.give("gap", gid, "Within a tick.")
+        self.run_pass(NOW + MIN)
+        orders = {o["id"]: o for o in self.rec().orders.values() if o.get("gap") == gid}
+        self.assertEqual(orders.pop(first)["status"], "done")
+        self.assertEqual([(o["status"], o.get("answered")) for o in orders.values()], [("open", True)])
+        self.run_pass(NOW + 3 * MIN)
+        self.assertEqual(len([o for o in self.rec().orders.values() if o.get("gap") == gid]), 2, "and no third")
+
+    def test_a_gap_reopened_does_not_keep_the_answer_that_was_overturned(self):
+        import floor
+        import unplanned
+        gid = self.raise_gap()
+        self.give("gap", gid, "Within a tick.")
+        self.board.gap(self.vault, ["close", gid, "--by", "p1-t2-builders"], "keeper", NOW + 9)
+        self.assertTrue(floor.reopen_gap(self.config(), gid, "D-0009 Not So", NOW + 20))
+        g = self.rec().gaps[gid]
+        self.assertEqual({k for k in g if k.startswith(("answer", "escalated"))}, set())
+        self.assertEqual(unplanned.holder(g), ("vault", NOW + 20))
+
+    def test_a_gap_his_own_change_order_closes_is_not_asked(self):
+        gid = self.raise_gap()
+        letter = os.path.join(self.root, "mail", "keeper", "2026-12-29-%s-a-tick.md")
+        text = "**From:** %s\n**To:** keeper\n**Gap:** gap99, " + gid + "\n\n# Change order\n"
+        with open(letter % "builders", "w") as h:
+            h.write(text % "builders")
+        self.assertIn(gid, self.rows(), "another's letter does not take his question from him")
+        with open(letter % "owner", "w") as h:
+            h.write(text % "owner")
+        self.assertNotIn(gid, self.rows())
+        self.assertIn("in your change order already", self.refused("gap", gid, "Within a minute."))
+
     def test_a_vault_that_does_not_take_the_write(self):
         q, real = self.ask(), self.board.write_files
 

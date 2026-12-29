@@ -134,3 +134,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   the vault's charter has it written in. No word of an answer is in the run log. A page of the server's `questions` or
   `unplanned` always moves on. The Board never redraws the answer he is writing. A reply to an old design session's mailbox is
   refused.
+- 2026-12-29 K3 and K5, the second review: 5 findings, all real, fixed (five tests failing on the commit before). Questions that
+  cannot be read are said to be. A gap raised to him again carries nothing of his first answer, on the page or the record, and the
+  vault's order for an answered gap always says so. A gap his own change order closes is not asked of him.
