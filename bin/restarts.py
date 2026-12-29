@@ -21,6 +21,7 @@ the machine itself was restarted, bin/lookout.py writes the same record, with wh
 import contextlib
 import fcntl
 import hashlib
+import json
 import os
 import re
 import shlex
@@ -329,6 +330,12 @@ def filed(config, target, why, by, now):
 def finish(config, r, state, said, now):
     """The request is over: said to whoever asked, and to kit development."""
     import kitreport
+    if r.get("by") != "kit" and state != "refused":       # first, as it is kept once: a kit that stops here says it again
+        target = (config.agents.get(r["target"]) or {}).get("type") or r["target"]
+        name = hashlib.sha256(("%s %s %s" % (config.path, r["id"], r["at"])).encode()).hexdigest()[:10]       # each factory counts from r1
+        with contextlib.suppress(OSError):
+            kitreport.put(config, "restart-" + name, "Restarted: %s" % target, kitreport.restart_text(
+                config, target, r["why"], state), now)
     r["state"], r["said"], r["ended_at"] = state, said, now
     save(config, r)
     if r.get("by") == "kit":
@@ -339,11 +346,6 @@ def finish(config, r, state, said, now):
                            "tell`). The kit starts one thing again %d times in %d days, then the owner is told." % (
                                r["target"], r["why"], state.capitalize(), said, repair.setting(config, "tries"),
                                repair.setting(config, "tries_days")))
-    if state != "refused":
-        target = (config.agents.get(r["target"]) or {}).get("type") or r["target"]
-        name = hashlib.sha256(("%s %s %s" % (config.path, r["id"], r["at"])).encode()).hexdigest()[:10]       # each factory counts from r1
-        kitreport.put(config, "restart-" + name, "Restarted: %s" % target, kitreport.restart_text(
-            config, target, r["why"], state), now)
     return ["%s: %s %s: %s" % (r["id"], r["target"], state, said)]
 
 
@@ -496,6 +498,18 @@ def after_repair(config, files):
         down and what != "the monitor")) or None
 
 
+def after_afresh(config, files):
+    """after_repair in a process of its own, which reads the files as they are now: this one may hold a module as a repair left
+    it, and could not start on the files put back what that module broke."""
+    code, said = ended_in([sys.executable, os.path.join(BIN, "restarts.py"), "after"] + list(files), dict(os.environ, FACTORY_TOML=config.path),
+                          repair.setting(config, "settle_minutes") * 60 + 1200 + TURN_SECONDS + 4 * UP_SECONDS)
+    try:
+        return json.loads(said.strip().split("\n")[-1])["failed"]
+    except (ValueError, KeyError, TypeError, IndexError):
+        return "what runs these files could not be started again (%s)" % (
+            "it did not end" if code is None else said.strip()[-300:] or "exit %d" % code)
+
+
 def restart_path(config):
     return at(config, "restart.json")
 
@@ -571,12 +585,17 @@ def settled(config, j, ended, working, turn, pause):
     return None
 
 
+NOT_ENDED = "not ended, so what runs is the one from before"
+
+
 def go_on(config, run=None, wait=None, working=None, pause=time.sleep, j=None):
     """The whole restart written down, from the step it is at. -> (state, said) once it is over, or None: a halt holds it, and
     it goes on after the resume."""
     import fleetagent
     run, wait, j = run or factory_up, wait or wait_for, j or under_way(config)
     marks = j["asked"]
+    if j.get("over"):                             # the kit stopped before it was said
+        return tuple(j["over"])
     if working is None:
         def working():
             left, j["read"] = working_now(config)
@@ -606,6 +625,8 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep, j=None):
         if j["phase"] == "stop":
             how = ended()
             theirs = in_use(config)               # looked at again: the turns took up to settle_minutes to end
+            if how == "held":                     # nothing is ended yet: after the resume the turns under way end first again
+                to("settle")
             if how or theirs:
                 return over(config, how or ("failed", theirs))
             j["asked"] = marks = asked(config)    # an agent the owner stopped and started while the turns ended is started too
@@ -623,7 +644,7 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep, j=None):
             j["left"].update({s: said for s in others & there})
             to("start")
     cut, left = j["cut"], j.get("left") or {}
-    failed, first = ["%s: not ended, so what runs is the one from before%s" % (s, " (%s)" % said if said else "")
+    failed, first = ["%s: %s%s" % (s, NOT_ENDED, " (%s)" % said if said else "")
                      for s, said in sorted(left.items())], time.time()
     for stem in j["agents"]:
         how = ended()
@@ -683,9 +704,14 @@ def held_up(config):
 
 
 def over(config, how):
+    """One that was asked for stays on the record, with how it ended, until its request is finished (whole)."""
     if how == "held":
         return None
-    os.remove(restart_path(config))
+    j = under_way(config) or {}
+    if j.get("request"):
+        repair.write_json(restart_path(config), dict(j, over=list(how)))
+    else:
+        os.remove(restart_path(config))
     return how
 
 
@@ -714,9 +740,11 @@ def do(config, r, now=None):
         wrong = restart_monitor(config)
     else:
         import fleetagent
+        said = ""
         if config.session(target) in fleetagent.tmux_sessions():
-            factory_up(config, ["close", target])
-        wrong = no_start(config, target) or start_agent(config, target, marks)
+            said = factory_up(config, ["close", target])[1]
+        wrong = no_start(config, target) or (
+            NOT_ENDED + (" (%s)" % said if said else "") if config.session(target) in up_now() else start_agent(config, target, marks))
     if wrong and halt.door(config):               # a halt came in the middle: asked again after the resume, the same one try
         r["state"] = "asked"
         save(config, r)
@@ -743,9 +771,17 @@ def whole(config):
         repair.tell_owner(config, "start-failed", "The factory did not come up whole", "%s Not up: %s." % (
             "The factory was started again as %s asked (%s)." % (mine[0].get("by") or "it", mine[0]["why"]) if mine else
             "After the machine was started again the kit brought back what was running before.", got[1]))
+    failed, lines = None, ["the factory was brought back: %s: %s" % tuple(got)]
     if mine:
-        return finish(config, mine[0], got[0], got[1], time.time())
-    return ["the factory was brought back: %s: %s" % got]
+        try:
+            lines = finish(config, mine[0], got[0], got[1], time.time())
+        except Exception as problem:              # off the record all the same: while it is on it, nobody works
+            failed = problem
+    with contextlib.suppress(FileNotFoundError):
+        os.remove(restart_path(config))
+    if failed:
+        raise failed
+    return lines
 
 
 # ---------------------------------------------------------------- the worker
@@ -791,7 +827,7 @@ def whole_again(config, out):
     """A half-applied repair put back first. -> whether the kit is whole; where it cannot be, the owner is told, once."""
     path = repair.not_whole_path(config)
     try:
-        out += repair.recover(config, after=lambda files: after_repair(config, files))
+        out += repair.recover(config, after=lambda files: after_afresh(config, files))
     except Exception as problem:
         out.append("a repair stopped half way could not be put back: %s" % problem)
         if not os.path.exists(path):
@@ -809,7 +845,7 @@ def put_back(config, p):
     """A repair the millwright said did not mend it, taken out; one that cannot be stays, and the millwright and the owner are
     told. -> lines."""
     try:
-        lines = repair.undo(config, p["id"], after=lambda files: after_repair(config, files))
+        lines = repair.undo(config, p["id"], after=lambda files: after_afresh(config, files))
     except repair.Refused as problem:
         if repair.installing(config):
             return ["%s waits: %s" % (p["id"], problem)]
@@ -875,7 +911,7 @@ def work(config, kind):
                     if p.get("state") == "undo":
                         out += put_back(config, p)
                     elif p.get("state") == "read":
-                        out += repair.carry(config, p["id"], after=lambda files: after_repair(config, files))
+                        out += repair.carry(config, p["id"], after=lambda files: after_afresh(config, files))
                 except Exception as problem:      # this one's: the others go on
                     if not os.path.lexists(repair.applying_path(config)):
                         out += trouble(config, p["id"], problem)
@@ -1011,8 +1047,8 @@ def status_lines(config):
 
 
 def main(argv):
-    if len(argv) != 2 or argv[0] != "work" or argv[1] not in KINDS:
-        print("usage: restarts.py work %s" % "|".join(KINDS), file=sys.stderr)
+    if argv[:1] != ["after"] and (len(argv) != 2 or argv[0] != "work" or argv[1] not in KINDS):
+        print("usage: restarts.py work %s | after <file>..." % "|".join(KINDS), file=sys.stderr)
         return 2
     import fleetlib
     why = "CLAUDECODE is set" if "CLAUDECODE" in os.environ else fleetlib.owner_shell_refusal()
@@ -1020,6 +1056,9 @@ def main(argv):
         print("restarts.py: refused: %s" % why, file=sys.stderr)
         return 2
     config = fleetlib.config()
+    if argv[0] == "after":
+        print(json.dumps({"failed": after_repair(config, argv[1:])}))
+        return 0
     code = 0
     try:
         lines = work(config, argv[1])

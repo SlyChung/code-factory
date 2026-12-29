@@ -1308,6 +1308,15 @@ def shared(config, kit=KIT):
     return None
 
 
+def half_installed(config, kit=KIT):
+    """Why the kit is no whole install of the release the settings name, or None: an install that failed after its checkout is
+    in no window, and a repair would be judged and applied on another release's files."""
+    r = subprocess.run(["git", "-C", kit, "rev-parse", "HEAD^{commit}", "%s^{commit}" % release_of(config)], capture_output=True, text=True)
+    at = r.stdout.split()
+    return None if r.returncode == 0 and len(at) == 2 and at[0] == at[1] else (
+        "the installed kit is not at %s, the release the settings name: an install did not end" % release_of(config))
+
+
 def held(config, now=None):
     """Why no repair is applied now, or None: a halt, an owner's down (they may be going back to an older release), an
     install."""
@@ -1349,7 +1358,7 @@ def recover(config, kit=KIT, after=None, now=None):
     back = put_back(config, pid, kit)
     p = on_file(config, pid)
     p["begun"] = p.get("begun") or 0
-    failed = p.get("state") == "undone" and not j.get("undo")        # it was put back, and nobody was told yet (undone_at_once)
+    failed = p.get("state") == "undone" and not j.get("undo")        # it was put back, and nobody was told yet (told_back)
     p["state"] = "undone" if j.get("undo") or failed else "read" if p["begun"] < CARRY_TRIES else "refused"
     rec = read_json(record_path(config), {"repairs": []})
     for r in rec.get("repairs") or []:
@@ -1401,6 +1410,7 @@ def carry(config, pid, now=None, kit=KIT, suites=None, after=None):
     clock = time.time if now is None else (lambda: now)
     stop = lambda: held(config, clock())          # noqa: E731
     suites = suites or (lambda cwd, base: run_suites(cwd, base, stop=stop))
+    held = lambda config, now: globals()["held"](config, now) or half_installed(config, kit)      # noqa: E731
     p = load(config, pid)
     if p.get("state") != "read" or (p.get("read") or {}).get("digest") != p["digest"] or p["read"].get("wrong"):
         raise Refused("%s is %s: only a repair a second reader found nothing wrong with is applied" % (pid, p.get("state")))
@@ -1440,8 +1450,10 @@ def carry(config, pid, now=None, kit=KIT, suites=None, after=None):
             save(config, p)
             return ["%s waits: the kit is starting something" % pid]
         failed = put_in(config, p, diff_file, expect, kit, clock)
-    if failed:
-        return failed
+        if failed:
+            taken_back(config, p, failed, kit, clock())
+    if failed:                                    # what was started, or read a file, while its test ran is started again too
+        return told_back(config, p, failed, clock(), after)
     rec = read_json(record_path(config), {"repairs": []})
     rec.setdefault("repairs", []).append({
         "proposal": pid, "digest": p["digest"], "fault": p["fault"], "at": clock(), "by": p.get("by"), "tests": p["tests"],
@@ -1462,7 +1474,7 @@ def carry(config, pid, now=None, kit=KIT, suites=None, after=None):
 
 
 def put_in(config, p, diff_file, expect, kit, clock):
-    """The repair's files written into the installed kit, read back and tested there. -> None, or the lines of one put back."""
+    """The repair's files written into the installed kit, read back and tested there. -> None, or why it goes back."""
     pid = p["id"]
     keep(config, pid, p["files"], kit)
     write_json(applying_path(config), {"repair": pid, "at": clock()})
@@ -1470,10 +1482,10 @@ def put_in(config, p, diff_file, expect, kit, clock):
     r = git_apply(kit, diff_file)
     wrong = [rel for rel in p["files"] if sha(os.path.join(kit, rel)) != expect[rel]]
     if r.returncode != 0 or wrong:
-        return undone_at_once(config, p, "the diff did not read back (%s)" % (", ".join(wrong) or r.stderr.strip()[:300]), kit, clock())
+        return "the diff did not read back (%s)" % (", ".join(wrong) or r.stderr.strip()[:300])
     code, said = run_tests(kit, p["tests"])
     if code != 0:
-        return undone_at_once(config, p, "its test fails on the installed kit (exit %d: %s)" % (code, said), kit, clock())
+        return "its test fails on the installed kit (exit %d: %s)" % (code, said)
     return None
 
 
@@ -1493,8 +1505,12 @@ def expected(files, diff_file, kit):
         shutil.rmtree(top, ignore_errors=True)
 
 
-def undone_at_once(config, p, why, kit, now, after=None):
-    """after: given where what runs the files was started on the repair, so it is started on the old ones again."""
+def undone_at_once(config, p, why, kit, now, after):
+    taken_back(config, p, why, kit, now)
+    return told_back(config, p, why, now, after)
+
+
+def taken_back(config, p, why, kit, now):
     put_back(config, p["id"], kit)
     rec = read_json(record_path(config), {"repairs": []})
     for r in rec.get("repairs") or []:
@@ -1503,6 +1519,10 @@ def undone_at_once(config, p, why, kit, now, after=None):
     write_json(record_path(config), rec)
     p["state"], p["why"] = "undone", why          # before what may take minutes: a machine that stops in it applies it no more
     save(config, p)
+
+
+def told_back(config, p, why, now, after):
+    """What runs the files is started on the old ones again, and the millwright told. Not under the restarts' lock. -> lines."""
     still = still_down(config, after, p["files"])
     out = refused(config, p, "; ".join([why] + still), now, back=True) + still
     os.remove(applying_path(config))
@@ -1539,11 +1559,12 @@ def report(config, pid, seen, stem, not_fixed=False, now=None):
     body = "\n".join([
         "A repair of the installed kit, on this factory only and until a release carries it: the release should say it carries",
         "`%s` (`closes`)." % report_key(p), "", kitreport.repair_text(config, p)])
+    # its release too: filed again on the next one, it says that one does not carry it. First, as it is kept once a key: where the
+    # command stops before the repair is saved as reported, it is typed again
+    kitreport.put(config, "%s-%s" % (report_key(p), release_of(config)), "Repair: %s" % p["fault"], kitreport.repair_text(config, p), now)
     path = fleetagent.file_letter(config, os.path.join("issues", "waiting"), report_key(p),
                                   "Repair %s: %s" % (pid, p["fault"]), "a fix in the kit", body, next_free=True, sender=stem)
     save(config, p)
-    # its release too: filed again on the next one, it says that one does not carry it
-    kitreport.put(config, "%s-%s" % (report_key(p), release_of(config)), "Repair: %s" % p["fault"], kitreport.repair_text(config, p), now)
     return path, ["reported: %s; kit development is told through the tracker" % path]
 
 
@@ -1879,7 +1900,7 @@ def body(argv, ctx):
             with restarts.worker(config, "undo", wait=30), restarts.worker(config, wait=UNDO_SECONDS) as got:
                 if not got:
                     refuse("the kit is at work on a repair or a restart (factory repair status): try again when it is done")
-                after = (lambda files: restarts.after_repair(config, files))
+                after = (lambda files: restarts.after_afresh(config, files))
                 half = read_json(applying_path(config), None)
                 if isinstance(half, dict) and half.get("repair") == rest[0]:       # stopped half way: off, and not in line again
                     write_json(applying_path(config), dict(half, undo=True))

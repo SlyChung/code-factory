@@ -115,3 +115,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 part 6, K1, review 28: 3 findings, all fixed, their tests failing first (3). What the millwright files, tells or asks to be
   started waits for no scan of its words, which are judged as the report goes; a whole restart that leaves agents down is a letter to
   the owner whoever asked for it; a session that did not end in it is named as the one from before, not counted as started again.
+- 2026-12-29 part 6, K1, review 29: 7 findings, all fixed, their tests failing first (7). What was started while a repair's test failed
+  on the installed kit is started again on the files put back, by a process that reads them as they are; a whole restart held before
+  anything was ended waits for the turns again, and one that ended is finished once, though the kit stops there; an agent whose
+  session does not end is not told as up again; no repair goes onto a kit whose install did not end; a report is kept before the
+  repair is marked as reported.

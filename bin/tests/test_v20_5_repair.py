@@ -47,6 +47,7 @@ class Base(F.Kit):
         self.git("add", ".")
         self.git("commit", "-q", "-m", "the toy's fault")
         self.git("tag", "-f", "v1")
+        self.git("tag", "-f", "v0")           # the release its settings name: the kit is whole
         self.git("checkout", "-q", "--detach", "v1")
         self.diff = os.path.join(self.tmp, "fix.diff")
         with open(self.diff, "w") as h:
@@ -208,6 +209,8 @@ class Carried(Base):
         p = self.applied()
         with self.assertRaises(repair.Refused):
             repair.report(self.config(), p["id"], "", "wright")
+        with mock.patch.object(kitreport, "put", side_effect=OSError("no room")), self.assertRaises(OSError):
+            repair.report(self.config(), p["id"], "it answers 42", "wright")       # and asked again it is not refused
         path, _ = repair.report(self.config(), p["id"], "it answers 42", "wright")
         self.assertIn(os.path.join("issues", "waiting"), path)
         with open(path) as h:

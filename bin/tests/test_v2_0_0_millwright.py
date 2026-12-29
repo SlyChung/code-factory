@@ -12,9 +12,10 @@ and who watches whom, are test_v2_0_0_watching.py's; a repair stopped half way i
 
     python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_millwright.py'
 """
-import json
 import contextlib
 import difflib
+import io
+import json
 import os
 import shutil
 import sys
@@ -339,6 +340,8 @@ class World:
             self.hook(args)
         if args == ["close", "--everything"]:
             self.up.clear()
+        elif args[0] == "close":
+            self.up.discard(config.session(args[1]))
         elif args[0] == "up" and self.code == 0:
             self.up.add(config.session(args[-1]))
         elif args[0] == "begin" and self.code == 0:
@@ -382,8 +385,47 @@ class WhatIsApplied(R.Base):
             self.carry(p["id"])
         self.assertEqual((self.state(p["id"]), seen), ("applied", [False]))
 
+    def test_one_whose_test_fails_on_the_installed_kit_leaves_nothing_running_it(self):
+        import restarts
+        p, real, seen = self.read(), repair.run_tests, []
+
+        def after(files):
+            with restarts.worker(self.config(), "restarts") as free:
+                seen.append((files, self.toy(), free, repair.half_applied(self.config())))
+        with mock.patch.object(repair, "run_tests", lambda cwd, names, *a: (1, "no") if cwd == self.kit else real(cwd, names, *a)):
+            self.carry(p["id"], after=after)
+        self.assertEqual((self.state(p["id"]), [s[:3] for s in seen]), ("undone", [(p["files"], TOY, True)]))
+
+    def test_an_install_that_did_not_end_is_no_kit_to_repair(self):
+        p = self.read()
+        self.git("commit", "-qm", "the next release", "--allow-empty")
+        self.assertIn("waits: the installed kit is not at v0", self.carry(p["id"])[0])
+        self.assertEqual((self.state(p["id"]), self.toy()), ("read", TOY))
+
+    def test_what_runs_the_files_is_started_by_a_process_that_reads_them_as_they_are(self):
+        import restarts
+        asked = []
+
+        def ended_in(command, env, seconds):
+            asked.append((command[1:], env["FACTORY_TOML"]))
+            return 0, said
+        for said, failed in (('a word\n{"failed": null}\n', None), ('{"failed": "the monitor did not"}', "the monitor did not"),
+                             ("ImportError: no", "what runs these files could not be started again (ImportError: no)")):
+            with self.subTest(said=said), mock.patch.object(restarts, "ended_in", ended_in):
+                self.assertEqual(restarts.after_afresh(self.config(), ["bin/toy.py"]), failed)
+        self.assertEqual(asked[0], ([os.path.join(BIN, "restarts.py"), "after", "bin/toy.py"], self.config().path))
+        with mock.patch.object(restarts, "after_repair", lambda c, files: ", ".join(files)), mock.patch.object(
+                sys, "stdout", io.StringIO()) as out, mock.patch("fleetlib.config", self.config), mock.patch(
+                "fleetlib.owner_shell_refusal", lambda: None), mock.patch.dict(os.environ):
+            os.environ.pop("CLAUDECODE", None)
+            self.assertEqual(restarts.main(["after", "bin/a.py", "bin/b.py"]), 0)
+        self.assertEqual(json.loads(out.getvalue()), {"failed": "bin/a.py, bin/b.py"})
+        source = "".join(open(os.path.join(BIN, f), encoding="utf-8").read() for f in ("restarts.py", "repair.py"))
+        self.assertNotIn("after_repair(config, files))", source, "never in the process that ran the repair")
+
     def test_one_read_on_another_release_is_not_applied(self):
         p, q = self.read(), None
+        self.git("tag", "v9")
         with mock.patch.object(repair, "release_of", lambda c: "v9"):
             self.carry(p["id"])
             self.assertEqual((self.state(p["id"]), self.toy()), ("refused", TOY))
@@ -871,6 +913,7 @@ class TheCopy(R.Base):
             h.write("import time\ntime.sleep(120)\n")
         self.git("add", "run_tests.py")
         self.git("commit", "-qm", "a slow one")
+        self.git("tag", "-f", "v0")
         with mock.patch.object(repair, "STOP_LOOK", 0.2), mock.patch.object(
                 restarts, "stopped", lambda c, name=None: time.monotonic() - began > 3):
             said = repair.carry(self.config(), p["id"], kit=self.kit)

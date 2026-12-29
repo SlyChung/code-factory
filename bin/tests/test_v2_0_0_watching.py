@@ -159,6 +159,36 @@ class TheWhole(R.Base):
         self.assertEqual(w.said(), ["up builders", "up readers", "up wright", "begin rest"])
         self.assertFalse(restarts.quiet(self.config()))
 
+    def test_one_held_before_anything_is_ended_waits_for_the_turns_again(self):
+        import restarts
+        import halt
+        looks = []
+        with World(self) as w, mock.patch.object(halt, "door", lambda c: "the factory is halted; nothing" if len(looks) == 2 else None):
+            self.assertIsNone(self.go(w, working=lambda: looks.append(1) or []))
+            self.assertEqual((w.said(), restarts.under_way(self.config())["phase"]), ([], "settle"))
+
+    def test_one_that_ended_as_the_kit_stopped_is_not_run_again(self):
+        import restarts
+        with World(self) as w, mock.patch.object(restarts, "factory_up", w.run), \
+                mock.patch.object(restarts, "wait_for", lambda check, **k: check()), \
+                mock.patch.object(restarts, "working_now", lambda c: ([], None)):
+            restarts.ask(self.config(), "factory", "all of it hangs", by="wright")
+            with mock.patch.object(restarts, "finish", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+                restarts.work(self.config(), "restarts")
+            del w.calls[:]
+            restarts.work(self.config(), "restarts")
+        self.assertEqual((w.said(), [r["state"] for r in restarts.requests(self.config())]), ([], ["done"]))
+        self.assertFalse(restarts.quiet(self.config()))
+
+    def test_an_agent_whose_session_does_not_end_is_not_told_as_up_again(self):
+        import restarts
+        with World(self) as w, mock.patch.object(restarts, "judge", lambda *a: None), mock.patch.object(
+                restarts, "factory_up", lambda c, args, env=None: (1, "tmux does not answer")):
+            restarts.ask(self.config(), "builders", "it hangs", by="wright")
+            restarts.work(self.config(), "restarts")
+        r = restarts.requests(self.config())[0]
+        self.assertEqual((r["state"], r["said"]), ("failed", restarts.NOT_ENDED + " (tmux does not answer)"), w.said())
+
     def test_what_the_owner_opened_meanwhile_is_not_closed(self):
         import agentup
         with World(self) as w, mock.patch.object(agentup, "states", lambda **k: {self.config().session("builders"): agentup.STOPPED}):
