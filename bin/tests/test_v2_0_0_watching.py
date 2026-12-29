@@ -55,6 +55,37 @@ class TheWhole(R.Base):
         self.assertFalse(restarts.quiet(self.config()))
         self.assertIn("no room", self.letter("owner", "start-failed"))
 
+    def test_one_asked_for_that_leaves_agents_down_is_told_to_the_owner_too(self):
+        import restarts
+        for theirs in ("the owner is typing", None):
+            with self.subTest(theirs=theirs), World(self) as w, mock.patch.object(restarts, "factory_up", w.run), \
+                    mock.patch.object(restarts, "wait_for", lambda check, **k: check()), \
+                    mock.patch.object(restarts, "working_now", lambda c: ([], None)):
+                restarts.ask(self.config(), "factory", "all of it hangs", by="wright")
+                w.hook = lambda args: setattr(w, "code", int(args[0] == "up"))
+                with mock.patch.object(restarts, "in_use", lambda c: theirs), mock.patch.object(repair, "tell_owner") as told:
+                    restarts.work(self.config(), "restarts")
+                self.assertEqual(told.call_count, int(theirs is None), "nothing was ended before it")
+                if not theirs:
+                    self.assertIn("all of it hangs", told.call_args[0][3])
+
+    def test_what_did_not_end_is_not_started_again(self):
+        with World(self) as w:
+            stays = {self.config().session("builders"), w.watch}
+
+            def run(config, args, env=None):
+                got = w.run(config, args, env)
+                if args[0] == "close":
+                    w.up |= stays
+                    return 124, "it did not end"
+                return got
+            import restarts
+            restarts.begin(self.config(), "settle", ["wright", "builders", "readers"])
+            state, said = restarts.go_on(self.config(), run=run, wait=lambda check: check(), working=lambda: [], pause=lambda s: None)
+        self.assertEqual((state, w.said()), ("failed", ["close --everything", "up readers", "up wright", "begin rest"]))
+        self.assertIn("builders: not ended, so what runs is the one from before (it did not end)", said)
+        self.assertIn(w.watch + ": not ended", said)
+
     def test_the_starts_of_one_end_within_a_bound(self):
         import restarts
         self.assertEqual(restarts.ended_in(["sh", "-c", "sleep 60 & sleep 60"], dict(os.environ), 0.2)[0], None)

@@ -304,7 +304,7 @@ def ask(config, target, why, by="owner", now=None):
     if not why or not why.strip() or "\n" in why:
         raise repair.Refused("--why says what is wrong, in one line")
     if by != "kit":
-        refused = kitreport.refusal(config, why)
+        refused = kitreport.refusal_now(config, why)
         if refused:
             raise repair.Refused("--why could not be reported to kit development as it is: %s" % refused)
     os.makedirs(repair.folder(config), exist_ok=True)
@@ -571,11 +571,11 @@ def settled(config, j, ended, working, turn, pause):
     return None
 
 
-def go_on(config, run=None, wait=None, working=None, pause=time.sleep):
+def go_on(config, run=None, wait=None, working=None, pause=time.sleep, j=None):
     """The whole restart written down, from the step it is at. -> (state, said) once it is over, or None: a halt holds it, and
     it goes on after the resume."""
     import fleetagent
-    run, wait, j = run or factory_up, wait or wait_for, under_way(config)
+    run, wait, j = run or factory_up, wait or wait_for, j or under_way(config)
     marks = j["asked"]
     if working is None:
         def working():
@@ -616,15 +616,20 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep):
             for r in requests(config):
                 if r["id"] == j.get("request") and r.get("by") != "kit":
                     repair.note_try(config, "restart", [cause("factory")], r["id"], time.time())
-            run(config, ["close", "--everything"])
+            others = fleetagent.tmux_sessions() & {watcher_session(config), config.mcp["tmux_session"]}
+            said = run(config, ["close", "--everything"])[1]
+            up, there = up_now(), fleetagent.tmux_sessions()
+            j["left"] = {s: said for s in config.agents if config.session(s) in up}       # what would not end is not started again
+            j["left"].update({s: said for s in others & there})
             to("start")
-    cut = j["cut"]
-    failed, first = [], time.time()
+    cut, left = j["cut"], j.get("left") or {}
+    failed, first = ["%s: not ended, so what runs is the one from before%s" % (s, " (%s)" % said if said else "")
+                     for s, said in sorted(left.items())], time.time()
     for stem in j["agents"]:
         how = ended()
         if how:
             return over(config, how)
-        if stem not in config.agents or stopped(config, stem):
+        if stem not in config.agents or stem in left or stopped(config, stem):
             continue
         late = time.time() - first > WHOLE_SECONDS
         why = "not started: the starts before it took over %d minutes" % (WHOLE_SECONDS // 60) if late else \
@@ -723,7 +728,7 @@ def whole(config):
     """The whole restart under way, on to its end, and the request it was asked by. -> lines."""
     j = under_way(config)
     try:
-        got = go_on(config)
+        got = go_on(config, j=j)
     except Exception as problem:                  # again at the next look, a few times: while it is on record nobody works
         j = under_way(config) or j
         j["fails"] = (j.get("fails") or 0) + 1
@@ -734,11 +739,12 @@ def whole(config):
     if got is None:
         return ["the restart of the factory waits for the resume"]
     mine = [r for r in requests(config) if r["id"] == (j or {}).get("request")]
+    if got[0] == "failed" and (not mine or (j or {}).get("phase") == "start"):       # the millwright may be one that is down
+        repair.tell_owner(config, "start-failed", "The factory did not come up whole", "%s Not up: %s." % (
+            "The factory was started again as %s asked (%s)." % (mine[0].get("by") or "it", mine[0]["why"]) if mine else
+            "After the machine was started again the kit brought back what was running before.", got[1]))
     if mine:
         return finish(config, mine[0], got[0], got[1], time.time())
-    if got[0] == "failed":
-        repair.tell_owner(config, "start-failed", "The factory did not come up whole", "After the machine was started again the "
-                          "kit brought back what was running before. Not up: %s." % got[1])
     return ["the factory was brought back: %s: %s" % got]
 
 

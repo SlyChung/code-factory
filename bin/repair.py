@@ -1160,7 +1160,7 @@ def file_proposal(config, fault, diff_path, tests, letter=None, by="owner", now=
     why = shared(config, kit)
     if why:
         raise Refused(why)
-    why = kitreport.refusal(config, fault, kit) or kitreport.refusal(config, raw.decode("utf-8"), kit)
+    why = kitreport.refusal_now(config, fault, kit) or kitreport.refusal_now(config, raw.decode("utf-8"), kit)
     if why:                                       # the report goes to the public kit: said now, while it can be reworded
         raise Refused("the fault or the diff could not be reported to kit development as it is: %s" % why)
     got = shown(raw, tests, kit)
@@ -1528,7 +1528,7 @@ def report(config, pid, seen, stem, not_fixed=False, now=None):
             pid, p.get("state"), ", and reported" if p.get("seen") else ""))
     if not any(r["proposal"] == pid for r in repairs(config)):
         raise Refused("%s is on the kit no more: an install replaced it. Where the fault is still there, file it again" % pid)
-    why = kitreport.refusal(config, seen)
+    why = kitreport.refusal_now(config, seen)
     if why:
         raise Refused("--seen could not be reported to kit development as it is: %s" % why)
     p["seen"], p["not_fixed"] = seen, bool(not_fixed)
@@ -1565,7 +1565,7 @@ def tell(config, fault, places, diff_path, stem, now=None, kit=KIT):
         except (OSError, ValueError) as e:
             raise Refused("the diff %s cannot be read (%s)" % (diff_path, e))
     text = kitreport.fault_text(config, fault, places, diff)
-    why = kitreport.refusal(config, text, kit)
+    why = kitreport.refusal_now(config, text, kit)
     if why:
         raise Refused("it could not be reported to kit development as it is: %s" % why)
     key = "fault-%s" % hashlib.sha256("\n".join([release_of(config)] + sorted(places)).encode()).hexdigest()[:8]

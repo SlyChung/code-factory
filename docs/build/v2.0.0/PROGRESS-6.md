@@ -112,3 +112,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   that factory's settings cannot be read; a report holds no key, and none goes while the factory's own scan cannot be loaded.
 - 2026-12-29 part 6, K1, review 27: 1 finding, fixed, its test failing first. A report that cannot be judged now, the scan not
   loading or git not answering, waits and is judged again; before, it was kept back for good.
+- 2026-12-29 part 6, K1, review 28: 3 findings, all fixed, their tests failing first (3). What the millwright files, tells or asks to be
+  started waits for no scan of its words, which are judged as the report goes; a whole restart that leaves agents down is a letter to
+  the owner whoever asked for it; a session that did not end in it is named as the one from before, not counted as started again.

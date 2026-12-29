@@ -173,6 +173,15 @@ def refusal(config, text, kit=KIT):
     return None
 
 
+def refusal_now(config, text, kit=KIT):
+    """refusal, for the writer who can still reword it. None too while it cannot be told: the report is judged again as it
+    goes, and what it reports waits for no scan."""
+    try:
+        return refusal(config, text, kit)
+    except CannotTell:
+        return None
+
+
 # ---------------------------------------------------------------- the texts
 
 def head(config, fault):

@@ -663,6 +663,18 @@ class TheReport(R.Base):
             with self.assertRaises(kitreport.CannotTell):
                 self.refusal("bin/toy.py answers 41")
 
+    def test_nothing_the_millwright_asks_waits_for_the_scan(self):
+        import kitreport
+        import restarts
+        self.proposal()                                                  # asked the same while it answers
+        with mock.patch.object(kitreport, "refusal", side_effect=kitreport.CannotTell("git is away")), World(self) as w:
+            w.up.clear()
+            restarts.ask(self.config(), "builders", "no session", by="wright")
+            self.assertEqual([r["target"] for r in restarts.requests(self.config())], ["builders"])
+            repair.tell(self.config(), "the halt reads no record", ["bin/halt.py:3"], None, "wright", kit=self.kit)
+            self.assertTrue(self.read()["id"])
+        self.assertEqual([r["state"] for r in kitreport.kept(self.config())], ["waiting"])
+
     def test_one_that_cannot_be_judged_waits_and_is_judged_again(self):
         import kitreport
         took, real = [], kitreport.refusal
