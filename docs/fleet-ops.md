@@ -113,9 +113,12 @@ Each room's environment is built from it. The kit writes the file; nobody edits 
 - **Where things are:** environments are `<ops.conda_envs_dir>/<naming.env_prefix><room>__<n>`, never changed once built.
   `<naming.env_prefix><room>` beside them is a link to the one in use: write that name in a cron line or a unit. What is in use is
   in `<tools_dir>/versions/state.json`.
-- **A session keeps the environment it started on.** Its room takes no new order until what it began is done; then the kit starts it
-  again on the new one. An old environment goes once no process, session or order uses it and it is not the set before.
-- **No room on the disk:** nothing changes, Health says so, and it is tried again every `versions.retry_minutes`.
+- **A session keeps the environment it started on.** Its room takes no new order until the one in its hand is done or put down; then
+  the kit starts it again on the new one, and an order put down goes on there. An old environment goes once no process, session or order uses it and it is not the set before.
+- **The parts of a library a space declares** (`uvicorn[standard]`) are installed with it. One declared later is named by `factory check`;
+  asking for the version the library has builds the room again with it.
+- **Another `naming.python`** builds every room again with the next change of version, all together; `factory check` says so until then.
+- **No room on the disk, or an error nobody expected:** nothing changes, Health says so, and it is tried again every `versions.retry_minutes`.
 - **At the start of a project** the file may be written by hand, before the first `factory up` builds the first environments from it.
 
 ## fleet-seal

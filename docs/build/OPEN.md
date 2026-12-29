@@ -373,8 +373,12 @@ K2, one set of versions:
 - **A trade may ask for a library too, for its own room only.** The brief says "who asked"; a change to a library another room has is
   still tested there.
 - **A room waits for the new environment with nothing new in hand:** once the versions change it takes no new order until what it
-  began is done, and an order held for days on the owner keeps it so. The other way, two environments in one session, would let an
-  order change its own under way.
+  began is done. The other way, two environments in one session, would let an order change its own under way.
+- **"Work under way" is an order picked and not yet done with.** One put down to wait, or sent back to its list, goes on on the versions
+  of the day it is picked again. Holding the old ones for it stopped its agent for as long as it waited, and two that waited on each
+  other for good.
+- **What only conda has** (a database, a video tool) is no part of the list, which holds what pip installs: `factory check` names it,
+  the owner installs it on the machine, and it stops no change.
 - **A space with files and no `test` makes a change red:** nothing would show that it still works. An empty one is passed over.
 - **A declaration names a library and leaves its version to the list.** A pinned version makes each change need two steps.
 - **One Python for the product,** `naming.python`. A repository still declares the one it needs, and `factory check` names it where

@@ -1440,9 +1440,6 @@ def pick(vault, oid, who, now, env=None):
     """env (v2.0.0, part 2): the environment the agent's session runs on, which the order ends on."""
     def apply(rec, o):
         _move(o, "picked", "pick", now)
-        for l in o.get("links") or []:              # a change of version it waited for is over once it goes on
-            if l.get("kind") == "order" and (rec.orders.get(l.get("id")) or {}).get("kind") == "version":
-                l["over"] = True
         if env:
             o["env"] = env
         before = o.get("picked_at")
@@ -2959,7 +2956,8 @@ def run(argv, config, who, now, out=print):
                     j["moved"]) if j["moved"] else ""),
                 "phase": lambda: ("phase %s, not yet open, has no goals: plan it" % j["phase"]) if not j.get("goals")
                 else "phase %s: %s with no task: plan them" % (j["phase"], ", ".join(j["goals"])),  # the review of #45
-                "stuck": lambda: "%s of %s stuck by denials%s: write its replacement" % (
+                "stuck": lambda: ("%s, a %s, was not made: put right what it names (`factory board show`) and ask again, or give it up" % (
+                    j["order"], j["version"])) if j.get("version") else "%s of %s stuck by denials%s: write its replacement" % (
                     j["order"], j["task"], " (failed %s)" % ", ".join(j["failed"]) if j.get("failed") else ""),
                 "list": lambda: j["what"],                        # v22.3: what the two lists ask of it
                 "question": lambda: "%s, asked by %s, holds %s: answer it" % (j["question"], j["by"], j["orders"]),

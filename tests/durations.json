@@ -492,6 +492,7 @@
  "bin:bin/tests/test_v2_0_0_versions_held.py": 18.1,
  "bin:bin/tests/test_v2_0_0_versions_kept.py": 23.1,
  "bin:bin/tests/test_v2_0_0_versions_reviews.py": 23.9,
+ "bin:bin/tests/test_v2_0_0_versions_told.py": 16.2,
  "bin:bin/tests/test_vaultnotes.py": 0.2,
  "bin:bin/tests/test_watch_review24.py": 0.8,
  "fence:also_dirs": 1.2,

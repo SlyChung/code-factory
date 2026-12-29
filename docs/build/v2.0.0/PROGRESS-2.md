@@ -78,3 +78,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   taken off the list stays at its version where another brings it; what a room that is gone had goes; a halt stops the next change; a
   Python declared to its last number is read; the fence reads `uv` past its options, `uv add` and `sync`, and what `conda run` runs. The
   versions' tests are four files, each under 30 seconds. The fence's lines are 3,248.
+- 2026-12-29 v2.0.0 part 2, K2 and K3, the fourth review (9 findings, all real, 10 tests failing before the fixes). One simple rule in place
+  of three patches: only an order picked or reported keeps an old environment, and one put down goes on on the new one, so no two
+  orders lock their agents (OPEN.md, Q44). A room's environment is only ever one the kit built; the parts of a library a space
+  declares are installed; what only conda has stops no change; a package that names itself is no library; an error nobody expected is
+  told and tried later; the planner's list says what a failed change is; another Python is for every room together.

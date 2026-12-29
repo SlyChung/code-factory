@@ -287,7 +287,8 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
                          j.get("order") or j.get("task"), "job_id": j["id"], "status": j["kind"], "job": True, "hold": None,
                          "task": "" if j["kind"] == "list" else ", ".join(j.get("goals") or []) if j["kind"] == "phase"
                          else j.get("orders") or j.get("task"),
-                         **({"what": _cut(j["what"])} if j["kind"] == "list" else {})}            # v22.3
+                         **({"what": _cut(j["what"])} if j["kind"] == "list" else         # v22.3
+                            {"what": "a change of version not made: put right what it names and ask again"} if j.get("version") else {})}
                         for j in floor.record_jobs(rec, getattr(config, "planner", None), config=config)]
     except Exception:
         planner_list = []

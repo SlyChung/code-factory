@@ -68,29 +68,38 @@ class UnderWay(Made):
         self.turn()
         self.assertEqual(self.restarted, ["builders"])
 
-    def test_what_waits_on_an_order_of_the_same_agent_is_not_locked_with_it(self):
-        self.assertEqual(self.pick(self.first)[0], 0)
-        r = self.run_board("wait", self.first, "--on", self.next, "--where", "half", where="builders")
+    def held_on(self, one, other, where):
+        r = self.run_board("wait", one, "--on", other, "--where", "half", where=where)
         self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_an_order_put_down_is_no_work_and_goes_on_the_new_versions(self):
+        # the fourth review: what was held was held on the old ones, and orders that wait on each other locked their agents
+        self.assertEqual(self.pick(self.first)[0], 0)
+        self.held_on(self.first, self.next, "builders")
         self.asked("clock==2.0", "--why", "a")
         self.turn()
-        self.turn()
-        self.assertEqual(self.restarted, [])
+        self.assertEqual(self.restarted, ["builders"])
         code, said = self.pick(self.next)
         self.assertEqual(code, 0, said)
-
-    def test_a_change_it_waited_for_is_no_reason_to_move_it_later(self):
-        self.assertEqual(self.pick(self.first)[0], 0)
-        oid = self.asked("gears==1.0", "--why", "a", where="builders")
-        self.run_board("wait", self.first, "--on", oid, "--where", "the hour hand", where="builders")
-        self.turn()
-        self.turn()
-        self.assertEqual(self.restarted, ["builders"])
+        self.board._order_change(self.vault, self.next, "kit", NOW, "t", lambda rec, o: o.update(status="done"))
         self.board.settle(self.vault, NOW)
         self.assertEqual(self.pick(self.first)[0], 0)
-        r = self.run_board("ask", self.first, "--to", "vault", "--question", "which hand?", "--where", "half", where="builders")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertTrue(versions.begun(self.board.load(self.vault), self.order(self.first)))
+        self.assertEqual(self.order(self.first)["env"], self.config().env_name("builders"))
+
+    def test_two_agents_whose_orders_wait_on_each_other_s(self):
+        self.on("readers")
+        tid = self.new_task("Keep the shelf", component="shelf")
+        theirs, more = [self.board.add_order(self.vault, tid, "readers", NOW, "planner", what=w) for w in ("shelve-it", "count-them")]
+        self.board.settle(self.vault, NOW)
+        self.assertEqual(self.pick(self.first)[0], 0)
+        self.held_on(self.first, more, "builders")
+        self.assertEqual(self.run_board("pick", theirs, where="readers").returncode, 0)
+        self.held_on(theirs, self.next, "readers")
+        self.asked("clock==2.0", "--why", "a")
+        versions.versions_pass(self.config(), NOW, start=lambda c: versions.work(c, NOW), running=lambda s: True,
+                               restart=lambda stem: (self.restarted.append(stem), self.on(stem))[0])
+        self.assertEqual(self.restarted, ["builders", "readers"])
+        self.assertEqual(self.pick(self.next)[0], 0)
 
     def test_an_agent_with_no_session_is_on_no_versions(self):
         self.asked("clock==2.0", "--why", "a")

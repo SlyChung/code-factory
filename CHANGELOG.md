@@ -129,7 +129,7 @@ Built on `v2-dev`, part by part (`docs/build/v2.0.0/`). Its row in the table abo
   changes, and the order goes back to the planner naming each space that failed. One change at a time; one the kit was stopped in is
   cleared away and made again; with no room on the disk it waits, and Health says so.
 - **Work under way is not disturbed.** An order ends on the environment it began on (`env` on the order; the inspector's brief names
-  it). Its room takes no new order until then, and the kit starts the session again on the new one. An old environment goes once
+  it); one put down goes on on the new one when it is picked again. Its room takes no new order until then, and the kit starts the session again on the new one. An old environment goes once
   nothing uses it and it is not the set before.
 - **`factory versions back` puts the set before in use again,** the whole product at once. `factory versions` shows what is in use and
   each library new today, with who asked and why (`<tools_dir>/versions/news.jsonl`, for the front desk's day).
