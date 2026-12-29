@@ -20,6 +20,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import test_fleetwatch as F  # noqa: E402
 import test_v19_3_review45_planner as R  # noqa: E402
 
 NOW, MIN, HOUR = R.NOW, R.MIN, R.HOUR
@@ -96,6 +97,7 @@ class AllMet(R.Review):
                            where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.status(oid), "stuck")
+        F.make_repository(os.path.join(self.root, "builders", "store"))     # v2.0.0: its replacement is written for a space that is there
         self.assertIn("stuck@" + oid, [j["id"] for j in self.jobs(NOW + 20 * MIN)])
         self.turn(NOW + 20 * MIN)
         self.turn(NOW + 30 * MIN)

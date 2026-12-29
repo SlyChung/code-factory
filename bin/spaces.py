@@ -65,7 +65,10 @@ def why_not(config, name):
 
 
 def _in_a_space(config, front, who):
-    """Whether a task's work is in a space: a trade's is, and that of an agent this factory has no more."""
+    """Whether a task's work is in a space: a trade's is, and that of an agent this factory has no more. Settings that name no
+    spaces (a reader's own few) can tell of none."""
+    if getattr(config, "spaces", None) is None:
+        return False
     return who not in (None, config.owner_mailbox) and (front.get("component") not in ("vault", "owner")
                                 and (config.agents.get(who) or {"type": "trade"})["type"] == "trade")
 

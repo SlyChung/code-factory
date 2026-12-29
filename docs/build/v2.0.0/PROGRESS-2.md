@@ -40,3 +40,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   is in hand is no job of the planner's until that ends, as a task is given away only then.
 - 2026-12-29, K1, review 9: 1 finding, real, its test failing before the fix: `factory new trade` in a folder that is a worktree of
   another repository is refused.
+- 2026-12-29, K1, review 10: clear. The first whole run after it found older tests failing with the fixes of reviews 5 to 8 (a reader's
+  settings with no spaces table; a met task whose space has no repository in its fixture); both put right.
