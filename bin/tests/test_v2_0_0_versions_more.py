@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""v2.0.0 (part 2, K2): what the eighth review of the versions found.
+"""v2.0.0 (part 2, K2): what the eighth and eleventh reviews of the versions found.
 
     python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_versions_more.py'
 """
 import os
+import subprocess
 import sys
 import unittest
 from unittest import mock
@@ -93,6 +94,40 @@ class ReviewEight(Made):
                     theloop, "pane_lanes", lambda *a, **k: {"builders": {"state": state}}):
                 versions.versions_pass(self.config(), NOW, start=lambda c: None, running=lambda s: True, restart=begun.append)
             self.assertEqual(begun, want)
+
+
+class ReviewEleven(Made):
+    """The eleventh review of K2."""
+
+    def test_the_floor_s_older_copy_does_not_take_the_environment_away(self):
+        tid = self.new_task("Keep the store", component="store")
+        oid = self.board.add_order(self.vault, tid, "builders", NOW, "planner", what="keep-it")
+        self.board.settle(self.vault, NOW)
+        self.board.pick(self.vault, oid, "builders", NOW, env="x__1")
+        self.board.put_floor_orders(self.vault, {oid: {"trade": "builders", "task": tid, "stage": "tests out"}}, NOW)
+        self.assertEqual(self.order(oid).get("env"), "x__1")
+
+    def test_a_pass_that_does_not_run_in_a_halt_is_not_failing(self):
+        import fleetwatch
+        self.addCleanup(fleetwatch.FAILING.clear)
+        fleetwatch.own_failure("versions", ValueError("x"))
+        with mock.patch.object(fleetwatch.halt, "read", lambda config: {"at": NOW}):
+            fleetwatch.status_written(self.config(), NOW)
+        self.assertNotIn("versions", fleetwatch.FAILING)
+
+    def test_being_built_is_no_failed_start(self):
+        with mock.patch.object(versions, "start_work", lambda c: None), mock.patch.dict(os.environ, FACTORY_START_WAIT="0"), mock.patch.object(
+                versions, "lib", lambda: mock.Mock(config=self.config)):
+            self.assertEqual(versions.main(["env", "builders"]), 3)
+
+    def test_claude_started_by_hand_in_the_shell_it_left(self):
+        self.start()
+        env = versions.read_state(self.config())["now"]["rooms"]["builders"]
+        p = subprocess.Popen(["sleep", "60"], env=dict(os.environ, FACTORY_AGENT="builders", CONDA_PREFIX=versions.prefix(self.config(), env)))
+        self.addCleanup(lambda: (p.kill(), p.wait()))
+        os.makedirs(os.path.join(self.root, "_tools", "launch"), exist_ok=True)
+        versions.versions_pass(self.config(), NOW, start=lambda c: None, running=lambda s: s == "builders")
+        self.assertEqual(versions.session_env(self.config(), "builders"), env)
 
 
 if __name__ == "__main__":

@@ -47,6 +47,10 @@ class Waits(Exception):
     """The change cannot be made now (no room on the disk): nothing changed, and it is tried again."""
 
 
+class Building(Waits):
+    """A room's first environment is being built by a process of the kit's: what needs it is asked again."""
+
+
 def lib():
     import fleetlib
     return fleetlib
@@ -1055,6 +1059,22 @@ def session_env(config, stem):
         return None
 
 
+def seen_env(config, stem):
+    """The environment claude runs on in an agent's session, from its own process, where factory-up's word of it is gone: somebody
+    started it again by hand. None: it cannot be told."""
+    if not os.path.isdir("/proc/self"):
+        return None
+    own = re.compile(re.escape(config.naming["env_prefix"] + stem) + r"__\d+")
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        with contextlib.suppress(OSError):
+            with open("/proc/%s/environ" % pid, "rb") as h:
+                told = dict(v.split("=", 1) for v in h.read().decode("utf-8", "replace").split("\0") if "=" in v)
+            env = os.path.realpath(told.get("CONDA_PREFIX") or "/")
+            if told.get(config.launcher["agent_env_var"]) == stem and own.fullmatch(os.path.basename(env)) and os.path.dirname(env) == os.path.realpath(envs_dir(config)):
+                return os.path.basename(env)
+    return None
+
+
 def behind(config, stem):
     """Whether an agent's session runs on an environment that is not its room's any more."""
     if ((getattr(config, "agents", None) or {}).get(stem) or {}).get("env") != "auto":     # a reader's own few settings
@@ -1345,12 +1365,17 @@ def versions_pass(config, now, start=start_work, restart=None, running=None):
     kept = [o["env"] for o in rec.orders.values() if o.get("env") and (
         begun(o) or o.get("status") == "stuck" and o.get("stuck_from") == "reported")]       # it goes back to its inspection
     for stem in rooms(config):
-        env = session_env(config, stem)
-        up = bool(env) and running(stem)
+        env, up = session_env(config, stem), running(stem)
+        said = os.path.join(config.at_root(config.layout["tools_dir"]), "launch", stem + ".env")
+        if up and not env:                                # started by hand, in the shell its session was left with
+            env = seen_env(config, stem)
+            if env:
+                with open(said, "w", encoding="utf-8") as h:
+                    h.write(prefix(config, env) + "\n")
+        up = up and bool(env)
         if env and not up:                                # no session, so none is on the versions of before (one just starting aside)
-            said = os.path.join(config.at_root(config.layout["tools_dir"]), "launch", stem + ".env")
             with contextlib.suppress(OSError):
-                if now - os.stat(said).st_mtime > 300:
+                if halt.elapsed(config, os.stat(said).st_mtime, now) > 300:
                     os.remove(said)
         if up:
             if behind(config, stem) and at_rest(stem):
@@ -1413,7 +1438,7 @@ def env_for_start(config, stem):
     if not has_its_own(config, stem):
         if os.environ.get("FACTORY_START_WAIT") == "0":       # the watcher's: it stands still for no build
             start_work(config)
-            raise Waits("%s's environment is being built: it is started once that is there" % stem)
+            raise Building("%s is started once it is there" % stem)
         with only_one(config) as mine:
             if not mine:
                 print("a change of version is being made: %s's environment is built after it" % stem, file=sys.stderr)
@@ -1470,8 +1495,9 @@ def main(argv):
             print(env_for_start(lib().config(), argv[1]))
             return 0
         except (Red, Waits, ValueError, OSError) as problem:
-            print("versions: %s" % problem, file=sys.stderr)
-            return 1
+            print("!! %s: its environment %s: %s" % (argv[1], "is being built" if isinstance(problem, Building) else "could not be built", problem),
+                  file=sys.stderr)
+            return 3 if isinstance(problem, Building) else 1
     return lib().run_script("factory versions", argv, body)
 
 

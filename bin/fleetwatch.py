@@ -1488,7 +1488,7 @@ def status_written(config, now, failed=None):
     try:
         import statusfile
         if halt.read(config) is not None or gate_is_shut(config, now):
-            for part in ("pace", "places", "places-record", "pokes", "check"):          # they do not run now: whether they would is not known
+            for part in ("pace", "places", "places-record", "pokes", "check", "versions"):          # they do not run now: whether they would is not known
                 own_failure(part)
         parts = ([failed] if failed else []) + ["%s %s" % x for x in sorted(FAILING.items())]
         statusfile.write(config, now, failed=", ".join(parts) or None)

@@ -114,3 +114,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   its folder; an environment is closed before a suite runs on it; a first environment that waited is tried again, and said no more once it
   is there; `factory versions back` is not undone by an order made and not yet closed; the project's own library, asked for again, is
   still built from its space.
+- 2026-12-29 v2.0.0 part 2, K2 and K3, the eleventh review (6 findings, all real, 5 tests and a fence line failing before the fixes): the floor's
+  older copy of an order keeps its `env`; a session finds no library of the user's own (PYTHONNOUSERSITE), as the kit's suites do not; a
+  versions pass that a halt keeps from running is not failing; an environment being built is no failed start, and one that fails says
+  why; claude started by hand in the shell its session was left with is known by its process; `--dry-run` counts as an option alone. The
+  fence's lines are 3,310.

@@ -306,6 +306,7 @@ class TestUp(Sandbox):
             with open(os.path.join(self.root, "_tools", "launch", name + ".sh")) as h:
                 sent.append(h.read())
         self.assertIn("conda activate %s" % os.path.join(self.sb, "envs", "toy_builders"), sent[0])
+        self.assertIn("PYTHONNOUSERSITE=1", sent[0])         # as the kit builds and tests it
         self.assertNotIn("conda activate", sent[1])
 
     def test_agent_variable_and_plugin_dirs_are_injected(self):
@@ -466,7 +467,7 @@ class TestEnvs(Sandbox):
         open(os.path.join(self.sb, "conda-broken"), "w").close()
         code, out, err = self.run_up("up", "builders")
         self.assertEqual(code, 1)
-        self.assertIn("no such python", err)
+        self.assertRegex(err, "!! builders: its environment could not be built: .*no such python")
         self.assertIn("builders: not started", err)
         self.assertEqual(self.sessions(), [])
         self.assertEqual(os.listdir(os.path.join(self.sb, "envs")), [], "nothing half made is left")

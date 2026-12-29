@@ -79,7 +79,7 @@ INSTALLER_VALUES = ("-C", "--directory", "-p", "--project", "-n", "--name", "--p
 PIP_VALUES = ("-r", "--requirement", "-c", "--constraint", "-e", "--editable", "-i", "--index-url", "--extra-index-url", "-f", "--find-links",
               "--no-binary", "--only-binary", "--progress-bar", "-t", "--target", "--python", "--proxy", "--timeout", "--retries", "--cache-dir")
 PIP_PLAIN = ("-U", "--upgrade", "-q", "--quiet", "-v", "--verbose", "--pre", "--no-deps", "--no-cache-dir", "--no-input", "--no-index",
-             "--no-build-isolation", "--force-reinstall", "--disable-pip-version-check", "--ignore-installed", "-I")
+             "--no-build-isolation", "--force-reinstall", "--disable-pip-version-check", "--ignore-installed", "-I", "--dry-run")
 GIT_OPTIONS_WITH_VALUES = ("-C", "--git-dir", "--work-tree", "--namespace", "-c", "--config-env")
 ENV_SWITCHERS = ("sudo", "su", "runuser", "doas")    # each starts its command in an environment of its own
 # what starts a process outside the agent's session, so its parents are not the agent's (the second review of #43)
@@ -1323,8 +1323,8 @@ class Fence:
                           "try a library first, make a throwaway environment in your scratchpad and call its own pip by its path, with plain "
                           "options" % (name, " ".join(args)[:60]))
 
-        def throwaway(word, args, cwd):              # one that is shown to install in the agent's own scratch, by a pip there
-            into, i = [], 0
+        def plain(args):                             # (where it says it installs, its options), or None: one of them may say more
+            into, flags, i = [], set(), 0
             while i < len(args):
                 name, eq, value = args[i].partition("=")
                 if name in PIP_VALUES:
@@ -1334,8 +1334,14 @@ class Fence:
                     if name in ("-t", "--target", "--python"):
                         into.append(value)
                 elif name.startswith("-") and name not in PIP_PLAIN:
-                    return False                             # anything else may say where: --prefix, -Ut, an option cut short
+                    return None                              # --prefix, -Ut, an option cut short, a value that looks like one
+                else:
+                    flags.add(name)
                 i += 1
+            return into, flags
+
+        def throwaway(word, args, cwd):              # one that is shown to install in the agent's own scratch, by a pip there
+            into = plain(args)[0]
             real = place(word, cwd) if "/" in word else None         # a link to another's pip is that one
             into = [place(p, cwd) for p in into] or [os.path.dirname(real)] if into or real else []
             return bool(into) and all(at and not self.under(at, envs) and any(
@@ -1365,7 +1371,8 @@ class Fence:
                             raise Refusal("UNRESOLVED", "what `%s run` runs could not be read" % name)
                     judge(args[i:], "", cwd)
                 args = args[:at]
-            if name == "pip" and "install" in args and ("--dry-run" in args or not told and throwaway(word, args, cwd)):
+            if name == "pip" and "install" in args and plain(args) and (
+                    "--dry-run" in plain(args)[1] or not told and throwaway(word, args, cwd)):
                 return
             reads = next((i for i, a in enumerate(args) if a in INSTALLER_READS), len(args))
             unsaid = [a for i, a in enumerate(args[:reads]) if "$" in a and not a.startswith("--") and (not i or args[i - 1] not in INSTALLER_VALUES)]

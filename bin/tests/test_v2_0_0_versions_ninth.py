@@ -60,7 +60,7 @@ class ReviewNine(Made):
     def test_the_watcher_s_own_start_stands_still_for_no_build(self):
         begun = []
         with mock.patch.dict(os.environ, FACTORY_START_WAIT="0"), mock.patch.object(versions, "start_work", begun.append):
-            with self.assertRaisesRegex(versions.Waits, "is being built"):
+            with self.assertRaisesRegex(versions.Waits, "once it is there"):
                 versions.env_for_start(self.config(), "builders")
         self.assertEqual(len(begun), 1)
         self.assertEqual(versions.work(self.config(), NOW), [])

@@ -3628,7 +3628,7 @@ STAGE_STATUS = {                    # each floor stage maps to exactly one statu
 FLOOR_ONLY = ("number", "trade")    # the floor's names for the record's id and agent
 RECORD_ONLY = ("id", "agent", "status", "since", "after", "links", "covers", "report", "notes", "rulings", "stuck",
                "moves", "denials_from", "risk", "raised", "found_later", "stuck_from", "freed",
-               "list", "ended", "asked")   # the record's own fields of an order; the rest are the floor's
+               "list", "ended", "asked", "env")   # the record's own fields of an order; the rest are the floor's
 
 
 def order_ids(vault):

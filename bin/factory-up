@@ -111,7 +111,8 @@ ensure_env() {
     env_exists "$env" || { warn "$env: no conda environment of that name, and agents.$name.env names it"; return 1; }
     return 0
   fi
-  ENV_AT="$(FACTORY_TOML="$CONFIG" FACTORY_START_WAIT="${FACTORY_START_WAIT:-}" python3 "$HERE/versions.py" env "$name")" || { warn "$name: its environment could not be built"; return 1; }
+  # it says itself why not. 3: it is being built, and the watcher's start stands still for no build
+  ENV_AT="$(FACTORY_TOML="$CONFIG" FACTORY_START_WAIT="${FACTORY_START_WAIT:-}" python3 "$HERE/versions.py" env "$name")"
 }
 
 # ---------------------------------------------------------------- tmux
@@ -311,12 +312,13 @@ start_one() {
   [ "$OWN_FACTORY" = ok ] || { warn "$name: not started: $OWN_WHY"; return 1; }
   # v19.3 (K1): the kit starts the planner with its job's model
   [ -n "${FACTORY_START_MODEL:-}" ] && model="$FACTORY_START_MODEL"
-  ensure_env "$env" "$name" || { warn "$name: not started"; return 1; }
+  ensure_env "$env" "$name"; local built=$?
+  [ "$built" = 0 ] || { warn "$name: not started"; [ "$built" = 3 ] || built=1; return "$built"; }
 
   local cmd; cmd="cd $(printf '%q' "$dir")"
   if [ -n "$env" ]; then
     local csh; csh="$(conda_sh)" || { warn "$name: conda not found"; return 1; }
-    cmd="$cmd && source $(printf '%q' "$csh") && conda activate $(printf '%q' "$ENV_AT")"
+    cmd="$cmd && source $(printf '%q' "$csh") && conda activate $(printf '%q' "$ENV_AT") && export PYTHONNOUSERSITE=1"
   fi
   # Variables that must reach the agent are injected into the command string, not exported here.
   # `tmux new-session` hands a new shell the tmux SERVER's environment, not this script's, and the
