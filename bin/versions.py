@@ -148,6 +148,12 @@ def parsed(version):
             int(dev_n or 0) if dev else float("inf"))
 
 
+def is_it(has, asked):
+    """Whether an installed version is the one asked for: a build named with it (2.1.0+cu121) is that build and no other."""
+    return parsed(has) == parsed(asked) and ("+" not in asked or has.lower() == asked.lower() or re.split("[-_.]", has.lower().partition("+")[2])
+                                             == re.split("[-_.]", asked.lower().partition("+")[2]))
+
+
 def _release(version):
     m = VERSION_RE.fullmatch(version)
     return (int(m.group(1) or 0), [int(n) for n in m.group(2).split(".")])
@@ -794,7 +800,7 @@ def build(config, env, room, got, brought, commits, log, python_):
             raise Red("%s's libraries do not install together: %s" % (room, tail(log)))
     have = installed(config, env)
     for name in names:
-        if name not in have or parsed(have[name]) != parsed(got["libraries"][name]):
+        if name not in have or not is_it(have[name], got["libraries"][name]):
             raise Red("%s asks for %s %s and got %s%s" % (
                 room, name, got["libraries"][name], have.get(name) or "none",
                 ": the space %s says another version of itself at %s" % (got["own"][name], commits[name][:12]) if name in got["own"] else ""))
@@ -894,7 +900,9 @@ def first(config, stem=None, say=lambda line: None, now=None):
         change(config, "first", {}, say, now)
     except Red:
         if len(lack) == 1:
-            raise
+            if stem in (None, lack[0]):
+                raise
+            return                                            # the one asked for was built meanwhile
         wrong = {}
         for room in lack:
             try:
@@ -926,7 +934,7 @@ def change(config, order, what, say=lambda line: None, now=None, only=None):
     touched |= {r for r in mine if set(moved) & set(parts_lacking(config, was, r))}
     for room in sorted(there - touched) if moved else ():        # one that has it because another library brings it
         had = installed(config, was["rooms"][room])
-        if any(n in had and parsed(had[n]) != parsed(v) for n, v in moved.items()):
+        if any(n in had and not is_it(had[n], v) for n, v in moved.items()):
             touched.add(room)
     if not touched and got == was["list"]:
         return []
@@ -975,7 +983,7 @@ def change(config, order, what, say=lambda line: None, now=None, only=None):
                 for other in mine:
                     if other not in made and other not in todo and other in there:
                         had = installed(config, was["rooms"][other])
-                        if any(n_ in had and parsed(had[n_]) != parsed(v) for n_, v in brought.items()):
+                        if any(n_ in had and not is_it(had[n_], v) for n_, v in brought.items()):
                             todo.append(other)
         for room in mine:
             if room not in made and room in there:
@@ -1457,6 +1465,11 @@ def check(config):
         for library, more in sorted(parts_lacking(config, now, room).items()):
             out.append(("version.extras", "a space of %s declares %s[%s], which its environment was built without: ask for the version it "
                         "has again, `factory board add version %s==%s`" % (room, library, ",".join(more), library, now["list"]["libraries"][library])))
+    for room in sorted(set(rooms(config)) & set(now.get("rooms") or {})):
+        link = prefix(config, config.naming["env_prefix"] + room)
+        if os.path.exists(link) and not os.path.islink(link):
+            out.append(("version.link", "%s is a folder of its own, no link to %s, the environment in use: a cron line or a unit that names it runs "
+                        "on what it holds. Move it away, and the kit makes the link" % (link, now["rooms"][room])))
     stopped = read_state(config).get("waits")
     if stopped:
         out.append(("version.waits", "%s waits: %s" % (stopped["order"], stopped["why"])))
@@ -1525,11 +1538,12 @@ def body(argv, ctx):
 
 
 def main(argv):
-    if argv[:1] == ["work"]:                                  # the watcher's own
+    if argv[:1] in (["work"], ["env"]):                       # the watcher's own, and factory-up's
         why = "CLAUDECODE is set" if "CLAUDECODE" in os.environ else lib().owner_shell_refusal()
         if why:
-            print("factory versions: refused: %s: the watcher makes the changes" % why, file=sys.stderr)
+            print("factory versions: refused: %s: the kit builds the environments" % why, file=sys.stderr)
             return lib().EXIT_REFUSED
+    if argv[:1] == ["work"]:
         config = lib().config()
         for oid, what in work(config, say=lambda line: print(line, flush=True)):
             print("%s %s" % (oid, what), flush=True)

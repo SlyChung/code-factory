@@ -65,7 +65,7 @@ def create(where, name, page):
             handle.write(page)
         for cmd in (["git", "init", "-q", "-b", "main"],
                     ["git", "commit", "-q", "--allow-empty", "-m", "%s: empty first commit" % name],
-                    ["git", "add", "CLAUDE.md"], ["git", "commit", "-q", "-m", "%s: its page" % name]):
+                    ["git", "add", "-f", "CLAUDE.md"], ["git", "commit", "-q", "-m", "%s: its page" % name]):
             result = lib.sh(cmd, cwd=path)
             if result.returncode != 0:
                 raise lib.Failed("%s failed in %s: %s" % (" ".join(cmd[:2]), path, lib.sanitize(result.stderr)))

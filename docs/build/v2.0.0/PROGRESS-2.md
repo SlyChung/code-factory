@@ -137,3 +137,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   run by the kit, is refused every agent's command whatever folder it says it stands in, and is not taken for the owner at the way back;
   a library of a space that is gone stops only the rooms that have it; the trade's charter, the loop's page and the shared rules say a
   library is `factory board add version`, no run request (the charter's repeated "two purposes are never one request" made the room).
+- 2026-12-29 v2.0.0 part 2, K2 and K3, the seventeenth review (5 findings, all real, 5 tests failing before the fixes): a room built while
+  it waited starts though another cannot be; a build named with a version (`2.1.0+cu121`) is that build in every room; `factory check` names
+  a folder that stands where a room's link belongs; `factory repo-new` for an owner whose git ignores CLAUDE.md; `versions.py env` is
+  refused to a session as `work` is.

@@ -117,7 +117,7 @@ class ReviewEleven(Made):
 
     def test_being_built_is_no_failed_start(self):
         with mock.patch.object(versions, "start_work", lambda c: None), mock.patch.dict(os.environ, FACTORY_START_WAIT="0"), mock.patch.object(
-                versions, "lib", lambda: mock.Mock(config=self.config)):
+                versions, "lib", lambda: mock.Mock(config=self.config, owner_shell_refusal=lambda: None)):
             self.assertEqual(versions.main(["env", "builders"]), 3)
 
     def test_claude_started_by_hand_in_the_shell_it_left(self):

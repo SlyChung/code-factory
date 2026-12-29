@@ -664,6 +664,15 @@ class TestRepoNew(Sandbox):
             self.assertEqual(self.git(repo, "status", "--porcelain"), "")
         self.assertEqual(self.last_status(), "ok")
 
+    def test_an_owner_whose_git_ignores_every_claude_md(self):
+        ignored = os.path.join(self.tmp, "ignored")
+        with open(ignored, "w") as h:
+            h.write("CLAUDE.md\n")
+        result = self.run_script("fleet-repo-new", "x", "alpha", env_extra={
+            "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "core.excludesFile", "GIT_CONFIG_VALUE_0": ignored})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("# alpha\n", self.git(os.path.join(self.root, "daemons", "alpha"), "show", "HEAD:CLAUDE.md"))
+
     def test_review_focus_5_bad_name_creates_nothing_even_for_the_good_names(self):
         for bad in ("Upper", "has space", "trail-", "the vault", "t2", "vault", "1lead", "", "a/b", "..", ".hidden", "x" * 65, "ünï"):
             self.refused("y", "good_one", bad, "good_two")
