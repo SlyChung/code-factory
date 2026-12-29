@@ -199,6 +199,8 @@ class Command(Base):
             self.assertIn(words, letter)
         self.assertIsNone(repair.window(self.config()), "the report closes the window")
         self.assertIn("restart", said[1])
+        for part in ("the watcher", "the monitor", "MCP server"):          # v2.0.0 (part 5): each runs bin/'s code
+            self.assertIn(part, repair.restart_lines(["bin/rulings.py"])[0])
 
     def test_expired_half_way_the_kept_files_are_back(self):
         p, w = self.opened()

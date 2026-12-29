@@ -79,6 +79,10 @@ def give(config, kind, nid, text, now):
         raise Refused("no such question")
     if not isinstance(text, str) or not text.strip():
         raise Refused("the answer is empty")
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        raise Refused("the answer has a broken character, half of an emoji most often: take it out and send it again")
     if len(text) > rulings.MAX_ANSWER:
         raise Refused("an answer is at most %d characters; this one is %d" % (rulings.MAX_ANSWER, len(text)))
     vault, out = config.vault_dir, {"kind": kind, "id": nid, "answered": text.strip()}

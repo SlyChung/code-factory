@@ -2687,6 +2687,8 @@ def refuse_options(argv):
     """v21.11 (K4): a word that reads as an option, in a command whose words are joined into one text, was taken into the text:
     `rule <wo> confirm --help` confirmed the order. It is refused; a quoted text that only mentions one passes."""
     name = command_name(argv)
+    if argv[:2] == ["gap", "answer"]:                          # v2.0.0 (part 5, K3): an answer stands, so none is taken in by a slip
+        name, argv = "answer", argv[1:]
     if name not in OPTIONS_OF:
         return
     words = argv[5:] if name == "rule" and argv[3:4] == ["--failed"] else argv[FREE_FROM[name]:]

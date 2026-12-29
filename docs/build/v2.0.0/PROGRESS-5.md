@@ -145,3 +145,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   since the monitor's start can be replied to; the old settings file without its `senders` line serves no outside mailbox.
 - 2026-12-29 K3: a quick run over what changed found `bin/answers.py` hiding the tests' own `answers.py` (17 tests failed): it is
   `bin/owneranswers.py`.
+- 2026-12-29 K3 and K5, the fifth review: 4 findings, all real, fixed (four tests failing on the commit before). A broken character
+  and an option typed by a slip are refused with nothing written; two open questions of one title are not guessed between; a repair
+  to `bin/` names every service that runs its code.

@@ -226,6 +226,40 @@ class TheReviews(Answers):
         self.assertIn("Which clock rings", self.rows())
         self.assertIn("file", self.give("vault", "Which clock rings", "The tick clock."))
 
+    def test_a_broken_character_is_refused_and_leaves_nothing(self):
+        self.note()
+        q, gid = self.ask(), self.raise_gap()
+
+        def files():
+            return sorted(os.path.join(d, n) for d, _, names in os.walk(self.root) for n in names if "/.git/" not in d)
+        before = files()
+        for kind, nid in (("question", q), ("gap", gid), ("vault", "Which clock rings")):
+            self.assertIn("broken character", self.refused(kind, nid, "Yes \ud83d"))
+        self.assertEqual(files(), before)
+        import datetime
+        import letterfile
+        with self.assertRaises(letterfile.WriteError):
+            letterfile.write(self.config().correspondence, "owner", ["keeper"], "x", "a reply", "\ud83d",
+                             datetime.datetime.now(datetime.timezone.utc))
+        self.assertEqual(files(), before)
+
+    def test_an_option_typed_after_his_answer_is_no_part_of_it(self):
+        gid = self.raise_gap()
+        r = self.run_board("gap", "answer", gid, "within", "a", "tick", "--by", "owner", session=False)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("--by is no option here", r.stderr)
+        self.assertIsNone(self.rec().gaps[gid].get("answer"))
+        r = self.run_board("gap", "answer", gid, "within", "a", "tick", session=False)
+        self.assertEqual((r.returncode, self.rec().gaps[gid]["answer"]), (0, "within a tick"), r.stderr)
+
+    def test_two_open_questions_of_one_title_are_not_guessed_between(self):
+        self.note()
+        other = os.path.join(self.vault, "Questions", "p2-bell1", "Which clock rings.md")
+        os.makedirs(os.path.dirname(other))
+        with open(other, "w") as h:
+            h.write(NOTE)
+        self.assertIn("p1-clock1, p2-bell1", self.refused("vault", "Which clock rings", "The tick clock."))
+
     def test_a_gap_he_answered_is_settled_by_him(self):
         import changeorder
         gid = self.raise_gap()

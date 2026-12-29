@@ -51,6 +51,10 @@ def write(root, sender, recipients, subject, asking_for, body, now, component=No
     if in_reply_to:
         header.append("**In reply to:** %s" % one_line(in_reply_to, 300))
     text = "\n".join(header) + "\n\n" + body.strip() + "\n"
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:                                # half a character: refused before a file is made for it
+        raise WriteError("the text has a broken character")
     filed = []
     for r in recipients:
         name, n = base + ".md", 2
