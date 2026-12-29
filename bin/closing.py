@@ -706,7 +706,7 @@ def finished(rec, tid, r):
     (v2.0.0, K4) is finished once its tests are retired, which a tests order does alone."""
     if specreqs.is_removed(r):
         covering = [o for o in board.task_orders(rec, tid) if r["id"] in board.coverable(rec, o)]
-        return "past" not in r or bool(specreqs.retiring(rec, tid, r)) and all(o["status"] == "done" for o in covering)
+        return specreqs.settled(r) or bool(specreqs.retiring(rec, tid, r)) and all(o["status"] == "done" for o in covering)
     return bool(_built(rec, tid, r["id"])) or any(re.match(r"^\s*met::", l) for l in r.get("lines") or [])
 
 
@@ -818,7 +818,7 @@ def merge(vault, tid, into, why, who, now, ticked=()):
         orders = [("orders", dict(o, covers=own)) for o in board.task_orders(rec, into) if o["status"] != "withdrawn" and not o.get("covers")]
         listed = {r["id"]: r for r in board.requirements(target)}
         for r in moved:
-            tests = specreqs.is_removed(r) and specreqs.tests_left(vault, rec, r["id"])          # whichever task they were accepted on
+            tests = specreqs.is_removed(r) and specreqs.tests_left(vault, rec, r["id"], target)          # whichever task they were accepted on
             if specreqs.is_removed(r) and finished(rec, tid, r) and r["id"] not in listed and not tests:          # nothing to bring
                 continue
             if r["id"] in listed:                 # v2.0.0 (K4): one of the spec's, on both: it stands once
@@ -839,9 +839,10 @@ def merge(vault, tid, into, why, who, now, ticked=()):
             at = max([i + 1 for i, x in enumerate(block["requirements"]) if "id" in x] or [0])
             by = _built(rec, tid, r["id"])
             r = dict(_copy(r), id=r["id"] if r.get("spec") else naming.requirement(into, n))
-            if r.pop("past", None) is not None and specreqs.is_removed(r) or tests:
-                r["past"] = specreqs.newest(rec, into)
-            if by:
+            r.pop("past", None)                   # it counted the other task's orders
+            if specreqs.is_removed(r):
+                specreqs.drop(rec, target, r, tests=tests)
+            if by and not specreqs.is_removed(r):
                 r.update(lines=list(r.get("lines") or []) + ["  met:: built by %s, before the merge" % by], **_said_by(rec, by, r))
             block["requirements"].insert(at, r)
             target.setdefault("gained", []).append(r["id"])

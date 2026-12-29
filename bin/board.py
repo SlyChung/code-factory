@@ -1776,10 +1776,18 @@ def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reo
 def _says(vault, rec, o, now):
     """Keeps on an order whose tests or whose met requirements were confirmed what the spec said of each then (`says`, short):
     a frozen test changes only once the spec says otherwise (specreqs.may_change). A code order's came with its tests, where it had a tests order."""
-    if o.get("kind") not in ("tests", "code", "one", None) or o.get("says"):
+    if o.get("kind") not in ("tests", "code", "one", "met", None) or o.get("says") or o.get("retired"):
         return
     import places
     now_said, repo = _digests(vault, rec, o), places.repo_of(rec, o)
+    if o.get("kind") == "met":                    # it accepts no test: only what `board show` compares with the spec
+        if now_said:
+            o.update(checked_on=now_said, said_at=now)
+        return
+    covers = set(coverable(rec, o))
+    gone = [r["id"] for r in requirements(rec.tasks.get(o.get("task") or "") or {}) if r["id"] in covers and specreqs.is_removed(r)]
+    if gone and o.get("kind") != "code":          # its confirm found no test that names them
+        o.update(retired=gone, said_at=now)
     if now_said:                                  # as it stood at the report: the spec may have changed while it was judged
         o["says"] = dict(now_said, **{r: d for r, d in ((o.get("report") or {}).get("said") or {}).items() if r in now_said})
         if o.get("kind") == "code":               # it changes no frozen test: they prove what they were accepted on
@@ -1791,11 +1799,11 @@ def _says(vault, rec, o, now):
 
 
 def _digests(vault, rec, o):
-    """{requirement of the spec's an order is judged by: what the spec says of it now, short}"""
+    """{requirement of the spec's an order is judged by: what the spec says of it now, short}; none for one whose tests it retires."""
     may, task = coverable(rec, o), rec.tasks.get(o.get("task") or "") or {}
     mine = [r for r in requirements(task) if r["id"] in may and specreqs.is_spec(r)]
     spec = specreqs.read(vault) if mine else {}
-    return {r["id"]: "" if specreqs.is_removed(r) else specreqs.digest(spec.get(r["id"])) for r in mine}
+    return {r["id"]: specreqs.words(spec.get(r["id"])) for r in mine if not specreqs.is_removed(r)}
 
 
 def stuck(vault, oid, why, who, now, where=None, unruled=False):
@@ -2096,7 +2104,7 @@ def owed(rec, task):
     item = rec.tasks.get(task) or {}
     if item.get("left"):
         return []
-    retire = [r["id"] for r in requirements(item) if "past" in r and specreqs.is_removed(r) and not specreqs.retiring(rec, task, r)]   # v2.0.0 (K4)
+    retire = [r["id"] for r in requirements(item) if specreqs.is_removed(r) and not specreqs.settled(r) and not specreqs.retiring(rec, task, r)]   # v2.0.0 (K4)
     if not item.get("gained"):
         return retire
     import unplanned
@@ -2438,11 +2446,11 @@ def _listed(vault, rec, item, rid):
                 (rec.goals.get(st.homes.get(item["id"])) or {}).get("front") or {}).get("state") == "accomplished":
             raise Refused("add requirement: %s is done, and its goal or its phase with it: a new task lists %s to retire its tests "
                           "(`factory board add task`)" % (item["id"], rid))
-        specreqs.drop(rec, item, had, tests=specreqs.tests_left(vault, rec, rid))
+        specreqs.drop(rec, item, had, tests=specreqs.tests_left(vault, rec, rid, item))
         return None
     entry = {"id": rid, "text": "", "spec": True, "lines": []}
     if gone:                                      # an order written before it was listed was not written to retire its tests
-        specreqs.drop(rec, item, entry, tests=specreqs.tests_left(vault, rec, rid))
+        specreqs.drop(rec, item, entry, tests=specreqs.tests_left(vault, rec, rid, item))
     return entry
 
 

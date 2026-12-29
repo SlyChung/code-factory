@@ -172,3 +172,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   requirement has tests left is read from what was accepted and retired in each repository, for every task and merge; an order reported at a
   commit the repository does not hold is not accepted; a constructor in a test class, or an inherited test's name given away, changes its
   frozen tests.
+- 2026-12-29 K4 and K5, the eighth review: 5 findings, all real, each fixed (6 tests failing on the code before). Four were one rule, now read
+  one way: an order keeps the requirements whose tests it retired (`retired`), apart from the words tests were accepted on (`says`), and a
+  dropped one owes a retirement while the newest of the two in the task's repository is an acceptance. The task's line says which it is
+  (`removed:: ... it had no test to retire`), so the screens and the record say the same. A check order keeps the words it was judged on.

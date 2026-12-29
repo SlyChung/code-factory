@@ -83,7 +83,7 @@ class WhatLeaves(C.Checking):
             self.of_spec(t, "bills-r1")
         with self.board.locked(self.vault):
             rec = self.rec()
-            self.board.requirements(rec.tasks[self.a])[0].update(lines=[specreqs.REMOVED])
+            self.board.requirements(rec.tasks[self.a])[0].update(lines=[specreqs.SETTLED])
             self.board._save_many(self.vault, rec, [("tasks", rec.tasks[self.a])], "test", P.NOW, "set", {})
         self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
         r, = [r for r in self.board.requirements(self.t(self.b)) if r["id"] == "bills-r1"]
@@ -100,7 +100,7 @@ class WhatLeaves(C.Checking):
         self.board.add_order(self.vault, self.b, "smiths", P.NOW, who="planner", covers=["bills-r1"], extra={"kind": "code"})
         with self.board.locked(self.vault):
             rec = self.rec()
-            self.board.requirements(rec.tasks[self.a])[0].update(lines=[specreqs.REMOVED])
+            self.board.requirements(rec.tasks[self.a])[0].update(lines=[specreqs.SETTLED])
             self.board._save_many(self.vault, rec, [("tasks", rec.tasks[self.a])], "test", P.NOW, "set", {})
         self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
         self.assertIn("bills-r1", self.board.owed(self.rec(), self.b))

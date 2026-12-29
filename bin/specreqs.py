@@ -40,6 +40,7 @@ REQ_ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*-r[0-9]+")
 OLD_TAGS = "Board/Old tags.md"                            # K5: tests written before this factory, by the tags they carry
 KEPT = ("says", "said_at", "past")        # what the record keeps of a task's entry and its note does not show
 NO_TESTS = "it had no test to retire"
+SETTLED = "  removed:: the spec drops it: " + NO_TESTS
 REMOVED = "  removed:: the spec drops it: its tests are retired"
 
 
@@ -191,8 +192,13 @@ def meant(tags, old):
 
 def digest(spec):
     """What a requirement says, short, to tell whether the spec changed it since; "" for one the spec drops or lacks."""
-    if spec is None or spec.how == "removed":
-        return ""
+    return "" if spec is None or spec.how == "removed" else words(spec)
+
+
+def words(spec):
+    """What tests were accepted on, short: the words, of one a waiting change removes too; "none" for one on no page."""
+    if spec is None:
+        return "none"
     said = "\n".join(reqform.normal([spec.text] + list(spec.lines)))
     return hashlib.sha256(said.encode("utf-8")).hexdigest()[:16]
 
@@ -208,14 +214,14 @@ def is_removed(r):
 
 
 def settled(r):
-    """Whether the spec dropped it before it had a test: nothing is left to do for it, and no order is asked for."""
-    return is_removed(r) and "past" not in r
+    """Whether the spec dropped it with no test to retire: nothing is left to do for it, and no order is asked for."""
+    return bool(r.get("settled")) or any(l.strip().startswith("removed::") and l.rstrip().endswith(NO_TESTS) for l in r.get("lines") or [])
 
 
 def drop(rec, item, r, tests=True):
     """Says on an entry of a task (item) that the spec dropped it. tests: whether any test of it is there to retire, which the task then
     owes; with none, nothing is."""
-    r["lines"] = [l for l in r.get("lines") or [] if not l.strip().startswith("met::")] + [REMOVED]
+    r["lines"] = [l for l in r.get("lines") or [] if not l.strip().startswith(("met::", "removed::"))] + [REMOVED if tests else SETTLED]
     for k in KEPT:
         r.pop(k, None)
     owes = set(item.get("gained") or []) - {r["id"]}
@@ -237,7 +243,7 @@ def retiring(rec, task, r):
     """The orders written to retire the tests of one the spec dropped: a tests order's confirm finds each test that still names it."""
     import board
     return [o for o in board.task_orders(rec, task) if o.get("kind") in ("tests", "one", None) and r["id"] in board.coverable(rec, o)
-            and board.order_number(o["id"]) > r["past"]]
+            and board.order_number(o["id"]) > r.get("past", 0)]
 
 
 def said(r, spec):
@@ -265,14 +271,24 @@ def accepted(rec, rid, repo=None, besides=None):
     return max(held, key=lambda o: (o.get("said_at") or 0, o["id"]), default=None)
 
 
-def tests_left(vault, rec, rid):
-    """Whether tests of a requirement the spec dropped are there still: accepted in a repository and retired there by no order since; or
-    from before this factory (Board/Old tags.md), and retired by none at all. An order that retires them says "" of it."""
+def tests_left(vault, rec, rid, item):
+    """Whether tests of a requirement the spec dropped are there still, in the repository a task (item) works in: accepted there, or
+    from before this factory (Board/Old tags.md), and retired there by no order since. A code order accepts no test, but may have come
+    without a tests order, so its words count as older than any retiring. A task of the owner's works in none: any repository counts."""
     import places
-    last, held = {}, [o for o in rec.orders.values() if o.get("kind") != "met" and rid in (o.get("says") or {})]
-    for o in sorted(held, key=lambda o: (o.get("said_at") or 0, o["id"])):
-        last[places.repo_of(rec, o)] = o["says"][rid]
-    return any(last.values()) if last else rid in proved_before(vault)
+    name = (item.get("front") or {}).get("component")
+    accepted_at, retired_at = {}, {}
+    for o in rec.orders.values():
+        repo = places.repo_of(rec, o)
+        if rid in (o.get("says") or {}):
+            accepted_at[repo] = max(accepted_at.get(repo, 0), 0 if o.get("kind") == "code" else o.get("said_at") or 0)
+        if rid in (o.get("retired") or []):
+            retired_at[repo] = max(retired_at.get(repo, 0), o.get("said_at") or 0)
+    names = {name} if name and name != "owner" else set(accepted_at) | set(retired_at) | {None}
+
+    def newest(at, repo):
+        return max([t for r, t in at.items() if r in (repo, None)], default=-1)
+    return any(newest(retired_at, n) < max(newest(accepted_at, n), 0 if rid in proved_before(vault) else -1) for n in names)
 
 
 def may_change(rec, spec, o):
@@ -350,7 +366,7 @@ def record(rec, rid, spec, conf=None):
                 tests[src[rid]] = o["id"]
     row = next((conf[t][rid] for t in reversed(tasks) if rid in (conf or {}).get(t, {})), None)
     state, now = "proven" if built and not left else "not proven", spec.get(rid)
-    said_then = [(o.get("said_at") or 0, o["says"][rid]) for o in orders if o["task"] in built and (o.get("says") or {}).get(rid)] + [
+    said_then = [(o.get("said_at") or 0, (o.get("says") or o["checked_on"])[rid]) for o in orders if o["task"] in built and (o.get("says") or o.get("checked_on") or {}).get(rid)] + [
         (entry[t].get("said_at") or 0, entry[t]["says"]) for t in built if entry[t].get("says")]      # by its tests, or met
     if state == "proven" and said_then and now is not None and now.how != "removed" and max(said_then)[1] != digest(now):
         state = "not proven since the spec changed it"

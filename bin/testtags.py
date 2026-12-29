@@ -130,6 +130,10 @@ def _tests(tree, path):
         """Whether it may be a unittest case, through a class of this file or one from elsewhere."""
         return any(not (isinstance(b, ast.Name) and (b.id in classes or b.id in PLAIN)) for c in held(n) for b in c.bases)
 
+    def testcase(n):
+        """Whether it is a unittest case by the name of a base, which may have a constructor."""
+        return any(getattr(b, "attr", getattr(b, "id", "")).endswith("TestCase") for c in held(n) for b in c.bases)
+
     def collected(n):
         """Whether its tests are run: named Test*, or a case."""
         return n.name.startswith("Test") or cased(n)
@@ -151,7 +155,7 @@ def _tests(tree, path):
                         walk([x for x in c.body if c is n or "::".join([path] + prefix + [n.name, getattr(x, "name", "")]) not in out],
                              prefix + [n.name], tags.union(*[of(x.decorator_list) | _tags_in(x.body, of) for x in held(n)]),
                              above + [m for x in held(n) for m in marks(x.decorator_list) + marks(_pytestmark(x.body)) + _switches(
-                                 x.body, {getattr(y, "name", "") for z in held(n) for y in z.body}, not cased(n))])
+                                 x.body, {getattr(y, "name", "") for z in held(n) for y in z.body}, not testcase(n))])
             elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name.startswith("test"):
                 where, line = "::".join([path] + prefix + [n.name]), n.lineno
                 got = tags | of(n.decorator_list)
