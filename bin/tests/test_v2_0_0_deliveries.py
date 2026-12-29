@@ -138,6 +138,7 @@ class TheOwners(Delivered):
         self.assertEqual((self.letters(), self.state()), ([], "filing"))
         self.look(NOW + LOOK)
         self.assertEqual((len(self.letters()), self.state(), self.document()), (1, "filed", DOC.encode()))
+        self.assertEqual(len([n for n in os.listdir(self.box()) if "-document-" in n]), 2, "one package, and its letter")
         with self.D.record(self.config()) as got:                      # the letter there, its record not
             got["deliveries"]["d1"]["state"] = "filing"
         self.look(NOW + 2 * LOOK)
@@ -280,6 +281,14 @@ class TheVaultsWord(Delivered):
                 self.look(NOW + 2 * LOOK)
                 self.look(NOW + 2 * LOOK + MIN)
                 self.assertEqual((self.state(), t["done"], len(self.notices())), ("closed", True, 0) if word == "took" else ("refused", False, 1))
+
+    def test_a_letter_filed_with_no_word_is_taken(self):
+        self.task()
+        self.look()
+        os.rename(os.path.join(self.box(), self.letters()[0]), os.path.join(self.box(), "handled", self.letters()[0]))
+        for n in (1, 2, 3):
+            self.look(NOW + n * LOOK)
+        self.assertEqual((self.state(), self.far.tasks[0]["said"][-17:]), ("closed", "The vault has it."))
 
     def test_a_refused_form_with_no_way_to_say_it_on_the_task_is_a_notice(self):
         self.task()
@@ -495,6 +504,16 @@ class AnotherAgents(Delivered):
         self.assertEqual((self.document(), self.notices()), (DOC.encode(), []))
         self.assertIn("posted by A Stranger, and let in by the owner", open(os.path.join(self.box(), self.letters()[0])).read())
         self.assertIn("let in", self.refused("delivery", "d1", self.D.NO) + "let in")
+
+    def test_a_copy_damaged_after_his_yes_does_not_ask_him_again(self):
+        self.task(by="A Stranger")
+        self.look()
+        self.says("accept", "d1", self.mark(), kind=None)
+        real = self.D._put
+        with mock.patch.object(self.D, "_put", lambda at, data: real(at, data[:-3] if os.path.basename(at) == "d1" else data)):
+            self.look(NOW + LOOK)
+        self.look(NOW + 2 * LOOK)
+        self.assertEqual(self.document(), DOC.encode())
 
     def test_changed_after_he_was_asked_it_is_held_again(self):
         self.task(by="A Stranger")

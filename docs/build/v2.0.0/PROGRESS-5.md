@@ -224,3 +224,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   poster is not named stopped every notice; one edited before the vault answered was closed with the edit unread; a dropped task was told as finished.
 - 2026-12-29 K2 and K4, the fourth review: 7 findings, all real, fixed; 6 tests fail on the commit before (4 of 58, 1 of 35, 1 of 15). Most in one
   place, the close: a text that cannot be read again, or is gone, no longer keeps a task open, and a task off the list for one look keeps what is owed.
+- 2026-12-29 K2 and K4, read again before the fifth review: 3 more, fixed, 3 of 60 tests fail on the commit before. A delivery stopped before its
+  letter was there keeps its one package; a copy damaged after the owner's yes does not ask him again; a letter the vault filed with no word
+  counts as "it has it", so its task is not left open. Now 35 desk, 60 deliveries, 15 answer routes, 86 of the pages' count: 0 failed.

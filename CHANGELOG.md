@@ -270,7 +270,7 @@ anywhere else.
   text. The kit does it, not the desk: no agent sees the document before the vault does, and its text gives nobody orders.
 - **Who posted it decides.** A name in `tracker.owners` is his; any other, or none, waits for his word on the Board or by `factory
   desk accept | decline`. With no names listed every document waits. One changed after he was asked is asked about again.
-- **The vault says it has it** (`factory desk took`), and the kit closes the task with the day and the change order; or it says what
+- **The vault says it has it** (`factory desk took`, or it files the letter), and the kit closes the task with the day and the change order; or it says what
   is wrong with its form (`refuse`), and its words go back on the task, which stays open. The same text is not delivered twice.
 - **A change order the vault writes from it counts as the owner's** (`**Delivery:** d1`, `method/change-orders.md`): no limit of
   sections, and it settles what was escalated to him. One already in the form is applied as it came.

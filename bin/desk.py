@@ -644,6 +644,10 @@ def _step(config, session, did, row, clock):
         state = "deliver"
     if state in ("deliver", "filing"):
         return _file(config, did, clock())
+    if state == "filed" and os.path.lexists(os.path.join(config.correspondence, config.mailbox(config.vault_stem), config.layout["handled"],
+                                                        d["package"] + ".md")):
+        _now(config, did, "filed", state="taken", taken=clock())
+        return "taken: the vault filed its letter"
     if state == "taken":
         return _close(config, session, did, d)
     if state == "refusing":
@@ -666,12 +670,17 @@ def _file(config, did, now):
     except OSError:
         data = b""
     if hashlib.sha256(data).hexdigest() != d["digest"]:            # the copy kept is not what was fetched: fetched again
-        _now(config, did, d["state"], state="new", digest=None, package=None)
+        if d.get("let_in"):                       # his yes was to that text, and holds for it
+            _now(config, did, d["state"], state="accepted")
+        else:
+            _now(config, did, d["state"], state="new", digest=None, package=None)
         return "not delivered: the copy kept is not the document that was fetched; it is fetched again"
     at = _local(config, now)
     base = mailnames.build(at.strftime("%Y-%m-%d"), name_of(config), "document-%s" % did)[:-3]
     name, n = base, 2
-    while any(os.path.lexists(os.path.join(f, name + end)) for f in (box, done) for end in ("", ".md")):
+    if d["state"] == "filing":                    # stopped before the letter was there: the same package, made whole
+        name = d["package"]
+    while d["state"] != "filing" and any(os.path.lexists(os.path.join(f, name + end)) for f in (box, done) for end in ("", ".md")):
         name, n = "%s-%d" % (base, n), n + 1
     if not _now(config, did, d["state"], state="filing", package=name):
         return None
