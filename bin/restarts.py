@@ -296,6 +296,13 @@ def ask(config, target, why, by="owner", now=None):
         refused = kitreport.refusal(config, why)
         if refused:
             raise repair.Refused("--why could not be reported to kit development as it is: %s" % refused)
+    os.makedirs(repair.folder(config), exist_ok=True)
+    with open(at(config, "asking.lock"), "a", encoding="utf-8") as h:
+        fcntl.flock(h, fcntl.LOCK_EX)             # two asked for at one moment: each its own number
+        return filed(config, target, why, by, now)
+
+
+def filed(config, target, why, by, now):
     have = requests(config)
     waits = [r["id"] for r in have if r["target"] == target and r["state"] in ("asked", "doing")]
     if waits:
@@ -531,6 +538,9 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep):
         j["asked"] = marks = asked(config)        # an agent the owner stopped and started while the turns ended is started too
         j["mcp"] = config.mcp["tmux_session"] in fleetagent.tmux_sessions()
         repair.write_json(restart_path(config), j)
+        for r in requests(config):
+            if r["id"] == j.get("request") and r.get("by") != "kit":
+                repair.note_try(config, "restart", [cause("factory")], r["id"], time.time())
         run(config, ["close", "--everything"])
         to("start")
     failed = []
@@ -609,7 +619,7 @@ def do(config, r, now=None):
         return finish(config, r, "refused", str(problem), now)
     r["state"] = "doing"
     save(config, r)
-    if r.get("by") != "kit":
+    if r.get("by") != "kit" and target != "factory":       # that one counts once its sessions are ended (go_on)
         repair.note_try(config, "restart", [cause(target)], r["id"], now)
     if target == "factory":
         begin(config, "settle", (was_running(config) or {}).get("agents") or [

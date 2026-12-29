@@ -41,6 +41,17 @@ class TheWhole(R.Base):
         self.assertEqual(w.said(), ["close --everything", "up builders", "up readers", "up wright", "begin rest"])
         self.assertTrue(all(e.get("FACTORY_START_WAIT") for a, e in w.calls if a[0] == "up"), "it undoes no owner's down")
 
+    def test_one_that_ends_no_session_costs_no_try(self):
+        import restarts
+        for theirs, tries in (("the owner is typing", {"restart:factory": 0}), (None, {"restart:factory": 1})):
+            with self.subTest(theirs=theirs), World(self) as w, mock.patch.object(restarts, "factory_up", w.run), \
+                    mock.patch.object(restarts, "wait_for", lambda check, **k: check()), \
+                    mock.patch.object(restarts, "working_now", lambda c: ([], None)):
+                restarts.ask(self.config(), "factory", "all of it hangs", by="wright")
+                with mock.patch.object(restarts, "in_use", lambda c: theirs):
+                    restarts.work(self.config(), "restarts")
+                self.assertEqual(repair.tried(self.config(), ["restart:factory"]), tries)
+
     def test_a_turn_that_does_not_end_is_named(self):
         clock = iter(range(0, 10 ** 6, 600))
         import restarts
@@ -148,6 +159,13 @@ class TheWhole(R.Base):
                            capture_output=True, text=True, env=dict(os.environ, FACTORY_TOML=self.toml, XDG_STATE_HOME=self.P("state")))
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("starting the factory again", r.stderr)
+        for ext, held in ((".owner", False), (".undone", True)):       # the owner's down ended it; their up, and it is the worker's again
+            os.makedirs(self.P("_tools/launch"), exist_ok=True)
+            with open(self.P("_tools/launch/+all" + ext), "w") as h:
+                h.write("5-5-5\n")
+            r = subprocess.run(["bash", os.path.join(KIT, "hooks", "drain_inbox", "drain-inbox.sh"), "builders"], input="{}",
+                               capture_output=True, text=True, env=dict(os.environ, FACTORY_TOML=self.toml, XDG_STATE_HOME=self.P("state")))
+            self.assertEqual("starting the factory again" in r.stderr, held, ext)
 
     def test_an_install_ends_the_one_a_halt_holds(self):
         import halt
@@ -385,6 +403,23 @@ class WhoWatchesIt(R.Base):
         self.assertIsNone(restarts.one_watcher(self.config(), wait=0))
         one.close()
         restarts.one_watcher(self.config(), wait=0).close()
+
+    def test_no_pass_runs_before_the_lock_is_got(self):
+        import fleetlib
+        import fleetwatch
+        import restarts
+        tries, passes = [], []
+
+        def once(config):
+            tries.append(1)
+            if len(tries) == 1:
+                raise OSError("read-only for a moment")
+            return None
+        with mock.patch.object(restarts, "one_watcher", once), mock.patch.object(fleetlib, "config", self.config), \
+                mock.patch.object(fleetwatch, "monitor_pass", lambda *a, **k: passes.append(1) or []), \
+                mock.patch.object(fleetwatch.time, "sleep", lambda s: self.assertLess(len(tries) + len(passes), 5)):
+            self.assertEqual(fleetwatch.main([]), 2)
+        self.assertEqual((len(tries), passes), (2, []))
 
     def test_a_turn_run_by_hand_is_no_start_of_the_factory(self):
         import restarts

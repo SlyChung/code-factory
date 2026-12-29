@@ -187,9 +187,9 @@ def digest_of(diff_bytes):
 
 # ---------------------------------------------------------------- the diff
 
-def parse(text):
+def parse(text, context=False):
     """A unified diff -> [(old path or None, new path or None, [(old line, new line, sign, words)])], a file each, in order;
-    the lines are those that change. Read by each hunk's own counts, as git reads it, so a changed line that looks like a
+    the lines are those that change, and with context every line of a hunk. Read by each hunk's own counts, as git reads it, so a changed line that looks like a
     header is a line. Refused: what a repair has no use for and a reader could miss (a rename, a mode, a link, a binary),
     a path outside the kit, and anything between the hunks that is none of a diff's lines."""
     def path(word):
@@ -225,7 +225,7 @@ def parse(text):
                     continue
                 if sign not in " +-":
                     raise Refused("the diff's line %d is none of its hunk's" % (n + 1))
-                if sign != " ":
+                if sign != " " or context:
                     old.append((at, to, sign, words))
                 if sign != "+":
                     at, left = at + 1, left - 1
@@ -353,10 +353,25 @@ def only_adds(old, new, rel, brought=()):
     return grown(was.body, now.body)
 
 
+def misplaced(text, old_of, new_of):
+    """The first line of a hunk that does not stand where the hunk's own numbers put it, or None: git finds a hunk's place by
+    its words and says nothing of other numbers, and the kit and the reader would look at another function than it changes."""
+    for a, b, every in parse(text, context=True):
+        sides = [(old_of(b or a) or "").split("\n"), (new_of(b or a) or "").split("\n")]
+        for at, to, sign, words in every:
+            for lines, n, there in ((sides[0], at, sign != "+"), (sides[1], to, sign != "-")):
+                if there and (not 0 < n <= len(lines) or lines[n - 1].rstrip("\r") != words.rstrip("\r")):
+                    return "%s:%d" % (b or a, n)
+    return None
+
+
 def judge_diff(text, old_of, new_of, kit=KIT):
     """What the diff may not do, and which code it is about. old_of, new_of(path): the file's text before and after, or
     None. -> its causes: `<file>:<function>` for each function it changes, the file where it changes none, the tests left
     out. The kit reads them off the diff, so one fault has one cause whatever words it is filed in."""
+    wrong = misplaced(text, old_of, new_of)
+    if wrong:
+        raise Refused("the diff's line numbers are not the file's at %s: make it with git diff, on the installed kit's file" % wrong)
     causes, brought = [], [os.path.basename(b).split(".")[0] for a, b, _ in parse(text) if a is None]
     for a, b, changes in parse(text):
         rel = b or a
@@ -979,11 +994,16 @@ def readers_own(config, pid, nothing, now=None):
                       "--nothing")
 
 
+OTHER_RELEASE = "was made on %s, and the kit is %s now: file it again where the fault is still there"
+
+
 def second_read(config, pid, wrong=None, now=None):
     """The second reader's answer. -> lines."""
     p = load(config, pid)
     if p.get("state") != "filed":
         raise Refused("%s is %s: a second reader answers for one just filed" % (pid, p.get("state")))
+    if p.get("release") != release_of(config):
+        raise Refused("%s %s" % (pid, OTHER_RELEASE % (p.get("release"), release_of(config))))
     p["read"] = {"wrong": wrong, "at": time.time() if now is None else now, "digest": p["digest"]}
     p["state"] = "refused" if wrong else "read"
     if wrong:
@@ -1164,7 +1184,8 @@ def carry(config, pid, now=None, kit=KIT, suites=None, after=None):
     own.write(p["diff_text"].encode("utf-8"))     # file on disk, which may be another by the time the suites are done
     own.flush()
     diff_file = own.name
-    why = shared(config, kit)
+    why = shared(config, kit) or (
+        "it " + OTHER_RELEASE % (p.get("release"), release_of(config)) if p.get("release") != release_of(config) else None)
     if why:
         return refused(config, p, why, clock())
     try:

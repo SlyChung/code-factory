@@ -288,6 +288,23 @@ class World:
 
 
 class WhatIsApplied(R.Base):
+    def test_one_read_on_another_release_is_not_applied(self):
+        p, q = self.read(), None
+        with mock.patch.object(repair, "release_of", lambda c: "v9"):
+            self.carry(p["id"])
+            self.assertEqual((self.state(p["id"]), self.toy()), ("refused", TOY))
+            q = self.proposal()
+        with self.assertRaises(repair.Refused) as got:
+            repair.second_read(self.config(), q["id"])
+        self.assertIn("file it again", str(got.exception))
+
+    def test_a_hunk_that_stands_elsewhere_than_it_says(self):
+        """git finds its place by its words, and the kit would judge another function."""
+        self.write_diff(DIFF.replace("@@ -1,", "@@ -7,").replace(" +1,", " +7,"))
+        with self.assertRaises(repair.Refused) as got:
+            self.proposal()
+        self.assertIn("line numbers are not the file's", str(got.exception))
+
     def test_the_diff_that_was_tested_whatever_became_of_the_file(self):
         p = self.read()
 
@@ -361,6 +378,18 @@ class Asked(R.Base):
             self.refused("nobody", "neither an agent")
             for stem in self.config().on_demand():
                 self.refused(stem, "for each job")
+
+    def test_two_asked_for_at_one_moment(self):
+        import restarts
+        import threading
+        real = restarts.judge
+        with World(self, up=("wright",)), mock.patch.object(restarts, "judge", lambda *a, **k: (time.sleep(0.5), real(*a, **k))):
+            both = [threading.Thread(target=self.ask, args=(t,)) for t in ("builders", "readers")]
+            for t in both:
+                t.start()
+            for t in both:
+                t.join()
+        self.assertEqual(sorted(r["target"] for r in restarts.requests(self.config())), ["builders", "readers"])
 
     def test_never_what_the_owner_stopped(self):
         with World(self, up=("wright",)):

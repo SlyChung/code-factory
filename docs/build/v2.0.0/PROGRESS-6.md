@@ -50,3 +50,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   out of reach, held by a test that reads the hooks; a kit half written is put back before anything starts; a factory with no watcher has
   its work begun by the timer; a restart the owner's down ended holds no agent; a down typed during a start is seen by it; the way back
   takes a half-applied repair's new files off; the project's name inside a longer word keeps a report back.
+- 2026-12-29 part 6, K1, review 9: 6 findings, all fixed, 7 checks failing first. A hunk whose numbers are not the file's is refused; a
+  repair read on one release is not applied on another; two restarts asked for at one moment each get a number; a whole restart costs a
+  try once it ends the sessions; the watcher runs no pass before it holds its lock; the Stop hook holds mail by the same rule as `quiet`.
