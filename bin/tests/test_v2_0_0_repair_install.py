@@ -99,6 +99,19 @@ class Install(Release2):
         with open(os.path.join(said[0].split(" in ")[-1], "bin", "toy.py")) as h:
             self.assertIn("return 42", h.read())
 
+    def test_the_way_back_takes_a_file_only_staged_off_too(self):
+        import wayback
+        for rel, text in (("bin/note.py", "a note\n"), ("bin/toy.py", TOY + "# more\n")):
+            with open(os.path.join(self.kit, rel), "w") as h:
+                h.write(text)
+        self.git("add", "bin/note.py")
+        said = []
+        wayback.as_released({"kit": self.kit, "tools": self.P("_tools")}, os.path.join(self.tmp, "way-back"), said.append)
+        self.assertEqual(self.git("status", "--porcelain", "--untracked-files=no"), "")
+        self.assertFalse(os.path.exists(os.path.join(self.kit, "bin", "note.py")))
+        with open(os.path.join(said[0].split(" in ")[-1], "bin", "note.py")) as h:
+            self.assertEqual(h.read(), "a note\n")
+
     def test_the_way_back_takes_one_stopped_half_way_off_whole(self):
         import wayback
         self.write_diff(DIFF + "--- /dev/null\n+++ b/bin/tests/test_toy_two.py\n@@ -0,0 +1,1 @@\n+import test_toy  # noqa\n")

@@ -679,7 +679,9 @@ def as_released(point, folder, out=print):
     """v2.0.0 (part 6, K1): the kit's files a repair changed or added since the install, off it before its checkout, which git
     refuses over them; kept beside the point as they were."""
     kit = point["kit"]
-    files = [f for f in _git(kit, "diff", "--name-only", "-z", "HEAD").stdout.split("\0") if f]
+    listed = lambda *more: [f for f in _git(kit, "diff", "--no-renames", "--name-only", "-z", *more, "HEAD").stdout.split("\0") if f]   # noqa: E731
+    new = listed("--cached", "--diff-filter=A")   # by `git add`: HEAD has none of them to put back
+    files = [f for f in listed() if f not in new]
     repairs = _repairs_folder(point)
     try:
         with open(os.path.join(repairs or "", "record.json"), encoding="utf-8") as h:
@@ -698,8 +700,9 @@ def as_released(point, folder, out=print):
                 added += [e["rel"] for e in json.load(h) if e.get("copy") is None and os.path.isfile(os.path.join(kit, e["rel"]))]
         except (OSError, ValueError, KeyError, TypeError):
             continue
-    if not files and not added:
+    if not files and not added and not new:
         return
+    added += [f for f in new if f not in added and os.path.lexists(os.path.join(kit, f))]
     base = os.path.join(os.path.dirname(folder), KIT_KEPT + datetime.date.today().isoformat())
     kept, n = base, 1
     while os.path.lexists(kept):
@@ -713,6 +716,10 @@ def as_released(point, folder, out=print):
         r = _git(kit, "checkout", "--quiet", "HEAD", "--", *files)
         if r.returncode != 0:
             raise RuntimeError("the kit's changed files could not be put back to its release: %s" % r.stderr.strip())
+    if new:
+        r = _git(kit, "rm", "--quiet", "--cached", "--force", "--", *new)
+        if r.returncode != 0:
+            raise RuntimeError("the files added to the kit's index could not be taken out of it: %s" % r.stderr.strip())
     for rel in added:
         if _git(kit, "ls-files", "--error-unmatch", "--", rel).returncode != 0:
             os.remove(os.path.join(kit, rel))

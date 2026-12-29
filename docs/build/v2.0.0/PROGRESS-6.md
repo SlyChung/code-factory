@@ -87,3 +87,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   more: the timer brings back all that ran; an MCP server that hangs is ended before each new try; a repair stopped half way with
   nobody at work on it is named by `factory repair status` and a refused install, with the undo that puts it back, and that undo
   keeps it off.
+- 2026-12-29 part 6, K1, review 20: 4 findings, all fixed, 3 tests and 2 fence checks failing first (CHECKS 3217). A session started as
+  the repair's reader (`claude --agent`) is no reader; a page's test is read by node's tap reporter, whatever its version's own;
+  after a machine's restart what is up is started again on the files put back, and no more; the way back takes off a file that was
+  only staged.

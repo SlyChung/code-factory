@@ -727,7 +727,7 @@ def run_tests(cwd, tests):
         tails.append(" / ".join([ln for ln in said.splitlines() if ln.strip()][-3:]))
         # unittest's last lines, or node's: # tests 3 (its reporter's sign before it differs)
         count = lambda shape: int((re.findall(shape, said, re.M) or [0])[-1])                                   # noqa: E731
-        ran += count(r"^Ran (\d+) tests? in") + count(r"^\W+tests (\d+)$") - count(r"\bskipped=(\d+)") - count(r"^\W+skipped (\d+)$")
+        ran += count(r"^Ran (\d+) tests? in") + count(r"^\S+ tests (\d+)$") - count(r"\bskipped=(\d+)") - count(r"^\S+ skipped (\d+)$")
         code = code or (0 if one.returncode == 5 else one.returncode)
     tail = " / ".join(tails)
     return (125, "no test ran: " + tail) if code == 0 and ran <= 0 else (code, tail)
@@ -738,7 +738,7 @@ def as_its_suite_does(test):
     page's by node."""
     where, rel = ("monitor", test[len("monitor/"):]) if test.startswith("monitor/") else ("", test)
     if test.endswith(".js"):
-        return where, ["node", "--test", rel]
+        return where, ["node", "--test", "--test-reporter=tap", rel]       # its own choice differs by its version
     return where, [sys.executable, "-B", "-m", "unittest", "discover", "-s", os.path.dirname(rel) or ".", "-p", os.path.basename(rel)]
 
 

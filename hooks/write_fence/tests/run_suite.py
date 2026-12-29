@@ -3069,8 +3069,11 @@ def v20_5_repair():
     record("v2.0.0 repair: ... and what is refused leaves no note", not os.path.exists(kept))
     B("v2.0.0 repair: its reader answers", m, answer, 0, **reader)
     record("v2.0.0 repair: ... by the note of it", os.path.exists(kept))
+    os.remove(kept) if os.path.exists(kept) else None
     B("v2.0.0 repair: ... never the session that filed it", m, answer, 2, "REPAIR")
     B("v2.0.0 repair: ... nor another subagent of its", m, answer, 2, "REPAIR", agent_type="general-purpose", **sub)
+    B("v2.0.0 repair: ... nor a session started as its reader", m, answer, 2, None, agent_type="repair-reader")
+    record("v2.0.0 repair: ... which leaves no note", not os.path.exists(kept))
     B("v2.0.0 repair: ... nor one the CLI does not name", m, answer, 2, "REPAIR", **sub)
     B("v2.0.0 repair: ... nor by the script's path", m, "python3 %s repair read p1 --nothing" % os.path.join(
         kit, "bin", "factorycli.py"), 2, "REPAIR")
@@ -3100,7 +3103,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           review_48b_disguised, review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3215
+CHECKS = 3217
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

@@ -236,6 +236,7 @@ class ItsTest(R.Base):
                            ("none.test.js", "const t = require('node:test');\nt.skip('x', () => 1);\n")):
             with open(os.path.join(self.tmp, "monitor", "tests", name), "w") as h:
                 h.write(text)
+        self.assertIn("--test-reporter=tap", repair.as_its_suite_does("monitor/tests/page.test.js")[1], "node 23's own is another")
         for name, code in (("test_page.py", 0), ("page.test.js", 0), ("bad.test.js", 1), ("none.test.js", 125)):
             if name.endswith(".js") and not shutil.which("node"):
                 continue

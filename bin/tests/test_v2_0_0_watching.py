@@ -469,10 +469,12 @@ class WhoWatchesIt(R.Base):
     def test_a_machine_that_stopped_is_the_timer_s_to_bring_back(self):
         c = self.config()
         with World(self) as w:
-            for boot, up in (("another", set(w.up)), (None, set())):
+            # one the owner started before the kit's look runs the repair's files; of what ran before, nothing is started here
+            for boot, up, again in (("another", {w.watch}, ["watcher"]), ("another", set(), []), (None, set(), [])):
                 w.up = up
-                repair.write_json(repair.applying_path(c), {"repair": "p1", "at": 1.0, "boot": boot, "ran": [w.watch, c.session("builders")]})
-                self.assertEqual(self.after(w, ["bin/fleetlib.py"]), [])
+                repair.write_json(repair.applying_path(c), {"repair": "p1", "at": 1.0, "boot": boot, "ran": [
+                    w.watch, c.monitor["tmux_session"], c.session("builders")]})
+                self.assertEqual(self.after(w, ["bin/fleetlib.py"]), again)
 
     def test_a_server_that_hangs_is_not_up(self):
         import restarts

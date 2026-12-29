@@ -114,7 +114,7 @@ RULES = {
     "OWNER_SHELL": "an agent's command never drops or empties its own environment's CLAUDECODE, by which a `factory` command tells an agent from the owner: read with quotes, backslashes and line continuations inside words removed, a command text that names it anywhere but as the pattern of grep, rg or git grep (the third review of #43), or lists it by a prefix expansion (${!CLAUDE@}), or runs env -S, or runs a `factory` command beside one that drops the environment (env -i, -, --ignore-env*, -u, by any path; exec -c; unset or export -n of a name built at run time; sudo, su), is refused for every agent type; a program that clears its own environment is past what the fence reads, and the command itself refuses a caller with Claude Code among its parents (the review of #43 and its second review)",
     "OUTSIDE_SESSION": "an agent starts no process outside its own session, whose parents would not be the agent's: tmux but its reads (ls, list-*, has-session, show-*, capture-pane, display without #()) and a send-keys with no target, to its own pane (the third review of #43); at, batch, systemd-run, crontab (but -l), screen (the second review of #43)",
     "KIT": "the installed kit (the checkout this fence came from, or --kit) is written by no agent, by any tool, in an update window or out of one: a repair the millwright files goes in by the kit's own process, once a second reader has passed it (v2.0.0); a program that writes the kit is past what the fence reads, and the charter carries that rule (v20.5)",
-    "REPAIR": "`factory repair file`, `report`, `tell` and `restart` are the millwright's: every other agent is refused them; `read`, a second reader's answer on a repair, is run by the millwright's subagent repair-reader alone, named in the hook input's agent_type, never by the session that filed it; `undo`, `scout` and `again` are the owner's alone, refused to every agent (OWNER_ONLY), and the command refuses a Claude Code caller itself; `show` and `status` only read (v20.5; v2.0.0)",
+    "REPAIR": "`factory repair file`, `report`, `tell` and `restart` are the millwright's: every other agent is refused them; `read`, a second reader's answer on a repair, is run by the millwright's subagent repair-reader alone, named in the hook input's agent_type, and its agent_id, never by the session that filed it or a session started as it (`claude --agent`); `undo`, `scout` and `again` are the owner's alone, refused to every agent (OWNER_ONLY), and the command refuses a Claude Code caller itself; `show` and `status` only read (v20.5; v2.0.0)",
     "WINDOW_CHECK": "`factory window check`, the read-back of an open update window, is the millwright's: every other agent is refused it; `factory verify` stays the owner's (v18.1)",
     "RULES_UPKEEP": "the millwright writes a crew repository's CLAUDE.md below its first import line, with the Write and Edit tools, and adds no import line; the import line stays the update window's: an open window that lists the file lets the millwright change it whole, with the Write or Edit tool, never by a shell write (v18.1), and no other agent changes it at all",
     "OWNER_MAIL": "the vault writes the owner one letter a day, by the Write tool, in its own name and dated today; a second only when it asks `an emergency`",
@@ -634,6 +634,8 @@ class Fence:
         tool = payload.get("tool_name")
         inp = payload.get("tool_input")
         self.sub, self.answer = payload.get("agent_type"), None
+        if not payload.get("agent_id") and self.sub == REPAIR_READER:
+            self.sub = None                       # `claude --agent repair-reader`: a whole session of its own, no subagent
         self.judge_read_only_subagent(payload.get("agent_type"), tool, inp)
         self.judge_housekeeper(payload.get("agent_type"), tool, inp)
         self.judge_inspector_subagent(payload.get("agent_type"), tool, inp, payload.get("agent_id"))
@@ -972,7 +974,7 @@ class Fence:
         # the kit's own scripts, run by an interpreter or by path, are `factory` by another name
         for c in scan.commands:
             if c.name == "factory" and c.args[:2] not in READ_ONLY_FACTORY and not (
-                    sub == REPAIR_READER and c.args[:2] == ["repair", "read"]):         # v2.0.0: its answer
+                    self.sub == REPAIR_READER and c.args[:2] == ["repair", "read"]):         # v2.0.0: its answer
                 raise Refusal("SUBAGENT_WRITES", "%s is a read-only subagent and `factory %s` changes the factory; lane "
                               "missed: none, it reports to its parent, which runs it" % (sub, " ".join(c.args[:2])))
             if c.name == "factory" and c.args[:2] == ["repair", "read"] and getattr(self, "kind", None) == "millwright":

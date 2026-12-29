@@ -469,9 +469,8 @@ def after_repair(config, files):
         j = repair.read_json(repair.applying_path(config), None)
         if isinstance(j, dict):                   # what a repair ended is started on the files put back too, though it is not up now
             ran, agents = set(j.get("ran") or []), {config.session(s) for s in config.agents}
-            if j.get("boot") not in (None, boot_id()) or ran & agents and not up & agents:
-                return None                       # the machine, or all of tmux, stopped since: the timer brings back all that ran
-            up |= ran
+            if j.get("boot") in (None, boot_id()) and (up & agents or not ran & agents):
+                up |= ran                         # else the machine, or all of tmux, stopped since: the timer brings back what ran
             repair.write_json(repair.applying_path(config), dict(j, ran=sorted(up), boot=boot_id()))
         if stopped(config):                       # the rest is down: the owner's next start reads the new files
             up = {s for s in up if s == config.monitor["tmux_session"]}
