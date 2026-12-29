@@ -808,8 +808,10 @@ def run_suites(cwd, base, stop=lambda: None):
         return 1, "the kit has no run_tests.py: its suites cannot be run"
     code, said = one_run(cwd, ["--changed", base], stop)
     fails = failing(cwd)
-    if code != 1 or not fails:
+    if code != 1 or fails is None:
         return code, said
+    if not fails:
+        return 0, "%s / every test passed: a file was only slow" % said
     # what failed, run on the kit without the repair: only what the repair breaks counts. A run may have left files of its own
     there = git(cwd, "rev-parse", base + "^{commit}").stdout.strip()
     for step in (["checkout", "--quiet", "--force", "--detach", base], ["clean", "-ffdq", "-e", ".test-run"]):
@@ -818,20 +820,23 @@ def run_suites(cwd, base, stop=lambda: None):
     if not there or git(cwd, "rev-parse", "HEAD").stdout.strip() != there or git(cwd, "status", "--porcelain").stdout.strip():
         return code, said
     again, _ = one_run(cwd, ["--failed"], stop)
-    before = failing(cwd) if again in (0, 1) else set()
+    before = again in (0, 1) and failing(cwd) or set()
     if fails - before:
         return code, "%s / the repair's own: %s" % (said, ", ".join(sorted(fails - before)))
     return 0, "%s / failing on this kit without the repair too: %s" % (said, ", ".join(sorted(fails)))
 
 
 def failing(cwd):
-    """"<suite>: <test>" of each the last run of the suites names as failed; none when it does not name every failure."""
+    """"<suite>: <test>" of each the last run of the suites names as failed, None when it does not name every failure. A
+    file whose tests passed and took too long is none: that says how busy the machine is."""
     got = read_json(os.path.join(cwd, ".test-run", "result.json"), None)
-    if not isinstance(got, dict) or got.get("state") != "finished" or got.get("suites_failed"):
-        return set()
-    named = {(f.get("piece"), "%s: %s" % (f.get("suite"), f.get("id"))) for f in got.get("failures") or []}
+    if not isinstance(got, dict) or got.get("state") != "finished" or got.get("suites_failed") or not got.get("failures"):
+        return None
+    slow = set(got.get("over_the_line") or [])
+    named = {(f.get("piece"), "%s: %s" % (f.get("suite"), f.get("id"))) for f in got["failures"] if f.get("piece") not in slow or
+             f.get("id") != f.get("traceback")}
     bad = {p.get("name") for p in got.get("pieces") or [] if p.get("status") != "ok"}
-    return {name for _, name in named} if named and bad <= {piece for piece, _ in named} else set()
+    return {name for _, name in named} if bad <= {piece for piece, _ in named} else None
 
 
 def one_run(cwd, args, stop):

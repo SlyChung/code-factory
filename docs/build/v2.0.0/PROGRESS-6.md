@@ -131,3 +131,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   more definition of a subagent; how a start is run), brought up to date.
 - 2026-12-29 part 6, K1, review 33: 1 finding, fixed, its test failing first (5 cases). A fault is told with a diff that applies to the
   installed kit, or with none: any other text went out as it was.
+- 2026-12-29 part 6, K1, review 34: 1 finding, fixed, its test failing first. A test file that passed and only took too long, on a busy
+  machine, fails no repair.

@@ -886,6 +886,19 @@ class TheCopy(R.Base):
         self.assertEqual(repair.git(copy, "remote").stdout, "", "and no way back to the kit")
         self.assertEqual(repair.run_suites(copy, "HEAD")[0], 1, "a kit with no runner cannot show that they pass")
 
+    def test_a_file_that_was_only_slow_is_no_failure(self):
+        slow = lambda took: {"suite": "bin", "piece": "bin:x", "id": "bin:x took %ds" % took, "traceback": "bin:x took %ds" % took}      # noqa: E731
+        for took, failed, bad, code in ((80, [], [], 0), (83, [{"suite": "bin", "piece": "y", "id": "t", "traceback": "no"}], ["y"], 1),
+                                        (80, [], ["z"], 1)):
+            copy = repair.throwaway(self.kit)
+            self.addCleanup(shutil.rmtree, os.path.dirname(copy), ignore_errors=True)
+            with open(os.path.join(copy, "run_tests.py"), "w"):
+                pass
+            with self.subTest(failed=failed, bad=bad), mock.patch.object(repair, "one_run", return_value=(1, "total")), mock.patch.object(
+                    repair, "read_json", side_effect=[{"state": "finished", "over_the_line": ["bin:x"], "failures": [slow(took)] + failed,
+                                                       "pieces": [{"name": n, "status": "failed"} for n in bad]}] + [None] * 3):
+                self.assertEqual(repair.run_suites(copy, "HEAD")[0], code)
+
     def test_a_test_that_fails_without_the_repair_too_is_not_the_repair_s(self):
         runner = ("import json, os, sys\nfails = [n for n in ('a', 'b') if os.path.exists(n + '.bad')]\nos.makedirs('.test-run', exist_ok=True)\n"
                   "json.dump({'state': 'finished', 'failures': [{'suite': 'bin', 'piece': n, 'id': n} for n in fails],\n"
