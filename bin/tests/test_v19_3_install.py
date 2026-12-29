@@ -134,7 +134,7 @@ class FirstJobs(Install):
         self.up.add("planner")
         r = self.run_board("add", "goal", "p2-gauge8", "the phase's first goal", where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
-        r = self.run_board("add", "task", "p2-gauge8", "--owner", "builders", "its first task", where="planner")
+        r = self.run_board("add", "task", "p2-gauge8", "--component", "store", "its first task", where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)       # the review of #45 (planner 6): a goal with no task is half
         self.idle(NOW + MIN)                               # planned, and keeps its phase's job
         self.turn(NOW + 2 * MIN)

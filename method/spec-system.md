@@ -15,7 +15,7 @@ How a factory's vault writes what it is aiming at and how it gets there.
 ```
 Home.md          the front page and the board's views
 Rules.md         this project's rules, added to the kit's
-Components.md    which repository belongs to which trade
+Components.md    what each space is for
 Glossary.md      the spec's terms
 Specs/           one page per capability: the manual
   Interfaces/    the contracts between components
@@ -223,7 +223,7 @@ tags: [task]
   run:: owner · it needs root
 ```
 
-- `builds` links the exact sections. `component` names the repository, never the trade.
+- `builds` links the exact sections. `component` names the space, never the agent.
 - `rank` orders tasks within their phase, and the vault sets it; **the planner writes the orders of the task
   nearing opening with the lowest rank in its phase.** **A `component: vault` chore is the vault's:** an order on its list;
   the inspector rules.

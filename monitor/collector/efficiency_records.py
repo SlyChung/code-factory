@@ -481,15 +481,17 @@ def _gained(vault):
                                        for r in o.get("rulings") or [] if r.get("verdict") == "deny"] for t, item in rec.tasks.items() if item.get("gained")}
 
 
-def read(vault, mail, runs, roster, owner, crew, kit=None, tz=datetime.timezone.utc):
+def read(vault, mail, runs, roster, owner, crew, kit=None, tz=datetime.timezone.utc, names=None):
     """-> {history, done, proven, tasks_done, mistakes, rework_from, active}. roster: {stem: type}; crew: {repository
-    path: trade}; tz: the project's time zone, for days."""
+    path: trade}; names: {repository path: its space}, the folder's name where it is not given; tz: the project's time zone, for
+    days."""
     import board
     tasks = read_tasks(vault)
     history = board_history(vault)
     if history is None:      # not a repository: the board as it stands
         history = {tid: [(t["t"], t["state"])] for tid, t in tasks.items()}
-    by_component = {os.path.basename(repo): trade for repo, trade in crew.items()}
+    names = {repo: (names or {}).get(repo) or os.path.basename(repo) for repo in crew}
+    by_component = {names[repo]: trade for repo, trade in crew.items()}
     letters = read_letters(mail, _known(vault) if board.exists(vault) else naming.Known(tasks=set(tasks) | set(history)))
     # v21.9: each letter looked at once here, never all of them again for a task or a work package
     packaged, sent = {}, {}                       # {task: the first trade given a package for it}; {(sender, task): [t]}
@@ -560,10 +562,10 @@ def read(vault, mail, runs, roster, owner, crew, kit=None, tz=datetime.timezone.
             mistakes.append({"kind": r["kind"], "agent": r["agent"], "sub": "", "task": r["task"], "t": r["t"]})
     commits, edits = {}, []
     for repo, trade in crew.items():
-        edits += [{"repo": os.path.basename(repo), "t": t, "sha": sha, "subject": subject}
+        edits += [{"repo": names[repo], "t": t, "sha": sha, "subject": subject}
                   for t, sha, subject in rules_edits(repo)]        # v17.4 (K4)
         for t, s in commit_subjects(repo):
-            commits.setdefault(os.path.basename(repo), []).append((t, s.startswith("Revert ")))
+            commits.setdefault(names[repo], []).append((t, s.startswith("Revert ")))
             if s.startswith("Revert "):
                 mistakes.append({"kind": "revert", "agent": trade, "sub": "", "task": None, "t": t})
     if kit:

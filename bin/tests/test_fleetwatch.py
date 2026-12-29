@@ -59,6 +59,16 @@ dir = "readers"
 TASK = "---\ntype: task\nid: {id}\ngoal: \"[[p1-clock1]]\"\nstate: {state}\nrank: 1\n---\n# {id} · a task\n"
 
 
+def make_repository(path):
+    """A repository with no commit yet, as `git init` leaves one, unless there is one."""
+    git = os.path.join(path, ".git")
+    if not os.path.exists(git):
+        for d in ("objects", "refs/heads"):
+            os.makedirs(os.path.join(git, d))
+        with open(os.path.join(git, "HEAD"), "w") as h:
+            h.write("ref: refs/heads/main\n")
+
+
 class Watch(unittest.TestCase):
     def setUp(self):
         self.root = os.path.realpath(tempfile.mkdtemp(prefix="fleet-watch-"))
@@ -66,6 +76,7 @@ class Watch(unittest.TestCase):
         for d in ("vault/Board/Tasks/p1-clock1", "orchestrator", "planner", "builders", "readers", "mail/builders/handled",
                   "mail/readers", "mail/keeper", "mail/orchestrator", "mail/planner", "mail/owner", "mail/runs/running"):
             os.makedirs(os.path.join(self.root, d), exist_ok=True)
+        self.spaces = {k: dict(v) for k, v in self.SPACES.items()}
         self.write_config()
         self.poked, self.down, self.gate_shut = [], set(), False
         self.started(NOW - 86400)           # v17.3 (K1): a factory whose watcher first ran a day ago
@@ -80,10 +91,30 @@ class Watch(unittest.TestCase):
         with open(path, "w") as h:
             json.dump({"t": t}, h)
 
+    # v2.0.0 (part 2, K1): the toy factory's spaces, {name: its settings}; each one's folder is an empty repository
+    SPACES = {"store": {"room": "builders"}, "gauge": {"room": "builders"}, "shelf": {"room": "readers"}}
+
     def write_config(self, extra=""):
         self.toml = os.path.join(self.root, "factory.toml")
+        self._extra = extra
+        text = CONFIG.format(root=self.root, extra=extra)
+        for name, s in self.spaces.items():
+            if "[agents.%s]" % s["room"] in text:
+                make_repository(os.path.join(self.root, s.get("dir") or os.path.join(s["room"], name)))
+                text += "\n[spaces.%s]\n" % name + "".join("%s = %s\n" % (k, json.dumps(v)) for k, v in s.items())
         with open(self.toml, "w") as h:
-            h.write(CONFIG.format(root=self.root, extra=extra))
+            h.write(text)
+
+    def no_repository(self, name="store"):
+        """A space whose folder is no repository, for a test whose orders name commits that nothing holds."""
+        s = self.spaces[name]
+        shutil.rmtree(os.path.join(self.root, s.get("dir") or os.path.join(s["room"], name), ".git"))
+
+    def space(self, name, room, **more):
+        """The space, in that room from now on."""
+        if self.spaces.get(name) != dict(more, room=room):
+            self.spaces[name] = dict(more, room=room)
+            self.write_config(self._extra)
 
     def config(self):
         import factory_config

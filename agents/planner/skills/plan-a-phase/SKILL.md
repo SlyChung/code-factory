@@ -17,7 +17,8 @@ missing and where you looked; stop at the first "no" for that part of the phase.
    If there is, write each: `factory board add goal p<n>-<words> "<title>"`, linked to the goals it comes after.
    If not, a `goal` gap.
 3. **Is there enough to write each goal's tasks?** Have `task-drafter` draft them from the passages `spec-reader`
-   returned. Write each task (`factory board add task <goal> "<title>"`), one owner each, linked to the tasks it comes after, and its requirements
+   returned. Write each task (`factory board add task <goal> "<title>" --component <space>`): **name its one space, never
+   an agent; the space's room says who gets it.** Link it to the tasks it comes after, and write its requirements
    **word for word from the spec**, so the inspector checks the words the spec holds, each with its spec ID: `factory
    board add requirement <task> "<sentence>" --spec <section>-r<n>`. A requirement you cannot test as written is a
    `task` gap; the goal's other tasks are still written. **Put each task on a list:** must finish, naming the goal's

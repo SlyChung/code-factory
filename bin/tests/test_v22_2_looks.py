@@ -17,6 +17,9 @@ from test_v22_2_inspections import BOARD, CONFIG, EXCEPTIONS, MIN, NOW  # noqa: 
 class LightOrStrict(I.Inspected):
     """K3."""
 
+    def strict_in(self, paths, name="alpha"):
+        self.space(name, "smiths", strict=paths)
+
     def strict(self, oid):
         return [w for _, w in self.ins.strict_why(self.config(), self.rec(), self.o(oid))]
 
@@ -110,18 +113,36 @@ class LightOrStrict(I.Inspected):
         self.not_ruled(oid, self.answer(oid, risk="strict"), "names none of the three")
 
     def test_a_path_the_setting_names_always_counts(self):
-        self.write_config(CONFIG + BOARD + '[board.strict_paths]\nalpha = ["store/", "*.sql"]\n')
+        self.strict_in(["store/", "*.sql"])
         light = self.report(files={"tests/test_clock.py": "x = 2\n", "storefront.py": "s = 1\n"})
         self.assertEqual(self.strict(light), [])
         self.filed(light, self.answer(light))
         strict = self.report(files={"store/clock.py": "a = 2\n"})
-        self.assertIn("it changes store/clock.py, which board.strict_paths always counts", self.strict(strict))
+        self.assertIn("it changes store/clock.py, which spaces.alpha.strict always counts", self.strict(strict))
         self.not_ruled(strict, self.answer(strict), "never lowers it")
         self.filed(strict, self.answer(strict, risk="strict"))
 
+    def test_a_space_that_is_gone_from_the_settings_counts(self):
+        self.strict_in(["store/"])
+        oid = self.report(files={"store/clock.py": "a = 2\n"})
+        self.space("alpha-lib", "smiths", dir="smiths/alpha", strict=["store/"])
+        del self.spaces["alpha"]
+        self.write_config()
+        self.assertIn("alpha is no space of this factory", self.strict(oid)[0])
+
+    def test_a_path_of_the_vault_counts(self):
+        import inspections
+        config, rec, oid = self.config(), self.rec(), self.report()
+        for name, value in (("repository", lambda *a: ("vault", config.vault_dir)), ("touched", lambda *a: ["Specs/Interfaces/Clock.md"])):
+            self.addCleanup(setattr, inspections, name, getattr(inspections, name))
+            setattr(inspections, name, value)
+        self.assertEqual(inspections.strict_why(config, rec, self.o(oid)), [])
+        config.board["vault_strict"] = ["Specs/Interfaces/"]
+        self.assertIn("which board.vault_strict always counts", inspections.strict_why(config, rec, self.o(oid))[0][1])
+
     def test_a_path_that_cannot_be_told_counts(self):
-        self.write_config(CONFIG + BOARD + '[board.strict_paths]\nbeta = ["store/"]\n')
-        self.assertIn("cannot be told", self.strict(self.reported("beta"))[0])     # beta has no repository here
+        self.strict_in(["store/"], "beta")
+        self.assertIn("cannot be told", self.strict(self.reported("beta"))[0])     # beta has no such commit
 
     def test_the_likely_failures_deny_a_strict_order_only(self):
         for question in ("failed write", "two at once", "wrong permission"):
@@ -133,17 +154,17 @@ class LightOrStrict(I.Inspected):
 
 
     def test_a_file_moved_out_of_a_strict_path_counts(self):
-        self.write_config(CONFIG + BOARD + '[board.strict_paths]\nalpha = ["store/"]\n')
+        self.strict_in(["store/"])
         os.makedirs(os.path.join(self.repo, "db"))
         self.git("mv", "store/clock.py", "db/clock.py")
         self.assertIn("it changes store/clock.py", self.strict(self.report(files={}))[0])
 
     def test_a_name_past_ascii_counts(self):
-        self.write_config(CONFIG + BOARD + '[board.strict_paths]\nalpha = ["store/", "*.sql"]\n')
+        self.strict_in(["store/", "*.sql"])
         self.assertIn("it changes store/caf\u00e9.sql", self.strict(self.report(files={"store/caf\u00e9.sql": "a\n"}))[0])
 
     def test_every_commit_since_the_pick_counts_and_what_a_merge_brought_in(self):
-        self.write_config(CONFIG + BOARD + '[board.strict_paths]\nalpha = ["store/"]\n')
+        self.strict_in(["store/"])
         oid = self.board.add_order(self.vault, "p1-t1302-smiths", "smiths", NOW, who="planner", covers=self.reqs,
                                    extra={"kind": "tests"})
         self.board.settle(self.vault, NOW)
@@ -168,7 +189,7 @@ class LightOrStrict(I.Inspected):
         self.assertIn("it changes store/clock.py", self.strict(merge)[0])
 
     def test_a_path_written_from_the_folder_it_is_in_counts(self):
-        self.write_config(CONFIG + BOARD + '[board.strict_paths]\nalpha = ["./store/"]\n')
+        self.strict_in(["./store/"])
         self.assertIn("it changes store/clock.py", self.strict(self.report(files={"store/clock.py": "a = 3\n"}))[0])
 
     def test_a_folder_by_pattern_counts(self):
@@ -176,12 +197,17 @@ class LightOrStrict(I.Inspected):
                                              ("api/v*/", "api/v2/clock.py"), ("db/**/*.sql", "db/1.sql"),
                                              ("db/**/*.sql", "db/a/b/2.sql"), ("./", "ui/page.py"), (".", "ui/page2.py"))):
             with self.subTest(pattern=pattern):
-                self.write_config(CONFIG + BOARD + "[board.strict_paths]\nalpha = [\"%s\"]\n" % pattern)
+                self.strict_in([pattern])
                 self.assertIn("it changes " + path, self.strict(self.report(files={path: "a = 3\n"}, at=NOW + n * MIN))[0])
 
-    def test_a_repository_nobody_has_makes_every_order_strict(self):
-        self.write_config(CONFIG + BOARD + '[board.strict_paths]\nalpha_lib = ["store/"]\n')
-        self.assertIn("board.strict_paths names alpha_lib, which is no repository", self.strict(self.report())[0])
+    def test_an_order_whose_space_is_not_known_counts_once_a_space_has_the_setting(self):
+        import unittest.mock as mock
+        import places
+        oid = self.report(files={"README": "y\n"})
+        with mock.patch.object(places, "repo_of", lambda rec, o: None), mock.patch.object(self.ins, "_holds", lambda *a: False):
+            self.assertEqual(self.strict(oid), [])
+            self.strict_in(["store/"])
+            self.assertEqual(self.strict(oid), ["a space's `strict` is set, and the order's space is not known"])
 
 
 class SecondLook(I.Inspected):

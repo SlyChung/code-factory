@@ -51,16 +51,22 @@ class Board(W.Watch):
         return subprocess.run([sys.executable, FACTORY, "board"] + list(args), capture_output=True, text=True, env=env, cwd=os.path.join(self.root, where))
 
     def new_task(self, *title, goal="p1-clock1", owner="builders", component=None):
-        """`factory board add task` by the planner. -> the name the kit gave it."""
+        """`factory board add task` by the planner, in a space of the owner's room. -> the name the kit gave it."""
+        component = component or {"builders": "store", "readers": "shelf"}.get(owner)
+        if component and (component not in self.spaces or self.spaces[component]["room"] != owner):
+            self.space(component, owner)
         r = self.run_board("add", "task", goal, *(title or ("a piece",)), "--owner", owner,
                            *(["--component", component] if component else []), where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout.split()[0]
 
     def owned_by(self, stem, task="p1-t2-builders"):
-        """The task, given to that agent. -> its name now."""
+        """The task, given to that agent, whose room its space is in from then on. -> its name now."""
         name = self.board.known(self.vault).get("tasks", task)
         if not name.endswith("-" + stem):
+            component = self.board.load(self.vault).tasks[name]["front"].get("component")
+            if component in self.spaces:
+                self.space(component, stem)
             self.board.run(["set", name, "owner=" + stem], self.config(), "owner", W.NOW, out=lambda *a: None)
             name = self.board.known(self.vault).get("tasks", task)
         return name

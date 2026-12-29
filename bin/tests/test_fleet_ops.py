@@ -692,7 +692,7 @@ class TestRepoNew(Sandbox):
         return result
 
     def test_success_makes_repo_with_empty_first_commit(self):
-        result = self.run_script("fleet-repo-new", "daemons", "alpha", "beta_2")
+        result = self.run_script("fleet-repo-new", "x", "alpha", "beta_2")
         self.assertEqual(result.returncode, 0, result.stderr)
         for name in ("alpha", "beta_2"):
             repo = os.path.join(self.root, "daemons", name)
@@ -703,44 +703,54 @@ class TestRepoNew(Sandbox):
         self.assertEqual(self.last_status(), "ok")
 
     def test_review_focus_5_bad_name_creates_nothing_even_for_the_good_names(self):
-        for bad in ("Upper", "has space", "dash-name", "1lead", "", "a/b", "..", ".hidden", "x" * 65, "ünï"):
-            self.refused("jobs", "good_one", bad, "good_two")
+        for bad in ("Upper", "has space", "trail-", "the vault", "t2", "vault", "1lead", "", "a/b", "..", ".hidden", "x" * 65, "ünï"):
+            self.refused("y", "good_one", bad, "good_two")
 
     def test_review_focus_5_existing_directory_creates_nothing(self):
         os.makedirs(os.path.join(self.root, "daemons", "taken"))
-        self.refused("daemons", "fresh", "taken")
+        self.refused("x", "fresh", "taken")
         self.assertFalse(os.path.exists(os.path.join(self.root, "daemons", "fresh")))
 
-    def test_a_name_that_exists_in_another_trade_or_at_the_root_is_refused(self):
-        os.makedirs(os.path.join(self.root, "jobs", "elsewhere"))
-        os.makedirs(os.path.join(self.root, "rootrepo"))
-        self.refused("daemons", "elsewhere")
-        self.refused("daemons", "rootrepo")
+    def test_the_name_of_another_space_or_of_an_agent_is_refused(self):
+        self.assertEqual(self.run_script("fleet-repo-new", "y", "elsewhere").returncode, 0)
+        self.refused("x", "elsewhere")
+        self.refused("x", "else-where", "else_where")     # one name to a reader
+        self.refused("x", "z")
 
     def test_duplicate_and_unknown_trade_and_missing_args(self):
-        self.refused("daemons", "same", "same")
+        self.refused("x", "same", "same")
         self.refused("notatrade", "name_a")
         self.refused("data", "name_a")
-        self.refused("daemons")
+        self.refused("x")
 
     def test_a_broken_git_removes_only_the_directory_it_just_made(self):
-        result = self.run_script("fleet-repo-new", "daemons", "alpha", env_extra={"PATH": "/nonexistent"})
+        result = self.run_script("fleet-repo-new", "x", "alpha", env_extra={"PATH": "/nonexistent"})
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(os.path.exists(os.path.join(self.root, "daemons", "alpha")))
 
-    def test_trades_default_to_the_trade_agents_dirs_and_an_explicit_list_wins(self):
-        self.assertEqual(factory_config.load(self.toml).ops["trades_dirs"], TRADES + ["nolive"])  # a trade of one repository too
-        self.config["ops"]["trades_dirs"] = ["jobs"]
-        self.save_config()
-        self.refused("daemons", "alpha")
-        self.assertEqual(self.run_script("fleet-repo-new", "jobs", "alpha").returncode, 0)
+    def test_it_writes_the_entry_and_the_file_says_what_it_said_before(self):
+        with open(self.toml, encoding="utf-8") as h:
+            before = h.read()
+        self.assertEqual(self.run_script("fleet-repo-new", "x", "alpha", "--test", "make check").returncode, 0)
+        with open(self.toml, encoding="utf-8") as h:
+            self.assertTrue(h.read().startswith(before.rstrip("\n")))
+        alpha = factory_config.load(self.toml).spaces["alpha"]
+        self.assertEqual((alpha["room"], alpha["dir"], alpha["test"], alpha["branch"]),
+                         ("x", os.path.join(os.path.realpath(self.root), "daemons", "alpha"), "make check", "main"))
 
-    def test_the_stem_pattern_comes_from_the_config(self):
-        self.config["naming"] = {"stem_pattern": "[a-z]{1,12}"}
-        self.save_config()
-        self.refused("jobs", "beta_2")       # an underscore and a digit: fine by default, not by this pattern
-        self.refused("jobs", "waytoolongname")
-        self.assertEqual(self.run_script("fleet-repo-new", "jobs", "beta").returncode, 0)
+    def test_a_space_deeper_in_the_room(self):
+        self.assertEqual(self.run_script("fleet-repo-new", "x", "alpha", "--dir", "group/inner").returncode, 0)
+        self.assertEqual(factory_config.load(self.toml).spaces["alpha"]["dir"],
+                         os.path.join(os.path.realpath(self.root), "daemons", "group", "inner", "alpha"))
+        self.refused("x", "beta", "--dir", "../jobs")
+        self.refused("x", "beta", "--dir", "group/inner/alpha")        # inside a repository
+        self.refused("x", "beta", "--dir", "front end")                # a path the merge trigger cannot carry
+
+    def test_a_file_that_would_not_load_is_refused_and_nothing_is_made(self):
+        with open(self.toml, "a", encoding="utf-8") as h:
+            h.write('\n[spaces.al_pha]\nroom = "y"\n')
+        self.refused("x", "al-pha")
+        self.assertFalse(os.path.exists(os.path.join(self.root, "daemons", "al-pha")))
 
 
 # ---------------------------------------------------------------------------------------------- fleet-env-promote
@@ -1031,7 +1041,7 @@ class TestRenderSeal(unittest.TestCase):
 
 SCRIPTS = {
     "fleet-apply": ["jobs/pipe_a"],
-    "fleet-repo-new": ["daemons", "zzz"],
+    "fleet-repo-new": ["x", "zzz"],
     "fleet-env-promote": ["toy_x"],
     "fleet-seal": ["/nonexistent"],
 }
@@ -1071,14 +1081,14 @@ class TestConfig(Sandbox):
 
     def test_a_broken_or_incomplete_factory_toml_stops_with_exit_1(self):
         write(self.toml, "[project\nname = ")
-        self.assert_nothing_done(self.run_script("fleet-repo-new", "daemons", "zzz"))
+        self.assert_nothing_done(self.run_script("fleet-repo-new", "x", "zzz"))
         write(self.toml, '[project]\nname = "Toyshop"\nroot = "%s"\n[owner]\nname = "Owner"\n[layout]\nvault = "v"\ncorrespondence = "correspondence"\n[agents.a]\ntype = "vault"\n[agents.b]\ntype = "vault"\n' % self.root)
-        self.assert_nothing_done(self.run_script("fleet-repo-new", "daemons", "zzz"))  # two vaults
+        self.assert_nothing_done(self.run_script("fleet-repo-new", "x", "zzz"))  # two vaults
 
     def test_the_run_log_path_comes_from_the_config(self):
         self.config["ops"]["run_log"] = "logs/ops/runs.tsv"
         self.save_config()
-        self.assertEqual(self.run_script("fleet-repo-new", "daemons", "zzz").returncode, 0)
+        self.assertEqual(self.run_script("fleet-repo-new", "x", "zzz").returncode, 0)
         lines = self.log_lines(os.path.join(self.root, "logs", "ops", "runs.tsv"))
         self.assertEqual([(l[1], l[4]) for l in lines], [("fleet-repo-new", "ok")])
         self.assertFalse(os.path.exists(self.log))
@@ -1092,7 +1102,6 @@ class TestConfig(Sandbox):
         self.assertEqual(fleetlib.registry_path(), "/abs/reg.json")
         self.assertEqual(fleetlib.system_python(), "/opt/py/bin/python3")
         self.assertEqual(fleetlib.envs_dir(self.home), os.path.join(self.home, "envs"))
-        self.assertEqual(fleetlib.trades(), TRADES + ["nolive"])
         self.assertTrue(fleetlib.stem_pattern().fullmatch("a_b2"))
         self.assertFalse(fleetlib.stem_pattern().fullmatch("A"))
 
@@ -1102,11 +1111,11 @@ class TestRunLog(Sandbox):
 
     def test_every_refusal_and_every_success_writes_one_line(self):
         self.save_registry()
-        self.assertEqual(self.run_script("fleet-repo-new", "daemons", "ok_one").returncode, 0)
-        self.assertEqual(self.run_script("fleet-repo-new", "daemons", "Bad").returncode, 2)
+        self.assertEqual(self.run_script("fleet-repo-new", "x", "ok_one").returncode, 0)
+        self.assertEqual(self.run_script("fleet-repo-new", "x", "Bad").returncode, 2)
         self.assertEqual(self.run_script("fleet-apply", "nope").returncode, 2)
         self.assertEqual(self.run_script("fleet-env-promote", "bad").returncode, 2)
-        self.assertEqual(self.run_script("fleet-repo-new", "daemons", "x", env_extra={"CLAUDECODE": "1"}).returncode, 2)
+        self.assertEqual(self.run_script("fleet-repo-new", "x", "x", env_extra={"CLAUDECODE": "1"}).returncode, 2)
         lines = self.log_lines()
         self.assertEqual([line[1] for line in lines], ["fleet-repo-new", "fleet-repo-new", "fleet-apply", "fleet-env-promote", "fleet-repo-new"])
         self.assertEqual(lines[0][4], "ok")
@@ -1116,7 +1125,7 @@ class TestRunLog(Sandbox):
             self.assertEqual(len(line), 5)
             self.assertRegex(line[0], self.LINE)
             self.assertIsInstance(json.loads(line[2]), list)
-        self.assertEqual(json.loads(lines[0][2]), ["daemons", "ok_one"])
+        self.assertEqual(json.loads(lines[0][2]), ["x", "ok_one"])
         self.assertEqual(lines[0][3], "-")
         self.assertNotIn("\r", open(self.log).read())
 
@@ -1132,7 +1141,7 @@ class TestRunLog(Sandbox):
         self.save_registry()
         os.makedirs(os.path.dirname(self.log))
         os.makedirs(self.log)  # the log path is a directory: it cannot be appended to
-        result = self.run_script("fleet-repo-new", "daemons", "never")
+        result = self.run_script("fleet-repo-new", "x", "never")
         self.assertEqual(result.returncode, 1)
         self.assertFalse(os.path.exists(os.path.join(self.root, "daemons", "never")))
 
@@ -1149,7 +1158,7 @@ class TestShippedFiles(unittest.TestCase):
         registry = json.load(slurp_file(EXAMPLE_REGISTRY))
         self.assertEqual(registry["format"], 1)
         self.assertRegex(registry["crontab_installer"]["sha256"], r"^[0-9a-f]{64}$")
-        self.assertNotIn("trades", registry)  # the trade folders are ops.trades_dirs in factory.toml
+        self.assertNotIn("trades", registry)  # the repositories are [spaces.<name>] in factory.toml
         for key, entry in registry["repos"].items():
             self.assertFalse(key.startswith("/"), key)
             for step in entry.get("steps", [entry]):

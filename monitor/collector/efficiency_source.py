@@ -45,10 +45,10 @@ def goals_from_roadmap(doc):
 class EfficiencySource:
     def __init__(self, vault, mail, runs, roster, owner, crew, kit, tz, store, clock=time.time, week_start=None,
                  goals=None, upgrades=None, trials=None, export_dir=None, capacity=None, wait=None, checks=None,
-                 rulings=None):
-        """roster: {stem: type}; crew: {repository: trade}; week_start(): this week's start (the meter's), or None;
+                 rulings=None, names=None):
+        """roster: {stem: type}; crew: {repository: trade}; names: {repository: its space}; week_start(): this week's start (the meter's), or None;
         goals() and upgrades(): the Roadmap's goals and Health's upgrades, for the timeline; trials(): K6's."""
-        self.args = dict(vault=vault, mail=mail, runs=runs, roster=roster, owner=owner, crew=crew, kit=kit, tz=tz)
+        self.args = dict(vault=vault, mail=mail, runs=runs, roster=roster, owner=owner, crew=crew, kit=kit, tz=tz, names=names)
         self.tz, self.store, self.clock = tz, store, clock
         self.week_start = week_start or (lambda: None)
         self.goals, self.upgrades, self.trials = goals or (lambda: []), upgrades or (lambda: []), trials or (lambda: [])

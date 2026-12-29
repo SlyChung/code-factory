@@ -37,6 +37,15 @@ VAULT_DEFAULTS = {"rules_page": "Rules.md", "may_do_page": "Rules.md", "decision
 VAULT_RETIRED = ("tiers", "audiences", "agent_folders")
 
 # The kit's defaults, section by section (docs/build/factory.toml.md). A key the file leaves out takes these.
+# v2.0.0 (part 2, K1): a space is one repository with its documents and its settings: [spaces.<name>], its room and folder and these
+SPACE_DEFAULTS = {
+    "branch": "main",
+    "test": None,                # the command that runs its whole suite; unset: named by `factory check`
+    "orders_at_once": 2,         # from pick to merge, once each order works in a copy of its own (part 3); until then one
+    "strict": [],                # the paths in it that make an order strict whatever its mark (v22.2, K3)
+}
+SPACE_RE = re.compile(r"[a-z][a-z0-9_-]{0,63}")
+NO_SPACE = ("vault", "owner")    # a task's component may be these too: the vault's own work, the owner's
 # v19.1 (K3): the `factory board` commands that write; reading (jobs, show) is anyone's
 BOARD_COMMANDS = ("add phase", "add goal", "add task", "add requirement", "add order", "set", "edit", "priority", "pick", "done",
                   "rename",                # v2.0.0 (K2): a goal's name, its phase in it
@@ -264,11 +273,10 @@ DEFAULTS = {
         # v22.2 (K2): unset, every place holding a report is ruled on at once, up to the CLI's own limit on subagents
         # (cli_subagents); a number written here caps it
         "inspector_rulings": None,
-        # v22.2 (K1, K3, K4): the words an order-inspector's answer may run to; the paths that always make an order
-        # strict, by repository ({ alpha = ["store/", "*.sql"] }); and what still denies on a second look in a part
+        # v22.2 (K1, K3, K4): the words an order-inspector's answer may run to; and what still denies on a second look in a part
         # that did not change (any other new fault there is filed as a task)
         "answer_words": 500,
-        "strict_paths": {},
+        "vault_strict": [],          # v2.0.0 (part 2, K1): the paths in the vault that count so; a repository's are its space's
         "second_look_denies": ["loses data", "records something false", "stops for good", "security hole"],
         # v21.5 (K3): places a trade could fill, standing unfilled this long, are a red item on Health; so is a trade told
         # of orders it has places for that picks none of them in told_pick_minutes
@@ -800,9 +808,8 @@ class Config:
                                   "window only there and ignores any other in silence" % (
                                       self.path, stem, context, CONTEXT_MIN, CONTEXT_MAX))
             env = entry.get("env", "auto" if kind == "trade" else "-")
-            branch = entry.get("branch", "main")
-            if not isinstance(branch, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]*", branch) or ".." in branch:
-                raise ConfigError("%s: agents.%s.branch %r is not a branch name (letters, digits, . _ / -)" % (self.path, stem, branch))
+            if "branch" in entry:                        # v2.0.0 (part 2, K1)
+                raise ConfigError("%s: agents.%s.branch: a branch is a space's now: write it in [spaces.<name>]" % (self.path, stem))
             aliases = entry.get("aliases", [])
             if not isinstance(aliases, list) or not all(isinstance(x, str) and x for x in aliases):
                 raise ConfigError("%s: agents.%s.aliases is not a list of names" % (self.path, stem))
@@ -824,8 +831,8 @@ class Config:
                                      kind=entry.get("kind", kind), aliases=list(aliases),
                                      all_correspondence=bool(entry.get("all_correspondence", kind == "vault")),
                                      model=entry.get("model", model), context=context,
-                                     env=env, poke=bool(entry.get("poke", True)), branch=branch)
-        self.ops.setdefault("trades_dirs", [a["dir"] for a in self.agents.values() if a["type"] == "trade"])
+                                     env=env, poke=bool(entry.get("poke", True)))
+        self.spaces = self.spaces_table(data.get("spaces", {}))
         self.vault_stem, self.planner, self.inspector = (
             next(s for s, a in self.agents.items() if a["type"] == kind) for kind in CORE)
         # v19.3 (K10): the gate's letter goes to the owner unless the file names an agent (it went to the orchestrator)
@@ -1099,11 +1106,10 @@ class Config:
         if type(v) is not int or v < 50:
             raise ConfigError("%s: board.answer_words is a whole number, 50 or more: the words an order-inspector's "
                               "answer may run to, not %r" % (self.path, v))
-        for repo, paths in self.board["strict_paths"].items():
-            if not isinstance(paths, list) or [p for p in paths if not isinstance(p, str) or not p.strip().strip("/")
-                                               or p.strip().startswith("/") or ".." in p.split("/")]:
-                raise ConfigError('%s: board.strict_paths.%s is a list of paths inside that repository, like ["store/", '
-                                  '"*.sql"], not %r' % (self.path, repo, paths))
+        if "strict_paths" in self.board:                  # v2.0.0 (part 2, K1)
+            raise ConfigError("%s: board.strict_paths: the paths that always count as strict are a space's now: write `strict` in "
+                              "[spaces.<name>], and the vault's in board.vault_strict" % self.path)
+        self.strict_list("board.vault_strict", self.board["vault_strict"])
         given, kit = self.board["second_look_denies"], DEFAULTS["board"]["second_look_denies"]
         wrong = [g for g in given if g not in kit]
         if wrong:
@@ -1113,6 +1119,73 @@ class Config:
                 raise ConfigError("%s: board.%s is a whole number, %d or more, not %r" % (self.path, key, low, self.board[key]))
         if self.board["punch_stall_hours"] <= 0:
             raise ConfigError("%s: board.punch_stall_hours is over 0, not %r" % (self.path, self.board["punch_stall_hours"]))
+
+    def strict_list(self, key, strict):
+        if not isinstance(strict, list) or [p for p in strict if not isinstance(p, str) or not p.strip().strip("/")
+                                            or p.strip().startswith("/") or ".." in p.split("/")]:
+            raise ConfigError('%s: %s is a list of paths inside that repository, like ["store/", "*.sql"], not %r' % (self.path, key, strict))
+
+    def spaces_table(self, table):
+        """v2.0.0 (part 2, K1): [spaces.<name>], one for each repository, each in the folder of one room. -> {name: its settings,
+        `dir` as an absolute path}. Whether its folder is there is asked where it matters (bin/spaces.py)."""
+        if not isinstance(table, dict):
+            raise ConfigError("%s: spaces is a table of [spaces.<name>] tables" % self.path)
+        out, plain = {}, {}
+        for name, entry in table.items():
+            where = "%s: spaces.%s" % (self.path, name)
+            if not SPACE_RE.fullmatch(name) or not naming.STEM_RE.fullmatch(name.replace("-", "_")) or name in NO_SPACE:
+                raise ConfigError("%s: a space's name is a lowercase letter, then letters, digits, - and _, 64 at most; not a number of "
+                                  "the board's (t2, wo7), nor %s" % (where, " or ".join(NO_SPACE)))
+            if not isinstance(entry, dict):
+                raise ConfigError("%s is not a table" % where)
+            same = plain.setdefault(name.replace("-", "_"), name)
+            if same != name:
+                raise ConfigError("%s and spaces.%s are one name to a reader: give one of them another" % (where, same))
+            wrong = sorted(set(entry) - set(SPACE_DEFAULTS) - {"room", "dir"})
+            if wrong:
+                raise ConfigError("%s.%s is not a setting (room, dir, %s)" % (where, wrong[0], ", ".join(SPACE_DEFAULTS)))
+            space = dict(SPACE_DEFAULTS, **entry)
+            room = space.get("room")
+            if room not in self.agents or self.agents[room]["type"] != "trade":
+                raise ConfigError("%s is in no room: `room` is the stem of the agent that works there (%s), not %r" % (
+                    where, ", ".join(s for s, a in self.agents.items() if a["type"] == "trade") or "this factory has none", room))
+            folder = space.setdefault("dir", os.path.join(self.agents[room]["dir"], name))
+            if not isinstance(folder, str) or not folder.strip():
+                raise ConfigError("%s.dir is a folder, relative to project.root" % where)
+            space["dir"] = path = os.path.realpath(self.at_root(folder))
+            holds = self.agent_of(path)
+            if holds != room:
+                raise ConfigError("%s.dir %s is not in the folder of its room, %s (%s)%s" % (
+                    where, path, room, ", ".join(self.at_root(d) for d in [self.agents[room]["dir"]] + self.agents[room]["also_dirs"]),
+                    ": it is %s's" % holds if holds else ""))
+            vault = os.path.realpath(self.vault_dir)
+            if path == vault or path.startswith(vault + os.sep):
+                raise ConfigError("%s.dir %s is in the vault" % (where, path))
+            for other, o in out.items():
+                a, b = sorted((path, o["dir"]), key=len)
+                if a == b or b.startswith(a + os.sep):
+                    raise ConfigError("%s.dir %s and spaces.%s's %s are one inside the other: a space is one repository" % (
+                        where, path, other, o["dir"]))
+            branch = space["branch"]
+            if not isinstance(branch, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]*", branch) or ".." in branch:
+                raise ConfigError("%s.branch %r is not a branch name (letters, digits, . _ / -)" % (where, branch))
+            if space["test"] is not None and (not isinstance(space["test"], str) or not space["test"].strip()):
+                raise ConfigError("%s.test is the command that runs its whole suite, as a line, not %r" % (where, space["test"]))
+            if type(space["orders_at_once"]) is not int or space["orders_at_once"] < 1:
+                raise ConfigError("%s.orders_at_once is a whole number, 1 or more, not %r" % (where, space["orders_at_once"]))
+            self.strict_list("spaces.%s.strict" % name, space["strict"])
+            out[name] = dict(space, strict=list(space["strict"]))
+        return out
+
+    def agent_of(self, path):
+        """The agent whose folder holds this real path, the deepest first (as the fence reads it, session_agent), or None."""
+        best = None
+        for stem, a in self.agents.items():
+            for d in [a["dir"]] + a["also_dirs"]:
+                d = os.path.realpath(self.at_root(d))
+                if (path == d or path.startswith(d + os.sep)) and (best is None or len(d) > best[0]):
+                    best = (len(d), stem)
+        return best[1] if best else None
 
     def subagent_limits_table(self, table):
         """v19.6 (K2): [subagents] (concurrent, depth) and its [subagents.<type>] tables. -> {type: {concurrent, depth}}

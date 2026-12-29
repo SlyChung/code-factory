@@ -40,6 +40,14 @@ class Built(C.Checking):
         self.cmd("planner", "drop", self.a, "--why", "nobody will use it")
         self.assertEqual(self.t(self.a)["drop"]["holds"], [P.rq(self.a, 2)])
 
+    def test_the_planner_is_asked_for_no_order_the_space_would_refuse(self):
+        self.cmd("planner", "add", "requirement", self.a, "The page is green", "--spec", "^cart-r3")
+        listed = lambda: "orders@" + self.a in [j["id"] for j in self.floor.planner_jobs(self.config())]      # noqa: E731
+        self.assertTrue(listed())
+        del self.spaces[self.t(self.a)["front"]["component"]]
+        self.write_config()
+        self.assertFalse(listed())
+
     def test_nobody_works_on_what_the_vault_is_asked_to_drop(self):
         self.cmd("planner", "add", "requirement", self.a, "The page is green", "--spec", "^cart-r3")
         jobs = lambda: [j["task"] for j in self.floor.order_jobs(self.rec())]      # noqa: E731

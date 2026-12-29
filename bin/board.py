@@ -2547,7 +2547,7 @@ def idle(vault, agent, who, now):
 USAGE = """usage: factory board <command> ...      (method/board.md). A name is said short (t212, wo27) or in full (method/naming.md).
   read      jobs <agent> | show <id> | unplanned [--phase <n>] [--closed] | brief <wo> [--check <the answer's file>] |
             brief <wo> --item <item> [--check <the answer's file>] | lists <phase>
-  vault     add goal p<phase>-<words> "<title>" | rename <goal> <new name> | add task <goal> "<title>" [--component <repo>] [--owner <agent>] [--rank <n>]
+  vault     add goal p<phase>-<words> "<title>" | rename <goal> <new name> | add task <goal> "<title>" [--component <space>] [--owner <agent>] [--rank <n>]
             [--chore] [--for <goal requirement>,... | --because "<exception>"] | add requirement <task|goal> "<sentence>" [--run-owner] [--spec <id>] | set <id> <field>=<value> ... |
             edit <id> "<line>" "<new line>" | priority <task> <n> | gap add <phase> scope|goal|task|order "<what is missing>"
             [--kind <kind>] [--holds <id>,...] | gap close <gap> --by <what filled it> |
@@ -2833,13 +2833,16 @@ def form(argv, what, required, optional=(), repeat=()):
 
 
 def _its_own(config, what, component, stem):
-    """The vault's own work and the owner's go by the component: the task is named for no other. A trade's task is in a repository it
-    keeps: the fence lets it write nowhere else."""
-    import fleetkit
-    keep = {s for repo, _, s in fleetkit.crew(config) if os.path.basename(repo) == component}
-    if keep and stem not in keep:
-        raise Refused("%s: %s keeps %s, and %s cannot write there: name its component in the same command (%s)" % (
-            what, " and ".join(sorted(keep)), component, stem, "--component" if what == "add task" else "component=<repo>"))
+    """The vault's own work and the owner's go by the component: the task is named for no other. A trade's task is in a space of
+    its room (v2.0.0, part 2): the fence lets it write nowhere else."""
+    import spaces
+    room = spaces.room_of(config, component)
+    if room and stem != room:
+        raise Refused("%s: %s is in %s's room, and %s cannot write there: name the space in the same command (%s)" % (
+            what, component, room, stem, "--component" if what == "add task" else "component=<space>"))
+    if not room and component not in ("vault", "owner") and (config.agents.get(stem) or {}).get("type") == "trade":
+        raise Refused("%s: %s" % (what, spaces.why_not(config, component) if component else
+                                  "a task of %s's names the space it is in (%s)" % (stem, "--component <space>")))
     if component == "vault" and (config.agents.get(stem) or {}).get("type") != "vault" or component == "owner" and (
             stem != config.owner_mailbox):
         raise Refused("%s: a task with component %s is the %s's own work, not %s's: give it the component it is about, or leave it the "
@@ -2847,8 +2850,8 @@ def _its_own(config, what, component, stem):
 
 
 def whose(config, component, owner=None):
-    """v2.0.0 (K2): the one agent a new task is: the one named, or the one its component is kept by. Refuses two, and none."""
-    import fleetkit
+    """v2.0.0 (K2): the one agent a new task is: the one named, or the one whose room its space is in. Refuses two, and none."""
+    import spaces
     if owner:
         stems = _names(owner)
         if len(stems) != 1:
@@ -2860,14 +2863,12 @@ def whose(config, component, owner=None):
     if component == "owner":
         return config.owner_mailbox
     if component == "vault":
-        stems = sorted(s for s, a in config.agents.items() if a.get("type") == "vault")
-    else:
-        stems = sorted({s for repo, _, s in fleetkit.crew(config) if os.path.basename(repo) == component})
-    if len(stems) == 1:
-        return stems[0]
-    raise Refused("add task: say whose it is, --owner <agent>: %s" % (
-        "two agents keep %s (%s), and one task has one: make a task for each" % (component, ", ".join(stems)) if stems else
-        "%s is no agent's repository" % component if component else "it names no component"))
+        return config.vault_stem
+    room = spaces.room_of(config, component)
+    if room:
+        return room
+    raise Refused("add task: %s" % (spaces.why_not(config, component) if component else
+                                    "say the space it is in, --component <space>: the space says whose it is"))
 
 
 IN_LIST = re.compile(r"(?<![A-Za-z0-9_:#^-])[a-z0-9_-]+(?![A-Za-z0-9_:-])")
@@ -3405,6 +3406,11 @@ def takes_orders(config, rec, task, agent):
     if agent and agent != own and not his:
         raise Refused("add order: %s is %s's: an order for %s is of a task of its own, or give it the task first (factory board set %s "
                       "owner=%s)" % (task, own, agent, task, agent))
+    if not his:                                     # v2.0.0 (part 2, K1): an order is written for a space that can take it
+        import spaces
+        held = spaces.holds(config, rec.tasks[task].get("front"), own, "an order of %s" % task)
+        if held:
+            raise Refused("add order: %s" % held)
     return agent or own
 
 

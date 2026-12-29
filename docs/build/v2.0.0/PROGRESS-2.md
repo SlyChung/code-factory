@@ -1,0 +1,20 @@
+# Progress of v2.0.0's part 2, spaces
+
+One line per finished step, newest last, as in [the shared file](../PROGRESS.md).
+
+- 2026-12-29 v2.0.0 part 2, K1: `[spaces.<name>]` in `factory.toml` (`spaces_table`), read by `bin/spaces.py`; the crew, the merge
+  record, the fence, the inspections, the citations and the screens go by it; `factory repo-new`, `new` and `retire` write it;
+  `factory check` names what no entry lists. 24 of 25 new tests failing on the code before (32 failures and 7 errors with their
+  cases), then all passing. Decided: a task keeps the field `component`; a space moved to another room moves no task, `factory
+  check` gives the command; `orders_at_once` is read, and used from part 3; the choices are in OPEN.md, Q44.
+- 2026-12-29 K1, the older tests: their toy factories have spaces now (`test_fleetwatch.Watch.SPACES`, `catchup.SPACES`), as an order
+  of a space that is not there waits.
+- 2026-12-29, K1, review 1: 8 findings, all real, each with a test that failed before its fix (9 failures over 8 tests, counts by
+  subtest). A task whose agent is retired, or that names no space, takes no order; `factory new trade` is refused by
+  factory.toml's own reader before it writes a file, takes `main` where there is one, and gives a nested repository its page;
+  an order whose space is gone counts as strict; the vault's strict paths are `board.vault_strict` (decided here: a space cannot be
+  the vault); the monitor reads the spaces the watcher goes by.
+- 2026-12-29, K1, review 2: 6 findings, all real, 7 tests failing before the fixes. `factory retire` is refused by factory.toml's own
+  reader before a step; `repo-new --dir` refuses a path the merge trigger cannot carry; a room kept in git gives the repositories
+  inside it; a repository on no branch with no `main` is refused, and `factory check` names a space without its branch
+  (space.no-branch); the owner's task with no component is in no space; the planner is started for no order its space would refuse.

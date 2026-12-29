@@ -86,6 +86,36 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
 
+## v2.0.0
+
+Built on `v2-dev`, part by part (`docs/build/v2.0.0/`). Its row in the table above comes with the release.
+
+### Spaces (part 2, K1)
+
+- **A space is one repository with its settings, in one agent's room:** `[spaces.<name>]` in `factory.toml` says its room,
+  folder, branch, test command, how many orders it takes at once and the paths in it that always count as strict
+  (`docs/build/factory.toml.md`).
+- **Its folder may be at any depth in its room's.** The fence, the merge trigger and its record, the crew and the screens find
+  it there. Before, only a repository directly inside an agent's folder was found.
+- **The space decides which agent gets an order.** The planner names it (`factory board add task <goal> "<title>" --component
+  <space>`), never the agent. A task of a trade's in no space, in one that is not there or in another agent's room is refused.
+- **A repository with no entry takes no order,** and a bare `factory check` names it. So with a space whose folder is missing or
+  no repository, and with a task whose space has gone, or has moved to another agent's room.
+- **`factory repo-new <room> <name>` makes the repository in its room's folder and writes its entry.** `--dir <folder>` puts it
+  deeper, `--test "<command>"` gives its test command. `factory new trade` writes an entry for each repository already in the new
+  agent's folder; `factory retire` takes a retired agent's out.
+- **Refused in `factory.toml` now, each with where it went:** `agents.<stem>.branch` and `board.strict_paths` (both a space's),
+  and `ops.trades_dirs` is no setting any more.
+
+**Defaults one edit can undo**
+
+| What | Where | Default |
+| --- | --- | --- |
+| How many orders a space takes at once | `spaces.<name>.orders_at_once` | 2, once each order works in a copy of its own (part 3); until then one, as before |
+| The paths that make an order strict | `spaces.<name>.strict`; the vault's, `board.vault_strict` | none |
+| The branch a space's merges are seen on | `spaces.<name>.branch` | `main` |
+| A space's folder | `spaces.<name>.dir` | its room's folder and its name |
+
 ## v22.3
 
 **v22.3: substantial completion.** From the owner's brief of 2026-12-23

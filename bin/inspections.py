@@ -145,18 +145,16 @@ def look(o):
 
 def repository(config, rec, o):
     """-> (the repository's name, its path or None)."""
-    import fleetkit
     import places
+    import spaces
     name = places.repo_of(rec, o)
     if name == "vault":
         return name, config.vault_dir
-    paths = [p for p, _ in fleetkit.crew_repositories(config) if name is None or os.path.basename(p) == name]
+    got = [(n, s["dir"]) for n, s in spaces.found(config) if name is None or n == name]
     sha = (o.get("report") or {}).get("commit")
-    if sha and (name is None or len(paths) > 1):          # its task names none, or two share its name: the commit tells
-        paths = [p for p in paths if _holds(p, sha)]
-    if len(paths) != 1:
-        return name, None
-    return name or os.path.basename(paths[0]), paths[0]
+    if sha and name is None:                              # its task names none: the commit tells
+        got = [(n, p) for n, p in got if _holds(p, sha)]
+    return got[0] if len(got) == 1 else (name, None)
 
 
 def _holds(path, sha):
@@ -300,25 +298,20 @@ def strict_why(config, rec, o):
     out = [(r, "the planner marked %s" % RISKS.get(r, r)) for r in o.get("risk") or []]
     out += [(r, "an earlier inspection found it touches %s" % RISKS.get(r, r)) for r in o.get("raised") or []]
     name, _ = repository(config, rec, o)
-    given = config.board.get("strict_paths") or {}
-    paths = given.get(name or "") or []
-    if given and kind_of(o) != MET:                  # a setting that cannot be gone by counts, never passes in silence
-        import fleetkit
-        known = {os.path.basename(p) for p, _ in fleetkit.crew_repositories(config)} | {"vault"} | {
-            (t.get("front") or {}).get("component") for t in rec.tasks.values()}
-        lost = sorted(set(given) - known)
-        if lost:
-            out.append((None, "board.strict_paths names %s, which is no repository of the factory's" % ", ".join(lost)))
-        if not name:
-            out.append((None, "board.strict_paths is set, and the order's repository is not known"))
+    known = name == "vault" or name in config.spaces
+    paths = config.board["vault_strict"] if name == "vault" else config.spaces[name]["strict"] if known else []
+    where = "board.vault_strict" if name == "vault" else "spaces.%s.strict" % name
+    if not known and kind_of(o) != MET and (name or any(s["strict"] for s in config.spaces.values())):       # never in silence
+        out.append((None, "%s is no space of this factory, so its `strict` cannot be told" % name if name else
+                    "a space's `strict` is set, and the order's space is not known"))
     if paths and kind_of(o) != MET:
         changed = touched(config, rec, o)
         if changed is None:
-            out.append((None, "board.strict_paths names paths of %s, and what the order changed cannot be told" % name))
+            out.append((None, "%s names paths, and what the order changed cannot be told" % where))
         else:
             hit = [p for p in changed if any(_under(p, s) for s in paths)]
             if hit:
-                out.append((None, "it changes %s, which board.strict_paths always counts" % ", ".join(hit[:3])))
+                out.append((None, "it changes %s, which %s always counts" % (", ".join(hit[:3]), where)))
     return out
 
 

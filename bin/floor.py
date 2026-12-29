@@ -1579,12 +1579,14 @@ def phase_open(rec, goal):
     return bool(p.get("opened")) and not p.get("closed")
 
 
-def order_jobs(rec):
+def order_jobs(rec, config=None):
     """The tasks nearing opening with no work orders: in an open phase, not done, not a chore of the vault's or the
     owner's (no_orders_for), with no order and no open gap holding it, and every task it waits for with its last order picked (each of
     its last orders: none comes after them); none waiting: near once its phase opens. By rank. v21.11 (K2): a carried task's
-    phase is its receiving goal's, as opens_pass has it: its own is over once that goal is accomplished."""
+    phase is its receiving goal's, as opens_pass has it: its own is over once that goal is accomplished. config (v2.0.0, part 2):
+    a task whose space takes no order is left out, since the board would refuse it; `factory check` names it."""
     import board
+    import spaces
     by_task = {}
     for o in rec.orders.values():
         if o.get("task") and o.get("status") != "withdrawn":
@@ -1617,6 +1619,8 @@ def order_jobs(rec):
         if no_orders_for(t) or run_asked(rec, tid):
             continue
         if not phase_open(rec, st.homes[tid]):
+            continue
+        if config is not None and spaces.holds(config, front, naming.owner(tid), tid):
             continue
         waits = [w.strip("[]") for w in front.get("waits_for") or [] if not str(w).startswith("setup:")]
         if all(w in rec.tasks and passed(w) for w in waits):
@@ -1694,7 +1698,7 @@ def planner_waits(config, now):
     rec = b.load(config.vault_dir) if b else None
     if rec is None:
         return []
-    near = [j["task"] for j in order_jobs(rec)]
+    near = [j["task"] for j in order_jobs(rec, config)]
     with Locked(config, orders=False) as data:
         seen = {t: s for t, s in (data.get("planner_waits") or {}).items() if t in near}
         for t in near:
@@ -1873,7 +1877,7 @@ def planner_jobs(config, now=None, state=None):
             if j.get("moved"):
                 j["carried"] = carriers(rec, j["moved"])
         import closing                          # v22.3: what the two lists ask of the planner
-        rest = phase_jobs(rec, st.get("first") or []) + closing.planner_jobs(rec) + order_jobs(rec)
+        rest = phase_jobs(rec, st.get("first") or []) + closing.planner_jobs(rec) + order_jobs(rec, config)
         stuck, behind = stuck_jobs(rec), moving(config, rec, waiting)
         for j in stuck + rest:
             if j.get("task") in behind:

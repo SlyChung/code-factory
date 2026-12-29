@@ -982,6 +982,5 @@ def _known(vault):
 
 
 def crew_of(config):
-    """{repository name: trade} for every repository in every trade's crew (the kit's own walk, bin/fleetkit.py)."""
-    import fleetkit
-    return {os.path.basename(repo): stem for repo, _, stem in fleetkit.crew(config)}
+    """{space: the agent of its room} for every space of factory.toml."""
+    return {name: s["room"] for name, s in config.spaces.items()}

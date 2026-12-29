@@ -1152,6 +1152,20 @@ def check_start_sizes(config, now=None):
              % (w, n, what, "" if n == 1 else "s", START_DAYS, warn, top)) for w, n, top, what in found]
 
 
+def check_spaces(config):
+    """v2.0.0 (part 2, K1): each repository no space names, each space that takes no order, and each task whose space and agent do
+    not go together. -> [(rule, line)]"""
+    import board
+    import spaces
+    out = spaces.check(config)
+    try:
+        if board.exists(config.vault_dir):
+            out += spaces.tasks_astray(config, board.load(config.vault_dir))
+    except Exception:                               # check_tasks says of a board that cannot be read
+        pass
+    return out
+
+
 def check_tasks(config):
     """The first-day faults brief (K4): each task of the board's record that no command of an agent or the kit can
     move (bin/heldtasks.py). A vault not converted, or a record that cannot be read, says nothing here."""
@@ -1178,7 +1192,7 @@ def main_mail(out, err, pages=False):
         print("factory check mail: cannot read the factory's settings: %s" % problem, file=err)
         return 2
     found = check_mail(config) + (check_pages(config) + check_ignored(config) + check_start_sizes(config)
-                                  + check_resume() + check_tasks(config) if pages else [])
+                                  + check_resume() + check_spaces(config) + check_tasks(config) if pages else [])
     for rule, line in found:
         out.write("%s: %s\n" % (rule, line))
     where = "in the mail folder and the agents' pages" if pages else "in the mail folder"
