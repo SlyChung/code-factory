@@ -70,7 +70,7 @@ GIT_TEXT_OPTIONS = {"commit": ("-m", "--message"), "log": ("--grep", "--grep-ref
 PREFIX_EXPANSION_RE = re.compile(r"\$\{!([A-Za-z0-9_]*)[@*]\}")
 GREPS = ("grep", "egrep", "fgrep", "zgrep", "rg")    # may name it as a pattern: they run nothing (rg but --pre)
 # v2.0.0 (part 2, K2): the options that take a value before pip's or conda's own verb
-INSTALLERS = ("pip", "conda", "mamba", "micromamba", "conda-env", "uv", "uvx", "poetry", "pdm", "pipenv", "pipx", "easy_install")
+INSTALLERS = ("pip", "conda", "mamba", "micromamba", "conda-env", "uv", "uvx", "poetry", "pdm", "pipenv", "pipx", "pixi", "easy_install", "ensurepip")
 INSTALLER_WRITES = {"install", "uninstall", "sync", "add", "remove", "create", "update", "upgrade", "rename", "inject", "runpip", "self", "develop"}
 INSTALLER_READS = {"list", "show", "info", "search", "freeze", "check", "help", "tree", "download", "wheel", "run", "activate", "deactivate",
                    "venv", "config", "index", "lock", "shell", "export", "build", "cache", "inspect", "hash", "debug", "tool"}
@@ -1350,7 +1350,11 @@ class Fence:
 
         def judge(words, word, cwd):
             name, args = os.path.basename(words[0]), words[1:]
-            if re.fullmatch(r"python[0-9.]*", name):
+            if name == "parallel":                       # what it runs: each word on that may begin it
+                for i in range(len(args)):
+                    judge(args[i:], "", cwd)
+                return
+            if re.fullmatch(r"i?python[0-9.]*", name):
                 if any(os.path.basename(a) == "setup.py" and {"install", "develop"} & set(args[i:]) for i, a in enumerate(args)):
                     refuse(name, args)
                 file = next((i for i, a in enumerate(args) if not a.startswith("-")), None)
@@ -1385,7 +1389,7 @@ class Fence:
                     refuse(name, args)
             reads = next((i for i, a in enumerate(args) if a in INSTALLER_READS), len(args))
             unsaid = [a for i, a in enumerate(args[:reads]) if "$" in a and not a.startswith("--") and (not i or args[i - 1] not in INSTALLER_VALUES)]
-            if name == "easy_install" or INSTALLER_WRITES & set(args) or unsaid:
+            if name in ("easy_install", "ensurepip") or INSTALLER_WRITES & set(args) or unsaid:
                 refuse(name, args)
         for c in scan.commands:
             if c.name:                                       # `$`: a word the text does not say

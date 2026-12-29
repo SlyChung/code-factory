@@ -2244,13 +2244,14 @@ def done_before_lines(found, changes):
 
 
 def for_owner(rec, now, limit_hours=HELD_LIMIT_HOURS, config=None):
-    """Every order held longer than the limit, and every stuck order. -> [{"order", "agent", "why"}]. config (the
+    """Every order held longer than the limit, and every stuck order but a change of version. -> [{"order", "agent", "why"}]. config (the
     factory's, or its halt folder): V20, the halt (H4): the limit counts no time the factory was halted."""
     import halt                     # inside the function, as board's other kit imports: its top stays standard library
     out = []
     for oid, o in sorted(rec.orders.items(), key=naming.first_filed):
         if o["status"] == "stuck":
-            out.append({"order": oid, "agent": o.get("agent"), "why": "stuck"})
+            if o.get("kind") != "version":                  # v2.0.0 (part 2, K2): the planner's to ask again or give up
+                out.append({"order": oid, "agent": o.get("agent"), "why": "stuck"})
         elif o["status"] == "held" and (
                 halt.elapsed(config, o.get("since") or now, now) if config is not None else now - (o.get("since") or now)
         ) > limit_hours * 3600:

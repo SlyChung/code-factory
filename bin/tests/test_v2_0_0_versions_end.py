@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v2.0.0 (part 2, K2): what the seventeenth to nineteenth reviews of the versions found.
+"""v2.0.0 (part 2, K2): what the seventeenth to twentieth reviews of the versions found.
 
     python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_versions_end.py'
 """
@@ -122,6 +122,32 @@ class ReviewNineteen(Made):
             with mock.patch.object(fleetfresh, "read_lanes", lambda config, now: {"builders": {"state": "idle"}}):
                 versions.versions_pass(self.config(), now, start=lambda c: None, running=lambda s: s == "builders", restart=begun.append)
             self.assertEqual(begun, want)
+
+
+class ReviewTwenty(Made):
+    """The twentieth review of K2."""
+
+    def test_a_process_of_another_user_s_ends_no_suite_red(self):
+        import signal
+        import spacecode
+        self.addCleanup(signal.signal, signal.SIGTERM, signal.getsignal(signal.SIGTERM))
+        asked = []
+
+        def kill(pid, sig):
+            asked.append(pid)
+            if len(asked) > 3:
+                self.fail("asked again and again")
+            raise PermissionError(1, "not yours")
+        with mock.patch.object(spacecode, "left_running", lambda: [7]), mock.patch.object(spacecode.os, "kill", kill):
+            spacecode.clear()
+        self.assertEqual(asked, [7])
+
+    def test_a_change_that_is_stuck_is_no_line_of_the_owner_s(self):
+        self.start()
+        oid = self.asked("dials==9", "--room", "builders", "--why", "a")
+        versions.work(self.config(), NOW)
+        self.assertEqual(self.order(oid)["status"], "stuck")
+        self.assertEqual(self.board.for_owner(self.board.load(self.vault), NOW), [])
 
 
 if __name__ == "__main__":

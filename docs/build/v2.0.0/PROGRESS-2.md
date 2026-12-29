@@ -147,3 +147,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   conda's brackets are no parts of a library; an order picked again forgets the environment of its earlier pick.
 - 2026-12-29 v2.0.0 part 2, K2 and K3, the nineteenth review (2 findings, both real, 2 tests failing before the fixes): what a suite the kit
   runs detaches ends with it, so it is never read as the owner's; a session the kit typed into less than a minute ago is not started again.
+- 2026-12-29 v2.0.0 part 2, K2 and K3, the twentieth review (3 findings, all real, 2 tests and 8 fence checks failing before the fixes): a
+  process of another user's that a suite leaves ends no suite red; a change of version that is stuck is the planner's, and no longer a line
+  to the owner on Health; `parallel pip`, `ipython -m pip`, `pixi add` and `ensurepip` are refused (the fence's count is 3,336).

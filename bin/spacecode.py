@@ -31,16 +31,19 @@ def left_running(proc="/proc"):
 
 
 def clear():
-    """Kill what is left, and what that leaves, until there is none."""
+    """Kill what is left, and what that leaves, until there is none (another user's, which this one may not end, aside)."""
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    spared = set()
     while True:
-        pids = list(left_running())
+        pids = set(left_running()) - spared
         if not pids:
             return
         for pid in pids:
-            with contextlib.suppress(OSError):
+            try:
                 os.kill(pid, signal.SIGKILL)
                 os.waitpid(pid, 0)
+            except OSError:
+                spared.add(pid)
 
 
 def main(argv):

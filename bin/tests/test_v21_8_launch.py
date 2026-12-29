@@ -554,9 +554,11 @@ class Failed(Real):
         # a review of v21.9: the waiting start took the mark away, and brought the agent up after the down
         self.write_toml("start_seen_seconds = 20\n")
         after = os.path.join(self.sb, "after")
+        other = subprocess.Popen(["bash", "-c", "while [ ! -e %s.env ]; do sleep 0.1; done; . %s.env; CLAUDE_ARGS=x bash %s up builders > %s.out 2>&1 "
+                                  "&& : > %s.0 || echo 1 > %s" % (after, after, shlex.quote(FACTORY_UP), after, after, after)], start_new_session=True)
+        self.addCleanup(lambda: (other.kill(), other.wait()))      # another terminal: v2.0.0, nothing a build starts outlives it
         code, err, answer = self.while_its_environment_is_made(
-            "setsid bash -c \"CLAUDE_ARGS=x UP up builders > %s.out 2>&1 9>&- && : > %s.0 || echo 1 > %s\" & sleep 2; UP down builders" % (
-                after, after, after))
+            "export -p > %s.tmp; mv %s.tmp %s.env; sleep 2; UP down builders" % (after, after, after))
         self.assertTrue(self.wait_for(lambda: os.path.exists(after) or os.path.exists(after + ".0")))
         with open(after + ".out") as h:
             self.assertIn("factory down closed it meanwhile", h.read())
