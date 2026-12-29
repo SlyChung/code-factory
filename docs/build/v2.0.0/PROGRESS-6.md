@@ -72,3 +72,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   program; a test that fails on the kit without the repair too counts against no repair; an install ends a repair's suites; one put back
   is on record as undone before its restarts are tried; a class with a base elsewhere gains nothing; a watcher whose turn does not end
   within 31 minutes is not ended, and that is said.
+- 2026-12-29 part 6, K1, review 16: 3 findings, all fixed, 3 tests failing first. No agent is down for its silence while the monitor
+  says nothing or its turn runs; a restart that cannot be carried out for a fault of the kit's ends as failed after three looks and
+  holds up no other; a repair's files go back whatever became of what was filed.

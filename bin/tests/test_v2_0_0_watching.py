@@ -483,6 +483,34 @@ class WhoWatchesIt(R.Base):
             state, said = restarts.go_on(c, run=w.run, working=lambda: [], pause=lambda s: None)
             self.assertEqual((state, w.said()), ("failed", []), said)
 
+    def test_silence_is_no_reason_while_nobody_can_say_what_it_does_or_it_works(self):
+        import restarts
+        c, now = self.config(), time.time()
+        for lanes, state, down in (({}, None, None), ({"builders": {}}, "working", None), ({"builders": {}}, "over", "it does not answer"),
+                                   ({"builders": {}}, None, "it does not answer")):
+            with self.subTest(lanes=lanes, state=state), World(self, ("builders",)), \
+                    mock.patch("fleetwatch.silent_agents", lambda config, now: {"builders": 1.0}), \
+                    mock.patch("fleetfresh.read_lanes", lambda config, now=None: lanes), \
+                    mock.patch("typist.turn_state", lambda *a, **k: state):
+                self.assertEqual(restarts.agent_down(c, "builders", now), (down, False))
+
+    def test_a_request_the_kit_cannot_carry_out_holds_up_no_other(self):
+        import restarts
+        c = self.config()
+        with World(self, ()):
+            restarts.ask(c, "builders", "gone")
+            restarts.ask(c, "keeper", "gone")
+
+            def start(config, stem, marks, *a, **k):
+                if stem == "builders":
+                    raise OSError("no factory-up")
+                return None
+            with mock.patch.object(restarts, "start_agent", start):
+                for _ in range(3):
+                    restarts.work(c, "restarts")
+            self.assertEqual([r["state"] for r in restarts.requests(c)], ["failed", "done"])
+            self.assertIn("no factory-up", restarts.requests(c)[0]["said"])
+
     def test_never_two_watchers(self):
         import restarts
         one = restarts.one_watcher(self.config(), wait=0)

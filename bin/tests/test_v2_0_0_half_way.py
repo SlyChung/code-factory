@@ -6,6 +6,7 @@
 """
 import functools
 import os
+import shutil
 import sys
 import unittest
 from unittest import mock
@@ -75,6 +76,24 @@ class HalfWay(R.Base):
         repair.recover(self.config(), kit=self.kit)
         self.assertEqual((self.toy(), self.state(p["id"])), (TOY, "undone"))
         self.assertIn("Look for the cause again", self.letter("issues", "undone"))
+
+    def test_a_repair_goes_back_whatever_became_of_what_was_filed(self):
+        for lost in ("diff", "json"):
+            for stopped in (False, True):
+                with self.subTest(lost=lost, stopped=stopped):
+                    p = self.read()
+                    self.carry(p["id"])
+                    self.assertEqual(self.state(p["id"]), "applied")
+                    os.remove(repair.proposal_path(self.config(), p["id"], lost))
+                    if stopped:
+                        repair.write_json(repair.applying_path(self.config()), {"repair": p["id"], "at": 1.0, "undo": True})
+                        repair.recover(self.config(), kit=self.kit)
+                    else:
+                        repair.undo(self.config(), p["id"], kit=self.kit)
+                    state = repair.read_json(repair.proposal_path(self.config(), p["id"]), None)["state"]
+                    self.assertEqual((self.toy(), state, repair.repairs(self.config())), (TOY, "undone", []))
+                    self.assertFalse(os.path.lexists(repair.applying_path(self.config())))
+                    shutil.rmtree(repair.folder(self.config()))
 
     def test_an_undo_stopped_half_way_stays_undone(self):
         p = self.applied()

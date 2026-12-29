@@ -216,8 +216,12 @@ def agent_down(config, stem, now):
         return "no claude runs in its session", False
     if state in (agentup.OTHER, agentup.STOPPED):
         return "no claude answers in its session", True
+    import fleetfresh
     import fleetwatch
     import theloop
+    import typist
+    if not fleetfresh.read_lanes(config, now) or typist.turn_state(config, stem, now) == "working":
+        return None, False                        # no monitor to say what it does, and all look silent; or it is at work
     if stem in fleetwatch.silent_agents(config, now):
         return "it does not answer", False
     if stem in (theloop.read_state(config).get("stopped_found") or {}):
@@ -823,6 +827,18 @@ def trouble(config, pid, problem):
     return ["%s: %s" % (pid, why)]
 
 
+def unable(config, r, why):
+    """A request the kit could not carry out for a fault of its own (a mark it cannot read): again at the next look, twice, then
+    no more. -> lines."""
+    if under_way(config):                         # a whole restart counts by itself (whole)
+        return ["%s: %s" % (r["id"], why)]
+    r["fails"] = (r.get("fails") or 0) + 1
+    if r["fails"] >= repair.CARRY_TRIES:
+        return finish(config, r, "failed", "the kit's own fault, %d times: %s" % (r["fails"], why), time.time())
+    save(config, r)
+    return ["%s: %s" % (r["id"], why)]
+
+
 def work(config, kind):
     """What waits of one kind. -> lines."""
     import kitreport
@@ -855,7 +871,10 @@ def work(config, kind):
                 if r["state"] == "doing" and not quiet(config):       # the machine stopped in the middle of it: asked again
                     r["state"] = "asked"
                 if r["state"] == "asked":
-                    out += do(config, r)
+                    try:
+                        out += do(config, r)
+                    except Exception as problem:  # this one's: the others go on
+                        out += unable(config, r, "%s: %s" % (type(problem).__name__, problem))
         elif kind == "reports":
             out += kitreport.send(config)
         return out

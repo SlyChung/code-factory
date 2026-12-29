@@ -990,6 +990,12 @@ def load(config, pid):
     return p
 
 
+def on_file(config, pid):
+    """A repair without its diff, for what puts its files back: they go back whatever became of what was filed."""
+    p = read_json(proposal_path(config, pid), None)
+    return {"fault": "its record is lost", "files": [], **(p if isinstance(p, dict) else {}), "id": pid}
+
+
 def save(config, p):
     write_json(proposal_path(config, p["id"]), {k: v for k, v in p.items() if k != "diff_text"})
 
@@ -1209,7 +1215,7 @@ def recover(config, kit=KIT, after=None, now=None):
         return []
     pid = j["repair"]
     back = put_back(config, pid, kit)
-    p = load(config, pid)
+    p = on_file(config, pid)
     p["begun"] = p.get("begun") or 0
     failed = p.get("state") == "undone" and not j.get("undo")        # it was put back, and nobody was told yet (undone_at_once)
     p["state"] = "undone" if j.get("undo") or failed else "read" if p["begun"] < CARRY_TRIES else "refused"
@@ -1463,9 +1469,7 @@ def undo(config, pid, now=None, kit=KIT, after=None):
         raise
     mine[0]["state"], mine[0]["undone_at"] = "undone", now
     write_json(record_path(config), rec)
-    p = load(config, pid)
-    p["state"] = "undone"
-    save(config, p)
+    save(config, dict(on_file(config, pid), state="undone"))
     os.remove(applying_path(config))
     return ["undone %s: %s are as they were before it" % (pid, ", ".join(back))] + still_down(config, after, files)
 
