@@ -128,6 +128,9 @@ def owner_records(config):
     mcp = (getattr(config, "mcp", None) or {}).get("secret_file")     # the first review: the MCP server's secret too
     if mcp:
         out.add(os.path.realpath(config.at_root(mcp)))
+    key = (getattr(config, "tracker", None) or {}).get("key_file")     # v2.0.0 (part 5, K1): the tracker's key
+    if key:
+        out.add(os.path.realpath(config.at_root(key)))
     return out
 
 

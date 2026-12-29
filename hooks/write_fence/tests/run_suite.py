@@ -2074,6 +2074,16 @@ def v21_1_front_door():
     set_window(None)
 
 
+def v2_0_0_tracker():
+    """v2.0.0 (part 5, K1): the owner's tracker: its key and the record of what is up are no agent's to write."""
+    for name in ("key", "posts.json"):
+        record = P("_tools/tracker/" + name)
+        for agent in AGENTS:
+            W("v2.0.0 the tracker's %s is never an agent's" % name, agent, record, 2)
+            B("v2.0.0 nor written by Bash", agent, "echo x > %s" % record, 2)
+            B("v2.0.0 nor removed", agent, "rm -f %s" % record, 2)
+
+
 def v16_5():
     """v16.5: the run requests' numbers, <tools_dir>/fleet/run-numbers.jsonl, are the owner's: no agent writes them, by
     any tool, the millwright in an open update window included (tools_dir is in no lane)."""
@@ -3088,10 +3098,11 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches,
           v19_3_planner, review_45_planner, v19_4_verdict_hint, v19_4_housekeeper, review_46_housekeeper,
           review_46_inspector_subagents, review_49_gate, v20_halt, review_48_halt, review_48b_halt_text,
-          review_48b_disguised, review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door)
+          review_48b_disguised, review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door,
+          v2_0_0_tracker)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3172
+CHECKS = 3232
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

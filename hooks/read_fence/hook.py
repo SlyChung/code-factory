@@ -76,7 +76,8 @@ OWNER_FILES = ("monitor/devices.json", "watch/reads.jsonl", "watch/pokes.jsonl",
                "watch/config-fault",                                              # v21.5 (K4)
                "mcp/calls.jsonl", "mcp/secret.env", "mcp/server.log",             # v18.7 (K1.5, K3)
                "monitor/figures.json",
-               "monitor/front-door.key")                                         # v21.1 (K1), and wherever the setting puts it
+               "monitor/front-door.key",                                         # v21.1 (K1), and wherever the setting puts it
+               "tracker/key")                                                    # v2.0.0 (part 5, K1), the same
 OWNER_LINES = re.compile(r"lines-\d{4}-\d\d-\d\d\.log")    # v21.4 (K5): the watcher's printed lines, one file a day, in watch/
 # ... named, or their folder, in a text whose rest is worked out as it runs
 NAMES_LINES = re.compile(r"(?<![\w-])lines-(?=\d{4}-|(?:20\d{0,2})?(?:[$*?`\[]|\{\d))")      # in the text with its quotes out
@@ -377,11 +378,11 @@ class Reader:
         self.watch = os.path.join(tools, "watch")
         self.tools_names = {os.path.basename(tools), os.path.basename(os.path.normpath(config.at_root(
             config.layout["tools_dir"])))}
-        door = (getattr(config, "monitor", None) or {}).get("front_door_secret_file")
-        if door:                                       # v21.1 (K1): the front door's secret, wherever it is set
-            door = os.path.realpath(config.at_root(door))
-            if door not in self.owner_files:
-                self.owner_files.append(door)
+        for own in ((getattr(config, "monitor", None) or {}).get("front_door_secret_file"),     # v21.1 (K1), and
+                    (getattr(config, "tracker", None) or {}).get("key_file")):   # v2.0.0: wherever each is set
+            own = os.path.realpath(config.at_root(own)) if own else None
+            if own and own not in self.owner_files:
+                self.owner_files.append(own)
         self.handoffs = sorted(os.path.join(os.path.realpath(config.at_root(a["dir"])), HANDOFF_NOTE)
                                for stem, a in config.agents.items() if stem != agent)
         self.inbox = os.path.realpath(os.path.join(config.correspondence, config.mailbox(agent)))

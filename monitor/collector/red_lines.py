@@ -112,6 +112,8 @@ def items(doc):
     add("meter", _meter(doc))
     if doc.get("usage_check"):                    # v21.6 (K2)
         add("check", [(doc["usage_check"]["text"], doc["usage_check"].get("since"))])
+    if (doc.get("tracker") or {}).get("tone") == "red":        # v2.0.0 (part 5, K1)
+        add("tracker", [(doc["tracker"]["text"], doc["tracker"].get("since"))])
     add("permission", ((p["text"], p.get("since")) for p in doc.get("permissions") or [] if p.get("tone") == "red"))
     add("stuck", _stuck(doc))
     add("floor", _floor(floor, doc.get("now")))

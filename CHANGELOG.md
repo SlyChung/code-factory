@@ -198,6 +198,22 @@ anywhere else.
   files asked git about each in turn, so a goal of 200 tasks took 17 seconds to rename, now half a second.
 - The setting `wo_prefix` is gone: an order is `wo<n>` in every factory. `[owner] mailbox` is a stem, like every agent's.
 
+### The owner's tracker (v2.0.0's part 5, K1)
+
+- **The tracker is a setting.** `factory.toml`'s `[tracker]` says where the owner's is and which of its tools does each of
+  six things: post progress, put up a notice, take one down, list the deliveries waiting, fetch one, close one. The kit
+  names none. One adapter: an MCP server over HTTP (`docs/tracker.md`). Nothing posts to it yet: the desk will (K2).
+- **Nothing waits on it, and nothing is knowingly sent twice.** A process of its own beside the watcher sends what waits. A
+  tracker that is down is tried every 5 minutes; a notice waiting past half an hour goes to the owner's mailbox instead; one
+  whose answer was lost is looked for, or he is told it may be up. Health says since when. With no tracker, all go to his
+  mailbox.
+- **`factory tracker key | check | status`,** the owner's, from his own shell.
+- **What leaves is read first** (`bin/outgoing.py`): a secret, a person's or a host's address, a path into this machine or
+  rows of data keep a notice in the factory.
+- **Limits.** The key's file is refused every agent by the read hook, in what a hook can read: agents run as the owner's
+  user, and a program one starts by a way no hook sees could open it. The scan reads shapes and the factory's own secret
+  files: a secret in plain words passes. A tracker that only takes a browser sign-in is not supported.
+
 ### Defaults one edit can undo
 
 | Default | Where | Value |
@@ -210,6 +226,9 @@ anywhere else.
 | Where a phase check may try the running product | `board.phase_check_where` | none: the system-level tests |
 | The `phase-checker`'s model | `agents.<stem>.subagent_models` | `inherit`; a security item, the strongest in use |
 | Who may change the lists | `[board.may]` | the planner; the check, the inspector; a drop's agreement, the vault |
+| A tracker is tried again, and a lost post looked for | `bin/tracker.py` `RETRY`, `LOOK_AFTER` | 5 and 10 minutes |
+| The tracker's answer is waited for | `tracker.timeout_seconds` | 90 |
+| A notice waiting goes to the owner's mailbox | `tracker.mail_after_minutes` | 30 |
 
 ### Limits
 

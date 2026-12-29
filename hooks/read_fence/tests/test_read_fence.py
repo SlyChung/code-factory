@@ -454,6 +454,27 @@ class TheFrontDoorSecret(ReadFence):
                 self.refused(agent, "Read", {"file_path": elsewhere}, "OWNER_FILE")
 
 
+class TheTrackersKey(ReadFence):
+    """v2.0.0 (part 5, K1): the key to the owner's tracker is the owner's: no agent reads it, wherever tracker.key_file
+    puts it."""
+
+    def test_no_agent_reads_it(self):
+        for where, more in (("_tools/tracker/key", ""), ("_tools/private/door.txt", '\n[tracker]\nkey_file = "%s"\n')):
+            path = self.P(where)
+            os.makedirs(os.path.dirname(path))
+            with open(path, "w") as h:
+                h.write("x" * 24 + "\n")
+            if more:
+                with open(self.toml, "a") as h:
+                    h.write(more % path)
+            for agent in ("vault", "shop", "planner", "inspector", "millwright"):
+                with self.subTest(agent=agent, where=where):
+                    self.refused(agent, "Read", {"file_path": path}, "OWNER_FILE")
+                    self.refused(agent, "Grep", {"pattern": "x", "path": os.path.dirname(path)}, "OWNER_FILE")
+                    code, err = self.run_hook(agent, "Bash", {"command": "cat %s" % path})
+                    self.assertEqual(code, 2, err)
+
+
 class ThePermissionRecords(ReadFence):
     """v18.5 (K4): the record of permission refusals and of sessions waiting at a prompt is the owner's: no agent reads
     it, by a read tool, a search of the folder that holds it, or a command that names it."""

@@ -123,7 +123,16 @@ def from_config(config):
                 stall_hours=float((getattr(config, "floor", None) or {}).get("stall_hours", 24)),
                 on_demand=config.on_demand() if hasattr(config, "on_demand") else (),
                 standing=standing_paths(config), permissions=permission_paths(config), mcp=mcp_paths(config),
-                halt=halt_path(config), checks=checks_path(config))
+                halt=halt_path(config), checks=checks_path(config),
+                tracker=tracker_paths(config))
+
+
+def tracker_paths(config):
+    """v2.0.0 (part 5, K1): (the tracker's record, whether one is set); None for a stand-in config."""
+    try:
+        return os.path.join(config.at_root(config.layout["tools_dir"]), "tracker", "posts.json"), bool(config.tracker["adapter"])
+    except (AttributeError, KeyError, TypeError):
+        return None
 
 
 def checks_path(config):
