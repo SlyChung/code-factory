@@ -236,3 +236,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K4 and K5, the twenty-eighth review: 2 findings, both real and fixed (2 tests failing on the code before): the tagged tests of a
   class that only another file's class runs are read, under its own name; `replaces` drops the `^` the kit prints an ID with. The full
   run on the commit before: 0 failed, 5 usual skips.
+- 2026-12-29 K4 and K5, the twenty-ninth review: 2 findings, both real and fixed (2 tests failing on the code before): a test or a class
+  given again under a condition counts as a change of the frozen test it takes the place of. Decided and in OPEN: the kit reads a
+  test's text, and what only a run shows is the inspector's.

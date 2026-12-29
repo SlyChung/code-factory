@@ -387,5 +387,29 @@ class TheTwentyEighthReview(S.Spec):
         self.assertEqual(self.rec().tasks[tid]["front"]["replaces"], ["t1306-r1"])
 
 
+class TheTwentyNinthReview(unittest.TestCase):
+    """A name given twice, the second time under a condition: the one that is read last takes the other's place."""
+    WHEN = "if sys.platform != 'win32':\n"
+
+    def stands(self, name, more):
+        import testtags
+        text = "class %s:\n    @pytest.mark.req('a-r1')\n    def test_put(self):\n        assert put() == 1\n\n" % name
+        was, now = testtags.tests(text, "t.py"), testtags.tests(text + more, "t.py")
+        where = "t.py::%s::test_put" % name
+        return testtags.stands(was[where], now[where])
+
+    def test_a_test_given_again_in_the_class_another_file_runs(self):
+        for name in ("StoreContract", "TestStore"):
+            self.assertFalse(self.stands(name, "    " + self.WHEN + "        def test_put(self):\n            pass\n"), name)
+            self.assertTrue(self.stands(name, "    def test_help(self):\n        pass\n"), name)
+
+    def test_a_class_given_again(self):
+        again = "    class %s:\n        @pytest.mark.req('a-r2')\n        def test_lock(self):\n            assert lock()\n"
+        for name in ("StoreContract", "TestStore"):
+            self.assertFalse(self.stands(name, self.WHEN + again % name), name)
+            self.assertTrue(self.stands(name, self.WHEN + again % "TestLock"), name)
+            self.assertTrue(self.stands(name, self.WHEN + again % "TestLock" + "else:\n" + again % "TestLock"), name)
+
+
 if __name__ == "__main__":
     unittest.main()

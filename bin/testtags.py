@@ -71,6 +71,10 @@ def _switches(body, tests=(), plain=False):
     out, defined = [], {x.name for n in body for x in ast.walk(n) if isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
     out += [ast.dump(n) for n in body if plain and getattr(n, "name", None) in ("__init__", "__new__")]
     defined |= set(tests)
+    made = [{x.name for y in _outside(n) for x in ast.iter_child_nodes(y) if isinstance(x, ast.ClassDef)} | (
+        {n.name} if isinstance(n, ast.ClassDef) else set()) for n in body]
+    out += ["class %s, again under a condition" % c for i, n in enumerate(body) if not isinstance(n, ast.ClassDef)
+            for c in sorted(made[i] & set().union(*made[:i], *made[i + 1:]))]             # the one that is read last takes the other's place
     for n in body:
         inside = list(_outside(n))
         if _pytestmark([n]) or isinstance(n, ast.If) and any(isinstance(x, ast.Name) and x.id == "__name__" for x in ast.walk(n.test)):
@@ -110,7 +114,7 @@ def _tests(tree, path):
     names = {t.id for n in tree.body if isinstance(n, ast.Assign) and isinstance(n.value, ast.Attribute) and n.value.attr == "req"
              for t in n.targets if isinstance(t, ast.Name)}
     marked = {t.id: n.value for n in tree.body if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name)}
-    out = {}
+    out, borne = {}, set()                        # borne: read in a class that is not run by itself
 
     def of(nodes):
         """The tags of some decorators, one that is a name in the file by what the name stands for."""
@@ -162,8 +166,8 @@ def _tests(tree, path):
             elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name.startswith("test"):
                 where, line = "::".join([path] + prefix + [n.name]), n.lineno
                 got = tags | of(n.decorator_list)
-                if lent and not got:
-                    continue
+                if lent:
+                    borne.add(where)
                 n = _Untagged(names, marked).visit(copy.deepcopy(n))        # a class may share it with another
                 put(where, Test(where, frozenset(got), "\n".join(above + [ast.dump(n)]), line))
             elif not isinstance(n, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):          # under a condition, a `try`, a `with` or a loop: which, and where in it, is its own
@@ -174,7 +178,7 @@ def _tests(tree, path):
                         if isinstance(x, list):
                             walk(x, prefix, tags, above + [" ".join(on + [part])], lent)
     walk(tree.body, [], _tags_in(tree.body, of), marks(_pytestmark(tree.body)) + _switches(tree.body))
-    return out
+    return {w: t for w, t in out.items() if t.tags or w not in borne}
 
 
 def _pytestmark(body):

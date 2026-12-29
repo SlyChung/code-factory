@@ -374,6 +374,8 @@ K4 and K5, tests and the spec:
   that needs one goes in a file of its own. A file that holds a frozen test and no longer reads as Python is refused too, where v2.0.0's
   second review only had it named.
 - **A requirement met, then changed by the spec, needs an order written after the change,** though an order already open names it.
+- **The kit reads a test's text; it does not run pytest.** It sees a changed or missing test, its tags and marks, a skip, a name given
+  twice and the conditions around it. Any other way in Python to keep a test from running is for the inspector to find, who runs them.
 - **A frozen test stays in a file pytest looks in:** one moved to a file named neither `test_*.py`, `*_test.py` nor as the file it was in
   counts as taken away. A `.py` file of any other name holds tests while a test in it is tagged.
 - **`add task` refuses a component that is no crew's repository,** `vault` or `owner`: a name of no repository would hide a task's frozen tests.
