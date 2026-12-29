@@ -796,7 +796,6 @@ AGAIN = "; nothing was ruled: brief the order-inspector again once, then report 
 def rule(config, oid, path, who, now, reopen=False):
     """File the answer at `path` as the ruling on oid. -> (the answer, [the tasks filed]). Raises Refused; nothing is
     ruled then."""
-    import places
     filed, seen = [], {}
     try:
         answer = load_answer(path)
@@ -822,7 +821,7 @@ def rule(config, oid, path, who, now, reopen=False):
                 ("faults", answer["faults"]), ("filed", list(filed)),
                 ("runs", [r["requirement"] for r in answer["rows"] if r.get("run")])) if v})
             name, held = repository(config, rec, o)
-            return {"repo": name if held and name != places.repo_of(rec, o) else None,
+            return {"repo": name if held else None,          # the task may be given another component since
                     "failed": sorted({f["requirement"] for f in answer["faults"] if f["requirement"]}), "notes": notes_of(answer), "ruling": ruling, "extra": extra}
         board.rule(config.vault_dir, oid, answer["verdict"], None, who, now, reopen=reopen,
                    denials_before_stuck=config.board["denials_before_stuck"], answered=answered)

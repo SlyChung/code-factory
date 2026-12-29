@@ -418,6 +418,11 @@ class TheThirtyEighthReview(S.Spec):
         found = [f["found"] for f in fleetcheck.check_vault(self.config()) if f["rule"] == "spec.built"]
         self.assertEqual([f for f in found if S.TASK in f], [])
 
+    def test_a_confirmed_order_stays_where_it_was_read(self):
+        """The fortieth review: the task is given another component after."""
+        oid = self.confirmed(covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        self.assertEqual(self.o(oid)["repo"], "alpha")
+
 
 if __name__ == "__main__":
     unittest.main()

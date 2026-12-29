@@ -264,3 +264,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K4 and K5, the thirty-ninth review: 4 findings, all real and fixed (4 tests failing on the code before): one met that the spec
   drops asks for no order; one whose check was denied reads its new words by itself; a job names every requirement owed; a built
   section may name a task open again to retire tests.
+- 2026-12-29 K4 and K5, the fortieth review: 1 finding, real and fixed (1 test failing on the code before): a confirmed order keeps the
+  repository it was read in, whatever component its task is given later.
