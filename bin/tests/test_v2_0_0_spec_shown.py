@@ -316,6 +316,28 @@ class TheThirtyEighthReview(S.Spec):
         self.board._says(self.vault, self.rec(), o, NOW)
         self.assertNotIn("checked_on", o)
 
+    # the fifty-sixth review
+    def test_a_check_filed_on_the_owner_s_run_keeps_the_words_of_then(self):
+        reqs = self.board.requirements(self.rec().tasks[S.TASK])
+        said = self.board.said_now(self.vault, reqs)
+        self.assertEqual(set(said), {R1, R2})
+        o = {"id": "wo%d" % 900, "kind": "met", "task": S.TASK, "covers": [r["id"] for r in reqs], "report": {"met": {}, "ran": ["x"], "said": said}}
+        self.spec(words={R1: "The clock shall commit twice."})
+        self.board._says(self.vault, self.rec(), o, NOW)
+        self.assertEqual(o["checked_on"], said)
+
+    def test_a_check_is_read_where_the_task_says_it_is_met_now(self):
+        self.board.met(self.vault, R1, "x:1", "planner", NOW)
+        oid = self.board.add_order(self.vault, S.TASK, "smiths", NOW, who="kit", covers=[R1], extra={
+            "kind": "met", "status": "reported", "report": {"met": {R1: "x:1"}}})
+        said = lambda: "\n".join(self.ins.brief(self.config(), oid))  # noqa: E731
+        self.assertIn("[met at: x:1]", said())
+        self.spec(words={R1: "The clock shall commit twice."})
+        self.board.unmeet(self.vault, NOW)
+        self.assertIn("[met at: nowhere: the claim was taken back", said())
+        self.board.met(self.vault, R1, "y:2", "planner", NOW)
+        self.assertIn("[met at: y:2]", said())
+
     def test_one_whose_tests_were_accepted_on_other_words_is_not_said_met(self):
         import specreqs
         self.accepted_then_changed()

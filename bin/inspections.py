@@ -913,6 +913,13 @@ def began(config, oid, o, now):
         note(config, {"what": "brief", "t": now, "order": oid, "look": look(o), "reported": reported})
 
 
+def _met_at(r, report):
+    """Where a check order's requirement is said met: by the owner's run it was filed on, else as its task says now, which may be since."""
+    now = [l.strip()[len("met::"):].strip() for l in r.get("lines") or [] if l.strip().startswith("met::")]
+    return report["met"][r["id"]] if report.get("ran") else now[-1] if now else (
+        report["met"][r["id"]] if specreqs.is_removed(r) else "nowhere: the claim was taken back, as the spec changed")
+
+
 def brief(config, oid, now=None, start=False):
     """What the order-inspector is given: [lines]. Everything the board and the kit know of the report, once."""
     rec = board.load(config.vault_dir)
@@ -949,7 +956,7 @@ def brief(config, oid, now=None, start=False):
                 out.append("- ^%s %s: it has no row" % (r["id"], specreqs.said(r, spec) if specreqs.settled(r) else specreqs.NO_ROW))
                 continue
             out.append("- ^%s %s%s%s" % (r["id"], specreqs.said(r, spec), " [test: %s]" % tests[r["id"]] if tests.get(r["id"]) else "",
-                                         " [met at: %s]" % report["met"][r["id"]] if (report.get("met") or {}).get(r["id"])
+                                         " [met at: %s]" % _met_at(r, report) if (report.get("met") or {}).get(r["id"])
                                          else ""))
             if asked == CODE and specreqs.judged_by_its_tests(rec, o, r["id"], spec):
                 out.append("  the spec changed it since its tests were accepted: judge the code by those tests; its task owes an order for the rest")

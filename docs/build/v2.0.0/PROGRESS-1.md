@@ -305,3 +305,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K4 and K5, the fifty-fifth review: 2 findings, both real and fixed (2 tests failing on the code before): a check confirmed
   after the spec changed keeps the words its claim was made on; `met` is refused for a requirement whose tests the task had accepted on
   other words, as nobody would read the claim.
+- 2026-12-29 K4 and K5, the fifty-sixth review: 2 findings, both real and fixed (2 tests failing on the code before): a check filed on the
+  owner's run keeps what the spec said then; a check's brief names the place its task names now.

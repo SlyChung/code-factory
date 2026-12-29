@@ -1813,7 +1813,8 @@ def _says(vault, rec, o, now):
     import places
     now_said, repo = _digests(vault, rec, o), places.repo_of(rec, o)
     if o.get("kind") == "met":                    # it accepts no test: only what `board show` compares with the spec, as the claim was made on
-        claims = {r["id"]: r["says"] for r in requirements(rec.tasks.get(o.get("task") or "") or {}) if r["id"] in now_said and r.get("says")}
+        claims = {r: d for r, d in ((o.get("report") or {}).get("said") or {}).items() if r in now_said}          # the owner's run (heldtasks)
+        claims.update((r["id"], r["says"]) for r in requirements(rec.tasks.get(o.get("task") or "") or {}) if r["id"] in now_said and r.get("says"))
         if claims:
             o.update(checked_on=claims, said_at=now)
         return
@@ -1831,12 +1832,17 @@ def _says(vault, rec, o, now):
         o["said_at"] = now
 
 
+def said_now(vault, reqs):
+    """{each of these that is the spec's and stands in it: what it says now, short}."""
+    mine = [r for r in reqs if specreqs.is_spec(r) and not specreqs.is_removed(r)]
+    spec = specreqs.read(vault) if mine else {}
+    return {r["id"]: specreqs.words(spec.get(r["id"])) for r in mine}
+
+
 def _digests(vault, rec, o):
     """{requirement of the spec's an order is judged by: what the spec says of it now, short}; none for one whose tests it retires."""
     may, task = coverable(rec, o), rec.tasks.get(o.get("task") or "") or {}
-    mine = [r for r in requirements(task) if r["id"] in may and specreqs.is_spec(r)]
-    spec = specreqs.read(vault) if mine else {}
-    return {r["id"]: specreqs.words(spec.get(r["id"])) for r in mine if not specreqs.is_removed(r)}
+    return said_now(vault, [r for r in requirements(task) if r["id"] in may])
 
 
 def stuck(vault, oid, why, who, now, where=None, unruled=False):
