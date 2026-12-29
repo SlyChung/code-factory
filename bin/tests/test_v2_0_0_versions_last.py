@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v2.0.0 (part 2, K2): what the sixth review of the versions found.
+"""v2.0.0 (part 2, K2): what the sixth and seventh reviews of the versions found.
 
     python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_versions_last.py'
 """
@@ -87,6 +87,86 @@ class ReviewSix(Made):
             with self.assertRaisesRegex(rehearsal.Refused, "a change of version"):
                 rehearsal.remove(self.root, apply=True)
         self.assertTrue(os.path.isdir(self.root))
+
+
+class ReviewSeven(Made):
+    """The seventh review of K2."""
+
+    def test_a_suite_is_nobody_in_the_factory(self):
+        log = os.path.join(self.root, "log")
+        ask = "import os, sys; sys.path.insert(0, %r); import board; os.environ.pop('CLAUDECODE', 0); print('is', board.caller(None))" % os.path.join(
+            HERE, "..")
+        self.assertNotEqual(versions._run([sys.executable, "-c", ask], log, env=dict(os.environ, FACTORY_TOML="x")), 0)
+        self.assertIn("a space's own code", open(log).read())
+        self.assertEqual(versions._run(["sh", "-c", "echo toml=$FACTORY_TOML.; exit 3"], log, env=dict(os.environ, FACTORY_TOML="x")), 3)
+        self.assertIn("toml=.", open(log).read())
+        import fleetlib
+        with mock.patch.object(fleetlib, "_proc_entry", lambda pid, proc: (7, "python3", ["python3", "/k/bin/spacecode.py"], 0)):
+            self.assertIn("own code", fleetlib.owner_shell_refusal())
+
+    def test_what_a_stopped_change_left_and_cannot_be_cleared(self):
+        oid = self.asked("clock==2.0", "--why", "a")
+        with mock.patch.object(versions, "recover", side_effect=PermissionError("not yours")):
+            [(at, said)] = versions.work(self.config(), NOW)
+        self.assertEqual(at, oid)
+        self.assertIn("waits: PermissionError", said)
+
+    def test_a_build_that_hangs(self):
+        with mock.patch.object(versions, "BUILD_SECONDS", 1):
+            with open(os.path.join(self.kept, "bin", "conda")) as h:
+                was = h.read()
+            self.addCleanup(lambda: open(os.path.join(self.kept, "bin", "conda"), "w").write(was))
+            with open(os.path.join(self.kept, "bin", "conda"), "w") as h:
+                h.write("#!/bin/sh\nsleep 60\n")
+            self.asked("clock==2.0", "--why", "a")
+            [(_, said)] = versions.work(self.config(), NOW)
+        self.assertIn("waits: building an environment was stopped", said)
+
+    def test_each_wait_is_a_line_of_its_own_on_health(self):
+        import fleetfresh
+        import floor
+        self.start()
+        oid = self.asked("clock==2.0", "--why", "a")
+        versions.work(self.config(), NOW)
+        state = versions.read_state(self.config())
+        state["waits"] = {"order": oid, "at": NOW, "why": "the disk is full"}
+        versions.write_state(self.config(), state)
+        os.makedirs(os.path.join(self.root, "_tools", "launch"), exist_ok=True)
+        for stem in ("builders", "readers"):
+            with open(os.path.join(self.root, "_tools", "launch", stem + ".env"), "w") as h:
+                h.write(versions.prefix(self.config(), self.config().naming["env_prefix"] + stem + "__1") + "\n")
+        with mock.patch.object(fleetfresh, "read_lanes", lambda config, now: {}):
+            versions.versions_pass(self.config(), NOW, start=lambda c: None, running=lambda s: True)
+        said = floor.findings(self.config())
+        self.assertEqual(len(said), 3, said)
+        self.assertTrue(all(floor.cause_stands(self.config(), f, NOW) for f in said))
+        state.pop("waits")
+        versions.write_state(self.config(), state)
+        self.assertEqual([floor.cause_stands(self.config(), f, NOW) for f in said].count(True), 2)
+
+    def test_more_places_a_repository_declares_in(self):
+        files = {"setup.cfg": "[options]\npython_requires = >=3.12\n",
+                 "pyproject.toml": '[tool.poetry]\nname = "store"\n[tool.poetry.dependencies]\npython = "^3.10"\nclock = "^2.1"\n'
+                                   'cogs = {version = "~1.4", extras = ["fine"]}\ndials = "*"\ngears = "1.2"\nhands = {git = "x"}\n'
+                                   'levers = "^0.3"\n[tool.poetry.group.dev.dependencies]\nbells = ">=1,<3"\n'
+                                   '[dependency-groups]\ntest = ["springs>=4", {include-group = "dev"}]\n'}
+        parts = {}
+        got = {(n, w) for n, w, _ in versions.declared(files.get, "3.12", parts)}
+        self.assertEqual(got, {("python", ">=3.12"), ("python", ">=3.10,<4"), ("clock", ">=2.1,<3"), ("cogs", ">=1.4,<1.5"), ("dials", ""),
+                               ("gears", "==1.2"), ("hands", None), ("levers", ">=0.3,<0.4"), ("bells", ">=1,<3"), ("springs", ">=4")})
+        self.assertEqual(parts, {"cogs": {"fine"}})
+
+    def test_the_environment_of_a_report_the_inspector_is_stuck_on_stays(self):
+        self.start()
+        tid = self.new_task("Keep the store", component="store")
+        o = self.board.add_order(self.vault, tid, "builders", NOW, "planner", what="keep-it")
+        env = versions.read_state(self.config())["now"]["rooms"]["builders"]
+        self.board._order_change(self.vault, o, "kit", NOW, "t", lambda rec, x: x.update(status="stuck", stuck_from="reported", env=env))
+        for v in ("2.0", "1.0"):
+            self.asked("clock==" + v, "--why", "a")
+            versions.work(self.config(), NOW)
+        versions.versions_pass(self.config(), NOW, start=lambda c: None, running=lambda s: False)
+        self.assertTrue(os.path.isdir(versions.prefix(self.config(), env)))
 
 
 if __name__ == "__main__":

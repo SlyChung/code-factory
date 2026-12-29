@@ -89,6 +89,16 @@ class Pages(Wd.Board):
         os.unlink(os.path.join(self.repo, "CLAUDE.md"))
         self.assertIn("its page: none", self.run_board("brief", oid, where="builders").stdout)
 
+    def test_the_brief_says_what_a_requirement_s_marks_ask(self):
+        self.write(PAGE)
+        oid = self.picked()
+        requirements = self.board.requirements
+        self.addCleanup(setattr, self.board, "requirements", requirements)
+        self.board.requirements = lambda task: [dict(r, lines=list(r.get("lines") or []) + ["  run:: owner"]) for r in requirements(task)]
+        import inspections
+        rec = self.board.load(self.vault)
+        self.assertIn('its test is marked `run="owner"`', "\n".join(inspections.work_brief(self.config(), rec, rec.orders[oid])))
+
     def test_an_order_nobody_has_picked_has_no_brief(self):
         tid = self.new_task("Keep the store", component="store")
         oid = self.board.add_order(self.vault, tid, "builders", NOW, "planner", what="keep-the-store")

@@ -268,6 +268,25 @@ def _of(text):
     return re.split(r"\s#", text)[0].partition("; " if " @ " in text else ";")
 
 
+def _poetry(library, asked):
+    """A dependency as Poetry writes it (`^1.2`, `~1.2`, `1.*`, {version, extras, git}), as the others do."""
+    more = asked if isinstance(asked, dict) else {}
+    words, out = more.get("version", "") if isinstance(asked, dict) else str(asked), []
+    if any(k in more for k in ("git", "path", "url", "file")):
+        return "%s @ a link" % library
+    for one in words.split(",") if "||" not in words else ["||"]:               # `||`: a choice, which allows() does not read
+        one = one.strip()
+        m = re.fullmatch(r"([\^~])\s*(\d+(?:\.\d+)*)(\S*)", one)
+        if m and m.group(1) == "~" and "=" not in one or m and m.group(1) == "^":
+            n = [int(x) for x in m.group(2).split(".")]
+            at = next((i for i, x in enumerate(n) if x), len(n) - 1) if m.group(1) == "^" else min(1, len(n) - 1)
+            out += [">=" + m.group(2) + m.group(3), "<" + ".".join(map(str, n[:at] + [n[at] + 1]))]
+        elif one not in ("", "*"):
+            out.append("==" + one if re.match(r"\d", one) else one)
+    marks = [m for m in (more.get("markers"),) if m]
+    return "%s%s %s%s" % (library, "[%s]" % ",".join(more["extras"]) if more.get("extras") else "", ",".join(out), "; " + marks[0] if marks else "")
+
+
 def at_branch(repo, branch):
     """A reader of a repository's files as its branch's newest commit has them: path -> its text, or None."""
     def read(rel):
@@ -321,7 +340,16 @@ def declared(read, python_=None, extras=None):
             except tomllib.TOMLDecodeError:
                 continue
             project = data.get("project") or {}
-            own["name"] = plain(str(project.get("name") or ""))
+            poetry = (data.get("tool") or {}).get("poetry") or {}
+            own["name"] = plain(str(project.get("name") or poetry.get("name") or ""))
+            for group in [poetry] + list((poetry.get("group") or {}).values()):
+                for part in ("dependencies", "dev-dependencies"):
+                    for library, asked in (group.get(part) or {}).items():
+                        for one in asked if isinstance(asked, list) else [asked]:
+                            add(_poetry(library, one), name)
+            for group in (data.get("dependency-groups") or {}).values():
+                for item in group:
+                    add(item, name)
             dynamic = ((data.get("tool") or {}).get("setuptools") or {}).get("dynamic") or {}
             for part in [dynamic.get("dependencies") or {}] + list((dynamic.get("optional-dependencies") or {}).values()):
                 files = part.get("file") or []
@@ -339,6 +367,8 @@ def declared(read, python_=None, extras=None):
             except configparser.Error:
                 continue
             own["name"] = plain(cfg.get("metadata", "name", fallback="")) or own.get("name")
+            if cfg.get("options", "python_requires", fallback=""):
+                add("python " + cfg.get("options", "python_requires"), name)
             lines = cfg.get("options", "install_requires", fallback="").splitlines()
             part = "options.extras_require"
             lines += [i for _, v in (cfg.items(part) if cfg.has_section(part) else []) for i in v.splitlines()]
@@ -499,13 +529,16 @@ def rooms(config):
 
 # ---------------------------------------------------------------- an environment
 
+BUILD_SECONDS = 3600         # a build that takes longer hangs
+
+
 def _run(argv, log, cwd=None, env=None, timeout=None):
-    """Run it with everything it says in the log. -> its exit code; 124: it took longer than it may, and was stopped with all it
+    """Run it with everything it says in the log, as a space's own code (spacecode.py): it may be. -> its exit code; 124: it took longer than it may, and was stopped with all it
     started."""
     with open(log, "a", encoding="utf-8") as h:
         h.write("$ %s\n" % " ".join(argv))
         h.flush()
-        p = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=h, stderr=subprocess.STDOUT, cwd=cwd, env=env, start_new_session=True)
+        p = subprocess.Popen([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "spacecode.py")] + argv, stdin=subprocess.DEVNULL, stdout=h, stderr=subprocess.STDOUT, cwd=cwd, env=env, start_new_session=True)
         try:
             return p.wait(timeout)
         except subprocess.TimeoutExpired:
@@ -538,11 +571,14 @@ def filled_up(log, *where):
         raise Waits(FULL)
 
 
-def no_answer(log, since):
-    """Raises Waits when what a program that failed says, from a place in the log on, is that the network or the index did not answer."""
+def no_answer(log, since, code):
+    """Raises Waits when what a program that failed says, from a place in the log on, is that the network or the index did not answer,
+    or it hung."""
     with open(log, encoding="utf-8", errors="replace") as h:
         h.seek(since)
         said = h.read()
+    if code == 124:
+        raise Waits("building an environment was stopped after %d minutes: it goes on by itself" % (BUILD_SECONDS // 60))
     if re.search(r"NewConnectionError|ConnectTimeout|ReadTimeout|Read timed out|Connection (?:refused|reset|timed out|aborted|broken)|"
                  r"name resolution|Name or service not known|Max retries exceeded|Conda(?:HTTP|SSL|Connection)Error|ProxyError|SSLError|"
                  r"HTTP error (?:5\d\d|429)|HTTP (?:5\d\d|429)|IncompleteRead", said) and not re.search(
@@ -715,10 +751,10 @@ def build(config, env, room, got, brought, commits, log, python_):
     """Make an environment for a room from the list. -> what its libraries brought with them {name: version}."""
     names, parts = got["rooms"].get(room, []), extras(config, room)
     since = os.path.getsize(log) if os.path.exists(log) else 0
-    code = _run(["conda", "create", "-y", "-q", "--copy", "-p", prefix(config, env), "python=%s" % python_], log)
+    code = _run(["conda", "create", "-y", "-q", "--copy", "-p", prefix(config, env), "python=%s" % python_], log, timeout=BUILD_SECONDS)
     if code:
         filled_up(log)
-        no_answer(log, since)
+        no_answer(log, since, code)
         raise Red("no environment could be made for %s (conda create: exit %d): %s" % (room, code, tail(log)))
     if names:
         with tempfile.TemporaryDirectory(prefix="versions-") as tmp:
@@ -728,10 +764,11 @@ def build(config, env, room, got, brought, commits, log, python_):
                 with open(os.path.join(tmp, part), "w", encoding="utf-8") as h:
                     h.write("\n".join(lines) + "\n")
             code = _run([python(config, env), "-m", "pip", "install", "--no-input", "--disable-pip-version-check",
-                         "-r", os.path.join(tmp, "asked"), "-c", os.path.join(tmp, "held")], log, env=surroundings(config, env))
+                         "-r", os.path.join(tmp, "asked"), "-c", os.path.join(tmp, "held")], log, env=surroundings(config, env),
+                        timeout=BUILD_SECONDS)
         if code:
             filled_up(log)
-            no_answer(log, since)
+            no_answer(log, since, code)
             raise Red("%s's libraries do not install together: %s" % (room, tail(log)))
     have = installed(config, env)
     for name in names:
@@ -1143,7 +1180,17 @@ def work(config, now=None, say=lambda line: None):
     with only_one(config) as mine:
         if not mine:
             return out
-        recover(config, read_state(config))
+
+        def waits(oid, problem):                              # Waits, or what nobody expected: told, and tried again later
+            why = str(problem) if isinstance(problem, Waits) else "%s: %s" % (type(problem).__name__, problem)
+            state = read_state(config)
+            state["waits"] = {"order": oid, "at": clock(), "why": why}
+            write_state(config, state)
+            return out + [(oid, "waits: %s" % why)]
+        try:
+            recover(config, read_state(config))
+        except Exception as problem:
+            return waits(([o["id"] for o in waiting(board.load(vault))] or ["what a stopped change left"])[0], problem)
         while True:
             todo = waiting(board.load(vault))
             if not todo or out and halt.door(config):         # a halt stops the next one; the watcher begins none in it
@@ -1159,12 +1206,8 @@ def work(config, now=None, say=lambda line: None):
                     change(config, oid, o["change"], say, now)
                 except Red as problem:
                     red = str(problem)
-                except Exception as problem:                  # Waits, or what nobody expected: told, and tried again later
-                    why = str(problem) if isinstance(problem, Waits) else "%s: %s" % (type(problem).__name__, problem)
-                    state = read_state(config)
-                    state["waits"] = {"order": oid, "at": clock(), "why": why}
-                    write_state(config, state)
-                    return out + [(oid, "waits: %s" % why)]
+                except Exception as problem:
+                    return waits(oid, problem)
             state = read_state(config)
             told = {n["library"] for n in news(config) if n["order"] == oid}
             made = state.get("now") or {}
@@ -1238,10 +1281,11 @@ def versions_pass(config, now, start=start_work, restart=None, running=None):
         if not lanes:                                    # the monitor says nothing, so nobody knows who is in a turn
             import floor
             floor.find(config, "versions", "%s's session is on the versions of before, and is started again once the monitor says it is in "
-                       "no turn: the monitor says nothing, so see that it runs" % stem, now, cause={"kind": "versions"})
+                       "no turn: the monitor says nothing, so see that it runs" % stem, now, cause={"kind": "behind", "agent": stem})
         return bool(lanes) and fleetwatch.idle(lanes.get(stem), now)
     began = time.monotonic()
-    kept = [o["env"] for o in rec.orders.values() if o.get("env") and begun(o)]
+    kept = [o["env"] for o in rec.orders.values() if o.get("env") and (
+        begun(o) or o.get("status") == "stuck" and o.get("stuck_from") == "reported")]       # it goes back to its inspection
     for stem in rooms(config):
         env = session_env(config, stem)
         up = bool(env) and running(stem)

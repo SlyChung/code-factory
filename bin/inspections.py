@@ -860,6 +860,8 @@ def work_brief(config, rec, o):
         if r["id"] in may:
             out.append("- ^%s %s%s" % (r["id"], r["text"], " [test: %s]" % tests[r["id"]] if tests.get(r["id"]) else ""))
             out += _section(config, r)
+            for line in _marks(r, TESTS):
+                out.append(line.replace("nobody here runs its test", "its test is marked `run=\"owner\"`, and nobody here runs it"))
     if not may:
         out.append("- none: a chore; its text is what it is judged by")
         out += _said(task or {})

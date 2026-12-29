@@ -93,3 +93,10 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   installer whose verb the text does not say, and poetry and the like; a disk that fills while a space is copied is waited for; a room's
   missing environment moves no other room; a list whose parts are no tables is said to be so; a repository whose path has a blank is
   installed from; a rehearsal is not removed under a change of version. The fence's lines are 3,280.
+- 2026-12-29 v2.0.0 part 2, K2 and K3, the seventh review (11 findings, all real, 7 tests and 14 fence lines failing before the fixes). A
+  suite the kit runs outside every session was the owner to a `factory` command: `bin/spacecode.py` stands above it, and who asks
+  there cannot be told. INSTALLS is one plain rule now in place of its patches: an installer's writing word is refused wherever it
+  stands, and only a throwaway environment's own pip with plain options passes. A build that hangs, and what a stopped change left
+  that cannot be cleared, wait and are told; each wait is a line of its own on Health; Poetry's and the groups' declarations are read; the
+  brief for an order in work says its requirements' marks; the environment of a report the inspector is stuck on stays. The fence's
+  lines are 3,300.

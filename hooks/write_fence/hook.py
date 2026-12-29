@@ -70,17 +70,14 @@ GIT_TEXT_OPTIONS = {"commit": ("-m", "--message"), "log": ("--grep", "--grep-ref
 PREFIX_EXPANSION_RE = re.compile(r"\$\{!([A-Za-z0-9_]*)[@*]\}")
 GREPS = ("grep", "egrep", "fgrep", "zgrep", "rg")    # may name it as a pattern: they run nothing (rg but --pre)
 # v2.0.0 (part 2, K2): the options that take a value before pip's or conda's own verb
-PIP_VALUES = ("--proxy", "--log", "--cache-dir", "--python", "--retries", "--timeout", "--exists-action", "--trusted-host", "--cert",
-              "--client-cert", "--keyring-provider", "--use-feature", "--use-deprecated", "--resume-retries")
-PIP_PLACES = ("--target", "--prefix", "--root", "--user", "--python")     # where it installs; pip takes them cut short too
-INSTALLERS = {"easy_install": (), "conda-env": ("create", "update", "remove"), "pipx": ("install", "inject", "upgrade", "uninstall", "runpip"),
-              "pipenv": ("install", "uninstall", "sync", "update", "upgrade"), "pdm": ("add", "remove", "install", "sync", "update"),
-              "poetry": ("add", "remove", "install", "sync", "update", "self")}       # others that install, and the words they do it by
-INSTALLS_SAID = ("`%s %s`: no agent installs into an environment; lane missed: ask for the change, `factory board add version "
-                 "<library>==<version> --why \"<why>\"`, and wait for it, `factory board wait <wo> --on <that order>`. To try a library "
-                 "first, make a throwaway environment in your scratchpad and call its own pip by its path")
-UV_VALUES = ("--project", "--directory", "--config-file", "--cache-dir", "--python", "-p", "--color", "--allow-insecure-host", "--config-setting")
-CONDA_VALUES = ("-n", "--name", "-p", "--prefix", "--cwd", "-r", "--root-prefix", "--rc-file", "--log-level", "-e", "--env")
+INSTALLERS = ("pip", "conda", "mamba", "micromamba", "conda-env", "uv", "uvx", "poetry", "pdm", "pipenv", "pipx", "easy_install")
+INSTALLER_WRITES = {"install", "uninstall", "sync", "add", "remove", "create", "update", "upgrade", "rename", "inject", "runpip", "self", "develop"}
+INSTALLER_READS = {"list", "show", "info", "search", "freeze", "check", "help", "tree", "download", "wheel"}
+# the options a throwaway environment's own pip is called with: those with a value, and those without
+PIP_VALUES = ("-r", "--requirement", "-c", "--constraint", "-e", "--editable", "-i", "--index-url", "--extra-index-url", "-f", "--find-links",
+              "--no-binary", "--only-binary", "--progress-bar", "-t", "--target", "--python", "--proxy", "--timeout", "--retries", "--cache-dir")
+PIP_PLAIN = ("-U", "--upgrade", "-q", "--quiet", "-v", "--verbose", "--pre", "--no-deps", "--no-cache-dir", "--no-input", "--no-index",
+             "--no-build-isolation", "--force-reinstall", "--disable-pip-version-check", "--ignore-installed", "-I")
 GIT_OPTIONS_WITH_VALUES = ("-C", "--git-dir", "--work-tree", "--namespace", "-c", "--config-env")
 ENV_SWITCHERS = ("sudo", "su", "runuser", "doas")    # each starts its command in an environment of its own
 # what starts a process outside the agent's session, so its parents are not the agent's (the second review of #43)
@@ -233,18 +230,6 @@ def lane_text(config, agent):
         parts.append("a crew repository's `CLAUDE.md` below its first import line, with the Write and Edit tools (the "
                      "repositories in %s)" % ", ".join("`%s`" % d for d in trade_dirs(config)))
     return "; ".join(parts) + ". Nothing else"
-
-
-def unread(word):
-    """Whether the text does not say what a word is."""
-    return "$" in word or "`" in word
-
-
-def pip_word(word):
-    """An option of pip's that says where it installs, whole: `--prefi x` is `--prefix x`. `--pre` is another."""
-    name, eq, value = word.partition("=")
-    whole = [p for p in PIP_PLACES if p.startswith(name) and len(name) > 3 and name != "--pre"]
-    return whole[0] + eq + value if whole else word
 
 
 def module_run(args):
@@ -1330,80 +1315,62 @@ class Fence:
         def place(path, cwd):                        # None: the text does not fix it
             return None if not path or "$" in path or "`" in path else os.path.realpath(os.path.join(cwd or "/", os.path.expanduser(path)))
 
-        def split(args, values):                     # (options with their values, the words from the first that is neither)
-            given, i = {}, 0
-            while i < len(args) and args[i].startswith("-"):
+        def refuse(name, args):
+            raise Refusal("INSTALLS", "`%s %s`: no agent installs into an environment; lane missed: ask for the change, `factory board add "
+                          "version <library>==<version> --why \"<why>\"`, and wait for it, `factory board wait <wo> --on <that order>`. To "
+                          "try a library first, make a throwaway environment in your scratchpad and call its own pip by its path, with plain "
+                          "options" % (name, " ".join(args)[:60]))
+
+        def throwaway(word, args, cwd):              # one that is shown to install in the agent's own scratch, by a pip there
+            into, i = [], 0
+            while i < len(args):
                 name, eq, value = args[i].partition("=")
-                if not eq and name in values:
-                    i += 1
-                    value = args[i] if i < len(args) else ""
-                given[name] = value
+                if name in PIP_VALUES:
+                    if not eq:
+                        i += 1
+                        value = args[i] if i < len(args) else ""
+                    if name in ("-t", "--target", "--python"):
+                        into.append(value)
+                elif name.startswith("-") and name not in PIP_PLAIN:
+                    return False                             # anything else may say where: --prefix, -Ut, an option cut short
                 i += 1
-            return given, args[i:]
-        for c in scan.commands:
-            name, word = c.name, c.word
-            args = [a + "$" if i < len(c.worked_out) and c.worked_out[i] else a for i, a in enumerate(c.args)]    # `$`: the text does not say
-            if name in ("conda", "mamba", "micromamba"):
-                rest = split(args, CONDA_VALUES)[1]
-                if rest[:1] == ["run"]:                  # what it runs, in an environment of the factory's or its own
-                    rest = split(rest[1:], CONDA_VALUES)[1]
-                    if rest:
-                        bs = sys.modules["bash_scan"]
-                        try:
-                            self.judge_installs(bs.scan_command(shlex.join(rest), c.cwd or self.cwd, self.home, self.tmp), told)
-                        except bs.Unparsable:
-                            raise Refusal("UNRESOLVED", "what `conda run` runs could not be read")
-                    continue
-                elif any(v in ("create", "install", "update", "upgrade", "remove", "uninstall", "rename") or unread(v) for v in rest[:2]):
-                    args = rest
-                else:
-                    continue
-            if name in INSTALLERS:
-                verb = [a for a in args if not a.startswith("-")][:1]
-                if INSTALLERS[name] and not any(v in INSTALLERS[name] or unread(v) for v in verb):
-                    continue
-                raise Refusal("INSTALLS", INSTALLS_SAID % (name, " ".join(args)[:60]))
+            into = [place(p, cwd) for p in into or [os.path.dirname(word)]]
+            return ("/" in word or bool(into)) and all(at and not self.under(at, envs) and any(
+                self.under(at, own) for own in [self.tmp, self.scratch] + self.repos if own) for at in into)
+
+        def judge(words, word, cwd):
+            name, args = os.path.basename(words[0]), words[1:]
             if re.fullmatch(r"python[0-9.]*", name):
                 if any(os.path.basename(a) == "setup.py" and {"install", "develop"} & set(args[i:]) for i, a in enumerate(args)):
-                    raise Refusal("INSTALLS", INSTALLS_SAID % (name, " ".join(args)[:60]))
+                    refuse(name, args)
                 args = module_run(args)
-                if not args:
-                    continue
-                name = args.pop(0)
-            if name == "uv":
-                args = split(args, UV_VALUES)[1]
-                if args[:1] == ["pip"]:
-                    name, args, word = "pip", args[1:], ""
-                elif args[:1] in (["add"], ["remove"], ["sync"]):
-                    name, args, word = "pip", ["install"] + args, ""
-                elif args and unread(args[0]):
-                    name, word = "pip", ""
+                if args:
+                    judge(args, "", cwd)
+                return
             if re.fullmatch(r"pip[0-9.]*", name):
-                args = [pip_word(a) for a in args]
-                given, verbs = split(args, PIP_VALUES)
-                if not verbs or verbs[0] not in ("install", "uninstall", "sync") and not unread(verbs[0]) or "--dry-run" in verbs:
-                    continue
-                into = []
-                for i, a in enumerate(verbs):            # where these put it, whichever pip it is
-                    if a in ("-t", "--target", "--prefix", "--root"):
-                        into.append(verbs[i + 1] if i + 1 < len(verbs) else "")
-                    elif a.startswith(("--target=", "--prefix=", "--root=")):
-                        into.append(a.partition("=")[2])
-                    elif re.match(r"-t.", a):
-                        into.append(a[2:])
-                at = given["--python"] if "--python" in given else word if "/" in word else None
-                if not into:
-                    into = [os.path.dirname(at) or at] if at else []
-                into = [place(p, c.cwd) for p in into]
-                if into and not told and "--user" not in verbs and all(at and not self.under(at, envs) and any(
-                        self.under(at, own) for own in [self.tmp, self.scratch] + self.repos if own) for at in into):
-                    continue
-                verbs = verbs or args
-            elif name in ("conda", "mamba", "micromamba"):
-                verbs = args
-            else:
-                continue
-            raise Refusal("INSTALLS", INSTALLS_SAID % (name, " ".join(verbs)[:60]))
+                name = "pip"
+            if name not in INSTALLERS:
+                return
+            if name != "pip" and ("run" in args or name == "uvx"):       # what it runs: each word on that may begin it
+                at = 0 if name == "uvx" else args.index("run") + 1
+                for i in range(at, len(args)):
+                    if args[i] in ("bash", "sh", "dash", "zsh"):
+                        bs = sys.modules["bash_scan"]
+                        try:
+                            self.judge_installs(bs.scan_command(shlex.join(args[i:]), cwd or self.cwd, self.home, self.tmp), told)
+                        except bs.Unparsable:
+                            raise Refusal("UNRESOLVED", "what `%s run` runs could not be read" % name)
+                    judge(args[i:], "", cwd)
+                args = args[:at]
+            if name == "pip" and "install" in args and ("--dry-run" in args or not told and throwaway(word, args, cwd)):
+                return
+            reads = next((i for i, a in enumerate(args) if a in INSTALLER_READS), len(args))
+            if name == "easy_install" or INSTALLER_WRITES & set(args) or any("$" in a for a in args[:reads]):
+                refuse(name, args)
+        for c in scan.commands:
+            if c.name:                                       # `$`: a word the text does not say
+                judge([c.name] + [a + "$" if i < len(c.worked_out) and c.worked_out[i] else a for i, a in enumerate(c.args)],
+                      c.word or "", c.cwd)
 
     def tmux_refusal(self, c):
         """-> why a tmux command may start a process, or None for a read (or keys sent to the agent's own pane)."""

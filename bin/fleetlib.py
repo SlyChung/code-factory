@@ -237,6 +237,12 @@ def _is_claude(comm, argv):
     return "claude" in names or any("@anthropic-ai/claude-code" in a for a in argv[:2])
 
 
+def _of_a_space(argv):
+    """Raises AncestryUnknown for the process the kit runs a space's own code under (v2.0.0, part 2, K2: spacecode.py)."""
+    if "spacecode.py" in {os.path.basename(a) for a in argv[:2]}:
+        raise AncestryUnknown("a space's own code, run by the kit, is among them")
+
+
 def _proc_entry(pid, proc):
     """-> (ppid, comm, argv, uid) from /proc, or None when the process cannot be read."""
     try:
@@ -287,6 +293,7 @@ def claude_ancestor(pid=None, proc="/proc", uid=None, ps="ps"):
         if entry is None:
             return None
         ppid, comm, argv, owner = entry
+        _of_a_space(argv)
         if _is_claude(comm, argv):
             return "%s, process %d" % (" ".join(argv[:2]) or comm, current)
         current = ppid
@@ -313,6 +320,7 @@ def claude_session(pid=None, proc="/proc", ps="ps", lsof="lsof"):
         if entry is None:
             return None
         ppid, comm, argv, _ = entry
+        _of_a_space(argv)
         if _is_claude(comm, argv):
             return current, _folder(current, proc, lsof)
         current = ppid

@@ -542,6 +542,9 @@ def cause_stands(config, f, now=None):
     if kind == "versions":                                     # v2.0.0 (part 2, K2): a change of version that waits
         import versions
         return bool(versions.read_state(config).get("waits"))
+    if kind == "behind":                                       # a session on the environment of before
+        import versions
+        return c.get("agent") in config.agents and versions.behind(config, c["agent"])
     if kind == "resolutions":                                  # v19.3 (K8): the resolution doc not yet written
         return bool(own(config).get("resolutions_failed"))
     if kind == "planner down":                                 # the review of #45: a job its session ended before filing
