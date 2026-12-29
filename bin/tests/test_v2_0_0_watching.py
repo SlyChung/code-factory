@@ -34,7 +34,7 @@ class TheWhole(R.Base):
         return restarts.go_on(self.config(), run=w.run, wait=lambda check: check(), working=working, pause=lambda s: None)
 
     def test_it_waits_for_each_turn_then_stops_and_starts_all(self):
-        left = [["builders", "readers"], ["builders"], []]
+        left = [["builders", "readers"], ["builders"], [], ["readers"], [], []]        # told an order as the last turn ended
         with World(self) as w:
             state, said = self.go(w, working=lambda: left.pop(0))
         self.assertEqual((state, left), ("done", []), said)
@@ -76,6 +76,29 @@ class TheWhole(R.Base):
                 with mock.patch.object(restarts, "in_use", lambda c: theirs):
                     restarts.work(self.config(), "restarts")
                 self.assertEqual(repair.tried(self.config(), ["restart:factory"]), tries)
+
+    def test_the_watcher_is_not_in_a_turn_as_its_sessions_are_ended(self):
+        import restarts
+        free = []
+
+        def look(args):
+            with restarts.worker(self.config(), "turn") as got:
+                free.append((args[0], got))
+        for phase in ("settle", "stop"):
+            with self.subTest(phase=phase), World(self) as w:
+                w.hook = look
+                self.assertEqual(self.go(w, phase=phase, agents=("wright",))[0], "done")
+                self.assertEqual(free[:2], [("close", False), ("up", True)])
+                del free[:]
+
+    def test_a_start_another_one_holds_up_is_no_agent_up(self):
+        import agentup
+        import restarts
+        with World(self, up=("wright",)):
+            why = restarts.start_agent(self.config(), "builders", "", lambda c, a, e: (3, "being started by another"))
+            self.assertIn("being started by another", why)
+            self.assertIsNone(restarts.start_agent(self.config(), "wright", "", lambda c, a, e: (3, "up already")))
+        self.assertEqual(agentup.CLAUDE, "claude")
 
     def test_a_turn_that_does_not_end_is_named(self):
         clock = iter(range(0, 10 ** 6, 600))

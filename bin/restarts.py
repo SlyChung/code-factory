@@ -399,6 +399,8 @@ def start_agent(config, stem, marks, run=None):
     if prompt:
         env["CLAUDE_ARGS"] = shlex.quote(prompt)
     code, said = (run or factory_up)(config, command[1:], env)
+    if code == 3 and agentup.states().get(config.session(stem)) != agentup.CLAUDE:       # up already, or another start of it goes on
+        return "another start of it had not ended after a minute, and no claude runs in its session: %s" % (said or "factory-up exit 3")
     return None if code in (0, 3) else "the owner's factory down closed it" if code == 5 else said or "factory-up exit %d" % code
 
 
@@ -516,6 +518,29 @@ def working_now(config):
     return sorted(s for s in config.agents if fleetfresh.is_running(config, s)), False
 
 
+def settled(config, j, ended, working, turn, pause):
+    """A whole restart's wait for the turns under way, up to settle_minutes; then the watcher's own turn, held in `turn`, and
+    who is working looked at again: it may have told an order or started a session meanwhile. -> how it is over, or None."""
+    began = time.monotonic()
+    while j["phase"] == "settle":
+        how = ended()
+        if how:
+            return how
+        late = time.monotonic() - began >= repair.setting(config, "settle_minutes") * 60
+        left = working()
+        if late or not left:
+            turn.enter_context(worker(config, "turn", wait=TURN_SECONDS))
+            left = working()
+            if late or not left:
+                j["cut"] = left
+                return None
+            turn.close()
+        pause(LOOK_EVERY)
+    if j["phase"] == "stop":
+        turn.enter_context(worker(config, "turn", wait=TURN_SECONDS))
+    return None
+
+
 def go_on(config, run=None, wait=None, working=None, pause=time.sleep):
     """The whole restart written down, from the step it is at. -> (state, said) once it is over, or None: a halt holds it, and
     it goes on after the resume."""
@@ -541,34 +566,27 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep):
     def to(phase):
         j["phase"] = phase
         repair.write_json(restart_path(config), j)
-    cut = j.setdefault("cut", [])
-    if j["phase"] == "settle":
-        began = time.monotonic()
-        while True:
+    j.setdefault("cut", [])
+    with contextlib.ExitStack() as turn:          # the watcher's: it starts nothing and types nothing from the last look on
+        how = settled(config, j, ended, working, turn, pause)
+        if how:
+            return over(config, how)
+        if j["phase"] == "settle":
+            to("stop")
+        if j["phase"] == "stop":
             how = ended()
-            if how:
-                return over(config, how)
-            left = working()
-            if not left:
-                break
-            if time.monotonic() - began >= repair.setting(config, "settle_minutes") * 60:
-                j["cut"] = cut = left
-                break
-            pause(LOOK_EVERY)
-        to("stop")
-    if j["phase"] == "stop":
-        how = ended()
-        theirs = in_use(config)                   # looked at again: the turns took up to settle_minutes to end
-        if how or theirs:
-            return over(config, how or ("failed", theirs))
-        j["asked"] = marks = asked(config)        # an agent the owner stopped and started while the turns ended is started too
-        j["mcp"] = config.mcp["tmux_session"] in fleetagent.tmux_sessions()
-        repair.write_json(restart_path(config), j)
-        for r in requests(config):
-            if r["id"] == j.get("request") and r.get("by") != "kit":
-                repair.note_try(config, "restart", [cause("factory")], r["id"], time.time())
-        run(config, ["close", "--everything"])
-        to("start")
+            theirs = in_use(config)               # looked at again: the turns took up to settle_minutes to end
+            if how or theirs:
+                return over(config, how or ("failed", theirs))
+            j["asked"] = marks = asked(config)    # an agent the owner stopped and started while the turns ended is started too
+            j["mcp"] = config.mcp["tmux_session"] in fleetagent.tmux_sessions()
+            repair.write_json(restart_path(config), j)
+            for r in requests(config):
+                if r["id"] == j.get("request") and r.get("by") != "kit":
+                    repair.note_try(config, "restart", [cause("factory")], r["id"], time.time())
+            run(config, ["close", "--everything"])
+            to("start")
+    cut = j["cut"]
     failed, first = [], time.time()
     for stem in j["agents"]:
         how = ended()

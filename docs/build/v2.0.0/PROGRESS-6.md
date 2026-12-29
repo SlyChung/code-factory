@@ -65,3 +65,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 part 6, K1, review 13: 3 findings, all fixed, 3 checks failing first. A repair filed again on the next release is reported
   again; the kit ends no watcher in the middle of a turn (a stuck one it does); an install holds the kit from the owner's yes on, not while the
   plan is read, and refuses where the kit's files changed meanwhile.
+- 2026-12-29 part 6, K1, review 14: 4 findings, all fixed, 8 checks failing first. A whole restart ends the sessions only between two
+  turns of the watcher, looking again at who works; a start another one holds up is no agent up; a repair an install replaced is reported
+  no more; a Python script with no ending is read by its functions, any other script whole (a page's `.js` by its lines: Q45).

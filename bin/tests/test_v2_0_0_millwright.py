@@ -177,6 +177,20 @@ class TheList(R.Base):
             tell()
 
 
+    def test_a_script_with_no_ending_is_read_whole(self):
+        page = "%s\ndef a():\n    x = 1\n    return x\n\n\ndef b():\n    halt.door(c)\n"
+        diff = "--- a/bin/%s\n+++ b/bin/%s\n@@ -3,1 +3,1 @@\n-    x = 1\n+    x = 2\n"
+        for name, first, inside, causes in (("tool", "#!/usr/bin/env python3", "return x", ["bin/tool:a"]),
+                                            ("tool", "#!/usr/bin/env python3", "return halt.door(x)", None),
+                                            ("tool.sh", "#!/bin/sh", "return x", None)):
+            text = (page % first).replace("return x", inside)
+            with self.subTest(name=name, inside=inside):
+                try:
+                    got = repair.judge_diff(diff % (name, name), lambda rel: text, lambda rel: text.replace("x = 1", "x = 2"))
+                except repair.Refused:
+                    got = None
+                self.assertEqual(got, causes)
+
     def test_what_a_hook_reads_with_is_out_of_reach(self):
         import re
         bin_ = {n[:-3] for n in os.listdir(BIN) if n.endswith(".py")}

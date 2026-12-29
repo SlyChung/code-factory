@@ -119,6 +119,9 @@ SENSITIVE = re.compile(r"\b(?:gate_is_shut|gate_shut|usage_gate|starts_held|pace
                        r"\b(?:halt|repair|restarts|lookout)\.\w")
 
 
+PAGES = (".js", ".css", ".html", ".md", ".txt", ".json", ".toml")      # no code that holds a limit is in one but those of NEVER
+
+
 class Refused(Exception):
     pass
 
@@ -394,14 +397,16 @@ def judge_diff(text, old_of, new_of, kit=KIT):
                 raise Refused("the diff changes what is in %s already: a repair adds tests of its own to a file, new functions and "
                               "classes, and changes none there" % rel)
             continue
-        python = rel.endswith(".py")
+        both = [old_of(rel) or "", new_of(rel) or ""]
+        python = rel.endswith(".py") or any(re.match(r"#!.*\bpython", text_) for text_ in both)
+        whole = None if python or rel.endswith(PAGES) else SENSITIVE.search(both[0]) or SENSITIVE.search(both[1])
         was = functions(old_of(rel) or "") if python else []
         now = functions(new_of(rel) or "") if python else []
         if python and now is None:
             raise Refused("%s cannot be read as Python after the diff" % rel)
         mine = []
         for at, to, sign, words in changes:
-            told = SENSITIVE.search(words)
+            told = SENSITIVE.search(words) or whole     # a script of another language: its functions are not read, so all of it
             where, line = (was or [], at) if sign == "-" else (now, to)
             for first, last, name, body in where:
                 if first <= line <= last:
@@ -1335,6 +1340,8 @@ def report(config, pid, seen, stem, not_fixed=False, now=None):
     if p.get("state") != "applied" or p.get("seen"):
         raise Refused("%s is %s%s: a report is for a repair the kit has applied, once" % (
             pid, p.get("state"), ", and reported" if p.get("seen") else ""))
+    if not any(r["proposal"] == pid for r in repairs(config)):
+        raise Refused("%s is on the kit no more: an install replaced it. Where the fault is still there, file it again" % pid)
     why = kitreport.refusal(config, seen)
     if why:
         raise Refused("--seen could not be reported to kit development as it is: %s" % why)

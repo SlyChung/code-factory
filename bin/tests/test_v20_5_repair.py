@@ -318,6 +318,9 @@ class Install(Base):
         self.assertEqual(code, 0, out)
         self.assertTrue(os.path.exists(self.P("_tools/fleet/update-window.json")), out)
         self.assertIn("repair %s (the toy answers 41) is not carried by v2.1" % p["id"], out)
+        with self.assertRaises(repair.Refused) as got:
+            repair.report(self.config(), p["id"], "it answers 42", "wright")
+        self.assertIn("an install replaced it", str(got.exception))
         self.assertEqual(repair.repairs(self.config()), [])
 
     def test_a_release_names_what_it_carries_by_the_diff_not_by_the_factory_s_own_number(self):
