@@ -626,7 +626,7 @@ class Derive:
         """A requirement as a goal's card shows it, or a task's row (t): by its own note while it is in work."""
         row = self.results.get(r["id"])
         if row and t and t["state"] != "done":
-            row = ((self.v["conformance"].get(t["id"]) or {}).get("rows") or {}).get(r["id"], row)
+            row = ((self.v["conformance"].get(t["id"]) or {}).get("rows") or {}).get(r["id"])
         return {"id": r["id"], "text": r["text"], "owner_run": r["owner_run"], "check": r["check"],
                 "result": row["result"] if row else None, "replaced_by": row["by"] if row else [],
                 "commit": row["commit"] if row else None}

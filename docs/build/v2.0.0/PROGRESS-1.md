@@ -224,3 +224,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K4 and K5, the twenty-fourth review: 3 findings, all real and fixed (3 tests failing on the code before): an owner's chore that
   owes a retiring waits for his own step first; an order of a task that names no repository keeps the one it was read in; what a task that
   left its list did not build is kept by task and requirement.
+- 2026-12-29 K4 and K5, the twenty-fifth review: 4 findings, all real and fixed (5 tests failing on the code before): a file of any name that
+  holds a tag holds tests; a code order keeps the repository its tests order was read in; a task in work shows no other's result; a
+  requirement built again after a merge counts for the task that built it.

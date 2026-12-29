@@ -1768,7 +1768,9 @@ def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reo
                 if c.get("kind") == "code" and any(_stands_for(rec, a) == oid for a in c.get("after") or []):
                     c = json.loads(json.dumps(c))
                     c["frozen"] = {"commit": o["report"]["commit"], "tests": o["report"].get("tests", {})}
-                    if o.get("says"):           # v2.0.0 (K4): and what the spec said when they were accepted
+                    if o.get("repo"):           # v2.0.0 (K4): and where they are
+                        c["repo"] = o["repo"]
+                    if o.get("says"):           # and what the spec said when they were accepted
                         c.update(says=dict(o["says"]), said_at=o["said_at"])
                     _hold_strict(o, c)          # v22.2 (K3): what the tests were judged strict for holds for the code
                     extra.append(("orders", c))

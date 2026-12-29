@@ -244,6 +244,20 @@ class WhatLeaves(C.Checking):
             self.board._save(self.vault, rec, "orders", dict(o, status="withdrawn", rulings=[{"verdict": "deny", "at": P.NOW + 290}]), "test", P.NOW, "set", {})
         self.assertEqual(mistakes(), [self.b], "a report refused is one as before")
 
+    def test_one_the_task_it_went_to_built_again_counts_for_that_one(self):
+        """v2.0.0 (K4): the spec changed it since the merged task built it."""
+        import efficiency_records
+        for t in (self.a, self.b):
+            self.of_spec(t, "bills-r1")
+        self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
+        self.assertIn((self.a, "bills-r1"), self.board.unbuilt_requirements(self.vault))
+        rows = {"bills-r1": {"result": "passing", "by": [], "commit": "abc1234"}}
+        with mock.patch.object(efficiency_records, "board_history", return_value={
+                self.a: [(P.NOW, "open"), (P.NOW + 300, "done")], self.b: [(P.NOW, "open"), (P.NOW + 600, "done")]}), mock.patch.object(
+                    efficiency_records, "read_conformance", return_value={self.a: rows, self.b: rows}):
+            got = efficiency_records.read(self.vault, os.path.join(self.root, "mail"), os.path.join(self.root, "runs"), {}, "owner", {})
+        self.assertEqual([(p["task"], p["n"]) for p in got["proven"]], [(self.b, 1)])
+
     def test_what_left_the_list_unbuilt_breaks_nothing(self):
         import board_source
         self.confirmed("p5-t1002-smiths")

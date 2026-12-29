@@ -284,5 +284,38 @@ class TheTwentyFourthReview(S.Spec):
         self.assertEqual([derive.built({"id": t, "state": "done"}, {"id": R1}) for t in (gone, into)], [False, True])
 
 
+class TheTwentyFifthReview(S.Spec):
+    chore = TheTwentyFourthReview.chore
+
+    def test_a_chore_s_code_order_says_nothing_of_another_repository(self):
+        import shutil
+        alpha, beta = self.repo, os.path.join(os.path.dirname(self.repo), "beta")
+        self.confirmed(covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        shutil.copytree(alpha, beta)
+        self.spec(state="pending", callout=CHANGED, words={R1: "The clock shall commit twice."})
+        tid = self.chore(R1)
+        first = self.order(tid, kind="tests", more=page(test(R1, name="more")))
+        code = self.board.add_order(self.vault, tid, "smiths", NOW, who="planner", covers=[R1], after=[first], extra={"kind": "code"})
+        self.repo = beta
+        sha = self.commit({"tests/test_more.py": page(test(R1, name="more"))})
+        E.TheTwelfthReview.no(self, first)
+        self.board.report_done(self.vault, first, sha, {R1: "test_more"}, "smiths", NOW)
+        self.filed(first, self.answer(first))
+        self.assertEqual((self.o(first)["repo"], self.o(code)["repo"]), ("beta", "beta"))
+
+    def test_a_file_of_another_name_that_holds_a_tag_holds_tests(self):
+        self.confirmed(covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        oid = self.order(covers=(R1,), more=page(test(R1, name="more")))
+        E.TheTwelfthReview.no(self, oid)
+        sha = self.commit({"shop/tests.py": page(test(R1, name="shop")), "shop/views.py": "def test_connection(req):\n    return req\n"})
+        self.board.report_done(self.vault, oid, sha, {R1: "test_shop"}, "smiths", NOW)
+        self.filed(oid, self.answer(oid))
+        for text in (page(test(R1, "pass", "shop")), "x = 1\n"):
+            oid = self.order(covers=(R2,), again=page(test(R2, "assert %d" % len(text), "again")))
+            E.TheTwelfthReview.no(self, oid, R2)
+            self.board.report_done(self.vault, oid, self.commit({"shop/tests.py": text}), {R2: "test_again"}, "smiths", NOW)
+            self.not_ruled(oid, self.answer(oid), "shop/tests.py::test_shop (%s) is" % R1)
+
+
 if __name__ == "__main__":
     unittest.main()

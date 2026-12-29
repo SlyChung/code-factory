@@ -15,6 +15,7 @@ import subprocess
 # where: path::Class::name. tags: {(requirement, existing, run)}. body: what the test does, its tags apart. line: its first
 Test = collections.namedtuple("Test", "where tags body line")
 FILE_RE = re.compile(r"(?:^|/)(?:test_[^/]*|[^/]*_test)\.py$")
+TAG_RE = re.compile(rb"\bmark\.req\b|\breq\s*\(")        # in a file of another name (`tests.py`): a repository says which it runs
 PLAIN = ("object", "dict", "list", "set", "tuple", "str", "int", "Exception", "ValueError", "RuntimeError")     # a base that is no case
 UNREAD = "?"                                              # a tag that is no plain text in the file
 
@@ -199,9 +200,15 @@ def at(repo, sha, path):
     return {} if text is None else tests(text, path)
 
 
-def _files(repo, *args):
+def _is_tests(repo, path, commits):
+    """Whether a file holds tests: by its name, or by a tag in it at one of the commits."""
+    return bool(FILE_RE.search(path) or path.endswith(".py") and any(
+        TAG_RE.search(_run(repo, "show", "%s:%s" % (c, path)) or b"") for c in commits))
+
+
+def _files(repo, commits, *args):
     out = _git(repo, *args)
-    return None if out is None else [p for p in out.split("\0") if FILE_RE.search(p)]
+    return None if out is None else [p for p in out.split("\0") if _is_tests(repo, p, commits)]
 
 
 def bases(repo, sha, commits):
@@ -249,7 +256,7 @@ def changes(repo, sha, commits, beside=(), since=None):
         first = before(repo, sha, since)
         stand = [first] if first else []
     if not stand:                                             # a repository's first work
-        files = _files(repo, "ls-tree", "-r", "-z", "--name-only", sha)
+        files = _files(repo, [sha], "ls-tree", "-r", "-z", "--name-only", sha)
         if files is None:
             return None
         got = {f: at(repo, sha, f) for f in files}
@@ -273,7 +280,7 @@ def changes(repo, sha, commits, beside=(), since=None):
     theirs = [c for c in bases(repo, sha, beside) if c not in held]
     seen = None
     for base in stand:
-        files = _files(repo, "diff", "--no-renames", "--name-only", "-z", base, sha)
+        files = _files(repo, [base, sha], "diff", "--no-renames", "--name-only", "-z", base, sha)
         if files is None:
             return None
         now = {}
@@ -334,5 +341,5 @@ def tagged(repo, ref):
     if found.returncode not in (0, 1):                        # 1: no file says it
         return None
     files = [p.split(":", 1)[1] for p in found.stdout.decode("utf-8", "surrogateescape").split("\0") if ":" in p]
-    got = {f: at(repo, ref, f) for f in files if FILE_RE.search(f)}
+    got = {f: at(repo, ref, f) for f in files if _is_tests(repo, f, [ref])}
     return [t for x in got.values() for t in (x or {}).values() if t.tags], sorted(f for f in got if got[f] is None)

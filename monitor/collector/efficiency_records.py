@@ -534,7 +534,7 @@ def read(vault, mail, runs, roster, owner, crew, kit=None, tz=datetime.timezone.
     conf, once = read_conformance(vault), {}      # once (v2.0.0, K4): a requirement of the spec's counts for the first task that proved it
     for at, tid in sorted((next((t for t, s in runs_ if s == "done"), None) or float("inf"), tid) for tid, runs_ in history.items()):
         for rid, r in conf.get(tid, {}).items():
-            if r["result"] == "passing" and at != float("inf"):
+            if r["result"] == "passing" and (tid, rid) not in part and at != float("inf"):
                 once.setdefault(rid, tid)
     for tid, runs_ in history.items():
         first_done = next((t for t, s in runs_ if s == "done"), None)

@@ -112,6 +112,17 @@ class OneRequirementOnTwoTasks(unittest.TestCase):
         goal = derive.v["goals"]["p1-clock"]
         self.assertEqual(derive.goal_card(goal, [derive.task_row(t) for t in derive.goal_tasks("p1-clock")])["waiting"], [RID])
 
+    def test_a_task_nobody_started_shows_no_result_of_another_s(self):
+        import board_source
+        os.unlink(os.path.join(self.vault, "Conformance", "p1-t10-builders.md"))
+        path = os.path.join(self.vault, "Board", "Tasks", "p1-t2-builders.md")
+        with open(path) as h:
+            text = h.read().replace("state: open", "state: done")
+        with open(path, "w") as h:
+            h.write(text)
+        derive = board_source.Derive(board_source.read_vault(self.vault))
+        self.assertEqual([derive.task_row(derive.v["tasks"]["p1-t%d-builders" % n])["requirements"][0]["result"] for n in (2, 10)], ["passing", None])
+
     def test_the_figures_read_the_newest_task_s_row(self):
         """t10 after t2, by number: its row counts, not the one written last."""
         import efficiency_records
