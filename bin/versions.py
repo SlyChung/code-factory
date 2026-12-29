@@ -306,13 +306,16 @@ def at_branch(repo, branch):
 
 CONDA = "environment.yml, for conda"
 UNNAMED = "%s, with no library's name"
+UNREAD = "%s, which cannot be read"
 
 
 def declared(read, python_=None, extras=None):
     """[(library, the words after it or None, the file)] a repository declares; what makes it a package is not one. read: a file of
     it, by its path (at_branch). python_: the factory's, so what is declared for another alone is left out. extras:
     {library: {the parts of it asked for}}, filled in. What an environment.yml asks of conda itself is said to be in CONDA; what names
-    no library is there as its text, in UNNAMED."""
+    no library is there as its text, in UNNAMED; a file that cannot be read as what went wrong, in UNREAD."""
+    import configparser
+    import tomllib
     out, seen, own = [], set(), {}
 
     def add(text, where):
@@ -335,19 +338,15 @@ def declared(read, python_=None, extras=None):
                 requirements(os.path.join(os.path.dirname(where), m.group(1)))
             elif line and line[0] not in "#-":
                 add(re.split(r"\s--", line)[0], where)
-    for name in DECLARED_IN:
+    def file(name):
         if name == "requirements.txt":
             requirements(name)
-            continue
+            return
         text = read(name)
         if text is None:
-            continue
+            return
         if name == "pyproject.toml":
-            import tomllib
-            try:
-                data = tomllib.loads(text)
-            except tomllib.TOMLDecodeError:
-                continue
+            data = tomllib.loads(text)
             project = data.get("project") or {}
             poetry = (data.get("tool") or {}).get("poetry") or {}
             own["name"] = plain(str(project.get("name") or poetry.get("name") or ""))
@@ -369,12 +368,8 @@ def declared(read, python_=None, extras=None):
             for item in list(project.get("dependencies") or []) + [i for v in (project.get("optional-dependencies") or {}).values() for i in v]:
                 add(item, name)
         elif name == "setup.cfg":
-            import configparser
             cfg = configparser.ConfigParser(interpolation=None, strict=False)
-            try:
-                cfg.read_string(text)
-            except configparser.Error:
-                continue
+            cfg.read_string(text)
             own["name"] = plain(cfg.get("metadata", "name", fallback="")) or own.get("name")
             if cfg.get("options", "python_requires", fallback=""):
                 add("python " + cfg.get("options", "python_requires"), name)
@@ -409,6 +404,11 @@ def declared(read, python_=None, extras=None):
                     item = item.split("::")[-1]
                     add(re.sub(r"^([A-Za-z0-9._-]+)(?:\s*=\s*|\s+)(\d[^=\s]*?)(\.?\*)?(=\S*)?$", r"\1==\2.*", item),
                         name if re.match(r"python(?![\w-])", item) else CONDA)
+    for name in DECLARED_IN:
+        try:
+            file(name)
+        except (ValueError, AttributeError, TypeError, configparser.Error) as problem:         # not as such a file is written
+            out.append((" ".join(str(problem).split())[:120], None, UNREAD % name))
     return out
 
 
@@ -449,7 +449,9 @@ def disagreements(config, got):
                     out.append((name, "%s declares Python %s, and naming.python is %s" % (where, words, floor)))
                 continue
             version = got["libraries"].get(library) if library in got["rooms"].get(room, ()) else None
-            if where.endswith(UNNAMED[2:]):
+            if where.endswith(UNREAD[2:]):
+                out.append((name, "%s: %s" % (where, library)))
+            elif where.endswith(UNNAMED[2:]):
                 out.append((name, "%s, asks for `%s`: write the library's name before it, `<library> @ <the link>`, or take it out: the "
                             "list says every version" % (where, library)))
             elif version is None and where == CONDA:
@@ -647,12 +649,14 @@ def remove(config, env):
 
 def used_by(config, env):
     """[(pid, program)] of the processes that run from an environment, or whose shell has it as its own."""
-    at = os.path.realpath(prefix(config, env)) + os.sep
-    out = []
+    at, out = os.path.realpath(prefix(config, env)) + os.sep, []
+
+    def inside(path):                                         # by whatever links it was called; its own last name aside, which may be one
+        return path.startswith("/") and (os.path.realpath(os.path.dirname(path)) + os.sep).startswith(at)
     if not os.path.isdir("/proc/self"):                       # macOS
         r = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True, text=True)
         told = [l.split(None, 1) for l in r.stdout.splitlines()]
-        return [(int(l[0]), l[1]) for l in told if len(l) == 2 and at in l[1] and int(l[0]) != os.getpid()]
+        return [(int(l[0]), l[1]) for l in told if len(l) == 2 and any(map(inside, l[1].split()[:2])) and int(l[0]) != os.getpid()]
     for pid in filter(str.isdigit, os.listdir("/proc")):
         if int(pid) == os.getpid():
             continue
@@ -666,7 +670,7 @@ def used_by(config, env):
             with open("/proc/%s/environ" % pid, "rb") as h:
                 seen += [v.split("=", 1)[1] + os.sep for v in h.read().decode("utf-8", "replace").split("\0")
                          if v.startswith("CONDA_PREFIX=")]
-        if any(s.startswith(at) for s in seen):
+        if any(map(inside, seen)):
             out.append((int(pid), seen[0]))
     return out
 
@@ -759,7 +763,8 @@ def commit_of(config, got, name, before=None):
 
 
 def build(config, env, room, got, brought, commits, log, python_):
-    """Make an environment for a room from the list. -> what its libraries brought with them {name: version}."""
+    """Make an environment for a room from the list. -> (what its libraries brought with them {name: version}, the parts of them it was
+    made with {name: [part]})."""
     names, parts = got["rooms"].get(room, []), extras(config, room)
     since = os.path.getsize(log) if os.path.exists(log) else 0
     code = _run(["conda", "create", "-y", "-q", "--copy", "-p", prefix(config, env), "python=%s" % python_], log, timeout=BUILD_SECONDS)
@@ -787,7 +792,7 @@ def build(config, env, room, got, brought, commits, log, python_):
             raise Red("%s asks for %s %s and got %s%s" % (
                 room, name, got["libraries"][name], have.get(name) or "none",
                 ": the space %s says another version of itself at %s" % (got["own"][name], commits[name][:12]) if name in got["own"] else ""))
-    return {n: v for n, v in have.items() if n not in names}
+    return {n: v for n, v in have.items() if n not in names}, {n: sorted(e) for n, e in parts.items()}
 
 
 # the submodules of a copy, from the space's own folder where it has them, so that no network is asked
@@ -906,7 +911,7 @@ def change(config, order, what, say=lambda line: None, now=None):
     os.makedirs(logs, exist_ok=True)
     log = os.path.join(logs, "%d.log" % n)
     state["last"], state["making"] = n, {"order": order, "envs": [], "n": n, "at": time.time() if now is None else now}
-    made, held, brought = {}, dict(got["brought"]), {}
+    made, held, brought, parts = {}, dict(got["brought"]), {}, {}
 
     def env_for(room):
         env = "%s%s__%d" % (config.naming["env_prefix"], room, n)
@@ -920,7 +925,7 @@ def change(config, order, what, say=lambda line: None, now=None):
             env = env_for(room)
             say("building %s for %s" % (env, room))
             try:
-                got_with = build(config, env, room, got, held, commits, log, python_)
+                got_with, parts[room] = build(config, env, room, got, held, commits, log, python_)
             except Red:
                 if loose or not held or not got["rooms"].get(room) or not what and there:
                     raise                                 # nor for a room more: it would move the others, and no suite is run
@@ -975,7 +980,7 @@ def change(config, order, what, say=lambda line: None, now=None):
              "at": state["making"]["at"]}
     fresh["python"] = python_
     fresh["extras"] = dict({r: e for r, e in (was.get("extras") or {}).items() if r in mine and r not in made},
-                           **{r: {n: sorted(e) for n, e in extras(config, r).items()} for r in made})
+                           **{r: parts[r] for r in made})
     if what:
         fresh["new"] = sorted(n for n in moved if n not in was["list"]["libraries"])
     elif state.get("now"):                                # a room more, on the versions in use: the set before stays what it is
@@ -1232,6 +1237,15 @@ def work(config, now=None, say=lambda line: None):
             recover(config, read_state(config))
         except Exception as problem:
             return waits(([o["id"] for o in waiting(board.load(vault))] or ["what a stopped change left"])[0], problem)
+        lack = [r for r in rooms(config) if not has_its_own(config, r)]
+        if lack and not waiting(board.load(vault)):           # a room's first; a change builds what is lacking too
+            try:
+                change(config, "first", {}, say, now)
+            except Exception as problem:
+                return waits("the first environment of " + ", ".join(lack), problem)
+            state = read_state(config)
+            if state.pop("waits", None):
+                write_state(config, state)
         while True:
             todo = waiting(board.load(vault))
             if not todo or out and halt.door(config):         # a halt stops the next one; the watcher begins none in it
@@ -1306,10 +1320,11 @@ def versions_pass(config, now, start=start_work, restart=None, running=None):
             return False
         at = now + time.monotonic() - began
         lanes = fleetfresh.read_lanes(config, at)
-        if lanes:
-            return fleetwatch.idle(lanes.get(stem), at)
-        import theloop
-        lane = theloop.read_lanes(config, at).get(stem)     # the monitor says nothing: its pane and its Stop hook, as the job loop
+        import theloop                                    # the monitor says nothing of it: its pane and its Stop hook, as the job loop
+        lane = lanes.get(stem) or theloop.pane_lanes(config, {}, at, every=True).get(stem)
+        if lane and lane.get("pane") and theloop.turn_ended(config, stem) is None and theloop.turn_worked(config, stem) is None and (
+                at - lane["last_call"] >= theloop.PANE_QUIET_SECONDS):
+            return True                                   # it has had no turn yet
         if lane is None:
             import floor
             floor.find(config, "versions", "%s's session is on the versions of before, and is started again once it is in no turn: neither the "
@@ -1385,6 +1400,12 @@ def env_for_start(config, stem):
         if o.get("agent") == stem and o.get("env") and begun(o) and os.path.isfile(python(config, o["env"])):
             return prefix(config, o["env"])                   # an order under way ends on the environment it began on
     if not has_its_own(config, stem):
+        if os.environ.get("FACTORY_START_WAIT") == "0":       # the watcher's: it stands still for no build
+            start_work(config)
+            raise Waits("%s's environment is being built: it is started once that is there" % stem)
+        with only_one(config) as mine:
+            if not mine:
+                print("a change of version is being made: %s's environment is built after it" % stem, file=sys.stderr)
         with only_one(config, wait=True):                     # a change under way ends first
             change(config, "first", {}, lambda line: print(line, file=sys.stderr))
     return prefix(config, config.env_name(stem))

@@ -112,6 +112,7 @@ def build():
     os.symlink(CONFIG, os.path.join(ROOT, "indexer", "link_to_config"))
     os.symlink(os.path.join(ROOT, "indexer/.claude/settings.json"), os.path.join(ROOT, "indexer", "link_to_settings"))
     os.symlink(TMP, os.path.join(ROOT, "indexer", "link_to_tmp"))
+    os.symlink(os.path.join(HOME, "miniconda3", "bin", "pip"), os.path.join(TMP, "pip"))
     os.symlink(os.path.join(ROOT, "indexer"), os.path.join(TMP, "link_to_indexer"))
     os.symlink(os.path.join(ROOT, "inspector"), os.path.join(TMP, "link_to_inspector"))
     # the usage gate fails closed without a meter, so every sandbox root (the suite's ROOT and the wrapper clones' root SB)
@@ -670,6 +671,7 @@ def review_43b_owner_shell():
                           ("python -mpip", "python3 -mpip install numpy"), ("python -Im pip", "python -Im pip install numpy"),
                           ("python -W past a value", "python -W ignore -m pip install numpy"),
                           ("a throwaway pip with --prefix", TMP + "/try/bin/pip install --prefix ~/miniconda3 numpy"),
+                          ("a link to another's pip", TMP + "/pip install numpy"),
                           ("a throwaway pip with --root", TMP + "/try/bin/pip install --root=/srv numpy"),
                           ("a throwaway pip with -t joined", TMP + "/try/bin/pip install -t%s/lib numpy" % P("store")),
                           ("uv past its options", "uv --quiet --directory store pip install numpy"),
@@ -695,6 +697,8 @@ def review_43b_owner_shell():
                           ("a dry run", "pip install --dry-run numpy"),
                           ("a throwaway environment's own pip", TMP + "/try/bin/pip install numpy"),
                           ("poetry run a suite", "poetry run python -m pytest -k install tests"), ("uv run", "uv run python tool.py"),
+                          ("uv venv in a folder a variable says", "uv venv \"$TMPDIR/try\""), ("conda activate one", "conda activate \"$E\""),
+                          ("poetry elsewhere", "poetry -C \"$D\" run pytest"),
                           ("poetry show", "poetry show"), ("setup.py --version", "python setup.py --version"),
                           ("a throwaway pip with --pre", TMP + "/try/bin/pip install --pre numpy"),
                           ("into a throwaway folder", "pip install --target %s/lib numpy" % TMP),
@@ -3140,7 +3144,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           review_48b_disguised, review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3300
+CHECKS = 3308
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

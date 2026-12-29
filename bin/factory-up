@@ -111,7 +111,7 @@ ensure_env() {
     env_exists "$env" || { warn "$env: no conda environment of that name, and agents.$name.env names it"; return 1; }
     return 0
   fi
-  ENV_AT="$(FACTORY_TOML="$CONFIG" python3 "$HERE/versions.py" env "$name")" || { warn "$name: its environment could not be built"; return 1; }
+  ENV_AT="$(FACTORY_TOML="$CONFIG" FACTORY_START_WAIT="${FACTORY_START_WAIT:-}" python3 "$HERE/versions.py" env "$name")" || { warn "$name: its environment could not be built"; return 1; }
 }
 
 # ---------------------------------------------------------------- tmux

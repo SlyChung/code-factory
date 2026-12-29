@@ -25,7 +25,7 @@ class UnderWay(Made):
         tid = self.new_task("Keep the store", component="store")
         self.first, self.next = [self.board.add_order(self.vault, tid, "builders", NOW, "planner", what=w) for w in ("keep-it", "count-it")]
         self.board.settle(self.vault, NOW)
-        self.restarted, self.lanes = [], {"planner": {"state": "idle"}}
+        self.restarted, self.lanes = [], {"builders": {"state": "idle"}, "readers": {"state": "idle"}}
         import fleetfresh
         self.addCleanup(setattr, fleetfresh, "read_lanes", fleetfresh.read_lanes)
         fleetfresh.read_lanes = lambda config, now: dict(self.lanes)

@@ -479,13 +479,14 @@ class TestEnvs(Sandbox):
         self.assertEqual(self.run_up("up", "store")[0], 0)
 
     def test_envs_reports_each_and_no_env(self):
-        self.make_env("toy_builders")
+        self.make_env("toy_builders")                       # nothing the kit built, so none of a room's
         self.write_toml(roster=ROSTER + '\n[agents.readers]\ntype = "trade"\n')
         os.makedirs(os.path.join(self.root, "readers"))
         rows = lambda *a: {l.split()[0]: l.split()[-1] for l in self.run_up("envs", *a)[1].splitlines()[1:]}  # noqa: E731
         got = rows()
-        self.assertEqual((got["builders"], got["readers"], got["store"]), ("complete", "missing", "env)"))
-        self.assertEqual(rows("--create")["readers"], "complete")
+        self.assertEqual((got["builders"], got["readers"], got["store"]), ("missing", "missing", "env)"))
+        got = rows("--create")
+        self.assertEqual((got["builders"], got["readers"]), ("complete", "complete"))
 
 
 class TestDownAndStatus(Sandbox):

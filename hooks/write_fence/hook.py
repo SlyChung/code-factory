@@ -72,7 +72,9 @@ GREPS = ("grep", "egrep", "fgrep", "zgrep", "rg")    # may name it as a pattern:
 # v2.0.0 (part 2, K2): the options that take a value before pip's or conda's own verb
 INSTALLERS = ("pip", "conda", "mamba", "micromamba", "conda-env", "uv", "uvx", "poetry", "pdm", "pipenv", "pipx", "easy_install")
 INSTALLER_WRITES = {"install", "uninstall", "sync", "add", "remove", "create", "update", "upgrade", "rename", "inject", "runpip", "self", "develop"}
-INSTALLER_READS = {"list", "show", "info", "search", "freeze", "check", "help", "tree", "download", "wheel"}
+INSTALLER_READS = {"list", "show", "info", "search", "freeze", "check", "help", "tree", "download", "wheel", "run", "activate", "deactivate",
+                   "venv", "config", "index", "lock", "shell", "export", "build", "cache", "inspect", "hash", "debug", "tool"}
+INSTALLER_VALUES = ("-C", "--directory", "-p", "--project", "-n", "--name", "--prefix", "--cache-dir", "--config-file", "--cwd", "--log", "--proxy")
 # the options a throwaway environment's own pip is called with: those with a value, and those without
 PIP_VALUES = ("-r", "--requirement", "-c", "--constraint", "-e", "--editable", "-i", "--index-url", "--extra-index-url", "-f", "--find-links",
               "--no-binary", "--only-binary", "--progress-bar", "-t", "--target", "--python", "--proxy", "--timeout", "--retries", "--cache-dir")
@@ -1334,8 +1336,9 @@ class Fence:
                 elif name.startswith("-") and name not in PIP_PLAIN:
                     return False                             # anything else may say where: --prefix, -Ut, an option cut short
                 i += 1
-            into = [place(p, cwd) for p in into or [os.path.dirname(word)]]
-            return ("/" in word or bool(into)) and all(at and not self.under(at, envs) and any(
+            real = place(word, cwd) if "/" in word else None         # a link to another's pip is that one
+            into = [place(p, cwd) for p in into] or [os.path.dirname(real)] if into or real else []
+            return bool(into) and all(at and not self.under(at, envs) and any(
                 self.under(at, own) for own in [self.tmp, self.scratch] + self.repos if own) for at in into)
 
         def judge(words, word, cwd):
@@ -1365,7 +1368,8 @@ class Fence:
             if name == "pip" and "install" in args and ("--dry-run" in args or not told and throwaway(word, args, cwd)):
                 return
             reads = next((i for i, a in enumerate(args) if a in INSTALLER_READS), len(args))
-            if name == "easy_install" or INSTALLER_WRITES & set(args) or any("$" in a for a in args[:reads]):
+            unsaid = [a for i, a in enumerate(args[:reads]) if "$" in a and not a.startswith("--") and (not i or args[i - 1] not in INSTALLER_VALUES)]
+            if name == "easy_install" or INSTALLER_WRITES & set(args) or unsaid:
                 refuse(name, args)
         for c in scan.commands:
             if c.name:                                       # `$`: a word the text does not say

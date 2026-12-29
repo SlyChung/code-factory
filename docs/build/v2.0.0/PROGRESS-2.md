@@ -105,3 +105,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   `python` and `platform`, and the implementation, are read as marks; a list that names pip or setuptools is said to be wrong; macOS has
   no `/proc`; with the monitor silent a session's pane says whether it is at rest; half a line of news, or news that cannot be written,
   stops nothing for good; a space's submodules are in the copy its suite runs in; a service goes by the link only at its start.
+- 2026-12-29 v2.0.0 part 2, K2 and K3, the ninth review (7 findings, all real, 5 tests and 4 fence lines failing before the fixes): the parts of
+  a library recorded are those pip was given; an agent the monitor has no lane of is judged by its pane; a declaration of the wrong kind
+  is named and stops nothing; the watcher's own start stands still for no build, which the kit's own process makes; who uses an
+  environment is seen by whatever link; the fence follows a link to another's pip, and leaves `uv venv` and `conda activate` be. The
+  fence's lines are 3,308.
