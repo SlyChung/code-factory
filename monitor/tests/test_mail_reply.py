@@ -80,7 +80,7 @@ class Reply(MailBase):
 
     def test_a_sender_outside_the_factory_is_not_answered_by_letter(self):
         # v2.0.0 (part 5, K5): an old design session's mailbox is read by nothing
-        h = Http(self.make(mailboxes={"amelia", "issues"}))
+        h = Http(self.make(mailboxes=lambda: {"amelia", "issues"}))
         self.addCleanup(h.close)
         st, doc = self.post({"body": "Go ahead.", "handled": True}, h=h)
         self.assertEqual((st, doc["step"]), (409, "write"))

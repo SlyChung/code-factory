@@ -1934,6 +1934,14 @@ def free(vault, oid, who, now):
     _order_change(vault, oid, who, now, "free", apply)
 
 
+class Settled(Refused):
+    """A second answer (v2.0.0, part 5, K3): the refusal quotes what stands; the run log keeps no word of it."""
+
+    def __init__(self, nid, by, text):
+        super().__init__("%s is settled already, by %s: %s" % (nid, by or "-", text))
+        self.log_reason = "%s is settled already" % nid
+
+
 def answer(vault, qid, text, who, now):
     with locked(vault):
         rec = load(vault)
@@ -1942,8 +1950,7 @@ def answer(vault, qid, text, who, now):
         if not (text or "").strip():
             raise Refused("answer: the answer's text")
         if rec.questions[qid].get("answer"):              # v2.0.0 (part 5, K3): an answer stands, a withdrawal's too
-            raise Refused("%s is settled already, by %s: %s" % (
-                qid, rec.questions[qid].get("answered_by") or "-", rec.questions[qid]["answer"]))
+            raise Settled(qid, rec.questions[qid].get("answered_by"), rec.questions[qid]["answer"])
         to = rec.questions[qid].get("to")
         if to and who not in (to, "owner", "kit"):        # v19.2 (K9)
             raise Refused("%s was put to %s: only it, or the owner, answers it" % (qid, to))
@@ -3505,7 +3512,7 @@ def board_body(argv, ctx):
             may_run(config, kind, command_name(argv) or "")
         run(argv, config, who, time.time())
     except (Refused, Unreadable) as problem:
-        fleetlib.refuse(str(problem))
+        fleetlib.refuse(str(problem), getattr(problem, "log_reason", None))
 
 
 # ---------------------------------------------------------------- K4: a ranked job list for every agent

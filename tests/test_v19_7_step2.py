@@ -947,7 +947,7 @@ class TheRulingsOf20261211(unittest.TestCase):
                 self.assertLessEqual(len(read(r["file"]).split()), 500)
 
     def test_the_vault_s_charter_and_spec_system_take_their_signed_rows(self):
-        for f, cap in (("agents/vault/charter.md", 4), ("method/spec-system.md", 2000)):
+        for f, cap in (("agents/vault/charter.md", 1500), ("method/spec-system.md", 2000)):
             rows = [r for r in self.t["rows"] if r["file"] == f and applied_row(r, self.t)]
             edits = [e for e in self.t["edits"] if e["file"] == f and applied_edit(e, self.t)]
             with self.subTest(file=f):

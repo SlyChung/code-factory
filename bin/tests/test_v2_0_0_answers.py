@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v2.0.0 (part 5, K3): the owner's answers. What waits for one (bin/answers.py): a question of the board put to him, a
+"""v2.0.0 (part 5, K3): the owner's answers. What waits for one (bin/owneranswers.py): a question of the board put to him, a
 gap the vault raised to him, an open question note of the vault's; each with its choices, the asker's default and what it
 holds. An answer is written as `factory board answer` writes it, as the owner's, and the order it held goes on. What is
 settled already, answered, withdrawn or closed, refuses a second answer and says what stands.
@@ -35,8 +35,8 @@ Concerns [[p1-t2-builders]].
 class Answers(L.Loop):
     def setUp(self):
         super().setUp()
-        import answers
-        self.A = answers
+        import owneranswers
+        self.A = owneranswers
         os.makedirs(os.path.join(self.root, "mail", "keeper", "handled"), exist_ok=True)
 
     def ask(self, *more, to="owner"):
@@ -203,6 +203,29 @@ class TheReviews(Answers):
         self.assertEqual(self.board.log_args(["gap", "close", "gap3", "--by", "p1-t2-builders"]),
                          ["gap", "close", "gap3", "--by", "p1-t2-builders"])
 
+    def test_a_second_answer_s_refusal_leaves_no_word_in_the_run_log(self):
+        q, gid = self.ask(), self.raise_gap()
+        self.give("question", q, "CANARY one")
+        self.give("gap", gid, "CANARY two")
+        for args in (("answer", q, "x"), ("gap", "answer", gid, "x")):
+            r = self.run_board(*args, session=False)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn("CANARY", r.stderr, "he reads what stands")
+        said, logs = "", [os.path.join(d, n) for d, _, names in os.walk(self.root) for n in names if n.endswith((".log", ".jsonl"))
+                          and "/.git/" not in d and "/Board/" not in d + "/"]        # the board's own record keeps it
+        for path in logs:
+            with open(path) as h:
+                said += h.read()
+        self.assertIn("is settled already", said, logs)
+        self.assertNotIn("CANARY", said)
+
+    def test_another_s_letter_takes_no_open_question_from_him(self):
+        self.note()
+        with open(os.path.join(self.root, "mail", "keeper", "2026-12-29-builders-rings.md"), "w") as h:
+            h.write("**From:** builders\n**To:** keeper\n\n**Rules:** [[Which clock rings]]\n")
+        self.assertIn("Which clock rings", self.rows())
+        self.assertIn("file", self.give("vault", "Which clock rings", "The tick clock."))
+
     def test_a_gap_he_answered_is_settled_by_him(self):
         import changeorder
         gid = self.raise_gap()
@@ -275,7 +298,7 @@ class TheReviews(Answers):
             h.write(text % "builders")
         self.assertIn(gid, self.rows(), "another's letter does not take his question from him")
         with open(letter % "owner", "w") as h:
-            h.write(text % "owner")
+            h.write(text % "Owner")                                      # by hand, as he writes his name
         self.assertNotIn(gid, self.rows())
         self.assertIn("in your change order already", self.refused("gap", gid, "Within a minute."))
         import floor

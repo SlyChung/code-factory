@@ -1,4 +1,4 @@
-"""answers.py -- v2.0.0 (part 5, K3): what waits for the owner's answer, and his answer given.
+"""owneranswers.py -- v2.0.0 (part 5, K3): what waits for the owner's answer, and his answer given.
 
 Three things ask him something, each kept where it was: a question of the board put to him (`factory board ask`), a gap
 the vault raised to him (`factory board gap escalate`), and an open question note of the vault's (Questions/). waiting()

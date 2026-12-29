@@ -163,6 +163,8 @@ class SettingsTests(Mailroom):
         self.assertEqual(m.CONFIG.timezone, "UTC")
         self.assertEqual([b["mailbox"] for b in m.list_mailboxes("legacy")], ["builders", "keeper", "owner", "quiet"],
                          "its old senders' mailboxes are outside ones, but the owner's")
+        m = self.load({"projects": {"legacy": {"root": os.path.join(self.root, "correspondence")}}})     # the line taken out
+        self.assertNotIn("claude_design", [b["mailbox"] for b in m.list_mailboxes("legacy")])
 
     def test_refusals(self):
         corr = os.path.join(self.root, "correspondence")

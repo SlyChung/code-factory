@@ -235,7 +235,7 @@ anywhere else.
 - **His answer is written as `factory board answer` writes it,** and the order goes on. A gap's answer (`factory board gap
   answer`, new) makes it the vault's again, his words on it; a note's answer is one ruling letter to the vault.
 - **What is settled stays settled.** A second answer, from another window or after a withdrawal, is refused with what stands.
-- **The same sign-in and checks as a mail reply,** and no word of an answer in a log. Run requests are still his to run or
+- **The same sign-in and checks as a mail reply,** and no word of an answer in the run log or the monitor's. Run requests are still his to run or
   deny in his terminal: no route runs a command.
 - **An asker offers choices** with `--choices "<one> | <another>"` on `ask` and `gap escalate` (two to six, 200 characters each).
 

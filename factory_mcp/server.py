@@ -134,7 +134,7 @@ def load_config(path: str, raw: Optional[dict] = None) -> Config:
             vault_exclude=list(p.get("vault_exclude", [])),
             queue=str(p.get("queue", "runs")),
             boxes=frozenset(p["boxes"]) if p.get("boxes") else None,
-            outside=[s for s in p.get("senders") or [] if s != p.get("owner", "owner")],
+            outside=[s for s in p.get("senders") or ["claude_*"] if s != p.get("owner", "owner")],      # as its senders were
             file_roots=file_roots,
             factory=p.get("factory_toml"),
             figures=p.get("figures"),

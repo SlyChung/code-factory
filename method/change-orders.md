@@ -16,7 +16,7 @@
 ## The form
 
 ```markdown
-**From:** claude_design
+**From:** owner
 **To:** vault
 **Date:** 2026-12-03 10:00 +00:00
 **Subject:** The store commits once a tick
@@ -133,7 +133,7 @@ The chime marks the half hour
 **A change order's commit ends with trailers,** which the planner's spec job reads instead of the diff:
 
 ```
-Change-order: vault/2026-12-03-claude_design-the-store-commits-once-a-tick.md
+Change-order: vault/2026-12-03-owner-the-store-commits-once-a-tick.md
 Sections: clock-store-commits, clock-chime
 Added: clock-chime-r1, clock-store-commits-r4
 Changed: clock-store-commits-r1

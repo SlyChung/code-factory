@@ -82,12 +82,12 @@ def questions(config):
     return out
 
 
-def waiting(config, sender=None):
-    """What a letter still waiting in the vault's mailbox settles, whoever sent it (or sent by sender): {"questions":
-    titles, "decisions": titles, "gaps": ids}. An answer on its way is not asked for again."""
+def waiting(config):
+    """What a letter of the owner's still waiting in the vault's mailbox settles: {"questions": titles, "decisions":
+    titles, "gaps": ids}. An answer on its way is not asked for again; another's letter takes no question from him."""
     out = {"questions": set(), "decisions": set(), "gaps": set()}
     for text in _letters(config):
-        if sender is not None and (FROM_RE.search(text) or [None, None])[1] != sender:
+        if str((FROM_RE.search(text) or [None, ""])[1]).lower() not in (config.owner_mailbox.lower(), "owner"):
             continue
         out["questions"].update(RULES_RE.findall(text))
         out["decisions"].update(SETTLES_RE.findall(text))
@@ -97,8 +97,8 @@ def waiting(config, sender=None):
 
 def in_his_change_order(config, rec):
     """The gaps a change order of the owner's, waiting for the vault, closes, by their names now: nothing more is asked of
-    him there. Another's letter takes no question from him."""
-    return {rec.known().now(g) for g in waiting(config, config.owner_mailbox)["gaps"]}
+    him there."""
+    return {rec.known().now(g) for g in waiting(config)["gaps"]}
 
 
 def _letters(config):

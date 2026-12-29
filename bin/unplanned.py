@@ -85,7 +85,7 @@ def gap(vault, args, who, now):
             if not g.get("escalated"):
                 raise board.Refused("gap answer: %s was not raised to the owner" % g["id"])
             if g.get("answered"):
-                raise board.Refused("%s is settled already, by %s: %s" % (g["id"], g.get("answered_by") or "-", g["answer"]))
+                raise board.Settled(g["id"], g.get("answered_by"), g["answer"])
             return dict(g, answer=" ".join(args[2:]).strip(), answered=now, answered_by=who)
         return _settle(vault, args[1], who, now, "gap answer", answered)
     args, holds = board._option(list(args), "--holds")

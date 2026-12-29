@@ -157,7 +157,7 @@ class App:
         # v18.4 (K6-K8): "I'm here" and the poke, the dashboard's only actions on the factory (bin/presence.py through
         # presence_of(); None: both answer 503), and the log of each one done: {t, device, action}
         self.presence = presence
-        self.mailboxes = mailboxes    # v2.0.0 (part 5, K5): the factory's own mailboxes; None: any folder there
+        self.mailboxes = mailboxes    # v2.0.0 (part 5, K5): () -> the factory's own mailboxes; None: any folder there
         self.answers = answers        # v2.0.0 (part 5, K3): Answers(config), or None: both routes answer 503
         self.actions_log = actions_log
         self.usage_src = usage_source.UsageSource(meter_path, threshold_path, series_file, clock=clock, history=history,
@@ -575,7 +575,7 @@ class App:
         if not re.fullmatch(r"[a-z0-9][a-z0-9_]*", box or "") or box == owner or os.path.islink(os.path.join(root, box)) \
                 or not os.path.isdir(os.path.join(root, box)):
             return 409, {"error": "the sender has no mailbox to reply to", "step": "write"}
-        if self.mailboxes is not None and box not in self.mailboxes:      # an old design session's: nothing reads it now
+        if self.mailboxes is not None and box not in self.mailboxes():      # an old design session's: nothing reads it now
             return 409, {"error": "%s is outside the factory and reads no mail: tell it yourself" % box, "step": "write"}
         subject = msg.get("subject") or ""
         subject = subject if subject.lower().startswith("re:") else "Re: " + subject
@@ -1191,7 +1191,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _answer(self):
         """v2.0.0 (part 5, K3): POST /api/answers {"kind": "question" | "gap" | "vault", "id": "...", "answer": "..."}: the
-        owner's answer to one open question, written as `factory board answer` writes it (bin/answers.py). The checks are
+        owner's answer to one open question, written as `factory board answer` writes it (bin/owneranswers.py). The checks are
         a mail reply's: the Handled switch, a signed-in device, this host's own origin, a capped body never logged. An
         item settled meanwhile is 409, in the words of what stands, and nothing is written. It runs no command."""
         self.close_connection = True
@@ -1588,19 +1588,30 @@ class Presence:
 
 
 class Answers:
-    """v2.0.0 (part 5, K3): bin/answers.py for the dashboard: what waits for the owner, and his answer written."""
+    """v2.0.0 (part 5, K3): bin/owneranswers.py for the dashboard: what waits for the owner, and his answer written."""
 
     def __init__(self, config):
-        import answers
+        import owneranswers
         import rulings
-        self._mod, self._config = answers, config
-        self.Refused, self.max_chars, self.mail = answers.Refused, rulings.MAX_ANSWER, config.correspondence
+        self._mod, self._config = owneranswers, config
+        self.Refused, self.max_chars, self.mail = owneranswers.Refused, rulings.MAX_ANSWER, config.correspondence
 
     def waiting(self):
         return self._mod.waiting(self._config)
 
     def give(self, kind, nid, text, now):
         return self._mod.give(self._config, kind, nid, text, now)
+
+
+def mailboxes_of(config):
+    """v2.0.0 (part 5, K5): the factory's own mailboxes as factory.toml has them now: an agent made since the start is one."""
+    def now():
+        import factory_config
+        try:
+            return factory_config.load(config.path).own_mailboxes()
+        except (factory_config.ConfigError, OSError):
+            return config.own_mailboxes()
+    return now
 
 
 def reply_poke_of(config):
@@ -1789,7 +1800,7 @@ def main(argv=None):
               public_host=mon.get("public_host"), public_port=mon.get("public_port", 443),
               device_days=mon.get("device_days", 90),
               reply_poke=reply_poke_of(config), reply_max_chars=mon.get("reply_max_chars", REPLY_MAX_CHARS),
-              presence=Presence(config), answers=Answers(config), mailboxes=config.own_mailboxes(), front_door=front_door_of(config), actions_log=config.at_root(os.path.join(config.layout["tools_dir"], "watch",
+              presence=Presence(config), answers=Answers(config), mailboxes=mailboxes_of(config), front_door=front_door_of(config), actions_log=config.at_root(os.path.join(config.layout["tools_dir"], "watch",
                                                                                  "dashboard-actions.jsonl")),
               board=None if args.no_board else board_source.BoardSource(
                   vault_dir, usage_source.UsageSource(meter).tz, queue=os.path.join(config.correspondence, config.layout["runs"]),

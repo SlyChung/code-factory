@@ -57,7 +57,7 @@ state:: built · tasks:: [[p1-t2-builders]] ^clock-store-commits
 
 The store commits once per tick.
 
-> [!pending] change order 2026-12-03-claude_design-checkpoints
+> [!pending] change order 2026-12-03-owner-checkpoints
 > The store posts a checkpoint every 30 seconds.
 ```
 

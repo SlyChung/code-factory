@@ -170,7 +170,9 @@ class OnlyReads(unittest.TestCase):
         self.assertEqual(found, [])
 
     def test_the_real_package_shows_the_name(self):
-        if importlib.util.find_spec("mcp") is None:
+        stub = getattr(sys.modules.get("mcp"), "IS_STUB", False)            # another test's stand-in, in this process
+        if subprocess.run([sys.executable, "-c", "import mcp"], capture_output=True).returncode if stub \
+                else importlib.util.find_spec("mcp") is None:
             self.skipTest("the `mcp` package is not installed for this interpreter")
         env = {k: v for k, v in os.environ.items() if not k.startswith(("MAILROOM", "FACTORY"))}
         env["FACTORY_TOML"] = os.path.join(self.root, "factory.toml")

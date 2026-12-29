@@ -1,5 +1,5 @@
 """v2.0.0 (part 5, K3): the owner answers on the dashboard. GET /api/answers lists what waits for him; POST /api/answers
-{"kind", "id", "answer"} writes one answer as `factory board answer` writes it (bin/answers.py), under a mail reply's
+{"kind", "id", "answer"} writes one answer as `factory board answer` writes it (bin/owneranswers.py), under a mail reply's
 checks: the Handled switch, a signed-in device, the same origin, a capped body that is never logged. What was settled
 meanwhile is refused in the words of what stands. No route runs a command.
 """
@@ -173,6 +173,17 @@ class Answers(unittest.TestCase):
         path = os.path.join(self.root, "mail", doc["file"])
         self.assertTrue(os.path.exists(path))
         self.assertEqual((self.pokes, doc["poke"]), ([("keeper", path)], "poked keeper"))
+
+    def test_an_agent_made_since_the_start_has_a_mailbox_to_reply_to(self):
+        own = collector.mailboxes_of(self.config)
+        self.assertNotIn("readers", own())
+        with open(self.config.path, "a") as h:
+            h.write('\n[agents.readers]\ntype = "trade"\ndir = "readers"\n')
+        os.makedirs(os.path.join(self.root, "readers"), exist_ok=True)
+        self.assertIn("readers", own())
+        with open(self.config.path, "a") as h:
+            h.write("\nnot toml")
+        self.assertIn("builders", own(), "a file that does not read leaves the ones it started with")
 
     def test_a_board_that_cannot_be_read(self):
         class Broken:
