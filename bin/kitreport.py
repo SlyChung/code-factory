@@ -19,7 +19,8 @@ import subprocess
 import time
 
 BIN = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.dirname(BIN)
+# an install runs from its release's code in a temporary folder with no git (fleetkit.py's HANDOVER): the checkout, then, as there
+KIT = (os.environ.get("FACTORY_KIT_HANDOVER") and os.environ.get("FACTORY_KIT_CHECKOUT")) or os.path.dirname(BIN)
 AGAIN_SECONDS = 600            # a report the tracker did not take is tried again after this long, then twice as long, ...
 AGAIN_MOST = 6 * 3600
 SHORTEST = 3                  # a name shorter than this says nothing by itself

@@ -74,7 +74,8 @@ def worker(config, kind="repairs", wait=0):
             yield got
         finally:
             if got:
-                fcntl.flock(h, fcntl.LOCK_UN)
+                with contextlib.suppress(OSError):         # a filesystem that takes no locks (agentup.lock)
+                    fcntl.flock(h, fcntl.LOCK_UN)
 
 
 # ---------------------------------------------------------------- what the owner stopped, and what was running
@@ -308,7 +309,7 @@ def ask(config, target, why, by="owner", now=None):
             raise repair.Refused("--why could not be reported to kit development as it is: %s" % refused)
     os.makedirs(repair.folder(config), exist_ok=True)
     with open(at(config, "asking.lock"), "a", encoding="utf-8") as h:
-        fcntl.flock(h, fcntl.LOCK_EX)             # two asked for at one moment: each its own number
+        agentup.lock(h.fileno(), 60)              # two asked for at one moment: each its own number
         return filed(config, target, why, by, now)
 
 
@@ -603,6 +604,8 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep):
                 return over(config, how or ("failed", theirs))
             j["asked"] = marks = asked(config)    # an agent the owner stopped and started while the turns ended is started too
             j["mcp"] = config.mcp["tmux_session"] in fleetagent.tmux_sessions()
+            up = up_now()                         # and one the owner started meanwhile, which is closed with the others
+            j["agents"] = sorted(set(j["agents"]) | {s for s in config.agents if config.session(s) in up and s not in config.on_demand()})
             repair.write_json(restart_path(config), j)
             for r in requests(config):
                 if r["id"] == j.get("request") and r.get("by") != "kit":
@@ -904,12 +907,15 @@ def watch_over(config, now, spawn=None, up=None, loop=True):
     factory is halted, the millwright is started again when it is down, and told of any other agent that is. -> lines."""
     spawn = spawn or globals()["spawn"]
     out = []
-    sessions = up_now() if up is None else up
-    want = note_running(config, now, sessions, loop)
-    out += repair.send_unsent(config)
-    if halt.door(config) is None and not quiet(config) and not repair.installing(config, now):
-        out += keep_millwright(config, now, want, sessions)
-        out += tell_down(config, now, want, sessions)
+    try:
+        sessions = up_now() if up is None else up
+        want = note_running(config, now, sessions, loop)
+        out += repair.send_unsent(config)
+        if halt.door(config) is None and not quiet(config) and not repair.installing(config, now):
+            out += keep_millwright(config, now, want, sessions)
+            out += tell_down(config, now, want, sessions)
+    except Exception as problem:                  # a repair may have broken what these read: it must still come off
+        out.append("the look at what is down failed: %s: %s" % (type(problem).__name__, problem))
     for kind in pending(config, now):
         if spawn(config, kind):
             out.append("the kit's worker for %s is started" % kind)

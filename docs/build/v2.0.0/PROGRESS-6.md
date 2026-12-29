@@ -91,3 +91,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   the repair's reader (`claude --agent`) is no reader; a page's test is read by node's tap reporter, whatever its version's own;
   after a machine's restart what is up is started again on the files put back, and no more; the way back takes off a file that was
   only staged.
+- 2026-12-29 part 6, K1, review 21: 4 findings, all fixed, 4 tests failing first. A whole restart starts what the owner started while it
+  waited too; a look that a repair broke holds up no undo of it; a folder on a mount that takes no locks stops nothing; a report made
+  from an install's exported code reads the checkout.

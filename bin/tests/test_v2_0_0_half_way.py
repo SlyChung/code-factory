@@ -57,7 +57,7 @@ class HalfWay(R.Base):
         code, out = self.kit_cmd("v1", "--yes")
         self.assertEqual(code, 2, out)
         self.assertIn("factory repair undo %s puts them back" % p["id"], out)
-        with mock.patch.dict(os.environ, {"FACTORY_TOML": self.toml}), mock.patch("fleetlib.owner_shell_refusal", lambda *a, **k: None), \
+        with mock.patch("fleetlib.config", self.config), mock.patch("fleetlib.owner_shell_refusal", lambda *a, **k: None), \
                 mock.patch.object(repair, "recover", functools.partial(repair.recover, kit=self.kit)), \
                 mock.patch("restarts.after_repair", lambda *a: None):
             repair.body(["undo", p["id"]], None)

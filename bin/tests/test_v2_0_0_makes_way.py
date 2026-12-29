@@ -64,7 +64,7 @@ class Undo(R.Base):
 
     def test_the_owner_s_undo_ends_a_repair_s_suites_that_run(self):
         p, why = self.applied(), self.suites_that_run()
-        with mock.patch.dict(os.environ, {"FACTORY_TOML": self.toml}), mock.patch.object(repair, "owner_only", lambda what: None, create=True), \
+        with mock.patch("fleetlib.config", self.config), mock.patch.object(repair, "owner_only", lambda what: None, create=True), \
                 mock.patch.object(repair, "undo", lambda c, pid, after=None: ["took %s out" % pid]), mock.patch("builtins.print") as said, \
                 mock.patch("fleetlib.owner_shell_refusal", lambda *a, **k: None):
             repair.body(["undo", p["id"]], None)

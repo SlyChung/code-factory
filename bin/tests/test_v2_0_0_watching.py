@@ -476,6 +476,50 @@ class WhoWatchesIt(R.Base):
                     w.watch, c.monitor["tmux_session"], c.session("builders")]})
                 self.assertEqual(self.after(w, ["bin/fleetlib.py"]), again)
 
+    def test_a_whole_restart_starts_what_the_owner_started_while_it_waited_too(self):
+        import restarts
+        c = self.config()
+        with World(self) as w:
+            restarts.begin(c, "settle", ["readers"])
+            restarts.go_on(c, run=w.run, wait=lambda check: None, working=lambda: [], pause=lambda s: None)
+            self.assertIn("up builders", [s.replace("-c ", "") for s in w.said()])
+
+    def test_a_look_that_a_repair_broke_holds_up_no_undo_of_it(self):
+        import restarts
+        begun = []
+        with World(self), mock.patch("monitorwatch.read_state", side_effect=ValueError("broken")), \
+                mock.patch.object(restarts, "tell_down", side_effect=ValueError("broken")), \
+                mock.patch.object(restarts, "pending", lambda *a: ["repairs"]):
+            out = restarts.watch_over(self.config(), time.time(), spawn=lambda config, kind: begun.append(kind) or True)
+        self.assertEqual(begun, ["repairs"])
+        self.assertIn("ValueError: broken", out[0])
+
+    def test_a_folder_that_takes_no_locks_stops_nothing(self):
+        import fcntl
+        import restarts
+        import wayback
+        c = self.config()
+
+        def flock(*a):
+            raise OSError(37, "No locks available")
+        os.makedirs(repair.folder(c), exist_ok=True)
+        with mock.patch.object(fcntl, "flock", flock), World(self, ()), mock.patch.dict(os.environ, {"FACTORY_TOML": self.toml}):
+            with restarts.worker(c) as got:
+                self.assertTrue(got)
+            with wayback.kits_work_held({"tools": self.P("_tools")}) as got:
+                self.assertTrue(got)
+            restarts.ask(c, "builders", "gone")
+            repair.note_try(c, "repair", ["x"], "p1", 1.0)
+            self.assertEqual(repair.testing(c), set())
+            with repair.tests_on_record():
+                self.assertEqual(repair.testing(c), {os.getpid()})
+
+    def test_a_report_made_from_an_install_s_exported_code_reads_the_checkout(self):
+        import subprocess
+        env = dict(os.environ, FACTORY_KIT_HANDOVER="1", FACTORY_KIT_CHECKOUT=self.kit, PYTHONPATH=BIN)
+        got = subprocess.run([sys.executable, "-c", "import kitreport; print(kitreport.KIT)"], env=env, capture_output=True, text=True)
+        self.assertEqual(got.stdout.strip(), self.kit, got.stderr)
+
     def test_a_server_that_hangs_is_not_up(self):
         import restarts
         c, up = self.config(), set()

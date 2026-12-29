@@ -501,6 +501,7 @@ def tests_on_record():
     by its parents (fleetlib.in_repair_tests). The lock goes with the process, however it ends. Whatever a test starts stays
     under this process, a double fork too, and is ended with the tests: on Linux (`orphans_come_here`); on a Mac, only what
     LEAVES finds in the test's own words is kept from leaving."""
+    import agentup
     import factory_config
     try:
         path = os.path.join(testing_dir(factory_config.load()), str(os.getpid()))
@@ -511,7 +512,7 @@ def tests_on_record():
         return
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "a", encoding="utf-8") as h, a_stop_is_an_end():
-        fcntl.flock(h, fcntl.LOCK_EX)
+        agentup.lock(h.fileno(), 60)
         before = children()
         orphans_come_here(True)
         try:
@@ -611,6 +612,10 @@ def testing(config):
             out.add(int(n))
         except FileNotFoundError:
             pass
+        except OSError:                           # a filesystem that takes no locks: whether that process is there
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.kill(int(n), 0)
+                out.add(int(n))
     return out
 
 
@@ -904,10 +909,11 @@ def note_try(config, kind, causes, what, now):
 
 def append(config, entry):
     """One line more, the file written whole: half a line would make how often a fault was tried unknown (tries)."""
+    import agentup
     path = tries_path(config)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path + ".lock", "a", encoding="utf-8") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        agentup.lock(lock.fileno(), 60)
         before = b""
         if os.path.lexists(path):
             with open(path, "rb") as h:

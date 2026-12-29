@@ -743,8 +743,10 @@ def kits_work_held(point):
                 held.append(h)
                 try:
                     fcntl.flock(h, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                except BlockingIOError:
+                except (BlockingIOError, PermissionError):
                     got = False
+                except OSError:                   # a filesystem that takes no locks: gone on without, as agentup.lock does
+                    pass
         yield got
     finally:
         for h in held:
