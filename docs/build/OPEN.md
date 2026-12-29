@@ -418,8 +418,10 @@ K2, putting a factory together:
 - **The plan is fixed once its command has begun,** except where a space is cloned from; `factory.toml` is what is edited then.
 - **The first install opens no update window** (`factory apply kit <release> --first`): there is nothing yet to change over.
 - **A desk is made only where the plan has a tracker.**
-- **Limits:** the fence reads command text, and `factory check reach` reads files: a path a program works out as it runs is seen by
-  neither, and compiled files are counted, not read. The check says so in its list.
+- **A `CLAUDE.md` that came with a room's folder is kept,** with the line that loads the agent's rules put on top, unasked: without it the
+  agent would work with no rules. The step says so.
+- **Limits:** the fence reads command text, and `factory check reach` reads files: a path a program works out as it runs, or a variable set
+  elsewhere holds, is seen by neither, and compiled files are counted, not read. The check says so in its list.
 
 Until decided: as built.
 

@@ -87,7 +87,7 @@ def looked(config, now, later, start, sessions):
         import fleetwatch
         import halt
         if not halt.door(config) and not repair.installing(config, now) and not fleetwatch.gate_is_shut(config, now):
-            out += restarts.keep_millwright(config, now, [repair.millwright(config)], sessions)       # nobody else goes on with it
+            out += restarts.keep_millwright(config, now, [repair.millwright(config)], fleetagent.agents_up(sessions))       # nobody else goes on with it
         later += [(kind, None) for kind in restarts.pending(config, now)]
     elif ran is None or down is None or restarts.no_start(config) or (window is not None and window[3] > now):
         st.pop("stuck", None)

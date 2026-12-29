@@ -119,6 +119,9 @@ class ThePlan(Base):
         open(os.path.join(prefix, ".factory-env-complete"), "w").close()
         self.assertEqual(said(), [])
 
+    def test_a_release_this_kit_installs(self):
+        self.assertIn("this kit installs no release named v2.0.0.1", self.refusals(self.plan(release="v2.0.0.1")))
+
     def test_a_port_another_factory_s_server_has(self):
         for table in ("[mcp]\nport = 9472\n", "[mailroom]\nport = 9472\n"):
             other = os.path.join(self.tmp, "other")
@@ -252,6 +255,32 @@ class TheList(Base):
         self.assertIn("shop", ran[1])
         self.assertNotIn("dock", ran[1], "an environment the owner named is theirs")
 
+    def test_a_page_that_came_with_a_folder_loads_the_rules(self):
+        import fleetagent
+        config = self.config(spaces='[spaces.store]\nroom = "shop"\ndir = "shop"\ntest = "true"\n')
+        page = os.path.join(self.root, "shop", "CLAUDE.md")
+        os.makedirs(os.path.dirname(page))
+        with open(page, "w") as h:
+            h.write("# the shop\n")
+        together.step_folders(config)
+        said = together.step_agents(config)
+        with open(page) as h:
+            self.assertEqual(h.read(), fleetagent.import_line(config, "shop") + "\n\n# the shop\n")
+        self.assertIn(page, " ".join(said))
+        self.assertNotIn("put on top", " ".join(together.step_agents(config)))
+
+    def test_what_the_owner_staged_is_theirs_to_commit(self):
+        config, run = self.config(), together.subprocess.run
+        store = os.path.join(self.root, "shop", "store")
+        run(["git", "init", "-q", "-b", "main", store], check=True)
+        with open(os.path.join(store, "goods.txt"), "w") as h:
+            h.write("3\n")
+        run(["git", "-C", store, "add", "goods.txt"], check=True)
+        together.make_spaces(config, {})
+        said = lambda *a: run(["git", "-C", store] + list(a), capture_output=True, text=True).stdout       # noqa: E731
+        self.assertEqual((said("ls-tree", "-r", "HEAD"), said("diff", "--cached", "--name-only")), ("", "goods.txt\n"))
+        self.assertEqual(said("rev-list", "--count", "HEAD"), "1\n")
+
     def test_a_millwright_that_is_down_is_started_with_the_list(self):
         import fleetwatch
         import lookout
@@ -263,6 +292,10 @@ class TheList(Base):
                 mock.patch.object(fleetwatch, "gate_is_shut", lambda c, now: False):
             lookout.look(config, spawn=lambda c, kind: begun.append(kind), start=lambda: self.fail("no watcher"), sessions=set())
             self.assertEqual(begun, ["restarts"])
+            os.remove(restarts.at(config, "millwright.json"))
+            with mock.patch("agentup.without", lambda sessions: {config.session("millwright")}), mock.patch.object(restarts, "ask") as asked:
+                lookout.look(config, spawn=lambda c, kind: None, sessions={config.session("millwright")})
+            self.assertEqual(asked.call_count, 1, "a session with only its shell left is no millwright at work")
             self.assertEqual([r["target"] for r in restarts.requests(config)], ["millwright"])
             self.assertEqual(restarts.go_on_prompt(config, "millwright"), together.JOB)
             self.assertNotEqual(restarts.go_on_prompt(config, "shop"), together.JOB)
@@ -339,6 +372,9 @@ class TheReach(Base):
                 self.assertTrue(led and all(path in ln for ln in led), led)
                 os.remove(path)
         self.assertEqual(self.found()[0], [])
+        with self.subTest("the middle of a longer path"):
+            self.put(os.path.join(store, "till.py"), "open('app%s/x')\n" % self.closed)
+            self.assertEqual(self.found()[0], [])
         with self.subTest("whose objects a clone reads"):
             self.put(os.path.join(store, ".git", "config"), "")
             self.put(os.path.join(store, ".git", "objects", "info", "alternates"), self.closed + "/shop/.git/objects\n")
@@ -358,16 +394,20 @@ class TheReach(Base):
                 short = "0 3 * * * cd %s/toyworks/shop && python3 '%s/old store/count.py'" % (home, home)
                 self.assertEqual(len(self.found(cron=lambda: [short])[0]), 1, short)
         with self.subTest("cron"):
-            self.assertEqual(len(self.found(cron=lambda: [line, "0 1 * * * %s/x" % self.closed])[0]), 1, "the room's, not the owner's own")
+            led = self.found(cron=lambda: [line + " --key abc", "0 1 * * * %s/x" % self.closed])[0]
+            self.assertEqual(len(led), 1, "the room's, not the owner's own")
+            self.assertNotIn("abc", led[0], "nothing else of the line, which may hold a key")
             self.assertTrue([b for b in self.found(cron=lambda: None)[1] if "cron lines cannot be read" in b])
 
     def test_a_relative_path_and_a_neighbour_s_name(self):
         path = os.path.join(self.shop, "store", "bin", "run.sh")
-        for text, n in (("cat ../../../../old store/x\n", 1), ("cat ../../../old store/x  # from store\n", 1), ("cat '%s.bak/x'\n" % self.closed, 0),
+        for text, n in (("cat ../../../../old store/x\n", 1), ("cat ../../../old store/x  # from store\n", 0), ("cat '%s.bak/x'\n" % self.closed, 0),
                         ("cat ../till ../../dock/x\n", 0), ("it reads %s.\n" % self.closed, 1)):
             with self.subTest(text=text):
                 self.put(path, text)
                 self.assertEqual(len(self.found()[0]), n, self.found()[0])
+        self.put(path, "cat ../../../old store/x\n")
+        self.assertTrue([b for b in self.found()[1] if "were it run from %s" % os.path.join(self.shop, "store") in b], self.found()[1])
 
     def test_a_test_command_that_leads_there(self):
         self.made = self.config(spaces='[spaces.store]\nroom = "shop"\ntest = "pytest --rootdir=\'%s\'"\n' % self.closed)

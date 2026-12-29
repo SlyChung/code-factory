@@ -56,10 +56,10 @@ def names(found, text):
     """[(line, the closed path, what it is)] a text names."""
     out = []
     for closed, what in found.paths:
-        for m in re.finditer(re.escape(closed) + reaching.END, text):
-            end = re.match(r"[^\s'\":;,)]*", text[m.start():]).group(0)
+        for at in reaching.mentions(text, closed):
+            end = re.match(r"[^\s'\":;,)]*", text[at:]).group(0)
             if not any(reaching.under(end, own) for own in found.mine):
-                out.append((text.count("\n", 0, m.start()) + 1, closed, what))
+                out.append((text.count("\n", 0, at) + 1, closed, what))
     return sorted(set(out))
 
 
@@ -114,11 +114,14 @@ class Seen:
             bases.append(d)
             d = os.path.dirname(d)
         for m in re.finditer(r"(?:\.\.?/)*\.\.(?:/[\w.\- ]+)*", text) if bases else []:
-            for word in dict.fromkeys((m.group(0), m.group(0).split(" ")[0])):
-                got = next((g for b in bases for g in [self.found.holding(os.path.normpath(os.path.join(b, word)))] if g), None)
-                if got:
-                    self.leads.append("%s: %s:%d leads to %s, by %s" % (where, path, text.count("\n", 0, m.start()) + 1, got, word))
-                    break
+            words = dict.fromkeys((m.group(0), m.group(0).split(" ")[0]))
+            got = [(b, w, g) for b in bases for w in words for g in [self.found.holding(os.path.normpath(os.path.join(b, w)))] if g][:1]
+            for b, word, what in got:
+                at = "%s: %s:%d" % (where, path, text.count("\n", 0, m.start()) + 1)
+                if b == bases[0]:
+                    self.leads.append("%s leads to %s, by %s" % (at, what, word))
+                else:                                  # an import of its own room's, as often as not
+                    self.blind.append("%s would lead to %s, by %s, were it run from %s" % (at, what, word, b))
 
     def folder(self, where, top, wanted, skip=()):
         """A folder's links, and the files `wanted` picks."""
@@ -194,11 +197,11 @@ def look(config, kit=None, home=None, cron=cron_lines):
                 if what:
                     seen.leads.append("%s is in %s" % (where, what))
                 seen.folder(where, prefix, of_environment(prefix))
-        for line in lines or []:
+        for n, line in enumerate(lines or [], 1):
             whole = at_home(re.sub(r"['\"\\]", "", line), home)
             theirs = names(seen.found, whole)
             if theirs and any(re.search(re.escape(top) + reaching.END, whole) for top in tops):
-                seen.leads.append("the room %s: a cron line of its names %s: %s" % (stem, theirs[0][1], line.strip()[:200]))
+                seen.leads.append("the room %s: line %d of the owner's cron lines names it and %s" % (stem, n, theirs[0][1]))
     for name, s in config.spaces.items():
         if s["test"] is None:
             seen.blind.append("the space %s has no test command: nobody can say what its tests open" % name)

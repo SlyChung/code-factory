@@ -1267,6 +1267,25 @@ def keep(config, pid, files, kit=KIT):
     return entries
 
 
+STEP_SECONDS = 120               # how long the kept files wait for a step of the list (together.py) that runs on the kit
+_STILL = []                      # no_step's, for what is called inside it
+
+
+@contextlib.contextmanager
+def no_step(config, wait):
+    """No step of putting the factory together (v2.0.0, part 6, K2) begins while this holds, and none goes on. -> whether so."""
+    import restarts
+    if _STILL:
+        yield True
+        return
+    with restarts.worker(config, "together", wait=wait) as got:
+        _STILL.extend([1] if got else [])
+        try:
+            yield got
+        finally:
+            _STILL.clear()
+
+
 def put_back(config, pid, kit=KIT):
     """The kept files back where they were. -> the paths put back."""
     d = kept_dir(config, pid)
@@ -1278,17 +1297,18 @@ def put_back(config, pid, kit=KIT):
             raise Refused("what %s kept of %s is not whole: nothing was put back; the release's own files are in the kit's git"
                           % (pid, e["rel"]))
     out = []
-    for e in entries:
-        dst = os.path.join(kit, e["rel"])
-        if e.get("copy") is None:
-            if os.path.lexists(dst):
-                os.remove(dst)
-        else:
-            os.makedirs(os.path.dirname(dst), exist_ok=True)
-            tmp = dst + ".kept"
-            shutil.copy2(os.path.join(d, "files", e["copy"]), tmp)
-            os.replace(tmp, dst)                  # whole, for whoever reads it meanwhile
-        out.append(e["rel"])
+    with no_step(config, STEP_SECONDS):           # past that it goes on all the same: a kit half changed is worse for the step too
+        for e in entries:
+            dst = os.path.join(kit, e["rel"])
+            if e.get("copy") is None:
+                if os.path.lexists(dst):
+                    os.remove(dst)
+            else:
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                tmp = dst + ".kept"
+                shutil.copy2(os.path.join(d, "files", e["copy"]), tmp)
+                os.replace(tmp, dst)              # whole, for whoever reads it meanwhile
+            out.append(e["rel"])
     return out
 
 
@@ -1467,7 +1487,7 @@ def carry(config, pid, now=None, kit=KIT, suites=None, after=None):
         return refused(config, p, "the diff does not apply to the installed kit any more", clock())
     expect = expected(p["files"], diff_file, kit)
     import restarts
-    with restarts.worker(config, "restarts", wait=30) as alone, restarts.worker(config, "together", wait=30) as still:
+    with restarts.worker(config, "restarts", wait=30) as alone, no_step(config, 30) as still:
         if not (alone and still):                 # nothing is started on files that are not tested yet, nor changed under a step
             p["begun"] -= 1
             save(config, p)

@@ -415,6 +415,19 @@ class WhatIsApplied(R.Base):
             self.carry(p["id"])
         self.assertEqual((self.state(p["id"]), seen), ("applied", [False]))
 
+    def test_no_step_of_the_list_runs_while_files_are_put_back(self):
+        import restarts
+        p, real, seen = self.applied(), repair.os.replace, []
+
+        def replace(a, b):
+            if str(b).startswith(self.kit):
+                with restarts.worker(self.config(), "together") as free:
+                    seen.append(free)
+            return real(a, b)
+        with mock.patch.object(repair.os, "replace", replace):
+            repair.undo(self.config(), p["id"], kit=self.kit)
+        self.assertEqual((self.toy(), set(seen)), (TOY, {False}))
+
     def test_one_whose_test_fails_on_the_installed_kit_leaves_nothing_running_it(self):
         import restarts
         p, real, seen = self.read(), repair.run_tests, []

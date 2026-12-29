@@ -25,6 +25,7 @@ WORDS = re.compile(r"[\s=:;|&<>(),`@]+")
 END = r"(?![\w-]|\.[\w-])"                # where a path's name ends: /srv/old is no part of /srv/old.bak
 GOES_DOWN_NOT = ("cd", "pushd", "popd", "ls", "dir", "echo", "printf", "pwd", "stat", "test", "[", "[[", "mkdir", "dirname", "basename",
                  "realpath", "readlink", "file", "which")       # given a folder, these leave what is in it alone
+ANYTHING = {"/*", "/**", "/**/", "**", "*"}      # a comment's opening, a pattern for all: no place is named
 BASES = 40                                # folders one command names, from each of which its other words are read
 HOST = re.compile(r"(\[?[0-9a-fA-F:]*::[0-9a-fA-F:.]*\]?|[\w.-]*)(:|,\s*|\s+)$")      # what stands before a port
 
@@ -97,7 +98,9 @@ def places(slug, entry, data):
         out.append((os.path.dirname(entry["config"]), what))
     folders = [v for v in table(data, "layout").values() if isinstance(v, str)]
     for name in ("agents", "spaces"):
-        folders += [a["dir"] for a in table(data, name).values() if isinstance(a, dict) and isinstance(a.get("dir"), str)]
+        for a in (a for a in table(data, name).values() if isinstance(a, dict)):
+            also = a.get("also_dirs") if isinstance(a.get("also_dirs"), list) else []
+            folders += [d for d in [a.get("dir")] + also if isinstance(d, str)]
     out += [(os.path.join(root, os.path.expanduser(f)), what) for f in folders if os.path.isabs(os.path.expanduser(f))
             or f.startswith("..")]
     return out
@@ -112,7 +115,7 @@ def of(config, kit=None):
         paths += places(slug, entry, data)
         for service in ("monitor", "mcp"):
             port = service_of(data, service).get("port", factory_config.DEFAULTS[service]["port"])
-            if type(port) is int and port not in (config.monitor["port"], config.mcp["port"]):
+            if type(port) is int and port not in [s["port"] for s in (config.monitor, config.mcp) if s.get("enabled")]:
                 ports[port] = "%s of another factory, %s" % ("the monitor" if service == "monitor" else "the MCP server", slug)
         prefix = table(data, "launcher").get("session_prefix", re.sub(r"[^A-Za-z0-9_-]", "-", slug) + "-")
         sessions.append((slug, prefix if isinstance(prefix, str) else "", list(table(data, "agents")) + [
@@ -125,6 +128,16 @@ def of(config, kit=None):
                 whole.append((p, what))
     mine = [os.path.realpath(kit)] if kit else []            # a kit in another factory's folder is still this one's rules
     return Reach(whole, ports, sessions, [m for m in mine if m not in seen], config.launcher["session_prefix"])
+
+
+def mentions(text, closed):
+    """Where a text names a closed path, as a path of its own or glued to an option, and not in the middle of a longer one."""
+    out = []
+    for m in re.finditer(re.escape(closed) + END, text):
+        before = re.search(r"[\w.\-/~+%]*$", text[max(0, m.start() - 300):m.start()]).group(0)
+        if not before.strip("/") or before.startswith("-") and "/" not in before:
+            out.append(m.start())
+    return out
 
 
 def glob_reaches(word, closed):
@@ -178,6 +191,13 @@ def port_refusal(reach, bare):
     return None
 
 
+def filled(text, given):
+    """A text with the variables put in that the command itself gives a value, and that value's own."""
+    for _ in range(3 if given else 0):
+        text = re.sub(r"\$(?:\{(\w+)\}|(\w+))", lambda m: given.get(m.group(1) or m.group(2), m.group(0)), text)
+    return text
+
+
 def forms_of(word):
     """A word, and the path glued to an option in it (-C../x, --root=/x is cut at its = already)."""
     m = re.search(r"[./~]", word) if word.startswith("-") else None
@@ -202,11 +222,13 @@ def text_refusal(reach, command, folders, home, scan=None, expand=None):
     bare = re.sub(r"['\"\\]", "", text)
     bare = re.sub(r"(?<![\w$])~(?=/|\s|$)|\$\{HOME\}|\$HOME\b", lambda m: home, bare)
     bare = re.sub(r"(?<![\w$/.~])~[A-Za-z_][\w.-]*(?=/|\s|$)", lambda m: os.path.expanduser(m.group(0)), bare)      # ~somebody/
-    for closed, what in reach.paths:                                          # one with a space in it too
-        for m in re.finditer(re.escape(closed) + END, bare):
-            if not any(under(bare[m.start():].split()[0], own) for own in reach.mine):
-                return "it names %s, %s" % (closed, what)
     folders = list(dict.fromkeys(f for f in folders if f))
+    given = dict(re.findall(r"(?:^|[\s;&|(])([A-Za-z_]\w*)=([^\s;&|)]*)", bare))       # what the command itself says a variable is
+    bare = filled(bare, given)
+    for closed, what in reach.paths:                                          # one with a space in it too
+        for at in mentions(bare, closed):
+            if not any(under(bare[at:].split()[0], own) for own in reach.mine):
+                return "it names %s, %s" % (closed, what)
     for folder in folders:
         why = path_refusal(reach, folder)
         if why:
@@ -218,17 +240,19 @@ def text_refusal(reach, command, folders, home, scan=None, expand=None):
         except Exception:                                    # too many to work out: it is judged as it is written
             pass
     # an argument whole, spaces and all, as the scanner read it; then every part of every word
-    args = [a for c in getattr(scan, "commands", None) or [] for a in c.args if isinstance(a, str)]
+    args = [filled(a, given) for c in getattr(scan, "commands", None) or [] for a in c.args if isinstance(a, str)]
+    globs = {f for a in args if not re.search(r"\s", a) for f in forms_of(a)} - ANYTHING          # a pattern of a command's, no prose
     words = dict.fromkeys(args + [part for w in whole for part in [w] + WORDS.split(w) if part])
     forms = list(dict.fromkeys(f for w in words for f in forms_of(w)))
     if any(form.strip("/.") for form in forms):          # tar -C there, git -C there, pushd there: the rest is read from there too
         folders = list(dict.fromkeys(folders + [p for form in forms for f in folders for p in [os.path.normpath(os.path.join(f, form))]
                                                 if form != "/" and "\0" not in p and os.path.isdir(p)]))[:len(folders) + BASES]
     for form in forms:
-        for folder in folders:
-            p = os.path.join(folder, form)
+        wild = any(c in form for c in "*?[")
+        for folder in folders if not wild or form in globs else []:
+            p = os.path.join(folder, re.sub(r"\$(?:\{(?:OLD)?PWD\}|(?:OLD)?PWD\b)", lambda m: folder, form))
             try:
-                why = glob_refusal(reach, form, p) if any(c in form for c in "*?[") else path_refusal(reach, p)
+                why = glob_refusal(reach, form, p) if wild else path_refusal(reach, p)
             except (OSError, ValueError, re.error):          # no path at all
                 continue
             if why:

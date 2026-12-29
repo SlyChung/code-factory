@@ -152,3 +152,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   holds a closed path is refused to what goes down into it; `-C` and `pushd` are followed; a room's `also_dirs`, the vault, the mail
   and the tools folder are judged as its folder is; a plan's `[take_in]` is refused until K3; `factory check reach` follows relative
   paths; and no repair or install changes the kit in the middle of a step.
+- 2026-12-29 part 6, K2, review 3: 12 findings, all fixed, each test failing first (14 checks of the fence, 5 tests and 4 longer). The rule on
+  closed paths no longer meets a comment's `/**`, prose, or the middle of a longer path, and follows a variable the command sets; a
+  room's own `CLAUDE.md` gets its import; what the owner staged is left to them; the kept files of a repair wait for a step.

@@ -534,6 +534,13 @@ def spaces_here(config, stem, directory, which=None):
     return out
 
 
+def import_line(config, stem):
+    """The one line of an agent's CLAUDE.md that loads its rules."""
+    a = config.agents[stem]
+    values = values_for(config, stem, a["type"], config.at_root(a["dir"]), a["model"], a["context"])
+    return fill_text(template(a["type"], "CLAUDE.md").split("\n", 1)[0], dict(values, roots=config.roots))
+
+
 def plan_new(config, kind, stem, directory, adopt, model, context, which=None):
     """-> list of (label, do, check) steps, after every refusal has run. do() makes the change; check() -> None or problem."""
     type_model, type_context = sys.modules["factory_config"].TYPE_DEFAULTS[kind]

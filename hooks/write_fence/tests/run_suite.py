@@ -3103,9 +3103,14 @@ def v2_0_0_reach():
     os.makedirs(oldest, exist_ok=True)
     with open(os.path.join(oldest, "factory.toml"), "w") as h:
         h.write('[project]\nname = "Oldest"\nroot = "."\n[mailroom]\nport = 9474\n')
+    os.makedirs(os.path.join(SB, "two"), exist_ok=True)
+    with open(os.path.join(SB, "two", "factory.toml"), "w") as h:           # its MCP server on the usual port
+        h.write('[project]\nname = "Two"\nroot = "."\n[mcp]\nenabled = true\n')
+    shared = os.path.join(SB, "shared")                 # a second folder of a room of theirs
+    os.makedirs(shared)
     toml = os.path.join(theirs, "factory.toml")
     with open(toml, "w") as h:
-        h.write('[project]\nname = "Other"\nroot = "."\n[layout]\nvault = "vault"\ncorrespondence = "../other-mail"\n'
+        h.write('[agents.shop]\ntype = "trade"\ndir = "shop"\nalso_dirs = ["%s"]\n' % shared + '[project]\nname = "Other"\nroot = "."\n[layout]\nvault = "vault"\ncorrespondence = "../other-mail"\n'
                 '[monitor]\nport = 9471\n[mcp]\nport = 9472\n')
     registry = os.path.join(lib, "factories.json")
     with open(registry, "w") as h:
@@ -3159,12 +3164,18 @@ def v2_0_0_reach():
                 # the second review: another factory whose name begins with this one's; a folder that holds one; -C and the like
                 "tmux capture-pane -p -t toyworks-two-vault", "rm -rf sub", "chmod -R 700 sub", "cp -r sub /tmp/x", "tar cf x.tar sub",
                 "ls -R sub", "pushd %s && cat other/shop/a.md" % SB, "tar -C %s -cf x.tar ." % SB, "git -C %s grep x" % SB,
-                "make -C .. -f ../other/shop/a.md", "tar -C sub -cf x.tar old", "git clean -fdx"):
+                "make -C .. -f ../other/shop/a.md", "tar -C sub -cf x.tar old", "git clean -fdx",
+                # the third review: a variable the command itself sets, and the folder it runs in
+                "cat $PWD/../../other/shop/a.md", "cat ${PWD}/../../other/shop/a.md", "D=other; cat ../../$D/shop/a.md",
+                "ROOT=%s; cat ${ROOT}/other/shop/a.md" % SB, "curl http://localhost:8765/x", "cat %s/a.md" % shared,
+                "cat ../../oth*/shop/a.md | head -n 1", "cat //%s/shop/a.md" % theirs.lstrip("/"), "cc -I%s x.c" % theirs):
         B("reach: %s" % cmd, b, cmd, 2, "REACH", cwd=P(b), **at)
     for cmd in ("cat notes.md", "cat ../../otherwise/a.md", "ls %s" % SB, "curl http://localhost:9473/", "git status",
                 "echo other", "ls %s/till/**/*.md" % P(b), "ls ../builders/till/**/*.md", "curl http://example.invalid:9471/", "head -n 9471 notes.md",
                 "grep -n x notes.md:9471", "tmux capture-pane -pt %s" % mine, "ls ../builders/*.md", "ls sub", "git commit -m x -- notes.md",
-                "cat %s/other.md" % SB, "cat %s.bak/a.md" % theirs, "rm -rf till", "make -C till all"):
+                "cat %s/other.md" % SB, "cat %s.bak/a.md" % theirs, "rm -rf till", "make -C till all",
+                "cat > till/a.js <<'EOF'\n/**\n * words\n */\nEOF", "grep -n '/**' notes.md", "cat till%s/x" % theirs,
+                "git commit -m 'read app%s once' -- notes.md" % closed.replace(" ", "_"), "D=till; ls $D/x"):
         B("reach: as before: %s" % cmd, b, cmd, 0, cwd=P(b), **at)
     B("reach: with neither, nothing is closed", b, "cat %s/shop/a.md" % theirs, 0, cwd=P(b))
     set_window({"release": "v99", "agent": "millwright", "paths": [os.path.join(theirs, "a.md")], "expires_at": time.time() + 3600})
@@ -3206,7 +3217,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_put_together)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3385
+CHECKS = 3399
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

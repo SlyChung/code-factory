@@ -377,7 +377,9 @@ def refusals(plan, sessions=None, free=None, envs=None, kit=KIT):
     out += folder_refusals(plan)
     if not PLAIN.match(kit):
         out.append("the kit is in %s, which a timer's line cannot carry (letters, digits and _ . / - only)" % kit)
-    if fleetkit.git_ok("rev-parse", "--verify", "--quiet", "refs/tags/%s^{commit}" % plan.release).returncode:
+    if not fleetkit.RELEASE.match(plan.release):
+        out.append("this kit installs no release named %s" % plan.release)
+    elif fleetkit.git_ok("rev-parse", "--verify", "--quiet", "refs/tags/%s^{commit}" % plan.release).returncode:
         out.append("the kit at %s has no release %s (git -C %s fetch --tags)" % (kit, plan.release, kit))
     try:
         for slug, entry in reach.others(config):
@@ -530,6 +532,12 @@ def git_as(config, repo, *args):
     return run(["git", "-C", repo] + who + list(args))
 
 
+def empty_commit(config, repo, message):
+    """A first commit with nothing in it: what the owner staged there, or left there, stays theirs to commit."""
+    tree = run(["git", "-C", repo, "hash-object", "-w", "-t", "tree", "/dev/null"]).strip()
+    run(["git", "-C", repo, "update-ref", "HEAD", git_as(config, repo, "commit-tree", tree, "-m", message).strip(), ""])
+
+
 def do_steps(steps):
     """fleetagent's (label, do, check) steps, done and read back."""
     for _, do, _ in steps:
@@ -563,8 +571,7 @@ def vault_repository(config):
     if not os.path.exists(os.path.join(vault, ".git")):
         run(["git", "init", "-q", "-b", "main", vault])
     if subprocess.run(["git", "-C", vault, "rev-parse", "--verify", "--quiet", "HEAD"], capture_output=True).returncode:
-        git_as(config, vault, "add", ".")
-        git_as(config, vault, "commit", "-q", "--allow-empty", "-m", "the vault as `factory put-together` made it")
+        empty_commit(config, vault, "the vault, begun by `factory put-together`")
 
 
 def make_spaces(config, sources, kit=KIT):
@@ -591,7 +598,7 @@ def make_spaces(config, sources, kit=KIT):
         else:
             os.makedirs(path, exist_ok=True)
             run(["git", "init", "-q", "-b", s["branch"], path])
-            git_as(config, path, "commit", "-q", "--allow-empty", "-m", "%s: empty first commit" % name)
+            empty_commit(config, path, "%s: empty first commit" % name)
             out.append("the space %s: a new repository at %s" % (name, path))
     return out
 
@@ -800,6 +807,7 @@ def step_agents(config):
     """Each agent's folder, and a page in each space that has none, as `factory new` gives them."""
     import fleetagent
     import fleetsettings
+    import importline
     steps, _ = fleetagent.plan_init(config)
     do_steps(steps)
     for name, s in config.spaces.items():
@@ -810,12 +818,24 @@ def step_agents(config):
             text = fleetagent.fill_text(fleetagent.template("component", "CLAUDE.md"), dict(values, component=name))
             with open(page, "x", encoding="utf-8", newline="\n") as h:
                 h.write(text)
+    kept = []
+    for stem, a in config.agents.items():         # a page that came with the folder loads no rules without the import on top
+        page = os.path.join(config.at_root(a["dir"]), "CLAUDE.md")
+        first = fleetagent.import_line(config, stem)
+        with open(page, encoding="utf-8") as h:
+            text = h.read()
+        if not importline.same(page, text.split("\n", 1)[0], first):
+            with open(page + ".new", "w", encoding="utf-8", newline="\n") as h:
+                h.write(first + "\n\n" + text)
+            os.replace(page + ".new", page)
+            kept.append(page)
     for stem in config.agents:
         got = fleetsettings.status(config, stem)
         if got["state"] != "in line":
             raise Wrong("the settings of %s are not what factory.toml gives (%s): the owner runs `factory apply settings`" % (
                 stem, fleetsettings.WHY.get(got["state"], got["state"])))
-    return ["%s: %d files or folders made" % (", ".join(config.agents), len(steps))]
+    return ["%s: %d files or folders made" % (", ".join(config.agents), len(steps))] + (
+        ["the line that loads an agent's rules put on top of %s" % ", ".join(kept)] if kept else [])
 
 
 def ask_fence(config, stem, tool, tool_input):
