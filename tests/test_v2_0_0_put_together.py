@@ -243,6 +243,11 @@ class PutTogether(Made):
         self.assertIn("reach comes after spaces, which has not passed", r.stderr)
         letters = os.listdir(os.path.join(self.root, "mail", "owner"))
         self.assertEqual(len([n for n in letters if "put-together-spaces" in n]), 1, "the owner is told once, at the second failure")
+        self.write(('test = "true"', 'test = "false"'))
+        r = self.put()
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("from another plan", r.stderr)
+        self.write(('from = "%s"' % self.source, 'from = "%s/."' % self.source))        # where one is cloned from may be mended
         # the owner's command puts the repository there again, and the list goes on
         self.ok(self.put())
         self.step()

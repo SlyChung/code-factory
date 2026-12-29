@@ -153,12 +153,14 @@ class Plan:
     """The plan file read. wrong: every fault that needs nothing but the file; text: the factory.toml it gives; config: that
     text read by factory.toml's own reader (None when it refuses it)."""
 
-    def __init__(self, path):
+    def __init__(self, path, written=None):
+        """written: where a kept copy was first read, which its folders are from."""
         import factory_config
         self.path, self.wrong, self.config, self.text = os.path.realpath(path), [], None, None
         try:
             with open(self.path, "rb") as h:
                 self.raw = h.read()
+            self.path = written or self.path
             data = tomllib.loads(self.raw.decode("utf-8"))
         except (OSError, UnicodeError, tomllib.TOMLDecodeError) as problem:
             self.wrong.append("the plan cannot be read: %s" % problem)
@@ -258,8 +260,18 @@ class Plan:
         return {k: v for k, v in out.items() if v != {}}
 
     def sources(self):
-        """{space: where it is cloned from}, for those that are."""
-        return {n: s["from"] for n, s in self.data["spaces"].items() if s.get("from")}
+        """{space: where it is cloned from}, for those that are: a folder of this machine as its whole path, from the plan's own."""
+        out = {}
+        for n, s in self.data["spaces"].items():
+            source = s.get("from")
+            if source and source.startswith("file://"):
+                source = source[7:]
+            elif source and re.match(r"[A-Za-z][\w+.-]*://|[^/]*:", source):
+                out[n] = source                           # an address, as git tells one
+                continue
+            if source:
+                out[n] = os.path.normpath(os.path.join(os.path.dirname(self.path), os.path.expanduser(source)))
+        return out
 
 
 # ---------------------------------------------------------------- the record
@@ -357,6 +369,7 @@ def refusals(plan, sessions=None, free=None, envs=None, kit=KIT):
         out.append("%s is there already: a factory is put together once; to change it, edit that file" % plan.toml)
     if not PLAIN.match(plan.root):
         out.append("the folder %s has a character a hook or a timer's line cannot carry (letters, digits and _ . / - only)" % plan.root)
+    out += folder_refusals(plan)
     if not PLAIN.match(kit):
         out.append("the kit is in %s, which a timer's line cannot carry (letters, digits and _ . / - only)" % kit)
     if fleetkit.git_ok("rev-parse", "--verify", "--quiet", "refs/tags/%s^{commit}" % plan.release).returncode:
@@ -405,6 +418,7 @@ def refusals(plan, sessions=None, free=None, envs=None, kit=KIT):
             ports[port] = service
     for name, s in config.spaces.items():
         out += space_refusals(name, s, plan.sources().get(name))
+    out += source_refusals(plan)
     for tool in ("git", "tmux", "crontab", "claude"):
         if not shutil.which(tool):
             out.append("%s is not on this machine's PATH, and the factory needs it" % tool)
@@ -421,8 +435,44 @@ def closed_ports(config):
     for slug, entry in reach.others(config):
         data = reach.settings_of(entry)
         for service in ("monitor", "mcp"):
-            if reach.table(data, service).get("enabled", factory_config.DEFAULTS[service].get("enabled")):
-                out[reach.table(data, service).get("port", factory_config.DEFAULTS[service]["port"])] = "another factory's, %s" % slug
+            t, default = reach.service_of(data, service), factory_config.DEFAULTS[service]
+            if t.get("enabled", default.get("enabled", bool(t))):         # an MCP server is on where it has a table
+                out[t.get("port", default["port"])] = "another factory's, %s" % slug
+    return out
+
+
+def folder_refusals(plan):
+    """What is wrong with where the plan puts things. A hook, a timer's line and an import each end a path at a space."""
+    import fleetagent
+    config = plan.config
+    tools = config.at_root(config.layout["tools_dir"])
+    out = []
+    for what, path in [("the vault", config.vault_dir), ("the mail", config.correspondence), ("factory.toml", plan.toml),
+                       ("the tools folder", tools), ("ops.system_python", config.ops["system_python"])] + [
+                           ("the folder of %s" % s, config.at_root(d)) for s, a in config.agents.items() for d in [a["dir"]] + a["also_dirs"]]:
+        if not PLAIN.match(path):
+            out.append("%s, %s, has a character a hook, an import or a timer's line cannot carry (letters, digits and _ . / - only)" % (
+                what, path))
+    for stem, a in config.agents.items():
+        why = a["type"] == "trade" and fleetagent.lane_refusal(config, os.path.realpath(config.at_root(a["dir"])),
+                                                               [s for s in config.agents if s != stem])
+        if why:
+            out.append("the room %s: %s" % (stem, why))
+    return out
+
+
+def source_refusals(plan):
+    """Each repository a space is cloned from, asked for its branch: the owner's keys answer for him, in his terminal."""
+    out = []
+    for name, source in plan.sources().items():
+        s = plan.config.spaces[name]
+        if os.path.exists(os.path.join(s["dir"], ".git")):
+            continue
+        r = subprocess.run(["git", "ls-remote", "--heads", "--", source, "refs/heads/" + s["branch"]], stdout=subprocess.PIPE, text=True)
+        if r.returncode:
+            out.append("the space %s: nothing can be cloned from %s" % (name, source))
+        elif not r.stdout.strip():
+            out.append("the space %s: %s has no branch %s" % (name, source, s["branch"]))
     return out
 
 
@@ -518,8 +568,7 @@ def make_spaces(config, sources, kit=KIT):
             part = path + ".part"                    # one stopped half way is no repository of the room's
             shutil.rmtree(part, ignore_errors=True)
             run(["git", "clone", "-q", "--no-hardlinks", "-b", s["branch"], "--", source, part], quiet=False)
-            here = os.path.expanduser(source[7:] if source.startswith("file://") else source)
-            if os.path.isabs(here) and reach.of(config, kit).holding(os.path.realpath(here)):
+            if os.path.isabs(source) and any(reach.of(config, kit).holding(p) for p in (source, os.path.realpath(source))):
                 run(["git", "-C", part, "remote", "remove", "origin"])        # nothing leads back to a closed path
             if os.path.isdir(path):
                 os.rmdir(path)
@@ -561,7 +610,7 @@ def timer_mark(config):
 def set_timer(config):
     """The owner's crontab with this factory's one line in it and every other line as it was."""
     line = timer_line(config)
-    if any(not PLAIN.match(w) for w in (config.ops["system_python"], BIN, config.path)):
+    if any(not PLAIN.match(w) for w in (config.ops["system_python"], BIN, config.path, config.at_root(config.layout["tools_dir"]))):
         raise Wrong("the timer's line cannot carry one of its paths (letters, digits and _ . / - only): %s" % line)
     os.makedirs(os.path.join(config.at_root(config.layout["tools_dir"]), "repair"), exist_ok=True)
 
@@ -652,9 +701,15 @@ def put_together(argv, out=print):
     again = os.path.exists(kept)
     if again:
         with open(kept, "rb") as h:
-            if h.read() != plan.raw:
-                refuse("this factory is being put together from another plan, kept at %s: what is in %s is its settings now; change "
-                       "that file, and run this with the plan as it was" % (kept, plan.toml))
+            same = h.read() == plan.raw
+        if not same:                             # where a space is cloned from may be mended: the settings do not hold it
+            was = Plan(kept, plan.path)
+            if (was.text, was.release) != (plan.text, plan.release):
+                refuse("this factory is being put together from another plan, kept at %s: what is in %s is its settings now. Change that "
+                       "file for anything but a space's `from`, and run this with the plan as it was" % (kept, plan.toml))
+            wrong = source_refusals(plan)
+            if wrong:
+                refuse("the plan cannot be used:\n   " + "\n   ".join(wrong))
         st = read_state(plan.config) or {}
         if st.get("ended"):
             refuse("this factory was put together on %s: factory up starts it" % time.strftime("%Y-%m-%d", time.localtime(st["ended"])))
@@ -686,7 +741,7 @@ def put_together(argv, out=print):
     with restarts.worker(config, "together") as got:          # never beside a step the kit is doing, nor a second one of these
         if not got:
             refuse("the kit is doing a step of this factory's list (factory step): run this again when it is done")
-        if not again:
+        if not again or not same:
             with open(kept + ".new", "wb") as h:
                 h.write(plan.raw)
             os.replace(kept + ".new", kept)
@@ -791,6 +846,9 @@ def step_environments(config):
     if not rooms:
         return ["no room has one"]
     code, said = restarts.factory_up(config, ["envs", "--create"])
+    half = [s for s in rooms if config.agents[s]["env"] == "auto"]         # none was there before: a half built one is this list's own
+    if half:
+        code, said = restarts.factory_up(config, ["envs", "--repair"] + half)
     there = fleetagent.conda_envs()
     r = subprocess.run([os.path.join(BIN, "factory-up"), "envs"], capture_output=True, text=True, stdin=subprocess.DEVNULL,
                        env=dict(os.environ, FACTORY_TOML=config.path))

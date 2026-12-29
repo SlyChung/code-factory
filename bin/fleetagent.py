@@ -329,6 +329,21 @@ def overlaps(a, b):
     return a == b or a.startswith(b + os.sep) or b.startswith(a + os.sep)
 
 
+def lane_refusal(config, directory, others):
+    """Why a folder cannot be an agent's beside those of `others`, or None."""
+    if not (directory + os.sep).startswith(config.root + os.sep) or directory == config.root:
+        return "%s is not inside the project root %s" % (directory, config.root)
+    for other in others:
+        entry = config.agents[other]
+        for lane in [entry["dir"]] + entry["also_dirs"]:
+            if overlaps(directory, config.at_root(lane)):
+                return "%s overlaps %s's lane %s" % (directory, other, config.at_root(lane))
+    for protected in (config.vault_dir, config.correspondence, config.at_root(config.data_dir), KIT):
+        if overlaps(directory, os.path.realpath(protected)):
+            return "%s overlaps %s" % (directory, protected)
+    return None
+
+
 def check_free(config, stem, directory):
     refuse = lib().refuse
     if not re.fullmatch(config.naming["stem_pattern"], stem):
@@ -348,15 +363,9 @@ def check_free(config, stem, directory):
     env = config.naming["env_prefix"] + stem
     if env in conda_envs():
         refuse("a conda environment named %s exists" % env)
-    if not (directory + os.sep).startswith(config.root + os.sep) or directory == config.root:
-        refuse("%s is not inside the project root %s" % (directory, config.root))
-    for other, entry in config.agents.items():
-        for lane in [entry["dir"]] + entry["also_dirs"]:
-            if overlaps(directory, config.at_root(lane)):
-                refuse("%s overlaps %s's lane %s" % (directory, other, config.at_root(lane)))
-    for protected in (config.vault_dir, config.correspondence, config.at_root(config.data_dir), KIT):
-        if overlaps(directory, os.path.realpath(protected)):
-            refuse("%s overlaps %s" % (directory, protected))
+    why = lane_refusal(config, directory, config.agents)
+    if why:
+        refuse(why)
 
 
 # ---------------------------------------------------------------- factory.toml

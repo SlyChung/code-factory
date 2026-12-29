@@ -385,7 +385,12 @@ def go_on_prompt(config, stem):
     try:
         import board
         import fleetwatch
-        if fleetwatch.gate_is_shut(config, time.time()) or not board.exists(config.vault_dir):
+        import together
+        if fleetwatch.gate_is_shut(config, time.time()):
+            return None
+        if stem == repair.millwright(config) and together.going(config):       # v2.0.0 (part 6, K2): the list it is at
+            return together.JOB
+        if not board.exists(config.vault_dir):
             return None
         rec = board.load(config.vault_dir)
     except Exception:                             # the loop tells it later, as it tells any session it finds at rest

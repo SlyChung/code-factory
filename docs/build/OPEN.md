@@ -415,6 +415,7 @@ K2, putting a factory together:
   read refuses a new factory beside it, and, once there, closes its folder whole.
 - **A step that does not pass twice is one letter to the owner.** The list waits; `factory step` shows it.
 - **A clone of a closed path keeps no way back to it:** its `origin` is taken out.
+- **The plan is fixed once its command has begun,** except where a space is cloned from; `factory.toml` is what is edited then.
 - **The first install opens no update window** (`factory apply kit <release> --first`): there is nothing yet to change over.
 - **A desk is made only where the plan has a tracker.**
 - **Limits:** the fence reads command text, and `factory check reach` reads files: a path a program works out as it runs is seen by

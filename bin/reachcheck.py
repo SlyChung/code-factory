@@ -75,6 +75,13 @@ def runs(path):
         return False
 
 
+def at_home(text, home):
+    """A text with the home folder in it as a path."""
+    for form in ("~", "$HOME", "${HOME}"):
+        text = text.replace(form + "/", home + "/")
+    return text
+
+
 class Seen:
     def __init__(self, found, home):
         self.found, self.home, self.leads, self.blind, self.compiled = found, home, [], [], 0
@@ -99,9 +106,7 @@ class Seen:
         if b"\0" in raw:
             self.compiled += 1
             return
-        text = raw.decode("utf-8", "replace")
-        for form in ("~", "$HOME", "${HOME}"):
-            text = text.replace(form + "/", self.home + "/")
+        text = at_home(raw.decode("utf-8", "replace"), self.home)
         for line, closed, what in names(self.found, text):
             self.leads.append("%s: %s:%d names %s, %s" % (where, path, line, closed, what))
 
@@ -180,9 +185,10 @@ def look(config, kit=None, home=None, cron=cron_lines):
                     seen.leads.append("%s is in %s" % (where, what))
                 seen.folder(where, prefix, of_environment(prefix))
         for line in lines or []:
-            if any(top in line for top in tops) and names(seen.found, line.replace("$HOME", home)):
-                seen.leads.append("the room %s: a cron line of its names %s: %s" % (
-                    stem, names(seen.found, line.replace("$HOME", home))[0][1], line.strip()[:200]))
+            whole = at_home(re.sub(r"['\"\\]", "", line), home)
+            theirs = names(seen.found, whole)
+            if theirs and any(re.search(re.escape(top) + r"(?![\w-])", whole) for top in tops):
+                seen.leads.append("the room %s: a cron line of its names %s: %s" % (stem, theirs[0][1], line.strip()[:200]))
     for name, s in config.spaces.items():
         if s["test"] is None:
             seen.blind.append("the space %s has no test command: nobody can say what its tests open" % name)

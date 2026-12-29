@@ -66,6 +66,57 @@ class ThePlan(Base):
             "agents.shop.dir", "ops.dispatch_dir"))
         self.assertIn("nothing a plan says", " ".join(self.plan(more="[watch]\nx = 1\n").wrong))
 
+    def refusals(self, plan):
+        return together.refusals(plan, sessions=set(), free=lambda port: True, envs=set())
+
+    def test_where_the_plan_puts_things(self):
+        said = " ".join(self.refusals(self.plan()))
+        for words in ("overlaps", "cannot carry", "not inside", "has no branch"):
+            self.assertNotIn(words, said)
+        for rooms, words in (('[rooms.shop]\n[rooms.dock]\ndir = "shop"\n', "overlaps"), ('[rooms.shop]\n[rooms.dock]\ndir = "vault"\n', "overlaps"),
+                             ('[rooms.shop]\n[rooms.dock]\ndir = "mail/x"\n', "overlaps"), ('[rooms.shop]\n[rooms.dock]\ndir = "."\n', "not inside"),
+                             ('[rooms.shop]\n[rooms.dock]\ndir = "/srv/x"\n', "not inside"),
+                             ('[rooms.shop]\n[rooms.dock]\ndir = "the dock"\n', "cannot carry"),
+                             ('[rooms.shop]\n[rooms.dock]\n[folders]\nvault = "my vault"\n', "the vault, "),
+                             ('[rooms.shop]\n[rooms.dock]\n[folders]\nfactory = "my factory"\n', "factory.toml, "),
+                             ('[rooms.shop]\n[rooms.dock]\n[folders]\ntools = "my tools"\n', "the tools folder, ")):
+            with self.subTest(rooms=rooms):
+                plan = self.plan(rooms=rooms)
+                self.assertTrue(plan.wrong or any(words in w for w in self.refusals(plan)), (plan.wrong, self.refusals(plan) if plan.config else None))
+
+    def test_a_port_another_factory_s_server_has(self):
+        for table in ("[mcp]\nport = 9472\n", "[mailroom]\nport = 9472\n"):
+            other = os.path.join(self.tmp, "other")
+            os.makedirs(other, exist_ok=True)
+            with open(os.path.join(other, "factory.toml"), "w") as h:
+                h.write('[project]\nname = "Other"\nroot = "."\n' + table)
+            with open(os.path.join(self.lib, "factories.json"), "w") as h:
+                json.dump({"factories": {"other": {"root": other, "config": os.path.join(other, "factory.toml")}}}, h)
+            self.assertIn("port 9472 is another factory's, other", self.refusals(self.plan(more="[ports]\nmcp = 9472\n")))
+        with open(os.path.join(other, "factory.toml"), "w") as h:
+            h.write('[project]\nname = "Other"\nroot = "."\n[mcp]\nport = 9472\nenabled = false\n')
+        self.assertNotIn(9472, together.closed_ports(self.config()))
+
+    def test_where_a_space_is_cloned_from(self):
+        def source(text):
+            return self.plan(spaces='[spaces.store]\nroom = "shop"\nfrom = "%s"\n' % text)
+        for text, whole in (("~/a/b", os.path.expanduser("~/a/b")), ("../old/shop", os.path.join(self.tmp, "old", "shop")),
+                            ("file:///srv/x", "/srv/x"), ("git@example.invalid:me/x.git", "git@example.invalid:me/x.git"),
+                            ("https://example.invalid/x.git", "https://example.invalid/x.git"), ("host:x", "host:x")):
+            self.assertEqual(source(text).sources(), {"store": whole})
+        self.assertIn("nothing can be cloned from", " ".join(self.refusals(source("../nowhere"))))
+        there = os.path.join(self.closed, "shop")
+        T = together.subprocess.run
+        T(["git", "init", "-q", "-b", "trunk", there], check=True)
+        together.git_as(self.config(), there, "commit", "-q", "--allow-empty", "-m", "x")
+        self.assertIn("has no branch main", " ".join(self.refusals(source("../old store/shop"))))
+        T(["git", "-C", there, "branch", "-m", "main"], check=True)
+        plan = source("../old store/shop")
+        self.assertNotIn("the space store:", " ".join(self.refusals(plan)))
+        together.make_spaces(plan.config, plan.sources())
+        self.assertEqual(T(["git", "-C", os.path.join(self.root, "shop", "store"), "remote"], capture_output=True, text=True).stdout, "",
+                         "no way back to a closed path")
+
     def test_a_tracker_brings_the_desk_where_the_kit_has_one(self):
         with mock.patch.object(factory_config, "TYPES", factory_config.TYPES + ("desk",)):
             self.assertEqual(self.plan().table()["agents"].get("desk"), None)
@@ -151,6 +202,35 @@ class TheList(Base):
         with mock.patch.object(together, "STEPS", (("one", "", lambda c: did.append(1) or []), ("two", "", lambda c: did.append(2) or []))):
             self.assertIn("not done", together.work(config)[0])
         self.assertEqual(did, [])
+
+    def test_a_half_built_environment_is_built_again(self):
+        import fleetagent
+        import restarts
+        config = self.config(rooms='[rooms.shop]\n[rooms.dock]\nenv = "mine"\n')
+        ran = []
+        with mock.patch.object(restarts, "factory_up", lambda c, args, env=None: ran.append(args) or (0, "")), \
+                mock.patch.object(fleetagent, "conda_envs", lambda: {config.env_name(s) for s in config.agents}), \
+                mock.patch.object(together.subprocess, "run", lambda *a, **k: mock.Mock(returncode=0, stdout="")):
+            together.step_environments(config)
+        self.assertEqual(ran[0], ["envs", "--create"])
+        self.assertEqual(ran[1][:2], ["envs", "--repair"])
+        self.assertIn("shop", ran[1])
+        self.assertNotIn("dock", ran[1], "an environment the owner named is theirs")
+
+    def test_a_millwright_that_is_down_is_started_with_the_list(self):
+        import fleetwatch
+        import lookout
+        import restarts
+        config = self.config()
+        together.write_state(config, {"begun": 1})
+        begun = []
+        with mock.patch.object(restarts, "agent_down", lambda c, s, now: ("its session is gone", False)), \
+                mock.patch.object(fleetwatch, "gate_is_shut", lambda c, now: False):
+            lookout.look(config, spawn=lambda c, kind: begun.append(kind), start=lambda: self.fail("no watcher"), sessions=set())
+            self.assertEqual(begun, ["restarts"])
+            self.assertEqual([r["target"] for r in restarts.requests(config)], ["millwright"])
+            self.assertEqual(restarts.go_on_prompt(config, "millwright"), together.JOB)
+            self.assertNotEqual(restarts.go_on_prompt(config, "shop"), together.JOB)
 
     def test_a_fault_of_the_kit_s_is_said_and_the_owner_told_at_the_second(self):
         config = self.config()
@@ -238,6 +318,10 @@ class TheReach(Base):
             os.symlink(os.path.join(self.tmp, "between"), os.path.join(store, "lib"))
             self.assertEqual(len(self.found()[0]), 1)
             os.remove(os.path.join(store, "lib"))
+        with self.subTest("cron, the home folder written short"):
+            for home in ("$HOME", "~", "${HOME}"):
+                short = "0 3 * * * cd %s/toyworks/shop && python3 '%s/old store/count.py'" % (home, home)
+                self.assertEqual(len(self.found(cron=lambda: [short])[0]), 1, short)
         with self.subTest("cron"):
             self.assertEqual(len(self.found(cron=lambda: [line, "0 1 * * * %s/x" % self.closed])[0]), 1, "the room's, not the owner's own")
             self.assertTrue([b for b in self.found(cron=lambda: None)[1] if "cron lines cannot be read" in b])

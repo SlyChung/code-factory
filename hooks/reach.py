@@ -9,15 +9,20 @@ A path is held as it is written and as where its links lead. A command is held b
 each folder the command runs in. What a program works out as it runs is past what a hook reads.
 """
 import fnmatch
+import glob
+import ipaddress
+import itertools
 import json
 import os
 import re
+import socket
 import tomllib
 
+GLOBS = 2000                              # names on the disk a wildcard is followed to
 TOOL_PATHS = {"Read": "file_path", "Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", "LS": "path",
               "NotebookEdit": "notebook_path", "NotebookRead": "notebook_path", "Grep": "path", "Glob": "path"}
-WORDS = re.compile(r"[\s=:;|&<>(),`]+")
-HERE = r"(?:localhost|127(?:\.\d+){3}|0\.0\.0\.0|\[?::1?\]?)"
+WORDS = re.compile(r"[\s=:;|&<>(),`@]+")
+HOST = re.compile(r"(\[?[0-9a-fA-F:]*::[0-9a-fA-F:.]*\]?|[\w.-]*)(:|,\s*|\s+)$")      # what stands before a port
 
 
 def under(path, base):
@@ -75,6 +80,11 @@ def table(data, name):
     return data.get(name) if isinstance(data.get(name), dict) else {}
 
 
+def service_of(data, name):
+    """Another factory's [monitor] or [mcp] table; [mailroom] is the old name of [mcp]."""
+    return table(data, "mailroom") if name == "mcp" and "mcp" not in data else table(data, name)
+
+
 def places(slug, entry, data):
     """[(path, what)] of one other factory."""
     root, what = entry["root"], "the folder of another factory, %s" % slug
@@ -97,7 +107,7 @@ def of(config, kit=None):
         data = settings_of(entry)
         paths += places(slug, entry, data)
         for service in ("monitor", "mcp"):
-            port = table(data, service).get("port", factory_config.DEFAULTS[service]["port"])
+            port = service_of(data, service).get("port", factory_config.DEFAULTS[service]["port"])
             if type(port) is int and port not in (config.monitor["port"], config.mcp["port"]):
                 ports[port] = "%s of another factory, %s" % ("the monitor" if service == "monitor" else "the MCP server", slug)
         prefix = table(data, "launcher").get("session_prefix", re.sub(r"[^A-Za-z0-9_-]", "-", slug) + "-")
@@ -116,7 +126,58 @@ def of(config, kit=None):
 def glob_reaches(word, closed):
     """Whether a path with wildcards may name closed or something in it."""
     a, b = os.path.normpath(word).split(os.sep), closed.split(os.sep)
-    return "**" in a or len(a) >= len(b) and all(fnmatch.fnmatchcase(y, x) for x, y in zip(a, b))
+    for x, y in zip(a, b):
+        if x == "**":                                       # any folder below here, and closed is below here
+            return True
+        if not fnmatch.fnmatchcase(y, x):
+            return False
+    return len(a) >= len(b)
+
+
+def glob_refusal(reach, form, p):
+    """Why a word with wildcards leads there: by its text, or by a link one of its names on the disk is."""
+    for closed, what in reach.paths:
+        if glob_reaches(p, closed):
+            return "%s may name %s, %s" % (form, closed, what)
+    for got in itertools.islice(glob.iglob(p), GLOBS):
+        why = path_refusal(reach, got)
+        if why:
+            return why
+    return None
+
+
+def is_here(host):
+    """Whether a host is this machine, however it is written."""
+    h = host.lower().strip("[]").rstrip(".")
+    names = {"", "localhost", "ip6-localhost", "ip6-loopback", socket.gethostname().lower()}
+    if h in names | {n.split(".")[0] for n in names} or h.endswith(".localhost"):
+        return True
+    try:
+        at = ipaddress.ip_address(h)
+    except ValueError:
+        try:
+            at = ipaddress.ip_address(socket.inet_aton(h))   # 127.1, 0, 0x7f.1, 2130706433
+        except (OSError, ValueError):
+            return False
+    at = getattr(at, "ipv4_mapped", None) or at
+    return at.is_loopback or at.is_unspecified
+
+
+def port_refusal(reach, bare):
+    for port, whose in reach.ports.items():
+        if re.search(r"/dev/tcp/[^/\s]+/%d(?!\d)" % port, bare):
+            return "port %d is %s" % (port, whose)
+        for m in re.finditer(r"(?<!\d)%d(?!\d)" % port, bare):
+            host = HOST.search(bare[:m.start()][-300:])
+            if host and is_here(host.group(1)) and (host.group(1) or host.group(2) == ":"):
+                return "port %d is %s" % (port, whose)
+    return None
+
+
+def forms_of(word):
+    """A word, and the path glued to an option in it (-C../x, --root=/x is cut at its = already)."""
+    m = re.search(r"[./~]", word) if word.startswith("-") else None
+    return [word] + ([word[m.start():]] if m else [])
 
 
 def path_refusal(reach, literal, recursive=False):
@@ -151,33 +212,25 @@ def text_refusal(reach, command, folders, home, scan=None, expand=None):
             whole += expand(w)
         except Exception:                                    # too many to work out: it is judged as it is written
             pass
-    words = dict.fromkeys(part for w in whole for part in [w] + WORDS.split(w) if part)
-    for w in words:
-        forms = [w] + ([w[w.index("/"):]] if w.startswith("-") and "/" in w else [])
-        for form in forms:
-            for folder in folders:
-                p = os.path.join(folder, form)
-                if "/" not in form and not os.path.islink(p):
-                    continue
-                if any(c in form for c in "*?["):
-                    for closed, what in reach.paths:
-                        if form.startswith(("/", "..")) and glob_reaches(p, closed):
-                            return "%s may name %s, %s" % (form, closed, what)
-                    continue
-                try:
-                    why = path_refusal(reach, p)
-                except (OSError, ValueError):                # no path at all
-                    continue
-                if why:
-                    return why
-    for a in getattr(scan, "accesses", None) or []:
-        if a.recursive or a.operation == "search":
-            why = path_refusal(reach, a.path, True)
+    # an argument whole, spaces and all, as the scanner read it; then every part of every word
+    args = [a for c in getattr(scan, "commands", None) or [] for a in c.args if isinstance(a, str)]
+    words = dict.fromkeys(args + [part for w in whole for part in [w] + WORDS.split(w) if part])
+    for form in dict.fromkeys(f for w in words for f in forms_of(w)):
+        for folder in folders:
+            p = os.path.join(folder, form)
+            try:
+                why = glob_refusal(reach, form, p) if any(c in form for c in "*?[") else path_refusal(reach, p)
+            except (OSError, ValueError, re.error):          # no path at all
+                continue
             if why:
                 return why
-    for port, whose in reach.ports.items():
-        if re.search(HERE + r"[:\s]+%d(?!\d)" % port, bare) or re.search(r"/dev/tcp/[^/\s]+/%d(?!\d)" % port, bare):
-            return "port %d is %s" % (port, whose)
+    for a in getattr(scan, "accesses", None) or []:
+        why = path_refusal(reach, a.path, a.recursive or a.operation == "search")
+        if why:
+            return why
+    why = port_refusal(reach, bare)
+    if why:
+        return why
     for c in getattr(scan, "commands", None) or []:
         if c.name == "tmux":
             why = session_refusal(reach, c.args)
@@ -187,16 +240,21 @@ def text_refusal(reach, command, folders, home, scan=None, expand=None):
 
 
 def session_refusal(reach, args):
+    """A target (-t, or the source -s, alone, glued or in a cluster) that tmux would find another factory's session by: it takes a
+    name's beginning, and a pattern, for the name."""
     for n, a in enumerate(args):
-        target = args[n + 1] if a == "-t" and n + 1 < len(args) else a[2:] if a.startswith("-t") and len(a) > 2 else None
-        if target is None:
+        if not a.startswith("-") or a.startswith("--"):
             continue
-        name = target.lstrip("=").split(":")[0]
-        if reach.own_prefix and name.startswith(reach.own_prefix):
-            continue
-        for slug, prefix, names in reach.sessions:
-            if name.startswith(prefix) if prefix else name in names:
-                return "%s is a session of another factory, %s" % (name, slug)
+        for i in (i for i, c in enumerate(a) if c in "ts" and re.fullmatch(r"-[A-Za-z]*", a[:i])):
+            name = (a[i + 1:] or (args[n + 1] if n + 1 < len(args) else "")).lstrip("=").split(":")[0]
+            if not name or reach.own_prefix and name.startswith(reach.own_prefix):
+                continue
+            if re.fullmatch(r"[%$@]\d+", name) and reach.sessions:
+                return "%s is a pane, a window or a session by its number, which may be another factory's: name the session" % name
+            for slug, prefix, names in reach.sessions:
+                if any(t.startswith(name) or fnmatch.fnmatchcase(t, name + "*") for t in [prefix + s for s in names]) or (
+                        prefix and name.startswith(prefix)):
+                    return "%s is a session of another factory, %s" % (name, slug)
     return None
 
 

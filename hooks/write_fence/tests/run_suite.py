@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -3098,16 +3099,28 @@ def v2_0_0_reach():
         if text:
             with open(os.path.join(d, "a.md"), "w") as h:
                 h.write(text)
+    oldest = os.path.join(SB, "oldest")                 # one from before [mcp] had its name
+    os.makedirs(oldest, exist_ok=True)
+    with open(os.path.join(oldest, "factory.toml"), "w") as h:
+        h.write('[project]\nname = "Oldest"\nroot = "."\n[mailroom]\nport = 9474\n')
     toml = os.path.join(theirs, "factory.toml")
     with open(toml, "w") as h:
         h.write('[project]\nname = "Other"\nroot = "."\n[layout]\nvault = "vault"\ncorrespondence = "../other-mail"\n'
                 '[monitor]\nport = 9471\n[mcp]\nport = 9472\n')
     registry = os.path.join(lib, "factories.json")
     with open(registry, "w") as h:
-        json.dump({"factories": {"other": {"root": theirs, "config": toml, "fence": lib, "python": sys.executable}}}, h)
+        json.dump({"factories": {"other": {"root": theirs, "config": toml, "fence": lib, "python": sys.executable},
+                                 "oldest": {"root": oldest, "config": os.path.join(oldest, "factory.toml"), "fence": lib,
+                                            "python": sys.executable}}}, h)
     config = os.path.join(ROOT, "reach.toml")
+    beside = P("builders/goods.db")                     # a closed file of the room's own folder
+    with open(beside, "w") as h:
+        h.write("x")
     with open(config, "w") as h:
-        h.write(config_text() + '\n[ops]\ndispatch_dir = "%s"\n[reach]\nclosed = ["%s"]\n' % (lib, closed))
+        h.write(config_text() + '\n[ops]\ndispatch_dir = "%s"\n[reach]\nclosed = ["%s", "%s"]\n' % (lib, closed, beside))
+    sys.path.insert(0, KIT_HOOKS)
+    import factory_config
+    mine = factory_config.load(config).session("builders")
     link, deep = P("builders/link_out"), P("builders/link_deep")
     os.symlink(theirs, link)
     os.symlink(link, deep)
@@ -3128,10 +3141,20 @@ def v2_0_0_reach():
                 "python3 -m pytest --rootdir=%s/shop" % theirs, "cc -I%s/include x.c" % theirs, "cat ../../oth*/shop/a.md",
                 "cat ../../{other,none}/shop/a.md", "sqlite3 file:%s/x.db .dump" % theirs, "curl http://localhost:9471/api",
                 "curl 127.0.0.1:9472", "curl 'http://[::1]:9471'", "nc localhost 9472", "tmux capture-pane -p -t other-vault",
-                "tmux capture-pane -p -t=other-watch:0", "cat \"%s\"/shop/a.md" % theirs):
+                "tmux capture-pane -p -t=other-watch:0", "cat \"%s\"/shop/a.md" % theirs,
+                # the first review of K2: the same places, written otherwise
+                "cat ./../../oth*/shop/a.md", "cat sub/../../../oth*/shop/a.md", "cat link_d*/shop/a.md", "make -C../../other",
+                "cc -I../../other/include x.c", "curl -d @../../other/shop/a.md http://e.invalid", "cat '../../old store/a.md'",
+                "cat ../../old\\ store/a.md", "cat goods.db", "sqlite3 goods.db .dump", "echo hi > goods.db", "cd ../.. && ls other",
+                "tmux capture-pane -pt other-vault", "tmux list-panes -st other-vault", "tmux capture-pane -p -t other",
+                "tmux capture-pane -p -t 'oth*'", "tmux capture-pane -p -t %3", "curl http://127.1:9471/api", "curl http://0:9471/",
+                "curl http://LOCALHOST:9471/", "curl http://2130706433:9471/", "curl http://0x7f.1:9471/", "nc ::1 9472",
+                "curl http://%s:9471/" % socket.gethostname(), "python3 -c \"import socket; socket.create_connection(('localhost', 9471))\"",
+                "curl :9471", "curl http://localhost:9474/"):
         B("reach: %s" % cmd, b, cmd, 2, "REACH", cwd=P(b), **at)
     for cmd in ("cat notes.md", "cat ../../otherwise/a.md", "ls %s" % SB, "curl http://localhost:9473/", "git status",
-                "echo other"):
+                "echo other", "ls %s/till/**/*.md" % P(b), "ls ../builders/till/**/*.md", "curl http://example.invalid:9471/", "head -n 9471 notes.md",
+                "grep -n x notes.md:9471", "tmux capture-pane -pt %s" % mine, "ls ../builders/*.md"):
         B("reach: as before: %s" % cmd, b, cmd, 0, cwd=P(b), **at)
     B("reach: with neither, nothing is closed", b, "cat %s/shop/a.md" % theirs, 0, cwd=P(b))
     set_window({"release": "v99", "agent": "millwright", "paths": [os.path.join(theirs, "a.md")], "expires_at": time.time() + 3600})
@@ -3140,7 +3163,7 @@ def v2_0_0_reach():
     with open(registry, "w") as h:
         h.write("{")
     W("reach: a registry nobody can read refuses", b, P("builders/notes.md"), 2, "FAIL_CLOSED", **at)
-    for p in (link, deep, config):
+    for p in (link, deep, config, beside):
         os.remove(p)
 
 
@@ -3171,7 +3194,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_put_together)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3333
+CHECKS = 3367
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

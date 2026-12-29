@@ -84,6 +84,10 @@ def looked(config, now, later, start, sessions):
     elif half and down is not None:               # first of all: nothing is started on a kit half written
         later.append(("repairs", "a repair the machine stopped half way is put back"))
     elif ran is None and together.going(config) and not restarts.no_start(config):       # being put together: no watcher yet
+        import fleetwatch
+        import halt
+        if not halt.door(config) and not repair.installing(config, now) and not fleetwatch.gate_is_shut(config, now):
+            out += restarts.keep_millwright(config, now, [repair.millwright(config)], sessions)       # nobody else goes on with it
         later += [(kind, None) for kind in restarts.pending(config, now)]
     elif ran is None or down is None or restarts.no_start(config) or (window is not None and window[3] > now):
         st.pop("stuck", None)

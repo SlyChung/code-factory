@@ -144,3 +144,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   there and lists what it cannot prove. Tested whole beside an older factory with fakes for sudo, tmux, conda and crontab (6 tests in
   3 files), 14 in `test_v2_0_0_together`, 116 more checks of the fence. Changed on the way: `fleetkit.install_release` takes `--first`,
   `fleetagent.plan_init` one agent alone.
+- 2026-12-29 part 6, K2, review 1: 16 findings, all fixed, each test failing first (34 checks of the fence, 5 tests and 1 longer). The rule on
+  closed paths judges every word, wildcard, glued option, argument with a space, short tmux flag and spelling of this machine's address;
+  a plan's folders, rooms, ports and clone sources are judged before anything is written; `from` may be mended later; a half built
+  environment is built again; and the timer starts a millwright that is down while the list goes on.
