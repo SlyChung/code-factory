@@ -241,6 +241,9 @@ anywhere else.
 - **The vault may reply once to each letter of his that waits in its mailbox** (a change order refused, a ruling it cannot place),
   its digest sent or not: before, the fence took that reply for a second letter that day, and he might not have heard.
 - **A dashboard started on a copy of the vault or the mail folder** (`--vault`, `--correspondence`) takes no answers.
+- **A new file in the mail folder is made with the Write tool or a plain Bash write,** never by an Edit or a command that changes a
+  file: that is how a letter's name says who wrote it. The fence reads a command's text, so a script that writes one is past it, as
+  before.
 - **An asker offers choices** with `--choices "<one> | <another>"` on `ask` and `gap escalate` (two to six, 200 characters each).
 
 ### Defaults one edit can undo

@@ -1826,6 +1826,9 @@ def v14():
                       ("MultiEdit", {"edits": [{"old_string": "", "new_string": "**From:** owner"}]})):
         expect("v2.0.0 K3: no letter of the vault's own making is in the owner's name [vault %s]" % tool, VAULT, tool,
                dict(inp, file_path=P("correspondence/vault/%s-owner-a-tick.md" % today)), 2, "MAILBOX_LETTER_ONLY")
+    for cmd in ("patch %s /tmp/p", "ex -s -c 'a|hi' -c wq %s", "truncate -s 9 %s"):
+        B("v2.0.0 K3: nor by a command that makes what it changes", VAULT, cmd % P("correspondence/vault/%s-owner-a-tick.md" % today), 2,
+          "MAILBOX_LETTER_ONLY")
     # v2.0.0 (part 5, K3): a change order is the owner's own letter, so its refusal is a reply to him
     his, more = ["2026-12-2%d-owner-change-order-the-clock.md" % n for n in (1, 2)]
     for n, who in ((his, "owner"), (more, "owner"), ("2026-12-23-builders-x.md", "owner")):
@@ -2266,7 +2269,7 @@ def v17_3_old_names():
         for box in ("inspector", "runs"):         # what reads a status letter and a run request reads a Write alone
             expect("v2.0.0: a new file in %s/ is made by Write [builders Edit]" % box, "builders", "Edit", {"file_path": P(
                 "correspondence/%s/2026-11-17-builders-g.md" % box), "old_string": "", "new_string": "**Verdict:** done"}, 2,
-                "MAILBOX_LETTER_ONLY")
+                "RUNS" if box == "runs" else "MAILBOX_LETTER_ONLY")
         B("v2.0.0 K5: nor by Bash", "builders", "echo hi > %s" % P("correspondence/nobody/2026-11-17-builders-e.md"), 2, "MAILBOX_NOBODYS")
     finally:
         write_config(CONFIG)
@@ -3140,7 +3143,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_tracker)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3249
+CHECKS = 3252
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

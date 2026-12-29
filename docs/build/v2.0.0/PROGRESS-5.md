@@ -194,3 +194,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K3 and K5, the twenty-second review: 2 findings, both real, fixed (4 fence checks and 1 test fail on the commit before). In
   the mail folder a new file is made by the Write tool alone, in place of round 21's reading of an Edit as a create, which had let one
   past the checks that read a Write; one unreadable question note hides no other (3,249 checks, 0 failed).
+- 2026-12-29 K3 and K5, the twenty-third review: 1 finding, real, fixed (3 fence checks for it fail on the commit before). The refusal of
+  round 22 covers the commands that make the file they change, too; the CHANGELOG says what a hook that reads text cannot see (3,252 checks, 0 failed).

@@ -451,6 +451,10 @@ class Fence:
                 raise Refusal("MAILBOX_NOBODYS", "%s: %s is no mailbox of this factory's, and nobody reads it; lane missed: an "
                               "agent's mailbox, or the vault's, which tells the owner (its digest) what a chat of the owner's needs to "
                               "know" % (real, parts[0]))
+            # v2.0.0 (part 5, K3): an Edit of a file that is not there makes it, and so do patch, ex and truncate
+            if op == "modify" and not os.path.lexists(real):
+                raise Refusal("MAILBOX_LETTER_ONLY", "%s is not there, and this would make it; lane missed: a new letter is made "
+                              "whole, with the Write tool, which the fence reads" % real)
             # the third review of #35: a file in a handled/ folder is trusted as a letter already judged, so nothing is
             # created there but by the move of a letter already in the mail folder (its name kept)
             # (another agent's handled/ stays MAILBOX_HANDLED's: refused whatever the write)
@@ -646,11 +650,6 @@ class Fence:
                 raise Refusal("FAIL_CLOSED", "tool_input of a %s call is not an object" % tool)
             path = inp.get(WRITERS[tool])
             op = "write" if tool == "Write" else "modify"
-            if op == "modify" and isinstance(path, str) and path and getattr(self, "corr", None):
-                made = self.resolve(path)[1]            # v2.0.0 (part 5): an Edit of a file that is not there makes it
-                if self.under(made, self.corr) and not os.path.lexists(made):
-                    raise Refusal("MAILBOX_LETTER_ONLY", "%s is not there, and a %s would make it; lane missed: a new letter or "
-                                  "run request is made whole with the Write tool, which the fence reads" % (made, tool))
             if isinstance(path, str) and path and getattr(self, "roots_dir", None):
                 self.judge_page(tool, inp, path)        # v17.4 (K1): the kit's block, and the millwright's page
             if getattr(self, "kind", None) == "millwright" and isinstance(path, str) and path:
