@@ -120,3 +120,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   anything was ended waits for the turns again, and one that ended is finished once, though the kit stops there; an agent whose
   session does not end is not told as up again; no repair goes onto a kit whose install did not end; a report is kept before the
   repair is marked as reported.
+- 2026-12-29 part 6, K1, review 30: 3 findings, all fixed, their tests failing first (3). A board that does not load stops neither the
+  millwright's report of it nor any agent's start; suites that are stopped end their own pieces, which run in sessions of their own.

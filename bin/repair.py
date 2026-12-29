@@ -568,7 +568,7 @@ def orphans_come_here(on):
         raise lib().Failed("a repair's tests cannot be kept under the kit's own process (%s)" % os.strerror(ctypes.get_errno()))
 
 
-def ends_with_this():
+def ends_with_this(by="SIGKILL"):
     """For a Popen: on Linux, PR_SET_PDEATHSIG: the tests end with this process, a SIGKILL of it included."""
     if not sys.platform.startswith("linux"):
         return None
@@ -577,7 +577,7 @@ def ends_with_this():
     prctl, me = ctypes.CDLL(None).prctl, os.getpid()
 
     def begin():
-        prctl(1, int(signal.SIGKILL), 0, 0, 0)
+        prctl(1, int(getattr(signal, by)), 0, 0, 0)
         if os.getppid() != me:                    # it ended before the line above
             os._exit(1)
     return begin
@@ -835,24 +835,23 @@ def failing(cwd):
 
 
 def one_run(cwd, args, stop):
+    import signal
     log = os.path.join(os.path.dirname(cwd), "suites.txt")
     with open(log, "w+", encoding="utf-8", errors="replace") as h, tests_on_record():
-        # a session of its own, ended whole: a run that is stopped leaves nothing behind it
+        # a session of its own, ended by a SIGTERM: each piece of a run has a session too, and only the run ends those
         p = subprocess.Popen([sys.executable, "-B", "run_tests.py"] + args + ["--quiet"], cwd=cwd, stdout=h, stderr=h,
-                             stdin=subprocess.DEVNULL, env=clean_env(), start_new_session=True, preexec_fn=ends_with_this())
+                             stdin=subprocess.DEVNULL, env=clean_env(), start_new_session=True, preexec_fn=ends_with_this("SIGTERM"))
         try:
             code = wait_for(p, SUITES_TIMEOUT, stop)
         except subprocess.TimeoutExpired:
-            import signal
-            os.killpg(p.pid, signal.SIGTERM)
-            try:
-                p.wait(timeout=60)
-            except subprocess.TimeoutExpired:
-                os.killpg(p.pid, signal.SIGKILL)
-                p.wait()
             return 124, "stopped after %d minutes" % (SUITES_TIMEOUT // 60)
         finally:
+            with contextlib.suppress(subprocess.TimeoutExpired, ProcessLookupError):
+                if p.poll() is None:
+                    os.kill(p.pid, signal.SIGTERM)
+                    p.wait(timeout=60)
             end_group(p.pid)
+            p.wait()
         h.seek(0)
         lines = [ln.strip() for ln in h if ln.strip()]
     said = [ln for ln in lines if ln.startswith(("FAILED ", "total ", "quick: ", "passed: ", "run_tests.py: "))] or lines

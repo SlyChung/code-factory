@@ -382,9 +382,9 @@ def factory_up(config, args, env=None):
 def go_on_prompt(config, stem):
     """What a session started again is told first: the order it still has picked. None with none, and while the usage gate is
     shut, when nothing is told."""
-    import board
-    import fleetwatch
     try:
+        import board
+        import fleetwatch
         if fleetwatch.gate_is_shut(config, time.time()) or not board.exists(config.vault_dir):
             return None
         rec = board.load(config.vault_dir)

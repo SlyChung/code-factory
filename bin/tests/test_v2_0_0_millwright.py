@@ -709,6 +709,9 @@ class TheReport(R.Base):
         import kitreport
         import restarts
         self.proposal()                                                  # asked the same while it answers
+        with mock.patch.dict(sys.modules, {"board": None, "closing": None}), World(self) as w:       # broken: the fault to tell
+            self.assertIsNone(kitreport.refusal_now(self.config(), "bin/board.py does not load", self.kit))
+            self.assertIsNone(restarts.start_agent(self.config(), "builders", "", w.run))
         with mock.patch.object(kitreport, "refusal", side_effect=kitreport.CannotTell("git is away")), World(self) as w:
             w.up.clear()
             restarts.ask(self.config(), "builders", "no session", by="wright")
@@ -905,6 +908,20 @@ class TheCopy(R.Base):
                 return h.read().rsplit(")", 1)[1].split()[0] != "Z"
         except OSError:
             return False
+
+    def test_a_run_that_is_stopped_ends_its_own_pieces(self):
+        """They are in sessions of their own, so only the run itself can."""
+        note, began = os.path.join(self.tmp, "piece"), time.monotonic()
+        with open(os.path.join(self.kit, "run_tests.py"), "w") as h:
+            h.write("import signal, subprocess, sys, time\n"
+                    "p = subprocess.Popen(['sleep', '120'], start_new_session=True)\n"
+                    "signal.signal(signal.SIGTERM, lambda *a: (p.kill(), p.wait(), sys.exit(1)))\n"
+                    "open(%r, 'w').write(str(p.pid))\ntime.sleep(120)\n" % note)
+        with mock.patch.object(repair, "STOP_LOOK", 0.1), mock.patch.object(repair, "children", set), self.assertRaises(repair.Waits):
+            repair.one_run(self.kit, [], lambda: "a halt" if os.path.isfile(note) and os.path.getsize(note) else None)
+        with open(note) as h:
+            self.assertFalse(TheCopy.runs(int(h.read())))
+        self.assertLess(time.monotonic() - began, 60)
 
     def test_the_suites_end_when_the_owner_stops_the_factory(self):
         import restarts

@@ -139,7 +139,10 @@ def refusal(config, text, kit=KIT):
         raise CannotTell("git cannot say what the release holds")
     lines = not_the_kits(text.split("\n"), kit)
     said = "\n".join(lines)
-    import closing
+    try:
+        import closing
+    except Exception as problem:                  # a fault in what it reads is the very one that is to be told
+        raise CannotTell("the kit's own shapes of a secret cannot be loaded (%s)" % type(problem).__name__)
     outgoing = None                               # v2.0.0's part 5 brings it: until then the checks below stand alone
     if os.path.exists(os.path.join(BIN, "outgoing.py")):
         try:
