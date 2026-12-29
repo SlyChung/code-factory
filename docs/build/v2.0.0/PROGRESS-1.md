@@ -239,3 +239,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K4 and K5, the twenty-ninth review: 2 findings, both real and fixed (2 tests failing on the code before): a test or a class
   given again under a condition counts as a change of the frozen test it takes the place of. Decided and in OPEN: the kit reads a
   test's text, and what only a run shows is the inspector's.
+- 2026-12-29 K4 and K5, the thirtieth review: 3 findings, all real and fixed (3 tests failing on the code before), all in how a class given
+  twice is read: only one that holds tests counts, inside a block too, and a class inside a test is not the file's.

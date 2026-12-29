@@ -64,17 +64,28 @@ def _stops(f):
         getattr(f, "value", None), "id", None)) != "mark"
 
 
+def _classes(n):
+    """The classes a statement defines where it stands: itself, or those under a condition; not one inside a class or a function."""
+    return [n] if isinstance(n, ast.ClassDef) else [x for y in _outside(n) for x in ast.iter_child_nodes(y) if isinstance(x, ast.ClassDef)]
+
+
+def _again(body):
+    """The classes with tests that some statements define twice, once under a condition, as text: the one that is read last takes the
+    other's place."""
+    made = [{x.name for x in _classes(n)} for n in body]
+    has = {x.name for n in body for x in _classes(n) if any(getattr(y, "name", None) and y.name.startswith("test") for y in ast.walk(x)
+                                                            if isinstance(y, (ast.FunctionDef, ast.AsyncFunctionDef)))}
+    return ["class %s, again under a condition" % c for i, n in enumerate(body) if not isinstance(n, ast.ClassDef)
+            for c in sorted(has & made[i] & set().union(*made[:i], *made[i + 1:]))]
+
+
 def _switches(body, tests=(), plain=False):
     """The statements of a file or a class, apart from its tests, that can keep a test in it from running, as text: a skip of the whole
     file, `__test__ = False`, a test's name given to something else. They are part of what each of its tests does. tests: the names a
     class has from another; plain: a class that is no unittest case, which pytest leaves out once it has a constructor."""
-    out, defined = [], {x.name for n in body for x in ast.walk(n) if isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
+    out, defined = _again(body), {x.name for n in body for x in ast.walk(n) if isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
     out += [ast.dump(n) for n in body if plain and getattr(n, "name", None) in ("__init__", "__new__")]
     defined |= set(tests)
-    made = [{x.name for y in _outside(n) for x in ast.iter_child_nodes(y) if isinstance(x, ast.ClassDef)} | (
-        {n.name} if isinstance(n, ast.ClassDef) else set()) for n in body]
-    out += ["class %s, again under a condition" % c for i, n in enumerate(body) if not isinstance(n, ast.ClassDef)
-            for c in sorted(made[i] & set().union(*made[:i], *made[i + 1:]))]             # the one that is read last takes the other's place
     for n in body:
         inside = list(_outside(n))
         if _pytestmark([n]) or isinstance(n, ast.If) and any(isinstance(x, ast.Name) and x.id == "__name__" for x in ast.walk(n.test)):
@@ -125,6 +136,7 @@ def _tests(tree, path):
         return [ast.dump(n) for n in (_meant(x, marked) for x in nodes) if _req(n, names) is None]
 
     classes = {n.name: n for n in ast.walk(tree) if isinstance(n, ast.ClassDef)}
+    classes.update({c.name: c for n in tree.body for c in _classes(n)})        # before one of the same name inside a test
 
     def held(n, seen=()):
         """The classes of this file a class takes tests from, itself first."""
@@ -176,7 +188,7 @@ def _tests(tree, path):
                 for part in ("body", "handlers", "orelse", "finalbody", "cases"):
                     for x in [getattr(n, part, None)] if part not in ("handlers", "cases") else [h.body for h in getattr(n, part, [])]:
                         if isinstance(x, list):
-                            walk(x, prefix, tags, above + [" ".join(on + [part])], lent)
+                            walk(x, prefix, tags, above + [" ".join(on + [part])] + _again(x), lent)
     walk(tree.body, [], _tags_in(tree.body, of), marks(_pytestmark(tree.body)) + _switches(tree.body))
     return {w: t for w, t in out.items() if t.tags or w not in borne}
 

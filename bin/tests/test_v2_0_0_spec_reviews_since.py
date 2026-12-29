@@ -411,5 +411,30 @@ class TheTwentyNinthReview(unittest.TestCase):
             self.assertTrue(self.stands(name, self.WHEN + again % "TestLock" + "else:\n" + again % "TestLock"), name)
 
 
+class TheThirtiethReview(unittest.TestCase):
+    TEST = "class %s:\n    @pytest.mark.req('a-r%d')\n    def test_%s(self):\n        assert %s()\n\n"
+
+    def stands(self, text, more, where):
+        import testtags
+        was, now = testtags.tests(text, "t.py"), testtags.tests(text + more, "t.py")
+        return where in now and testtags.stands(was[where], now[where])
+
+    def test_a_helper_class_given_twice_changes_no_test(self):
+        for more in ("if W:\n    class Fake:\n        x = 1\nif not W:\n    class Fake:\n        x = 2\n", "class Fake:\n    x = 1\nif W:\n    class Fake:\n        x = 2\n"):
+            self.assertTrue(self.stands(self.TEST % ("TestA", 1, "put", "put"), more, "t.py::TestA::test_put"))
+
+    def test_a_class_given_again_inside_the_same_block(self):
+        def under(text, by):
+            return "".join(by + l if l.strip() else l for l in text.splitlines(True))
+        text = "try:\n    import pg\nexcept ImportError:\n    pg = None\nelse:\n" + under(self.TEST % ("TestPg", 1, "put", "put"), "    ")
+        for name, stands in (("TestPg", False), ("TestLock", True)):
+            self.assertEqual(self.stands(text, "    if pg.V > 3:\n" + under(self.TEST % (name, 2, "lock", "lock"), "        "), "t.py::TestPg::test_put"), stands)
+
+    def test_a_class_of_the_same_name_inside_a_test_is_another(self):
+        text = self.TEST % ("Contract", 1, "put", "put") + "class TestA(Contract):\n    pass\n\n"
+        more = "@pytest.mark.req('a-r2')\ndef test_new():\n    class Contract:\n        pass\n    assert Contract()\n"
+        self.assertTrue(self.stands(text, more, "t.py::TestA::test_put"))
+
+
 if __name__ == "__main__":
     unittest.main()
