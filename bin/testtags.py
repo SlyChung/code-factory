@@ -237,10 +237,11 @@ def holds(repo, sha, test):
         t.where.split("::", 1)[1] == name and stands(t, test) for t in (tagged(repo, sha) or ([], []))[0])
 
 
-def changes(repo, sha, commits, beside=(), since=None):
+def changes(repo, sha, commits, beside=(), since=None, mine=None):
     """What a commit did to the tests, against each of the commits whose tests stand accepted (`commits`) that it stands on; where it
     stands on none, against what the repository had before any order's work (since: the first pick). beside: the commits other orders
-    were reported at: a test one of them wrote is not this one's. -> {"frozen": [(Test as it was, as it is now or None)], "wrote": [Test],
+    were reported at: a test one of them wrote is not this one's. mine: the commit its own tests were accepted at, which counts though
+    its branch was rebased since. -> {"frozen": [(Test as it was, as it is now or None)], "wrote": [Test],
     "unread": [path]}, or None when git cannot tell. A tagged test that reads as another accepted commit has it was changed there, and a
     test moved to another file, or given one more tag, is not changed."""
     stand, own = bases(repo, sha, commits), full(repo, sha)
@@ -248,6 +249,8 @@ def changes(repo, sha, commits, beside=(), since=None):
     if not stand:
         first = before(repo, sha, since)
         stand = [first] if first else []
+    if mine and full(repo, mine) and full(repo, mine) not in under(repo, sha):
+        stand = stand + [full(repo, mine)]
     if not stand:                                             # a repository's first work
         files = _files(repo, "ls-tree", "-r", "-z", "--name-only", sha)
         if files is None:
@@ -306,6 +309,11 @@ def changes(repo, sha, commits, beside=(), since=None):
         new = {w for w in new if not any(_same(now[w], (read(c, w.split("::", 1)[0]) or {}).get(w)) for c in theirs)}
         seen = new if seen is None else seen & new
         wrote.update({w: now[w] for w in new})
+    for w in seen or ():                                      # one accepted on a branch that was rebased or squashed since
+        path, n = w.split("::", 1)[0], wrote[w]
+        had = [t for t in ((read(c, path) or {}).get(w) for c in others if c not in stand) if t and {x[0] for x in t.tags} & {x[0] for x in n.tags}]
+        if had and w not in frozen and not any(stands(t, n) for t in had):
+            frozen[w] = (had[-1], n)
     return {"frozen": [frozen[w] for w in sorted(frozen)], "wrote": [wrote[w] for w in sorted(seen or ())], "unread": sorted(unread)}
 
 

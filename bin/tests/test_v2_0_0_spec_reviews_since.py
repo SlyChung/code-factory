@@ -3,8 +3,11 @@
 
     python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_spec_reviews_since.py'
 """
+import glob
+import json
 import os
 import sys
+import time
 import unittest
 import unittest.mock
 
@@ -13,6 +16,20 @@ import test_v2_0_0_spec_reviews_end as E  # noqa: E402
 import test_v2_0_0_spec_tests as S  # noqa: E402
 
 CHANGED, NOW, MIN, R1, R2, TASK, page, test = S.CHANGED, S.NOW, S.MIN, S.R1, S.R2, S.TASK, S.page, S.test
+
+
+def dated(t):
+    return unittest.mock.patch.dict(os.environ, {"GIT_COMMITTER_DATE": "@%d +0000" % t})
+
+
+def component(case, task, name):
+    """The task's component, as the record has it."""
+    path, = [p for p in glob.glob(os.path.join(case.vault, "Board/record/**/*.json"), recursive=True) if task in p]
+    with open(path) as h:
+        text = h.read()
+    case.assertEqual(text.count('"component": "alpha"'), 1)
+    with open(path, "w") as h:
+        h.write(text.replace('"component": "alpha"', '"component": %s' % json.dumps(name)))
 
 
 class TheSeventeenthReview(S.Spec):
@@ -75,7 +92,6 @@ class TheEighteenthReview(S.Spec):
         self.two = test(R2, "assert clock() == 2", "two")
 
     def test_the_phase_s_check_is_no_work_in_a_repository(self):
-        import time
         day = int(time.time()) - 9 * 86400              # the fixture's first order was picked now
         check = self.board.add_order(self.vault, TASK, "inspector", day, who="kit", extra={"kind": "phase"})
         self.board.settle(self.vault, day)
@@ -107,16 +123,9 @@ class TheEighteenthReview(S.Spec):
 
 class TheNineteenthReview(S.Spec):
     def test_a_denied_test_of_a_task_that_names_no_repository_is_mended(self):
-        import time
         now = int(time.time())
         task = self.another(R1)
-        path, = [p for p in __import__("glob").glob(os.path.join(self.vault, "Board/record/**/*.json"), recursive=True) if task in p]
-        with open(path) as h:
-            text = h.read()
-        self.assertEqual(text.count('"component": "alpha"'), 1)
-        with open(path, "w") as h:
-            h.write(text.replace('"component": "alpha"', '"component": null'))
-        dated = lambda t: unittest.mock.patch.dict(os.environ, {"GIT_COMMITTER_DATE": "@%d +0000" % t})  # noqa: E731
+        component(self, task, None)
         with dated(now + 60):
             first = self.order(task, at=now, one=page(test(R1)))
             E.TheTwelfthReview.no(self, first)
@@ -131,6 +140,46 @@ class TheNineteenthReview(S.Spec):
         r = self.run_board("met", R1, "--task", task, "--where", "x.py:1", where="planner")
         self.assertNotEqual(r.returncode, 0, r.stdout)
         self.assertIn("`factory board add requirement %s --spec %s`" % (task, R1), r.stderr)
+
+
+class TheTwentiethReview(S.Spec):
+    def test_an_owner_s_chore_counts_its_own_pick(self):
+        task = self.another(R1)
+        component(self, task, "owner")
+        day = int(time.time()) - 9 * 86400              # before the fixture's first order
+        with dated(day + 60):
+            first = self.order(task, at=day, one=page(test(R1)))
+            E.TheTwelfthReview.no(self, first)
+        with dated(day + 120):
+            E.TheTwelfthReview.again(self, first, one=page(test(R1, E.TheTwelfthReview.MEND)))
+
+    def rebased(self, **files):
+        """The branch as it was before the tests, with these on it. -> the commit"""
+        self.git("checkout", "-q", "-B", "again", self.start)
+        return self.commit({"tests/test_%s.py" % k: v for k, v in files.items()})
+
+    def test_a_rebased_branch_keeps_the_accepted_tests(self):
+        self.confirmed(covers=(R2,), two=page(test(R2, "assert clock() == 2", "two")))
+        self.start = self.git("rev-parse", "HEAD")
+        task = self.another(R1)
+        oid = self.order(task, kind="one", one=page(test(R1)))
+        self.filed(oid, self.answer(oid))
+        self.board.report_done(self.vault, oid, self.rebased(one=page(test(R1, "pass"))), {R1: "test_one"}, "smiths", NOW)
+        self.not_ruled(oid, self.answer(oid), "test_one (%s) is changed" % R1)
+        self.board.rule(self.vault, oid, "deny", "a test is changed", "owner", NOW, failed=[R1])
+        self.board.free(self.vault, oid, "owner", NOW) if self.o(oid)["status"] == "stuck" else None
+        self.board.report_done(self.vault, oid, self.rebased(one=page(test(R1)), x="x = 1\n"), {R1: "test_one"}, "smiths", NOW)
+        self.filed(oid, self.answer(oid))
+        other = self.order(covers=(R2,), one=page(test(R1, "pass")))
+        self.not_ruled(other, self.answer(other), "test_one (%s) is changed" % R1)
+
+    def test_and_another_s_order_keeps_them_there_too(self):
+        self.confirmed(covers=(R2,), two=page(test(R2, "assert clock() == 2", "two")))
+        self.start = self.git("rev-parse", "HEAD")
+        self.confirmed(one=page(test(R1)))
+        self.rebased(one=page(test(R1)))
+        oid = self.order(covers=(R2,), one=page(test(R1, "pass")))
+        self.not_ruled(oid, self.answer(oid), "test_one (%s) is changed" % R1)
 
 
 if __name__ == "__main__":

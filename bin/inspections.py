@@ -623,10 +623,10 @@ def tests_wrong(config, rec, o, asked, commit, path):
     crews = {os.path.basename(p) for p, _ in fleetkit.crew_repositories(config)} | {"vault"}
     said = may_lines(rec, spec, o, asked)
     stand, here = accepted_at(rec, o, name, crews), _here(rec, name, crews)
-    # its first tests or code order: a task that names no repository counts (_here), a chore of the owner's does not
-    first = min((x["picked_at"] for x in here if x.get("picked_at") and x.get("kind") in ("tests", "code", "one", None) and (
-        (rec.tasks.get(x.get("task") or "") or {}).get("front") or {}).get("component") != "owner"), default=None)
-    got = testtags.changes(path, commit, stand, beside(rec, o, name, crews), first)
+    # its first tests or code order: a task that names no repository counts (_here), another's chore of the owner's does not
+    first = min((x["picked_at"] for x in here if x.get("picked_at") and x.get("kind") in ("tests", "code", "one", None) and (x["id"] == o["id"] or (
+        (rec.tasks.get(x.get("task") or "") or {}).get("front") or {}).get("component") != "owner")), default=None)
+    got = testtags.changes(path, commit, stand, beside(rec, o, name, crews), first, (o.get("frozen") or {}).get("commit"))
     if got is None:
         why = "the kit could not read what it did to the tests" if _holds(path, commit) else "the repository holds no such commit"
         return said + ["refused as it stands: " + why], [why + ": the order is reported again at the commit its work is in"]

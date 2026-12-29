@@ -71,6 +71,7 @@ class WhatLeaves(C.Checking):
         """v2.0.0 (K4)."""
         for t in (self.a, self.b):
             self.of_spec(t, "bills-r1")
+        __import__("specpages").put(self.vault, "bills-r1")
         self.board.met(self.vault, "bills-r1", "x:1", "planner", P.NOW, task=self.a)
         self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
         r, = [r for r in self.board.requirements(self.t(self.b)) if r["id"] == "bills-r1"]

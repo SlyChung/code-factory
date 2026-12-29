@@ -211,3 +211,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K4 and K5, the nineteenth review: 3 findings, all real and fixed (2 tests failing on the code before; the third is a page): an
   order of a task that names no repository counts among a repository's; `met` reads the spec for a dropped requirement, not the task's line;
   method/planning.md says how a dropped one is listed again on a task not done.
+- 2026-12-29 K4 and K5, the twentieth review: 2 findings, both real and fixed (3 tests failing on the code before): an owner's chore counts
+  its own pick; an accepted test stays frozen on a branch that was rebased or squashed since.
