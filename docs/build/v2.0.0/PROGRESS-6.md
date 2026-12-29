@@ -41,3 +41,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 part 6, K1, review 6: 4 findings, all fixed, 9 checks failing first. Who may run which command (`board.may`, `run_script`, the four
   owner-only scripts) is out of a repair's reach; a repair's tests are on record while they run, so one that left its parents is no
   owner either; no letter wakes an agent while the whole factory is started again; the diff applied is the text that was tested.
+- 2026-12-29 part 6, K1, review 7: 5 findings, all fixed, 9 checks failing first. Tests on record as running are held by a lock, so a
+  machine that stopped leaves none behind, and are matched by parents, so the kit's own worker goes on beside them; a repair's test
+  that would leave its parents is refused as it is filed; an existing test file gains nothing that runs a call as it is read; what
+  writes agents' settings for a model trial is out of reach; the owner's stop is never taken away by the way back, even part way.

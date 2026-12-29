@@ -35,7 +35,7 @@ class TheList(R.Base):
     KINDS = {
         "the write fence": "hooks/write_fence/hook.py", "its scanner": "hooks/write_fence/bash_scan.py",
         "the read fence": "hooks/read_fence/hook.py", "each agent's own hooks": "monitor/mod/hooks/register.js", "who is signed in": "monitor/collector/front_door.py", "the devices": "bin/monitordevices.py",
-        "an owner's command": "bin/fleet-repo-new", "another hook": "hooks/drain_inbox/drain-inbox.sh",
+        "an owner's command": "bin/fleet-repo-new", "what writes an agent's settings": "bin/fleetmodels.py", "another hook": "hooks/drain_inbox/drain-inbox.sh",
         "the settings' reader": "hooks/factory_config.py", "the usage gate": "hooks/usage_gate/usage_gate.py",
         "a new hook": "hooks/another.py", "the watcher and the hold": "bin/fleetwatch.py", "the usage check": "bin/usagecheck.py",
         "an agent's rules": "agents/trade/charter.md", "its own rules": "agents/millwright/charter.md",
@@ -117,9 +117,17 @@ class TheList(R.Base):
                 ("a load_tests", old + "\n\ndef load_tests(*a):\n    return None\n"),
                 ("a statement", old + "\n\nraise unittest.SkipTest('x')\n"),
                 ("another unittest", old + "\n\nimport x as unittest\n"),
-                ("a name taken away", old + "\n\ndel T\n")):
+                ("a name taken away", old + "\n\ndel T\n"),
+                ("a call in a plain name", old + "\n\nstub = setattr(T, 'test_x', None)\n"),
+                ("a call in a default", old + "\n\ndef g(a=setattr(T, 'test_x', None)):\n    pass\n"),
+                ("a decorator that runs", old + "\n\n@T.update\ndef g():\n    pass\n"),
+                ("a call in a class", old + "\n\nclass U(T):\n    setattr(T, 'test_x', None)\n"),
+                ("a loop in a class", old + "\n\nclass U(T):\n    for x in f():\n        pass\n"),
+                ("an import of the diff's own file", old + "\n\nfrom tests import mine\n")):
             with self.subTest(what=what):
-                self.assertFalse(repair.only_adds(old, new, "bin/tests/test_x.py"))
+                self.assertFalse(repair.only_adds(old, new, "bin/tests/test_x.py", ["mine"]))
+        self.assertTrue(repair.only_adds(old, old + "\n\nclass U(T):\n    \"\"\"What.\"\"\"\n    B = [1, os.sep]\n\n    @mock.patch('x.y', 1)\n"
+                                         "    def test_z(self, a=None):\n        f()\n", "bin/tests/test_x.py"))
         self.assertTrue(repair.only_adds(old, old.replace("def f()", "class U(T):\n    pass\n\n\ndef f()") + "\n\nimport json\nB = 2\n",
                                          "bin/tests/test_x.py"))
         self.assertTrue(repair.only_adds(old, old.replace("    A = 1\n", "    A = 1\n\n    def test_y(self):\n        pass\n"),
@@ -169,6 +177,13 @@ class TheList(R.Base):
 
 
 class ItsTest(R.Base):
+    def test_one_that_leaves_its_parents_is_refused(self):
+        for line in ("subprocess.Popen(x, start_new_session=True)", "os.environ.pop('FACTORY_REPAIR_TESTS')", "sh('setsid x &')"):
+            with self.subTest(line=line), self.assertRaises(repair.Refused) as got:
+                self.write_diff(DIFF + "--- /dev/null\n+++ b/bin/tests/test_more.py\n@@ -0,0 +1,1 @@\n+%s\n" % line)
+                self.proposal()
+            self.assertIn("leave the kit's sight", str(got.exception))
+
     def test_one_that_passes_before_the_change_is_refused(self):
         with open(os.path.join(self.kit, "bin", "tests", "test_toy.py"), "w") as h:
             h.write(R.TOY_TEST.replace(", 42)", ", toy.answer())"))
@@ -517,15 +532,14 @@ class TheCopy(R.Base):
         with mock.patch.dict(os.environ, {"FACTORY_TOML": self.toml}):
             marked = repair.clean_env()["FACTORY_REPAIR_TESTS"]
         self.assertIn("a repair's tests", run(ask, env(FACTORY_TOML=self.toml, FACTORY_REPAIR_TESTS=marked)))
-        drops = "import os, subprocess, sys; os.environ.pop('FACTORY_REPAIR_TESTS'); sys.exit(subprocess.run([sys.executable, '-c', %r]).returncode)"
-        self.assertIn("a repair's tests", run(drops % ask, env(FACTORY_TOML=self.toml, FACTORY_REPAIR_TESTS=marked)), "one that drops it")
         self.assertEqual(run(ask, env(FACTORY_TOML=self.toml)).strip(), "None")
         with mock.patch.dict(os.environ, {"FACTORY_TOML": self.toml}), repair.tests_on_record():
-            left = subprocess.run([sys.executable, "-c", ask], env=env(FACTORY_TOML=self.toml), capture_output=True, text=True, start_new_session=True)
-            self.assertIn("a repair's tests", left.stdout, "one that left its parents and its environment")
-            self.assertTrue(repair.testing(self.config()))
-        repair.write_json(os.path.join(repair.testing_dir(self.config()), "4194999"), {})
-        self.assertFalse(repair.testing(self.config()), "one whose process ended counts no more")
+            self.assertIn("a repair's tests", run(ask, env(FACTORY_TOML=self.toml)), "one of its children, the environment dropped")
+            elsewhere = "import fleetlib; fleetlib.os.getppid = lambda: 1; print(fleetlib.owner_shell_refusal(find=lambda: None))"
+            self.assertEqual(run(elsewhere, env(FACTORY_TOML=self.toml)).strip(), "None", "the kit's worker and the owner beside them")
+            self.assertEqual(repair.testing(self.config()), {os.getpid()})
+        repair.write_json(os.path.join(repair.testing_dir(self.config()), str(os.getppid())), {})
+        self.assertFalse(repair.testing(self.config()), "one left by a machine that stopped, its number another's now")
         self.assertEqual(run(ask, env(FACTORY_TOML=self.toml, FACTORY_REPAIR_TESTS="/another/factory.toml")).strip(), "None",
                          "a throwaway factory of the test's own")
 

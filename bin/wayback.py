@@ -140,11 +140,19 @@ def _locks(point):
     return [os.path.join(os.path.realpath(folder), k + ".lock") for k in WORK] if folder else []
 
 
+def stop_marks(point):
+    """v2.0.0 (part 6, K1): what the owner stopped (factory-up's marks) stays where it is, never taken away and never put back
+    from the point: the point's own are from before the install, and with them, or with none for a moment, the timer would
+    start a factory the owner has down."""
+    top = os.path.join(os.path.realpath(point["tools"]), "launch") if point.get("tools") else None
+    return [os.path.join(top, n) for n in os.listdir(top) if n.endswith((".owner", ".undone"))] if top and os.path.isdir(top) else []
+
+
 def _kept_under(point, top):
     """v21.1: the live owner records under a folder (or the record itself): each a plain file at its own stored path,
     no link on the way (owner_problems refuses the way back before anything else)."""
     real_top = os.path.realpath(top)
-    return {p for p in list(point.get("owner_records") or ()) + _locks(point)
+    return {p for p in list(point.get("owner_records") or ()) + _locks(point) + stop_marks(point)
             if (p == real_top or p.startswith(real_top + os.sep)) and os.path.isfile(p) and not os.path.islink(p)
             and os.path.realpath(p) == p}
 
@@ -731,14 +739,6 @@ def kits_work_held(point):
             h.close()
 
 
-def stop_marks(point):
-    """v2.0.0 (part 6, K1): {path: text} of what the owner stopped (factory-up's marks). The point's own are from before the
-    install: put back over these, the timer would start a factory the owner has down."""
-    top = os.path.join(point["tools"], "launch") if point.get("tools") else None
-    names = [n for n in os.listdir(top) if n.endswith((".owner", ".undone"))] if top and os.path.isdir(top) else []
-    return {os.path.join(top, n): _text(os.path.join(top, n)) for n in names}
-
-
 def restore(point, folder, out=print, lost=()):
     keep_letters(point, folder, lost, out)       # first: every letter the point did not have leaves the mailboxes whole
     kit = point["kit"]
@@ -755,12 +755,7 @@ def restore(point, folder, out=print, lost=()):
     for s in point["saved"]:
         copy = os.path.join(folder, "files", s["copy"])
         if s["tree"]:
-            marks = stop_marks(point) if s["path"] == point.get("tools") else {}
             put_back_tree(point, s["path"], copy)      # v21.1: the live devices and secrets stay as they are
-            for path, text in marks.items():
-                os.makedirs(os.path.dirname(path), exist_ok=True)
-                with open(path, "w", encoding="utf-8") as h:
-                    h.write(text or "")
         else:
             shutil.copy2(copy, s["path"])
         out("put back: %s" % s["path"])

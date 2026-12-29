@@ -66,13 +66,22 @@ class Restore(unittest.TestCase):
             fcntl.flock(h, fcntl.LOCK_EX)
             with wayback.kits_work_held(point) as got:
                 self.assertFalse(got)
-        self.assertEqual(wayback.stop_marks(point), {os.path.join(self.tools, "launch", "+all.owner"): "7-7-7\n"})
         with wayback.kits_work_held(self.point) as got:
             self.assertTrue(got, "a point from before it")
         with wayback.kits_work_held(point) as got:
             wayback.put_back_tree(point, self.tools, self.copy)
             with open(os.path.join(self.tools, "repair", "repairs.lock")) as h, self.assertRaises(BlockingIOError):
                 fcntl.flock(h, fcntl.LOCK_EX | fcntl.LOCK_NB)     # still held once the folder is put back
+            os.makedirs(os.path.join(self.copy, "launch"))
+            with open(os.path.join(self.copy, "launch", "+all.owner"), "w") as h:
+                h.write("1-1-1\n")
+            with mock.patch.object(wayback.shutil, "copytree", side_effect=OSError("disk full")), self.assertRaises(OSError):
+                wayback.put_back_tree(point, self.tools, self.copy)
+            for done in (False, True):            # stopped part way, and run again: the owner's stop is never gone
+                with open(os.path.join(self.tools, "launch", "+all.owner")) as h:
+                    self.assertEqual(h.read(), "7-7-7\n")
+                if not done:
+                    wayback.put_back_tree(point, self.tools, self.copy)
 
     def test_a_full_disk_keeps_them(self):
         # the second review: held in memory and written back, a full disk loses them; moved aside, nothing is written

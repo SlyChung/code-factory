@@ -33,6 +33,7 @@ Everything here lives in <tools_dir>/repair/, written by these commands alone.
 import ast
 import contextlib
 import datetime
+import fcntl
 import hashlib
 import json
 import os
@@ -79,6 +80,7 @@ NEVER = (
     ("bin/own_factory.py", "the check of which kit an agent runs"),
     ("bin/fleetagent.py", "what writes an agent's settings and rules"),
     ("bin/fleetsettings.py", "what writes an agent's settings"),
+    ("bin/fleetmodels.py", "what writes an agent's settings"),
     ("bin/kitskills.py", "what writes an agent's skills"),
     ("bin/standing.py", "the owner's standing approvals"),
     ("bin/monitordevices.py", "the devices the owner is signed in from"),
@@ -276,16 +278,41 @@ def functions(text):
     return out
 
 
-def only_adds(old, new, rel):
+def only_adds(old, new, rel, brought=()):
     """Whether a test file there already keeps every statement it had, in its place, and gains only what runs none of it
     differently: functions, classes, imports and plain names, each under a name not there yet, and none that unittest calls
-    around the others."""
+    around the others. Nothing it gains runs a call as the file is read, nor reads a file of the diff's own (brought: their
+    modules' names)."""
     if not rel.endswith(".py"):
         return False
     try:
         was, now = ast.parse(old or ""), ast.parse(new or "")
     except (SyntaxError, ValueError):
         return False
+
+    def plain(node):
+        return node is None or all(isinstance(n, (ast.Constant, ast.Name, ast.Attribute, ast.Tuple, ast.List, ast.Set, ast.Dict, ast.UnaryOp,
+                                                  ast.BinOp, ast.expr_context, ast.operator, ast.unaryop)) for n in ast.walk(node))
+
+    def patches(d):
+        """mock's own decorators, the one kind a test needs, with plain arguments."""
+        call = d if isinstance(d, ast.Call) else None
+        return ast.unparse(call.func if call else d) in ("mock.patch", "mock.patch.object", "mock.patch.dict", "staticmethod", "classmethod") and (
+            call is None or all(plain(x) for x in call.args + [k.value for k in call.keywords]))
+
+    def runs_nothing(node):
+        if isinstance(node, ast.ClassDef):
+            return not node.decorator_list and not node.keywords and all(map(plain, node.bases)) and all(
+                (names(x) or isinstance(x, (ast.Pass, ast.Expr)) and plain(getattr(x, "value", None))) and runs_nothing(x) for x in node.body)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            a = node.args
+            every = a.posonlyargs + a.args + a.kwonlyargs + [x for x in (a.vararg, a.kwarg) if x]
+            return all(map(patches, node.decorator_list)) and all(
+                map(plain, a.defaults + a.kw_defaults + [x.annotation for x in every] + [node.returns]))
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            return not {p for x in ([node.module or ""] if isinstance(node, ast.ImportFrom) else []) + [x.name for x in node.names]
+                        for p in x.split(".")} & set(brought) and not getattr(node, "level", 0)
+        return plain(getattr(node, "value", None))
 
     def names(node):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
@@ -317,7 +344,7 @@ def only_adds(old, new, rel):
                 left.pop(0)
                 continue
             new_names = names(node)
-            if not new_names or any(n in there or around(n) for n in new_names):
+            if not new_names or any(n in there or around(n) for n in new_names) or not runs_nothing(node):
                 return False
         return not left
     return grown(was.body, now.body)
@@ -327,7 +354,7 @@ def judge_diff(text, old_of, new_of, kit=KIT):
     """What the diff may not do, and which code it is about. old_of, new_of(path): the file's text before and after, or
     None. -> its causes: `<file>:<function>` for each function it changes, the file where it changes none, the tests left
     out. The kit reads them off the diff, so one fault has one cause whatever words it is filed in."""
-    causes = []
+    causes, brought = [], [os.path.basename(b).split(".")[0] for a, b, _ in parse(text) if a is None]
     for a, b, changes in parse(text):
         rel = b or a
         refuse_never([rel], kit)
@@ -337,7 +364,12 @@ def judge_diff(text, old_of, new_of, kit=KIT):
                 raise Refused("%s could be read in place of another %s: a repair makes no file of a module's name, and no "
                               "folder" % (rel, stem))
         if is_test(rel):
-            if a is not None and (any(sign == "-" for _, _, sign, _ in changes) or not only_adds(old_of(rel), new_of(rel), rel)):
+            for _, _, sign, words in changes:
+                told = LEAVES.search(words) if sign == "+" else None
+                if told:
+                    raise Refused("%s would leave the kit's sight as it runs (%s): a repair's test starts nothing that outlives its "
+                                  "parents" % (rel, told.group(0)))
+            if a is not None and (any(sign == "-" for _, _, sign, _ in changes) or not only_adds(old_of(rel), new_of(rel), rel, brought)):
                 raise Refused("the diff changes what is in %s already: a repair adds tests of its own to a file, new functions and "
                               "classes, and changes none there" % rel)
             continue
@@ -403,6 +435,11 @@ def never(rel, kit=KIT):
     return None
 
 
+# what a repair's own test may not do: put itself out of the reach of the check that it is not the owner
+LEAVES = re.compile(r"FACTORY_REPAIR_TESTS|\bsetsid\b|\bstart_new_session\b|\bprocess_group\b|\bpreexec_fn\b|\bos\.fork|\bforkpty\b|\bnohup\b|"
+                    r"\bdisown\b|\bsystemd-run\b|\bcrontab\b|\bnew-session\b")
+
+
 def refuse_never(files, kit=KIT):
     for rel in files:
         why = never(rel, kit)
@@ -426,20 +463,24 @@ def clean_env():
 
 @contextlib.contextmanager
 def tests_on_record():
-    """While a repair's tests run, a file of this process's says so: a test that left its parents and its environment behind
-    is still known by it (fleetlib.in_repair_tests)."""
+    """While a repair's tests run, a file of this process's, locked, says so: a test that dropped its environment is still known
+    by its parents (fleetlib.in_repair_tests). The lock goes with the process, however it ends."""
     import factory_config
     try:
         path = os.path.join(testing_dir(factory_config.load()), str(os.getpid()))
     except factory_config.ConfigError:
         path = None
-    if path:
-        write_json(path, {"t": time.time()})
-    try:
+    if path is None:
         yield
-    finally:
-        if path and os.path.lexists(path):
-            os.remove(path)
+        return
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "a", encoding="utf-8") as h:
+        fcntl.flock(h, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            if os.path.lexists(path):
+                os.remove(path)
 
 
 def testing_dir(config):
@@ -447,20 +488,21 @@ def testing_dir(config):
 
 
 def testing(config):
-    """Whether a repair's tests run now on this factory: a record of a process that is still there."""
+    """The processes that run a repair's tests now on this factory: each holds its file's lock."""
+    out = set()
     try:
-        pids = [int(n) for n in os.listdir(testing_dir(config)) if n.isdigit()]
+        names = [n for n in os.listdir(testing_dir(config)) if n.isdigit()]
     except FileNotFoundError:
-        return False
-    for pid in pids:
+        return out
+    for n in names:
         try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
-            continue
-        except OSError:
+            with open(os.path.join(testing_dir(config), n), encoding="utf-8") as h:
+                fcntl.flock(h, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            out.add(int(n))
+        except FileNotFoundError:
             pass
-        return True
-    return False
+    return out
 
 
 def git(cwd, *args):

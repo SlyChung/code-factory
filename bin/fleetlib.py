@@ -340,39 +340,26 @@ def _folder(pid, proc="/proc", lsof="lsof"):
     return None
 
 
-def _at_a_terminal():
+def in_repair_tests(proc="/proc", ps="ps"):
+    """Whether a repair's tests on this very factory run this (repair.clean_env says so): in this process's environment; or, a
+    test having dropped it, one of its parents runs them (repair.testing). Another factory, a test's own throwaway one, is not
+    it. A test that leaves its parents too is refused as it is filed (repair.LEAVES)."""
     try:
-        os.close(os.open("/dev/tty", os.O_RDWR | os.O_NOCTTY))
-        return True
-    except OSError:
-        return False
-
-
-def in_repair_tests(proc="/proc"):
-    """Whether a repair's tests on this very factory run this (repair.clean_env says so): in this process's environment, or, a
-    test having dropped it, in what a parent of it was started with; or, one having left its parents too, tests are on record as
-    running now and this has no terminal (the owner without one, over ssh say, waits till they end). Another factory, a test's own throwaway one, is not it."""
-    try:
-        its = os.path.realpath(config().path)
+        config_ = config()
     except factory_config.ConfigError:
         return False                             # no factory's settings here: no command of the factory the repair is of
-    if os.environ.get("FACTORY_REPAIR_TESTS") == its:
+    if os.environ.get("FACTORY_REPAIR_TESTS") == os.path.realpath(config_.path):
         return True
     import repair
-    if repair.testing(config()) and not _at_a_terminal():
-        return True                              # they run now, and nobody is at a terminal here: it may be one that left them
-    wanted, seen, pid = b"FACTORY_REPAIR_TESTS=" + os.fsencode(its), set(), os.getpid()
+    run = repair.testing(config_)
+    seen, pid = {os.getpid()}, os.getppid() if run else 0
     while pid > 0 and pid not in seen and len(seen) < 256:
+        if pid in run:
+            return True
         seen.add(pid)
-        entry = _proc_entry(pid, proc)
+        entry = _proc_entry(pid, proc) or _ps_entry(pid, ps)
         if entry is None:
-            return False
-        try:
-            with open(os.path.join(proc, str(pid), "environ"), "rb") as h:
-                if wanted in h.read().split(b"\0"):
-                    return True
-        except OSError:
-            pass                                 # another user's
+            return True                          # they run now, and whether this is one of them cannot be told
         pid = entry[0]
     return False
 
@@ -382,7 +369,7 @@ def owner_shell_refusal(find=None):
     parents (an agent that dropped the variable), or parents that cannot be read (fails closed). v2.0.0 (part 6, K1): a
     repair's tests, which the kit runs for the millwright, are not the owner either, for the factory the repair is of."""
     if in_repair_tests():
-        return "a repair's tests run it, or run now and this has no terminal: run it again from one"
+        return "a repair's tests run it"
     try:
         found = (find or claude_ancestor)()
     except AncestryUnknown as unknown:
