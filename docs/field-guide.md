@@ -64,7 +64,9 @@ sender **pokes** the recipient: one line typed into its tmux session, so it read
 | --- | --- |
 | Start or stop the agents, or see who's running | `factory up`, `down`, `status`, `attach <agent>` |
 | Read and run, or deny, what the agents asked you to run | `factory runs` (the console), `factory run <id>`, `factory deny <id> "<reason>"` |
-| Set up a new factory | `factory init` (it asks; `--yes` takes every default) |
+| Make a whole factory from one plan file | `factory put-together <plan.toml>`; the millwright's list then does the rest, and `factory step` shows how far it is |
+| Set up a new factory by hand | `factory init` (it asks; `--yes` takes every default) |
+| See what in a room leads to a closed path or another factory | `factory check reach` |
 | Add or retire a trade | `factory new trade` from its folder, `factory retire <name>` |
 | Install a kit release (and the fence) | `factory apply kit vN`, later `factory verify` |
 | Install a repository's cron jobs or services | `factory apply <repo>` |

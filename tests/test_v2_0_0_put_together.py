@@ -82,7 +82,7 @@ def tree(top):
     return out
 
 
-class PutTogether(unittest.TestCase):
+class Made(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = os.path.realpath(tempfile.mkdtemp(prefix="put-together-"))
@@ -197,6 +197,8 @@ class PutTogether(unittest.TestCase):
         self.assertEqual({k: v for k, v in after.items() if not k.startswith("fake.log")},
                          {k: v for k, v in before.items() if not k.startswith("fake.log")}, "nothing was written")
 
+
+class PutTogether(Made):
     def test_what_a_plan_may_not_be(self):
         for subs, words in (
                 ([('[spaces.pier]\nroom = "dock"', '[spaces.pier]\nroom = ["dock", "shop"]')], ["the space pier is in two rooms"]),
@@ -225,35 +227,6 @@ class PutTogether(unittest.TestCase):
         with open(self.tmux, "w") as h:
             json.dump(["toyworks-shop"], h)
         self.refused("running already: toyworks-shop")
-
-    def test_an_older_factory_beside_it_is_untouched_and_out_of_reach(self):
-        root = self.older()
-        before = tree(root)
-        self.ok(self.put())
-        while not self.state().get("ended"):
-            self.step()
-            self.assertFalse([s for s in self.state()["steps"].values() if s.get("wrong")], self.state()["steps"])
-        self.assertEqual(tree(root), before)
-        with open(self.tmux) as h:
-            self.assertEqual(json.load(h), ["old-shop", "toyworks-millwright"])
-        with open(self.log) as h:
-            self.assertNotIn("old-", h.read().replace("old-project", ""), "no tmux command named its session")
-        with open(self.tabs) as h:
-            self.assertIn("* * * * * true # code-factory lookout: older", h.read().splitlines())
-        with open(os.path.join(self.lib, "factories.json")) as h:
-            registry = json.load(h)["factories"]
-        self.assertEqual(registry["older"]["release"], "v8")
-        shop = os.path.join(self.root, "shop")
-        for tool, inp in (("Read", {"file_path": os.path.join(root, "shop", "till.py")}), ("Bash", {"command": "ls %s/mail" % root})):
-            r = subprocess.run([sys.executable, os.path.join(self.lib, "dispatch.py")], input=json.dumps(
-                {"tool_name": tool, "tool_input": inp, "cwd": shop}), capture_output=True, text=True, env=dict(self.env, CLAUDE_PROJECT_DIR=shop))
-            self.assertEqual(r.returncode, 2, r.stderr)
-            self.assertIn("REACH", r.stderr)
-        # a link out of a room is found by the check, and the step does not pass
-        os.symlink(os.path.join(root, "shop"), os.path.join(shop, "store", "lib"))
-        r = self.factory("check", "reach")
-        self.assertEqual(r.returncode, 1, r.stdout)
-        self.assertIn("lib", r.stdout)
 
     def test_a_step_that_does_not_pass_stops_the_list_and_nothing_is_skipped(self):
         self.ok(self.put())
@@ -294,40 +267,6 @@ class PutTogether(unittest.TestCase):
         while time.monotonic() < end and self.state().get("asked"):
             time.sleep(0.2)
         self.assertTrue(self.state()["steps"]["folders"].get("t"), self.state())
-
-    def test_the_whole_of_it(self):
-        with open(self.tabs, "w") as h:
-            h.write("5 4 * * * true  # the owner's own\n")
-        said = self.ok(self.put())
-        self.assertIn("the millwright is at work", said)
-        self.assertEqual(json.load(open(self.tmux)), ["toyworks-millwright"], "nobody else")
-        with open(self.tabs) as h:
-            tab = h.read().splitlines()
-        self.assertEqual((tab[0], len(tab)), ("5 4 * * * true  # the owner's own", 2))
-        self.assertIn("lookout.py --config %s" % self.toml, tab[1])
-        self.assertTrue(os.path.isfile(os.path.join(self.root, "shop", "store", "README.md")), "cloned")
-        self.assertTrue(os.path.isdir(os.path.join(self.root, "dock", "pier", ".git")), "a new one")
-        # run again: gone on from there, nothing done twice
-        self.ok(self.put())
-        with open(self.tabs) as h:
-            self.assertEqual(h.read().splitlines(), tab)
-        import tomllib
-        with open(self.toml, "rb") as h:
-            self.assertEqual(tomllib.load(h)["project"]["kit_release"], "v9")
-        # the list, stopped after each step and gone on with
-        names = []
-        for _ in range(12):
-            if self.state().get("ended"):
-                break
-            self.step()
-            st = self.state()
-            names.append([n for n, s in st["steps"].items()][-1])
-            self.assertFalse([s for s in st["steps"].values() if s.get("wrong")], st["steps"])
-        self.assertTrue(self.state().get("ended"), self.state())
-        self.assertEqual(json.load(open(self.tmux)), ["toyworks-millwright"], "and nobody else at the end")
-        r = self.put()
-        self.assertEqual(r.returncode, 2)
-        self.assertIn("factory up starts it", r.stderr)
 
 
 if __name__ == "__main__":

@@ -57,6 +57,7 @@ EXEMPT = {
     ("bin/factory-up", "stop_one"): "factory down is unchanged: Escape and /exit end a session, they start no work",
     ("bin/factory-up", "start_mcp"): "the factory's MCP server is no model session; its tools ask the door to poke",
     ("bin/floor.py", "session_stop"): "factory-up close: a session ended, no work started",
+    ("bin/together.py", "refusals"): "v2.0.0: whether the CLI is on this machine's PATH; it runs nothing",
     ("bin/usagecheck.py", "start"): ("v21.6: factory up's usage check session, started with no prompt: it asks nothing until "
                                      "type_line types its line, which asks the door"),
     ("bin/fleetmodels.py", "restart"): ("a trial's restart (factory-up restart: Escape and /exit typed into the old "
@@ -81,7 +82,7 @@ EXEMPT = {
 }
 # fleetagent.poke's callers, by module: each goes through poke's door. The rulings' "eight callers".
 POKE_CALLERS = {"bin/floor.py", "bin/fleetkit.py", "bin/fleetruns.py", "bin/presence.py", "bin/fleetwatch.py",
-                "bin/fleetagent.py", "monitor/collector/collector.py", "factory_mcp/server.py"}
+                "bin/fleetagent.py", "bin/together.py", "monitor/collector/collector.py", "factory_mcp/server.py"}
 
 
 SCANNED = ("bin", "factory_mcp", "hooks", "monitor")

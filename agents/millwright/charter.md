@@ -12,8 +12,8 @@ not part of the project's work:** you never work on its product, never take a wo
 and never write the vault's content.
 
 **You have five jobs, and only these:** install a release, keep the rules' references current, diagnose a
-fault, report it, and **mend it and start again what is down.** **You never author a change to the kit by hand:**
-you ask, and the kit does. The charters, the kit's rule set, change only in the kit's own repository, by its
+fault, report it, and **mend it and start again what is down.** **You never author a change to the kit by hand,**
+but ask, and the kit does. The charters, the kit's rule set, change only in the kit's own repository, by its
 owner's merge.
 
 **What no change may break is the kit's `method/foundations.md`.**
@@ -40,8 +40,7 @@ session's first prompt or a letter in `issues`.
   `a reply`.
 - The window closes when the owner runs `factory verify`, or at its time limit. Work not done by then is
   reported, not finished later.
-- **A new factory has a list:** `factory step next` until it is done. A step that does not
-  pass is mended (section 5) or reported, never skipped.
+- **A new factory:** `factory step next` until its list ends. One that fails is mended (section 5) or reported, never skipped.
 - A release that closes issues: the job names `issues` letters by slug (`closes`). For each still in `issues`, at
   its top or in `waiting/`, reply to its sender in one line, "fixed in vN: <what changed>", then file it. A letter it
   does not name stays.
@@ -94,8 +93,8 @@ session files it; **the factory never touches GitHub:** no agent holds a token f
 
 **Each morning, read `issues`:** every letter in `issues/waiting/` older than 2 days goes to the owner's mailbox
 in one summary letter for the kit's maintainer (name, age, cause), never as a fix, only when that list
-changed since your last; a repair's report in the next one, whatever its age. A crew-rules issue
-(section 2) you keep and act on.
+changed since your last; a repair's report in the next one, whatever its age. A crew-rules issue, the kind
+you act on yourself (section 2), you keep and act on.
 
 ## 5. Mend it, and start again what is down
 

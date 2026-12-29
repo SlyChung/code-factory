@@ -136,3 +136,11 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 part 6, K1, the full run on the commit to merge: `test_dead_session_is_cleared_before_fresh_start` failed once, "server
   exited unexpectedly". A fault of the kit's, not the test's: `factory-monitor.sh` cleared a dead session and asked for a new one
   while the tmux server was ending. It asks three times now, as `factory-up` does for an agent (2 tests, both failing first).
+- 2026-12-29 part 6, K2, putting a factory together: `factory put-together <plan.toml>` (`bin/together.py`) judges the whole plan before it
+  writes, does what needs root, a key or the owner's shell, sets the crontab line of the watcher's lookout, starts the millwright and
+  ends; run again, it goes on where it stopped. The millwright asks for each step (`factory step next`) and the kit does it by the
+  timer and reads it back: ten steps, none skipped. Out of every agent's reach, by path and by where links lead: `[reach] closed`
+  and each other factory of the machine (`hooks/reach.py`, the fence's `REACH`); `factory check reach` reads the disk for what leads
+  there and lists what it cannot prove. Tested whole beside an older factory with fakes for sudo, tmux, conda and crontab (6 tests in
+  3 files), 14 in `test_v2_0_0_together`, 116 more checks of the fence. Changed on the way: `fleetkit.install_release` takes `--first`,
+  `fleetagent.plan_init` one agent alone.

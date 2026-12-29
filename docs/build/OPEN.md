@@ -405,6 +405,21 @@ K1, what the millwright may do:
   own words. The second reader's
   answer rests on a note the write fence leaves in the factory's own folder: a program that forged the note would pass too.
 
+K2, putting a factory together:
+
+- **The owner's command makes more than root and keys ask for:** the vault, the mail, the millwright's folder and each space's
+  repository too, since the release's install writes into them. The millwright's list reads all of it back.
+- **The kit does the millwright's steps, by the timer,** as it does his repairs: he asks, waits, and reads what came. So no agent
+  gets a right it lacks once the factory runs.
+- **Every other factory on the machine is closed,** unlisted: its folder, mail, ports and sessions. One whose settings cannot be
+  read refuses a new factory beside it, and, once there, closes its folder whole.
+- **A step that does not pass twice is one letter to the owner.** The list waits; `factory step` shows it.
+- **A clone of a closed path keeps no way back to it:** its `origin` is taken out.
+- **The first install opens no update window** (`factory apply kit <release> --first`): there is nothing yet to change over.
+- **A desk is made only where the plan has a tracker.**
+- **Limits:** the fence reads command text, and `factory check reach` reads files: a path a program works out as it runs is seen by
+  neither, and compiled files are counted, not read. The check says so in its list.
+
 Until decided: as built.
 
 ## Closed

@@ -61,11 +61,14 @@ happens on site, and the [architecture](docs/architecture.md) how the parts fit.
 
 ## A factory
 
-A factory lives in your project, never in the kit. `factory init` asks seven questions and writes
+A factory lives in your project, never in the kit. `factory put-together <plan.toml>` makes a whole one from a plan file
+(`factory put-together --example` prints one to fill in): it does what needs root or a key, starts the millwright, and the
+millwright does the rest. Or by hand: `factory init` asks seven questions and writes
 `factory/factory.toml`, the whole configuration, and the core agents; `factory new trade` adds the rest. The settings reference is [docs/build/factory.toml.md](docs/build/factory.toml.md).
 
 | `factory ...` | What it does |
 | --- | --- |
+| `put-together <plan.toml>` | make a whole factory from one plan; `--dry-run` says what it would do |
 | `init` | set up a factory: the questions, `factory.toml`, the core agents |
 | `new trade` | add a trade for the folder you're in: one repository or several |
 | `retire <name>` | retire one, deleting nothing |

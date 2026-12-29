@@ -3144,6 +3144,18 @@ def v2_0_0_reach():
         os.remove(p)
 
 
+def v2_0_0_put_together():
+    """v2.0.0 (part 6, K2): `factory put-together` is the owner's alone, and `factory step`, the list it leaves, the millwright's."""
+    kit = os.path.dirname(KIT_HOOKS)
+    for a in ("vault", "planner", "inspector", "builders", "millwright"):
+        for cmd in ("factory put-together plan.toml --yes", "%s/bin/factory put-together plan.toml" % kit,
+                    "python3 %s/bin/together.py plan.toml" % kit, "env X=1 factory put-together --dry-run plan.toml"):
+            B("put-together: %s: %s" % (a, cmd), a, cmd, 2, "OWNER_ONLY", cwd=P(AGENTS[a]))
+        for cmd in ("factory step", "factory step next", "factory step folders", "%s/bin/factory step next" % kit):
+            B("step: %s: %s" % (a, cmd), a, cmd, 0 if a == "millwright" else 2, None if a == "millwright" else "STEP", cwd=P(AGENTS[a]))
+        B("put-together: %s reads its text" % a, a, "grep -n put-together notes.md", 0, cwd=P(AGENTS[a]))
+
+
 # Every group of checks, in the order a whole run takes them. Each stands alone (v22.1, K1): it leaves the sandbox as it
 # found it or makes what it needs, so run_tests.py runs each as a piece of its own, in a sandbox of its own.
 GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate,
@@ -3155,10 +3167,11 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches,
           v19_3_planner, review_45_planner, v19_4_verdict_hint, v19_4_housekeeper, review_46_housekeeper,
           review_46_inspector_subagents, review_49_gate, v20_halt, review_48_halt, review_48b_halt_text,
-          review_48b_disguised, review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door, v2_0_0_reach)
+          review_48b_disguised, review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door, v2_0_0_reach,
+          v2_0_0_put_together)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3288
+CHECKS = 3333
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 
