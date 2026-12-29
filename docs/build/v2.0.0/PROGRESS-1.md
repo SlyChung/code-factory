@@ -192,3 +192,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   on another order's denied commit: an order mends its own new test after one on top was confirmed, and so does its replacement; a denied
   change is its order's to answer for however that order ended, judged by what it was asked there and then; a repository's first tests, never
   taken, are frozen for nobody.
+- 2026-12-29 K4 and K5, the thirteenth review: 4 findings, all real and all in the twelfth's fix, replaced by one rule (4 tests failing on the
+  code before): a test is an order's to mend while no inspector confirmed an order for its requirement with it there; a moved test is the same.

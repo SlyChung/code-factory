@@ -9,6 +9,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import test_v2_0_0_spec_reviews_later as L  # noqa: E402
 import test_v2_0_0_spec_tests as S  # noqa: E402
 
 CHANGED, NOW, MIN, R1, R2, TASK, page, test = S.CHANGED, S.NOW, S.MIN, S.R1, S.R2, S.TASK, S.page, S.test
@@ -165,6 +166,62 @@ class TheTwelfthReview(S.Spec):
         self.commit({"x.txt": "1\n"})
         os.environ["GIT_COMMITTER_DATE"] = "@%d +0000" % (now + 200)
         other = self.replaced(first, at=now + 100, one=page(test(R1, self.MEND)))
+        self.filed(other, self.answer(other))
+
+
+class TheThirteenthReview(S.Spec):
+    """A test is frozen once an inspector confirmed an order for its requirement with it there."""
+    MEND, no = TheTwelfthReview.MEND, TheTwelfthReview.no
+    refused = L.TheThirdReview.refused
+
+    def setUp(self):
+        super().setUp()
+        self.two = test(R2, "assert clock() == 2", "two")
+
+    def again(self, oid, **files):
+        self.board.report_done(self.vault, oid, self.commit(files), {R1: "test_one", R2: "test_more"}, "smiths", NOW)
+
+    def test_the_tests_a_two_phase_order_had_accepted_stay_so_when_it_is_withdrawn(self):
+        good, code = test(R1), {R1: "test_one"}
+        self.confirmed(covers=(R2,), two=page(self.two))
+        first = self.order(kind="one", one=page(good, test(R1, "pass", "bad")))
+        self.no(first)
+        self.again(first, **{"tests/test_one.py": page(good, test(R1, self.MEND, "bad"))})
+        self.filed(first, self.answer(first))
+        self.board.report_done(self.vault, first, self.commit({"a.py": "A = 1\n"}), code, "smiths", NOW)
+        self.deny(first, {"requirement": R1, "question": "matches", "where": "a.py:1", "what": "it is wrong"})
+        self.assertEqual(self.o(first)["status"], "stuck")
+        other = self.order(one=page(test(R1, "pass"), test(R1, self.MEND, "bad")))
+        self.board.withdraw(self.vault, first, other, "planner", NOW)
+        self.not_ruled(other, self.answer(other), "test_one (%s) is changed" % R1)
+
+    def test_a_frozen_test_moved_is_frozen_where_it_is(self):
+        self.confirmed(covers=(R1, R2), one=page(test(R1)), two=page(self.two))
+        os.remove(os.path.join(self.repo, "tests/test_one.py"))
+        first = self.order(covers=(R2,), moved=page(test(R1)))
+        self.confirmed(covers=(R2,), more=page(test(R2, name="more")))
+        self.no(first, R2)
+        self.again(first, **{"tests/test_moved.py": page(test(R1, "pass"))})
+        self.not_ruled(first, self.answer(first), "test_one (%s) is changed" % R1)
+
+    def test_so_is_one_that_another_s_order_for_the_requirement_was_confirmed_with(self):
+        self.confirmed(covers=(R2,), two=page(self.two))
+        first = self.order(one=page(test(R1)))
+        self.confirmed(self.another(R1), more=page(test(R1, name="more")))
+        self.no(first)
+        self.again(first, **{"tests/test_one.py": page(test(R1, "pass"))})
+        self.not_ruled(first, self.answer(first), "test_one (%s) is changed" % R1)
+
+    def test_one_never_taken_is_mended_however_often_it_was_denied(self):
+        self.confirmed(covers=(R2,), two=page(self.two))
+        first = self.order(one=page(test(R1)))
+        self.confirmed(covers=(R2,), more=page(test(R2, name="more")))
+        self.no(first)
+        self.again(first, **{"tests/test_one.py": page(test(R1, self.MEND))})
+        self.confirmed(covers=(R2,), three=page(test(R2, name="three")))
+        self.no(first, on="named")
+        other = self.order(one=page(test(R1, "assert clock() == 10")))
+        self.board.withdraw(self.vault, first, other, "planner", NOW)
         self.filed(other, self.answer(other))
 
 

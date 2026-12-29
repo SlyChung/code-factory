@@ -222,12 +222,24 @@ def _before(repo, sha, since):
     return parent if got == (_git(repo, "rev-parse", "--verify", "--quiet", sha + "^{commit}") or "").strip() else got
 
 
-def first_written(repo, test, sha, commits, since):
-    """Whether a commit wrote this test, as it reads: neither what it stands on of the accepted ones nor, with none, what its work started
-    from has a test there."""
+def holds(repo, sha, test):
+    """Whether a commit has this test, in its file or moved to another."""
+    path, name = test.where.split("::", 1)
+    was = (at(repo, sha, path) or {}).get(test.where)
+    return was is not None and stands(was, test) or any(
+        t.where.split("::", 1)[1] == name and stands(t, test) for t in (tagged(repo, sha) or ([], []))[0])
+
+
+def first_written(repo, test, reports, commits, since):
+    """Whether an order wrote this test, as it reads, new: at the first of its reports (its commits, oldest first) that has one there,
+    neither what that stands on of the accepted ones nor, with none, what its work started from has it, there or in another file."""
     path = test.where.split("::", 1)[0]
-    before = [c for c in bases(repo, sha, commits) or [_before(repo, sha, since)] if c]
-    return _same((at(repo, sha, path) or {}).get(test.where), test) and not any((at(repo, c, path) or {}).get(test.where) for c in before)
+    its = [(c, t) for c, t in ((c, (at(repo, c, path) or {}).get(test.where)) for c in reports) if t]
+    if not any(_same(t, test) for _, t in its):
+        return False
+    c, t = its[0]
+    return not any((at(repo, b, path) or {}).get(test.where) or holds(repo, b, t)
+                   for b in bases(repo, c, commits) or [_before(repo, c, since)] if b)
 
 
 def changes(repo, sha, commits, beside=None, since=None):
