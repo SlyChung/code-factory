@@ -20,7 +20,7 @@ EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 PHONE_RE = re.compile(r"(?<![\w.+-])(?:\+\d{1,3}[ .-]?(?:\(?\d{1,4}\)?[ .-]?){2,4}\d{2,4}|\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4})(?![\w-])")
 IPV4_RE = re.compile(r"(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?![\w]|\.\d)")
 IPV6_RE = re.compile(r"(?<![\w:.])[0-9A-Fa-f:]*:[0-9A-Fa-f:]*:[0-9A-Fa-f:.]*")
-HOME_RE = re.compile(r"(?:/home|/Users)/[^\s/]+|(?<![\w/.])/root(?![\w-])|(?<![\w/])~\w*/|\b[A-Za-z]:\\Users\\", re.I)
+HOME_RE = re.compile(r"(?<![\w.-])/(?:home|Users)/[^\s/]+|(?<![\w/.])/root(?![\w-])|(?<![\w/])~\w*/|\b[A-Za-z]:\\(?i:users)\\")
 SECRET_NAME = re.compile(r"pass|secret|token|key|credential|dsn|auth|salt|pwd", re.I)
 ENV_LINE = re.compile(r"\s*(?:export\s+)?([\w.-]+)\s*[=:]\s*(.*?)\s*$")
 ENV_FILES = [("" if n.startswith(".") else dot) + n for n in never_served.NEVER_NAMES if "env" in n for dot in ("", ".")]

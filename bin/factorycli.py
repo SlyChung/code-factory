@@ -127,9 +127,10 @@ USAGE = """usage: factory <command> [arguments]
                                     (v19.6)
   usage check                       one fresh reading of the week's usage now, from the check session (v21.6), with its
                                     age and what it cost; held or not, never in a halt; exit 1 when none came
-  tracker key | check | status      your tracker (v2.0.0, factory.toml's [tracker]): key asks for its key, unseen, and
+  tracker key|check|status|afresh   your tracker (v2.0.0, factory.toml's [tracker]): key asks for its key, unseen, and
                                     keeps it where no agent reads it; check tries every tool the settings name and
-                                    posts nothing; status says what is up; never from a Claude session
+                                    posts nothing; status says what is up; afresh forgets what is up, for another
+                                    account at the same address; never from a Claude session
   halt [--now] [--why "..."]        the owner halts the factory and keeps it up (V20): nothing is typed into a
                                     session, none is started for a job, the CLI is not run; a turn under way
                                     finishes; letters are still filed. Says how many sessions are idle, let finish

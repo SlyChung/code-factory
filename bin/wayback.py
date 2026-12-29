@@ -132,14 +132,25 @@ def owner_records(config):
     if isinstance(key, str):                                           # what is up there, which no way back takes down
         out.add(os.path.realpath(config.at_root(key)))
     out.add(os.path.realpath(os.path.join(tools, "tracker", "posts.json")))
-    return out
+    return out | _files_in(owner_folders(config))
+
+
+def owner_folders(config):
+    """v2.0.0 (part 5, K1): the folders whose every file is an owner record: the tracker's (an older key, what a stopped
+    command left)."""
+    return [os.path.realpath(os.path.join(config.at_root(config.layout["tools_dir"]), "tracker"))]
+
+
+def _files_in(folders):
+    return {os.path.join(d, n) for top in folders for d, _, names in os.walk(top) for n in names
+            if not os.path.islink(os.path.join(d, n))}
 
 
 def _kept_under(point, top):
     """v21.1: the live owner records under a folder (or the record itself): each a plain file at its own stored path,
     no link on the way (owner_problems refuses the way back before anything else)."""
     real_top = os.path.realpath(top)
-    return {p for p in point.get("owner_records") or ()
+    return {p for p in set(point.get("owner_records") or ()) | _files_in(point.get("owner_folders") or ())
             if (p == real_top or p.startswith(real_top + os.sep)) and os.path.isfile(p) and not os.path.islink(p)
             and os.path.realpath(p) == p}
 
@@ -341,7 +352,7 @@ def make_point(config, release, kit, repos, root_files, root_dirs, hooks_path_of
         "repos": {r: hooks_path_of(r) for r, _ in repos},
         "root": [{"path": p, "mode": mode, "text": _text(p)} for p, mode in root_files],
         "root_dirs": [d for d in root_dirs if not os.path.isdir(d)],
-        "saved": saved, "absent": absent, "owner_records": sorted(owners),
+        "saved": saved, "absent": absent, "owner_records": sorted(owners), "owner_folders": owner_folders(config),
         "sessions": sorted(config.session(s) for s in config.agents),
     }
     with open(os.path.join(tmp, "point.json"), "w", encoding="utf-8") as h:

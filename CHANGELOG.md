@@ -207,7 +207,7 @@ anywhere else.
   tracker that is down is tried every 5 minutes; a notice waiting past half an hour goes to the owner's mailbox instead; one
   whose answer was lost is looked for, or he is told it may be up. Health says since when. With no tracker, all go to his
   mailbox.
-- **`factory tracker key | check | status`,** the owner's, from his own shell.
+- **`factory tracker key | check | status | afresh`,** the owner's, from his own shell.
 - **What leaves is read first** (`bin/outgoing.py`): a secret, a person's or a host's address, a path into this machine or
   rows of data keep a notice in the factory.
 - **Limits.** The key's file is refused every agent by the read hook, in what a hook can read: agents run as the owner's

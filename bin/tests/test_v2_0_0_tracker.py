@@ -1765,6 +1765,40 @@ class TheTwentiethReview(Base):
             self.assertIsNone(outgoing.refusal(self.config, text), text)
 
 
+class TheTwentyFirstReview(Base):
+    """What the twenty-first review of it found."""
+
+    def test_another_account_at_the_same_address(self):
+        self.ask()
+        self.pass_()
+        self.far.tasks.clear()
+        self.assertEqual(tracker.main(["afresh"], out=io.StringIO()), 0)
+        self.pass_(NOW + 1)
+        self.pass_(NOW + 2)
+        self.assertEqual([t["title"] for t in self.far.open_tasks()], ["Which paint?"])
+
+    def test_a_restore_point_copies_nothing_of_the_tracker_s(self):
+        import wayback
+        folder = os.path.join(self.tmp, "_tools", "tracker")
+        os.makedirs(folder, exist_ok=True)
+        left = [os.path.join(folder, n) for n in ("old.key", "tracker.key.99.tmp.key", "posts.json.tmp")]
+        for path in left:
+            with open(path, "w") as h:
+                h.write("x")
+        self.assertLessEqual(set(left), wayback.owner_records(self.config))
+        new = os.path.join(folder, "new.key")
+        with open(new, "w") as h:
+            h.write("x")
+        point = {"owner_records": left, "owner_folders": wayback.owner_folders(self.config)}
+        self.assertIn(new, wayback._kept_under(point, os.path.join(self.tmp, "_tools")))
+
+    def test_a_route_or_a_folder_of_the_project_is_no_home(self):
+        for text in ("GET /users/42 answers 404", "src/users/a.py", "src/home/a.py", "docs/Users/x"):
+            self.assertIsNone(outgoing.refusal(self.config, text), text)
+        for text in ("/home/ann/x", "file:///home/ann", "in /Users/ann/x", "c:\\users\\ann"):
+            self.assertIn("folders", outgoing.refusal(self.config, text) or "", text)
+
+
 class WithNoTracker(Base):
     def test_the_notices_go_to_the_owner_s_mailbox_and_health_says_since_when(self):
         self.settings(tables="")

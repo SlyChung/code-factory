@@ -15,7 +15,8 @@ and Health says since when.
 3. `factory tracker check` opens the tracker, finds each tool the table names, compares what it is given with what it
    takes, and lists the deliveries. It posts nothing.
 
-`factory tracker status` says what is up. All three refuse a caller with Claude Code among its parents.
+`factory tracker status` says what is up. `factory tracker afresh` forgets what is up, and all that is still wanted goes up
+again. All four refuse a caller with Claude Code among its parents.
 
 ## The table
 
@@ -63,7 +64,8 @@ args = { id = "{id}" }
 ```
 
 **Before you point the kit at another tracker,** take down what is up on the old one: the kit forgets those notices, and
-puts the ones still wanted up on the new one.
+puts the ones still wanted up on the new one. It tells a tracker by its `url` alone: after a new key or other `args` for
+another account or project at the same address, run `factory tracker afresh`.
 
 `find` says how to look for a notice whose answer was lost. What it finds must show the reference (`{key}`), as the notes do
 here: the kit takes only the one that does, and never another task. A search refused five times is given up. Without it such a notice is never sent again, and a letter

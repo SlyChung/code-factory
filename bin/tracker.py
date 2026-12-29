@@ -14,7 +14,7 @@ watcher's that runs beside it (a slow tracker holds nothing up). The rules:
   with no tracker set every notice goes there at once. Nothing else in the factory waits on any of it.
 Everything passes bin/outgoing.py's reading first: a text it refuses stays in the factory, in the owner's mailbox.
 
-`factory tracker key | check | status`: the owner's. `python3 bin/tracker.py pass`: the watcher's.
+`factory tracker key | check | status | afresh`: the owner's. `python3 bin/tracker.py pass`: the watcher's.
 """
 import contextlib
 import datetime
@@ -865,7 +865,7 @@ def start_pass(config, now):
 
 # ---------------------------------------------------------------- the owner's commands
 
-USAGE = "usage: factory tracker key | factory tracker check | factory tracker status"
+USAGE = "usage: factory tracker key | factory tracker check | factory tracker status | factory tracker afresh"
 OPS = ("progress", "notice", "takedown", "deliveries", "fetch", "close", "refuse", "kit")
 
 
@@ -983,7 +983,7 @@ def main(argv, out=None, err=None, ask_key=None):
     import factory_config
     import fleetlib
     out, err = out or sys.stdout, err or sys.stderr
-    if argv not in (["key"], ["check"], ["status"], ["pass"]):
+    if argv not in (["key"], ["check"], ["status"], ["afresh"], ["pass"]):
         print(USAGE, file=err)
         return 2
     try:                                          # the pass too: it uses the key, by whatever settings it is given
@@ -1012,6 +1012,11 @@ def main(argv, out=None, err=None, ask_key=None):
             return check(config, out)
         if argv == ["status"]:
             return status(config, out)
+        if argv == ["afresh"]:
+            with record(config) as r:
+                r["place"] = "another"            # than the one the settings name: _moved sees to the rest
+            print("What was up is forgotten: the next pass puts up what is still wanted.", file=out)
+            return 0
         if ask_key is None:
             import getpass
             ask_key = getpass.getpass if sys.stdin.isatty() else lambda prompt: sys.stdin.readline()

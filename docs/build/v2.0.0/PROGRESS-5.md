@@ -94,3 +94,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   and nowhere else, so one folder is closed; a command that names the tools folder, or runs in it, and that folder is
   refused however the two are joined, and so is any pattern there that takes it in; Glob too; a path into the data folder
   is held as the project writes it.
+- 2026-12-29 K1, the twenty-first review: 4 findings, all real, each fixed (4 of 4 tests, one of them the read fence's own,
+  failing on the commit before). The read hook refuses a path part in the tools folder that is worked out as it runs; an
+  install's restore point copies nothing of the tracker's folder, and going back leaves it; `factory tracker afresh` starts
+  again for another account at the same address; a route or a folder named users is no home folder.

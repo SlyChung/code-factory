@@ -659,6 +659,10 @@ class Reader:
         if (inside or re.search(tools, text)) and (NAMES_TRACKER.search(text) or
                                                    ENTERS.search(text) and re.search(r"(?<![\w.-])tracker(?![\w.-])", text)):
             return True
+        worked = re.search(tools + r"/+[^\s/]*[$`]", text) or re.search(r"[$`]", text) and (       # `_tools/$d`, or the word
+            inside or re.search(tools, text)) and re.search(r"(?<![\w.-])tracker(?![\w.-])", text)       # put together
+        if worked:
+            return True
         words = [w for w in re.split(r"[\s=;|&()<>@,]+", text) if re.search(r"[*?\[{]", w)]
         paths = [os.path.join(self.tools, m.group(1)) for w in words for m in re.finditer(tools + r"/+(.*)", w)]
         paths += [os.path.join(c, w) for w in words for c in inside]
