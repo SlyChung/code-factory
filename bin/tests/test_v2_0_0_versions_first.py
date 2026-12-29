@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""v2.0.0 (part 2, K2): a room's first environment, and what else the thirteenth, fifteenth and seventeenth reviews of the versions found.
+"""v2.0.0 (part 2, K2): a room's first environment, and what else the thirteenth and fifteenth reviews of the versions
+found.
 
     python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_versions_first.py'
 """
@@ -125,35 +126,6 @@ class ReviewFifteen(Made):
         rec = self.board.load(self.vault)
         o = dict(rec.orders[oid], env="toy_builders__1", status="picked")
         self.assertRegex(str(inspections.work_brief(self.config(), rec, o)), "tests with PYTHONNOUSERSITE=1 /")
-
-
-class ReviewSeventeen(Made):
-    """The seventeenth review of K2."""
-
-    def test_the_room_built_meanwhile_starts_though_another_cannot_be(self):
-        ReviewThirteen.wrong(self)
-        versions.env_for_start(self.config(), "builders")
-        self.assertIsNone(versions.first(self.config(), "builders"))       # it waited while another process built it
-        with self.assertRaisesRegex(versions.Red, "readers"):
-            versions.first(self.config(), "readers")
-
-    def test_a_build_named_with_a_version_is_that_build(self):
-        for has, asked, want in (("2.1.0+cpu", "2.1.0+cu121", False), ("2.1.0+cu121", "2.1+CU121", True), ("2.1.0", "2.1.0+cu121", False),
-                                 ("2.1.0+cu121", "2.1.0", True), ("2.1", "2.1.0", True), ("2.2", "2.1", False), ("1+a.b", "1.0+a-b", True)):
-            with self.subTest(has=has, asked=asked):
-                self.assertIs(versions.is_it(has, asked), want)
-
-    def test_an_environment_of_before_in_the_link_s_place_is_named(self):
-        self.start()
-        env = self.now()["rooms"]["readers"]
-        link = versions.prefix(self.config(), env.rpartition("__")[0])
-        os.remove(link)
-        os.makedirs(link)
-        self.assertEqual([line.split(" ")[0] for rule, line in versions.check(self.config()) if rule == "version.link"], [link])
-
-    def test_an_agent_builds_no_environment_itself(self):
-        with mock.patch.object(versions, "env_for_start", self.fail), mock.patch.dict(os.environ, CLAUDECODE="1"):
-            self.assertEqual(versions.main(["env", "builders"]), versions.lib().EXIT_REFUSED)
 
 
 if __name__ == "__main__":

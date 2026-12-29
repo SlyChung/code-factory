@@ -693,7 +693,12 @@ def review_43b_owner_shell():
                           ("a variable set before it", "export PIP_TARGET=~/miniconda3/lib; " + TMP + "/try/bin/pip install numpy"),
                           ("a throwaway pip with --prefix cut short", TMP + "/try/bin/pip install --prefi ~/miniconda3 numpy"),
                           ("a throwaway pip with --target cut short", TMP + "/try/bin/pip install --targ=/srv numpy"),
-                          ("a throwaway pip with --user", TMP + "/try/bin/pip install --user numpy")):
+                          ("a throwaway pip with --user", TMP + "/try/bin/pip install --user numpy"),
+                          ("pip config set", "pip config set global.index-url http://127.0.0.1/simple"),
+                          ("pip config edit, past an option", "python -m pip config --user edit"),
+                          ("conda config --add", "conda config --add channels other"),
+                          ("conda config --set, joined", "conda config --show --set=channel_priority strict"),
+                          ("poetry config with a value", "poetry config cache-dir /srv")):
             B("v2.0.0 part 2: %s is refused [%s]" % (name, agent), agent, cmd, 2, "INSTALLS")
         for name, cmd in (("pip list", "pip list"), ("pip show", "python -m pip show numpy"), ("conda list", "conda list -n toy_builders"),
                           ("a dry run", "pip install --dry-run numpy"),
@@ -701,6 +706,8 @@ def review_43b_owner_shell():
                           ("poetry run a suite", "poetry run python -m pytest -k install tests"), ("uv run", "uv run python tool.py"),
                           ("uv venv in a folder a variable says", "uv venv \"$TMPDIR/try\""), ("conda activate one", "conda activate \"$E\""),
                           ("poetry elsewhere", "poetry -C \"$D\" run pytest"),
+                          ("pip config list", "pip config --user list"), ("conda config --show", "conda config --show channels"),
+                          ("poetry config --list", "poetry config --list"),
                           ("poetry show", "poetry show"), ("setup.py --version", "python setup.py --version"),
                           ("a throwaway pip with --pre", TMP + "/try/bin/pip install --pre numpy"),
                           ("into a throwaway folder", "pip install --target %s/lib numpy" % TMP),
@@ -3146,7 +3153,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           review_48b_disguised, review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3312
+CHECKS = 3328
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

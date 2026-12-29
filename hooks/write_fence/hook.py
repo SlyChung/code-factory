@@ -74,6 +74,7 @@ INSTALLERS = ("pip", "conda", "mamba", "micromamba", "conda-env", "uv", "uvx", "
 INSTALLER_WRITES = {"install", "uninstall", "sync", "add", "remove", "create", "update", "upgrade", "rename", "inject", "runpip", "self", "develop"}
 INSTALLER_READS = {"list", "show", "info", "search", "freeze", "check", "help", "tree", "download", "wheel", "run", "activate", "deactivate",
                    "venv", "config", "index", "lock", "shell", "export", "build", "cache", "inspect", "hash", "debug", "tool"}
+CONFIG_READS = ("--show", "--show-sources", "--get", "--describe", "--list", "--validate")       # what the kit's own pip and conda read too
 INSTALLER_VALUES = ("-C", "--directory", "-p", "--project", "-n", "--name", "--prefix", "--cache-dir", "--config-file", "--cwd", "--log", "--proxy")
 # the options a throwaway environment's own pip is called with: those with a value, and those without
 PIP_VALUES = ("-r", "--requirement", "-c", "--constraint", "-e", "--editable", "-i", "--index-url", "--extra-index-url", "-f", "--find-links",
@@ -1375,6 +1376,13 @@ class Fence:
             if name == "pip" and "install" in args and plain(args) and (
                     "--dry-run" in plain(args)[1] or not told and throwaway(word, args, cwd)):
                 return
+            if "config" in args:
+                after = args[args.index("config") + 1:]
+                options = {a.partition("=")[0] for a in after if a.startswith("-")}
+                verb = next((a for a in after if not a.startswith("-")), "list")
+                if options - set(CONFIG_READS) - {"--json", "--global", "--user", "--site", "--help", "-h"} or not (
+                        verb in ("list", "get", "debug") or options & set(CONFIG_READS)):
+                    refuse(name, args)
             reads = next((i for i, a in enumerate(args) if a in INSTALLER_READS), len(args))
             unsaid = [a for i, a in enumerate(args[:reads]) if "$" in a and not a.startswith("--") and (not i or args[i - 1] not in INSTALLER_VALUES)]
             if name == "easy_install" or INSTALLER_WRITES & set(args) or unsaid:

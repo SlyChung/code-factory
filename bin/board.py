@@ -1440,6 +1440,7 @@ def pick(vault, oid, who, now, env=None):
     """env (v2.0.0, part 2): the environment the agent's session runs on, which the order ends on."""
     def apply(rec, o):
         _move(o, "picked", "pick", now)
+        o.pop("env", None)                      # an earlier pick's: what it stands for may be gone
         if env:
             o["env"] = env
         before = o.get("picked_at")

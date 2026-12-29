@@ -333,8 +333,9 @@ def declared(read, python_=None, extras=None):
         if got and got[0] is None:
             out.append((got[1], None, UNNAMED % where))
         elif got and got[0] != own.get("name"):
-            if got[2] and extras is not None:
-                extras.setdefault(got[0], set()).update(got[2])
+            parts = {e for e in got[2] or () if where != CONDA and re.fullmatch(r"\w[\w.-]*", e)}      # conda's brackets hold no parts
+            if parts and extras is not None:
+                extras.setdefault(got[0], set()).update(parts)
             out.append((got[0], got[1], where))
 
     def requirements(where):
@@ -782,7 +783,7 @@ def build(config, env, room, got, brought, commits, log, python_):
     if code:
         filled_up(log)
         no_answer(log, since, code)
-        raise Red("no environment could be made for %s (conda create: exit %d): %s" % (room, code, tail(log)))
+        raise Waits("no environment could be made for %s (conda create: exit %d): %s" % (room, code, tail(log)))      # no library is in it yet
     if names:
         with tempfile.TemporaryDirectory(prefix="versions-") as tmp:
             for part, lines in (("asked", [_source(config, got, n, commits, parts, tmp) for n in names]),
@@ -894,23 +895,24 @@ def links(config, state=None):
 
 def first(config, stem=None, say=lambda line: None, now=None):
     """Build the environments the rooms lack, from the list in use: together, so that they agree on what their libraries bring, else each
-    alone, so that one whose libraries do not install keeps no other from starting. stem: the room asked for. Raises what is wrong with it."""
+    alone, so that one whose libraries do not install keeps no other from starting. stem: the room asked for, and what is wrong with no
+    other is raised."""
     lack = [r for r in rooms(config) if not has_its_own(config, r)]
+    if stem and stem not in lack:
+        return                                                # built while this one waited
     try:
         change(config, "first", {}, say, now)
-    except Red:
-        if len(lack) == 1:
-            if stem in (None, lack[0]):
-                raise
-            return                                            # the one asked for was built meanwhile
+    except Exception as problem:
+        if len(lack) == 1 or not (stem or isinstance(problem, Red)):
+            raise
         wrong = {}
-        for room in lack:
+        for room in [stem] if stem else lack:
             try:
                 change(config, "first", {}, say, now, only=room)
             except Red as problem:
                 wrong[room] = problem
-        if stem in wrong or stem is None and wrong:
-            raise wrong[stem or sorted(wrong)[0]]
+        if wrong:
+            raise wrong[sorted(wrong)[0]]
 
 
 def change(config, order, what, say=lambda line: None, now=None, only=None):

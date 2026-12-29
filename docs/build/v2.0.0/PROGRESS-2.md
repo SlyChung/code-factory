@@ -141,3 +141,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   it waited starts though another cannot be; a build named with a version (`2.1.0+cu121`) is that build in every room; `factory check` names
   a folder that stands where a room's link belongs; `factory repo-new` for an owner whose git ignores CLAUDE.md; `versions.py env` is
   refused to a session as `work` is.
+- 2026-12-29 v2.0.0 part 2, K2 and K3, the eighteenth review (5 findings, all real, 4 tests and 10 fence checks failing before the fixes):
+  no agent sets what pip or conda is told for good (`pip config set`, `conda config --add`; the fence's count is 3,328); a room asked for
+  is started whatever another waits for; an environment that cannot be made at all waits and is Health's, no fault of the versions;
+  conda's brackets are no parts of a library; an order picked again forgets the environment of its earlier pick.
