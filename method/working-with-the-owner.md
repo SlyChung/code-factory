@@ -90,7 +90,7 @@ apply each page as the cover letter maps it, or none of them.
 ## One letter a day: the digest
 
 **`<date>-<vault stem>-daily-digest.md`, from the vault to the owner,** `Asking for: awareness, no action`. It is a
-report, not a set of questions, in five parts:
+report, not a set of questions, in six parts:
 
 1. **Decided for you:** each reversible call since the last digest, with its decision ID and the section it shaped.
 2. **Setup waiting:** each run-request batch filed and not yet run, each goal's open owner steps (its `setup::`'s
@@ -100,6 +100,7 @@ report, not a set of questions, in five parts:
 4. **Gaps found in the build:** each miss recorded, the task it parked, and what the vault did.
 5. **Mail nobody serves:** each `issues` letter older than 2 days, one line each (its name and age), and each letter
    `factory watch` reports stuck after its pokes (the agent, the letter, its age).
+6. **Waiting to be confirmed:** each provisional decision, from `factory check vault --provisional`.
 
 - It is written for a design session to read with the owner: dense, with `path:line` and decision IDs, no prose
   the reader would skip.

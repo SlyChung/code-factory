@@ -2003,6 +2003,10 @@ class Fence:
         parts = named.split("/")
         if len(parts) != 2 or parts[0] != self.own_box or not parts[1].endswith(".md") or parts[1].startswith("."):
             return None
+        import mailnames
+        his = ("owner", self.config.owner_mailbox.lower())
+        if (mailnames.parse(parts[1]) or {}).get("sender") not in his:      # its name says who wrote it; From: alone does not
+            return None
         box = os.path.join(self.corr, self.own_box)
         for folder in (box,) if waiting else (box, os.path.join(box, self.handled)):
             try:
@@ -2011,7 +2015,7 @@ class Fence:
             except OSError:
                 continue
             author = next((l.split("**From:**", 1)[1].strip().strip("`").lower() for l in head if l.startswith("**From:**")), "")
-            if author in ("owner", self.config.owner_mailbox.lower()):
+            if author in his:
                 return parts[1]
         return None
 

@@ -10,6 +10,7 @@ import os
 import re
 
 import letterfile
+import mailnames                     # hooks/, on the path once letterfile is read
 
 LINK_RE = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]")
 FIELD_RE = re.compile(r"^([a-z_]+)::[ \t]*(.*)$", re.M)        # a blank field is blank, not the next line
@@ -87,8 +88,9 @@ def waiting(config):
     """What a letter of the owner's still waiting in the vault's mailbox settles: {"questions": titles, "decisions":
     titles, "gaps": ids}. An answer on its way is not asked for again; another's letter takes no question from him."""
     out = {"questions": set(), "decisions": set(), "gaps": set()}
-    for text in _letters(config):
-        if str((FROM_RE.search(text) or [None, ""])[1]).lower() not in (config.owner_mailbox.lower(), "owner"):
+    his = (config.owner_mailbox.lower(), "owner")
+    for name, text in _letters(config):               # his by its name, which the fence holds to the writer, and by From:
+        if (mailnames.parse(name) or {}).get("sender") not in his or str((FROM_RE.search(text) or [None, ""])[1]).lower() not in his:
             continue
         out["questions"].update(RULES_RE.findall(text))
         out["decisions"].update(SETTLES_RE.findall(text))
@@ -112,7 +114,7 @@ def _letters(config):
     for n in names:
         if n.endswith(".md"):
             try:
-                out.append(read(os.path.join(box, n)))
+                out.append((n, read(os.path.join(box, n))))
             except OSError:
                 continue
     return out
@@ -125,7 +127,7 @@ def next_number(config):
     rulings sent in a row take a number each."""
     width, top = 4, 0
     found = [D_RE.match(os.path.basename(rel)) for rel, _ in notes(config, "Decisions")]
-    promised = [d for text in _letters(config) for d in PLACE_RE.findall(text)]
+    promised = [d for _, text in _letters(config) for d in PLACE_RE.findall(text)]
     for digits in [m.group(1) for m in found if m] + promised:
         top, width = max(top, int(digits)), max(width, len(digits))
     return "D-%0*d" % (width, top + 1)

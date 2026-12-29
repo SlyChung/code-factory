@@ -233,7 +233,7 @@ class TheReviews(Answers):
     def test_another_s_letter_takes_no_open_question_from_him(self):
         self.note()
         with open(os.path.join(self.root, "mail", "keeper", "2026-12-29-builders-rings.md"), "w") as h:
-            h.write("**From:** builders\n**To:** keeper\n\n**Rules:** [[Which clock rings]]\n")
+            h.write("**From:** owner\n**To:** keeper\n\n**Rules:** [[Which clock rings]]\n")
         self.assertIn("Which clock rings", self.rows())
         self.assertIn("file", self.give("vault", "Which clock rings", "The tick clock."))
 
@@ -363,7 +363,7 @@ class TheReviews(Answers):
         letter = os.path.join(self.root, "mail", "keeper", "2026-12-29-%s-a-tick.md")
         text = "**From:** %s\n**To:** keeper\n**Gap:** gap99, " + gid + "\n\n# Change order\n"
         with open(letter % "builders", "w") as h:
-            h.write(text % "builders")
+            h.write(text % "owner")                              # only its From: says his: its name is the fence's to hold
         self.assertIn(gid, self.rows(), "another's letter does not take his question from him")
         with open(letter % "owner", "w") as h:
             h.write(text % "Owner")                                      # by hand, as he writes his name
@@ -379,7 +379,7 @@ class TheReviews(Answers):
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "factory_mcp"))
         import design_tools
         gid = self.raise_gap()
-        path = os.path.join(self.root, "mail", "keeper", "2026-12-29-x-a-tick.md")
+        path = os.path.join(self.root, "mail", "keeper", "2026-12-29-owner-a-tick.md")
         for sender, left in (("builders", 1), ("owner", 0)):
             with open(path, "w") as h:
                 h.write("**From:** %s\n**To:** keeper\n**Gap:** %s\n" % (sender, gid))
@@ -430,6 +430,8 @@ class AVaultNote(Answers):
         for sender, ask, why in (("owner", "a vault update: Ruling: Does p1-t2-builders ring twice", None),
                                  ("owner", "a vault update", None), ("builders", "a vault update", "p1-t2-builders done")):
             hd = {"from": sender, "subject": "Ruling: Does p1-t2-builders ring twice", "asking for": ask}
+            if sender == "owner":
+                self.assertIsNone(mailclosed.closed("2026-12-29-sam-x.md", dict(hd, **{"from": "sam"}), done, "sam"))
             self.assertEqual(mailclosed.closed("2026-12-29-%s-x.md" % sender, hd, done), why, (sender, ask))
 
     def test_two_windows_at_once_file_one(self):

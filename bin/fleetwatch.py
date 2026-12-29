@@ -528,7 +528,7 @@ def waiting(config, stem, reads=frozenset(), board=None, since=None, moved=froze
         hd = mailclosed.head(path)
         if mailclosed.is_notice(hd.get("asking for")) != notices:
             continue
-        if board is not None and mailclosed.closed(name, hd, board):
+        if board is not None and mailclosed.closed(name, hd, board, config.owner_mailbox):
             continue
         out.append((name, t))
     return sorted(out, key=lambda nm: (nm[1], nm[0]))

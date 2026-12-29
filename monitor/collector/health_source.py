@@ -879,7 +879,7 @@ class HealthSource:
                     continue
                 key = (box, name)
                 prev = self._about.get(key)
-                about = prev[2] if prev and prev[:2] == (st.st_size, st.st_mtime_ns) else mc.named(name, mc.head(path))
+                about = prev[2] if prev and prev[:2] == (st.st_size, st.st_mtime_ns) else mc.named(name, mc.head(path), site.SITE.owner)
                 seen[key] = (st.st_size, st.st_mtime_ns, about)
                 n += 1
                 done += 1 if mc.closed_named(about[0], about[1], brd) else 0

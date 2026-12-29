@@ -157,3 +157,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   letters is outside the day's count; an answer carries when its gap was raised, so words for the first raising are refused after
   a second; a letter's name in the mailbox's handled/ is taken, so an answer given again the same day is work again; a ruling or a
   change order of the owner's is never "finished" because it names a done task.
+- 2026-12-29 K3 and K5, the eighth review: 3 findings, all real, fixed (3 tests and 1 fence check fail on the commit before). A letter
+  is the owner's by its name and its `From:` both, wherever one takes a question off his list or earns a reply; his mailbox's own
+  name counts in the "finished" test; the digest gained a sixth part, what waits to be confirmed, so a day with one sends it.

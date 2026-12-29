@@ -99,7 +99,7 @@ def unread(config, stem):
         if (stem, name) in reads or name.lower().startswith("readme") or (named is not None and named["sender"] == stem):
             continue
         brd = mailclosed.board(config.vault_dir) if brd is None else brd
-        if mailclosed.closed(name, mailclosed.head(os.path.join(box, name)), brd):
+        if mailclosed.closed(name, mailclosed.head(os.path.join(box, name)), brd, config.owner_mailbox):
             continue
         out.append(name)
     return out

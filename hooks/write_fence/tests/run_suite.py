@@ -1824,11 +1824,11 @@ def v14():
     write("v14 owner mail: the digest counts once handled", box + "/" + second, v14_letter(second, "a reply"), 2, "OWNER_MAIL")
     # v2.0.0 (part 5, K3): a change order is the owner's own letter, so its refusal is a reply to him
     his, more = ["2026-12-2%d-owner-change-order-the-clock.md" % n for n in (1, 2)]
-    for n, who in ((his, "owner"), (more, "owner"), ("2026-12-23-builders-x.md", "builders")):
+    for n, who in ((his, "owner"), (more, "owner"), ("2026-12-23-builders-x.md", "owner")):
         touch("correspondence/vault/" + n, "**From:** %s\n**To:** vault\n\n# Change order\n" % who)
     reply = lambda n: v14_letter(second, "a reply").replace("**Asking", "**In reply to:** vault/%s\n**Asking" % n)     # noqa: E731
     write("v2.0.0 K3: a reply to a letter of the owner's that waits", box + "/" + second, reply(his), 0)
-    write("v2.0.0 K3: none to another's letter", box + "/" + second, reply("2026-12-23-builders-x.md"), 2, "OWNER_MAIL")
+    write("v2.0.0 K3: none to another's letter that says From: owner", box + "/" + second, reply("2026-12-23-builders-x.md"), 2, "OWNER_MAIL")
     write("v2.0.0 K3: nor to one that is not there", box + "/" + second, reply("2026-12-24-owner-none.md"), 2, "OWNER_MAIL")
     first = "%s-vault-the-order-refused.md" % today
     touch(box + "/" + first, reply(his))
