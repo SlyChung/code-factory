@@ -1467,11 +1467,11 @@ def carry(config, pid, now=None, kit=KIT, suites=None, after=None):
         return refused(config, p, "the diff does not apply to the installed kit any more", clock())
     expect = expected(p["files"], diff_file, kit)
     import restarts
-    with restarts.worker(config, "restarts", wait=30) as alone:         # nothing is started on files that are not tested yet
-        if not alone:
+    with restarts.worker(config, "restarts", wait=30) as alone, restarts.worker(config, "together", wait=30) as still:
+        if not (alone and still):                 # nothing is started on files that are not tested yet, nor changed under a step
             p["begun"] -= 1
             save(config, p)
-            return ["%s waits: the kit is starting something" % pid]
+            return ["%s waits: the kit is %s" % (pid, "at a step of putting the factory together" if alone else "starting something")]
         failed = put_in(config, p, diff_file, expect, kit, clock)
         if failed:
             taken_back(config, p, failed, kit, clock())

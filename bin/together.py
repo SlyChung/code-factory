@@ -83,7 +83,6 @@ mcp = 8791
 paths = []
 
 # [tracker]                            # your tracker, as docs/tracker.md says
-# [take_in]                            # what a project under way brings with it
 # [settings.watch]                     # any other table of factory.toml, as it is written there
 '''
 
@@ -178,6 +177,8 @@ class Plan:
             if not isinstance(data.setdefault(name, {}), dict):
                 no("[%s] is a table" % name)
                 data[name] = {}
+        if data["take_in"]:
+            no("[take_in]: no release takes a project's work in yet")
         self.data = data
         self.release = data.get("release")
         if not isinstance(self.release, str) or not re.fullmatch(r"v\d+(\.\d+)*", self.release):
@@ -185,6 +186,10 @@ class Plan:
         for table, key in (("project", "name"), ("owner", "name")):
             if not isinstance(data[table].get(key), str) or not data[table][key].strip():
                 no("%s.%s is missing" % (table, key))
+        import fleetagent
+        zone = data["project"].get("timezone", "UTC")
+        if not isinstance(zone, str) or not fleetagent.as_zone(zone):
+            no("project.timezone, %s, is no time zone (like \"Europe/Paris\")" % zone)
         root = data["project"].get("root", os.path.dirname(self.path))
         root = root if isinstance(root, str) and root.strip() else "."
         self.root = os.path.realpath(os.path.join(os.path.dirname(self.path), os.path.expanduser(root)))
@@ -390,7 +395,11 @@ def refusals(plan, sessions=None, free=None, envs=None, kit=KIT):
             out.append("a factory is registered as %s already, at %s: give the plan another project.slug" % (config.slug, taken.get("root")))
         out += session_clash(config, rehearsal.tmux_sessions() if sessions is None else sessions)
         closed = reach.of(config, kit)
-        for what, path in [("the folder", plan.root), ("the kit", kit)] + [("the space %s" % n, s["dir"]) for n, s in config.spaces.items()]:
+        for what, path in [("the folder", plan.root), ("the kit", kit), ("the vault", config.vault_dir), ("the mail", config.correspondence),
+                           ("factory.toml", plan.toml), ("the tools folder", config.at_root(config.layout["tools_dir"])),
+                           ("the data folder", config.at_root(config.data_dir))] + [
+                ("the space %s" % n, s["dir"]) for n, s in config.spaces.items()] + [
+                    ("the folder of %s" % s, config.at_root(d)) for s, a in config.agents.items() for d in [a["dir"]] + a["also_dirs"]]:
             for p in {path, os.path.realpath(path)}:
                 held = closed.holding(p)
                 if held:
@@ -405,6 +414,11 @@ def refusals(plan, sessions=None, free=None, envs=None, kit=KIT):
         if env and (env in theirs or env in there and config.agents[stem]["env"] == "auto"):
             out.append("the environment %s, which %s would have, is there already%s: name another in its room's `env`" % (
                 env, stem, ", another factory's (%s)" % theirs[env] if env in theirs else ""))
+        elif env and env in there:
+            stamp = os.path.join(config.at_root(config.ops["conda_envs_dir"]), env, config.launcher["env_stamp"])
+            if not os.path.isfile(stamp):
+                out.append("the environment %s, which the room %s names, has not the mark of a whole one, without which no agent is started "
+                           "in it: if it is as you want it, touch %s" % (env, stem, stamp))
     ports = {}
     for service in ("monitor", "mcp"):
         if getattr(config, service).get("enabled"):
@@ -454,10 +468,10 @@ def folder_refusals(plan):
             out.append("%s, %s, has a character a hook, an import or a timer's line cannot carry (letters, digits and _ . / - only)" % (
                 what, path))
     for stem, a in config.agents.items():
-        why = a["type"] == "trade" and fleetagent.lane_refusal(config, os.path.realpath(config.at_root(a["dir"])),
-                                                               [s for s in config.agents if s != stem])
-        if why:
-            out.append("the room %s: %s" % (stem, why))
+        for d in [a["dir"]] + a["also_dirs"] if a["type"] == "trade" else []:
+            why = fleetagent.lane_refusal(config, os.path.realpath(config.at_root(d)), [s for s in config.agents if s != stem])
+            if why:
+                out.append("the room %s: %s" % (stem, why))
     return out
 
 
@@ -846,7 +860,10 @@ def step_environments(config):
     if not rooms:
         return ["no room has one"]
     code, said = restarts.factory_up(config, ["envs", "--create"])
-    half = [s for s in rooms if config.agents[s]["env"] == "auto"]         # none was there before: a half built one is this list's own
+    import factory_up_settings
+    logs = factory_up_settings.log_dir(config.launcher["env_log_dir"])
+    half = [s for s in rooms if config.agents[s]["env"] == "auto" or os.path.exists(os.path.join(logs, config.env_name(s) + ".log"))]
+    # none was there half built before (refusals): one that is now, and that factory-up has a log of building, is this list's own
     if half:
         code, said = restarts.factory_up(config, ["envs", "--repair"] + half)
     there = fleetagent.conda_envs()

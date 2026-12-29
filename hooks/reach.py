@@ -22,6 +22,10 @@ GLOBS = 2000                              # names on the disk a wildcard is foll
 TOOL_PATHS = {"Read": "file_path", "Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", "LS": "path",
               "NotebookEdit": "notebook_path", "NotebookRead": "notebook_path", "Grep": "path", "Glob": "path"}
 WORDS = re.compile(r"[\s=:;|&<>(),`@]+")
+END = r"(?![\w-]|\.[\w-])"                # where a path's name ends: /srv/old is no part of /srv/old.bak
+GOES_DOWN_NOT = ("cd", "pushd", "popd", "ls", "dir", "echo", "printf", "pwd", "stat", "test", "[", "[[", "mkdir", "dirname", "basename",
+                 "realpath", "readlink", "file", "which")       # given a folder, these leave what is in it alone
+BASES = 40                                # folders one command names, from each of which its other words are read
 HOST = re.compile(r"(\[?[0-9a-fA-F:]*::[0-9a-fA-F:.]*\]?|[\w.-]*)(:|,\s*|\s+)$")      # what stands before a port
 
 
@@ -197,8 +201,9 @@ def text_refusal(reach, command, folders, home, scan=None, expand=None):
     text = re.sub(r"\\\n", "", command)
     bare = re.sub(r"['\"\\]", "", text)
     bare = re.sub(r"(?<![\w$])~(?=/|\s|$)|\$\{HOME\}|\$HOME\b", lambda m: home, bare)
+    bare = re.sub(r"(?<![\w$/.~])~[A-Za-z_][\w.-]*(?=/|\s|$)", lambda m: os.path.expanduser(m.group(0)), bare)      # ~somebody/
     for closed, what in reach.paths:                                          # one with a space in it too
-        for m in re.finditer(re.escape(closed) + r"(?![\w.-])", bare):
+        for m in re.finditer(re.escape(closed) + END, bare):
             if not any(under(bare[m.start():].split()[0], own) for own in reach.mine):
                 return "it names %s, %s" % (closed, what)
     folders = list(dict.fromkeys(f for f in folders if f))
@@ -215,7 +220,11 @@ def text_refusal(reach, command, folders, home, scan=None, expand=None):
     # an argument whole, spaces and all, as the scanner read it; then every part of every word
     args = [a for c in getattr(scan, "commands", None) or [] for a in c.args if isinstance(a, str)]
     words = dict.fromkeys(args + [part for w in whole for part in [w] + WORDS.split(w) if part])
-    for form in dict.fromkeys(f for w in words for f in forms_of(w)):
+    forms = list(dict.fromkeys(f for w in words for f in forms_of(w)))
+    if any(form.strip("/.") for form in forms):          # tar -C there, git -C there, pushd there: the rest is read from there too
+        folders = list(dict.fromkeys(folders + [p for form in forms for f in folders for p in [os.path.normpath(os.path.join(f, form))]
+                                                if form != "/" and "\0" not in p and os.path.isdir(p)]))[:len(folders) + BASES]
+    for form in forms:
         for folder in folders:
             p = os.path.join(folder, form)
             try:
@@ -225,9 +234,19 @@ def text_refusal(reach, command, folders, home, scan=None, expand=None):
             if why:
                 return why
     for a in getattr(scan, "accesses", None) or []:
-        why = path_refusal(reach, a.path, a.recursive or a.operation == "search")
+        git = re.match(r"git (?!clean |rm |stash )", a.note)       # a commit in a repository that holds one goes into none
+        why = path_refusal(reach, a.path, not git and (a.recursive or a.operation in ("search", "delete", "modify")))
         if why:
             return why
+    for c in getattr(scan, "commands", None) or []:          # a folder that holds one, given to what goes down into it
+        looks = c.name in GOES_DOWN_NOT and not (c.name in ("ls", "dir") and any(re.fullmatch(r"-\w*R\w*|--recursive", a) for a in c.args))
+        for a in c.args if not looks and c.cwd else []:
+            for form in forms_of(a):
+                p = os.path.join(c.cwd, form)
+                if form != "/" and "\0" not in p and os.path.isdir(p):
+                    why = path_refusal(reach, p, True)
+                    if why:
+                        return why
     why = port_refusal(reach, bare)
     if why:
         return why
@@ -247,7 +266,10 @@ def session_refusal(reach, args):
             continue
         for i in (i for i, c in enumerate(a) if c in "ts" and re.fullmatch(r"-[A-Za-z]*", a[:i])):
             name = (a[i + 1:] or (args[n + 1] if n + 1 < len(args) else "")).lstrip("=").split(":")[0]
-            if not name or reach.own_prefix and name.startswith(reach.own_prefix):
+            if not name:
+                continue
+            longer = [p for _, p, _ in reach.sessions if p.startswith(reach.own_prefix)]      # toyworks-two- beside toyworks-
+            if reach.own_prefix and name.startswith(reach.own_prefix) and not any(name.startswith(p) for p in longer):
                 continue
             if re.fullmatch(r"[%$@]\d+", name) and reach.sessions:
                 return "%s is a pane, a window or a session by its number, which may be another factory's: name the session" % name

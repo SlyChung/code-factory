@@ -3110,14 +3110,19 @@ def v2_0_0_reach():
     registry = os.path.join(lib, "factories.json")
     with open(registry, "w") as h:
         json.dump({"factories": {"other": {"root": theirs, "config": toml, "fence": lib, "python": sys.executable},
+                                 "toyworks-two": {"root": os.path.join(SB, "two"), "config": os.path.join(SB, "two", "factory.toml"),
+                                                  "fence": lib, "python": sys.executable},
                                  "oldest": {"root": oldest, "config": os.path.join(oldest, "factory.toml"), "fence": lib,
                                             "python": sys.executable}}}, h)
     config = os.path.join(ROOT, "reach.toml")
+    inside = P("builders/sub/old")                      # and one in a folder of it
+    os.makedirs(inside)
+    os.makedirs(P("builders/till"), exist_ok=True)
     beside = P("builders/goods.db")                     # a closed file of the room's own folder
     with open(beside, "w") as h:
         h.write("x")
     with open(config, "w") as h:
-        h.write(config_text() + '\n[ops]\ndispatch_dir = "%s"\n[reach]\nclosed = ["%s", "%s"]\n' % (lib, closed, beside))
+        h.write(config_text() + '\n[ops]\ndispatch_dir = "%s"\n[reach]\nclosed = ["%s", "%s", "%s"]\n' % (lib, closed, beside, inside))
     sys.path.insert(0, KIT_HOOKS)
     import factory_config
     mine = factory_config.load(config).session("builders")
@@ -3150,11 +3155,16 @@ def v2_0_0_reach():
                 "tmux capture-pane -p -t 'oth*'", "tmux capture-pane -p -t %3", "curl http://127.1:9471/api", "curl http://0:9471/",
                 "curl http://LOCALHOST:9471/", "curl http://2130706433:9471/", "curl http://0x7f.1:9471/", "nc ::1 9472",
                 "curl http://%s:9471/" % socket.gethostname(), "python3 -c \"import socket; socket.create_connection(('localhost', 9471))\"",
-                "curl :9471", "curl http://localhost:9474/"):
+                "curl :9471", "curl http://localhost:9474/",
+                # the second review: another factory whose name begins with this one's; a folder that holds one; -C and the like
+                "tmux capture-pane -p -t toyworks-two-vault", "rm -rf sub", "chmod -R 700 sub", "cp -r sub /tmp/x", "tar cf x.tar sub",
+                "ls -R sub", "pushd %s && cat other/shop/a.md" % SB, "tar -C %s -cf x.tar ." % SB, "git -C %s grep x" % SB,
+                "make -C .. -f ../other/shop/a.md", "tar -C sub -cf x.tar old", "git clean -fdx"):
         B("reach: %s" % cmd, b, cmd, 2, "REACH", cwd=P(b), **at)
     for cmd in ("cat notes.md", "cat ../../otherwise/a.md", "ls %s" % SB, "curl http://localhost:9473/", "git status",
                 "echo other", "ls %s/till/**/*.md" % P(b), "ls ../builders/till/**/*.md", "curl http://example.invalid:9471/", "head -n 9471 notes.md",
-                "grep -n x notes.md:9471", "tmux capture-pane -pt %s" % mine, "ls ../builders/*.md"):
+                "grep -n x notes.md:9471", "tmux capture-pane -pt %s" % mine, "ls ../builders/*.md", "ls sub", "git commit -m x -- notes.md",
+                "cat %s/other.md" % SB, "cat %s.bak/a.md" % theirs, "rm -rf till", "make -C till all"):
         B("reach: as before: %s" % cmd, b, cmd, 0, cwd=P(b), **at)
     B("reach: with neither, nothing is closed", b, "cat %s/shop/a.md" % theirs, 0, cwd=P(b))
     set_window({"release": "v99", "agent": "millwright", "paths": [os.path.join(theirs, "a.md")], "expires_at": time.time() + 3600})
@@ -3165,6 +3175,8 @@ def v2_0_0_reach():
     W("reach: a registry nobody can read refuses", b, P("builders/notes.md"), 2, "FAIL_CLOSED", **at)
     for p in (link, deep, config, beside):
         os.remove(p)
+    shutil.rmtree(os.path.dirname(inside))
+    shutil.rmtree(P("builders/till"), ignore_errors=True)
 
 
 def v2_0_0_put_together():
@@ -3194,7 +3206,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_put_together)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3367
+CHECKS = 3385
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

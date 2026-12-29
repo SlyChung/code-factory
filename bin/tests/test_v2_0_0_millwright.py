@@ -406,6 +406,10 @@ class WhatIsApplied(R.Base):
             return real(cwd, names, *a)
         with restarts.worker(self.config(), "restarts"), mock.patch("agentup.lock", lambda fd, wait: wait == 0):
             self.assertIn("waits: the kit is starting something", self.carry(p["id"])[0])
+        import agentup
+        at_once = agentup.lock
+        with restarts.worker(self.config(), "together"), mock.patch("agentup.lock", lambda fd, wait: at_once(fd, 0)):
+            self.assertIn("waits: the kit is at a step of putting the factory together", self.carry(p["id"])[0])
         self.assertEqual((self.state(p["id"]), self.toy()), ("read", TOY))
         with mock.patch.object(repair, "run_tests", tests):
             self.carry(p["id"])

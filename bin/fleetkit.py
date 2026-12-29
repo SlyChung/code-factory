@@ -1262,7 +1262,7 @@ def kits_state(config, broken=False):
     return {rel: repair.sha(os.path.join(KIT, rel)) for rel in (repair.changed_files(KIT) or []) + repair.added_files(config, KIT)}
 
 
-def hold_kit(config, held, planned, broken):
+def hold_kit(config, held, planned, broken, first=False):
     import repair
     import restarts
     if os.path.isdir(repair.folder(config)):     # else no worker ever ran here
@@ -1270,9 +1270,10 @@ def hold_kit(config, held, planned, broken):
         if repair.testing(config):
             print("the kit is testing a repair: it stops for this install, and goes on after it")
             sys.stdout.flush()
-        for kind in ("repairs", "restarts"):
+        for kind in ("repairs", "restarts") + (() if first else ("together",)):       # the first one is in that lock already
             if not held.enter_context(restarts.worker(config, kind, wait=HOLD_SECONDS if repair.testing(config) else 5)):
-                lib().refuse("the kit is applying a repair or starting something again (factory repair status): nothing has been "
+                lib().refuse("the kit is applying a repair, starting something again (factory repair status) or at a step of putting the "
+                             "factory together (factory step): nothing has been "
                              "written; run this again when it is done")
     if kits_state(config, broken) != planned:
         lib().refuse("the kit's files changed while you read the plan (a repair was applied or taken out): nothing has been "
@@ -1612,7 +1613,7 @@ def install_release(argv, ctx, config, held):
                          % (len(stuck), "" if len(stuck) == 1 else "s"))
         confirm(False, "Go on, with those checks failing until the edit is resolved?")
     confirm(yes, "Install %s?" % release)
-    hold_kit(config, held, planned, broken)
+    hold_kit(config, held, planned, broken, first)
     # V20 (K5): the way back, before anything changes; each step after it is marked (wayback.step)
     root_files = [(dispatcher_path, "0644"), (registry_path(config), "0644"), (managed_path, "0644"),
                   (config.ops["seal_bin"], "0755")] + [(os.path.join(trigger_dir(config), n), "0755") for n in hook_files]

@@ -56,7 +56,7 @@ def names(found, text):
     """[(line, the closed path, what it is)] a text names."""
     out = []
     for closed, what in found.paths:
-        for m in re.finditer(re.escape(closed) + r"(?![\w-])", text):
+        for m in re.finditer(re.escape(closed) + reaching.END, text):
             end = re.match(r"[^\s'\":;,)]*", text[m.start():]).group(0)
             if not any(reaching.under(end, own) for own in found.mine):
                 out.append((text.count("\n", 0, m.start()) + 1, closed, what))
@@ -86,7 +86,7 @@ class Seen:
     def __init__(self, found, home):
         self.found, self.home, self.leads, self.blind, self.compiled = found, home, [], [], 0
 
-    def text(self, where, path):
+    def text(self, where, path, top=None):
         """One file read for a closed path."""
         import never_served
         if never_served.secret_name(os.path.basename(path)):
@@ -109,6 +109,16 @@ class Seen:
         text = at_home(raw.decode("utf-8", "replace"), self.home)
         for line, closed, what in names(self.found, text):
             self.leads.append("%s: %s:%d names %s, %s" % (where, path, line, closed, what))
+        bases, d = [], os.path.dirname(path)
+        while top and reaching.under(d, top):               # a relative one: from the file's folder, or one it may be run from
+            bases.append(d)
+            d = os.path.dirname(d)
+        for m in re.finditer(r"(?:\.\.?/)*\.\.(?:/[\w.\- ]+)*", text) if bases else []:
+            for word in dict.fromkeys((m.group(0), m.group(0).split(" ")[0])):
+                got = next((g for b in bases for g in [self.found.holding(os.path.normpath(os.path.join(b, word)))] if g), None)
+                if got:
+                    self.leads.append("%s: %s:%d leads to %s, by %s" % (where, path, text.count("\n", 0, m.start()) + 1, got, word))
+                    break
 
     def folder(self, where, top, wanted, skip=()):
         """A folder's links, and the files `wanted` picks."""
@@ -127,7 +137,7 @@ class Seen:
             if path.lower().endswith(COMPILED):
                 self.compiled += 1
             elif wanted(path):
-                self.text(where, path)
+                self.text(where, path, top)
         self.blind += ["%s: the folder %s cannot be read" % (where, b) for b in blind]
         if more:
             self.blind.append("%s: %s holds over %d files: the rest are not looked at" % (where, top, WALK))
@@ -187,7 +197,7 @@ def look(config, kit=None, home=None, cron=cron_lines):
         for line in lines or []:
             whole = at_home(re.sub(r"['\"\\]", "", line), home)
             theirs = names(seen.found, whole)
-            if theirs and any(re.search(re.escape(top) + r"(?![\w-])", whole) for top in tops):
+            if theirs and any(re.search(re.escape(top) + reaching.END, whole) for top in tops):
                 seen.leads.append("the room %s: a cron line of its names %s: %s" % (stem, theirs[0][1], line.strip()[:200]))
     for name, s in config.spaces.items():
         if s["test"] is None:

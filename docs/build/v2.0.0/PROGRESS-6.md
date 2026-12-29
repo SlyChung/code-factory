@@ -148,3 +148,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   closed paths judges every word, wildcard, glued option, argument with a space, short tmux flag and spelling of this machine's address;
   a plan's folders, rooms, ports and clone sources are judged before anything is written; `from` may be mended later; a half built
   environment is built again; and the timer starts a millwright that is down while the list goes on.
+- 2026-12-29 part 6, K2, review 2: 11 findings, all fixed, each test failing first (18 checks of the fence, 4 tests and 2 longer). A folder that
+  holds a closed path is refused to what goes down into it; `-C` and `pushd` are followed; a room's `also_dirs`, the vault, the mail
+  and the tools folder are judged as its folder is; a plan's `[take_in]` is refused until K3; `factory check reach` follows relative
+  paths; and no repair or install changes the kit in the middle of a step.

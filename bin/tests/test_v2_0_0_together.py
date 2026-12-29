@@ -84,6 +84,41 @@ class ThePlan(Base):
                 plan = self.plan(rooms=rooms)
                 self.assertTrue(plan.wrong or any(words in w for w in self.refusals(plan)), (plan.wrong, self.refusals(plan) if plan.config else None))
 
+    def test_what_is_in_another_factory_or_a_lane_of_another(self):
+        other = os.path.join(self.tmp, "other")
+        os.makedirs(other)
+        with open(os.path.join(other, "factory.toml"), "w") as h:
+            h.write('[project]\nname = "Other"\nroot = "."\n')
+        with open(os.path.join(self.lib, "factories.json"), "w") as h:
+            json.dump({"factories": {"other": {"root": other, "config": os.path.join(other, "factory.toml")}}}, h)
+        two = "[rooms.shop]\n[rooms.dock]\n"
+        for rooms, words in ((two + '[folders]\nvault = "../other/vault"\n', "the vault, "), (two + '[folders]\nmail = "../other/mail"\n', "the mail, "),
+                             (two + '[folders]\ntools = "../other/tools"\n', "the tools folder, "),
+                             (two + 'also_dirs = ["vault"]\n', "overlaps"), (two + 'also_dirs = ["shop/x"]\n', "overlaps"),
+                             (two + 'also_dirs = ["../elsewhere"]\n', "not inside"), (two + 'also_dirs = ["../other/x"]\n', "not inside")):
+            with self.subTest(rooms=rooms):
+                plan = self.plan(rooms=rooms)
+                self.assertTrue(plan.wrong or any(words in w for w in self.refusals(plan)), (plan.wrong, plan.config and self.refusals(plan)))
+
+    def test_what_no_release_does_and_no_zone(self):
+        self.assertIn("[take_in]", " ".join(self.plan(more="[take_in]\nplan = 'x'\n").wrong))
+        self.assertNotIn("take_in", together.EXAMPLE)
+        with open(self.plan().path) as h:
+            text = h.read()
+        path = os.path.join(self.root, "plan.toml")
+        with open(path, "w") as h:
+            h.write(text.replace('name = "Toyworks"', 'name = "Toyworks"\ntimezone = "Mars/Olympus"'))
+        self.assertIn("is no time zone", " ".join(together.Plan(path).wrong))
+
+    def test_an_environment_the_owner_has_already(self):
+        plan = self.plan(rooms='[rooms.shop]\n[rooms.dock]\nenv = "mine"\n')
+        prefix = os.path.join(self.tmp, "envs", "mine")
+        os.makedirs(prefix)
+        said = lambda: [w for w in together.refusals(plan, sessions=set(), free=lambda port: True, envs={"mine"}) if w.startswith("the environment")]    # noqa: E731
+        self.assertIn("touch %s" % os.path.join(prefix, ".factory-env-complete"), said()[0])
+        open(os.path.join(prefix, ".factory-env-complete"), "w").close()
+        self.assertEqual(said(), [])
+
     def test_a_port_another_factory_s_server_has(self):
         for table in ("[mcp]\nport = 9472\n", "[mailroom]\nport = 9472\n"):
             other = os.path.join(self.tmp, "other")
@@ -325,6 +360,14 @@ class TheReach(Base):
         with self.subTest("cron"):
             self.assertEqual(len(self.found(cron=lambda: [line, "0 1 * * * %s/x" % self.closed])[0]), 1, "the room's, not the owner's own")
             self.assertTrue([b for b in self.found(cron=lambda: None)[1] if "cron lines cannot be read" in b])
+
+    def test_a_relative_path_and_a_neighbour_s_name(self):
+        path = os.path.join(self.shop, "store", "bin", "run.sh")
+        for text, n in (("cat ../../../../old store/x\n", 1), ("cat ../../../old store/x  # from store\n", 1), ("cat '%s.bak/x'\n" % self.closed, 0),
+                        ("cat ../till ../../dock/x\n", 0), ("it reads %s.\n" % self.closed, 1)):
+            with self.subTest(text=text):
+                self.put(path, text)
+                self.assertEqual(len(self.found()[0]), n, self.found()[0])
 
     def test_a_test_command_that_leads_there(self):
         self.made = self.config(spaces='[spaces.store]\nroom = "shop"\ntest = "pytest --rootdir=\'%s\'"\n' % self.closed)
