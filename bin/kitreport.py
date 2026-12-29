@@ -28,7 +28,7 @@ SHORTEST = 3                  # a name shorter than this says nothing by itself
 SHAPES = (
     ("an e-mail address", re.compile(r"[\w.+-]+@(?!example\.|[\w-]+\.invalid\b|localhost\b)[\w-]+\.[\w.-]+")),
     ("a network address", re.compile(r"\b(?!127\.0\.0\.1\b|0\.0\.0\.0\b)(?:\d{1,3}\.){3}\d{1,3}\b"
-                                     r"|://(?!localhost\b|127\.0\.0\.1\b|example\.|[\w.-]*\.invalid\b)\w[\w-]*\.\w", re.I)),
+                                     r"|://(?!localhost\b|127\.0\.0\.1\b|example\.|[\w.-]*\.invalid\b)\w", re.I)),
     ("a path outside the kit", re.compile(r"(?<![\w./*-])/(?:home|Users|mnt|media|srv|Volumes)/\w")),
 )
 # ... and these, but where the public kit itself writes the very same one
@@ -76,7 +76,9 @@ def inside_another(word, text):
 
 
 def says_it(word, text):
-    return re.search(r"(?<![A-Za-z0-9])%s(?![A-Za-z0-9])" % re.escape(word), text, re.I) is not None
+    """Whether the text names it, its words parted by whatever sign, or by none."""
+    parts = [re.escape(x) for x in re.split(r"[\s_-]+", word) if x]
+    return bool(parts) and re.search(r"(?<![A-Za-z0-9])%s(?![A-Za-z0-9])" % r"[\s_-]*".join(parts), text, re.I) is not None
 
 
 def ipv6(line):

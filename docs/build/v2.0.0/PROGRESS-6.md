@@ -102,3 +102,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 part 6, K1, review 24: 3 findings, all fixed, 1 test failing first. What a limit's function reads at the top of its file is
   as far out of reach as the function; `bin/places.py` holds a usage limit, so no repair touches it; a new file takes the name of no
   package from elsewhere that the kit imports.
+- 2026-12-29 part 6, K1, review 25: 5 findings, all fixed, 4 tests failing first. What a limit reads is out of reach when it is changed in
+  place too; who may sign and every `may_` and `refus` function are; a file that is no Python any more can be repaired; the monitor is
+  started again after a repair of `factory_mcp/`, whose letter writer it uses; a report names no repository by another sign between its
+  words, and no host of one word.

@@ -13,6 +13,7 @@ and who watches whom, are test_v2_0_0_watching.py's; a repair stopped half way i
     python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_millwright.py'
 """
 import json
+import contextlib
 import difflib
 import os
 import shutil
@@ -200,6 +201,13 @@ class TheList(R.Base):
             with self.assertRaises(repair.Refused) as got:
                 repair.judge_diff(diff, lambda rel: board, lambda rel: after)
             self.assertIn(why, str(got.exception))
+        limits = "LIMITS = {'a': 1}\nX = 1\n\n\ndef f():\n    return LIMITS['a'] if gate_shut() else 0\n"
+        for more, held in (("LIMITS['a'] = 9", True), ("LIMITS.update(a=9)", True), ("Y = 2", False)):
+            for old, new in ((limits, limits + "\n\n" + more + "\n"), (limits + "\n\nX = (1\n", limits + "\n\n" + more + "\n")):
+                diff = "".join(difflib.unified_diff(old.splitlines(True), new.splitlines(True), "a/bin/toy.py", "b/bin/toy.py"))
+                with self.subTest(more=more, old=old), self.assertRaises(repair.Refused) if held else contextlib.nullcontext():
+                    repair.judge_diff(diff, lambda rel: old, lambda rel: new)
+        self.assertTrue(repair.SENSITIVE.search("def may_sign(config, name):"))
         plain = "X = 1\n\n\ndef f():\n    return X\n"
         diff = "".join(difflib.unified_diff(plain.splitlines(True), plain.replace("1", "2").splitlines(True), "a/bin/toy.py", "b/bin/toy.py"))
         self.assertEqual(repair.judge_diff(diff, lambda rel: plain, lambda rel: plain.replace("1", "2")), ["bin/toy.py"])
@@ -628,7 +636,7 @@ class TheReport(R.Base):
         for said in ("the pelican's trade", "the floor pass fails on pelicandb", "for Quillon", "see /%s/someone/x" % "home", "ask a.person@mail.test", "at 10.2.3.4",
                      "https://internal.site/x", "cannot read /data/bigclient/patients.csv", "see /opt/bigclient-data/ledger.db",
                      "at ~/bigclient/x", "db1.bigclient.internal is down", "from git@bigclient:repo", "at fe80::12ab:1",
-                     "in '/root/bigclient/x'", "ask on box.bigclient.com."):
+                     "in '/root/bigclient/x'", "ask on box.bigclient.com.", "see ssh://db7/x"):
             with self.subTest(said=said):
                 self.assertIsNotNone(self.refusal(said))
         for said in ("bin/toy.py:2 answers 41 where 42 is due", "at 10:20:30 and/or x[1::2], os.path.join(a, b)",
@@ -637,6 +645,14 @@ class TheReport(R.Base):
                 self.assertIsNone(self.refusal(said))
         with self.assertRaises(repair.Refused):
             self.proposal(fault="the Pelican list is empty")
+
+    def test_a_name_written_with_another_sign_between_its_words(self):
+        import kitreport
+        with mock.patch.object(kitreport, "names", lambda c: {"checkout_api": "a repository's name"}):
+            for said in ("checkout_api fails", "checkout-api fails", "the checkoutapi fails", "Checkout API fails"):
+                with self.subTest(said=said):
+                    self.assertIn("a repository's name", self.refusal(said))
+            self.assertIsNone(self.refusal("the checkout of an api"))
 
     def test_in_a_diff_only_what_the_release_holds_is_not_judged(self):
         with open(os.path.join(self.kit, "bin", "toy.py"), "a") as h:

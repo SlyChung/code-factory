@@ -453,6 +453,7 @@ class WhoWatchesIt(R.Base):
             w.up.add(self.config().monitor["tmux_session"])
             self.assertEqual(self.after(w, ["monitor/collector/letters_source.py"]), ["monitor", "watcher"])
             self.assertEqual(self.after(w, ["monitor/collector/x.py"], down=True), ["monitor"], "a down leaves it running")
+            self.assertEqual(self.after(w, ["factory_mcp/letterfile.py"]), ["monitor"], "which writes the dashboard's replies by it")
             w.up.discard(w.watch)
             self.after(w, ["bin/theloop.py"], by_hand=True)
         self.assertIn("within a minute the kit starts one", self.letter("owner", "watch-again"))

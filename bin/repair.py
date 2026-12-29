@@ -118,7 +118,7 @@ NEVER = (
 SENSITIVE = re.compile(r"\b(?:gate_is_shut|gate_shut|usage_gate|starts_held|pace_\w+|holding|owner_shell_refusal|owner_only|"
                        r"owners_alone|may_run|run_script|owner_restart\w*|agents_run_it|session_agent|never_served|sudo|_signed_in|_cookie|_cookie_ok|_origin_ok|"
                        r"_guard|_login|_allowed_host|_public|_origins|_secure|_protected|"
-                       r"_unauthorized|secret|_never|_served|may_act_as|compare_digest|\w+_refused|\w+_refusal|_device_post|token_matches|cookie_values|announce_login|devices_path|front_door|FrontDoor)\b|\bdef\s+(?:mine|caller)\b|CLAUDECODE|CLAUDE_CODE_|"
+                       r"_unauthorized|secret|_never|_served|may_act_as|compare_digest|\w+_refused|\w+_refusal|_device_post|token_matches|cookie_values|announce_login|devices_path|front_door|FrontDoor)\b|\bmay_sign\b|\bdef\s+(?:mine|caller|may_\w+|refus\w+)\b|CLAUDECODE|CLAUDE_CODE_|"
                        r"\bconfig\.(?:gate|halt|repair)\b|\[[\"']may[\"']\]|\bfrom\s+(?:halt|repair|restarts|lookout)\s+import\b|"
                        r"\bimport\s+(?:[\w.]+(?:\s+as\s+\w+)?\s*,\s*)*(?:halt|repair|restarts|lookout)\b|"
                        r"\b(?:import_module|__import__)\s*\(\s*[\"'](?:halt|repair|restarts|lookout)\b|"
@@ -440,13 +440,19 @@ def judge_diff(text, old_of, new_of, kit=KIT):
 
 
 def read_by_a_limit(text, line, functions_there):
-    """For a line outside every function: whether what it sets there is read by a function no repair may change. -> a match, or
-    None."""
+    """For a line outside every function: whether what it sets there, or changes in place, is read by a function no repair may
+    change. -> a match, or None."""
     held = [body for _, _, _, body in functions_there if SENSITIVE.search(body)]
-    for node in ast.parse(text).body if held else []:
+    try:
+        top = ast.parse(text).body if held else []
+    except (SyntaxError, ValueError):             # a file broken before the repair: the line it puts there is judged
+        return None
+    of_the_file = {x.id for node in top for x in ast.walk(node) if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store)
+                   and not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
+    for node in top:
         if node.lineno <= line <= node.end_lineno:
             for x in ast.walk(node):
-                names = [x.id] if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store) else [
+                names = [x.id] if isinstance(x, ast.Name) and x.id in of_the_file else [
                     (n.asname or n.name).split(".")[0] for n in x.names] if isinstance(x, (ast.Import, ast.ImportFrom)) else [
                     x.name] if isinstance(x, ast.ClassDef) else []
                 for body in held if names else []:

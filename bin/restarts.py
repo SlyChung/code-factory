@@ -475,7 +475,7 @@ def after_repair(config, files):
             repair.write_json(repair.applying_path(config), dict(j, ran=sorted(up), boot=boot_id()))
         if stopped(config):                       # the rest is down: the owner's next start reads the new files
             up = {s for s in up if s == config.monitor["tmux_session"]}
-        if config.monitor.get("enabled") and config.monitor["tmux_session"] in up and tops & {"bin", "monitor"}:
+        if config.monitor.get("enabled") and config.monitor["tmux_session"] in up:         # it writes a reply by factory_mcp/letterfile.py
             wrong.append(("the monitor", restart_monitor(config)))
         if config.mcp["enabled"] and config.mcp["tmux_session"] in up and tops & {"bin", "factory_mcp"}:
             wrong.append(("the MCP server", restart_mcp(config, marks)))
