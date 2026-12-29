@@ -333,3 +333,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   refusal of an ordinary pull (`-Xtheirs`), and a task's own requirement asked for of 1.0.0. Decided: reading a command cannot see every way
   a tag is made or lost, so the watcher's pass compares the tags with the record and puts a lost one back. The fence: 122 checks for it,
   3,294 in all. The first full run's other failures were tests that still used first-generation names: put right.
+- 2026-12-29 K6 and K7, the fourth review: 3 findings, all real and fixed, 5 checks failing on the code before: an old tag named in other
+  bytes stopped the watcher's pass; `git tag -ln1` and an ordinary `git pull -rtrue` were refused; a rehearsal's repositories started on
+  whatever branch git defaults to, so its close was refused. The fence: 126 checks for it, 3,298 in all.

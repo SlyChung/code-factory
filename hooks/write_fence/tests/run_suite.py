@@ -444,6 +444,7 @@ def v2_0_0_tags():
     for cmd in ("git tag", "git tag --list 'v0*'", "git tag -l", "git tag --contains HEAD", "git tag --sort=-creatordate", "git tag -l --sort refname 'v0*'",
                 "git tag -n3 v0.3.0", "git push origin main", "git push origin HEAD:refs/heads/work", "git fetch origin",
                 "git pull --rebase origin main", "git symbolic-ref HEAD", "git push -u origin HEAD", "git fetch --prune origin",
+                "git tag -ln1", "git tag -l --omit-empty --color=never", "git tag -h", "git pull -rtrue origin main",
                 "git pull -s recursive -Xtheirs origin main", "git push --force-with-lease origin work", "git push --set-upstream origin work",
                 "git show v0.3.0", "git update-ref refs/heads/work HEAD"):
         B("v2.0.0: a tag is read: %s" % cmd[:48], "builders", "cd %s && %s" % (repo, cmd), 0)
@@ -3123,7 +3124,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           review_48b_disguised, review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3294
+CHECKS = 3298
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

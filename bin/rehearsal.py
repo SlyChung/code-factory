@@ -374,7 +374,7 @@ def make(root, prefix, port, release, dispatch_dir, start, run=subprocess.run, n
         json.dump(marker, h, indent=1, sort_keys=True)
     for repo in ("widgets", "gadgets"):
         path = os.path.join(root, TRADE, repo)
-        git(path, "init", "-q")
+        git(path, "init", "-q", "-b", "main")
         git(path, "add", ".")
         git(path, "commit", "-q", "-m", "first commit")
     factory(["init", "--yes"], root, env, run=run)

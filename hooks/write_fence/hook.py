@@ -144,8 +144,8 @@ INSPECTOR_SUBAGENTS = ("test-inspector", "test-runner", "code-checker", "order-i
 INSPECTOR_SUBAGENT_GIT = ("commit", "push", "tag", "notes", "update-ref", "am", "merge", "rebase", "cherry-pick", "revert")
 # v19.4 (K5): the git a housekeeper may run, each reading only
 # v2.0.0 (part 1, K7): `git tag` that only reads: options that make it a list or a check of names, and those that only shape a list
-TAG_LISTS = re.compile(r"-l|--list|-v|--verify|-n[0-9]*|--(?:no-)?(?:contains|merged)(?:=.*)?|--points-at(?:=.*)?")
-TAG_SHAPES = re.compile(r"-i|--ignore-case|--(?:sort|format)(?:=.*)?|--(?:no-)?column(?:=.*)?", re.S)
+TAG_LISTS = re.compile(r"-(?=.*[lnv])[liv]*(?:n[0-9]*)?|--list|--verify|-h|--help|--(?:no-)?(?:contains|merged)(?:=.*)?|--points-at(?:=.*)?")
+TAG_SHAPES = re.compile(r"-i|--ignore-case|--(?:sort|format)(?:=.*)?|--(?:no-)?(?:color|column)(?:=.*)?|--omit-empty", re.S)
 # the options that stand for tags without naming one: (the verbs, the shortest git takes for it there, the option)
 TAG_ALL = ((("update-ref", "send-pack"), "--s", "--stdin"), (("push", "send-pack"), "--m", "--mirror"),
            (("push", "fetch", "pull"), "--ta", "--tags"), (("push",), "--fol", "--follow-tags"),
@@ -1142,7 +1142,7 @@ class Fence:
                     return True
                 continue
             if a.startswith("-"):                  # letters in one word, up to the first that takes the rest for its value
-                if verb in ("fetch", "pull") and set(re.split(r"[Xsoj]", a[1:])[0]) & {"t", "P"}:
+                if verb in ("fetch", "pull") and set(re.split(r"[XsSojr]", a[1:])[0]) & {"t", "P"}:
                     return True
                 continue
             for ref in a.lstrip("+").split(":"):

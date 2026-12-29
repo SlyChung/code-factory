@@ -234,6 +234,13 @@ class StoppedPartWay(Versions):
         self.assertEqual(self.tags("bells"), at)
         self.assertIn("smiths/cases: it has a tag v0.3.0 at another commit", self.floor.findings(self.config())[0]["what"])
 
+    def test_a_tag_named_in_other_bytes_stops_nothing(self):
+        import projectversion
+        with open(os.path.join(self.repo("bells").encode(), b".git/packed-refs"), "ab") as h:
+            h.write(self.git("bells", "rev-parse", "HEAD").encode() + b" refs/tags/caf\xe9\n")
+        self.assertIn("tagged in 5 repositories", self.close("3"))
+        self.assertEqual(projectversion.tag_pass(self.config(), P.NOW), [])
+
     def test_the_watcher_makes_them(self):
         import fleetwatch
         import projectversion
