@@ -665,7 +665,7 @@ class Reader:
             paths = [self.tools + m.group(1)] if m else [os.path.join(c, word) for c in inside] if word.startswith("../") else []
             if any(under(os.path.normpath(path), self.closed) for path in paths):
                 return True
-        if re.search(tools + r"/+[^\s/]*[$`]", text) or re.search(tools + r"/+[^\s\w./-]", text) and BARE_TRACKER.search(text):
+        if re.search(tools + r"/+(?:[^\s/`]*\$[\w{(]|`\w)", text) or re.search(tools + r"/+[^\s\w./-]", text) and BARE_TRACKER.search(text):
             return True                                          # `_tools/$d`, `echo tracker | xargs -I% cat _tools/%`
         # the tools folder itself, not one in it: the rest of the text may go on from there
         if self.tools in cwds or re.search(tools + r"/*(?![\w./-])", text):

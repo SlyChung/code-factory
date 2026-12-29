@@ -118,3 +118,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   A secret file that cannot be read is named, and what it holds back is asked again; an encrypted file or an editor's holds
   nothing. A quick run of the commit three before (8f9b7395): 10,109 run, 10,106 passed, 3 skipped (the retired verdict
   template, the drain's python fallback, no python3.10).
+- 2026-12-29 K1, the twenty-sixth review: 1 finding, real, fixed (its three commands refused on the commit before). The tools
+  folder quoted in backticks, or before a pattern's `$`, is no path worked out as the command runs.
