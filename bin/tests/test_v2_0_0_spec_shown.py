@@ -288,6 +288,20 @@ class TheThirtyEighthReview(S.Spec):
         self.board.add_order(self.vault, S.TASK, "smiths", NOW, who="planner", extra={"kind": "tests"})
         self.assertEqual((self.board.owed(self.rec(), S.TASK), self.board.owed_why(self.rec(), S.TASK)), ([], {}))
 
+    def test_nor_is_one_said_met_before_asked_for_again(self):
+        """The fiftieth review: the planner's list and the board of gaps read it as `owed` does."""
+        import floor
+        import unplanned
+        self.board.met(self.vault, R2, "x:1", "planner", NOW)
+        rest = [r["id"] for r in self.board.requirements(self.rec().tasks[S.TASK]) if r["id"] != R2]
+        self.board.add_order(self.vault, S.TASK, "smiths", NOW, who="planner", covers=rest, extra={"kind": "code"})
+        self.spec(words={R2: "The clock shall stop."})
+        self.board.unmeet(self.vault, NOW)
+        asked = lambda rec: ([j["task"] for j in floor.order_jobs(rec) if j["task"] == S.TASK], [r["missing"] for r in unplanned.coverage_rows(rec) if R2 in r["missing"]])  # noqa: E731
+        self.assertEqual(asked(self.rec()), ([S.TASK], ["%s: no order covers it" % R2]))
+        self.board.add_order(self.vault, S.TASK, "smiths", NOW, who="planner", extra={"kind": "tests"})
+        self.assertEqual(asked(self.rec()), ([], []))
+
     def test_a_dropped_one_whose_callout_waits_takes_a_task_said_once(self):
         import floor
         self.board.met(self.vault, R1, "x:1", "planner", NOW)

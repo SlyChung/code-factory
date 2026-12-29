@@ -1662,7 +1662,7 @@ def half_planned(task, orders):
     work = [o for o in orders if o.get("kind") in unplanned.WORK and o.get("status") != "withdrawn"]
     if not any(o.get("covers") for o in work):
         return False
-    covered = {c for o in orders for c in o.get("covers") or []}
+    covered = {c for o in orders for c in board.written_for(task, o)}
     return any(r["id"] not in covered and not unplanned._met(r) for r in board.requirements(task))
 
 

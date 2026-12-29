@@ -190,7 +190,7 @@ def coverage_rows(rec, log=None):
                 None)
         if not orders or _done(rec, tid):
             continue
-        covered = {c for o in orders for c in o.get("covers") or []}
+        covered = {c for o in orders for c in board.written_for(rec.tasks[tid], o)}
         tested = {r for o in orders for src in ((o.get("report") or {}).get("tests"), (o.get("frozen") or {}).get("tests"))
                   for r, t in (src or {}).items() if str(t or "").strip()}
         retired = {r["id"] for r in board.requirements(rec.tasks[tid]) if any(       # v2.0.0 (K4): the spec dropped it, and its tests go

@@ -1685,6 +1685,12 @@ def coverable(rec, o):
     return of_task
 
 
+def written_for(item, o):
+    """v2.0.0 (K4): the requirements of its task (item) an order was written for: those it covers; where it names none, each that asked
+    for a new order before this one was written."""
+    return list(o.get("covers") or []) or [r["id"] for r in requirements(item or {}) if "past" in r and order_number(o["id"]) > r["past"]]
+
+
 def failed_words(o):
     """v19.4 (K3): the last denial's notes, led by the requirements it names; a ruling from before has none."""
     last = (o.get("rulings") or [{}])[-1]
@@ -2153,8 +2159,7 @@ def owed(rec, task):
     import unplanned
     covered = {}                              # {requirement: the newest order that covers it}
     for o in task_orders(rec, task):
-        named = o.get("covers") or [r["id"] for r in requirements(item) if "past" in r]         # one that names none covers the task's, as it was then
-        covered.update({c: max(covered.get(c, 0), order_number(o["id"])) for c in named})
+        covered.update({c: max(covered.get(c, 0), order_number(o["id"])) for c in written_for(item, o)})
     return [r["id"] for r in requirements(item) if r["id"] in item["gained"] and covered.get(r["id"], -1) <= r.get("past", -1)
             and not unplanned._met(r) and not specreqs.is_removed(r)] + retire
 
@@ -2162,7 +2167,7 @@ def owed(rec, task):
 def owed_why(rec, task):
     """{each requirement a task with orders owes: why} (v2.0.0, K4)."""
     rows = {r["id"]: r for r in requirements(rec.tasks.get(task) or {})}
-    covered = {c for o in task_orders(rec, task) for c in o.get("covers") or [i for i in rows if "past" in rows[i]]}
+    covered = {c for o in task_orders(rec, task) for c in written_for(rec.tasks[task], o)}
     return {i: "the spec dropped it: a tests order retires its tests" if specreqs.is_removed(rows[i]) else
             "it changed since its last order was written: it needs one written now" if i in covered else "no order covers it"
             for i in (owed(rec, task) if task_orders(rec, task) else [])}

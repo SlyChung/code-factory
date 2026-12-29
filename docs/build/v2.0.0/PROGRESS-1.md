@@ -289,3 +289,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   say nothing of older tests.
 - 2026-12-29 K4 and K5, the forty-ninth review: 1 finding, real and fixed (1 test failing on the code before): an order written after the
   spec's change that names no requirement covers its task's, and is not asked for again.
+- 2026-12-29 K4 and K5, the fiftieth review: 1 finding, real and fixed (1 test failing on the code before): what an order was written for
+  is worked out in one place (`board.written_for`), for the task, the planner's list and the board of gaps.
