@@ -89,6 +89,21 @@ def holds(config, front, who, what):
     return None
 
 
+def to_put_right(config, front, who, tid):
+    """What the planner does so that a task held by its space (holds) is held no more, or None: only the owner can. It gives a task
+    that names no space one, and one whose space is in another room now to the agent there."""
+    if front is None or not _in_a_space(config, front, who):
+        return None
+    name = front.get("component")
+    if not name:
+        return "it names no space: give it one first, `factory board set %s component=<space>`, with owner=<its room> too where " \
+               "that is another agent's" % tid
+    if why_not(config, name) is None and room_of(config, name) != who:
+        return "its space, %s, is in %s's room now: `factory board set %s owner=%s` first" % (name, room_of(config, name), tid,
+                                                                                             room_of(config, name))
+    return None
+
+
 def under(top, spaces=(), skip=lambda folder: False):
     """Each repository at any depth in a folder, itself among them, but the ones `spaces` lists. A repository's own folders are not
     looked in, nor a hidden one, a link or a linked worktree; a repository that holds one of `spaces` is a room's folder kept in git, and no space."""

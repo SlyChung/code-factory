@@ -32,3 +32,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   (`--room-in-git`), as `factory new trade` does.
 - 2026-12-29, K1, review 6: 1 finding, real, 4 cases failing before the fix: a space's name that starts as a name of the board's
   does (`t2-store`, `wo7-parts`, `p1-store`) is refused, as the board's commands read it as that.
+- 2026-12-29, K1, review 7: 2 findings, both real, 2 tests failing before the fixes. The Work screen keeps to the watcher's spaces in a
+  halt too; what the planner can put right about a task's space (none named, or moved to another room) stays its job, for an
+  order stuck as for one to write, and its first words say the command (`spaces.to_put_right`).

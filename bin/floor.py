@@ -1453,7 +1453,7 @@ PLANNER_PROMPTS = {
              "method/closing-a-phase.md says; factory board lists %(phase)s shows both lists. When your work is filed, "
              "`factory board idle %(stem)s`: you are stopped, and started fresh for the next job."),
     "stuck": ("The kit started you for one job on your list (factory board jobs %(stem)s): %(id)s, order %(order)s of "
-              "task %(task)s is stuck by denials%(failed)s. Read the inspector's notes (factory board show %(order)s) and write "
+              "task %(task)s is stuck by denials%(failed)s%(ran)s. Read the inspector's notes (factory board show %(order)s) and write "
               "its replacement as method/planning.md says. When your work is filed, `factory board idle %(stem)s`: you "
               "are stopped, and started fresh for the next job."),
     "question": ("The kit started you for one job on your list (factory board jobs %(stem)s): %(id)s, a question %(by)s put to "
@@ -1586,7 +1586,6 @@ def order_jobs(rec, config=None):
     phase is its receiving goal's, as opens_pass has it: its own is over once that goal is accomplished. config (v2.0.0, part 2):
     a task whose space takes no order is left out, since the board would refuse it; `factory check` names it."""
     import board
-    import spaces
     by_task = {}
     for o in rec.orders.values():
         if o.get("task") and o.get("status") != "withdrawn":
@@ -1620,8 +1619,8 @@ def order_jobs(rec, config=None):
             continue
         if not phase_open(rec, st.homes[tid]):
             continue
-        if config is not None and front.get("component") and spaces.holds(config, front, naming.owner(tid), tid):
-            continue                  # one that names no space stays: the planner gives it one (ran_words)
+        if held_on_others(config, rec, tid):
+            continue
         waits = [w.strip("[]") for w in front.get("waits_for") or [] if not str(w).startswith("setup:")]
         if all(w in rec.tasks and passed(w) for w in waits):
             out.append((0 if st.goal_work(tid) else 1, board._rank(rec, tid), tid))
@@ -1630,15 +1629,27 @@ def order_jobs(rec, config=None):
         ran = [r["id"] for r in board.runs_ended_well(rec, j["task"])]
         if ran and not board.task_orders(rec, j["task"]):
             j["ran"] = ran
-        if config is not None and spaces.holds(config, rec.tasks[j["task"]].get("front"), naming.owner(j["task"]), j["task"]):
-            j["no_space"] = True
+        j.update(first_fix(config, rec, j["task"]))
     return jobs
 
 
+def held_on_others(config, rec, tid):
+    """v2.0.0 (part 2, K1): whether a task's space takes no order and the planner cannot put that right (spaces.to_put_right): its
+    job waits, and `factory check` names the space. No config: never."""
+    import spaces
+    front, who = (rec.tasks.get(tid) or {}).get("front"), naming.owner(tid or "")
+    return config is not None and bool(spaces.holds(config, front, who, tid)) and not spaces.to_put_right(config, front, who, tid)
+
+
+def first_fix(config, rec, tid):
+    """{"fix": what the planner puts right about a task's space before its job}, or {}."""
+    import spaces
+    fix = config is not None and spaces.to_put_right(config, (rec.tasks.get(tid) or {}).get("front"), naming.owner(tid or ""), tid)
+    return {"fix": fix} if fix else {}
+
+
 def ran_words(job):
-    return ("; it names no space: give it one first, `factory board set %s component=<space>`, with owner=<its room> too "
-            "where that is another agent's" % job["task"] if job.get(
-        "no_space") else "") + ("; the owner ran %s for it with exit 0: record what that proves met, and order only what is left" % ", ".join(
+    return ("; " + job["fix"] if job.get("fix") else "") + ("; the owner ran %s for it with exit 0: record what that proves met, and order only what is left" % ", ".join(
         job["ran"]) if job.get("ran") else "")
 
 
@@ -1827,15 +1838,14 @@ def _by_number(oid):
 def stuck_jobs(rec, config=None):
     """The orders made stuck by denials (K4), not yet replaced; one the stuck form made stays the owner's. v22.3 (K4): one
     replaced as often as it may be is a question to the vault, not the planner's, until it is answered. v2.0.0: with the factory's
-    config, one whose space takes no order waits for it, as its replacement would be refused; `factory check` names the space."""
+    config, one whose space takes no order waits for it, as its replacement would be refused, unless the planner can put it right."""
     import closing
-    import spaces
     return [{"id": "stuck@" + o["id"], "kind": "stuck", "order": o["id"], "task": o.get("task"),
-             "failed": list(((o.get("rulings") or [{}])[-1]).get("failed") or [])}       # v19.4 (K3)
+             "failed": list(((o.get("rulings") or [{}])[-1]).get("failed") or []),       # v19.4 (K3)
+             **first_fix(config, rec, o.get("task"))}
             for o in sorted(rec.orders.values(), key=lambda o: _by_number(o["id"]))
             if closing.denied_out(o) and not closing.in_question(rec, o) and not closing.drop_asked(rec, o.get("task"))
-            and not (config is not None and spaces.holds(config, (rec.tasks.get(o.get("task")) or {}).get("front"),
-                                                         naming.owner(o.get("task") or ""), o["id"]))]
+            and not held_on_others(config, rec, o.get("task"))]
 
 
 def question_jobs(rec, planner):

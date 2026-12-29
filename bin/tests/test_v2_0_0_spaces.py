@@ -254,6 +254,10 @@ class Orders(Wd.Board):
         bare = self.new_task("Sweep the attic", component="attic")
         doc = source._work(self.board.load(self.vault), [], NOW, "keeper", None, None, None)
         self.assertEqual(next(t for t in doc["tasks"] if t["id"] == bare)["no_orders"]["when"], "now")
+        import halt                                                  # halted, and the watcher's state grows old
+        halt.halt_factory(self.config(), NOW, why="a pause", found={"idle": ["builders", "readers"], "working": [], "down": []})
+        doc = source._work(self.board.load(self.vault), [], NOW + 60 * MIN, "keeper", None, None, None)
+        self.assertEqual(next(t for t in doc["tasks"] if t["id"] == bare)["no_orders"]["when"], "now")
 
     def test_a_held_order_is_listed_after_one_that_can_be_picked_and_says_so(self):
         first = self.ordered()[1]
@@ -278,6 +282,15 @@ class Orders(Wd.Board):
         listed = lambda: [[j["id"] for j in jobs if j["kind"] in ("stuck", "orders")] for jobs in (  # noqa: E731
             floor.planner_jobs(self.config()), floor.record_jobs(self.board.load(self.vault), "planner", config=self.config()))]
         self.assertEqual(listed(), [["stuck@" + oid, "orders@" + bare]] * 2)
+        entry = self.spaces.pop("store")
+        self.space("store", "readers")                              # moved: what the planner can put right stays its job
+        self.assertEqual(listed(), [["stuck@" + oid, "orders@" + bare]] * 2)
+        for job in floor.record_jobs(self.board.load(self.vault), "planner", config=self.config()):
+            if job["kind"] in ("stuck", "orders"):
+                self.assertIn("factory board set %s owner=readers" % job["task"], floor.ran_words(job))
+        self.assertIn("%(ran)s", floor.PLANNER_PROMPTS["stuck"])
+        self.spaces["store"] = entry
+        self.write_config()
         shutil.rmtree(os.path.join(self.root, "builders", "store"))
         self.assertEqual(listed(), [[], []])
 

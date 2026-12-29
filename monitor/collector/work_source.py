@@ -1243,8 +1243,10 @@ class WorkSource:
     def _followed(self, now):
         """v2.0.0 (part 2, K1): the settings the watcher goes by now, the spaces added or moved since the monitor's start too."""
         try:
+            import placelog
             import places
-            return places.as_watched(self.config, places.read_state(self.config), now)
+            st = places.read_state(self.config)
+            return places.as_watched(self.config, st, now, still=placelog.stopped(self.config, st, placelog.read_state(self.config), now))
         except Exception:
             return self.config
 
