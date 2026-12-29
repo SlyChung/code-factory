@@ -230,3 +230,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K4 and K5, the twenty-sixth review: 3 findings, all real and fixed (3 tests failing on the code before): a frozen test moved to a
   file not named as a test file is refused, since pytest does not look there; a file of another name holds tests only while a test in
   it is tagged, not when it calls something `req`; a task given away keeps the result under its old name.
+- 2026-12-29 K4 and K5, the twenty-seventh review: 3 findings, all real and fixed (3 tests failing on the code before): a frozen test moves
+  only to a file named as a test file is or as the one it was in; a tagged file of another name that cannot be read is named; the
+  dashboard counts a requirement the spec dropped as finished as the kit does.

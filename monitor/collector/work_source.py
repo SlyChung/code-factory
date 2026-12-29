@@ -258,6 +258,8 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
         state = board.task_state(rec, tid) or (rec.tasks[tid].get("front") or {}).get("state")
         if _met(r) or state == "done":
             return True
+        if board.specreqs.is_removed(r):        # v2.0.0 (K4): the spec dropped it: its tests are retired, or it had none
+            return closing.finished(rec, tid, r)
         return any(o["status"] == "done" and o.get("kind") in PROVES and r["id"] in (o.get("covers") or [])
                    and _n(o["id"]) > r.get("past", -1)          # v2.0.0 (K4): the spec changed it since
                    for o in by_task.get(tid, []))
@@ -305,9 +307,10 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
         front = t.get("front") or {}
         if by_task.get(tid) or front.get("state") in ("done", "proposed done"):
             return None
-        reqs = _requirements(t)
-        if reqs and all(_met(r) for r in reqs):
-            return {"when": "never", "why": "every requirement is already true in the code"}
+        import floor
+        if floor.all_met(t):
+            return {"when": "never", "why": "every requirement is already true in the code" + (
+                "" if all(_met(r) for r in _requirements(t)) else ", or dropped by the spec")}
         if tid in planner_jobs:
             return {"when": "now", "why": "on the planner's list"}
         phase = task_phase(tid)
@@ -319,7 +322,6 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
         waits = [_link_target(w) for w in front.get("waits_for") or [] if not str(w).startswith("setup:")]
         if waits:
             return {"when": "waits", "why": "when the last orders of %s are picked" % ", ".join(waits)}
-        import floor
         if floor.no_orders_for(t, rec):
             return {"when": "chore", "why": "the %s's chore: no work orders are written for it" % front["component"]}
         return {"when": "later", "why": "not on the planner's list yet"}       # the review of #47 (data 6)

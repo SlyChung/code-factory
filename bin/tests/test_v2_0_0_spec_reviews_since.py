@@ -339,5 +339,33 @@ class TheTwentySixthReview(S.Spec):
         self.filed(oid, self.answer(oid))
 
 
+class TheTwentySeventhReview(S.Spec):
+    judged = TheTwentySixthReview.judged
+
+    def moved(self, to):
+        text = page(test(R1), test(R2, "assert clock() == 2", "two"))
+        oid = self.order(covers=(R1, R2), again=page(test(R2, name="again")))
+        E.TheTwelfthReview.no(self, oid, R2)
+        self.board.report_done(self.vault, oid, self.commit({"shop/tests.py": text}), {R1: "test_a", R2: "test_two"}, "smiths", NOW)
+        self.filed(oid, self.answer(oid))
+        self.git("rm", "-q", "shop/tests.py")
+        return self.judged({to: text})
+
+    def test_one_moved_out_of_a_file_of_another_name_is_refused_too(self):
+        oid = self.moved("shop/checks.py")
+        self.not_ruled(oid, self.answer(oid), "shop/tests.py::")
+
+    def test_one_moved_to_a_file_of_the_same_name_is_the_same_test(self):
+        oid = self.moved("shop/clock/tests.py")
+        self.filed(oid, self.answer(oid))
+
+    def test_a_tagged_file_of_another_name_that_cannot_be_read_is_named(self):
+        import testtags
+        first = self.commit({"a.txt": "a"})
+        sha = self.commit({"shop/tests.py": page(test(R1)) + "def broken(:\n"})
+        self.assertEqual(testtags.changes(self.repo, sha, [first])["unread"], ["shop/tests.py"])
+        self.assertEqual(testtags.tagged(self.repo, sha)[1], ["shop/tests.py"])
+
+
 if __name__ == "__main__":
     unittest.main()
