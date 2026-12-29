@@ -11,17 +11,13 @@ import re
 
 
 def is_repository(path):
-    return os.path.exists(os.path.join(path, ".git"))
+    """Whether a folder is a repository of its own: its .git is a folder (linked)."""
+    return os.path.isdir(os.path.join(path, ".git"))
 
 
 def linked(path):
-    """Whether a folder is a linked worktree: another folder of a repository that is elsewhere, and none of its own."""
-    try:
-        with open(os.path.join(path, ".git"), encoding="utf-8") as h:
-            to = h.read().removeprefix("gitdir:").strip()
-    except (OSError, UnicodeDecodeError):                        # a folder: a repository's own
-        return False
-    return os.path.basename(os.path.dirname(to)) == "worktrees"
+    """Whether a folder is part of a repository that is elsewhere, a linked worktree or a submodule: its .git is a file."""
+    return os.path.isfile(os.path.join(path, ".git"))
 
 
 def has_branch(path, branch):
@@ -59,6 +55,9 @@ def why_not(config, name):
             name, os.path.realpath(s["dir"]), s["dir"])
     if not os.path.isdir(s["dir"]):
         return "the folder of the space %s is missing: %s" % (name, s["dir"])
+    if linked(s["dir"]):
+        return "the folder of the space %s is part of another repository, a worktree or a submodule, and its merges would be that one's: " \
+               "%s" % (name, s["dir"])
     if not is_repository(s["dir"]):
         return "the folder of the space %s is no git repository: %s" % (name, s["dir"])
     return None
@@ -109,7 +108,7 @@ def to_put_right(config, front, who, tid):
 
 def under(top, spaces=(), skip=lambda folder: False):
     """Each repository at any depth in a folder, itself among them, but the ones `spaces` lists. A repository's own folders are not
-    looked in, nor a hidden one, a link or a linked worktree; a repository that holds one of `spaces` is a room's folder kept in git, and no space."""
+    looked in, nor a hidden one, a link, a linked worktree or a submodule; a repository that holds one of `spaces` is a room's folder kept in git, and no space."""
     out = []
     for folder, names, _ in os.walk(top):
         if skip(folder) or folder in spaces or linked(folder):

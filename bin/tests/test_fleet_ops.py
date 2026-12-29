@@ -754,6 +754,14 @@ class TestRepoNew(Sandbox):
         self.assertEqual(self.run_script("fleet-repo-new", "x", "alpha", "--room-in-git").returncode, 0)
         self.assertEqual(self.run_script("fleet-repo-new", "x", "beta").returncode, 0)       # it holds one now
 
+    def test_none_is_made_inside_a_worktree(self):
+        group = os.path.join(self.root, "daemons", "group")
+        os.makedirs(group)
+        with open(os.path.join(group, ".git"), "w") as h:
+            h.write("gitdir: ../main/.git/worktrees/group\n")
+        result = self.refused("x", "alpha", "--dir", "group")
+        self.assertIn("another cannot be made inside it", result.stderr)
+
     def test_a_file_that_would_not_load_is_refused_and_nothing_is_made(self):
         with open(self.toml, "a", encoding="utf-8") as h:
             h.write('\n[spaces.al_pha]\nroom = "y"\n')

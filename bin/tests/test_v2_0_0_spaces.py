@@ -209,6 +209,23 @@ class Orders(Wd.Board):
                 self.assertNotIn("store", [n for n, _ in spaces.found(self.config())])
                 self.assertIn("space.missing", [rule for rule, _ in self.check()])
 
+    def test_a_worktree_or_a_submodule_takes_no_order_and_is_named(self):
+        """Its merges are the other repository's: none is seen as this space's."""
+        import spaces
+        _, oid = self.ordered()
+        store = os.path.join(self.root, "builders", "store")
+        for to in ("../main/.git/worktrees/store", "../.git/modules/store"):
+            with self.subTest(to=to):
+                shutil.rmtree(store)
+                os.makedirs(store)
+                with open(os.path.join(store, ".git"), "w") as h:
+                    h.write("gitdir: %s\n" % to)
+                code, said = self.pick(oid)
+                self.assertNotEqual(code, 0)
+                self.assertIn("is part of another repository", said)
+                self.assertNotIn("store", [n for n, _ in spaces.found(self.config())])
+                self.assertIn("space.missing", [rule for rule, _ in self.check()])
+
     def test_a_repository_with_no_entry_takes_no_order_and_is_named(self):
         _, oid = self.ordered()
         del self.spaces["store"]

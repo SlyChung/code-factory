@@ -32,9 +32,9 @@ def check(config, room, names, folder, in_git=False):
     if not fleetkit.PLAIN_PATH.match(where):
         lib.refuse("%s has a path the merge trigger cannot carry (letters, digits and _ . / - only)" % where)
     inside = where
-    while inside != top and not spaces.is_repository(inside):
+    while inside != top and not (spaces.is_repository(inside) or spaces.linked(inside)):
         inside = os.path.dirname(inside)
-    if inside != top or top in [s["dir"] for s in config.spaces.values()]:
+    if inside != top or spaces.linked(top) or top in [s["dir"] for s in config.spaces.values()]:
         lib.refuse("%s is a repository: another cannot be made inside it" % inside)
     if spaces.is_repository(top) and not in_git and not any(s["dir"].startswith(top + os.sep) for s in config.spaces.values()):
         lib.refuse("%s, the folder of the room %s, is a repository itself. If its own code is the product's, write [spaces.<name>] for "

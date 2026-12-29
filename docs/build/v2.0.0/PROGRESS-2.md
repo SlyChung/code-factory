@@ -46,3 +46,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   holds, with why. That is also what a phase check waiting on such an order is waiting for, so the check itself stays as it was.
 - 2026-12-29, K1, review 12: 1 finding, real, its test failing before the fix: the owner too is refused a space that is not there, or
   is another room's, with `factory board set <task> component=`.
+- 2026-12-29, K1, review 13: 1 finding, real, its test failing before the fix. One rule now for all of them: a space is a repository
+  whose `.git` is its own folder; a worktree or a submodule takes no order, is named by `factory check`, and nothing is made in one.
