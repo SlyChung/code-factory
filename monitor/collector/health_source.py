@@ -1105,15 +1105,14 @@ class HealthSource:
 
     def tracker_now(self):
         """v2.0.0 (part 5, K1): the owner's tracker (bin/tracker.py's record): {tone, text, since}, or None."""
-        try:
-            path, is_set = site.SITE.tracker
-        except (AttributeError, TypeError):
+        path = getattr(site.SITE, "tracker", None)
+        if not path:
             return None
         kit_bin = os.path.join(site.KIT, "bin")
         if kit_bin not in sys.path:
             sys.path.insert(0, kit_bin)
         import tracker
-        return tracker.health_at(path, is_set, self.tz)
+        return tracker.health_at(path, self.tz)
 
     def halt_now(self):
         """V20 (H5): the owner's halt (halt_source.block), read from its record at each request."""

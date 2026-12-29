@@ -96,7 +96,7 @@ class Base(unittest.TestCase):
         return [c for c in (tracker._entry(self.config, key) or {}).get("cards") or () if c.get("up") or not up]
 
     def health(self):
-        return tracker.health_at(tracker.posts_path(self.config), tracker.is_set(self.config))
+        return tracker.health_at(tracker.posts_path(self.config))
 
 
 class UpAndDown(Base):
@@ -204,7 +204,7 @@ class ItsBadDays(Base):
         got = self.health()
         self.assertEqual(got["tone"], "red")
         self.assertIn("no answer since 2027-01-15 08:01", tracker.health_at(
-            tracker.posts_path(self.config), True, __import__("zoneinfo").ZoneInfo("UTC"))["text"])
+            tracker.posts_path(self.config), __import__("zoneinfo").ZoneInfo("UTC"))["text"])
         tracker.settled(self.config, "q1", NOW + 24 * HOUR)
         self.far.start()
         self.pass_(NOW + 25 * HOUR)
@@ -600,7 +600,7 @@ class TheSecondReview(Base):
         for t in (0, 6, 12):
             self.pass_(NOW + t * MIN)
         self.assertIn("since 2027-01-15 08:00", tracker.health_at(
-            tracker.posts_path(self.config), True, __import__("zoneinfo").ZoneInfo("UTC"))["text"])
+            tracker.posts_path(self.config), __import__("zoneinfo").ZoneInfo("UTC"))["text"])
 
     def test_one_wanted_again_as_it_comes_down_goes_up(self):
         self.ask()
@@ -669,6 +669,141 @@ class TheSecondReview(Base):
         session = tracker.client(self.config)
         self.assertEqual(session.target, "/mcp?key=ab%23c%26d%2Be%2F%25")
         self.assertNotIn("ab%23", session.clean("no " + session.target))
+
+
+class TheThirdReview(Base):
+    """What the third review of it found."""
+
+    def put(self, text, now=NOW, **k):
+        return tracker.notice(self.config, "d1", "t", text, now=now, **k)
+
+    def first_lines(self):
+        return [t["notes"].split("\n")[0] for t in self.far.open_tasks()]
+
+    def test_a_caller_that_waits_changes_its_notice(self):
+        self.assertTrue(self.put("one"))
+        self.assertTrue(self.put("two"))
+        self.assertEqual(self.first_lines(), ["two"])
+
+    def test_a_caller_s_post_that_never_landed_goes_up_once_looked_for(self):
+        self.settings(find=trackers.FIND)
+        run = self.far.run
+        self.far.run = lambda name, a: 1 / 0 if name == "add_task" else run(name, a)
+        self.assertFalse(self.put("one"))
+        self.far.run = run
+        self.assertTrue(self.put("one", now=NOW + 11 * MIN))
+        self.assertEqual(self.first_lines(), ["one"])
+
+    def test_a_text_held_replaced_and_wanted_again(self):
+        self.ask(text="write to ann@example.invalid")
+        self.pass_()
+        self.ask(text="clean", now=NOW + 1)
+        self.pass_(NOW + 1)
+        tracker.settled(self.config, "q1", NOW + 2)
+        self.ask(text="write to ann@example.invalid", now=NOW + 3)
+        self.pass_(NOW + 3)
+        self.assertEqual((self.first_lines(), len(self.letters())), ([], 2))
+
+    def test_health_is_clear_once_a_refused_line_is_posted(self):
+        self.far.refuse = "no"
+        tracker.want_progress(self.config, "day-1", "One.", NOW)
+        self.pass_()
+        self.assertEqual(self.health()["tone"], "red")
+        self.far.refuse = None
+        self.pass_(NOW + 6 * MIN)
+        self.assertEqual((self.far.lines, self.health()["tone"]), (["One."], "green"))
+
+    def test_health_is_clear_once_a_refused_notice_is_mailed(self):
+        self.far.refuse = "no"
+        self.ask()
+        self.pass_()
+        self.pass_(NOW + 31 * MIN)
+        self.assertEqual((len(self.letters()), self.health()["tone"]), (1, "green"))
+
+    def test_a_wording_mailed_once_and_wanted_again(self):
+        self.far.stop()
+        self.ask(text="one")
+        self.pass_(NOW + 31 * MIN)
+        self.far.start()
+        for n, text in enumerate(("two", "one")):
+            self.ask(text=text, now=NOW + (n + 1) * HOUR)
+            self.pass_(NOW + (n + 1) * HOUR)
+            self.assertEqual(self.first_lines(), [text])
+
+    def test_one_settled_as_its_post_is_refused_is_forgotten(self):
+        self.far.before = lambda name: tracker.settled(self.config, "q1", NOW)
+        self.far.refuse = "no"
+        self.ask()
+        self.pass_()
+        self.assertIsNone(tracker._entry(self.config, "q1"))
+
+    def test_an_older_line_never_follows_a_newer_one(self):
+        self.far.before = lambda name: tracker.want_progress(self.config, "day-2", "New.", NOW + 1)
+        self.far.refuse = "no"
+        tracker.want_progress(self.config, "day-1", "Old.", NOW)
+        self.pass_()
+        self.far.refuse = self.far.before = None
+        for h in range(1, 4):
+            self.pass_(NOW + h * HOUR)
+        self.assertEqual(self.far.lines, ["New."])
+
+    def test_only_the_tracker_s_own_no_lets_one_go(self):
+        self.ask()
+        self.pass_()
+        tracker.settled(self.config, "q1", NOW)
+        self.far.fails = {"finish_task": (500, -1)}
+        for h in range(1, 6):
+            self.pass_(NOW + h * HOUR)
+        self.far.fails, self.far.refuse = {}, "not now"
+        self.pass_(NOW + 7 * HOUR)
+        self.far.refuse = None
+        self.pass_(NOW + 8 * HOUR)
+        self.assertEqual((self.first_lines(), self.letters()), ([], []))
+
+    def test_one_lost_on_its_way_to_the_kit_is_never_sent_again(self):
+        self.settings(rest='\n[tracker.kit]\ntool = "add_task"\nargs = { title = "{title}", notes = "{text}" }\n')
+        self.far.lose = 1
+        for text in ("one", "two", "two"):
+            self.assertFalse(self.put(text, to="kit"))
+            self.assertTrue(tracker.lost(self.config, "d1"))
+        self.assertEqual(len(self.far.tasks), 1)
+
+    def test_headers_that_come_drop_by_drop_are_not_waited_for(self):
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            s.listen()
+
+            def drip():
+                with contextlib.suppress(OSError):
+                    c, _ = s.accept()
+                    with c:
+                        c.sendall(b"HTTP/1.1 200 OK\r\n")
+                        for n in range(12):
+                            time.sleep(0.4)
+                            c.sendall(b"X-%d: y\r\n" % n)
+            threading.Thread(target=drip, daemon=True).start()
+            began = time.monotonic()
+            with self.assertRaises(trackermcp.Down):
+                trackermcp.Client("http://127.0.0.1:%d/" % s.getsockname()[1], timeout=1).open()
+            self.assertLess(time.monotonic() - began, 3)
+
+    def test_every_name_an_env_file_goes_by(self):
+        for name in (".env", ".envrc", ".env-prod", ".env.local", "prod.env", ".prod.env"):
+            with self.subTest(name=name):
+                path = os.path.join(self.tmp, name)
+                with open(path, "w") as h:
+                    h.write("export DB_PASSWORD=plainwords\n")
+                self.assertIn("secret files", outgoing.refusal(self.config, "sign in with plainwords") or "")
+                os.unlink(path)
+
+    def test_health_needs_no_restart_to_know_a_tracker_is_set(self):
+        self.settings(tables="")
+        self.pass_()
+        self.settings()
+        self.far.stop()
+        self.ask()
+        self.pass_(NOW + 1)
+        self.assertEqual(self.health()["tone"], "red")
 
 
 class WithNoTracker(Base):

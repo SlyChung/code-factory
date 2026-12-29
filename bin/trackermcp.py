@@ -15,7 +15,9 @@ import base64
 import http.client
 import json
 import re
+import socket
 import ssl
+import threading
 import time
 from urllib.parse import quote, urlsplit
 
@@ -49,6 +51,13 @@ class Lost(Trouble):
 
 class Refused(Trouble):
     pass
+
+
+def _hang_up(sock):
+    try:
+        sock.shutdown(socket.SHUT_RDWR)
+    except OSError:
+        pass
 
 
 def _header(value):
@@ -131,15 +140,23 @@ class Client:
                 conn.connect()
             except (OSError, http.client.HTTPException, UnicodeError) as problem:
                 raise Down("the tracker cannot be reached (%s)" % type(problem).__name__) from None
+            sock = conn.sock                      # each read is bounded by itself; this bounds them all
+            late = threading.Timer(self.left(), _hang_up, (sock,))
+            late.daemon = True
+            late.start()
             try:
-                conn.sock.settimeout(self.left())
+                sock.settimeout(self.left())
                 conn.request("POST", self.target, body, headers)
                 got = conn.getresponse()
                 return got.status, got.headers, self._answer(conn, got, message.get("id"))
             except TimeoutError:
                 raise Lost("the tracker did not answer in time") from None
             except (OSError, http.client.HTTPException) as problem:
+                if self.clock() >= self.until:
+                    raise Lost("the tracker did not answer in time") from None
                 raise Lost("the tracker's answer was cut off (%s)" % type(problem).__name__) from None
+            finally:
+                late.cancel()
         finally:
             if conn is not None:
                 conn.close()

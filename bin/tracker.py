@@ -209,9 +209,8 @@ def _want(r, key, title, text, now, own=False, to="owner"):
     if was != digest(post):
         if was is None or was == post.get("mailed") or any(c["digest"] == was for c in post["cards"]):
             post["since"] = now
-        if was is None:
-            post.pop("mailed", None)
-        post.pop("tried", None)
+        for name in ("mailed", "held", "tried"):  # all of the text before it
+            post.pop(name, None)
     r["posts"][key] = post
     return dict(post)
 
@@ -264,7 +263,7 @@ def _next(config, post, now, asked=False):
         if not card.get("up"):
             if _op(config, post).get("find"):
                 return ("look", card) if now - card["t"] >= LOOK_AFTER else (None, None)
-            if card["digest"] != want:
+            if want is None or card["digest"] != want and post.get("to") != "kit":
                 return "forget", card
     for card in post["cards"]:
         if card.get("up") and card["digest"] != want and (want is None or post.get("to") != "kit"):
@@ -304,10 +303,11 @@ def _entry(config, key):
     return read(posts_path(config))["posts"].get(key)
 
 
-def _tidy(r, key):
-    """An entry nothing is wanted of any more, taken off the record."""
+def _tidy(r, key, own=False):
+    """An entry nothing is wanted of any more, taken off the record. own: one a caller waited for, which is not up, too:
+    once that caller has its answer."""
     post = r["posts"].get(key)
-    if post and post["op"] == "notice" and not post["cards"] and (post.get("down") or post.get("own")):
+    if post and post["op"] == "notice" and not post["cards"] and (post.get("down") or own and post.get("own")):
         del r["posts"][key]
 
 
@@ -366,7 +366,10 @@ def _say(config, session, key, post, now):
         ask(config, session, _op(config, post), {"key": key, "text": post["text"]})
     except (Down, Refused):                       # it was not taken
         with record(config) as r:
-            r["posts"][key].pop("done", None)
+            if any(p["op"] == "progress" and not p.get("done") for p in r["posts"].values()):
+                r["posts"].pop(key, None)         # a newer line waits by now
+            else:
+                r["posts"][key].pop("done", None)
         raise
     return "%s: posted" % key
 
@@ -391,6 +394,7 @@ def _put_up(config, session, key, post, clock):
         with record(config) as r:
             live = r["posts"][key]
             live["cards"] = [c for c in live["cards"] if c["token"] != card["token"]]
+            _tidy(r, key)
         raise
     except Lost:
         with record(config) as r:
@@ -415,7 +419,10 @@ def _take_down(config, session, key, card):
     try:
         ask(config, session, config.tracker["takedown"], {"id": card.get("id"), "key": card["token"]})
     except Refused as problem:
-        if ((_entry(config, key) or {}).get("refusals") or 0) + 1 < REFUSALS:
+        with record(config) as r:                 # the tracker's own no, counted by itself: a failure is asked again
+            live = next((c for c in r["posts"][key]["cards"] if c["token"] == card["token"]), card)
+            live["refused"] = (live.get("refused") or 0) + 1
+        if live["refused"] < REFUSALS:
             raise
         _tell(config, key, card, "It is settled or has changed, and your tracker will not take the notice down (%s). If it "
                                  "is still there it is yours to take down." % problem)
@@ -466,7 +473,7 @@ def _bring(config, session, key, clock, asked=False):
 
 def _why_mailed(config, post):
     if post.get("held") == digest(post):
-        return "It was not posted to the tracker: %s." % post["why"]
+        return "It was not posted to the tracker: %s." % post.get("why")
     if any(c["digest"] == digest(post) for c in post["cards"]):
         return ("It was sent to the tracker and no answer came, so it may be up there too%s." % (
             "" if _op(config, post).get("find") else ": it is not sent again"))
@@ -543,6 +550,8 @@ def flush(config, now=None, open_client=client):
         with record(config) as r:
             now = clock()
             _moved(config, r)
+            for key in list(r["posts"]):
+                _tidy(r, key, own=True)
             if is_set(config):
                 r.pop("unset", None)
             else:
@@ -616,7 +625,7 @@ def notice(config, key, title, text, to="owner", now=None):
             finally:
                 post = _entry(config, key) or {"cards": []}
                 with record(config) as r:
-                    _tidy(r, key)
+                    _tidy(r, key, own=True)
             return any(c.get("up") and (to == "kit" or c["digest"] == digest(post)) for c in post["cards"])
     except Exception:
         return False
@@ -632,7 +641,7 @@ def lost(config, key):
 
 # ---------------------------------------------------------------- Health
 
-def health_at(path, set_now, tz=None):
+def health_at(path, tz=None):
     """What Health says: {tone, text, since} from the record, or None when there is nothing to say."""
     try:
         r = read(path)
@@ -646,9 +655,9 @@ def health_at(path, set_now, tz=None):
         return {"tone": "red", "since": at(r["broke"]["since"]).replace(microsecond=0).isoformat(), "text":
                 "the tracker's pass fails since %s (%s): nothing is posted"
                 % (at(r["broke"]["since"]).strftime("%Y-%m-%d %H:%M"), r["broke"]["why"])}
-    if not set_now:
-        if not r.get("unset"):
-            return None
+    if not r.get("unset") and not r.get("place"):
+        return None                               # no pass has run yet
+    if r.get("unset"):
         return {"tone": "", "since": at(r["unset"]).replace(microsecond=0).isoformat(), "text":
                 "no tracker is set since %s: notices go to the owner's mailbox" % at(r["unset"]).strftime("%Y-%m-%d %H:%M")}
     down, posts = r.get("down"), r["posts"].values()
@@ -656,7 +665,8 @@ def health_at(path, set_now, tz=None):
         return {"tone": "red", "since": at(down["since"]).replace(microsecond=0).isoformat(), "text":
                 "the tracker: no answer since %s (%s); notices go to the owner's mailbox"
                 % (at(down["since"]).strftime("%Y-%m-%d %H:%M"), down["why"])}
-    refused = [p for p in posts if p.get("refusals") and not p.get("own")]
+    refused = [p for p in posts if p.get("refusals") and not p.get("own") and not p.get("done") and (
+        p.get("cards") or not p.get("mailed"))]   # what is still to be done and is refused
     if refused:
         return {"tone": "red", "since": None, "text": "the tracker refuses %d post%s: %s" % (
             len(refused), "" if len(refused) == 1 else "s", refused[0].get("why"))}
@@ -787,7 +797,7 @@ def close(config, session, ref, line):
 
 
 def status(config, out):
-    got = health_at(posts_path(config), is_set(config), zone(config))
+    got = health_at(posts_path(config), zone(config))
     print(got["text"] if got else "no tracker is set: notices go to the owner's mailbox", file=out)
     for key, p in sorted(read(posts_path(config))["posts"].items()):
         if p["op"] == "notice":

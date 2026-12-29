@@ -18,3 +18,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   brings the one to the other. 15 of the 72 tests failing on the commit before (12 of the 13 new ones; 3 old ones read the
   record's new shape). The status file's new test found a fault no review did: the monitor could not have started, its
   `Site` taking no `tracker`. Decided: a line of progress is recorded as sent before the call, and sent once or not at all.
+- 2026-12-29 K1, the third review: 11 findings, all real, each fixed (12 of 13 new tests failing on the commit before; the
+  thirteenth asks Health what the code before had to be told). The worst: a notice its caller changed came down and did
+  not go up, and one text held twice stopped every letter. Health reads from the record alone whether a tracker is set.

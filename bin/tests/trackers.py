@@ -77,6 +77,7 @@ class Tracker:
         self.refuse = None                   # a tool's own refusal, said
         self.status = None                   # an HTTP status answered instead of anything
         self.fails = {}                      # {a tool or a method: (HTTP status, JSON-RPC code)} answered for it
+        self.before = None                   # called as each tool's call comes in
         self.closed_too = False              # its search finds closed tasks too
         self.wrap = False                    # its tools answer in one text, as a library wraps it
         self.mirror = False                  # the tool wants an argument in a header too
@@ -169,6 +170,8 @@ class Tracker:
         if self.mirror and name == "add_task" and "Mcp-Param-Title" not in http.headers:
             return error(-32020, "header mismatch: Mcp-Param-Title")
         time.sleep(self.delay)
+        if self.before:
+            self.before(name)
         if self.refuse:
             return result({"content": [{"type": "text", "text": self.refuse}], "isError": True})
         self.calls.append((name, args))

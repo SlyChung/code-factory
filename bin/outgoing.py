@@ -5,12 +5,14 @@ one of the values in the factory's own secret and .env files), a person's addres
 into a home or data folder, rows of data. It reads shapes and known values: a secret spelled out in words, or a person
 named in a sentence, passes. What must not leave is best not written in a task or a question at all.
 """
+import fnmatch
 import glob
 import ipaddress
 import os
 import re
 
 import closing
+import never_served
 
 EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 PHONE_RE = re.compile(r"(?<![\w.+-])(?:\+\d{1,3}[ .-]?(?:\(?\d{1,4}\)?[ .-]?){2,4}\d{2,4}|\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4})(?![\w-])")
@@ -19,6 +21,7 @@ IPV6_RE = re.compile(r"(?<![\w:.])[0-9A-Fa-f:]*:[0-9A-Fa-f:]*:[0-9A-Fa-f:.]*")
 HOME_RE = re.compile(r"(?:/home|/Users)/[^\s/]+|(?<![\w/.])/root(?![\w-])|(?<![\w/])~\w*/|\b[A-Za-z]:\\Users\\", re.I)
 SECRET_NAME = re.compile(r"pass|secret|token|key|credential|dsn|auth|salt|pwd", re.I)
 ENV_LINE = re.compile(r"\s*(?:export\s+)?([A-Za-z_]\w*)\s*=\s*(.*?)\s*$")
+ENV_FILES = [("" if n.startswith(".") else dot) + n for n in never_served.NEVER_NAMES if "env" in n for dot in ("", ".")]
 READ_MOST = 256 * 1024                   # bytes of one secret file
 
 
@@ -34,7 +37,7 @@ def secret_files(config):
             tops |= {folder, os.path.join(folder, "*")}
     for top in tops:
         base, star = (os.path.dirname(top), "/*") if os.path.basename(top) == "*" else (top, "")
-        for name in (".env", ".env.*", "*.env"):
+        for name in ENV_FILES:
             out.update(glob.glob(glob.escape(base) + star + "/" + name))
     return sorted(p for p in out if os.path.isfile(p) and not p.endswith((".example", ".sample", ".template")))
 
@@ -44,10 +47,11 @@ def _values(path):
     file of one bare line is that line. OSError when it cannot be read."""
     with open(path, encoding="utf-8", errors="replace") as h:
         lines = h.read(READ_MOST).splitlines()
+    settings = any(fnmatch.fnmatchcase(os.path.basename(path), name) for name in ENV_FILES)
     lines = [s for s in lines if s.strip() and not s.lstrip().startswith("#")]
     for line in lines:
         m = ENV_LINE.match(line)
-        if m is None or len(lines) == 1 and not path.endswith(".env") and ".env." not in path:
+        if m is None or not settings:
             if len(lines) == 1 and len(line.strip()) >= 6:
                 yield line.strip()
             continue
