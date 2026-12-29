@@ -270,7 +270,7 @@ class Lexer:
         self.in_double_bracket = False
 
     def watch_double_bracket(self, word):
-        only_reserved_before = all(earlier.raw in RESERVED_WORDS for earlier in self.current.words[:-1])
+        only_reserved_before = all(earlier.raw in RESERVED_WORDS or earlier.raw in TIME_OPTIONS for earlier in self.current.words[:-1])
         if word.raw == "[[" and only_reserved_before:
             self.in_double_bracket = True
         elif word.raw == "]]":
@@ -287,7 +287,7 @@ class Lexer:
         word before it in the current command is itself a reserved word (`!`, `time`, ...), so `echo if` or
         `echo {` (an argument, not a keyword) does not.
         """
-        only_reserved_before = all(earlier.raw in RESERVED_WORDS for earlier in self.current.words[:-1])
+        only_reserved_before = all(earlier.raw in RESERVED_WORDS or earlier.raw in TIME_OPTIONS for earlier in self.current.words[:-1])
         if not only_reserved_before:
             return
         if word.raw == "{":
@@ -694,6 +694,7 @@ def is_pathlike(text):
 RESERVED_WORDS = {
     "if", "then", "else", "elif", "fi", "while", "until", "do", "done", "{", "}", "!", "time", "coproc", "esac",
 }
+TIME_OPTIONS = ("-p", "--")
 SKIPPED_STATEMENTS = {"for", "select", "case", "function"}
 
 SHELLS = {"bash", "sh", "zsh", "dash", "ksh", "ash"}
@@ -786,7 +787,9 @@ class Scanner:
 
         words = list(command.words)
         while words and words[0].raw in RESERVED_WORDS:
-            words.pop(0)
+            if words.pop(0).raw == "time":                   # v2.0.0: its own options are no command's name
+                while words and words[0].raw in TIME_OPTIONS:
+                    words.pop(0)
         if not words:
             return cwd
         if words[0].raw in SKIPPED_STATEMENTS:

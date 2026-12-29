@@ -153,3 +153,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 v2.0.0 part 2, K2 and K3, the twenty-first review (3 findings, all real, 3 tests failing before the fixes): a restart asked
   for in a session finds the environment that is there, and only a build is refused it; one of the project's own libraries with no commit
   stops only the rooms that have it; every `factory` command is refused to a space's own code, `down` and `restart` too.
+- 2026-12-29 v2.0.0 part 2, K2 and K3, the twenty-second review (5 findings, all real, one of them older than this branch; 3 tests and 8
+  fence checks failing before the fixes): a suite that fills the disk waits, and so does a submodule whose host does not answer; a version
+  of the project's own is tagged where the owner signs every tag, and a tag that fails is said; `pip-sync` and `piptools` are refused; the
+  fence reads the command after `time -p` (the count is 3,344, and the scanner's pin moved).

@@ -49,7 +49,7 @@ NO_EXEMPTION_RE = re.compile(r"\b(?:eval|source|hash|enable|alias)\b"
                              r"|[^\s(){};&|<>$\"']+\s*\(\s*\)", re.M)
 
 # The kit's pin for bash_scan.py; fence.bash_scan_sha256_prefix overrides it.
-BASH_SCAN_PIN = "1641c1700c3506a6"
+BASH_SCAN_PIN = "fde54f7a6b5a5e0a"
 
 # The rule ids. Every refusal's first line carries one of these in square brackets.
 # the review of #43 (item 1, and the second review's findings 3 and 7): a `factory` command reads CLAUDECODE to tell an
@@ -70,7 +70,7 @@ GIT_TEXT_OPTIONS = {"commit": ("-m", "--message"), "log": ("--grep", "--grep-ref
 PREFIX_EXPANSION_RE = re.compile(r"\$\{!([A-Za-z0-9_]*)[@*]\}")
 GREPS = ("grep", "egrep", "fgrep", "zgrep", "rg")    # may name it as a pattern: they run nothing (rg but --pre)
 # v2.0.0 (part 2, K2): the options that take a value before pip's or conda's own verb
-INSTALLERS = ("pip", "conda", "mamba", "micromamba", "conda-env", "uv", "uvx", "poetry", "pdm", "pipenv", "pipx", "pixi", "easy_install", "ensurepip")
+INSTALLERS = ("pip", "conda", "mamba", "micromamba", "conda-env", "uv", "uvx", "poetry", "pdm", "pipenv", "pipx", "pixi", "easy_install", "ensurepip", "piptools", "pip-sync")
 INSTALLER_WRITES = {"install", "uninstall", "sync", "add", "remove", "create", "update", "upgrade", "rename", "inject", "runpip", "self", "develop"}
 INSTALLER_READS = {"list", "show", "info", "search", "freeze", "check", "help", "tree", "download", "wheel", "run", "activate", "deactivate",
                    "venv", "config", "index", "lock", "shell", "export", "build", "cache", "inspect", "hash", "debug", "tool"}
@@ -1389,7 +1389,7 @@ class Fence:
                     refuse(name, args)
             reads = next((i for i, a in enumerate(args) if a in INSTALLER_READS), len(args))
             unsaid = [a for i, a in enumerate(args[:reads]) if "$" in a and not a.startswith("--") and (not i or args[i - 1] not in INSTALLER_VALUES)]
-            if name in ("easy_install", "ensurepip") or INSTALLER_WRITES & set(args) or unsaid:
+            if name in ("easy_install", "ensurepip", "pip-sync") or INSTALLER_WRITES & set(args) or unsaid:
                 refuse(name, args)
         for c in scan.commands:
             if c.name:                                       # `$`: a word the text does not say

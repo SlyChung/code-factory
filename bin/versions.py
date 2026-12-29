@@ -605,7 +605,7 @@ def no_answer(log, since, code):
     if code == 124:
         raise Waits("building an environment was stopped after %d minutes: it goes on by itself" % (BUILD_SECONDS // 60))
     if re.search(r"NewConnectionError|ConnectTimeout|ReadTimeout|Read timed out|Connection (?:refused|reset|timed out|aborted|broken)|"
-                 r"name resolution|Name or service not known|Max retries exceeded|Conda(?:HTTP|SSL|Connection)Error|ProxyError|SSLError|"
+                 r"name resolution|Could not resolve host|Failed to connect|Name or service not known|Max retries exceeded|Conda(?:HTTP|SSL|Connection)Error|ProxyError|SSLError|"
                  r"HTTP error (?:5\d\d|429)|HTTP (?:5\d\d|429)|IncompleteRead", said) and not re.search(
                      r"ResolutionImpossible|conflicting dependencies|from versions: (?!none)", said):
         raise Waits("the network, or the package index, did not answer (%s): it goes on by itself" % tail(log, 1)[-160:])
@@ -838,15 +838,19 @@ def suite(config, name, env, log, minutes):
         return "%s has no test command (spaces.%s.test), so nothing shows it still works" % (name, name)
     with tempfile.TemporaryDirectory(prefix="versions-") as tmp:
         copy = os.path.join(tmp, name)
-        if _run(["git", "clone", "-q", "--no-hardlinks", "--branch", s["branch"], s["dir"], copy], log):
+        if _run(["git", "clone", "-q", "--no-hardlinks", "--branch", s["branch"], s["dir"], copy], log, timeout=BUILD_SECONDS):
             filled_up(log, tempfile.gettempdir(), envs_dir(config))
             return "%s: no copy of its branch %s could be made: %s" % (name, s["branch"], tail(log))
-        if os.path.exists(os.path.join(copy, ".gitmodules")) and _run(["sh", "-c", SUBMODULES, "sh", s["dir"]], log, cwd=copy):
+        since = os.path.getsize(log)
+        code = _run(["sh", "-c", SUBMODULES, "sh", s["dir"]], log, cwd=copy, timeout=BUILD_SECONDS) if os.path.exists(
+            os.path.join(copy, ".gitmodules")) else 0
+        if code:
             filled_up(log, tempfile.gettempdir(), envs_dir(config))
+            no_answer(log, since, code)
             return "%s: its submodules could not be copied: %s" % (name, tail(log))
         code = _run(["bash", "-c", s["test"]], log, cwd=copy, timeout=minutes * 60, env=dict(surroundings(config, env), PWD=copy))
-    if code:
-        filled_up(log, tempfile.gettempdir(), envs_dir(config))
+        if code:                                         # before the copy goes, and the room it took is there again
+            filled_up(log, tempfile.gettempdir(), envs_dir(config))
     if code == 124:
         return "%s: its suite was stopped after %d minutes (versions.test_minutes)" % (name, minutes)
     return "%s: its suite failed (exit %d): %s" % (name, code, tail(log)) if code else None
@@ -1054,7 +1058,10 @@ def tag(config, got, commits):
             continue
         repo, ref = config.spaces[got["own"][name]]["dir"], "%s-%s" % (name, got["libraries"][name])
         if subprocess.run(["git", "-C", repo, "rev-parse", "--verify", "--quiet", "refs/tags/" + ref], capture_output=True).returncode:
-            subprocess.run(["git", "-C", repo, "tag", ref, commit], capture_output=True)
+            r = subprocess.run(["git", "-C", repo, "-c", "tag.gpgSign=false", "-c", "tag.forceSignAnnotated=false", "tag", ref, commit],
+                               capture_output=True, text=True)
+            if r.returncode:
+                print("!! %s is not tagged %s: %s" % (repo, ref, r.stderr.strip()[-200:]), file=sys.stderr, flush=True)
 
 
 def go_back(config, now=None):
