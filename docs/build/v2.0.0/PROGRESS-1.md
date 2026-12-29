@@ -247,3 +247,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   frozen test's name counts as a change of it.
 - 2026-12-29 K4 and K5, the thirty-third review: 2 findings, both real and fixed by one rule (1 test failing on the code before): each class
   that runs the tests of another in its file has them under its own name.
+- 2026-12-29 K4 and K5, the thirty-fourth review: 2 findings, both real and fixed (2 tests failing on the code before). The reading of tests one
+  class takes from another is one rule now: what a test does is read where it is written, and the class that takes it says only what
+  it adds or gives again.

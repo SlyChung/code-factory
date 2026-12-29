@@ -471,6 +471,28 @@ class TheThirtiethReview(unittest.TestCase):
                 now = testtags.tests(text + more, "t.py")
                 self.assertEqual(where in now and testtags.stands(was[where], now[where]), stands, (name, more))
 
+    def test_what_a_class_takes_is_read_where_it_is_written(self):
+        """The thirty-fourth review: each class says what it adds, and its base what its tests do."""
+        import testtags
+        base, tag = self.TEST % ("TestStore", 1, "put", "put"), "@pytest.mark.req('b-r1')\n"
+        sub = "class TestPg(TestStore):\n    url = 'x'\n"
+        was = testtags.tests(base + tag + sub, "t.py")
+        now = testtags.tests(base.replace("put()", "put() == 2") + tag + sub, "t.py")
+        self.assertEqual([testtags.stands(was[w], now[w]) for w in ("t.py::TestStore::test_put", "t.py::TestPg::test_put")], [False, True])
+        self.assertEqual({t[0] for t in was["t.py::TestPg::test_put"].tags}, {"a-r1", "b-r1"})
+        for text in (base + sub + "\n    def test_put(self):\n        pass\n", base + sub + "\n    if X:\n        def test_put(self):\n            pass\n"):
+            self.assertFalse(testtags.stands(was["t.py::TestPg::test_put"], testtags.tests(text, "t.py")["t.py::TestPg::test_put"]), text)
+        # tagged only by the class that takes it: what it does is read there
+        bare = base.replace("    @pytest.mark.req('a-r1')\n", "")
+        was, now = testtags.tests(bare + tag + sub, "t.py"), testtags.tests(bare.replace("put()", "put() == 2") + tag + sub, "t.py")
+        self.assertFalse(testtags.stands(was["t.py::TestPg::test_put"], now["t.py::TestPg::test_put"]))
+
+    def test_a_class_given_in_both_branches_is_read_in_both(self):
+        import testtags
+        text = self.TEST % ("TestStore", 1, "put", "put") + "if PG:\n    class TestPg(TestStore):\n        u = 1\nelse:\n%s    class TestPg(TestStore):\n        u = 2\n"
+        was, now = testtags.tests(text % "", "t.py"), testtags.tests(text % "    @pytest.mark.skip\n", "t.py")
+        self.assertFalse(testtags.stands(was["t.py::TestPg::test_put"], now["t.py::TestPg::test_put"]))
+
 
 if __name__ == "__main__":
     unittest.main()

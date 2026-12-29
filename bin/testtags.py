@@ -166,37 +166,53 @@ def _tests(tree, path):
     def holds(c):
         return any(isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef)) and x.name.startswith("test") for x in ast.walk(c))
 
-    def walk(body, prefix, tags, above, lent=False, again=()):
+    def tags_on(cs):
+        """The tags some classes put on every test in them."""
+        return frozenset().union(*[of(x.decorator_list) | _tags_in(x.body, of) for x in cs])
+
+    def walk(body, prefix, tags, above, lent=False, again=(), given=(), taken=None):
         """lent: in a class that is not run by itself, whose tests a class of another file may take: the tagged ones are read, under
-        its own name. again: the classes given twice where this stands, which is a part of what each of their tests does."""
+        its own name. again: the classes given twice where this stands, which is a part of what each of their tests does. given: the
+        tests the class has already, from itself or a base before this one. taken: (the tags of the base this is, as text what the
+        class adds to it): a test tagged in its own class is read there, and here only as taken from it."""
         again = _again(body).union(again)
         last = {n.name: n for n in body if isinstance(n, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))}
         for n in body:
             if last.get(getattr(n, "name", None), n) is not n:                # defined again below: this one never runs
                 continue
             if isinstance(n, ast.ClassDef):
-                for c in held(n) if collected(n) else [n]:                 # each class runs what it takes, under its own name
-                    walk([x for x in c.body if c is n or "::".join([path] + prefix + [n.name, getattr(x, "name", "")]) not in out],
-                         prefix + [n.name], tags.union(*[of(x.decorator_list) | _tags_in(x.body, of) for x in held(n)]),
-                         above + ["class %s, again under a condition" % x.name for x in held(n) if x.name in again and (x is n or holds(x))] + [
-                             m for x in held(n) for m in marks(x.decorator_list) + marks(_pytestmark(x.body)) + _switches(
-                             x.body, {getattr(y, "name", "") for z in held(n) for y in z.body}, not testcase(n))], lent or not collected(n))
+                if taken:                         # a class inside a base is read with the base
+                    continue
+                every, had = held(n), set()
+                named = {getattr(y, "name", "") for z in every for y in z.body}
+
+                def on(cs):
+                    """What some of the classes put on their tests, as text."""
+                    return above + ["class %s, again under a condition" % x.name for x in cs if x.name in again and (x is n or holds(x))] + [
+                        m for x in cs for m in marks(x.decorator_list) + marks(_pytestmark(x.body)) + _switches(x.body, named, not testcase(n))]
+                for c in every if collected(n) else [n]:
+                    walk(c.body, prefix + [n.name], tags | tags_on(every), on(every), lent or not collected(n), given=frozenset(had),
+                         taken=None if c is n else (tags | tags_on(held(c)), on([x for x in every if x not in held(c)]) + ["from class " + c.name]))
+                    had |= {x.name for y in c.body for z in _outside(y) for x in [z, *ast.iter_child_nodes(z)] if isinstance(
+                        x, (ast.FunctionDef, ast.AsyncFunctionDef))} | {getattr(y, "name", "") for y in c.body}
             elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name.startswith("test"):
-                where, line = "::".join([path] + prefix + [n.name]), n.lineno
+                if n.name in given:
+                    continue
+                where, line, bears = "::".join([path] + prefix + [n.name]), n.lineno, of(n.decorator_list)
                 if not any(_fixture(_meant(d, marked)) for d in n.decorator_list):          # a fixture may take a test's place
                     real.add(where)
-                got = tags | of(n.decorator_list)
                 if lent:
                     borne.add(where)
                 n = _Untagged(names, marked).visit(copy.deepcopy(n))        # a class may share it with another
-                put(where, Test(where, frozenset(got), "\n".join(above + [ast.dump(n)]), line))
+                put(where, Test(where, frozenset(tags | bears), "\n".join(
+                    taken[1] if taken and taken[0] | bears else above + [ast.dump(n)]), line))
             elif not isinstance(n, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):          # under a condition, a `try`, a `with` or a loop: which, and where in it, is its own
                 on = [type(n).__name__] + [ast.dump(x) for x in (getattr(n, "test", None), getattr(n, "iter", None)) if x is not None] + [
                     ast.dump(x.context_expr) for x in getattr(n, "items", []) if isinstance(x, ast.withitem)]
                 for part in ("body", "handlers", "orelse", "finalbody", "cases"):
                     for x in [getattr(n, part, None)] if part not in ("handlers", "cases") else [h.body for h in getattr(n, part, [])]:
                         if isinstance(x, list):
-                            walk(x, prefix, tags, above + [" ".join(on + [part])], lent, again)
+                            walk(x, prefix, tags, above + [" ".join(on + [part])], lent, again, given, taken)
     walk(tree.body, [], _tags_in(tree.body, of), marks(_pytestmark(tree.body)) + _switches(tree.body))
     return {w: t for w, t in out.items() if w in real and (t.tags or w not in borne)}
 
