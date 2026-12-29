@@ -417,7 +417,8 @@ def repo_of(rec, o):
     if o.get("repo"):
         return o["repo"]
     t = rec.tasks.get(o.get("task") or "") or {}
-    return ((t.get("front") or {}).get("component") or None)
+    name = (t.get("front") or {}).get("component")
+    return None if name == "owner" else name or None         # v2.0.0: an owner's chore, whose run a trade asks for
 
 
 def is_work(o):

@@ -232,6 +232,16 @@ def state_of(config, rid):
     return ("run" if verdict.startswith("ran") else "denied" if verdict.startswith("denied") else "refused"), verdict, letters
 
 
+def ended_at(config, rid):
+    """When a request that ran ended (its verdict's `When`), in seconds; None where that cannot be read."""
+    try:
+        with open(os.path.join(queue(config), config.layout["handled"], rid + ".verdict.md"), encoding="utf-8") as h:
+            m = re.search(r"^\*\*When:\*\* (\S+)Z$", h.read(), re.M)
+        return datetime.datetime.fromisoformat(m.group(1)).replace(tzinfo=datetime.timezone.utc).timestamp() if m else None
+    except (OSError, ValueError):
+        return None
+
+
 def resolve(config, part):
     """-> (the full id, its path) for a number (v16.5: 57 or R-57), an id, or any part of one that names exactly one
     request in the queue (v13). Several matches are refused with the matches listed. A bare number is a request's number

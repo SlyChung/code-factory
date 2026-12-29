@@ -36,7 +36,7 @@ args = sys.argv[1:]
 open(log, "a").write(json.dumps(args) + "\n")
 cmd = args[0] if args else ""
 def target():
-    return args[args.index("-t") + 1].rstrip(":")
+    return args[args.index("-t") + 1].rstrip(":").lstrip("=")
 if cmd == "list-sessions":
     for n in sessions():
         out(n)
@@ -65,6 +65,8 @@ elif cmd == "display-message":
     print(os.environ.get("FAKE_PANE", "claude"))
 elif cmd == "kill-session":
     save([n for n in sessions() if n != target().lstrip("=")])
+elif cmd == "list-panes" and "-a" in args:
+    pass                                  # v21.8: no pane of its own to name, so what runs in a session cannot be read
 elif cmd == "list-panes":                 # the first-day faults brief (K6): a live pane for each session up
     if target().lstrip("=") in sessions():
         out("0")
@@ -294,7 +296,10 @@ class TestUp(Sandbox):
 
     def test_the_env_is_activated_for_an_agent_that_has_one(self):
         self.run_up("up", "builders", "store")
-        sent = [a[a.index("-l") + 1] for a in self.lines("tmux.log") if a[0] == "send-keys" and "-l" in a]   # v20.3
+        sent = []                                 # v21.8 (K1): the launch line is in a file, and its name is typed
+        for name in ("builders", "store"):
+            with open(os.path.join(self.root, "_tools", "launch", name + ".sh")) as h:
+                sent.append(h.read())
         self.assertIn("conda activate toy_builders", sent[0])
         self.assertNotIn("conda activate", sent[1])
 
@@ -359,6 +364,62 @@ class TestUp(Sandbox):
     def test_a_quoted_prompt_reaches_claude_as_one_argument(self):
         self.run_up("up", "millwright", CLAUDE_ARGS="'install release 9; read upgrade.toml'")
         self.assertEqual(self.launched()["millwright"]["argv"][-1], "install release 9; read upgrade.toml")
+
+    def at_a_terminal(self, line, **env):
+        """The line typed in a shell that was started with these in its environment, at a terminal of its own, as a tmux
+        window's is."""
+        e = dict(os.environ, PATH=self.path, FAKE_SB=self.sb, FACTORY_TOML=self.toml, TMPDIR=self.sb, **env)
+        ours, theirs = os.openpty()
+        try:
+            os.write(ours, (line + "\nexit $?\n").encode())
+            r = subprocess.run(["bash", "--norc", "--noprofile"], stdin=theirs, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               text=True, env=e, timeout=120, start_new_session=True)
+        finally:
+            os.close(ours)
+            os.close(theirs)
+        return r.returncode, r.stdout, r.stderr
+
+    def left_over(self, *args, **env):
+        return self.at_a_terminal(" ".join(["bash", FACTORY_UP] + list(args)), **env)
+
+    def test_a_first_prompt_left_over_in_the_shell_is_given_to_no_agent(self):
+        # v21.11 (K1): an install's prompt, kept by the tmux server its start had started, was given to the planner
+        code, out, err = self.left_over("up", "store", CLAUDE_ARGS="'install release 9'", FACTORY_START_MODEL="haiku")
+        self.assertEqual(code, 0, err)
+        self.assertIn("CLAUDE_ARGS is left over", err)
+        self.assertEqual(self.launched()["store"]["argv"], ["-n", "toy-store", "--model", "opus"])
+
+    def test_one_given_to_the_command_or_said_to_be_the_kit_s_job_is_used(self):
+        self.left_over("up", "--job", "store", CLAUDE_ARGS="'the job'", FACTORY_START_MODEL="haiku")
+        self.assertEqual(self.launched()["store"]["argv"], ["-n", "toy-store", "--model", "haiku", "the job"])
+        self.at_a_terminal("CLAUDE_ARGS=\"'typed now'\" bash %s up millwright" % FACTORY_UP, CLAUDE_ARGS="'old'")
+        self.assertEqual(self.launched()["millwright"]["argv"][-1], "typed now")
+
+    def test_one_typed_in_front_of_a_wrapper_is_used(self):
+        # the review of v21.11: timeout, or a script, is started with it too, and is no shell it was left over in
+        e = dict(os.environ, PATH=self.path, FAKE_SB=self.sb, FACTORY_TOML=self.toml, TMPDIR=self.sb)
+        e.pop("CLAUDE_ARGS", None)
+        subprocess.run(["bash", "-c", "CLAUDE_ARGS=\"'typed now'\" timeout 100 bash -c 'bash %s up store; exit $?'; exit $?"
+                        % FACTORY_UP], env=e, capture_output=True, timeout=120, start_new_session=True)
+        self.assertEqual(self.launched()["store"]["argv"][-1], "typed now")
+
+    def test_one_left_over_is_dropped_behind_a_wrapper_too(self):
+        code, out, err = self.at_a_terminal("timeout 100 bash %s up vault" % FACTORY_UP, CLAUDE_ARGS="'old'")
+        self.assertIn("CLAUDE_ARGS is left over", err)
+        self.assertNotIn("old", self.launched()["vault"]["argv"])
+
+    def test_one_given_to_a_script_that_cron_or_ssh_runs_is_used(self):
+        # the review of v21.11: the script is its session's first process, and was started with it on purpose
+        script = os.path.join(self.sb, "start.sh")
+        with open(script, "w") as h:
+            h.write("bash %s up store\nexit $?\n" % FACTORY_UP)
+        e = dict(os.environ, PATH=self.path, FAKE_SB=self.sb, FACTORY_TOML=self.toml, TMPDIR=self.sb, CLAUDE_ARGS="'the job'")
+        subprocess.run(["bash", script], env=e, capture_output=True, timeout=120, start_new_session=True)
+        self.assertEqual(self.launched()["store"]["argv"][-1], "the job")
+        with open(script) as h:                            # and one a shell reads from its input
+            text = h.read().replace("up store", "up vault")
+        subprocess.run(["bash", "-s"], input=text, text=True, env=e, capture_output=True, timeout=120, start_new_session=True)
+        self.assertEqual(self.launched()["vault"]["argv"][-1], "the job")
 
     def test_already_up_is_skipped(self):
         open(os.path.join(self.sb, "sessions"), "w").write("toy-store\n")

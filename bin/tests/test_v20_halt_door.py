@@ -56,8 +56,8 @@ TYPISTS = {
 EXEMPT = {
     ("bin/factory-up", "stop_one"): "factory down is unchanged: Escape and /exit end a session, they start no work",
     ("bin/factory-up", "start_mcp"): "the factory's MCP server is no model session; its tools ask the door to poke",
-    ("bin/floor.py", "session_stop"): "factory-up down: a session ended, no work started",
-    ("bin/repair.py", "stop"): "v20.5: factory-up down before the millwright is started with its order: no work started",
+    ("bin/floor.py", "session_stop"): "factory-up close: a session ended, no work started",
+    ("bin/repair.py", "stop"): "v20.5: factory-up close before the millwright is started with its order: no work started",
     ("bin/usagecheck.py", "start"): ("v21.6: factory up's usage check session, started with no prompt: it asks nothing until "
                                      "type_line types its line, which asks the door"),
     ("bin/fleetmodels.py", "restart"): ("a trial's restart (factory-up restart: Escape and /exit typed into the old "
@@ -174,7 +174,7 @@ def typing_nodes(nodes, typed_names=(), skip=()):
             if "claude" in words or any(finds_claude(e) for e in n.elts):
                 out.append("the CLI run")
             if any(isinstance(e, ast.Call) and "factory-up" in constants(e) for e in n.elts) and (
-                    "up" in words or "restart" in words or "down" in words):
+                    "up" in words or "restart" in words or "down" in words or "close" in words):
                 out.append("factory-up")
         elif isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in skip and COMMAND_TEXT.search(n.value):
             out.append("a command in a string (%s)" % COMMAND_TEXT.search(n.value).group(0).strip(" /'\"\n")[:40])

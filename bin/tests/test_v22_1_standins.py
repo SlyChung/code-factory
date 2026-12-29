@@ -33,6 +33,7 @@ PLAYED = [
     ["list-clients", "-t", "toy-builders:", "-F", "#{client_activity}"],
     ["display-message", "-p", "-t", "toy-wright:", "#{window_activity}"],
     ["display-message", "-p", "-t", "toy-builders:", "#{window_activity}"],
+    ["list-panes", "-a", "-F", "#{pane_pid} #{@kept} #{session_name}"],
     ["send-keys", "-t", "toy-builders:", "-l", "take the next: it's \"yours\" \u2014 $HOME"],
     ["send-keys", "-t", "toy-builders:", "-l", "/clear"],
     ["send-keys", "-t", "elsewhere-builders:", "-l", "/clear"],

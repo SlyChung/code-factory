@@ -526,6 +526,8 @@ def v19_1_board():
         B("v22.3 board: and a phase's two lists", agent, "factory board lists 1", 0)
         for what in ("propose", "approve"):
             B("v22.3 board: to %s them is the owner's" % what, agent, "factory board lists 1 %s" % what, 2, "BOARD")
+        B("v21.11 board: and the commands' help", agent, "factory board --help", 0)
+        B("v21.11 board: and another type's command's", agent, "factory board add goal -h", 0)
     B("v19.3 board: the planner sets a task's field", "planner", "factory board set bell-t7 rank=3", 0)
     B("v19.3 board: the planner sets no priority (the vault's)", "planner", "factory board priority bell-t7 3", 2,
       "BOARD")
@@ -3076,7 +3078,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           review_48b_disguised, review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3148
+CHECKS = 3158
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

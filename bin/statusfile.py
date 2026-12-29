@@ -201,7 +201,7 @@ def _sessions():
     if collector not in sys.path:
         sys.path.insert(0, collector)
     import health_source
-    return health_source.tmux_sessions()
+    return health_source.agent_sessions()
 
 
 def _unreadable(config):
@@ -240,7 +240,7 @@ def red(config, rec, now, was=(), collected=None):
     factory_site.use(factory_site.from_config(config))
     try:
         hs = health_source.HealthSource(config.correspondence, tz, vault=config.vault_dir, clock=lambda: now,
-                                        sessions=health_source.tmux_sessions)
+                                        sessions=health_source.agent_sessions)
         here = factory_site.SITE                  # the floor and the prompts by their own readers: one that cannot be
         doc = {"now": _iso(config, now), "watch": hs.watch_now(), "stuck": hs.stuck_now(),     # read is said, where
                "floor": health_source.hold_floor(floor.health_at(                              # Health shows nothing

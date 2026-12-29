@@ -352,6 +352,39 @@ class TheBrief(Inspected):
         self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout
 
+    def test_a_run_recorded_met_is_not_asked_for_again(self):
+        r = {"id": "alpha-t1-r3", "text": "It is installed", "lines": ["  run:: owner", "  met:: he ran it on 12-20, exit 0"]}
+        self.assertIn("its row is `passing` where the place it is met at shows that he ran it, with exit 0",
+                      " ".join(self.ins._marks(r, self.ins.MET, met=True)))
+
+    def test_it_names_a_run_of_the_owner_s_that_ended_well(self):
+        r = self.run_board("add", "requirement", "alpha-t1", "The clock is installed", "--run-owner", where="planner")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.reqs.append("alpha-t1-r3")
+        first = self.report()
+        self.filed(first, self.answer(first))
+        oid = self.report("code", files={"store/clock.py": "a = 3\n"})
+
+        def said(result, at, on=None):
+            with self.board.locked(self.vault):
+                self.board._save_many(self.vault, self.rec(), [("runs", {
+                    "id": "a-run", "by": "smiths", "request": "a-run.md", "result": result, "result_at": at, "orders": [first],
+                    "at": NOW})], "test", NOW, "run")
+            return self.brief(on or oid)
+        self.assertIn("its row is `owner run`, with its `run`", self.brief(oid))
+        words = "or `passing` where one that ended with exit 0 is that run, made on the code as it is now: a-run (%s, 2027-01-15 08:00 UTC)" % first
+        self.assertNotIn("a-run", said("ran, exit 2", NOW))
+        self.assertIn(words, said("ran, exit 0", NOW))
+        self.board.rule(self.vault, oid, "deny", "no", "inspector", NOW + MIN, failed=["alpha-t1-r1"], denials_before_stuck=9)
+        self.report("code", files={"store/clock.py": "a = 4\n"}, oid=oid, at=NOW + 2 * MIN)
+        self.assertNotIn("a-run", self.brief(oid), "run before the denial: the code has changed since")
+        self.assertIn("a-run", said("ran, exit 0", NOW + 3 * MIN))
+        with self.board.locked(self.vault):                  # the denied order withdrawn, another in its place
+            o = json.loads(json.dumps(self.o(oid)))
+            new = dict(o, id="wo-%d" % 99, rulings=[])
+            self.board._save_many(self.vault, self.rec(), [("orders", dict(o, status="withdrawn")), ("orders", new)], "test", NOW, "set")
+        self.assertNotIn("a-run", said("ran, exit 0", NOW, "wo-%d" % 99), "it ran on the code of the order denied")
+
     def test_it_gives_the_order_whole(self):
         oid = self.report()
         said = self.brief(oid)

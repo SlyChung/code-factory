@@ -72,19 +72,25 @@ def exceptions():
 
 # ---------------------------------------------------------------- the lists, worked out from the record
 
-def homes(rec):
+def homes(rec, on=()):
     """{task: the goal it is worked under now}: its own, or the goal that received it last (`carried forward::`), by the
-    rules floor.carried_home reads the notes by. One built and listed before a line written by hand sent on what is left of it, like
-    the owner's run, `stays` where it was built."""
+    rules of vaultnotes.carried_ways. One built and listed before a line written by hand sent on what is left of it, like
+    the owner's run, `stays` where it was built. on: see ways."""
     out = {}
-    for tid, way in ways(rec).items():
+    for tid, way in ways(rec, on).items():
         stays = rec.tasks[tid].get("stays")
         out[tid] = stays if stays in rec.goals else way[-1]
     return out
 
 
-def ways(rec):
-    """{task: [its own goal, then each that received it, in order]}, by the goals' `carried forward::` lines."""
+def ways(rec, on=()):
+    """{task: [its own goal, then each that received it, in order]}, by the goals' `carried forward::` lines. A goal of
+    a phase with no lists gives a task on only once it is accomplished or the phase is closed: until then the task is worked
+    there, as a line may carry one requirement of it (v21.11, K2). With lists it is given on at once: only a close, or the
+    owner, writes such a line (board._homed). on: phases read as if they had lists."""
+    over = over_or_listed(rec) | set(on)
+    state = {gid: "accomplished" if str((g.get("front") or {}).get("phase") or "") in over else (g.get("front") or {}).get("state")
+             for gid, g in rec.goals.items()}
     goals, out = {}, {tid: [board._goal_of(t)] for tid, t in rec.tasks.items()}
     for gid, g in rec.goals.items():
         text = [l for l in board.body_lines(g) if "carried forward::" in l]
@@ -93,10 +99,14 @@ def ways(rec):
         except vaultnotes.Malformed:
             after = []
         goals[gid] = {"after": after, "carried": vaultnotes.parse_carried(text)[0]}
-    for task, chain in vaultnotes.carried_chain(goals, {t: w[0] for t, w in out.items() if w[0]}).items():
-        if task in out:
-            out[task] += [to for _, to, _ in chain if to in rec.goals]
+    for task, way in vaultnotes.carried_ways(goals, {t: w[0] for t, w in out.items() if w[0]}, state).items():
+        out[task] += way
     return out
+
+
+def over_or_listed(rec):
+    """The phases whose goals give a task on whether or not they are accomplished (ways)."""
+    return {str(p.get("number")) for p in rec.phases.values() if p.get("closed") or p.get("lists")}
 
 
 def from_a_close(item):
@@ -515,13 +525,19 @@ def _approve(rec, p, who, now, limit):
                                                                             ", ".join(left[:12]), n))
     p.update(lists={"approved": now, "by": who}, limit=limit)
     p.pop("asked", None)
-    out = []
+    out, goals, then = [], {}, homes(rec, on=(n,))
     for t in st.tasks(n):
-        if st.done(t) and not rec.tasks[t].get("list"):
-            item = _copy(rec.tasks[t])
+        item, at = _copy(rec.tasks[t]), st.homes[t]
+        if then[t] != at and st.done(t):          # an older line sends it on from here: listed here, it is worked here
+            item["stays"] = at                    # built: what the line sends on is what is left of it (homes)
+        elif then[t] != at:
+            _unsaid(goals.setdefault(at, _copy(rec.goals[at])), t)
+            _said(goals[at], now, "%s stays: its `carried forward::` line came off when phase %s's lists were approved" % (t, n))
+        if st.done(t) and not item.get("list"):
             item["list"] = {"on": MUST, "for": [], "because": None, "by": "kit", "at": now, "before": True}
+        if item != rec.tasks[t]:
             out.append(("tasks", item))
-    return out
+    return out + [("goals", g) for _, g in sorted(goals.items())]
 
 
 def lists(vault, number, what, who, now, limit=10):
@@ -795,6 +811,7 @@ def merge(vault, tid, into, why, who, now, ticked=()):
         if len(rec.tasks[tid].get("carried") or []) > len(target.get("carried") or []):
             had = {c.get("phase"): c.get("requirements") or 0 for c in target.get("carried") or []}         # merging starts no count again
             target["carried"] = [dict(c, requirements=had.pop(c.get("phase"), 0)) for c in rec.tasks[tid]["carried"]]
+        board.stands(rec, target, "merge")
         front = target["front"]
         for key in ("builds", "tables", "replaces"):          # what of the spec it was to build, and the tests it may replace
             more = [x for x in (rec.tasks[tid].get("front") or {}).get(key) or [] if x not in (front.get(key) or [])]

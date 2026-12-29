@@ -59,6 +59,8 @@ class Carried(C.Checking):
         self.assertIn(("6", "shop-g2"), self.floor.taskless_goals(self.rec()))
         self.cmd("keeper", "edit", "shop-g1", "## Requirements", "carried forward:: [[shop-t2]] - later · to [[shop-g2]]\n## Requirements",
                  now=NOW + MIN)
+        self.assertEqual(self.closing.of(self.rec()).phase("shop-t2"), "5", "worked where it is while that goal works (v21.11)")
+        self.accomplished("shop-g1")
         self.assertEqual(self.closing.of(self.rec()).phase("shop-t2"), "6")
         self.assertIn(("6", "shop-g2"), self.floor.taskless_goals(self.rec()))
         self.assertIn("it has no tasks", unplanned.why_not(self.rec(), "shop-g2"))
@@ -122,6 +124,149 @@ class Carried(C.Checking):
         self.assertNotEqual(self.closing.of(self.rec()).phase("shop-t2"), "6")
         self.assertNotIn("list", self.t("shop-t2"), "the owner may, and it leaves the list it was on")
 
+    def accomplished(self, goal):
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            rec.goals[goal]["front"]["state"] = "working"
+            self.board._save(self.vault, rec, "goals", rec.goals[goal], "test", NOW, "set", {})
+        self.cmd("owner", "set", goal, "state=accomplished")
+
+    def test_approving_the_lists_leaves_a_task_an_older_line_sends_on_where_it_was_listed(self):
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            rec.phases["phase-5"]["lists"] = None
+            rec.goals["shop-g1"]["body"].append({"text": ["carried forward:: [[shop-t2]] - its last requirement · to [[shop-g2]]"]})
+            self.board._save_many(self.vault, rec, [("phases", rec.phases["phase-5"]), ("goals", rec.goals["shop-g1"])], "test", NOW, "set", {})
+        self.assertEqual(self.closing.of(self.rec()).phase("shop-t2"), "5")
+        self.cmd("owner", "lists", "5", "approve")
+        self.assertEqual(self.closing.of(self.rec()).phase("shop-t2"), "5", "the owner approved it here")
+        self.assertEqual(self.t("shop-t2")["list"]["on"], "must")
+
+    def sent_on_before_the_lists(self):
+        """shop-t2 not built, and an older line of shop-g1 sends it to shop-g2; then the owner approves phase 5's lists."""
+        self.line = "carried forward:: [[shop-t2]] - its last requirement \u00b7 to [[shop-g2]]"
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            rec.phases["phase-5"]["lists"] = None
+            rec.goals["shop-g1"]["body"].append({"text": [self.line]})
+            self.board._save_many(self.vault, rec, [("phases", rec.phases["phase-5"]), ("goals", rec.goals["shop-g1"])], "test", NOW, "set", {})
+        self.cmd("owner", "lists", "5", "approve")
+
+    def test_every_reader_has_it_where_it_is_worked(self):
+        import board_source
+        import fleetcheck
+        self.sent_on_before_the_lists()
+        self.assertNotIn(self.line, "\n".join(self.board.body_lines(self.rec().goals["shop-g1"])))
+        self.assertIn("shop-t2 stays", self.rec().goals["shop-g1"]["log"][-1])
+        d = board_source.Derive.__new__(board_source.Derive)
+        d.v = board_source.read_vault(self.vault)
+        self.assertEqual(d.home(d.v["tasks"]["shop-t2"]), "shop-g1")
+        self.accomplished("shop-g2")
+        self.assertEqual([f for f in fleetcheck.check_vault(self.config(), None) if f["rule"] == "board.accomplished" and "shop-t2" in str(f)], [])
+
+    def test_the_monitor_shows_one_built_where_it_was_built(self):
+        import board_source
+        self.confirmed("shop-t2")
+        self.sent_on_before_the_lists()
+        self.assertEqual(self.t("shop-t2")["stays"], "shop-g1")
+        d = board_source.Derive.__new__(board_source.Derive)
+        d.v = board_source.read_vault(self.vault)
+        self.assertEqual(d.home(d.v["tasks"]["shop-t2"]), "shop-g1")
+
+    def test_a_line_written_after_the_lists_moves_it_at_once_where_it_says(self):
+        self.sent_on_before_the_lists()
+        with self.board.locked(self.vault):
+            g = json.loads(json.dumps(self.rec().goals["shop-g2"]))
+            g.update(id="shop-g3", note="Board/Goals/shop-g3.md")
+            g["front"].update(id="shop-g3", after=[])
+            self.board._save(self.vault, self.rec(), "goals", g, "test", NOW, "add", {})
+        line = "carried forward:: [[shop-t2]] - now \u00b7 to [[shop-g3]]\n## Requirements"
+        self.no("stays in phase 5", "planner", "edit", "shop-g1", "## Requirements", line)
+        self.cmd("owner", "edit", "shop-g1", "## Requirements", line)
+        self.assertEqual(self.closing.of(self.rec()).homes["shop-t2"], "shop-g3")
+        self.assertNotIn("list", self.t("shop-t2"), "phase 5's list is none of phase 6's")
+
+    def test_it_is_given_on_as_any_other_once_its_goal_has_no_lists(self):
+        self.sent_on_before_the_lists()
+        self.cmd("owner", "edit", "shop-g1", "## Requirements", self.line + "\n## Requirements")
+        self.assertEqual(self.closing.of(self.rec()).homes["shop-t2"], "shop-g2")
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            eight = dict(rec.phases["phase-6"], id="phase-8", number="8", order=8.0)
+            self.board._save_many(self.vault, rec, [("phases", eight)], "test", NOW, "set", {})
+        self.no("shop-t2 would come back", "owner", "set", "shop-g1", "phase=8")
+        self.cmd("owner", "edit", "shop-g1", self.line, "Its last part goes with the shop.")
+        self.cmd("owner", "set", "shop-t2", "goal=shop-g2")
+        self.cmd("owner", "set", "shop-g1", "phase=8")
+        self.assertEqual(self.closing.of(self.rec()).homes["shop-t2"], "shop-g2")
+        self.cmd("owner", "edit", "shop-g2", "## Requirements", "carried forward:: [[shop-t2]] - later \u00b7 to [[clock-g1]]\n## Requirements")
+        self.accomplished("shop-g2")
+        self.assertEqual(self.closing.of(self.rec()).homes["shop-t2"], "clock-g1")
+
+    def test_a_phase_and_an_after_set_together_each_do_what_they_do(self):
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            for g in rec.goals.values():
+                g["front"]["after"] = []
+            rec.goals["shop-g1"]["front"]["state"] = "accomplished"
+            rec.goals["shop-g1"]["body"].append({"text": ["carried forward:: [[shop-t2]] - later"]})
+            seven = dict(rec.phases["phase-6"], id="phase-7", number="7", order=7.0)
+            self.board._save_many(self.vault, rec, [("goals", g) for g in rec.goals.values()] + [("phases", seven)], "test", NOW, "set", {})
+        self.cmd("owner", "set", "shop-g2", "phase=7", 'after=["[[shop-g1]]"]')
+        self.assertEqual(self.closing.of(self.rec()).homes["shop-t2"], "shop-g2")
+        self.assertNotIn("stays", self.t("shop-t2"))
+
+    def test_a_goal_moved_into_a_phase_with_lists_keeps_what_it_works_on(self):
+        self.sent_on_before_the_lists()
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            rec.phases["phase-5"]["lists"] = None
+            rec.goals["shop-g1"]["body"].append({"text": [self.line]})
+            seven = dict(rec.phases["phase-6"], id="phase-7", number="7", order=7.0, opened="2026-12-01", lists={"by": "owner", "at": NOW})
+            self.board._save_many(self.vault, rec, [("phases", rec.phases["phase-5"]), ("goals", rec.goals["shop-g1"]), ("phases", seven)], "test", NOW, "set", {})
+        self.assertEqual(self.closing.of(self.rec()).homes["shop-t2"], "shop-g1")
+        self.cmd("owner", "set", "shop-g1", "phase=7")
+        self.assertEqual(self.closing.of(self.rec()).homes["shop-t2"], "shop-g1")
+        self.assertEqual(self.t("shop-t2")["list"]["on"], "must")
+
+    def test_a_goal_moved_and_signed_off_at_once_gives_on_what_its_lines_carry(self):
+        self.sent_on_before_the_lists()
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            rec.phases["phase-5"]["lists"] = None
+            rec.goals["shop-g1"]["front"]["state"] = "working"
+            rec.goals["shop-g1"]["body"].append({"text": [self.line]})
+            seven = dict(rec.phases["phase-6"], id="phase-7", number="7", order=7.0, opened="2026-12-01", lists={"by": "owner", "at": NOW})
+            self.board._save_many(self.vault, rec, [("phases", rec.phases["phase-5"]), ("goals", rec.goals["shop-g1"]), ("phases", seven)], "test", NOW, "set", {})
+        self.cmd("owner", "set", "shop-g1", "phase=7", "state=accomplished")
+        self.assertEqual(self.closing.of(self.rec()).homes["shop-t2"], "shop-g2")
+
+    def test_a_goal_moved_into_a_closed_phase_gives_on_what_its_lines_carry(self):
+        self.sent_on_before_the_lists()
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            rec.phases["phase-5"]["lists"] = None
+            rec.goals["shop-g1"]["body"].append({"text": [self.line]})
+            four = dict(rec.phases["phase-6"], id="phase-4", number="4", order=4.0, opened="2026-12-01", closed="2026-12-02")
+            self.board._save_many(self.vault, rec, [("phases", rec.phases["phase-5"]), ("goals", rec.goals["shop-g1"]), ("phases", four)], "test", NOW, "set", {})
+        self.assertEqual(self.closing.of(self.rec()).homes["shop-t2"], "shop-g1")
+        self.cmd("owner", "set", "shop-g1", "phase=4")
+        self.assertEqual(self.closing.of(self.rec()).homes["shop-t2"], "shop-g2")
+        self.assertNotIn("list", self.t("shop-t2"))
+
+    def test_a_phase_closed_without_lists_gives_a_task_on_off_its_list(self):
+        self.sent_on_before_the_lists()
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            rec.phases["phase-5"]["lists"] = None                         # proposed by the planner, never approved
+            rec.goals["shop-g1"]["body"].append({"text": [self.line]})
+            self.board._save_many(self.vault, rec, [("phases", rec.phases["phase-5"]), ("goals", rec.goals["shop-g1"])], "test", NOW, "set", {})
+        self.assertTrue(self.t("shop-t2")["list"])
+        self.cmd("owner", "sign", "5", "close")
+        self.assertEqual(self.closing.of(self.rec()).phase("shop-t2"), "6")
+        self.assertNotIn("list", self.t("shop-t2"))
+        self.assertIn("shop-t2", self.closing.of(self.rec()).unlisted("6"))
+
     def owner_run_carried(self, tid):
         """tid is built, and a line of shop-g1 sends its owner's run to shop-g2, in phase 6."""
         self.confirmed(tid)
@@ -147,7 +292,9 @@ class Carried(C.Checking):
                 t.pop("list", None)
             self.board._save_many(self.vault, rec, [("phases", rec.phases["phase-5"])] + [("tasks", t) for t in rec.tasks.values()], "test", NOW, "set", {})
         self.owner_run_carried("shop-t2")
-        self.assertEqual(self.closing.of(self.rec()).phase("shop-t2"), "6", "with no lists it goes, as in v22.2")
+        self.assertEqual(self.closing.of(self.rec()).phase("shop-t2"), "5", "with no lists it goes once its goal is accomplished")
+        self.accomplished("shop-g1")
+        self.assertEqual(self.closing.of(self.rec()).phase("shop-t2"), "6")
         self.cmd("planner", "list", "shop-t2", "must", "--for", P.R2)
         self.assertEqual(self.closing.of(self.rec()).phase("shop-t2"), "5")
         self.assertNotIn(("shop-g1", P.R2), self.closing.of(self.rec()).uncovered("5"))
@@ -166,6 +313,7 @@ class Carried(C.Checking):
                 rec.goals[gid] = g
             for giver, to in lines:
                 rec.goals[giver]["body"].append({"text": ["carried forward:: [[shop-t2]] - what is left · to [[%s]]" % to]})
+                rec.goals[giver]["front"]["state"] = "accomplished"       # with no lists a goal gives on only then (v21.11)
             rec.phases["phase-5"]["lists"] = None
             rec.tasks["shop-t2"]["front"]["goal"] = lines[0][0]
             rec.tasks["shop-t2"].pop("list")
@@ -375,8 +523,10 @@ class Carried(C.Checking):
 
     def test_a_carried_task_is_not_moved_by_its_goal_s_name(self):
         self.closed_with_a_gap()
-        self.no("is worked there, so its `goal` moves nothing", "planner", "set", self.a, "goal=clock-g1")
-        self.no("factory board edit shop-g1", "owner", "set", self.a, "goal=clock-g1")
+        self.no("is worked there, so its `goal` moves nothing", "planner", "set", self.a, "goal=shop-g1")
+        self.no("factory board edit shop-g1", "owner", "set", self.a, "goal=shop-g1")
+        self.cmd("owner", "set", self.a, "goal=clock-g1")            # no line of that goal sends it on
+        self.assertEqual(self.closing.of(self.rec()).homes[self.a], "clock-g1")
 
     def test_what_left_the_list_is_no_task_done_on_efficiency(self):
         import efficiency_records

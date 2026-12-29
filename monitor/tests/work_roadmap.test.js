@@ -17,6 +17,14 @@ test("oldest first: the finished phase and the upgrade by their days, Now, the o
   assert.deepEqual([up.kicker, up.text], ["FACTORY UPGRADE · 2026-11-15", "kit v19.4"]);
 });
 
+test("a finished phase with no day of closing goes by the day its last goal was accomplished", () => {
+  const d = doc();
+  const p = d.phases.find((x) => x.state === "finished");
+  p.closed = null;
+  p.accomplished = "2026-11-20";                                     // v21.11: the upgrade's day is 2026-11-15
+  assert.deepEqual(items(d).slice(0, 2).map((i) => i.type), ["upgrade", "phase"]);
+});
+
 test("each kind of phase says its kind in words", () => {
   assert.deepEqual(["1", "2", "3", "4", "5"].map((n) => [phase(n).kicker, phase(n).tone]), [
     ["FINISHED · CLOSED 2026-11-02", "done"], ["OPEN SINCE 2026-11-09", "moving"], ["BEING PLANNED", "other"],

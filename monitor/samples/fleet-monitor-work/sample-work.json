@@ -1154,6 +1154,7 @@
  ],
  "phases": [
   {
+   "accomplished": "2026-11-02",
    "closed": "2026-11-02",
    "counts": {
     "goals": 1,
@@ -1238,6 +1239,7 @@
    }
   },
   {
+   "accomplished": null,
    "closed": null,
    "counts": {
     "goals": 2,
@@ -1323,6 +1325,7 @@
    }
   },
   {
+   "accomplished": null,
    "closed": null,
    "counts": {
     "goals": 1,
@@ -1407,6 +1410,7 @@
    }
   },
   {
+   "accomplished": null,
    "closed": null,
    "counts": {
     "goals": 1,
@@ -1491,6 +1495,7 @@
    }
   },
   {
+   "accomplished": null,
    "closed": null,
    "counts": {
     "goals": 0,

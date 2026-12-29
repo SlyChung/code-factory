@@ -20,6 +20,10 @@ import halt  # noqa: E402
 
 class Config:
     vault_stem = "vault"
+    correspondence = "/no/such/mail"       # v21.8: the job looks there for a letter of an earlier try
+
+    def mailbox(self, stem):
+        return stem
 
 
 class InstallLetter(unittest.TestCase):

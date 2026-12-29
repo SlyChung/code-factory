@@ -58,6 +58,9 @@ class Base(unittest.TestCase):
         self.addCleanup(lambda: os.environ.pop("FACTORY_TOML", None) if saved is None
                         else os.environ.__setitem__("FACTORY_TOML", saved))
         self.key = os.path.join(self.tmp, "_tools", "monitor", "front-door.key")
+        import fleetlib                       # it reads the settings once a process: another file's test, run before this
+        kept, fleetlib._CONFIG = fleetlib._CONFIG, None     # one in the same process, left its own there
+        self.addCleanup(setattr, fleetlib, "_CONFIG", kept)
 
     def factory(self, *args, caller=None):
         import factorycli

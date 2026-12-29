@@ -258,8 +258,8 @@ class AfterInstall(C.Running):
         self.assertEqual((floor.task_state(self.config, "clock-t30"), floor.task_state(self.config, "clock-t31")),
                          ("open", "held"), "never claimed by the kit")
         self.assertNotIn("clock-t30", floor.to_resume(self.config))
-        self.assertEqual(floor.owner_chores_at(self.config.vault_dir), [{"task": "clock-t30", "state": "open"},
-                                                                        {"task": "clock-t31", "state": "held"}],
+        self.assertEqual(floor.owner_chores_at(self.config.vault_dir), [{"task": "clock-t30", "state": "open", "run": None},
+                                                                        {"task": "clock-t31", "state": "held", "run": None}],
                          "Health lists them as his")
 
     # ------------------------------------------------------------ (8) the accomplished goal

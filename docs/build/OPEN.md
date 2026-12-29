@@ -321,8 +321,29 @@ Made on the way, each undone by one edit until a phase works by it:
 
 Until decided: as built.
 
+### Q42 · Choices made building v2.0.0's part 1 (2026-12-28, for the owner to check)
+
+K1, the catch up:
+
+- **`v2-dev` was cut from `v22-dev` as it stood,** and `main` is merged into it by K1's pull request, so `v22-dev` takes nothing
+  more, that merge included.
+- **When a task moves by a `carried forward::` line.** v21.11 and V22.3 differed. In a phase with no lists a goal gives it on
+  once it is accomplished or its phase is closed (v21.11). With lists it goes at once (V22.3): only a close, or the owner,
+  writes such a line there. Approving the lists takes off an older line that sends an open task on: listed
+  here, it is worked here.
+- **A chore of the owner's with a `run:: owner` requirement goes to the planner,** who writes its orders for the trade that asks
+  for the run. One with no run to ask for stays the owner's, on Health. The trade is the planner's choice: the board names none.
+  One that also holds a step of his own waits until he records that met.
+- **What such a chore asks for stands once its order is out, or it is done.** A new requirement, a `met::` taken back or another
+  component is refused; its words can be put right. What is new is a chore of its own. An
+  order covers every run of his left. One given out before this release is read as V22.3 read it.
+
+Until decided: as built.
+
 ## Closed
 
+- **Q41 · A `factory down` during a long start** (raised by the reviews of v21.9 → closed v21.10, 2026-12-26): built, in a
+  release of its own. The owner's down ends it; the kit's own stops and restarts do not.
 - **Q33 · The watcher re-reads every order for each task it looks at** (raised by package 22, K3, 2026-12-13 → ruled
   2026-12-13 (package 23, R-3): option B, a separate change after v20; done in v20.1, K4). Corrected figures: a
   simulated day took 542 to 623 seconds here (not 542 to 588) and 688 to 756 on CI's runners, and the pieces' limit is

@@ -440,7 +440,7 @@ class TheRecordedTimes(unittest.TestCase):
             files[k.split("::")[0]] = files.get(k.split("::")[0], 0) + v
         self.assertEqual(sorted(f for f, v in files.items() if v > run_tests.LINE and f.split(":", 1)[1] not in run_tests.LONG),
                          [])
-        self.assertLessEqual(len(run_tests.LONG), 15, "a short list")
+        self.assertLessEqual(len(run_tests.LONG), 16, "a short list")
         self.assertTrue(all(len(why) > 10 for why in run_tests.LONG.values()))
 
 

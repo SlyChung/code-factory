@@ -40,9 +40,12 @@ test("the floor's own lines, most urgent first", () => {
 });
 
 test("the owner's chores, his, after the floor's lines and before the server's", () => {
-  const doc = Object.assign({}, DOC, { owner_chores: [{ task: "clock-t30", state: "open" }, { task: "clock-t31", state: "held" }] });
+  const doc = Object.assign({}, DOC, { owner_chores: [{ task: "clock-t30", state: "open" }, { task: "clock-t31", state: "held" },
+                                                    { task: "clock-t33", state: "open", run: "run" },
+                                                    { task: "clock-t34", state: "open", run: "rest" }] });
   const got = H.signals(doc).filter((s) => s.kind === "owner");
-  assert.deepEqual(got.map((s) => s.text), ["your chores: clock-t30 (open), clock-t31 (held)"]);
+  assert.deepEqual(got.map((s) => s.text), ["your chores: clock-t30 (open), clock-t31 (held), clock-t33 (open, what to run comes as an agent's run request), " +
+    "clock-t34 (open, its run request comes once your own steps are recorded met)"]);
   const kinds = H.signals(doc).map((s) => s.kind);
   assert.ok(kinds.lastIndexOf("floor") < kinds.indexOf("owner") && kinds.indexOf("owner") < kinds.indexOf("mcp"));
   assert.deepEqual(H.signals(DOC).filter((s) => s.kind === "owner"), [], "none, no line");

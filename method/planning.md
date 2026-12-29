@@ -16,6 +16,7 @@ work is filed and it registers idle.** Five things make a job:
 | phase | a phase the install named first (`factory install`), or a phase not closed with a goal that has no task and no gap holding it | the phase, and the goals with no task |
 | stuck | an order made stuck by denials (`board.denials_before_stuck`) | the order and its task |
 | list | a phase's two lists ask something of you (`method/closing-a-phase.md`) | what they ask |
+| question | a question an agent put to you, which holds its order | the question |
 
 **A spec job plans the phases it touches,** and **a phase job plans its one phase** (Planning a phase). **An orders job writes one task's orders** (Writing a
 task's orders). **A stuck job writes the stuck order's replacement** from the inspector's notes, and withdraws the stuck
@@ -23,6 +24,12 @@ one with a link to it: `factory board withdraw <wo> --replaced-by <wo>`. An orde
 stay the owner's. **An order a spec change overturned is withdrawn the same way,** while nobody has picked it: each
 half of a pair by its replacement's half. The orders after it follow its replacement; the board refuses a picked order
 and a replacement that would strand one, and names a requirement no order covers any more: cover it, or `met`.
+
+**A question job answers it,** `factory board answer <q-n> "<answer>"`; what only the vault or the owner decides is a gap, and
+the answer names it.
+
+**Questions and stuck orders come first,** as each stops work; then spec jobs, taking turns with the phase and orders jobs
+while the spec keeps changing. A task a waiting spec job moves stays behind that job.
 
 End every job the same way: file what you planned, file a gap for what you could not, then
 `factory board idle <you>`. **A session that files nothing is counted** with the wake-ups that did nothing.
@@ -77,6 +84,10 @@ missing and where you looked; stop at the first "no" for that part of the phase.
 - **A task headed "Found by the inspector" is a fault a second look found in a part that had not changed.** Give it its
   requirements and its orders, as any task's; or where it is no fault, close it: `factory board set <task> state=done
   why="<why>"`; in a phase with lists, `factory board drop <task> --why "<why>"`.
+- **A chore of the owner's with a `run:: owner` requirement needs an agent to ask for the run.** Write its orders for the
+  trade whose work the run is for: the first files the run request (`factory board run`), and its text says what it runs.
+  One he ran already is recorded met, not ordered. A step he takes himself is a chore of its own: beside it, the run is
+  asked for only once that step is recorded met.
 - **`order-writer` drafts; you check each draft against the table before you file it.**
 
 ## Filing a gap

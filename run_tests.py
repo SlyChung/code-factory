@@ -96,6 +96,7 @@ LINE = 30.0                              # v22.1 (K7): a test file recorded over
 # ... unless it is named here with why it takes as long as it does. The seconds are those of a 4-core machine, 2026-12-24.
 LONG = {
     "bin/tests/test_v20_day.py": "500: the simulated day, three times over; its length is what it tests",
+    "bin/tests/test_v21_8_launch.py": "430: some 60 real starts of factory-up in a real tmux, each waited for until claude is up",
     "bin/tests/test_v20_wayback.py": "128: an install killed after each of its steps, taken back and made again",
     "bin/tests/test_v20_3_typist.py": "82: lines typed into a real tmux, fifty in a row among them, each waited for",
     "bin/tests/test_v19_catchup.py": "80: whole installs over several releases, and a real factory-up",

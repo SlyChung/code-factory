@@ -96,6 +96,11 @@ class Figures(unittest.TestCase):
         self.assertEqual(self.doc["open_phase"], "2")
         self.assertEqual(self.phases["1"]["closed"], "2026-11-02")
 
+    def test_a_finished_phase_says_the_day_its_last_goal_was_accomplished(self):
+        # v21.11 (K9): a phase the record has no closing of has no other day to be put in order by
+        self.assertEqual({p: self.phases[p]["accomplished"] for p in self.phases},
+                         {"1": "2026-11-02", "2": None, "3": None, "4": None, "5": None})
+
     def test_the_four_planning_steps(self):
         self.assertEqual(self.phases["2"]["steps"], {"scope": {"defined": True, "who": None}, "goals": 2,
                                                      "tasks": {"done": 2, "of": 2}, "ordered": {"done": 7, "of": 9}})
@@ -648,6 +653,39 @@ class Review47(unittest.TestCase):
         self.assertEqual([j["order"] for j in planner["jobs"]], [j.get("order") or j.get("task") for j in jobs])
         self.assertEqual([j["job_id"] for j in planner["jobs"]], [j["id"] for j in jobs])
         self.assertEqual(planner["jobs"][0]["order"], "job-9")
+
+    def test_a_carried_task_waits_for_its_receiving_goal_s_phase(self):
+        # v21.11 (K2): its own goal's phase is finished: it said "when phase 1 opens"
+        rec = WS.record()
+        t = json.loads(json.dumps(rec.tasks["relay-t1"]))
+        t["id"] = "gauge-t9"
+        t["front"]["goal"] = "[[clock-g1]]"
+        rec.tasks["gauge-t9"] = t
+        g = rec.goals["clock-g1"] = json.loads(json.dumps(rec.goals["clock-g1"]))
+        self.assertEqual(g["front"]["state"], "accomplished")
+        to = rec.tasks["relay-t1"]["front"]["goal"]
+        g["body"] = list(g.get("body") or []) + [{"text": ["", "carried forward:: [[gauge-t9]] - not begun · to %s" % to, ""]}]
+        doc = build(rec=rec)
+        task = {x["id"]: x for x in doc["tasks"]}["gauge-t9"]
+        self.assertEqual(task["no_orders"], {"when": "phase", "why": "when phase 3 opens"})
+        # and it is shown in the goal it keeps from being ready for review
+        self.assertEqual([x["id"] for x in doc["goals"] if "gauge-t9" in x["tasks"]], [task["goal"]])
+        self.assertEqual((task["goal"], task["phase"]), (to.strip("[]"), "3"))
+
+    def test_a_goal_with_only_a_carried_task_is_still_being_planned(self):
+        # v21.11 (K2): as floor.taskless_goals has it: the planner's list still holds the phase
+        rec = WS.record()
+        gid = rec.tasks["relay-t1"]["front"]["goal"].strip("[]")
+        rec.goals = {g: x for g, x in rec.goals.items() if g == gid or str(x["front"].get("phase")) != "3"}
+        for tid in [t for t, x in rec.tasks.items() if x["front"]["goal"].strip("[]") == gid]:
+            rec.tasks[tid] = json.loads(json.dumps(rec.tasks[tid]))
+            rec.tasks[tid]["front"]["goal"] = "[[clock-g1]]"
+        g = rec.goals["clock-g1"] = json.loads(json.dumps(rec.goals["clock-g1"]))
+        g["body"] = list(g.get("body") or []) + [{"text": ["", "carried forward:: [[relay-t1]] - not begun · to [[%s]]" % gid, ""]}]
+        doc = build(rec=rec)
+        self.assertEqual({x["id"]: x for x in doc["goals"]}[gid]["tasks"], ["relay-t1"])
+        phase = {p["id"]: p for p in doc["phases"]}["phase-3"]
+        self.assertEqual((phase["steps"]["tasks"], phase["state"]), ({"done": 0, "of": 1}, "planning"))
 
     def test_an_owner_s_chore_with_no_orders_is_not_the_planner_s_now(self):
         # data 6: a task off the planner's list said "the planner writes them now"

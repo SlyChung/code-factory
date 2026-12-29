@@ -605,20 +605,26 @@ def git(vault, *args):
 
 
 def write_files(vault, files, message):
-    """Write {rel: text} atomically and commit those paths alone. A failure part way puts every file back."""
+    """Write {rel: text} atomically and commit those paths alone. A failure part way puts every file back. v21.11 (K5): a
+    text of None removes the file, in the same commit."""
     journal = _private(vault, "board-journal.json")
     before = {rel: _read_text(os.path.join(vault, rel)) for rel in files}
     _put(journal, json.dumps(before))
     try:
         for rel, text in files.items():
             path = os.path.join(vault, rel)
+            if text is None:
+                with contextlib.suppress(FileNotFoundError):
+                    os.remove(path)
+                continue
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path + ".tmp", "w", encoding="utf-8") as h:
                 h.write(text)
             os.replace(path + ".tmp", path)
             _WRITES[0] += 1
         if _git_dir(vault):
-            rels = list(files)
+            rels = [rel for rel, text in files.items() if text is not None       # git names no removed path it never had
+                    or git(vault, "ls-files", "--error-unmatch", "--", rel).returncode == 0]
             r = git(vault, "add", "--", *rels)
             if r.returncode == 0:
                 r = git(vault, "commit", "-q", "--no-verify", "-m", message, "--", *rels)
@@ -731,10 +737,18 @@ def change(vault, nid, fields, who, now, why=None, _derived=False):
                 here, there = _homes_with(rec, nid, fields["goal"])
                 if _phase_of_goal(rec, here) != _phase_of_goal(rec, there):
                     item.pop("list")              # v22.3 (K1): what one phase listed is no list of another's
+            if kind == "tasks" and "component" in fields:
+                stands(rec, item, "set")
         else:
             item.update(fields)
-        sent = _homed(rec, item, who, "set") if kind == "goals" and "after" in fields else []
-        if sent:                                  # v22.3 (K1): `after` says where a line with no goal named sends a task
+        shut = kind == "goals" and "phase" in fields and any(        # a closed phase's goals give on what their lines carry
+            str(p.get("number")) == str(fields["phase"]) and p.get("closed") for p in rec.phases.values())
+        kept = _kept(rec, item, fields["phase"], now) if kind == "goals" and "phase" in fields and not shut else {}
+        rec.tasks = dict(rec.tasks, **kept)
+        sent = _homed(rec, item, who, "set") if kind == "goals" and (shut or {"after", "state"} & set(fields)) else []
+        sent = list({i["id"]: (k, i) for k, i in [("tasks", i) for i in kept.values()] + sent}.values())
+        if sent:                                  # v22.3 (K1): `after` says where a line with no goal named sends a task;
+            #                                       one accomplished gives on what its lines carry (closing.ways)
             return _save_many(vault, rec, [(kind, item)] + sent, who, now, "set", fields)
         return _save(vault, rec, kind, item, who, now, "set", fields, why)
 
@@ -773,14 +787,29 @@ def _save(vault, rec, kind, item, who, now, what, fields, why=None):
                                        "fields": fields, **({"why": why} if why else {}),
                                        **({"replaced": "a hand edit of the note"} if replaced else {})})
     files[rel] = text
-    write_files(vault, {k: v for k, v in files.items() if v is not None},
+    write_files(vault, files,
                 "board: %s %s %s (%s)" % (what, item["id"], ", ".join(sorted(fields)) if isinstance(fields, dict)
                                           else fields, who))
-    for k, v in files.items():
-        if v is None:
-            with contextlib.suppress(FileNotFoundError):
-                os.remove(os.path.join(vault, k))
     return item
+
+
+def commit_moved(vault):
+    """v21.11 (K5): until v21.11 the old file of a task that changed folders was removed and its removal never committed. Commit
+    those removals: a file of the record gone from disk, whose item the record holds in another file. Any other missing
+    file is left for a person to see. -> [rel]"""
+    if not _git_dir(vault):
+        return []
+    top = os.path.join(RECORD, "tasks")
+    if not git(vault, "ls-files", "--deleted", "--", top).stdout.strip():
+        return []
+    with locked(vault):
+        rec = load(vault)
+        gone = [rel for rel in git(vault, "ls-files", "--deleted", "-z", "--", top).stdout.split("\0") if rel.endswith(".json")]
+        moved = [rel for rel in gone if rec.rel.get(os.path.basename(rel)[:-5], rel) != rel]
+        if moved:
+            write_files(vault, dict.fromkeys(moved), "board: %d moved record%s' old files removed (kit)" % (
+                len(moved), "" if len(moved) == 1 else "s"))
+        return moved
 
 
 def add(vault, kind, item, who, now, why=None):
@@ -961,6 +990,9 @@ def _order_change(vault, oid, who, now, what, apply, also=()):
 def _save_many(vault, rec, items, who, now, what, fields=None):
     files = {}
     for kind, item in items:
+        old = rec.rel.get(item["id"])
+        if old and old != item_rel(kind, item):
+            files[old] = None
         files[item_rel(kind, item)] = _dump(item)
         files.update(_notes_of(kind, item))
     fields = dict(fields or {"status": items[0][1].get("status")})
@@ -1224,6 +1256,29 @@ RUN_FORM_OPTIONAL = ("--kind", "--check", "--output", "--notify", "--after", "--
 RUN_FORM_TASK = "--task"    # the first-day faults brief (K5): the task a mail, answer or issue order's run is for
 
 
+def _replaced(config, f, who):
+    """v21.11 (K7): the request --refiles names, when it still waits in the queue; None for any other. Refused when a request
+    that waits replaces it already (fleetruns.supersede withdraws the old one at its next pass): both would run."""
+    import fleetruns
+    if not f.get("--refiles"):
+        return None
+    try:
+        old = fleetruns.refiles_target(config, f["--refiles"], who, None)
+    except fleetruns.Invalid as e:
+        raise Refused("run: the console would refuse it: %s" % e.reason())
+    folder = fleetruns.queue(config)
+    if not old or not os.path.isfile(os.path.join(folder, old + ".md")):
+        return None
+    for name in sorted(n for n in os.listdir(folder) if n.endswith(".md") and n != old + ".md"):
+        try:
+            said = fleetruns.parse(config, os.path.join(folder, name))["fields"].get("refiles")
+            if said and fleetruns.refiles_target(config, said, who, None) == old:
+                raise Refused("run: %s is replaced by %s already, which waits: name that one in --refiles" % (old, name[:-3]))
+        except (fleetruns.Invalid, OSError):
+            continue                          # not a valid request, or another agent's: it replaces nothing of theirs
+    return old
+
+
 def request_run(config, f, who, now):
     """v19.2 (K2): the run request form. The kit writes the request into the run queue in the console's format
     (fleetruns), checked as the write fence checks a request written by hand, and holds the order on it: the link's
@@ -1237,9 +1292,11 @@ def request_run(config, f, who, now):
         raise Refused("%s is no work order of the board" % oid)
     last = (o.get("rulings") or [{}])[-1]     # v22.2: a row it has just ruled the owner's to run; the order is ruled on, and
     ruled = last.get("by") == who and last.get("verdict") == "confirm" and bool(last.get("runs")) and o["status"] != "held"       # waits for nothing
-    if not ruled and (o["status"] != "picked" or o.get("agent") != who):
-        raise Refused("run: %s is %s, %s's; a run request is filed on your own picked order" % (
-            oid, o["status"], o.get("agent")))
+    old = _replaced(config, f, who) if ruled or o.get("agent") == who else None
+    if not ruled and (o.get("agent") != who or not (
+            o["status"] == "picked" or o["status"] == "held" and old and ("run", old) in _waits(o))):
+        raise Refused("run: %s is %s, %s's; a run request is filed on your own picked order, or on one held on the "
+                      "waiting request that --refiles names" % (oid, o["status"], o.get("agent")))
     m = ORDER_RE.match(oid)
     letter = os.path.basename(o["letter"]) if o.get("kind") == "issue" and o.get("letter") else None
     task, named = o.get("task"), (f.get(RUN_FORM_TASK) or "").strip() or None
@@ -1283,7 +1340,7 @@ def request_run(config, f, who, now):
     rid = name[:-3]
 
     def make(rec, rid):
-        return ("runs", {"id": rid, "by": who, "request": name, "result": None, "orders": [oid], "at": now})
+        return ("runs", {"id": rid, "by": who, "request": name, "result": None, "orders": [oid], "at": now, "task": task})
     os.makedirs(queue, exist_ok=True)
     path = os.path.join(queue, name)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
@@ -1293,7 +1350,9 @@ def request_run(config, f, who, now):
         if ruled:
             _order_change(config.vault_dir, oid, who, now, "run request", lambda rec, o: [make(rec, rid)])
         else:
-            _link(config.vault_dir, oid, who, now, "run", "run", rid, make=make, where=f["--where"])
+            # a refile of a held order's ends nothing: under `run` the loop takes it for the order its session just ended
+            _link(config.vault_dir, oid, who, now, "refile" if o["status"] == "held" else "run", "run", rid, make=make,
+                  where=f["--where"])
     except BaseException:
         os.remove(path)
         raise
@@ -1356,11 +1415,14 @@ def report_done(vault, oid, commit, tests, who, now):
 
 def coverable(rec, o):
     """v19.4 (K3): the requirements a denial of this order may name: those it covers; for one that covers none, its
-    task's."""
-    if o.get("covers"):
-        return list(o["covers"])
+    task's. v21.11 (K8): and those its report or its frozen tests name a test for, of its task's: one added while it
+    ran is in no covers."""
     task = rec.tasks.get(o.get("task") or "")
-    return [r["id"] for r in requirements(task)] if task else []
+    of_task = [r["id"] for r in requirements(task)] if task else []
+    if o.get("covers"):
+        named = set((o.get("report") or {}).get("tests") or {}) | set((o.get("frozen") or {}).get("tests") or {})
+        return list(o["covers"]) + [r for r in of_task if r in named and r not in o["covers"]]
+    return of_task
 
 
 def failed_words(o):
@@ -1622,12 +1684,13 @@ def answer(vault, qid, text, who, now):
         _save_many(vault, rec, [("questions", q)], who, now, "answer", {"answer": "given"})
 
 
-def result(vault, run, text, who, now):
+def result(vault, run, text, who, now, ended=None):
+    """ended: when it ran, by its verdict, where that is known; now is when the kit reads of it."""
     with locked(vault):
         rec = load(vault)
         if run not in rec.runs:
             raise Refused("%s is no run request the board links" % run)
-        r = dict(rec.runs[run], result=(text or "").strip() or "run", result_at=now)
+        r = dict(rec.runs[run], result=(text or "").strip() or "run", result_at=now, **({"ended_at": ended} if ended else {}))
         _save_many(vault, rec, [("runs", r)], who, now, "result", {"result": r["result"]})
 
 
@@ -1722,11 +1785,73 @@ def goal_rollup(rec, goal):
     return "done"
 
 
+def carried_lines(texts):
+    """{goal: {"after": its goals before, "carried": its `carried forward::` lines}} of the goal notes that read."""
+    goals = {}
+    for gid, text in texts:
+        try:
+            props, body = vaultnotes.front_matter(text)
+            after = [vaultnotes.board_id(a) for a in props.get("after", [])]
+        except vaultnotes.Malformed:
+            continue
+        goals[gid] = {"after": after, "carried": vaultnotes.parse_carried(body)[0]}
+    return goals
+
+
+def carried_goals(rec):
+    """v21.11 (K2): {task: the goal it is worked in} for each task carried out of its own goal, from a record already read
+    (closing.homes, the one rule; `factory check vault` names a line that sends a task to no goal of the board)."""
+    import closing
+    return {tid: goal for tid, goal in closing.of(rec).homes.items() if goal != _goal_of(rec.tasks[tid])}
+
+
 def _goal_of(task):
     try:
         return vaultnotes.board_id(task["front"].get("goal") or "")
     except vaultnotes.Malformed:
         return None
+
+
+def ended(run):
+    """When a run request ended: by its verdict, or when the kit read of it."""
+    return run.get("ended_at") or run.get("result_at") or 0
+
+
+def run_task(rec, run):
+    """The task a run request is for now: a merge or a move takes it along."""
+    return worked_as(rec, _run_for(rec, run))
+
+
+def _run_for(rec, run):
+    """The task it was filed for: its own; or, on a record from before v2.0.0, the one its file's name carries, or its order's."""
+    import mailnames
+    return run.get("task") or (mailnames.parse(run.get("request") or "") or {}).get("task") or next(
+        (rec.orders[o]["task"] for o in run.get("orders") or [] if (rec.orders.get(o) or {}).get("task")), None)
+
+
+def worked_as(rec, task):
+    """The task itself, or the one it was merged or moved into, to the last."""
+    return _way(rec, task)[-1][0]
+
+
+def _way(rec, task):
+    """[(the task, 0), then (each it was merged or moved into, when)]."""
+    out = [(task, 0)]
+    while True:
+        left = (rec.tasks.get(out[-1][0]) or {}).get("left") or {}
+        if left.get("to") not in rec.tasks or left["to"] in [t for t, _ in out]:
+            return out
+        out.append((left["to"], left.get("at") or 0))
+
+
+def runs_ended_well(rec, task):
+    """v2.0.0: [the task's run requests that ran with exit 0], by ID, but for those from before a denial of an order of the task
+    each was filed for, or of one it went into since: they ran on other code."""
+    def denied(run):
+        return max([r.get("at") or 0 for t, since in _way(rec, _run_for(rec, run)) for o in rec.orders.values() if o.get("task") == t
+                    for r in o.get("rulings") or [] if r.get("verdict") == "deny" and (r.get("at") or 0) >= since] or [0])
+    return [r for _, r in sorted(rec.runs.items()) if r.get("result") == "ran, exit 0" and task and run_task(rec, r) == task
+            and ended(r) >= denied(r)]
 
 
 def task_state(rec, task):
@@ -1757,7 +1882,7 @@ def goal_state(rec, goal):
     """v19.2 (K8): between its opening and its sign-off (the owner's), a goal is working until its last task is done,
     then ready for review. v19.3 (K9): a planned goal opens (working) once it is planned: its phase signed open, the
     goals it comes after accomplished, no open gap at goal or task level holding it (bin/unplanned.py). None otherwise;
-    a goal already open is never closed by a gap filed after it."""
+    a goal already open is never closed by a gap filed after it. v21.11 (K2): a task carried to it is one of its tasks."""
     g = rec.goals.get(goal)
     if g and g["front"].get("state") in (None, "planned"):
         import unplanned
@@ -1968,8 +2093,48 @@ def add_requirement(vault, owner_id, sentence, who, now, run_owner=False, spec=N
         if at == 0:
             at = next((i + 1 for i, r in enumerate(block["requirements"]) if r.get("raw", "x").strip() == ""), 0)
         block["requirements"].insert(at, entry)
+        if kind == "tasks":
+            stands(rec, item, "add requirement")
         _save(vault, rec, kind, item, who, now, "add requirement", {"requirement": rid})
         return rid
+
+
+def stands(rec, item, verb):
+    """v2.0.0: what a chore of the owner's asks for stands once an agent has an order of it (the inspector's check too), or it is
+    done: its orders cover every run of his and no step he takes himself, so what came or changed later would be nobody's. Refused,
+    by each command that would change it; its words may be put right. item: the task as it will read."""
+    import floor
+    was = rec.tasks[item["id"]]
+
+    def shape(t):
+        front, reqs = t.get("front") or {}, requirements(t)
+        return (front.get("type"), front.get("component")) == ("chore", "owner"), {r["id"] for r in reqs}, {
+            r["id"] for r in floor.runs_of(reqs)}, {r["id"] for r in floor.left_of(reqs)}
+    (his, ids, runs, left), (his_now, ids_now, runs_now, left_now) = shape(was), shape(item)
+    done = (was.get("front") or {}).get("state") == "done"
+    if not (his or his_now) or not done and not task_orders(rec, item["id"]):
+        return
+    if (his, ids, runs) != (his_now, ids_now, runs_now) or left_now - left:
+        raise Refused("%s: %s is a chore of the owner's, and %s: what it asks for stands. What is new is a chore of its own (factory board "
+                      "add task ... --chore)" % (verb, item["id"], "done" if done else "has an order an agent works by"))
+
+
+def covers_his_runs(rec, task, covers):
+    """v2.0.0: an order of a chore of the owner's covers every run of his still to ask for, and waits for the steps he takes himself."""
+    import closing
+    import floor
+    item = rec.tasks[task]
+    front, left = item.get("front") or {}, floor.left_of(requirements(item))
+    if (front.get("type"), front.get("component")) != ("chore", "owner"):
+        return
+    runs = [r["id"] for r in floor.runs_of(left)]
+    his = [r["id"] for r in left if r["id"] not in runs]
+    if his:
+        raise Refused("add order: %s is a step the owner takes himself, first: it is recorded once he has (factory board met %s --where "
+                      "\"<where it shows>\")" % (his[0], his[0]))
+    if any(r not in covers and not closing._built(rec, task, r) for r in runs):
+        raise Refused("add order: an order of a chore of the owner's covers each run of his left: --covers %s" % ",".join(
+            r for r in runs if not closing._built(rec, task, r)))
 
 
 def edit_line(vault, nid, old, new, who, now):
@@ -2021,6 +2186,8 @@ def edit_line(vault, nid, old, new, who, now):
                                       "(`factory board add task`), under an open goal, if none carries it yet" % (r["id"], nid))
                     r["lines"] = kept               # and it is owed (K3), or the task would be done without it
                     new_item["gained"] = sorted(set(new_item.get("gained") or []) | {r["id"]})
+        if kind == "tasks":
+            stands(rec, new_item, "edit")
         if kind == "goals":
             placed = _homed(rec, new_item, who, "edit")
             if placed:
@@ -2072,6 +2239,14 @@ def sign(vault, number, what, who, now, limit=10, confirm=False, today=None):
                 p = json.loads(json.dumps(p))
                 more = closing.closing_items(rec, p, who, now, today or day)
             p["closed"] = day
+            if not p.get("lists"):                # v2.0.0: with none, its goals give on now what their lines carry
+                phases = rec.phases
+                rec.phases = dict(phases, **{pid: p})
+                try:
+                    then = closing.homes(rec)
+                finally:
+                    rec.phases = phases
+                more = _moved(rec, then, who, "sign")
         p["signed_by"] = who
         _save_many(vault, rec, [("phases", p)] + more, who, now, "sign " + what, {what: day})
 
@@ -2081,6 +2256,9 @@ def gap(vault, args, who, now):
     --by <what filled it>`, `gap escalate <gap-n> --why <why>` (bin/unplanned.py). -> the gap's ID."""
     import unplanned
     return unplanned.gap(vault, args, who, now)
+
+
+NOT_STARTED = "not started"      # v21.8: the `how` of a planner job's stop when its session did not start: no start of it
 
 
 def job_log(vault, what, job, agent, now, how=None):
@@ -2204,6 +2382,29 @@ def _summary(argv):
     if not free:
         return head + opts
     return head + opts + [_Text(f) for f in (free if name == "edit" else [" ".join(free)])]
+
+
+OPTIONS_OF = {"add goal": ("--phase",), "add task": ("--component", "--rank", "--chore", "--for", "--because"),     # what each takes, of the
+              "add requirement": ("--run-owner", "--spec"), "rule": (), "answer": (), "result": ()}     # commands of free words
+OPTION_LIKE = re.compile(r"--[A-Za-z][A-Za-z0-9_-]*(=\S*)?")
+
+
+def refuse_options(argv):
+    """v21.11 (K4): a word that reads as an option, in a command whose words are joined into one text, was taken into the text:
+    `rule <wo> confirm --help` confirmed the order. It is refused; a quoted text that only mentions one passes."""
+    name = command_name(argv)
+    if name not in OPTIONS_OF:
+        return
+    words = argv[5:] if name == "rule" and argv[3:4] == ["--failed"] else argv[FREE_FROM[name]:]
+    for w in words:
+        if OPTION_LIKE.fullmatch(w) and w not in OPTIONS_OF[name]:
+            raise Refused("%s: %s is no option here, and nothing was written%s" % (
+                name, w, ": --failed comes right after deny" if name == "rule" and w.startswith("--failed")
+                else "; a text that means to say it goes in quotes, with its other words"))
+
+
+def asks_help(argv):
+    return any(w in ("-h", "--help") for w in argv)
 
 
 def split_free(argv):
@@ -2379,6 +2580,10 @@ def run(argv, config, who, now, out=print):
     if not exists(vault):
         raise Refused("the vault has no board record yet: `factory apply kit` converts it")
     name, a = command_name(argv), list(argv)
+    if asks_help(a):                               # v21.11 (K4): asked for help, no command does anything
+        out(USAGE)
+        return
+    refuse_options(a)
     check_text(a, config.board["text_words"])
     if name == "show" and len(a) == 2:
         out(show(load(vault), a[1], config))
@@ -2394,7 +2599,8 @@ def run(argv, config, who, now, out=print):
                 "stuck": lambda: "%s of %s stuck by denials%s: write its replacement" % (
                     j["order"], j["task"], " (failed %s)" % ", ".join(j["failed"]) if j.get("failed") else ""),
                 "list": lambda: j["what"],                        # v22.3: what the two lists ask of it
-                "orders": lambda: "%s nears opening with no work orders" % j["task"]}[j["kind"]]()))
+                "question": lambda: "%s, asked by %s, holds %s: answer it" % (j["question"], j["by"], j["orders"]),
+                "orders": lambda: "%s nears opening with no work orders%s" % (j["task"], floor.ran_words(j))}[j["kind"]]()))
         if not found:
             out("%s: no jobs" % a[1])
     elif name == "jobs" and len(a) == 2:
@@ -2659,13 +2865,49 @@ def _homed(rec, goal, who, verb):
     Refused, but to the owner, where it takes a task out of an open phase with lists: that is carried when the phase closes.
     goal: a goal's item as it would read. -> [("tasks", item)]"""
     import closing
-    st = closing.of(rec)
-    was, goals, out = st.homes, rec.goals, []
+    return _moved(rec, _homes_as(rec, goal), who, verb)
+
+
+def _homes_as(rec, goal):
+    """{task: the goal it is worked under} were goal's item this."""
+    import closing
+    goals = rec.goals
     rec.goals = dict(goals, **{goal["id"]: goal})
     try:
-        now = closing.homes(rec)
+        return closing.homes(rec)
     finally:
         rec.goals = goals
+
+
+def _kept(rec, goal, phase, when):
+    """v2.0.0: a goal moved to another phase takes along what it works on, and nothing it gave on comes back: whether its lines
+    give a task on goes by its phase (closing.ways), and nobody wrote one now. Its line for one it keeps comes off goal, its
+    item; it is refused while one not built would come back. -> {task: its item}"""
+    import closing
+    st, out = closing.of(rec), {}
+    old = dict(rec.goals[goal["id"]]["front"], state=goal["front"].get("state"))      # signed off with it: that gives on (_homed)
+    before, now = (_homes_as(rec, dict(rec.goals[goal["id"]], front=dict(old, **new))) for new in ({}, {"phase": phase}))
+    for t in sorted(now):
+        if now[t] == before[t]:
+            continue
+        item = json.loads(json.dumps(rec.tasks[t]))
+        if st.done(t):
+            out[t] = dict(item, stays=st.homes[t])
+        elif st.homes[t] == goal["id"]:
+            closing._unsaid(goal, t)
+            closing._said(goal, when, "%s stays: its `carried forward::` line came off as the goal moved to phase %s" % (t, phase))
+        else:
+            raise Refused("set: %s would come back to %s, which gave it to %s: in phase %s a goal gives a task on only once it is "
+                          "accomplished. First make it %s's own: take %s's `carried forward::` line for it off (factory board edit), then factory "
+                          "board set %s goal=%s" % (t, goal["id"], st.homes[t], phase, st.homes[t], goal["id"], t, st.homes[t]))
+    return out
+
+
+def _moved(rec, now, who, verb):
+    """What _homed says, of the tasks as now gives their goals."""
+    import closing
+    st, out = closing.of(rec), []
+    was = st.homes
     for t in sorted(was):
         here, there = st.phase(t), _phase_of_goal(rec, now[t])
         if here == there:
@@ -2801,6 +3043,7 @@ def issue_order(config, task, agent, now, who, after=(), covers=(), text=None, r
     if rec.tasks[task].get("drop"):
         import closing
         closing._asked_to_drop(rec, task, "order")
+    covers_his_runs(rec, task, covers)
     two = config.board.get("tests_and_code", "two") == "two"
     said = {"text": " ".join(text.split())} if (text or "").strip() else {}
     if risk is not None:                 # v22.2 (K3): left out, the order is not marked and its inspection judges it
@@ -2835,7 +3078,7 @@ def board_body(argv, ctx):
     config = fleetlib.config()
     try:
         who, kind = caller(config)
-        if who != "owner":
+        if who != "owner" and not asks_help(argv):
             may_run(config, kind, command_name(argv) or "")
         run(argv, config, who, time.time())
     except (Refused, Unreadable) as problem:

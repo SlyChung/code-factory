@@ -438,7 +438,9 @@ def findings(config):
 # refused, the planner down, a clear that did not take or is owed, the planner silent) or a board nothing can move;
 # Health shows them with the watcher's lines. The rest are amber: what waits on someone. A kind not listed comes after
 # them, and a letter's own finding last.
-FINDING_RANK = ("board", "no lanes", "unreadable", "stopped", "untold", "unsent", "start refused", "planner down", "clear", "clear owed",
+FINDING_RANK = ("board", "no lanes", "unreadable", "stopped", "untold", "unsent", "start refused",
+                "no claude",       # v21.8: an agent's session with no claude in it; red
+                "planner down", "clear", "clear owed",
                 "hooks",           # v20.6: an agent's hooks write no stamp (its mail unchecked at a turn's end); red
                 "config", "unfilled", "not taken",     # v21.5: a factory.toml not taken up; places no trade fills; red
                 "grounding", "planner repeat", "planner up", "derive", "write", "note", "holds", "resolutions", "openings held",
@@ -447,7 +449,7 @@ FINDING_RANK = ("board", "no lanes", "unreadable", "stopped", "untold", "unsent"
                 "clear held",      # v21.4 (K6): an idle clear a letter not read holds; not red
                 "punch list", "lists failing",   # v22.3: a list that holds its phase and does not shrink; not red
                 "repair")          # v20.5: a repair on the kit, or a kit file changed with no record; not red
-RED_FINDINGS = FINDING_RANK[:14]      # v21.5: config, unfilled, not taken; v20.6: hooks; the fourth review of #48 (2): a start refused, red; first-day faults (K3): untold;
+RED_FINDINGS = FINDING_RANK[:15]      # v21.8: no claude; v21.5: config, unfilled, not taken; v20.6: hooks; the fourth review of #48 (2): a start refused, red; first-day faults (K3): untold;
 #                                       v20.3 (K1): a line the kit typed that has not gone in
 
 
@@ -522,6 +524,13 @@ def cause_stands(config, f, now=None):
         return bool(st.get("down"))
     if kind == "start refused":                                # the fourth review of #48 (2): until a start goes through
         return c.get("agent") in (own(config).get("start_refused") or {})
+    if kind == "no claude":                                    # v21.8: until claude runs there, or the session is gone
+        import agentup
+        import fleetagent
+        if c.get("agent") not in config.agents:
+            return False
+        session = config.session(c["agent"])
+        return session in fleetagent.tmux_sessions() and not agentup.sighted(session)
     if kind == "planner up":                                   # ... and its session up with no job of the kit's
         return bool((own(config).get("planner") or {}).get("up_since"))
     if kind == "planner repeat":                               # ... and a job filed for twice, still listed
@@ -835,6 +844,11 @@ def floor_pass(config, now, poke=None):
     except Exception:
         pass
     out += apply_writes(config, now)                                  # K3: each note written and committed alone
+    if b:
+        try:
+            b.commit_moved(config.vault_dir)                          # v21.11 (K5): moves made before it, once
+        except (OSError, b.Unreadable):                               # the repository did not take it: next pass
+            pass
     if b:                                       # v19.2 (K8): a task with orders, and a goal, at its worked-out state
         try:
             for c in b.derive(config.vault_dir, now, hold=planning(config)):
@@ -1049,18 +1063,55 @@ def plan_lines(found, resume=(), retired=False):
     return out
 
 
+ALREADY_UP = "its session is up already, or being started by another"          # v21.8: factory-up's exit 3
+START_FAILED = "the start failed (on Health)"
+CLOSED = "its session was closed during the start (factory down)"               # v21.8: factory-up's exit 5
+OCCUPIED = "something else is open in its session (on Health)"                 # v21.8: factory-up's exit 4
+START_AGAIN_MINUTES = 15          # v21.8: a start that failed is tried again by the job loop after this long
+
+
 def session_start(config, stem, prompt, model=None):
     """Start the agent's session fresh, `factory-up up <stem>`, with prompt as its first (CLAUDE_ARGS, one argument).
-    model (v19.3, K1): this start's model, in place of the agent's (FACTORY_START_MODEL)."""
+    model (v19.3, K1): this start's model, in place of the agent's (FACTORY_START_MODEL). -> None, or why it did not
+    start (v21.8): a job is told only to a session that started with it."""
     import shlex
     import subprocess
     if halt.door(config):                      # V20, the halt (H2): no session started for a job; the job waits
-        return
-    env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt))
+        return "the factory is halted"
+    env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt), FACTORY_START_WAIT="0")   # another start's lock: next pass
+    env.pop("FACTORY_START_MODEL", None)       # v21.11: none left over from another start
     if model:
         env["FACTORY_START_MODEL"] = model
-    r = subprocess.run([os.path.join(KIT, "bin", "factory-up"), "up", stem], capture_output=True, text=True, env=env)
+    import fleetwatch
+    with fleetwatch.beating(config):
+        try:
+            r = subprocess.run([os.path.join(KIT, "bin", "factory-up"), "up", "--job", stem], capture_output=True, text=True, env=env)
+        except OSError as e:                   # a prompt past 128 KB, Linux's bound on one argument, is one
+            start_result(config, stem, 1, "", "factory-up could not be run: %s" % (e.strerror or e))
+            return START_FAILED
+    if r.returncode == 3:                      # another start of it came first: no fault, and no start of ours
+        return ALREADY_UP
+    if r.returncode == 5:                      # the owner's `factory down`: no fault either
+        return CLOSED
+    if r.returncode != 0 and halt.door(config):    # it came after the look above, and factory-up refused: no fault
+        return "the factory is halted"
     start_result(config, stem, r.returncode, r.stdout, r.stderr)
+    return None if r.returncode == 0 else OCCUPIED if r.returncode == 4 else START_FAILED
+
+
+def start_failed(config, stem, now, minutes=START_AGAIN_MINUTES):
+    """v21.8: whether the kit's last start of this agent failed within so many minutes. Each try may wait a minute for
+    claude, so the loop does not make one every pass."""
+    last = (own(config).get("start_refused") or {}).get(stem) or {}
+    return bool(last) and halt.elapsed(config, last.get("t") or 0, now) < minutes * 60
+
+
+def starts_seen(config, running):
+    """v21.8: a failed start named on Health is over once claude runs in that agent's session, whoever started it."""
+    if any(running(stem) for stem in (own(config).get("start_refused") or {}) if stem in config.agents):
+        with Locked(config, orders=False) as data:
+            for stem in [s for s in data.get("start_refused") or {} if s in config.agents and running(s)]:
+                data["start_refused"].pop(stem)
 
 
 def start_result(config, stem, code, out, err, now=None):
@@ -1073,7 +1124,10 @@ def start_result(config, stem, code, out, err, now=None):
             refused.pop(stem, None)
             return
         lines = [ln.strip() for ln in ((err or "") + "\n" + (out or "")).splitlines() if ln.strip()]
-        why = lines[0] if lines else "factory-up exited %s and said nothing" % code
+        # v21.8: its own, not the stop's or conda's; a bare `not started` follows its environment's, which says why
+        lines = [ln for ln in lines if not ln.startswith("!! one or more agents were killed")] or lines
+        named = [ln for ln in lines if ln.startswith("!! %s:" % stem) and ln != "!! %s: not started" % stem]
+        why = named[-1] if named else lines[0] if lines else "factory-up exited %s and said nothing" % code
         refused[stem] = {"t": now, "why": why[:400]}
     find(config, stem, "the kit could not start %s: %s" % (stem, why[:400]), now,
          cause={"kind": "start refused", "agent": stem})
@@ -1086,7 +1140,13 @@ def fleetagent_poke(config, stem, line):
 
 def session_stop(config, stem):
     import subprocess
-    subprocess.run([os.path.join(KIT, "bin", "factory-up"), "down", stem], capture_output=True)
+    subprocess.run([os.path.join(KIT, "bin", "factory-up"), "close", stem], capture_output=True)    # v21.10: not the owner's down
+
+
+def session_holds(config, stem):
+    """v21.8: what the agent's session is read to hold (bin/agentup.py's states), or None: no session, or none read."""
+    import agentup
+    return agentup.states().get(config.session(stem))
 
 
 def task_rank(props):
@@ -1100,23 +1160,25 @@ def carried_home(config):
     """v18.5 (K6): {task: the goal it was carried to last}, from the goals' `carried forward::` lines (the receiver is
     the line's `to`; else the task's own goal when it is another goal's task; else the one goal whose after: names the
     giver). A line that names no receiver carries nothing."""
+    import board
+    return _carried_to([(os.path.basename(rel)[:-3], text) for rel, text in
+                        board.note_texts(config.vault_dir, "Goals")],      # v19.1: from the record, once converted
+                       lambda task: task_props(config, task).get("goal"))
+
+
+def carried_now(config):
+    """v21.11 (K2): board.carried_goals for a caller with no record in hand; carried_home in a vault that has no record."""
+    b = _board(config)
+    return b.carried_goals(b.load_cached(config.vault_dir)) if b else carried_home(config)
+
+
+def _carried_to(texts, goal_of):
     import vaultnotes
     import board
-    goals = {}
-    for rel, text in board.note_texts(config.vault_dir, "Goals"):      # v19.1: from the record, once converted
-        try:
-            props, body = vaultnotes.front_matter(text)
-            after = [vaultnotes.board_id(a) for a in props.get("after", [])]
-        except vaultnotes.Malformed:
-            continue
-        goals[os.path.basename(rel)[:-3]] = {"after": after, "carried": vaultnotes.parse_carried(body)[0]}
+    goals = board.carried_lines(texts)
     # the review of #39: a line naming another goal's task carries it into that goal, where it already lives
     names = {item["task"] for g in goals.values() for item in g["carried"]}
-    task_goal = {}
-    for task in names:
-        goal = task_props(config, task).get("goal")
-        if goal:
-            task_goal[task] = vaultnotes.board_id(goal)
+    task_goal = {t: vaultnotes.board_id(goal_of(t)) for t in names if goal_of(t)}
     out = {}
     for task, chain in vaultnotes.carried_chain(goals, task_goal).items():
         last = [to for _, to, _ in chain if to]
@@ -1143,7 +1205,7 @@ def board_tasks(config):
     out, goals = [], {}
     import board
     try:
-        carried = carried_home(config)
+        carried = carried_now(config)
         found = board.note_texts(config.vault_dir, "Tasks")         # v19.1: from the record, once converted
     except board.Unreadable:
         return []                                                     # the record unreadable: nothing moves
@@ -1177,6 +1239,44 @@ def tasks_with_orders(config):
 
 
 NOT_A_TRADE = ("vault", "owner")      # v19: a chore of these components is never the kit's to hand out
+
+
+def no_orders_for(task):
+    """Whether no work order is written for a task: a chore of the vault's or the owner's. v2.0.0 (K1): one of the owner's
+    with a run of his to ask for (`run:: owner`), and no step he takes himself first, has one, for the agent that files the
+    request: nobody was told."""
+    import board
+    front = task.get("front") or {}
+    if front.get("type") != "chore" or front.get("component") not in NOT_A_TRADE:
+        return False
+    return front["component"] != "owner" or _asks(board.requirements(task)) != "run"
+
+
+def run_asked(rec, tid):
+    """Whether an owner's chore waits for him already: a run request for it, or held with no order (bin/heldtasks.py ends that)."""
+    import board
+    front = rec.tasks[tid].get("front") or {}
+    return front.get("component") == "owner" and (
+        front.get("state") == "held" and bool(front.get("holds")) and not board.task_orders(rec, tid)
+        or any(not r.get("result") and board.run_task(rec, r) == tid for r in rec.runs.values()))
+
+
+def left_of(requirements):
+    """Those not recorded met."""
+    return [r for r in requirements if not any(str(l).strip().startswith("met::") for l in r.get("lines") or [])]
+
+
+def runs_of(requirements):
+    """Those the owner runs."""
+    return [r for r in requirements if any(re.match(r"\s*run::\s*owner\b", str(l)) for l in r.get("lines") or [])]
+
+
+def _asks(requirements):
+    """"run" when those not met are each the owner's to run (`run:: owner`); "rest" when a step of his own is among them, which no
+    order can cover: his first; None when no run is left to ask for."""
+    left = left_of(requirements)
+    runs = runs_of(left)
+    return None if not runs else "run" if len(runs) == len(left) else "rest"
 
 
 def kit_hands(config, task):
@@ -1241,7 +1341,8 @@ def waiting_open(config):
 
 
 def owner_chores_at(vault_dir):
-    """v19: the owner's chores not done ({task, state}, by ID), read from the board's notes: Health lists them as his."""
+    """v19: the owner's chores not done ({task, state, run}, by ID), read from the board's notes: Health lists them as his.
+    run: _asks of it, whether what he does of it comes to him as an agent's run request."""
     import vaultnotes
     import board
     out = []
@@ -1251,11 +1352,18 @@ def owner_chores_at(vault_dir):
         found = []
     for rel, text in found:
         try:
-            props = vaultnotes.front_matter(text)[0]
+            props, body = vaultnotes.front_matter(text)
         except vaultnotes.Malformed:
             continue
         if props.get("type") == "chore" and props.get("component") == "owner" and props.get("state") != "done":
-            out.append({"task": props.get("id") or os.path.basename(rel)[:-3], "state": props.get("state")})
+            under = [[]]
+            for line in body:
+                if vaultnotes.REQ_LINE_RE.match(line):
+                    under.append([])
+                else:
+                    under[-1].append(line)
+            out.append({"task": props.get("id") or os.path.basename(rel)[:-3], "state": props.get("state"),
+                        "run": _asks([{"lines": lines} for lines in under[1:]])})
     return sorted(out, key=lambda c: c["task"])
 
 
@@ -1313,7 +1421,7 @@ PLANNER_PROMPTS = {
              "tasks it moves, and a gap for what you cannot plan. When your work is filed, `factory board idle "
              "%(stem)s`: you are stopped, and started fresh for the next job."),
     "orders": ("The kit started you for one job on your list (factory board jobs %(stem)s): %(id)s, task %(task)s nears "
-               "opening with no work orders. Write its orders as method/planning.md says, or a gap for what you cannot "
+               "opening with no work orders%(ran)s. Write its orders as method/planning.md says, or a gap for what you cannot "
                "write. When your work is filed, `factory board idle %(stem)s`: you are stopped, and started fresh for "
                "the next job."),
     "phase": ("The kit started you for one job on your list (factory board jobs %(stem)s): %(id)s, phase %(phase)s "
@@ -1327,6 +1435,11 @@ PLANNER_PROMPTS = {
               "task %(task)s is stuck by denials%(failed)s. Read the inspector's notes (factory board show %(order)s) and write "
               "its replacement as method/planning.md says. When your work is filed, `factory board idle %(stem)s`: you "
               "are stopped, and started fresh for the next job."),
+    "question": ("The kit started you for one job on your list (factory board jobs %(stem)s): %(id)s, a question %(by)s put to "
+                 "you, which holds %(orders)s. Read it (factory board show %(question)s) and answer it, `factory board "
+                 "answer %(question)s \"<answer>\"`; what only the vault or the owner can decide is a gap, and the answer names "
+                 "it. When your work is filed, `factory board idle %(stem)s`: you are stopped, and started fresh for the "
+                 "next job."),
 }
 PICKED_ONCE = ("picked", "reported", "done", "stuck")
 
@@ -1342,7 +1455,8 @@ def read_log(config):
 
 def _vault_git(config, *args):
     import subprocess
-    r = subprocess.run(["git", "-C", config.vault_dir] + list(args), capture_output=True, text=True)
+    r = subprocess.run(["git", "-C", config.vault_dir] + list(args), capture_output=True, encoding="utf-8",
+                       errors="replace")
     return r.stdout if r.returncode == 0 else None
 
 
@@ -1358,7 +1472,7 @@ def spec_jobs(config, seen, now=None):
     message (the vault's change-order command writes them) name the requirements it moved."""
     if not seen:
         return []
-    out = _vault_git(config, "log", "--reverse", "--format=%x1e%H%x1f%ct%x1f%B%x1f", "--name-only",
+    out = _vault_git(config, "-c", "core.quotepath=off", "log", "--no-renames", "--reverse", "--format=%x1e%H%x1f%ct%x1f%B%x1f", "--name-only",
                      "%s..HEAD" % seen, "--", SPEC_DIR)
     if not out:
         return []
@@ -1385,7 +1499,8 @@ def spec_jobs(config, seen, now=None):
         g["moved"] += [m for m in moved if m not in g["moved"]]
         g["replaces"] += [m for m in replaces if m not in g["replaces"]]
     return [{"id": "spec@" + g["commits"][-1][:8], "kind": "spec", "commits": g["commits"], "names": g["names"],
-             "moved": g["moved"], "replaces": g["replaces"], "hand": g["hand"]} for g in groups if now is None or now - g["t"] >= settle]
+             "moved": g["moved"], "replaces": g["replaces"], "hand": g["hand"], "settled_at": g["t"] + settle}
+            for g in groups if now is None or now - g["t"] >= settle]
 
 
 def moved_words(job, carried):
@@ -1442,8 +1557,9 @@ def phase_open(rec, goal):
 
 def order_jobs(rec):
     """The tasks nearing opening with no work orders: in an open phase, not done, not a chore of the vault's or the
-    owner's, with no order and no open gap holding it, and every task it waits for with its last order picked (each of
-    its last orders: none comes after them); none waiting: near once its phase opens. By rank."""
+    owner's (no_orders_for), with no order and no open gap holding it, and every task it waits for with its last order picked (each of
+    its last orders: none comes after them); none waiting: near once its phase opens. By rank. v21.11 (K2): a carried task's
+    phase is its receiving goal's, as opens_pass has it: its own is over once that goal is accomplished."""
     import board
     by_task = {}
     for o in rec.orders.values():
@@ -1474,14 +1590,24 @@ def order_jobs(rec):
                                                                  and not board.owed(rec, tid))
                 or tid in gapped or (all_met(t) and not aside)):
             continue
-        if front.get("type") == "chore" and front.get("component") in NOT_A_TRADE:
+        if no_orders_for(t) or run_asked(rec, tid):
             continue
         if not phase_open(rec, st.homes[tid]):
             continue
         waits = [w.strip("[]") for w in front.get("waits_for") or [] if not str(w).startswith("setup:")]
         if all(w in rec.tasks and passed(w) for w in waits):
             out.append((0 if st.goal_work(tid) else 1, board._rank(rec, tid), tid))
-    return [{"id": "orders@" + tid, "kind": "orders", "task": tid} for _, _, tid in sorted(out)]
+    jobs = [{"id": "orders@" + tid, "kind": "orders", "task": tid} for _, _, tid in sorted(out)]
+    for j in jobs:                    # v2.0.0: a run of the owner's asked for from a letter, which nothing else here names
+        ran = [r["id"] for r in board.runs_ended_well(rec, j["task"])]
+        if ran and not board.task_orders(rec, j["task"]):
+            j["ran"] = ran
+    return jobs
+
+
+def ran_words(job):
+    return "; the owner ran %s for it with exit 0: record what that proves met, and order only what is left" % ", ".join(
+        job["ran"]) if job.get("ran") else ""
 
 
 def half_planned(task, orders):
@@ -1676,9 +1802,23 @@ def stuck_jobs(rec):
             if closing.denied_out(o) and not closing.in_question(rec, o) and not closing.drop_asked(rec, o.get("task"))]
 
 
+def question_jobs(rec, planner):
+    """v21.11 (K3): the questions put to the planner and not answered, each holding an order not over: it has no list of orders
+    for an answer order to be on, so its question is a job."""
+    out = []
+    for qid in sorted(rec.questions, key=_by_number):
+        q = rec.questions[qid]
+        held = [o for o in q.get("orders") or [] if (rec.orders.get(o) or {}).get("status") not in (None, "done", "withdrawn")]
+        if planner and q.get("to") == planner and not q.get("answer") and held:
+            out.append({"id": "question@" + qid, "kind": "question", "question": qid, "by": q.get("by") or "an agent",
+                        "orders": ", ".join(held)})
+    return out
+
+
 def planner_jobs(config, now=None, state=None):
-    """v19.3 (K1): the planner's job list: spec jobs, the phases the install left it (K10), then orders stuck by
-    denials, then tasks nearing opening. With now: a task of a goal that is not working, left (left_elsewhere), is
+    """v19.3 (K1): the planner's job list. v21.11 (K2): the questions put to it and the orders stuck by denials first, as
+    each stops work; then spec jobs, the phases the install left it (K10), and the tasks nearing opening. While spec jobs
+    keep coming the rest take turns with them (in_turn); a task one of them changes waits for it (moving). With now: a task of a goal that is not working, left (left_elsewhere), is
     counted on Health once, as the orchestrator's list counted it until v19.3."""
     import board
     if now is not None:
@@ -1698,19 +1838,54 @@ def planner_jobs(config, now=None, state=None):
                  now, cause={"kind": "elsewhere"})
     st = state if state is not None else (own(config).get("planner") or {})
     taken = st.get("taken") or []              # the fourth review of #45 (2): ended cleanly, behind one not taken
-    jobs = [j for j in spec_jobs(config, st.get("seen"), now) if j["id"] not in taken]
+    waiting = [j for j in spec_jobs(config, st.get("seen")) if j["id"] not in taken]      # the last not settled too
+    jobs = [j for j in waiting if now is None or j["settled_at"] <= now]
     if board.exists(config.vault_dir):
         try:
             rec = board.load(config.vault_dir)
         except board.Unreadable:
             return jobs
-        for j in jobs:                          # K2: each moved requirement with the tasks that carry it
+        for j in waiting:                       # K2: each moved requirement with the tasks that carry it
             if j.get("moved"):
                 j["carried"] = carriers(rec, j["moved"])
-        jobs += phase_jobs(rec, st.get("first") or []) + stuck_jobs(rec)
         import closing                          # v22.3: what the two lists ask of the planner
-        jobs += closing.planner_jobs(rec) + order_jobs(rec)
+        rest = phase_jobs(rec, st.get("first") or []) + closing.planner_jobs(rec) + order_jobs(rec)
+        stuck, behind = stuck_jobs(rec), moving(config, rec, waiting)
+        for j in stuck + rest:
+            if j.get("task") in behind:
+                j["behind"] = True              # listed, and not started while that spec job waits (planner_pass)
+        jobs = (question_jobs(rec, getattr(config, "planner", None)) + [j for j in stuck if not j.get("behind")]
+                + in_turn(jobs, [j for j in stuck if j.get("behind")] + rest, st.get("last")))
     return jobs
+
+
+def record_jobs(rec, planner, first=()):
+    """The planner's jobs that the record alone holds, in the order planner_jobs gives them with no spec job waiting: for the
+    install's plan and the monitor."""
+    import closing                              # v22.3: what the two lists ask of the planner
+    return question_jobs(rec, planner) + stuck_jobs(rec) + phase_jobs(rec, first) + closing.planner_jobs(rec) + order_jobs(rec)
+
+
+def in_turn(spec, rest, last):
+    """v21.11 (K2): the spec jobs and the planner's other jobs, spec first; but once the last of them it ended was a spec
+    job, the others come before the next, so a spec that keeps changing starves none of them. The job of a task
+    that a waiting spec job changes (moving) stays behind the spec jobs."""
+    if last != "spec" or not spec:
+        return spec + rest
+    return [j for j in rest if not j.get("behind")] + spec + [j for j in rest if j.get("behind")]
+
+
+def moving(config, rec, spec):
+    """The tasks whose requirements a waiting spec job changes: their orders would be written on words about to change. Those
+    its change orders moved; and, as a commit by hand names nothing moved, those of each page such a job touched, as the
+    page is and as it was before the job."""
+    out = {t for j in spec for tasks in (j.get("carried") or {}).values() for t in tasks}
+    ids = set()
+    for j in spec:
+        for name in [n for n in j.get("names") or [] if n.endswith(".md")] if j.get("hand") else []:
+            for at in (j["commits"][0] + "^", j["commits"][-1]):
+                ids.update(re.findall(r"\^([\w-]+)[ \t]*$", _vault_git(config, "show", "%s:%s" % (at, name)) or "", re.M))
+    return out | {t for tasks in carriers(rec, sorted(ids)).values() for t in tasks}
 
 
 def carriers(rec, spec_ids):
@@ -1929,12 +2104,16 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
     cur = st.get("job")
     up = running(stem)
     if cur:
+        import agentup
+        holds = None if up else session_holds(config, stem)     # v21.8: one look that did not find it is no end of it
+        up = up or holds in (agentup.CLAUDE, agentup.STOPPED)
         if lanes is None:
             lanes = fleetwatch.fresh().read_lanes(config)
         started = st.get("started_at") or now
         entries = _since_start(config, st)
-        ended = _planner_ended(config, stem, entries, started, lanes.get(stem), now) if up else (
-            "down" if halt.elapsed(config, started, now) >= 120 else None)
+        # v21.8: `idle` registered is a clean end, whether or not its session outlived it
+        ended = _planner_ended(config, stem, entries, started, lanes.get(stem) if up else None, now) or (
+            None if up else "down" if halt.elapsed(config, started, now) >= 120 else None)
         filed = _planner_filed(entries, stem)
         if not ended:
             if not filed and not st.get("told") and halt.elapsed(config, started, now) >= config.floor["grounding_hours"] * 3600:
@@ -1944,11 +2123,14 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
                 st["told"] = True
                 save()
             return []
-        if up:
-            stop(stem)
+        if up:                                 # v21.8: else what claude left (its bare shell, a program of the owner's) is
+            stop(stem)                         # the next start's to look at (factory-up's taken)
         down = ended in ("down", "stopped")    # the third review of #45: ended without `idle`, as a session gone down
         if cur["kind"] == "spec" and not down:
             take_spec(config, st, cur)
+        if not down and cur["kind"] in ("spec", "phase", "orders", "list"):
+            st["last"] = cur["kind"]           # v21.11 (K2): whose turn is next (in_turn); a job cut short had none, and a
+            #                                    question or a stuck order, ahead of both, takes nobody's
         if cur["kind"] == "phase" and filed and not down:   # K10: planned, or its scope gap filed: off the list
             st["first"] = [p for p in st.get("first") or [] if p != cur["phase"]]
         if cur["kind"] == "list" and cur.get("about") == "punch" and not down:     # v22.3 (K5): asked once each time
@@ -2034,7 +2216,7 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
     wait = config.floor["grounding_hours"] * 3600
     held = st.get("held") or {}
     retry, again = st.get("retry") or {}, config.floor["planner_restart_minutes"] * 60     # K8 (first-day faults)
-    jobs = [j for j in planner_jobs(config, now, st) if halt.elapsed(config, parked.get(j["id"], -wait), now) >= wait
+    jobs = [j for j in planner_jobs(config, now, st) if not j.get("behind") and halt.elapsed(config, parked.get(j["id"], -wait), now) >= wait
             and halt.elapsed(config, held.get(j["id"], -HELD_ROUNDS * wait), now) >= HELD_ROUNDS * wait   # the fourth review: it lapses
             and (j["id"] not in retry or halt.elapsed(config, retry[j["id"]], now) >= again)]
     listed = [j["id"] for j in planner_jobs(config, None, st)]
@@ -2075,18 +2257,58 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
     if gate_shut():                       # the first review of #49 (gate 8): a hold is named as the pace's
         held = "the usage gate is shut" if fleetwatch.gate_is_shut(config, now) else "the factory holds to its pace"
         return [(stem, "not started: %s" % held)]
-    job = jobs[0]
+    # v21.8: a start that failed is tried again in a while, as the job loop does, and named on Health; after
+    # floor.planner_restarts more, every floor.grounding_hours, for each job on the list in turn, as one of them may be
+    # what does not start. The count is over once a start goes through, or claude is seen there (starts_seen)
+    fails = st.get("start_fails", 0) if stem in (own(config).get("start_refused") or {}) else 0
+    tries = config.floor["planner_restarts"]
+    job = jobs[max(0, fails - tries) % len(jobs)]
+    if start_failed(config, stem, now, wait / 60 if fails > tries else START_AGAIN_MINUTES):
+        return [(stem, "not started: its last start failed (on Health)")]
     model = config.planner_settings["spec_model" if job["kind"] in ("spec", "phase") else "orders_model"]
     n = len(job.get("commits") or [])
     carried = job.get("carried") or {}
     prompt = PLANNER_PROMPTS[job["kind"]] % dict(
-        job, stem=stem, n=n, s="" if n == 1 else "s", names=", ".join(job.get("names") or []) or "-",
+        job, stem=stem, n=n, ran=ran_words(job), s="" if n == 1 else "s", names=", ".join(job.get("names") or []) or "-",
         moved=moved_words(job, carried), failed=" (failed %s)" % ", ".join(job["failed"]) if job.get("failed") else "")
-    start(stem, prompt, model)
-    (st.get("retry") or {}).pop(job["id"], None)
-    board.job_log(config.vault_dir, "start", job["id"], stem, now)
-    st.update(job=job, started_at=now, log_at_start=board.log_since(config.vault_dir, None)[1])
+    # v21.8: on record before the start, which waits for claude: a watcher ended meanwhile leaves the planner at work, and
+    # what it files in its first seconds is its job's
+    log_at_start = board.log_since(config.vault_dir, None)[1]
+    board.job_log(config.vault_dir, "start", job["id"], stem, now)     # its tokens are booked to the job by this line; a
+    st.update(job=job, started_at=now, log_at_start=log_at_start)      # record that takes none starts nothing
     st.pop("told", None)
+    save()
+
+    def not_started():                        # v21.8: no session has this job, so none is waited for
+        for k in ("job", "started_at", "log_at_start"):
+            st.pop(k, None)
+        save()
+        board.job_log(config.vault_dir, "stop", job["id"], stem, now, how=board.NOT_STARTED)
+    try:
+        why = start(stem, prompt, model)
+    except BaseException:                     # cut short (Ctrl-C too): with its session up, claude may be at the job
+        import fleetagent
+        if config.session(stem) not in fleetagent.tmux_sessions():
+            not_started()
+        raise
+    if why:
+        not_started()
+        if why == START_FAILED:               # no fault of the job's, as one login expired fails them all: none is held
+            if not fails:
+                st.pop("start_lettered", None)
+            fails = st["start_fails"] = fails + 1
+            if fails > tries and not st.get("start_lettered"):       # one letter, at the first pass that can write it
+                import theloop
+                st["start_lettered"] = bool(theloop.owner_letter(config, "planner-down", "the planner's session does not start",
+                                     "the planner's session did not start, %d times in a row, last for %s: the kit tries "
+                                     "again every %s h (floor.grounding_hours), and at once when it has seen claude run in "
+                                     "that session. Health says what factory-up said; factory up planner tries it by hand, "
+                                     "and that session is yours: factory down planner ends it." % (
+                                         fails, job["id"], config.floor["grounding_hours"]), now))
+            save()
+        return [(stem, "not started: " + why)]
+    (st.get("retry") or {}).pop(job["id"], None)
+    st.pop("start_fails", None)
     save()
     log(config, {"kind": "start", "agent": stem, "job": job["id"], "model": model, "t": now})
     return [(stem, "started for %s (%s)" % (job["id"], model))]
@@ -2692,7 +2914,7 @@ def may_open(config, only=None):
     """The planned tasks opens_pass opens, in the order it finds them. only: that task, when it is one of them."""
     import vaultnotes
     out = []
-    carried = carried_home(config)              # v18.5 (K6): a carried task opens when its receiving goal is working
+    carried = carried_now(config)               # v18.5 (K6): a carried task opens when its receiving goal is working
     import unplanned                            # v19.3 (K9): a task an open task gap names does not open
     b = _board(config)
     held, st = unplanned.held_tasks(b.load_cached(config.vault_dir)) if b else set(), _standing(config)

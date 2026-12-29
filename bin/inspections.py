@@ -17,6 +17,7 @@ be. What only a reader can judge (whether a wrong build is one the requirement's
 
 The record of each ruling (K5) is <tools_dir>/floor/rulings.jsonl: {"what": "brief" | "ruling" | "found later", ...}.
 """
+import datetime
 import json
 import os
 import re
@@ -597,8 +598,9 @@ def notes_of(answer):
     return " ".join(out)
 
 
-def _task_for(rec, o, f, taken):
-    """K4: a new fault in a part that did not change, as a task of the same goal and repository, for the planner."""
+def _task_for(rec, o, f, taken, repo=None):
+    """K4: a new fault in a part that did not change, as a task of the same goal and repository, for the planner. repo: where
+    the order's commit is, for a chore of the owner's (v2.0.0), whose component is no repository."""
     of = rec.tasks[o["task"]]["front"]
     import closing
     st = closing.of(rec)
@@ -610,7 +612,7 @@ def _task_for(rec, o, f, taken):
     plain = board.one_line
     title = " ".join(plain(f["what"]).split()[:12])
     kind, vaults = "chore", of.get("type") == "chore" and of.get("component") == "vault"      # no section of the spec behind it
-    front = {"type": kind, "id": tid, "goal": "[[%s]]" % goal, "builds": [], "component": of.get("component") or "",
+    front = {"type": kind, "id": tid, "goal": "[[%s]]" % goal, "builds": [], "component": (repo if of.get("component") == "owner" else of.get("component")) or "",
              "waits_for": [], "rank": str(of.get("rank") or 0),
              "state": "open" if vaults else "planned",      # the loop orders the vault's from there: nobody plans it
              "orders": [], "replaces": [], "holds": [], "tags": [kind]}
@@ -651,7 +653,7 @@ def rule(config, oid, path, who, now, reopen=False):
                 if any(f["requirement"] == h.get("requirement") and f["question"] == h.get("question")
                        and (f["where"] == h.get("where") or _same_fault(f, h) and f["what"] == h.get("what")) for h in had):
                     continue                                  # filed at an earlier look, or twice in this answer
-                item = _task_for(rec, o, f, [t["id"] for _, t in extra])
+                item = _task_for(rec, o, f, [t["id"] for _, t in extra], repository(config, rec, o)[0])
                 extra.append(("tasks", item))
                 had.append(dict(f, task=item["id"]))
                 filed.append(dict(f, task=item["id"]))
@@ -783,12 +785,14 @@ def brief(config, oid, now=None, start=False):
     out.append("procedure: skill %s" % ("inspect-a-tests-order" if asked == TESTS else "inspect-a-code-order"))
     may = set(board.coverable(rec, o))
     out.append("requirements:")
+    ran = ["%s (%s, %s)" % (x["id"], ", ".join(x.get("orders") or []), datetime.datetime.fromtimestamp(
+        board.ended(x), datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")) for x in board.runs_ended_well(rec, o.get("task"))]
     for r in board.requirements(task) if task else []:
         if r["id"] in may:
             out.append("- ^%s %s%s%s" % (r["id"], r["text"], " [test: %s]" % tests[r["id"]] if tests.get(r["id"]) else "",
                                          " [met at: %s]" % report["met"][r["id"]] if (report.get("met") or {}).get(r["id"])
                                          else ""))
-            out += _marks(r, asked, report.get("ran")) + _section(config, r)
+            out += _marks(r, asked, report.get("ran"), ran, r["id"] in (report.get("met") or {})) + _section(config, r)
     if not may:
         out.append("- none: a chore; its text is what it is judged by")
         out += _said(task or {})
@@ -823,15 +827,18 @@ def _said(task):
     return ["  " + l for l in text if l and l not in ("## Requirements", "## Log")]
 
 
-def _marks(r, asked=CODE, ran=None):
+def _marks(r, asked=CODE, ran=None, others=(), met=False):
     """What a requirement's own marks ask of the inspection, [lines]: the owner's to run, or the vault's check. ran: the
-    owner's runs the kit saw pass, on the check order it made of a task held for them."""
+    owner's runs the kit saw pass, on the check order it made of a task held for them. others: those its orders asked for
+    that passed, which may be this one or another's: the inspector says. met: the planner recorded it met."""
     import vaultnotes
     out = []
     for line in r.get("lines") or []:
         if re.match(r"^\s*run::\s*owner\b", line):
             out.append("  the owner's to run: nobody here runs its test" + (
-                "" if asked == TESTS else "; the owner has, with exit 0: its row is `passing`" if ran else "; its row is `%s`, with its `run`" % OWNER_RUN))
+                "" if asked == TESTS else "; the owner has, with exit 0: its row is `passing`" if ran else "; its row is `%s`, with its `run`%s%s" % (
+                    OWNER_RUN, ", or `passing` where one that ended with exit 0 is that run, made on the code as it is now: %s" % ", ".join(others) if others else "",
+                    "; but its row is `passing` where the place it is met at shows that he ran it, with exit 0" if met else "")))
         m = vaultnotes.CHECK_RE.match(line)
         if m:
             try:

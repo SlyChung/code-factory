@@ -1239,3 +1239,52 @@ first three briefs of seven; the later ones are not written.
 - [x] K7, closing and rolling over.
 - [x] K8, measure it and show it.
 - [x] Release: the CHANGELOG's entry with its defaults, the `upgrades/` file, the rehearsal, the pull request into `v22-dev`.
+
+## v21.8 (the owner's report of 2026-12-24: a long launch cut off, a bare shell taken as up; built on v21.7)
+
+- [x] K1, an agent's launch through a file (`<tools_dir>/launch/<stem>.sh`), only its name typed.
+- [x] K2, an agent is up only while claude itself runs in its session (`bin/agentup.py`); `factory up` waits to see it.
+- [x] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.
+
+## v21.9 (the owner's mailbox, 2026-12-25: the collector stops on a board of more than 512 tasks; built on v21.8)
+
+- [x] K1, the Efficiency pass: a letter's tasks from its name's parts, each letter looked at a fixed number of times, one pass
+  at a time (`monitor/collector/efficiency_records.py`, `efficiency_source.py`; `monitor/tests/test_v21_9_one_pass.py`).
+- [x] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.
+
+## v21.10 (what v21.9's reviews left out, 2026-12-26: `factory down` ends a start that has no session yet; built on v21.9)
+
+- [x] K1, the owner's down ends a start that makes its environment or waits; the kit's own stops do not (`bin/factory-up`,
+  `bin/tests/test_v21_8_launch.py`).
+- [x] Release: the CHANGELOG's entry, a full run as an ordinary user, the pull request.
+
+## v21.11 (the letters waiting in the factory's mailboxes, 2026-12-26; built on v21.10)
+
+- [x] K1, a left-over `CLAUDE_ARGS` is given to no agent (`bin/factory-up`; `bin/tests/test_factory_up.py`).
+- [x] K2 and K3, the planner's list: what stops work first, spec jobs in turn, carried tasks, questions put to it (`bin/floor.py`).
+- [x] K4, K5, K7 and K8, the board's commands: help and options, a moved task's old file, `--refiles` on a held order, a denial
+  of an added requirement (`bin/board.py`; `bin/tests/test_v21_11_letters.py`, with K2, K3 and K6).
+- [x] K6 and K9, the vault check's callout and the Roadmap's order (`bin/fleetcheck.py`, `monitor/`).
+- [x] The drain hook leaves the run queue alone; the pending list takes the names of tests (`testing/factory_req.py`).
+- [x] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request.
+
+## v2.0.0 (the owner's package of 2026-12-28, `docs/build/v2.0.0/`; built on `v2-dev`, cut from `v22-dev`)
+
+"v22" was the working name: V22.1 to V22.3 are in it. Start at [v2.0.0/START-HERE.md](v2.0.0/START-HERE.md). Nothing from
+the V22.4 to V22.7 briefs is built, and nothing goes to `main` until the owner says so.
+
+Part 1's K1, K2 and K3 come first, alone. Then four lines side by side, each a session with a branch of its own from `v2-dev`:
+the rest of part 1; parts 2, 3 and 4 in that order; part 5; part 6. Part 6's K5 to K7 come last. Each part keeps its own progress
+file under `docs/build/v2.0.0/`.
+
+### Part 1, names and versions ([V2.0.0-1-NAMES-AND-VERSIONS.md](v2.0.0/V2.0.0-1-NAMES-AND-VERSIONS.md))
+
+- [x] K1, catch up, as its own pull request: `main` at v21.11 merged in; a chore of the owner's whose run an agent asks for is
+  on the planner's list (`bin/floor.py`, `bin/tests/test_v2_0_0_catch_up.py`); the front door's test.
+- [ ] K2, the names.
+- [ ] K3, commits and letters.
+- [ ] K4, tests prove the spec.
+- [ ] K5, tags from before.
+- [ ] K6, the kit's own version.
+- [ ] K7, the project's version.
+- [ ] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request into `v2-dev`.
