@@ -197,6 +197,12 @@ class TheFloorsCommands(S.VaultSpec):
         self.board.git(self.vault, "commit", "-qam", "the tick\n\nRenamed: the tick section, and its limit")
         self.assertEqual([j["hand"] for j in floor.spec_jobs(config, seen)], [1])
 
+    def test_a_new_order_goes_to_its_task_s_agent(self):
+        r = self.run_factory("order", "new", "t2", "readers", where="planner")
+        self.assertIn("p1-t2-builders is builders's", r.stdout + r.stderr)
+        r = self.run_factory("order", "new", "t2", "builders", where="planner")
+        self.assertIn("p1-t2-wo", r.stdout, r.stderr)
+
     def test_an_order_is_named_in_either_form(self):
         import factory_config
         import floor

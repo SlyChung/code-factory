@@ -136,3 +136,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   `r1` before it makes anything; a finished letter named for a task is not held open by a goal in its words.
 - 2026-12-29 K2 and K3, the seventeenth review: 2 findings, both real, each fixed (2 tests failing on the code before): a phase check's
   finding goes to an agent that keeps its repository now; only the kit's own rename commit is no change of a spec.
+- 2026-12-29 K2 and K3, the eighteenth review: 1 finding, real, fixed (1 test failing on the code before): `factory order new` gives a
+  task's order to its own agent only, as `factory board add order` does. A full run of the sixteenth's commit passed.

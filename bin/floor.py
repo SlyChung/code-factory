@@ -360,7 +360,15 @@ def order_body(argv, ctx):
     try:
         if argv[:1] == ["new"] and len(argv) == 3:
             b = _board(config)
-            print(issue(config, b.known(config.vault_dir).now(argv[1]) if b else argv[1], argv[2]))
+            task, rec = argv[1], b.load(config.vault_dir) if b else None
+            if b:
+                task = rec.known().now(task)
+                try:
+                    if task in rec.tasks:
+                        b.takes_orders(config, rec, task, argv[2])          # v2.0.0 (K2): one task, one agent
+                except b.Refused as e:
+                    raise Refused(str(e))
+            print(issue(config, task, argv[2]))
             return
         argv, commit = _commit(list(argv))
         if argv[:1] == ["place"] and len(argv) >= 3:
