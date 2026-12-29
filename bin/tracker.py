@@ -526,7 +526,7 @@ def _found(answer, path, token):
     for row in rows:
         if token in json.dumps(row):
             ref = pick(row, ".".join(steps[cut:])) if steps[cut:] else row
-            if ref is NOTHING:
+            if ref is NOTHING or isinstance(ref, str) and token in ref and ref != token:       # a sentence that says it back
                 raise Refused("the search found the notice and does not say which it is")
             return ref
     if not rows or cut == len(steps) - 1 and not any(s.isdigit() for s in steps) and pick(answer, path) is NOTHING:

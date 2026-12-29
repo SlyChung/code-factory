@@ -106,3 +106,9 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K1, the twenty-third review: 2 findings, both real, each fixed (2 of 2 tests failing on the commit before). A
   document in a field named `text` is that field, not the answer around it; the vault's Glob is refused the tracker's folder
   by a pattern too, as every other agent's is.
+- 2026-12-29 K1, the twenty-fourth review: 5 findings, all real, each fixed (5 of 5 tests, one of them the read fence's own,
+  failing on the commit before; the first is a matter of the page: another account at the same address is changed to under a
+  halt). A search's sentence that says the question back is no id; a `.env` value is looked for with its characters unescaped;
+  the hook refuses the tracker's name put together with the tools folder's; going back to a release that does not close the
+  folder names the key and says to revoke it. The test against the real library waits 90 s for it to load, and says so when it
+  does not: beside a full machine it did not in 25.

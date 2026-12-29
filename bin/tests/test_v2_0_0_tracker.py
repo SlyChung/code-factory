@@ -171,7 +171,7 @@ class ItsBadDays(Base):
             began = time.monotonic()
             self.assertEqual(fleetwatch.tracker_pass(self.config, NOW), [])
             self.assertLess(time.monotonic() - began, 2.5)
-        until = time.monotonic() + 25
+        until = time.monotonic() + 90             # a busy machine takes long to load the library
         while time.monotonic() < until and not self.cards("q1", up=True):
             time.sleep(0.1)
         self.assertEqual(len(self.far.tasks), 1)
@@ -538,13 +538,15 @@ server.run("streamable-http", host="127.0.0.1", port=int(sys.argv[1]))
         self.addCleanup(server.kill)
         self.far.port = port
         self.settings()
-        until = time.monotonic() + 25
+        until = time.monotonic() + 90             # a busy machine takes long to load the library
         while time.monotonic() < until:
             with contextlib.suppress(OSError):
                 socket.create_connection(("127.0.0.1", port), 1).close()
                 break
             self.assertIsNone(server.poll(), server.poll() is not None and server.stderr.read())
             time.sleep(0.1)
+        else:
+            self.fail("the library's server did not start in 90 s")
         self.ask()
         self.assertEqual(self.pass_(), [("tracker", "q1: up")])
         tracker.settled(self.config, "q1", NOW)

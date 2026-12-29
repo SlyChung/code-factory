@@ -481,6 +481,17 @@ def _held(point, d):
     return held
 
 
+def left_open(point, commit):
+    """v2.0.0 (part 5, K1): the keys kept in a folder that the release gone back to does not close -> [a line]."""
+    hook = _git(point["kit"], "show", "%s:hooks/read_fence/hook.py" % commit)
+    if "tracker/tracker.key" in hook.stdout:
+        return []
+    keys = [os.path.join(d, n) for d in point.get("owner_folders") or () if os.path.isdir(d) for n in sorted(os.listdir(d))
+            if n != "posts.json" and not n.startswith("posts.json.")]
+    return ["%s: the release gone back to does not keep agents from it: delete it, and revoke the key at your tracker"
+            % ", ".join(keys)] if keys else []
+
+
 def plan(point, folder):
     out = ["go back from the install of %s to %s:" % (point["to"], point["from"])]
     commit, words = kit_target(point)
@@ -522,6 +533,7 @@ def plan(point, folder):
             held = _held(point, d)
             out.append("  %s kept (sudo): it holds the registry of %s" % (d, ", ".join(held)) if held
                        else "  %s taken away (sudo)" % d)
+    out += ["  " + line for line in left_open(point, commit)]
     out.append("  %s taken away, once all of that is done" % folder)
     return out
 
@@ -752,6 +764,8 @@ def restore(point, folder, out=print, lost=()):
             sudo(["rm", "-rf", "--", d])
             out("taken away (sudo): %s" % d)
     shutil.rmtree(folder)
+    for line in left_open(point, target):
+        out(line)
     out("back at %s: factory.toml says %s and the kit is at %s; factory up starts it" % (
         point["from"], point["from"], _git(kit, "rev-parse", "HEAD").stdout.strip()[:12]))   # read back again
 

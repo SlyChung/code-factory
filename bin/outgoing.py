@@ -23,6 +23,7 @@ IPV6_RE = re.compile(r"(?<![\w:.])[0-9A-Fa-f:]*:[0-9A-Fa-f:]*:[0-9A-Fa-f:.]*")
 HOME_RE = re.compile(r"(?<![\w.-])/(?:home|Users)/[^\s/]+|(?<![\w/.])/root(?![\w-])|(?<![\w/])~\w*/|\b[A-Za-z]:\\(?i:users)\\")
 SECRET_NAME = re.compile(r"pass|secret|token|key|credential|dsn|auth|salt|pwd", re.I)
 ENV_LINE = re.compile(r"\s*(?:export\s+)?([\w.-]+)\s*[=:]\s*(.*?)\s*$")
+ESCAPE = re.compile(r"\\(x[0-9A-Fa-f]{1,2}|u\{[0-9A-Fa-f]{1,6}\}|u[0-9A-Fa-f]{1,4}|U[0-9A-Fa-f]{1,8}|[0-7]{1,3}|.)", re.S)
 ENV_FILES = [("" if n.startswith(".") else dot) + n for n in never_served.NEVER_NAMES if "env" in n for dot in ("", ".")]
 READ_MOST = 4 * 1024 * 1024              # bytes of one secret file: a longer one counts as one that cannot be read
 
@@ -44,6 +45,14 @@ def secret_files(config):
     return sorted(p for p in out if os.path.isfile(p) and not p.endswith((".example", ".sample", ".template")))
 
 
+def _escaped(m):
+    code = m.group(1)
+    if code[0] in "xuU" and len(code) > 1 or code[0] in "01234567":
+        n = int(code[1:].strip("{}"), 16) if code[0] in "xuU" else int(code, 8)
+        return chr(n) if n < 0x110000 else m.group()
+    return {"t": "\t", "r": "\r", "n": "\n", "a": "\a", "b": "\b", "f": "\f", "v": "\v", "e": "\x1b"}.get(code, code)
+
+
 def _readings(value, rest):
     """What a setting's value may be, as one program or another reads the file: as it stands, as a shell's word, to the
     first quote or to the first not escaped (which may be lines below), with its escapes undone; and each line of a long
@@ -63,7 +72,7 @@ def _readings(value, rest):
         long = re.match(r"%s((?:\\.|[^\\%s])*)%s" % (quote, quote, quote), rest, re.S)
         if long:
             found.add(long.group(1))
-    found |= {re.sub(r"\\(.)", r"\1", v, flags=re.S) for v in found}
+    found |= {re.sub(r"\\(.)", r"\1", v, flags=re.S) for v in found} | {ESCAPE.sub(_escaped, v) for v in found}
     found |= {line for v in found for line in v.replace("\\r", "").replace("\\n", "\n").splitlines()}
     return sorted(v.strip() for v in found)
 

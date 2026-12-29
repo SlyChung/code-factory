@@ -83,6 +83,8 @@ OWNER_LINES = re.compile(r"lines-\d{4}-\d\d-\d\d\.log")    # v21.4 (K5): the wat
 NAMES_LINES = re.compile(r"(?<![\w-])lines-(?=\d{4}-|(?:20\d{0,2})?(?:[$*?`\[]|\{\d))")      # in the text with its quotes out
 NAMES_WATCH = re.compile(r"/watch(?![\w.-])|(?<![\w.-])watch/|\b(?:cd|pushd)\s+[\"']?watch(?![\w.-])")
 NAMES_TRACKER = re.compile(r"(?<![\w.-])tracker/|/tracker(?![\w.-])")      # v2.0.0: the folder of the tracker's key
+# ... or as a text of its own put together with another, or handed to xargs
+JOINS_TRACKER = re.compile(r"[,+]\s*(['\"])tracker\1|(['\"])tracker\2\s*[,+]|(?<![\w.-])tracker(?![\w.-])[^\n]*\bxargs\b")
 ENTERS = re.compile(r"(?<!\S)(?:cd|pushd|-C\S*|--directory|--chdir)(?![\w.-])")
 CLOSED = ("the command names, or takes in, a folder of the tracker's, where its key is: it is the owner's, and no agent "
           "opens it")
@@ -658,6 +660,8 @@ class Reader:
         tools = r"(?<![\w.-])(?:%s)(?![\w.-])" % "|".join(map(re.escape, sorted(self.tools_names)))
         if (inside or re.search(tools, text)) and (NAMES_TRACKER.search(text) or
                                                    ENTERS.search(text) and re.search(r"(?<![\w.-])tracker(?![\w.-])", text)):
+            return True
+        if (inside or re.search(tools, text)) and JOINS_TRACKER.search(command):
             return True
         worked = re.search(tools + r"/+[^\s/]*[$`]", text) or re.search(r"[$`]", text) and (       # `_tools/$d`, or the word
             inside or re.search(tools, text)) and re.search(r"(?<![\w.-])tracker(?![\w.-])", text)       # put together

@@ -9,6 +9,7 @@ import io
 import json
 import os
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -1488,6 +1489,45 @@ class TheTwentyThirdReview(Base):
                         {"content": [{"type": "text", "text": "# Plan"}]}):
                 with self.subTest(got=got), mock.patch.object(session, "ask", lambda *a: got):
                     self.assertEqual(tracker.fetch(self.config, session, "D-1"), b"# Plan")
+
+
+class TheTwentyFourthReview(Base):
+    """What the twenty-fourth review of it found."""
+
+    def test_another_account_under_a_halt(self):
+        import halt
+        self.ask()
+        self.pass_()
+        with mock.patch.object(halt, "read", lambda config: {"since": NOW}):
+            tracker.settled(self.config, "q1", NOW)
+            self.pass_(NOW + 1)
+            self.assertEqual(tracker.main(["afresh"], out=io.StringIO()), 0)
+        self.pass_(NOW + 2)
+        self.assertEqual(len(self.far.open_tasks()), 1, "nothing of the new account's is closed by the old one's id")
+        with open(os.path.join(os.path.dirname(BIN), "docs", "tracker.md")) as h:
+            self.assertRegex(h.read(), r"`factory halt`, change [^,]*, `factory tracker afresh`, `factory resume`")
+
+    def test_an_answer_that_says_the_question_back(self):
+        said = "No tasks match ref abcdef"
+        with self.assertRaises(trackermcp.Refused):
+            tracker._found({"text": said, "result": said}, "result", "abcdef")
+        self.assertEqual(tracker._found({"id": "abcdef"}, "id", "abcdef"), "abcdef")
+
+    def test_a_value_written_with_its_characters_escaped(self):
+        for line, said in ((r"TOKEN=$'pl\x61inwords'", "plainwords"), (r'TOKEN="pl\u0061inwords"', "plainwords"),
+                           (r"TOKEN=$'pl\141inwords'", "plainwords"), (r'TOKEN="plain\twords"', "plain\twords")):
+            with open(os.path.join(self.tmp, ".env"), "w") as h:
+                h.write("A=1\n%s\n" % line)
+            self.assertIn("secret files", outgoing.refusal(self.config, "it is %s here" % said) or "", line)
+
+    def test_going_back_names_a_key_the_older_release_leaves_open(self):
+        import wayback
+        point = {"kit": self.tmp, "owner_folders": wayback.owner_folders(self.config)}
+        for hook, lines in (("OWNER_FILES = ()", 1), ('OWNER_FILES = ("tracker/tracker.key",)', 0)):
+            with mock.patch.object(wayback, "_git", lambda *a: subprocess.CompletedProcess(a, 0, hook, "")):
+                got = wayback.left_open(point, "abc")
+            self.assertEqual(len(got), lines)
+        self.assertEqual(wayback.left_open({"kit": self.tmp}, "abc"), [])
 
 
 if __name__ == "__main__":
