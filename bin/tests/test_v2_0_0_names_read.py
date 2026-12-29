@@ -119,6 +119,9 @@ class ALetterAboutWhatIsOpen(B.Vault):
         self.assertIsNone(self.why("t2-r1 fails again"))
         self.assertIsNone(self.why("p3-clock-r1 fails again"))
 
+    def test_a_goal_s_name_after_a_number_is_only_words(self):
+        self.assertIsNotNone(self.why("the ticks", name="2027-01-15-pipes-t1-p3-clock-tick-count.md"))
+
     def test_a_word_in_capitals_is_no_task(self):
         self.assertIsNone(self.why("T1 GPU driver fails on the host", name="2027-01-15-pipes-the-driver.md"))
         self.assertIsNotNone(self.why("t1 is over", name="2027-01-15-pipes-the-driver.md"))
@@ -271,6 +274,9 @@ class ATaskGivenAwayWithItsOrders(S.VaultSpec):
             naming.order(7, "keep-the-old-store-open-tests", "p1-t2-builders")
             with self.assertRaises(self.board.Refused):
                 self.board.order_label(config, "keep the old store open now")
+        self.order()
+        self.assertTrue(self.floor.issue(self.conf, "p1-t2-builders", "builders", NOW, what="keep-the-old-store-open-tests").endswith(
+            "-keep-the-old-store-open-tests"))
 
     def test_only_a_task_has_an_owner(self):
         self.order()
@@ -400,6 +406,17 @@ class AStem(S.VaultSpec):
         self.write_config('\n[agents.r2]\ntype = "trade"\n')
         with self.assertRaisesRegex(factory_config.ConfigError, "reads as a number"):
             factory_config.load(self.toml)
+
+    def test_the_names_an_install_offers_and_takes(self):
+        import unittest.mock as mock
+        import factory_config
+        import fleetagent
+        self.assertEqual([fleetagent.owner_stem(n) for n in ("3D Lab", "R2", "Jane Doe")], ["owner", "owner", "jane_doe"])
+        self.assertEqual([fleetagent.as_mailbox(n) for n in ("3dlab", "r2", "robin")], [None, None, "robin"])
+        said = []
+        with mock.patch.object(fleetagent.lib(), "refuse", lambda why: said.append(why)):
+            fleetagent.check_free(factory_config.load(self.toml), "r1", "r1")
+        self.assertIn("reads as a number", (said or [""])[0])
 
     def test_the_owner_s_mailbox_is_one(self):
         import factory_config

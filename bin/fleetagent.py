@@ -333,6 +333,9 @@ def check_free(config, stem, directory):
     refuse = lib().refuse
     if not re.fullmatch(config.naming["stem_pattern"], stem):
         refuse("%r is not a stem (naming.stem_pattern)" % stem)
+    import names as naming
+    if not naming.STEM_RE.fullmatch(stem):                         # v2.0.0 (K2): it is a task's last part
+        refuse("%r reads as a number of the board's (t2, wo7, q4, run5, gap6, r1): name the agent otherwise" % stem)
     if stem in config.agents:
         refuse("%s is already an agent in factory.toml" % stem)
     for box in (os.path.join(config.correspondence, stem), os.path.join(config.correspondence, config.layout["frozen"], stem)):
@@ -915,14 +918,14 @@ def as_zone(answer):
 
 def as_mailbox(answer):
     """v20.1 (K3): a stem, as a letter's sender must be (it signs every owner's letter); 64 characters at most."""
-    import mailnames
-    return answer if len(answer) <= 64 and mailnames.SENDER_RE.fullmatch(answer) else None
+    import names as naming
+    return answer if len(answer) <= 64 and naming.STEM_RE.fullmatch(answer) else None       # v2.0.0 (K2): a task's last part too
 
 
 def owner_stem(name):
     """init's default for the owner's mailbox: the owner's name made into a stem (mailnames.stem), else `owner`."""
     import mailnames
-    return (mailnames.stem(name) or "owner")[:64].rstrip("_") or "owner"
+    return as_mailbox((mailnames.stem(name) or "owner")[:64].rstrip("_")) or "owner"
 
 
 def init_answers(cwd, yes):
@@ -950,7 +953,7 @@ def init_answers(cwd, yes):
                                                  "factory": "a folder inside the project, no spaces",
                                                  "mail": "a folder inside the project, no spaces",
                                                  "timezone": "a zone name such as Europe/Paris or UTC",
-                                                 "mailbox": "lowercase letters, digits and _"}.get(key, "it cannot be empty"))
+                                                 "mailbox": "a lowercase letter, then letters, digits and _, not a number like t2"}.get(key, "it cannot be empty"))
         answers[key] = value
     return answers
 

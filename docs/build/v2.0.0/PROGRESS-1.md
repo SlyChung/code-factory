@@ -131,3 +131,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   words, as its page says, where its work is a tests order and a code order too. A full run of the tree the thirteenth read passed.
 - 2026-12-29 K2 and K3, the fifteenth review: 2 findings, both real, each fixed (2 tests failing on the code before): a letter or a
   request whose name carries a number is about that, never the goal its words begin with; a task that is over stays its agent's.
+- 2026-12-29 K2 and K3, the sixteenth review: 4 findings, all real, each fixed (4 checks failing on the code before): a five-word
+  order's tests order is filed; `init` offers and takes only a mailbox the settings take, and `new` refuses an agent named like
+  `r1` before it makes anything; a finished letter named for a task is not held open by a goal in its words.

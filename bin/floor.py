@@ -226,7 +226,7 @@ def waits_on(config, order):
 def reserve_number(config, what, task=None):
     """v19.2 (K7): the next work order's name, its number taken and not recorded as a floor order (a mail order is the board's
     alone, with no stage). what: what it does; task: the task it is of, if any: 'wo28-mail'."""
-    naming.label(what)
+    naming.label(what, most=6)                    # five words, and `-tests` after them
     with Locked(config, orders=False) as data:
         n = max([data.get("next") or 1] + [u + 1 for u in used_numbers(config, data)] + [highest_in_mail(config) + 1])
         data["next"] = n + 1
@@ -252,7 +252,7 @@ def issue(config, task, trade, now=None, extra=None, record=None, who="kit", wha
         raise Refused("%s is not a trade of this factory" % trade)
     if not naming.TASK_RE.fullmatch(task or "") and not naming.GOAL_RE.fullmatch(task or ""):
         raise Refused("%r is not a task's name (its phase, its number and its agent, like p3-t212-work_room)" % task)
-    naming.label(what)
+    naming.label(what, most=6)                    # five words, and `-tests` after them
     with Locked(config, who=who) as data:
         n = max([data.get("next") or 1] + [u + 1 for u in used_numbers(config, data)] + [highest_in_mail(config) + 1])
         number = naming.order(n, what, task)

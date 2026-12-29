@@ -150,7 +150,7 @@ def named(name, hd):
             wos.add(names.number_in(kind, n))
         elif kind in ("tasks", "goals"):
             ids.add(names.short(n))
-    if names.goal_at(parsed.get("slug")):
+    if names.goal_at(parsed.get("slug")) and not (parsed.get("task") or parsed.get("wo")):       # a number says it (mailnames.about)
         ids.add(parsed["slug"] + "*")
     if parsed.get("wo"):
         wos.add(parsed["wo"])
