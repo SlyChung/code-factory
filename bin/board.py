@@ -2153,15 +2153,16 @@ def owed(rec, task):
     import unplanned
     covered = {}                              # {requirement: the newest order that covers it}
     for o in task_orders(rec, task):
-        covered.update({c: max(covered.get(c, 0), order_number(o["id"])) for c in o.get("covers") or []})
+        named = o.get("covers") or [r["id"] for r in requirements(item) if "past" in r]         # one that names none covers the task's, as it was then
+        covered.update({c: max(covered.get(c, 0), order_number(o["id"])) for c in named})
     return [r["id"] for r in requirements(item) if r["id"] in item["gained"] and covered.get(r["id"], -1) <= r.get("past", -1)
             and not unplanned._met(r) and not specreqs.is_removed(r)] + retire
 
 
 def owed_why(rec, task):
     """{each requirement a task with orders owes: why} (v2.0.0, K4)."""
-    covered = {c for o in task_orders(rec, task) for c in o.get("covers") or []}
     rows = {r["id"]: r for r in requirements(rec.tasks.get(task) or {})}
+    covered = {c for o in task_orders(rec, task) for c in o.get("covers") or [i for i in rows if "past" in rows[i]]}
     return {i: "the spec dropped it: a tests order retires its tests" if specreqs.is_removed(rows[i]) else
             "it changed since its last order was written: it needs one written now" if i in covered else "no order covers it"
             for i in (owed(rec, task) if task_orders(rec, task) else [])}

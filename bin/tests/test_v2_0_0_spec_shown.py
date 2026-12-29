@@ -281,6 +281,13 @@ class TheThirtyEighthReview(S.Spec):
         self.spec(R2)
         self.filed(oid, self.answer(oid))
 
+    # the forty-ninth review
+    def test_an_order_that_names_no_requirement_covers_the_task_s(self):
+        self.accepted_then_changed()
+        self.assertEqual(self.board.owed(self.rec(), S.TASK), [R1])
+        self.board.add_order(self.vault, S.TASK, "smiths", NOW, who="planner", extra={"kind": "tests"})
+        self.assertEqual((self.board.owed(self.rec(), S.TASK), self.board.owed_why(self.rec(), S.TASK)), ([], {}))
+
     def test_a_dropped_one_whose_callout_waits_takes_a_task_said_once(self):
         import floor
         self.board.met(self.vault, R1, "x:1", "planner", NOW)

@@ -287,3 +287,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K4 and K5, the forty-eighth review: 2 findings, both real and fixed (2 tests failing on the code before): an order at work is
   confirmed though the spec's page lost what it covers, until its task is told; an order with tests of its own coming, and a done one,
   say nothing of older tests.
+- 2026-12-29 K4 and K5, the forty-ninth review: 1 finding, real and fixed (1 test failing on the code before): an order written after the
+  spec's change that names no requirement covers its task's, and is not asked for again.
