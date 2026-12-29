@@ -324,8 +324,8 @@ def declared(read, python_=None):
                     inside = line.startswith("dependencies:")
                 m = re.match(r"\s*-\s+(.+?)\s*$", line) if inside else None
                 if m and not m.group(1).endswith(":"):
-                    item = m.group(1).strip("'\"").split("::")[-1]
-                    add(re.sub(r"^([A-Za-z0-9._-]+)\s*=\s*(\d[^=\s]*)(=\S*)?$", r"\1==\2.*", item), name)
+                    item = re.split(r"\s#", m.group(1))[0].strip().strip("'\"").split("::")[-1]
+                    add(re.sub(r"^([A-Za-z0-9._-]+)\s*=\s*(\d[^=\s]*?)(\.?\*)?(=\S*)?$", r"\1==\2.*", item), name)
     return out
 
 
@@ -455,6 +455,18 @@ def tail(log, lines=3):
     return " / ".join(got[-lines:])[-400:]
 
 
+FULL = "the disk filled up: make room, and it goes on by itself"
+
+
+def filled_up(log, *where):
+    """Raises Waits when what a program that failed says is that the disk is full. where: folders of which one is full too, for a program
+    that may say it of something else (a suite)."""
+    with open(log, encoding="utf-8", errors="replace") as h:
+        said = re.search(r"No space left on device|NoSpaceLeft|Errno 28\b|not enough (free |disk )*space", h.read(), re.I)
+    if said and (not where or any(shutil.disk_usage(w).free < 256 * MB for w in where)):
+        raise Waits(FULL)
+
+
 def surroundings(config, env):
     """The process environment in which the room's programs are the environment's, and nothing of the user's own is found."""
     at = prefix(config, env)
@@ -480,7 +492,7 @@ def installed(config, env):
     except ValueError:
         raise Red("the environment %s does not say what it holds: %s" % (env, r.stderr.strip()[-200:]))
     for name, _, link in got:
-        if "dir_info" in link:
+        if (link.get("dir_info") or {}).get("editable"):
             raise Red("%s is installed from a working folder, %s" % (name, link.get("url")))
     return {plain(name): version for name, version, _ in got if plain(name) not in MAKERS}
 
@@ -490,7 +502,7 @@ def close(path):
     for top, dirs, files in os.walk(path):
         for name in files + ["."]:
             full = os.path.join(top, name)
-            if not os.path.islink(full):
+            if not os.path.islink(full) and (name == "." or os.stat(full).st_nlink == 1):     # else another environment's file too
                 with contextlib.suppress(OSError):
                     os.chmod(full, os.stat(full).st_mode & ~0o222)
 
@@ -561,6 +573,8 @@ def changed_list(got, change):
             out = set(change.get("rooms") or has)
             for r in out & has:
                 new["rooms"][r].remove(name)
+            if has and not out & has:
+                raise Red("%s is in no room this change names (%s)" % (name, ", ".join(sorted(has))))
             touched |= out & has
             if out >= has:
                 del new["libraries"][name]
@@ -609,8 +623,9 @@ def commit_of(config, got, name, before=None):
 def build(config, env, room, got, brought, commits, log):
     """Make an environment for a room from the list. -> what its libraries brought with them {name: version}."""
     names = got["rooms"].get(room, [])
-    code = _run(["conda", "create", "-y", "-q", "-p", prefix(config, env), "python=%s" % config.naming["python"]], log)
+    code = _run(["conda", "create", "-y", "-q", "--copy", "-p", prefix(config, env), "python=%s" % config.naming["python"]], log)
     if code:
+        filled_up(log)
         raise Red("no environment could be made for %s (conda create: exit %d): %s" % (room, code, tail(log)))
     if names:
         with tempfile.TemporaryDirectory(prefix="versions-") as tmp:
@@ -622,6 +637,7 @@ def build(config, env, room, got, brought, commits, log):
             code = _run([python(config, env), "-m", "pip", "install", "--no-input", "--disable-pip-version-check",
                          "-r", os.path.join(tmp, "asked"), "-c", os.path.join(tmp, "held")], log, env=surroundings(config, env))
         if code:
+            filled_up(log)
             raise Red("%s's libraries do not install together: %s" % (room, tail(log)))
     have = installed(config, env)
     for name in names:
@@ -651,6 +667,8 @@ def suite(config, name, env, log, minutes):
         if _run(["git", "clone", "-q", "--no-hardlinks", "--branch", s["branch"], s["dir"], copy], log):
             return "%s: no copy of its branch %s could be made: %s" % (name, s["branch"], tail(log))
         code = _run(["bash", "-c", s["test"]], log, cwd=copy, timeout=minutes * 60, env=dict(surroundings(config, env), PWD=copy))
+    if code:
+        filled_up(log, tempfile.gettempdir(), envs_dir(config))
     if code == 124:
         return "%s: its suite was stopped after %d minutes (versions.test_minutes)" % (name, minutes)
     return "%s: its suite failed (exit %d): %s" % (name, code, tail(log)) if code else None
@@ -707,9 +725,7 @@ def change(config, order, what, say=lambda line: None, now=None):
     was = state.get("now") or {"list": read_list(list_path(config)), "rooms": {}, "commits": {}}
     got, touched = changed_list(was["list"], what) if what else (was["list"], set())
     mine = rooms(config)
-    wrong = sorted(touched - set(mine))
-    if wrong:
-        raise Red("%s is no room with an environment of its own (%s)" % (wrong[0], ", ".join(mine) or "there is none"))
+    touched &= set(mine)                                  # the list may still name a room that is gone
     there = {r for r in mine if os.path.isfile(python(config, was["rooms"].get(r) or "-"))}
     touched |= set(mine) - there
     moved = {n: v for n, v in (what.get("libraries") or {}).items() if v is not None}
@@ -717,7 +733,7 @@ def change(config, order, what, say=lambda line: None, now=None):
         had = installed(config, was["rooms"][room])
         if any(n in had and parsed(had[n]) != parsed(v) for n, v in moved.items()):
             touched.add(room)
-    if not touched:
+    if not touched and got == was["list"]:
         return []
     room_on_disk(config, touched, was)
     if what:
@@ -793,7 +809,7 @@ def change(config, order, what, say=lambda line: None, now=None):
         state.pop("making", None)
         write_state(config, state)
         if isinstance(problem, OSError) and problem.errno == 28:
-            raise Waits("the disk filled up: make room, and it goes on by itself")
+            raise Waits(FULL)
         raise
     fresh = {"list": got, "rooms": dict({r: e for r, e in was["rooms"].items() if r in mine}, **made), "commits": commits, "order": order,
              "at": state["making"]["at"]}
@@ -907,7 +923,7 @@ def subject(o):
 
 def ask(config, who, words, why, now, room=None, space=None, after=()):
     """`factory board add version`: an order for a change of version, which the kit works. It takes the place of one that is stuck and
-    names a library of its. -> (its name, those it replaces)."""
+    asked no more. -> (its name, those it replaces)."""
     import board
     import floor
     if not words:
@@ -941,10 +957,28 @@ def ask(config, who, words, why, now, room=None, space=None, after=()):
     with board.locked(vault):
         rec = board.load(vault)
         board._check_orders(rec, after, "after")
+        listed = in_use(config)["rooms"]
+
+        def replaces(o):                                     # all it asked, in every room it asked it for
+            if o.get("kind") != "version" or o.get("status") != "stuck" or not set(o["change"]["libraries"]) <= set(libraries):
+                return False
+            for n, v in o["change"]["libraries"].items():
+                has, was = {r for r, names in listed.items() if n in names}, set(o["change"].get("rooms") or ())
+                if not (was or has if v is None else was) <= (set(asked) or has if libraries[n] is None else has | set(asked)):
+                    return False
+            return True
+        todo, seen = list(after), set()
+        while todo:
+            i = todo.pop()
+            if i in rec.orders and i not in seen:
+                seen.add(i)
+                if replaces(rec.orders[i]):
+                    raise board.Refused("add version: it takes the place of %s, and by --after it would wait on itself" % i)
+                todo += [k for kind, k in board._waits(rec.orders[i]) if kind == "order"]
         out = [("orders", {"id": oid, "kind": "version", "agent": "kit", "task": None, "change": change_, "why": why.strip(), "by": who,
                            "status": "new", "since": now, "after": list(after), "links": [], "covers": []})]
         for i, o in sorted(rec.orders.items(), key=lambda kv: board.order_number(kv[0])):
-            if o.get("kind") == "version" and o.get("status") == "stuck" and set(o["change"]["libraries"]) & set(libraries):
+            if replaces(o):
                 o = json.loads(json.dumps(o))
                 board._move(o, "withdrawn", "withdraw", now)
                 o["replaced_by"] = oid
@@ -1026,7 +1060,8 @@ def work(config, now=None, say=lambda line: None):
                     red = str(problem)
             state = read_state(config)
             told = {n["library"] for n in news(config) if n["order"] == oid}
-            fresh = [] if red else [n for n in state["now"].get("new") or [] if n not in told]
+            made = state.get("now") or {}
+            fresh = [n for n in made.get("new") or [] if n not in told] if made.get("order") == oid and not red else []
             if fresh:
                 with open(news_path(config), "a", encoding="utf-8") as h:
                     h.writelines(json.dumps({"t": clock(), "library": n, "version": o["change"]["libraries"][n], "by": o.get("by"), "why": o.get("why"),
@@ -1064,6 +1099,7 @@ def versions_pass(config, now, start=start_work, restart=None, running=None):
     way; an environment nothing uses goes. -> [(name, what)]"""
     import board
     import fleetfresh
+    import fleetwatch
     import halt
     out = []
     if not board.exists(config.vault_dir):
@@ -1087,11 +1123,17 @@ def versions_pass(config, now, start=start_work, restart=None, running=None):
                     recover(config, read_state(config))
     restart = restart or (lambda stem: fleetfresh.restart(config, stem))
     running = running or (lambda stem: fleetfresh.is_running(config, stem))
+    read = []
+
+    def lanes():                                         # read once, and only when a session may be started again
+        if not read:
+            read.append(fleetfresh.read_lanes(config, now))
+        return read[0]
     kept = [o["env"] for o in rec.orders.values() if o.get("env") and o["status"] not in ("done", "withdrawn")]
     for stem in rooms(config):
         env = session_env(config, stem)
         if env and running(stem):
-            if behind(config, stem) and free_to_restart(config, rec, stem):
+            if behind(config, stem) and free_to_restart(config, rec, stem) and fleetwatch.idle(lanes().get(stem), now):
                 failed = restart(stem)
                 out.append((stem, "stopped, and not started again: %s" % failed if failed else "started again on the new versions"))
             kept.append(env)
@@ -1129,6 +1171,11 @@ def env_for_start(config, stem):
     """factory-up's: the environment a session is started on, built if the room has none. -> its folder."""
     if config.agents[stem]["env"] != "auto":
         return prefix(config, config.env_name(stem))
+    import board
+    rec = board.load(config.vault_dir) if board.exists(config.vault_dir) else None
+    for o in sorted(rec.orders.values(), key=lambda o: o.get("picked_at") or 0) if rec else ():
+        if o.get("agent") == stem and o.get("env") and begun(rec, o) and os.path.isfile(python(config, o["env"])):
+            return prefix(config, o["env"])                   # an order under way ends on the environment it began on
     if not os.path.isfile(python(config, config.env_name(stem))):
         with only_one(config, wait=True):                     # a change under way ends first
             change(config, "first", {}, lambda line: print(line, file=sys.stderr))

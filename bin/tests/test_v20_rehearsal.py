@@ -244,8 +244,10 @@ class Removed(unittest.TestCase):
                         os.path.join(os.path.dirname(config.at_root(config.gate["meter_file"])), "check"))),
                     os.path.join(m.tmp, "home", ".claude", "projects",
                                  factory_config.slug_of(config.at_root(config.agents[rehearsal.TRADE]["dir"]))),
+                    os.path.join(m.tmp, "home", "miniconda3", "envs", config.naming["env_prefix"] + rehearsal.TRADE + "__1"),    # v2.0.0
                     os.path.join(m.dispatch, "githooks", slug)]
-        self.others = [os.path.join(m.tmp, "state", m.real_slug + "-drain"),
+        self.others = [os.path.join(m.tmp, "home", "miniconda3", "envs", "realfac_%s__1" % rehearsal.TRADE),
+                       os.path.join(m.tmp, "state", m.real_slug + "-drain"),
                        os.path.join(m.tmp, "state", m.real_slug + "-monitor"),
                        os.path.join(m.tmp, "home", ".claude", "projects", factory_config.slug_of(m.real)),
                        os.path.join(m.dispatch, "githooks", m.real_slug), os.path.join(m.tmp, "beside")]

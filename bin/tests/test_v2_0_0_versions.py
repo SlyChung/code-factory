@@ -455,6 +455,95 @@ class ReviewOne(Made):
             self.config()
 
 
+class ReviewTwo(Made):
+    """The second review of K2."""
+
+    def test_a_change_of_no_room_is_refused_and_blocks_nothing(self):
+        self.start()
+        self.asked("gears==1.0", "--room", "builders", "--why", "a")
+        versions.work(self.config(), NOW)
+        r = self.ask("gears==none", "--why", "a", where="readers")
+        self.assertIn("gears is in no room this change names", r.stderr)
+
+    def test_a_room_that_is_gone_stops_no_change(self):
+        self.start()
+        path = os.path.join(self.root, "factory.toml")
+        state = versions.read_state(self.config())
+        state["now"]["list"]["rooms"]["attic"] = ["clock", "gears"]
+        state["now"]["list"]["libraries"]["gears"] = "1.0"
+        versions.write_state(self.config(), state)
+        oid = self.asked("clock==2.0", "--why", "a")
+        self.assertEqual(versions.work(self.config(), NOW), [(oid, "done")])
+        self.assertTrue(os.path.isfile(path))
+        oid = self.asked("gears==none", "--why", "a")
+        self.assertEqual(versions.work(self.config(), NOW), [(oid, "done")])
+        self.assertNotIn("gears", versions.in_use(self.config())["libraries"])
+
+    def test_what_an_environment_is_made_with_may_come_from_anywhere(self):
+        self.start()
+        said = json.dumps([["setuptools", "70", {"url": "file:///croot/setuptools", "dir_info": {}}],
+                           ["packaging", "24", {"url": "file:///croot/packaging", "dir_info": {}}]])
+        run = subprocess.run
+        self.addCleanup(setattr, subprocess, "run", run)
+        subprocess.run = lambda *a, **k: subprocess.CompletedProcess(a, 0, said, "")
+        self.assertEqual(versions.installed(self.config(), self.config().env_name("builders")), {"packaging": "24"})
+
+    def test_a_stuck_change_of_more_is_not_replaced(self):
+        self.start()
+        self.files("shelf", {"use.py": "import clock\nclock.old()\n"})
+        both = self.asked("clock==2.0", "gears==1.0", "--room", "builders,readers", "--why", "a")
+        versions.work(self.config(), NOW)
+        self.asked("clock==2.0", "--why", "a", where="builders")
+        self.assertEqual(self.order(both)["status"], "stuck")
+        again = self.asked("clock==2.0", "gears==1.0", "--room", "builders,readers", "--why", "a")
+        self.assertEqual(self.order(both)["replaced_by"], again)
+
+    def test_a_change_that_would_wait_on_itself_is_refused(self):
+        self.start()
+        oid = self.asked("clock==9", "--why", "a")
+        versions.work(self.config(), NOW)
+        tid = self.new_task("Keep the store", component="store")
+        between = self.board.add_order(self.vault, tid, "builders", NOW, "planner", after=[oid], what="keep-the-store")
+        for after in (oid, between):
+            self.assertIn("would wait on itself", self.ask("clock==2.0", "--why", "a", "--after", after).stderr)
+        self.assertEqual(self.order(oid)["status"], "stuck")
+
+    def test_a_disk_that_fills_up_under_pip_waits(self):
+        self.start()
+        oid = self.asked("clock==2.0", "--why", "a")
+        run = versions._run
+
+        def full(argv, log, **k):
+            if "pip" in argv:
+                with open(log, "a") as h:
+                    h.write("ERROR: Could not install packages due to an OSError: [Errno 28] No space left on device\n")
+                return 1
+            return run(argv, log, **k)
+        versions._run = full
+        try:
+            self.assertIn("the disk filled up", versions.work(self.config(), NOW)[0][1])
+        finally:
+            versions._run = run
+        self.assertEqual(self.order(oid)["status"], "picked")
+
+    def test_an_environment_yml_as_people_write_them(self):
+        text = "dependencies:\n  - python=3.10.*\n  - clock=1.0  # why\n  - cogs=1.0=py310_0\n  - 'gears=1.*'  # x\n  - dials>=2 # y\n"
+        self.assertEqual({(n, w) for n, w, _ in versions.declared({"environment.yml": text}.get)}, {
+            ("python", "==3.10.*"), ("clock", "==1.0.*"), ("cogs", "==1.0.*"), ("gears", "==1.*"), ("dials", ">=2")})
+
+    def test_what_another_environment_shares_is_not_closed(self):
+        self.start()
+        at = os.path.realpath(versions.prefix(self.config(), self.config().env_name("builders")))
+        mine, shared = os.path.join(at, "mine"), os.path.join(at, "shared")
+        os.chmod(at, 0o755)
+        for p in (mine, shared):
+            with open(p, "w") as h:
+                h.write("x")
+        os.link(shared, os.path.join(self.root, "elsewhere"))
+        versions.close(at)
+        self.assertEqual([os.stat(p).st_mode & 0o200 for p in (mine, shared)], [0, 0o200])
+
+
 class Asking(Made):
     def test_what_is_refused_where_it_is_asked(self):
         for args, where, words in ((("clock", "--why", "a"), "planner", "is no change of version"), (("clock==2.0",), "planner", "say why"),
@@ -591,6 +680,29 @@ class UnderWay(Made):
         r = self.run_board("ask", self.first, "--to", "vault", "--question", "which hand?", "--where", "half", where="builders")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertTrue(versions.begun(self.board.load(self.vault), self.order(self.first)))
+
+    def test_a_session_in_a_turn_is_not_restarted(self):
+        self.asked("clock==2.0", "--why", "a")
+        import fleetfresh
+        was = fleetfresh.read_lanes
+        self.addCleanup(setattr, fleetfresh, "read_lanes", was)
+        fleetfresh.read_lanes = lambda config, now: {"builders": {"state": "working"}}
+        self.turn()
+        self.turn()
+        self.assertEqual(self.restarted, [])
+        fleetfresh.read_lanes = lambda config, now: {}
+        self.turn()
+        self.assertEqual(self.restarted, ["builders"])
+
+    def test_a_session_started_again_goes_on_where_its_order_began(self):
+        self.assertEqual(self.pick(self.first)[0], 0)
+        old = self.order(self.first)["env"]
+        self.asked("clock==2.0", "--why", "a")
+        self.turn()
+        self.assertEqual(os.path.basename(versions.env_for_start(self.config(), "builders")), old)
+        self.assertNotEqual(os.path.basename(versions.env_for_start(self.config(), "readers")), old)
+        self.board._order_change(self.vault, self.first, "kit", NOW, "t", lambda rec, o: o.update(status="done"))
+        self.assertEqual(os.path.basename(versions.env_for_start(self.config(), "builders")), self.config().env_name("builders"))
 
     def test_an_environment_an_order_names_stays(self):
         self.assertEqual(self.pick(self.first)[0], 0)

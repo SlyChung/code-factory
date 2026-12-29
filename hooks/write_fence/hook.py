@@ -226,6 +226,25 @@ def lane_text(config, agent):
     return "; ".join(parts) + ". Nothing else"
 
 
+def module_run(args):
+    """[module, its words] of what follows `python`, where it runs a module (-m pip, -mpip, -Im pip); else []."""
+    i = 0
+    while i < len(args) and args[i].startswith("-") and args[i] != "-":
+        if args[i].startswith("--"):
+            i += 1
+            continue
+        for n, letter in enumerate(args[i][1:], 2):
+            if letter == "m":
+                return ([args[i][n:]] if args[i][n:] else []) + args[i + 1:]
+            if letter == "c":
+                return []
+            if letter in "WX":                          # its value: the rest of the word, else the next
+                i += not args[i][n:]
+                break
+        i += 1
+    return []
+
+
 class Fence:
     def __init__(self, config, agent, tmp_dir, scratchpad, cwd, home, here, now=None, kit=None):
         self.notes = []          # v17.9 (K8): what an allowed write tells the agent (hookSpecificOutput.additionalContext)
@@ -1312,27 +1331,31 @@ class Fence:
                     args = rest
                 else:
                     continue
-            if re.fullmatch(r"python[0-9.]*", name) and "-m" in args:
-                args = args[args.index("-m") + 1:]
-                name = args.pop(0) if args else ""
+            if re.fullmatch(r"python[0-9.]*", name):
+                args = module_run(args)
+                if not args:
+                    continue
+                name = args.pop(0)
             if name == "uv" and args[:1] == ["pip"]:
                 name, args, word = "pip", args[1:], ""
             if re.fullmatch(r"pip[0-9.]*", name):
                 given, verbs = split(args, PIP_VALUES)
                 if verbs[:1] not in (["install"], ["uninstall"]) or "--dry-run" in verbs:
                     continue
-                into, i = None, 0
-                for i, a in enumerate(verbs):            # --target puts it there, whichever pip it is
-                    if a in ("-t", "--target"):
-                        into = verbs[i + 1] if i + 1 < len(verbs) else ""
-                    elif a.startswith("--target="):
-                        into = a.partition("=")[2]
+                into = []
+                for i, a in enumerate(verbs):            # where these put it, whichever pip it is
+                    if a in ("-t", "--target", "--prefix", "--root"):
+                        into.append(verbs[i + 1] if i + 1 < len(verbs) else "")
+                    elif a.startswith(("--target=", "--prefix=", "--root=")):
+                        into.append(a.partition("=")[2])
+                    elif re.match(r"-t.", a):
+                        into.append(a[2:])
                 at = given["--python"] if "--python" in given else word if "/" in word else None
-                if into is not None:
-                    at = place(into, c.cwd)
-                elif at is not None:
-                    at = place(os.path.dirname(at) or at, c.cwd)
-                if at and not self.under(at, envs) and any(self.under(at, own) for own in [self.tmp, self.scratch] + self.repos if own):
+                if not into:
+                    into = [os.path.dirname(at) or at] if at else []
+                into = [place(p, c.cwd) for p in into]
+                if into and "--user" not in verbs and all(at and not self.under(at, envs) and any(
+                        self.under(at, own) for own in [self.tmp, self.scratch] + self.repos if own) for at in into):
                     continue
                 verbs = verbs or args
             elif name in ("conda", "mamba", "micromamba"):

@@ -350,13 +350,13 @@ start_one() {
   { rm -f "$ended" "$downed" "$void" "$began" && ( umask 077 && printf ': > %q\n%s\n' "$began" "$cmd" > "$launch.new" ) && mv -f "$launch.new" "$launch"; } \
     || { rm -f "$launch.new"; warn "$name: not started: its launch file $launch could not be written"; return 1; }
 
-  put "$LAUNCH_DIR/$name.env" "$ENV_AT"            # v2.0.0: what this session runs on (versions.py)
   # read again: the environment may have taken minutes, and somebody may have started claude there by hand
   if taken "$name" "$s"; then return "$UP"; fi
   if session_up "$s"; then
     tmux kill-session -t "=$s" 2>/dev/null
     printf 'x  %s: its session held only a shell; closed, and started again\n' "$name"
   fi
+  put "$LAUNCH_DIR/$name.env" "$ENV_AT"            # v2.0.0: what this session runs on (versions.py)
   made "$s" tmux new-session -d -s "$s" -c "$dir"; local got=$?
   if [ -e "$downed" ] || down_since "$name"; then      # v21.9: the down that came while there was no session to close
     tmux kill-session -t "=$s" 2>/dev/null       # this name alone, not one that begins with it

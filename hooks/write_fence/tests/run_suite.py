@@ -666,12 +666,19 @@ def review_43b_owner_shell():
                           ("into an environment by --target", "pip install --target ~/miniconda3/envs/toy_x__3/lib/python3.11/site-packages numpy"),
                           ("a target the text does not fix", "pip install --target \"$(cat where)\" numpy"),
                           ("--python names an environment", "pip --python ~/miniconda3/envs/toy_x__3/bin/python install numpy"),
-                          ("by conda's own path", "~/miniconda3/bin/pip install numpy")):
+                          ("by conda's own path", "~/miniconda3/bin/pip install numpy"),
+                          ("python -mpip", "python3 -mpip install numpy"), ("python -Im pip", "python -Im pip install numpy"),
+                          ("python -W past a value", "python -W ignore -m pip install numpy"),
+                          ("a throwaway pip with --prefix", TMP + "/try/bin/pip install --prefix ~/miniconda3 numpy"),
+                          ("a throwaway pip with --root", TMP + "/try/bin/pip install --root=/srv numpy"),
+                          ("a throwaway pip with -t joined", TMP + "/try/bin/pip install -t%s/lib numpy" % P("store")),
+                          ("a throwaway pip with --user", TMP + "/try/bin/pip install --user numpy")):
             B("v2.0.0 part 2: %s is refused [%s]" % (name, agent), agent, cmd, 2, "INSTALLS")
         for name, cmd in (("pip list", "pip list"), ("pip show", "python -m pip show numpy"), ("conda list", "conda list -n toy_builders"),
                           ("a dry run", "pip install --dry-run numpy"),
                           ("a throwaway environment's own pip", TMP + "/try/bin/pip install numpy"),
                           ("into a throwaway folder", "pip install --target %s/lib numpy" % TMP),
+                          ("a script's own -m", "python tool.py -m pip install"),
                           ("conda run of a test", "conda run -n toy_x__3 python -m pytest"),
                           ("grep for it", "grep -rn 'pip install' docs/")):
             B("v2.0.0 part 2: %s is not [%s]" % (name, agent), agent, cmd, 0)
@@ -3113,7 +3120,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           review_48b_disguised, review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3224
+CHECKS = 3240
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

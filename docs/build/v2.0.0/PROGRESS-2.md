@@ -67,3 +67,9 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   kit stopped before it tagged or told does both; a change that waits for room on the disk can be given up; an environment an order
   names stays; an agent whose order waits on another of its own is not locked; `factory board show` says why a change failed; the fence
   reads `conda run` and options with values; `env = "auto"` is a trade's alone. The fence's lines are 3,224.
+- 2026-12-29 v2.0.0 part 2, K2 and K3, the second review (14 findings, all real, each with a test that failed first but `conda create
+  --copy`, which needs a real conda): a change of no room is refused and one of a room that is gone passes; a stuck change is replaced only
+  by one that asks all it asked, never one that waits on it; a disk that fills up under conda or pip waits; a session is started again on
+  the environment its order began on, and never in the middle of a turn; `environment.yml` is read as people write it; the fence reads
+  `-mpip`, `--prefix`, `--root` and `--user`; the monitor gives a failed change to the planner. A rehearsal's environments go with it.
+  The fence's lines are 3,240.
