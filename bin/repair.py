@@ -1316,6 +1316,23 @@ def half_installed(config, kit=KIT):
         "the installed kit is not at %s, the release the settings name: an install did not end" % release_of(config))
 
 
+def tell_half_installed(config, kit=KIT):
+    """The owner told, once while it lasts, that a repair waits for a kit that is no whole install. -> lines."""
+    path = os.path.join(folder(config), "half-installed.json")
+    waits = [p["id"] for p in filed(config) if p.get("state") == "read"]
+    why = half_installed(config, kit) if waits else None
+    if not why:
+        if os.path.exists(path):
+            os.remove(path)
+        return []
+    if os.path.exists(path):
+        return []
+    tell_owner(config, "half-installed", "A repair waits for an install to end", "%s. Until it is, the kit applies no repair, and %s "
+               "waits. Install the release again, or go back to the one before (`factory apply kit <release>`)." % (why[0].upper() + why[1:], ", ".join(waits)))
+    write_json(path, {"why": why})
+    return ["%s: the owner is told" % why]
+
+
 def held(config, now=None):
     """Why no repair is applied now, or None: a halt, an owner's down (they may be going back to an older release), an
     install."""
@@ -1722,10 +1739,11 @@ def status_lines(config, kit=KIT):
             stamp(r.get("at")), r.get("digest")))
     for rel in unrecorded:
         out.append("changed with no repair on record: %s" % rel)
+    half = half_installed(config, kit)
     for p in filed(config):
         if p.get("state") in ("filed", "read", "undo"):
             out.append("repair %s %s: %s" % (p["id"], {
-                "filed": "waits for its second reader", "read": "is the kit's to apply",
+                "filed": "waits for its second reader", "read": "waits: %s" % half if half else "is the kit's to apply",
                 "undo": "did not mend it: its files go back"}[p["state"]], p.get("fault")))
     try:
         causes = {c for e in tries(config) for c in e.get("causes") or []}

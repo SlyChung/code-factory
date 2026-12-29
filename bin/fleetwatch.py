@@ -1568,6 +1568,9 @@ def the_one_watcher(say):
 
 
 def main(argv):
+    if lib().in_repair_tests():
+        print("factory watch: refused: a repair's tests start and stop nothing of the factory", file=sys.stderr)
+        return 2
     args = list(argv)
     dry = "--dry-run" in args
     every = MAIL_EVERY

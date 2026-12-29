@@ -401,6 +401,18 @@ class WhatIsApplied(R.Base):
         self.git("commit", "-qm", "the next release", "--allow-empty")
         self.assertIn("waits: the installed kit is not at v0", self.carry(p["id"])[0])
         self.assertEqual((self.state(p["id"]), self.toy()), ("read", TOY))
+        import restarts
+        self.assertIn("waits: the installed kit is not at v0", "\n".join(repair.status_lines(self.config(), self.kit)))
+        whole = repair.half_installed
+        with mock.patch.object(repair, "half_installed", lambda c, kit=None: whole(c, self.kit)):
+            self.assertNotIn("repairs", restarts.pending(self.config()), "no worker for what cannot be done")
+        told = [repair.tell_half_installed(self.config(), self.kit) for _ in range(2)]
+        self.assertEqual([len(t) for t in told], [1, 0], "once")
+        self.assertIn("applies no repair, and p1 waits", self.letter("owner", "half-installed"))
+        self.git("tag", "-f", "v0")
+        self.assertEqual(repair.tell_half_installed(self.config(), self.kit), [])
+        self.git("commit", "-qm", "another", "--allow-empty")
+        self.assertEqual(len(repair.tell_half_installed(self.config(), self.kit)), 1, "and once more when it is so again")
 
     def test_what_runs_the_files_is_started_by_a_process_that_reads_them_as_they_are(self):
         import restarts
@@ -807,6 +819,7 @@ class TheCopy(R.Base):
         self.assertFalse({"FACTORY_TOML", "GIT_DIR", "CLAUDE_ARGS", "TMUX"} & set(env))
 
     def test_its_tests_are_not_the_owner_for_this_factory(self):
+        import restarts
         import subprocess
         ask = "import fleetlib; print(fleetlib.owner_shell_refusal(find=lambda: None))"
         env = lambda **k: dict(os.environ, PYTHONPATH=os.pathsep.join([BIN, os.path.join(KIT, "hooks")]), **k)                # noqa: E731
@@ -815,6 +828,16 @@ class TheCopy(R.Base):
             marked = repair.clean_env()["FACTORY_REPAIR_TESTS"]
         self.assertIn("a repair's tests", run(ask, env(FACTORY_TOML=self.toml, FACTORY_REPAIR_TESTS=marked)))
         self.assertEqual(run(ask, env(FACTORY_TOML=self.toml)).strip(), "None")
+        toml = os.path.realpath(self.toml)
+        for command in (["bash", os.path.join(BIN, "factory-up"), "down"], [sys.executable, "-c", "import sys, fleetwatch; sys.exit(fleetwatch.main(['--once']))"],
+                        [sys.executable, os.path.join(BIN, "lookout.py"), "--config", toml]):
+            with self.subTest(command=command):       # nor as the owner's word, or the timer's
+                r = subprocess.run(command, env=env(FACTORY_TOML=toml, FACTORY_REPAIR_TESTS=marked), capture_output=True, text=True, timeout=60)
+                self.assertNotEqual(r.returncode, 0)
+                self.assertIn("a repair's tests", r.stderr)
+        self.assertEqual(restarts.stopped(self.config()), False)
+        r = subprocess.run([sys.executable, os.path.join(BIN, "lookout.py"), "--config", toml], env=env(CLAUDECODE="1"), capture_output=True, text=True)
+        self.assertIn("refused: CLAUDECODE is set", r.stderr)
         with mock.patch.dict(os.environ, {"FACTORY_TOML": self.toml}), repair.tests_on_record():
             self.assertIn("a repair's tests", run(ask, env(FACTORY_TOML=self.toml)), "one of its children, the environment dropped")
             elsewhere = "import fleetlib; fleetlib.os.getppid = lambda: 1; print(fleetlib.owner_shell_refusal(find=lambda: None))"

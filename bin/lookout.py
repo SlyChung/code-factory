@@ -118,6 +118,10 @@ def main(argv):
         return 2
     os.environ["FACTORY_TOML"] = argv[1]
     import fleetlib
+    why = "CLAUDECODE is set" if "CLAUDECODE" in os.environ else fleetlib.owner_shell_refusal()
+    if why:                                       # the timer's, never an agent's
+        print("lookout.py: refused: %s" % why, file=sys.stderr)
+        return 2
     try:
         config = fleetlib.config()
         take_env(config)

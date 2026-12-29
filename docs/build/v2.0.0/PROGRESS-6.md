@@ -122,3 +122,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   repair is marked as reported.
 - 2026-12-29 part 6, K1, review 30: 3 findings, all fixed, their tests failing first (3). A board that does not load stops neither the
   millwright's report of it nor any agent's start; suites that are stopped end their own pieces, which run in sessions of their own.
+- 2026-12-29 part 6, K1, review 31: 3 findings, all fixed, their tests failing first (2 tests, 5 checks). A repair's test that types
+  `factory up`, `down`, `restart` or `watch` for the real factory is refused, and the timer's look is refused to an agent; a repair
+  that waits for a half installed kit starts no worker each minute, and the owner is told once.

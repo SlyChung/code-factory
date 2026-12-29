@@ -795,7 +795,8 @@ def pending(config, now=None):
     if os.path.lexists(repair.applying_path(config)) and not repair.not_whole(config):
         return ["repairs"]                        # half applied, or being applied: nothing is started on that kit
     if os.path.lexists(repair.applying_path(config)) or not installing and any(
-            p.get("state") == "undo" or p.get("state") == "read" and not halted for p in repair.filed(config)):
+            p.get("state") == "undo" or p.get("state") == "read" and not halted and not repair.half_installed(config)
+            for p in repair.filed(config)):
         out.append("repairs")
     if not halted and not installing and (quiet(config) or any(r["state"] in ("asked", "doing") for r in requests(config))):
         out.append("restarts")
@@ -962,6 +963,7 @@ def watch_over(config, now, spawn=None, up=None, loop=True):
         if halt.door(config) is None and not quiet(config) and not repair.installing(config, now):
             out += keep_millwright(config, now, want, sessions)
             out += tell_down(config, now, want, sessions)
+            out += repair.tell_half_installed(config)
     except Exception as problem:                  # a repair may have broken what these read: it must still come off
         out.append("the look at what is down failed: %s: %s" % (type(problem).__name__, problem))
     for kind in pending(config, now):
