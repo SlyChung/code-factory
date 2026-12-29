@@ -377,8 +377,10 @@ def waits(config, rec, o, now=None):
     st = of(rec)
     if not o.get("task") or o.get("status") != "open":
         return None
-    import spaces                                   # v2.0.0 (part 2, K1): its space gone, or another's now
-    held = spaces.holds(config, (rec.tasks.get(o["task"]) or {}).get("front"), naming.owner(o["task"]), o["id"])
+    import places
+    import spaces                                   # v2.0.0 (part 2, K1): its space gone, or another's now. The vault's order for a
+    held = places.is_work(o) and spaces.holds(      # built task, a verdict or an answer is no work in it
+        config, (rec.tasks.get(o["task"]) or {}).get("front"), naming.owner(o["task"]), o["id"])
     if held:
         return held
     asked = drop_asked(rec, o["task"])

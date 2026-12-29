@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""fleet-repo-new <room> <name> [<name> ...] [--dir <folder in the room>] [--test "<command>"]: make new spaces in a room.
+"""fleet-repo-new <room> <name> [<name> ...] [--dir <folder in the room>] [--test "<command>"] [--room-in-git]: make new spaces in a room.
 
 Every name is checked before any is created. For each: its repository in the room's folder (or in --dir inside it, at any
 depth), with git init -b main and an empty first commit "<name>: empty first commit", and its entry [spaces.<name>] in
@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import fleetlib as lib  # noqa: E402
 
 
-def check(config, room, names, folder):
+def check(config, room, names, folder, in_git=False):
     """-> the folder the repositories go in, every refusal made."""
     import spaces
     rooms = [s for s, a in config.agents.items() if a["type"] == "trade"]
@@ -36,6 +36,10 @@ def check(config, room, names, folder):
         inside = os.path.dirname(inside)
     if inside != top or top in [s["dir"] for s in config.spaces.values()]:
         lib.refuse("%s is a repository: another cannot be made inside it" % inside)
+    if spaces.is_repository(top) and not in_git and not any(s["dir"].startswith(top + os.sep) for s in config.spaces.values()):
+        lib.refuse("%s, the folder of the room %s, is a repository itself. If its own code is the product's, write [spaces.<name>] for "
+                   "it; if it is only the folder the repositories are in, run this again with --room-in-git: it takes no order then"
+                   % (top, room))
     seen = set()
     for name in names:
         if spaces.as_name(name) != name:
@@ -73,9 +77,10 @@ def body(argv, ctx):
     parser.add_argument("names", nargs="+")
     parser.add_argument("--dir")
     parser.add_argument("--test")
+    parser.add_argument("--room-in-git", action="store_true")
     args = parser.parse_args(argv)
     config = lib.config()
-    where = check(config, args.room, args.names, args.dir)
+    where = check(config, args.room, args.names, args.dir, args.room_in_git)
     import factory_config
     import fleetagent
     import fleetkit

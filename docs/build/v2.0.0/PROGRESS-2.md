@@ -26,3 +26,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   holds others, `factory new trade` asks which are the product's (`--repositories itself|inside`), as no rule of the kit's can tell
   a vendored clone from a room; a space's folder that is a link stops that space, never the reading of `factory.toml`; a path no
   install would take is refused when the trade is made.
+- 2026-12-29, K1, review 5: 5 findings, all real, 5 tests failing before the fixes. `--repositories inside` makes no space of the room's
+  own folder; the Work screen goes by the spaces the watcher does; the vault's order for a built task waits for no space; the
+  words for a task with no space say its owner too; `factory repo-new` asks about a room that is itself a repository
+  (`--room-in-git`), as `factory new trade` does.

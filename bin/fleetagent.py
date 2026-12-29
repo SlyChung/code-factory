@@ -498,7 +498,7 @@ def spaces_here(config, stem, directory, which=None):
         lib().refuse("%s is a repository, and it holds others: %s. If its own code is the product's, run this again with "
                      "--repositories itself; if it is only the folder they are in, with --repositories inside: it takes no order then"
                      % (top, ", ".join(os.path.relpath(r, config.root) for r in inner)))
-    for repo in inner or spaces.under(top):
+    for repo in inner if inner or which == "inside" and spaces.is_repository(top) else spaces.under(top):
         if not fleetkit.PLAIN_PATH.match(repo):
             lib().refuse("%s has a path the merge trigger cannot carry (letters, digits and _ . / - only): rename its folder, then "
                          "run this again" % repo)

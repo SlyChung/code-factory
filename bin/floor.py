@@ -1636,7 +1636,8 @@ def order_jobs(rec, config=None):
 
 
 def ran_words(job):
-    return ("; it names no space: give it one first, `factory board set %s component=<space>`" % job["task"] if job.get(
+    return ("; it names no space: give it one first, `factory board set %s component=<space>`, with owner=<its room> too "
+            "where that is another agent's" % job["task"] if job.get(
         "no_space") else "") + ("; the owner ran %s for it with exit 0: record what that proves met, and order only what is left" % ", ".join(
         job["ran"]) if job.get("ran") else "")
 

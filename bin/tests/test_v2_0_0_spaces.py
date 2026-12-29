@@ -231,6 +231,30 @@ class Orders(Wd.Board):
         self.assertIn("store is in readers's room now, not builders's", said)
         self.assertIn(("space.moved", "%s is in store, readers's room now: factory board set %s owner=readers" % (tid, tid)), self.check())
 
+    def test_the_vault_s_order_for_a_built_task_waits_for_no_space(self):
+        import closing
+        tid, _ = self.ordered()
+        oid = self.board.add_order(self.vault, tid, "keeper", NOW, "kit", what="mark-it-built", extra={"kind": "built"})
+        self.board.settle(self.vault, NOW)
+        shutil.rmtree(os.path.join(self.root, "builders", "store"))
+        rec = self.board.load(self.vault)
+        self.assertEqual(rec.orders[oid]["status"], "open")
+        self.assertIsNone(closing.waits(self.config(), rec, rec.orders[oid], NOW))
+
+    def test_the_work_screen_goes_by_the_spaces_the_watcher_does(self):
+        sys.path.insert(0, os.path.join(KIT, "monitor", "collector"))
+        self.addCleanup(sys.path.remove, os.path.join(KIT, "monitor", "collector"))
+        import places
+        import work_source
+        source = work_source.WorkSource(self.config(), clock=lambda: NOW)
+        self.space("attic", "builders")
+        W.make_repository(os.path.join(self.root, "builders", "attic")) if not os.path.isdir(
+            os.path.join(self.root, "builders", "attic", ".git")) else None
+        places.step(self.config(), NOW)
+        bare = self.new_task("Sweep the attic", component="attic")
+        doc = source._work(self.board.load(self.vault), [], NOW, "keeper", None, None, None)
+        self.assertEqual(next(t for t in doc["tasks"] if t["id"] == bare)["no_orders"]["when"], "now")
+
     def test_a_held_order_is_listed_after_one_that_can_be_picked_and_says_so(self):
         first = self.ordered()[1]
         second = self.board.add_order(self.vault, self.new_task("Keep the gauge", component="gauge"), "builders", NOW, "planner", what="keep-the-gauge")
@@ -279,6 +303,9 @@ class Orders(Wd.Board):
         self.board.change(self.vault, bare, {"component": ""}, "owner", NOW)
         job = next(j for j in floor.order_jobs(self.board.load(self.vault), self.config()) if j["task"] == bare)
         self.assertIn("factory board set %s component=<space>" % bare, floor.ran_words(job))
+        self.assertIn("owner=<its room>", floor.ran_words(job))
+        r = self.run_board("set", bare, "component=shelf", where="planner")
+        self.assertIn("component=shelf owner=readers", r.stdout + r.stderr)
         r = self.run_board("set", bare, "component=store", where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
 

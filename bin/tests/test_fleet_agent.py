@@ -238,6 +238,13 @@ class NewTests(Factory):
             self.assertEqual(list(tomllib.load(h)["spaces"]), ["alpha"])
         self.assertTrue(os.path.isfile(self.P("store/alpha/CLAUDE.md")))
 
+    def test_a_room_kept_in_git_with_no_repository_in_it_yet_has_no_space(self):
+        self.repository("store")
+        code, out = self.run_cmd("fleet-agent-new", "trade", "store", "--dir", "store", "--apply", "--repositories", "inside")
+        self.assertEqual(code, 0, out)
+        with open(self.toml, "rb") as h:
+            self.assertEqual(tomllib.load(h).get("spaces", {}), {})
+
     def test_a_repository_that_holds_a_clone_is_the_space_when_the_owner_says_so(self):
         self.repository("store")
         self.repository("store/vendor/lib")

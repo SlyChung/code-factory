@@ -1240,6 +1240,14 @@ class WorkSource:
             self.week_unavailable = "the history store could not be read (%s)" % (str(e) or type(e).__name__)
             return None, None
 
+    def _followed(self, now):
+        """v2.0.0 (part 2, K1): the settings the watcher goes by now, the spaces added or moved since the monitor's start too."""
+        try:
+            import places
+            return places.as_watched(self.config, places.read_state(self.config), now)
+        except Exception:
+            return self.config
+
     def _work(self, rec, log, now, vault, rows, since, res):
         mon = getattr(self.config, "monitor", None) or {}
         fig, passes = self.week(rec, rows, now, getattr(self.config, "vault_stem", None),
@@ -1251,7 +1259,7 @@ class WorkSource:
                    change_orders=change_order_rows(applied_change_orders(vault), rec.gaps),
                    upgrades=self.upgrades(), costs_since=since, housekeeping=self.housekeeping(), tz=self.tz,
                    ledger_week=fig, passes=passes, week_unavailable=getattr(self, "week_unavailable", None),
-                   halts=halts(now), config=self.config,
+                   halts=halts(now), config=self._followed(now),
                    verdict_wait_minutes=(getattr(self.config, "board", None) or {}).get("verdict_wait_minutes", 30))
 
     def doc(self):

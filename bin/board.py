@@ -2839,7 +2839,8 @@ def _its_own(config, what, component, stem):
     room = spaces.room_of(config, component)
     if room and stem != room:
         raise Refused("%s: %s is in %s's room, and %s cannot write there: name the space in the same command (%s)" % (
-            what, component, room, stem, "--component" if what == "add task" else "component=<space>"))
+            what, component, room, stem, "--component" if what == "add task" else "component=<space>, and owner=<its room> with it: "
+            "component=%s owner=%s" % (component, room)))
     if not room and component not in ("vault", "owner") and (config.agents.get(stem) or {}).get("type") == "trade":
         raise Refused("%s: %s" % (what, spaces.why_not(config, component) if component else
                                   "a task of %s's names the space it is in (%s)" % (stem, "--component <space>")))

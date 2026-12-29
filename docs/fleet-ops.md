@@ -93,7 +93,8 @@ check is that it stays in the repo, not that the repo is trusted.
 v2.0.0 (part 2, K1). The room is the stem of the agent that works there, and its folder must exist. A name is a
 lowercase letter, then letters, digits, `-` and `_`, 64 at most. Refused, with nothing created for any name in the
 call: a bad name, a duplicate, a name that is a space's or an agent's already, a folder that is there, a `--dir`
-outside the room's folder or inside a repository, and an entry `factory.toml`'s own reader refuses. Then per name:
+outside the room's folder or inside a repository, a room's folder that is a repository itself and holds no space
+yet (`--room-in-git` says it is only the folder they are in), and an entry `factory.toml`'s own reader refuses. Then per name:
 `mkdir`, `git init -b main`, `git commit --allow-empty -m "<name>: empty first commit"`, with your git identity, and
 `[spaces.<name>]` at the end of `factory.toml`. If git or the entry fails, the directory it just made is removed. The
 merge trigger is on it from the next `factory apply kit`.
