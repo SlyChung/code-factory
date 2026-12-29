@@ -129,8 +129,9 @@ def owner_records(config):
     if mcp:
         out.add(os.path.realpath(config.at_root(mcp)))
     key = (getattr(config, "tracker", None) or {}).get("key_file")     # v2.0.0 (part 5, K1): the tracker's key, and
-    if key:                                                            # what is up there, which no way back takes down
-        out |= {os.path.realpath(config.at_root(key)), os.path.realpath(os.path.join(tools, "tracker", "posts.json"))}
+    if isinstance(key, str):                                           # what is up there, which no way back takes down
+        out.add(os.path.realpath(config.at_root(key)))
+    out.add(os.path.realpath(os.path.join(tools, "tracker", "posts.json")))
     return out
 
 

@@ -88,7 +88,7 @@ class Client:
     def __init__(self, url, header=None, secret=None, timeout=90, clock=time.monotonic):
         parts = urlsplit(url)
         self.secure = parts.scheme == "https"
-        self.host, self.port = parts.hostname, parts.port
+        self.host, self.port = parts.hostname, parts.port or (443 if self.secure else 80)
         self.target = (parts.path or "/") + ("?" + parts.query if parts.query else "")
         self.header, self.secret = header, secret
         self.clock, self.timeout, self.until = clock, timeout, clock() + timeout
@@ -291,10 +291,17 @@ class Client:
         try:
             kind = http.client.HTTPSConnection if self.secure else http.client.HTTPConnection
             conn = kind(self.host, self.port, timeout=3)
+            late = None
             try:
+                conn.connect()
+                late = threading.Timer(3, _hang_up, (conn.sock,))
+                late.daemon = True
+                late.start()
                 conn.request("DELETE", self.target, headers=headers)
                 conn.getresponse()
             finally:
+                if late:
+                    late.cancel()
                 conn.close()
         except (OSError, http.client.HTTPException):
             pass

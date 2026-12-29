@@ -77,6 +77,7 @@ class Tracker:
         self.refuse = None                   # a tool's own refusal, said
         self.status = None                   # an HTTP status answered instead of anything
         self.fails = {}                      # {a tool or a method: (HTTP status, JSON-RPC code)} answered for it
+        self.slow_bye = 0                    # half seconds it takes to let an older session go
         self.before = None                   # called as each tool's call comes in
         self.closed_too = False              # its search finds closed tasks too
         self.wrap = False                    # its tools answer in one text, as a library wraps it
@@ -95,6 +96,12 @@ class Tracker:
                 pass
 
             def do_DELETE(self):
+                for _ in range(me.slow_bye):                          # a byte at a time
+                    time.sleep(0.5)
+                    try:
+                        self.wfile.write(b"H")
+                    except OSError:
+                        return
                 self.send_response(200)
                 self.send_header("Content-Length", "0")
                 self.end_headers()

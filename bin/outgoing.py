@@ -5,7 +5,6 @@ one of the values in the factory's own secret and .env files), a person's addres
 into a home or data folder, rows of data. It reads shapes and known values: a secret spelled out in words, or a person
 named in a sentence, passes. What must not leave is best not written in a task or a question at all.
 """
-import fnmatch
 import glob
 import ipaddress
 import os
@@ -47,11 +46,10 @@ def _values(path):
     file of one bare line is that line. OSError when it cannot be read."""
     with open(path, encoding="utf-8", errors="replace") as h:
         lines = h.read(READ_MOST).splitlines()
-    settings = any(fnmatch.fnmatchcase(os.path.basename(path), name) for name in ENV_FILES)
     lines = [s for s in lines if s.strip() and not s.lstrip().startswith("#")]
     for line in lines:
         m = ENV_LINE.match(line)
-        if len(lines) == 1 and (m is None or not settings) and len(line.strip()) >= 6:
+        if len(lines) == 1 and len(line.strip()) >= 6:
             yield line.strip()
         if m is None:
             continue
@@ -108,9 +106,9 @@ def refusal(config, text):
         return "something that reads as a key, a token or a password"
     if IPV4_RE.search(text) or _ipv6(text):
         return "a host's address"
-    host = config.monitor.get("public_host")
-    if host and host.lower() in text.lower():
-        return "the monitor's address"
+    for host in [config.monitor.get("public_host")] + list(config.mcp.get("public_hosts") or ()):
+        if isinstance(host, str) and host and host.lower() in text.lower():
+            return "the address of one of the factory's own servers"
     if PHONE_RE.search(text):
         return "a phone number"
     folders = {config.root, os.path.realpath(config.root), config.at_root(config.data_dir),

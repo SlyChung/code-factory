@@ -624,6 +624,7 @@ class TheSecondReview(Base):
         self.assertEqual(len(self.letters()), 2)
 
     def test_a_refusal_its_caller_was_told_of_leaves_health_alone(self):
+        self.pass_()
         self.far.refuse = "no"
         self.assertFalse(tracker.notice(self.config, "d1", "t", "x", now=NOW))
         self.assertEqual(self.health()["tone"], "green")
@@ -894,6 +895,109 @@ class TheFourthReview(Base):
         fleetwatch.tracker_pass(self.config, NOW + HOUR)
         self.assertEqual(len(self.letters()), 1)
         self.assertIn("fails since", self.health()["text"])
+
+
+class AfterAHalt(Base):
+    def test_a_halt_is_no_part_of_a_notice_s_wait(self):
+        import halt
+        self.far.stop()
+        self.ask()
+        with mock.patch.object(halt, "spans", lambda config: [(NOW + MIN, NOW + 3 * HOUR)]):
+            self.pass_(NOW + 3 * HOUR)
+            self.assertEqual(self.letters(), [])
+            self.pass_(NOW + 4 * HOUR)
+        self.assertEqual(len(self.letters()), 1)
+
+
+class TheFifthReview(Base):
+    """What the fifth review of it found."""
+
+    def test_a_halt_during_a_pass_holds_the_letters_back(self):
+        import halt
+        self.ask(key="a")
+        self.ask(key="b")
+        halted = []
+        self.far.before = lambda name: halted.append(1)
+        with mock.patch.object(halt, "read", lambda config: {"t": NOW} if halted else None):
+            self.pass_(NOW + HOUR)
+        self.assertEqual((len(self.far.tasks), self.letters()), (1, []))
+
+    def test_a_halt_while_a_caller_waits_for_its_turn(self):
+        import halt
+        halted = []
+
+        @contextlib.contextmanager
+        def waits(config, wait=0):
+            halted.append(1)
+            yield True
+        with mock.patch.object(halt, "read", lambda config: {"t": NOW} if halted else None), \
+                mock.patch.object(tracker, "sender", waits):
+            self.assertFalse(tracker.notice(self.config, "a", "t", "x", now=NOW))
+        self.assertEqual(self.far.tasks, [])
+
+    def test_the_key_itself_whatever_its_file_is_called(self):
+        self.settings(more='key_file = "_tools/tracker/tracker.env"')
+        self.put_key(self.config, "plain" + "words1234==")
+        self.assertIn("secret files", outgoing.refusal(self.config, "it is plain" + "words1234==") or "")
+
+    def test_a_line_s_own_key_stays_home(self):
+        self.settings(tables=trackers.SETTINGS.format(port=self.far.port, find="", more="").replace('"{text}" }', '"{text} ref {key}" }'))
+        tracker.want_progress(self.config, "/home-of-ann", "One.", NOW)
+        self.pass_()
+        self.assertRegex(self.far.lines[0], r"^One\. ref \w{12}$")
+
+    def test_the_mcp_server_s_address(self):
+        self.settings(rest='\n[mcp]\npublic_hosts = ["mcp.shop.example.invalid"]\n')
+        self.assertIn("address", outgoing.refusal(self.config, "see https://mcp.shop.example.invalid/x") or "")
+
+    def test_an_address_with_no_port(self):
+        for url, port in (("http://[::1]/mcp", 80), ("https://[::1]/mcp", 443), ("https://[::1]:7/mcp", 7)):
+            c = trackermcp.Client(url)
+            self.assertEqual((c.host, c.port), ("::1", port))
+
+    def test_a_new_address_is_not_called_well_until_it_answers(self):
+        self.far.stop()
+        self.assertFalse(tracker.notice(self.config, "a", "t", "x", now=NOW))
+        self.assertNotEqual(self.health()["tone"], "green")
+        self.assertTrue(tracker.due(self.config, NOW + 1))
+        self.pass_(NOW + 1)
+        self.assertEqual(self.health()["tone"], "red")
+
+    def test_an_older_server_that_is_slow_to_let_go(self):
+        self.far.legacy, self.far.slow_bye = True, 12
+        session = tracker.client(self.config)
+        session.open()
+        began = time.monotonic()
+        session.close()
+        self.assertLess(time.monotonic() - began, 4)
+
+    def test_a_text_that_changes_back_clears_what_was_refused(self):
+        self.ask(text="A")
+        self.pass_()
+        self.far.refuse = "no"
+        self.ask(text="C", now=NOW + 1)
+        self.pass_(NOW + 1)
+        self.far.refuse = None
+        self.ask(text="A", now=NOW + 2)
+        self.pass_(NOW + 2)
+        self.assertEqual(self.health()["tone"], "green")
+
+    def test_one_taken_down_whose_answer_was_lost(self):
+        self.ask(text="A")
+        self.pass_()
+        self.far.lose = 1
+        self.ask(text="B", now=NOW + 1)
+        self.pass_(NOW + 1)
+        self.far.before = lambda name: setattr(self.far, "refuse", "already done" if name == "finish_task" else None)
+        self.pass_(NOW + 6 * MIN)
+        self.assertEqual([t["notes"].split("\n")[0] for t in self.far.open_tasks()], ["B"])
+        self.assertEqual(self.letters(), [])
+
+    def test_a_line_that_stays_in_the_factory_is_told(self):
+        tracker.want_progress(self.config, "day-1", "write to ann@example.invalid", NOW)
+        self.pass_()
+        self.assertEqual(len(self.letters()), 1)
+        self.assertIn("an email address", self.letters()[0])
 
 
 class WithNoTracker(Base):

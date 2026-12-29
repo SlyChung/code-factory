@@ -24,3 +24,12 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K1, the fourth review: 10 findings, all real, each fixed (10 of 10 new tests failing on the commit before). A
   halt stops a pass under way; a changed or a new address is tried at once; when the pass cannot run at all, the watcher
   mails what is overdue by the settings it holds; a notice of the kit's has a place of its own on the record.
+- 2026-12-29 K1, the fifth review: 11 findings, all real, each fixed (11 of 11 new tests failing on the commit before). A
+  halt that comes during a pass holds its letters back too; a new address is not called well until it has answered; a
+  takedown that worked and whose answer was lost is not asked for again and again.
+- 2026-12-29 K1, a full run of 9488ef4d (after the second review), as an ordinary user: 10,444 run, 10,434 passed, 4 failed,
+  1 error, 5 skipped (the retired verdict template; the real CLI not installed for that user; the drain's Python found by
+  its path; no python3.10; playwright). The five, each put right: the README a word too long and naming two commands
+  `factory` does not know as such; the fence's new group with no recorded time; a notice's wait counted a halt's time (it
+  reads `halt.elapsed` now, and the other clocks of the tracker's are on the list with why); the way back's record of the
+  owner's files read a stand-in's settings.
