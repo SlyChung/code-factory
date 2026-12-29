@@ -16,6 +16,7 @@ directory and its own mailbox. They coordinate by letters, not by sharing a cont
 | **Subagents** | started by a trade per brief | Write the tests, write the code, read, or triage a notice, and report back to their trade. No mailbox; never commit |
 | **Inspector** | the inspector agent | Accepts the tests before any code, reruns them on every merge, and is the only one who can call a task done. **Never blocks a merge** |
 | **Maintenance** | the **millwright** | Called in for a job on the factory itself: installs a kit release, diagnoses a fault. Never on the project |
+| **Front desk** | the **desk**, where there is one | Tells you, on your own tracker, what waits on you and how it goes. Decides nothing |
 
 The kit's `method/how-the-factory-works.md` is the rulebook every agent loads.
 

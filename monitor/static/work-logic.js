@@ -765,9 +765,11 @@
   }
 
   // v2.0.0 (part 5, K3): what waits for the owner's answer (GET /api/answers), one card each
-  var ANSWER_KIND = { question: "Question", gap: "Gap raised to you", vault: "Open question in the vault" };
+  var ANSWER_KIND = { question: "Question", gap: "Gap raised to you", vault: "Open question in the vault",
+    delivery: "Document for the vault" };
   // with answering here off: how each kind is answered instead
   function byHand(it) {
+    if (it.kind === "delivery") return "factory desk accept " + it.id + " (or decline)";
     return it.kind === "vault" ? "No command answers a note of the vault's: set monitor.handled on, or send the vault a ruling"
       : "factory board " + (it.kind === "gap" ? "gap answer " : "answer ") + it.id + " \"<your answer>\"";
   }
@@ -775,7 +777,7 @@
   function answersView(doc) {
     var items = ((doc && doc.items) || []).map(function (it) {
       return { since: it.since || 0, key: answerKey(it), kind: it.kind, id: it.id, head: (ANSWER_KIND[it.kind] || it.kind) + (it.by ? ", from " + it.by : ""),
-        text: it.text || "", why: it.why || "", holds: (it.holds || []).length ? "Holds up " + it.holds.join(", ") : "Holds nothing up",
+        text: it.text || "", why: it.why || "", picks: it.kind === "delivery", holds: it.kind === "delivery" ? "The vault does not have it" : (it.holds || []).length ? "Holds up " + it.holds.join(", ") : "Holds nothing up",
         hand: doc.enabled ? null : byHand(it), age: it.since && doc.now ? dur(Math.max(0, doc.now - it.since)) : "",
         choices: (it.choices || []).map(function (c) { return { text: c, mark: c === it.default ? "the asker's own" : "" }; }) };
     });

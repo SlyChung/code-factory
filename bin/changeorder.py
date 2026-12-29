@@ -218,7 +218,7 @@ def parse(text):
                  if naming.number_in("gaps", g) is None]
     if problems:
         raise Refused(problems)
-    return {"subject": h.get("subject") or "", "from": h.get("from") or "", "sections": sections,
+    return {"subject": h.get("subject") or "", "from": h.get("from") or "", "sections": sections, "delivery": h.get("delivery"),
             "gaps": list(dict.fromkeys(gaps))}
 
 
@@ -633,6 +633,11 @@ def apply(config, name, now=None, dry=False):
         order = parse(text)
     except Refused as why:
         raise Refused(refusal(rel, why.args[0]))
+    import desk
+    if desk.owners_words(config, rel, order["delivery"]):      # v2.0.0 (part 5, K4): a document delivered, or written from one
+        order["from"] = config.owner_mailbox
+    elif order["delivery"]:
+        raise Refused(refusal(rel, "**Delivery:** %s names no document the kit delivered to you" % order["delivery"]))
     if not os.path.isdir(os.path.join(vault, ".git")):
         raise Refused(refusal(rel, "the vault has no git repository to commit the change order in"))
     import board

@@ -378,6 +378,19 @@ K5 and K3, the server that only reads and the answers on the board:
   a change order now comes from him, so its refusal has nowhere else to go.
 - **Answering on the board is under the switch the mail replies have** (`monitor.handled`), not one of its own.
 
+K2 and K4, the desk and a document delivered:
+
+- **Another agent's document waits for his word** (the brief's choice 1), and so does every document until `tracker.owners` names him.
+- **The task closes when the vault says it has the document** (choice 2), not when the change order is applied.
+- **The desk is optional,** as the millwright is: `[agents.desk]` in `factory.toml` makes one. Without it the notices go out in the
+  kit's own words, so nothing he is owed waits on an agent.
+- **The desk never sees a delivered document,** its title included. The brief has the desk deliver; filing, closing and sending back
+  need no words, so the kit does them, in the desk's name. A text in a document that gives orders then reaches no agent but
+  the vault, and a delivery goes on while the usage gate is shut.
+- **An open question of the vault's with a default is not on his tracker** while `questions.provisional` is on: the vault settles it.
+- **With no tracker there is no line of progress,** which would be a letter a day to a mailbox; the notices do go there.
+- **A change order the vault writes from a delivered document counts as his,** with no limit of sections.
+
 Until decided: as built.
 
 ## Closed

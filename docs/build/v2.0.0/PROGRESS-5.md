@@ -199,3 +199,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K3 and K5, the twenty-fourth review: 1 finding, real, fixed (1 page test fails on the commit before). "Needs you" drops a
   question the newer read of the answers no longer lists.
 - 2026-12-29 K3 and K5, the twenty-fifth review: clear, at 13f65d67. What is left is the full run on the commit to merge.
+- 2026-12-29 K2 and K4, the desk and a document delivered: `bin/desk.py`, `agents/desk/`, the type `desk`, `[desk]`, `tracker.owners`, the rule DESK
+  in both hooks, `factory desk`, the delivery on the dashboard's Board, pages and settings. Tests first, on the code before: 55 of 55
+  in `bin/tests` (no such module), 5 of 5 of the read hook's, 5 of 5 of the settings', the 17 fence checks and 1 page test fail there.
+  After: 55, 5, 5 and 17 pass. The read hook's test found the desk's own four commands refused, as the scanner takes any command's
+  words for possible files. Decided: OPEN Q43. Next: a quick run, the reviews, a full run, one real run.

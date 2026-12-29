@@ -1,0 +1,1 @@
+@{{roots}}/{{stem}}.md

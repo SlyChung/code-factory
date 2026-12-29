@@ -74,6 +74,55 @@ in your mailbox says it may be up.
 
 The other settings, with their defaults, are in [the settings reference](build/factory.toml.md).
 
+## What goes up
+
+- **A notice for each thing that waits on you:** a run request, a question put to you, a gap the vault raised, an open question
+  of the vault's, a document from someone else. It says what is wanted and why, what it holds up, the choices with the asker's
+  own default, and where to answer. **One for each thing:** changed, it is replaced; settled, it is taken down. One settled
+  within `desk.settle_minutes` never goes up.
+- **A line of progress,** once a day at `desk.day_line` and when a goal or a phase finishes: what finished, what is under
+  way, what is next, and how the phase stands in the board's own figures. A day on which nothing moved has none.
+
+## Give it a desk
+
+**Without one, the notices are in the kit's own words,** plain and complete. A desk is an agent that puts them for a person: the
+kit starts it when there is something to word, on the cheapest model, and stops it after. It sees the board's facts and
+nothing else, and can run only the command that takes its words.
+
+1. Add to `factory.toml`:
+
+   ```toml
+   [agents.desk]
+   type = "desk"
+   ```
+
+2. `factory init` makes its folder and settings, as for any agent the file names.
+
+`model` in that table changes what it runs on; taking the table out ends it. Its words are checked before they go: a number the board
+does not hold is refused, and so is all that "What leaves the factory" names. When it has none within `desk.wait_minutes`, or the
+usage gate is shut, the kit's own go out.
+
+## Send the vault a document
+
+With the three delivery tables set, leave a task with a document on the tracker, where `[tracker.deliveries]` looks. The kit
+looks every 5 minutes, and the vault gets it as you posted it, byte for byte. Its task is closed when the vault says it has
+it, with the day and the change order it became. If its form cannot be used, the vault's words go on the task (`[tracker.refuse]`,
+else a notice) and it stays open: change the document there, and it is delivered again.
+
+**Who posted it decides.** `tracker.owners` lists the names your tracker shows for you:
+
+```toml
+[tracker]
+owners = ["Sam Doe"]
+```
+
+A document from any other name, or none, waits for your word: a notice, and the Board's "To answer", or `factory desk accept
+d1` and `factory desk decline d1`. **With no names every document waits.** The name is the tracker's word: whoever can post there as you is
+you to the factory. `factory desk jobs` lists them all.
+
+**Whole or not at all:** a document of any size up to 4 MB arrives whole. One the tracker cuts or gives in parts is not taken, and
+a notice says so.
+
 ## What it does on a bad day
 
 - **Down:** tried again every 5 minutes. A notice that has waited `mail_after_minutes` goes to your mailbox, and is not

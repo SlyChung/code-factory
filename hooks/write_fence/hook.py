@@ -120,6 +120,7 @@ RULES = {
     "RULES_UPKEEP": "the millwright writes a crew repository's CLAUDE.md below its first import line, with the Write and Edit tools, and adds no import line; the import line stays the update window's: an open window that lists the file lets the millwright change it whole, with the Write or Edit tool, never by a shell write (v18.1), and no other agent changes it at all",
     "OWNER_MAIL": "the vault writes the owner one letter a day, by the Write tool, in its own name and dated today; a second only when it asks `an emergency` or replies to a letter of theirs still in its mailbox",
     "HALT": "the halt's record (<tools_dir>/halt/: halt.json, spans.jsonl, interrupted.json) is the owner's, written and removed by `factory halt` and `factory resume` alone: no agent writes, edits, moves or deletes it, by any tool, the millwright in an update window included, nor runs either command, read in the command text (a program that writes the file itself is past what the fence reads; the command refuses a Claude Code caller itself); a halt changes nothing else this fence judges (V20, the halt addendum; the rulings of 2026-12-10 evening, 4)",
+    "DESK": "the desk writes no file, by any tool: its words go out by `factory desk`, which the kit reads first (v2.0.0)",
     "DECISION_BY": "every decision note says who decided: the vault's Write of a new note in <vault>/Decisions/ carries `by:` in its front matter, and no Write or Edit removes it (a Bash write is not judged on its content: the vault's charter carries the rule)",
 }
 BOARD = ("Board/Goals", "Board/Tasks")   # v14: the board notes the fence reads (READY, TASK_NOTE)
@@ -348,6 +349,8 @@ class Fence:
             if any(self.under(x, record) for x in (literal, real)) or (op == "delete" and self.under(record, real)):
                 raise Refusal("HALT", "%s is the halt's record, the owner's: `factory halt` and `factory resume` alone write "
                               "it; lane missed: none" % real)
+        if op in WRITE_OPS and getattr(self, "kind", None) == "desk":       # v2.0.0 (part 5, K2)
+            raise Refusal("DESK", "%s: the desk writes no file; lane missed: `factory desk notice` and `progress`" % real)
         # 0. weekly usage: a gated factory writes letters and nothing else (checked first, even for the orchestrator)
         info = self.gate()
         if info and not self.is_new_letter(literal, real, op, makes_directory):
@@ -451,6 +454,9 @@ class Fence:
                 raise Refusal("MAILBOX_NOBODYS", "%s: %s is no mailbox of this factory's, and nobody reads it; lane missed: an "
                               "agent's mailbox, or the vault's, which tells the owner (its digest) what a chat of the owner's needs to "
                               "know" % (real, parts[0]))
+            if op in ("write", "create") and self.config.agents.get(parts[0], {}).get("type") == "desk":       # K2
+                raise Refusal("MAILBOX_NOBODYS", "%s: the desk reads no mail; lane missed: what the owner is to be asked is "
+                              "`factory board ask`, a gap raised to the owner, or the vault's digest" % real)
             # v2.0.0 (part 5, K3): an Edit of a file that is not there makes it, and so do patch, ex and truncate
             if op == "modify" and not os.path.lexists(real):
                 raise Refusal("MAILBOX_LETTER_ONLY", "%s is not there, and this would make it; lane missed: a new letter is made "

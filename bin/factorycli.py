@@ -30,7 +30,7 @@ COMMANDS = ("init", "help") + tuple(SCRIPTS) + ("new", "retire", "runs", "run", 
                                                "fresh", "watch", "mail", "table", "window", "order", "floor", "here",
                                                "poke", "standing", "mcp", "board", "ledger", "spec",
                                                "housekeep", "rehearsal", "probe", "halt", "resume", "repair", "usage",
-                                               "tracker")
+                                               "tracker", "desk")
 
 USAGE = """usage: factory <command> [arguments]
 
@@ -129,6 +129,9 @@ USAGE = """usage: factory <command> [arguments]
                                     keeps it where no agent reads it; check tries every tool the settings name and
                                     posts nothing; status says what is up; afresh forgets what is up, for another
                                     account at the same address; never from a Claude session
+  desk jobs | accept <d1> | decline <d1>
+                                    what waits for the desk's words, and each document that came by your tracker (v2.0.0);
+                                    let one that someone else posted go to the vault as a request of yours, or not
   halt [--now] [--why "..."]        the owner halts the factory and keeps it up (V20): nothing is typed into a
                                     session, none is started for a job, the CLI is not run; a turn under way
                                     finishes; letters are still filed. Says how many sessions are idle, let finish
@@ -221,6 +224,9 @@ def run(command, argv, prog=None):
     if command == "tracker":             # v2.0.0 (part 5, K1): the owner's tracker: its key, a check, what is up
         import tracker
         return tracker.main(argv)
+    if command == "desk":                # v2.0.0 (part 5, K2, K4): the desk's words, the vault's word on a document, the owner's
+        import desk
+        return fleetagent.main(prog or "factory desk", desk.desk_body, argv, agents_run_it=("desk", "vault"), log_args=desk.log_args)
     if command == "mcp":                 # the review of #40: the [mcp] table from the old mailroom.json, writes nothing
         import mcpsettings
         return fleetagent.main(prog or "factory mcp", mcpsettings.mcp_body, argv)

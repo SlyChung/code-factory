@@ -1193,7 +1193,7 @@ class Handler(BaseHTTPRequestHandler):
         return self._json(200, app._asking(msg) if msg else {"id": m.group(1), "handled": True})
 
     def _answer(self):
-        """v2.0.0 (part 5, K3): POST /api/answers {"kind": "question" | "gap" | "vault", "id": "...", "answer": "...", "since": when the
+        """v2.0.0 (part 5, K3): POST /api/answers {"kind": "question" | "gap" | "vault" | "delivery", "id": "...", "answer": "...", "since": when the
         one he read was raised, or null}: the owner's answer to one open question, written as `factory board answer` writes it (bin/owneranswers.py). The checks are
         a mail reply's: the Handled switch, a signed-in device, this host's own origin, a capped body never logged. An
         item settled meanwhile is 409, in the words of what stands, and nothing is written. It runs no command."""

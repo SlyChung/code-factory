@@ -294,7 +294,8 @@ LATER_WORDS.setdefault("method/planning.md", []).append(("v22.3", 47))
 LATER_WORDS.setdefault("method/the-loop.md", []).append(("v22.3", 16))
 LATER_WORDS.setdefault("method/vault-layout.md", []).append(("v22.3", 27))
 # Files a later release adds to the three folders
-ADDED_FILES = {"agents/inspector/order-inspector.md": "v22.2", "agents/inspector/phase-checker.md": "v22.3",
+ADDED_FILES = {"agents/desk/CLAUDE.md": "v2.0.0", "agents/desk/charter.md": "v2.0.0", "agents/desk/settings.template.json": "v2.0.0",
+               "agents/inspector/order-inspector.md": "v22.2", "agents/inspector/phase-checker.md": "v22.3",
                "method/closing-a-phase.md": "v22.3"}
 # v21.11 (K2, K3): a question put to the planner is a job, and what comes first in its list; the pending list's names
 LATER_WORDS["method/planning.md"].append(("v21.11", 81))
@@ -316,6 +317,9 @@ for _page, _n in (("agents/vault/charter.md", 4), ("mail/PROTOCOL.md", 5), ("mai
                   ("method/change-orders.md", 50), ("method/how-the-factory-works.md", 9), ("method/the-loop.md", 4),
                   ("method/working-with-the-owner.md", 37)):
     LATER_WORDS.setdefault(_page, []).append(("v2.0.0", _n))
+# v2.0.0 (part 5, K2 and K4): the desk among the types; a document the owner delivers
+LATER_WORDS["method/change-orders.md"].append(("v2.0.0", 221))
+LATER_WORDS["method/how-the-factory-works.md"].append(("v2.0.0", 41))
 # Files a later release changes outside the signed table's rows, with the release: v20.6 renders every hook command under
 # the factory's own interpreter ({{python}}), so every type's settings template changes.
 LATER_FILES = {"agents/%s/settings.template.json" % t: "v20.6"

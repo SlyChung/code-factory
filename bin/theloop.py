@@ -199,6 +199,7 @@ def mail_orders(config, rec, now, first):
     too: the fifth review of #44, H1, filing the letter ends it whatever was filed). The
     owner's mailbox has no agent, so it is never given one; a letter the kit wrote (`factory`) is never one."""
     import board
+    import desk
     import floor
     out = []
     have = {o.get("letter"): o for o in rec.orders.values() if o.get("kind") in ("mail", "issue")}
@@ -215,7 +216,8 @@ def mail_orders(config, rec, now, first):
             if rel in have:
                 continue
             path = os.path.join(folder, name)
-            change = a["type"] == "vault" and change_order(path)    # v19.3 (K6): an order at once
+            document = a["type"] == "vault" and desk.is_delivery(config, path)      # v2.0.0 (part 5, K4): the owner's
+            change = document or a["type"] == "vault" and change_order(path)    # v19.3 (K6): an order at once
             if not issues and not change and letter_sender(path) in ("factory", "kit"):
                 continue
             if not change and asks_nothing(path):  # v19.2's addendum (A3): a notice waits for housekeeping
@@ -227,7 +229,7 @@ def mail_orders(config, rec, now, first):
             if issues or change or halt.elapsed(config, since, now) >= wait:
                 extra = dict({"change": True} if change else {})
                 owner = config.owner_mailbox.lower()      # V20: it goes on in a pace hold; the fifth review of #48
-                if named_sender(name) == owner and letter_sender(path) == owner:      # (ruling 5): name and From:
+                if document or named_sender(name) == owner and letter_sender(path) == owner:      # (ruling 5): name and From:
                     extra["owner"] = True
                 number = board.add_mail_order(config.vault_dir, stem, rel, floor.reserve_number(config, "issue" if issues else "change" if change else "mail"), now,
                                               kind="issue" if issues else "mail", extra=extra or None)

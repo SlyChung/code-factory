@@ -41,6 +41,7 @@ from trackermcp import Down, Lost, Refused, Trouble  # noqa: E402
 FOLDER = "tracker"                       # under <tools_dir>
 RETRY = 5 * 60                           # seconds between two tries of a tracker that is down, or of a post refused
 LOOK_AFTER = 10 * 60                     # ... before a post whose answer was lost is looked for: it may still be landing
+LOOKS = 5 * 60                           # seconds between two looks at the deliveries waiting (bin/desk.py, K4)
 REFUSALS = 5                             # a notice that cannot be taken down is let go after this many
 KEPT = 14 * 86400                        # a line of progress sent is remembered this long
 PLACE_RE = re.compile(r"\{([a-z_]+)\}")
@@ -332,7 +333,12 @@ def due(config, now, r=None):
         return any(p.get("down") and p["cards"] and p.get("to") != "kit" for p in posts)
     if r.get("down") and now - r["down"]["last"] < RETRY:
         return False
-    return bool(r.get("down") or r.get("untried")) or any(_next(config, p, now)[0] for p in posts)
+    return bool(r.get("down") or r.get("untried")) or looks(config, r, now) or any(_next(config, p, now)[0] for p in posts)
+
+
+def looks(config, r, now):
+    """Whether it is time to look at the deliveries."""
+    return bool(config.tracker.get("deliveries")) and now - (r.get("looked") or 0) >= LOOKS
 
 
 # ---------------------------------------------------------------- one step
@@ -717,9 +723,9 @@ def flush(config, now=None, open_client=client):
                 del r["posts"][k]
             keys = [k for k, p in sorted(r["posts"].items(), key=lambda kp: (kp[1].get("tried") or 0, kp[1]["since"], kp[0]))
                     if _next(config, p, now)[0]]  # one that failed goes after the rest
-            down, untried = r.get("down"), r.get("untried")
-        if is_set(config) and (now - down["last"] >= RETRY if down else keys or untried):
-            out += _send(config, keys, clock, open_client)
+            down, untried, look = r.get("down"), r.get("untried"), looks(config, r, now)
+        if is_set(config) and (now - down["last"] >= RETRY if down else keys or untried or look):
+            out += _send(config, keys, clock, open_client, look)
         if _halted(config):
             return out
         out += _mail(config, clock())
@@ -728,7 +734,7 @@ def flush(config, now=None, open_client=client):
         return out
 
 
-def _send(config, keys, clock, open_client):
+def _send(config, keys, clock, open_client, look=False):
     out, session, problem = [], None, None
     try:
         session = open_client(config)
@@ -748,6 +754,8 @@ def _send(config, keys, clock, open_client):
             except Exception as failure:          # the kit's own fault with this one: said, and no other waits on it
                 _failed(config, key, clock(), "the kit failed on it (%s)" % type(failure).__name__)
                 out.append(("tracker", "%s: failed: %s" % (key, type(failure).__name__)))
+        if look and not _halted(config):
+            out += _deliveries(config, session, clock)
     except Trouble as failure:
         problem = failure
         if not out:
@@ -760,6 +768,27 @@ def _send(config, keys, clock, open_client):
             r.pop("down", None)
         else:
             r["down"] = {"since": (r.get("down") or {}).get("since", clock()), "why": str(problem), "last": clock()}
+    return out
+
+
+def _deliveries(config, session, clock):
+    """K4: one look at the deliveries. A tracker that is down is as it is for a post; what else fails is Health's."""
+    import desk
+    out, why = [], None
+    try:
+        out = desk.look(config, session, clock)
+    except Trouble as failure:
+        if _is_down(failure):
+            raise
+        why = str(failure)
+    except Exception as failure:                  # the kit's own fault: said, and the notices go on
+        why = "the kit failed on them (%s)" % type(failure).__name__
+    with record(config) as r:
+        r["looked"] = clock()
+        r.pop("look_why", None)
+        if why:
+            r["look_why"] = why
+            out.append(("desk", "the deliveries: not: %s" % why))
     return out
 
 
@@ -835,6 +864,8 @@ def health_at(path, tz=None):
     if refused:
         return {"tone": "red", "since": None, "text": "the tracker refuses %d post%s: %s" % (
             len(refused), "" if len(refused) == 1 else "s", refused[0].get("why"))}
+    if r.get("look_why"):
+        return {"tone": "red", "since": None, "text": "the tracker: the documents delivered cannot be read (%s)" % r["look_why"]}
     up = sum(1 for p in posts if any(c.get("up") for c in p.get("cards") or ()))
     return {"tone": "green", "since": None, "text": "the tracker: %d notice%s up" % (
         up, "" if up == 1 else "s")}

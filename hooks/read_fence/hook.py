@@ -29,6 +29,8 @@ The dispatcher runs it after the write fence has allowed a Read, Grep, Glob, LS 
   path in one (INSPECTOR_OWN), but a listing (`ls`, LS, Glob), `git` that reads what changed and never the code
   (GIT_META, but `git log`'s flags that print a commit's content: PRINTS_CODE) and the kit's own `factory`; command text it cannot read that names a crew is refused. Its subagents read
   and run as before. What a script opens without naming it is not seen: its charter carries that part.
+- **The desk** (v2.0.0, part 5) reads no file, searches no folder and runs one command, `factory desk jobs | notice |
+  progress | idle`, as it stands: what it words comes from the kit, so no text in a document or a letter reaches it.
 - **No agent** reads the monitor's remembered devices, <tools_dir>/monitor/devices.json (v16.4, OWNER_FILE), nor its
   front door's secret, monitor.front_door_secret_file (v21.1, K1; <tools_dir>/monitor/front-door.key by default): not by
   a read tool, not a search of a folder that holds it, not a command whose text names it.
@@ -67,8 +69,10 @@ RULES = {
     "OWNER_FILE": "the monitor's remembered devices (<tools_dir>/monitor/devices.json), its front door's secret (monitor.front_door_secret_file) and the watcher's records (<tools_dir>/watch/) are the owner's: no agent reads them",
     "MILLWRIGHT_READS": "the millwright reads nothing under project.data_dir, no session transcript (~/.claude/projects/) and no secret (the never-served names): its charter's limits, held by the hook (v17.4; fence.millwright_read_limits = false turns it off)",
     "HANDOFF": "an agent's handoff note (<agent dir>/.factory/handoff.md) is its own: no other agent reads it",
+    "DESK": "the desk reads what `factory desk jobs` shows it and nothing else: no file, no folder, no other command (v2.0.0)",
     "INSPECTOR_OWN": "the inspector reads no repository's code or tests and runs nothing in one in its own session: its subagents do (v19.4)",
 }
+DESK_COMMANDS = ("jobs", "notice", "progress", "idle")
 HANDOFF_NOTE = os.path.join(".factory", "handoff.md")     # v16.7 (K3), as bin/fleetfresh.py writes it
 OWNER_FILES = ("monitor/devices.json", "watch/reads.jsonl", "watch/pokes.jsonl",      # below tools_dir (v16.4, v16.8)
                "watch/permission-refusals.jsonl", "watch/at-prompt.json",         # v18.5 (K4)
@@ -572,6 +576,8 @@ class Reader:
             return
         if not isinstance(inp, dict):
             raise Refusal("FAIL_CLOSED", "tool_input of a %s call is not an object" % tool)
+        if self.kind == "desk" and tool != "Bash":
+            raise Refusal("DESK", "the desk opens no file and searches none: `factory desk jobs` shows it what there is to say")
         if tool == "Read":
             literal, real = self.resolve(inp.get("file_path"))
             self.judge_path(literal, real, recursive=False)
@@ -614,6 +620,8 @@ class Reader:
                               "transcript or a secret. Do not read it: report the fault as needing that read" % problem)
             if self.kind == "vault":
                 raise Refusal("VAULT_BASH", "the command text could not be read (%s)" % problem)
+            if self.kind == "desk":
+                raise Refusal("DESK", "the command text could not be read (%s)" % problem)
             if self.kind == "inspector" and self.own and any(c in command for c in self.crews):
                 raise Refusal("INSPECTOR_OWN", "the command text could not be read (%s) and names a repository in a "
                               "trade's crew: brief a subagent (test-runner, code-checker) instead" % problem)
@@ -623,6 +631,16 @@ class Reader:
             return
         if self.names_closed(command, [seen.cwd for seen in scan.commands]):
             raise Refusal("OWNER_FILE", CLOSED)
+        if self.kind == "desk":
+            for seen in scan.commands:
+                self.judge_desk_command(seen)
+            plain = re.sub(r"'[^']*'|\"((?:\\.|[^\"\\])*)\"", lambda m: re.sub(r"[^$`]", "", m.group(1) or ""), command, flags=re.S)
+            if re.search(r"[*?\[{~$`\\]", plain):         # what the shell would work out: a variable, a file name pattern
+                raise Refusal("DESK", "the shell would work part of this out: write the text in single quotes, with no $, ` or \\")
+            # an unknown command's operands are "maybe_read": they are the words above, never opened
+            if scan.unresolved or any(a.operation != "maybe_read" for a in scan.accesses) or not scan.commands:
+                raise Refusal("DESK", "the desk runs `factory desk` alone: no redirection, no pipe to a file, nothing worked out")
+            return
         if self.kind not in ("vault", "trade"):    # v16.4: the planner, the inspector, the millwright: only that file
             if self.kind == "inspector" and self.own:
                 self.judge_inspector_bash(scan)
@@ -753,6 +771,15 @@ class Reader:
                               "(test-runner runs tests, code-checker reads code; method/inspection.md)" % (
                                   seen.name, "runs in" if where else "names", (where or named)[0]))
 
+    def judge_desk_command(self, seen):
+        """v2.0.0 (part 5, K2): `factory desk ...`, whole as it is written."""
+        if seen.word not in self.factory and seen.name not in self.factory or "/" in (seen.word or "") and seen.word not in self.factory:
+            raise Refusal("DESK", "`%s`: the desk runs `factory desk` and nothing else" % (seen.word or seen.name or "an assignment"))
+        if seen.args[:1] != ["desk"] or len(seen.args) < 2 or seen.args[1] not in DESK_COMMANDS:
+            raise Refusal("DESK", "`factory %s`: the desk runs `factory desk %s`" % (" ".join(seen.args[:2]), "`, `factory desk ".join(DESK_COMMANDS)))
+        if seen.assigned or seen.expanded:
+            raise Refusal("DESK", "a word of the command is worked out as it runs: write the text in single quotes, with no $, ` or \\")
+
     def judge_vault_command(self, seen):
         name, args = seen.name, seen.args
         if not name:
@@ -790,6 +817,8 @@ class Reader:
         order a bare name or a path inside the mail folder. Nothing else of `factory`."""
         if seen.args[:1] == ["board"] and len(seen.args) > 1:
             return
+        if seen.args[:1] == ["desk"] and seen.args[1:2] in (["jobs"], ["took"], ["refuse"]):       # v2.0.0 (part 5, K4)
+            return
         if seen.args[:2] == ["spec", "apply"]:
             rest = [a for a in seen.args[2:] if a != "--dry-run"]
             if len(rest) != 1 or rest[0].startswith("-"):
@@ -802,8 +831,8 @@ class Reader:
                     raise Refusal("VAULT_BASH", "`factory spec apply %s`: a change order is in the mail folder" % name)
             return
         if seen.args[:2] != ["check", "vault"]:
-            raise Refusal("VAULT_BASH", "`factory %s`: the vault runs `factory check vault`, `factory board` and "
-                          "`factory spec apply`, and no other factory command" % " ".join(seen.args[:2]))
+            raise Refusal("VAULT_BASH", "`factory %s`: the vault runs `factory check vault`, `factory board`, "
+                          "`factory desk took` or `refuse`, and `factory spec apply`, and no other factory command" % " ".join(seen.args[:2]))
         if seen.args[2:] == ["--provisional"]:   # the rulings of 2026-12-08 (evening), 8: working-with-the-owner.md
             return                               # tells the vault to run it; each design session's list, read-only
         if "--provisional" in seen.args[2:]:     # the rulings of 2026-12-10 (5): fleetcheck takes it alone

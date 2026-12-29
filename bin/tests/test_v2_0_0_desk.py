@@ -1,0 +1,410 @@
+#!/usr/bin/env python3
+"""v2.0.0 (part 5, K2): the desk. What waits on the owner, and what has finished, goes out in the desk's words with the board's
+own figures: one notice a thing, updated and never repeated, down when the thing is settled however it was. The kit starts the
+desk for that and stops it after; with no desk, no tracker or no words in time, its own words go. Nothing leaves that
+outgoing.refusal names, and no figure that is not the board's.
+
+    python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_desk.py'
+"""
+import json
+import os
+import sys
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import session as S  # noqa: E402
+import test_v2_0_0_answers as A  # noqa: E402
+import trackers  # noqa: E402
+
+NOW, MIN, HOUR = A.NOW, 60, 3600
+SECRET = "hunter2-" + "x9" * 6
+
+
+class Desk(A.Answers):
+    desk_table = '\n[agents.desk]\ntype = "desk"\n'
+    tables = True
+
+    def setUp(self):
+        super().setUp()
+        import desk
+        import tracker
+        self.D, self.T = desk, tracker
+        self.far = trackers.Tracker().start()
+        self.addCleanup(self.far.stop)
+        self.settings()
+        self.running, self.started, self.stopped = set(), [], []
+
+    def settings(self, more="", rest=""):
+        text = '\n[agents.inspector]\ntype = "inspector"\ndir = "inspector"\n' + self.desk_table + rest
+        if self.tables:
+            text += trackers.SETTINGS.format(port=self.far.port, find="", more=more)
+        self.write_config(text)
+        os.makedirs(os.path.join(self.root, "mail", "owner"), exist_ok=True)
+        if self.tables:
+            self.T.put_key(self.config(), trackers.KEY)
+
+    def turn(self, now=NOW, shut=False, post=True):
+        def start(stem, first):
+            self.started.append((stem, first))
+            self.running.add(stem)
+        got = self.D.desk_pass(self.config(), now, running=lambda s: s in self.running, start=start,
+                               stop=lambda s: (self.stopped.append(s), self.running.discard(s)), gate_shut=lambda: shut)
+        if post:
+            self.T.flush(self.config(), now)
+        return got
+
+    def says(self, *args, kind="desk", now=NOW):
+        out = []
+        self.D.run(list(args), self.config(), kind, now, out=out.append)
+        return "\n".join(out)
+
+    def no(self, *args, kind="desk", now=NOW):
+        with self.assertRaises(self.D.Refused) as got:
+            self.says(*args, kind=kind, now=now)
+        return str(got.exception)
+
+    def word(self, name, title="Which clock should the store read?", text="The store reads one of two clocks.", now=NOW):
+        return self.says("notice", name, "--title", title, "--text", text, now=now)
+
+    def cards(self):
+        return [(t["title"], t["notes"]) for t in self.far.open_tasks()]
+
+
+class OneNoticeAThing(Desk):
+    def test_a_question_goes_up_in_the_desks_words_with_the_boards_lines_under_them(self):
+        q = self.ask("--default", "the tick clock", "--choices", "the tick clock | the wall clock")
+        self.turn()
+        self.assertEqual(self.cards(), [], "it waits for its words")
+        self.word(q, now=NOW + MIN)
+        self.turn(NOW + 2 * MIN)
+        (title, notes), = self.cards()
+        self.assertEqual(title, "%s \u00b7 Which clock should the store read?" % q)
+        for line in ("The store reads one of two clocks.", "Holds up: %s." % ", ".join(sorted(["p1-t2-builders", self.wo], key=self.D.naming.sort_key)),
+                     "Choices: the tick clock (the asker's default); the wall clock.", "Answer: on the factory's dashboard, under Needs you."):
+            self.assertIn(line, notes)
+
+    def test_ten_questions_in_a_minute_are_one_session_and_ten_notices(self):
+        for n in range(10):
+            self.b("ask", self.wo, "--to", "owner", "--question", "Question number %d?" % n, "--where", "the first read") if n == 0 else \
+                self.raise_gap()
+            self.turn(NOW + 6 * n)
+        self.assertEqual(self.started, [], "they are let settle")
+        self.turn(NOW + 3 * MIN)
+        self.assertEqual(len(self.started), 1)
+        names = [r["id"] for r in self.A.on_board(self.config())]
+        self.assertEqual(len(names), 10)
+        shown = self.says("jobs")
+        for name in names:
+            self.assertIn("factory desk notice %s " % name, shown)
+            self.word(name, now=NOW + 4 * MIN)
+        self.assertEqual(self.says("jobs"), "nothing waits for words")
+        for n in range(4):
+            self.turn(NOW + (5 + n) * MIN)
+        self.assertEqual(len(self.cards()), 10)
+        self.assertEqual(len([c for c in self.far.calls if c[0] == "add_task"]), 10, "none twice")
+        self.assertEqual(len(self.started), 1)
+
+    def test_a_question_settled_before_its_notice_is_up_never_goes_up(self):
+        q = self.ask("--default", "the tick clock")
+        self.turn()
+        self.give("question", q, "the tick clock")
+        self.assertIn("no more", self.no("notice", q, "--title", "t", "--text", "w"))
+        self.turn(NOW + 3 * MIN)
+        self.assertEqual((self.far.tasks, self.started), ([], []))
+
+    def test_worded_and_settled_before_the_pass_that_would_post_it(self):
+        q = self.ask("--default", "the tick clock")
+        self.turn(post=False)
+        self.word(q)
+        self.give("question", q, "the tick clock")
+        self.turn(NOW + MIN)
+        self.assertEqual(self.far.tasks, [])
+
+    def test_it_comes_down_however_it_was_settled(self):
+        q, gap = self.ask("--default", "the tick clock"), self.raise_gap()
+        self.turn()
+        self.word(q)
+        self.word(gap)
+        self.turn(NOW + MIN)
+        self.assertEqual(len(self.cards()), 2)
+        self.give("question", q, "the wall clock")
+        self.board.gap(self.vault, ["close", gap, "--by", "co-3"], "keeper", NOW + 90)
+        self.turn(NOW + 2 * MIN)
+        self.assertEqual(self.cards(), [])
+
+    def test_a_gap_raised_again_asking_something_else_gets_new_words_and_one_notice(self):
+        gap = self.raise_gap("--default", "a tick")
+        self.turn()
+        self.word(gap)
+        self.turn(NOW + MIN)
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            self.board._save_many(self.vault, rec, [("gaps", dict(rec.gaps[gap], default="a second"))], "keeper", NOW + 90, "gap", {})
+        self.turn(NOW + 2 * MIN)
+        self.assertEqual(len(self.cards()), 1, "the one up stays until the new words are there")
+        self.assertIn("default: a second", self.says("jobs"))
+        self.word(gap, title="A second, or a tick?", now=NOW + 3 * MIN)
+        self.turn(NOW + 4 * MIN)
+        (title, notes), = self.cards()
+        self.assertIn("A second, or a tick?", title)
+        self.assertIn("a second (the asker's default)", notes)
+
+    def test_what_it_holds_changes_with_no_new_words(self):
+        q = self.ask("--default", "the tick clock")
+        self.turn()
+        self.word(q)
+        self.turn(NOW + MIN)
+        with mock.patch.object(self.A, "on_board", side_effect=lambda c, letters=False, real=self.A.on_board: [
+                dict(r, holds=["wo99"]) for r in real(c, letters)]):
+            self.turn(NOW + 2 * MIN)
+            self.assertEqual(self.says("jobs"), "nothing waits for words")
+        (_, notes), = self.cards()
+        self.assertIn("Holds up: wo99.", notes)
+
+    def test_a_question_the_vault_settles_itself_is_not_his(self):
+        self.note()
+        self.turn()
+        self.assertEqual(self.says("jobs"), "nothing waits for words")
+        self.write_config(open(self.toml).read().split("[agents.inspector]", 1)[1].join(["\n[agents.inspector]", "\n[questions]\nprovisional = false\n"]))
+        self.turn()
+        self.assertIn("Which clock rings", self.says("jobs"))
+
+    def test_a_run_request_that_waits(self):
+        row = {"id": "2027-01-01-builders-t2-soak", "running": None, "problem": None, "number": 5, "purpose": "soak the store for a night",
+               "from": "builders", "task": "p1-t2-builders", "held": None}
+        import fleetruns
+        with mock.patch.object(fleetruns, "entries", lambda config, owner=None: [row]):
+            self.turn()
+            self.assertIn("run5, a run request", self.says("jobs"))
+            self.word("run5", "A night's soak of the store", "The builders want to run the store for a night.")
+            self.turn(NOW + MIN)
+            (title, notes), = self.cards()
+            self.assertIn("in your own terminal: factory runs", notes)
+            self.assertIn("Holds up: p1-t2-builders.", notes)
+        self.turn(NOW + 2 * MIN)
+        self.assertEqual(self.cards(), [], "run or denied, it is his no more")
+
+
+class WhatMayGoOut(Desk):
+    def test_a_planted_secret_goes_nowhere_whoever_words_it(self):
+        with open(os.path.join(self.root, "builders", ".env"), "w") as h:
+            h.write("SHOP_PASSWORD=%s\n" % SECRET)
+        q = self.b("ask", self.wo, "--to", "owner", "--question", "Is %s still the word for the shop?" % SECRET, "--where", "the login").stdout.split()[0]
+        self.turn()
+        why = self.no("notice", q, "--title", "The shop's word", "--text", "Is it %s still?" % SECRET)
+        self.assertNotIn(SECRET, why)
+        self.turn(NOW + 61 * MIN)                                       # the kit's own words hold it too
+        self.assertEqual(self.far.tasks, [])
+        self.assertNotIn(SECRET, repr(self.far.asked) + repr(self.far.calls))
+
+    def test_the_desk_can_say_it_without_the_secret(self):
+        with open(os.path.join(self.root, "builders", ".env"), "w") as h:
+            h.write("SHOP_PASSWORD=%s\n" % SECRET)
+        q = self.b("ask", self.wo, "--to", "owner", "--question", "Is %s still the word for the shop?" % SECRET, "--where", "the login").stdout.split()[0]
+        self.turn()
+        self.word(q, "Is the shop's password still the old one?", "The builders could not sign in.")
+        self.turn(NOW + MIN)
+        (_, notes), = self.cards()
+        self.assertNotIn(SECRET, notes)
+
+    def test_a_figure_that_is_not_the_boards_is_refused(self):
+        q = self.ask()
+        self.turn()
+        self.assertIn("40", self.no("notice", q, "--title", "Which clock?", "--text", "The work is 40% done."))
+
+    def test_words_too_long_empty_or_in_two_lines_of_title(self):
+        q = self.ask()
+        self.turn()
+        for title, text in (("t", "word " * 200), ("t", " "), ("", "w"), ("a\nb", "w"), ("x" * 101, "w")):
+            self.assertIn("not taken", self.no("notice", q, "--title", title, "--text", text))
+        self.assertIn("a question", self.says("jobs"), "it still waits")
+
+
+class TheSession(Desk):
+    def test_started_for_the_job_and_stopped_at_its_idle(self):
+        q = self.ask()
+        self.turn()
+        self.turn(NOW + 2 * MIN)
+        self.assertEqual([s for s, _ in self.started], ["desk"])
+        self.turn(NOW + 3 * MIN)
+        self.assertEqual(self.stopped, [])
+        self.word(q)
+        self.says("idle", now=NOW + 4 * MIN)
+        self.turn(NOW + 5 * MIN)
+        self.assertEqual(self.stopped, ["desk"])
+        self.turn(NOW + 6 * MIN)
+        self.assertEqual(len(self.started), 1, "nothing waits: no session")
+
+    def test_one_that_never_ends_is_stopped_and_tried_again_later_and_the_kit_says_it_at_last(self):
+        self.ask()
+        self.turn()
+        self.turn(NOW + 2 * MIN)
+        self.turn(NOW + 18 * MIN)
+        self.assertEqual(self.stopped, ["desk"])
+        self.turn(NOW + 20 * MIN)
+        self.assertEqual(len(self.started), 1)
+        self.turn(NOW + 34 * MIN)
+        self.assertEqual(len(self.started), 2)
+        self.assertEqual(self.cards(), [])
+        self.turn(NOW + 60 * MIN)
+        self.turn(NOW + 61 * MIN)
+        (title, notes), = self.cards()
+        self.assertIn("A question: Which clock does the store read?", title)
+        self.assertIn("A question from builders asks: Which clock does the store read?", notes)
+
+    def test_none_is_started_while_the_gate_is_shut_and_the_notice_still_goes(self):
+        self.ask()
+        self.turn(shut=True)
+        self.turn(NOW + 5 * MIN, shut=True)
+        self.assertEqual(self.started, [])
+        self.turn(NOW + 60 * MIN, shut=True)
+        self.assertEqual(len(self.cards()), 1)
+
+    def test_a_session_of_the_owners_own_is_left_alone(self):
+        self.running.add("desk")
+        self.ask()
+        self.turn()
+        self.turn(NOW + 30 * MIN)
+        self.assertEqual((self.started, self.stopped), ([], []))
+
+    def test_one_that_did_not_start_is_tried_again_after_a_while(self):
+        self.ask()
+        tries = []
+        go = lambda now: self.D.desk_pass(self.config(), now, running=lambda s: False, start=lambda s, first: tries.append(now) or "no",  # noqa: E731
+                                          stop=lambda s: None, gate_shut=lambda: False)
+        for m in (0, 2, 3, 10, 18):
+            go(NOW + m * MIN)
+        self.assertEqual(tries, [NOW + 2 * MIN, NOW + 18 * MIN])
+
+
+class NoDesk(Desk):
+    desk_table = ""
+
+    def test_the_kits_own_words_go_up_at_once(self):
+        self.ask("--default", "the tick clock")
+        self.turn()
+        (title, notes), = self.cards()
+        self.assertIn("Which clock does the store read?", title)
+        self.assertIn("Why: the first read", notes)
+
+
+class NoTracker(Desk):
+    tables = False
+
+    def test_the_notice_is_in_his_mailbox_and_no_session_is_started(self):
+        self.ask("--default", "the tick clock")
+        self.turn()
+        self.turn(NOW + 5 * MIN)
+        box = os.path.join(self.root, "mail", "owner")
+        letters = [open(os.path.join(box, n)).read() for n in sorted(os.listdir(box)) if n.endswith(".md")]
+        self.assertEqual(len([x for x in letters if "Which clock does the store read?" in x]), 1)
+        self.assertEqual(self.started, [])
+
+
+class Progress(Desk):
+    """NOW is 2027-01-15 08:00 UTC."""
+    def settings(self, more="", rest='\n[desk]\nday_line = "09:00"\n'):
+        super().settings(more, rest)
+        if self.board.phase_id("1") not in self.board.load(self.vault).phases:
+            self.board.add_phase(self.vault, "1", "owner", NOW)
+        if not self.board.load(self.vault).phases[self.board.phase_id("1")].get("opened"):
+            self.board.sign(self.vault, "1", "open", "owner", NOW, confirm=True)
+
+    def test_once_a_day_from_its_hour_with_the_boards_figures(self):
+        self.turn()
+        self.assertEqual(self.says("jobs"), "nothing waits for words")
+        self.turn(NOW + HOUR)
+        shown = self.says("jobs")
+        self.assertIn("the line of progress", shown)
+        self.assertIn("the phase: phase 1: 0 of ", shown)
+        self.says("progress", "--text", "Nothing new is finished; the builders are at work on the store.", now=NOW + HOUR + MIN)
+        self.turn(NOW + HOUR + 2 * MIN)
+        self.assertEqual(len(self.far.lines), 1)
+        self.assertRegex(self.far.lines[0], r"^Nothing new is finished; the builders are at work on the store\. \(phase 1: 0 of \d+ tasks done, ")
+        for h in (3, 9, 20):
+            self.turn(NOW + h * HOUR)
+        self.assertEqual(len(self.far.lines), 1, "once a day")
+        self.turn(NOW + 25 * HOUR)
+        self.turn(NOW + 26 * HOUR + MIN)
+        self.assertEqual(len(self.far.lines), 2, "the next day's, in the kit's words")
+
+    def test_the_desks_own_estimate_is_refused(self):
+        self.turn()
+        self.turn(NOW + HOUR)
+        self.assertIn("80", self.no("progress", "--text", "The phase is about 80% there."))
+
+    def test_a_goal_finished_is_told_at_once_and_once(self):
+        self.turn()
+        with self.board.locked(self.vault):
+            rec = self.board.load(self.vault)
+            g = rec.goals["p1-clock1"]
+            self.board._save_many(self.vault, rec, [("goals", dict(g, front=dict(g["front"], state="ready for review")))], "kit", NOW, "set", {})
+        self.turn(NOW + MIN)
+        self.assertRegex(self.says("jobs"), r"goals finished: .*p1-clock1\), which waits for your sign-off")
+        self.says("progress", "--text", "The clock is finished and waits for your sign-off.")
+        for m in (2, 3, 4):
+            self.turn(NOW + m * MIN)
+        self.assertEqual(len(self.far.lines), 1)
+
+    def test_no_line_when_none_is_set_or_no_tracker_is(self):
+        self.settings(rest='\n[desk]\nday_line = ""\n')
+        self.turn()
+        self.turn(NOW + 9 * HOUR)
+        self.assertEqual(self.far.lines, [])
+
+
+class Made(Desk):
+    def test_factory_init_makes_its_folder_from_the_table_and_no_mailbox(self):
+        import fleetagent
+        steps, _ = fleetagent.plan_init(self.config())
+        for label, make, wrong in steps:
+            make()
+            self.assertIsNone(wrong(), label)
+        at = os.path.join(self.root, "desk")
+        with open(os.path.join(at, ".claude", "settings.json")) as h:
+            made = json.load(h)
+        self.assertEqual((made["model"], "drain_inbox" in json.dumps(made), "PreCompact" in made["hooks"]), ("haiku", False, False))
+        self.assertIn("Bash(factory desk:*)", made["permissions"]["allow"])
+        with open(os.path.join(at, "CLAUDE.md")) as h:
+            self.assertRegex(h.read(), r"^@\S+/desk\.md\n$")
+        self.assertFalse(os.path.exists(os.path.join(self.root, "mail", "desk")))
+        self.assertFalse(any(l.startswith("desk") for l, _, _ in fleetagent.plan_init(self.config())[0]), "and nothing twice")
+
+
+class ByItsSession(Desk):
+    def test_the_command_run_in_each_agents_session(self):
+        q = self.ask()
+        self.turn()
+        os.makedirs(os.path.join(self.root, "desk"), exist_ok=True)
+        env = dict(os.environ, FACTORY_TOML=self.toml, CLAUDECODE="1")
+        env.pop("CLAUDE_PROJECT_DIR", None)
+        run = lambda where, *args: S.factory(["desk"] + list(args), os.path.join(self.root, where), env)  # noqa: E731
+        r = run("desk", "jobs")
+        self.assertIn("factory desk notice %s" % q, r.stdout, r.stderr)
+        r = run("desk", "notice", q, "--title", "Which clock?", "--text", "It reads one of two.")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        r = run("builders", "jobs")
+        self.assertEqual((r.returncode, r.stdout), (2, ""))
+        r = run("vault", "idle")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("is the desk's", r.stderr)
+        log = "".join(open(os.path.join(d, f)).read() for d, _, fs in os.walk(os.path.join(self.root)) for f in fs if f.endswith(".jsonl"))
+        self.assertNotIn("It reads one of two", log, "no free text in the run log")
+
+
+class WhoMay(Desk):
+    def test_each_command_is_its_own(self):
+        q = self.ask()
+        self.turn()
+        self.assertIn("the desk's", self.no("notice", q, "--title", "t", "--text", "w", kind="vault"))
+        self.assertIn("the vault's", self.no("took", "d1", kind="desk"))
+        self.assertIn("the owner's", self.no("accept", "d1", kind="desk"))
+        self.assertIn("the owner's", self.no("accept", "d1", kind="vault"))
+        self.assertIn("usage", self.no("post", q))
+        self.assertIn("usage", self.no("notice", q, "--title", "t"))
+
+
+if __name__ == "__main__":
+    unittest.main()

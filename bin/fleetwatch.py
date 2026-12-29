@@ -968,7 +968,7 @@ def on_lists(config):
     its notice batches never type into their sessions; the loop alone does."""
     import theloop
     import floor
-    planners = {s for s, a in config.agents.items() if a["type"] == "planner"}     # v19.3 (K1): never typed to
+    planners = {s for s, a in config.agents.items() if a["type"] in ("planner", "desk")}     # v19.3 (K1): never typed to
     if not floor._board(config):
         return planners
     return planners | {s for s, a in config.agents.items() if a["type"] in theloop.LIST_TYPES}
@@ -1078,7 +1078,7 @@ def mail_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
     for stem in config.agents:
         if stem in on_demand and not running(stem):   # v18.2 (K8): stopped on demand: the floor starts it for its mail
             continue
-        if config.agents[stem]["type"] == "planner":  # v19.3 (K1): started for one job, never typed to, mail or none
+        if config.agents[stem]["type"] in ("planner", "desk"):  # v19.3 (K1): started for one job, never typed to, mail or none
             continue
         no_lane(config, stem, lanes.get(stem), st["lanes"].get(stem), running, now)
         if stem in st["down"] and running(stem):
@@ -1401,6 +1401,20 @@ def tracker_pass(config, now):
         return [("tracker", "the tracker's pass failed: %s" % type(problem).__name__)]
 
 
+def desk_pass(config, now):
+    """v2.0.0 (part 5, K2): what waits on the owner, and the line of progress, brought up to the board as it is; the desk
+    started for what is to be worded. Gated or not: the gate holds the desk's session, never a notice. Not in a halt.
+    -> [(stem, outcome)]; a failure is one line, and the turn goes on."""
+    try:
+        import desk
+        out = desk.desk_pass(config, now)
+        own_failure("desk")
+        return out
+    except Exception as problem:
+        own_failure("desk", problem)
+        return [("desk", "the desk's pass failed: %s" % type(problem).__name__)]
+
+
 def offers_back(config, now, why="gate"):
     """v21.5 (K1): the gate is shut, so a pick of the orders a trade was told of is refused: told again once it opens,
     and the time until then is not counted against anyone. v21.7: and at a halt's start, as the loop's first pass after
@@ -1570,7 +1584,7 @@ def main(argv):
             for stem, outcome in repair_pass(config, now):       # v20.5: halted or not
                 print("%-6s %-14s %s" % ("repair", stem, outcome))
         halted = not dry and halt.read(config) is not None    # V20, the halt (H2): no pass, the fresh pass included
-        for stem, outcome in tracker_pass(config, now) if not (dry or halted) else ():      # v2.0.0: gated or not
+        for stem, outcome in desk_pass(config, now) + tracker_pass(config, now) if not (dry or halted) else ():      # v2.0.0: gated or not
             print("%-6s %-14s %s" % ("notice", stem, outcome))
         if not halted and not dry and gate_is_shut(config, now):     # as the loop: a shut gate runs no pass
             print("the usage gate is shut: no pass runs")
@@ -1630,7 +1644,7 @@ def main(argv):
             said("repair", repair_pass(config, now), every_line=True)     # v20.5: a repair window's limit, halted or not
             halted = halt.read(config) is not None    # V20, the halt (H2): no pass runs, the fresh pass included
             if not halted:
-                said("notice", tracker_pass(config, now))        # v2.0.0: gated or not
+                said("notice", desk_pass(config, now) + tracker_pass(config, now))        # v2.0.0: gated or not
             wait = False
             if not halted and not gate_is_shut(config, now):         # v21.6 (K1): a hold due to lift is checked first
                 lines, wait = check_pass(config, now)

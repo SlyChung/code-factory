@@ -259,6 +259,11 @@ test("an answer's request and what each status says: his words are dropped only 
     assert.match(r.text, re);
   }
   assert.deepEqual(W.answersView(null).items, []);
+  // K4: a document from someone else: let in or not, in no words of his
+  const d = W.answersView({ now: 10, enabled: true, items: [{ kind: "delivery", id: "d1", text: "?", holds: [], choices: ["Yes", "No"] }] }).items[0];
+  assert.deepEqual([d.head, d.holds, d.picks], ["Document for the vault", "The vault does not have it", true]);
+  assert.equal(it.picks, false);
+  assert.equal(W.answersView({ enabled: false, items: [{ kind: "delivery", id: "d1" }] }).items[0].hand, "factory desk accept d1 (or decline)");
 });
 
 test("a send's note after each read: its words are in it once the card holds them no more, and it is told once", () => {
