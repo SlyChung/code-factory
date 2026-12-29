@@ -199,6 +199,8 @@ def coverage_rows(rec, log=None):
         for r in board.requirements(rec.tasks[tid]):
             if r["id"] not in covered and not _met(r):
                 row("uncovered", tid, "%s: no order covers it" % r["id"], first)
+        for rid, why in sorted(board.owed_why(rec, tid).items()):          # v2.0.0 (K4)
+            row("uncovered", tid, "%s: %s" % (rid, why), first)
         for o in orders:
             if not o.get("covers"):
                 row("covers nothing", tid, "%s covers no requirement" % o["id"], added.get(o["id"]))

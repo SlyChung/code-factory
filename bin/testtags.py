@@ -52,6 +52,9 @@ def _meant(node, marked):
 STOPS = ("skip", "importorskip", "exit", "fail", "xfail", "SkipTest")
 
 
+DEFINES = (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+
+
 def _outside(node):
     """A statement and what is in it, the functions and classes in it left out: what runs as the file is read."""
     if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
@@ -138,10 +141,29 @@ def tests(text, path):
         return None
 
 
+def _rebound(body, on=()):
+    """{a name a file gives a value under a condition: that condition and the statement, as text}."""
+    out = {}
+    for n in body:
+        if on and isinstance(n, (ast.Assign, ast.AnnAssign, ast.AugAssign, ast.Import, ast.ImportFrom)):
+            given = {x.id for x in ast.walk(n) if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store)} | {
+                a.asname or a.name for a in getattr(n, "names", [])}
+            for name in given:
+                out.setdefault(name, []).append(" ".join(on) + " " + ast.dump(n))
+        elif not isinstance(n, DEFINES):
+            for part in ("body", "handlers", "orelse", "finalbody"):
+                inner = getattr(n, part, None) or []
+                for x in [h.body for h in inner] if part == "handlers" else [inner]:
+                    for name, texts in _rebound(x, (*on, type(n).__name__, ast.dump(getattr(n, "test", None) or ast.Pass()), part)).items():
+                        out.setdefault(name, []).extend(texts)
+    return out
+
+
 def _tests(tree, path):
     names = {t.id for n in tree.body if isinstance(n, ast.Assign) and isinstance(n.value, ast.Attribute) and n.value.attr == "req"
              for t in n.targets if isinstance(t, ast.Name)}
     marked = {t.id: n.value for n in tree.body if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name)}
+    rebound = _rebound(tree.body)
     out, borne, real = {}, set(), set()           # borne: read in a class that is not run by itself. real: a test, not only a fixture
 
     def of(nodes):
@@ -150,7 +172,11 @@ def _tests(tree, path):
 
     def marks(nodes):
         """What else is on a class or a file for all its tests (a skip), as text: a part of what each does."""
-        return [ast.dump(n) for n in (_meant(x, marked) for x in nodes) if _req(n, names) is None]
+        return again_by(nodes) + [ast.dump(n) for n in (_meant(x, marked) for x in nodes) if _req(n, names) is None]
+
+    def again_by(nodes):
+        """What gives the name of a mark (`@needs_db`) under a condition, as text."""
+        return [text for x in nodes if isinstance(x, ast.Name) for text in rebound.get(x.id, ())]
 
     classes = {n.name: n for n in ast.walk(tree) if isinstance(n, ast.ClassDef)}
     classes.update({c.name: c for n in tree.body for c in _classes(n)})        # before one of the same name inside a test
@@ -214,12 +240,13 @@ def _tests(tree, path):
                     had |= _always(c.body)        # one under a condition leaves the base's for when it is false
             elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name.startswith("test"):
                 where, line, bears = "::".join([path] + prefix + [n.name]), n.lineno, of(n.decorator_list)
+                named_marks = again_by(n.decorator_list)
                 if not any(_fixture(_meant(d, marked)) for d in n.decorator_list):          # a fixture may take a test's place
                     real.add(where)
                 if lent:
                     borne.add(where)
                 n = _Untagged(names, marked).visit(copy.deepcopy(n))        # a class may share it with another
-                put(where, Test(where, frozenset(tags | bears), "\n".join(above + [ast.dump(n)]), line, *(
+                put(where, Test(where, frozenset(tags | bears), "\n".join(above + named_marks + [ast.dump(n)]), line, *(
                     (frozenset(taken[0] | bears), "\n".join(taken[1]), "::".join(taken[2] + [n.name])) if taken else ())))
             elif not isinstance(n, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):          # under a condition, a `try`, a `with` or a loop: which, and where in it, is its own
                 on = [type(n).__name__] + [ast.dump(x) for x in (getattr(n, "test", None), getattr(n, "iter", None)) if x is not None] + [

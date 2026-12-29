@@ -18,7 +18,7 @@ are grounded in files and tests that exist.
 
 - a spec job: the spec changed; plan the phases it touches;
 - a phase job: a phase has goals with no task, or the install named it first; plan it;
-- an orders job: a task nears opening with no work orders; write them;
+- an orders job: a task nears opening with no work orders, or owes one the job names; write them;
 - a stuck job: an order was denied past `board.denials_before_stuck`; write its replacement;
 - a question job: an agent's question to you holds its order; answer it;
 - a list job: a phase's two lists ask something of you; do it by `method/closing-a-phase.md`.

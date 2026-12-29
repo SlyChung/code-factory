@@ -296,6 +296,18 @@ def to_retire(vault, rec, rid, item):
     return bool(left & {name, None}) if name and name != "owner" else bool(left)
 
 
+def met_before(r, spec):
+    """Whether a task's requirement was said met on other words than the spec's now. One on no page may be on its way to another, and the
+    check names it."""
+    return "says" in r and r["id"] in spec and r["says"] != digest(spec[r["id"]])
+
+
+def unmet(r):
+    for k in KEPT:
+        r.pop(k, None)
+    r["lines"] = [l for l in r.get("lines") or [] if not l.strip().startswith("met::")]
+
+
 def behind(orders, r, spec):
     """Whether the spec says otherwise of a task's requirement than when the newest of these orders of it had its tests accepted, and none
     was asked for since (`past`)."""

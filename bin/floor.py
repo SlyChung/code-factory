@@ -1445,8 +1445,8 @@ PLANNER_PROMPTS = {
              "%(n)d commit%(s)s (%(names)s)%(moved)s. Plan from it as method/planning.md says: the phases' goals and "
              "tasks it moves, and a gap for what you cannot plan. When your work is filed, `factory board idle "
              "%(stem)s`: you are stopped, and started fresh for the next job."),
-    "orders": ("The kit started you for one job on your list (factory board jobs %(stem)s): %(id)s, task %(task)s nears "
-               "opening with no work orders%(ran)s. Write its orders as method/planning.md says, or a gap for what you cannot "
+    "orders": ("The kit started you for one job on your list (factory board jobs %(stem)s): %(id)s, task %(task)s "
+               "%(asks)s%(ran)s. Write its orders as method/planning.md says, or a gap for what you cannot "
                "write. When your work is filed, `factory board idle %(stem)s`: you are stopped, and started fresh for "
                "the next job."),
     "phase": ("The kit started you for one job on your list (factory board jobs %(stem)s): %(id)s, phase %(phase)s "
@@ -1626,11 +1626,20 @@ def order_jobs(rec):
         if all(w in rec.tasks and passed(w) for w in waits):
             out.append((0 if st.goal_work(tid) else 1, board._rank(rec, tid), tid))
     jobs = [{"id": "orders@" + tid, "kind": "orders", "task": tid} for _, _, tid in sorted(out, key=lambda x: (*x[:2], naming.sort_key(x[2])))]
+    for j in jobs:
+        why = board.owed_why(rec, j["task"])
+        if why:
+            j["owes"] = why
     for j in jobs:                    # v2.0.0: a run of the owner's asked for from a letter, which nothing else here names
         ran = [r["id"] for r in board.runs_ended_well(rec, j["task"])]
         if ran and not board.task_orders(rec, j["task"]):
             j["ran"] = ran
     return jobs
+
+
+def asks_words(job):
+    """Why a task is on the planner's list, with each requirement it owes though it has an order (v2.0.0, K4)."""
+    return "owes " + "; ".join("^%s: %s" % x for x in sorted(job["owes"].items())) if job.get("owes") else "nears opening with no work orders"
 
 
 def ran_words(job):
@@ -1700,7 +1709,8 @@ def planner_waits(config, now):
     rec = b.load(config.vault_dir) if b else None
     if rec is None:
         return []
-    near = [j["task"] for j in order_jobs(rec)]
+    asks = {j["task"]: asks_words(j) for j in order_jobs(rec)}
+    near = list(asks)
     with Locked(config, orders=False) as data:
         seen = {t: s for t, s in (data.get("planner_waits") or {}).items() if t in near}
         for t in near:
@@ -1710,7 +1720,7 @@ def planner_waits(config, now):
     for t in near:
         hours = int(halt.elapsed(config, seen[t], now) // 3600)
         if halt.elapsed(config, seen[t], now) >= config.floor["stall_hours"] * 3600:
-            find(config, t, "%s nears opening with no work orders and has waited %d h for the planner" % (t, hours),
+            find(config, t, "%s %s and has waited %d h for the planner" % (t, asks[t], hours),
                  now, cause={"kind": "planner wait", "task": t})
             out.append((t, "waited on the planner"))
     return out
@@ -2298,7 +2308,7 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
     n = len(job.get("commits") or [])
     carried = job.get("carried") or {}
     prompt = PLANNER_PROMPTS[job["kind"]] % dict(
-        job, stem=stem, n=n, ran=ran_words(job), s="" if n == 1 else "s", names=", ".join(job.get("names") or []) or "-",
+        job, stem=stem, n=n, ran=ran_words(job), asks=asks_words(job), s="" if n == 1 else "s", names=", ".join(job.get("names") or []) or "-",
         moved=moved_words(job, carried), failed=" (failed %s)" % ", ".join(job["failed"]) if job.get("failed") else "")
     # v21.8: on record before the start, which waits for claude: a watcher ended meanwhile leaves the planner at work, and
     # what it files in its first seconds is its job's

@@ -1787,8 +1787,11 @@ def _behind(vault, rec, o, extra):
     if not any(specreqs.is_spec(r) for r in requirements(item)):
         return extra
     spec = specreqs.read(vault)
-    late = [r for r in requirements(item) if specreqs.behind([x for x in task_orders(rec, item["id"]) if x["id"] != o["id"]] + [o], r, spec)]
+    late = [r for r in requirements(item) if specreqs.behind([x for x in task_orders(rec, item["id"]) if x["id"] != o["id"]] + [o], r, spec)
+            or specreqs.met_before(r, spec)]
     for r in late:
+        if specreqs.met_before(r, spec):
+            specreqs.unmet(r)
         r["past"] = specreqs.newest(rec, item["id"])
     if late:
         item["gained"] = sorted(set(item.get("gained") or []) | {r["id"] for r in late})
@@ -2056,10 +2059,8 @@ def unmeet(vault, now, who="kit"):
                     r["lines"] = [l for l in r.get("lines") or [] if not l.strip().startswith("removed::")]
                     r["past"] = specreqs.newest(rec, tid)
                     ids.append(r["id"])
-                elif "says" in r and r["id"] in spec and r["says"] != specreqs.digest(spec[r["id"]]):     # on no page: it may be on its
-                    for k in specreqs.KEPT:                                                   # way to another, and the check names it
-                        r.pop(k, None)
-                    r["lines"] = [l for l in r.get("lines") or [] if not l.strip().startswith("met::")]
+                elif specreqs.met_before(r, spec):
+                    specreqs.unmet(r)
                     r["past"] = specreqs.newest(rec, tid)          # no order of before was written for what it says now
                     ids.append(r["id"])
                 elif not unplanned._met(r) and specreqs.behind(task_orders(rec, tid), r, spec):          # its tests were accepted on other words
@@ -2155,6 +2156,14 @@ def owed(rec, task):
         covered.update({c: max(covered.get(c, 0), order_number(o["id"])) for c in o.get("covers") or []})
     return [r["id"] for r in requirements(item) if r["id"] in item["gained"] and covered.get(r["id"], -1) <= r.get("past", -1)
             and not unplanned._met(r) and not specreqs.is_removed(r)] + retire
+
+
+def owed_why(rec, task):
+    """{each requirement a task owes though an order of it covers it already: why}, which nothing else on the board shows (v2.0.0, K4)."""
+    covered = {c for o in task_orders(rec, task) for c in o.get("covers") or []}
+    rows = {r["id"]: r for r in requirements(rec.tasks.get(task) or {})}
+    return {i: "the spec dropped it: a tests order retires its tests" if specreqs.is_removed(rows[i]) else
+            "it changed since its last order was written: it needs one written now" for i in owed(rec, task) if i in covered}
 
 
 def rollup(rec, task):
@@ -2615,9 +2624,11 @@ def edit_line(vault, nid, old, new, who, now):
                 raise Refused("edit: a requirement keeps its block ID (^%s), so every link to it resolves; a new one is "
                               "`add requirement`" % before.group(2))
         if listed:                                 # v2.0.0 (K4): its words are the spec's: only taken off, and only untouched
-            if new:
-                raise Refused("edit: %s is the spec's: its words change in the spec, by a change order" % listed)
-            by = [o["id"] for o in task_orders(rec, nid) if listed in coverable(rec, o)] if kind == "tasks" else []
+            under = new.split("\n") if new else []
+            if under and (under[0] != old or not all(re.match(r"^\s+run::\s*\S", l) for l in under[1:])):
+                raise Refused("edit: %s is the spec's: its words change in the spec, by a change order; only a `run::` line goes "
+                              "under it" % listed)
+            by = [o["id"] for o in task_orders(rec, nid) if listed in coverable(rec, o)] if kind == "tasks" and not new else []
             if by:
                 raise Refused("edit: %s covers %s, so it stays on %s; one the spec dropped is said so by `add requirement %s --spec "
                               "%s`" % (", ".join(by), listed, nid, nid, listed))
@@ -2977,6 +2988,8 @@ def show(rec, nid, config=None):
             parts.append("requirements " + ", ".join(r["id"] for r in reqs))
         if kind == "tasks" and rollup(rec, nid):
             parts.append("worked out: " + rollup(rec, nid))
+        if kind == "tasks":
+            parts += ["owes ^%s: %s" % x for x in sorted(owed_why(rec, nid).items())]
         return " · ".join(parts)
     if kind == "orders":
         left = unresolved(rec, item)
@@ -3167,7 +3180,7 @@ def run(argv, config, who, now, out=print):
                     j["order"], j["task"], " (failed %s)" % ", ".join(j["failed"]) if j.get("failed") else ""),
                 "list": lambda: j["what"],                        # v22.3: what the two lists ask of it
                 "question": lambda: "%s, asked by %s, holds %s: answer it" % (j["question"], j["by"], j["orders"]),
-                "orders": lambda: "%s nears opening with no work orders%s" % (j["task"], floor.ran_words(j))}[j["kind"]]()))
+                "orders": lambda: "%s %s%s" % (j["task"], floor.asks_words(j), floor.ran_words(j))}[j["kind"]]()))
         if not found:
             out("%s: no jobs" % a[1])
     elif name == "jobs" and len(a) == 2:

@@ -258,3 +258,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   it is written. Reading each test once, which the thirty-seventh review judged, was tried and dropped: it hid a changed base.
 - 2026-12-29 K4: `test_v2_0_0_spec_runs.py` holds the kit's reading of tests against what Python makes of them: 3,000 invented files with an
   edit each, every edit that changes what a tagged test does must be seen. A longer run by hand, 21,217 pairs, found none unseen.
+- 2026-12-29 K4 and K5, the thirty-eighth review: 4 findings, all real and fixed (4 tests failing on the code before): the planner's job, the
+  task and the unplanned board name a requirement that needs another order since the spec changed it; a task is not done with one
+  met on the old words; `run:: owner` goes under one of the spec's with `edit`; a mark given again under a condition is a change.

@@ -325,5 +325,55 @@ class OneRunByTwoClasses(S.Spec):
         self.filed(oid, self.answer(oid))
 
 
+class TheThirtyEighthReview(S.Spec):
+    judged = TheTwentySixthReview.judged
+
+    def accepted_then_changed(self):
+        first = self.confirmed(covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        self.board.add_order(self.vault, S.TASK, "smiths", NOW, who="planner", covers=[R1, R2], after=[first], extra={"kind": "code"})
+        self.spec(words={R1: "The clock shall commit twice."})
+        self.board.unmeet(self.vault, NOW)
+
+    def test_the_planner_is_told_which_requirement_needs_an_order_and_why(self):
+        import floor
+        import unplanned
+        self.accepted_then_changed()
+        why = "it changed since its last order was written: it needs one written now"
+        rec = self.rec()
+        self.assertIn("owes ^%s: %s" % (R1, why), self.show(S.TASK))
+        self.assertIn("%s: %s" % (R1, why), [r["missing"] for r in unplanned.coverage_rows(rec)])
+        self.assertEqual(floor.asks_words({"owes": self.board.owed_why(rec, S.TASK)}), "owes ^%s: %s" % (R1, why))
+        self.assertEqual([j.get("owes") for j in floor.order_jobs(rec) if j["task"] == S.TASK], [{R1: why}])
+        self.assertIn("%(asks)s", floor.PLANNER_PROMPTS["orders"])
+        self.assertIn("nears opening with no work orders", floor.asks_words({}))
+        self.board.add_order(self.vault, S.TASK, "smiths", NOW, who="planner", covers=[R1], extra={"kind": "tests"})
+        self.assertEqual(self.board.owed_why(self.rec(), S.TASK), {})
+
+    def test_a_task_is_not_done_with_one_met_on_the_old_words(self):
+        self.board.met(self.vault, R2, "x:1", "planner", NOW)
+        oid = self.order(covers=(R1,), kind="code", one=page(test(R1)))
+        self.spec(words={R2: "The clock shall stop."})
+        self.filed(oid, self.answer(oid))
+        self.assertEqual(self.board.owed(self.rec(), S.TASK), [R2])
+        self.assertNotEqual(self.board.task_state(self.rec(), S.TASK), "done")
+
+    def test_the_owner_s_run_is_marked_under_one_of_the_spec_s(self):
+        self.order(covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        r = self.run_board("edit", S.TASK, "- " + R1, "- %s\n  run:: owner · it needs root" % R1, where="planner")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual([x["lines"] for x in self.board.requirements(self.rec().tasks[S.TASK]) if x["id"] == R1], [["  run:: owner · it needs root"]])
+        for more in ("- %s\n  met:: x:1" % R1, "- %s\n  removed:: x" % R1, "- " + R2):
+            self.assertIn("is the spec's", self.run_board("edit", S.TASK, "- " + R1, more, where="planner").stderr)
+
+    def test_a_mark_given_again_under_a_condition_changes_the_tests_that_bear_it(self):
+        import testtags
+        mark = "needs_db = pytest.mark.db\n%s\n@needs_db\n@pytest.mark.req('a-r1')\ndef test_a():\n    assert 1\n\n%s\n@pytest.mark.req('a-r1')\nclass TestB:\n    def test_b(self):\n        pass\n"
+        for on, where in (("", "t.py::test_a"), ("@needs_db", "t.py::TestB::test_b")):
+            was = testtags.tests(mark % ("", on), "t.py")[where]
+            for more, stands in (("if not DB:\n    needs_db = pytest.mark.skip\n", False), ("try:\n    import pg\nexcept ImportError:\n    needs_db = pytest.mark.skip\n", False),
+                                 ("if not DB:\n    needs_net = pytest.mark.skip\n", True)):
+                self.assertEqual(testtags.stands(was, testtags.tests(mark % (more, on), "t.py")[where]), stands, more)
+
+
 if __name__ == "__main__":
     unittest.main()
