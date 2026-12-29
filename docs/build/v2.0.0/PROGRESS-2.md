@@ -88,3 +88,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   index that does not answer is waited for; a library of the project's own that moves to another space; a throwaway pip told where by
   a variable or an option cut short; an environment is no setup of a goal's any more, on the pages and in the check. The fence's
   lines are 3,258.
+- 2026-12-29 v2.0.0 part 2, K2 and K3, the sixth review (8 findings, all real, 7 tests and 18 fence lines failing before the fixes): no session
+  is started again while the monitor says nothing (Health says so), and each is looked at just before it is; the fence refuses an
+  installer whose verb the text does not say, and poetry and the like; a disk that fills while a space is copied is waited for; a room's
+  missing environment moves no other room; a list whose parts are no tables is said to be so; a repository whose path has a blank is
+  installed from; a rehearsal is not removed under a change of version. The fence's lines are 3,280.

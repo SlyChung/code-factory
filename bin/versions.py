@@ -86,6 +86,9 @@ def read_list(path):
     if wrong:
         raise ValueError("%s: [%s] is no part of the list (%s)" % (path, wrong[0], ", ".join(empty())))
     out = empty()
+    for part in data:
+        if not isinstance(data[part], dict):
+            raise ValueError("%s: %s is no table: it begins with a line [%s]" % (path, part, part))
     for part in ("libraries", "own", "brought"):
         for name, value in (data.get(part) or {}).items():
             if not isinstance(value, str) or part != "own" and not VERSION_RE.fullmatch(value):
@@ -674,15 +677,20 @@ def changed_list(got, change):
     return new, touched
 
 
-def _source(config, got, name, commits, parts=None):
+def _source(config, got, name, commits, parts=None, at=None):
     """What pip is told to install for a library: its version, or (the project's own) its space's repository at a commit. parts: those
-    of a library the room's spaces ask for."""
+    of a library the room's spaces ask for. at: a folder for a link to a repository whose path pip cannot read (a space in it)."""
     full = name + "[%s]" % ",".join(sorted(parts[name])) if (parts or {}).get(name) else name
     if name in got["own"]:
         s = config.spaces.get(got["own"][name])
         if s is None:
             raise Red("%s is built from %s, which is no space of this factory" % (name, got["own"][name]))
-        return "%s @ git+file://%s@%s" % (full, s["dir"], commits[name])
+        where = s["dir"]
+        if at and re.search(r"[^\w./+~-]", where):
+            where = os.path.join(at, "own-" + got["own"][name])
+            if not os.path.islink(where):
+                os.symlink(s["dir"], where)
+        return "%s @ git+file://%s@%s" % (full, where, commits[name])
     return "%s==%s" % (full, got["libraries"][name])
 
 
@@ -714,8 +722,8 @@ def build(config, env, room, got, brought, commits, log, python_):
         raise Red("no environment could be made for %s (conda create: exit %d): %s" % (room, code, tail(log)))
     if names:
         with tempfile.TemporaryDirectory(prefix="versions-") as tmp:
-            for part, lines in (("asked", [_source(config, got, n, commits, parts) for n in names]),
-                                ("held", [_source(config, got, n, commits) for n in got["libraries"] if n not in names]
+            for part, lines in (("asked", [_source(config, got, n, commits, parts, tmp) for n in names]),
+                                ("held", [_source(config, got, n, commits, None, tmp) for n in got["libraries"] if n not in names]
                                  + ["%s==%s" % kv for kv in brought.items()])):
                 with open(os.path.join(tmp, part), "w", encoding="utf-8") as h:
                     h.write("\n".join(lines) + "\n")
@@ -751,6 +759,7 @@ def suite(config, name, env, log, minutes):
     with tempfile.TemporaryDirectory(prefix="versions-") as tmp:
         copy = os.path.join(tmp, name)
         if _run(["git", "clone", "-q", "--no-hardlinks", "--branch", s["branch"], s["dir"], copy], log):
+            filled_up(log, tempfile.gettempdir(), envs_dir(config))
             return "%s: no copy of its branch %s could be made: %s" % (name, s["branch"], tail(log))
         code = _run(["bash", "-c", s["test"]], log, cwd=copy, timeout=minutes * 60, env=dict(surroundings(config, env), PWD=copy))
     if code:
@@ -858,8 +867,8 @@ def change(config, order, what, say=lambda line: None, now=None):
             try:
                 got_with = build(config, env, room, got, held, commits, log, python_)
             except Red:
-                if loose or not held or not got["rooms"].get(room):
-                    raise
+                if loose or not held or not got["rooms"].get(room) or not what and there:
+                    raise                                 # nor for a room more: it would move the others, and no suite is run
                 say("%s: what its libraries bring moves too" % room)       # tried first with every other version kept
                 remove(config, env)
                 state["making"]["envs"].remove(env)
@@ -1221,12 +1230,17 @@ def versions_pass(config, now, start=start_work, restart=None, running=None):
                     recover(config, read_state(config))
     restart = restart or (lambda stem: fleetfresh.restart(config, stem))
     running = running or (lambda stem: fleetfresh.is_running(config, stem))
-    read = []
 
-    def lanes():                                         # read once, and only when a session may be started again
-        if not read:
-            read.append(fleetfresh.read_lanes(config, now))
-        return read[0]
+    def at_rest(stem):                                   # read again for each: starting one takes a while, and others go on meanwhile
+        if not free_to_restart(config, board.load(config.vault_dir), stem):
+            return False
+        lanes = fleetfresh.read_lanes(config, now + time.monotonic() - began)
+        if not lanes:                                    # the monitor says nothing, so nobody knows who is in a turn
+            import floor
+            floor.find(config, "versions", "%s's session is on the versions of before, and is started again once the monitor says it is in "
+                       "no turn: the monitor says nothing, so see that it runs" % stem, now, cause={"kind": "versions"})
+        return bool(lanes) and fleetwatch.idle(lanes.get(stem), now)
+    began = time.monotonic()
     kept = [o["env"] for o in rec.orders.values() if o.get("env") and begun(o)]
     for stem in rooms(config):
         env = session_env(config, stem)
@@ -1237,7 +1251,7 @@ def versions_pass(config, now, start=start_work, restart=None, running=None):
                 if now - os.stat(said).st_mtime > 300:
                     os.remove(said)
         if up:
-            if behind(config, stem) and free_to_restart(config, rec, stem) and fleetwatch.idle(lanes().get(stem), now):
+            if behind(config, stem) and at_rest(stem):
                 failed = restart(stem)
                 out.append((stem, "stopped, and not started again: %s" % failed if failed else "started again on the new versions"))
             kept.append(env)

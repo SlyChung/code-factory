@@ -675,7 +675,12 @@ def review_43b_owner_shell():
                           ("uv past its options", "uv --quiet --directory store pip install numpy"),
                           ("uv pip sync", "uv pip sync requirements.txt"), ("uv add", "uv add numpy"),
                           ("conda run of a shell", "conda run -n toy_x__3 bash -c 'pip install numpy'"),
-                          ("a throwaway pip told by a variable", "PIP_PREFIX=~/miniconda3 " + TMP + "/try/bin/pip install numpy"),
+                          ("pip with a verb the text does not fix", "V=install; pip $V numpy"),
+                          ("pip with a verb a command says", "pip $(echo install) numpy"),
+                          ("conda with one", "conda $V numpy"), ("uv with one", "uv $V numpy"),
+                          ("poetry add", "poetry add numpy"), ("easy_install", "easy_install numpy"),
+                          ("conda-env update", "conda-env update -f environment.yml"), ("setup.py install", "python setup.py install"),
+                          ("pipx", "pipx install numpy"), ("a throwaway pip told by a variable", "PIP_PREFIX=~/miniconda3 " + TMP + "/try/bin/pip install numpy"),
                           ("a variable set before it", "export PIP_TARGET=~/miniconda3/lib; " + TMP + "/try/bin/pip install numpy"),
                           ("a throwaway pip with --prefix cut short", TMP + "/try/bin/pip install --prefi ~/miniconda3 numpy"),
                           ("a throwaway pip with --target cut short", TMP + "/try/bin/pip install --targ=/srv numpy"),
@@ -684,6 +689,7 @@ def review_43b_owner_shell():
         for name, cmd in (("pip list", "pip list"), ("pip show", "python -m pip show numpy"), ("conda list", "conda list -n toy_builders"),
                           ("a dry run", "pip install --dry-run numpy"),
                           ("a throwaway environment's own pip", TMP + "/try/bin/pip install numpy"),
+                          ("poetry show", "poetry show"), ("setup.py --version", "python setup.py --version"),
                           ("a throwaway pip with --pre", TMP + "/try/bin/pip install --pre numpy"),
                           ("into a throwaway folder", "pip install --target %s/lib numpy" % TMP),
                           ("a script's own -m", "python tool.py -m pip install"),
@@ -3128,7 +3134,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           review_48b_disguised, review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3258
+CHECKS = 3280
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

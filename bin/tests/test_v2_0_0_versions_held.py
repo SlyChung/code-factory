@@ -25,7 +25,10 @@ class UnderWay(Made):
         tid = self.new_task("Keep the store", component="store")
         self.first, self.next = [self.board.add_order(self.vault, tid, "builders", NOW, "planner", what=w) for w in ("keep-it", "count-it")]
         self.board.settle(self.vault, NOW)
-        self.restarted = []
+        self.restarted, self.lanes = [], {"planner": {"state": "idle"}}
+        import fleetfresh
+        self.addCleanup(setattr, fleetfresh, "read_lanes", fleetfresh.read_lanes)
+        fleetfresh.read_lanes = lambda config, now: dict(self.lanes)
 
     def on(self, stem):
         with open(os.path.join(self.root, "_tools", "launch", stem + ".env"), "w") as h:
@@ -112,15 +115,35 @@ class UnderWay(Made):
 
     def test_a_session_in_a_turn_is_not_restarted(self):
         self.asked("clock==2.0", "--why", "a")
-        import fleetfresh
-        was = fleetfresh.read_lanes
-        self.addCleanup(setattr, fleetfresh, "read_lanes", was)
-        fleetfresh.read_lanes = lambda config, now: {"builders": {"state": "working"}}
+        self.lanes["builders"] = {"state": "working"}
         self.turn()
         self.turn()
         self.assertEqual(self.restarted, [])
-        fleetfresh.read_lanes = lambda config, now: {}
+        self.lanes["builders"] = {"state": "idle"}
         self.turn()
+        self.assertEqual(self.restarted, ["builders"])
+
+    def test_with_the_monitor_silent_nobody_is_restarted(self):
+        # the sixth review: no lane at all was read as idle, and a session was closed in its turn
+        self.asked("clock==2.0", "--why", "a")
+        self.lanes = {}
+        self.turn()
+        self.turn()
+        self.assertEqual(self.restarted, [])
+        import floor
+        self.assertTrue([f for f in floor.findings(self.config()) if "builders's session" in f["what"]])
+
+    def test_each_session_is_looked_at_just_before_it_is_restarted(self):
+        self.on("readers")
+        tid = self.new_task("Keep the shelf", component="shelf")
+        theirs = self.board.add_order(self.vault, tid, "readers", NOW, "planner", what="shelve-it")
+        self.board.settle(self.vault, NOW)
+        versions.work(self.config(), NOW) if self.asked("clock==2.0", "--why", "a") else None
+
+        def restart(stem):                             # it takes a while, and readers picks an order meanwhile
+            self.restarted.append(stem)
+            self.board._order_change(self.vault, theirs, "kit", NOW, "t", lambda rec, o: o.update(status="picked"))
+        versions.versions_pass(self.config(), NOW, start=lambda c: None, running=lambda s: True, restart=restart)
         self.assertEqual(self.restarted, ["builders"])
 
     def test_a_session_started_again_goes_on_where_its_order_began(self):

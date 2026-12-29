@@ -133,8 +133,8 @@ Built on `v2-dev`, part by part (`docs/build/v2.0.0/`). Its row in the table abo
   nothing uses it and it is not the set before.
 - **`factory versions back` puts the set before in use again,** the whole product at once. `factory versions` shows what is in use and
   each library new today, with who asked and why (`<tools_dir>/versions/news.jsonl`, for the front desk's day).
-- **No agent installs into an environment** (the fence's INSTALLS): pip, conda and `uv pip` are refused, with the order to ask for
-  instead. **What it does not stop:** the fence reads command text, so a script that installs is not seen; an environment in use is
+- **No agent installs into an environment** (the fence's INSTALLS): pip, conda, `uv`, poetry and the like are refused, with the order
+  to ask for instead, and so is one whose verb the text does not say. **What it does not stop:** the fence reads command text, so a script that installs is not seen; an environment in use is
   also closed to writing, and what a change builds never starts from it. A throwaway environment's own pip, called by its path,
   passes.
 - **The project's own shared libraries are installed at a version,** from a commit of their space (`--space <space>`), tagged

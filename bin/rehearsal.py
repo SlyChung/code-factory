@@ -533,6 +533,16 @@ def remove(root, apply, tmux="tmux", home=None, sudo=run_sudo, out=print):
     out("  remove the folder %s" % root)
     if not apply:
         return 0
+    import versions
+    with versions.only_one(config) as mine:       # held to the end, so no change of version begins either
+        if not mine:
+            raise Refused("a change of version is being made in it (%s): nothing is removed; again once it is done" % versions.folder(config))
+        take_away(config, marker, root, sessions, outside(config, marker, home or os.path.expanduser("~")), parts, tmux, sudo)
+    out("removed")
+    return 0
+
+
+def take_away(config, marker, root, sessions, there, parts, tmux, sudo):
     for s in sessions:
         subprocess.run([tmux, "kill-session", "-t", "=" + s], capture_output=True)
     for path, _ in there:
@@ -545,8 +555,6 @@ def remove(root, apply, tmux="tmux", home=None, sudo=run_sudo, out=print):
     for _, action in parts:
         sudo_steps(action, marker["slug"], sudo)
     shutil.rmtree(root)
-    out("removed")
-    return 0
 
 
 # ---------------------------------------------------------------- read
