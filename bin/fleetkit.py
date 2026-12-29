@@ -1818,7 +1818,7 @@ def install_release(argv, ctx, config):
 
 def repairs_replaced(config, release, closes):
     """v20.5 (K4): after an install, every repair it replaced leaves the record (kept in the way back), and one the
-    release does not carry (its report's slug, `repair-<proposal>`, not in the walked releases' closes) is named in the
+    release does not carry (its report's slug, repair.report_key, not in the walked releases' closes) is named in the
     install's last lines."""
     import repair
     rec = repair.read_json(repair.record_path(config), {"repairs": []})
@@ -1827,7 +1827,7 @@ def repairs_replaced(config, release, closes):
         if r.get("state") != "applied":
             continue
         r["state"], r["replaced_by"], changed = "replaced", release, True
-        if "repair-%s" % r["proposal"] in closes:
+        if repair.report_key(r) in closes:
             print("repair %s: %s carries it" % (r["proposal"], release))
         else:
             print("repair %s (%s) is not carried by %s: the release replaced it; where the fault is still there the millwright "

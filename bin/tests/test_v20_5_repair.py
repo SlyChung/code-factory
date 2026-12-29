@@ -215,7 +215,8 @@ class Carried(Base):
             letter = h.read()
         for words in ("**Asking for:** a fix in the kit", p["digest"], "+    return 42", "it answers 42", "bin/toy.py:2"):
             self.assertIn(words, letter)
-        self.assertEqual([r["key"] for r in kitreport.due(self.config())], ["repair-" + p["id"]])
+        self.assertEqual([r["key"] for r in kitreport.due(self.config())], ["repair-" + p["digest"]],
+                         "p1 is every factory's first")
 
     def test_a_repair_that_did_not_mend_it_goes_back(self):
         p = self.applied()
@@ -311,6 +312,19 @@ class Install(Base):
         self.assertTrue(os.path.exists(self.P("_tools/fleet/update-window.json")), out)
         self.assertIn("repair %s (the toy answers 41) is not carried by v2.1" % p["id"], out)
         self.assertEqual(repair.repairs(self.config()), [])
+
+    def test_a_release_names_what_it_carries_by_the_diff_not_by_the_factory_s_own_number(self):
+        import contextlib
+        import fleetkit
+        import io
+        p = self.applied()
+        record = repair.read_json(repair.record_path(self.config()), None)
+        for closes, words in ((["repair-p1"], "is not carried"), ([repair.report_key(p)], "v2 carries it")):
+            repair.write_json(repair.record_path(self.config()), record)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                fleetkit.repairs_replaced(self.config(), "v2", closes)
+            self.assertIn(words, out.getvalue())
 
     def test_over_a_repair_that_cannot_be_put_back_the_install_goes_on(self):
         repair.write_json(repair.applying_path(self.config()), {"repair": "p1", "at": 1.0})

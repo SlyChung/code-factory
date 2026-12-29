@@ -20,6 +20,7 @@ the machine itself was restarted, bin/lookout.py writes the same record, with wh
 """
 import contextlib
 import fcntl
+import hashlib
 import os
 import re
 import shlex
@@ -334,7 +335,8 @@ def finish(config, r, state, said, now):
                                repair.setting(config, "tries_days")))
     if state != "refused":
         target = (config.agents.get(r["target"]) or {}).get("type") or r["target"]
-        kitreport.put(config, "restart-%s" % r["id"], "Restarted: %s" % target, kitreport.restart_text(
+        name = hashlib.sha256(("%s %s %s" % (config.path, r["id"], r["at"])).encode()).hexdigest()[:10]       # each factory counts from r1
+        kitreport.put(config, "restart-" + name, "Restarted: %s" % target, kitreport.restart_text(
             config, target, r["why"], state), now)
     return ["%s: %s %s: %s" % (r["id"], r["target"], state, said)]
 

@@ -59,3 +59,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   through (3,215 fence checks); a start that only waits its turn is no try; another user's parent ends the look at who runs a command;
   each start has a bound, and a whole restart that keeps failing is given up and told; a not-fixed repair whose undo was cut short is
   told as put back; the owner's halt or down ends the suites within seconds.
+- 2026-12-29 part 6, K1, review 12: 3 findings, all fixed, 8 checks failing first. Every form of an import of the halt or of the repairs' own
+  modules is refused; a repair's test is run as its suite runs it, the monitor's from `monitor/` and a page's by node; a report to kit
+  development goes under the diff's digest (`repair-<digest>`), as every factory counts its repairs from p1.

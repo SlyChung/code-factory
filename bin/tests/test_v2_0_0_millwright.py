@@ -69,7 +69,8 @@ class TheList(R.Base):
 
     def test_the_code_elsewhere_that_asks_the_limits_the_halt_or_the_owner(self):
         for line in ("if fleetwatch.gate_is_shut(config, now):", "why = halt.door(config)", "config.gate['x'] = 0",
-                     "if owner_shell_refusal():", "os.environ.pop('CLAUDECODE')", "import repair", "return self._signed_in()",
+                     "if owner_shell_refusal():", "from halt import resume_factory", "import board, halt as h", "importlib.import_module('restarts')",
+                      "os.environ.pop('CLAUDECODE')", "import repair", "return self._signed_in()",
                      "if not self._allowed_host():", "self._unauthorized()", "given = secret(config)", "if may_act_as(config, who):",
                      "may_run(config, kind, name)", "return lib.run_script(name, argv, body)", "allowed = config.board[\"may\"].get(kind, [])", "why = None if x else theloop.pick_refused(c, s, o)",
                      "subprocess.run(['sudo', 'x'])"):
@@ -196,6 +197,23 @@ class TheList(R.Base):
 
 
 class ItsTest(R.Base):
+    def test_each_is_run_as_its_suite_runs_it(self):
+        os.makedirs(os.path.join(self.tmp, "monitor", "tests"))
+        for name, text in (("_help.py", "X = 1\n"),
+                           ("test_page.py", "import os\nimport unittest\nimport _help\n\n\nclass T(unittest.TestCase):\n    def test_x(self):\n"
+                                            "        self.assertEqual((_help.X, os.path.basename(os.getcwd())), (1, 'monitor'))\n"),
+                           ("page.test.js", "const t = require('node:test'), a = require('node:assert');\nt('x', () => a.equal(1, 1));\n"),
+                           ("bad.test.js", "const t = require('node:test'), a = require('node:assert');\nt('x', () => a.equal(1, 2));\n"),
+                           ("none.test.js", "const t = require('node:test');\nt.skip('x', () => 1);\n")):
+            with open(os.path.join(self.tmp, "monitor", "tests", name), "w") as h:
+                h.write(text)
+        for name, code in (("test_page.py", 0), ("page.test.js", 0), ("bad.test.js", 1), ("none.test.js", 125)):
+            if name.endswith(".js") and not shutil.which("node"):
+                continue
+            with self.subTest(name=name):
+                got = repair.run_tests(self.tmp, ["monitor/tests/" + name])
+                self.assertEqual(got[0], code, got[1])
+
     @unittest.skipUnless(sys.platform.startswith("linux"), "a Mac has no such list of processes")
     def test_what_it_starts_and_leaves_is_ended_with_it(self):
         import signal
@@ -206,7 +224,7 @@ class ItsTest(R.Base):
                         "import os, subprocess\nif os.fork() == 0:\n    os.setsid()\n    p = subprocess.Popen(['sleep', '60'])\n"
                         "    open(%r, 'w').write(str(p.pid))\n" % note))
         with mock.patch.dict(os.environ, {"FACTORY_TOML": self.toml}):
-            self.assertEqual(repair.run_tests(self.tmp, ["test_left"])[0], 0)
+            self.assertEqual(repair.run_tests(self.tmp, ["test_left.py"])[0], 0)
         with open(note) as h, self.assertRaises(ProcessLookupError):
             os.kill(int(h.read()), signal.SIGCONT)
 

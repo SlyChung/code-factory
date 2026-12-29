@@ -113,7 +113,9 @@ SENSITIVE = re.compile(r"\b(?:gate_is_shut|gate_shut|usage_gate|starts_held|pace
                        r"owners_alone|may_run|run_script|owner_restart\w*|agents_run_it|session_agent|never_served|sudo|_signed_in|_cookie|_cookie_ok|_origin_ok|"
                        r"_guard|_login|_allowed_host|_public|_origins|_secure|_protected|"
                        r"_unauthorized|secret|_never|_served|may_act_as|compare_digest|\w+_refused|\w+_refusal|_device_post|token_matches|cookie_values|announce_login|devices_path|front_door|FrontDoor)\b|CLAUDECODE|CLAUDE_CODE_|"
-                       r"\bconfig\.(?:gate|halt|repair)\b|\[[\"']may[\"']\]|\bimport (?:halt|repair|restarts|lookout)\b|"
+                       r"\bconfig\.(?:gate|halt|repair)\b|\[[\"']may[\"']\]|\bfrom\s+(?:halt|repair|restarts|lookout)\s+import\b|"
+                       r"\bimport\s+(?:[\w.]+(?:\s+as\s+\w+)?\s*,\s*)*(?:halt|repair|restarts|lookout)\b|"
+                       r"\b(?:import_module|__import__)\s*\(\s*[\"'](?:halt|repair|restarts|lookout)\b|"
                        r"\b(?:halt|repair|restarts|lookout)\.\w")
 
 
@@ -666,7 +668,7 @@ def run_tests(cwd, tests):
     env = dict(clean_env(), TMPDIR=tmp, TMUX_TMPDIR=tmp)
     try:
         with tests_on_record():                   # a session of its own: no terminal of the owner's is in it
-            r = in_a_group([sys.executable, "-B", "-m", "unittest"] + list(tests), cwd, env)
+            r = [in_a_group(command, os.path.join(cwd, where), env) for where, command in map(as_its_suite_does, tests)]
     except subprocess.TimeoutExpired:
         return 124, "timed out after %d s" % TEST_TIMEOUT
     finally:
@@ -675,13 +677,25 @@ def run_tests(cwd, tests):
         except (OSError, subprocess.SubprocessError):
             pass
         shutil.rmtree(tmp, ignore_errors=True)
-    said = (r.stdout + r.stderr).strip()
-    tail = " / ".join([ln for ln in said.splitlines() if ln.strip()][-3:])
-    ran = re.findall(r"^Ran (\d+) tests? in", said, re.M)
-    skipped = re.findall(r"\bskipped=(\d+)", said)
-    if r.returncode in (0, 5) and int(ran[-1] if ran else 0) <= int(skipped[-1] if skipped else 0):
-        return 125, "no test ran: " + tail
-    return r.returncode, tail
+    code, tails, ran = 0, [], 0
+    for one in r:
+        said = one.stdout.strip()
+        tails.append(" / ".join([ln for ln in said.splitlines() if ln.strip()][-3:]))
+        # unittest's last lines, or node's: # tests 3 (its reporter's sign before it differs)
+        count = lambda shape: int((re.findall(shape, said, re.M) or [0])[-1])                                   # noqa: E731
+        ran += count(r"^Ran (\d+) tests? in") + count(r"^\W+tests (\d+)$") - count(r"\bskipped=(\d+)") - count(r"^\W+skipped (\d+)$")
+        code = code or (0 if one.returncode == 5 else one.returncode)
+    tail = " / ".join(tails)
+    return (125, "no test ran: " + tail) if code == 0 and ran <= 0 else (code, tail)
+
+
+def as_its_suite_does(test):
+    """(the folder, the command) one test file is run with, as run_tests.py runs its suite: the monitor's from monitor/, and a
+    page's by node."""
+    where, rel = ("monitor", test[len("monitor/"):]) if test.startswith("monitor/") else ("", test)
+    if test.endswith(".js"):
+        return where, ["node", "--test", rel]
+    return where, [sys.executable, "-B", "-m", "unittest", "discover", "-s", os.path.dirname(rel) or ".", "-p", os.path.basename(rel)]
 
 
 class Waits(Exception):
@@ -1304,6 +1318,11 @@ def undone_at_once(config, p, why, kit, now, after=None):
     return refused(config, p, "; ".join([why] + still), now, back=True) + still
 
 
+def report_key(p):
+    """What a repair's report goes under, and a release names it by: its diff's, as each factory counts its own from p1."""
+    return "repair-%s" % p["digest"]
+
+
 def report(config, pid, seen, stem, not_fixed=False, now=None):
     """The millwright's report: a letter in issues/waiting/ asking `a fix in the kit`, and one to kit development. With
     not_fixed, the files go back at the worker's next look. -> (letter path or None, lines)."""
@@ -1326,11 +1345,11 @@ def report(config, pid, seen, stem, not_fixed=False, now=None):
         return None, ["%s did not mend it: the kit puts its files back at its next look" % pid]
     body = "\n".join([
         "A repair of the installed kit, on this factory only and until a release carries it: the release should say it carries",
-        "`repair-%s` (`closes`)." % pid, "", kitreport.repair_text(config, p)])
-    path = fleetagent.file_letter(config, os.path.join("issues", "waiting"), "repair-%s" % pid,
+        "`%s` (`closes`)." % report_key(p), "", kitreport.repair_text(config, p)])
+    path = fleetagent.file_letter(config, os.path.join("issues", "waiting"), report_key(p),
                                   "Repair %s: %s" % (pid, p["fault"]), "a fix in the kit", body, next_free=True, sender=stem)
     save(config, p)
-    kitreport.put(config, "repair-%s" % pid, "Repair: %s" % p["fault"], kitreport.repair_text(config, p), now)
+    kitreport.put(config, report_key(p), "Repair: %s" % p["fault"], kitreport.repair_text(config, p), now)
     return path, ["reported: %s; kit development is told through the tracker" % path]
 
 
