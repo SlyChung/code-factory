@@ -2427,7 +2427,7 @@ def _listed(vault, rec, item, rid):
         raise Refused("add requirement: %s is a task's or a goal's own, not the spec's: --spec names one of a spec page" % rid)
     now, had = specreqs.read(vault).get(rid), next((r for r in requirements(item) if r["id"] == rid), None)
     gone = now is None or now.how == "removed"
-    if now is None and had is None and specreqs.accepted(rec, rid) is None:
+    if now is None and had is None and specreqs.accepted(rec, rid) is None and rid not in specreqs.proved_before(vault):
         raise Refused("add requirement: %s is on no spec page: --spec names a requirement as the spec has it, <section>-r<n>" % rid)
     if had is not None and (not gone or specreqs.is_removed(had)):
         raise Refused("add requirement: %s lists %s already" % (item["id"], rid))
@@ -2438,7 +2438,7 @@ def _listed(vault, rec, item, rid):
                 (rec.goals.get(st.homes.get(item["id"])) or {}).get("front") or {}).get("state") == "accomplished":
             raise Refused("add requirement: %s is done, and its goal or its phase with it: a new task lists %s to retire its tests "
                           "(`factory board add task`)" % (item["id"], rid))
-        specreqs.drop(rec, item, had, tests=specreqs.accepted(rec, rid) is not None or specreqs.has_old_tag(vault, rid))
+        specreqs.drop(rec, item, had, tests=specreqs.accepted(rec, rid) is not None or rid in specreqs.proved_before(vault))
         return None
     entry = {"id": rid, "text": "", "spec": True, "lines": []}
     if gone:                                      # an order written before it was listed was not written to retire its tests

@@ -526,7 +526,7 @@ def plan(vault, order, mode="refuse", name="(this change order)"):
             _pend(lines, s["block"], _callout(name, done))
             replaces += [rid for rid, _ in done["changed"]] + list(done["removed"])
         else:
-            _apply_section(lines, s, s["page"], [], {"added": [], "changed": [], "removed": []}, None, old)
+            _apply_section(lines, s, s["page"], [], {"added": [], "changed": [], "removed": []}, None, old, gone)
     texts = {r: ("\n".join(real[r]) + "\n").replace("\n", eols[r]) for r in texts}
     result = {k: _sorted(v) for k, v in moved.items()}
     result["replaces"] = _sorted(replaces)

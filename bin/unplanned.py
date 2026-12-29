@@ -158,8 +158,9 @@ def _done(rec, tid):
 
 def _met(requirement):
     """v19.3 (K4): a requirement already true in the code (`met:: <where>` under it, `factory board met`) gets no
-    order, so no order covering it is no gap."""
-    return any(l.strip().startswith("met::") for l in requirement.get("lines") or [])
+    order, so no order covering it is no gap; nor does one the spec dropped before it had a test (v2.0.0, K4)."""
+    return any(l.strip().startswith("met::") for l in requirement.get("lines") or []) or (
+        any(l.strip().startswith("removed::") for l in requirement.get("lines") or []) and "past" not in requirement)
 
 
 def coverage_rows(rec, log=None):
@@ -197,7 +198,7 @@ def coverage_rows(rec, log=None):
             l.strip().startswith("removed::") for l in r.get("lines") or [])}
         first = min((added.get(o["id"]) for o in orders if added.get(o["id"]) is not None), default=None)
         for r in board.requirements(rec.tasks[tid]):
-            if r["id"] not in covered and not _met(r) and not (r["id"] in retired and "past" not in r):
+            if r["id"] not in covered and not _met(r):
                 row("uncovered", tid, "%s: no order covers it" % r["id"], first)
         for o in orders:
             if not o.get("covers"):

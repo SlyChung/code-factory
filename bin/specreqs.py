@@ -39,6 +39,7 @@ SAYS_RE = re.compile(r"^(?:(?P<added>Added, as) (?P<a>[a-z0-9-]+-r[0-9]+):|(?P<c
 REQ_ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*-r[0-9]+")
 OLD_TAGS = "Board/Old tags.md"                            # K5: tests written before this factory, by the tags they carry
 KEPT = ("says", "said_at", "past")        # what the record keeps of a task's entry and its note does not show
+NO_TESTS = "it had no test to retire"
 REMOVED = "  removed:: the spec drops it: its tests are retired"
 
 
@@ -155,28 +156,32 @@ def old_tags(vault, known, dropped=()):
     return {} if text is None else parse_old_tags(text, known, dropped)[0]
 
 
+def _rows(vault):
+    """The list's rows as they are written, the header's with them."""
+    import board
+    return [[c.strip().strip("`").lstrip("^") for c in l.strip().strip("|").split("|")]
+            for l in (board._read_text(os.path.join(vault, OLD_TAGS)) or "").split("\n") if l.strip().startswith("|")]
+
+
 def listed_old(vault):
     """Every old tag the list names, whatever else is wrong with it: no new requirement takes one's name."""
-    import board
-    rows = [[c.strip().strip("`").lstrip("^") for c in l.strip().strip("|").split("|")]
-            for l in (board._read_text(os.path.join(vault, OLD_TAGS)) or "").split("\n") if l.strip().startswith("|")]
-    return {r[0] for r in rows if r and r[0]}
+    return {r[0] for r in _rows(vault) if r[0]}
 
 
-def has_old_tag(vault, rid):
-    """Whether a row of the list names it: tests from before this factory prove it."""
-    import board
-    return any(l.strip().startswith("|") and l.strip().strip("|").split("|")[-1].strip(" `^") == rid
-               for l in (board._read_text(os.path.join(vault, OLD_TAGS)) or "").split("\n"))
+def proved_before(vault):
+    """The requirements the list's rows name: tests from before this factory prove them."""
+    return {r[1] for r in _rows(vault) if len(r) == 2 and REQ_ID_RE.fullmatch(r[1])}
 
 
 def gone(vault):
-    """The requirements the spec dropped that a task lists still, or whose tests were accepted once: no new one takes such a name."""
+    """The requirements the spec dropped that a task lists still, whose tests were accepted once, or that a test from before proves: no
+    new one takes such a name."""
     import board
-    if not board.exists(vault):
-        return set()
-    rec = board.load(vault)
-    return (dropped(rec) | {r for o in rec.orders.values() for r in o.get("says") or {}}) - set(read(vault))
+    names = proved_before(vault)
+    if board.exists(vault):
+        rec = board.load(vault)
+        names |= dropped(rec) | {r for o in rec.orders.values() for r in o.get("says") or {}}
+    return names - set(read(vault))
 
 
 def meant(tags, old):
@@ -200,6 +205,11 @@ def is_spec(r):
 def is_removed(r):
     """Whether a task lists it to retire its tests: the spec dropped it."""
     return bool(r.get("removed")) or any(l.strip().startswith("removed::") for l in r.get("lines") or [])
+
+
+def settled(r):
+    """Whether the spec dropped it before it had a test: nothing is left to do for it, and no order is asked for."""
+    return is_removed(r) and "past" not in r
 
 
 def drop(rec, item, r, tests=True):
@@ -236,7 +246,7 @@ def said(r, spec):
         return r["text"]
     got = spec.get(r["id"])
     if is_removed(r):
-        return "removed from the spec%s: retire its tests" % (" (it read: %s)" % got.text if got and got.text else "")
+        return "removed from the spec%s: %s" % (" (it read: %s)" % got.text if got and got.text else "", NO_TESTS if settled(r) else "retire its tests")
     return got.text if got else "in no spec page"
 
 

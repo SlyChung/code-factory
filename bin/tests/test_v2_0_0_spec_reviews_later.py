@@ -296,5 +296,71 @@ class TheFifthReview(S.Spec):
         self.assertEqual(self.rec().tasks[TASK]["gained"], [R1])
 
 
+class TheSixthReview(S.Spec):
+    refused = TheThirdReview.refused
+
+    def order_for(self, rid=""):
+        import changeorder
+        return changeorder.parse("# Change order\n\n## The Clock#^clock-commits\n\n### Added\n- The clock shall ring.%s\n"
+                                 "  example:: when it ticks, then it rings\n" % rid)
+
+    def old_tag(self, rid):
+        with open(os.path.join(self.vault, "Board", "Old tags.md"), "w") as h:
+            h.write("| Old tag | Requirement |\n| --- | --- |\n| p1-t2-r1 | %s |\n" % rid)
+
+    def test_the_page_gets_the_name_the_order_says(self):
+        import changeorder
+        self.confirmed(covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        self.spec(R1)
+        texts, result = changeorder.plan(self.vault, self.order_for())[:2]
+        self.assertEqual(result["added"], ["clock-commits-r3"])
+        self.assertIn("- The clock shall ring. ^clock-commits-r3", "".join(texts.values()))
+
+    def test_one_dropped_with_no_test_asks_for_no_order(self):
+        import floor
+        task = self.another(R1, R2)
+        self.confirmed(task, one=page(test(R1)))
+        half = lambda: floor.half_planned(self.rec().tasks[task], self.board.task_orders(self.rec(), task))
+        self.assertTrue(half())
+        self.spec(R1)
+        self.lists(task, R2)
+        self.assertFalse(half())
+        self.assertIn("it had no test to retire", self.show(self.order(task, covers=(), kind="code", code="A = 1\n")))
+
+    def test_a_task_met_but_for_one_dropped_gets_its_check(self):
+        import floor
+        task = self.another(R1, R2)
+        self.board.met(self.vault, R1, "x:1", "planner", NOW, task=task)
+        self.assertFalse(floor.all_met(self.rec().tasks[task]))
+        self.spec(R1)
+        self.lists(task, R2)
+        self.assertTrue(floor.all_met(self.rec().tasks[task]))
+
+    def test_a_mark_put_on_the_file_or_a_test_by_a_call_changes_it(self):
+        head, two = "pytestmark = [pytest.mark.slow]\n", test(R2, "assert clock() == 2", "two")
+        self.confirmed(covers=(R1, R2), one=page(head, test(R1), two))
+        for more in ('pytestmark.append(pytest.mark.skip(reason="flaky"))\n', 'pytest.mark.skip(reason="later")(test_one)\n'):
+            self.refused("test_one (%s) is changed" % R1, covers=(R2,), one=page(head, test(R1), two, more))
+
+    def test_one_no_task_listed_is_retired_by_its_old_tag(self):
+        self.old_tag("clock-commits-r3")
+        self.commit({"tests/test_old.py": page(test("p1-t2-r1"))})
+        other = self.another()
+        self.assertIn("on no spec page", self.lists(other, "clock-commits-r4", ok=False).stderr)
+        self.lists(other, "clock-commits-r3")
+        self.assertEqual(self.board.owed(self.rec(), other), ["clock-commits-r3"])
+
+    def test_no_new_one_takes_a_name_an_old_test_proves(self):
+        import changeorder
+        self.old_tag("clock-commits-r3")
+        self.assertEqual(changeorder.plan(self.vault, self.order_for())[1]["added"], ["clock-commits-r4"])
+
+    def test_nothing_the_spec_dropped_is_asked_of_the_owner(self):
+        import floor
+        run, gone = {"id": R1, "lines": ["  run:: owner"]}, {"id": R2, "lines": ["  removed:: x"]}
+        self.assertEqual(floor._asks([run, gone]), "run")
+        self.assertIsNone(floor._asks([dict(gone, lines=["  run:: owner", "  removed:: x"])]))
+
+
 if __name__ == "__main__":
     unittest.main()

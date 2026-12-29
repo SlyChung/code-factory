@@ -818,13 +818,13 @@ def merge(vault, tid, into, why, who, now, ticked=()):
         orders = [("orders", dict(o, covers=own)) for o in board.task_orders(rec, into) if o["status"] != "withdrawn" and not o.get("covers")]
         listed = {r["id"]: r for r in board.requirements(target)}
         for r in moved:
-            if specreqs.is_removed(r) and finished(rec, tid, r):          # its tests are retired already: nothing to bring
+            if specreqs.is_removed(r) and finished(rec, tid, r) and r["id"] not in listed:          # nothing to bring: no test, or retired
                 continue
             if r["id"] in listed:                 # v2.0.0 (K4): one of the spec's, on both: it stands once
                 had = listed[r["id"]]
                 had["lines"] += [l for l in r.get("lines") or [] if l.strip().startswith("run::") and l not in had["lines"]]
                 if specreqs.is_removed(r) and not specreqs.is_removed(had):          # the spec dropped it: its tests are to retire
-                    specreqs.drop(rec, target, had, tests="past" in r)
+                    specreqs.drop(rec, target, had, tests="past" in r and not finished(rec, tid, r))
                 by = _built(rec, tid, r["id"])
                 if by and not finished(rec, into, had) and not specreqs.is_removed(had):
                     had.update(lines=had["lines"] + ["  met:: built by %s, before the merge" % by], **_said_by(rec, by, had))

@@ -164,3 +164,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K4 and K5, the fifth review: 9 findings, all real, each fixed (9 tests failing on the code before): a dropped requirement with no
   test settles at once; one changed since its check is not built by it; a mark by a name, or one under a condition, is part of the frozen
   test, and one made for another test is not; no new requirement takes a dropped one's ID; one retired neither fails nor waits on a screen.
+- 2026-12-29 K4 and K5, the sixth review: 7 findings, all real, each fixed (8 tests failing on the code before): a new requirement's name is
+  the same in the page as in the answer; one dropped with no test asks for no order, on any list; a merge says so on the task that takes it; a
+  mark put on by a call changes a frozen test; an old tag alone lets its dropped requirement be retired, and holds its name; the owner is
+  asked for nothing the spec dropped.

@@ -75,7 +75,8 @@ def _switches(body):
             a.asname or a.name for x in inside if isinstance(x, (ast.Import, ast.ImportFrom)) for a in x.names}
         bound |= {name for x in inside if isinstance(x, ast.Attribute) and not isinstance(x.ctx, ast.Load)          # test_a.__test__ = False
                   for name in (x.attr, getattr(x.value, "id", ""))}
-        if bound & {"__test__", "pytestmark"} or any(b.lower().startswith("test") for b in bound & defined) or any(
+        used = {y.id for x in inside if isinstance(x, ast.Expr) for y in ast.walk(x) if isinstance(y, ast.Name)}          # pytestmark.append(...)
+        if (bound | used) & {"__test__", "pytestmark"} or any(b.lower().startswith("test") for b in (bound | used) & defined) or any(
                 isinstance(x, ast.Raise) or isinstance(x, ast.Call) and _stops(x.func) for x in inside):
             out.append(ast.dump(n))
     return out

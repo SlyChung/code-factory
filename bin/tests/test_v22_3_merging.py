@@ -76,6 +76,20 @@ class WhatLeaves(C.Checking):
         r, = [r for r in self.board.requirements(self.t(self.b)) if r["id"] == "bills-r1"]
         self.assertEqual((r["lines"], "says" in r), (["  met:: x:1"], True))
 
+    def test_one_dropped_with_no_test_is_said_so_on_the_task_that_takes_it(self):
+        """v2.0.0 (K4)."""
+        import specreqs
+        for t in (self.a, self.b):
+            self.of_spec(t, "bills-r1")
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            self.board.requirements(rec.tasks[self.a])[0].update(lines=[specreqs.REMOVED])
+            self.board._save_many(self.vault, rec, [("tasks", rec.tasks[self.a])], "test", P.NOW, "set", {})
+        self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
+        r, = [r for r in self.board.requirements(self.t(self.b)) if r["id"] == "bills-r1"]
+        self.assertTrue(specreqs.settled(r))
+        self.assertNotIn("bills-r1", self.board.owed(self.rec(), self.b))
+
     def test_one_whose_tests_are_retired_goes_nowhere(self):
         """v2.0.0 (K4)."""
         import closing

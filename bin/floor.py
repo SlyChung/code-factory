@@ -1283,8 +1283,8 @@ def run_asked(rec, tid):
 
 
 def left_of(requirements):
-    """Those not recorded met."""
-    return [r for r in requirements if not any(str(l).strip().startswith("met::") for l in r.get("lines") or [])]
+    """Those not recorded met, nor dropped by the spec (v2.0.0, K4)."""
+    return [r for r in requirements if not any(str(l).strip().startswith(("met::", "removed::")) for l in r.get("lines") or [])]
 
 
 def runs_of(requirements):
@@ -1655,6 +1655,7 @@ def met_pass(config, now):
     once and the planner writes its replacement. -> [(order, what)]"""
     import board
     import closing
+    import specreqs
     if not getattr(config, "inspector", None):
         return []
     rec = board.load(config.vault_dir)
@@ -1668,8 +1669,8 @@ def met_pass(config, now):
         if not g or (board.goal_state(rec, gid) or g["front"].get("state")) != "working" and not closing.of(rec).working(tid):
             continue
         reqs = board.requirements(t)
-        where = {r["id"]: [str(l).strip()[len("met::"):].strip() for l in r.get("lines") or []
-                           if str(l).strip().startswith("met::")][-1] for r in reqs}
+        where = {r["id"]: ([str(l).strip()[len("met::"):].strip() for l in r.get("lines") or [] if str(l).strip().startswith("met::")]
+                           or ["the spec dropped it: " + specreqs.NO_TESTS])[-1] for r in reqs}
         oid = board.add_order(config.vault_dir, tid, config.inspector, now, who="kit", number=reserve_number(config, "met", tid),
                               covers=[r["id"] for r in reqs],
                               extra=dict({"kind": "met", "status": "reported", "report": {"met": where}}, **(
@@ -1682,8 +1683,9 @@ def met_pass(config, now):
 def all_met(task):
     """The review of #45: a task with requirements, each already met by the code (`met::`, K4): no order to write."""
     import board
+    import unplanned
     reqs = board.requirements(task)
-    return bool(reqs) and all(any(str(l).strip().startswith("met::") for l in r.get("lines") or []) for r in reqs)
+    return bool(reqs) and all(unplanned._met(r) for r in reqs)
 
 
 def planner_waits(config, now):
