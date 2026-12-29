@@ -435,6 +435,23 @@ class TheThirtiethReview(unittest.TestCase):
         more = "@pytest.mark.req('a-r2')\ndef test_new():\n    class Contract:\n        pass\n    assert Contract()\n"
         self.assertTrue(self.stands(text, more, "t.py::TestA::test_put"))
 
+    # the thirty-first review
+    def test_a_class_given_again_that_only_takes_its_tests(self):
+        text = self.TEST % ("Contract", 1, "put", "put") + "class TestPg(Contract):\n    url = 'x'\n\n"
+        for name, stands in (("TestPg", False), ("Contract", False), ("Fake", True)):
+            self.assertEqual(self.stands(text, "if not PG:\n    class %s:\n        pass\n" % name, "t.py::TestPg::test_put"), stands, name)
+
+    def test_another_class_given_twice_changes_this_one_s_tests_in_nothing(self):
+        lock = self.TEST % ("TestLock", 2, "lock", "lock")
+        more = lock + "if sys.platform == 'win32':\n" + "".join("    " + l if l.strip() else l for l in lock.splitlines(True))
+        self.assertTrue(self.stands(self.TEST % ("TestA", 1, "put", "put"), more, "t.py::TestA::test_put"))
+
+    def test_a_fixture_is_no_test_whatever_its_name(self):
+        import testtags
+        for by in ("pytest.fixture", "pytest.fixture(scope='module')", "fixture", "pytest_asyncio.fixture"):
+            got = testtags.tests("@%s\ndef test_client():\n    return 1\n\n@pytest.mark.req('a-r1')\ndef test_put(test_client):\n    pass\n" % by, "t.py")
+            self.assertEqual(list(got), ["t.py::test_put"], by)
+
 
 if __name__ == "__main__":
     unittest.main()

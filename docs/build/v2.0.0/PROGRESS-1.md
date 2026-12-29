@@ -241,3 +241,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   test's text, and what only a run shows is the inspector's.
 - 2026-12-29 K4 and K5, the thirtieth review: 3 findings, all real and fixed (3 tests failing on the code before), all in how a class given
   twice is read: only one that holds tests counts, inside a block too, and a class inside a test is not the file's.
+- 2026-12-29 K4 and K5, the thirty-first review: 3 findings, all real and fixed (3 tests failing on the code before): a class given twice
+  changes its own tests and those that take from it, no other's; a fixture is no test, whatever its name.

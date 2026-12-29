@@ -70,20 +70,22 @@ def _classes(n):
 
 
 def _again(body):
-    """The classes with tests that some statements define twice, once under a condition, as text: the one that is read last takes the
-    other's place."""
+    """The names of the classes that some statements define twice, once under a condition: the one that is read last takes the other's place."""
     made = [{x.name for x in _classes(n)} for n in body]
-    has = {x.name for n in body for x in _classes(n) if any(getattr(y, "name", None) and y.name.startswith("test") for y in ast.walk(x)
-                                                            if isinstance(y, (ast.FunctionDef, ast.AsyncFunctionDef)))}
-    return ["class %s, again under a condition" % c for i, n in enumerate(body) if not isinstance(n, ast.ClassDef)
-            for c in sorted(has & made[i] & set().union(*made[:i], *made[i + 1:]))]
+    return {c for i, n in enumerate(body) if not isinstance(n, ast.ClassDef) for c in made[i] & set().union(*made[:i], *made[i + 1:])}
+
+
+def _fixture(node):
+    """Whether a decorator makes a function a fixture, which is no test whatever its name (`test_client`)."""
+    f = node.func if isinstance(node, ast.Call) else node
+    return getattr(f, "attr", getattr(f, "id", None)) == "fixture"
 
 
 def _switches(body, tests=(), plain=False):
     """The statements of a file or a class, apart from its tests, that can keep a test in it from running, as text: a skip of the whole
     file, `__test__ = False`, a test's name given to something else. They are part of what each of its tests does. tests: the names a
     class has from another; plain: a class that is no unittest case, which pytest leaves out once it has a constructor."""
-    out, defined = _again(body), {x.name for n in body for x in ast.walk(n) if isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
+    out, defined = [], {x.name for n in body for x in ast.walk(n) if isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
     out += [ast.dump(n) for n in body if plain and getattr(n, "name", None) in ("__init__", "__new__")]
     defined |= set(tests)
     for n in body:
@@ -161,9 +163,13 @@ def _tests(tree, path):
         none = frozenset() if had is None or bool(had.tags) == bool(t.tags) else frozenset([(UNREAD, False, None)])
         out[where] = t if had is None else Test(where, had.tags | t.tags | none, had.body + "\n" + t.body, had.line)
 
-    def walk(body, prefix, tags, above, lent=False):
+    def holds(c):
+        return any(isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef)) and x.name.startswith("test") for x in ast.walk(c))
+
+    def walk(body, prefix, tags, above, lent=False, again=()):
         """lent: in a class that is not run by itself, whose tests a class of another file may take: the tagged ones are read, under
-        its own name."""
+        its own name. again: the classes given twice where this stands, which is a part of what each of their tests does."""
+        again = _again(body).union(again)
         last = {n.name: n for n in body if isinstance(n, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))}
         for n in body:
             if last.get(getattr(n, "name", None), n) is not n:                # defined again below: this one never runs
@@ -173,9 +179,12 @@ def _tests(tree, path):
                     if c is n or not collected(c):
                         walk([x for x in c.body if c is n or "::".join([path] + prefix + [n.name, getattr(x, "name", "")]) not in out],
                              prefix + [n.name], tags.union(*[of(x.decorator_list) | _tags_in(x.body, of) for x in held(n)]),
-                             above + [m for x in held(n) for m in marks(x.decorator_list) + marks(_pytestmark(x.body)) + _switches(
+                             above + ["class %s, again under a condition" % x.name for x in held(n) if x.name in again and (x is n or holds(x))] + [
+                                 m for x in held(n) for m in marks(x.decorator_list) + marks(_pytestmark(x.body)) + _switches(
                                  x.body, {getattr(y, "name", "") for z in held(n) for y in z.body}, not testcase(n))], lent or not collected(n))
             elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name.startswith("test"):
+                if any(_fixture(_meant(d, marked)) for d in n.decorator_list):
+                    continue
                 where, line = "::".join([path] + prefix + [n.name]), n.lineno
                 got = tags | of(n.decorator_list)
                 if lent:
@@ -188,7 +197,7 @@ def _tests(tree, path):
                 for part in ("body", "handlers", "orelse", "finalbody", "cases"):
                     for x in [getattr(n, part, None)] if part not in ("handlers", "cases") else [h.body for h in getattr(n, part, [])]:
                         if isinstance(x, list):
-                            walk(x, prefix, tags, above + [" ".join(on + [part])] + _again(x), lent)
+                            walk(x, prefix, tags, above + [" ".join(on + [part])], lent, again)
     walk(tree.body, [], _tags_in(tree.body, of), marks(_pytestmark(tree.body)) + _switches(tree.body))
     return {w: t for w, t in out.items() if t.tags or w not in borne}
 
