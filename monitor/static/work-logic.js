@@ -751,8 +751,9 @@
       .concat((((w && w.unplanned) || {}).with_you || []).map(function (r) {
         return { order: r.gap, task: null, href: "#/board/:unplanned", tone: "you", kind: "gap",
           what: "gap: " + readableLinks(r.missing || "what is missing is not recorded"), age: dur(r.age),
-          action: open && open.indexOf("gap:" + r.gap) < 0 && !(asked.now < r.since) ? "with the vault: your answer or change order waits for it"
-            : asked && !asked.enabled ? byHand({ kind: "gap", id: r.gap }) : "answer it here", seconds: r.age || 0 };
+          action: !open || (open.indexOf("gap:" + r.gap) < 0 && asked.now < r.since) || (open.indexOf("gap:" + r.gap) >= 0 && !asked.enabled)
+            ? byHand({ kind: "gap", id: r.gap }) : open.indexOf("gap:" + r.gap) >= 0 ? "answer it here"
+              : "with the vault: your answer or change order waits for it", seconds: r.age || 0 };
       }))
       .sort(function (a, b) { return OWNER_ORDER.indexOf(a.kind) - OWNER_ORDER.indexOf(b.kind) || b.seconds - a.seconds; });
     return { title: "Needs you · " + items.length, items: items, empty: items.length ? null : "Nothing on the board waits on you.",

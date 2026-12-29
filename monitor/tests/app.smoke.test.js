@@ -1687,7 +1687,7 @@ test("Board from the record (screens 6): what needs the owner sits on top, above
   assert.deepEqual(p.all((n) => n.tag === "a").map((a) => a.attrs.href), ["#/board/p1-t1503-builders", "#/board/p1-t1502-builders",
     "#/board/:unplanned", "#/board/:unplanned", "#/board/p1-t1302-builders"]);
   assert.match(text(p), /p1-t1503-wo6-store-the-piece · p1-t1503-builders · run request run4 · 1d 6h · factory run run4/);
-  assert.match(text(p), /gap1 · gap: p1-t1501-builders and p1-t1504-builders both name the reading's key · 2d · answer it here/);
+  assert.match(text(p), /gap1 · gap: p1-t1501-builders and p1-t1504-builders both name the reading's key · 2d · factory board gap answer gap1 "<your answer>"/);
   assert.match(text(p), /Counts every order held on you or stuck, the kit's own too, and each gap with you\./);
   assert.match(text(cls(bd(ids), "wk-goal")[0]), /Counts the phase's work orders only; the kit's own orders/);
 });

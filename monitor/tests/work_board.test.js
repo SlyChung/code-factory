@@ -129,9 +129,9 @@ test("what needs you counts the gaps with you, each with what is missing, its ag
   const gaps = v.items.filter((i) => i.kind === "gap");
   assert.deepEqual(gaps.map((i) => [i.order, i.href, i.tone, i.what, i.age, i.action]), [
     ["gap1", "#/board/:unplanned", "you", "gap: p1-t1501-builders and p1-t1504-builders both name the reading's key", "2d",
-      "answer it here"],
+      'factory board gap answer gap1 "<your answer>"'],
     ["gap7", "#/board/:unplanned", "you", "gap: forward within a second, or within a tick?", "20h",
-      "answer it here"]]);
+      'factory board gap answer gap7 "<your answer>"']]);
   const d = doc();
   d.orders.forEach((o) => { o.hold = null; o.status = o.status === "stuck" ? "picked" : o.status; });
   const none = W.ownerView(d);
@@ -224,10 +224,12 @@ test("a gap with no card to answer it on is not said to be answered here", () =>
   assert.equal(off.items.find((i) => i.order === "gap7").action, 'factory board gap answer gap7 "<your answer>"');
   assert.match(W.answersView({ enabled: false, items: [{ kind: "vault", id: "Which clock" }] }).items[0].hand, /^No command answers a note.*monitor\.handled/);
   const said = (asked) => W.ownerView(doc(), asked).items.find((i) => i.order === "gap1").action;
+  const command = 'factory board gap answer gap1 "<your answer>"';
   const raised = doc().unplanned.with_you.find((r) => r.gap === "gap1").since;
-  assert.equal(said({ enabled: true, now: raised - 5, items: [] }), "answer it here", "raised after that read");
+  assert.equal(said({ enabled: true, now: raised - 5, items: [] }), command, "raised after that read");
   assert.match(said({ enabled: true, now: raised + 5, items: [] }), /^with the vault/);
-  assert.equal(said({ enabled: true }), "answer it here", "the last read failed");
+  assert.equal(said({ enabled: true }), command, "the last read failed");
+  assert.equal(said(null), command, "no list was ever read: no card on the page answers it");
   const gaps = W.ownerView(doc(), { enabled: true, items: [{ kind: "gap", id: "gap7" }] }).items.filter((i) => i.kind === "gap");
   assert.deepEqual(gaps.map((g) => [g.order, g.action]), [["gap1", "with the vault: your answer or change order waits for it"], ["gap7", "answer it here"]]);
 });

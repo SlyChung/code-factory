@@ -180,3 +180,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   because its gap was raised again is told on the new card, with his words.
 - 2026-12-29 K3 and K5, the sixteenth review: 2 findings, both real. Three rounds had found holes in the same note, so it is one rule
   now, `answerNote` in `monitor/static/work-logic.js`, tested read by read: his words are in it once the card holds them no more.
+- 2026-12-29 K3 and K5, the seventeenth review: 1 finding, real, fixed (3 page tests fail on the commit before). "Answer it here" is said of
+  a gap only when its card is on the page; else the row gives the command.
