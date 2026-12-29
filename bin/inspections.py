@@ -653,10 +653,11 @@ def tests_wrong(config, rec, o, asked, commit, path):
         wrong.append("the frozen test %s (%s) is %s, here or in a commit this stands on, which this order may not do" % (
             was.where, ", ".join(sorted(of)), "changed" if now is not None else "deleted" if was.where.split("::")[0] not in got["unread"]
             else "in a file that does not read as Python"))
-    for t in got["wrote"]:
+    own = {r["id"] for r in board.requirements(rec.tasks.get(o.get("task") or "") or {}) if not specreqs.is_removed(r)} & set(board.coverable(rec, o))
+    for t in got["wrote"]:                                # own: off the spec's page, its task not told yet: the order goes on as it was
         if not t.tags:
             wrong.append("the test %s is tagged with no requirement" % t.where)
-        for rid in sorted({x[0] for x in specreqs.meant(t.tags, old)} - known):
+        for rid in sorted({x[0] for x in specreqs.meant(t.tags, old)} - known - own):
             wrong.append("the test %s is tagged %s, which is %s" % (t.where, rid if rid != testtags.UNREAD else "with no plain ID",
                          "in neither the spec, nor a task, nor the old tags" if rid != testtags.UNREAD else "read by nobody: write the ID out"))
     gone = {r for r, why in may.items() if why == "the spec drops it"}

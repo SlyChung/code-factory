@@ -267,6 +267,20 @@ class TheThirtyEighthReview(S.Spec):
         self.spec(words={R1: "The clock shall commit twice."})
         self.assertEqual(self.show(code).count(said + ": build to those tests"), 1)
 
+    def test_a_new_order_with_tests_of_its_own_and_a_done_one_say_nothing_of_older_tests(self):
+        done = self.confirmed(kind="code", covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        self.spec(words={R1: "The clock shall commit twice."})
+        other = self.another(R1)
+        first = self.board.add_order(self.vault, other, "smiths", NOW, who="planner", covers=[R1], extra={"kind": "tests"})
+        code = self.board.add_order(self.vault, other, "smiths", NOW, who="planner", covers=[R1], after=[first], extra={"kind": "code"})
+        for oid in (done, code):
+            self.assertNotIn("the spec changed it since its tests were accepted", self.show(oid))
+
+    def test_an_order_at_work_goes_on_when_the_page_loses_its_requirement(self):
+        oid = self.order(covers=(R1, R2), kind="tests", one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        self.spec(R2)
+        self.filed(oid, self.answer(oid))
+
     def test_a_dropped_one_whose_callout_waits_takes_a_task_said_once(self):
         import floor
         self.board.met(self.vault, R1, "x:1", "planner", NOW)
