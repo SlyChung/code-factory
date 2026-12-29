@@ -1358,12 +1358,13 @@ def add_question_order(vault, agent, qid, number, now, who="kit"):
                                  "status": "open", "since": now, "after": [], "links": [], "covers": []}, who, now)["id"]
 
 
-def add_gap_order(vault, agent, gid, number, now, who="kit", answered=False):
+def add_gap_order(vault, agent, gid, number, now, who="kit", answered=None):
     """v19.3 (K8): a gap that needs the spec's words is one gap order on the vault's list; done by the kit on the pass
-    after the gap closes (a change order that names it) or is escalated (the owner's)."""
+    after the gap closes (a change order that names it) or is escalated (the owner's). answered: when he answered the gap,
+    for the order that says so; another answer makes another order."""
     return add(vault, "orders", {"id": number, "kind": "gap", "agent": agent, "task": None, "gap": gid,
                                  "status": "open", "since": now, "after": [], "links": [], "covers": [],
-                                 **({"answered": True} if answered else {})}, who, now)["id"]
+                                 **({"answered": answered} if answered else {})}, who, now)["id"]
 
 
 def add_merge_order(vault, agent, repo, commit, since_checked, number, now, who="kit"):

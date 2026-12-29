@@ -112,6 +112,11 @@ class WhatWaits(Answers):
         self.addCleanup(setattr, self.board, "load", read)
         self.assertNotIn(q, self.rows())
 
+    def test_a_note_set_aside_for_later_holds_nothing(self):
+        self.note()
+        os.rename(os.path.join(self.vault, "Questions", "p1-clock1"), os.path.join(self.vault, "Questions", "Later"))
+        self.assertEqual(self.rows()["Which clock rings"]["holds"], [])
+
     def test_a_question_put_to_another_is_not_his(self):
         q = self.ask(to="inspector")
         self.assertNotIn(q, self.rows())
@@ -358,9 +363,20 @@ class TheReviews(Answers):
         self.run_pass(NOW + MIN)
         orders = {o["id"]: o for o in self.rec().orders.values() if o.get("gap") == gid}
         self.assertEqual(orders.pop(first)["status"], "done")
-        self.assertEqual([(o["status"], o.get("answered")) for o in orders.values()], [("open", True)])
+        self.assertEqual([(o["status"], o.get("answered")) for o in orders.values()], [("open", NOW + 5)])
         self.run_pass(NOW + 3 * MIN)
         self.assertEqual(len([o for o in self.rec().orders.values() if o.get("gap") == gid]), 2, "and no third")
+
+    def test_a_second_answer_before_the_next_pass_is_an_order_of_its_own(self):
+        gid = self.raise_gap()
+        self.give("gap", gid, "Within a tick.")
+        self.run_pass(NOW + MIN)
+        first = next(o["id"] for o in self.rec().orders.values() if o.get("gap") == gid)
+        self.board.gap(self.vault, ["escalate", gid, "--why", "which tick"], "keeper", NOW + 2 * MIN)
+        self.give("gap", gid, "The next one.", now=NOW + 2 * MIN + 5)
+        self.run_pass(NOW + 3 * MIN)
+        self.assertEqual({o["id"] == first: (o["status"], o["answered"]) for o in self.rec().orders.values() if o.get("gap") == gid},
+                         {True: ("done", NOW + 5), False: ("open", NOW + 2 * MIN + 5)})
 
     def test_a_gap_reopened_does_not_keep_the_answer_that_was_overturned(self):
         import floor

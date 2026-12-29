@@ -174,3 +174,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K3 and K5, the thirteenth review: 3 findings, all real, fixed (each with a test that fails on the commit before). A
   question's title is matched as written and as renamed; an answer pokes nobody while the usage gate is shut; a letter the disk had
   no room for leaves no half of itself.
+- 2026-12-29 K3 and K5, the fourteenth review: 2 findings, both real, fixed (3 tests fail on the commit before). Each answer to a gap
+  is an order of its own, by its time; a question note in `Questions/Later/` holds no goal.

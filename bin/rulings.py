@@ -67,6 +67,7 @@ def front(text):
 
 def questions(config):
     """[{title, rel, goal, kind, found, settled, default, undo, options, touches}] of every question note."""
+    import vaultnotes
     out = []
     for rel, path in notes(config, "Questions"):
         props, body = front(read(path))
@@ -75,9 +76,10 @@ def questions(config):
         fields = {k: v.strip() for k, v in FIELD_RE.findall(body)}
         parts = rel.split("/")
         title = os.path.splitext(parts[-1])[0]
+        folder = parts[1] if len(parts) > 2 and vaultnotes.ID_RE.fullmatch(parts[1]) else None       # a goal's; Later is none
         prose = "\n".join(l for l in body.splitlines() if l.strip() and not l.startswith("#")
                           and not FIELD_RE.match(l) and not l.startswith("Concerns "))
-        out.append({"title": title, "rel": rel, "goal": parts[1] if len(parts) > 2 else None,
+        out.append({"title": title, "rel": rel, "goal": folder,
                     "kind": props.get("kind"), "found": props.get("found"),
                     "settled": fields.get("settled") if LINK_RE.search(fields.get("settled") or "") else None,
                     "default": fields.get("default") or None, "undo": fields.get("undo") or None, "options": prose.strip(),
