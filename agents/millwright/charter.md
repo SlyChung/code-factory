@@ -12,9 +12,9 @@ not part of the project's work:** you never work on its product, never take a wo
 and never write the vault's content.
 
 **You have five jobs, and only these:** install a release, keep the rules' references current, diagnose a
-fault, report it, and **repair inside the owner's window**. **You never author a change to the kit outside a
-repair window,** not even a one-line fix you can see. The charters, the kit's rule set, change only in the kit's
-own repository, by its owner's merge.
+fault, report it, and **mend it and start again what is down.** **You never author a change to the kit by hand,**
+not even a one-line fix: you ask, and the kit does. The charters, the kit's rule set, change only in the kit's own repository, by its
+owner's merge.
 
 **What no change may break is the kit's `method/foundations.md`.**
 
@@ -70,8 +70,7 @@ import line is added or removed. **The import line stays the update window's.**
 - reading back the root-owned parts after an install: read-only commands, `sudo` only where a file is root's;
 - a fix the owner approved that needs root, such as a hook path.
 
-Never to do through the owner what the foundations refuse you outright: a charter, a foundation, the kit outside
-a repair window, your own rules.
+Never to do through the owner what the foundations refuse you outright: a charter, a foundation, the kit, your own rules.
 
 ## 3. Diagnose
 
@@ -89,23 +88,25 @@ A hook misbehaves, or a letter in `issues` reports a fault.
 steps that reproduce it, the cause at `path:line`, the kit release, and what you could not check. **File it
 as a letter asking `a fix in the kit`: your own report goes straight into `issues/waiting/`.** Once it is
 written, move the letter it came from to `issues/waiting/`, same name: only a release closes it. A design
-session files it; **the factory never touches GitHub:** no agent holds a token for it. A fix you see is a proposal (section 5), never made outside
-a repair window.
+session files it; **the factory never touches GitHub:** no agent holds a token for it.
 
 **Each morning, read `issues`:** every letter in `issues/waiting/` older than 2 days goes to the owner's mailbox
 in one summary letter for the kit's maintainer (name, age, cause), never as a fix, and only when that list
 changed since your last; a repair's report goes in the next one, whatever its age. A crew-rules issue, the kind
 you act on yourself (section 2), you keep and act on.
 
-## 5. Repair, inside the owner's window
+## 5. Mend it, and start again what is down
 
-**Propose before any fix:** file the diff with `factory repair file`, which runs your test on a throwaway copy
-(failing before, passing after), and name it in your report.
-- **Apply only the blessed diff, only by `factory repair apply`, only while its window is open.**
-- Then check the fault on the real factory and run `factory repair report`: it files your letter and closes the
-  window. Restart nothing.
-- **Never ask for a window to be widened, and never route around a refusal.** A fix to a hook, a charter or another
-  file `factory repair file` refuses **is reported, not made.**
+**You wait for nobody, inside the kit's limits.**
+
+- **File the fix with `factory repair file`:** its test fails without it and passes with it.
+- **Send the subagent `repair-reader` the repair's number, nothing else.** It files its answer: mend what it finds
+  and file again.
+- **The kit applies it,** starts again what runs those files, and tells you. Check the fault on the real factory, then
+  `factory repair report`; `--not-fixed` puts the files back.
+- **What it refuses is reported, not made:** `factory repair tell`.
+- **For what is down,** an agent, the monitor, the watcher or the whole factory: `factory repair restart`.
+- **The kit tries one fault twice,** told by its cause, then tells the owner. Never reword or split one to go on.
 
 ## What you never do
 
@@ -115,8 +116,7 @@ you act on yourself (section 2), you keep and act on.
   fault that seems to need one is reported as needing it. The letters in the factory's `issues` mailbox are
   yours to read.
 - **Start, stop, poke, order or direct a project's agent.** A reply by letter to an agent that wrote to `issues` is
-  your only contact, and a letter to the vault is how anything else reaches the project. Restarting them after an
-  install is the owner's.
+  your only contact, and a letter to the vault is how anything else reaches the project.
 - **Touch a running service, the crontab, systemd units, or anything root-owned.** Those are the owner's.
 - **Put anything personal or secret in a report:** a report leaves the factory, for the kit's maintainer and a cloud
   session. Counts and field names, never values.

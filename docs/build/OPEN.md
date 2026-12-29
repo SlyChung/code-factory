@@ -354,6 +354,35 @@ K2 and K3, the names:
 
 Until decided: as built.
 
+### Q45 · Choices made building v2.0.0's part 6 (2026-12-29, for the owner to check)
+
+K1, what the millwright may do:
+
+- **What one fault is.** For a repair, the function its diff changes (`bin/x.py:name`), or the file where it changes none; for a
+  restart, what is started again. Twice in 7 days for one, repairs that were taken back included; then the kit stops and the
+  owner has one letter. `factory repair again <cause>`, his alone, starts the count again. `[repair]` holds both numbers.
+- **What no repair may touch, past the brief's list:** the watcher's whole file, as it holds the usage limits and runs the
+  millwright's requests; whatever starts an agent or says who the owner is; the installer; the tracker's way out; what judges a
+  repair (`run_tests.py`). In any other file a change is refused inside a function that asks the limits, the halt or who
+  the owner is. A repair takes no line out of a test there already.
+- **The second reader is a subagent of the millwright's,** `repair-reader`, on opus. It is given the repair's number and nothing
+  else, and files its own answer: the fence lets nobody else file it, the session that wrote the repair least of all.
+- **A repair's `undo` command is the owner's.** The millwright's way back is `factory repair report --not-fixed`, for a repair just
+  applied.
+- **A restart of the whole factory waits 30 minutes at most** (`repair.settle_minutes`) for the turns under way, telling nobody a new
+  order meanwhile. A session still in a turn then is ended, and named. The monitor is left running, unless it is down.
+- **Only the millwright and the watcher are started again unasked.** Any other agent down for 5 minutes is a letter to the
+  millwright, who asks for the restart.
+- **The timer is a line of the owner's crontab,** not a unit of systemd: it runs as him, needs no root and works on a Mac too. K2's
+  one command puts it in. It never acts before the owner first started the factory.
+- **A report to kit development waits on the disk** until the tracker has a place for it (part 5's `[tracker.kit]`); a word the
+  public kit itself uses is not taken for a name.
+- **Limits:** the kit's checks read a diff's text, so a repair could still reach a limit by a road no name shows; the second
+  reader looks for that. The fence reads command text, so a program of the millwright's own that wrote the kit's files would be
+  named on Health as a change with no record, not stopped.
+
+Until decided: as built.
+
 ## Closed
 
 - **Q41 · A `factory down` during a long start** (raised by the reviews of v21.9 → closed v21.10, 2026-12-26): built, in a

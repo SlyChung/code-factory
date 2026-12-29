@@ -1289,3 +1289,12 @@ file under `docs/build/v2.0.0/`.
 - [ ] K6, the kit's own version.
 - [ ] K7, the project's version.
 - [ ] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request into `v2-dev`.
+
+### Part 6, start-up ([V2.0.0-6-START-UP.md](v2.0.0/V2.0.0-6-START-UP.md)); its log is [PROGRESS-6.md](v2.0.0/PROGRESS-6.md)
+
+- [x] K1, what the millwright may do: it asks and the kit does (`bin/repair.py`, `bin/restarts.py`, `bin/kitreport.py`,
+  `agents/millwright/repair-reader.md`), and what starts the watcher (`bin/lookout.py`).
+- [ ] K2, putting a factory together.
+- [ ] K3, taking in a project (after part 1's K5).
+- [ ] K4, the check before the first start.
+- [ ] K5 to K7, the rehearsals and the release, last of all.

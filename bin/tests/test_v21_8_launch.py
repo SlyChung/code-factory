@@ -655,13 +655,12 @@ class Failed(Real):
         self.assertTrue(held.closed)
         self.assertEqual(self.state("store"), "down")
 
-    def test_a_down_between_the_stop_and_the_start_of_a_repairs_order_is_kept(self):
-        import repair
-        import agentup
-        asked = agentup.asked(self.config(), "store")
+    def test_a_down_between_the_stop_and_the_start_of_a_restart_asked_for_is_kept(self):
+        import restarts
+        asked = restarts.asked(self.config())
         self.assertEqual(self.run_up("up", "store")[0], 0)
         self.run_up("down", "store")
-        self.assertIn("exit 5", repair.start(self.config(), "store", "the order", asked))
+        self.assertIn("factory down closed it", restarts.start_agent(self.config(), "store", asked))
         self.assertEqual(self.state("store"), "down")
 
     def test_a_start_too_slow_that_a_down_ends_leaves_no_session(self):

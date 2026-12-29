@@ -1360,13 +1360,17 @@ def own_failure(part, problem=None):
 
 
 def repair_pass(config, now):
-    """v20.5: a repair window past its time limit closes (a diff half applied put back), and Health names every repair
-    on the installed release and every file of it changed with no repair on record. Halted or not: it types nothing.
-    -> [(stem, outcome)]; a failure is one line, and the turn goes on."""
+    """v2.0.0 (part 6, K1): Health names every repair on the installed release and every file of it changed with no repair on
+    record, and the owner is told of a repair no release has replaced; then the kit's part of what the millwright asks for
+    (restarts.watch_over). Halted or not: it types nothing. -> [(stem, outcome)]; a failure is one line, and the turn goes on."""
     try:
         import repair
-        out = [("repair", line) for line in repair.sweep(config, now)]
-        repair.health(config, now)
+        import restarts
+        old, out = repair.health(config, now), []
+        if old:
+            with restarts.worker(config) as got:          # it writes the record the worker writes
+                out += [("repair", line) for line in repair.tell_old(config, old, now)] if got else []
+        out += [("repair", line) for line in restarts.watch_over(config, now)]
         own_failure("repair")
         return out
     except Exception as problem:
@@ -1411,6 +1415,13 @@ def places_stop(config, now, why):
         print("watch: the places' record: %s" % type(problem).__name__, file=sys.stderr, flush=True)
 
 
+def settling(config):
+    """v2.0.0 (part 6, K1): whether the kit is starting the whole factory again: nobody is told or started by a pass until it
+    is done, so the work under way comes to its end."""
+    import restarts
+    return restarts.quiet(config)
+
+
 def turn(config, now):
     """The passes after the fresh pass, in order, each run when the one before it has finished; none while the usage
     gate is shut. -> [(name, [(stem, outcome)])], a generator, so a pass that raises stops the ones after it. V20, the
@@ -1426,6 +1437,9 @@ def turn(config, now):
     if gate_is_shut(config, now):
         shut_letter(config, now)          # V20, the owner's decision on #49 (gate 2): one letter for a five-hour shut
         offers_back(config, now)
+        return
+    if settling(config):
+        offers_back(config, now, "restart")
         return
     try:                                  # v19.6 (K1): the pace, kept once a turn; its line in the turn's record,
         got = pace_now(config, now, write=True)       # said when a hold starts or lifts ("not:" lines are not printed)
@@ -1575,7 +1589,8 @@ def main(argv):
             offers_back(config, now)
             status_written(config, now)
             return 0
-        done = [] if halted else fresh().pass_once(config, now, dry_run=dry, silent=silent_agents(config, now))
+        done = [] if halted or not dry and settling(config) else fresh().pass_once(
+            config, now, dry_run=dry, silent=silent_agents(config, now))
         for stem, outcome in done:
             print("%-6s %-14s %s" % ("fresh", stem, outcome))
         now = time.time() if done else now    # v21.8: a restart waits for its note and for claude
@@ -1611,7 +1626,7 @@ def main(argv):
             config = take_config(now)
             beat(config, now, FRESH_EVERY)
             said("monitor", monitor_pass(config, now))           # K1 (first-day faults): halted or not
-            said("repair", repair_pass(config, now), every_line=True)     # v20.5: a repair window's limit, halted or not
+            said("repair", repair_pass(config, now), every_line=True)     # v20.5, v2.0.0: halted or not
             halted = halt.read(config) is not None    # V20, the halt (H2): no pass runs, the fresh pass included
             wait = False
             if not halted and not gate_is_shut(config, now):         # v21.6 (K1): a hold due to lift is checked first
@@ -1626,7 +1641,7 @@ def main(argv):
                 offers_back(config, now)
                 failed = None
             else:
-                if not halted:
+                if not halted and not settling(config):
                     done = fresh().pass_once(config, now, silent=silent_agents(config, now))
                     said("fresh", done)
                     now = time.time() if done else now    # v21.8: a restart waits for its note and for claude

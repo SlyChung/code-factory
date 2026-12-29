@@ -1,0 +1,214 @@
+"""kitreport.py -- v2.0.0 (part 6, K1): what the millwright's kit tells kit development, through the owner's tracker and
+without the front desk, which may be what is down. Standard library only.
+
+The kit is public, so a report holds counts, versions, `path:line` and a diff of the kit's own files, and nothing that
+names the project or comes from its data. `refusal` says what in a text may not go: what the factory's own scan of
+everything that leaves it refuses (bin/outgoing.py), and more, as anybody may read this one: the project's name, its
+agents', its repositories', the owner's, the machine's, any address, and any path that is not the kit's. A word the public
+kit itself uses names nobody, so it passes.
+
+A report is kept first (<tools_dir>/repair/reports/<key>.json) and sent after, by the kit's worker (`send`), once: bin/tracker.py
+posts one notice a key. With no tracker, or one that does not answer, it waits there, and `factory repair status` says so.
+"""
+import json
+import os
+import re
+import socket
+import subprocess
+import time
+
+BIN = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.dirname(BIN)
+AGAIN_SECONDS = 600            # a report the tracker did not take is tried again after this long, then twice as long, ...
+AGAIN_MOST = 6 * 3600
+SHORTEST = 3                  # a name shorter than this says nothing by itself
+
+SHAPES = (
+    ("an e-mail address", re.compile(r"[\w.+-]+@(?!example\.|[\w-]+\.invalid\b|localhost\b)[\w-]+\.[\w.-]+")),
+    ("a network address", re.compile(r"\b(?!127\.0\.0\.1\b|0\.0\.0\.0\b)(?:\d{1,3}\.){3}\d{1,3}\b"
+                                     r"|://(?!localhost\b|127\.0\.0\.1\b|example\.|[\w.-]*\.invalid\b)\w[\w-]*\.\w", re.I)),
+    ("a path outside the kit", re.compile(r"(?<![\w./*-])/(?:home|Users|mnt|media|srv|Volumes)/\w")),
+)
+
+
+def names(config):
+    """{a word that would name this factory: what it is}."""
+    out = {}
+
+    def add(value, what):
+        for word in [str(value or "")] + re.split(r"[\s_/-]+", str(value or "")):
+            if len(word.strip()) >= SHORTEST and not word.strip().isdigit():
+                out.setdefault(word.strip().lower(), what)
+    types = {a["type"] for a in config.agents.values()}
+    add(config.name, "the project's name")
+    add(config.slug, "the project's name")
+    add(os.path.basename(config.root), "the project's folder")
+    add(config.owner, "the owner's name")
+    add(config.owner_mailbox, "the owner's name")
+    for stem, a in config.agents.items():
+        if stem not in types:
+            out.setdefault(stem.lower(), "an agent's name")
+        for d in [a["dir"]] + list(a.get("also_dirs") or []):
+            out.setdefault(os.path.basename(os.path.normpath(d)).lower(), "a repository's name")
+    try:
+        import fleetkit
+        for repo, _ in fleetkit.crew_repositories(config):
+            out.setdefault(os.path.basename(repo).lower(), "a repository's name")
+    except Exception:
+        pass                                      # the settings name them above; a folder not there holds no more
+    for word, what in ((os.path.basename(os.path.expanduser("~")), "a person's name"), (socket.gethostname(), "the machine's name")):
+        out.setdefault(word.split(".")[0].lower(), what)
+    return {w: what for w, what in out.items() if len(w) >= SHORTEST}
+
+
+def says_it(word, text):
+    return re.search(r"(?<![A-Za-z0-9])%s(?![A-Za-z0-9])" % re.escape(word), text, re.I) is not None
+
+
+def of_the_kit(word, kit=KIT):
+    """Whether the release's own files, which are public, use the word already. Not the installed files, which a repair may
+    have changed. False when git cannot say (fails closed)."""
+    r = subprocess.run(["git", "-C", kit, "grep", "-qwiF", "-e", word, "HEAD"], capture_output=True)
+    return r.returncode == 0
+
+
+def refusal(config, text, kit=KIT):
+    """None when the text may go to the public kit; else one line saying what kind of thing is in it, and its line. The
+    thing itself is said only where it is a name, which the writer needs to find it. In a diff only the lines it adds are
+    judged: the rest are the kit's own, which are public."""
+    lines = text.split("\n")
+    if any(ln.startswith("@@ -") for ln in lines):
+        lines = [ln[1:] if ln.startswith("+") and not ln.startswith("+++ ") else "" if ln[:1] in (" ", "-", "+", "@")
+                 and not ln.startswith("- **") else ln for ln in lines]
+    said = "\n".join(lines)
+    try:
+        import outgoing
+    except ImportError:
+        outgoing = None                           # v2.0.0's part 5 brings it: until then the checks below stand alone
+    why = outgoing.refusal(config, said) if outgoing else None
+    if why:
+        return why
+    for n, line in enumerate(lines, 1):
+        for what, shape in SHAPES:
+            if shape.search(line):
+                return "line %d holds %s" % (n, what)
+    for word, what in sorted(names(config).items()):
+        if says_it(word, said) and not of_the_kit(word, kit):
+            return "it holds %s, %r" % (what, word)
+    return None
+
+
+# ---------------------------------------------------------------- the texts
+
+def head(config, fault):
+    return ["- **Fault:** %s" % fault, "- **Release:** %s" % getattr(config, "kit_release", None)]
+
+
+def diff_block(diff):
+    fence = "```"
+    while fence in diff:
+        fence += "`"
+    return ["", "The diff, verbatim:", "", fence + "diff", diff.rstrip("\n"), fence]
+
+
+def places_of(diff):
+    """`path:line` of each place a diff changes, in the release's own lines."""
+    import repair
+    out = []
+    for a, b, changes in repair.parse(diff):
+        if changes and not repair.is_test(b or a):
+            out.append("%s:%d" % (b or a, max(1, changes[0][0])))
+    return out
+
+
+def repair_text(config, p):
+    return "\n".join(head(config, p["fault"]) + [
+        "- **At:** %s" % ", ".join(places_of(p["diff_text"])),
+        "- **Digest:** %s" % p["digest"],
+        "- **Tests:** %s; without the fix exit %s, with it exit %s, the suites of what it touches exit %s" % (
+            ", ".join(p["tests"]), p["before"]["exit"], p["after"]["exit"], (p.get("suites") or {}).get("exit")),
+        "- **Second reader:** nothing wrong found",
+        "- **Seen after:** %s" % p.get("seen")] + diff_block(p["diff_text"]))
+
+
+def fault_text(config, fault, places, diff):
+    return "\n".join(head(config, fault) + ["- **At:** %s" % ", ".join(places),
+                                            "- **Repaired:** no: no repair may touch it"] + (diff_block(diff) if diff else []))
+
+
+def restart_text(config, target, why, went):
+    """target: an agent's type, never its name; monitor, watcher or factory."""
+    return "\n".join(head(config, why) + ["- **Restarted:** %s" % target, "- **After it:** %s" % went])
+
+
+# ---------------------------------------------------------------- kept, then sent
+
+def folder(config):
+    import repair
+    return os.path.join(repair.folder(config), "reports")
+
+
+def kept(config):
+    """Every report there is, oldest first."""
+    out = []
+    try:
+        names_ = sorted(n for n in os.listdir(folder(config)) if n.endswith(".json") and not n.startswith("."))
+    except OSError:
+        return []
+    for n in names_:
+        try:
+            with open(os.path.join(folder(config), n), encoding="utf-8") as h:
+                r = json.load(h)
+            if isinstance(r, dict) and r.get("key"):
+                out.append(r)
+        except (OSError, ValueError):
+            continue
+    return sorted(out, key=lambda r: r.get("at") or 0)
+
+
+def put(config, key, title, text, now=None):
+    """Keep a report to be sent, once a key. A text that may not go is kept from going, and says why."""
+    import repair
+    path = os.path.join(folder(config), key + ".json")
+    if os.path.exists(path):
+        return
+    why = refusal(config, title + "\n" + text)
+    repair.write_json(path, {"key": key, "title": title[:200], "text": text, "at": time.time() if now is None else now,
+                             "state": "held" if why else "waiting", "why": why})
+
+
+def send(config, now=None, notice=None):
+    """The reports waiting, to the tracker. Called by the worker, never inside a watcher's turn: a tracker may take a minute
+    to answer. -> lines."""
+    import repair
+    now = time.time() if now is None else now
+    if notice is None:
+        try:
+            import tracker
+            notice = tracker.notice
+        except (ImportError, AttributeError):
+            return []                             # v2.0.0's part 5 brings it: the reports wait
+    out = []
+    for r in due(config, now):
+        r["tries"] = (r.get("tries") or 0) + 1
+        try:
+            took = notice(config, r["key"], r["title"], r["text"], to="kit") is True
+        except Exception as problem:
+            took, r["why"] = False, type(problem).__name__
+        r.update({"state": "sent", "sent_at": now, "why": None} if took else {"next": now + min(
+            AGAIN_MOST, AGAIN_SECONDS * 2 ** min(r["tries"] - 1, 10))})
+        repair.write_json(os.path.join(folder(config), r["key"] + ".json"), r)
+        out.append("the report %s %s" % (r["key"], "went to kit development" if took else "waits: the tracker did not take it"))
+    return out
+
+
+def due(config, now=None):
+    now = time.time() if now is None else now
+    return [r for r in kept(config) if r.get("state") == "waiting" and (r.get("next") or 0) <= now]
+
+
+def status_lines(config):
+    left = [r for r in kept(config) if r.get("state") != "sent"]
+    waits = [r["key"] for r in left if r.get("state") == "waiting"]
+    return (["reports to kit development waiting for the tracker: %s" % ", ".join(waits)] if waits else []) + [
+        "the report %s does not go to kit development: %s" % (r["key"], r.get("why")) for r in left if r.get("state") == "held"]

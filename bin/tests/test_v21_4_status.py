@@ -166,7 +166,7 @@ class TheLine(Status):
         F = self.fleetwatch
         self.addCleanup(F.FAILING.clear)
         for module, name, run, said in (
-                (repair, "sweep", lambda: F.repair_pass(self.config(), NOW), "repair KeyError"),
+                (repair, "health", lambda: F.repair_pass(self.config(), NOW), "repair KeyError"),
                 (places, "step", lambda: list(F.turn(self.config(), NOW)), "places KeyError")):
             with self.subTest(part=said):
                 real = getattr(module, name)

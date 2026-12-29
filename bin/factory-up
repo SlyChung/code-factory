@@ -636,6 +636,27 @@ cmd_up() {
   return "$rc"
 }
 
+# v2.0.0 (part 6, K1): what a bare `up` starts beside the agents, or one of it, for the kit's own restarts (bin/restarts.py). It
+# undoes no owner's down, and one that comes meanwhile ends it.
+cmd_begin() {
+  local rc=0
+  read_asked
+  case "${1:-}" in
+    watch) start_watch || rc=1 ;;
+    mcp)   start_mcp || rc=1 ;;
+    rest)  start_the_rest || rc=1
+           down_since "$EVERYONE" || start_monitor || rc=1
+           return "$rc" ;;
+    *)     die "begin needs watch, mcp or rest" ;;
+  esac
+  if down_since "$EVERYONE"; then
+    warn "$1: not started: factory down closed it meanwhile"
+    stop_the_rest
+    return 1
+  fi
+  return "$rc"
+}
+
 cmd_down() {
   local name dir env model type rc=0 r
   if [ -n "$OWNERS_DOWN" ]; then           # v21.10: all of them first: a stop takes seconds, and a start may be at the next
@@ -750,14 +771,16 @@ main() {
     ""|-h|--help|help) load_settings 2>/dev/null; usage; return 0 ;;
   esac
   load_settings || exit 1
-  check_names "$@"
+  case "$c ${1:-}" in "begin "*|"close --everything") ;; *) check_names "$@" ;; esac
   command -v tmux  >/dev/null || die "tmux not found"
   command -v conda >/dev/null || warn "conda not found — only no-env agents can start"
   case "$c" in
     up)      cmd_up      "$@" ;;
     down)    cmd_down    "$@" ;;
     close)   [ "$#" -gt 0 ] || die "close needs agent names"            # v21.10: a down of the kit's own, not the owner's
-             OWNERS_DOWN=""; cmd_down "$@" ;;
+             OWNERS_DOWN=""; [ "$1" != --everything ] || shift           # v2.0.0: all of it, for a restart of the whole factory
+             cmd_down "$@" ;;
+    begin)   cmd_begin   "$@" ;;
     restart) cmd_restart "$@" ;;
     status)  cmd_status  "$@" ;;
     envs)    cmd_envs    "$@" ;;

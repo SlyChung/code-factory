@@ -3029,50 +3029,49 @@ def review_51_fence():
               cmd.replace("{repo}", P(AGENTS[agent])), 0)
 
 def v20_5_repair():
-    """v20.5: the installed kit is no agent's to write, in a window or out of one; `factory repair apply`, `report` and
-    `file` are the millwright's; `open`, `close`, `undo` and `scout` are the owner's alone."""
+    """v20.5, v2.0.0 (part 6, K1): the installed kit is no agent's to write, by any tool; `factory repair file`, `report`,
+    `tell` and `restart` are the millwright's, `read` its subagent repair-reader's alone; `undo`, `scout` and `again` are the
+    owner's."""
     kit = os.path.dirname(KIT_HOOKS)                  # the checkout this fence runs from
     target = os.path.join(kit, "bin", "typist.py")
-    m = "millwright"
-    later, earlier = time.time() + 3600, time.time() - 60
-    repair_window = P("_tools/repair/window.json")
-
-    def set_repair(files, expires):
-        os.makedirs(os.path.dirname(repair_window), exist_ok=True)
-        if files is None:
-            if os.path.lexists(repair_window):
-                os.remove(repair_window)
-            return
-        with open(repair_window, "w") as h:
-            json.dump({"proposal": "p1", "digest": "0123456789abcdef", "files": files, "expires_at": expires,
-                       "state": "open"}, h)
-    set_repair(None, None)
-    W("v20.5 kit: the millwright writes a kit file with no window", m, target, 2, "KIT")
-    set_repair(["bin/typist.py"], earlier)
-    W("v20.5 kit: ... with an expired repair window", m, target, 2, "KIT")
-    set_repair(["bin/theloop.py"], later)
-    W("v20.5 kit: ... a file the window does not list", m, target, 2, "KIT")
-    set_repair(["bin/typist.py"], later)
+    m, sub = "millwright", dict(agent_id="sa1")
+    reader = dict(agent_type="repair-reader", **sub)
     for tool in ("Write", "Edit", "MultiEdit"):
-        W("v20.5 kit: ... by a hand edit inside an open window that lists it", m, target, 2, "KIT", tool=tool)
-    B("v20.5 kit: ... by a shell write inside an open window that lists it", m, "echo x >> %s" % target, 2, "KIT")
+        W("v20.5 kit: the millwright writes no kit file [%s]" % tool, m, target, 2, "KIT", tool=tool)
+    B("v20.5 kit: ... by a shell write", m, "echo x >> %s" % target, 2, "KIT")
     B("v20.5 kit: ... a delete", m, "rm %s" % target, 2, "KIT")
-    set_window({"release": "v99", "agent": m, "paths": [target], "expires_at": later})
+    B("v2.0.0 kit: ... by git", m, "git -C %s apply %s" % (kit, os.path.join(TMP, "f.diff")), 2)
+    set_window({"release": "v99", "agent": m, "paths": [target], "expires_at": time.time() + 3600})
     W("v20.5 kit: an update window that lists a kit file opens nothing", m, target, 2)
     set_window(None)
     for agent in ("builders", "planner", "vault", "inspector"):
         W("v20.5 kit: refused always to %s" % agent, agent, target, 2, "KIT")
-    set_repair(None, None)
-    W("v20.5 kit: the repair window's file is the owner's", m, repair_window, 2)
-    B("v20.5 repair: the millwright applies", m, "factory repair apply p1", 0)
-    B("v20.5 repair: the millwright reports", m, "factory repair report p1 --seen 'the boxes read'", 0)
-    B("v20.5 repair: the millwright files a proposal", m,
-      "factory repair file --fault 'x' --diff %s --test bin/tests/test_x.py --undo 'y'" % os.path.join(TMP, "f.diff"), 0)
-    for agent in ("builders", "planner", "vault", "inspector"):
-        B("v20.5 repair: apply refused to %s" % agent, agent, "factory repair apply p1", 2, "REPAIR")
-        B("v20.5 repair: show is anyone's: %s" % agent, agent, "factory repair show p1", 0)
+    for name in ("proposals/p1.json", "tries.jsonl", "requests/r1.json", "restart.json", "running.json", "record.json"):
+        W("v2.0.0 repair: the kit's record is no agent's (%s)" % name, m, P("_tools/repair/" + name), 2)
+        B("v2.0.0 repair: ... by a shell write (%s)" % name, m, "echo x > %s" % P("_tools/repair/" + name), 2)
+    mine = ("report p1 --seen 'the boxes read'", "tell --fault 'x' --at bin/halt.py:3", "restart watcher --why 'it is gone'",
+            "file --fault 'x' --diff %s --test bin/tests/test_x.py" % os.path.join(TMP, "f.diff"))
+    for args in mine:
+        verb = args.split()[0]
+        B("v2.0.0 repair: the millwright's own: %s" % verb, m, "factory repair " + args, 0)
+        B("v2.0.0 repair: ... not its reader's: %s" % verb, m, "factory repair " + args, 2, "SUBAGENT_WRITES", **reader)
+        for agent in ("builders", "planner", "vault", "inspector"):
+            B("v2.0.0 repair: %s refused to %s" % (verb, agent), agent, "factory repair " + args, 2, "REPAIR")
+    for agent in ("builders", "planner", "vault", "inspector", m):
+        for verb in ("show p1", "status"):
+            B("v20.5 repair: %s is anyone's: %s" % (verb, agent), agent, "factory repair " + verb, 0)
+    answer = "factory repair read p1 --nothing"
+    B("v2.0.0 repair: its reader reads it", m, "factory repair show p1", 0, **reader)
+    B("v2.0.0 repair: its reader answers", m, answer, 0, **reader)
+    B("v2.0.0 repair: ... never the session that filed it", m, answer, 2, "REPAIR")
+    B("v2.0.0 repair: ... nor another subagent of its", m, answer, 2, "REPAIR", agent_type="general-purpose", **sub)
+    B("v2.0.0 repair: ... nor one the CLI does not name", m, answer, 2, "REPAIR", **sub)
+    B("v2.0.0 repair: ... nor by the script's path", m, "python3 %s repair read p1 --nothing" % os.path.join(
+        kit, "bin", "factorycli.py"), 2, "REPAIR")
+    B("v2.0.0 repair: ... nor another trade's subagent of that name", "builders", answer, 2, "REPAIR", **reader)
+    W("v2.0.0 repair: its reader writes nothing", m, os.path.join(TMP, "x.txt"), 2, "SUBAGENT_WRITES", **reader)
     for agent in ("builders", "vault", m):
-        for verb in ("open p1", "close", "undo p1", "scout 'the boxes'"):
+        for verb in ("undo p1", "scout 'the boxes'", "again bin/toy.py"):
             B("v20.5 repair: %s is the owner's, refused to %s" % (verb, agent), agent, "factory repair " + verb, 2,
               "OWNER_ONLY")
 
@@ -3091,7 +3090,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           review_48b_disguised, review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3172
+CHECKS = 3209
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

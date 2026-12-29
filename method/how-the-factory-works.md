@@ -12,7 +12,7 @@ adds what is only that project's; where another page disagrees with these two, t
 | **planner** | **plans the board from the spec,** started fresh by the kit for one job a session (`method/planning.md`). **Writes the goals, the tasks with their requirements, and each task's work orders, numbered by the kit,** each requirement word for word: translation, never authorship. What it cannot plan is a gap on the unplanned board. It never rewords the spec, decides a gap or sets a phase, and writes no agent's settings, page or rules |
 | **inspector** | three triggers: a tests order reported done (it confirms or denies; confirmed tests are frozen), every merge (it reruns the repository's tests) and a code order reported done (it rules). The first and the last are on its job list, and it rules on the board. **It alone writes the conformance record, and only the inspector can call a task done.** **It never blocks a merge** |
 | **trades** | each answers for its **crew: the repositories it is responsible for,** one or several. Builds through its subagents (its charter names them). **Answer each other's questions directly**, so a question between trades does not wait on the vault |
-| **millwright** | the factory's maintenance agent, each letter in `issues` an order on its job list: installs a kit release, keeps the references in repositories' `CLAUDE.md` files current (`a rules edit`), diagnoses a fault and reports it. Never on the project's work |
+| **millwright** | the factory's maintenance agent, each letter in `issues` an order on its job list: installs a kit release, keeps the references in repositories' `CLAUDE.md` files current (`a rules edit`), diagnoses a fault, reports it, and has the kit mend it or start again what is down. Never on the project's work |
 
 How the spec, the board, requirements and tests are written is `method/spec-system.md`. What no change may
 break is `method/foundations.md`; how the factory works with the owner, design first and one letter a day, is
@@ -131,7 +131,7 @@ own repository. **A problem with any of them is a letter to the factory's `issue
 not a fix and not a work order. The millwright diagnoses it.
 
 **Installing is the owner's,** through the `factory` commands. **No agent stops, starts or reconfigures
-the factory.**
+the factory.** The millwright asks, and the kit starts again what is down.
 
 ## Agent rules
 

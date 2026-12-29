@@ -335,8 +335,11 @@ DEFAULTS = {
     "halt": {                            # V20, the halt addendum (H3)
         "grace_minutes": 10,             # after `factory halt`, a turn under way has this long before the watcher names
     },                                   # each session still working (nothing interrupts it: the CLI's interrupt is not used)
-    "repair": {                          # v20.5: the millwright's repair of the installed kit
-        "window_minutes": 60,            # a repair window `factory repair open` opens without --minutes closes after this
+    "repair": {                          # v2.0.0 (part 6, K1): what the kit does for the millwright, without waiting
+        "tries": 2,                      # how often one fault is repaired, or one thing started again, before the owner is
+        "tries_days": 7,                 # told instead; counted by its cause over this many days
+        "settle_minutes": 30,            # a restart of the whole factory lets the turns under way end for this long
+        "old_days": 14,                  # a repair no release has replaced by then is told to the owner
     },
     "trade": {
         "log_lines": 200,
@@ -487,6 +490,7 @@ SUBAGENTS_BY_TYPE = {"trade": ("test-maker", "implementation", "review", "triage
                      "planner": ("spec-reader", "second-reader", "diff-reader", "task-drafter", "code-scout",
                                  "order-writer"),
                      # v19.4 (K1): the inspector rules from what its three return; the scout stays
+                     "millwright": ("repair-reader",),        # v2.0.0 (part 6, K1): a repair's second reader
                      "inspector": ("scout", "test-inspector", "test-runner", "code-checker",
                                    "order-inspector",                       # v22.2 (K1): one for each report
                                    "phase-checker")}                        # v22.3 (K6): one for each item of a check
@@ -895,9 +899,10 @@ class Config:
         self.halt = self.section(data, "halt")               # V20, the halt addendum (H3)
         if type(self.halt.get("grace_minutes")) is not int or self.halt["grace_minutes"] < 0:
             raise ConfigError("%s: halt.grace_minutes is a whole number, 0 or more" % self.path)
-        self.repair = self.section(data, "repair")           # v20.5: the repair window
-        if type(self.repair.get("window_minutes")) is not int or self.repair["window_minutes"] <= 0:
-            raise ConfigError("%s: repair.window_minutes is a whole number above 0" % self.path)
+        self.repair = self.section(data, "repair")           # v2.0.0 (part 6, K1)
+        for key in ("tries", "tries_days", "settle_minutes", "old_days"):
+            if type(self.repair.get(key)) is not int or self.repair[key] <= 0:
+                raise ConfigError("%s: repair.%s is a whole number above 0" % (self.path, key))
         self.board = self.section(data, "board")             # v19.1 (K3)
         for key in ("held_limit_hours", "denial_note_words", "where_stopped_words", "verdict_wait_minutes",
                     "clear_owed_minutes", "stopped_minutes", "told_minutes", "text_words",

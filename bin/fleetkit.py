@@ -34,6 +34,7 @@ The registry (factories.json) maps each factory's slug to its root, its factory.
 or updates its own entry and copies every other entry as it found it. It refuses a second factory with the same slug,
 a root that overlaps another's, and a seal command another factory installed.
 """
+import contextlib
 import io
 import json
 import os
@@ -55,6 +56,7 @@ import importline  # noqa: E402  v18.1 (K2): one reading of an import line, the 
 # v16 (K1): run handed over, this code is the target release's, exported from its tag to a temporary folder; the kit
 # it installs, and every path a setting or a manifest names, is still the checkout it was handed over from
 HANDOVER, CHECKOUT = "FACTORY_KIT_HANDOVER", "FACTORY_KIT_CHECKOUT"
+HOLDS = "FACTORY_KIT_HELD_BY"       # v2.0.0: the process that holds the installed kit for this one (apply_release)
 KIT = os.environ[CHECKOUT] if os.environ.get(HANDOVER) and os.environ.get(CHECKOUT) else os.path.dirname(BIN)
 # a release is vN or vN.M (v14.2), each part 1 to 4 digits; \Z, so a name with a newline after it is no release
 RELEASE = re.compile(r"^v([0-9]{1,4})(?:\.([0-9]{1,4}))?\Z")
@@ -1258,6 +1260,20 @@ def pace_install(config, release, now):
 
 
 def apply_release(argv, ctx, config):
+    """The install, the one hand on the installed kit while it runs: the kit's own worker applies no repair beside it."""
+    import repair
+    import restarts
+    if not os.path.isdir(repair.folder(config)) or os.environ.get(HOLDS) == str(os.getppid()):      # no worker ever ran here,
+        # or the release's own installer, handed over to by the one that holds it
+        return install_release(argv, ctx, config)
+    with restarts.worker(config) as got:
+        if not got:
+            lib().refuse("the kit is applying a repair (factory repair status): nothing has been written; run this again when it "
+                         "is done")
+        return install_release(argv, ctx, config)
+
+
+def install_release(argv, ctx, config):
     refuse = lib().refuse
     yes, downgrade = "--yes" in argv, "--downgrade" in argv
     args = [a for a in argv if a not in ("--yes", "--downgrade")]
@@ -1276,9 +1292,12 @@ def apply_release(argv, ctx, config):
         refuse("the kit at %s is not a git checkout" % KIT)
     kit_changed = []                         # v20.5 (K4): a repaired or hand-changed kit is named, kept and replaced
     import repair
-    if repair.window(config):
-        refuse("a repair window is open (factory repair close first): nothing has been written")
-    if status.stdout.strip():
+    import restarts
+    if os.path.lexists(repair.applying_path(config)) or restarts.quiet(config):
+        refuse("the kit is applying a repair or starting the factory again (factory repair status): nothing has been written; "
+               "run this again when it is done")
+    kit_added = repair.added_files(config, KIT)      # v2.0.0: a repair's own new files, its test most often, go with it
+    if status.stdout.strip() or kit_added:
         kit_changed = repair.changed_files(KIT) or []
         live, unrecorded = repair.differences(config, KIT)
         for r in live:
@@ -1570,7 +1589,7 @@ def apply_release(argv, ctx, config):
     root_dirs = [lib_dir] + ([os.path.dirname(trigger_dir(config)), trigger_dir(config)] if trigger is not None else [])
     try:
         way, way_made = wayback.make_point(config, release, KIT, repos, root_files, root_dirs, hooks_path_of,
-                                           kit_changed=kit_changed)
+                                           kit_changed=kit_changed + kit_added)
     except (RuntimeError, OSError) as problem:
         raise lib().Failed("the way back could not be made (%s); nothing has been written" % problem)
     print("the way back, should this stop part way or be undone: %s (%s)" % (
@@ -1585,6 +1604,9 @@ def apply_release(argv, ctx, config):
         if out.returncode != 0:
             raise lib().Failed("the kit's changed files could not be put back to %s: %s" % (
                 config.kit_release, out.stderr.strip()))
+    for rel in kit_added:
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(os.path.join(KIT, rel))
     out = git_ok("checkout", "--quiet", "--detach", release)
     if out.returncode != 0:
         raise lib().Failed("git checkout %s failed: %s" % (release, out.stderr.strip()))
@@ -1770,7 +1792,7 @@ def apply_release(argv, ctx, config):
 def repairs_replaced(config, release, closes):
     """v20.5 (K4): after an install, every repair it replaced leaves the record (kept in the way back), and one the
     release does not carry (its report's slug, `repair-<proposal>`, not in the walked releases' closes) is named in the
-    install's last lines, so the owner knows to bless it again or leave it."""
+    install's last lines."""
     import repair
     rec = repair.read_json(repair.record_path(config), {"repairs": []})
     changed = False
@@ -1781,9 +1803,8 @@ def repairs_replaced(config, release, closes):
         if "repair-%s" % r["proposal"] in closes:
             print("repair %s: %s carries it" % (r["proposal"], release))
         else:
-            print("repair %s (%s) is not carried by %s: the release replaced it; bless it again (factory repair open "
-                  "%s, once its proposal applies to %s) or leave it" % (r["proposal"], r.get("fault"), release,
-                                                                       r["proposal"], release))
+            print("repair %s (%s) is not carried by %s: the release replaced it; where the fault is still there the millwright "
+                  "files it again" % (r["proposal"], r.get("fault"), release))
     if changed:
         repair.write_json(repair.record_path(config), rec)
 
@@ -1854,7 +1875,7 @@ def hand_over(release, argv, config, target):
         print("handing over to %s's own installer, exported from its tag; the kit checkout stays at %s until it says "
               "yes" % (release, head.stdout.strip()[:12]))
         sys.stdout.flush()
-        env = dict(os.environ, FACTORY_TOML=config.path, **{HANDOVER: release, CHECKOUT: KIT})
+        env = dict(os.environ, FACTORY_TOML=config.path, **{HANDOVER: release, CHECKOUT: KIT, HOLDS: str(os.getpid())})
         code = subprocess.call([sys.executable, os.path.join(tmp, "bin", "fleet-apply"), "kit"] + list(argv), env=env)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

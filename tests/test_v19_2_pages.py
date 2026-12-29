@@ -24,7 +24,8 @@ LIST_TYPES = ("trade", "inspector", "vault", "millwright")
 # changed: its jobs are five, and it authors a kit change inside the owner's window (bin/tests/test_v20_5_repair.py
 # holds the new words).
 WHY = ("the loop", "the forms", "two orders", "clean starts", "mail without status", "the job list", "the board",
-       "to code (v19.7)", "dropped (v19.7)", "corrected (v19.7)", "the repair window (v20.5)", "the names (v2.0.0)")
+       "to code (v19.7)", "dropped (v19.7)", "corrected (v19.7)", "the repair window (v20.5)", "the names (v2.0.0)",
+       "the kit's repair (v2.0.0)")
 REMOVED = {
     "agents/trade/charter.md": {
         "Your work arrives as work orders from the orchestrator, each carrying the requirements it must satisfy, word "

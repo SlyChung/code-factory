@@ -8,7 +8,8 @@ rule's number as the reason.** Only the owner changes this page, by a kit releas
 1. **The owner decides** anything irreversible, anything touching the owner's data, anything that costs money, and
    whether something is worth building at all. Everything else is decided by whoever holds it, and reported.
 2. **No agent widens its own permissions or edits its own rules.** Its settings, its charter, its overlay and the
-   fence that holds it are someone else's to change, and a change to them is asked for, never made.
+   fence that holds it are someone else's to change, and a change to them is asked for, never made. The millwright's
+   repairs and restarts are asked for too: the kit's own code checks each against its limits, and does it.
 3. **Enforcement fails closed:** what cannot decide, refuses. A hook that cannot read its settings, a check that
    cannot run, a request it cannot parse: each is a refusal, never a pass.
 4. **Done means proven:** a test or a check passed, on the inspector's word. A report, a reading of the code or

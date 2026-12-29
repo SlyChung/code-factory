@@ -140,8 +140,9 @@ definitions.
 | inspector | `code-checker` | sonnet |
 | inspector | `order-inspector` | inherit |
 | inspector | `phase-checker` | inherit |
+| millwright | `repair-reader` | opus |
 
-The millwright has none. A phase check's security items are given the strongest model any agent or subagent of the
+A phase check's security items are given the strongest model any agent or subagent of the
 factory has (v22.3).
 
 ELIOT's nine, with today's values (models and contexts as their `settings.json` set them; the BRIEF's
@@ -578,15 +579,17 @@ started for a job, the CLI is not run, until `factory resume`. Its record is `<t
 | --- | --- | --- |
 | `grace_minutes` | 10 | A turn under way when the factory halts finishes: nothing interrupts it, `--now` included (the CLI's interrupt leaves a session's background subagents running, so the kit does not send it). Past this many minutes the watcher names each session still working, once, in its log and its output. A whole number, 0 or more. |
 
-## `[repair]` (v20.5, the owner's repair window)
+## `[repair]` (v2.0.0, what the kit does for the millwright)
 
-`factory repair open <proposal>` lets one filed fix of the millwright's into the installed kit, through
-`factory repair apply`, until the millwright reports, the owner closes it, or this limit. Its record is
-`<tools_dir>/repair/`.
+The millwright files a repair of the installed kit, or asks for a restart of what is down, and the kit does it within these
+limits, without waiting for the owner. Its record is `<tools_dir>/repair/`; `factory repair status` reads it.
 
 | Key | Default | Notes |
 | --- | --- | --- |
-| `window_minutes` | 60 | How long a repair window stays open when `--minutes` is not given. A whole number above 0. At the limit a repair the millwright had begun and not reported has the files it replaced put back. |
+| `tries` | 2 | How often the kit repairs one fault, or starts one thing again, before it stops and tells the owner. A fault is told by its cause (the function the diff changes, or what is started again), not by its words. A whole number above 0. |
+| `tries_days` | 7 | The days those tries are counted over. `factory repair again <cause>`, the owner's, starts the count again at once. A whole number above 0. |
+| `settle_minutes` | 30 | A restart of the whole factory tells nobody a new order, and waits this long for the turns under way to end before it ends the sessions. A whole number above 0. |
+| `old_days` | 14 | A repair is temporary: one that no release has replaced after this many days is told to the owner, once. A whole number above 0. |
 
 ## `[trade]` (v19.4)
 
