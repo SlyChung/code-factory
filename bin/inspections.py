@@ -950,8 +950,7 @@ def brief(config, oid, now=None, start=False):
             out.append("- ^%s %s%s%s" % (r["id"], specreqs.said(r, spec), " [test: %s]" % tests[r["id"]] if tests.get(r["id"]) else "",
                                          " [met at: %s]" % report["met"][r["id"]] if (report.get("met") or {}).get(r["id"])
                                          else ""))
-            then = (o if o.get("says") else specreqs.accepted(rec, r["id"], name, oid) or {}).get("says") or {}
-            if asked == CODE and then.get(r["id"]) not in (None, specreqs.words(spec.get(r["id"]))):
+            if asked == CODE and specreqs.judged_by_its_tests(rec, o, r["id"], spec):
                 out.append("  the spec changed it since its tests were accepted: judge the code by those tests; its task owes an order for the rest")
             out += [] if specreqs.is_removed(r) else _marks(r, asked, report.get("ran"), ran, r["id"] in (report.get("met") or {})) + [
                 "  " + l for l in specreqs.under(r, spec)] + _section(config, r, spec)

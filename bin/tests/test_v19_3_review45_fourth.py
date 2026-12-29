@@ -228,7 +228,7 @@ class ReplacesInTheStart(P.Planner):
                   "clock-store-commits-r1, clock-store-commits-r4\nReplaces: clock-store-commits-r1")
         job = self.jobs(NOW + 10 * MIN)[0]
         self.assertEqual(job["replaces"], ["clock-store-commits-r1"])
-        words = floor.moved_words(job, {"clock-store-commits-r1": ["p1-t2-builders"]})
+        words = floor.moved_words(job, {"clock-store-commits-r1": ["p1-t2-builders, done"]})
         self.assertIn("pending callout: clock-store-commits-r1, each changed by a new task", words)
         self.assertIn("a new task", words)
         self.assertIn("`add requirement <task> --spec <it>`", words)

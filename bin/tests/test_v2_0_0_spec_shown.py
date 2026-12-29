@@ -258,6 +258,27 @@ class TheThirtyEighthReview(S.Spec):
         subprocess.run(["git", "init", "-q", "-b", "main", self.repo], check=True)
         self.assertEqual(fleetcheck.check_tags(self.config()), [])
 
+    # the forty-seventh review
+    def test_a_code_order_says_its_tests_stand_on_the_old_words(self):
+        first = self.confirmed(covers=(R1, R2), kind="tests", one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        code = self.board.add_order(self.vault, S.TASK, "smiths", NOW, who="planner", covers=[R1, R2], after=[first], extra={"kind": "code"})
+        said = "the spec changed it since its tests were accepted"
+        self.assertNotIn(said, self.show(code))
+        self.spec(words={R1: "The clock shall commit twice."})
+        self.assertEqual(self.show(code).count(said + ": build to those tests"), 1)
+
+    def test_a_dropped_one_whose_callout_waits_takes_a_task_said_once(self):
+        import floor
+        self.board.met(self.vault, R1, "x:1", "planner", NOW)
+        self.spec(state="pending", callout=self.GONE % R1)
+        rec = self.rec()
+        for on, tail in ((S.TASK + ", done", True), (S.TASK, False)):
+            gone = floor.dropped(self.config(), rec, [R1], {R1: [on]})
+            self.assertEqual(gone, {R1: True})
+            said = floor.moved_words({"moved": [R1], "replaces": [R1], "commits": ["a"], "dropped": gone}, {R1: [on]})
+            self.assertNotIn("nothing to do", said)
+            self.assertEqual("each changed by a new task" in said, tail)
+
     def test_a_done_task_is_named_as_done_in_the_spec_job(self):
         import floor
         self.assertEqual(floor.carriers(self.rec(), [R1]), {R1: [S.TASK]})

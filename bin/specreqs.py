@@ -368,6 +368,13 @@ def conformance(vault, rec):
     return out
 
 
+def judged_by_its_tests(rec, o, rid, spec):
+    """Whether the spec changed a requirement since the tests a code order builds to were accepted."""
+    import places
+    then = (o if o.get("says") else accepted(rec, rid, places.repo_of(rec, o), o["id"]) or {}).get("says") or {}
+    return then.get(rid) not in (None, words(spec.get(rid)))
+
+
 def of_order(rec, o, spec):
     """What an order covers, word for word, [lines]: each requirement by its ID, the examples under it, and the frozen tests it
     may change, as the inspector is told them."""
@@ -378,6 +385,8 @@ def of_order(rec, o, spec):
         if r["id"] in covers:
             gap = " (a gap: factory board gap add)" if is_spec(r) and not is_removed(r) and r["id"] not in spec else ""
             out.append("^%s %s%s" % (r["id"], said(r, spec) if inspections.kind_of(o) == inspections.TESTS or not is_removed(r) or settled(r) else NO_ROW, gap))
+            if inspections.kind_of(o) == inspections.CODE and not is_removed(r) and judged_by_its_tests(rec, o, r["id"], spec):
+                out.append("  the spec changed it since its tests were accepted: build to those tests; its task owes an order for the rest")
             out += ["  " + l for l in under(r, spec)]
     return out + (inspections.may_lines(rec, spec, o, inspections.kind_of(o)) if out else [])
 

@@ -1535,7 +1535,8 @@ def moved_words(job, carried):
     """The spec job's start, on what moved (the review of #45, spec 9): the change orders' Moved lists, each with the
     tasks that carry it; exactly those only when no commit came by hand; and a change order that moved nothing says
     so, which no list cannot."""
-    built = job.get("replaces") or []          # the fourth review of #45 (4): a built section's change waits in a callout
+    built = [i for i in job.get("replaces") or [] if all(", done" in t for t in carried.get(i) or [])]       # an open one has it already
+    # the fourth review of #45 (4): a built section's change waits in a callout
     tail = ("; built, so its change waits in the page's pending callout: %s, each changed by a new task that "
             "lists it (`add requirement <task> --spec <it>`), never by the done task that carries it" % ", ".join(built)) if built else ""
     return _moved_words(job, carried) + tail
@@ -1936,11 +1937,11 @@ def moving(config, rec, spec):
 
 def dropped(config, rec, spec_ids, carried):
     """{those of them the spec no longer has, or has in a pending removal: whether a task is to list it again}: one no open
-    task lists and no test ever proved asks for nothing (board._listed refuses it)."""
+    task lists and no test ever proved asks for nothing (board._listed refuses it), but where a page's callout waits on its removal."""
     import specreqs
     spec = specreqs.read(config.vault_dir)
     before = specreqs.proved_before(config.vault_dir)
-    return {i: bool(any(t in rec.tasks for t in carried.get(i) or ()) or i in before or specreqs.accepted(rec, i) is not None)
+    return {i: bool(i in spec or any(t in rec.tasks for t in carried.get(i) or ()) or i in before or specreqs.accepted(rec, i) is not None)
             for i in spec_ids if specreqs.digest(spec.get(i)) == ""}
 
 

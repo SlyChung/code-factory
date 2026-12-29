@@ -499,7 +499,7 @@
  "bin:bin/tests/test_v2_0_0_spec_reviews_later.py::test_v2_0_0_spec_reviews_later.TheThirdReview": 7.5,
  "bin:bin/tests/test_v2_0_0_spec_reviews_since.py": 16.0,
  "bin:bin/tests/test_v2_0_0_spec_runs.py": 7.5,
- "bin:bin/tests/test_v2_0_0_spec_shown.py": 11.6,
+ "bin:bin/tests/test_v2_0_0_spec_shown.py": 11.9,
  "bin:bin/tests/test_v2_0_0_spec_tests.py::test_v2_0_0_spec_tests.ATaskListsIt": 4.7,
  "bin:bin/tests/test_v2_0_0_spec_tests.py::test_v2_0_0_spec_tests.FrozenTests": 7.5,
  "bin:bin/tests/test_v2_0_0_spec_tests.py::test_v2_0_0_spec_tests.OldTags": 4.5,

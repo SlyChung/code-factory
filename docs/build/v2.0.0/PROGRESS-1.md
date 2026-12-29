@@ -281,3 +281,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K4 and K5, the forty-sixth review: 4 findings, all real and fixed (4 tests failing on the code before, and a page): an order that
   retires tests is asked for none; a dropped requirement only done tasks had and no test proved asks the planner for nothing;
   `factory check` says nothing of tests an open task is to retire, nor of a repository with no commit yet.
+- 2026-12-29 K4 and K5, the forty-seventh review: 2 findings, both real and fixed (2 tests failing on the code before): a code order whose
+  requirement the spec changed since its tests says to build to those tests; the spec job says one thing of a dropped requirement whose
+  callout waits.
