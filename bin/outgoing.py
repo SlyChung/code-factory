@@ -25,7 +25,13 @@ SECRET_NAME = re.compile(r"pass|secret|token|key|credential|dsn|auth|salt|pwd", 
 ENV_LINE = re.compile(r"\s*(?:export\s+)?([\w.-]+)\s*[=:]\s*(.*?)\s*$")
 ESCAPE = re.compile(r"\\(x[0-9A-Fa-f]{1,2}|u\{[0-9A-Fa-f]{1,6}\}|u[0-9A-Fa-f]{1,4}|U[0-9A-Fa-f]{1,8}|[0-7]{1,3}|.)", re.S)
 ENV_FILES = [("" if n.startswith(".") else dot) + n for n in never_served.NEVER_NAMES if "env" in n for dot in ("", ".")]
+NO_SECRETS = (".example", ".sample", ".template",       # ... none in it, or none that can be read: encrypted, or an editor's
+              ".gpg", ".age", ".enc", ".asc", ".swp", ".swo", ".swn")
 READ_MOST = 4 * 1024 * 1024              # bytes of one secret file: a longer one counts as one that cannot be read
+
+
+class Unread(str):
+    """A reason that may be over by the next time: whoever asked asks again."""
 
 
 def secret_files(config):
@@ -42,7 +48,7 @@ def secret_files(config):
         base, star = (os.path.dirname(top), "/*") if os.path.basename(top) == "*" else (top, "")
         for name in ENV_FILES:
             out.update(glob.glob(glob.escape(base) + star + "/" + name))
-    return sorted(p for p in out if os.path.isfile(p) and not p.endswith((".example", ".sample", ".template")))
+    return sorted(p for p in out if os.path.isfile(p) and not p.endswith(NO_SECRETS))
 
 
 def _escaped(m):
@@ -152,7 +158,8 @@ def refusal(config, text):
         except FileNotFoundError:
             continue
         except OSError:                           # what it holds is not known, so neither is whether the text does
-            return "what may be a secret, as one of the factory's secret files cannot be read"
+            return Unread("what may be a secret, as one of the factory's secret files cannot be read (%s)"
+                          % os.path.relpath(path, config.root))
     if EMAIL_RE.search(text):
         return "an email address"
     if closing.reads_as_secret(text):

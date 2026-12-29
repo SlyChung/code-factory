@@ -82,9 +82,11 @@ OWNER_LINES = re.compile(r"lines-\d{4}-\d\d-\d\d\.log")    # v21.4 (K5): the wat
 # ... named, or their folder, in a text whose rest is worked out as it runs
 NAMES_LINES = re.compile(r"(?<![\w-])lines-(?=\d{4}-|(?:20\d{0,2})?(?:[$*?`\[]|\{\d))")      # in the text with its quotes out
 NAMES_WATCH = re.compile(r"/watch(?![\w.-])|(?<![\w.-])watch/|\b(?:cd|pushd)\s+[\"']?watch(?![\w.-])")
-NAMES_TRACKER = re.compile(r"(?<![\w.-])tracker/|/tracker(?![\w.-])")      # v2.0.0: the folder of the tracker's key
-# ... or as a text of its own put together with another, or handed to xargs
-JOINS_TRACKER = re.compile(r"[,+]\s*(['\"])tracker\1|(['\"])tracker\2\s*[,+]|(?<![\w.-])tracker(?![\w.-])[^\n]*\bxargs\b")
+# v2.0.0: the folder of the tracker's key, where a text goes on from the tools folder: a path that begins there (`tracker/x`,
+# `$D/tracker`), the word alone, or a text of its own put together with another
+LEADS_TO_TRACKER = re.compile(r"(?<![\w./-])(?:\./+)*tracker/|(?:\$\{?\w+\}?|[+`)%])\s*/+tracker(?![\w.-])")
+BARE_TRACKER = re.compile(r"(?<![\w./-])tracker(?![\w./-])")
+JOINS_TRACKER = re.compile(r"[,+]\s*(['\"])/*tracker/*\1|(['\"])/*tracker/*\2\s*[,+]")
 ENTERS = re.compile(r"(?<!\S)(?:cd|pushd|-C\S*|--directory|--chdir)(?![\w.-])")
 CLOSED = ("the command names, or takes in, a folder of the tracker's, where its key is: it is the owner's, and no agent "
           "opens it")
@@ -658,15 +660,18 @@ class Reader:
             return True
         inside = {c for c in cwds if under(c, self.tools)}
         tools = r"(?<![\w.-])(?:%s)(?![\w.-])" % "|".join(map(re.escape, sorted(self.tools_names)))
-        if (inside or re.search(tools, text)) and (NAMES_TRACKER.search(text) or
-                                                   ENTERS.search(text) and re.search(r"(?<![\w.-])tracker(?![\w.-])", text)):
-            return True
-        if (inside or re.search(tools, text)) and JOINS_TRACKER.search(command):
-            return True
-        worked = re.search(tools + r"/+[^\s/]*[$`]", text) or re.search(r"[$`]", text) and (       # `_tools/$d`, or the word
-            inside or re.search(tools, text)) and re.search(r"(?<![\w.-])tracker(?![\w.-])", text)       # put together
-        if worked:
-            return True
+        for word in re.split(r"[\s=;|&()<>@,:]+", text):         # a path that leads there, from the tools folder or out of one in it
+            m = re.search(tools + r"(/.*)", word)
+            paths = [self.tools + m.group(1)] if m else [os.path.join(c, word) for c in inside] if word.startswith("../") else []
+            if any(under(os.path.normpath(path), self.closed) for path in paths):
+                return True
+        if re.search(tools + r"/+[^\s/]*[$`]", text) or re.search(tools + r"/+[^\s\w./-]", text) and BARE_TRACKER.search(text):
+            return True                                          # `_tools/$d`, `echo tracker | xargs -I% cat _tools/%`
+        # the tools folder itself, not one in it: the rest of the text may go on from there
+        if self.tools in cwds or re.search(tools + r"/*(?![\w./-])", text):
+            if LEADS_TO_TRACKER.search(text) or BARE_TRACKER.search(text) and (
+                    ENTERS.search(text) or re.search(r"[$`]", text)) or JOINS_TRACKER.search(command):
+                return True
         words = [w for w in re.split(r"[\s=;|&()<>@,]+", text) if re.search(r"[*?\[{]", w)]
         paths = [os.path.join(self.tools, m.group(1)) for w in words for m in re.finditer(tools + r"/+(.*)", w)]
         paths += [os.path.join(c, w) for w in words for c in inside]

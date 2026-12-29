@@ -112,3 +112,9 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   the hook refuses the tracker's name put together with the tools folder's; going back to a release that does not close the
   folder names the key and says to revoke it. The test against the real library waits 90 s for it to load, and says so when it
   does not: beside a full machine it did not in 25.
+- 2026-12-29 K1, the twenty-fifth review: 2 findings, both real, each fixed (3 of 3 tests, one of them the read fence's own,
+  failing on the commit before). The hook follows a path to where it leads, and takes the bare word for the folder only
+  where the text names the tools folder itself: a product's own `src/tracker`, or the word in a search of the kit, goes on.
+  A secret file that cannot be read is named, and what it holds back is asked again; an encrypted file or an editor's holds
+  nothing. A quick run of the commit three before (8f9b7395): 10,109 run, 10,106 passed, 3 skipped (the retired verdict
+  template, the drain's python fallback, no python3.10).

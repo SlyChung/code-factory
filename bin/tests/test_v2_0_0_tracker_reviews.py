@@ -310,7 +310,8 @@ class TheSecondReview(Base):
         self.ask()
         self.pass_()
         self.assertEqual(self.far.tasks, [])
-        self.assertIn("cannot be read", self.letters()[0])
+        self.pass_(NOW + 31 * MIN)
+        self.assertIn("cannot be read (.env)", self.letters()[0])
 
     def test_the_status_file_names_it_too(self):
         import statusfile
@@ -1528,6 +1529,29 @@ class TheTwentyFourthReview(Base):
                 got = wayback.left_open(point, "abc")
             self.assertEqual(len(got), lines)
         self.assertEqual(wayback.left_open({"kit": self.tmp}, "abc"), [])
+
+
+class TheTwentyFifthReview(Base):
+    """What the twenty-fifth review of it found."""
+
+    def test_a_file_that_cannot_be_read_for_a_while_holds_nothing_for_good(self):
+        path = os.path.join(self.tmp, ".env.old")
+        with open(path, "wb") as h:
+            h.write(b"\0\1\2")
+        self.ask()
+        tracker.want_progress(self.config, "a", "Two orders finished.", NOW)
+        self.pass_()
+        self.assertEqual((self.far.tasks, self.far.lines), ([], []))
+        self.assertIn(".env.old", self.health()["text"])
+        os.unlink(path)
+        self.pass_(NOW + 6 * MIN)
+        self.assertEqual((len(self.far.tasks), self.far.lines, self.letters()), (1, ["Two orders finished."], []))
+
+    def test_an_encrypted_file_or_an_editor_s_holds_nothing(self):
+        for name in (".env.gpg", ".env.age", ".env.swp"):
+            with open(os.path.join(self.tmp, name), "wb") as h:
+                h.write(b"\0\1\2")
+        self.assertIsNone(outgoing.refusal(self.config, "Which paint?"))
 
 
 if __name__ == "__main__":

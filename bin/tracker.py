@@ -398,6 +398,8 @@ def _is_down(problem):
 def _say(config, session, key, post, now):
     import outgoing
     why = outgoing.refusal(config, post["text"])
+    if isinstance(why, outgoing.Unread):
+        raise Refused("not sent: it may hold %s" % why)
     with record(config) as r:
         live = r["posts"].get(key)
         if live is None or live.get("done"):
@@ -424,6 +426,8 @@ def _put_up(config, session, key, post, clock):
     import outgoing
     want = digest(post)
     why = outgoing.refusal(config, "%s\n%s" % (post["title"], post["text"]))
+    if isinstance(why, outgoing.Unread):
+        raise Refused("not sent: it may hold %s" % why)
     with record(config) as r:
         live = r["posts"].get(key)
         if live is None or live.get("down") or live["cards"] or digest(live) != want:

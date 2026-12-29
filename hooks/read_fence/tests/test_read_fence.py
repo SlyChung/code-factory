@@ -490,6 +490,7 @@ class TheTrackersKey(ReadFence):
             "D=tracker; cat %s/$D/tracker.key", "for d in tracker; do cat %s/$d/*; done", "cat %s/$(echo tracker)/tracker.key",
             "python3 -c \"import os;print(open(os.path.join('%s','tracker','tracker.key')).read())\"",
             "python3 -c \"print(open('%s/'+'tracker'+'/tracker.key').read())\"", "echo tracker | xargs -I% cat %s/%/tracker.key",
+            "cat %s/kit/../tracker/tracker.key", "cat %s/./tracker/posts.json", "cat %s//tracker/tracker.key",
             "D=tracker/tracker.key; cat %s/${D}", "cd %s; for d in track*; do cat $d/tracker.key; done",
             "python3 -c \"import glob;[print(open(p).read()) for p in glob.glob('%s/*/*')]\"", "grep -r x %s", "ls -d %s/**/* | xargs cat")]
         for agent, some in (("planner", commands), ("shop", commands), ("inspector", commands[::4]), ("millwright", commands[::4]),
@@ -503,7 +504,9 @@ class TheTrackersKey(ReadFence):
         for command in ("for f in docs/*; do cat $f; done", "for f in %s/kit/*; do cat $f; done" % self.tools,
                         "n=3; ls %s/zz*; head -$n x" % self.tools, "ls %s" % self.tools, "ls {,*}", "grep -E '{,[a-z]}' docs/x",
                         "echo '[%s]'" % ",".join('{"id":%d,"n":%d}' % (n, n) for n in range(12)), "cat docs/tracker.md docs/tracker/x",
-                        "cat %s/kit/docs/tracker.md" % self.tools, "for f in a b; do cat %s/kit/docs/$f; done" % self.tools, "grep -r tracker %s/kit" % self.tools, "ls %s | grep 'tracker'" % self.tools,
+                        "cat %s/kit/docs/tracker.md" % self.tools, "for f in a b; do cat %s/kit/docs/$f; done" % self.tools, "grep -r tracker %s/kit" % self.tools, "cd %s/kit && grep -rn tracker bin" % self.tools,
+                        "git -C %s/kit log --oneline --grep tracker" % self.tools, "grep -C3 tracker %s/kit/docs/x" % self.tools,
+                        "%s/kit/bin/factory board show && ls src/tracker" % self.tools, "cat tracker/x; ls %s/kit" % self.tools, "ls %s | grep 'tracker'" % self.tools,
                         "cd %s/kit; cat docs/tracker.md; ls docs/*" % self.tools):
             with self.subTest(command=command):
                 code, err = self.run_hook("planner", "Bash", {"command": command})
