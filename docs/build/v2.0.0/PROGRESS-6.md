@@ -75,3 +75,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 part 6, K1, review 16: 3 findings, all fixed, 3 tests failing first. No agent is down for its silence while the monitor
   says nothing or its turn runs; a restart that cannot be carried out for a fault of the kit's ends as failed after three looks and
   holds up no other; a repair's files go back whatever became of what was filed.
+- 2026-12-29 part 6, K1, review 17: 5 findings, all fixed, 7 tests failing first. The kit without the repair is a clean checkout, or the
+  repair is refused; an undo of the owner's ends a repair's suites, as an install does; a `factory down` whose mark cannot be written
+  says so and exits 1; a letter that cannot be written holds up no repair and no start; a repair's tests end with the kit that runs
+  them, killed or not (Linux). `test_v20_5_repair.py` is three files now, each under 30 s.

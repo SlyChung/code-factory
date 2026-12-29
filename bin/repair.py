@@ -48,6 +48,7 @@ BIN = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.dirname(BIN)
 
 TEST_TIMEOUT = 900             # a repair's own tests, on a throwaway copy or the installed kit, at most this long
+UNDO_SECONDS = 60                # the owner's undo waits this long for a repair's suites to stop (held)
 SUITES_TIMEOUT = 3 * 3600      # the suites of what it touches: all of them, where the kit cannot tell which cover it
 STOP_LOOK = 5                  # seconds between two looks at whether the owner stopped the factory while the suites run
 CARRY_TRIES = 2                # how often a repair the machine stopped half way is begun again
@@ -509,7 +510,7 @@ def tests_on_record():
         yield
         return
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "a", encoding="utf-8") as h:
+    with open(path, "a", encoding="utf-8") as h, a_stop_is_an_end():
         fcntl.flock(h, fcntl.LOCK_EX)
         before = children()
         orphans_come_here(True)
@@ -529,6 +530,36 @@ def orphans_come_here(on):
     import ctypes
     if ctypes.CDLL(None, use_errno=True).prctl(36, 1 if on else 0, 0, 0, 0) != 0 and on:
         raise lib().Failed("a repair's tests cannot be kept under the kit's own process (%s)" % os.strerror(ctypes.get_errno()))
+
+
+def ends_with_this():
+    """For a Popen: on Linux, PR_SET_PDEATHSIG: the tests end with this process, a SIGKILL of it included."""
+    if not sys.platform.startswith("linux"):
+        return None
+    import ctypes
+    import signal
+    prctl, me = ctypes.CDLL(None).prctl, os.getpid()
+
+    def begin():
+        prctl(1, int(signal.SIGKILL), 0, 0, 0)
+        if os.getppid() != me:                    # it ended before the line above
+            os._exit(1)
+    return begin
+
+
+@contextlib.contextmanager
+def a_stop_is_an_end():
+    """A SIGTERM ends this process by its `finally` blocks, which end the tests and take their folders away."""
+    import signal
+    import threading
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+    before = signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGTERM, before)
 
 
 def children():
@@ -664,7 +695,8 @@ def end_group(pid):
 def in_a_group(command, cwd, env):
     """subprocess.run in a session of its own, all of it ended with the command, whichever way that ends."""
     with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as h:
-        p = subprocess.Popen(command, cwd=cwd, stdout=h, stderr=h, env=env, stdin=subprocess.DEVNULL, start_new_session=True)
+        p = subprocess.Popen(command, cwd=cwd, stdout=h, stderr=h, env=env, stdin=subprocess.DEVNULL, start_new_session=True,
+                             preexec_fn=ends_with_this())
         try:
             p.wait(timeout=TEST_TIMEOUT)
         finally:
@@ -724,7 +756,13 @@ def run_suites(cwd, base, stop=lambda: None):
     fails = failing(cwd)
     if code != 1 or not fails:
         return code, said
-    git(cwd, "checkout", "--quiet", "--detach", base)        # what failed, run on the kit as it is: only what the repair breaks counts
+    # what failed, run on the kit without the repair: only what the repair breaks counts. A run may have left files of its own
+    there = git(cwd, "rev-parse", base + "^{commit}").stdout.strip()
+    for step in (["checkout", "--quiet", "--force", "--detach", base], ["clean", "-ffdq", "-e", ".test-run"]):
+        if git(cwd, *step).returncode != 0:
+            return code, said
+    if not there or git(cwd, "rev-parse", "HEAD").stdout.strip() != there or git(cwd, "status", "--porcelain").stdout.strip():
+        return code, said
     again, _ = one_run(cwd, ["--failed"], stop)
     before = failing(cwd) if again in (0, 1) else set()
     if fails - before:
@@ -747,7 +785,7 @@ def one_run(cwd, args, stop):
     with open(log, "w+", encoding="utf-8", errors="replace") as h, tests_on_record():
         # a session of its own, ended whole: a run that is stopped leaves nothing behind it
         p = subprocess.Popen([sys.executable, "-B", "run_tests.py"] + args + ["--quiet"], cwd=cwd, stdout=h, stderr=h,
-                             stdin=subprocess.DEVNULL, env=clean_env(), start_new_session=True)
+                             stdin=subprocess.DEVNULL, env=clean_env(), start_new_session=True, preexec_fn=ends_with_this())
         end = time.monotonic() + SUITES_TIMEOUT
         try:
             while True:
@@ -1186,14 +1224,18 @@ def held(config, now=None):
     import halt
     import restarts
     return halt.door(config) or ("the owner stopped the factory (factory down)" if restarts.stopped(config) else
-                                 installing(config, now) or install_waits(config))
+                                 installing(config, now) or waits_for_it(config))
 
 
-def install_waits(config):
-    """An install the owner said yes to holds this lock while it waits for the kit (fleetkit.hold_kit)."""
+def waits_for_it(config):
+    """What the kit's work on a repair makes way for: an install the owner said yes to and an undo of theirs hold a lock while
+    they wait for it (fleetkit.hold_kit, main); a repair said not to mend its fault is taken out before another is tried."""
     import restarts
-    with restarts.worker(config, "install") as free:
-        return None if free else "an install waits for it"
+    for kind, what in (("install", "an install"), ("undo", "an undo")):
+        with restarts.worker(config, kind) as free:
+            if not free:
+                return what + " waits for it"
+    return next(("%s is taken out first" % p["id"] for p in filed(config) if p.get("state") == "undo"), None)
 
 
 def tell_undone(config, p):
@@ -1725,7 +1767,7 @@ def body(argv, ctx):
         elif cmd == "undo" and len(rest) == 1:
             owner_only("undo")
             import restarts
-            with restarts.worker(config, wait=30) as got:
+            with restarts.worker(config, "undo", wait=30), restarts.worker(config, wait=UNDO_SECONDS) as got:
                 if not got:
                     refuse("the kit is at work on a repair or a restart (factory repair status): try again when it is done")
                 after = (lambda files: restarts.after_repair(config, files))

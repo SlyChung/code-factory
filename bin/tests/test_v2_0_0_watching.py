@@ -511,6 +511,15 @@ class WhoWatchesIt(R.Base):
             self.assertEqual([r["state"] for r in restarts.requests(c)], ["failed", "done"])
             self.assertIn("no factory-up", restarts.requests(c)[0]["said"])
 
+    def test_a_letter_that_cannot_be_written_holds_up_no_start_and_no_repair(self):
+        import fleetwatch
+        import restarts
+        seen = []
+        with mock.patch.object(restarts, "watch_over", lambda *a, **k: seen.append("over") or []), \
+                mock.patch.object(repair, "health", side_effect=OSError("no mailbox")):
+            self.assertIn("failed: OSError", fleetwatch.repair_pass(self.config(), time.time())[-1][1])
+        self.assertEqual(seen, ["over"])
+
     def test_never_two_watchers(self):
         import restarts
         one = restarts.one_watcher(self.config(), wait=0)

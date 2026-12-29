@@ -200,7 +200,11 @@ read_asked() {
   ASKED="$({ selected "$@" 2>/dev/null | cut -f1; echo "$EVERYONE"; } | while read -r name; do printf '%s\t%s\n' "$name" "$(down_mark "$name")"; done)"
 }
 put()        { printf '%s\n' "$2" > "$1.$$" && mv -f "$1.$$" "$1"; }      # whole, for whoever reads it meanwhile
-leave_mark() { [ ! -d "$LAUNCH_DIR" ] || put "$LAUNCH_DIR/$1.owner" "$(date +%s)-$$-$RANDOM"; }
+leave_mark() {                                            # without it the kit's own timer would start again what is closed here
+  mkdir -p "$LAUNCH_DIR" && put "$LAUNCH_DIR/$1.owner" "$(date +%s)-$$-$RANDOM" || {
+    warn "$1: that you stopped it could not be written in $LAUNCH_DIR: the kit may start it again (factory halt stops the kit too)"
+    UNMARKED=1; }
+}
 undo_down() {                                             # never an older mark over a newer one's undoing
   local mark
   [ -z "${FACTORY_START_WAIT:-}" ] || return 0             # the watcher's; CLAUDE_ARGS alone is the owner's too
@@ -658,7 +662,7 @@ cmd_begin() {
 }
 
 cmd_down() {
-  local name dir env model type rc=0 r
+  local name dir env model type rc=0 r UNMARKED=""
   if [ -n "$OWNERS_DOWN" ]; then           # v21.10: all of them first: a stop takes seconds, and a start may be at the next
     [ "$#" -gt 0 ] || leave_mark "$EVERYONE"
     while IFS=$'\t' read -r name dir env model type; do leave_mark "$name"; done < <(selected "$@")
@@ -669,6 +673,7 @@ cmd_down() {
     [ "$r" -eq 0 ] || rc="$r"
   done < <(selected "$@")
   [ "$rc" -eq 2 ] && warn "one or more agents were killed rather than exiting cleanly"
+  [ -z "$UNMARKED" ] || [ "$rc" -ne 0 ] || rc=1
   return "$rc"
 }
 

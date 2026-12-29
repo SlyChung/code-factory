@@ -759,7 +759,7 @@ class ApplyTests(Kit):
             self.assertEqual(code, 2, "%s: %s" % (args, out))
             self.assertIn(why, out, args)
         # v20.5 (K4): a kit changed by hand is no longer refused: the install names it, keeps it in the way back and
-        # lands clean (test_v20_5_repair.Install)
+        # lands clean (test_v2_0_0_repair_install.Install)
         self.assertEqual(self.release(), "v0")
         self.assertEqual(self.calls_text(), "")
 

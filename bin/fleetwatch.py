@@ -1366,11 +1366,11 @@ def repair_pass(config, now, loop=True):
     try:
         import repair
         import restarts
-        old, out = repair.health(config, now), []
+        out = [("repair", line) for line in restarts.watch_over(config, now, loop=loop)]      # first: a letter that cannot be written
+        old = repair.health(config, now)          # holds up no start and no repair
         if old:
             with restarts.worker(config) as got:          # it writes the record the worker writes
                 out += [("repair", line) for line in repair.tell_old(config, old, now)] if got else []
-        out += [("repair", line) for line in restarts.watch_over(config, now, loop=loop)]
         own_failure("repair")
         return out
     except Exception as problem:

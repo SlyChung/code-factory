@@ -595,6 +595,18 @@ class Failed(Real):
         self.assertIn("store: not started: factory down closed it meanwhile", err)
         self.assertEqual((code, self.state("store")), (1, "down"))
 
+    def test_a_down_that_cannot_be_written_down_is_said(self):
+        # v2.0.0 (part 6, K1): the kit's timer starts what the owner stopped by no mark of theirs
+        folder = os.path.join(self.config().at_root(self.config().layout["tools_dir"]), "launch")
+        self.assertEqual(self.run_up("down")[0], 0)
+        self.assertTrue(os.path.exists(os.path.join(folder, "+all.owner")), "a factory never started has no folder yet")
+        shutil.rmtree(folder)
+        with open(folder, "w"):
+            pass
+        code, out, err = self.run_up("down")
+        self.assertEqual(code, 1)
+        self.assertIn("the kit may start it again", err)
+
     def test_a_down_during_a_restart_is_not_undone_by_it(self):
         # the second review of v21.10: the restart read which downs came before it only once its own was over
         self.assertEqual(self.run_up("up", "store")[0], 0)

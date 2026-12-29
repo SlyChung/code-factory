@@ -702,6 +702,57 @@ class TheCopy(R.Base):
             self.assertEqual(got[0], code, got[1])
             self.assertTrue(got[1].endswith(words), got[1])
 
+    def test_a_suite_that_changes_what_the_repair_changes_hides_no_fault_of_it(self):
+        runner = ("import json, os, sys\nbad = 'fixed' in open('it.txt').read()\nopen('it.txt', 'a').write('left')\nopen('more', 'w').close()\n"
+                  "os.makedirs('.test-run', exist_ok=True)\n"
+                  "json.dump({'state': 'finished', 'failures': [{'suite': 'bin', 'piece': 'a', 'id': 'a'}] * bad,\n"
+                  "           'pieces': [{'name': 'a', 'status': 'failed' if bad else 'ok'}]}, open('.test-run/result.json', 'w'))\nsys.exit(bad)\n")
+        for rel, text in (("run_tests.py", runner), ("it.txt", ""), (".gitignore", ".test-run\n")):
+            with open(os.path.join(self.kit, rel), "w") as h:
+                h.write(text)
+        self.git("add", "-A")
+        self.git("commit", "-qm", "a suite that leaves things behind")
+        copy = repair.throwaway(self.kit)
+        self.addCleanup(shutil.rmtree, os.path.dirname(copy), ignore_errors=True)
+        with open(os.path.join(copy, "it.txt"), "w") as h:
+            h.write("fixed")
+        repair.git(copy, "commit", "-q", "-a", "-m", "the repair")
+        got = repair.run_suites(copy, "HEAD~1")
+        self.assertEqual(got[0], 1, got[1])
+        self.assertIn("the repair's own: bin: a", got[1])
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "a process that ends with its parent is Linux's")
+    def test_the_tests_end_with_the_kit_that_runs_them_however_it_ends(self):
+        import signal
+        import subprocess
+        note = os.path.join(self.tmp, "pid")
+        test = "import os, time\nopen(%r, 'w').write(str(os.getpid()))\ntime.sleep(300)\n" % note
+        code = ("import sys; sys.path[:0] = [%r, %r]; import repair\nwith repair.tests_on_record():\n    try:\n        repair.in_a_group("
+                "[sys.executable, '-c', %r], '/', None)\n    finally:\n        print('ended')\n" % (BIN, os.path.join(KIT, "hooks"), test))
+        for sign, said in ((signal.SIGKILL, ""), (signal.SIGTERM, "ended")):
+            with self.subTest(sign=sign):
+                p = subprocess.Popen([sys.executable, "-c", code], env=dict(os.environ, FACTORY_TOML=self.toml), stdout=subprocess.PIPE, text=True)
+                while not os.path.exists(note) or not os.path.getsize(note):
+                    time.sleep(0.05)
+                with open(note) as h:
+                    pid = int(h.read())
+                os.remove(note)
+                p.send_signal(sign)
+                self.assertEqual(p.communicate(timeout=30)[0].strip(), said)
+                end = time.monotonic() + 5
+                while time.monotonic() < end and self.runs(pid):
+                    time.sleep(0.05)
+                self.addCleanup(lambda pid=pid: self.runs(pid) and os.kill(pid, signal.SIGKILL))
+                self.assertFalse(self.runs(pid))
+
+    @staticmethod
+    def runs(pid):
+        try:
+            with open("/proc/%d/stat" % pid) as h:
+                return h.read().rsplit(")", 1)[1].split()[0] != "Z"
+        except OSError:
+            return False
+
     def test_the_suites_end_when_the_owner_stops_the_factory(self):
         import restarts
         p, began = self.read(), time.monotonic()
