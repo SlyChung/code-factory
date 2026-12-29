@@ -490,6 +490,9 @@ def spaces_here(config, stem, directory, which=None):
     import spaces
     out = {}
     top = os.path.realpath(directory)
+    if spaces.linked(top):
+        lib().refuse("%s is a worktree of another repository, and a space is a repository of its own: make the trade in the "
+                     "repository's folder" % top)
     inner = []
     if spaces.is_repository(top) and which != "itself":
         inner = [r for d in sorted(os.scandir(top), key=lambda d: d.name) if d.is_dir(follow_symlinks=False) and d.name[0] != "."

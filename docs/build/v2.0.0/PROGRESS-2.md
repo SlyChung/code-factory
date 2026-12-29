@@ -38,3 +38,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29, K1, review 8: 3 findings, all real, 2 tests failing before the fixes. An order of no known repository is strict where
   only `board.vault_strict` is set too; Health names a task its space holds, after `floor.stall_hours`, with why; one whose order
   is in hand is no job of the planner's until that ends, as a task is given away only then.
+- 2026-12-29, K1, review 9: 1 finding, real, its test failing before the fix: `factory new trade` in a folder that is a worktree of
+  another repository is refused.

@@ -270,6 +270,13 @@ class NewTests(Factory):
             self.assertEqual(list(tomllib.load(h)["spaces"]), ["alpha"])
         self.assertFalse(os.path.exists(self.P("store/alpha-fix/CLAUDE.md")))
 
+    def test_a_trade_s_folder_that_is_a_worktree_is_refused(self):
+        self.repository("shop")
+        subprocess.run(["git", "-C", self.P("shop"), "worktree", "add", "-q", "-b", "fix", self.P("store")], check=True, capture_output=True)
+        code, out = self.run_cmd("fleet-agent-new", "trade", "store", "--dir", "store", "--apply", "--repositories", "itself")
+        self.assertEqual((code, "is a worktree of another repository" in out), (2, True), out)
+        self.assertFalse(os.path.exists(self.P("store/CLAUDE.md")))
+
     def test_a_repository_on_no_branch_with_no_main_is_refused(self):
         self.repository("store/alpha", "master")
         subprocess.run(["git", "-C", self.P("store/alpha"), "checkout", "-q", "--detach"], check=True, capture_output=True)
