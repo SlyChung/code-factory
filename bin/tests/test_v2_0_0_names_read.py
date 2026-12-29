@@ -198,10 +198,20 @@ class TheFloorsCommands(S.VaultSpec):
         self.assertEqual([j["hand"] for j in floor.spec_jobs(config, seen)], [1])
 
     def test_a_new_order_goes_to_its_task_s_agent(self):
-        r = self.run_factory("order", "new", "t2", "readers", where="planner")
-        self.assertIn("p1-t2-builders is builders's", r.stdout + r.stderr)
-        r = self.run_factory("order", "new", "t2", "builders", where="planner")
-        self.assertIn("p1-t2-wo", r.stdout, r.stderr)
+        import contextlib
+        import io
+        import unittest.mock as mock
+        import factory_config
+        import floor
+        config, out = factory_config.load(self.toml), io.StringIO()
+
+        def refuse(why):
+            raise SystemExit(why)
+        with mock.patch.object(floor, "lib", lambda: mock.Mock(config=lambda: config, refuse=refuse)), contextlib.redirect_stdout(out):
+            with self.assertRaisesRegex(SystemExit, "p1-t2-builders is builders's"):
+                floor.order_body(["new", "t2", "readers"], None)
+            floor.order_body(["new", "t2", "builders"], None)
+        self.assertRegex(out.getvalue(), "^p1-t2-wo[0-9]+-work\n$")
 
     def test_an_order_is_named_in_either_form(self):
         import factory_config
