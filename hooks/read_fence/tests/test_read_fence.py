@@ -459,7 +459,7 @@ class TheTrackersKey(ReadFence):
     puts it."""
 
     def test_no_agent_reads_it(self):
-        for where, more in (("_tools/tracker/key", ""), ("_tools/private/door.txt", '\n[tracker]\nkey_file = "%s"\n')):
+        for where, more in (("_tools/tracker/tracker.key", ""), ("_tools/private/his.key", '\n[tracker]\nkey_file = "%s"\n')):
             path = self.P(where)
             os.makedirs(os.path.dirname(path))
             with open(path, "w") as h:

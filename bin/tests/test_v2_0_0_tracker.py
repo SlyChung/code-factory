@@ -102,7 +102,7 @@ class UpAndDown(Base):
         self.pass_()
         self.pass_(NOW + HOUR)
         self.assertEqual([t["title"] for t in self.far.tasks], ["Which paint?"])
-        self.assertIn("ref q1", self.far.tasks[0]["notes"])
+        self.assertRegex(self.far.tasks[0]["notes"], r"ref \w{12}$")
         self.assertEqual(self.far.tasks[0]["labels"], ["factory"])
         tracker.settled(self.config, "q1", NOW + HOUR)
         self.pass_(NOW + HOUR)
@@ -370,6 +370,167 @@ class ItsBadDays(Base):
         [t.start() for t in both]
         [t.join() for t in both]
         self.assertEqual(len(self.far.tasks), 1)
+
+
+class TheFirstReview(Base):
+    """What the first review of it found."""
+
+    def test_an_empty_setting_stops_nothing(self):
+        with open(os.path.join(self.tmp, ".env"), "w") as h:
+            h.write("EMPTY=\nALSO=\"\"\n")
+        self.ask()
+        self.pass_()
+        self.assertEqual(len(self.far.tasks), 1)
+
+    def test_a_fault_of_the_kit_s_own_is_said_and_holds_up_no_other(self):
+        real = outgoing.refusal
+        with mock.patch.object(outgoing, "refusal", lambda c, t: 1 / 0 if "glue" in t else real(c, t)):
+            self.ask(key="a", title="Which glue?")
+            self.ask(key="b")
+            self.pass_()
+            self.assertEqual([t["title"] for t in self.far.tasks], ["Which paint?"])
+            self.assertEqual(self.health()["tone"], "red")
+            self.pass_(NOW + HOUR)
+        self.assertIn("Which glue?", self.letters()[0])
+
+    def test_a_pass_that_dies_shows_on_health_until_one_does_not(self):
+        with mock.patch.object(tracker, "flush", side_effect=IndexError), self.assertRaises(IndexError):
+            tracker.main(["pass"])
+        self.assertIn("fails since", self.health()["text"])
+        self.pass_()
+        self.assertEqual(self.health()["tone"], "green")
+
+    def test_the_key_is_in_a_file_the_mcp_server_never_serves(self):
+        import never_served
+        self.assertTrue(never_served.secret_name(os.path.basename(self.config.tracker["key_file"])))
+        with self.assertRaises(factory_config.ConfigError):
+            self.settings(more='key_file = "_tools/tracker/door"')
+
+    def test_one_that_fails_every_time_holds_up_no_other(self):
+        self.ask(key="a")
+        self.pass_()
+        tracker.settled(self.config, "a", NOW)
+        self.far.fails = {"finish_task": (500, -32603)}
+        self.ask(key="b", title="Which glue?", now=NOW + 1)
+        self.pass_(NOW + 1)
+        self.assertEqual([t["title"] for t in self.far.tasks], ["Which paint?", "Which glue?"])
+        self.assertEqual(self.letters(), [])
+
+    def test_one_never_answered_goes_after_the_rest(self):
+        self.ask(key="a")
+        self.pass_()
+        tracker.settled(self.config, "a", NOW)
+        self.far.lose = 1
+        self.pass_(NOW + 1)
+        self.ask(key="b", title="Which glue?", now=NOW + 2)
+        self.far.lose = 0
+        run = self.far.run
+        self.far.run = lambda name, a: 1 / 0 if name == "finish_task" else run(name, a)      # and no answer
+        self.pass_(NOW + 6 * MIN)
+        self.assertEqual([t["title"] for t in self.far.tasks], ["Which paint?", "Which glue?"])
+
+    def test_going_back_a_release_leaves_the_record_as_it_is(self):
+        import wayback
+        got = wayback.owner_records(self.config)
+        self.assertLessEqual({tracker.posts_path(self.config), self.config.at_root(self.config.tracker["key_file"])}, got)
+
+    def test_a_caller_that_waits_does_not_look_too_soon(self):
+        self.settings(find=trackers.FIND)
+        self.far.lose = 1
+        run, late = self.far.run, []
+        self.far.run = lambda name, a: late.append((name, a)) or {} if name == "add_task" else run(name, a)
+        put = lambda t: tracker.notice(self.config, "d1", "t", "x", now=t)          # noqa: E731
+        self.assertFalse(put(NOW))
+        self.far.run = run
+        self.assertFalse(put(NOW + 1))
+        self.assertEqual(self.far.tasks, [])
+        self.far.run("add_task", late[0][1])          # it lands
+        self.assertTrue(put(NOW + 11 * MIN))
+        self.assertEqual(len(self.far.tasks), 1)
+
+    def test_a_change_asked_for_at_every_turn_is_mailed(self):
+        self.ask()
+        self.pass_()
+        self.far.stop()
+        for t in range(6, 60, 6):
+            self.ask(text="Changed.", now=NOW + t * MIN)
+            self.pass_(NOW + t * MIN)
+        self.assertEqual(len(self.letters()), 1)
+
+    def test_one_settled_just_before_it_is_sent_is_not_sent(self):
+        real = outgoing.refusal
+
+        def meanwhile(config, text):
+            tracker.settled(config, "q1", NOW)
+            return real(config, text)
+        self.ask()
+        with mock.patch.object(outgoing, "refusal", meanwhile):
+            self.pass_()
+        self.assertEqual(self.far.tasks, [])
+
+    def test_looking_for_one_never_finds_another(self):
+        self.settings(find=trackers.FIND)
+        self.ask(key="q10", title="Ten")
+        self.pass_()
+        self.far.lose, run = 1, self.far.run
+        self.far.run = lambda name, a: {} if name == "add_task" else run(name, a)
+        self.ask(key="q1", title="One")
+        self.pass_()
+        self.far.run = run
+        self.pass_(NOW + 11 * MIN)
+        self.assertEqual([t["title"] for t in self.far.tasks], ["Ten", "One"])
+
+    def test_another_tracker_knows_nothing_of_the_old_one_s(self):
+        self.ask(key="a")
+        self.ask(key="b", title="Which glue?")
+        self.pass_()
+        tracker.settled(self.config, "a", NOW)
+        self.far.stop()
+        self.far = trackers.Tracker().start()
+        self.addCleanup(self.far.stop)
+        self.settings()
+        self.far.run("add_task", {"title": "the owner's own"})
+        self.pass_(NOW + 1)
+        self.assertEqual([t["title"] for t in self.far.open_tasks()], ["the owner's own", "Which glue?"])
+
+    def test_an_answer_in_one_text_wrapped_by_its_library(self):
+        self.far.wrap = True
+        self.ask()
+        self.pass_()
+        self.assertEqual(tracker._entry(self.config, "q1")["up"]["id"], "T-1")
+
+    def test_a_busy_tracker_has_refused_nothing(self):
+        self.ask()
+        self.pass_()
+        tracker.settled(self.config, "q1", NOW)
+        self.far.fails = {"finish_task": (429, -32000)}
+        for h in range(1, 9):
+            self.pass_(NOW + h * HOUR)
+        self.far.fails = {}
+        self.pass_(NOW + 10 * HOUR)
+        self.assertEqual(self.far.open_tasks(), [])
+
+    def test_an_older_server_that_fails_on_what_it_does_not_know(self):
+        self.far.legacy = True
+        for status in (200, 500, 400):
+            with self.subTest(status=status):
+                self.far.fails = {"server/discover": (status, -32603)}
+                self.ask(key="k%d" % status)
+                self.assertEqual(self.pass_(NOW), [("tracker", "k%d: up" % status)])
+
+    def test_a_secret_in_another_folder_of_an_agent_s(self):
+        os.makedirs(os.path.join(self.tmp, "kiln", "shop"))
+        with open(os.path.join(self.tmp, "kiln", "shop", ".env"), "w") as h:
+            h.write("DB_PASSWORD=plainwords\n")
+        self.settings(rest='\n[agents.potters]\ntype = "trade"\nalso_dirs = ["kiln"]\n')
+        self.assertIn("secret files", outgoing.refusal(self.config, "sign in with plainwords") or "")
+
+    def test_the_line_that_closes_a_delivery_is_read_too(self):
+        self.settings(rest=trackers.INBOX)
+        self.far.run("add_task", {"title": "A plan"})
+        with tracker.client(self.config) as session, self.assertRaises(trackermcp.Refused):
+            tracker.close(self.config, session, "T-1", "as ann@example.invalid asked")
+        self.assertEqual(len(self.far.open_tasks()), 1)
 
 
 class WithNoTracker(Base):

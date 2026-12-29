@@ -77,7 +77,7 @@ OWNER_FILES = ("monitor/devices.json", "watch/reads.jsonl", "watch/pokes.jsonl",
                "mcp/calls.jsonl", "mcp/secret.env", "mcp/server.log",             # v18.7 (K1.5, K3)
                "monitor/figures.json",
                "monitor/front-door.key",                                         # v21.1 (K1), and wherever the setting puts it
-               "tracker/key")                                                    # v2.0.0 (part 5, K1), the same
+               "tracker/tracker.key")                                                    # v2.0.0 (part 5, K1), the same
 OWNER_LINES = re.compile(r"lines-\d{4}-\d\d-\d\d\.log")    # v21.4 (K5): the watcher's printed lines, one file a day, in watch/
 # ... named, or their folder, in a text whose rest is worked out as it runs
 NAMES_LINES = re.compile(r"(?<![\w-])lines-(?=\d{4}-|(?:20\d{0,2})?(?:[$*?`\[]|\{\d))")      # in the text with its quotes out

@@ -2076,7 +2076,7 @@ def v21_1_front_door():
 
 def v2_0_0_tracker():
     """v2.0.0 (part 5, K1): the owner's tracker: its key and the record of what is up are no agent's to write."""
-    for name in ("key", "posts.json"):
+    for name in ("tracker.key", "posts.json"):
         record = P("_tools/tracker/" + name)
         for agent in AGENTS:
             W("v2.0.0 the tracker's %s is never an agent's" % name, agent, record, 2)

@@ -76,6 +76,8 @@ class Tracker:
         self.lose = 0                        # this many answers never sent, the tool having run
         self.refuse = None                   # a tool's own refusal, said
         self.status = None                   # an HTTP status answered instead of anything
+        self.fails = {}                      # {a tool or a method: (HTTP status, JSON-RPC code)} answered for it
+        self.wrap = False                    # its tools answer in one text, as a library wraps it
         self.mirror = False                  # the tool wants an argument in a header too
         self.no_id = False                   # it takes a task and does not say which it is
         self.port = 0
@@ -136,6 +138,9 @@ class Tracker:
 
         def error(code, said, status=400):
             self.send(http, status, {"jsonrpc": "2.0", "id": m.get("id"), "error": {"code": code, "message": said}})
+        if (p.get("name") or method) in self.fails:
+            status, code = self.fails[p.get("name") or method]
+            return error(code, "slow down", status)
         if self.legacy:
             if method == "initialize":
                 return result({"protocolVersion": "2025-11-25", "capabilities": {}, "serverInfo": {"name": "x", "version": "1"}},
@@ -172,6 +177,9 @@ class Tracker:
             http.connection.close()
             http.close_connection = True
             return None
+        if self.wrap:
+            return result({"content": [{"type": "text", "text": json.dumps(got)}],
+                           "structuredContent": {"result": json.dumps(got)}})
         return result({"resultType": "complete", "content": [{"type": "text", "text": json.dumps(got)}]})
 
     def run(self, name, a):

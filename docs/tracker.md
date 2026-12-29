@@ -11,7 +11,7 @@ and Health says since when.
 
 1. Write the `[tracker]` table (below) in `factory.toml`.
 2. In your own shell, `factory tracker key` asks for the tracker's key, unseen, and keeps it in
-   `<tools_dir>/tracker/key` (mode 600).
+   `<tools_dir>/tracker/tracker.key` (mode 600).
 3. `factory tracker check` opens the tracker, finds each tool the table names, compares what it is given with what it
    takes, and lists the deliveries. It posts nothing.
 
@@ -35,7 +35,7 @@ The first three are required; the last three come together or not at all. Two mo
 (`{id}`, `{line}`), a document sent back with its task left open, and `[tracker.kit]` (as `notice`), where a notice
 about the kit itself goes.
 
-`{key}` in `args` is the notice's own reference (never the tracker's key). An answer is read at a dotted path, a
+`{key}` in `args` is the notice's own reference, twelve letters and digits no other notice has (never the tracker's key). An answer is read at a dotted path, a
 number for a place in a list: `task.id`, `tasks.0.id`.
 
 ```toml
@@ -61,6 +61,9 @@ id = "tasks.0.id"
 tool = "complete_task"
 args = { id = "{id}" }
 ```
+
+**Before you point the kit at another tracker,** take down what is up on the old one: the kit forgets those notices, and
+puts the ones still wanted up on the new one.
 
 `find` says how to look for a notice whose answer was lost. Without it such a notice is never sent again, and a letter
 in your mailbox says it may be up.

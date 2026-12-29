@@ -1057,10 +1057,13 @@ class Config:
         def no(what):
             raise ConfigError("%s: tracker.%s (docs/tracker.md)" % (self.path, what))
         tools = self.at_root(self.layout["tools_dir"])
-        t.setdefault("key_file", self.layout["tools_dir"] + "/tracker/key")
+        t.setdefault("key_file", self.layout["tools_dir"] + "/tracker/tracker.key")
         if not (isinstance(t["key_file"], str) and t["key_file"] and os.path.realpath(
                 self.at_root(t["key_file"])).startswith(os.path.realpath(tools) + os.sep)):
             no("key_file %r is a path under layout.tools_dir, where no agent's lane reaches" % (t["key_file"],))
+        import never_served
+        if not never_served.secret_name(os.path.basename(t["key_file"])):
+            no("key_file %r is a name the factory's MCP server never serves, like tracker.key" % t["key_file"])
         for key in t:
             if key not in DEFAULTS["tracker"] and key != "key_file" and key not in TRACKER_OPS:
                 no("%s is no setting of the tracker's" % key)

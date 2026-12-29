@@ -24,13 +24,19 @@ META = "io.modelcontextprotocol/"
 CLIENT = {"name": "code-factory", "version": "2"}
 CAP = 4 * 1024 * 1024                    # bytes of one answer
 UNSENT = (401, 403, 404, 405, 406, 408, 413, 415, 429, 503)      # the server says it did not take the call
+BUSY = (408, 429, 503)                   # ... for now, whatever its answer's body says
 MISMATCH = -32020                        # 2026-07-28: a parameter wanted in a header too
 INTERNAL = -32603
 KEY_SHOWN = "(the key)"
 
 
 class Trouble(Exception):
-    """One line for a person, with nothing of the key in it."""
+    """One line for a person, with nothing of the key in it. code: the JSON-RPC error's; status: the HTTP answer's; both
+    None when no answer came."""
+
+    def __init__(self, text, code=None, status=None):
+        super().__init__(text)
+        self.code, self.status = code, status
 
 
 class Down(Trouble):
@@ -42,9 +48,7 @@ class Lost(Trouble):
 
 
 class Refused(Trouble):
-    def __init__(self, text, code=None):
-        super().__init__(text)
-        self.code = code
+    pass
 
 
 def _header(value):
@@ -209,22 +213,24 @@ class Client:
     def _result(self, status, answer):
         error = (answer or {}).get("error")
         if status in (401, 403):
-            raise Down("the tracker refused the key (HTTP %d)" % status)
+            raise Down("the tracker refused the key (HTTP %d)" % status, status=status)
+        if status in BUSY:
+            raise Down("the tracker is busy (HTTP %d)" % status, status=status)
         if isinstance(error, dict):
-            said = self.clean(error.get("message") or "no reason given")
-            if error.get("code") == INTERNAL or status >= 500 and status not in UNSENT:
-                raise Lost("the tracker failed while it worked: %s" % said)
-            raise Refused("the tracker refused it: %s" % said, error.get("code"))
+            said, code = self.clean(error.get("message") or "no reason given"), error.get("code", 0)
+            if code == INTERNAL or status >= 500:
+                raise Lost("the tracker failed while it worked: %s" % said, code, status)
+            raise Refused("the tracker refused it: %s" % said, code, status)
         if status in UNSENT:
-            raise Down("the tracker did not take it (HTTP %d)" % status)
+            raise Down("the tracker did not take it (HTTP %d)" % status, status=status)
         if status >= 500:
-            raise Lost("the tracker failed (HTTP %d)" % status)
+            raise Lost("the tracker failed (HTTP %d)" % status, status=status)
         if not 200 <= status < 300:
             raise Down("the tracker answered HTTP %d%s" % (
-                status, ": a redirect is not followed" if 300 <= status < 400 else ""))
+                status, ": a redirect is not followed" if 300 <= status < 400 else ""), status=status)
         result = (answer or {}).get("result")
         if not isinstance(result, dict):
-            raise Lost("the tracker's answer cannot be read")
+            raise Lost("the tracker's answer cannot be read", status=status)
         return result
 
     # ------------------------------------------------------------ the exchange
@@ -236,10 +242,9 @@ class Client:
             try:
                 if MODERN in (self.ask("server/discover").get("supportedVersions") or ()):
                     return
-            except Refused:
-                pass                              # an older server answers that it knows no such method, or no such version
-            except (Down, Lost) as problem:
-                if not re.search(r"HTTP (?:4(?!01|03|29)\d\d|500)|cannot be read", str(problem)):
+            except Trouble as problem:            # an older server answers that it knows no such method, in its own way
+                if problem.code is None and (problem.status is None or problem.status in (401, 403, 502, 504) + BUSY
+                                             or 300 <= problem.status < 400):
                     raise
             self.version = None
             self._initialize()
@@ -309,8 +314,11 @@ class Client:
                          and isinstance(c.get("text"), str))
         if got.get("isError"):
             raise Refused("the tool %s refused it: %s" % (name, self.clean(text or "no reason given")))
-        if isinstance(got.get("structuredContent"), dict):
-            return got["structuredContent"]
+        whole = got.get("structuredContent")
+        if isinstance(whole, dict):
+            if set(whole) != {"result"} or not isinstance(whole["result"], str):
+                return whole
+            text = whole["result"]                # a tool that answers in one text, wrapped by its library
         try:
             read = json.loads(text)
         except (ValueError, RecursionError):

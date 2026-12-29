@@ -23,15 +23,15 @@ READ_MOST = 256 * 1024                   # bytes of one secret file
 
 
 def secret_files(config):
-    """The factory's own files of secrets: the owner's records, and the .env files at the top of each agent's folder,
-    each of its repositories and the root."""
+    """The factory's own files of secrets: the owner's records, and the .env files at the top of each folder of an
+    agent's, each folder in it, and the root."""
     tools = config.at_root(config.layout["tools_dir"])
     owned = [config.tracker.get("key_file"), config.monitor.get("front_door_secret_file"), config.mcp.get("secret_file")]
     out = {config.at_root(p) for p in owned if p}
     tops = {config.root, tools, os.path.join(tools, "*")}
     for a in config.agents.values():
-        folder = config.at_root(a["dir"])
-        tops |= {folder, os.path.join(folder, "*")}
+        for folder in map(config.at_root, [a["dir"]] + list(a.get("also_dirs") or ())):
+            tops |= {folder, os.path.join(folder, "*")}
     for top in tops:
         base, star = (os.path.dirname(top), "/*") if os.path.basename(top) == "*" else (top, "")
         for name in (".env", ".env.*", "*.env"):
@@ -55,6 +55,8 @@ def _values(path):
                 yield line.strip()
             continue
         name, value = m.group(1), m.group(2)
+        if not value:
+            continue
         value = value[1:value.index(value[0], 1)] if value[:1] in "\"'" and value[:1] in value[1:] else re.split(r"\s+#", value)[0]
         if SECRET_NAME.search(name) and len(value) >= 6 or (
                 len(value) >= 12 and re.search(r"\d", value) and re.search(r"[A-Za-z]", value)):
