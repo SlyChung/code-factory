@@ -215,3 +215,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   its own pick; an accepted test on a branch that was rebased or squashed since.
 - 2026-12-29 K4 and K5, the twenty-first review: 5 findings, all real, 4 of them in the twentieth's reading of rewritten branches, which is gone
   for one refusal (1 test failing on the code before): a code order stands on the commit its tests were accepted at. Decided, in OPEN Q42.
+- 2026-12-29 K4 and K5, the twenty-second review: 3 findings, all real and fixed (3 tests failing on the code before): accepted tests the
+  repository lost refuse the code; a second look can deny what the kit itself refuses, wherever it is; `show` reads a task given away by its
+  note under the name it has now.

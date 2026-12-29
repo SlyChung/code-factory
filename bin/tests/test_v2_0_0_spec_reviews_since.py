@@ -168,5 +168,45 @@ class TheTwentiethReview(S.Spec):
         self.filed(oid, self.answer(oid))
 
 
+class TheTwentySecondReview(S.Spec):
+    def squashed(self, body, then="x = 2\n"):
+        """A one order whose tests were accepted, denied on its code, then reported again off that commit. -> its name"""
+        self.confirmed(covers=(R2,), two=page(test(R2, "assert clock() == 2", "two")))
+        start = self.git("rev-parse", "HEAD")
+        oid = self.order(self.another(R1), kind="one", one=page(test(R1)))
+        self.filed(oid, self.answer(oid))
+        self.board.report_done(self.vault, oid, self.commit({"x.py": "x = 1\n"}), {R1: "test_one"}, "smiths", NOW)
+        self.deny(oid, {"requirement": R1, "question": "matches", "where": "x.py:1", "what": "it is wrong"})
+        self.git("checkout", "-q", "-B", "again", start)
+        self.board.report_done(self.vault, oid, self.commit({"tests/test_one.py": page(test(R1, *body)), "x.py": then}), {R1: "test_one"}, "smiths", NOW)
+        return oid
+
+    def test_accepted_tests_the_repository_lost_refuse_the_code(self):
+        oid = self.squashed(("pass",))
+        for branch in self.git("branch", "--format=%(refname:short)").split():
+            if branch != "again":
+                self.git("branch", "-D", branch)
+        self.git("reflog", "expire", "--expire=now", "--all")
+        self.git("gc", "-q", "--prune=now")
+        self.not_ruled(oid, self.answer(oid), "does not stand on the one its tests were accepted at")
+
+    def test_a_second_look_can_deny_what_the_kit_refuses(self):
+        oid = self.squashed(())
+        self.assertIn("says `on`: changed", "\n".join(self.ins.brief(self.config(), oid)))
+        self.deny(oid, {"requirement": R1, "question": "frozen", "where": "tests/test_one.py:1", "what": "it is off its tests", "on": "changed"})
+
+    def test_the_row_of_a_task_given_away_is_the_one_under_its_name_now(self):
+        import specreqs
+        row = "---\ntype: conformance\ntask: \"[[%s]]\"\naccepted: abc1234\n---\n\n| Requirement | Test | Result | Commit |\n| --- | --- | --- | --- |\n| %s | a::b | %s | abc1234 |\n"
+        old = TASK.rsplit("-", 1)[0] + "-zeds"
+        folder = os.path.join(self.vault, "Conformance")
+        os.makedirs(folder, exist_ok=True)
+        for name, result in ((TASK, "passing"), (old, "failing")):
+            with open(os.path.join(folder, name + ".md"), "w") as h:
+                h.write(row % (name, R1, result))
+        rows = specreqs.conformance(self.vault, self.rec())
+        self.assertEqual(rows[TASK][R1]["result"], "passing")
+
+
 if __name__ == "__main__":
     unittest.main()

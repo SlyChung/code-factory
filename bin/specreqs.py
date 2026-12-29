@@ -338,7 +338,8 @@ def conformance(vault, rec):
     import vaultnotes
     out, now = {}, rec.known().now
     found = vaultnotes.grouped_notes(os.path.join(vault, "Conformance"), vault=vault)
-    for rel, path in found if isinstance(found, list) else []:
+    for rel, path in sorted(found, key=lambda f: now(os.path.basename(f[0])[:-3]) == os.path.basename(f[0])[:-3]) if isinstance(
+            found, list) else []:                                # a task given away has a note under each name: its own now is read last
         nid = os.path.basename(rel)[:-3]
         try:
             out.setdefault(now(nid), {}).update(vaultnotes.parse_conformance(vaultnotes.read_note(path), nid)["rows"])

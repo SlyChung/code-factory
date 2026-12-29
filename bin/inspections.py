@@ -491,7 +491,7 @@ def judge(config, rec, o, answer):
             raise Wrong("`later` is a second look's: on the first look every fault found denies")
     else:
         for i, f in enumerate(answer["faults"], 1):
-            _judge_second(config, i, f, before, changed)
+            _judge_second(config, i, f, before, changed, lambda: now and at and asked != MET and tests_wrong(config, rec, o, asked, now, at)[1])
         for i, f in enumerate(answer["later"], 1):
             if at and now and not any(_is_file(at, c, _path(f["where"])) for c in (now, before[-1].get("commit")) if c):
                 raise Wrong("`later` fault %d: the repository holds no %s: write its place as store/clock.py:12" % (
@@ -631,8 +631,8 @@ def tests_wrong(config, rec, o, asked, commit, path):
         why = "the kit could not read what it did to the tests" if _holds(path, commit) else "the repository holds no such commit"
         return said + ["refused as it stands: " + why], [why + ": the order is reported again at the commit its work is in"]
     known, wrong = specreqs.known(rec, spec), []
-    mine = testtags.full(path, (o.get("frozen") or {}).get("commit") or "HEAD") if asked == CODE and o.get("frozen") else ""
-    if mine and mine not in testtags.under(path, commit):
+    mine = (o.get("frozen") or {}).get("commit") if asked == CODE else None
+    if mine and testtags.full(path, mine) not in testtags.under(path, commit):          # nor where the repository has lost it
         wrong.append("the commit does not stand on the one its tests were accepted at, %s: a branch that holds accepted tests is never rebased or "
                      "squashed; the work is put back on top of that commit" % mine[:12])
     old = specreqs.old_tags(config.vault_dir, known, specreqs.dropped(rec))
@@ -663,6 +663,8 @@ def tests_wrong(config, rec, o, asked, commit, path):
     said += ["tests tagged %s count for ^%s (%s)" % (", ".join(sorted(t for t in old if r in old[t])), r, specreqs.OLD_TAGS)
              for r in sorted(board.coverable(rec, o)) if any(r in x for x in old.values())]
     said += ["refused as it stands: " + w for w in wrong]
+    if wrong and earlier(o):
+        said.append("a denial for what is refused so says `on`: %s, whatever changed since the last look" % CHANGED)
     said += ["the kit could not read %s: judge its tests yourself" % f for f in sorted(set(got["unread"]) | set(unread))]
     return said + ["the kit reads the tests' own text; a helper or a fixture they use is yours to read in the diff"], wrong
 
@@ -679,7 +681,7 @@ def _judge_fault(config, what, f, asked, risk, may, oid):
         raise Wrong("%s: %r is asked of a strict order only, and this answer says light" % (what, f["question"]))
 
 
-def _judge_second(config, i, f, before, changed):
+def _judge_second(config, i, f, before, changed, refused):
     exceptions = config.board["second_look_denies"]
     on, over = f.get("on"), f.get("overturns")
     if on not in (NAMED, CHANGED) and on not in EXCEPTIONS:
@@ -694,7 +696,7 @@ def _judge_second(config, i, f, before, changed):
     if on == NAMED and not any(_names_it(r, f) for r in before):
         raise Wrong("fault %d: no earlier denial named %s for %r in %s: it is `changed`, an exception, or goes in "
                     "`later`" % (i, f["requirement"] or "this", f["question"], _path(f["where"])))
-    if on == CHANGED and changed is not None and _path(f["where"]) not in changed:
+    if on == CHANGED and changed is not None and _path(f["where"]) not in changed and not refused():      # the kit's own refusal stands anywhere
         raise Wrong("fault %d: %s did not change since the last look: name the changed line it comes from, or put it in "
                     "`later`" % (i, _path(f["where"])))
     if on in EXCEPTIONS and not over:
