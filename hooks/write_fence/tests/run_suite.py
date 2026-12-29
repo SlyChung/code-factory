@@ -1822,6 +1822,10 @@ def v14():
     write("v14 owner mail: but an emergency", box + "/" + second, v14_letter(second, "an emergency: data in a commit"), 0)
     os.rename(P(box + "/" + digest), P(box + "/handled/" + digest))
     write("v14 owner mail: the digest counts once handled", box + "/" + second, v14_letter(second, "a reply"), 2, "OWNER_MAIL")
+    for tool, inp in (("Edit", {"old_string": "", "new_string": "**From:** owner"}),
+                      ("MultiEdit", {"edits": [{"old_string": "", "new_string": "**From:** owner"}]})):
+        expect("v2.0.0 K3: no letter of the vault's own making is in the owner's name [vault %s]" % tool, VAULT, tool,
+               dict(inp, file_path=P("correspondence/vault/%s-owner-a-tick.md" % today)), 2, "LETTER_SENDER")
     # v2.0.0 (part 5, K3): a change order is the owner's own letter, so its refusal is a reply to him
     his, more = ["2026-12-2%d-owner-change-order-the-clock.md" % n for n in (1, 2)]
     for n, who in ((his, "owner"), (more, "owner"), ("2026-12-23-builders-x.md", "owner")):
@@ -2257,6 +2261,8 @@ def v17_3_old_names():
         for a in ("builders", VAULT):                # v2.0.0 (part 5, K5): no chat has a mailbox
             W("v2.0.0 K5: a folder no setting names takes no letter", a, P("correspondence/nobody/2026-11-17-%s-d.md" % a), 2,
               "MAILBOX_NOBODYS")
+            expect("v2.0.0 K5: nor by an Edit that makes it [%s Edit]" % a, a, "Edit", {"file_path": P(
+                "correspondence/nobody/2026-11-17-%s-f.md" % a), "old_string": "", "new_string": "x"}, 2, "MAILBOX_NOBODYS")
         B("v2.0.0 K5: nor by Bash", "builders", "echo hi > %s" % P("correspondence/nobody/2026-11-17-builders-e.md"), 2, "MAILBOX_NOBODYS")
     finally:
         write_config(CONFIG)
@@ -3130,7 +3136,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_tracker)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3243
+CHECKS = 3247
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

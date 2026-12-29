@@ -646,6 +646,9 @@ class Fence:
                 raise Refusal("FAIL_CLOSED", "tool_input of a %s call is not an object" % tool)
             path = inp.get(WRITERS[tool])
             op = "write" if tool == "Write" else "modify"
+            if op == "modify" and isinstance(path, str) and path and getattr(self, "corr", None) and not os.path.lexists(
+                    self.resolve(path)[1]):
+                op = "create"                           # v2.0.0 (part 5): an Edit of a file that is not there makes it
             if isinstance(path, str) and path and getattr(self, "roots_dir", None):
                 self.judge_page(tool, inp, path)        # v17.4 (K1): the kit's block, and the millwright's page
             if getattr(self, "kind", None) == "millwright" and isinstance(path, str) and path:

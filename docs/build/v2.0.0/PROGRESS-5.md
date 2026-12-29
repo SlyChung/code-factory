@@ -188,3 +188,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   settles is read from its form alone: a change order's headers as the vault's command reads them, a ruling's lines outside its note.
 - 2026-12-29 K3 and K5, the twentieth review: 1 finding, real, fixed (1 test fails on the commit before). The old settings file's server
   hides what a session's name or pattern matches, never the owner's mailbox nor everything for `*`, and names each folder it hides.
+- 2026-12-29 K3 and K5, the twenty-first review: 2 findings, one cause, fixed (4 fence checks fail on the commit before). An Edit of a
+  file that is not there makes it, and the fence now judges it so: the vault could sign a letter in its own mailbox with the
+  owner's name that way, an older hole the answers now lean on (3,247 checks, 0 failed).
