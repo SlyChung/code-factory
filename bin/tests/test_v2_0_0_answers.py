@@ -112,6 +112,13 @@ class WhatWaits(Answers):
         self.addCleanup(setattr, self.board, "load", read)
         self.assertNotIn(q, self.rows())
 
+    def test_one_note_that_cannot_be_read_hides_no_other(self):
+        q = self.ask()
+        self.note()
+        for name in (".#Which clock rings.md", "Gone.md"):
+            os.symlink("nowhere", os.path.join(self.vault, "Questions", "p1-clock1", name))
+        self.assertEqual(set(self.rows()), {q, "Which clock rings"})
+
     def test_a_note_set_aside_for_later_holds_nothing(self):
         self.note()
         os.rename(os.path.join(self.vault, "Questions", "p1-clock1"), os.path.join(self.vault, "Questions", "Later"))

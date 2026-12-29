@@ -42,7 +42,7 @@ def notes(config, folder):
     out = []
     for d, _, files in os.walk(base):
         for f in sorted(files):
-            if f.endswith(".md"):
+            if f.endswith(".md") and not f.startswith("."):          # an editor's lock (.#x.md) is no note
                 out.append((os.path.relpath(os.path.join(d, f), config.vault_dir).replace(os.sep, "/"),
                             os.path.join(d, f)))
     return sorted(out)
@@ -70,7 +70,11 @@ def questions(config):
     import vaultnotes
     out = []
     for rel, path in notes(config, "Questions"):
-        props, body = front(read(path))
+        try:
+            text = read(path)
+        except OSError:                          # moved since the walk, or a link to nothing: the other notes still show
+            continue
+        props, body = front(text)
         if props.get("type") != "question":
             continue
         fields = {k: v.strip() for k, v in FIELD_RE.findall(body)}

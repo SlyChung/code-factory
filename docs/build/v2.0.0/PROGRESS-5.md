@@ -191,3 +191,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K3 and K5, the twenty-first review: 2 findings, one cause, fixed (4 fence checks fail on the commit before). An Edit of a
   file that is not there makes it, and the fence now judges it so: the vault could sign a letter in its own mailbox with the
   owner's name that way, an older hole the answers now lean on (3,247 checks, 0 failed).
+- 2026-12-29 K3 and K5, the twenty-second review: 2 findings, both real, fixed (4 fence checks and 1 test fail on the commit before). In
+  the mail folder a new file is made by the Write tool alone, in place of round 21's reading of an Edit as a create, which had let one
+  past the checks that read a Write; one unreadable question note hides no other (3,249 checks, 0 failed).
