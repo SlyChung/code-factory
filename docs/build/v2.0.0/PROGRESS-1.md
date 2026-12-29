@@ -274,3 +274,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   that each is listed again; `show` says which ID replaced a task's own; the test-inspector takes a frozen test given an `existing=True` tag.
 - 2026-12-29 K4 and K5, the forty-third review: 2 findings, both real and fixed (1 test failing on the code before, and four pages): a
   dropped requirement no task lists and no test proved asks the planner for nothing; a test rewritten under `replaces:` takes the new ID.
+- 2026-12-29 K4 and K5, the forty-fourth review: 1 finding, real and fixed (1 test failing on the code before): the conformance row of a
+  task merged or dropped before it built a requirement counts in none of its four readers.

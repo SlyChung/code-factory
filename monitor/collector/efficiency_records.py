@@ -166,16 +166,20 @@ def notes_history(vault):
       accepted      [(t, task)]: an `accepted:` written or changed (the inspector accepted a tests commit)
       reruns        [(t, commit)]: a commit rows were first read at that is no accepted commit (a merge's rerun)
     IDs, states and short commit names only."""
+    import board
     known = _known(vault)
     written, accepted, rows, goal_state, reviewed_val = {}, {}, {}, {}, {}
     out = {"requirements": {}, "goals": {}, "reviewed": [], "accepted": [], "reruns": []}
     seen_commits = set()
     of = {}                                     # {a goal's name or a task's number: its requirements read so far}
+    gone = {(naming.short(t), r) for t, r in board.unbuilt_requirements(vault)}
     on = {}                                     # v2.0.0 (K4): {a spec requirement: the tasks' numbers that list it}
 
     def row_of(rid):
-        """Its row, that of the newest task with one: one of the spec's may be on several."""
+        """Its row, that of the newest task with one: one of the spec's may be on several. A task merged or dropped before it built it
+        counts only while no other has a row."""
         got = rows.get(rid)
+        got = {n: row for n, row in (got or {}).items() if (naming.short(n), rid) not in gone} or got
         return got[max(got, key=naming.sort_key)] if got else None
 
     def whose_is(rid):

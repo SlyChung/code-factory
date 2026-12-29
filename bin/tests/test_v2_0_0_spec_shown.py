@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+"""v2.0.0 (part 1, K4 and K5): what the reviews from the thirty-eighth on found, in what the board, the planner and the owner are shown.
+Each failed on the code before its fix.
+
+    python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_spec_shown.py'
+"""
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import test_v2_0_0_spec_reading as R  # noqa: E402
+import test_v2_0_0_spec_tests as S  # noqa: E402
+
+NOW, R1, R2, page, test = S.NOW, S.R1, S.R2, S.page, S.test
+
+
+class TheThirtyEighthReview(S.Spec):
+    judged = R.TheTwentySixthReview.judged
+
+    def accepted_then_changed(self):
+        first = self.confirmed(covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        self.board.add_order(self.vault, S.TASK, "smiths", NOW, who="planner", covers=[R1, R2], after=[first], extra={"kind": "code"})
+        self.spec(words={R1: "The clock shall commit twice."})
+        self.board.unmeet(self.vault, NOW)
+
+    def test_the_planner_is_told_which_requirement_needs_an_order_and_why(self):
+        import floor
+        import unplanned
+        self.accepted_then_changed()
+        why = "it changed since its last order was written: it needs one written now"
+        rec = self.rec()
+        self.assertIn("owes ^%s: %s" % (R1, why), self.show(S.TASK))
+        self.assertIn("%s: %s" % (R1, why), [r["missing"] for r in unplanned.coverage_rows(rec)])
+        self.assertEqual(floor.asks_words({"owes": self.board.owed_why(rec, S.TASK)}), "owes ^%s: %s" % (R1, why))
+        self.assertEqual([j.get("owes") for j in floor.order_jobs(rec) if j["task"] == S.TASK], [{R1: why}])
+        self.assertIn("%(asks)s", floor.PLANNER_PROMPTS["orders"])
+        self.assertIn("nears opening with no work orders", floor.asks_words({}))
+        self.board.add_order(self.vault, S.TASK, "smiths", NOW, who="planner", covers=[R1], extra={"kind": "tests"})
+        self.assertEqual(self.board.owed_why(self.rec(), S.TASK), {})
+
+    def test_a_task_is_not_done_with_one_met_on_the_old_words(self):
+        self.board.met(self.vault, R2, "x:1", "planner", NOW)
+        oid = self.order(covers=(R1,), kind="code", one=page(test(R1)))
+        self.spec(words={R2: "The clock shall stop."})
+        self.filed(oid, self.answer(oid))
+        self.assertEqual(self.board.owed(self.rec(), S.TASK), [R2])
+        self.assertNotEqual(self.board.task_state(self.rec(), S.TASK), "done")
+
+    def test_the_owner_s_run_is_marked_under_one_of_the_spec_s(self):
+        self.order(covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        r = self.run_board("edit", S.TASK, "- " + R1, "- %s\n  run:: owner · it needs root" % R1, where="planner")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual([x["lines"] for x in self.board.requirements(self.rec().tasks[S.TASK]) if x["id"] == R1], [["  run:: owner · it needs root"]])
+        for more in ("- %s\n  met:: x:1" % R1, "- %s\n  removed:: x" % R1, "- " + R2):
+            self.assertIn("is the spec's", self.run_board("edit", S.TASK, "- " + R1, more, where="planner").stderr)
+
+    def test_a_mark_given_again_under_a_condition_changes_the_tests_that_bear_it(self):
+        import testtags
+        mark = "needs_db = pytest.mark.db\n%s\n@needs_db\n@pytest.mark.req('a-r1')\ndef test_a():\n    assert 1\n\n%s\n@pytest.mark.req('a-r1')\nclass TestB:\n    def test_b(self):\n        pass\n"
+        for on, where in (("", "t.py::test_a"), ("@needs_db", "t.py::TestB::test_b")):
+            was = testtags.tests(mark % ("", on), "t.py")[where]
+            for more, stands in (("if not DB:\n    needs_db = pytest.mark.skip\n", False), ("try:\n    import pg\nexcept ImportError:\n    needs_db = pytest.mark.skip\n", False),
+                                 ("if not DB:\n    needs_net = pytest.mark.skip\n", True)):
+                self.assertEqual(testtags.stands(was, testtags.tests(mark % (more, on), "t.py")[where]), stands, more)
+
+    # the thirty-ninth review
+    GONE = "\n> [!pending] change order 2026-12-29-design-once\n> Removed: %s\n"
+
+    def owes(self):
+        self.board.unmeet(self.vault, NOW)
+        return self.board.owed_why(self.rec(), S.TASK)
+
+    def test_one_met_that_the_spec_drops_asks_for_no_order_of_its_words(self):
+        self.board.met(self.vault, R2, "x:1", "planner", NOW)
+        self.order(kind="code", one=page(test(R1)))
+        self.spec(state="pending", callout=self.GONE % R2)
+        self.assertEqual((self.owes(), self.board.owed(self.rec(), S.TASK)), ({}, []))
+
+    def test_one_no_order_covers_is_named_too(self):
+        self.board.met(self.vault, R2, "x:1", "planner", NOW)
+        self.order(kind="code", one=page(test(R1)))
+        self.spec(words={R2: "The clock shall stop."})
+        self.assertEqual(self.owes(), {R2: "no order covers it"})
+
+    def test_one_whose_check_was_denied_reads_its_new_words_by_itself(self):
+        import closing
+        self.board.met(self.vault, R2, "x:1", "planner", NOW)
+        rec = self.rec()
+        (_, item), = closing.not_met(rec, {"kind": "met", "task": S.TASK, "covers": [R2]}, [R2], [])
+        r, = [x for x in self.board.requirements(item) if x["id"] == R2]
+        self.assertFalse({"says", "said_at"} & set(r))
+        self.assertFalse(any("met::" in l for l in r["lines"]))
+
+    def test_a_built_section_may_name_a_task_that_retires_tests(self):
+        import fleetcheck
+        from specpages import put
+        oid = self.confirmed(kind="code", covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        put(self.vault, R1, R2, title="The Clock", state="pending", callout=self.GONE % R1)
+        self.lists(S.TASK, R1)
+        self.assertNotEqual(self.board.task_state(self.rec(), S.TASK), "done", oid)
+        path = os.path.join(self.vault, "Specs", "The Clock.md")
+        with open(path) as h:
+            text = h.read()
+        self.assertIn("state:: pending", text)
+        with open(path, "w") as h:
+            h.write(text.replace("state:: pending", "state:: pending · tasks:: [[%s]]" % S.TASK))
+        found = [f["found"] for f in fleetcheck.check_vault(self.config()) if f["rule"] == "spec.built"]
+        self.assertEqual([f for f in found if S.TASK in f], [])
+
+    def test_a_confirmed_order_stays_where_it_was_read(self):
+        """The fortieth review: the task is given another component after."""
+        oid = self.confirmed(covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        self.assertEqual(self.o(oid)["repo"], "alpha")
+
+    # the forty-first review
+    def test_one_only_said_met_is_not_proven(self):
+        self.board.met(self.vault, R1, "x:1", "planner", NOW)
+        self.assertIn("%s · not proven: open on %s" % (R1, S.TASK), self.show(R1))
+
+    def test_one_built_in_two_repositories_is_proven_on_the_new_words_in_both(self):
+        import places
+        import specreqs
+        other, new = self.another(R1), {R1: "The clock shall commit twice."}
+        self.confirmed(kind="code", covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        self.confirmed(other, kind="code", two=page(test(R1, name="two")))
+        self.spec(words=new)
+        rec, spec = self.rec(), specreqs.read(self.vault)
+        for o in board_orders(rec, other):
+            o.update(repo="beta", says={R1: specreqs.digest(spec[R1])})
+        self.assertEqual({places.repo_of(rec, o) for t in (S.TASK, other) for o in board_orders(rec, t) if o.get("says")}, {"alpha", "beta"})
+        self.assertEqual(specreqs.record(rec, R1, spec)["state"], "not proven since the spec changed it in alpha")
+
+    # the forty-second review
+    def test_an_acceptance_in_no_known_repository_gives_way_to_a_newer_one(self):
+        import specreqs
+        self.confirmed(kind="code", covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        other = self.another(R1)
+        self.spec(words={R1: "The clock shall commit twice."})
+        rec, spec = self.rec(), specreqs.read(self.vault)
+        old, = [o for o in board_orders(rec, S.TASK) if o.get("says")]
+        for repo, new, state in ((None, "alpha", "proven"), ("alpha", None, "proven"), (None, None, "proven"),
+                                 ("alpha", "beta", "not proven since the spec changed it in alpha")):
+            rec.tasks[S.TASK]["front"]["component"] = rec.tasks[other]["front"]["component"] = None
+            old["repo"] = repo
+            rec.orders["wo%d" % 900] = dict(old, id="wo%d" % 900, task=other, repo=new, said_at=(old.get("said_at") or 0) + 60,
+                                            covers=[R1], says={R1: specreqs.digest(spec[R1])})
+            self.assertEqual(specreqs.record(rec, R1, spec)["state"], state, (repo, new))
+
+    def test_the_spec_job_says_what_a_dropped_one_asks(self):
+        import floor
+        self.spec(state="pending", callout=self.GONE % R1)
+        rec, ids = self.rec(), [R1, R2, "clock-gone-r9"]
+        gone = floor.dropped(self.config(), rec, ids, floor.carriers(rec, ids))
+        self.assertEqual(gone, {R1: True, "clock-gone-r9": False})     # the forty-third: no task lists it, no test ever proved it
+        self.assertIn("is on no spec page", self.lists(S.TASK, "clock-gone-r9", ok=False).stderr)
+        job = {"moved": ids, "commits": ["a"], "dropped": gone}
+        words = "listed again on its open task, or on a new one where that is done (`add requirement <task> --spec <it>`), so that its tests are retired: " + R1
+        for hand in (0, 1):
+            said = floor.moved_words(dict(job, hand=hand), {})
+            self.assertIn(words + (";" if hand else ""), said + ("" if hand else ";"))
+            self.assertIn("clock-gone-r9 (on no task): dropped, nothing to do", said)
+        self.assertNotIn("dropped", floor.moved_words(dict(job, dropped={}), {}))
+
+    def test_one_replaced_says_by_what(self):
+        import specreqs
+        own = "t%d-r1" % 212
+        rec = self.rec()
+        task, rid = next((t, r["id"]) for t in rec.tasks for r in self.board.requirements(rec.tasks[t]) if not specreqs.is_spec(r))
+        row = {"result": "replaced", "by": [own], "test": None, "commit": None}
+        got = specreqs.record(rec, rid, specreqs.read(self.vault), {task: {rid: row}})
+        self.assertEqual((got["state"], got["tests"]), ("replaced by " + own, []))
+
+    # the forty-fourth review
+    def test_the_row_of_a_task_merged_before_it_built_counts_nowhere(self):
+        import fleetcheck
+        sys.path.insert(0, os.path.join(S.I.HERE, "..", "..", "monitor", "collector"))
+        import board_source
+        import efficiency_records
+        self.confirmed(kind="code", covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        other = self.another(R1)
+        row = "---\ntype: conformance\ntask: \"[[%s]]\"\naccepted: abc1234\n---\n\n| Requirement | Test | Result | Commit |\n| --- | --- | --- | --- |\n| %s | a::b | %s | abc1234 |\n"
+        folder = os.path.join(self.vault, "Conformance")
+        os.makedirs(folder, exist_ok=True)
+
+        def rows(mine, its):
+            for name, result in ((S.TASK, mine), (other, its)):
+                with open(os.path.join(folder, name + ".md"), "w") as h:
+                    h.write(row % (name, R1, result))
+        rows("passing", "failing")
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            rec.tasks[other]["left"] = {"how": "merged", "to": S.TASK, "why": "x", "by": "planner", "at": NOW}
+            self.board._save(self.vault, rec, "tasks", rec.tasks[other], "test", NOW, "set", {})
+        self.assertIn("%s · proven" % R1, self.show(R1))
+        self.assertEqual(efficiency_records.notes_history(self.vault)["requirements"][R1][-1][1], "passing")
+        notes = {n: {"rows": {R1: {"result": r}}} for n, r in ((S.TASK, "passing"), (other, "failing"))}
+        derive = board_source.Derive({"conformance": notes, "goals": {}, "unbuilt": self.board.unbuilt_requirements(self.vault),
+                                      "tasks": {t: {"state": "done"} for t in notes}})
+        self.assertEqual(derive.results[R1]["result"], "passing")
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            rec.goals["p1-clock1"]["front"]["state"] = "accomplished"
+            self.board._save(self.vault, rec, "goals", rec.goals["p1-clock1"], "test", NOW, "set", {})
+        for mine, its, waits in (("owner run", "passing", True), ("passing", "owner run", False)):
+            rows(mine, its)
+            found = [f["found"] for f in fleetcheck.check_vault(self.config()) if f["rule"] == "board.owner_run"]
+            self.assertEqual(bool(found), waits, found)
+
+    def test_a_done_task_is_named_as_done_in_the_spec_job(self):
+        import floor
+        self.assertEqual(floor.carriers(self.rec(), [R1]), {R1: [S.TASK]})
+        self.confirmed(kind="code", covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        self.assertEqual(floor.carriers(self.rec(), [R1]), {R1: [S.TASK + ", done"]})
+
+
+def board_orders(rec, task):
+    return [o for o in rec.orders.values() if o.get("task") == task]
+
+
+if __name__ == "__main__":
+    unittest.main()

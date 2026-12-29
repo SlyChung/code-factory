@@ -524,10 +524,12 @@ class Check:
             except vn.Malformed:
                 continue                                # its own failure is the conformance check's
             rows.setdefault(now(note.title), {}).update(conf["rows"])
+        import board
+        for t, r in board.unbuilt_requirements(self.vault):          # merged or dropped before it built one: its row is no one's
+            rows.get(t, {}).pop(r, None)
         newest = {}                             # v2.0.0 (K4): one of the spec's on several tasks: the newest one's row counts
         for i in sorted(rows, key=naming.sort_key):
             newest.update({r: i for r in rows[i]})
-        import board
         retired = board.retired_requirements(self.vault)
         for gid, g in sorted(self.goals.items()):
             if g["state"] != "accomplished":

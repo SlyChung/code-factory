@@ -399,7 +399,8 @@ def record(rec, rid, spec, conf=None, before=()):
         for src in ((o.get("frozen") or {}).get("tests"), (o.get("report") or {}).get("tests")):
             if (src or {}).get(rid):
                 tests[src[rid]] = o["id"]
-    row = next((conf[t][rid] for t in reversed(tasks) if rid in (conf or {}).get(t, {})), None)
+    row = next((conf[t][rid] for t in reversed(tasks) if rid in (conf or {}).get(t, {})                # one that left without building
+                and (not rec.tasks[t].get("left") or closing.finished(rec, t, entry[t]))), None)       # it says nothing of it
     state, now = "proven" if built and not left else "not proven", spec.get(rid)
     said_then = {}                                # {repository, None where not known: what each acceptance there had, by its tests, or met}
     for o in orders:

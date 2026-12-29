@@ -572,12 +572,13 @@ class Derive:
         self.floor = floor_orders()
         self.record = floor_log()                   # v18.5 (K7): the floor's log, for a task's hours
         self.results = {}
+        gone = {(naming.short(t), r) for t, r in vault.get("unbuilt") or ()}      # a task merged or dropped before it built one: its row is no one's
         # v2.0.0 (K2): a task given away can have a note under each name: the one under the name it has now is read last
         # and of a spec requirement's, the newest task's that is done, before one still in work (v2.0.0, K4)
         for nid, note in sorted(vault["conformance"].items(), key=lambda n: (
                 n[0] in vault["tasks"] or n[0] in vault["goals"], (vault["tasks"].get(n[0]) or {"state": "done"})["state"] == "done",
                 naming.sort_key(n[0]))):
-            self.results.update(note["rows"])
+            self.results.update({r: row for r, row in note["rows"].items() if (naming.short(nid), r) not in gone})
         for rid in vault.get("retired") or ():          # its tests are gone: it neither fails nor waits on a run
             self.results.pop(rid, None)
 
