@@ -362,6 +362,8 @@ K1, the tracker:
   it may be up.
 - **A changed notice is the old one taken down and a new one put up,** as every tracker can do both and few edit alike.
 - **A text the scan refuses goes to his mailbox,** which says what kind of thing was found.
+- **The read hook closes the tracker's folder to every agent,** so a command that names it, or a pattern like `_tools/*`
+  that takes it in, is refused; and the page every agent reads gained one rule: the owner's keys and records are never opened.
 - **Nothing is posted during a halt.** While only the usage gate is shut it is: it uses no tokens.
 
 Until decided: as built.

@@ -1292,7 +1292,7 @@ file under `docs/build/v2.0.0/`.
 
 ### Part 5, the front desk ([V2.0.0-5-FRONT-DESK.md](v2.0.0/V2.0.0-5-FRONT-DESK.md))
 
-- [ ] K1, the tracker is a setting (`bin/tracker.py`, `bin/trackermcp.py`, `bin/outgoing.py`, `docs/tracker.md`;
+- [x] K1, the tracker is a setting (`bin/tracker.py`, `bin/trackermcp.py`, `bin/outgoing.py`, `docs/tracker.md`;
   `bin/tests/test_v2_0_0_tracker.py`, `test_v2_0_0_tracker_reviews.py`).
 - [ ] K2, the desk.
 - [ ] K3, questions answered on the board.
