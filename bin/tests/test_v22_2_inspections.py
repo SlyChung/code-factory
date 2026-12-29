@@ -405,6 +405,7 @@ class TheBrief(Inspected):
         self.assertNotIn("stop", said.split("commit:")[0])
         os.rename(self.repo + "-gone", self.repo)
         subprocess.run(["cp", "-r", self.repo, self.repo + "-copy"], check=True)
+        self.space("alpha-copy", "smiths")
         self.assertIn("repository: not named: find the one that holds the commit, in %s" % os.path.join(self.root, "smiths"),
                       self.brief(oid))
 
@@ -472,10 +473,11 @@ class Settings(Inspected):
     def test_the_defaults_and_what_is_refused(self):
         import factory_config
         b = self.config().board
-        self.assertEqual((b["answer_words"], b["strict_paths"], tuple(b["second_look_denies"])), (500, {}, EXCEPTIONS))
+        self.assertEqual((b["answer_words"], tuple(b["second_look_denies"])), (500, EXCEPTIONS))
         for extra, words in (("answer_words = 10\n", "answer_words"), ('second_look_denies = ["ugly"]\n', "'ugly' is none of"),
-                             ('strict_paths = { alpha = ["/etc"] }\n', "strict_paths.alpha"),
-                             ('strict_paths = { alpha = "store" }\n', "strict_paths.alpha")):
+                             ('strict_paths = { alpha = ["store/"] }\n', "write `strict` in [spaces.<name>]"),
+                             ('[spaces.eta_two]\nroom = "smiths"\nstrict = ["/etc"]\n', "spaces.eta_two.strict"),
+                             ('[spaces.eta_two]\nroom = "smiths"\nstrict = "store"\n', "spaces.eta_two.strict")):
             self.write_config(CONFIG + BOARD + extra)
             with self.assertRaises(factory_config.ConfigError) as e:
                 self.config()

@@ -595,9 +595,10 @@ class Fence:
 
     def crew_gits(self):
         """The real paths of every crew repository's .git: a trade's dir or also_dir when it is a repository, else each
-        repository directly inside it (as `factory apply` finds them for the merge trigger)."""
+        repository directly inside it, and every space's at any depth (v2.0.0: where `factory apply` puts the merge trigger)."""
         if getattr(self, "_crew_gits", None) is None:
-            found = set()
+            found = {os.path.join(s["dir"], ".git") for s in self.config.spaces.values()
+                     if os.path.isdir(os.path.join(s["dir"], ".git"))}
             for folder in trade_dirs(self.config):
                 if os.path.isdir(os.path.join(folder, ".git")):
                     found.add(os.path.join(folder, ".git"))

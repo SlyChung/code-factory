@@ -32,6 +32,7 @@ TYPES = dict(CORE, **{t: "trade" for t in TRADES})
 # kit writes nothing for it, starts it never and sends it nothing; its folder and mailbox stay
 LIVE = {s: k for s, k in TYPES.items() if k != "orchestrator"}
 DIRS = {"keeper": "vault"}
+SPACES = ("store", "ledger")
 
 # what each type had installed at FROM besides its settings: (the kit's file, the agent's file)
 INSTALLED = {
@@ -81,6 +82,8 @@ def agents_toml():
             out.append("context = 150000\n")
         if stem in KINDS:
             out.append('kind = "%s"\n' % KINDS[stem])
+    # v2.0.0 (part 2, K1): the two spaces the board's tasks name, in the room of the agent every one of them is of
+    out += ['[spaces.%s]\nroom = "builders"\n' % name for name in SPACES]
     return "\n" + "\n".join(out)
 
 
@@ -116,6 +119,11 @@ class Factory(T.Kit):
             h.write(TOML.format(root=self.root, release=self.FROM, python=sys.executable) + agents_toml())
         for stem in TYPES:
             os.makedirs(self.P(DIRS.get(stem, stem)), exist_ok=True)
+        for name in SPACES:                 # a repository with no commit yet
+            for part in ("objects", "refs/heads"):
+                os.makedirs(self.P("builders/%s/.git/%s" % (name, part)), exist_ok=True)
+            with open(self.P("builders/%s/.git/HEAD" % name), "w") as h:
+                h.write("ref: refs/heads/main\n")
         # the pages a skill or a page block renders from; the server; the monitor's letter sources, which the install's
         # holds read when it converts the board (v19.1)
         for part in ("method", "mail", "factory_mcp", "monitor"):

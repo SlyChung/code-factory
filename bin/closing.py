@@ -371,12 +371,16 @@ def report_key(config, rec, o, now=None):
 
 
 def waits(config, rec, o, now=None):
-    """Why nobody may pick this open punch-list order now, or None: its phase is being checked, the vault is being asked
+    """Why nobody may pick this open order now, or None: its space takes none; on the punch list, its phase is being checked, the vault is being asked
     whether its task may be dropped, or the week is at its line
     (one picked before, back on its list, goes on)."""
     st = of(rec)
     if not o.get("task") or o.get("status") != "open":
         return None
+    import spaces                                   # v2.0.0 (part 2, K1): its space gone, or another's now
+    held = spaces.holds(config, (rec.tasks.get(o["task"]) or {}).get("front"), naming.owner(o["task"]), o["id"])
+    if held:
+        return held
     asked = drop_asked(rec, o["task"])
     if asked and not o.get("picked_at"):
         return "%s waits: the vault is being asked whether %s may be dropped (%s)" % (o["id"], o["task"], asked)
@@ -1372,7 +1376,7 @@ def read_answer(config, rec, p, item, path):
 
 
 def _keeper(config, rec, n, repository):
-    """v2.0.0 (K2): the agent a finding's task goes to: the one that keeps its repository; where two do or none does, the one
+    """v2.0.0 (K2): the agent a finding's task goes to: the one whose room its space is in; where it is no space now, the one
     whose task was the last filed there, in phase n first."""
     try:
         return board.whose(config, repository)
@@ -1380,14 +1384,10 @@ def _keeper(config, rec, n, repository):
         here = set(of(rec).tasks(n))
         last = max((t for t in rec.tasks if rec.tasks[t]["front"].get("component") == repository),
                    key=lambda t: (t in here, naming.number_in("tasks", t) or 0), default=None)
-        import fleetkit
         its = naming.owner(last) if last else None
-        keep = sorted(s for repo, _, s in fleetkit.crew(config) if os.path.basename(repo) == repository)
-        if its in (keep or config.agents):
+        if its in config.agents:
             return its
-        if not keep:
-            raise
-        return keep[0]                              # two keep it: the planner gives it to the other with `set <task> owner=`
+        raise
 
 
 def _found_task(rec, n, f, oid, item, taken, who, now, whose):

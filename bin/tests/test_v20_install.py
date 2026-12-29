@@ -44,6 +44,7 @@ class Install(C.Running):
 
     def setUp(self):
         super().setUp()
+        spaces = []
         self.repos = []                      # the crew's repositories, three a trade (21 on the first factory's shape)
         for trade in C.TRADES:
             for name in ("api", "core", "web"):
@@ -56,6 +57,9 @@ class Install(C.Running):
                 subprocess.run(g + ["add", "README.md"], check=True)
                 subprocess.run(g + ["commit", "-q", "-m", "first"], check=True)
                 self.repos.append(os.path.realpath(repo))
+                spaces.append('\n[spaces.%s-%s]\nroom = "%s"\ndir = "%s/%s"\n' % (trade, name, trade, trade, name))
+        with open(self.toml, "a") as h:      # v2.0.0 (part 2, K1): each is a space
+            h.write("".join(spaces))
 
     def snapshot(self):
         """Every file under the factory's root but the kit's checkout: {rel: bytes}."""

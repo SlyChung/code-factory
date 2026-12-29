@@ -467,32 +467,14 @@ def trigger_dir(config):
 
 
 def crew_repositories(config):
-    """[(repository, branch)] for every repository in every trade's crew: a trade's folder (and each of its also_dirs)
-    when it is a repository, else each repository directly inside it. Never the vault or anything in it."""
+    """[(repository, branch)] for every space's repository."""
     return [(repo, branch) for repo, branch, _ in crew(config)]
 
 
 def crew(config):
-    """[(repository, branch, trade)]: crew_repositories with the trade each belongs to (the monitor's board, v11)."""
-    vault = os.path.realpath(config.vault_dir)
-    found = []
-    for stem, agent in config.agents.items():
-        if agent["type"] != "trade":
-            continue
-        for folder in [agent["dir"]] + agent["also_dirs"]:
-            folder = os.path.realpath(config.at_root(folder))
-            if os.path.exists(os.path.join(folder, ".git")):
-                candidates = [folder]
-            elif os.path.isdir(folder):
-                candidates = sorted(os.path.join(folder, n) for n in os.listdir(folder)
-                                    if os.path.exists(os.path.join(folder, n, ".git")))
-            else:
-                candidates = []
-            for repo in candidates:
-                repo = os.path.realpath(repo)
-                if repo != vault and not repo.startswith(vault + os.sep) and repo not in [r for r, _, _ in found]:
-                    found.append((repo, agent["branch"], stem))
-    return found
+    """[(repository, branch, room)]: every space whose folder is a repository (v2.0.0, part 2: bin/spaces.py)."""
+    import spaces
+    return [(s["dir"], s["branch"], s["room"]) for _, s in spaces.found(config)]
 
 
 def trigger_read_back(config, release):

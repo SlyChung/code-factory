@@ -26,6 +26,10 @@ NOW, MIN, HOUR = R.NOW, R.MIN, R.HOUR
 
 
 class AllMet(R.Review):
+    def setUp(self):
+        super().setUp()
+        self.no_repository()
+
     def met_task(self, tid, met=("When x, the y shall z.",), unmet=(), working=True):
         """A task of its own goal, p1-clock7 (the fixture's p1-clock1 has tasks of its own), working or left planned."""
         if "p1-clock7" not in self.board.load(self.vault).goals:
@@ -271,7 +275,7 @@ class HoldOpenings(R.Review):
     def ready_goal(self):
         self.phase_open()
         for args in (("add", "goal", "p1-clock9", "A goal"),
-                     ("add", "task", "p1-clock9", "Its first task", "--owner", "builders")):
+                     ("add", "task", "p1-clock9", "Its first task", "--component", "store")):
             r = self.run_board(*args, where="planner")
             self.assertEqual(r.returncode, 0, r.stderr)
 

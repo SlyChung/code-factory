@@ -1,9 +1,10 @@
 #!/usr/bin/python3
-"""fleet-repo-new <trade> <name> [<name> ...]: create new repositories under a trade folder.
+"""fleet-repo-new <room> <name> [<name> ...] [--dir <folder in the room>] [--test "<command>"]: make new spaces in a room.
 
-Every name is checked before any is created. For each: mkdir, git init -b main, an empty first commit
-"<name>: empty first commit". The trade folders are ops.trades_dirs in factory.toml and a name must match
-naming.stem_pattern. The owner runs this; no agent may. Exit 0 ok, 2 refused, 1 error.
+Every name is checked before any is created. For each: its repository in the room's folder (or in --dir inside it, at any
+depth), with git init -b main and an empty first commit "<name>: empty first commit", and its entry [spaces.<name>] in
+factory.toml. A name is one no space or agent has, and no folder there. The owner runs this; no agent may. Exit 0 ok, 2
+refused, 1 error.
 """
 import os
 import shutil
@@ -13,28 +14,43 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import fleetlib as lib  # noqa: E402
 
 
-def check(trade, names, root, trades):
-    stem = lib.stem_pattern()
-    if trade not in trades:
-        lib.refuse("%r is not a trade folder (ops.trades_dirs: %s)" % (trade, ", ".join(trades)))
-    trade_dir = os.path.join(root, trade)
-    if not os.path.isdir(trade_dir) or os.path.islink(trade_dir):
-        lib.refuse("trade folder %s does not exist" % trade_dir)
+def check(config, room, names, folder):
+    """-> the folder the repositories go in, every refusal made."""
+    import spaces
+    rooms = [s for s, a in config.agents.items() if a["type"] == "trade"]
+    if room not in rooms:
+        lib.refuse("%r is no room of this factory (%s)" % (room, ", ".join(rooms) or "it has none"))
+    top = os.path.realpath(config.at_root(config.agents[room]["dir"]))
+    if not os.path.isdir(top):
+        lib.refuse("the folder of the room %s, %s, does not exist" % (room, top))
+    if folder is not None and (os.path.isabs(folder) or ".." in folder.split(os.sep)):
+        lib.refuse("--dir is a folder inside the room's, %s, not %r" % (top, folder))
+    where = os.path.realpath(os.path.join(top, folder or ""))
+    if where != top and not where.startswith(top + os.sep) or config.agent_of(where) != room:
+        lib.refuse("%s is not in the folder of the room %s, %s" % (where, room, top))
+    inside = where
+    while inside != top and not spaces.is_repository(inside):
+        inside = os.path.dirname(inside)
+    if inside != top or top in [s["dir"] for s in config.spaces.values()]:
+        lib.refuse("%s is a repository: another cannot be made inside it" % inside)
     seen = set()
     for name in names:
-        if not stem.fullmatch(name):
-            lib.refuse("%r is not a stem (naming.stem_pattern %s)" % (name, stem.pattern))
+        if spaces.as_name(name) != name:
+            lib.refuse("%r is no space's name: a lowercase letter, then letters, digits, - and _, 64 at most" % name)
         if name in seen:
             lib.refuse("%r is given twice" % name)
         seen.add(name)
-        for parent in [root] + [os.path.join(root, t) for t in trades]:
-            if os.path.lexists(os.path.join(parent, name)):
-                lib.refuse("%s already exists" % os.path.join(parent, name))
-    return trade_dir
+        if name in config.agents:
+            lib.refuse("%s is an agent's name" % name)
+        if name in config.spaces:
+            lib.refuse("the space %s is there already, at %s" % (name, config.spaces[name]["dir"]))
+        if os.path.lexists(os.path.join(where, name)):
+            lib.refuse("%s already exists" % os.path.join(where, name))
+    return where
 
 
-def create(trade_dir, name):
-    path = os.path.join(trade_dir, name)
+def create(where, name):
+    path = os.path.join(where, name)
     os.mkdir(path)
     try:
         for cmd in (["git", "init", "-q", "-b", "main"],
@@ -49,18 +65,45 @@ def create(trade_dir, name):
 
 
 def body(argv, ctx):
-    parser = lib.Parser(prog="fleet-repo-new", description="Create new repositories under a trade folder.")
-    parser.add_argument("trade")
+    parser = lib.Parser(prog="fleet-repo-new", description="Make new spaces in a room.")
+    parser.add_argument("room")
     parser.add_argument("names", nargs="+")
+    parser.add_argument("--dir")
+    parser.add_argument("--test")
     args = parser.parse_args(argv)
-    trade_dir = check(args.trade, args.names, lib.root(), lib.trades())
+    config = lib.config()
+    where = check(config, args.room, args.names, args.dir)
+    import factory_config
+    import fleetagent
+    import fleetkit
+    import spaces
+    room = os.path.realpath(config.at_root(config.agents[args.room]["dir"]))
+
+    def entry(name):
+        return spaces.table(name, args.room, test=args.test, folder=None if where == room else os.path.relpath(
+            os.path.join(where, name), config.root))
+
+    def with_entries(text):
+        return text.rstrip("\n") + "\n" + "".join(entry(n) for n in args.names)
+    try:                                         # refused by factory.toml's own reader before anything is made
+        import tomllib
+        with open(config.path, encoding="utf-8") as handle:
+            factory_config.Config(tomllib.loads(with_entries(handle.read())), config.path)
+    except (factory_config.ConfigError, tomllib.TOMLDecodeError) as problem:
+        lib.refuse(str(problem))
     made = []
+    os.makedirs(where, exist_ok=True)
     for name in args.names:
         try:
-            made.append(create(trade_dir, name))
-        except lib.Failed as failure:
+            made.append(create(where, name))
+            fleetagent.edit_config(config, lambda text: text.rstrip("\n") + "\n" + entry(name))
+        except (lib.Failed, OSError) as failure:
+            if len(made) and made[-1] == os.path.join(where, name):      # made, but no entry: taken away again
+                shutil.rmtree(made.pop(), ignore_errors=True)
             raise lib.Failed("%s (already created in this call: %s)" % (failure, ", ".join(made) or "none"))
-        print("created %s" % made[-1])
+        print("created %s, [spaces.%s] in %s" % (made[-1], name, config.path))
+    if os.path.isdir(fleetkit.trigger_dir(config)):
+        print("its merges are seen once the merge trigger is on it: factory apply kit %s" % (config.kit_release or "<release>"))
 
 
 def main(argv=None):

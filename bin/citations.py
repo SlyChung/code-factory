@@ -101,10 +101,11 @@ class Citations:
         self.findings.append({"path": where, "line": line, "rule": rule, "found": shown(found)})
 
     def run(self):
+        import spaces
         for repo in self.repos:
             files = tracked(repo)
             own = set(files)
-            name = os.path.basename(repo)
+            name = spaces.name_of(self.config, repo)
             for rel in files:
                 text = read_text(repo, rel)
                 if text is not None:

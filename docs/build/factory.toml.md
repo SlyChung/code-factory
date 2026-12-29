@@ -100,7 +100,6 @@ folder as `factory new` makes an agent, and writes its `[agents.planner]` table.
 | `subagent_models` | none (v15): a subagent's model, `{ review = "haiku" }`, for one of its type's subagents: a trade's, the vault's (`reader`, `scribe`, `mail-clerk`), the planner's or the inspector's, each listed with its default in the table below (v19.4); refused for a type with none; `opus`, `sonnet`, `haiku`, `fable` or `inherit`. `factory apply settings` writes the definition with that one `model:` line; `verify` checks it so | none |
 | `all_correspondence` | `true` for vault | may write any mailbox |
 | `poke` | `true` | mailroom may wake it in tmux |
-| `branch` | `"main"` | a trade's: the branch its repositories' merge trigger watches (v10); a commit or merge there pokes the inspector |
 | `kind` | from `type` | monitor grouping; ELIOT overrides trunk, graph to `memory`, dragoman, sandman to `daemon` |
 | `aliases` | `[]` | old names the monitor folds in (`vault_agent`, `memory_trunk`, ...) |
 | `fork_subagents` | `false` | v19.2: in the `[agents]` table itself, for every agent. `false`: every type's settings turn Claude Code's fork mode off (env `CLAUDE_CODE_FORK_SUBAGENT=0`), so a subagent starts without its parent's conversation. `true` leaves Claude Code's default (fork mode on). |
@@ -161,6 +160,27 @@ defaults would change orchestrator and inspector to 400k, which is a C-phase cha
 ```
 
 (Shown one per line for reading; real TOML puts each key on its own line.)
+
+## `[spaces.<name>]`
+
+v2.0.0 (part 2, K1). **A space is one repository with its documents and its settings, and it is in one room:** the
+folder of the agent that works there. A task names its space (`component`), and the space says which agent gets the
+order. `factory repo-new` makes a repository and writes its entry; for one that is there already, write the entry by
+hand. The name is a lowercase letter, then letters, digits, `-` and `_`, 64 at most, and is no other space's (`a-b`
+and `a_b` are one name).
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `room` | required | the stem of the agent whose room it is in, a `type = "trade"` agent |
+| `dir` | `"<the room's dir>/<name>"` | its folder, at any depth in the room's `dir` or `also_dirs`; never the vault's, another agent's, or inside another space |
+| `branch` | `"main"` | the branch its merge trigger watches (v10; it was `agents.<stem>.branch`, which is refused now) |
+| `test` | none | the command that runs its whole suite; `factory check` names a space with none |
+| `orders_at_once` | 2 | how many orders it takes at once, from pick to merge. **Read, not yet used:** it takes one until each order works in a copy of its own (part 3, K1) |
+| `strict` | `[]` | the paths in it that make an order strict whatever its mark: `["store/", "*.sql"]`. A path ending in `/` is a folder; any other is matched as a file pattern (v22.2; it was `board.strict_paths`, which is refused now) |
+
+**A bare `factory check` names** each repository in a room's folder with no entry (`space.unlisted`), each space whose
+folder is missing or no repository (`space.missing`), each without a `test`, and each open task whose space is gone or
+in another agent's room now (`space.unknown`, `space.moved`). None of the first two, nor a task of the last, takes an order.
 
 ## `[naming]`
 
@@ -511,7 +531,6 @@ into it, with the factory down.
 | `score_frees_later` | 1 | v21.2 (K1): for each work order that needs exactly two, this one and one other. |
 | `inspector_rulings` | none | v21.2 (K2): the most reports the inspector rules at once in a factory with extra places, one to a repository, the longest waiting first; past it a report queues. v22.2 (K2): unset, every place holding a report is ruled on at once, as many as the subagents Claude Code runs at once allow (`[subagents]` `concurrent` and one more for each); the screens say which of the two a report waits on. A written 4, v22.1's default, stays 4 until the line is removed. Unset ceiling: one at a time, as v20.6. A whole number, 1 or more. |
 | `answer_words` | 500 | v22.2 (K1): an order-inspector's answer past this many words is refused, and nothing is ruled. A whole number, 50 or more. |
-| `strict_paths` | `{}`, none | v22.2 (K3): the paths that make an order strict whatever its mark, by repository: `[board.strict_paths]` then `shuttle_lib = ["store/", "*.sql"]`. A path ending in `/` is a folder; any other is matched as a file pattern. |
 | `second_look_denies` | all four | v22.2 (K4): what a new fault, in a part that did not change since the last ruling, must do to deny on a second look: `["loses data", "records something false", "stops for good", "security hole"]`. Take one out and that fault becomes a task instead; `[]`: none denies. |
 | `punch_limit` | 10 | v22.3 (K3): the open tasks a phase's punch list may hold; past it the phase does not close. The watcher takes a change up without a restart, and keeps its day, the old value and the new. A whole number, 0 or more. |
 | `punch_stall_hours` | 24 | v22.3 (K5): where the list alone holds a phase and has not shrunk in this many hours, halts and usage holds not counted, the owner is told once. |
@@ -632,7 +651,6 @@ v22.2: the `order-inspector` takes the inspector's own level where no line of it
 | --- | --- | --- |
 | `registry` | `"<tools_dir>/fleet/registry.json"` | `orchestrator/work/fleet-ops/registry.json` today |
 | `run_log` | `"<data_dir>/primary/fleet-ops/fleet-ops.log"` | same |
-| `trades_dirs` | the trade agents' `dir`s | `["pipelines", "parsers", "daemons"]` |
 | `system_python` | `"/usr/bin/python3"` | same |
 | `rebuild_python` | `"/usr/bin/python3.12"` | same |
 | `conda_envs_dir` | `"~/miniconda3/envs"` | same |

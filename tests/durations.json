@@ -483,6 +483,7 @@
  "bin:bin/tests/test_v2_0_0_catch_up.py": 2.8,
  "bin:bin/tests/test_v2_0_0_names_board.py": 1.8,
  "bin:bin/tests/test_v2_0_0_names_read.py": 0.7,
+ "bin:bin/tests/test_v2_0_0_spaces.py": 4.1,
  "bin:bin/tests/test_vaultnotes.py": 0.2,
  "bin:bin/tests/test_watch_review24.py": 0.8,
  "fence:also_dirs": 1.2,

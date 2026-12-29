@@ -149,6 +149,7 @@ class TwoFactories(unittest.TestCase):
                 text = h.read()
             text = text.replace('[agents.shop]\n', '[agents.shop]\nenv = "-"\n')
             # the test tree is under /tmp, every agent's temporary lane: the fence is given another one
+            text += '\n[spaces.shop]\nroom = "shop"\ndir = "shop"\n'
             text += ('\n[ops]\nmanaged_settings = "%s"\ndispatch_dir = "%s"\nseal_bin = "%s"\nsystem_python = "%s"\n'
                      '\n[fence]\nsystem_temp = "%s"\n'
                      % (cls.etc, cls.lib, os.path.join(tmp, "sbin", "fleet-seal-" + slug), sys.executable,

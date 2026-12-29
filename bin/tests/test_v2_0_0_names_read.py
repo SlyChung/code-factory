@@ -305,10 +305,8 @@ class ATaskGivenAwayWithItsOrders(S.VaultSpec):
         r = self.run_board("set", goal, "owner=readers", where="planner")
         self.assertIn("is no task", r.stdout + r.stderr)
 
-    def test_a_trade_s_task_is_in_a_repository_it_keeps(self):
-        import subprocess
+    def test_a_trade_s_task_is_in_a_space_of_its_room(self):
         self.order()
-        subprocess.run(["git", "init", "-q", os.path.join(os.path.dirname(self.toml), "builders", "store")], check=True)
         goal = self.board._goal_of(self.board.load(self.vault).tasks["p1-t2-builders"])
         new = ("add", "task", goal, "Ship it", "--component", "store", "--owner")
         for argv, refused in ((("set", "t2", "component=store"), False), (("set", "t2", "component=store", "owner=readers"), True),
@@ -316,20 +314,21 @@ class ATaskGivenAwayWithItsOrders(S.VaultSpec):
             r = self.run_board(*argv, where="planner")
             self.assertEqual("cannot write there" in r.stdout + r.stderr, refused, r.stdout + r.stderr)
 
-    def test_a_finding_in_a_repository_two_keep_goes_to_one(self):
-        import unittest.mock as mock
+    def test_a_finding_in_a_space_that_is_gone_goes_to_the_last_task_s(self):
         import closing
         self.order()
         rec = self.board.load(self.vault)
-        with mock.patch("fleetkit.crew", lambda config: [("/x/two", "main", "readers"), ("/y/two", "main", "builders")]):
-            self.assertEqual(closing._keeper(self.conf, rec, "1", "two"), "builders")
-            with self.assertRaises(self.board.Refused):
-                closing._keeper(self.conf, rec, "1", "none")
-            for last, who in (("p1-t1999-gone", "builders"), ("p1-t1999-keeper", "builders"), ("p1-t1999-readers", "readers")):
-                rec.tasks = {last: dict(rec.tasks["p1-t2-builders"] if "p1-t2-builders" in rec.tasks else t, id=last)}
-                t = rec.tasks[last]
-                t["front"] = dict(t["front"], component="two")
+        self.assertEqual(closing._keeper(self.conf, rec, "1", "shelf"), "readers")
+        with self.assertRaises(self.board.Refused):
+            closing._keeper(self.conf, rec, "1", "none")
+        t = rec.tasks["p1-t2-builders"]
+        for last, who in (("p1-t1999-gone", None), ("p1-t1999-readers", "readers")):
+            rec.tasks = {last: dict(t, id=last, front=dict(t["front"], component="two"))}
+            if who:
                 self.assertEqual(closing._keeper(self.conf, rec, "1", "two"), who)
+            else:
+                with self.assertRaises(self.board.Refused):
+                    closing._keeper(self.conf, rec, "1", "two")
 
     def test_a_list_is_no_owner(self):
         self.order()
@@ -343,7 +342,7 @@ class ATaskGivenAwayWithItsOrders(S.VaultSpec):
             with self.subTest(who=who):
                 r = self.run_board("set", "t2", "owner=" + who, where="planner")
                 self.assertNotEqual(r.returncode, 0)
-                self.assertIn("only a trade takes a work order", r.stdout + r.stderr)
+                self.assertIn("%s cannot write there" % who, r.stdout + r.stderr)     # its space is in a trade's room
         self.assertIn("p1-t2-builders", self.board.load(self.vault).tasks)
 
     def conf_owner(self):

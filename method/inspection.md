@@ -31,7 +31,7 @@ is never ruled on: brief it again once, then report the order stuck, naming the 
 ## Light or strict
 
 **An order is strict when it touches one of three: stored data; keys, sign-in or permissions; a contract other
-repositories depend on.** Everything else is light. The planner marks it, `board.strict_paths` names the paths that always
+repositories depend on.** Everything else is light. The planner marks it, each space's `strict` names the paths that always
 count, and one with no mark is judged when it is inspected. **An inspection may raise an order to strict, never lower
 it;** the verdict says which it was and why.
 

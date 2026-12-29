@@ -137,6 +137,10 @@ class F12DenialsBeforeStuck(Wd.Watched):
 
 
 class F5InFlightOrdersAreOne(Wd.Watched):
+    def setUp(self):
+        super().setUp()
+        self.no_repository()
+
     def rule(self, oid, verdict, *notes):
         r = self.run_board("rule", oid, verdict, *notes, where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)

@@ -309,10 +309,14 @@ LATER_WORDS["method/inspection.md"].append(("v21.11", 13))
 LATER_WORDS.setdefault("agents/inspector/test-runner.md", []).append(("v21.11", 17))
 # v2.0.0 (part 1, K1): the orders of a chore of the owner's whose run an agent asks for
 LATER_WORDS["method/planning.md"].append(("v2.0.0", 89))
+# v2.0.0 (part 2, K1): a task names its space, and the space's room says who gets it
+for page, more in (("inspection", 2), ("naming", 53), ("planning", 15), ("spec-system", -1)):
+    LATER_WORDS["method/%s.md" % page].append(("v2.0.0 part 2", more))
 # Files a later release changes outside the signed table's rows, with the release: v20.6 renders every hook command under
 # the factory's own interpreter ({{python}}), so every type's settings template changes.
 LATER_FILES = {"agents/%s/settings.template.json" % t: "v20.6"
                for t in ("inspector", "millwright", "planner", "trade", "vault")}
+LATER_FILES.update({"agents/vault/skeleton/%s.md" % n: "v2.0.0" for n in ("Components", "Home")})    # part 2, K1: the spaces, whose rooms factory.toml says
 # Amendment 1 to the signed table (docs/build/v19.7/amendment-1.md, signed 2026-12-11): a "to code" row it marks R keeps
 # its words, bold included.
 AMENDED_R = {

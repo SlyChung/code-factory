@@ -436,8 +436,8 @@ class Day(V.Install):
             self.refused.append((self.now, stem, list(args), (r.stdout + r.stderr).strip()[-400:]))
         return r.returncode, r.stdout + r.stderr
 
-    def commit_in(self, stem, what):
-        repo = self.P("%s/api" % stem)
+    def commit_in(self, stem, what, space=None):
+        repo = (self.config().spaces.get(space) or {}).get("dir") or self.P("%s/api" % stem)      # v2.0.0: the order's space
         if not os.path.isdir(repo):
             repo = self.P(C.DIRS.get(stem, stem))
         with open(os.path.join(repo, "WORK.md"), "a") as h:
@@ -542,7 +542,7 @@ class Day(V.Install):
                            "--where", "the order's tests", "--cwd", self.P("%s/api" % a.stem), "--user", "kit",
                            "--changes", "nothing", "--undo", "nothing", "--batch", "fix")
             return
-        sha = self.commit_in(a.stem, "%s %s" % (oid, task))
+        sha = self.commit_in(a.stem, "%s %s" % (oid, task), (rec.tasks.get(task) or {"front": {}})["front"].get("component"))
         args = ["done", oid, "--commit", sha]
         for r in (o.get("covers") or []):
             args += ["--test", "%s=test_%s" % (r, r.replace("-", "_"))]

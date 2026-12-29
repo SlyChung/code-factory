@@ -35,8 +35,20 @@ def git(repo, *args, check=True):
     return r
 
 
+def spaces_of(repos_of):
+    """The first repository of a room is the space the toy board's tasks name."""
+    first = {"builders": "store", "readers": "shelf"}
+    return {(first.get(stem) if n == 0 and rel == stem else os.path.basename(rel)): {"room": stem, "dir": rel}
+            for stem, rels in repos_of.items() for n, rel in enumerate(rels)}
+
+
 class Housekeeping(C.Board):
     repos_of = {"builders": ("builders",)}
+    SPACES = spaces_of(repos_of)
+
+    def __init_subclass__(cls, **more):          # a plain value of each class's own: what a kept shape is told apart by
+        super().__init_subclass__(**more)
+        cls.SPACES = spaces_of(cls.repos_of)
 
     def setUp(self):
         super().setUp()

@@ -104,7 +104,7 @@ class AddedLater(P.Phases):
             self.task("p5-t10%02d-smiths" % n, "gamma", because=because)
             self.assertEqual(self.st().kind("p5-t10%02d-smiths" % n), "must")
             self.assertIn("must-finish list: it", self.t("p5-t10%02d-smiths" % n)["log"][-1])
-        self.no("is one of", "planner", "add", "task", "p5-shop1", "x", "--owner", "smiths", "--because", "it is late")
+        self.no("is one of", "planner", "add", "task", "p5-shop1", "x", "--owner", "smiths", "--component", "gamma", "--because", "it is late")
 
     def test_what_the_owner_approved_as_must_finish_leaves_that_list_only_by_him(self):
         self.no("only he takes it off", "planner", "list", "p5-t1001-smiths", "punch")
