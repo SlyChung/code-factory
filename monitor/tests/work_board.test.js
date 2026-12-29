@@ -246,3 +246,25 @@ test("an answer's request and what each status says: his words are dropped only 
   }
   assert.deepEqual(W.answersView(null).items, []);
 });
+
+test("a send's note after each read: its words are in it once the card holds them no more, and it is told once", () => {
+  const sent = (st, j) => Object.assign(W.answerResult(st, j), { since: 5, words: "Yes.", fresh: true });
+  const refused = sent(409, { error: "q1 is settled already" }), lost = sent(0, null), out = sent(401, null), done = sent(200, { answered: "Yes." });
+  const reads = (n, ...since) => since.reduce((m, s) => m && W.answerNote(m, s), n);
+  for (const n of [refused, lost, out, done]) assert.equal(reads(n, 5).fresh, false);
+  assert.match(reads(lost, 5).text, /^Not written: no answer came back\. Your words are kept/);
+  assert.equal(reads(refused, 5).text, refused.text);
+  for (const later of [[undefined], [5, undefined], [5, 5, undefined, undefined]]) {
+    assert.equal(reads(refused, ...later).text, "Not written: q1 is settled already. You wrote: Yes.");
+    assert.match(reads(lost, ...later).text, /^No longer waiting as you read it: .* You wrote: Yes\.$/);
+    assert.equal(reads(out, ...later).text, "Not written: you were signed out. You wrote: Yes.");
+    assert.equal(reads(done, ...later).text, "Answered: Yes.");
+  }
+  for (const n of [refused, lost, out]) {
+    assert.match(reads(n, 9).text, /You wrote: Yes\.$/);
+    assert.equal(reads(n, 9, 9).text, reads(n, 9).text, "it stays on the card of the second raising");
+    assert.equal(reads(n, 9, 12), null);
+    assert.equal(reads(n, undefined, 9), null, "not on the card of one that came back");
+  }
+  assert.equal(reads(done, 9), null);
+});

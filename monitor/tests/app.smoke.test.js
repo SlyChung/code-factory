@@ -2844,7 +2844,7 @@ test("Board: a send no answer came back for is told by the next read: written, o
   sendIt();                                        // it was written, and the answer was lost on the way back
   await h.settle();
   assert.equal(askCards(h.ids).length, 1);
-  assert.match(text(bd(h.ids)), /q1: No longer waiting: your answer was written, or it was settled elsewhere\..*You wrote: the tick clock/);
+  assert.match(text(bd(h.ids)), /q1: No longer waiting as you read it: your answer was written, or it was settled elsewhere\..*You wrote: the tick clock/);
   assert.doesNotMatch(text(bd(h.ids)), /q1: Not (sent|written)/);
 });
 
@@ -2871,7 +2871,7 @@ test("Board: an answer refused because the gap was raised again is told on the n
   const gap = (since) => askedSample([{ kind: "gap", id: "gap7", text: "Which tick?", holds: [], since, choices: ["the next"] }]);
   const refused = () => answerJson({ error: "gap7 was raised to you again since: read what it asks now, then answer" }, 409);
   for (const [post, re] of [[refused, /Not written: gap7 was raised to you again since.*You wrote: the next/],
-    [() => Promise.reject(new Error("lost")), /No longer waiting: your answer was written.*You wrote: the next/]]) {
+    [() => Promise.reject(new Error("lost")), /No longer waiting as you read it: your answer was written.*You wrote: the next/]]) {
     let list = gap(1000);
     const h = await boot(null, { hash: "#/board", work: okWork(), answers: () => answerJson(list), post });
     await h.settle();
@@ -2886,6 +2886,25 @@ test("Board: an answer refused because the gap was raised again is told on the n
     await h.settle();
     assert.doesNotMatch(text(bd(h.ids)), /You wrote/, "and gone with the next raising");
   }
+});
+
+test("Board: what became of a lost send is told though he left the screen before a read came back", async () => {
+  let list = askedSample(), up = true;
+  const h = await boot(null, { hash: "#/board", work: okWork(), answers: () => (up ? answerJson(list) : Promise.reject(new Error("off"))),
+    post: () => { up = false; return Promise.reject(new Error("off")); } });
+  await h.settle();
+  clickOn(cls(askCards(h.ids)[0], "wk-q-pick")[0]);
+  clickOn(askBtn(askCards(h.ids)[0], /Send this answer/));
+  await h.settle();
+  h.sandbox.FleetBoard.hide();
+  up = true;
+  list = askedSample(list.items.slice(1));
+  h.advance(61);
+  await h.settle();
+  assert.match(text(bd(h.ids)), /q1: No longer waiting as you read it.*You wrote: the tick clock/);
+  h.sandbox.FleetBoard.hide();
+  h.sandbox.FleetBoard.redraw();
+  assert.doesNotMatch(text(bd(h.ids)), /You wrote/, "told once");
 });
 
 test("Board: an older read of the questions, back late, changes nothing", async () => {

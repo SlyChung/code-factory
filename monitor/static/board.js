@@ -49,26 +49,16 @@
   function keepDrafts() { try { sessionStorage.setItem(DRAFTS, JSON.stringify(S.drafts)); } catch (e) { /* storage unavailable */ } }
   try { S.drafts = JSON.parse(sessionStorage.getItem(DRAFTS)) || {}; } catch (e) { S.drafts = {}; }
 
-  // an item that left the list, or was raised to him again, takes his words and what was said of them with it
+  // an item that left the list, or was raised to him again, takes his unsent words with it; what was said of a send, answerNote says
   function forget(a) {
     var since = {};
     a.items.forEach(function (it) { since[it.kind + ":" + it.id] = it.since || 0; });
     Object.keys(S.notes).forEach(function (k) {
-      var said = S.notes[k];
       if (S.sending[k]) return;
-      var first = said.fresh, lost = said.unknown;     // the first read after the send
-      said.fresh = said.unknown = false;
-      if (lost) {
-        said.text = W.answerFound(said.since === since[k], said.words);
-        if (!(k in since)) said.bad = false;
-      }
-      if (first && said.bad && k in since && said.since !== since[k]) {      // raised to him again meanwhile: told on its new card
-        if (!lost) said.text += " You wrote: " + said.words;
-        said.since = since[k];
-      }
+      var next = W.answerNote(S.notes[k], since[k]);
+      if (next) S.notes[k] = next; else delete S.notes[k];
     });
     Object.keys(S.drafts).forEach(function (k) { if (!S.sending[k] && S.drafts[k].since !== since[k]) delete S.drafts[k]; });
-    Object.keys(S.notes).forEach(function (k) { if (k in since && !S.sending[k] && S.notes[k].since !== since[k]) delete S.notes[k]; });
     keepDrafts();
   }
 
@@ -772,8 +762,8 @@
       S.ctx = ctx;
       if (viewShown() && S.readAt !== null && ctx.mono() - S.readAt >= RELOAD_MS) fetchDoc();
     },
-    hide: function () {                         // what he answered is said until he leaves the screen
-      Object.keys(S.notes).forEach(function (k) { if (!S.sending[k]) delete S.notes[k]; });
+    hide: function () {                         // what he answered is said until he leaves the screen, once a read has settled it
+      Object.keys(S.notes).forEach(function (k) { if (!S.sending[k] && !S.notes[k].fresh) delete S.notes[k]; });
     },
     redraw: function () { if (S.doc && viewShown()) render(); },
     // shared with the Roadmap screen, so the current phase's bar and hold read the same on both
