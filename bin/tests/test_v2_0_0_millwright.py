@@ -102,6 +102,27 @@ class TheList(R.Base):
         with self.assertRaises(repair.Refused):
             self.proposal()
 
+    def test_a_test_there_already_runs_as_it_did(self):
+        old = ("import os\n\n\nclass T(unittest.TestCase):\n    A = 1\n\n    def test_x(self):\n        self.assertEqual(f(), 1)\n\n\n"
+               "def f():\n    return 1\n")
+        for what, new in (
+                ("a return", old.replace("        self.assertEqual", "        return\n        self.assertEqual")),
+                ("a skip above the class", old.replace("class T", "@unittest.skip('x')\nclass T")),
+                ("a skip above the test", old.replace("    def test_x", "    @unittest.skip('x')\n    def test_x")),
+                ("a second one of its name", old + "\n\ndef f():\n    return 2\n"),
+                ("a setUp", old.replace("    A = 1\n", "    A = 1\n\n    def setUp(self):\n        self.skipTest('x')\n")),
+                ("an assert of its own", old.replace("    A = 1\n", "    A = 1\n\n    def assertEqual(self, a, b):\n        pass\n")),
+                ("a load_tests", old + "\n\ndef load_tests(*a):\n    return None\n"),
+                ("a statement", old + "\n\nraise unittest.SkipTest('x')\n"),
+                ("another unittest", old + "\n\nimport x as unittest\n"),
+                ("a name taken away", old + "\n\ndel T\n")):
+            with self.subTest(what=what):
+                self.assertFalse(repair.only_adds(old, new, "bin/tests/test_x.py"))
+        self.assertTrue(repair.only_adds(old, old.replace("def f()", "class U(T):\n    pass\n\n\ndef f()") + "\n\nimport json\nB = 2\n",
+                                         "bin/tests/test_x.py"))
+        self.assertTrue(repair.only_adds(old, old.replace("    A = 1\n", "    A = 1\n\n    def test_y(self):\n        pass\n"),
+                                         "bin/tests/test_x.py"))
+
     def test_what_no_repair_may_touch_is_told_to_the_owner_and_to_kit_development(self):
         import kitreport
         repair.tell(self.config(), "the halt reads no record", ["bin/halt.py:3"], None, "wright", kit=self.kit)
@@ -310,6 +331,32 @@ class Asked(R.Base):
                 with self.assertRaises(repair.Refused):
                     repair.owner_only(what)
 
+    def test_an_answer_is_the_second_reader_s_by_the_fence_s_note_and_once(self):
+        import subprocess
+        p = self.proposal()
+        fence = os.path.join(KIT, "hooks", "write_fence", "hook.py")
+
+        def hook(command, **more):
+            said = json.dumps(dict({"tool_name": "Bash", "tool_input": {"command": command}, "cwd": self.root,
+                                    "hook_event_name": "PreToolUse", "session_id": "s"}, **more))
+            return subprocess.run([sys.executable, fence, "--agent", "wright", "--config", self.toml], input=said, capture_output=True,
+                                  text=True)
+        with mock.patch.dict(os.environ, {"CLAUDECODE": "1"}):
+            with self.assertRaises(repair.Refused):
+                repair.readers_own(self.config(), p["id"], True)
+            answer = "factory repair read %s --nothing" % p["id"]
+            self.assertEqual(hook("alias f=factory\nf repair $x %s --nothing" % p["id"]).returncode, 0, "text the fence cannot judge")
+            with self.assertRaises(repair.Refused):
+                repair.readers_own(self.config(), p["id"], True)
+            got = hook(answer, agent_id="a1", agent_type="repair-reader")
+            self.assertEqual(got.returncode, 0, got.stderr)
+            with self.assertRaises(repair.Refused):
+                repair.readers_own(self.config(), p["id"], False)
+            hook(answer, agent_id="a1", agent_type="repair-reader")
+            repair.readers_own(self.config(), p["id"], True)
+            with self.assertRaises(repair.Refused):
+                repair.readers_own(self.config(), p["id"], True)
+
     def test_the_kit_s_own_process_refuses_an_agent(self):
         import subprocess
         r = subprocess.run([sys.executable, os.path.join(BIN, "restarts.py"), "work", "restarts"], capture_output=True, text=True,
@@ -392,6 +439,14 @@ class TheReport(R.Base):
         kitreport.send(c, now + 700, takes)
         kitreport.send(c, now + 9000, takes)
         self.assertEqual(got, [("fault-1", "kit")])
+
+    def test_judged_again_as_it_goes(self):
+        import kitreport
+        c = self.config()
+        kitreport.put(c, "fault-1", "Fault: x", "text", 1.0)
+        with mock.patch.object(kitreport, "refusal", lambda c, text, kit=None: "line 2 holds a key"):
+            kitreport.send(c, 2.0, lambda *a, **k: self.fail("it went out"))
+        self.assertEqual(kitreport.kept(c)[0]["state"], "held")
 
     def test_what_may_not_go_is_kept_back_and_said(self):
         import kitreport

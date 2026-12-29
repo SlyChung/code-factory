@@ -270,6 +270,53 @@ def functions(text):
     return out
 
 
+def only_adds(old, new, rel):
+    """Whether a test file there already keeps every statement it had, in its place, and gains only what runs none of it
+    differently: functions, classes, imports and plain names, each under a name not there yet, and none that unittest calls
+    around the others."""
+    if not rel.endswith(".py"):
+        return False
+    try:
+        was, now = ast.parse(old or ""), ast.parse(new or "")
+    except (SyntaxError, ValueError):
+        return False
+
+    def names(node):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            return {node.name}
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            return {(x.asname or x.name).split(".")[0] for x in node.names}
+        if isinstance(node, ast.Assign) and all(isinstance(t, ast.Name) for t in node.targets):
+            return {t.id for t in node.targets}
+        return None
+
+    def around(name):
+        return name in ("*", "load_tests", "run", "id", "countTestCases", "defaultTestResult", "debug", "skipTest", "failureException") \
+            or name.startswith(("setUp", "tearDown", "asyncSetUp", "asyncTearDown", "__", "assert", "do"))
+
+    def head(node):
+        return ast.dump(ast.ClassDef(name=node.name, bases=node.bases, keywords=node.keywords, body=[], decorator_list=node.decorator_list))
+
+    def same(a, b):
+        if isinstance(a, ast.ClassDef) and isinstance(b, ast.ClassDef):
+            return head(a) == head(b) and grown(a.body, b.body)
+        return ast.dump(a) == ast.dump(b)
+
+    def grown(before, after):
+        there = {n for x in before for n in names(x) or ()} | {
+            n.id for x in before for n in ast.walk(x) if isinstance(n, ast.Name)}
+        left = list(before)
+        for node in after:
+            if left and same(left[0], node):
+                left.pop(0)
+                continue
+            new_names = names(node)
+            if not new_names or any(n in there or around(n) for n in new_names):
+                return False
+        return not left
+    return grown(was.body, now.body)
+
+
 def judge_diff(text, old_of, new_of, kit=KIT):
     """What the diff may not do, and which code it is about. old_of, new_of(path): the file's text before and after, or
     None. -> its causes: `<file>:<function>` for each function it changes, the file where it changes none, the tests left
@@ -284,8 +331,9 @@ def judge_diff(text, old_of, new_of, kit=KIT):
                 raise Refused("%s could be read in place of another %s: a repair makes no file of a module's name, and no "
                               "folder" % (rel, stem))
         if is_test(rel):
-            if a is not None and any(sign == "-" for _, _, sign, _ in changes):
-                raise Refused("the diff takes lines out of %s: a repair adds to the tests, and changes none there already" % rel)
+            if a is not None and (any(sign == "-" for _, _, sign, _ in changes) or not only_adds(old_of(rel), new_of(rel), rel)):
+                raise Refused("the diff changes what is in %s already: a repair adds tests of its own to a file, new functions and "
+                              "classes, and changes none there" % rel)
             continue
         python = rel.endswith(".py")
         was = functions(old_of(rel) or "") if python else []
@@ -747,6 +795,24 @@ def file_proposal(config, fault, diff_path, tests, letter=None, by="owner", now=
     return p
 
 
+ANSWER_SECONDS = 300           # how long the fence's note lets the reader's command be taken for its answer
+
+
+def readers_own(config, pid, nothing, now=None):
+    """Refuses an answer from a Claude Code session but the second reader's: the write fence, which knows the subagent a
+    command comes from, leaves a note for that one command (hook.py's let_answer). The note is used up."""
+    if "CLAUDECODE" not in os.environ and lib().owner_shell_refusal() is None:
+        return                                    # the owner's own shell
+    path = os.path.join(folder(config), "answers", pid + ".json")
+    note = read_json(path, None)
+    if os.path.lexists(path):
+        os.remove(path)
+    now = time.time() if now is None else now
+    if not isinstance(note, dict) or note.get("nothing") is not nothing or not 0 <= now - (note.get("t") or 0) < ANSWER_SECONDS:
+        raise Refused("only the subagent repair-reader answers, in a command of its own, written out: factory repair read p1 "
+                      "--nothing")
+
+
 def second_read(config, pid, wrong=None, now=None):
     """The second reader's answer. -> lines."""
     p = load(config, pid)
@@ -876,8 +942,18 @@ def recover(config, kit=KIT, after=None, now=None):
     out = ["%s was half applied: put back %s" % (pid, ", ".join(back))]
     if p["state"] == "refused":
         out += refused(config, p, "it was stopped half way %d times" % p["begun"], time.time() if now is None else now)
-    failed = after(back) if after else None
-    return out + ([failed] if failed else [])
+    return out + still_down(config, after, back)
+
+
+def still_down(config, after, files):
+    """What runs these files, put back, started again; what does not come up is told to the owner. -> lines."""
+    failed = after(files) if after else None
+    if not failed:
+        return []
+    tell_owner(config, "not-up-again", "After a repair was taken out, something is still down",
+               "The kit put these files back as they were: %s. Then %s. `factory status` shows what is up; `factory up` starts what "
+               "is not." % (", ".join(files), failed))
+    return ["with the files put back, %s: the owner is told" % failed]
 
 
 def refused(config, p, why, now, back=False):
@@ -937,9 +1013,7 @@ def carry(config, pid, now=None, kit=KIT, suites=None, after=None):
     write_json(record_path(config), rec)
     failed = after(p["files"]) if after else None
     if failed:
-        out = undone_at_once(config, p, "after it, %s" % failed, kit, clock())
-        still = after(p["files"])                 # the files as they were, and what runs them on those again
-        return out + (["with the files put back, %s still" % still] if still else [])
+        return undone_at_once(config, p, "after it, %s" % failed, kit, clock(), after)
     p["state"], p["applied_at"] = "applied", clock()
     save(config, p)
     os.remove(applying_path(config))
@@ -967,7 +1041,8 @@ def expected(files, diff_file, kit):
         shutil.rmtree(top, ignore_errors=True)
 
 
-def undone_at_once(config, p, why, kit, now):
+def undone_at_once(config, p, why, kit, now, after=None):
+    """after: given where what runs the files was started on the repair, so it is started on the old ones again."""
     put_back(config, p["id"], kit)
     rec = read_json(record_path(config), {"repairs": []})
     for r in rec.get("repairs") or []:
@@ -975,7 +1050,8 @@ def undone_at_once(config, p, why, kit, now):
             r["state"], r["undone_at"] = "undone", now
     write_json(record_path(config), rec)
     os.remove(applying_path(config))
-    return refused(config, p, why, now, back=True)
+    still = still_down(config, after, p["files"])
+    return refused(config, p, "; ".join([why] + still), now, back=True) + still
 
 
 def report(config, pid, seen, stem, not_fixed=False, now=None):
@@ -1071,8 +1147,7 @@ def undo(config, pid, now=None, kit=KIT, after=None):
     p["state"] = "undone"
     save(config, p)
     os.remove(applying_path(config))
-    failed = after(files) if after else None
-    return ["undone %s: %s are as they were before it%s" % (pid, ", ".join(back), "; " + failed if failed else "")]
+    return ["undone %s: %s are as they were before it" % (pid, ", ".join(back))] + still_down(config, after, files)
 
 
 # ---------------------------------------------------------------- what differs from the release
@@ -1093,12 +1168,34 @@ def changed_files(kit=KIT):
     return sorted(ln[3:].strip() for ln in r.stdout.splitlines() if ln.strip())
 
 
+def not_whole_path(config):
+    return os.path.join(folder(config), "not-whole.json")
+
+
+def not_whole(config):
+    """Whether a repair stopped half way could not be put back (restarts.whole_again told the owner): only an install, which
+    checks the release out over it, makes the kit whole."""
+    return os.path.exists(not_whole_path(config)) and os.path.lexists(applying_path(config))
+
+
+def made_whole(config):
+    """An install checked the release out over a repair that could not be put back: it is off the kit, and on no record."""
+    j = read_json(applying_path(config), None)
+    p = read_json(proposal_path(config, j["repair"]), None) if isinstance(j, dict) and j.get("repair") else None
+    if isinstance(p, dict):
+        p["state"], p["why"] = "undone", "it was stopped half way, and an install put the release's files over it"
+        save(config, p)
+    for path in (applying_path(config), not_whole_path(config)):
+        if os.path.lexists(path):
+            os.remove(path)
+
+
 def added_files(config, kit=KIT):
     """The files the repairs in place added to the kit, its tests most often: an install takes them out, as its release may
     bring one of the same name. One the checkout tracks is a release's own by now: an install that stopped part way."""
-    out = []
-    for r in repairs(config):
-        kept = read_json(os.path.join(kept_dir(config, r["proposal"]), "kept.json"), None) or []
+    out, half = [], read_json(applying_path(config), None)
+    for pid in [r["proposal"] for r in repairs(config)] + ([half["repair"]] if isinstance(half, dict) and half.get("repair") else []):
+        kept = read_json(os.path.join(kept_dir(config, pid), "kept.json"), None) or []
         out += [e["rel"] for e in kept if e.get("copy") is None and os.path.isfile(os.path.join(kit, e["rel"]))
                 and e["rel"] not in out]
     if not out:
@@ -1269,6 +1366,8 @@ def body(argv, ctx):
                      "now send the subagent repair-reader, with its number alone: %s" % p["id"]]
         elif cmd == "read" and rest:
             wrong, rest = opt(rest, "--wrong")
+            if rest and re.match(r"^p\d+$", rest[0]):
+                readers_own(config, rest[0], "--nothing" in rest)
             if len(rest) == 2 and rest[1] == "--nothing" and wrong is None:
                 lines = second_read(config, rest[0])
             elif len(rest) == 1 and wrong and wrong.strip():

@@ -141,6 +141,38 @@ class HalfWay(R.Base):
         self.work()
         self.assertIn("not whole", self.letter("owner", "kit-not-whole"))
 
+    def test_what_fails_half_way_is_said_as_it_ends(self):
+        p = self.read()
+        q = repair.load(self.config(), p["id"])
+        q["troubles"] = 1
+        repair.save(self.config(), q)
+        with mock.patch.object(repair, "note_try", side_effect=OSError("no space left")):
+            self.work()
+            self.assertEqual((self.state(p["id"]), self.letters("issues")), ("read", []), "tried again, and nothing else said")
+            self.work()
+        self.assertEqual(self.state(p["id"]), "refused")
+        self.letter("issues", "refused")
+
+    def test_what_does_not_come_up_after_it_is_put_back_is_told(self):
+        p = self.read()
+        self.carry(p["id"], after=lambda files: "the MCP server did not come up again: x")
+        self.assertEqual((self.toy(), self.state(p["id"])), (TOY, "undone"))
+        self.assertIn("the MCP server did not come up", self.letter("owner", "not-up-again"))
+        self.assertIn("with the files put back", self.letter("issues", "put-back"))
+
+    def test_an_install_mends_what_cannot_be_put_back(self):
+        p = self.read()
+        self.half(p)
+        with open(os.path.join(repair.kept_dir(self.config(), p["id"]), "files", "0"), "w") as h:
+            h.write("")
+        self.work()
+        self.assertTrue(repair.not_whole(self.config()))
+        self.git("checkout", "-q", "HEAD", "--", ".")
+        repair.made_whole(self.config())
+        self.assertEqual((repair.not_whole(self.config()), self.state(p["id"])), (False, "undone"))
+        self.work()
+        self.assertEqual(self.toy(), TOY)
+
     def test_an_undo_refused_for_what_was_kept_leaves_the_kit_free(self):
         p = self.applied()
         with open(os.path.join(repair.kept_dir(self.config(), p["id"]), "files", "0"), "w") as h:

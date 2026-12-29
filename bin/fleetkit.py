@@ -1295,7 +1295,8 @@ def install_release(argv, ctx, config):
     import halt
     import repair
     import restarts
-    if os.path.lexists(repair.applying_path(config)) or restarts.quiet(config) and not halt.door(config):
+    broken = repair.not_whole(config)        # a half-applied repair nothing can put back: this install is what mends it
+    if os.path.lexists(repair.applying_path(config)) and not broken or restarts.quiet(config) and not halt.door(config):
         refuse("the kit is applying a repair or starting the factory again (factory repair status): nothing has been written; "
                "run this again when it is done")
     kit_added = repair.added_files(config, KIT)      # v2.0.0: a repair's own new files, its test most often, go with it
@@ -1615,6 +1616,8 @@ def install_release(argv, ctx, config):
     out = git_ok("checkout", "--quiet", "--detach", release)
     if out.returncode != 0:
         raise lib().Failed("git checkout %s failed: %s" % (release, out.stderr.strip()))
+    if broken:
+        repair.made_whole(config)
     wayback.step("checkout")
     if pin_due:
         pin_hooks(pin, hooks)

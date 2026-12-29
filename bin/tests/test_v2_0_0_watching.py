@@ -292,7 +292,14 @@ class WhoWatchesIt(R.Base):
             self.assertEqual(self.after(w, ["monitor/collector/x.py"], down=True), ["monitor"], "a down leaves it running")
             w.up.discard(w.watch)
             self.after(w, ["bin/theloop.py"], by_hand=True)
-        self.assertIn("start it again", self.letter("owner", "watch-again"))
+        self.assertIn("within a minute the kit starts one", self.letter("owner", "watch-again"))
+
+    def test_never_two_watchers(self):
+        import restarts
+        one = restarts.one_watcher(self.config(), wait=0)
+        self.assertIsNone(restarts.one_watcher(self.config(), wait=0))
+        one.close()
+        restarts.one_watcher(self.config(), wait=0).close()
 
     def test_a_turn_run_by_hand_is_no_start_of_the_factory(self):
         import restarts

@@ -312,6 +312,26 @@ class Install(Base):
         self.assertIn("repair %s (the toy answers 41) is not carried by v2.1" % p["id"], out)
         self.assertEqual(repair.repairs(self.config()), [])
 
+    def test_over_a_repair_that_cannot_be_put_back_the_install_goes_on(self):
+        repair.write_json(repair.applying_path(self.config()), {"repair": "p1", "at": 1.0})
+        repair.write_json(repair.not_whole_path(self.config()), {"said": "x"})
+        with open(os.path.join(self.kit, "bin", "toy.py"), "w") as h:
+            h.write("def ans")
+        code, out = self.kit_cmd("v2", "--yes")
+        self.assertEqual((code, self.toy()), (0, TOY), out)
+        self.assertFalse(repair.not_whole(self.config()))
+
+    def test_the_way_back_takes_a_repair_made_since_off_first(self):
+        import wayback
+        self.write_diff(DIFF + "--- /dev/null\n+++ b/bin/tests/test_toy_two.py\n@@ -0,0 +1,1 @@\n+import test_toy  # noqa\n")
+        self.applied()
+        folder, said = os.path.join(self.tmp, "way-back"), []
+        wayback.as_released({"kit": self.kit, "tools": self.P("_tools")}, folder, said.append)
+        self.assertEqual(self.toy(), TOY)
+        self.assertFalse(os.path.exists(os.path.join(self.kit, "bin", "tests", "test_toy_two.py")))
+        with open(os.path.join(said[0].split(" in ")[-1], "bin", "toy.py")) as h:
+            self.assertIn("return 42", h.read())
+
     def test_a_file_the_release_brings_under_a_repair_s_name_is_the_release_s(self):
         self.write_diff(DIFF + "--- /dev/null\n+++ b/bin/tests/test_toy_two.py\n@@ -0,0 +1,1 @@\n+import test_toy  # noqa\n")
         self.applied()

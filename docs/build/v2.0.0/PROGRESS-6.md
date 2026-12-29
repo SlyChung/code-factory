@@ -24,3 +24,9 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   ends what the owner does in a session; nothing is applied after the owner's down, and the way back holds the kit's own work off
   and keeps what the owner stopped; a decorator is no address; the charter forbids answering for the reader. 9 of the new
   checks failed on the commit before. The new tests are now four files, each under 30 seconds.
+- 2026-12-29 part 6, K1, review 4: 9 findings, all fixed. The second reader's answer now needs a note only the write fence leaves,
+  for that one command of that one subagent, so an alias, a variable or a script passes nothing; the words the fence compared
+  before are gone (3,212 checks in all). A test there already keeps every statement it had, not only its lines. An install mends a
+  kit whose half-applied repair cannot be put back; the way back takes off repairs made since the install, first, keeping them
+  beside the point. One watcher at a time, wherever it runs. What does not come up after a repair is taken out is told to the
+  owner. A report is judged again as it is sent.

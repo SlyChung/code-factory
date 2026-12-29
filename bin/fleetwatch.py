@@ -1617,6 +1617,12 @@ def main(argv):
                 say("%s %s %-14s %s" % (time.strftime("%H:%M"), name, stem, outcome))
     try:                                  # the review of #41: the idle count starts from this loop's start
         config = lib().config()
+        import restarts
+        alone = restarts.one_watcher(config)      # v2.0.0 (part 6): held until this process ends
+        if alone is None:
+            say("watch: another watcher runs: in its own session (tmux session %s), or in a shell of yours; end that one first"
+                % restarts.watcher_session(config), err=True)
+            return 2
         mark_loop_started(config, time.time())
     except Exception as problem:
         say("watch: cannot record the loop's start: %s" % type(problem).__name__, err=True)

@@ -128,17 +128,11 @@ WRITERS = {"Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", 
 WRITE_OPS = ("write", "create", "modify", "delete")
 REPAIR_OWNER = ("undo", "scout", "again")            # v20.5, v2.0.0: the repair's commands that are the owner's alone
 REPAIR_READS = ("show", "status")                    # ... and those that only read
-REPAIR_MINE = ("file", "report", "tell", "restart") + REPAIR_READS + REPAIR_OWNER       # v2.0.0: all but the reader's `read`
 RUNNERS = re.compile(r"^(python[0-9.]*|pypy[0-9.]*|sh|bash|dash|zsh|ksh|env|exec|nohup|timeout|nice|sudo|su|xargs"
                      r"|uv|runuser|setsid|stdbuf|time)$")     # the rulings of 2026-12-05: what runs a script it is given
 READ_ONLY_FACTORY = (["board", "jobs"], ["board", "show"], ["board", "unplanned"],   # v19.3 (K5); the review of #45
                      ["board", "brief"], ["table", "check"],                          # v22.2 (K1): the order-inspector's
                      ["check", "vault"], ["repair", "show"], ["repair", "status"])      # v2.0.0: the repair-reader's
-FACTORY_COMMANDS = frozenset((        # v2.0.0: bin/factorycli.py's COMMANDS (tests/test_factory_words.py holds the two alike)
-    "--help", "-h", "apply", "attach", "board", "check", "deny", "down", "env-promote", "envs", "floor", "fresh",
-    "halt", "help", "here", "housekeep", "init", "ledger", "mail", "mailbox", "mcp", "monitor", "new", "order",
-    "poke", "probe", "rehearsal", "repair", "repo-new", "restart", "resume", "retire", "run", "runs", "spec",
-    "standing", "status", "table", "trial", "up", "usage", "verify", "watch", "window"))
 REPAIR_READER = "repair-reader"      # v2.0.0 (part 6, K1): the second reader of a repair, which alone runs `factory repair read`
 READ_ONLY_SUBAGENTS = ("scout", "reader", "second-reader",    # v17.6: named in the hook input's agent_type
                        # v19.3 (K5): the planner's, each returning what it found to the planner, which writes the board
@@ -936,23 +930,24 @@ class Fence:
                 return real
         return None
 
-    def may_be_the_answer(self, c):
-        """v2.0.0 (part 6, K1): whether a command is `factory repair read`, or is `factory` with words the fence cannot read
-        where that would stand (a variable, a word xargs fills in)."""
-        if any(["repair", "read"] == c.args[n:n + 2] for n in range(len(c.args))):
-            return True
-        words = [c.word or c.name or ""] + list(c.args)
-        if re.fullmatch(r"(?:python|pypy)[0-9.]*", c.name or ""):       # a word of another program's is no command
-            if not self.kit_by_path(c):
-                return False
-        elif not RUNNERS.match(c.name or ""):
-            words = words if c.name == "factory" or self.kit_by_path(c) else []
-        for n, w in enumerate(words):
-            if n == 0 and c.name == "factory" or os.path.basename(w) in ("factory", "factorycli.py"):
-                rest = words[n + 1:n + 3]
-                return not rest or rest[0] not in FACTORY_COMMANDS or rest[0] == "repair" and (
-                    len(rest) < 2 or rest[1] not in REPAIR_MINE)
-        return False
+    def let_answer(self, args):
+        """v2.0.0 (part 6, K1): the second reader's `factory repair read` is let through once, by a note only this hook writes:
+        the hook alone knows which subagent runs a command, so the command takes no answer without it (bin/repair.py's
+        `readers_own`), by whatever words, script or alias it is called. A note that cannot be written: no answer."""
+        folder = self.config.at_root(os.path.join(self.config.layout["tools_dir"], "repair", "answers"))
+        pid = next((a for a in args[2:] if re.fullmatch(r"p\d+", a)), None)
+        if pid is None:
+            raise Refusal("REPAIR", "`factory repair read` names the repair, written out: factory repair read p1 --nothing; lane "
+                          "missed: none")
+        try:
+            os.makedirs(folder, exist_ok=True)
+            tmp = os.path.join(folder, ".%s.%d" % (pid, os.getpid()))
+            with open(tmp, "w", encoding="utf-8") as h:
+                json.dump({"t": time.time(), "nothing": "--nothing" in args}, h)
+            os.replace(tmp, os.path.join(folder, pid + ".json"))
+        except OSError as problem:
+            raise Refusal("REPAIR", "the note that lets the reader answer cannot be written (%s); lane missed: none, say so to the "
+                          "millwright" % problem.strerror)
 
     def judge_read_only_subagent(self, sub, tool, inp):
         """v17.6 (K1, K2): a read-only subagent writes nothing. The hook input names it (`agent_type`, inside a subagent);
@@ -978,6 +973,8 @@ class Fence:
                     sub == REPAIR_READER and c.args[:2] == ["repair", "read"]):         # v2.0.0: its answer
                 raise Refusal("SUBAGENT_WRITES", "%s is a read-only subagent and `factory %s` changes the factory; lane "
                               "missed: none, it reports to its parent, which runs it" % (sub, " ".join(c.args[:2])))
+            if c.name == "factory" and c.args[:2] == ["repair", "read"] and getattr(self, "kind", None) == "millwright":
+                self.let_answer(c.args)
             real = self.kit_by_path(c)
             if real:
                 raise Refusal("SUBAGENT_WRITES", "%s is a read-only subagent and %s is the kit's own (`factory` by "
@@ -1384,10 +1381,9 @@ class Fence:
             raise Refusal("REPAIR", "`factory repair` files and reports a repair of the kit, or asks for a restart: the "
                           "millwright's; lane missed: report a kit fault to `issues`; `factory repair show` and `status` only read")
         if getattr(self, "kind", None) == "millwright" and self.sub != REPAIR_READER and any(      # v2.0.0 (part 6, K1)
-                self.may_be_the_answer(c) for c in scan.commands):
+                ["repair", "read"] == c.args[n:n + 2] for c in scan.commands for n in range(len(c.args))):
             raise Refusal("REPAIR", "`factory repair read` is a second reader's answer: the subagent repair-reader's alone, never "
-                          "the session's that filed it, nor a `factory repair` whose command is not written out; lane missed: send "
-                          "repair-reader with the repair's number")
+                          "the session's that filed it; lane missed: send repair-reader with the repair's number")
         if getattr(self, "kind", None) not in (None, "millwright") and any(       # v18.1 (K4): the millwright's read-back
                 c.name == "factory" and c.args and c.args[0] == "window" for c in scan.commands):
             raise Refusal("WINDOW_CHECK", "`factory window check` is the millwright's read-back of an update window; "

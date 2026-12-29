@@ -3068,13 +3068,9 @@ def v20_5_repair():
     B("v2.0.0 repair: ... nor one the CLI does not name", m, answer, 2, "REPAIR", **sub)
     B("v2.0.0 repair: ... nor by the script's path", m, "python3 %s repair read p1 --nothing" % os.path.join(
         kit, "bin", "factorycli.py"), 2, "REPAIR")
-    for how in ("x=read; factory repair $x p1 --nothing", "x=repair; factory $x read p1 --nothing",
-                "factory repair $(echo read) p1 --nothing", "echo read p1 --nothing | xargs factory repair",
-                "echo read | xargs -I{} factory repair {} p1 --nothing", "x=pair; factory re$x read p1 --nothing",
-                "echo repair | xargs -I% factory % read p1 --nothing", "factory r?pair read p1 --nothing",
-                "echo repair read p1 --nothing | xargs factory"):
-        B("v2.0.0 repair: ... nor by words the fence cannot read [%s]" % how, m, how, 2)
-    B("v2.0.0 repair: a word that is no command of the kit's", m, "grep -rn factory bin/factorycli.py", 0)
+    note = P("_tools/repair/answers/p1.json")
+    W("v2.0.0 repair: the note that lets the reader answer is the hook's alone", m, note, 2)
+    B("v2.0.0 repair: ... by a shell write too", m, "echo {} > %s" % note, 2)
     B("v2.0.0 repair: a repair's own number may be a variable", m, "p=p1; factory repair show $p", 0)
     B("v2.0.0 repair: ... nor another trade's subagent of that name", "builders", answer, 2, "REPAIR", **reader)
     W("v2.0.0 repair: its reader writes nothing", m, os.path.join(TMP, "x.txt"), 2, "SUBAGENT_WRITES", **reader)
@@ -3098,7 +3094,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           review_48b_disguised, review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3220
+CHECKS = 3212
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

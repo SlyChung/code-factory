@@ -50,6 +50,7 @@ NAME = "way-back"
 INSTALLED = "installed.json"               # the install's end, stamped (the rulings of 2026-12-05)
 VAULT_BACK = "vault-back"                  # the way back's own vault commit, so a run again does not list it
 REGISTRY = "factories.json"              # the machine's registry: only this factory's entry goes back
+KIT_KEPT = "way-back-kit-"                 # + the date: the kit files repairs changed since the install, as they were
 KEPT = "way-back-letters-"                 # + the date: the letters filed since the install, outside the mailboxes
 KILL = "FACTORY_TEST_KILL_AFTER"           # the tests' way to stop an install dead after a named step
 
@@ -133,11 +134,17 @@ def owner_records(config):
     return out
 
 
+def _locks(point):
+    """v2.0.0 (part 6, K1): the locks this way back holds (kits_work_held): replaced by copies, they would hold nobody."""
+    folder = _repairs_folder(point)
+    return [os.path.join(os.path.realpath(folder), k + ".lock") for k in WORK] if folder else []
+
+
 def _kept_under(point, top):
     """v21.1: the live owner records under a folder (or the record itself): each a plain file at its own stored path,
     no link on the way (owner_problems refuses the way back before anything else)."""
     real_top = os.path.realpath(top)
-    return {p for p in point.get("owner_records") or ()
+    return {p for p in list(point.get("owner_records") or ()) + _locks(point)
             if (p == real_top or p.startswith(real_top + os.sep)) and os.path.isfile(p) and not os.path.islink(p)
             and os.path.realpath(p) == p}
 
@@ -657,6 +664,48 @@ def sudo(argv, stdin=None):
         raise RuntimeError("sudo %s failed (exit %d)" % (" ".join(argv), r.returncode))
 
 
+WORK = ("repairs", "restarts", "lookout", "watch")
+
+
+def as_released(point, folder, out=print):
+    """v2.0.0 (part 6, K1): the kit's files a repair changed or added since the install, off it before its checkout, which git
+    refuses over them; kept beside the point as they were."""
+    kit = point["kit"]
+    files = [f for f in _git(kit, "diff", "--name-only", "-z", "HEAD").stdout.split("\0") if f]
+    repairs = _repairs_folder(point)
+    try:
+        with open(os.path.join(repairs or "", "record.json"), encoding="utf-8") as h:
+            live = [r["proposal"] for r in json.load(h)["repairs"] if r.get("state") == "applied"]
+    except (OSError, ValueError, KeyError, TypeError):
+        live = []
+    added = []
+    for pid in live:
+        try:
+            with open(os.path.join(repairs, "kept", pid, "kept.json"), encoding="utf-8") as h:
+                added += [e["rel"] for e in json.load(h) if e.get("copy") is None and os.path.isfile(os.path.join(kit, e["rel"]))]
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    if not files and not added:
+        return
+    base = os.path.join(os.path.dirname(folder), KIT_KEPT + datetime.date.today().isoformat())
+    kept, n = base, 1
+    while os.path.lexists(kept):
+        n += 1
+        kept = "%s-%d" % (base, n)
+    for rel in files + added:
+        if os.path.isfile(os.path.join(kit, rel)):
+            os.makedirs(os.path.dirname(os.path.join(kept, rel)), exist_ok=True)
+            shutil.copy2(os.path.join(kit, rel), os.path.join(kept, rel))
+    if files:
+        r = _git(kit, "checkout", "--quiet", "HEAD", "--", *files)
+        if r.returncode != 0:
+            raise RuntimeError("the kit's changed files could not be put back to its release: %s" % r.stderr.strip())
+    for rel in added:
+        if _git(kit, "ls-files", "--error-unmatch", "--", rel).returncode != 0:
+            os.remove(os.path.join(kit, rel))
+    out("kept: the kit's files changed since the install (%s), in %s" % (", ".join(files + added), kept))
+
+
 def _repairs_folder(point):
     return os.path.join(point["tools"], "repair") if point.get("tools") else None
 
@@ -669,7 +718,7 @@ def kits_work_held(point):
     try:
         got = True
         if folder and os.path.isdir(folder):
-            for kind in ("repairs", "restarts", "lookout"):
+            for kind in WORK:
                 h = open(os.path.join(folder, kind + ".lock"), "a", encoding="utf-8")
                 held.append(h)
                 try:
@@ -693,6 +742,7 @@ def stop_marks(point):
 def restore(point, folder, out=print, lost=()):
     keep_letters(point, folder, lost, out)       # first: every letter the point did not have leaves the mailboxes whole
     kit = point["kit"]
+    as_released(point, folder, out)
     target, words = kit_target(point)
     r = _git(kit, "checkout", "--quiet", "--detach", target)
     if r.returncode != 0:
@@ -887,7 +937,7 @@ def main(argv):
     try:
         with kits_work_held(point) as got:
             if not got:
-                print("way back: refused: the kit is at work on a repair or a restart (factory repair status): nothing was "
+                print("way back: refused: the kit is at work on a repair or a restart (factory repair status), or its watcher runs (factory down): nothing was "
                       "changed; run this again in a few minutes", file=sys.stderr)
                 return 2
             restore(point, folder, lost=lost)

@@ -238,6 +238,12 @@ def send(config, now=None, notice=None):
             return []                             # v2.0.0's part 5 brings it: the reports wait
     out = []
     for r in due(config, now):
+        why = refusal(config, r["title"] + "\n" + r["text"])      # judged again: the scan may know more than when it was kept
+        if why:
+            r.update(state="held", why=why)
+            repair.write_json(os.path.join(folder(config), r["key"] + ".json"), r)
+            out.append("the report %s is kept back: %s" % (r["key"], why))
+            continue
         r["tries"] = (r.get("tries") or 0) + 1
         try:
             took = notice(config, r["key"], r["title"], r["text"], to="kit") is True

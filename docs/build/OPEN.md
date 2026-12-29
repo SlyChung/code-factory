@@ -384,8 +384,8 @@ K1, what the millwright may do:
   may.
 - **Limits:** the kit's checks read a diff's text, so a repair could still reach a limit by a road no name shows; the second
   reader looks for that. The fence reads command text, so a program of the millwright's own that wrote the kit's files would be
-  named on Health as a change with no record, not stopped. One that called `factory repair read` from inside a script could pass its
-  own repair the same way: the charter forbids it, and `factory repair show` says what the reader answered.
+  named on Health as a change with no record, not stopped. The second reader's
+  answer rests on a note the write fence leaves in the factory's own folder: a program that forged the note would pass too.
 
 Until decided: as built.
 

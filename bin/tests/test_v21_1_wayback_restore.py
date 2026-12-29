@@ -69,6 +69,10 @@ class Restore(unittest.TestCase):
         self.assertEqual(wayback.stop_marks(point), {os.path.join(self.tools, "launch", "+all.owner"): "7-7-7\n"})
         with wayback.kits_work_held(self.point) as got:
             self.assertTrue(got, "a point from before it")
+        with wayback.kits_work_held(point) as got:
+            wayback.put_back_tree(point, self.tools, self.copy)
+            with open(os.path.join(self.tools, "repair", "repairs.lock")) as h, self.assertRaises(BlockingIOError):
+                fcntl.flock(h, fcntl.LOCK_EX | fcntl.LOCK_NB)     # still held once the folder is put back
 
     def test_a_full_disk_keeps_them(self):
         # the second review: held in memory and written back, a full disk loses them; moved aside, nothing is written

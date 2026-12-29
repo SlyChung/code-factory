@@ -612,7 +612,6 @@
  "kit:tests/test_factory_mcp_figures.py": 1.0,
  "kit:tests/test_factory_mcp_settings.py": 0.1,
  "kit:tests/test_factory_req.py": 5.5,
- "kit:tests/test_factory_words.py": 0.4,
  "kit:tests/test_mailnames.py": 0.1,
  "kit:tests/test_method_mail.py": 0.2,
  "kit:tests/test_public_docs.py": 0.1,

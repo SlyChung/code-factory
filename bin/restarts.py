@@ -435,9 +435,9 @@ def after_repair(config, files):
         if watcher_session(config) in up and tops & {"bin", "monitor"}:
             wrong.append(("the watcher", restart_watcher(config, marks)))
         elif by_hand(config) and tops & {"bin", "monitor"}:
-            repair.tell_owner(config, "watch-again", "Start your watcher again", "The kit's files changed (%s), and the watcher runs "
-                              "in a shell of yours, which the kit does not touch: end `factory watch` there and start it again. "
-                              "Until then it runs the old files." % ", ".join(files))
+            repair.tell_owner(config, "watch-again", "End the watcher in your shell", "The kit's files changed (%s), and the watcher "
+                              "runs in a shell of yours, which the kit does not touch: it runs the old files. End `factory watch` "
+                              "there; within a minute the kit starts one in its own session, on the new ones." % ", ".join(files))
     down = stopped(config)                        # typed meanwhile: it closed what was being started, all but the monitor
     return "; ".join("%s did not come up again: %s" % (what, why) for what, why in wrong if why and not (
         down and what != "the monitor")) or None
@@ -672,7 +672,7 @@ def spawn(config, kind):
 
 def whole_again(config, out):
     """A half-applied repair put back first. -> whether the kit is whole; where it cannot be, the owner is told, once."""
-    path = at(config, "not-whole.json")
+    path = repair.not_whole_path(config)
     try:
         out += repair.recover(config, after=lambda files: after_repair(config, files))
     except Exception as problem:
@@ -750,8 +750,11 @@ def work(config, kind):
                     elif p.get("state") == "read":
                         out += repair.carry(config, p["id"], after=lambda files: after_repair(config, files))
                 except Exception as problem:      # this one's: the others go on
-                    out += trouble(config, p["id"], problem)
-                    if os.path.lexists(repair.applying_path(config)) and not whole_again(config, out):
+                    if not os.path.lexists(repair.applying_path(config)):
+                        out += trouble(config, p["id"], problem)
+                        continue
+                    out.append("%s: %s: %s" % (p["id"], type(problem).__name__, problem))
+                    if not whole_again(config, out):        # it says whether this one is tried again
                         break
         elif kind == "restarts" and repair.installing(config):
             pass
@@ -769,6 +772,17 @@ def work(config, kind):
 
 
 # ---------------------------------------------------------------- the watcher's part
+
+def one_watcher(config, wait=15):
+    """The lock the watcher's loop holds while it runs, so there is never a second beside it (one in the owner's shell, one in
+    its session). -> the open file to keep, or None: another runs."""
+    os.makedirs(repair.folder(config), exist_ok=True)
+    h = open(at(config, "watch.lock"), "a", encoding="utf-8")
+    if agentup.lock(h.fileno(), wait):
+        return h
+    h.close()
+    return None
+
 
 def watch_over(config, now, spawn=None, up=None, loop=True):
     """Each turn of the watcher, halted or not: what is to be up is written down; the kit's work is begun; and, unless the
