@@ -1797,7 +1797,7 @@ def _behind(vault, rec, o, extra):
             or specreqs.met_before(r, spec)]
     for r in late:
         if specreqs.met_before(r, spec):
-            specreqs.unmet(r)
+            specreqs.unmet(r, changed=True)
         r["past"] = specreqs.newest(rec, item["id"])
     if late:
         item["gained"] = sorted(set(item.get("gained") or []) | {r["id"] for r in late})
@@ -2066,7 +2066,7 @@ def unmeet(vault, now, who="kit"):
                     r["past"] = specreqs.newest(rec, tid)
                     ids.append(r["id"])
                 elif specreqs.met_before(r, spec):
-                    specreqs.unmet(r)
+                    specreqs.unmet(r, changed=True)
                     r["past"] = specreqs.newest(rec, tid)          # no order of before was written for what it says now
                     ids.append(r["id"])
                 elif not unplanned._met(r) and specreqs.behind(task_orders(rec, tid), r, spec):          # its tests were accepted on other words

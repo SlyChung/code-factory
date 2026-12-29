@@ -343,9 +343,10 @@ def met_before(r, spec):
     return "says" in r and bool(digest(spec.get(r["id"]))) and r["says"] != digest(spec[r["id"]])
 
 
-def unmet(r):
-    """An entry said met is so no more. What it was said met on stays: its older tests prove that (proved_on)."""
-    if r.get("says"):
+def unmet(r, changed=False):
+    """An entry said met is so no more. changed: as the spec says otherwise since; what it was said met on stays then, as its older tests
+    prove that (proved_on). A claim denied or taken back says nothing of them."""
+    if changed and r.get("says"):
         r.update(was=r["says"], was_at=r.get("said_at") or 0)
     for k in ("says", "said_at"):
         r.pop(k, None)
@@ -362,12 +363,14 @@ def behind(orders, r, spec):
     return max(with_words, key=lambda o: (o.get("said_at") or 0, board.order_number(o["id"])))["says"][r["id"]] != digest(spec[r["id"]])
 
 
-def proved_on(rec, r, spec, until=None):
-    """What the spec said, short, of a requirement no order's tests were accepted for, when its older tests were last known to prove it: at its
+def proved_on(rec, r, spec, repo=None, until=None):
+    """What the spec said, short, of a requirement no order's tests were accepted for, when its older tests were last known to prove it in this repository: at its
     last confirmed check, when it was said met, or when the list of old tags took it up. None: not known."""
     import board
-    met = [x for t in rec.tasks.values() for x in board.requirements(t) if x["id"] == r["id"]]                 # on whichever task it was
-    held = [(o.get("said_at") or 0, o["checked_on"][r["id"]]) for o in rec.orders.values() if (o.get("checked_on") or {}).get(r["id"])] + [
+    import places
+    here = lambda o: repo is None or places.repo_of(rec, o) in (repo, None)  # noqa: E731
+    met = [x for i, t in rec.tasks.items() for x in board.requirements(t) if x["id"] == r["id"] and here({"task": i})]      # on whichever task
+    held = [(o.get("said_at") or 0, o["checked_on"][r["id"]]) for o in rec.orders.values() if (o.get("checked_on") or {}).get(r["id"]) and here(o)] + [
         (x.get(at) or 0, x[k]) for x in met for k, at in (("says", "said_at"), ("was", "was_at")) if x.get(k)]
     held = [h for h in held if until is None or h[0] < until]
     return max(held)[1] if held else spec.before(r["id"]) if hasattr(spec, "before") else None
@@ -389,7 +392,7 @@ def may_change(rec, spec, o, until=None):
             if now is None or now.how == "removed":          # or the change that dropped it was taken back (board.unmeet)
                 out[r["id"]] = "removed"
         elif now is not None and now.how != "removed" and (
-                last["says"][r["id"]] != digest(now) if last else now.how == "changed" or proved_on(rec, r, spec, until) not in (None, digest(now))):
+                last["says"][r["id"]] != digest(now) if last else now.how == "changed" or proved_on(rec, r, spec, places.repo_of(rec, o), until) not in (None, digest(now))):
             out[r["id"]] = "changed"
     return out
 
