@@ -36,7 +36,7 @@ The first three are required; the last three come together or not at all. Two mo
 about the kit itself goes.
 
 `args` holds texts, numbers, true or false, lists and tables: a date goes in quotes. `{key}` in it is twelve letters and digits, new each time a notice is put up, to find it by (never the tracker's key). An answer is read at a dotted path, a
-number for a place in a list: `task.id`, `tasks.0.id`; `0.id` when the answer is itself a list.
+number for a place in a list: `task.id`, `tasks.0.id`; `0.id` when the answer is itself a list, and `result` when it is one plain text.
 
 ```toml
 [tracker]
@@ -76,7 +76,7 @@ The other settings, with their defaults, are in [the settings reference](build/f
 - **Down:** tried again every 5 minutes. A notice that has waited `mail_after_minutes` goes to your mailbox, and is not
   posted as well when the tracker is back. Of the lines of progress waiting, only the newest is kept.
 - **Slow:** an answer is waited for `timeout_seconds`. Nothing else in the factory waits.
-- **An answer lost:** the notice may be up. It is looked for (`find`) after 10 minutes, or you are told; it is never
+- **An answer lost,** or an error the tool itself gives, which may come after its work: the notice may be up. It is looked for (`find`) after 10 minutes, or you are told; it is never
   just sent again.
 - **Not taken down:** a tracker that fails at it is asked until it does it. One that refuses five times is asked no more,
   and a letter says that the notice, if it is still there, is yours to take down.

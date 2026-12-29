@@ -34,11 +34,11 @@ KEY_SHOWN = "(the key)"
 
 class Trouble(Exception):
     """One line for a person, with nothing of the key in it. code: the JSON-RPC error's; status: the HTTP answer's; both
-    None when no answer came."""
+    None when no answer came. ran: a tool's own error, said by the tool itself, which may have done its work first."""
 
-    def __init__(self, text, code=None, status=None):
+    def __init__(self, text, code=None, status=None, ran=False):
         super().__init__(text)
-        self.code, self.status = code, status
+        self.code, self.status, self.ran = code, status, ran
 
 
 class Down(Trouble):
@@ -349,7 +349,7 @@ class Client:
             raise Refused("%s, for the tool %s" % (problem, name), 0, problem.status) from None
 
     def call(self, name, args):
-        """One tool's answer, a table: its structured content, else its text read as JSON, else {"text": it}. Each call has
+        """One tool's answer, a table: its structured content, else its text read as JSON, else {"text": it, "result": it}. Each call has
         the whole of the time allowed."""
         self.until = self.clock() + self.timeout
         try:
@@ -367,7 +367,7 @@ class Client:
         text = "\n".join(c["text"] for c in got.get("content") or () if isinstance(c, dict) and c.get("type") == "text"
                          and isinstance(c.get("text"), str))
         if got.get("isError"):
-            raise Refused("the tool %s refused it: %s" % (name, self.clean(text or "no reason given")))
+            raise Refused("the tool %s refused it: %s" % (name, self.clean(text or "no reason given")), ran=True)
         whole = got.get("structuredContent")
         if isinstance(whole, dict):
             if set(whole) != {"result"} or not isinstance(whole["result"], str):
@@ -377,4 +377,4 @@ class Client:
             read = json.loads(text)
         except (ValueError, RecursionError):
             read = None
-        return read if isinstance(read, dict) else {"result": read} if isinstance(read, list) else {"text": text}
+        return read if isinstance(read, dict) else {"result": read} if isinstance(read, list) else {"text": text, "result": text}

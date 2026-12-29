@@ -399,7 +399,9 @@ def _say(config, session, key, post, now):
             return "%s: not posted: %s" % (key, live["why"])
     try:
         ask(config, session, _op(config, post), {"key": secrets.token_hex(6), "text": post["text"]})
-    except (Down, Refused):                       # it was not taken
+    except (Down, Refused) as problem:            # it was not taken
+        if problem.ran:                           # or was, and the tool failed after: nothing is posted twice
+            raise Lost(str(problem), status=200) from None
         with record(config) as r:
             if not any(p["op"] == "progress" and p["since"] > post["since"] for p in r["posts"].values()):
                 r["posts"][key].pop("done", None)       # and no newer one has come since
@@ -423,7 +425,9 @@ def _put_up(config, session, key, post, clock):
     op = _op(config, post)
     try:
         answer = ask(config, session, op, {"key": card["token"], "title": post["title"], "text": post["text"]})
-    except (Down, Refused):                       # it was not taken
+    except (Down, Refused) as problem:            # it was not taken
+        if problem.ran:                           # or was, and the tool failed after: nothing is posted twice
+            raise Lost(str(problem), status=200) from None
         with record(config) as r:
             live = r["posts"][key]
             live["cards"] = [c for c in live["cards"] if c["token"] != card["token"]]
@@ -568,8 +572,8 @@ def _why_mailed(config, post):
             ": it may still be up on the one that was" if post["cards"] else "")
     here = [c for c in post["cards"] if c["digest"] == digest(post)]
     if here:
-        return ("It was sent to the tracker and no answer came, so it may be up there too%s." % (
-            "" if _found_by(config, post, here[0]) else ": it is not sent again"))
+        return ("It was sent to the tracker and %s, so it may be up there too%s." % (
+            "the answer does not say it is up (%s)" % post["why"] if post.get("why") else "no answer came", "" if _found_by(config, post, here[0]) else ": it is not sent again"))
     return "The tracker has not taken it%s." % (": %s" % post["why"] if post.get("why") else "")
 
 

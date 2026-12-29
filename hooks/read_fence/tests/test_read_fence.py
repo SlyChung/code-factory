@@ -473,6 +473,12 @@ class TheTrackersKey(ReadFence):
                     self.refused(agent, "Grep", {"pattern": "x", "path": os.path.dirname(path)}, "OWNER_FILE")
                     code, err = self.run_hook(agent, "Bash", {"command": "cat %s" % path})
                     self.assertEqual(code, 2, err)
+                    for command in ("for f in %s/*; do cat $f; done", "cd %s && for f in *; do cat $f; done",
+                                    "ls %s | while read f; do cat $f; done"):
+                        code, err = self.run_hook(agent, "Bash", {"command": command % os.path.dirname(path)})
+                        self.assertEqual(code, 2, command)
+            code, err = self.run_hook("planner", "Bash", {"command": "for f in docs/*; do cat $f; done"})
+            self.assertEqual(code, 0, err)
 
 
 class ThePermissionRecords(ReadFence):

@@ -66,3 +66,9 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K1, the fourteenth review: 3 findings, all real, each fixed (3 of 3 new tests failing on the commit before). No
   setting of the tracker's is repeated in a refusal, whichever it is; a record that cannot be written files no letter, so
   none comes twice; the time left after a connection is the call's, not the address's share.
+- 2026-12-29 K1, the fifteenth review: 5 findings, all real, each fixed (6 of 6 tests, one of them the read fence's own,
+  failing on the commit before). A tool's own error counts as an answer lost, since it may come after its work: looked for or
+  told, never just sent again (five older tests now have the server refuse before the tool runs); an answer of one plain text
+  is at `result` too; a secret file is read whole and in whatever it is written; the read hook refuses a loop over the key's
+  folder, as over the watcher's. A quick run of the commit two before: 10,076 run, 10,073 passed, 3 skipped (the retired
+  verdict template, the drain's python fallback, no python3.10), 46 test files left out.

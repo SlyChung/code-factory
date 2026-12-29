@@ -75,6 +75,8 @@ class Tracker:
         self.delay = 0                       # seconds before a tool's answer
         self.lose = 0                        # this many answers never sent, the tool having run
         self.refuse = None                   # a tool's own refusal, said
+        self.after = None                    # {a tool: its own error, said once its work is done}
+        self.unrun = False                   # ... said by the server, before the tool ran
         self.status = None                   # an HTTP status answered instead of anything
         self.fails = {}                      # {a tool or a method: (HTTP status, JSON-RPC code)} answered for it
         self.slow_bye = 0                    # half seconds it takes to let an older session go
@@ -179,10 +181,14 @@ class Tracker:
         time.sleep(self.delay)
         if self.before:
             self.before(name)
+        if self.refuse and self.unrun:
+            return error(-32602, self.refuse)
         if self.refuse:
             return result({"content": [{"type": "text", "text": self.refuse}], "isError": True})
         self.calls.append((name, args))
         got = self.run(name, args)
+        if name in (self.after or ()):
+            return result({"content": [{"type": "text", "text": self.after[name]}], "isError": True})
         if self.lose:
             self.lose -= 1
             http.connection.close()

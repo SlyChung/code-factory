@@ -81,7 +81,7 @@ OWNER_FILES = ("monitor/devices.json", "watch/reads.jsonl", "watch/pokes.jsonl",
 OWNER_LINES = re.compile(r"lines-\d{4}-\d\d-\d\d\.log")    # v21.4 (K5): the watcher's printed lines, one file a day, in watch/
 # ... named, or their folder, in a text whose rest is worked out as it runs
 NAMES_LINES = re.compile(r"(?<![\w-])lines-(?=\d{4}-|(?:20\d{0,2})?(?:[$*?`\[]|\{\d))")      # in the text with its quotes out
-NAMES_WATCH = re.compile(r"/watch(?![\w.-])|(?<![\w.-])watch/|\b(?:cd|pushd)\s+[\"']?watch(?![\w.-])")
+NAMES_FOLDER = r"/%s(?![\w.-])|(?<![\w.-])%s/|\b(?:cd|pushd)\s+[\"']?%s(?![\w.-])"      # watch/, and the tracker's key's
 LETTER_READERS = {"cat", "head", "tail", "less", "more", "bat", "sed", "awk", "grep", "nl", "view"}   # print a file
 READS = os.path.join("watch", "reads.jsonl")      # v16.8 (K2): a letter's first read, by the agent whose mailbox holds it
 READ_TOOLS = ("Read", "Grep", "Glob", "LS", "Bash")
@@ -383,6 +383,9 @@ class Reader:
             own = os.path.realpath(config.at_root(own)) if own else None
             if own and own not in self.owner_files:
                 self.owner_files.append(own)
+        key = os.path.realpath(config.at_root((getattr(config, "tracker", None) or {}).get("key_file") or
+                                              os.path.join(tools, "tracker", "tracker.key")))
+        self.folders = [self.watch, os.path.dirname(key)]      # whose files no command may be given by a word worked out
         self.handoffs = sorted(os.path.join(os.path.realpath(config.at_root(a["dir"])), HANDOFF_NOTE)
                                for stem, a in config.agents.items() if stem != agent)
         self.inbox = os.path.realpath(os.path.join(config.correspondence, config.mailbox(agent)))
@@ -631,10 +634,11 @@ class Reader:
         self.saw(scan, bs.brace_expand)
 
     def near_watch(self, command, cwds=()):
-        """Whether a command's text names the watcher's own files: a `lines-` file by its day, or watch/ with the tools
-        folder named, or run from in it. Another folder called watch is not it."""
+        """Whether a command's text names the watcher's own files: a `lines-` file by its day, or watch/ (or the folder of
+        the tracker's key, v2.0.0) with the tools folder named, or run from in it. Another folder called watch is not it."""
         command = command.replace('"', "").replace("'", "")
-        return bool(NAMES_LINES.search(command) or NAMES_WATCH.search(command) and (
+        names = [re.escape(os.path.basename(f)) for f in self.folders]
+        return bool(NAMES_LINES.search(command) or any(re.search(NAMES_FOLDER % (n, n, n), command) for n in names) and (
             any(c and under(os.path.realpath(c), os.path.dirname(self.watch)) for c in (self.cwd, *cwds)) or
             any(re.search(r"(?<![\w.-])%s(?![\w.-])" % re.escape(name), command) for name in self.tools_names)))
 
@@ -644,12 +648,12 @@ class Reader:
         closes the ordinary ways to such a file, not one built to pass: the CHANGELOG says what it does not see."""
         near = self.near_watch(command, [seen.cwd for seen in scan.commands])
         for seen in scan.commands:
-            here = near or under(os.path.realpath(seen.cwd or self.cwd), self.watch)
+            here = near or any(under(os.path.realpath(seen.cwd or self.cwd), f) for f in self.folders)
             if seen.name not in TRADE_READERS or not here:
                 continue
             words, _, recurses = file_operands(seen)
             if seen.expanded or seen.cwd is None and (words or recurses):
-                raise Refusal("OWNER_FILE", "`%s`, in a command that names the folder of the watcher's own files, is given a "
+                raise Refusal("OWNER_FILE", "`%s`, in a command that names a folder of the owner's own records, is given a "
                               "word or a folder the text does not fix, so what it opens cannot be checked; name the file"
                               % seen.name)
 

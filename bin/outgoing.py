@@ -5,6 +5,7 @@ one of the values in the factory's own secret and .env files), a person's addres
 into a home or data folder, rows of data. It reads shapes and known values: a secret spelled out in words, or a person
 named in a sentence, passes. What must not leave is best not written in a task or a question at all.
 """
+import codecs
 import glob
 import ipaddress
 import os
@@ -22,7 +23,7 @@ HOME_RE = re.compile(r"(?:/home|/Users)/[^\s/]+|(?<![\w/.])/root(?![\w-])|(?<![\
 SECRET_NAME = re.compile(r"pass|secret|token|key|credential|dsn|auth|salt|pwd", re.I)
 ENV_LINE = re.compile(r"\s*(?:export\s+)?([\w.-]+)\s*[=:]\s*(.*?)\s*$")
 ENV_FILES = [("" if n.startswith(".") else dot) + n for n in never_served.NEVER_NAMES if "env" in n for dot in ("", ".")]
-READ_MOST = 256 * 1024                   # bytes of one secret file
+READ_MOST = 4 * 1024 * 1024              # bytes of one secret file: a longer one counts as one that cannot be read
 
 
 def secret_files(config):
@@ -64,14 +65,28 @@ def _readings(value, rest):
     return sorted(v.strip() for v in found)
 
 
+def _text(path):
+    """What such a file says, in whatever it is written. OSError when that cannot be told."""
+    with open(path, "rb") as h:
+        raw = h.read(READ_MOST + 1)
+    marked = raw.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE))
+    if len(raw) > READ_MOST or b"\0" in raw and not marked:
+        raise OSError("%s is too long, or no text" % path)
+    try:
+        return raw.decode("utf-16" if marked else "utf-8-sig")
+    except UnicodeDecodeError:
+        if marked:
+            raise OSError("%s is no text" % path) from None
+        return raw.decode("latin-1")
+
+
 def _values(path):
     """The values in one such file worth looking for: each of a setting named like a secret, else a long mixed one; a
     file of one bare line is that line. OSError when it cannot be read."""
-    with open(path, encoding="utf-8-sig", errors="replace") as h:
-        whole = h.read(READ_MOST).splitlines()
+    whole = _text(path).splitlines()
     lines = [s for s in whole if s.strip() and not s.lstrip().startswith("#")]
     for at, line in enumerate(whole):
-        if line not in lines:
+        if not line.strip() or line.lstrip().startswith("#"):
             continue
         m = ENV_LINE.match(line)
         if len(lines) == 1 and len(line.strip()) >= 6:

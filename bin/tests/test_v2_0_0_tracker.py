@@ -322,6 +322,7 @@ class ItsBadDays(Base):
         self.assertEqual(self.far.lines, ["One."])
 
     def test_one_notice_refused_holds_up_no_other(self):
+        self.far.unrun = True
         run = self.far.run
 
         def picky(name, a):
@@ -634,6 +635,7 @@ class TheSecondReview(Base):
         self.assertEqual(len(self.letters()), 2)
 
     def test_a_refusal_its_caller_was_told_of_leaves_health_alone(self):
+        self.far.unrun = True
         self.pass_()
         self.far.refuse = "no"
         self.assertFalse(tracker.notice(self.config, "d1", "t", "x", now=NOW))
@@ -716,6 +718,7 @@ class TheThirdReview(Base):
         self.assertEqual((self.first_lines(), len(self.letters())), ([], 2))
 
     def test_health_is_clear_once_a_refused_line_is_posted(self):
+        self.far.unrun = True
         self.far.refuse = "no"
         tracker.want_progress(self.config, "day-1", "One.", NOW)
         self.pass_()
@@ -725,6 +728,7 @@ class TheThirdReview(Base):
         self.assertEqual((self.far.lines, self.health()["tone"]), (["One."], "green"))
 
     def test_health_is_clear_once_a_refused_notice_is_mailed(self):
+        self.far.unrun = True
         self.far.refuse = "no"
         self.ask()
         self.pass_()
@@ -742,6 +746,7 @@ class TheThirdReview(Base):
             self.assertEqual(self.first_lines(), [text])
 
     def test_one_settled_as_its_post_is_refused_is_forgotten(self):
+        self.far.unrun = True
         self.far.before = lambda name: tracker.settled(self.config, "q1", NOW)
         self.far.refuse = "no"
         self.ask()
@@ -1579,6 +1584,55 @@ class TheFourteenthReview(Base):
             session.until = session.clock() + 60
             with contextlib.closing(session._reach((session.host, session.port))) as sock:
                 self.assertGreater(sock.gettimeout(), 50)
+
+
+class TheFifteenthReview(Base):
+    """What the fifteenth review of it found."""
+
+    def test_a_tool_that_fails_after_its_work(self):
+        self.settings(find=trackers.FIND)
+        self.far.after = {"add_task": "the second step failed", "log": "x"}
+        self.ask()
+        tracker.want_progress(self.config, "a", "A.", NOW)
+        for n in range(12):
+            self.pass_(NOW + n * 660)
+        self.assertEqual(len(self.far.open_tasks()), 1)
+        self.assertEqual(self.far.lines, ["A."])
+        tracker.settled(self.config, "q1", NOW + 3 * HOUR)
+        self.pass_(NOW + 3 * HOUR)
+        self.assertEqual(self.far.open_tasks(), [])
+
+    def test_a_tool_s_error_with_no_way_to_look_is_told_at_once(self):
+        self.far.refuse = "the shelf is full"
+        self.ask()
+        for h in range(3):
+            self.pass_(NOW + h * HOUR)
+        self.assertEqual(len(self.letters()), 1)
+        self.assertIn("the shelf is full", self.letters()[0])
+        self.assertIn("may be up there too", self.letters()[0])
+        self.assertEqual(sum(m == "tools/call" for m, _ in self.far.asked), 1)
+
+    def test_a_tool_s_error_is_marked_as_its_own(self):
+        self.far.refuse = "no"
+        with tracker.client(self.config) as session, self.assertRaises(trackermcp.Refused) as problem:
+            session.call("add_task", {"title": "t"})
+        self.assertTrue(problem.exception.ran)
+
+    def test_a_plain_text_is_the_result(self):
+        got = {"structuredContent": {"result": "T-1"}, "content": [{"type": "text", "text": "T-1"}]}
+        with tracker.client(self.config) as session, mock.patch.object(session, "ask", lambda *a: got):
+            answer = session.call("add_task", {})
+        self.assertEqual([tracker.pick(answer, "result"), tracker.pick(answer, "text")], ["T-1", "T-1"])
+
+    def test_a_secret_file_in_whatever_it_is_written(self):
+        word = "pl\u00e4in" + "words"
+        line = "DB_PASSWORD=%s\n" % word
+        for raw in (line.encode("utf-16"), line.encode("latin-1"), line.encode("utf-8-sig"), line.encode("utf-16-le"),
+                    ("# a comment\n" * 30000 + line).encode("utf-8"), b"#" * (5 * 1024 * 1024)):
+            with self.subTest(raw=raw[:20], size=len(raw)):
+                with open(os.path.join(self.tmp, ".env"), "wb") as h:
+                    h.write(raw)
+                self.assertIn("secret files", outgoing.refusal(self.config, "it is %s here" % word) or "")
 
 
 class WithNoTracker(Base):
