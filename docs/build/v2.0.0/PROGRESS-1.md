@@ -336,3 +336,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K6 and K7, the fourth review: 3 findings, all real and fixed, 5 checks failing on the code before: an old tag named in other
   bytes stopped the watcher's pass; `git tag -ln1` and an ordinary `git pull -rtrue` were refused; a rehearsal's repositories started on
   whatever branch git defaults to, so its close was refused. The fence: 126 checks for it, 3,298 in all.
+- 2026-12-29 K6 and K7, the fifth review: 1 finding, real and fixed: the toy factory's README made its repositories on git's default
+  branch, so its first close was refused. It and the rehearsal now have a test each with git's default set to something else; both failed before.
