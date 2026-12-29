@@ -51,3 +51,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29, K1, review 14: 2 findings, both real, 3 tests failing before the fixes. A task's wait on Health is counted from when its
   reason began, and goes with it; `factory new trade` asks about every repository that may be somebody else's: one deeper in, or
   one inside another (`--repositories itself|direct|inside`).
+- 2026-12-29 v2.0.0 part 2, K2: one list of versions (`versions.file`), one environment for each room, built and changed by the kit
+  (`bin/versions.py`). A change is an order (`factory board add version`), built beside the ones in use, tested by the suites of every
+  space it touches, and taken over in one write, or nothing changes; an order in work ends on the environment it began on;
+  `factory versions back` undoes the last. The fence refuses an agent's install (INSTALLS). `fleet-env-promote` is gone. 23 new tests,
+  for a module that was not there; the fence's lines are 3,204, from 3,172. The choices are in OPEN.md, Q44.
