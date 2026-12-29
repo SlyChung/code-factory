@@ -332,6 +332,19 @@ class TheWhole(R.Base):
             self.assertNotIn("readers", got)
             self.assertFalse(read)
 
+    def test_one_the_monitor_has_no_word_of_is_in_a_turn(self):
+        import fleetfresh
+        import restarts
+        at_rest = {"state": "idle", "last_call": 1.0}
+        with mock.patch.object(fleetfresh, "read_lanes", side_effect=lambda *a: {"readers": at_rest}), \
+                mock.patch.object(fleetfresh, "is_running", lambda c, s: True), \
+                mock.patch("fleetwatch.with_millwright_lanes", lambda c, lanes, a, now=None: dict(lanes, wright=dict(at_rest, pane=True))), \
+                mock.patch("fleetwatch.turn_over", lambda lane: True):
+            got, read = restarts.working_now(self.config())
+        self.assertTrue(read)
+        self.assertIn("builders", got)
+        self.assertFalse({"readers", "wright"} & set(got))
+
     def test_the_watcher_tells_nobody_while_it_lasts(self):
         import fleetwatch
         import restarts

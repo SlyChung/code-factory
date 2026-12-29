@@ -540,13 +540,17 @@ def working_now(config):
     """-> (the agents in a turn, whether that could be read). With no monitor beating nobody can say whose turn is over: every
     agent that is up counts as in one."""
     import fleetfresh
+    import fleetwatch
     now = time.time()
     try:
         lanes = fleetfresh.read_lanes(config, now)
     except Exception:
         lanes = None
-    if lanes:
-        return halt.sessions(config, now)["working"], True
+    if lanes:                                     # one the monitor has no word of may be in its first turn: it counts as in one
+        lanes = fleetwatch.with_millwright_lanes(config, lanes, None, now)
+        found = halt.sessions(config, now, lanes)
+        return sorted(found["working"] + [s for s in found["idle"] if not fleetwatch.has_lane(lanes.get(s))
+                                          and (lanes.get(s) or {}).get("state") is None]), True
     return sorted(s for s in config.agents if fleetfresh.is_running(config, s)), False
 
 

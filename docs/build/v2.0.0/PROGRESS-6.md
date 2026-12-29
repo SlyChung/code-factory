@@ -125,3 +125,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 part 6, K1, review 31: 3 findings, all fixed, their tests failing first (2 tests, 5 checks). A repair's test that types
   `factory up`, `down`, `restart` or `watch` for the real factory is refused, and the timer's look is refused to an agent; a repair
   that waits for a half installed kit starts no worker each minute, and the owner is told once.
+- 2026-12-29 part 6, K1, review 32: 2 findings, both fixed, their tests failing first (2). What a pace hold lets through is out of a
+  repair's reach, and a test reads what each usage limit asks in its own file; an agent the monitor has no word of counts as in a
+  turn. An early full run beside the reviews: 10,501 of 10,508 passed, 5 skipped, 2 failed, both old tests of what K1 changed (one
+  more definition of a subagent; how a start is run), brought up to date.

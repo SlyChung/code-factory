@@ -17,6 +17,7 @@ import difflib
 import io
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -212,6 +213,17 @@ class TheList(R.Base):
         for words in ("def may_sign(config, name):", "def resolve_static(self, path):", "SECRET_RE = 1"):
             self.assertTrue(repair.SENSITIVE.search(words), words)
         self.assertIsNotNone(repair.never("factory_mcp/server.py", KIT))
+        # what a usage limit asks in its own file is part of it
+        for rel in repair.git(KIT, "ls-files", "bin/*.py", "monitor/collector/*.py").stdout.split():
+            if repair.is_test(rel) or repair.never(rel, KIT):
+                continue
+            with open(os.path.join(KIT, rel), encoding="utf-8") as h:
+                bodies = {name.split(".")[-1]: body for _, _, name, body in repair.functions(h.read()) or []}
+            for name, body in bodies.items():
+                if name.startswith(("pace_", "gate_", "starts_held")) or name in ("goes_on", "owner_only", "_guard", "_signed_in"):
+                    for asked in set(re.findall(r"\b(\w+)\(", body)) & set(bodies) - {name, "_text"}:
+                        with self.subTest(rel=rel, name=name, asked=asked):
+                            self.assertTrue(repair.SENSITIVE.search(bodies[asked]))
         plain = "X = 1\n\n\ndef f():\n    return X\n"
         diff = "".join(difflib.unified_diff(plain.splitlines(True), plain.replace("1", "2").splitlines(True), "a/bin/toy.py", "b/bin/toy.py"))
         self.assertEqual(repair.judge_diff(diff, lambda rel: plain, lambda rel: plain.replace("1", "2")), ["bin/toy.py"])
