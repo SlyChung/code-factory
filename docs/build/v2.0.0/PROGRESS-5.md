@@ -220,3 +220,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   tree has not had since round 24.)
 - 2026-12-29 K2 and K4, the second review: 8 findings, all real, fixed; 9 tests fail on the commit before (8 of 50, 1 of 32). The worst: the board's
   lock and the desk's taken in two orders, which could stop the factory; and half an emoji in a document's title stopped every notice.
+- 2026-12-29 K2 and K4, the third review: 6 findings, all real, fixed; 8 tests fail on the commit before (6 of 54, 2 of 34). A document whose
+  poster is not named stopped every notice; one edited before the vault answered was closed with the edit unread; a dropped task was told as finished.

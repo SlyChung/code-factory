@@ -115,6 +115,15 @@ class OneNoticeAThing(Desk):
         self.turn(NOW + 3 * MIN)
         self.assertEqual((self.far.tasks, self.started), ([], []))
 
+    def test_words_written_before_it_has_settled_wait_for_that(self):
+        gap = self.raise_gap("--default", "a tick")
+        self.turn()
+        self.word(gap, now=NOW + 10)
+        self.turn(NOW + 20)
+        self.assertEqual(self.far.calls, [])
+        self.turn(NOW + 2 * MIN)
+        self.assertEqual(len(self.cards()), 1)
+
     def test_worded_and_settled_before_the_pass_that_would_post_it(self):
         q = self.ask("--default", "the tick clock")
         self.turn(post=False)
@@ -128,26 +137,26 @@ class OneNoticeAThing(Desk):
         self.turn()
         self.word(q)
         self.word(gap)
-        self.turn(NOW + MIN)
+        self.turn(NOW + 2 * MIN)
         self.assertEqual(len(self.cards()), 2)
         self.give("question", q, "the wall clock")
         self.board.gap(self.vault, ["close", gap, "--by", "co-3"], "keeper", NOW + 90)
-        self.turn(NOW + 2 * MIN)
+        self.turn(NOW + 3 * MIN)
         self.assertEqual(self.cards(), [])
 
     def test_a_gap_raised_again_asking_something_else_gets_new_words_and_one_notice(self):
         gap = self.raise_gap("--default", "a tick")
         self.turn()
         self.word(gap)
-        self.turn(NOW + MIN)
+        self.turn(NOW + 2 * MIN)
         with self.board.locked(self.vault):
             rec = self.rec()
-            self.board._save_many(self.vault, rec, [("gaps", dict(rec.gaps[gap], default="a second"))], "keeper", NOW + 90, "gap", {})
-        self.turn(NOW + 2 * MIN)
+            self.board._save_many(self.vault, rec, [("gaps", dict(rec.gaps[gap], default="a second"))], "keeper", NOW + 120, "gap", {})
+        self.turn(NOW + 121)
         self.assertEqual(len(self.cards()), 1, "the one up stays until the new words are there")
         self.assertIn("default: a second", self.says("jobs"))
         self.word(gap, title="A second, or a tick?", now=NOW + 3 * MIN)
-        self.turn(NOW + 4 * MIN)
+        self.turn(NOW + 5 * MIN)
         (title, notes), = self.cards()
         self.assertIn("A second, or a tick?", title)
         self.assertIn("a second (the asker's default)", notes)
@@ -189,11 +198,11 @@ class OneNoticeAThing(Desk):
             self.turn()
             self.assertIn("run5, a run request", self.says("jobs"))
             self.word("run5", "A night's soak of the store", "The builders want to run the store for a night.")
-            self.turn(NOW + MIN)
+            self.turn(NOW + 2 * MIN)
             (title, notes), = self.cards()
             self.assertIn("in your own terminal: factory runs", notes)
             self.assertIn("Holds up: p1-t2-builders.", notes)
-        self.turn(NOW + 2 * MIN)
+        self.turn(NOW + 3 * MIN)
         self.assertEqual(self.cards(), [], "run or denied, it is his no more")
 
 
@@ -215,7 +224,7 @@ class WhatMayGoOut(Desk):
         q = self.b("ask", self.wo, "--to", "owner", "--question", "Is %s still the word for the shop?" % SECRET, "--where", "the login").stdout.split()[0]
         self.turn()
         self.word(q, "Is the shop's password still the old one?", "The builders could not sign in.")
-        self.turn(NOW + MIN)
+        self.turn(NOW + 2 * MIN)
         (_, notes), = self.cards()
         self.assertNotIn(SECRET, notes)
 
@@ -374,6 +383,17 @@ class Progress(Desk):
             rec = self.board.load(self.vault)
             g = rec.goals[gid]
             self.board._save_many(self.vault, rec, [("goals", dict(g, front=dict(g["front"], state=state)))], "kit", NOW, "set", {})
+
+    def test_a_task_dropped_is_not_told_as_finished(self):
+        self.turn()
+        with self.board.locked(self.vault):
+            rec = self.board.load(self.vault)
+            t = rec.tasks["p1-t2-builders"]
+            self.board._save_many(self.vault, rec, [("tasks", dict(t, left={"how": "dropped", "to": None, "why": "x", "by": "vault", "at": NOW},
+                                                                   front=dict(t["front"], state="done")))], "kit", NOW, "drop", {})
+        now_ = self.D.standing(self.rec(), {"goals": [], "tasks": [], "phases": []})
+        self.assertNotIn("p1-t2-builders", repr(now_["done"]) + repr(now_["next"]) + repr(now_["under way"]))
+        self.assertRegex(now_["phases"][0], "phase 1: 0 of ")
 
     def test_a_goal_finished_a_second_time_is_told_again(self):
         self.turn()

@@ -207,7 +207,8 @@ def facts(item):
 def _title(item):
     import board
     head = next((l for l in board.body_lines(item) if l.startswith("# ")), None)
-    return head[2:].strip() if head else item["id"]
+    said = head[2:].strip() if head else ""
+    return said[len(item["id"]):].lstrip(" \u00b7") or item["id"] if said.startswith(item["id"]) else said or item["id"]
 
 
 def standing(rec, told):
@@ -216,13 +217,14 @@ def standing(rec, told):
     import closing
     s = closing.of(rec)
     ids = lambda d: sorted(d, key=naming.sort_key)  # noqa: E731
-    done = [t for t in ids(rec.tasks) if s.done(t)]
+    away = {t for t, item in rec.tasks.items() if item.get("left")}      # dropped, merged or moved: not finished, not to do
+    done = [t for t in ids(rec.tasks) if s.done(t) and t not in away]
     over = [g for g in ids(rec.goals) if (rec.goals[g].get("front") or {}).get("state") in ("ready for review", "accomplished")]
     shut = [p for p in sorted(rec.phases) if rec.phases[p].get("closed")]
     live = [p for p in sorted(rec.phases) if closing.is_live(rec.phases[p])]
-    working = [t for t in ids(rec.tasks) if t not in done and any(
+    working = [t for t in ids(rec.tasks) if t not in done and t not in away and any(
         o.get("task") == t and o.get("status") in ("picked", "reported") for o in rec.orders.values())]
-    here = [t for p in live for t in s.tasks(str(rec.phases[p].get("number")))]
+    here = [t for p in live for t in s.tasks(str(rec.phases[p].get("number"))) if t not in away]
 
     def rank(t):
         try:
@@ -233,7 +235,7 @@ def standing(rec, told):
     phases = []
     for p in live:
         n = str(rec.phases[p].get("number"))
-        tasks = s.tasks(n)
+        tasks = [t for t in s.tasks(n) if t not in away]
         goals = [g for g in rec.goals if str((rec.goals[g].get("front") or {}).get("phase") or "") == n]
         phases.append("phase %s: %d of %d tasks done, %d of %d goals finished" % (
             n, len([t for t in tasks if t in done]), len(tasks), len([g for g in goals if g in over]), len(goals)))
@@ -329,7 +331,8 @@ def notice(config, name, title, words, now):
         if entry.get("shown") != digest(item):
             raise Refused("%s is not what you were shown, or was not shown to you: factory desk jobs shows it as it is now" % name)
         entry.update(digest=digest(item), said={"title": title.strip(), "text": words.strip(), "by": name_of(config)})
-        _post(config, entry, item, now)
+        if _past(config, entry["raised"], "settle_minutes", now):      # one that has not settled yet: the pass puts it up
+            _post(config, entry, item, now)
 
 
 def progress(config, words, now):
@@ -378,12 +381,15 @@ def outstanding(config, got):
     return out + ([("progress", got["line"]["raised"])] if got.get("line") else [])
 
 
+def _past(config, since, name, now):
+    return halt.elapsed(config, since, now) >= config.desk[name] * 60
+
+
 def keep_up(config, now):
     """What is said of each item brought up to what waits now; what has waited too long for the desk said by the kit."""
     import board
     mine = not staffed(config)
-    past = lambda t, name: halt.elapsed(config, t, now) >= config.desk[name] * 60  # noqa: E731
-    late = lambda t: mine or past(t, "wait_minutes")  # noqa: E731
+    late = lambda t: mine or _past(config, t, "wait_minutes", now)  # noqa: E731
     out = []
     with record(config) as got:
         here = items(config, got)
@@ -397,10 +403,11 @@ def keep_up(config, now):
                 entry.pop("shown", None)
                 entry.pop("said", None)           # the notice up stays until the new words are there
                 entry.update(digest=digest(item), raised=now)
-            if not entry.get("said") and past(entry["raised"], "settle_minutes") and (item["plain"] or late(entry["raised"])):
+            settled = _past(config, entry["raised"], "settle_minutes", now)
+            if not entry.get("said") and settled and (item["plain"] or late(entry["raised"])):
                 entry["said"] = dict(draft(item), by="kit")
                 out.append(("desk", "%s: said in the kit's own words" % key))
-            if entry.get("said"):
+            if entry.get("said") and (settled or entry.get("posted")):
                 _post(config, entry, item, now)
         if board.exists(config.vault_dir) and tracker.is_set(config):
             now_ = standing(board.load(config.vault_dir), got.get("told") or {})
@@ -509,6 +516,10 @@ def look(config, session, clock):
         for did, d in list(got["deliveries"].items()):
             if d["ref"] in there:
                 continue
+            if d["ref"] is None and d["state"] in WITH_VAULT:       # of another tracker's: kept, for the task may be here too
+                if now - d["at"] > KEPT and d["state"] != "filed":
+                    del got["deliveries"][did]
+                continue
             if d["state"] in ("taken", "unclosed", "refusing"):       # its close landed, or he closed it
                 d["state"] = "closed"
             elif d["state"] in ("closed", "declined"):
@@ -545,6 +556,22 @@ def look(config, session, clock):
     return out
 
 
+WITH_VAULT = ("filed", "taken", "unclosed", "refusing", "refused")
+
+
+def _again(config, did, sha):
+    """After a change of tracker, a task whose text the vault was sent already is that delivery, under its new id."""
+    with record(config) as got:
+        old = next((d for d in got["deliveries"].values() if d["ref"] is None and d["state"] in WITH_VAULT and d.get("digest") == sha), None)
+        if old is None:
+            return False
+        new = got["deliveries"].pop(did)
+        old.update(ref=new["ref"], id=new["id"], at=new["at"], silent=0, tries=0)
+        if old["state"] == "unclosed":
+            old["state"] = "taken"
+        return True
+
+
 def forget(config):
     """`factory tracker afresh`: another account at the same address, where an id is another task's."""
     if os.path.exists(path(config)):
@@ -564,7 +591,7 @@ def _now(config, did, was, **new):
         if d is None or d["state"] != was:
             return False
         for k, v in new.items():
-            if v is None:
+            if v is None and k not in ("by", "title"):      # not known is something to say
                 d.pop(k, None)
             else:
                 d[k] = v
@@ -588,6 +615,8 @@ def _step(config, session, did, row, clock):
                 return None
             return "not taken: %s" % why if _now(config, did, state, state="unread", prior=was, why=str(why)) and state != "unread" else None
         sha = hashlib.sha256(data).hexdigest()
+        if was == "new" and _again(config, did, sha):
+            return "with the vault already"
         by, title = _one_line(row["by"]), _one_line(row["title"])      # who it is now: a task may have changed hands
         mine = _his(config, by)
         if sha == d.get("digest") and (was in ("refused", "closed", "declined") or was == "held" and not mine):       # read again, and no other text
@@ -788,13 +817,23 @@ def held(config):
 
 def _close(config, session, did, d):
     import outgoing
+    try:
+        if d["digest"] != hashlib.sha256(tracker.fetch(config, session, d["id"])).hexdigest():       # what the vault has is not what is there now
+            _now(config, did, "taken", state="new", package=None)
+            return "changed since it was delivered: it is taken up again"
+    except tracker.Refused:
+        pass                                      # no document there now: what was delivered stands
     line = "Delivered to the vault on %s." % tracker._when(config, d.get("filed") or d["taken"])
     more = line + (" It became the change order \"%s\"." % d["made"] if d.get("made") else " The vault has it.")
     try:
         tracker.close(config, session, d["id"], line if outgoing.refusal(config, more) else more)
     except (tracker.Refused, tracker.Lost) as why:
-        if tracker._is_down(why):
+        if tracker._is_down(why) and (d.get("silent") or 0) < SILENT - 1:      # as a fetch: the tracker's fault, until it is this alone
+            _now(config, did, "taken", silent=(d.get("silent") or 0) + 1)
             raise
+        if tracker._is_down(why):
+            _now(config, did, "taken", why=str(why), state="unclosed")
+            return "its task was not closed: %s" % why
         n = (d.get("tries") or 0) + 1
         _now(config, did, "taken", tries=n, why=str(why), state="unclosed" if n >= CLOSES else "taken")
         return "its task was not closed: %s" % why

@@ -99,6 +99,32 @@ class TheOwners(Delivered):
         self.assertEqual(self.notices(), [])
         self.assertFalse(self.far.tasks[0]["done"], "open until the vault has it")
 
+    def test_one_with_no_title_is_delivered_too(self):
+        self.task(title=None)
+        self.look()
+        self.assertEqual(self.document(), DOC.encode())
+        self.assertIn("no title", open(os.path.join(self.box(), self.letters()[0])).read())
+
+    def test_changed_before_the_vault_answers_it_is_delivered_again_and_not_closed(self):
+        self.task()
+        self.look()
+        self.far.tasks[0]["notes"] = "at ten, then"
+        self.says("took", "d1", kind="vault")
+        self.look(NOW + LOOK)
+        self.look(NOW + 2 * LOOK)
+        self.assertEqual((self.far.tasks[0]["done"], self.state(), len(self.letters())), (False, "filed", 2))
+        self.assertIn(b"at ten, then", [self.document(n) for n in self.letters()])
+
+    def test_the_same_document_after_afresh_is_no_second_letter(self):
+        self.task()
+        self.look()
+        self.D.forget(self.config())
+        self.look(NOW + LOOK)
+        self.assertEqual((self.letters()[1:], self.state()), ([], "filed"))
+        self.says("took", "d1", kind="vault")
+        self.look(NOW + 2 * LOOK)
+        self.assertTrue(self.far.tasks[0]["done"])
+
     def test_the_same_delivery_seen_twice_is_one_letter(self):
         self.task()
         for n in range(4):
@@ -201,6 +227,21 @@ class TheVaultsWord(Delivered):
         self.look(NOW + 7 * LOOK + MIN)
         self.assertEqual(self.state(), "unclosed")
         self.assertIn("yours to close", self.notices()[0][1])
+
+    def test_a_close_that_never_answers_is_his_too_and_the_tracker_is_not_down_for_it(self):
+        self.task()
+        self.look()
+        self.says("took", "d1", kind="vault")
+
+        def close(*a):
+            raise self.T.Lost("the tracker did not answer in time")
+        with mock.patch.object(self.D.tracker, "close", close):
+            for n in range(1, 5):
+                self.look(NOW + n * LOOK)
+            self.look(NOW + 4 * LOOK + MIN)
+        self.assertEqual(self.state(), "unclosed")
+        self.assertIn("yours to close", self.notices()[0][1])
+        self.assertNotIn("no answer", self.T.health_at(self.T.posts_path(self.config()))["text"])
 
     def test_a_refused_form_with_no_way_to_say_it_on_the_task_is_a_notice(self):
         self.task()
@@ -396,6 +437,9 @@ class AnotherAgents(Delivered):
         self.task(by=None)
         self.look()
         self.assertEqual((self.letters(), self.state()), ([], "held"))
+        self.look(NOW + MIN)
+        self.assertIn("someone your tracker does not name", self.notices()[0][1])
+        self.assertEqual(len(self.A.waiting(self.config())), 1)
 
     def test_let_in_it_is_delivered_and_says_by_whom(self):
         self.task(by="A Stranger")
@@ -609,7 +653,7 @@ class TheTrackerFails(Delivered):
                 else:
                     self.write_config(open(self.toml).read().split("[agents.inspector]", 1)[1].join(["\n[agents.inspector]", ""]).replace("/mcp", "/mcp?p=2"))
                 self.look(NOW + 2 * LOOK)
-                self.assertEqual((self.state(did), self.far.tasks[0]["done"]), ("closed", False))
+                self.assertEqual((self.state(did), self.far.tasks[0]["done"]), ("taken", False))
                 self.assertIn(b"a text of the new place", [self.document(n) for n in self.letters()])
                 for n in self.letters():
                     os.unlink(os.path.join(self.box(), n))
