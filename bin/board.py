@@ -1985,12 +1985,14 @@ def met(vault, rid, where, who, now, task=None):
         for b in item["body"]:
             for r in b.get("requirements") or []:
                 if r.get("id") == rid:
-                    if specreqs.is_removed(r):       # v2.0.0 (K4)
-                        raise Refused("met: the spec drops %s: a tests order retires its tests, and no code meets it" % rid)
+                    now_is = specreqs.read(vault).get(rid) if specreqs.is_spec(r) else None       # v2.0.0 (K4)
+                    if specreqs.is_removed(r) or specreqs.is_spec(r) and (now_is is None or now_is.how == "removed"):
+                        raise Refused("met: the spec drops %s, and no code meets it: list it again, `factory board add requirement %s --spec %s`; "
+                                      "a tests order retires its tests" % (rid, owner, rid))
                     r["lines"] = [l for l in r.get("lines") or [] if not l.strip().startswith("met::")] + [
                         "  met:: " + where]
                     if specreqs.is_spec(r):         # what it says now: said otherwise later, it is met no more (unmeet)
-                        r.update(says=specreqs.digest(specreqs.read(vault).get(rid)), said_at=now)
+                        r.update(says=specreqs.digest(now_is), said_at=now)
         _save(vault, rec, kind, item, who, now, "met", {"requirement": rid})
 
 

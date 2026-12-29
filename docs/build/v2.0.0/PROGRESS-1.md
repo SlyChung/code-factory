@@ -208,3 +208,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   goal's card draws again and says what a task in work waits for; a requirement the spec changed since is counted as proven on no screen.
 - 2026-12-29 K4 and K5, the eighteenth review: 3 findings, all real and fixed (3 tests failing on the code before): a phase's check is no work
   in a repository; the owner's confirm of one order takes no test another order at work still owes; `met` refuses a requirement the spec drops.
+- 2026-12-29 K4 and K5, the nineteenth review: 3 findings, all real and fixed (2 tests failing on the code before; the third is a page): an
+  order of a task that names no repository counts among a repository's; `met` reads the spec for a dropped requirement, not the task's line;
+  method/planning.md says how a dropped one is listed again on a task not done.

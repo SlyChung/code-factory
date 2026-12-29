@@ -617,15 +617,15 @@ def _never_taken(rec, here, path, was, of):
 def tests_wrong(config, rec, o, asked, commit, path):
     """v2.0.0 (K4): what the kit reads itself of the tests a report changed. -> ([what the brief says], [what no confirm passes])."""
     import fleetkit
-    import places
     import testtags
     spec = specreqs.read(config.vault_dir)
     may, name = may_change(rec, spec, o, asked), repository(config, rec, o)[0]
     crews = {os.path.basename(p) for p, _ in fleetkit.crew_repositories(config)} | {"vault"}
     said = may_lines(rec, spec, o, asked)
     stand, here = accepted_at(rec, o, name, crews), _here(rec, name, crews)
-    first = min((x["picked_at"] for x in here if x.get("picked_at") and (x["id"] == o["id"] or x.get("kind") in ("tests", "code", "one", None)
-                                                                         and places.repo_of(rec, x) == name)), default=None)
+    # its first tests or code order: a task that names no repository counts (_here), a chore of the owner's does not
+    first = min((x["picked_at"] for x in here if x.get("picked_at") and x.get("kind") in ("tests", "code", "one", None) and (
+        (rec.tasks.get(x.get("task") or "") or {}).get("front") or {}).get("component") != "owner"), default=None)
     got = testtags.changes(path, commit, stand, beside(rec, o, name, crews), first)
     if got is None:
         why = "the kit could not read what it did to the tests" if _holds(path, commit) else "the repository holds no such commit"

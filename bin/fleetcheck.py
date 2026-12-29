@@ -561,7 +561,7 @@ class Check:
                 rid, under = vn.spec_line(line), list(itertools.takewhile(lambda l: l[:1].isspace() and l.strip(), note.plain[i + 1:]))
                 if self.tasks[note.title]["state"] != "done" and rid not in self.spec_requirements() and not any(
                         l.strip().startswith("removed::") for l in under):
-                    self.fail(note.rel, i + 1, "board.requirement", "%s is on no spec page: the spec dropped it, or never had it" % rid)
+                    self.fail(note.rel, i + 1, "board.requirement", "%s is on no spec page: the spec dropped it (the planner lists it again: `factory board add requirement`), or never had it" % rid)
                 continue
             m = vn.REQ_LINE_RE.match(line)
             if not m or not vn.REQ_ID_RE.fullmatch(m.group(2)):

@@ -308,7 +308,7 @@ LATER_WORDS.setdefault("method/testing.md", []).append(("v21.11", 44))
 LATER_WORDS["method/inspection.md"].append(("v21.11", 13))
 LATER_WORDS.setdefault("agents/inspector/test-runner.md", []).append(("v21.11", 17))
 # v2.0.0 (part 1, K1): the orders of a chore of the owner's whose run an agent asks for
-LATER_WORDS["method/planning.md"].append(("v2.0.0", 105))
+LATER_WORDS["method/planning.md"].append(("v2.0.0", 133))
 # v2.0.0 (part 1, K4 and K5): a task lists the spec's requirements by their IDs, and the tests carry them
 for _f, _n in {
     "agents/inspector/test-inspector.md": -3,

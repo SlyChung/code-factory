@@ -6,6 +6,7 @@
 import os
 import sys
 import unittest
+import unittest.mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_v2_0_0_spec_reviews_end as E  # noqa: E402
@@ -102,6 +103,34 @@ class TheEighteenthReview(S.Spec):
         self.assertNotEqual(r.returncode, 0, r.stdout)
         self.assertIn("a tests order retires its tests", r.stderr)
         self.assertEqual(self.board.owed(self.rec(), task), [R1])
+
+
+class TheNineteenthReview(S.Spec):
+    def test_a_denied_test_of_a_task_that_names_no_repository_is_mended(self):
+        import time
+        now = int(time.time())
+        task = self.another(R1)
+        path, = [p for p in __import__("glob").glob(os.path.join(self.vault, "Board/record/**/*.json"), recursive=True) if task in p]
+        with open(path) as h:
+            text = h.read()
+        self.assertEqual(text.count('"component": "alpha"'), 1)
+        with open(path, "w") as h:
+            h.write(text.replace('"component": "alpha"', '"component": null'))
+        dated = lambda t: unittest.mock.patch.dict(os.environ, {"GIT_COMMITTER_DATE": "@%d +0000" % t})  # noqa: E731
+        with dated(now + 60):
+            first = self.order(task, at=now, one=page(test(R1)))
+            E.TheTwelfthReview.no(self, first)
+        with dated(now + 86460):
+            other = self.order(task, at=now + 86400, one=page(test(R1, E.TheTwelfthReview.MEND)))
+        self.filed(other, self.answer(other))
+
+    def test_no_code_meets_one_the_spec_dropped_and_the_task_does_not_say_so_yet(self):
+        self.confirmed(covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        task = self.another(R1)
+        self.spec(R2)
+        r = self.run_board("met", R1, "--task", task, "--where", "x.py:1", where="planner")
+        self.assertNotEqual(r.returncode, 0, r.stdout)
+        self.assertIn("`factory board add requirement %s --spec %s`" % (task, R1), r.stderr)
 
 
 if __name__ == "__main__":

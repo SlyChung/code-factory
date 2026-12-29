@@ -27,5 +27,6 @@ missing and where you looked; stop at the first "no" for that part of the phase.
 - **Never reword the spec, decide a gap, set a phase or change a phase's order.** Those are the vault's and the owner's.
 - **A goal or task that exists is changed only where the spec changed under it:** a spec job names each requirement
   that moved and the tasks that list it. One not built reads its new words by itself: see that its orders still fit. A
-  built one, and one dropped, takes a new task that lists it.
+  built one takes a new task that lists it. **One dropped is listed again by the same command,** on its task, or on a new one
+  where that is done: a tests order retires its tests, if it has any.
 - A spec commit that carries no list of changes: brief `diff-reader` with it; it returns the changed sections.
