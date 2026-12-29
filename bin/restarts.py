@@ -323,11 +323,15 @@ def go_on_prompt(config, stem):
 
 def start_agent(config, stem, marks, run=None):
     """-> None, or why it is not up. marks: `asked` as the restart began, so a down typed since ends this start too."""
-    run, prompt = run or factory_up, go_on_prompt(config, stem)
+    why = halt.door(config)                       # a start for a job, as the door has it: nothing in a halt
+    if why:
+        return why
+    prompt = go_on_prompt(config, stem)
+    command = [os.path.join(BIN, "factory-up"), "up"] + (["--job"] if prompt else []) + [stem]
     env = {"FACTORY_ASKED": marks, "FACTORY_START_WAIT": "60"}
     if prompt:
         env["CLAUDE_ARGS"] = shlex.quote(prompt)
-    code, said = run(config, ["up"] + (["--job"] if prompt else []) + [stem], env)
+    code, said = (run or factory_up)(config, command[1:], env)
     return None if code in (0, 3) else "the owner's factory down closed it" if code == 5 else said or "factory-up exit %d" % code
 
 

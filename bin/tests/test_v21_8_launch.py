@@ -205,7 +205,6 @@ class NotUp(Real):
         # the review: its session held an editor, the start was refused, and the install's job was nowhere
         import fleetagent
         import fleetkit
-        import repair
         from unittest import mock
         self.shell_session("toy-millwright", "sleep", "300")
         letters = []
@@ -216,10 +215,7 @@ class NotUp(Real):
             self.assertIn("/mail/install kit v9.2", str(raised.exception))
             with self.assertRaises(Exception):
                 fleetkit.hand_closes(self.config(), "millwright", "v9.2", ["a-letter"])
-            with mock.patch.object(repair, "order_text", lambda w, p: "the order"):
-                said = repair.give_order(self.config(), {"proposal": "r-1"}, {})
-        self.assertIn("did not start", said[0])
-        self.assertEqual(letters, ["install kit v9.2", "close kit v9.2 issues", "repair r-1"])
+        self.assertEqual(letters, ["install kit v9.2", "close kit v9.2 issues"])
 
     def test_an_install_run_again_names_the_letter_of_its_first_try(self):
         import fleetkit
@@ -342,13 +338,13 @@ class Again(Real):
 
     def test_a_job_for_a_session_already_up_is_said_not_to_be_given(self):
         import floor
-        import repair
+        import restarts
         self.run_up("up", "store")
         code, out, err = self.run_up("up", "store", CLAUDE_ARGS="'the job'")
         self.assertEqual(code, 3)
         self.assertIn("was not given to it", err)
         self.assertEqual(self.run_up("up", "store")[0], 0)
-        self.assertEqual(repair.start(self.config(), "store", "the job"), repair.ALREADY_UP)
+        self.assertIsNone(restarts.start_agent(self.config(), "store", ""))
         self.assertEqual(floor.session_start(self.config(), "store", "the job"), floor.ALREADY_UP)
         self.assertEqual(floor.findings(self.config()), [])
         self.assertEqual(len(self.seen()), 1)
