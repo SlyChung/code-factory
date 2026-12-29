@@ -146,7 +146,7 @@ class Answers(unittest.TestCase):
         self.assertIsNone(self.answer())
 
     def test_the_body(self):
-        for body in (b"", b"x", b"[]", {"kind": "question", "id": "q1"}, {"kind": "question", "id": "q1", "answer": 1},
+        for body in (b"", b"x", b"[]", {"kind": "question", "id": "q1"}, {"kind": "question", "id": "q1", "answer": 1}, {"kind": "question", "id": "q1", "answer": "x", "since": "now"},
                      {"kind": "question", "id": "q1", "answer": "x", "run": "true"}, {"kind": "question", "id": "q1", "answer": " "}):
             with self.subTest(body=body):
                 self.assertEqual(self.post(body)[0], 400)

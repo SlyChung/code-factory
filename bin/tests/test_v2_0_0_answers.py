@@ -176,6 +176,17 @@ class AGap(Answers):
         self.give("gap", gid, "The next one.", now=NOW + 10)
         self.assertEqual(self.rec().gaps[gid]["answer"], "The next one.")
 
+    def test_words_for_the_first_raising_are_not_taken_for_the_second(self):
+        gid = self.raise_gap()
+        since = self.rows()[gid]["since"]
+        self.give("gap", gid, "Within a tick.")
+        self.board.gap(self.vault, ["escalate", gid, "--why", "which tick"], "keeper", NOW + 9)
+        with self.assertRaises(self.A.Refused) as got:
+            self.A.give(self.config(), "gap", gid, "Within a tick, always.", NOW + 10, since)
+        self.assertIn("raised to you again since", str(got.exception))
+        self.A.give(self.config(), "gap", gid, "The next one.", NOW + 11, self.rows()[gid]["since"])
+        self.assertEqual(self.rec().gaps[gid]["answer"], "The next one.")
+
     def test_one_never_raised_or_closed(self):
         self.board.gap(self.vault, ["add", "1", "task", "nothing says which clock"], "keeper", NOW)
         gid = sorted(self.rec().gaps)[-1]
@@ -405,6 +416,21 @@ class AVaultNote(Answers):
         self.assertIn("approved::", text)
         self.assertEqual(self.rows(), {})
         self.assertIn("answered already", self.refused("vault", "Which clock rings", "The wall clock."))
+
+    def test_answered_again_the_same_day_is_a_letter_of_its_own(self):
+        first = self.give("vault", "Which clock rings", "The tick clock.")["file"]
+        box = os.path.join(self.root, "mail", "keeper")
+        os.rename(os.path.join(self.root, "mail", first), os.path.join(box, "handled", os.path.basename(first)))
+        second = self.give("vault", "Which clock rings", "The wall clock.")["file"]
+        self.assertEqual(second, first[:-3] + "-2.md", "the kit knows a letter by its name: an old name makes no order")
+
+    def test_a_ruling_that_names_a_done_task_is_not_filed_unread(self):
+        import mailclosed
+        done = {"states": {"p1-t2-builders": "done"}, "orders": {}, "goals": {}}
+        for sender, ask, why in (("owner", "a vault update: Ruling: Does p1-t2-builders ring twice", None),
+                                 ("owner", "a vault update", None), ("builders", "a vault update", "p1-t2-builders done")):
+            hd = {"from": sender, "subject": "Ruling: Does p1-t2-builders ring twice", "asking for": ask}
+            self.assertEqual(mailclosed.closed("2026-12-29-%s-x.md" % sender, hd, done), why, (sender, ask))
 
     def test_two_windows_at_once_file_one(self):
         got, gate = [], threading.Barrier(2)

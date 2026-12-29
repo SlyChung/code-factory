@@ -2723,7 +2723,7 @@ test("Board: he picks a choice and sends it, once", async () => {
   await h.settle();
   const posts = h.posts.filter((p) => p.url === "/api/answers");
   assert.equal(posts.length, 1, "two clicks, one answer");
-  assert.deepEqual(JSON.parse(posts[0].init.body), { kind: "question", id: "q1", answer: "the wall clock" });
+  assert.deepEqual(JSON.parse(posts[0].init.body), { kind: "question", id: "q1", answer: "the wall clock", since: askedSample().items[0].since || null });
   assert.deepEqual(askCards(h.ids).map((c) => c.attrs["aria-label"]), ["gap7"], "the answered one leaves");
   assert.match(text(bd(h.ids)), /q1: Answered: the wall clock/);
 });

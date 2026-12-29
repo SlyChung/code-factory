@@ -153,3 +153,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   takes no answers; no redraw under a press; the fence lets the vault reply once to a letter of the owner's that waits (3,239
   checks). The second quick run's log: 52 failures of the name clash (a stale file in the copy) and 2 real, both fixed: the protocol
   2 words over its cap, and `rulings` not among the modules `bin/board.py` may import inside a command.
+- 2026-12-29 K3 and K5, the seventh review: 4 findings, all real, fixed. Of the fence's exception only the first reply to each of his
+  letters is outside the day's count; an answer carries when its gap was raised, so words for the first raising are refused after
+  a second; a letter's name in the mailbox's handled/ is taken, so an answer given again the same day is work again; a ruling or a
+  change order of the owner's is never "finished" because it names a done task.

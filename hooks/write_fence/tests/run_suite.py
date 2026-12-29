@@ -1840,6 +1840,9 @@ def v14():
           v14_letter(digest, "awareness, no action"), 0)
     os.rename(P("a-digest.md"), P(box + "/handled/" + digest))
     write("v2.0.0 K3: a letter filed is answered no more", box + "/" + second, reply(his), 2, "OWNER_MAIL")
+    os.rename(P(box + "/handled/" + digest), P("a-digest.md"))
+    write("v2.0.0 K3: with no digest either", box + "/" + second, reply(his), 2, "OWNER_MAIL")
+    os.rename(P("a-digest.md"), P(box + "/handled/" + digest))
     os.remove(P(box + "/" + first))
     old = "%s-vault-late-digest.md" % yesterday
     write("v14 owner mail: a letter dated another day", box + "/" + old, v14_letter(old, "awareness, no action"), 2, "OWNER_MAIL")
@@ -3121,7 +3124,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_tracker)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3239
+CHECKS = 3240
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

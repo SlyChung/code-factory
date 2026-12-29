@@ -544,11 +544,11 @@ class App:
         return {"enabled": bool(self.handled_enabled and self.mail is not None), "max_chars": self.reply_max_chars,
                 "openings": list(lf.OPENINGS), "default": "awareness, no action"}
 
-    def answer(self, kind, nid, text):
+    def answer(self, kind, nid, text, since=None):
         """v2.0.0 (part 5, K3): the owner's answer to one open question. -> (status, answer). A letter it files is poked as
         a reply is; the answer stands whatever the poke does."""
         try:
-            out = self.answers.give(kind, nid, text, self.clock())
+            out = self.answers.give(kind, nid, text, self.clock(), since)
         except self.answers.Refused as why:
             return 409, {"error": str(why)}
         if out.get("file"):
@@ -1190,8 +1190,8 @@ class Handler(BaseHTTPRequestHandler):
         return self._json(200, app._asking(msg) if msg else {"id": m.group(1), "handled": True})
 
     def _answer(self):
-        """v2.0.0 (part 5, K3): POST /api/answers {"kind": "question" | "gap" | "vault", "id": "...", "answer": "..."}: the
-        owner's answer to one open question, written as `factory board answer` writes it (bin/owneranswers.py). The checks are
+        """v2.0.0 (part 5, K3): POST /api/answers {"kind": "question" | "gap" | "vault", "id": "...", "answer": "...", "since": when the
+        one he read was raised, or null}: the owner's answer to one open question, written as `factory board answer` writes it (bin/owneranswers.py). The checks are
         a mail reply's: the Handled switch, a signed-in device, this host's own origin, a capped body never logged. An
         item settled meanwhile is 409, in the words of what stands, and nothing is written. It runs no command."""
         self.close_connection = True
@@ -1213,14 +1213,16 @@ class Handler(BaseHTTPRequestHandler):
             doc = json.loads(self.rfile.read(n).decode("utf-8")) if n else None
         except (ValueError, RecursionError):
             doc = None
-        if not isinstance(doc, dict) or set(doc) != {"kind", "id", "answer"} or not all(isinstance(v, str) for v in doc.values()):
-            return self._json(400, {"error": 'the body is {"kind": "...", "id": "...", "answer": "..."}'})
+        since = doc.pop("since", None) if isinstance(doc, dict) else None
+        if not isinstance(doc, dict) or set(doc) != {"kind", "id", "answer"} or not all(isinstance(v, str) for v in doc.values()) \
+                or not (since is None or type(since) in (int, float)):
+            return self._json(400, {"error": 'the body is {"kind": "...", "id": "...", "answer": "...", "since": a time or null}'})
         sys.stderr.write("answer %d chars\n" % len(doc["answer"]))
         if len(doc["answer"]) > most:
             return self._json(413, {"error": "an answer is at most %d characters" % most})
         if not doc["answer"].strip():
             return self._json(400, {"error": "the answer is empty"})
-        status, out = app.answer(doc["kind"], doc["id"], doc["answer"])
+        status, out = app.answer(doc["kind"], doc["id"], doc["answer"], since)
         if status == 200:
             self._log_action("answer %s" % doc["kind"])      # which kind, never a title or a word of it
         return self._json(status, out)
@@ -1599,8 +1601,8 @@ class Answers:
     def waiting(self):
         return self._mod.waiting(self._config)
 
-    def give(self, kind, nid, text, now):
-        return self._mod.give(self._config, kind, nid, text, now)
+    def give(self, kind, nid, text, now, since=None):
+        return self._mod.give(self._config, kind, nid, text, now, since)
 
 
 def answers_of(args, config):

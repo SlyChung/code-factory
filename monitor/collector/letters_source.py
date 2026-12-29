@@ -249,7 +249,7 @@ class Letter:
         self.replies = targets(headers.get("in reply to") or [])
         self.supersedes = targets(headers.get("supersedes") or [])
         # v17.1 (K4): the tasks and work orders it names (bin/mailclosed.py), judged against the board at each scan
-        hd = {k: (headers.get(k) or [""])[0] for k in ("task", "subject")}
+        hd = {k: (headers.get(k) or [""])[0] for k in ("task", "subject", "from", "asking for")}
         self.about = _mailclosed().named(name, hd)
 
 

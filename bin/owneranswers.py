@@ -72,9 +72,10 @@ def waiting(config):
     return on_board(config) + in_vault(config)
 
 
-def give(config, kind, nid, text, now):
+def give(config, kind, nid, text, now, since=None):
     """The owner's answer to one item. -> {"kind", "id", "answered": his words, "file"?: the letter filed}. Raises
-    Refused: nothing was written."""
+    Refused: nothing was written. since: when the item he read was raised, as waiting() said it; a gap raised to him again
+    after that asks something else, and his words were not for it."""
     if kind not in KINDS or not isinstance(nid, str) or not nid.strip():
         raise Refused("no such question")
     if not isinstance(text, str) or not text.strip():
@@ -92,6 +93,9 @@ def give(config, kind, nid, text, now):
         elif kind == "gap":
             if board.exists(vault) and nid in rulings.in_his_change_order(config, board.load(vault)):
                 raise Refused("%s is in your change order already, which waits for the vault" % nid)
+            stands = next((r["since"] for r in on_board(config) if r["kind"] == "gap" and r["id"] == nid), None)
+            if since is not None and stands is not None and stands != since:
+                raise Refused("%s was raised to you again since: read what it asks now, then answer" % nid)
             unplanned.gap(vault, ["answer", nid, text], "owner", now)
         elif board.exists(vault):
             with board.locked(vault):             # two windows: the second reads the letter the first filed

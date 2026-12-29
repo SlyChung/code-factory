@@ -228,7 +228,8 @@ test("an answer's request and what each status says: his words are dropped only 
   const it = W.answersView({ now: 10, enabled: true, items: [{ kind: "vault", id: "Which clock rings", text: "?", holds: ["p1-clock1"] }] }).items[0];
   assert.deepEqual([it.key, it.head, it.holds, it.choices, it.age], ["vault:Which clock rings", "Open question in the vault", "Holds up p1-clock1", [], ""]);
   assert.deepEqual(W.answerRequest(it, "Yes."), { url: "/api/answers", method: "POST",
-    body: '{"kind":"vault","id":"Which clock rings","answer":"Yes."}' });
+    body: '{"kind":"vault","id":"Which clock rings","answer":"Yes.","since":null}' }, "a note has no time it was raised");
+  assert.equal(JSON.parse(W.answerRequest({ kind: "gap", id: "gap7", since: 12.5 }, "x").body).since, 12.5);
   assert.deepEqual(W.answerResult(200, { answered: "Yes.", file: "keeper/x.md" }), { settled: true, bad: false, text: "Answered: Yes. · sent to the vault" });
   for (const [st, j, re] of [[401, null, /signed out/], [409, { error: "settled already" }, /Not written: settled already/], [500, null, /no answer/]]) {
     const r = W.answerResult(st, j);

@@ -3,10 +3,11 @@ and its exclusive create. The monitor's Reply calls it (v17.1, K5), and so does 
 (rulings.py, v2.0.0): one writer, not a copy. Standard library only, so the collector can import it; the name is hooks/mailnames.py's.
 
     write(root, sender, recipients, subject, asking_for, body, now, component=None, in_reply_to=None, task=None,
-          wo=None, slug=None) -> [(mailbox, file name)]
+          wo=None, slug=None, handled="handled") -> [(mailbox, file name)]
 
 The caller has checked the sender, the recipients' mailboxes and the stem; write() makes each field one line, names
-the letter as hooks/mailnames.py does, never overwrites one (a second of a name gets -2, -3 ...)
+the letter as hooks/mailnames.py does, never overwrites one (a second of a name gets -2, -3 ...,
+one in the mailbox's handled/ counted: the kit knows a letter by its name)
 and pokes nobody: the caller pokes.
 """
 import os
@@ -33,7 +34,7 @@ def one_line(text, limit=200):
 
 
 def write(root, sender, recipients, subject, asking_for, body, now, component=None, in_reply_to=None, task=None,
-          wo=None, slug=None):
+          wo=None, slug=None, handled="handled"):
     """File one letter in each recipient's mailbox under root. now: an aware datetime (the factory's zone). ->
     [(mailbox, name)]. Raises WriteError when a mailbox can't take it."""
     subject = one_line(subject)
@@ -61,6 +62,8 @@ def write(root, sender, recipients, subject, asking_for, body, now, component=No
         while True:
             path = os.path.join(root, r, name)
             try:
+                if os.path.lexists(os.path.join(root, r, handled, name)):
+                    raise FileExistsError(name)
                 with open(path, "x", encoding="utf-8") as f:
                     f.write(text)
                 break

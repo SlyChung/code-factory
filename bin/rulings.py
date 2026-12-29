@@ -190,7 +190,7 @@ def answer_question(config, title, text, name=None):
     subject = "Ruling: %s" % title
     try:
         filed = letterfile.write(config.correspondence, name, [config.mailbox(config.vault_stem)], subject,
-                                 "%s: %s" % (ASKING, subject), body, now(config))
+                                 "%s: %s" % (ASKING, subject), body, now(config), handled=config.layout["handled"])
     except letterfile.WriteError as e:
         raise Refused("the letter could not be filed: %s" % e)
     return {"file": "%s/%s" % filed[0]}

@@ -136,10 +136,20 @@ def head(path):
     return out
 
 
+def settles(hd):
+    """v2.0.0 (part 5, K3): a ruling, or a vault update of the owner's (a change order): it settles something, so it is never
+    finished before the vault applied it, whatever done task its subject names."""
+    ask = _bare(hd.get("asking for", "")).lower()
+    return ask.startswith("a vault update: ruling:") or (ask.startswith("a vault update")
+                                                         and _bare(hd.get("from", "")).lower() == "owner")
+
+
 def named(name, hd):
     """-> (the tasks by number and the goals by name, the work orders' numbers) a letter names: its Task header, its name, its
     subject. A goal the letter's name may begin with is said as p3-clock-ready*: which goal it is, if any, only the board says."""
     ids, wos = set(), set()
+    if settles(hd):
+        return ids, wos
     parsed = mailnames.parse(name) or {}
     said = re.sub(r"[A-Za-z0-9]+", lambda m: m.group(0).lower() if names.kind_of(m.group(0).lower()) == "orders" else m.group(0),
                   _bare(hd.get("subject", "")))                   # a subject's WO7 is an order; its T1 is no task, but a part or a type

@@ -771,7 +771,7 @@
       off: doc && !doc.enabled ? "Answering here is off (monitor.handled): use factory board answer in your terminal." : null };
   }
   function answerRequest(it, text) {
-    return { url: "/api/answers", method: "POST", body: JSON.stringify({ kind: it.kind, id: it.id, answer: text }) };
+    return { url: "/api/answers", method: "POST", body: JSON.stringify({ kind: it.kind, id: it.id, answer: text, since: it.since || null }) };
   }
   // what the page says after a send: settled (the card goes), or why not, with his words kept
   function answerResult(status, j) {

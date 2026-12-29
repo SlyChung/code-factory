@@ -1969,15 +1969,19 @@ class Fence:
                 continue
         sent = [n for n in sent if n != name]
         # v2.0.0 (part 5, K3): a reply to a letter of the owner's still in the vault's mailbox (a change order refused, a
-        # ruling that cannot be placed) is no second letter, one for each; and it does not take the digest's place
-        theirs = self.owner_letter_answered(inp["content"])
-        replied = {}
+        # ruling that cannot be placed) is no second letter, one for each; and it does not take the digest's place. The first
+        # to each of the owner's letters is that reply, any other is a day's letter
+        replied, days = set(), []
         for n in sent:
-            text = self.letter_text(box, n)
-            replied[n] = self.owner_letter_answered(text, waiting=False) if text is not None else None
-        if theirs and theirs not in replied.values():
+            his = self.owner_letter_answered(self.letter_text(box, n) or "", waiting=False)
+            if his is None or his in replied:
+                days.append(n)
+            replied.add(his)
+        theirs = self.owner_letter_answered(inp["content"])
+        if theirs and theirs not in replied:
             return
-        sent = [n for n in sent if not replied[n] or replied[n] == theirs]
+        if theirs is None and self.owner_letter_answered(inp["content"], waiting=False) is None:
+            sent = days                      # a reply to a letter filed already is the day's letter, after nothing else
         if sent:
             raise Refusal("OWNER_MAIL", "%s: the vault has written the owner today already (%s); lane missed: one letter a "
                           "day, its digest, and a second only when it asks `%s`, or is the one reply (`**In reply to:** %s/<file>`) "
