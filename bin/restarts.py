@@ -43,6 +43,7 @@ SERVICES = ("monitor", "watcher", "factory")
 EVERYONE = "+all"              # factory-up's name for a bare `factory down`
 COMES_UP = 180                 # seconds a watcher or a monitor started again has to show a sign of life
 LOOK_EVERY = 5
+TURN_SECONDS = 960             # a watcher's turn is waited for this long: a start in one is covered for 900
 UP_SECONDS = 1800              # one agent's start at most, its environment made anew included
 WHOLE_SECONDS = 3600           # the starts of a whole restart at most: nothing is picked or told meanwhile
 WHOLE_TRIES = 3                # how often one that fails for a fault of the kit's own is gone on with
@@ -413,8 +414,10 @@ def wait_for(check, seconds=COMES_UP, every=LOOK_EVERY):
 
 def restart_watcher(config, marks, run=None, wait=None):
     """The watcher ended if it is there, and started. -> None, or what went wrong: up only once a turn of its own began."""
-    run, wait, began = run or factory_up, wait or wait_for, time.time()
-    subprocess.run(["tmux", "kill-session", "-t", "=" + watcher_session(config)], capture_output=True)
+    late = watcher_down(config, time.time())      # gone or stuck: its turn is not waited for
+    with worker(config, "turn", wait=0 if late else TURN_SECONDS):       # never in the middle of a line it types or a start
+        run, wait, began = run or factory_up, wait or wait_for, time.time()
+        subprocess.run(["tmux", "kill-session", "-t", "=" + watcher_session(config)], capture_output=True)
     code, said = run(config, ["begin", "watch"], {"FACTORY_ASKED": marks})
     if code != 0:
         return said or "factory-up exit %d" % code

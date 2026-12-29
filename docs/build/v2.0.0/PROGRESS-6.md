@@ -62,3 +62,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 part 6, K1, review 12: 3 findings, all fixed, 8 checks failing first. Every form of an import of the halt or of the repairs' own
   modules is refused; a repair's test is run as its suite runs it, the monitor's from `monitor/` and a page's by node; a report to kit
   development goes under the diff's digest (`repair-<digest>`), as every factory counts its repairs from p1.
+- 2026-12-29 part 6, K1, review 13: 3 findings, all fixed, 3 checks failing first. A repair filed again on the next release is reported
+  again; the kit ends no watcher in the middle of a turn (a stuck one it does); an install holds the kit from the owner's yes on, not while the
+  plan is read, and refuses where the kit's files changed meanwhile.

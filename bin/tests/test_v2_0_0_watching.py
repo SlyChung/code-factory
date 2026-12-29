@@ -433,6 +433,23 @@ class WhoWatchesIt(R.Base):
             self.after(w, ["bin/theloop.py"], by_hand=True)
         self.assertIn("within a minute the kit starts one", self.letter("owner", "watch-again"))
 
+    def test_no_watcher_is_ended_in_the_middle_of_its_turn(self):
+        import restarts
+        import threading
+        c, order = self.config(), []
+        with World(self) as w, mock.patch.object(restarts.subprocess, "run", lambda *a, **k: order.append("ended")):
+            with restarts.worker(c, "turn"):
+                t = threading.Thread(target=restarts.restart_watcher, args=(c, "", w.run, lambda check: None))
+                t.start()
+                time.sleep(0.6)
+                order.append("the turn is over")
+            t.join()
+            self.assertEqual(order, ["the turn is over", "ended"])
+            w.beat(time.time() - restarts.WATCHER_LATE - 60)         # stuck: nothing to wait for
+            with restarts.worker(c, "turn"):
+                restarts.restart_watcher(c, "", w.run, lambda check: None)
+        self.assertEqual(order[-1], "ended")
+
     def test_never_two_watchers(self):
         import restarts
         one = restarts.one_watcher(self.config(), wait=0)

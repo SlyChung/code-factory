@@ -1349,7 +1349,8 @@ def report(config, pid, seen, stem, not_fixed=False, now=None):
     path = fleetagent.file_letter(config, os.path.join("issues", "waiting"), report_key(p),
                                   "Repair %s: %s" % (pid, p["fault"]), "a fix in the kit", body, next_free=True, sender=stem)
     save(config, p)
-    kitreport.put(config, report_key(p), "Repair: %s" % p["fault"], kitreport.repair_text(config, p), now)
+    # its release too: filed again on the next one, it says that one does not carry it
+    kitreport.put(config, "%s-%s" % (report_key(p), release_of(config)), "Repair: %s" % p["fault"], kitreport.repair_text(config, p), now)
     return path, ["reported: %s; kit development is told through the tracker" % path]
 
 

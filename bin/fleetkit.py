@@ -56,7 +56,6 @@ import importline  # noqa: E402  v18.1 (K2): one reading of an import line, the 
 # v16 (K1): run handed over, this code is the target release's, exported from its tag to a temporary folder; the kit
 # it installs, and every path a setting or a manifest names, is still the checkout it was handed over from
 HANDOVER, CHECKOUT = "FACTORY_KIT_HANDOVER", "FACTORY_KIT_CHECKOUT"
-HOLDS = "FACTORY_KIT_HELD_BY"       # v2.0.0: the process that holds the installed kit for this one (apply_release)
 KIT = os.environ[CHECKOUT] if os.environ.get(HANDOVER) and os.environ.get(CHECKOUT) else os.path.dirname(BIN)
 # a release is vN or vN.M (v14.2), each part 1 to 4 digits; \Z, so a name with a newline after it is no release
 RELEASE = re.compile(r"^v([0-9]{1,4})(?:\.([0-9]{1,4}))?\Z")
@@ -1260,18 +1259,34 @@ def pace_install(config, release, now):
 
 
 def apply_release(argv, ctx, config):
-    """The install, the one hand on the installed kit while it runs: the kit's own worker applies no repair beside it, and
-    starts nothing again on a kit half checked out."""
+    """The install, the one hand on the installed kit while it writes: from the owner's yes on (hold_kit), the kit's own worker
+    applies no repair beside it, and starts nothing again on a kit half checked out. Not while the plan is read: a watcher
+    that dies meanwhile is started again."""
+    with contextlib.ExitStack() as held:
+        return install_release(argv, ctx, config, held)
+
+
+def kits_state(config, broken=False):
+    """What an install's plan says of the kit's files and work: none of it may be another once the owner has said yes."""
     import repair
     import restarts
-    if not os.path.isdir(repair.folder(config)) or os.environ.get(HOLDS) == str(os.getppid()):      # no worker ever ran here,
-        # or the release's own installer, handed over to by the one that holds it
-        return install_release(argv, ctx, config)
-    with restarts.worker(config) as got, restarts.worker(config, "restarts") as still:
-        if not got or not still:
-            lib().refuse("the kit is applying a repair or starting something again (factory repair status): nothing has been written; run this again when it "
-                         "is done")
-        return install_release(argv, ctx, config)
+    if os.path.lexists(repair.applying_path(config)) and not broken or restarts.quiet(config) and not restarts.held_up(config):
+        lib().refuse("the kit is applying a repair or starting the factory again (factory repair status): nothing has been written; "
+                     "run this again when it is done")
+    return {rel: repair.sha(os.path.join(KIT, rel)) for rel in (repair.changed_files(KIT) or []) + repair.added_files(config, KIT)}
+
+
+def hold_kit(config, held, planned, broken):
+    import repair
+    import restarts
+    if os.path.isdir(repair.folder(config)):     # else no worker ever ran here
+        for kind in ("repairs", "restarts"):
+            if not held.enter_context(restarts.worker(config, kind, wait=5)):
+                lib().refuse("the kit is applying a repair or starting something again (factory repair status): nothing has been "
+                             "written; run this again when it is done")
+    if kits_state(config, broken) != planned:
+        lib().refuse("the kit's files changed while you read the plan (a repair was applied or taken out): nothing has been "
+                     "written; run this again")
 
 
 def repaired_by(entry):
@@ -1288,7 +1303,7 @@ def repaired_by(entry):
     return "has repair %s in it" % ", ".join(str(p) for p in live) if live else None
 
 
-def install_release(argv, ctx, config):
+def install_release(argv, ctx, config, held):
     refuse = lib().refuse
     yes, downgrade = "--yes" in argv, "--downgrade" in argv
     args = [a for a in argv if a not in ("--yes", "--downgrade")]
@@ -1309,9 +1324,7 @@ def install_release(argv, ctx, config):
     import repair
     import restarts
     broken = repair.not_whole(config)        # a half-applied repair nothing can put back: this install is what mends it
-    if os.path.lexists(repair.applying_path(config)) and not broken or restarts.quiet(config) and not restarts.held_up(config):
-        refuse("the kit is applying a repair or starting the factory again (factory repair status): nothing has been written; "
-               "run this again when it is done")
+    planned = kits_state(config, broken)
     kit_added = repair.added_files(config, KIT)      # v2.0.0: a repair's own new files, its test most often, go with it
     if status.stdout.strip() or kit_added:
         kit_changed = repair.changed_files(KIT) or []
@@ -1604,6 +1617,7 @@ def install_release(argv, ctx, config):
                          % (len(stuck), "" if len(stuck) == 1 else "s"))
         confirm(False, "Go on, with those checks failing until the edit is resolved?")
     confirm(yes, "Install %s?" % release)
+    hold_kit(config, held, planned, broken)
     # V20 (K5): the way back, before anything changes; each step after it is marked (wayback.step)
     root_files = [(dispatcher_path, "0644"), (registry_path(config), "0644"), (managed_path, "0644"),
                   (config.ops["seal_bin"], "0755")] + [(os.path.join(trigger_dir(config), n), "0755") for n in hook_files]
@@ -1902,7 +1916,7 @@ def hand_over(release, argv, config, target):
         print("handing over to %s's own installer, exported from its tag; the kit checkout stays at %s until it says "
               "yes" % (release, head.stdout.strip()[:12]))
         sys.stdout.flush()
-        env = dict(os.environ, FACTORY_TOML=config.path, **{HANDOVER: release, CHECKOUT: KIT, HOLDS: str(os.getpid())})
+        env = dict(os.environ, FACTORY_TOML=config.path, **{HANDOVER: release, CHECKOUT: KIT})
         code = subprocess.call([sys.executable, os.path.join(tmp, "bin", "fleet-apply"), "kit"] + list(argv), env=env)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

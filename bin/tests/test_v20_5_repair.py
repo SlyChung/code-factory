@@ -215,8 +215,15 @@ class Carried(Base):
             letter = h.read()
         for words in ("**Asking for:** a fix in the kit", p["digest"], "+    return 42", "it answers 42", "bin/toy.py:2"):
             self.assertIn(words, letter)
-        self.assertEqual([r["key"] for r in kitreport.due(self.config())], ["repair-" + p["digest"]],
+        self.assertEqual([r["key"] for r in kitreport.due(self.config())], ["repair-%s-v0" % p["digest"]],
                          "p1 is every factory's first")
+        self.assertIn("`%s` (`closes`)" % repair.report_key(p), letter)
+        again = repair.read_json(repair.proposal_path(self.config(), p["id"]), None)
+        again.pop("seen")
+        repair.save(self.config(), again)
+        with mock.patch.object(repair, "release_of", lambda c: "v2"):       # not carried, and filed again
+            repair.report(self.config(), p["id"], "it answers 42", "wright")
+        self.assertEqual(len(kitreport.kept(self.config())), 2)
 
     def test_a_repair_that_did_not_mend_it_goes_back(self):
         p = self.applied()
@@ -380,6 +387,30 @@ class Install(Base):
             code, out = self.kit_cmd("v2", "--yes")
         self.assertEqual(code, 2, out)
         self.assertIn("starting something again", out)
+
+    def test_an_install_that_waits_for_its_yes_holds_nothing_up_and_looks_again_after(self):
+        import restarts
+        import subprocess
+        self.applied()
+        env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
+        env.update(FACTORY_TOML=self.toml, FAKE_CALLS=self.calls, FAKE_SUDO_FAIL=os.path.join(self.tmp, "sudo-fails"),
+                   PATH=self.fakes + os.pathsep + env.get("PATH", "/usr/bin:/bin"))
+        p = subprocess.Popen([sys.executable, os.path.join(self.kit, "bin", "fleet-apply"), "kit", "v2"], stdin=subprocess.PIPE,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
+        out = ""
+        while "Install v2?" not in out:
+            got = p.stdout.read(1)
+            self.assertTrue(got, out)
+            out += got
+        for kind in ("repairs", "restarts"):
+            with restarts.worker(self.config(), kind) as free:
+                self.assertTrue(free, kind)
+        with open(os.path.join(self.kit, "bin", "toy.py"), "a") as h:
+            h.write("# a repair more\n")
+        out, _ = p.communicate("y\n", timeout=60)
+        self.assertEqual(p.returncode, 2, out)
+        self.assertIn("changed while you read the plan", out)
+        self.assertIn("# a repair more", self.toy())
 
 
 class Charter(unittest.TestCase):
