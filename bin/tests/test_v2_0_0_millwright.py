@@ -288,6 +288,22 @@ class World:
 
 
 class WhatIsApplied(R.Base):
+    def test_nothing_is_started_on_files_not_tested_yet(self):
+        import restarts
+        p, real, seen = self.read(), repair.run_tests, []
+
+        def tests(cwd, names):
+            if cwd == self.kit:
+                with restarts.worker(self.config(), "restarts") as free:
+                    seen.append(free)
+            return real(cwd, names)
+        with restarts.worker(self.config(), "restarts"), mock.patch("agentup.lock", lambda fd, wait: False):
+            self.assertIn("waits: the kit is starting something", self.carry(p["id"])[0])
+        self.assertEqual((self.state(p["id"]), self.toy()), ("read", TOY))
+        with mock.patch.object(repair, "run_tests", tests):
+            self.carry(p["id"])
+        self.assertEqual((self.state(p["id"]), seen), ("applied", [False]))
+
     def test_one_read_on_another_release_is_not_applied(self):
         p, q = self.read(), None
         with mock.patch.object(repair, "release_of", lambda c: "v9"):

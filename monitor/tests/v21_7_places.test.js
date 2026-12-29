@@ -116,6 +116,7 @@ test("no place to fill is no lack of work while nothing is matched to one", () =
   assert.deepEqual(words({ holding: true }), ["picks wait for the hold to lift", "Free"]);
   assert.deepEqual(words({ stopped: "halt", turning: false }), ["none while the factory is halted", "Free"]);
   assert.deepEqual(words({ stopped: "gate" }), ["none while the usage gate is shut", "Free"]);
+  assert.deepEqual(words({ stopped: "restart", turning: false }), ["none while the kit starts the whole factory again", "Free"]);
   assert.deepEqual(words({ stopped: "resumed" }), ["from the watcher's next turn", "Free"]);
   assert.deepEqual(words({ turning: false }), ["not known: the watcher has not turned", "Free"]);
   assert.deepEqual(words({ behind: 1 }), ["not known: the record has failed", "Free"]);
@@ -151,6 +152,8 @@ test("a halted factory or a shut gate says so, never a watcher that stopped", ()
   assert.deepEqual(P.status(Object.assign(d, { stopped: "halt" })), { bad: false,
     text: "The factory is halted by the owner: no place moves, and nothing is measured until it resumes." });
   assert.match(P.status(Object.assign(d, { stopped: "gate" })).text, /^The usage gate is shut: /);
+  assert.deepEqual(P.status(Object.assign(d, { stopped: "restart" })).bad, false);
+  assert.match(P.status(Object.assign(d, { stopped: "restart" })).text, /^The kit is starting the whole factory again: /);
   assert.deepEqual(P.status(Object.assign(d, { stopped: "resumed" })), { bad: false,
     text: "The halt has ended: places move again from the watcher's next turn." });
   assert.equal(P.status(doc()), null);

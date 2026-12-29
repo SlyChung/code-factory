@@ -16,7 +16,7 @@ Records, beside bin/places.py's in <tools_dir>/floor/, never trimmed:
   place-events.jsonl  one line for each thing that happens to an order's place: told, taken back (an offer that ended
                       unpicked), picked, reported, ruling started, verdict, released; {t, at, event, agent, order, repo,
                       ...}. Its first line, `start`, says when the record began: nothing before it is made up; `stopped`
-                      (why: halt or gate) says when the watcher's turns stopped, and the places' measure with them
+                      (why: halt, gate or restart) says when the watcher's turns stopped, and the places' measure with them
   place-log.json      what the watcher keeps between turns to write it (follow)
 
 An order's own and extra: a pick takes the trade's own place when it is free, else an extra one, and the order keeps it to
@@ -493,7 +493,7 @@ def _times(o, h, log):
     return picked, reported, h.get("ruling"), denied
 
 
-UNMATCHED = {"halt": "the factory is halted", "gate": "the usage gate is shut",
+UNMATCHED = {"halt": "the factory is halted", "gate": "the usage gate is shut", "restart": "the kit is starting the whole factory again",
              "resumed": "the watcher matches it at its next turn"}
 
 
@@ -526,7 +526,8 @@ def _waits_for(config, rec, stem, o, mine, ready, allowed, holding, aside, unmat
 
 
 def stopped(config, st, log, now):
-    """Why the watcher's turns move no place now, though it runs: "halt" (the owner's), "gate" (the usage gate is shut)
+    """Why the watcher's turns move no place now, though it runs: "halt" (the owner's), "gate" (the usage gate is shut),
+    "restart" (the kit is starting the whole factory again),
     "resumed" (a halt has ended, and its first turn after it is to come) or None. All but the halt by the watcher's own
     word (note_stop): the monitor's settings are those of its own start. Only while it beats: one that died is a fault."""
     import fleetwatch
@@ -538,7 +539,7 @@ def stopped(config, st, log, now):
     try:
         with open(fleetwatch.log_path(config, fleetwatch.LAST_PASS), encoding="utf-8") as h:
             beats = places.turning(json.load(h), now)
-        return {"gate": "gate", "halt": "resumed"}.get(log["stopped"]) if beats else None
+        return {"gate": "gate", "restart": "restart", "halt": "resumed"}.get(log["stopped"]) if beats else None
     except (OSError, ValueError):
         return None
 

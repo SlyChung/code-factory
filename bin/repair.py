@@ -1204,16 +1204,15 @@ def carry(config, pid, now=None, kit=KIT, suites=None, after=None):
     if git_apply(kit, diff_file, check=True).returncode != 0:
         return refused(config, p, "the diff does not apply to the installed kit any more", clock())
     expect = expected(p["files"], diff_file, kit)
-    keep(config, pid, p["files"], kit)
-    write_json(applying_path(config), {"repair": pid, "at": clock()})
-    note_try(config, "repair", p["causes"], pid, clock())
-    r = git_apply(kit, diff_file)
-    wrong = [rel for rel in p["files"] if sha(os.path.join(kit, rel)) != expect[rel]]
-    if r.returncode != 0 or wrong:
-        return undone_at_once(config, p, "the diff did not read back (%s)" % (", ".join(wrong) or r.stderr.strip()[:300]), kit, clock())
-    code, said = run_tests(kit, p["tests"])
-    if code != 0:
-        return undone_at_once(config, p, "its test fails on the installed kit (exit %d: %s)" % (code, said), kit, clock())
+    import restarts
+    with restarts.worker(config, "restarts", wait=30) as alone:         # nothing is started on files that are not tested yet
+        if not alone:
+            p["begun"] -= 1
+            save(config, p)
+            return ["%s waits: the kit is starting something" % pid]
+        failed = put_in(config, p, diff_file, expect, kit, clock)
+    if failed:
+        return failed
     rec = read_json(record_path(config), {"repairs": []})
     rec.setdefault("repairs", []).append({
         "proposal": pid, "digest": p["digest"], "fault": p["fault"], "at": clock(), "by": p.get("by"), "tests": p["tests"],
@@ -1231,6 +1230,22 @@ def carry(config, pid, now=None, kit=KIT, suites=None, after=None):
                     "where the fault is still there, add `--not-fixed`, and the kit puts the files back." % (
                         pid, p["fault"], pid))
     return ["applied %s (digest %s): %s" % (pid, p["digest"], ", ".join(p["files"]))]
+
+
+def put_in(config, p, diff_file, expect, kit, clock):
+    """The repair's files written into the installed kit, read back and tested there. -> None, or the lines of one put back."""
+    pid = p["id"]
+    keep(config, pid, p["files"], kit)
+    write_json(applying_path(config), {"repair": pid, "at": clock()})
+    note_try(config, "repair", p["causes"], pid, clock())
+    r = git_apply(kit, diff_file)
+    wrong = [rel for rel in p["files"] if sha(os.path.join(kit, rel)) != expect[rel]]
+    if r.returncode != 0 or wrong:
+        return undone_at_once(config, p, "the diff did not read back (%s)" % (", ".join(wrong) or r.stderr.strip()[:300]), kit, clock())
+    code, said = run_tests(kit, p["tests"])
+    if code != 0:
+        return undone_at_once(config, p, "its test fails on the installed kit (exit %d: %s)" % (code, said), kit, clock())
+    return None
 
 
 def expected(files, diff_file, kit):

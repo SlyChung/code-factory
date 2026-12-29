@@ -295,6 +295,13 @@ class TheScreen(Log):
         halt.read = lambda c: {"since": None, "t": NOW}
         self.assertEqual(self.view(NOW)["stopped"], "halt")
 
+    def test_nor_is_it_while_the_kit_starts_the_whole_factory_again(self):
+        """v2.0.0 (part 6, K1)."""
+        import fleetwatch
+        self.pass_(NOW - 60 * MIN)
+        fleetwatch.places_stop(self.config(), NOW, "restart")
+        fleetwatch.beat(self.config(), NOW, 5)
+        self.assertEqual((self.view(NOW)["turning"], self.view(NOW)["stopped"]), (False, "restart"))
 
     def test_no_place_could_be_filled_while_the_factory_is_halted(self):
         import halt

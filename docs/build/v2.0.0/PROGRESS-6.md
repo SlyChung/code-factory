@@ -53,3 +53,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 part 6, K1, review 9: 6 findings, all fixed, 7 checks failing first. A hunk whose numbers are not the file's is refused; a
   repair read on one release is not applied on another; two restarts asked for at one moment each get a number; a whole restart costs a
   try once it ends the sessions; the watcher runs no pass before it holds its lock; the Stop hook holds mail by the same rule as `quiet`.
+- 2026-12-29 part 6, K1, review 10: 2 findings, both fixed, 4 checks failing first. Nothing is started by the kit while a repair's files are in
+  and not tested yet; the Places screen names a whole restart as it names a halt and a shut gate, never a watcher at fault.
