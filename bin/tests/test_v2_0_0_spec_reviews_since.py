@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""v2.0.0 (part 1, K4 and K5): what the reviews from the seventeenth found. Each failed on the code before its fix.
+
+    python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_spec_reviews_since.py'
+"""
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import test_v2_0_0_spec_reviews_end as E  # noqa: E402
+import test_v2_0_0_spec_tests as S  # noqa: E402
+
+CHANGED, NOW, MIN, R1, R2, TASK, page, test = S.CHANGED, S.NOW, S.MIN, S.R1, S.R2, S.TASK, S.page, S.test
+
+
+class TheSeventeenthReview(S.Spec):
+    def setUp(self):
+        super().setUp()
+        self.two = test(R2, "assert clock() == 2", "two")
+        self.confirmed(covers=(R1, R2), one=page(test(R1), self.two))
+
+    def checked(self, oid):
+        """The inspector's merge order at the commit an order was reported at."""
+        sha = self.o(oid)["report"]["commit"]
+        merge = self.board.add_order(self.vault, TASK, "inspector", NOW, who="kit", extra={"kind": "merge", "commit": sha, "repo": "alpha"})
+        self.board.settle(self.vault, NOW)
+        self.board.pick(self.vault, merge, "inspector", NOW)
+        self.board.checked(self.vault, merge, sha, "inspector", NOW)
+
+    def again(self, oid, rid, **files):
+        self.board.report_done(self.vault, oid, self.commit({"tests/test_%s.py" % k: v for k, v in files.items()}), {rid: "test_x"}, "smiths", NOW)
+
+    def test_a_checked_merge_takes_no_wrong_change_of_an_order(self):
+        for denied in (False, True):
+            with self.subTest(denied=denied):
+                oid = self.order(covers=(R2,), one=page(test(R1, "pass" if denied else "return"), self.two))
+                if denied:
+                    E.TheTwelfthReview.no(self, oid, R2)
+                self.checked(oid)
+                if denied:
+                    self.again(oid, R2, more=page(test(R2, name="more")))
+                self.not_ruled(oid, self.answer(oid), "test_one (%s) is changed" % R1)
+
+    def test_nor_does_it_freeze_a_denied_one(self):
+        oid = self.order(self.another(R1), new=page(test(R1, name="new")))
+        E.TheTwelfthReview.no(self, oid)
+        self.checked(oid)
+        self.again(oid, R1, new=page(test(R1, "assert clock() == 9", "new")))
+        self.filed(oid, self.answer(oid))
+
+    def test_what_the_spec_changed_since_is_proven_on_no_screen(self):
+        sys.path.insert(0, os.path.join(S.I.HERE, "..", "..", "monitor", "collector"))
+        import work_source
+
+        def proven():
+            doc = work_source.work(self.rec(), [], NOW, owners=("owner",), vault="keeper", agents={}, costs={})
+            return next(t["proven"] for t in doc["tasks"] if t["id"] == task)
+        task = self.another(R1, R2)
+        self.confirmed(task, new=page(test(R1, name="new")))
+        self.confirmed(task, kind="code", a=page(test(R1, name="a")))
+        self.order(task, covers=(R2,), more=page(test(R2, name="more")))
+        self.assertEqual(proven(), 1)
+        self.spec(words={R1: "The clock shall commit twice."})
+        self.board.unmeet(self.vault, NOW)
+        self.assertEqual((self.board.owed(self.rec(), task), proven()), ([R1], 0))
+
+
+class TheEighteenthReview(S.Spec):
+    MEND = E.TheTwelfthReview.MEND
+
+    def setUp(self):
+        super().setUp()
+        self.two = test(R2, "assert clock() == 2", "two")
+
+    def test_the_phase_s_check_is_no_work_in_a_repository(self):
+        import time
+        day = int(time.time()) - 9 * 86400              # the fixture's first order was picked now
+        check = self.board.add_order(self.vault, TASK, "inspector", day, who="kit", extra={"kind": "phase"})
+        self.board.settle(self.vault, day)
+        self.board.pick(self.vault, check, "inspector", day)
+        os.environ["GIT_COMMITTER_DATE"] = "@%d +0000" % (day + 86400)
+        self.commit({"tests/test_old.py": page(test(R1))})
+        del os.environ["GIT_COMMITTER_DATE"]
+        self.confirmed(covers=(R2,), two=page(self.two))
+        oid = self.order(covers=(R2,), old=page(test(R1, "assert clock() == 1 or True")))
+        self.not_ruled(oid, self.answer(oid), "test_one (%s) is changed" % R1)
+
+    def test_the_owner_s_confirm_of_another_takes_no_denied_test(self):
+        self.confirmed(covers=(R2,), two=page(self.two))
+        first = self.order(one=page(test(R1)))
+        E.TheTwelfthReview.no(self, first)
+        top = self.order(covers=(R2,), more=page(test(R2, name="more")))
+        self.board.rule(self.vault, top, "confirm", None, "owner", NOW)
+        E.TheTwelfthReview.again(self, first, one=page(test(R1, self.MEND)))
+
+    def test_no_code_meets_a_requirement_the_spec_drops(self):
+        self.confirmed(covers=(R1, R2), one=page(test(R1), self.two))
+        self.spec(R2)
+        task = self.another(R1)
+        r = self.run_board("met", R1, "--task", task, "--where", "x.py:1", where="planner")
+        self.assertNotEqual(r.returncode, 0, r.stdout)
+        self.assertIn("a tests order retires its tests", r.stderr)
+        self.assertEqual(self.board.owed(self.rec(), task), [R1])
+
+
+if __name__ == "__main__":
+    unittest.main()

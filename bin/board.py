@@ -1985,6 +1985,8 @@ def met(vault, rid, where, who, now, task=None):
         for b in item["body"]:
             for r in b.get("requirements") or []:
                 if r.get("id") == rid:
+                    if specreqs.is_removed(r):       # v2.0.0 (K4)
+                        raise Refused("met: the spec drops %s: a tests order retires its tests, and no code meets it" % rid)
                     r["lines"] = [l for l in r.get("lines") or [] if not l.strip().startswith("met::")] + [
                         "  met:: " + where]
                     if specreqs.is_spec(r):         # what it says now: said otherwise later, it is met no more (unmeet)

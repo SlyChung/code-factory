@@ -606,10 +606,11 @@ def in_change(rec, spec, o, path, commit, name, crews):
 
 
 def _never_taken(rec, here, path, was, of):
-    """Whether no one took a test (of: the requirements it is tagged with): no order for one of them was confirmed with it there, nor any
-    order by the owner, who takes his own change of a test that way."""
+    """Whether no one took a test (of: the requirements it is tagged with): no order for one of them was confirmed with it there; nor,
+    with none at work for them, any order by the owner, who takes his own change of a test that way."""
     import testtags
-    return not any(testtags.holds(path, c, was) for z in here for c in _taken(z) if of & set(board.coverable(rec, z)) or any(
+    at_work = any(z.get("picked_at") and z.get("status") not in ("done", "withdrawn") and not _taken(z) and of & set(board.coverable(rec, z)) for z in here)
+    return not any(testtags.holds(path, c, was) for z in here for c in _taken(z) if of & set(board.coverable(rec, z)) or not at_work and any(
         r.get("verdict") == "confirm" and r.get("by") == "owner" for r in z.get("rulings") or []))
 
 
@@ -623,7 +624,8 @@ def tests_wrong(config, rec, o, asked, commit, path):
     crews = {os.path.basename(p) for p, _ in fleetkit.crew_repositories(config)} | {"vault"}
     said = may_lines(rec, spec, o, asked)
     stand, here = accepted_at(rec, o, name, crews), _here(rec, name, crews)
-    first = min((x["picked_at"] for x in here if x.get("picked_at") and x.get("kind") not in places.NOT_WORK), default=None)
+    first = min((x["picked_at"] for x in here if x.get("picked_at") and (x["id"] == o["id"] or x.get("kind") in ("tests", "code", "one", None)
+                                                                         and places.repo_of(rec, x) == name)), default=None)
     got = testtags.changes(path, commit, stand, beside(rec, o, name, crews), first)
     if got is None:
         why = "the kit could not read what it did to the tests" if _holds(path, commit) else "the repository holds no such commit"

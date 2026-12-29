@@ -206,3 +206,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K4 and K5, the seventeenth review: 5 findings, all real and fixed (5 tests failing on the code before): a merge only checked
   takes no test, wrong or denied (decided: the owner's own change of a frozen test is taken by his own confirm of the next order on it); a
   goal's card draws again and says what a task in work waits for; a requirement the spec changed since is counted as proven on no screen.
+- 2026-12-29 K4 and K5, the eighteenth review: 3 findings, all real and fixed (3 tests failing on the code before): a phase's check is no work
+  in a repository; the owner's confirm of one order takes no test another order at work still owes; `met` refuses a requirement the spec drops.

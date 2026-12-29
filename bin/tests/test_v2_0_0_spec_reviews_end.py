@@ -351,57 +351,5 @@ class TheSixteenthReview(S.Spec):
         self.wrong("test_renamed", one=page(test(R1, "pass", "renamed"), self.two))
 
 
-class TheSeventeenthReview(S.Spec):
-    def setUp(self):
-        super().setUp()
-        self.two = test(R2, "assert clock() == 2", "two")
-        self.confirmed(covers=(R1, R2), one=page(test(R1), self.two))
-
-    def checked(self, oid):
-        """The inspector's merge order at the commit an order was reported at."""
-        sha = self.o(oid)["report"]["commit"]
-        merge = self.board.add_order(self.vault, TASK, "inspector", NOW, who="kit", extra={"kind": "merge", "commit": sha, "repo": "alpha"})
-        self.board.settle(self.vault, NOW)
-        self.board.pick(self.vault, merge, "inspector", NOW)
-        self.board.checked(self.vault, merge, sha, "inspector", NOW)
-
-    def again(self, oid, rid, **files):
-        self.board.report_done(self.vault, oid, self.commit({"tests/test_%s.py" % k: v for k, v in files.items()}), {rid: "test_x"}, "smiths", NOW)
-
-    def test_a_checked_merge_takes_no_wrong_change_of_an_order(self):
-        for denied in (False, True):
-            with self.subTest(denied=denied):
-                oid = self.order(covers=(R2,), one=page(test(R1, "pass" if denied else "return"), self.two))
-                if denied:
-                    TheTwelfthReview.no(self, oid, R2)
-                self.checked(oid)
-                if denied:
-                    self.again(oid, R2, more=page(test(R2, name="more")))
-                self.not_ruled(oid, self.answer(oid), "test_one (%s) is changed" % R1)
-
-    def test_nor_does_it_freeze_a_denied_one(self):
-        oid = self.order(self.another(R1), new=page(test(R1, name="new")))
-        TheTwelfthReview.no(self, oid)
-        self.checked(oid)
-        self.again(oid, R1, new=page(test(R1, "assert clock() == 9", "new")))
-        self.filed(oid, self.answer(oid))
-
-    def test_what_the_spec_changed_since_is_proven_on_no_screen(self):
-        sys.path.insert(0, os.path.join(S.I.HERE, "..", "..", "monitor", "collector"))
-        import work_source
-
-        def proven():
-            doc = work_source.work(self.rec(), [], NOW, owners=("owner",), vault="keeper", agents={}, costs={})
-            return next(t["proven"] for t in doc["tasks"] if t["id"] == task)
-        task = self.another(R1, R2)
-        self.confirmed(task, new=page(test(R1, name="new")))
-        self.confirmed(task, kind="code", a=page(test(R1, name="a")))
-        self.order(task, covers=(R2,), more=page(test(R2, name="more")))
-        self.assertEqual(proven(), 1)
-        self.spec(words={R1: "The clock shall commit twice."})
-        self.board.unmeet(self.vault, NOW)
-        self.assertEqual((self.board.owed(self.rec(), task), proven()), ([R1], 0))
-
-
 if __name__ == "__main__":
     unittest.main()
