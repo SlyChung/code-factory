@@ -61,6 +61,8 @@ class Closed(T.Vault):
             self.board["requirements"] = {"clock-store-commits-r2": lists}
             self.assertEqual(self.closed("2026-11-10-orchestrator-a-fault.md", said), why, lists)
         self.assertIsNone(self.closed("2026-11-10-orchestrator-a-fault-2.md", letter(None, "clock-store-commits-r2 fails")))
+        for own in ("p1-t2-r1", "t2-r1"):                 # the fifty-fourth: a task's own, with its phase in front or not, is none of the spec's
+            self.assertEqual(self.closed("2026-11-10-orchestrator-a-fault-3.md", letter("p1-t2-builders", own + " fails again")), "p1-t2-builders done", own)
 
     def test_a_task_id_or_work_order_in_the_name(self):
         self.assertEqual(self.closed("2026-11-10-orchestrator-wo%d-code-stage.md" % 1, letter()), "p1-t1-wo1-work done")

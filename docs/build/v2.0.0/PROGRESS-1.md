@@ -300,3 +300,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K4 and K5, the fifty-third review: 3 findings, all real and fixed (4 tests failing on the code before): a met claim denied or
   taken back says nothing of the older tests, nor does a check in another repository; a letter that names one of the spec's requirements
   is kept while a task that lists it is open. The tests of the old tags have a file of their own.
+- 2026-12-29 K4 and K5, the fifty-fourth review: 1 finding, real and fixed (1 test failing on the code before): a letter that names a task's
+  requirement with its phase in front is closed with the task, as before.
