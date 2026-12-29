@@ -214,6 +214,34 @@ class Orders(Wd.Board):
         self.assertIn("store is in readers's room now, not builders's", said)
         self.assertIn(("space.moved", "%s is in store, readers's room now: factory board set %s owner=readers" % (tid, tid)), self.check())
 
+    def test_a_task_of_a_retired_agent_takes_no_order(self):
+        import spaces
+        tid, oid = self.ordered()
+        config = self.config()
+        del config.agents["builders"]
+        config.spaces["store"]["room"] = "readers"
+        front = self.board.load(self.vault).tasks[tid]["front"]
+        self.assertIn("builders is no agent of this factory", spaces.holds(config, front, "builders", oid))
+        self.assertEqual({rule for rule, _ in spaces.tasks_astray(config, self.board.load(self.vault))}, {"space.moved"})
+        del config.spaces["store"]
+        self.assertEqual({rule for rule, _ in spaces.tasks_astray(config, self.board.load(self.vault))}, {"space.unknown"})
+
+    def test_a_task_whose_space_was_taken_off_it_takes_no_order(self):
+        tid, oid = self.ordered()
+        self.board.change(self.vault, tid, {"component": ""}, "owner", NOW)
+        self.assertIn("space.unknown", [rule for rule, _ in self.check()])
+        code, said = self.pick(oid)
+        self.assertNotEqual(code, 0)
+        self.assertIn("names no space", said)
+
+    def test_the_monitor_reads_a_space_added_since_it_started(self):
+        import places
+        started = self.config()
+        self.space("attic", "builders")
+        places.step(self.config(), NOW)
+        st = places.read_state(self.config())
+        self.assertIn("attic", places.as_watched(started, st, NOW).spaces)
+
     def test_the_vault_s_and_the_owner_s_work_is_in_no_space(self):
         import spaces
         for component, who in (("vault", "keeper"), ("owner", "builders"), (None, "keeper")):

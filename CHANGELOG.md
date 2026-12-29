@@ -112,7 +112,7 @@ Built on `v2-dev`, part by part (`docs/build/v2.0.0/`). Its row in the table abo
 | What | Where | Default |
 | --- | --- | --- |
 | How many orders a space takes at once | `spaces.<name>.orders_at_once` | 2, once each order works in a copy of its own (part 3); until then one, as before |
-| The paths that make an order strict | `spaces.<name>.strict` | none |
+| The paths that make an order strict | `spaces.<name>.strict`; the vault's, `board.vault_strict` | none |
 | The branch a space's merges are seen on | `spaces.<name>.branch` | `main` |
 | A space's folder | `spaces.<name>.dir` | its room's folder and its name |
 

@@ -276,6 +276,7 @@ DEFAULTS = {
         # v22.2 (K1, K3, K4): the words an order-inspector's answer may run to; and what still denies on a second look in a part
         # that did not change (any other new fault there is filed as a task)
         "answer_words": 500,
+        "vault_strict": [],          # v2.0.0 (part 2, K1): the paths in the vault that count so; a repository's are its space's
         "second_look_denies": ["loses data", "records something false", "stops for good", "security hole"],
         # v21.5 (K3): places a trade could fill, standing unfilled this long, are a red item on Health; so is a trade told
         # of orders it has places for that picks none of them in told_pick_minutes
@@ -1102,7 +1103,8 @@ class Config:
                               "answer may run to, not %r" % (self.path, v))
         if "strict_paths" in self.board:                  # v2.0.0 (part 2, K1)
             raise ConfigError("%s: board.strict_paths: the paths that always count as strict are a space's now: write `strict` in "
-                              "[spaces.<name>]" % self.path)
+                              "[spaces.<name>], and the vault's in board.vault_strict" % self.path)
+        self.strict_list("board.vault_strict", self.board["vault_strict"])
         given, kit = self.board["second_look_denies"], DEFAULTS["board"]["second_look_denies"]
         wrong = [g for g in given if g not in kit]
         if wrong:
@@ -1112,6 +1114,11 @@ class Config:
                 raise ConfigError("%s: board.%s is a whole number, %d or more, not %r" % (self.path, key, low, self.board[key]))
         if self.board["punch_stall_hours"] <= 0:
             raise ConfigError("%s: board.punch_stall_hours is over 0, not %r" % (self.path, self.board["punch_stall_hours"]))
+
+    def strict_list(self, key, strict):
+        if not isinstance(strict, list) or [p for p in strict if not isinstance(p, str) or not p.strip().strip("/")
+                                            or p.strip().startswith("/") or ".." in p.split("/")]:
+            raise ConfigError('%s: %s is a list of paths inside that repository, like ["store/", "*.sql"], not %r' % (self.path, key, strict))
 
     def spaces_table(self, table):
         """v2.0.0 (part 2, K1): [spaces.<name>], one for each repository, each in the folder of one room. -> {name: its settings,
@@ -1161,11 +1168,8 @@ class Config:
                 raise ConfigError("%s.test is the command that runs its whole suite, as a line, not %r" % (where, space["test"]))
             if type(space["orders_at_once"]) is not int or space["orders_at_once"] < 1:
                 raise ConfigError("%s.orders_at_once is a whole number, 1 or more, not %r" % (where, space["orders_at_once"]))
-            strict = space["strict"]
-            if not isinstance(strict, list) or [p for p in strict if not isinstance(p, str) or not p.strip().strip("/")
-                                                or p.strip().startswith("/") or ".." in p.split("/")]:
-                raise ConfigError('%s.strict is a list of paths inside that repository, like ["store/", "*.sql"], not %r' % (where, strict))
-            out[name] = dict(space, strict=list(strict))
+            self.strict_list("spaces.%s.strict" % name, space["strict"])
+            out[name] = dict(space, strict=list(space["strict"]))
         return out
 
     def agent_of(self, path):

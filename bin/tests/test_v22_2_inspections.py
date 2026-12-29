@@ -475,6 +475,8 @@ class Settings(Inspected):
         b = self.config().board
         self.assertEqual((b["answer_words"], tuple(b["second_look_denies"])), (500, EXCEPTIONS))
         for extra, words in (("answer_words = 10\n", "answer_words"), ('second_look_denies = ["ugly"]\n', "'ugly' is none of"),
+                             ('strict_paths = { vault = ["Specs/"] }\n', "the vault's in board.vault_strict"),
+                             ('vault_strict = ["/etc"]\n', "board.vault_strict"),
                              ('strict_paths = { alpha = ["store/"] }\n', "write `strict` in [spaces.<name>]"),
                              ('[spaces.eta_two]\nroom = "smiths"\nstrict = ["/etc"]\n', "spaces.eta_two.strict"),
                              ('[spaces.eta_two]\nroom = "smiths"\nstrict = "store"\n', "spaces.eta_two.strict")):

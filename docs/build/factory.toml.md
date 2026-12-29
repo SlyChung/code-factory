@@ -176,7 +176,7 @@ and `a_b` are one name).
 | `branch` | `"main"` | the branch its merge trigger watches (v10; it was `agents.<stem>.branch`, which is refused now) |
 | `test` | none | the command that runs its whole suite; `factory check` names a space with none |
 | `orders_at_once` | 2 | how many orders it takes at once, from pick to merge. **Read, not yet used:** it takes one until each order works in a copy of its own (part 3, K1) |
-| `strict` | `[]` | the paths in it that make an order strict whatever its mark: `["store/", "*.sql"]`. A path ending in `/` is a folder; any other is matched as a file pattern (v22.2; it was `board.strict_paths`, which is refused now) |
+| `strict` | `[]` | the paths in it that make an order strict whatever its mark: `["store/", "*.sql"]`. A path ending in `/` is a folder; any other is matched as a file pattern (v22.2; it was `board.strict_paths`, which is refused now; the vault's own are `board.vault_strict`) |
 
 **A bare `factory check` names** each repository in a room's folder with no entry (`space.unlisted`), each space whose
 folder is missing or no repository (`space.missing`), each without a `test`, and each open task whose space is gone or
@@ -530,6 +530,7 @@ into it, with the factory down.
 | `score_frees_now` | 3 | v21.2 (K1): for each work order that needs this one and no other. |
 | `score_frees_later` | 1 | v21.2 (K1): for each work order that needs exactly two, this one and one other. |
 | `inspector_rulings` | none | v21.2 (K2): the most reports the inspector rules at once in a factory with extra places, one to a repository, the longest waiting first; past it a report queues. v22.2 (K2): unset, every place holding a report is ruled on at once, as many as the subagents Claude Code runs at once allow (`[subagents]` `concurrent` and one more for each); the screens say which of the two a report waits on. A written 4, v22.1's default, stays 4 until the line is removed. Unset ceiling: one at a time, as v20.6. A whole number, 1 or more. |
+| `vault_strict` | `[]` | v2.0.0 (part 2, K1): the paths in the vault that make a change to it strict, as `spaces.<name>.strict` does for a repository. |
 | `answer_words` | 500 | v22.2 (K1): an order-inspector's answer past this many words is refused, and nothing is ruled. A whole number, 50 or more. |
 | `second_look_denies` | all four | v22.2 (K4): what a new fault, in a part that did not change since the last ruling, must do to deny on a second look: `["loses data", "records something false", "stops for good", "security hole"]`. Take one out and that fault becomes a task instead; `[]`: none denies. |
 | `punch_limit` | 10 | v22.3 (K3): the open tasks a phase's punch list may hold; past it the phase does not close. The watcher takes a change up without a restart, and keeps its day, the old value and the new. A whole number, 0 or more. |

@@ -207,6 +207,36 @@ class NewTests(Factory):
                     self.assertIsNotNone(parsed)
                     self.assertEqual((parsed["sender"], parsed["task"]), ("owner", None))
 
+    def repository(self, rel, branch="main", *more):
+        """A repository on that branch, with a commit; more: other branches it has."""
+        path = self.P(rel)
+        os.makedirs(path)
+        for args in (["init", "-q", "-b", branch], ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q",
+                                                    "--allow-empty", "-m", "first"], *(["branch", b] for b in more)):
+            subprocess.run(["git", "-C", path, *args], check=True, capture_output=True)
+
+    def test_a_space_factory_toml_would_refuse_is_refused_before_a_file_is_written(self):
+        for rel, branch in (("store/t2", "main"), ("shop/parts", "fix#12")):
+            with self.subTest(rel=rel):
+                stem = rel.split("/")[0]
+                self.repository(rel, branch)
+                code, out = self.run_cmd("fleet-agent-new", "trade", stem, "--dir", stem, "--apply")
+                self.assertNotEqual(code, 0, out)
+                self.assertFalse(os.path.exists(self.P("correspondence/" + stem)), out)
+                self.assertFalse(os.path.exists(self.P(stem + "/CLAUDE.md")), out)
+
+    def test_each_space_of_a_new_trade_has_its_page_and_the_branch_its_merges_are_on(self):
+        self.repository("store/alpha", "feature/parts", "main")
+        self.repository("store/shelves/deep/gauge", "trunk")
+        code, out = self.run_cmd("fleet-agent-new", "trade", "store", "--dir", "store", "--apply")
+        self.assertEqual(code, 0, out)
+        self.assertIn("[spaces.gauge] (branch trunk)", out)
+        with open(self.toml, "rb") as h:
+            spaces = tomllib.load(h)["spaces"]
+        self.assertEqual({n: s.get("branch") for n, s in spaces.items()}, {"alpha": None, "gauge": "trunk"})
+        for rel in ("store/alpha", "store/shelves/deep/gauge"):
+            self.assertTrue(os.path.isfile(self.P(rel + "/CLAUDE.md")), rel)
+
     def test_model_override_is_recorded(self):
         code, out = self.run_cmd("fleet-agent-new", "trade", "store", "--dir", "store", "--model", "opus", "--apply")
         self.assertEqual(code, 0, out)

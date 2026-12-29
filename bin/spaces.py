@@ -43,12 +43,22 @@ def why_not(config, name):
     return None
 
 
+def _in_a_space(config, front, who):
+    """Whether a task's work is in a space: a trade's is, and that of an agent this factory has no more."""
+    return who is not None and (front.get("component") not in ("vault", "owner")
+                                and (config.agents.get(who) or {"type": "trade"})["type"] == "trade")
+
+
 def holds(config, front, who, what):
-    """Why an order (what: its name) of a task waits on its space, or None. front: the task's. A task that names none is refused
-    where it is filed; the vault's work and the owner's are in none."""
-    name = (front or {}).get("component")
-    if not name or name in ("vault", "owner") or (config.agents.get(who) or {}).get("type") != "trade":
+    """Why an order (what: its name) of a task waits on its space, or None. front: the task's. The vault's work and the owner's are
+    in none."""
+    if front is None or not _in_a_space(config, front, who):
         return None
+    name = front.get("component")
+    if who not in config.agents:
+        return "%s waits: %s is no agent of this factory: its task is given to another first" % (what, who)
+    if not name:
+        return "%s waits: its task names no space: it is given one first, component=<space>" % what
     why = why_not(config, name)
     if why:
         return "%s waits: %s" % (what, why)
@@ -108,12 +118,12 @@ def tasks_astray(config, rec):
     for tid, task in sorted(rec.tasks.items(), key=lambda kv: names.sort_key(kv[0])):
         front = task.get("front") or {}
         space, who = front.get("component"), names.owner(tid)
-        if front.get("state") == "done" or (config.agents.get(who) or {}).get("type") != "trade" or space in ("vault", "owner"):
+        if front.get("state") == "done" or not _in_a_space(config, front, who):
             continue
         room = room_of(config, space)
         if room is None:
             out.append(("space.unknown", "%s names %s, which is no space: it takes no order" % (tid, space or "no space")))
-        elif room != who:
+        elif room != who:                                       # moved, or its agent is retired
             out.append(("space.moved", "%s is in %s, %s's room now: factory board set %s owner=%s" % (tid, space, room, tid, room)))
     return out
 

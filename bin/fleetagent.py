@@ -482,8 +482,8 @@ def poke(config, to, subject, path, line=None, plain=False, now=None):
 # ---------------------------------------------------------------- fleet-agent-new
 
 def spaces_here(config, stem, directory):
-    """v2.0.0 (part 2, K1): each repository in a new trade's folder, as a space: {name: (its folder, the branch it is on)}. The name
-    is its folder's; one that is taken, or can be no space's name, is refused, for the owner to say."""
+    """v2.0.0 (part 2, K1): each repository in a new trade's folder, as a space: {name: (its folder, its branch)}. The branch is main
+    where there is one, else the one it is on (None: main). The name is its folder's; one that is taken, or can be no space's name, is refused, for the owner to say."""
     import spaces
     out = {}
     for repo in spaces.under(directory):
@@ -492,7 +492,8 @@ def spaces_here(config, stem, directory):
             lib().refuse("the repository %s would be the space %s, %s: rename its folder, then run this again" % (
                 repo, name or os.path.basename(repo), "which is there already" if name else "which is no space's name"))
         r = subprocess.run(["git", "-C", repo, "symbolic-ref", "--quiet", "--short", "HEAD"], capture_output=True, text=True)
-        branch = r.stdout.strip() if r.returncode == 0 else "main"
+        has_main = subprocess.run(["git", "-C", repo, "show-ref", "--verify", "--quiet", "refs/heads/main"]).returncode == 0
+        branch = r.stdout.strip() if r.returncode == 0 and not has_main else "main"
         out[name] = (repo, None if branch == "main" else branch)
     return out
 
@@ -517,12 +518,13 @@ def plan_new(config, kind, stem, directory, adopt, model, context):
     overlay = os.path.join(config.roots, stem + ".md")
     if os.path.exists(overlay):
         lib().refuse("the overlay %s exists" % overlay)
-    repos = sorted(d for d in (os.path.join(directory, n) for n in (os.listdir(directory) if os.path.isdir(directory) else []))
+    own = spaces_here(config, stem, directory) if kind == "trade" else {}        # v2.0.0 (part 2, K1): each repository there, a space
+    repos = sorted(repo for repo, _ in own.values() if repo != directory and not os.path.exists(os.path.join(repo, "CLAUDE.md"))
+                   ) if kind == "trade" else sorted(d for d in (os.path.join(directory, n) for n in (os.listdir(directory) if os.path.isdir(directory) else []))
                    if os.path.isdir(os.path.join(d, ".git")) and not os.path.exists(os.path.join(d, "CLAUDE.md")))
     mailbox = os.path.join(config.correspondence, stem)
     env = config.naming["env_prefix"] + stem
     rel_dir = os.path.relpath(directory, config.root)
-    own = spaces_here(config, stem, directory) if kind == "trade" else {}        # v2.0.0 (part 2, K1): each repository there, a space
     steps = []
 
     def write(path, text):
@@ -581,6 +583,13 @@ def plan_new(config, kind, stem, directory, adopt, model, context):
     import spaces
     table = agent_table(stem, kind, rel_dir, model, context, type_model, type_context) + "".join(
         spaces.table(name, stem, os.path.relpath(repo, config.root), branch=branch) for name, (repo, branch) in own.items())
+    with_it = lambda text: text.rstrip("\n") + "\n" + table  # noqa: E731
+    try:                                         # refused by factory.toml's own reader before a step is done
+        import tomllib
+        with open(config.path, encoding="utf-8") as handle:
+            sys.modules["factory_config"].Config(tomllib.loads(with_it(handle.read())), config.path)
+    except (sys.modules["factory_config"].ConfigError, tomllib.TOMLDecodeError) as problem:
+        lib().refuse(str(problem))
 
     def has_agent():
         import factory_config
@@ -595,8 +604,8 @@ def plan_new(config, kind, stem, directory, adopt, model, context):
             return "its spaces are not as written"
         return None
     steps.append(("8  [agents.%s] in factory.toml: lane, launcher entry, monitor roster%s" % (
-        stem, "; " + ", ".join("[spaces.%s]" % n for n in own) if own else ""),
-                  lambda: edit_config(config, lambda text: text.rstrip("\n") + "\n" + table), has_agent))
+        stem, "; " + ", ".join("[spaces.%s]%s" % (n, " (branch %s)" % b if b else "") for n, (_, b) in own.items()) if own else ""),
+                  lambda: edit_config(config, with_it), has_agent))
     declared = [d for d in DECLARATIONS if os.path.exists(os.path.join(directory, d))]
     if declared and shutil.which("conda"):
         def make_env():

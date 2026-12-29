@@ -122,6 +122,24 @@ class LightOrStrict(I.Inspected):
         self.not_ruled(strict, self.answer(strict), "never lowers it")
         self.filed(strict, self.answer(strict, risk="strict"))
 
+    def test_a_space_that_is_gone_from_the_settings_counts(self):
+        self.strict_in(["store/"])
+        oid = self.report(files={"store/clock.py": "a = 2\n"})
+        self.space("alpha-lib", "smiths", dir="smiths/alpha", strict=["store/"])
+        del self.spaces["alpha"]
+        self.write_config()
+        self.assertIn("alpha is no space of this factory", self.strict(oid)[0])
+
+    def test_a_path_of_the_vault_counts(self):
+        import inspections
+        config, rec, oid = self.config(), self.rec(), self.report()
+        for name, value in (("repository", lambda *a: ("vault", config.vault_dir)), ("touched", lambda *a: ["Specs/Interfaces/Clock.md"])):
+            self.addCleanup(setattr, inspections, name, getattr(inspections, name))
+            setattr(inspections, name, value)
+        self.assertEqual(inspections.strict_why(config, rec, self.o(oid)), [])
+        config.board["vault_strict"] = ["Specs/Interfaces/"]
+        self.assertIn("which board.vault_strict always counts", inspections.strict_why(config, rec, self.o(oid))[0][1])
+
     def test_a_path_that_cannot_be_told_counts(self):
         self.strict_in(["store/"], "beta")
         self.assertIn("cannot be told", self.strict(self.reported("beta"))[0])     # beta has no such commit

@@ -298,17 +298,20 @@ def strict_why(config, rec, o):
     out = [(r, "the planner marked %s" % RISKS.get(r, r)) for r in o.get("risk") or []]
     out += [(r, "an earlier inspection found it touches %s" % RISKS.get(r, r)) for r in o.get("raised") or []]
     name, _ = repository(config, rec, o)
-    paths = (config.spaces.get(name or "") or {}).get("strict") or []
-    if not name and kind_of(o) != MET and any(s["strict"] for s in config.spaces.values()):
-        out.append((None, "a space's `strict` is set, and the order's space is not known"))      # it never passes in silence
+    known = name == "vault" or name in config.spaces
+    paths = config.board["vault_strict"] if name == "vault" else config.spaces[name]["strict"] if known else []
+    where = "board.vault_strict" if name == "vault" else "spaces.%s.strict" % name
+    if not known and kind_of(o) != MET and (name or any(s["strict"] for s in config.spaces.values())):       # never in silence
+        out.append((None, "%s is no space of this factory, so its `strict` cannot be told" % name if name else
+                    "a space's `strict` is set, and the order's space is not known"))
     if paths and kind_of(o) != MET:
         changed = touched(config, rec, o)
         if changed is None:
-            out.append((None, "spaces.%s.strict names paths, and what the order changed cannot be told" % name))
+            out.append((None, "%s names paths, and what the order changed cannot be told" % where))
         else:
             hit = [p for p in changed if any(_under(p, s) for s in paths)]
             if hit:
-                out.append((None, "it changes %s, which spaces.%s.strict always counts" % (", ".join(hit[:3]), name)))
+                out.append((None, "it changes %s, which %s always counts" % (", ".join(hit[:3]), where)))
     return out
 
 

@@ -9,3 +9,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   check` gives the command; `orders_at_once` is read, and used from part 3; the choices are in OPEN.md, Q44.
 - 2026-12-29 K1, the older tests: their toy factories have spaces now (`test_fleetwatch.Watch.SPACES`, `catchup.SPACES`), as an order
   of a space that is not there waits.
+- 2026-12-29, K1, review 1: 8 findings, all real, each with a test that failed before its fix (9 failures over 8 tests, counts by
+  subtest). A task whose agent is retired, or that names no space, takes no order; `factory new trade` is refused by
+  factory.toml's own reader before it writes a file, takes `main` where there is one, and gives a nested repository its page;
+  an order whose space is gone counts as strict; the vault's strict paths are `board.vault_strict` (decided here: a space cannot be
+  the vault); the monitor reads the spaces the watcher goes by.
