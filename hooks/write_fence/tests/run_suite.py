@@ -3080,6 +3080,61 @@ def v20_5_repair():
               "OWNER_ONLY")
 
 
+def v2_0_0_reach():
+    """v2.0.0 (part 6, K2): a path [reach] closed names, and another factory of the machine (its folder, its mail, its ports,
+    its sessions), are out of every agent's reach, by the path as written and as its links lead, in a window too."""
+    closed, theirs, mail, lib = (os.path.join(SB, n) for n in ("old store", "other", "other-mail", "lib"))
+    for d, text in ((closed, "x"), (os.path.join(theirs, "shop"), "x"), (os.path.join(mail, "vault"), "x"), (lib, None)):
+        os.makedirs(d, exist_ok=True)
+        if text:
+            with open(os.path.join(d, "a.md"), "w") as h:
+                h.write(text)
+    toml = os.path.join(theirs, "factory.toml")
+    with open(toml, "w") as h:
+        h.write('[project]\nname = "Other"\nroot = "."\n[layout]\nvault = "vault"\ncorrespondence = "../other-mail"\n'
+                '[monitor]\nport = 9471\n[mcp]\nport = 9472\n')
+    registry = os.path.join(lib, "factories.json")
+    with open(registry, "w") as h:
+        json.dump({"factories": {"other": {"root": theirs, "config": toml, "fence": lib, "python": sys.executable}}}, h)
+    config = os.path.join(ROOT, "reach.toml")
+    with open(config, "w") as h:
+        h.write(config_text() + '\n[ops]\ndispatch_dir = "%s"\n[reach]\nclosed = ["%s"]\n' % (lib, closed))
+    link, deep = P("builders/link_out"), P("builders/link_deep")
+    os.symlink(theirs, link)
+    os.symlink(link, deep)
+    at = dict(config=config)
+    for a in ("vault", "planner", "inspector", "builders", "millwright"):
+        for where in (closed, theirs, mail):
+            f = os.path.join(where, "a.md")
+            W("reach: %s writes nothing there" % a, a, f, 2, "REACH", **at)
+            expect("reach: ... reads nothing there [%s %s]" % (a, where), a, "Read", {"file_path": f}, 2, "REACH", **at)
+        W("reach: %s's own folder as before" % a, a, P(AGENTS[a] + "/notes.md"), 0, **at)
+    b = "builders"
+    for tool, inp in (("Grep", {"pattern": "x", "path": SB}), ("Glob", {"pattern": SB + "/**/*.md"}), ("LS", {"path": theirs}),
+                      ("Glob", {"pattern": "**/*.md", "path": theirs}), ("Read", {"file_path": deep + "/shop/a.md"}),
+                      ("Edit", {"file_path": link + "/new.md"}), ("Read", {"file_path": "../../other/shop/a.md"})):
+        expect("reach: %s %s" % (tool, inp), b, tool, inp, 2, "REACH", cwd=P(b), **at)
+    for cmd in ("cat %s/shop/a.md" % theirs, "cat '%s/a.md'" % closed, "cat ../../other/shop/a.md", "cat link_deep/shop/a.md",
+                "cd ../../other && ls", "ls link_out", "grep -r x %s" % SB, "PYTHONPATH=%s python3 -c 'import x'" % theirs,
+                "python3 -m pytest --rootdir=%s/shop" % theirs, "cc -I%s/include x.c" % theirs, "cat ../../oth*/shop/a.md",
+                "cat ../../{other,none}/shop/a.md", "sqlite3 file:%s/x.db .dump" % theirs, "curl http://localhost:9471/api",
+                "curl 127.0.0.1:9472", "curl 'http://[::1]:9471'", "nc localhost 9472", "tmux capture-pane -p -t other-vault",
+                "tmux capture-pane -p -t=other-watch:0", "cat \"%s\"/shop/a.md" % theirs):
+        B("reach: %s" % cmd, b, cmd, 2, "REACH", cwd=P(b), **at)
+    for cmd in ("cat notes.md", "cat ../../otherwise/a.md", "ls %s" % SB, "curl http://localhost:9473/", "git status",
+                "echo other"):
+        B("reach: as before: %s" % cmd, b, cmd, 0, cwd=P(b), **at)
+    B("reach: with neither, nothing is closed", b, "cat %s/shop/a.md" % theirs, 0, cwd=P(b))
+    set_window({"release": "v99", "agent": "millwright", "paths": [os.path.join(theirs, "a.md")], "expires_at": time.time() + 3600})
+    W("reach: a window opens nothing there", "millwright", os.path.join(theirs, "a.md"), 2, "REACH", **at)
+    set_window(None)
+    with open(registry, "w") as h:
+        h.write("{")
+    W("reach: a registry nobody can read refuses", b, P("builders/notes.md"), 2, "FAIL_CLOSED", **at)
+    for p in (link, deep, config):
+        os.remove(p)
+
+
 # Every group of checks, in the order a whole run takes them. Each stands alone (v22.1, K1): it leaves the sandbox as it
 # found it or makes what it needs, so run_tests.py runs each as a piece of its own, in a sandbox of its own.
 GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate,
@@ -3091,10 +3146,10 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches,
           v19_3_planner, review_45_planner, v19_4_verdict_hint, v19_4_housekeeper, review_46_housekeeper,
           review_46_inspector_subagents, review_49_gate, v20_halt, review_48_halt, review_48b_halt_text,
-          review_48b_disguised, review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door)
+          review_48b_disguised, review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door, v2_0_0_reach)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3212
+CHECKS = 3283
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

@@ -1,0 +1,209 @@
+"""reachcheck.py -- `factory check reach` (v2.0.0, part 6, K2): whether anything of a room's leads to what is out of reach, a path
+[reach] closed names or another factory of this machine (hooks/reach.py). Read-only. Standard library only.
+
+The fence holds what an agent types. What a room's own files do when they run it cannot see, so they are read here:
+
+  its folder       each link in it, and each file that runs or that a program is set up by, for a closed path in its text
+  its environment  each link in it, what puts a folder on its path (.pth, .egg-link, direct_url.json, an editable install's
+                   finder), its settings, what it runs when it is entered, and the scripts of its bin/
+  its tests        each space's test command
+  its programs     its agent's settings and MCP servers (they are in its folder), and the owner's cron lines that name the room
+
+-> (what leads there, what cannot be proved). The second list is never empty: a program can work a path out as it runs.
+"""
+import os
+import re
+import subprocess
+import sys
+
+BIN = os.path.dirname(os.path.realpath(__file__))
+for _p in (BIN, os.path.join(os.path.dirname(BIN), "hooks")):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+import reach as reaching  # noqa: E402
+
+WALK = 400000                            # files looked at in one folder
+BIG = 1024 * 1024                        # bytes of a file read
+RUNS = (".py", ".pyi", ".pyx", ".sh", ".bash", ".zsh", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".rb", ".pl", ".go", ".rs",
+        ".c", ".h", ".cc", ".cpp", ".hpp", ".java", ".kt", ".sql", ".toml", ".cfg", ".ini", ".conf", ".json", ".yml", ".yaml",
+        ".xml", ".mk", ".cmake", ".gradle", ".service", ".timer", ".cron", ".properties", ".pth", ".egg-link", ".lua", ".r", ".jl")
+NAMED = ("makefile", "gnumakefile", "dockerfile", "justfile", "procfile", "rakefile", "gemfile", "crontab", "tox.ini",
+         "deploy_crontab.txt", ".envrc", ".npmrc", ".gitmodules", ".mcp.json")
+COMPILED = (".so", ".dylib", ".dll", ".pyc", ".a", ".o", ".jar", ".class", ".wasm", ".exe")
+
+
+def walk(top, skip=()):
+    """Every file and link below a folder, never through a link, git's objects and `skip` left out. -> (paths, folders nobody
+    could read, whether it stopped at WALK)."""
+    out, blind = [], []
+    for d, dirs, files in os.walk(top, onerror=lambda e: blind.append(e.filename or top)):
+        links = [n for n in dirs if os.path.islink(os.path.join(d, n))]
+        dirs[:] = sorted(n for n in dirs if n not in links and n != "__pycache__" and os.path.join(d, n) not in skip and not (
+            os.path.basename(d) == ".git" and n in ("objects", "lfs", "logs")))
+        out += [os.path.join(d, n) for n in links + files]
+        if len(out) > WALK:
+            return out[:WALK], blind, True
+    return out, blind, False
+
+
+def leads(found, path):
+    """What a link leads to, or None."""
+    return found.holding(os.path.realpath(path)) if os.path.islink(path) else None
+
+
+def names(found, text):
+    """[(line, the closed path, what it is)] a text names."""
+    out = []
+    for closed, what in found.paths:
+        for m in re.finditer(re.escape(closed) + r"(?![\w-])", text):
+            end = re.match(r"[^\s'\":;,)]*", text[m.start():]).group(0)
+            if not any(reaching.under(end, own) for own in found.mine):
+                out.append((text.count("\n", 0, m.start()) + 1, closed, what))
+    return sorted(set(out))
+
+
+def runs(path):
+    """Whether a file is one a program is, or is set up by."""
+    name = os.path.basename(path).lower()
+    if name.endswith(RUNS) or name in NAMED or name.startswith(("dockerfile", "makefile")):
+        return True
+    try:
+        return bool(os.stat(path).st_mode & 0o111) or "/.git/hooks/" in path or path.endswith("/.git/config")
+    except OSError:
+        return False
+
+
+class Seen:
+    def __init__(self, found, home):
+        self.found, self.home, self.leads, self.blind = found, home, [], []
+
+    def text(self, where, path):
+        """One file read for a closed path."""
+        import never_served
+        if never_served.secret_name(os.path.basename(path)):
+            self.blind.append("%s: %s is not opened: it may hold a secret" % (where, path))
+            return
+        try:
+            if not os.path.isfile(path):
+                return
+            if os.path.getsize(path) > BIG:
+                self.blind.append("%s: %s is not read: it is over 1 MB" % (where, path))
+                return
+            with open(path, "rb") as h:
+                raw = h.read()
+        except OSError as problem:
+            self.blind.append("%s: %s cannot be read (%s)" % (where, path, problem.strerror))
+            return
+        if b"\0" in raw:
+            self.compiled += 1
+            return
+        text = raw.decode("utf-8", "replace")
+        for form in ("~", "$HOME", "${HOME}"):
+            text = text.replace(form + "/", self.home + "/")
+        for line, closed, what in names(self.found, text):
+            self.leads.append("%s: %s:%d names %s, %s" % (where, path, line, closed, what))
+
+    def folder(self, where, top, wanted, skip=()):
+        """A folder's links, and the files `wanted` picks."""
+        paths, blind, more = walk(top, skip)
+        self.compiled = 0
+        for path in paths:
+            if os.path.islink(path):
+                what = leads(self.found, path)
+                if what:
+                    self.leads.append("%s: the link %s leads to %s, in %s" % (where, path, os.path.realpath(path), what))
+                    continue
+            if path.lower().endswith(COMPILED):
+                self.compiled += 1
+            elif wanted(path):
+                self.text(where, path)
+        self.blind += ["%s: the folder %s cannot be read" % (where, b) for b in blind]
+        if more:
+            self.blind.append("%s: %s holds over %d files: the rest are not looked at" % (where, top, WALK))
+        if self.compiled:
+            self.blind.append("%s: %d compiled files in %s are not read" % (where, self.compiled, top))
+
+
+def of_environment(prefix):
+    """What in an environment is read: what puts a folder on its path, its settings and its scripts."""
+    def wanted(path):
+        name, folder = os.path.basename(path), os.path.dirname(path)
+        return name.endswith((".pth", ".egg-link")) or name in ("direct_url.json", "pyvenv.cfg", "sitecustomize.py", "usercustomize.py",
+                                                                "state") or \
+            name.startswith("__editable__") or folder == os.path.join(prefix, "bin") or folder.startswith(
+                (os.path.join(prefix, "etc", "conda"), os.path.join(prefix, "etc", "pip")))
+    return wanted
+
+
+def cron_lines():
+    """The owner's cron lines, or None: they cannot be read."""
+    try:
+        r = subprocess.run(["crontab", "-l"], capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if r.returncode and "no crontab" not in r.stderr.lower():
+        return None
+    return [ln for ln in r.stdout.splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
+
+
+def look(config, kit=None, home=None, cron=cron_lines):
+    """-> (what leads there, what cannot be proved), each a list of lines."""
+    kit = kit or os.path.dirname(BIN)
+    home = home or os.path.expanduser("~")
+    seen = Seen(reaching.of(config, kit), home)
+    rooms = [s for s, a in config.agents.items() if a["type"] == "trade"]
+    lines = cron()
+    if lines is None:
+        seen.blind.append("the owner's cron lines cannot be read")
+    done = set()
+    for stem in rooms:
+        a = config.agents[stem]
+        tops = [os.path.realpath(config.at_root(d)) for d in [a["dir"]] + a["also_dirs"]]
+        for top in [t for t in tops if os.path.isdir(t)]:
+            seen.folder("the room %s" % stem, top, runs)
+        env = config.env_name(stem)
+        if env and env not in done:
+            done.add(env)
+            prefix = os.path.join(config.at_root(config.ops["conda_envs_dir"]), env)
+            where = "the environment %s" % env
+            if not os.path.isdir(prefix):
+                seen.blind.append("%s is not there: nothing in it is looked at (%s)" % (where, prefix))
+            else:
+                what = seen.found.holding(os.path.realpath(prefix))
+                if what:
+                    seen.leads.append("%s is in %s" % (where, what))
+                seen.folder(where, prefix, of_environment(prefix))
+        for line in lines or []:
+            if any(top in line for top in tops) and names(seen.found, line.replace("$HOME", home)):
+                seen.leads.append("the room %s: a cron line of its names %s: %s" % (
+                    stem, names(seen.found, line.replace("$HOME", home))[0][1], line.strip()[:200]))
+    for name, s in config.spaces.items():
+        if s["test"] is None:
+            seen.blind.append("the space %s has no test command: nobody can say what its tests open" % name)
+            continue
+        why = reaching.text_refusal(seen.found, s["test"], [s["dir"]], home)
+        if why:
+            seen.leads.append("the space %s: its test command: %s" % (name, why))
+    seen.blind.append("a path or an address a program works out as it runs, or gets from the network, from a database or from the "
+                      "environment it is started in, is on no disk to be read")
+    return list(dict.fromkeys(seen.leads)), list(dict.fromkeys(seen.blind))
+
+
+def main(out, err):
+    import factory_config
+    try:
+        config = factory_config.load()
+        led, blind = look(config)
+    except (factory_config.ConfigError, OSError, ValueError, KeyError, TypeError) as problem:
+        print("factory check reach: %s" % problem, file=err)
+        return 2
+    found = reaching.of(config, os.path.dirname(BIN))
+    out.write("out of reach: %s\n" % ("; ".join("%s (%s)" % p for p in found.paths) or "nothing: no path is closed, and no other "
+                                      "factory is on this machine"))
+    for line in led:
+        out.write("leads there: %s\n" % line)
+    out.write("%s\ncannot be proved:\n" % ("%d lead there" % len(led) if led else "nothing found that leads there"))
+    for line in blind:
+        out.write("  %s\n" % line)
+    return 1 if led else 0

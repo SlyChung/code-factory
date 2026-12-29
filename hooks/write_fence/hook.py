@@ -82,6 +82,7 @@ RULES = {
     "FENCE_FILES": "no agent writes a settings.json / settings.local.json, a subagent definition (.claude/agents/), a skill (.claude/skills/, v17.6), the hook directory, factory.toml or the update window (the millwright excepted for what an open update window lists; v17.5: the orchestrator has no exception)",
     "SUBAGENT_WRITES": "the read-only subagents (the scout, the vault's reader, the millwright's repair-reader, which files its one answer by `factory repair read`, and the planner's six: spec-reader, second-reader, diff-reader, task-drafter, code-scout, order-writer) write nothing: no Write or Edit, and no Bash command that writes; the hook input's agent_type names the subagent (v17.6; v19.3)",
     "OWN_ROOT": "the planner never writes its own root, its own .claude/ or its own root page",
+    "REACH": "no agent reads, writes, searches or runs anything in a path [reach] closed names, or in another factory of this machine: its folder, its mail, its sessions, the ports of its monitor and its MCP server; held by the path as written and as its links lead, before anything else and in an update window too; what a program works out as it runs is past what the fence reads (`factory check reach` looks on the disk) (v2.0.0)",
     "OUT_OF_LANE": "an agent writes only its own repo, its own mailbox, letters into inboxes, broadcasts and working files",
     "MAILBOX_LETTER_ONLY": "in another agent's mailbox a file may only be CREATED, directly at <mail folder>/<agent>/<name>.md",
     "MAILBOX_HANDLED": "nothing is written below another agent's handled/",
@@ -2135,6 +2136,24 @@ def settings_command(config, hook_path, agent=None, home=None):
             % (int(config.fence["timeout_seconds"]), path, who, banner(config)))
 
 
+def judge_reach(config, payload, cwd, home, kit, tmp):
+    """REACH (v2.0.0, part 6, K2): hooks/reach.py's answer, asked of every call before anything else is."""
+    import reach
+    scan = expand = None
+    inp = payload.get("tool_input")
+    if payload.get("tool_name") == "Bash" and isinstance(inp, dict) and isinstance(inp.get("command"), str):
+        bs = sys.modules["bash_scan"]
+        expand = bs.brace_expand
+        try:
+            scan = bs.scan_command(inp["command"], cwd, home, tmp)
+        except bs.Unparsable:                       # judged by its words alone; the fence refuses it itself below
+            pass
+    why = reach.refusal(config, payload, cwd, home, kit, scan, expand)
+    if why:
+        raise Refusal("REACH", "%s; lane missed: none, it is out of every agent's reach. If the work needs it, say so in a letter "
+                      "written with the Write tool" % why)
+
+
 def run(argv, stdin_text, environment):
     parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
     parser.add_argument("--agent")
@@ -2171,6 +2190,7 @@ def run(argv, stdin_text, environment):
     if payload.get("tool_name") == "Bash":
         load_bash_scan(HERE, config)
     try:
+        judge_reach(config, payload, cwd, home, args.kit or os.path.dirname(os.path.dirname(os.path.realpath(HERE))), fence.tmp)
         fence.judge_payload(payload)
     except Refusal as r:
         who = (args.agent or "none") + (" (a crew; it inherits its trade's lanes)" if payload.get("agent_id") else "")

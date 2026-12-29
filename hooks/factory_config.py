@@ -101,6 +101,7 @@ DEFAULTS = {
         "header_lines": 10,
         "timeout_seconds": 20,
     },
+    "reach": {"closed": []},             # v2.0.0 (part 6, K2): paths no agent reads, writes or runs in (hooks/reach.py)
     "caps": {
         "session_start": 1500,
         "combined": 4000,
@@ -833,6 +834,7 @@ class Config:
                                      model=entry.get("model", model), context=context,
                                      env=env, poke=bool(entry.get("poke", True)))
         self.spaces = self.spaces_table(data.get("spaces", {}))
+        self.closed = self.closed_paths(self.section(data, "reach"))
         self.vault_stem, self.planner, self.inspector = (
             next(s for s, a in self.agents.items() if a["type"] == kind) for kind in CORE)
         # v19.3 (K10): the gate's letter goes to the owner unless the file names an agent (it went to the orchestrator)
@@ -1124,6 +1126,22 @@ class Config:
         if not isinstance(strict, list) or [p for p in strict if not isinstance(p, str) or not p.strip().strip("/")
                                             or p.strip().startswith("/") or ".." in p.split("/")]:
             raise ConfigError('%s: %s is a list of paths inside that repository, like ["store/", "*.sql"], not %r' % (self.path, key, strict))
+
+    def closed_paths(self, table):
+        """v2.0.0 (part 6, K2): [reach] closed, as absolute paths. None of them holds this factory, or a part it works in."""
+        closed = table["closed"]
+        if not isinstance(closed, list) or not all(isinstance(p, str) and p.strip() for p in closed):
+            raise ConfigError('%s: reach.closed is a list of paths, like ["~/old-store", "/srv/other"], not %r' % (self.path, closed))
+        out = [self.at_root(p) for p in closed]
+        own = {"the factory's folder": self.root, "the vault": self.vault_dir, "the mail folder": self.correspondence,
+               "factory.toml": self.path, "the tools folder": self.at_root(self.layout["tools_dir"])}
+        own.update({"the folder of %s" % s: self.at_root(a["dir"]) for s, a in self.agents.items()})
+        for p in out:
+            for what, path in own.items():
+                for a, b in ((p, os.path.normpath(path)), (os.path.realpath(p), os.path.realpath(path))):
+                    if a == b or b.startswith(a.rstrip(os.sep) + os.sep):
+                        raise ConfigError("%s: reach.closed names %s, which holds %s: nothing could work" % (self.path, p, what))
+        return out
 
     def spaces_table(self, table):
         """v2.0.0 (part 2, K1): [spaces.<name>], one for each repository, each in the folder of one room. -> {name: its settings,

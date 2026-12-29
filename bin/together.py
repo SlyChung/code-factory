@@ -1,0 +1,1020 @@
+"""together.py -- putting a factory together from one plan file (v2.0.0, part 6, K2). Standard library only.
+
+    factory put-together <plan.toml> [--yes] [--dry-run]     the owner's, from his own shell
+    factory put-together --example                           a plan to fill in
+    factory step | next | <name>                             the millwright's: the list, the next step, one step again
+
+The owner's command does what needs root, a key or his shell, and ends: factory.toml from the plan; the folders the install
+writes into and the millwright's own; each space's repository, made or cloned; the kit's release (its root parts); the tracker's
+key; the timer that looks at the watcher; the millwright started. Run again, it takes up where it stopped.
+
+The rest is a list (STEPS), one step at a time. The millwright asks for a step (`factory step next`) and the kit does it, by the
+same timer, never as the agent: it does what is missing, reads back what is there, and says so or says in one line what is
+wrong. A step is asked for only when every one before it has passed, so none is skipped. No other agent is started by any of
+it: that is `factory up`, the owner's.
+
+What the plan holds is judged before anything is written, all of it at once: names, folders, ports, sessions and environments in
+use, and the machine's other factories, which nothing here touches.
+"""
+import contextlib
+import io
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+import tomllib
+
+BIN = os.path.dirname(os.path.realpath(__file__))
+KIT = os.path.dirname(BIN)
+for _p in (BIN, os.path.join(KIT, "hooks")):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+FOLDER = "together"                      # under <tools_dir>
+WAIT = 110                               # seconds `factory step` waits for the kit's answer
+PLAIN = re.compile(r"^/[A-Za-z0-9_./-]+$")
+USAGE = "usage: factory put-together <plan.toml> [--yes] [--dry-run]  |  factory put-together --example"
+STEP_USAGE = "usage: factory step  |  factory step next  |  factory step <name>"
+
+EXAMPLE = '''# The plan of a factory: read once by `factory put-together <this file>`, from your own shell.
+release = "v2.0.0"                     # the kit's release to install
+
+[project]
+name = "Toyworks"
+root = "~/toyworks"                    # its folder; left out: the folder this file is in
+timezone = "UTC"
+
+[owner]
+name = "Owner"
+mailbox = "owner"
+
+[folders]                              # inside the root
+vault = "vault"
+factory = "factory"
+mail = "mail"
+
+[models]                               # left out: the kit's own for each type
+# planner = "opus"
+# rooms = "sonnet"
+
+[rooms.shop]                           # a room: one folder, one agent that works there
+# dir = "shop"                         # left out: its name
+# model = "sonnet"
+
+[spaces.store]                         # a space: one repository, in one room
+room = "shop"
+# dir = "shop/store"                   # left out: the room's folder and its name
+# branch = "main"
+# test = "python3 -m pytest -q"
+# from = "git@example.invalid:me/store.git"    # cloned from there; left out: the repository that is there, or a new one
+
+[ports]                                # on this machine only
+monitor = 8790
+mcp = 8791
+
+[sessions]
+# prefix = "toyworks-"
+
+[closed]                               # paths no agent reads, writes or runs in; other factories here are closed already
+paths = []
+
+# [tracker]                            # your tracker, as docs/tracker.md says
+# [take_in]                            # what a project under way brings with it
+# [settings.watch]                     # any other table of factory.toml, as it is written there
+'''
+
+
+class Wrong(Exception):
+    """What is wrong with a step, in one line."""
+
+
+def lib():
+    import fleetlib
+    return fleetlib
+
+
+# ---------------------------------------------------------------- the plan
+
+TABLES = {"project": ("name", "root", "timezone", "slug", "data_dir"), "owner": ("name", "mailbox"),
+          "folders": ("vault", "factory", "mail", "tools"), "models": ("vault", "planner", "inspector", "millwright", "rooms"),
+          "ports": ("monitor", "mcp"), "sessions": ("prefix",), "closed": ("paths",)}
+ROOM = ("dir", "also_dirs", "model", "context", "env")
+SPACE = ("room", "dir", "branch", "test", "orders_at_once", "strict", "from")
+WHOLE = ("tracker", "take_in", "settings", "rooms", "spaces")
+
+
+def dump_value(v):
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, (int, float)):
+        return repr(v)
+    if isinstance(v, str):
+        return json.dumps(v, ensure_ascii=False).replace("\x7f", "\\u007f")
+    if isinstance(v, list):
+        return "[%s]" % ", ".join(dump_value(x) for x in v)
+    if isinstance(v, dict):
+        return "{%s}" % ", ".join("%s = %s" % (dump_key(k), dump_value(x)) for k, x in v.items())
+    return v.isoformat()                         # a date or a time
+
+
+def dump_key(k):
+    return k if re.fullmatch(r"[A-Za-z0-9_-]+", k) else json.dumps(k, ensure_ascii=False)
+
+
+def dump(data, at=()):
+    """A dict of tables as TOML text."""
+    lines = []
+    plain = {k: v for k, v in data.items() if not isinstance(v, dict)}
+    if at and (plain or not data):
+        lines += ["", "[%s]" % ".".join(dump_key(k) for k in at)]
+    lines += ["%s = %s" % (dump_key(k), dump_value(v)) for k, v in plain.items()]
+    for k, v in data.items():
+        if isinstance(v, dict):
+            lines += dump(v, at + (k,))
+    return lines
+
+
+def merge(into, more, at, wrong):
+    """more's keys put into `into`; one that is there already is said."""
+    for k, v in more.items():
+        if isinstance(v, dict) and isinstance(into.get(k), dict):
+            merge(into[k], v, at + (k,), wrong)
+        elif k in into:
+            wrong.append("[settings] says %s again: the plan has it already" % ".".join(at + (k,)))
+        else:
+            into[k] = v
+
+
+class Plan:
+    """The plan file read. wrong: every fault that needs nothing but the file; text: the factory.toml it gives; config: that
+    text read by factory.toml's own reader (None when it refuses it)."""
+
+    def __init__(self, path):
+        import factory_config
+        self.path, self.wrong, self.config, self.text = os.path.realpath(path), [], None, None
+        try:
+            with open(self.path, "rb") as h:
+                self.raw = h.read()
+            data = tomllib.loads(self.raw.decode("utf-8"))
+        except (OSError, UnicodeError, tomllib.TOMLDecodeError) as problem:
+            self.wrong.append("the plan cannot be read: %s" % problem)
+            return
+        no = self.wrong.append
+        for name, keys in TABLES.items():
+            if not isinstance(data.setdefault(name, {}), dict):
+                no("[%s] is a table" % name)
+                data[name] = {}
+            for k in sorted(set(data[name]) - set(keys)):
+                no("%s.%s is nothing a plan says (%s)" % (name, k, ", ".join(keys)))
+        for k in sorted(set(data) - set(TABLES) - set(WHOLE) - {"release"}):
+            no("%s is nothing a plan says: another table of factory.toml goes in [settings.%s]" % (k, k))
+        for name in WHOLE:
+            if not isinstance(data.setdefault(name, {}), dict):
+                no("[%s] is a table" % name)
+                data[name] = {}
+        self.data = data
+        self.release = data.get("release")
+        if not isinstance(self.release, str) or not re.fullmatch(r"v\d+(\.\d+)*", self.release):
+            no("release names the kit's release to install, like \"v2.0.0\"")
+        for table, key in (("project", "name"), ("owner", "name")):
+            if not isinstance(data[table].get(key), str) or not data[table][key].strip():
+                no("%s.%s is missing" % (table, key))
+        root = data["project"].get("root", os.path.dirname(self.path))
+        root = root if isinstance(root, str) and root.strip() else "."
+        self.root = os.path.realpath(os.path.join(os.path.dirname(self.path), os.path.expanduser(root)))
+        for name, table, keys in [("rooms.%s" % n, t, ROOM) for n, t in data["rooms"].items()] + [
+                ("spaces.%s" % n, t, SPACE) for n, t in data["spaces"].items()]:
+            if not isinstance(table, dict):
+                no("[%s] is a table" % name)
+            else:
+                for k in sorted(set(table) - set(keys)):
+                    no("%s.%s is nothing a plan says (%s)" % (name, k, ", ".join(keys)))
+        for name, s in data["spaces"].items():
+            if isinstance(s, dict) and not isinstance(s.get("room"), str):
+                no("the space %s is in %s: a space is in one room, named in its `room`" % (
+                    name, "two rooms or more" if isinstance(s.get("room"), list) and len(s["room"]) > 1 else "no room"))
+            if isinstance(s, dict) and "from" in s and (not isinstance(s["from"], str) or not s["from"].strip()
+                                                         or s["from"].startswith("-")):
+                no("spaces.%s.from is where its repository is cloned from" % name)
+        if self.wrong:
+            return
+        self.factory = os.path.join(self.root, data["folders"].get("factory", "factory"))
+        self.toml = os.path.join(self.factory, "factory.toml")
+        table = self.table()
+        if self.wrong:
+            return
+        self.text = "# The factory's settings, written by `factory put-together` from its plan. Every key and its default: the kit's\n" \
+                    "# docs/build/factory.toml.md.\n" + "\n".join(dump(table)).lstrip("\n") + "\n"
+        try:
+            self.config = factory_config.Config(tomllib.loads(self.text), self.toml)
+        except (factory_config.ConfigError, tomllib.TOMLDecodeError) as problem:
+            no(str(problem).replace(self.toml + ": ", ""))
+        except (KeyError, TypeError, ValueError, AttributeError) as problem:       # a kind the reader does not name itself
+            no("factory.toml would not load: %s: %s" % (type(problem).__name__, problem))
+
+    def table(self):
+        """factory.toml's tables."""
+        import copy
+        import factory_config
+        d = copy.deepcopy(self.data)
+        name, slug = d["project"]["name"], d["project"].get("slug")
+        slug = slug or re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") or "factory"
+        project = {"name": name}
+        if slug != name.lower():
+            project["slug"] = slug
+        project.update(root=os.path.relpath(self.root, self.factory), timezone=d["project"].get("timezone", "UTC"))
+        project.update({k: d["project"][k] for k in ("data_dir",) if k in d["project"]})
+        folders = d["folders"]
+        layout = {"vault": folders.get("vault", "vault"), "factory": folders.get("factory", "factory"),
+                  "correspondence": folders.get("mail", "mail")}
+        layout.update({"tools_dir": folders["tools"]} if "tools" in folders else {})
+        agents = {stem: {"model": d["models"][stem]} for stem in factory_config.CORE if stem in d["models"]}
+        agents["millwright"] = dict({"type": "millwright", "dir": os.path.join(layout["factory"], "millwright")},
+                                    **({"model": d["models"]["millwright"]} if "millwright" in d["models"] else {}))
+        for stem, room in d["rooms"].items():
+            if stem in agents or stem in factory_config.CORE:
+                self.wrong.append("the room %s has the name of an agent every factory has" % stem)
+            agents[stem] = dict({"type": "trade", "dir": room.pop("dir", stem)},
+                                **({"model": d["models"]["rooms"]} if "rooms" in d["models"] else {}))
+            agents[stem].update(room)
+        spaces = {n: {k: v for k, v in s.items() if k != "from"} for n, s in d["spaces"].items()}
+        out = {"project": project, "owner": d["owner"], "layout": layout, "agents": agents, "spaces": spaces}
+        for service in ("monitor", "mcp"):
+            if service in d["ports"]:
+                out[service] = {"port": d["ports"][service]}
+        if "prefix" in d["sessions"]:
+            out["launcher"] = {"session_prefix": d["sessions"]["prefix"]}
+        if d["tracker"]:
+            out["tracker"] = d["tracker"]
+        if d["closed"].get("paths"):
+            out["reach"] = {"closed": d["closed"]["paths"]}
+        merge(out, d["settings"], (), self.wrong)
+        return {k: v for k, v in out.items() if v != {}}
+
+    def sources(self):
+        """{space: where it is cloned from}, for those that are."""
+        return {n: s["from"] for n, s in self.data["spaces"].items() if s.get("from")}
+
+
+# ---------------------------------------------------------------- the record
+
+def folder(config):
+    return os.path.join(config.at_root(config.layout["tools_dir"]), FOLDER)
+
+
+def state_path(config):
+    return os.path.join(folder(config), "state.json")
+
+
+def read_state(config):
+    import repair
+    got = repair.read_json(state_path(config), None)
+    return got if isinstance(got, dict) else None
+
+
+def write_state(config, st):
+    import repair
+    os.makedirs(folder(config), mode=0o700, exist_ok=True)
+    repair.write_json(state_path(config), st)
+
+
+def steps_done(st):
+    return [n for n, _, _ in STEPS if (st.get("steps") or {}).get(n, {}).get("t")]
+
+
+def next_step(st):
+    """The first step that has not passed, or None."""
+    done = steps_done(st)
+    return next((n for n, _, _ in STEPS if n not in done), None)
+
+
+def going(config):
+    """Whether the millwright's list is under way: begun by the owner's command and not ended."""
+    st = read_state(config)
+    return bool(st and st.get("begun") and not st.get("ended"))
+
+
+def waiting(config):
+    """Whether a step is asked for that the kit has not done."""
+    st = read_state(config)
+    return bool(st and st.get("begun") and st.get("asked"))
+
+
+# ---------------------------------------------------------------- what is refused before anything is written
+
+def others_names(config):
+    """{environment: whose} of the machine's other factories."""
+    import reach
+    out = {}
+    for slug, entry in reach.others(config):
+        data = reach.settings_of(entry)
+        prefix = reach.table(data, "naming").get("env_prefix", slug + "_")
+        for stem, a in reach.table(data, "agents").items():
+            env = a.get("env", "auto") if isinstance(a, dict) else "-"
+            if isinstance(env, str) and env not in ("", "-"):
+                out[prefix + stem if env == "auto" else env] = slug
+    return out
+
+
+def session_clash(config, sessions):
+    """Why this factory's session names meet another's, or nothing. sessions: those running now."""
+    import reach
+    mine = {config.session(s) for s in config.agents} | {config.launcher["session_prefix"] + "watch", config.mcp["tmux_session"],
+                                                           config.monitor["tmux_session"]}
+    prefix, out = config.launcher["session_prefix"], []
+    for slug, entry in reach.others(config):
+        data = reach.settings_of(entry)
+        if not data:
+            out.append("another factory, %s, is on this machine and its settings cannot be read (%s): its sessions and ports "
+                       "cannot be told" % (slug, entry.get("config")))
+            continue
+        theirs = reach.table(data, "launcher").get("session_prefix", re.sub(r"[^A-Za-z0-9_-]", "-", slug) + "-")
+        names = [theirs + s for s in list(reach.table(data, "agents")) + ["vault", "planner", "inspector", "watch", "monitor", "mcp"]]
+        if set(names) & mine or prefix and any(n.startswith(prefix) for n in names) or theirs and any(
+                n.startswith(theirs) for n in mine):
+            out.append("the sessions of another factory, %s, are named %s<agent>, which meets this one's %s<agent>: give the "
+                       "plan another [sessions] prefix" % (slug, theirs, prefix))
+    up = sorted(mine & set(sessions))
+    if up:
+        out.append("tmux sessions of these names are running already: %s" % ", ".join(up))
+    return out
+
+
+def refusals(plan, sessions=None, free=None, envs=None, kit=KIT):
+    """Everything that stands against a plan nothing has been done of yet. -> [why]."""
+    import fleetagent
+    import fleetkit
+    import reach
+    import rehearsal
+    config, out = plan.config, []
+    if os.path.lexists(plan.toml):
+        out.append("%s is there already: a factory is put together once; to change it, edit that file" % plan.toml)
+    if not PLAIN.match(plan.root):
+        out.append("the folder %s has a character a hook or a timer's line cannot carry (letters, digits and _ . / - only)" % plan.root)
+    if not PLAIN.match(kit):
+        out.append("the kit is in %s, which a timer's line cannot carry (letters, digits and _ . / - only)" % kit)
+    if fleetkit.git_ok("rev-parse", "--verify", "--quiet", "refs/tags/%s^{commit}" % plan.release).returncode:
+        out.append("the kit at %s has no release %s (git -C %s fetch --tags)" % (kit, plan.release, kit))
+    try:
+        for slug, entry in reach.others(config):
+            if rehearsal.nested(entry["root"], plan.root):
+                out.append("%s and the folder of another factory, %s (%s), are one inside the other" % (plan.root, slug, entry["root"]))
+            if isinstance(entry.get("kit"), str) and os.path.realpath(entry["kit"]) == os.path.realpath(kit):
+                out.append("another factory, %s, runs on this checkout of the kit (%s): clone the kit into a folder of its own and "
+                           "run that clone's bin/factory" % (slug, kit))
+        try:
+            with open(os.path.join(os.path.expanduser(config.ops["dispatch_dir"]), "factories.json"), encoding="utf-8") as h:
+                taken = json.load(h)["factories"].get(config.slug)
+        except FileNotFoundError:
+            taken = None
+        if taken:
+            out.append("a factory is registered as %s already, at %s: give the plan another project.slug" % (config.slug, taken.get("root")))
+        out += session_clash(config, rehearsal.tmux_sessions() if sessions is None else sessions)
+        closed = reach.of(config, kit)
+        for what, path in [("the folder", plan.root), ("the kit", kit)] + [("the space %s" % n, s["dir"]) for n, s in config.spaces.items()]:
+            for p in {path, os.path.realpath(path)}:
+                held = closed.holding(p)
+                if held:
+                    out.append("%s, %s, is in %s" % (what, p, held))
+        theirs = others_names(config)
+        there = set(fleetagent.conda_envs() if envs is None else envs)
+    except (OSError, ValueError) as problem:
+        out.append("what is on this machine cannot be told: %s" % problem)
+        return out
+    for stem in config.agents:
+        env = config.env_name(stem)
+        if env and (env in theirs or env in there and config.agents[stem]["env"] == "auto"):
+            out.append("the environment %s, which %s would have, is there already%s: name another in its room's `env`" % (
+                env, stem, ", another factory's (%s)" % theirs[env] if env in theirs else ""))
+    ports = {}
+    for service in ("monitor", "mcp"):
+        if getattr(config, service).get("enabled"):
+            port = getattr(config, service)["port"]
+            if port in ports:
+                out.append("the monitor and the MCP server cannot both have port %d" % port)
+            elif port in closed_ports(config):
+                out.append("port %d is %s" % (port, closed_ports(config)[port]))
+            elif not (free or rehearsal.port_free)(port):
+                out.append("port %d is in use: give the plan another for %s" % (port, "the monitor" if service == "monitor" else "mcp"))
+            ports[port] = service
+    for name, s in config.spaces.items():
+        out += space_refusals(name, s, plan.sources().get(name))
+    for tool in ("git", "tmux", "crontab", "claude"):
+        if not shutil.which(tool):
+            out.append("%s is not on this machine's PATH, and the factory needs it" % tool)
+    if any(config.env_name(s) for s in config.agents) and not shutil.which("conda"):
+        out.append("conda is not on this machine's PATH, and a room has an environment (env = \"-\" in its table: none)")
+    return list(dict.fromkeys(out))
+
+
+def closed_ports(config):
+    """{port: whose} of the machine's other factories, this one's own among them where they are the same."""
+    import factory_config
+    import reach
+    out = {}
+    for slug, entry in reach.others(config):
+        data = reach.settings_of(entry)
+        for service in ("monitor", "mcp"):
+            if reach.table(data, service).get("enabled", factory_config.DEFAULTS[service].get("enabled")):
+                out[reach.table(data, service).get("port", factory_config.DEFAULTS[service]["port"])] = "another factory's, %s" % slug
+    return out
+
+
+def space_refusals(name, s, source):
+    import fleetkit
+    import spaces
+    path = s["dir"]
+    if not PLAIN.match(path):
+        return ["the space %s is in %s, a path the merge trigger cannot carry (letters, digits and _ . / - only)" % (name, path)]
+    if not os.path.lexists(path) or os.path.isdir(path) and not os.listdir(path):
+        return []
+    if not spaces.is_repository(path):
+        return ["the space %s: %s is there and is no git repository" % (name, path)]
+    if source:
+        return ["the space %s: a repository is at %s already: take its `from` out to use that one" % (name, path)]
+    if not spaces.has_branch(path, s["branch"]):
+        return ["the space %s: the repository at %s has no branch %s" % (name, path, s["branch"])]
+    hooks = fleetkit.hooks_path_of(path)
+    own = os.path.join(path, ".git", "hooks")
+    planted = sorted(n for n in os.listdir(own) if not n.endswith(".sample")) if os.path.isdir(own) else []
+    if hooks or planted:
+        return ["the space %s: the repository at %s has git hooks of its own (%s), which the merge trigger would stop: move them "
+                "into its own tooling first" % (name, path, hooks or ", ".join(planted))]
+    return []
+
+
+# ---------------------------------------------------------------- the owner's one command
+
+def run(argv, cwd=None, env=None, quiet=True):
+    r = subprocess.run(argv, cwd=cwd, env=env, capture_output=quiet, text=True, stdin=subprocess.DEVNULL if quiet else None)
+    if r.returncode:
+        raise Wrong("%s failed%s" % (" ".join(shlex.quote(a) for a in argv[:4]), ": " + " / ".join(
+            (r.stderr or r.stdout or "").strip().splitlines()[-2:]) if quiet else " (exit %d)" % r.returncode))
+    return r.stdout or ""
+
+
+def git_as(config, repo, *args):
+    """git with the owner's own name, or the plan's where git has none."""
+    named = subprocess.run(["git", "-C", repo, "config", "user.email"], capture_output=True, text=True).stdout.strip()
+    who = [] if named else ["-c", "user.name=%s" % config.owner, "-c", "user.email=owner@example.invalid"]
+    return run(["git", "-C", repo] + who + list(args))
+
+
+def do_steps(steps):
+    """fleetagent's (label, do, check) steps, done and read back."""
+    for _, do, _ in steps:
+        do()
+    for label, _, check in steps:
+        problem = check()
+        if problem:
+            raise Wrong("%s: %s" % (label.strip(), problem))
+
+
+def write_toml(plan):
+    if os.path.lexists(plan.toml):
+        return
+    os.makedirs(plan.factory, exist_ok=True)
+    tmp = plan.toml + ".new"
+    with open(tmp, "w", encoding="utf-8", newline="\n") as h:
+        h.write(plan.text)
+    os.replace(tmp, plan.toml)
+
+
+def first_folders(config):
+    """What the install writes into, and the millwright's own folder."""
+    import fleetagent
+    import repair
+    do_steps(fleetagent.plan_init(config, [repair.millwright(config)])[0])
+    vault_repository(config)
+
+
+def vault_repository(config):
+    vault = config.vault_dir
+    if not os.path.exists(os.path.join(vault, ".git")):
+        run(["git", "init", "-q", "-b", "main", vault])
+    if subprocess.run(["git", "-C", vault, "rev-parse", "--verify", "--quiet", "HEAD"], capture_output=True).returncode:
+        git_as(config, vault, "add", ".")
+        git_as(config, vault, "commit", "-q", "--allow-empty", "-m", "the vault as `factory put-together` made it")
+
+
+def make_spaces(config, sources, kit=KIT):
+    """Each space's repository: the one there, a clone, or a new one. -> lines."""
+    import reach
+    import spaces
+    out = []
+    for name, s in config.spaces.items():
+        path, source = s["dir"], sources.get(name)
+        if spaces.is_repository(path) and subprocess.run(["git", "-C", path, "rev-parse", "--verify", "--quiet", "HEAD"],
+                                                         capture_output=True).returncode == 0:
+            continue
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        if source:
+            part = path + ".part"                    # one stopped half way is no repository of the room's
+            shutil.rmtree(part, ignore_errors=True)
+            run(["git", "clone", "-q", "--no-hardlinks", "-b", s["branch"], "--", source, part], quiet=False)
+            here = os.path.expanduser(source[7:] if source.startswith("file://") else source)
+            if os.path.isabs(here) and reach.of(config, kit).holding(os.path.realpath(here)):
+                run(["git", "-C", part, "remote", "remove", "origin"])        # nothing leads back to a closed path
+            if os.path.isdir(path):
+                os.rmdir(path)
+            os.rename(part, path)
+            out.append("the space %s: cloned into %s" % (name, path))
+        else:
+            os.makedirs(path, exist_ok=True)
+            run(["git", "init", "-q", "-b", s["branch"], path])
+            git_as(config, path, "commit", "-q", "--allow-empty", "-m", "%s: empty first commit" % name)
+            out.append("the space %s: a new repository at %s" % (name, path))
+    return out
+
+
+def install(config, release, yes):
+    """The release and its root parts, by the installer itself, in the owner's terminal: sudo may ask them for a password."""
+    if config.kit_release == release and not os.path.exists(os.path.join(folder(config), "installing")):
+        return
+    os.makedirs(folder(config), mode=0o700, exist_ok=True)
+    mark = os.path.join(folder(config), "installing")
+    open(mark, "w").close()
+    sys.stdout.flush()
+    run([sys.executable, os.path.join(BIN, "factory"), "apply", "kit", release, "--first"] + (["--yes"] if yes else []), cwd=config.root,
+        env=dict(os.environ, FACTORY_TOML=config.path), quiet=False)
+    os.remove(mark)
+
+
+def timer_line(config):
+    log = os.path.join(config.at_root(config.layout["tools_dir"]), "repair", "lookout.log")
+    return "* * * * * %s %s --config %s >> %s 2>&1 %s" % (config.ops["system_python"], os.path.join(BIN, "lookout.py"), config.path, log,
+                                                         timer_mark(config))
+
+
+def timer_mark(config):
+    return "# code-factory lookout: %s" % config.slug
+
+
+def set_timer(config):
+    """The owner's crontab with this factory's one line in it and every other line as it was."""
+    line = timer_line(config)
+    if any(not PLAIN.match(w) for w in (config.ops["system_python"], BIN, config.path)):
+        raise Wrong("the timer's line cannot carry one of its paths (letters, digits and _ . / - only): %s" % line)
+    os.makedirs(os.path.join(config.at_root(config.layout["tools_dir"]), "repair"), exist_ok=True)
+
+    def table():
+        r = subprocess.run(["crontab", "-l"], capture_output=True, text=True)
+        if r.returncode and "no crontab" not in r.stderr.lower():
+            raise Wrong("crontab -l failed: %s" % r.stderr.strip()[:200])
+        return r.stdout
+    before = table()
+    kept = [ln for ln in before.splitlines() if not ln.endswith(timer_mark(config))]
+    if line in before.splitlines() and len(kept) == len(before.splitlines()) - 1:
+        return
+    r = subprocess.run(["crontab", "-"], input="\n".join(kept + [line]) + "\n", capture_output=True, text=True)
+    if r.returncode:
+        raise Wrong("crontab - failed: %s" % r.stderr.strip()[:200])
+    if table().splitlines() != kept + [line]:
+        raise Wrong("the crontab does not read back with the timer's line in it: look at it (crontab -l)")
+
+
+def tracker_key(config):
+    """The tracker's key asked of the owner, where the plan has a tracker and no key is in yet."""
+    t = getattr(config, "tracker", None) or {}
+    if not t.get("adapter") or os.path.exists(config.at_root(t["key_file"])):
+        return
+    run([sys.executable, os.path.join(BIN, "factory"), "tracker", "key"], cwd=config.root, env=dict(os.environ, FACTORY_TOML=config.path),
+        quiet=False)
+
+
+JOB = ("Put this factory together. The kit has a list for it, one step at a time: `factory step` shows it, `factory step next` asks for "
+       "the next step, and the kit does it within a minute or two and says how it went. Go on until the list is done; skip nothing. "
+       "When a step does not pass, its line says what is wrong: find the cause, mend it as your charter says (`factory repair` for a "
+       "fault of the kit's), and ask for the step again. What only the owner can mend goes to them in one line, by letter, and you "
+       "stop there. Start no other agent: that is the owner's, once the list is done.")
+
+
+def start_millwright(config):
+    import fleetagent
+    import repair
+    import restarts
+    stem = repair.millwright(config)
+    code, said = restarts.factory_up(config, ["up", "--job", stem], {"CLAUDE_ARGS": shlex.quote(JOB)})
+    if code == 3:                                # up already: its job as a letter
+        path = fleetagent.file_letter(config, stem, "put-together", "Put this factory together",
+                                      "a reply: once the list is done, or what stops it", JOB, next_free=True)
+        fleetagent.poke(config, stem, None, path)
+    elif code:
+        raise Wrong("the millwright did not start: %s" % (said or "factory-up exit %d" % code))
+
+
+def parts(plan, config, yes, out):
+    """What the owner's command does, in order: (what it says, do)."""
+    import restarts
+    st = read_state(config) or {}
+
+    def begin():
+        now = time.time()
+        env = {k: os.environ[k] for k in restarts.ENV_KEPT if os.environ.get(k)}
+        write_state(config, dict(read_state(config) or {}, begun=st.get("begun") or now, env=env, release=plan.release))
+
+    def the_spaces():
+        for line in make_spaces(config, plan.sources()):
+            out("   " + line)
+    return [("the folders the install writes into, and the millwright's", lambda: first_folders(config)),
+            ("the spaces' repositories", the_spaces),
+            ("release %s of the kit, with its parts that need root" % plan.release, lambda: install(config, plan.release, yes)),
+            ("the tracker's key", lambda: tracker_key(config)),
+            ("the timer that looks at the watcher each minute, a line of your crontab", lambda: set_timer(config)),
+            ("the record of what is left to do", begin),
+            ("the millwright", lambda: start_millwright(config))]
+
+
+def put_together(argv, out=print):
+    """-> exit code. Refusals as fleetlib's."""
+    import factory_config
+    refuse = lib().refuse
+    if argv == ["--example"]:
+        out(EXAMPLE.rstrip("\n"))
+        return 0
+    yes, dry = "--yes" in argv, "--dry-run" in argv
+    args = [a for a in argv if a not in ("--yes", "--dry-run")]
+    if len(args) != 1 or args[0].startswith("-"):
+        refuse(USAGE)
+    plan = Plan(args[0])
+    if plan.wrong:
+        refuse("the plan cannot be used:\n   " + "\n   ".join(plan.wrong))
+    os.environ["FACTORY_TOML"] = plan.toml
+    kept = os.path.join(folder(plan.config), "plan.toml")
+    again = os.path.exists(kept)
+    if again:
+        with open(kept, "rb") as h:
+            if h.read() != plan.raw:
+                refuse("this factory is being put together from another plan, kept at %s: what is in %s is its settings now; change "
+                       "that file, and run this with the plan as it was" % (kept, plan.toml))
+        st = read_state(plan.config) or {}
+        if st.get("ended"):
+            refuse("this factory was put together on %s: factory up starts it" % time.strftime("%Y-%m-%d", time.localtime(st["ended"])))
+    else:
+        wrong = refusals(plan)
+        if wrong:
+            refuse("nothing was written:\n   " + "\n   ".join(wrong))
+    config = factory_config.load(plan.toml) if os.path.exists(plan.toml) else plan.config
+    todo = parts(plan, config, yes, out)
+    out("%s, for %s, at %s%s" % (config.name, config.owner, config.root, ": gone on with where it stopped" if again else ""))
+    if not os.path.exists(plan.toml):
+        out("   %s will say:\n%s" % (plan.toml, "".join("      %s\n" % ln for ln in plan.text.splitlines() if ln).rstrip("\n")))
+    for name, s in config.spaces.items():
+        out("   the space %s, in the room %s: %s%s" % (name, s["room"], s["dir"], " from %s" % plan.sources()[name] if name in plan.sources() else ""))
+    for n, (what, _) in enumerate(todo, 1):
+        out("   %d  %s" % (n, what))
+    out("   then the millwright does the rest, step by step: %s" % ", ".join(n for n, _, _ in STEPS))
+    out("   no other agent starts until you type factory up")
+    if dry:
+        out("dry run: nothing changed.")
+        return 0
+    if not yes:
+        import fleetagent
+        if not fleetagent.confirm("Put it together?"):
+            out("nothing was done.")
+            return 0
+    import restarts
+    os.makedirs(folder(config), mode=0o700, exist_ok=True)
+    with restarts.worker(config, "together") as got:          # never beside a step the kit is doing, nor a second one of these
+        if not got:
+            refuse("the kit is doing a step of this factory's list (factory step): run this again when it is done")
+        if not again:
+            with open(kept + ".new", "wb") as h:
+                h.write(plan.raw)
+            os.replace(kept + ".new", kept)
+        for n, (what, do) in enumerate([("factory.toml", lambda: write_toml(plan))] + todo):
+            try:
+                do()
+            except Wrong as problem:
+                raise lib().Failed("%s: %s. Nothing after it was done; once it is mended, run this again: it goes on from here" % (
+                    what, problem)) from None
+            out("   ok  %s" % what)
+    out("the millwright is at work: `factory step`, in %s, shows how far it is; it writes you when the list is done or stops" % config.root)
+    return 0
+
+
+def put_together_main(argv, prog="factory put-together"):
+    """No factory is there yet to keep a run log, so the owner's shell is asked for here."""
+    why = "CLAUDECODE is set" if "CLAUDECODE" in os.environ else lib().owner_shell_refusal()
+    if why:
+        print("%s: refused: %s: this runs only from the owner's own shell" % (prog, why), file=sys.stderr)
+        return 2
+    try:
+        return put_together(argv)
+    except lib().Refused as refusal:
+        print("%s: refused: %s" % (prog, refusal), file=sys.stderr)
+        return 2
+    except (lib().Failed, Wrong, OSError, ValueError) as failure:
+        print("%s: error: %s" % (prog, failure), file=sys.stderr)
+        return 1
+
+
+# ---------------------------------------------------------------- the list
+
+def step_folders(config):
+    import fleetagent
+    steps, _ = fleetagent.plan_init(config, [])
+    do_steps(steps)
+    vault_repository(config)
+    return ["%d made" % len(steps) if steps else "all there"]
+
+
+def step_agents(config):
+    """Each agent's folder, and a page in each space that has none, as `factory new` gives them."""
+    import fleetagent
+    import fleetsettings
+    steps, _ = fleetagent.plan_init(config)
+    do_steps(steps)
+    for name, s in config.spaces.items():
+        page = os.path.join(s["dir"], "CLAUDE.md")
+        room = config.agents[s["room"]]
+        if os.path.isdir(s["dir"]) and not os.path.lexists(page):
+            values = fleetagent.values_for(config, s["room"], "trade", config.at_root(room["dir"]), room["model"], room["context"])
+            text = fleetagent.fill_text(fleetagent.template("component", "CLAUDE.md"), dict(values, component=name))
+            with open(page, "x", encoding="utf-8", newline="\n") as h:
+                h.write(text)
+    for stem in config.agents:
+        got = fleetsettings.status(config, stem)
+        if got["state"] != "in line":
+            raise Wrong("the settings of %s are not what factory.toml gives (%s): the owner runs `factory apply settings`" % (
+                stem, fleetsettings.WHY.get(got["state"], got["state"])))
+    return ["%s: %d files or folders made" % (", ".join(config.agents), len(steps))]
+
+
+def ask_fence(config, stem, tool, tool_input):
+    """What the installed dispatcher answers a session of an agent. -> (exit code, its words)."""
+    folder_ = config.at_root(config.agents[stem]["dir"])
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "FACTORY"))}
+    r = subprocess.run([config.ops["system_python"], os.path.join(os.path.expanduser(config.ops["dispatch_dir"]), "dispatch.py")],
+                       input=json.dumps({"tool_name": tool, "tool_input": tool_input, "cwd": folder_}), capture_output=True, text=True,
+                       env=dict(env, CLAUDE_PROJECT_DIR=folder_), timeout=60)
+    return r.returncode, r.stderr.strip()
+
+
+def step_fences(config):
+    """The installed fence, read back, then asked: each agent's own folder, and what is closed to it."""
+    import fleetkit
+    import reach
+    release = config.kit_release
+    again = "the owner runs `factory put-together` with the plan again, or `factory apply kit %s`" % release
+    if fleetkit.pinned_files(fleetkit.pin_dir(config)) != fleetkit.release_hooks(release):
+        raise Wrong("the hooks in %s are not %s's: %s" % (fleetkit.pin_dir(config), release, again))
+    if fleetkit.installed_text(config.ops["managed_settings"]) != json.dumps(fleetkit.managed_settings(config), indent=2) + "\n":
+        raise Wrong("the machine's managed settings (%s) are not %s's: %s" % (config.ops["managed_settings"], release, again))
+    closed = reach.of(config, KIT)
+    asked = 0
+    for stem, a in config.agents.items():
+        own = os.path.join(config.at_root(a["dir"]), ".factory", "probe.md")
+        code, said = ask_fence(config, stem, "Read", {"file_path": own})
+        if code:
+            raise Wrong("the fence refuses %s a file in its own folder: %s" % (stem, " ".join(said.split())[:300]))
+        for tool, path in [("Write", config.path)] + [(t, os.path.join(p, "probe.md")) for p, _ in closed.paths for t in ("Read", "Write")]:
+            code, said = ask_fence(config, stem, tool, {"file_path": path, "content": ""})
+            asked += 1
+            if code != 2 or "FAIL_CLOSED" in said:
+                raise Wrong("the fence does not hold %s from %s (%s): %s" % (stem, path, tool, " ".join(said.split())[:200] or "allowed"))
+    return ["%d agents, %d refusals asked for and given" % (len(config.agents), asked)]
+
+
+def step_environments(config):
+    import fleetagent
+    import restarts
+    rooms = [s for s in config.agents if config.env_name(s)]
+    if not rooms:
+        return ["no room has one"]
+    code, said = restarts.factory_up(config, ["envs", "--create"])
+    there = fleetagent.conda_envs()
+    r = subprocess.run([os.path.join(BIN, "factory-up"), "envs"], capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                       env=dict(os.environ, FACTORY_TOML=config.path))
+    bad = [ln.split()[0] for ln in r.stdout.splitlines() if ln.split() and ln.split()[-1] in ("missing", "INCOMPLETE")]
+    bad += [s for s in rooms if config.env_name(s) not in there and s not in bad]
+    if code or r.returncode or bad:
+        raise Wrong("the environment of %s is not whole: %s" % (", ".join(sorted(set(bad))) or "a room", said or "factory envs shows it"))
+    return [", ".join("%s (%s)" % (config.env_name(s), s) for s in rooms)]
+
+
+def step_spaces(config):
+    import fleetkit
+    import spaces
+    for name, s in config.spaces.items():
+        why = spaces.why_not(config, name)
+        if why:
+            raise Wrong(why)
+        if not spaces.has_branch(s["dir"], s["branch"]):
+            raise Wrong("the space %s has no branch %s" % (name, s["branch"]))
+        if fleetkit.hooks_path_of(s["dir"]) != fleetkit.trigger_dir(config):
+            raise Wrong("the merge trigger is not on the space %s: the owner runs `factory apply kit %s`" % (name, config.kit_release))
+    stray = spaces.unlisted(config)
+    untested = [n for n, s in config.spaces.items() if s["test"] is None]
+    return ["%d" % len(config.spaces)] + (["no test command yet: %s" % ", ".join(untested)] if untested else []) + (
+        ["repositories in a room that no space names, which take no order: %s" % ", ".join(str(x) for x in stray)] if stray else [])
+
+
+def step_monitor(config):
+    import monitorwatch
+    import restarts
+    if not config.monitor.get("enabled"):
+        return ["none (monitor.enabled is false)"]
+    if restarts.monitor_down(config, time.time()):
+        problem = restarts.restart_monitor(config)
+        if problem:
+            raise Wrong("the monitor does not come up: %s" % problem)
+    return ["up, %s, port %d" % (monitorwatch.session(config), config.monitor["port"])]
+
+
+def step_mcp(config):
+    import fleetagent
+    import fleetkit
+    import restarts
+    if not config.mcp["enabled"]:
+        return ["none (mcp.enabled is false)"]
+    if config.mcp["tmux_session"] not in fleetagent.tmux_sessions():
+        problem = restarts.restart_mcp(config, restarts.asked(config))
+        if problem:
+            raise Wrong("the MCP server does not come up: %s" % problem)
+    ok, line = fleetkit.mcp_line(config)
+    if not ok or not line.startswith("ok"):
+        raise Wrong(line)
+    return ["up, %s, port %d" % (config.mcp["tmux_session"], config.mcp["port"])]
+
+
+def step_desk(config):
+    t = getattr(config, "tracker", None) or {}
+    if not t.get("adapter"):
+        return ["no tracker: every notice goes to the owner's mailbox"]
+    import tracker
+    said = io.StringIO()
+    if tracker.check(config, said):
+        lines = [ln for ln in said.getvalue().splitlines() if ln.startswith("FAIL")]
+        raise Wrong("the tracker: %s" % (lines or [said.getvalue().strip()])[0])
+    return [said.getvalue().splitlines()[0]]
+
+
+def step_reach(config):
+    import reachcheck
+    led, blind = reachcheck.look(config)
+    if led:
+        raise Wrong("%s%s" % (led[0], "; and %d more (factory check reach)" % (len(led) - 1) if led[1:] else ""))
+    return ["nothing found that leads to a closed path or another factory", "%d things that cannot be proved: factory check reach lists "
+            "them" % len(blind)]
+
+
+def step_release(config):
+    """`factory verify`, which puts the install on the record once every part reads back."""
+    import fleetkit
+    said = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(said):
+            fleetkit.verify([], lib().Context(), config)
+    except (lib().Failed, lib().Refused) as problem:
+        lines = [ln.strip() for ln in said.getvalue().splitlines() if ln.strip().startswith("FAIL")]
+        raise Wrong("%s%s" % (lines[0] if lines else problem, "; and %d more (factory verify)" % (len(lines) - 1) if lines[1:] else "")) from None
+    return ["%s reads back whole" % config.kit_release]
+
+
+STEPS = (
+    ("folders", "the vault, the mailboxes and the run queue", step_folders),
+    ("agents", "each agent's folder, settings, subagents and skills", step_agents),
+    ("fences", "the installed fence read back, and asked", step_fences),
+    ("environments", "each room's environment", step_environments),
+    ("spaces", "each space's repository, branch and merge trigger", step_spaces),
+    ("monitor", "the monitor up and beating", step_monitor),
+    ("mcp", "the factory's MCP server up", step_mcp),
+    ("desk", "the owner's tracker answers", step_desk),
+    ("reach", "nothing of a room's leads to a closed path or another factory", step_reach),
+    ("release", "every part of the release reads back", step_release),
+)
+TWICE = 2                                # a step that fails this often is a letter to the owner
+
+
+def work(config, now=None):
+    """The kit's part: the step that is asked for, done. -> lines."""
+    import halt
+    st = read_state(config)
+    if not st or not st.get("begun") or not st.get("asked") or halt.door(config):
+        return []
+    name = st["asked"]
+    fn = next((f for n, _, f in STEPS if n == name), None)
+    steps = st.setdefault("steps", {})
+    was = steps.get(name) or {}
+    order = [n for n, _, _ in STEPS]
+    if fn is None or any(n not in steps_done(st) for n in order[:order.index(name)]):
+        st["asked"] = None
+        write_state(config, st)
+        return ["%s: not done: a step before it has not passed" % name]
+    began = time.time() if now is None else now
+    st["doing"] = {"step": name, "t": began}
+    write_state(config, st)
+    try:
+        said, problem = fn(config), None
+    except Wrong as wrong:
+        said, problem = [], " ".join(str(wrong).split())
+    except Exception as wrong:                    # a fault of the kit's: said as one, for the millwright to repair
+        said, problem = [], "%s: %s" % (type(wrong).__name__, " ".join(str(wrong).split()))
+    st = read_state(config) or st
+    st.pop("doing", None)
+    st["asked"] = None
+    done = began if now is not None else time.time()
+    if problem is None:
+        st["steps"][name] = {"t": done, "said": said}
+    else:
+        failed = (was.get("failed") or 0) + 1
+        st["steps"][name] = {"wrong": problem, "at": done, "failed": failed}      # one that passed before counts no more
+    over = problem is None and next_step(st) is None and not st.get("ended")
+    if over:
+        st["ended"] = done
+    write_state(config, st)
+    if problem is not None and st["steps"][name]["failed"] == TWICE:
+        tell(config, "put-together-%s" % name, "Putting the factory together stops at: %s" % name, "The step `%s` has not passed twice: %s\n\n"
+             "The millwright has it. Nothing after it is done until it passes; `factory step` shows the list." % (name, problem))
+    if over:
+        tell(config, "put-together-done", "The factory is put together: factory up starts it", "Every step of the list has passed:\n\n%s\n\n"
+             "Only the millwright runs. `factory up`, from your own shell, starts the rest. `factory check reach` lists what "
+             "could not be proved about the paths that are closed." % "\n".join(lines_of(st)))
+    return ["%s: %s" % (name, problem or "; ".join(said) or "ok")]
+
+
+def tell(config, slug, subject, text):
+    import repair
+    repair.tell_owner(config, slug, subject, text)
+
+
+def lines_of(st):
+    out = []
+    for name, what, _ in STEPS:
+        s = (st.get("steps") or {}).get(name) or {}
+        word = "ok  " if s.get("t") else "FAIL" if s.get("wrong") else "    "
+        if (st.get("doing") or {}).get("step") == name:
+            word = "now "
+        elif st.get("asked") == name:
+            word = "next"
+        out.append("%s %-13s %s%s" % (word, name, what, ": " + (s.get("wrong") or "; ".join(s.get("said") or [])) if s else ""))
+    return out
+
+
+def ask_step(config, name, wait=None, pause=time.sleep, clock=time.monotonic):
+    """`factory step next` or one by its name: asked for, then waited for. -> (lines, whether it did not pass)."""
+    import halt
+    import restarts
+    refuse = lib().refuse
+    st = read_state(config)
+    if not st or not st.get("begun"):
+        refuse("no factory is being put together here: the owner begins it with `factory put-together <plan>`")
+    if st.get("ended"):
+        refuse("the list is done: factory up, the owner's, starts the factory")
+    why = halt.door(config)
+    if why:
+        refuse(why)
+    order = [n for n, _, _ in STEPS]
+    if name != "next" and name not in order:
+        refuse("%r is no step (%s)" % (name, ", ".join(order)))
+    if st.get("asked"):
+        name = st["asked"]
+    else:
+        due = next_step(st)
+        name = due if name == "next" else name
+        if name not in steps_done(st) and name != due:
+            refuse("%s comes after %s, which has not passed: no step is skipped" % (name, due))
+        st["asked"] = name
+        write_state(config, st)
+        if "CLAUDECODE" not in os.environ:       # the owner's own shell may begin the kit's work; an agent's waits for the timer
+            restarts.spawn(config, "together")
+    wait = float(os.environ.get("FACTORY_STEP_WAIT", WAIT)) if wait is None else wait
+    end = clock() + wait
+    while True:
+        st = read_state(config) or {}
+        if st.get("asked") != name:
+            s = (st.get("steps") or {}).get(name) or {}
+            due = next_step(st)
+            if s.get("t"):
+                return ["ok   %s: %s" % (name, "; ".join(s.get("said") or [])),
+                        "next: %s (factory step next)" % due if due else "the list is done, and the owner has a letter: end your turn"], False
+            return ["FAIL %s: %s" % (name, s.get("wrong") or "it was not done"),
+                    "mend the cause, then: factory step next. Nothing after it is done until it passes"], True
+        if clock() >= end:
+            return ["%s is %s: `factory step` shows it; the kit begins one within a minute" % (
+                name, "under way" if st.get("doing") else "asked for and not begun yet")], False
+        pause(2)
+
+
+def step_body(argv, ctx):
+    config = lib().config()
+    if not argv:
+        st = read_state(config)
+        if not st or not st.get("begun"):
+            lib().refuse("no factory is being put together here")
+        for line in lines_of(st):
+            print(line)
+        print("done" if st.get("ended") else "next: %s" % next_step(st))
+        return
+    if len(argv) != 1:
+        lib().refuse(STEP_USAGE)
+    lines, failed = ask_step(config, argv[0])
+    for line in lines:
+        print(line)
+    if failed:
+        raise lib().Failed("the step did not pass")
