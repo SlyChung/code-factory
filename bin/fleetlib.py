@@ -340,15 +340,27 @@ def _folder(pid, proc="/proc", lsof="lsof"):
     return None
 
 
+def _at_a_terminal():
+    try:
+        os.close(os.open("/dev/tty", os.O_RDWR | os.O_NOCTTY))
+        return True
+    except OSError:
+        return False
+
+
 def in_repair_tests(proc="/proc"):
     """Whether a repair's tests on this very factory run this (repair.clean_env says so): in this process's environment, or, a
-    test having dropped it, in what a parent of it was started with. Another factory, a test's own throwaway one, is not it."""
+    test having dropped it, in what a parent of it was started with; or, one having left its parents too, tests are on record as
+    running now and this has no terminal (the owner without one, over ssh say, waits till they end). Another factory, a test's own throwaway one, is not it."""
     try:
         its = os.path.realpath(config().path)
     except factory_config.ConfigError:
         return False                             # no factory's settings here: no command of the factory the repair is of
     if os.environ.get("FACTORY_REPAIR_TESTS") == its:
         return True
+    import repair
+    if repair.testing(config()) and not _at_a_terminal():
+        return True                              # they run now, and nobody is at a terminal here: it may be one that left them
     wanted, seen, pid = b"FACTORY_REPAIR_TESTS=" + os.fsencode(its), set(), os.getpid()
     while pid > 0 and pid not in seen and len(seen) < 256:
         seen.add(pid)
@@ -370,7 +382,7 @@ def owner_shell_refusal(find=None):
     parents (an agent that dropped the variable), or parents that cannot be read (fails closed). v2.0.0 (part 6, K1): a
     repair's tests, which the kit runs for the millwright, are not the owner either, for the factory the repair is of."""
     if in_repair_tests():
-        return "a repair's tests run it"
+        return "a repair's tests run it, or run now and this has no terminal: run it again from one"
     try:
         found = (find or claude_ancestor)()
     except AncestryUnknown as unknown:

@@ -461,6 +461,9 @@ def poke(config, to, subject, path, line=None, plain=False, now=None):
         return "not poked: " + refused
     if (config.agents.get(to) or {}).get("type") == "planner":
         return "not poked: the planner is never typed to (one job a session, started by the kit: method/planning.md)"
+    import restarts                           # v2.0.0 (part 6, K1): a turn begun now would be ended half way
+    if restarts.quiet(config):
+        return ("%s: not sent: %s" if plain else "poke owed to %s (%s)") % (to, "the kit is starting the whole factory again")
     session = config.session(to)
     if session not in agents_up():
         return "%s: not sent: its session is not up" % to if plain else "poke owed to %s (not running)" % to

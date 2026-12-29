@@ -38,3 +38,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   are out of a repair's reach; a kit two factories run on is not repaired, and one's install refuses while the other has a repair in
   it; an install ends a restart the owner's down left behind; the MCP server is asked for again after a whole restart; a fault at a
   place told already can be told again on the next release.
+- 2026-12-29 part 6, K1, review 6: 4 findings, all fixed, 9 checks failing first. Who may run which command (`board.may`, `run_script`, the four
+  owner-only scripts) is out of a repair's reach; a repair's tests are on record while they run, so one that left its parents is no
+  owner either; no letter wakes an agent while the whole factory is started again; the diff applied is the text that was tested.

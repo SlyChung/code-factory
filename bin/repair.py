@@ -31,6 +31,7 @@ that fails leaves the kit as it was. A machine that stops half way: the next loo
 Everything here lives in <tools_dir>/repair/, written by these commands alone.
 """
 import ast
+import contextlib
 import datetime
 import hashlib
 import json
@@ -87,6 +88,10 @@ NEVER = (
     ("bin/fleet-seal", "a command that runs as root"),
     ("bin/fleetkit.py", "the installer"),
     ("bin/fleet-apply", "the installer"),
+    ("bin/fleet-env-promote", "a command that is the owner's alone"),
+    ("bin/fleet-repo-new", "a command that is the owner's alone"),
+    ("bin/fleet-agent-new", "a command that is the owner's alone"),
+    ("bin/fleet-agent-retire", "a command that is the owner's alone"),
     ("install.sh", "the installer"),
     ("bin/wayback.py", "the way back"),
     ("bin/halt.py", "the halt"),
@@ -99,10 +104,10 @@ NEVER = (
 # ... and, in any other file, the code that asks one of these: a changed line that names one, or a line inside a function
 # that does
 SENSITIVE = re.compile(r"\b(?:gate_is_shut|gate_shut|usage_gate|starts_held|pace_\w+|holding|owner_shell_refusal|owner_only|"
-                       r"owners_alone|owner_restart\w*|agents_run_it|session_agent|never_served|sudo|_signed_in|_cookie|_cookie_ok|_origin_ok|"
+                       r"owners_alone|may_run|run_script|owner_restart\w*|agents_run_it|session_agent|never_served|sudo|_signed_in|_cookie|_cookie_ok|_origin_ok|"
                        r"_guard|_login|_allowed_host|_public|_origins|_secure|_protected|"
                        r"_unauthorized|secret|_never|_served|may_act_as|compare_digest|\w+_refused|\w+_refusal|_device_post|token_matches|cookie_values|announce_login|devices_path|front_door|FrontDoor)\b|CLAUDECODE|CLAUDE_CODE_|"
-                       r"\bconfig\.(?:gate|halt|repair)\b|\bimport (?:halt|repair|restarts|lookout)\b|"
+                       r"\bconfig\.(?:gate|halt|repair)\b|\[[\"']may[\"']\]|\bimport (?:halt|repair|restarts|lookout)\b|"
                        r"\b(?:halt|repair|restarts|lookout)\.\w")
 
 
@@ -419,6 +424,45 @@ def clean_env():
     return dict(env, PYTHONDONTWRITEBYTECODE="1")
 
 
+@contextlib.contextmanager
+def tests_on_record():
+    """While a repair's tests run, a file of this process's says so: a test that left its parents and its environment behind
+    is still known by it (fleetlib.in_repair_tests)."""
+    import factory_config
+    try:
+        path = os.path.join(testing_dir(factory_config.load()), str(os.getpid()))
+    except factory_config.ConfigError:
+        path = None
+    if path:
+        write_json(path, {"t": time.time()})
+    try:
+        yield
+    finally:
+        if path and os.path.lexists(path):
+            os.remove(path)
+
+
+def testing_dir(config):
+    return os.path.join(folder(config), "testing")
+
+
+def testing(config):
+    """Whether a repair's tests run now on this factory: a record of a process that is still there."""
+    try:
+        pids = [int(n) for n in os.listdir(testing_dir(config)) if n.isdigit()]
+    except FileNotFoundError:
+        return False
+    for pid in pids:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            continue
+        except OSError:
+            pass
+        return True
+    return False
+
+
 def git(cwd, *args):
     env = dict(clean_env(), GIT_CEILING_DIRECTORIES=os.path.dirname(os.path.abspath(cwd)), GIT_CONFIG_NOSYSTEM="1",
                GIT_CONFIG_GLOBAL=os.devnull)
@@ -494,8 +538,9 @@ def run_tests(cwd, tests):
     tmp = tempfile.mkdtemp(prefix="rt-")          # its own, a tmux server's place with it: never the factory's
     env = dict(clean_env(), TMPDIR=tmp, TMUX_TMPDIR=tmp)
     try:
-        r = subprocess.run([sys.executable, "-B", "-m", "unittest"] + list(tests), cwd=cwd, capture_output=True,
-                           text=True, timeout=TEST_TIMEOUT, env=env, stdin=subprocess.DEVNULL)
+        with tests_on_record():                   # a session of its own: no terminal of the owner's is in it
+            r = subprocess.run([sys.executable, "-B", "-m", "unittest"] + list(tests), cwd=cwd, capture_output=True,
+                               text=True, timeout=TEST_TIMEOUT, env=env, stdin=subprocess.DEVNULL, start_new_session=True)
     except subprocess.TimeoutExpired:
         return 124, "timed out after %d s" % TEST_TIMEOUT
     finally:
@@ -519,7 +564,7 @@ def run_suites(cwd, base):
     if not os.path.isfile(os.path.join(cwd, "run_tests.py")):
         return 1, "the kit has no run_tests.py: its suites cannot be run"
     log = os.path.join(os.path.dirname(cwd), "suites.txt")
-    with open(log, "w+", encoding="utf-8", errors="replace") as h:
+    with open(log, "w+", encoding="utf-8", errors="replace") as h, tests_on_record():
         # a session of its own, ended whole: a run that is stopped leaves nothing behind it
         p = subprocess.Popen([sys.executable, "-B", "run_tests.py", "--changed", base, "--quiet"], cwd=cwd, stdout=h, stderr=h,
                              stdin=subprocess.DEVNULL, env=clean_env(), start_new_session=True)
@@ -1003,7 +1048,10 @@ def carry(config, pid, now=None, kit=KIT, suites=None, after=None):
     why = held(config, clock())
     if why:
         return ["%s waits: %s" % (pid, why)]
-    diff_file = proposal_path(config, pid, "diff")
+    own = tempfile.NamedTemporaryFile("wb", prefix="repair-", suffix=".diff")      # the text that was read and is tested, not the
+    own.write(p["diff_text"].encode("utf-8"))     # file on disk, which may be another by the time the suites are done
+    own.flush()
+    diff_file = own.name
     why = shared(config, kit)
     if why:
         return refused(config, p, why, clock())

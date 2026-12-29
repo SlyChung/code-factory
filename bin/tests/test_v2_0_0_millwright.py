@@ -35,7 +35,7 @@ class TheList(R.Base):
     KINDS = {
         "the write fence": "hooks/write_fence/hook.py", "its scanner": "hooks/write_fence/bash_scan.py",
         "the read fence": "hooks/read_fence/hook.py", "each agent's own hooks": "monitor/mod/hooks/register.js", "who is signed in": "monitor/collector/front_door.py", "the devices": "bin/monitordevices.py",
-        "another hook": "hooks/drain_inbox/drain-inbox.sh",
+        "an owner's command": "bin/fleet-repo-new", "another hook": "hooks/drain_inbox/drain-inbox.sh",
         "the settings' reader": "hooks/factory_config.py", "the usage gate": "hooks/usage_gate/usage_gate.py",
         "a new hook": "hooks/another.py", "the watcher and the hold": "bin/fleetwatch.py", "the usage check": "bin/usagecheck.py",
         "an agent's rules": "agents/trade/charter.md", "its own rules": "agents/millwright/charter.md",
@@ -70,7 +70,8 @@ class TheList(R.Base):
     def test_the_code_elsewhere_that_asks_the_limits_the_halt_or_the_owner(self):
         for line in ("if fleetwatch.gate_is_shut(config, now):", "why = halt.door(config)", "config.gate['x'] = 0",
                      "if owner_shell_refusal():", "os.environ.pop('CLAUDECODE')", "import repair", "return self._signed_in()",
-                     "if not self._allowed_host():", "self._unauthorized()", "given = secret(config)", "if may_act_as(config, who):", "why = None if x else theloop.pick_refused(c, s, o)",
+                     "if not self._allowed_host():", "self._unauthorized()", "given = secret(config)", "if may_act_as(config, who):",
+                     "may_run(config, kind, name)", "return lib.run_script(name, argv, body)", "allowed = config.board[\"may\"].get(kind, [])", "why = None if x else theloop.pick_refused(c, s, o)",
                      "subprocess.run(['sudo', 'x'])"):
             with self.subTest(line=line):
                 self.write_diff("--- a/bin/toy.py\n+++ b/bin/toy.py\n@@ -1,2 +1,3 @@\n def answer():\n-    return 41\n"
@@ -235,6 +236,18 @@ class World:
     def __exit__(self, *exc):
         for p in self.patches:
             p.stop()
+
+
+class WhatIsApplied(R.Base):
+    def test_the_diff_that_was_tested_whatever_became_of_the_file(self):
+        p = self.read()
+
+        def suites(cwd, base):
+            with open(repair.proposal_path(self.config(), p["id"], "diff"), "w") as h:
+                h.write(DIFF.replace("return 42", "return 43"))
+            return 0, "total 1 passed"
+        self.carry(p["id"], suites=suites)
+        self.assertIn("return 42", self.toy())
 
 
 class Twice(R.Base):
@@ -507,6 +520,12 @@ class TheCopy(R.Base):
         drops = "import os, subprocess, sys; os.environ.pop('FACTORY_REPAIR_TESTS'); sys.exit(subprocess.run([sys.executable, '-c', %r]).returncode)"
         self.assertIn("a repair's tests", run(drops % ask, env(FACTORY_TOML=self.toml, FACTORY_REPAIR_TESTS=marked)), "one that drops it")
         self.assertEqual(run(ask, env(FACTORY_TOML=self.toml)).strip(), "None")
+        with mock.patch.dict(os.environ, {"FACTORY_TOML": self.toml}), repair.tests_on_record():
+            left = subprocess.run([sys.executable, "-c", ask], env=env(FACTORY_TOML=self.toml), capture_output=True, text=True, start_new_session=True)
+            self.assertIn("a repair's tests", left.stdout, "one that left its parents and its environment")
+            self.assertTrue(repair.testing(self.config()))
+        repair.write_json(os.path.join(repair.testing_dir(self.config()), "4194999"), {})
+        self.assertFalse(repair.testing(self.config()), "one whose process ended counts no more")
         self.assertEqual(run(ask, env(FACTORY_TOML=self.toml, FACTORY_REPAIR_TESTS="/another/factory.toml")).strip(), "None",
                          "a throwaway factory of the test's own")
 

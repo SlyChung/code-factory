@@ -185,6 +185,14 @@ class TheWhole(R.Base):
                 self.assertEqual((state, "MCP server" in said), ("done", False) if comes_up else ("failed", True), said)
                 self.assertIn("begin mcp", w.said())
 
+    def test_no_letter_wakes_an_agent_while_it_lasts(self):
+        import fleetagent
+        import restarts
+        restarts.begin(self.config(), "settle", ["builders"])
+        with World(self), mock.patch("typist.send", side_effect=AssertionError("typed")):
+            self.assertIn("poke owed to builders", fleetagent.poke(self.config(), "builders", None, "x"))
+            self.assertIn("not sent", fleetagent.poke(self.config(), "builders", None, "x", plain=True))
+
     def test_with_no_monitor_every_agent_that_is_up_is_in_a_turn(self):
         import fleetfresh
         import restarts
