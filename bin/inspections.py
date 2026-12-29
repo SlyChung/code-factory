@@ -614,8 +614,8 @@ def _never_taken(rec, x, was, path, stand, name, crews, of):
     import places
     import testtags
     here = [y for y in rec.orders.values() if y.get("kind") != "built" and (name is None or not _elsewhere(places.repo_of(rec, y), name, crews))]
-    wrote = [y for y in here if y["id"] == x["id"] or y.get("status") == "withdrawn"]
-    if not any(testtags.first_written(path, was, [c for c, kind, _ in reported(y) if kind == TESTS], stand, y.get("picked_at")) for y in wrote):
+    wrote = sorted((y for y in here if y["id"] == x["id"] or y.get("status") == "withdrawn"), key=lambda y: board.order_number(y["id"]))
+    if not testtags.first_written(path, was, [(c, y.get("picked_at")) for y in wrote for c, kind, _ in reported(y) if kind == TESTS], stand):
         return False
     return not any(testtags.holds(path, c, was) for z in here if of & set(board.coverable(rec, z)) for c in _taken(z))
 

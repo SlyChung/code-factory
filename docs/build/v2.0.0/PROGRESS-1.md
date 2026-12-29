@@ -194,3 +194,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   taken, are frozen for nobody.
 - 2026-12-29 K4 and K5, the thirteenth review: 4 findings, all real and all in the twelfth's fix, replaced by one rule (4 tests failing on the
   code before): a test is an order's to mend while no inspector confirmed an order for its requirement with it there; a moved test is the same.
+- 2026-12-29 K4 and K5, the fourteenth review: 2 findings, both real and fixed (2 tests failing on the code before): a replacement that was
+  denied too mends its test, however many were confirmed between; the owner's own ruling keeps the commit it is on, as an answer's does.

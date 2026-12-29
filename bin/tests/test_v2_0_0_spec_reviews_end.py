@@ -225,5 +225,33 @@ class TheThirteenthReview(S.Spec):
         self.filed(other, self.answer(other))
 
 
+class TheFourteenthReview(S.Spec):
+    MEND, no, again = TheTwelfthReview.MEND, TheTwelfthReview.no, TheThirteenthReview.again
+
+    def setUp(self):
+        super().setUp()
+        self.confirmed(covers=(R2,), two=page(test(R2, "assert clock() == 2", "two")))
+
+    def test_the_replacement_mends_it_too_however_often(self):
+        first = self.order(one=page(test(R1)))
+        self.no(first)
+        self.again(first, **{"x.txt": "1\n"})
+        self.no(first, on="named")
+        self.confirmed(covers=(R2,), more=page(test(R2, name="more")))
+        other = self.order(one=page(test(R1, self.MEND)))
+        self.board.withdraw(self.vault, first, other, "planner", NOW)
+        self.no(other)
+        self.confirmed(covers=(R2,), three=page(test(R2, name="three")))
+        self.again(other, **{"tests/test_one.py": page(test(R1, "assert clock() == 10"))})
+        self.filed(other, self.answer(other))
+
+    def test_an_order_the_owner_denied_mends_its_own_too(self):
+        first = self.order(one=page(test(R1)))
+        self.board.rule(self.vault, first, "deny", "it checks nothing", "owner", NOW, failed=[R1])
+        self.confirmed(covers=(R2,), more=page(test(R2, name="more")))
+        self.again(first, **{"tests/test_one.py": page(test(R1, self.MEND))})
+        self.filed(first, self.answer(first))
+
+
 if __name__ == "__main__":
     unittest.main()

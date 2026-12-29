@@ -230,16 +230,15 @@ def holds(repo, sha, test):
         t.where.split("::", 1)[1] == name and stands(t, test) for t in (tagged(repo, sha) or ([], []))[0])
 
 
-def first_written(repo, test, reports, commits, since):
-    """Whether an order wrote this test, as it reads, new: at the first of its reports (its commits, oldest first) that has one there,
-    neither what that stands on of the accepted ones nor, with none, what its work started from has it, there or in another file."""
+def first_written(repo, test, reports, commits):
+    """Whether some report wrote this test new, and that or a later one as it reads: neither what it stands on of the accepted commits nor,
+    with none, what its work started from has it, there or in another file. reports: [(commit, when its order was picked)], oldest first."""
     path = test.where.split("::", 1)[0]
-    its = [(c, t) for c, t in ((c, (at(repo, c, path) or {}).get(test.where)) for c in reports) if t]
-    if not any(_same(t, test) for _, t in its):
-        return False
-    c, t = its[0]
-    return not any((at(repo, b, path) or {}).get(test.where) or holds(repo, b, t)
-                   for b in bases(repo, c, commits) or [_before(repo, c, since)] if b)
+    its = [(c, since, t) for c, since, t in ((c, since, (at(repo, c, path) or {}).get(test.where)) for c, since in reports) if t]
+    while its and not _same(its[-1][2], test):                # later than the text it has
+        its.pop()
+    return any(not any((at(repo, b, path) or {}).get(test.where) or holds(repo, b, t)
+                       for b in bases(repo, c, commits) or [_before(repo, c, since)] if b) for c, since, t in its)
 
 
 def changes(repo, sha, commits, beside=None, since=None):

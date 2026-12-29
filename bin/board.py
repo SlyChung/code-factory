@@ -1751,9 +1751,9 @@ def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reo
                                                "tests": report.get("tests", {})}
         else:
             _move(o, "done", "rule", now)
-        o.setdefault("rulings", []).append(dict({"verdict": verdict, "by": who, "at": now},
-                                                **dict({"failed": failed} if verdict == "deny" else {},
-                                                       **more.get("ruling", {}))))
+        sha = (o.get("report") or {}).get("commit")          # v2.0.0 (K4): the owner's own ruling says which report it is on, too
+        ruling = {"verdict": verdict, "by": who, "at": now, **({"commit": sha} if sha else {}), **({"failed": failed} if verdict == "deny" else {})}
+        o.setdefault("rulings", []).append({**ruling, **more.get("ruling", {})})
         extra = list(more.get("extra", []))
         if verdict == "confirm" and not o.get("covers") and o.get("kind") in ("tests", "code", "one"):
             o["covers"] = coverable(rec, o)       # v2.0.0 (K4): what it was judged by, whatever its task lists later
