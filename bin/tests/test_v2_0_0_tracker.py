@@ -55,6 +55,10 @@ NOW = 1800000000.0
 MIN, HOUR = 60, 3600
 
 
+PASS = ("import sys; sys.path[:0] = [%r]; import fleetlib; fleetlib.claude_ancestor = lambda *a, **k: None; "
+        "import tracker; sys.exit(tracker.main(['pass']))")
+
+
 class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="tracker-"))
@@ -64,6 +68,11 @@ class Base(unittest.TestCase):
         patch = mock.patch.dict(os.environ, {"FACTORY_TOML": self.toml})
         patch.start()
         self.addCleanup(patch.stop)
+        os.environ.pop("CLAUDECODE", None)        # these run below a session too: the pass's own refusal has its tests
+        for patch in (mock.patch.object(fleetlib, "claude_ancestor", lambda *a, **k: None),
+                      mock.patch.object(tracker, "PASS", [sys.executable, "-c", PASS % BIN], create=True)):
+            patch.start()
+            self.addCleanup(patch.stop)
         self.far = trackers.Tracker().start()
         self.addCleanup(self.far.stop)
         self.config = self.settings()
@@ -1471,6 +1480,68 @@ class TheTwelfthReview(Base):
                 fleetlib, "claude_ancestor", lambda *a, **k: "claude, process 7"):
             self.assertEqual(tracker.main(["pass"], err=io.StringIO()), 2)
         self.assertEqual(self.far.asked, [])
+
+
+class TheThirteenthReview(Base):
+    """What the thirteenth review of it found."""
+
+    def test_an_address_that_never_answers_and_one_that_does(self):
+        self.settings(more="timeout_seconds = 2")
+        connect = socket.socket.connect
+
+        def reach(sock, where):
+            if where[0] == "127.0.0.2":
+                time.sleep(sock.gettimeout())
+                raise TimeoutError
+            return connect(sock, where)
+        both = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, self.far.port)) for ip in ("127.0.0.2", "127.0.0.1")]
+        with mock.patch.object(socket, "getaddrinfo", lambda *a, **k: both), mock.patch.object(
+                socket.socket, "connect", reach, create=True):
+            with tracker.client(self.config) as session:
+                session.open()
+
+    def test_a_stream_that_only_pings_is_no_answer(self):
+        self.settings(more="timeout_seconds = 1")
+        answer = self.far.answer
+
+        def pings(http, m):
+            if m["method"] != "tools/call":
+                return answer(http, m)
+            self.far.calls.append(m)
+            http.send_response(200)
+            http.send_header("Content-Type", "text/event-stream")
+            http.end_headers()
+            http.close_connection = True
+            for _ in range(30):
+                http.wfile.write(b": ping\n\n")
+                time.sleep(0.1)
+        self.far.answer = pings
+        self.ask()
+        self.ask(key="q2", title="Which glue?")
+        self.pass_()
+        self.assertEqual(len(self.far.calls), 1)
+        self.assertIn("no answer since", self.health()["text"])
+
+    def test_a_value_as_a_shell_reads_it(self):
+        word = "plain" + "words"
+        for line in ("DB_PASSWORD=%s;", "DB_PASSWORD=%s; export DB_PASSWORD", "PGPASSWORD=%s OTHER=1", "OTHER=1 PGPASSWORD=%s",
+                     "DB_PASSWORD='pla'\\''%s'", "DB_PASSWORD=pre\"%s\""):
+            with self.subTest(line=line):
+                with open(os.path.join(self.tmp, ".env"), "w") as h:
+                    h.write("A=1\n%s\n" % line % word)
+                said = {"DB_PASSWORD='": "pla'" + word, "DB_PASSWORD=p": "pre" + word}.get(line[:13], word)
+                self.assertIn("secret files", outgoing.refusal(self.config, "it is %s here" % said) or "")
+
+    def test_no_refusal_of_the_settings_repeats_what_may_be_the_key(self):
+        word = "plain" + "words"
+        table = trackers.SETTINGS.format(port=1, find="", more="%s")
+        address = "http://127.0.0.1:1/mcp"
+        for tables in (table % ('key_value = "Bearer %s"' % word), table % ('key_header = "X %s"' % word),
+                       (table % "").replace(address, "https://a:%s@tracker.example.invalid/mcp" % word),
+                       (table % "").replace(address, "http://tracker.example.invalid/mcp?key=%s" % word)):
+            with self.subTest(tables=tables), self.assertRaises(factory_config.ConfigError) as refused:
+                self.settings(tables=tables)
+            self.assertNotIn(word, str(refused.exception))
 
 
 class WithNoTracker(Base):

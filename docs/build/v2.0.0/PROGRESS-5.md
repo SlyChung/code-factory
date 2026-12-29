@@ -59,3 +59,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K1, the twelfth review: 3 findings, all real, each fixed (3 of 3 new tests failing on the commit before). An
   older 3.11 or 3.12 reads a whole answer as whole; a `.env` setting is read however it is named, and a line that reads as no
   setting is itself looked for; the pass is refused below a session, as the other `tracker` commands are.
+- 2026-12-29 K1, the thirteenth review: 5 findings, all real, each fixed (4 of 4 new tests failing on the commit before; the
+  fifth was the tests themselves, red below a session, and 154 of 154 pass there now). A dead address of the tracker's never
+  has all of a call's time; a stream that only pings is no answer; a `.env` value is looked for as a shell reads it too; no
+  refusal of the settings repeats what may be the key, typed in the wrong place.

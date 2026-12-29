@@ -812,6 +812,7 @@ def health_at(path, tz=None):
 
 # ---------------------------------------------------------------- the watcher's side
 
+PASS = [sys.executable, os.path.join(BIN, "tracker.py"), "pass"]
 RUNNING = []                             # the pass this watcher started last
 
 
@@ -831,7 +832,7 @@ def start_pass(config, now):
             return []
     env = dict(os.environ, FACTORY_TOML=config.path)
     env.pop("CLAUDECODE", None)                   # the watcher's own, however it was started
-    RUNNING[:] = [subprocess.Popen([sys.executable, os.path.join(BIN, "tracker.py"), "pass"], env=env, stdin=subprocess.DEVNULL,
+    RUNNING[:] = [subprocess.Popen(PASS, env=env, stdin=subprocess.DEVNULL,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)]
     return []
 

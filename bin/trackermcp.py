@@ -117,6 +117,23 @@ class Client:
             raise TimeoutError
         return left
 
+    def _reach(self, address, *_):
+        """A connection to the first of the host's addresses that takes one: a dead one never has all the time there is."""
+        found = socket.getaddrinfo(*address, 0, socket.SOCK_STREAM)
+        for n, (family, kind, proto, _, where) in enumerate(found, 1):
+            sock = None
+            try:
+                sock = socket.socket(family, kind, proto)
+                sock.settimeout(self.left() if n == len(found) else min(10, self.left() / (len(found) - n + 1)))
+                sock.connect(where)
+                return sock
+            except OSError:
+                if sock is not None:
+                    sock.close()
+                if n == len(found):
+                    raise
+        raise OSError("it has no address")
+
     # ------------------------------------------------------------ one message
 
     def _post(self, message, extra=()):
@@ -137,6 +154,7 @@ class Client:
                 kind = http.client.HTTPSConnection if self.secure else http.client.HTTPConnection
                 more = {"context": ssl.create_default_context()} if self.secure else {}
                 conn = kind(self.host, self.port, timeout=self.left(), **more)
+                conn._create_connection = self._reach
                 conn.connect()
                 left = self.left()
             except (OSError, http.client.HTTPException, UnicodeError) as problem:
@@ -172,6 +190,7 @@ class Client:
             if not chunk:
                 if whole:                         # fewer bytes than it said
                     raise http.client.IncompleteRead(b"")
+                self.left()                       # ended by the hang-up at the deadline, and not by the tracker
                 return
             size += len(chunk)
             if size > CAP:

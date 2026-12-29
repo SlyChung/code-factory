@@ -9,6 +9,7 @@ import glob
 import ipaddress
 import os
 import re
+import shlex
 
 import closing
 import never_served
@@ -42,18 +43,24 @@ def secret_files(config):
 
 
 def _readings(value, rest):
-    """What a setting's value may be, as one program or another reads the file: as it stands or with its escapes undone,
-    to the first quote or to the first not escaped, which may be lines below; and each line of a long one. rest: the
-    value and all that follows it."""
+    """What a setting's value may be, as one program or another reads the file: as it stands, as a shell's word, to the
+    first quote or to the first not escaped (which may be lines below), with its escapes undone; and each line of a long
+    one. rest: the value and what follows it."""
     found = {re.split(r"\s+#", value)[0]}
+    word = shlex.shlex(rest, posix=True, punctuation_chars=True)
+    word.whitespace_split, word.commenters = True, ""
+    try:
+        found.add(word.get_token() or "")
+    except ValueError:                            # a quote that never closes
+        pass
     if value[0] in "\"'":
         quote = value[0]
-        found = {value[1:value.index(quote, 1)]} if quote in value[1:] else found
+        found |= {value[1:value.index(quote, 1)]} if quote in value[1:] else set()
         long = re.match(r"%s((?:\\.|[^\\%s])*)%s" % (quote, quote, quote), rest, re.S)
         if long:
-            found |= {long.group(1)} | set(long.group(1).splitlines())
-    found |= {re.sub(r"\\(.)", r"\1", v) for v in found} | {
-        line for v in found for line in v.replace("\\r", "").split("\\n")}
+            found.add(long.group(1))
+    found |= {re.sub(r"\\(.)", r"\1", v, flags=re.S) for v in found}
+    found |= {line for v in found for line in v.replace("\\r", "").replace("\\n", "\n").splitlines()}
     return sorted(v.strip() for v in found)
 
 
@@ -72,13 +79,15 @@ def _values(path):
         name, value = m.groups() if m else ("", line.strip())       # a line that reads as no setting is itself looked for
         if not value:
             continue
-        for value in _readings(value, "\n".join([value] + whole[at + 1:])):
-            if SECRET_NAME.search(name) and len(value) >= 6 or (
-                    len(value) >= 12 and re.search(r"\d", value) and re.search(r"[A-Za-z]", value)):
-                yield value
-            inside = re.search(r"://[^\s/:@]*:([^\s/@]{6,})@", value)   # an address with its password in it
-            if inside:
-                yield inside.group(1)
+        more = [(m.group(1), m.group(2)) for m in re.finditer(r"[\s;&]([\w.-]+)=(?=(\S.*))", value)]     # A=1 B=2, as a shell has it
+        for name, value in [(name, value)] + more:
+            for value in _readings(value, "\n".join([value] + whole[at + 1:at + 200])):
+                if SECRET_NAME.search(name) and len(value) >= 6 or (
+                        len(value) >= 12 and re.search(r"\d", value) and re.search(r"[A-Za-z]", value)):
+                    yield value
+                inside = re.search(r"://[^\s/:@]*:([^\s/@]{6,})@", value)   # an address with its password in it
+                if inside:
+                    yield inside.group(1)
 
 
 def _rows(text):

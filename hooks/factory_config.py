@@ -1066,6 +1066,7 @@ class Config:
         def no(what):
             raise ConfigError("%s: tracker.%s (docs/tracker.md)" % (self.path, what))
         tools = self.at_root(self.layout["tools_dir"])
+        # a refusal never repeats what may be the key itself, put in the wrong place
         t.setdefault("key_file", self.layout["tools_dir"] + "/tracker/tracker.key")
         if not (isinstance(t["key_file"], str) and t["key_file"] and os.path.realpath(
                 self.at_root(t["key_file"])).startswith(os.path.realpath(tools) + os.sep)):
@@ -1080,15 +1081,15 @@ class Config:
             if not least <= t[key] <= most:
                 no("%s %r is a number from %d to %d" % (key, t[key], least, most))
         if t["key_header"] and not re.fullmatch(r"[A-Za-z0-9!#$%&'*+.^_`|~-]+", t["key_header"]):
-            no("key_header %r is a header name, like Authorization" % t["key_header"])
+            no("key_header is a header name, like Authorization")
         if not (t["key_value"].isascii() and t["key_value"].isprintable()):
-            no("key_value %r is one line of plain characters, {key} where the key goes" % t["key_value"])
+            no("key_value is one line of plain characters, {key} where the key goes")
         if t["adapter"] is None:
             if len(t) > len(DEFAULTS["tracker"]) + 1 or t["url"] is not None:
                 no("adapter is not set, and the rest of the table is: set adapter = \"mcp\", or take the table out")
             return
         if not (t["key_header"] and "{key}" in t["key_value"] or "{key}" in (t["url"] or "")):
-            no("key_value %r has no {key}, nor has url: the key itself is in its own file, never here" % t["key_value"])
+            no("key_value has no {key}, nor has url: the key itself is in its own file, never here")
         if t["adapter"] != "mcp":
             no("adapter %r is \"mcp\", an MCP server over HTTP: the one adapter the kit has" % t["adapter"])
         from urllib.parse import urlsplit
@@ -1098,9 +1099,9 @@ class Config:
         except ValueError:
             host = None
         if not host or not t["url"].isascii() or not t["url"].isprintable() or " " in t["url"] or set("@{") & set(url.netloc) or url.fragment:
-            no("url %r is the tracker's address, like https://tracker.example.invalid/mcp" % t["url"])
+            no("url is the tracker's address, like https://tracker.example.invalid/mcp")
         if url.scheme != "https" and not (url.scheme == "http" and host in ("127.0.0.1", "::1", "localhost")):
-            no("url %r is https: the key goes over it (plain http only to this machine's own address)" % t["url"])
+            no("url is https: the key goes over it (plain http only to this machine's own address)")
         for name in ("progress", "notice", "takedown"):
             if name not in t:
                 no("%s is required: [tracker.%s] with its tool and args" % (name, name))
