@@ -55,10 +55,17 @@
     a.items.forEach(function (it) { since[it.kind + ":" + it.id] = it.since || 0; });
     Object.keys(S.notes).forEach(function (k) {
       var said = S.notes[k];
-      if (!said.unknown || S.sending[k]) return;
-      said.unknown = false;
-      said.text = W.answerFound(said.since === since[k], said.words);
-      if (!(k in since)) said.bad = false;
+      if (S.sending[k]) return;
+      var first = said.fresh, lost = said.unknown;     // the first read after the send
+      said.fresh = said.unknown = false;
+      if (lost) {
+        said.text = W.answerFound(said.since === since[k], said.words);
+        if (!(k in since)) said.bad = false;
+      }
+      if (first && said.bad && k in since && said.since !== since[k]) {      // raised to him again meanwhile: told on its new card
+        if (!lost) said.text += " You wrote: " + said.words;
+        said.since = since[k];
+      }
     });
     Object.keys(S.drafts).forEach(function (k) { if (!S.sending[k] && S.drafts[k].since !== since[k]) delete S.drafts[k]; });
     Object.keys(S.notes).forEach(function (k) { if (k in since && !S.sending[k] && S.notes[k].since !== since[k]) delete S.notes[k]; });
@@ -90,9 +97,10 @@
         var got = W.answerResult(res.s, res.j);
         got.since = it.since;
         got.words = text;
+        got.fresh = true;
         S.notes[it.key] = got;
         if (got.settled) { delete S.drafts[it.key]; keepDrafts(); }
-      }, function () { S.notes[it.key] = Object.assign(W.answerResult(0, null), { since: it.since, words: text }); })
+      }, function () { S.notes[it.key] = Object.assign(W.answerResult(0, null), { since: it.since, words: text, fresh: true }); })
       .then(function () { S.sending[it.key] = false; render(it.key); fetchAnswers(); fetchWork(); });
   }
 

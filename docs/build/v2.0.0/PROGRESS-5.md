@@ -176,3 +176,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   no room for leaves no half of itself.
 - 2026-12-29 K3 and K5, the fourteenth review: 2 findings, both real, fixed (3 tests fail on the commit before). Each answer to a gap
   is an order of its own, by its time; a question note in `Questions/Later/` holds no goal.
+- 2026-12-29 K3 and K5, the fifteenth review: 1 finding, real, fixed (1 page test fails on the commit before). An answer refused
+  because its gap was raised again is told on the new card, with his words.

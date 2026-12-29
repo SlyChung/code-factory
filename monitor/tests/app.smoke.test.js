@@ -2867,6 +2867,27 @@ test("Board: words typed for a gap's first raising are not in the box of its sec
   assert.equal(askBtn(askCards(h.ids)[0], /Send this answer/).disabled, true);
 });
 
+test("Board: an answer refused because the gap was raised again is told on the new card, his words with it", async () => {
+  const gap = (since) => askedSample([{ kind: "gap", id: "gap7", text: "Which tick?", holds: [], since, choices: ["the next"] }]);
+  const refused = () => answerJson({ error: "gap7 was raised to you again since: read what it asks now, then answer" }, 409);
+  for (const [post, re] of [[refused, /Not written: gap7 was raised to you again since.*You wrote: the next/],
+    [() => Promise.reject(new Error("lost")), /No longer waiting: your answer was written.*You wrote: the next/]]) {
+    let list = gap(1000);
+    const h = await boot(null, { hash: "#/board", work: okWork(), answers: () => answerJson(list), post });
+    await h.settle();
+    clickOn(cls(askCards(h.ids)[0], "wk-q-pick")[0]);
+    list = gap(5000);
+    clickOn(askBtn(askCards(h.ids)[0], /Send this answer/));
+    await h.settle();
+    assert.match(text(askCards(h.ids)[0]), re);
+    assert.equal(cls(askCards(h.ids)[0], "wk-q-own")[0].value, "");
+    list = gap(9000);
+    h.advance(61);
+    await h.settle();
+    assert.doesNotMatch(text(bd(h.ids)), /You wrote/, "and gone with the next raising");
+  }
+});
+
 test("Board: an older read of the questions, back late, changes nothing", async () => {
   const waiting = [];
   const h = await boot(null, { hash: "#/board", work: okWork(), answers: () => new Promise((r) => waiting.push(r)) });
