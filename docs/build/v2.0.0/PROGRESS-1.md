@@ -291,3 +291,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   spec's change that names no requirement covers its task's, and is not asked for again.
 - 2026-12-29 K4 and K5, the fiftieth review: 1 finding, real and fixed (1 test failing on the code before): what an order was written for
   is worked out in one place (`board.written_for`), for the task, the planner's list and the board of gaps.
+- 2026-12-29 K4 and K5, the fifty-first review: 1 finding, real and fixed (2 tests failing on the code before): a test from before the
+  factory may change when the spec changed its requirement in place: since it was checked or said met, or since the list of old tags
+  named it, which the vault's history tells. Where nothing tells, it stays as it is.

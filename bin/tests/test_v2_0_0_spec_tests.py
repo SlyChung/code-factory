@@ -5,6 +5,7 @@ the spec changed what it proves.
     python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_spec_tests.py'
 """
 import os
+import subprocess
 import sys
 import unittest
 import unittest.mock
@@ -321,6 +322,34 @@ class OldTags(Spec):
         self.not_ruled(oid, self.answer(oid), "test_two (%s) is changed" % R2)
         self.git("checkout", "-q", "HEAD~1")
         self.confirmed(other, old=page(test(R1, "assert clock() == 3"), two))
+
+    def changed_in_place(self, may):
+        """The spec changes R1 where it stands; an order that covers it rewrites its older test."""
+        self.spec(words={R1: "The clock shall commit twice."})
+        self.board.unmeet(self.vault, NOW)
+        oid = self.order(old=page(test(R1, "assert clock() == 3"), test("p1-t2-r2", "assert clock() == 2", "two")), covers=(R1,))
+        self.assertIn("frozen tests it may change: %s" % ("those of ^%s" % R1 if may else "none"), "\n".join(self.ins.brief(self.config(), oid)))
+        if may:
+            self.filed(oid, self.answer(oid))
+
+    def test_one_the_spec_changed_in_place_since_the_list_named_it(self):
+        """The fifty-first review: the words when the list took it up are in the vault's history."""
+        def kept(what):
+            for args in (["add", "-A"], ["-c", "user.name=x", "-c", "user.email=x@x", "commit", "-qm", what]):
+                subprocess.run(["git", "-C", self.vault] + args, check=True, capture_output=True)
+        subprocess.run(["git", "init", "-q", self.vault], check=True)
+        self.listed(("p1-t2-r1", R1), ("p1-t2-r2", R2))
+        kept("the list")
+        self.changed_in_place(True)
+
+    def test_one_the_spec_changed_in_place_since_it_was_said_met(self):
+        self.listed(("p1-t2-r1", R1), ("p1-t2-r2", R2))
+        self.board.met(self.vault, R1, "x:1", "planner", NOW)
+        self.changed_in_place(True)
+
+    def test_one_the_kit_cannot_tell_of_stays_as_it_is(self):
+        self.listed(("p1-t2-r1", R1), ("p1-t2-r2", R2))
+        self.changed_in_place(False)
 
     def test_the_same_words_for_an_old_tag_and_a_new_one_refuse_the_list(self):
         self.listed(("p1-t2-r1", R1), ("t1302-r1", R2))

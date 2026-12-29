@@ -21,6 +21,7 @@ import collections
 import hashlib
 import os
 import re
+import subprocess
 import sys
 
 KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -38,7 +39,7 @@ SAYS_RE = re.compile(r"^(?:(?P<added>Added, as) (?P<a>[a-z0-9-]+-r[0-9]+):|(?P<c
                      r"|(?P<removed>Removed:) (?P<r>[a-z0-9-]+-r[0-9]+)|Prose(?: removed)?(?:, (?:to read|added))?:)\s*$")
 REQ_ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*-r[0-9]+")
 OLD_TAGS = "Board/Old tags.md"                            # K5: tests written before this factory, by the tags they carry
-KEPT = ("says", "said_at", "past")        # what the record keeps of a task's entry and its note does not show
+KEPT = ("says", "said_at", "past", "was")        # what the record keeps of a task's entry and its note does not show
 NO_ROW = "removed from the spec: its tests order retires its tests, and nothing of it is judged here"
 NO_TESTS = "it had no test to retire"
 SETTLED = "  removed:: the spec drops it: " + NO_TESTS
@@ -93,10 +94,43 @@ def of_page(text, page, path=""):
     return out
 
 
+class Pages(dict):
+    """{id: Spec} of a vault. before(rid): its words, short, when Board/Old tags.md took up the row that says older tests prove it, from
+    the vault's history; None where that cannot be told."""
+    def __init__(self, vault):
+        super().__init__()
+        self.vault, self._before = vault, {}
+
+    def _git(self, *args):
+        got = subprocess.run(["git", "-C", self.vault] + list(args), capture_output=True, encoding="utf-8", errors="replace")
+        return got.stdout if got.returncode == 0 else ""
+
+    def before(self, rid):
+        if rid not in self._before:
+            self._before[rid] = self._find(rid)
+        return self._before[rid]
+
+    def _find(self, rid):
+        if rid not in self or rid not in proved_before(self.vault):
+            return None
+        rows, sha, at = [], "", 0
+        for l in self._git("blame", "--line-porcelain", "--", OLD_TAGS).split("\n"):
+            if re.match(r"[0-9a-f]{40} ", l):
+                sha = l[:40]
+            elif l.startswith("committer-time "):
+                at = int(l.split()[1])
+            elif l.startswith("\t|") and rid in [c.strip().strip("`").lstrip("^") for c in l.split("|")] and sha.strip("0"):
+                rows.append((at, sha))
+        if not rows:
+            return None
+        was = of_page(self._git("show", "%s:./%s" % (min(rows)[1], self[rid].path)), self[rid].page).get(rid)
+        return digest(was) or None
+
+
 def read(vault):
     """{id: Spec} of every spec page under Specs/, first page first where two hold one ID."""
     import changeorder
-    out = {}
+    out = Pages(vault)
     for rel in sorted(p for got in changeorder.spec_pages(vault).values() for p in got):
         try:                                                 # a byte that is no UTF-8 is `factory check vault`'s to name
             with open(os.path.join(vault, rel), encoding="utf-8", errors="replace") as h:
@@ -326,10 +360,19 @@ def behind(orders, r, spec):
     return max(with_words, key=lambda o: (o.get("said_at") or 0, board.order_number(o["id"])))["says"][r["id"]] != digest(spec[r["id"]])
 
 
+def proved_on(rec, r, spec, until=None):
+    """What the spec said, short, of a requirement no order's tests were accepted for, when its older tests were last known to prove it: at its
+    last confirmed check, when it was said met, or when the list of old tags took it up. None: not known."""
+    checked = [o for o in rec.orders.values() if (o.get("checked_on") or {}).get(r["id"]) and (until is None or (o.get("said_at") or 0) < until)]
+    if checked:
+        return max(checked, key=lambda o: o.get("said_at") or 0)["checked_on"][r["id"]]
+    return r.get("says") or r.get("was") or (spec.before(r["id"]) if hasattr(spec, "before") else None)
+
+
 def may_change(rec, spec, o, until=None):
     """The spec requirements whose frozen tests this order may change: those it is given whose words the spec changed since
-    their tests were accepted in its repository, and those the spec drops; where no acceptance is on record, those a pending
-    callout changes. until: as it stood then. -> {id: "changed" | "removed"}"""
+    their tests were accepted in its repository, and those the spec drops; where no acceptance is on record, since its older tests were
+    known to prove it (proved_on), and those a pending callout changes. until: as it stood then. -> {id: "changed" | "removed"}"""
     import board
     import places
     task, out = rec.tasks.get(o.get("task") or ""), {}
@@ -341,7 +384,8 @@ def may_change(rec, spec, o, until=None):
         if is_removed(r):
             if now is None or now.how == "removed":          # or the change that dropped it was taken back (board.unmeet)
                 out[r["id"]] = "removed"
-        elif now is not None and now.how != "removed" and (last["says"][r["id"]] != digest(now) if last else now.how == "changed"):
+        elif now is not None and now.how != "removed" and (
+                last["says"][r["id"]] != digest(now) if last else now.how == "changed" or proved_on(rec, r, spec, until) not in (None, digest(now))):
             out[r["id"]] = "changed"
     return out
 

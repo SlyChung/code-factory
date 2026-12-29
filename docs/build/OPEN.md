@@ -382,6 +382,9 @@ K4 and K5, tests and the spec:
   counts as taken away. A `.py` file of any other name holds tests while a test in it is tagged.
 - **`add task` refuses a component that is no crew's repository,** `vault` or `owner`: a name of no repository would hide a task's frozen tests.
 - **The old tags are in `Board/Old tags.md`,** a row a pair, and one bad row or one clash refuses the whole list.
+- **A test from before this factory may change once the spec's words did** since it was last known to prove them: when a check was confirmed or
+  the requirement was said met, else when the vault's history first has its row of the list. Where nothing tells, it stays frozen until the
+  owner confirms the order by hand.
 - **A spec requirement comes off a task only while no order covers it.** A goal lists none of the spec's.
 
 Until decided: as built.
