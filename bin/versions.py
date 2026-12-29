@@ -542,6 +542,7 @@ def rooms(config):
 
 # ---------------------------------------------------------------- an environment
 
+SPACECODE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "spacecode.py")
 BUILD_SECONDS = 3600         # a build that takes longer hangs
 
 
@@ -551,7 +552,7 @@ def _run(argv, log, cwd=None, env=None, timeout=None):
     with open(log, "a", encoding="utf-8") as h:
         h.write("$ %s\n" % " ".join(argv))
         h.flush()
-        p = subprocess.Popen([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "spacecode.py")] + argv, stdin=subprocess.DEVNULL, stdout=h, stderr=subprocess.STDOUT, cwd=cwd, env=env, start_new_session=True)
+        p = subprocess.Popen([sys.executable, SPACECODE] + argv, stdin=subprocess.DEVNULL, stdout=h, stderr=subprocess.STDOUT, cwd=cwd, env=env, start_new_session=True)
         try:
             return p.wait(timeout)
         except subprocess.TimeoutExpired:
@@ -618,7 +619,7 @@ print(json.dumps([[d.metadata["Name"], d.version, json.loads(d.read_text("direct
 def installed(config, env):
     """{library: version} an environment holds, those it is made with aside; raises Red when it cannot say, or one is installed
     from a working folder."""
-    r = subprocess.run([python(config, env), "-c", HOLDS], capture_output=True, text=True, env=surroundings(config, env), cwd="/")
+    r = subprocess.run([sys.executable, SPACECODE, python(config, env), "-c", HOLDS], capture_output=True, text=True, env=surroundings(config, env), cwd="/")
     try:
         got = json.loads(r.stdout)
     except ValueError:
@@ -876,7 +877,7 @@ def links(config, state=None):
         link = prefix(config, config.naming["env_prefix"] + room)
         if os.path.islink(link) and os.readlink(link).startswith(os.path.basename(link) + "__"):
             os.remove(link)
-    for room, env in (now.get("rooms") or {}).items():
+    for room, env in ((r, e) for r, e in (now.get("rooms") or {}).items() if r in rooms(config)):
         link = prefix(config, config.naming["env_prefix"] + room)
         if (os.readlink(link) if os.path.islink(link) else None) != env and (os.path.islink(link) or not os.path.exists(link)):
             tmp = "%s.%d" % (link, os.getpid())
@@ -884,8 +885,27 @@ def links(config, state=None):
             os.replace(tmp, link)
 
 
-def change(config, order, what, say=lambda line: None, now=None):
-    """Make a change: the three steps. what: changed_list()'s change; {} builds what the rooms lack from the list as it is.
+def first(config, stem=None, say=lambda line: None, now=None):
+    """Build the environments the rooms lack, from the list in use: together, so that they agree on what their libraries bring, else each
+    alone, so that one whose libraries do not install keeps no other from starting. stem: the room asked for. Raises what is wrong with it."""
+    lack = [r for r in rooms(config) if not has_its_own(config, r)]
+    try:
+        change(config, "first", {}, say, now)
+    except Red:
+        if len(lack) == 1:
+            raise
+        wrong = {}
+        for room in lack:
+            try:
+                change(config, "first", {}, say, now, only=room)
+            except Red as problem:
+                wrong[room] = problem
+        if stem in wrong or stem is None and wrong:
+            raise wrong[stem or sorted(wrong)[0]]
+
+
+def change(config, order, what, say=lambda line: None, now=None, only=None):
+    """Make a change: the three steps. what: changed_list()'s change; {} builds what the rooms lack (only: that one) from the list as it is.
     -> the rooms whose environments are new. Raises Red (nothing changed) or Waits (nothing changed, try again)."""
     state = read_state(config)
     recover(config, state)
@@ -899,7 +919,7 @@ def change(config, order, what, say=lambda line: None, now=None):
     elif was.get("python") not in (None, python_):
         touched |= set(mine)                                  # another Python is for every room, or for none
     there = {r for r in mine if os.path.isfile(python(config, was["rooms"].get(r) or "-"))}
-    touched |= set(mine) - there
+    touched |= (set(mine) if only is None else {only}) - there
     moved = {n: v for n, v in (what.get("libraries") or {}).items() if v is not None}
     touched |= {r for r in mine if set(moved) & set(parts_lacking(config, was, r))}
     for room in sorted(there - touched) if moved else ():        # one that has it because another library brings it
@@ -950,12 +970,12 @@ def change(config, order, what, say=lambda line: None, now=None):
                 held[name] = brought[name] = version
             if loose:                                       # another room that has one of them at its old version is built too
                 for other in mine:
-                    if other not in made and other not in todo:
+                    if other not in made and other not in todo and other in there:
                         had = installed(config, was["rooms"][other])
                         if any(n_ in had and parsed(had[n_]) != parsed(v) for n_, v in brought.items()):
                             todo.append(other)
         for room in mine:
-            if room not in made:
+            if room not in made and room in there:
                 for name, version in installed(config, was["rooms"][room]).items():
                     if name not in got["libraries"]:
                         brought.setdefault(name, version)
@@ -1270,7 +1290,7 @@ def work(config, now=None, say=lambda line: None):
         lack = [r for r in rooms(config) if not has_its_own(config, r)]
         if lack and not waiting(board.load(vault)):           # a room's first; a change builds what is lacking too
             try:
-                change(config, "first", {}, say, now)
+                first(config, None, say, now)
             except Exception as problem:
                 return waits("the first environment of " + ", ".join(lack), problem)
         state = read_state(config)
@@ -1309,6 +1329,16 @@ def start_work(config):
     with open(os.path.join(folder(config), "work.log"), "a", encoding="utf-8") as log:
         RUNNING.append(subprocess.Popen([sys.executable, os.path.abspath(__file__), "work"], stdin=subprocess.DEVNULL, stdout=log,
                                         stderr=subprocess.STDOUT, start_new_session=True, env=dict(env, FACTORY_TOML=config.path)))
+
+
+def begin(config, now=None):
+    """Have what is lacking built, by a process of its own. -> None, or why not now: the last try failed less than versions.retry_minutes ago."""
+    import halt
+    stopped = read_state(config).get("waits") or {}
+    if stopped and halt.elapsed(config, stopped["at"], time.time() if now is None else now) < 60 * config.versions["retry_minutes"]:
+        return "%s waits: %s" % (stopped["order"], stopped["why"])
+    start_work(config)
+    return None
 
 
 def free_to_restart(config, rec, stem):
@@ -1385,7 +1415,7 @@ def versions_pass(config, now, start=start_work, restart=None, running=None):
                 failed = restart(stem)
                 out.append((stem, "stopped, and not started again: %s" % failed if failed else "started again on the new versions"))
             kept.append(env)
-    if lack and not any(p.poll() is None for p in RUNNING):
+    if lack and not stopped and not any(p.poll() is None for p in RUNNING):
         start(config)
         out.append((lack[0], "its environment is being built"))
     if state.get("now"):
@@ -1443,13 +1473,15 @@ def env_for_start(config, stem):
             return prefix(config, o["env"])                   # an order under way ends on the environment it began on
     if not has_its_own(config, stem):
         if os.environ.get("FACTORY_START_WAIT") == "0":       # the watcher's: it stands still for no build
-            start_work(config)
+            why = begin(config)
+            if why:
+                raise Waits(why)
             raise Building("%s is started once it is there" % stem)
         with only_one(config) as mine:
             if not mine:
                 print("a change of version is being made: %s's environment is built after it" % stem, file=sys.stderr)
         with only_one(config, wait=True):                     # a change under way ends first
-            change(config, "first", {}, lambda line: print(line, file=sys.stderr))
+            first(config, stem, lambda line: print(line, file=sys.stderr))
     return prefix(config, config.env_name(stem))
 
 

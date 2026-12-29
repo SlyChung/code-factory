@@ -71,6 +71,8 @@ class Pages(Wd.Board):
     def test_a_page_with_the_template_s_blanks_left_in_it_is_named(self):
         self.write("# store\n\n## What this produces\n\n_(One paragraph.)_\n")
         self.assertEqual([r for r, _ in self.rules()], ["space.page-blank"])
+        self.write("# store\n\n## How to test it\n\n`pytest`. _(What the suite does not cover.)_\n")
+        self.assertEqual([r for r, _ in self.rules()], ["space.page-blank"], "in the middle of a line")
 
     def test_the_template_is_within_the_cap_and_asks_for_the_five_things(self):
         with open(os.path.join(KIT, "agents", "component", "CLAUDE.md"), encoding="utf-8") as h:

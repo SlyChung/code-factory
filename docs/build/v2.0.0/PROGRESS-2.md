@@ -123,3 +123,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   than the set gone back to is built before its session is restarted, and no session is closed with nothing to start it on; an environment
   factory.toml names is never taken away; a housekeeping run is not cut short; pip's own file run by python is pip. The fence's lines
   are 3,312.
+- 2026-12-29 v2.0.0 part 2, K2 and K3, the thirteenth review (5 findings, all real, 5 tests failing before the fixes): an environment's own
+  Python, which runs what its libraries say at its start, is nobody in the factory; the link of a room that is gone is not made again; one
+  room whose libraries do not install keeps no other from starting; what failed is tried again after `versions.retry_minutes`, not at every
+  pass; a template's blank in the middle of a line is seen.

@@ -167,7 +167,7 @@ def check_page(config, name):
     if n > most:
         out.append(("space.page-long", "the page of spaces.%s is %d words, past board.page_words, %d: every subagent sent there "
                     "reads it" % (name, n, most)))
-    if re.search(r"^_\(", text, re.M):
+    if re.search(r"(?:^|\s)_\(", text):
         out.append(("space.page-blank", "the page of spaces.%s still holds the template's blanks, _(...)_: write what they ask for, or "
                     "take them out" % name))
     return out

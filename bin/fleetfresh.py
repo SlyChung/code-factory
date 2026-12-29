@@ -249,8 +249,7 @@ def no_environment(config, stem):
     import versions
     if config.agents[stem]["env"] != "auto" or versions.has_its_own(config, stem):
         return None
-    versions.start_work(config)
-    return "its environment is being built"
+    return versions.begin(config) or "its environment is being built"
 
 
 def restart(config, stem):
