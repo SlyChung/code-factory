@@ -258,7 +258,7 @@ class RemovedFromTheSpec(Spec):
     def test_tests_that_still_name_it_are_named_by_the_check(self):
         self.assertEqual(self.tags(), [])
         self.spec(R2)
-        self.assertEqual(self.tags(), ["alpha: tests/test_one.py::test_one is tagged %s, which is in neither the spec, nor a task, nor the old tags" % R1])
+        self.assertEqual(self.tags(), ["alpha: tests/test_one.py::test_one is tagged %s, which the spec dropped: a task lists it to retire its tests" % R1])
 
     def test_the_task_that_drops_it_retires_its_tests(self):
         self.spec(state="pending", callout="\n> [!pending] change order 2026-12-29-design-once\n> Removed: %s\n" % R1)

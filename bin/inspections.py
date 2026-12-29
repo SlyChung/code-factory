@@ -38,7 +38,7 @@ RISKS = {
 # checklists carry the same names.
 TESTS, CODE, MET = "tests", "code", "met"
 QUESTIONS = {
-    "tagged": ((TESTS,), False, "a requirement with no test tagged with its ID"),
+    "tagged": ((TESTS,), False, "a requirement with no test tagged with its ID; of one removed from the spec, a test that is still"),
     "exercises": ((TESTS,), False, "a test that exercises something easier than its requirement"),
     "fails now": ((TESTS,), False, "a new test that does not fail on the current code"),
     "can pass": ((TESTS,), False, "a test that cannot pass, or pins more than its requirement"),

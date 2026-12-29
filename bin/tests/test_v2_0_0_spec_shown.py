@@ -227,6 +227,37 @@ class TheThirtyEighthReview(S.Spec):
         self.assertEqual(specreqs.may_change(self.rec(), self.o(oid), specreqs.read(self.vault)), {})
         self.not_ruled(oid, self.answer(oid), "test_one.py::test_one (%s) is" % R1)
 
+    # the forty-sixth review
+    def test_an_order_that_retires_tests_is_asked_for_none(self):
+        self.confirmed(kind="code", covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        self.spec(R2)
+        self.lists(S.TASK, R1)
+        oid = self.order(covers=(R1,), kind="tests", one=page(test(R2, "assert clock() == 2", "two")))
+        self.assertIn("of one removed from the spec, a test that is still", "\n".join(self.ins.brief(self.config(), oid)))
+
+    def test_one_only_done_tasks_had_and_no_test_proved_asks_for_nothing(self):
+        import floor
+        self.board.met(self.vault, R1, "x:1", "planner", NOW)
+        self.spec(R2)
+        rec = self.rec()
+        self.assertEqual(floor.dropped(self.config(), rec, [R1], {R1: [S.TASK]}), {R1: True})
+        self.assertEqual(floor.dropped(self.config(), rec, [R1], {R1: [S.TASK + ", done"]}), {R1: False})
+
+    def test_the_check_says_nothing_of_tests_being_retired(self):
+        import fleetcheck
+        self.confirmed(covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        self.spec(R2)
+        self.lists(S.TASK, R1)
+        self.assertEqual([f for f in fleetcheck.check_tags(self.config()) if f[0] == "tests.tag"], [])
+
+    def test_a_repository_with_no_commit_is_no_fault(self):
+        import shutil
+        import subprocess
+        import fleetcheck
+        shutil.rmtree(self.repo)
+        subprocess.run(["git", "init", "-q", "-b", "main", self.repo], check=True)
+        self.assertEqual(fleetcheck.check_tags(self.config()), [])
+
     def test_a_done_task_is_named_as_done_in_the_spec_job(self):
         import floor
         self.assertEqual(floor.carriers(self.rec(), [R1]), {R1: [S.TASK]})

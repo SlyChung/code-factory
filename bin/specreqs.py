@@ -151,6 +151,13 @@ def dropped(rec):
     return {r["id"] for t in rec.tasks.values() for r in board.requirements(t) if is_spec(r)}
 
 
+def retiring_now(rec):
+    """Those an open task lists to retire their tests, which stand until its order's commit is in."""
+    import board
+    return {r["id"] for i, t in rec.tasks.items() if not t.get("left") and (board.task_state(rec, i) or t["front"].get("state")) != "done"
+            for r in board.requirements(t) if is_spec(r) and is_removed(r) and not settled(r)}
+
+
 def old_tags(vault, known, dropped=()):
     """{old tag: {requirement}}: what the vault's list says, {} with no list or one that is refused."""
     import board

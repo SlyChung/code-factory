@@ -427,6 +427,11 @@ def _same(a, b):
     return a is None and b is None or a is not None and b is not None and (a.body, a.tags) == (b.body, b.tags)
 
 
+def empty(repo):
+    """Whether a repository has no commit yet, on any branch."""
+    return _git(repo, "rev-list", "-n1", "--all") == ""
+
+
 def tagged(repo, ref):
     """([Test] of every tagged test of a repository at a commit or a branch, [each file with a tag that could not be read]), or
     None when git cannot tell."""

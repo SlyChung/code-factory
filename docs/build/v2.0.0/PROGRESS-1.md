@@ -278,3 +278,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   task merged or dropped before it built a requirement counts in none of its four readers.
 - 2026-12-29 K4 and K5, the forty-fifth review: 2 findings, both real and fixed (2 tests failing on the code before): a task closed with no
   order leaves its requirement proven; a requirement the spec drops lets no order change its tests before a task lists it as dropped.
+- 2026-12-29 K4 and K5, the forty-sixth review: 4 findings, all real and fixed (4 tests failing on the code before, and a page): an order that
+  retires tests is asked for none; a dropped requirement only done tasks had and no test proved asks the planner for nothing;
+  `factory check` says nothing of tests an open task is to retire, nor of a repository with no commit yet.

@@ -1935,12 +1935,12 @@ def moving(config, rec, spec):
 
 
 def dropped(config, rec, spec_ids, carried):
-    """{those of them the spec no longer has, or has in a pending removal: whether a task is to list it again}: one no task lists and
-    no test ever proved asks for nothing (board._listed refuses it)."""
+    """{those of them the spec no longer has, or has in a pending removal: whether a task is to list it again}: one no open
+    task lists and no test ever proved asks for nothing (board._listed refuses it)."""
     import specreqs
     spec = specreqs.read(config.vault_dir)
     before = specreqs.proved_before(config.vault_dir)
-    return {i: bool(carried.get(i) or i in before or specreqs.accepted(rec, i) is not None)
+    return {i: bool(any(t in rec.tasks for t in carried.get(i) or ()) or i in before or specreqs.accepted(rec, i) is not None)
             for i in spec_ids if specreqs.digest(spec.get(i)) == ""}
 
 
