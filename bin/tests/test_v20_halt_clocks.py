@@ -87,6 +87,12 @@ WALL = {
     # v21.4 (K3, K5): records and freshness, no wait
     ("bin/fleetwatch.py", "keep_line", "now - (LINES_DAYS - 1) * DAY"): "the days the watcher's own lines are kept",
     ("bin/statusfile.py", "_collectors", "now - float(meta.get('beat') or 0)"): "whether the monitor's collector runs now",
+    # v2.0.0 (part 6, K1): what starts the watcher again, which does nothing in a halt and forgets a stuck one there
+    ("bin/lookout.py", "looked", "now - st.setdefault('stuck', now)"): "a watcher that looks stuck; begun anew after a halt",
+    ("bin/lookout.py", "looked", "now - t"): "the starts of the watcher in the last hour: a bound on them, real time",
+    ("bin/lookout.py", "looked", "now - starts[-1]"): "the spacing of two starts of the watcher",
+    ("bin/lookout.py", "looked", "now - max(st.get('starts') or [0])"): "how long the watcher has stayed up since the last start",
+    ("bin/repair.py", "readers_own", "now - (note.get('t') or 0)"): "how old the fence's note of a second reader's call is",
     # v21.6 (K1): the usage check, which never runs in a halt; no order waits on any of these
     ("bin/usagecheck.py", "due", "now - came"): "how old the stored reading is: a halt makes it older too",
     ("bin/usagecheck.py", "settled", "now - t"): "the spacing of two checks, a call to Claude each: real time",
