@@ -186,3 +186,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   letter to a folder that is no mailbox of the factory's: since v17.3 it had let one through for the design sessions' (3,243 checks).
 - 2026-12-29 K3 and K5, the nineteenth review: 1 finding, real, fixed (2 tests fail on the commit before). What a waiting letter of his
   settles is read from its form alone: a change order's headers as the vault's command reads them, a ruling's lines outside its note.
+- 2026-12-29 K3 and K5, the twentieth review: 1 finding, real, fixed (1 test fails on the commit before). The old settings file's server
+  hides what a session's name or pattern matches, never the owner's mailbox nor everything for `*`, and names each folder it hides.

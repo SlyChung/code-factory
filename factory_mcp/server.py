@@ -51,6 +51,7 @@ class Project:
     queue: str = "runs"                      # the run-request queue's folder (layout.runs): not a mailbox, never written here
     boxes: Optional[frozenset] = None        # v2.0.0 (part 5, K5): the factory's own mailboxes, the ones served; None:
     outside: list[str] = field(default_factory=list)   # every folder but these patterns' (an explicit project's old senders)
+    owner: str = "owner"                     # his mailbox, served whatever a pattern says
     factory: Optional[str] = None            # v18.7 (K1.4): its factory.toml
     figures: Optional[str] = None            # v18.7 (K3): <tools_dir>/monitor/figures.json, the collector's
 
@@ -58,7 +59,7 @@ class Project:
         """v2.0.0 (part 5, K5): no outside mailbox is served, only the factory's own."""
         if self.boxes is not None:
             return mailbox in self.boxes
-        return not any(fnmatch.fnmatchcase(mailbox, p) for p in self.outside)
+        return mailbox == self.owner or not any(fnmatch.fnmatchcase(mailbox, p) for p in self.outside)
 
 
 @dataclass
@@ -128,10 +129,7 @@ def load_config(path: str, raw: Optional[dict] = None) -> Config:
             if not vault.is_dir():
                 raise SystemExit(f"project {name}: vault {vault} is not a directory")
         owner = p.get("owner", "owner")
-        gone = [s for s in p.get("senders") or [] if s != owner and not re.search(r"[*?\[]", s)]
-        if gone:                               # a name of its own may be a session's, or the owner's mailbox under another name
-            RENAMED.append(f"project {name}: the mailboxes its old `senders` names are served no more: {', '.join(gone)}; "
-                           "if one is the owner's own, say so with `\"owner\": \"<mailbox>\"`")
+        outside = [s for s in p.get("senders") or ["claude_*"] if NAME_RE.match(s[:1])]      # a bare wildcard names no session
         projects[name] = Project(
             name=name,
             root=root,
@@ -139,11 +137,15 @@ def load_config(path: str, raw: Optional[dict] = None) -> Config:
             vault_exclude=list(p.get("vault_exclude", [])),
             queue=str(p.get("queue", "runs")),
             boxes=frozenset(p["boxes"]) if p.get("boxes") else None,
-            outside=[s for s in p.get("senders") or ["claude_*"] if s != owner],      # as its senders were
+            outside=outside, owner=owner,
             file_roots=file_roots,
             factory=p.get("factory_toml"),
             figures=p.get("figures"),
         )
+        gone = [] if p.get("boxes") else sorted(d.name for d in root.iterdir() if d.is_dir() and not projects[name].serves(d.name))
+        if gone:                               # one may be the owner's mailbox under another name
+            RENAMED.append(f"project {name}: the mailboxes its old `senders` name are served no more: {', '.join(gone)}; "
+                           "if one is the owner's own, say so with `\"owner\": \"<mailbox>\"`")
     return Config(
         host=raw.get("host", "127.0.0.1"),
         port=int(raw.get("port", 8765)),
