@@ -216,8 +216,8 @@ def _want(r, key, title, text, now, own=False, to="owner"):
             post["since"] = now
         for name in ("mailed", "held", "tried", "why", "refusals"):       # all of the text before it
             post.pop(name, None)
-        for card in post["cards"]:
-            card.pop("refused", None)
+        for card in [c for c in post["cards"] if c["digest"] == digest(post)]:
+            card.pop("refused", None)             # wanted again: no more to be taken down
     r["posts"][key] = post
     return dict(post)
 
@@ -259,6 +259,11 @@ def _op(config, post):
     return (config.tracker.get("kit" if post.get("to") == "kit" else post["op"]) or {}) if is_set(config) else {}
 
 
+def _found_by(config, post, card):
+    """How a post whose answer was lost is looked for, or None: no way is set, or looking has been refused too often."""
+    return _op(config, post).get("find") if (card.get("refused") or 0) < REFUSALS else None
+
+
 def _next(config, post, now, asked=False):
     """The one next step for this entry on the tracker -> (what, the card it is about), or (None, None). asked: its own
     caller is waiting for it (notice()), so no wait after a failure is kept and it is posted."""
@@ -269,12 +274,12 @@ def _next(config, post, now, asked=False):
     want = None if post.get("down") else digest(post)
     for card in post["cards"]:
         if not card.get("up"):
-            if _op(config, post).get("find"):
+            if _found_by(config, post, card):
                 return ("look", card) if now - card["t"] >= LOOK_AFTER else (None, None)
             if want is None or card["digest"] != want and post.get("to") != "kit":
                 return "forget", card
     for card in post["cards"]:
-        if card.get("up") and card["digest"] != want and (want is None or post.get("to") != "kit"):
+        if card.get("up") and (card["digest"] != want or card.get("asked")) and (want is None or post.get("to") != "kit"):
             return ("forget" if post.get("to") == "kit" else "down"), card
     if post["cards"] or want is None:
         return None, None
@@ -289,7 +294,7 @@ def _to_mail(config, post, now):
     if post["op"] != "notice" or post.get("own") or post.get("down") or post.get("mailed") == digest(post):
         return False
     here = [c for c in post["cards"] if c["digest"] == digest(post)]
-    if post.get("held") == digest(post) or here and not here[0].get("up") and not _op(config, post).get("find"):
+    if post.get("held") == digest(post) or here and not here[0].get("up") and not _found_by(config, post, here[0]):
         return True
     return not (here and here[0].get("up")) and (
         not is_set(config) or halt.elapsed(config, post["since"], now) >= config.tracker["mail_after_minutes"] * 60)
@@ -426,6 +431,14 @@ def _put_up(config, session, key, post, clock):
     return "%s: up" % key
 
 
+def _count(config, key, card):
+    """The tracker's own no about one card, counted by itself (a tracker that fails is asked again) -> how many by now."""
+    with record(config) as r:
+        live = next((c for c in r["posts"][key]["cards"] if c["token"] == card["token"]), card)
+        live["refused"] = (live.get("refused") or 0) + 1
+        return live["refused"]
+
+
 def _take_down(config, session, key, card):
     try:
         ask(config, session, config.tracker["takedown"], {"id": card.get("id"), "key": card["token"]})
@@ -439,10 +452,7 @@ def _take_down(config, session, key, card):
         if card.get("asked"):
             _card(config, key, card["token"], gone=True)
             return "%s: taken down" % key
-        with record(config) as r:                 # the tracker's own no, counted by itself: a failure is asked again
-            live = next((c for c in r["posts"][key]["cards"] if c["token"] == card["token"]), card)
-            live["refused"] = (live.get("refused") or 0) + 1
-        if live["refused"] < REFUSALS:
+        if _count(config, key, card) < REFUSALS:
             raise
         _tell(config, key, card, "It is settled or has changed, and your tracker will not take the notice down (%s). If it "
                                  "is still there it is yours to take down." % problem)
@@ -451,9 +461,33 @@ def _take_down(config, session, key, card):
     return "%s: taken down" % key
 
 
+def _found(answer, path, token):
+    """The id at `path` in what a search found, in the row that shows the notice's own reference: a search that is loose
+    finds others too, and one of those is never taken for it. NOTHING when it found none; Refused when it cannot be told."""
+    steps = path.split(".")
+    at = next((n for n, s in enumerate(steps) if s.isdigit()), None)
+    if at is None:
+        rows, rest = [answer], path
+    else:
+        rows, rest = pick(answer, ".".join(steps[:at])) if at else answer, ".".join(steps[at + 1:])
+    if rows is NOTHING or rows == []:
+        return NOTHING
+    for row in rows if isinstance(rows, list) else ():
+        if token in json.dumps(row):
+            return pick(row, rest) if rest else row
+    if at is None and pick(answer, path) is NOTHING:
+        return NOTHING
+    raise Refused("nothing the search found shows the notice's reference")
+
+
 def _look(config, session, key, post, card):
     find = _op(config, post)["find"]
-    ref = pick(ask(config, session, find, {"key": card["token"]}), find["id"])
+    try:
+        answer = ask(config, session, find, {"key": card["token"]})
+        ref = _found(answer, find["id"], card["token"])
+    except Refused:
+        _count(config, key, card)
+        raise
     if ref is NOTHING:
         _card(config, key, card["token"], gone=True)
         return "%s: looked for, and not there" % key
@@ -467,7 +501,7 @@ def _bring(config, session, key, clock, asked=False):
     for _ in range(8):
         post = _entry(config, key)
         todo, card = _next(config, post, clock(), asked) if post else (None, None)
-        if todo is None:
+        if todo is None or _halted(config):       # a halt that comes between two steps stops the next
             break
         if todo == "say":
             line = _say(config, session, key, post, clock())
@@ -494,9 +528,10 @@ def _bring(config, session, key, clock, asked=False):
 def _why_mailed(config, post):
     if post.get("held") == digest(post):
         return "It was not posted to the tracker: %s." % post.get("why")
-    if any(c["digest"] == digest(post) for c in post["cards"]):
+    here = [c for c in post["cards"] if c["digest"] == digest(post)]
+    if here:
         return ("It was sent to the tracker and no answer came, so it may be up there too%s." % (
-            "" if _op(config, post).get("find") else ": it is not sent again"))
+            "" if _found_by(config, post, here[0]) else ": it is not sent again"))
     if not is_set(config):
         return "No tracker is set (factory.toml's [tracker])."
     return "The tracker has not taken it%s." % (": %s" % post["why"] if post.get("why") else "")
@@ -857,7 +892,7 @@ def main(argv, out=None, err=None, ask_key=None):
         return 2
     if argv != ["pass"]:
         try:
-            caller = fleetlib.claude_ancestor()
+            caller = "CLAUDECODE is set" if "CLAUDECODE" in os.environ else fleetlib.claude_ancestor()
         except fleetlib.AncestryUnknown as problem:
             caller = "this command's parents cannot be read (%s)" % problem
         if caller:

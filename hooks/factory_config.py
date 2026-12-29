@@ -1101,6 +1101,8 @@ class Config:
                 self.check_tracker_op(name, t[name], *TRACKER_OPS[name], no=no)
         if "id" in tracker_names(t["takedown"]["args"]) and "id" not in t["notice"]:
             no("notice needs id, the path in its answer to what [tracker.takedown] calls {id}")
+        if "key" in tracker_names(t["takedown"]["args"]) and "key" not in tracker_names(t["notice"]["args"]):
+            no("notice.args must use {key} for [tracker.takedown] to name it by")
 
     @staticmethod
     def check_tracker_op(name, op, may, must, paths, more, no):

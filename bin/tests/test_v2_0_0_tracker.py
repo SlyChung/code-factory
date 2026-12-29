@@ -1000,6 +1000,86 @@ class TheFifthReview(Base):
         self.assertIn("an email address", self.letters()[0])
 
 
+class TheSixthReview(Base):
+    """What the sixth review of it found."""
+
+    def test_one_asked_again_as_its_takedown_s_answer_is_lost(self):
+        self.ask()
+        self.pass_()
+        tracker.settled(self.config, "q1", NOW + 1)
+        self.far.lose = 1
+        self.pass_(NOW + 1)
+        self.ask(now=NOW + 2)
+        self.far.before = lambda name: setattr(self.far, "refuse", "already done" if name == "finish_task" else None)
+        self.pass_(NOW + 6 * MIN)
+        self.assertEqual((len(self.far.open_tasks()), self.letters()), (1, []))
+
+    def test_a_halt_between_two_steps(self):
+        import halt
+        self.ask(text="A")
+        self.pass_()
+        self.ask(text="B", now=NOW + 1)
+        halted = []
+        self.far.before = lambda name: halted.append(1)
+        with mock.patch.object(halt, "read", lambda config: {"t": NOW} if halted else None):
+            self.pass_(NOW + 1)
+        self.assertEqual([c[0] for c in self.far.calls], ["add_task", "finish_task"])
+
+    def loose(self, rows):
+        """A search that finds whatever it likes; the first post never landed."""
+        run = self.far.run
+        self.settings(find=trackers.FIND)
+        self.far.run = lambda name, a: 1 / 0 if name == "add_task" else run(name, a)
+        self.ask()
+        self.pass_()
+        self.far.run = lambda name, a: {"tasks": rows(a)} if name == "find_tasks" else run(name, a)
+
+    def test_another_task_a_loose_search_finds_is_never_taken_for_it(self):
+        own = self.far.run("add_task", {"title": "the owner's own", "notes": "ref 7"})["task"]
+        self.loose(lambda a: [own])
+        for n in range(8):
+            self.pass_(NOW + (11 + 6 * n) * MIN)
+        tracker.settled(self.config, "q1", NOW + 2 * HOUR)
+        self.pass_(NOW + 2 * HOUR)
+        self.assertEqual([t["title"] for t in self.far.open_tasks()], ["the owner's own"])
+        self.assertEqual(len(self.letters()), 2)
+        self.assertIn("may be up there too", "".join(self.letters()))
+        self.assertIn("yours to take down", "".join(self.letters()))
+
+    def test_the_right_one_among_several(self):
+        own = self.far.run("add_task", {"title": "the owner's own", "notes": "ref 7"})["task"]
+        self.settings(find=trackers.FIND)
+        self.far.lose = 1
+        self.ask()
+        self.pass_()
+        run = self.far.run
+        self.far.run = lambda name, a: {"tasks": [own] + run(name, a)["tasks"]} if name == "find_tasks" else run(name, a)
+        self.pass_(NOW + 11 * MIN)
+        self.assertEqual(self.cards("q1")[0]["id"], "T-2")
+
+    def test_a_search_always_refused_is_given_up_and_told(self):
+        self.settings(find=trackers.FIND)
+        self.far.lose = 1
+        self.ask()
+        self.pass_()
+        tracker.settled(self.config, "q1", NOW + 1)
+        self.far.refuse = "no search for you"
+        for h in range(1, 9):
+            self.pass_(NOW + h * HOUR)
+        self.assertEqual(len(self.letters()), 1)
+        self.assertIn("yours to take down", self.letters()[0])
+        self.assertEqual(tracker.read(tracker.posts_path(self.config))["posts"], {})
+
+    def test_a_text_that_keeps_changing_over_one_that_will_not_come_down(self):
+        self.ask(text="0")
+        self.pass_()
+        self.far.before = lambda name: setattr(self.far, "refuse", "done already" if name == "finish_task" else None)
+        for n in range(1, 40):
+            self.ask(text=str(n // 4), now=NOW + n * 5 * MIN)
+            self.pass_(NOW + n * 5 * MIN)
+        self.assertGreater(len(self.far.tasks), 1)
+
+
 class WithNoTracker(Base):
     def test_the_notices_go_to_the_owner_s_mailbox_and_health_says_since_when(self):
         self.settings(tables="")
@@ -1096,10 +1176,12 @@ class ForACallerThatWaits(Base):
 
 
 class TheOwnersCommands(Base):
-    def run_(self, *argv, caller=None, key=trackers.KEY):
+    def run_(self, *argv, caller=None, key=trackers.KEY, more=None):
         out, err = io.StringIO(), io.StringIO()
         import factorycli
-        with mock.patch.object(fleetlib, "claude_ancestor", lambda *a, **k: caller), mock.patch.object(
+        env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
+        with mock.patch.dict(os.environ, dict(env, **(more or {})), clear=True), mock.patch.object(
+                fleetlib, "claude_ancestor", lambda *a, **k: caller), mock.patch.object(
                 sys, "stdin", io.StringIO(key + "\n")), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = factorycli.main(["tracker"] + list(argv))
         return code, out.getvalue(), err.getvalue()
@@ -1122,6 +1204,7 @@ class TheOwnersCommands(Base):
             code, out, err = self.run_(command, caller="claude (pid 7)", key="stolen")
             self.assertEqual(code, 2)
             self.assertIn("refused", err)
+            self.assertEqual(self.run_(command, key="stolen", more={"CLAUDECODE": "1"})[0], 2, "detached from its session")
         self.assertEqual(tracker.key_of(self.config), trackers.KEY)
 
     def test_check_tries_every_tool_named_and_posts_nothing(self):
@@ -1172,6 +1255,8 @@ class TheSettings(Base):
         self.refused("uses {who}", "{title}", "{who}")
         self.refused("must use {text}", "{text}", "words")
         self.refused("notice needs id", 'id = "task.id"', "")
+        with self.assertRaises(factory_config.ConfigError):
+            self.settings(tables=trackers.SETTINGS.format(port=1, find="", more="").replace("ref {key}", "").replace("{id}", "{key}"))
         self.refused("is no setting", 'id = "task.id"', 'ident = "task.id"')
         self.refused("is no setting of the tracker's", "[tracker.takedown]", "[tracker.takedwon]")
         self.refused("must use {key} for find", 'ref {key}", labels', '", labels', find=trackers.FIND)

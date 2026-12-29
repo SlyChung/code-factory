@@ -33,3 +33,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   `factory` does not know as such; the fence's new group with no recorded time; a notice's wait counted a halt's time (it
   reads `halt.elapsed` now, and the other clocks of the tracker's are on the list with why); the way back's record of the
   owner's files read a stand-in's settings.
+- 2026-12-29 K1, the sixth review: 7 findings, all real, each fixed (8 tests failing on the commit before, 6 of them new). A
+  lost notice is taken only for a task that shows its own reference, so a loose search never closes one of the owner's;
+  a search refused five times is given up and he is told; a halt stops a pass between two steps; the three commands
+  refuse a caller that left its session, by `CLAUDECODE`.

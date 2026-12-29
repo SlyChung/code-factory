@@ -65,7 +65,8 @@ args = { id = "{id}" }
 **Before you point the kit at another tracker,** take down what is up on the old one: the kit forgets those notices, and
 puts the ones still wanted up on the new one.
 
-`find` says how to look for a notice whose answer was lost. Without it such a notice is never sent again, and a letter
+`find` says how to look for a notice whose answer was lost. What it finds must show the reference (`{key}`), as the notes do
+here: the kit takes only the one that does, and never another task. A search refused five times is given up. Without it such a notice is never sent again, and a letter
 in your mailbox says it may be up.
 
 The other settings, with their defaults, are in [the settings reference](build/factory.toml.md).
