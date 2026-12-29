@@ -280,8 +280,9 @@ class Poke(unittest.TestCase):
                  (typist.WAITS, "", "builders: not sent: the kit's earlier line"),
                  (typist.DOWN, "", "builders: not sent: the session is not up")]
         import halt
+        import restarts
         for outcome, detail, words in cases:
-            with mock.patch.object(halt, "door", lambda config: None), \
+            with mock.patch.object(halt, "door", lambda config: None), mock.patch.object(restarts, "quiet", lambda config: False), \
                     mock.patch.object(fleetagent, "tmux_sessions", lambda: ["s-builders"]), \
                     mock.patch.object(typist, "send", lambda *a, **k: (outcome, detail)):
                 said = fleetagent.poke(cfg, "builders", None, None, line="New mail: x", plain=True)
