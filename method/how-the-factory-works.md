@@ -66,7 +66,7 @@ never a script:** its form, `factory board run`, writes it into the mail folder'
 result, or the owner's reason for denying it, comes back as a letter, with the output's log path, never the
 output. **Every request gets a number, `run57`, the first time the owner's console sees it:** name it so in letters. **A
 request that replaces a waiting one names it in `--refiles`** (its number or its name): the kit withdraws the old one,
-and the console shows the new one only.
+and the console shows the new one only. A library is no run request: `factory board add version`.
 
 ## Decide it yourself
 

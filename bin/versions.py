@@ -754,12 +754,12 @@ def commit_of(config, got, name, before=None):
     """The commit a version of the project's own library is: the one it was built from before, else its tag's, else its branch's
     newest (tagged once the change is made)."""
     space = got["own"][name]
-    s = config.spaces.get(space)
-    if s is None:
-        raise Red("%s is built from %s, which is no space of this factory" % (name, space))
     version = got["libraries"][name]
     if before and before["list"]["libraries"].get(name) == version and before["list"]["own"].get(name) == space and name in (before.get("commits") or {}):
         return before["commits"][name]
+    s = config.spaces.get(space)
+    if s is None:
+        raise Red("%s is built from %s, which is no space of this factory" % (name, space))
     for ref in ("refs/tags/%s-%s" % (name, version), "refs/heads/%s" % s["branch"]):
         r = subprocess.run(["git", "-C", s["dir"], "rev-parse", "--verify", "--quiet", ref + "^{commit}"], capture_output=True, text=True)
         if r.returncode == 0:
@@ -780,7 +780,8 @@ def build(config, env, room, got, brought, commits, log, python_):
     if names:
         with tempfile.TemporaryDirectory(prefix="versions-") as tmp:
             for part, lines in (("asked", [_source(config, got, n, commits, parts, tmp) for n in names]),
-                                ("held", [_source(config, got, n, commits, None, tmp) for n in got["libraries"] if n not in names]
+                                ("held", [_source(config, got, n, commits, None, tmp) for n in got["libraries"]
+                                          if n not in names and (n not in got["own"] or got["own"][n] in config.spaces)]
                                  + ["%s==%s" % kv for kv in brought.items()])):
                 with open(os.path.join(tmp, part), "w", encoding="utf-8") as h:
                     h.write("\n".join(lines) + "\n")
@@ -930,7 +931,8 @@ def change(config, order, what, say=lambda line: None, now=None, only=None):
     if not touched and got == was["list"]:
         return []
     room_on_disk(config, touched, was)
-    commits = {n: commit_of(config, got, n, was) for n in got["own"]}
+    commits = {n: commit_of(config, got, n, was) for n, space in got["own"].items()        # one of a space that is gone stops the rooms that have it
+               if space in config.spaces or n in (was.get("commits") or {}) or any(n in got["rooms"].get(r, []) for r in touched)}
     n = (state.get("last") or 0) + 1
     logs = os.path.join(folder(config), "logs")
     os.makedirs(logs, exist_ok=True)

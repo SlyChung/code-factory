@@ -243,6 +243,22 @@ def _of_a_space(argv):
         raise AncestryUnknown("a space's own code, run by the kit, is among them")
 
 
+def under_a_space():
+    """Whether a space's own code, run by the kit, asks: it says CLAUDECODE, and could stand in any agent's folder."""
+    pid, seen, read = os.getpid(), set(), lambda p: _proc_entry(p, "/proc") or _ps_entry(p, "ps")
+    while pid > 0 and pid not in seen and len(seen) < 256:
+        seen.add(pid)
+        entry = read(pid)
+        if entry is None:
+            return False
+        try:
+            _of_a_space(entry[2])
+        except AncestryUnknown:
+            return True
+        pid = entry[0]
+    return False
+
+
 def _proc_entry(pid, proc):
     """-> (ppid, comm, argv, uid) from /proc, or None when the process cannot be read."""
     try:
@@ -368,6 +384,9 @@ def run_script(script, argv, body, agents_run_it=False, log_args=None):
     """
     ctx = Context()
     logged = log_args(argv) if log_args else argv     # the second review of #43: free text summarised, never kept
+    if "CLAUDECODE" in os.environ and agents_run_it and under_a_space():
+        print("%s: refused: a space's own code, run by the kit, asks: it is nobody in the factory" % script, file=sys.stderr)
+        return EXIT_REFUSED
     if "CLAUDECODE" in os.environ and isinstance(agents_run_it, (tuple, list)):
         # the review of #42: the command says who may run it, not the fence alone: an agent of one of these types,
         # in its own folder; a session in no agent's folder, or of another type, is refused (fails closed)

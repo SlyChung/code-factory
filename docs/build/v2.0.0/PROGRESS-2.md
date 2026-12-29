@@ -133,3 +133,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 v2.0.0 part 2, K2 and K3, the fifteenth review (3 findings, all real, 4 tests failing before the fixes): a room's first
   environment is built whether or not a change of others' libraries waits; nothing is begun in a halt, and `versions.py work` is refused
   to a session; the inspector's and the trades' briefs run the tests without the user's own libraries, as the kit's suites do.
+- 2026-12-29 v2.0.0 part 2, K2 and K3, the sixteenth review (4 findings, all real, 3 tests failing before the fixes): a space's own code,
+  run by the kit, is refused every agent's command whatever folder it says it stands in, and is not taken for the owner at the way back;
+  a library of a space that is gone stops only the rooms that have it; the trade's charter, the loop's page and the shared rules say a
+  library is `factory board add version`, no run request (the charter's repeated "two purposes are never one request" made the room).

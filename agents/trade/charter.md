@@ -105,7 +105,7 @@ itself, not a summary.** It also states:
 request by its form, `factory board run`; never a script.** **One request is one related set of lines with one
 purpose;** two jobs are two requests. **To change a waiting request, file the new one with `--refiles` naming it;
 the kit withdraws the old one.** **Steps that must run in order are separate requests, each naming the one before
-it in `--after`;** two purposes are never one request. **Several requests of one shape: file the first alone and the
+it in `--after`;** a library: `factory board add version`. **Several requests of one shape: file the first alone and the
 rest `--after` it.** One you no longer need at all: `mv` it into the queue's `withdrawn/`, then append
 `withdrawn: <reason>` with the Edit tool.
 
