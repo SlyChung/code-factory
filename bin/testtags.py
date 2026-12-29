@@ -222,23 +222,34 @@ def _before(repo, sha, since):
     return parent if got == (_git(repo, "rev-parse", "--verify", "--quiet", sha + "^{commit}") or "").strip() else got
 
 
-def changes(repo, sha, commits, beside=(), since=None):
+def first_written(repo, test, sha, commits, since):
+    """Whether a commit wrote this test, as it reads: neither what it stands on of the accepted ones nor, with none, what its work started
+    from has a test there."""
+    path = test.where.split("::", 1)[0]
+    before = [c for c in bases(repo, sha, commits) or [_before(repo, sha, since)] if c]
+    return _same((at(repo, sha, path) or {}).get(test.where), test) and not any((at(repo, c, path) or {}).get(test.where) for c in before)
+
+
+def changes(repo, sha, commits, beside=None, since=None):
     """What a commit did to the tests, against each of the commits whose tests stand accepted (`commits`) that it stands on; where it
-    stands on none, against the one its work started from (since: when it was picked). beside: the commits of other orders not
-    ruled on yet: what one of them that this stands on did is that order's, read when it is ruled on. -> {"frozen": [(Test as it was, as it is now or None)], "wrote": [Test], "unread": [path],
+    stands on none, against the one its work started from (since: when it was picked). beside: {commit: (when
+    its order was picked, whether that order still answers for it)} of other orders' reports that nobody confirmed: what one of them that this stands on did is that order's, read when it is ruled on. -> {"frozen": [(Test as it was, as it is now or None)], "wrote": [Test], "unread": [path],
     "beside": [(as it was, as it is now, the commit beside that changed it)]}, or None when git cannot tell. A frozen test that reads as another accepted commit has it was changed there, and a test moved to
     another file, or given one more tag, is not changed."""
     stand, own = bases(repo, sha, commits), (_git(repo, "rev-parse", "--verify", "--quiet", sha + "^{commit}") or "").strip()
-    beside = [c for c in beside if not own.startswith(c)]      # another order's report at this same commit excuses nothing
-    if not stand:
-        first = _before(repo, sha, since)
+    beside = {c: x for c, x in (beside or {}).items() if not own.startswith(c)}      # another order's report at this same commit excuses nothing
+    answers = [c for c in beside if beside[c][1]]
+    if not stand:                                             # behind the work of every order never confirmed, too: nobody took its tests
+        under = set((_git(repo, "rev-list", sha) or "").split())
+        picks = [t for c, (t, _) in beside.items() if t and (_git(repo, "rev-parse", "--verify", "--quiet", c + "^{commit}") or "").strip() in under]
+        first = _before(repo, sha, min([since] + picks) if since is not None else None)
         stand = [first] if first else []
     if not stand:                                             # a repository's first work
         files = _files(repo, "ls-tree", "-r", "-z", "--name-only", sha)
         if files is None:
             return None
         got = {f: at(repo, sha, f) for f in files}
-        theirs = [at(repo, c, f) or {} for c in bases(repo, sha, beside) for f in files]
+        theirs = [at(repo, c, f) or {} for c in bases(repo, sha, answers) for f in files]
         return {"frozen": [], "beside": [], "wrote": [t for f in got.values() for t in (f or {}).values() if not any(
             _same(t, x.get(t.where)) for x in theirs)], "unread": [f for f in got if got[f] is None]}
     frozen, by, wrote, unread, kept = {}, {}, {}, set(), {}
@@ -255,7 +266,7 @@ def changes(repo, sha, commits, beside=(), since=None):
     under = set((_git(repo, "rev-list", *stand) or "").split())
     full = [(_git(repo, "rev-parse", "--verify", "--quiet", c + "^{commit}") or "").strip() for c in dict.fromkeys(commits)]
     others = stand + [c for c in dict.fromkeys(full) if c and c not in under and _run(repo, "merge-base", "--is-ancestor", sha, c) is None]
-    theirs = [c for c in bases(repo, sha, beside) if c not in under]
+    theirs = [c for c in bases(repo, sha, answers) if c not in under]
     unruled = {(_git(repo, "rev-parse", "--verify", "--quiet", c + "^{commit}") or "").strip() for c in beside} - under - {""}
     unruled = [c for c in (_git(repo, "rev-list", "--topo-order", "--reverse", sha) or "").split() if c in unruled] if unruled else []       # oldest first
     seen = None

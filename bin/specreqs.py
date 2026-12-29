@@ -263,12 +263,12 @@ def under(r, spec):
     return [l.strip() for l in got.lines] if got else []
 
 
-def accepted(rec, rid, repo=None, besides=None):
+def accepted(rec, rid, repo=None, besides=None, until=None):
     """The order whose tests of this requirement were accepted last, in one repository (None: in any), or None. Its `says`
-    holds what the spec said then. besides: an order that does not count, the one being asked about."""
+    holds what the spec said then. besides: an order that does not count, the one being asked about; until: nor do later ones."""
     import places
     held = [o for o in rec.orders.values() if o.get("kind") != "met" and rid in (o.get("says") or {}) and o["id"] != besides
-            and (repo is None or places.repo_of(rec, o) in (repo, None))]
+            and (repo is None or places.repo_of(rec, o) in (repo, None)) and (until is None or (o.get("said_at") or 0) <= until)]
     return max(held, key=lambda o: (o.get("said_at") or 0, o["id"]), default=None)
 
 
@@ -306,10 +306,10 @@ def behind(orders, r, spec):
     return max(with_words, key=lambda o: (o.get("said_at") or 0, board.order_number(o["id"])))["says"][r["id"]] != digest(spec[r["id"]])
 
 
-def may_change(rec, spec, o):
+def may_change(rec, spec, o, until=None):
     """The spec requirements whose frozen tests this order may change: those it is given whose words the spec changed since
     their tests were accepted in its repository, and those the spec drops; where no acceptance is on record, those a pending
-    callout changes. -> {id: "changed" | "removed"}"""
+    callout changes. until: as it stood then. -> {id: "changed" | "removed"}"""
     import board
     import places
     task, out = rec.tasks.get(o.get("task") or ""), {}
@@ -317,7 +317,7 @@ def may_change(rec, spec, o):
     for r in board.requirements(task) if task else []:
         if not is_spec(r) or r["id"] not in may:
             continue
-        now, last = spec.get(r["id"]), accepted(rec, r["id"], places.repo_of(rec, o), o["id"])
+        now, last = spec.get(r["id"]), accepted(rec, r["id"], places.repo_of(rec, o), o["id"], until)
         if is_removed(r):
             if now is None or now.how == "removed":          # or the change that dropped it was taken back (board.unmeet)
                 out[r["id"]] = "removed"

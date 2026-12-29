@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""v2.0.0 (part 1, K4 and K5): what the reviews from the eleventh found: orders that stand on another's work that
+nobody took yet. Each failed on the code before its fix.
+
+    python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_spec_reviews_end.py'
+"""
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import test_v2_0_0_spec_tests as S  # noqa: E402
+
+CHANGED, NOW, MIN, R1, R2, TASK, page, test = S.CHANGED, S.NOW, S.MIN, S.R1, S.R2, S.TASK, S.page, S.test
+
+
+class TheEleventhReview(S.Spec):
+    def setUp(self):
+        super().setUp()
+        self.two = test(R2, "assert clock() == 2", "two")
+
+    def test_a_change_is_the_order_s_that_made_it_not_of_one_on_top(self):
+        self.confirmed(covers=(R1, R2), one=page(test(R1), self.two))
+        self.spec(state="pending", callout=CHANGED)
+        other = self.another(R1)
+        self.order(other, one=page(test(R1, "assert clock() == 3"), self.two))
+        self.order(covers=(R2,), kind="code", code="A = 1\n")
+        self.confirmed(covers=(R2,), more=page(test(R2, name="more")))
+
+    def test_nor_does_a_newer_order_that_may_change_it_hide_an_older_one_s(self):
+        self.confirmed(covers=(R1, R2), one=page(test(R1), self.two))
+        self.spec(state="pending", callout=CHANGED)
+        bad = self.order(covers=(R2,), one=page(test(R1, "pass"), self.two))
+        self.order(self.another(R1), other=page(test(R1, "assert clock() == 3", "three")))
+        oid = self.order(covers=(R2,), more=page(test(R2, name="more")))
+        self.not_ruled(oid, self.answer(oid), "is changed by %s" % bad)
+
+    def test_an_order_stands_on_one_that_took_off_only_the_tag_it_may(self):
+        both = '@pytest.mark.req("%s")\n' % R2 + test(R1)
+        self.confirmed(covers=(R1, R2), one=page(both))
+        self.spec(state="pending", callout=CHANGED)
+        other = self.another(R1)
+        self.order(other, one=page(test(R2), test(R1, "assert clock() == 3", "new")))
+        self.confirmed(covers=(R2,), more=page(test(R2, name="more")))
+
+    def test_the_task_of_any_kind_of_order_owes_words_changed_meanwhile(self):
+        for kind in ("one", None):
+            with self.subTest(kind=kind):
+                self.spec()
+                task = self.another(R1)
+                oid = self.order(task, kind=kind, **{"k%s" % kind: page(test(R1, "assert clock() == '%s'" % kind))})
+                if kind == "one":
+                    self.filed(oid, self.answer(oid))
+                    self.board.report_done(self.vault, oid, self.commit({"k.py": "A = 1\n"}), {}, "smiths", NOW)
+                self.spec(words={R1: "The clock shall commit twice."})
+                self.filed(oid, self.answer(oid))
+                self.assertEqual(self.board.owed(self.rec(), task), [R1])
+
+    def test_the_vault_check_says_its_faults_with_an_order_that_cannot_be_read(self):
+        import fleetcheck
+        import glob
+        oid = self.order(one=page(test(R1)))
+        path, = [p for p in glob.glob(os.path.join(self.vault, "Board", "record", "**", "*.json"), recursive=True) if oid in p]
+        with open(path, "w") as h:
+            h.write("{")
+        self.assertIsInstance(fleetcheck.check_vault(self.config()), list)
+
+    def test_a_task_that_retires_tests_after_it_was_built_is_marked_again(self):
+        import theloop
+        self.confirmed(covers=(R1, R2), one=page(test(R1), self.two))
+        self.confirmed(covers=(R1, R2), kind="code", code="A = 1\n")
+        with self.board.locked(self.vault):          # its own requirements, of the fixture's
+            rec = self.rec()
+        orders = lambda: [w for _, w in theloop.vault_orders(self.config(), self.rec(), NOW, 0) if TASK in w]
+        self.assertEqual(self.board.task_state(rec, TASK), "done")
+        self.assertEqual((len(orders()), orders()), (1, []))
+        self.spec(R2)
+        self.lists(TASK, R1)
+        self.confirmed(one=page(self.two))
+        self.assertEqual((len(orders()), orders()), (1, []))
+
+
+class TheTwelfthReview(S.Spec):
+    """An order whose commit stands on the denied work of another."""
+    MEND = "assert clock() == 9"
+
+    def setUp(self):
+        super().setUp()
+        self.two = test(R2, "assert clock() == 2", "two")
+
+    def no(self, oid, rid=R1, **more):
+        self.deny(oid, dict({"requirement": rid, "question": "exercises", "where": "tests/test_one.py:1", "what": "it checks nothing"}, **more))
+
+    def again(self, oid, at=NOW, kind=None, **files):
+        self.board.report_done(self.vault, oid, self.commit({"tests/test_%s.py" % k: v for k, v in files.items()}), {R1: "test_one"},
+                               "smiths", at)
+        self.filed(oid, self.answer(oid))
+
+    def replaced(self, oid, at=NOW, task=TASK, covers=(R1,), **files):
+        """Denied again, it is stuck, and another of its task replaces it, reported at these files. -> the other"""
+        self.board.report_done(self.vault, oid, self.commit({"again.txt": "1\n"}), {covers[0]: "test_one"}, "smiths", at)
+        self.no(oid, covers[0], on="named")
+        self.assertEqual(self.o(oid)["status"], "stuck")
+        other = self.order(task, covers=covers, at=at, **(files or {"new": page(test(R1, name="new"))}))
+        self.board.withdraw(self.vault, oid, other, "planner", at)
+        return other
+
+    def changed(self, kind="tests"):
+        """An order that rightly rewrote a frozen test, one on top of it, and the first one denied. -> their names"""
+        self.confirmed(covers=(R1, R2), one=page(test(R1), self.two))
+        self.spec(state="pending", callout=CHANGED)
+        first = self.order(self.another(R1), kind=kind, one=page(test(R1, "assert clock() == 3"), self.two))
+        top = self.order(covers=(R2,), more=page(test(R2, name="more")))
+        self.no(first)
+        return first, top
+
+    def test_an_order_mends_its_own_new_test_after_one_on_top_was_confirmed(self):
+        self.confirmed(covers=(R2,), two=page(self.two))
+        first = self.order(one=page(test(R1)))
+        self.confirmed(covers=(R2,), more=page(test(R2, name="more")))
+        self.no(first)
+        self.again(first, one=page(test(R1, self.MEND)))
+
+    def test_so_does_the_one_that_replaces_it(self):
+        self.confirmed(covers=(R2,), two=page(self.two))
+        first = self.order(one=page(test(R1)))
+        self.confirmed(covers=(R2,), more=page(test(R2, name="more")))
+        self.no(first)
+        other = self.replaced(first, one=page(test(R1, self.MEND)))
+        self.filed(other, self.answer(other))
+        oid = self.order(self.another(R1), one=page(test(R1, "pass")))        # taken now: frozen for the next
+        self.not_ruled(oid, self.answer(oid), "test_one", "is changed")
+
+    def test_an_order_stands_on_a_denied_change_its_order_mended(self):
+        first, top = self.changed()
+        self.again(first, one=page(test(R1, self.MEND), self.two))
+        self.filed(top, self.answer(top))
+
+    def test_or_was_withdrawn_with(self):
+        first, top = self.changed()
+        self.replaced(first, task=self.o(first)["task"])
+        self.filed(top, self.answer(top))
+
+    def test_a_wrong_change_is_refused_still_once_its_order_is_withdrawn(self):
+        self.confirmed(covers=(R1, R2), one=page(test(R1), self.two))
+        bad = self.order(covers=(R2,), one=page(test(R1, "pass"), self.two))
+        top = self.order(covers=(R2,), more=page(test(R2, name="more")))
+        self.no(bad, R2)
+        self.replaced(bad, covers=(R2,), new=page(test(R2, name="new")))
+        self.not_ruled(top, self.answer(top), "is changed by %s" % bad)
+
+    def test_an_order_of_two_phases_is_judged_there_by_the_one_it_was_in(self):
+        first, top = self.changed("one")
+        self.again(first, one=page(test(R1, self.MEND), self.two))
+        self.assertEqual(self.o(first)["phase"], "code")
+        self.filed(top, self.answer(top))
+
+    def test_the_first_tests_of_a_repository_are_written_again_by_the_next_order(self):
+        import time
+        now = int(time.time())
+        os.environ["GIT_COMMITTER_DATE"] = "@%d +0000" % (now + 50)
+        self.addCleanup(os.environ.pop, "GIT_COMMITTER_DATE", None)
+        first = self.order(at=now, one=page(test(R1)))
+        self.no(first)
+        self.commit({"x.txt": "1\n"})
+        os.environ["GIT_COMMITTER_DATE"] = "@%d +0000" % (now + 200)
+        other = self.replaced(first, at=now + 100, one=page(test(R1, self.MEND)))
+        self.filed(other, self.answer(other))
+
+
+if __name__ == "__main__":
+    unittest.main()

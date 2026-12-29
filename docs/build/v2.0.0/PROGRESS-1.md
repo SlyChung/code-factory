@@ -188,3 +188,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K4 and K5, the eleventh review: 5 findings, all real, each fixed (6 tests failing on the code before): a change to a frozen test
   is the order's that made it, whoever stands on it, and judged as its own would be; a task owes changed words after any kind of order; the
   vault's check survives a record it cannot read; a task that retires tests after it was built is marked built again.
+- 2026-12-29 K4 and K5, the twelfth review: 4 findings, all real, each fixed (7 tests failing on the code before), all about work that stands
+  on another order's denied commit: an order mends its own new test after one on top was confirmed, and so does its replacement; a denied
+  change is its order's to answer for however that order ended, judged by what it was asked there and then; a repository's first tests, never
+  taken, are frozen for nobody.
