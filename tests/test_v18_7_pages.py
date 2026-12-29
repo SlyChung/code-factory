@@ -28,10 +28,11 @@ class TheName(unittest.TestCase):
             with self.subTest(page=rel):
                 self.assertNotRegex(read(rel).lower(), r"\bmailroom\b")
 
-    def test_the_protocol_names_the_server_and_its_senders(self):
+    def test_the_protocol_names_the_server_which_only_reads(self):
         text = " ".join(read("mail/PROTOCOL.md").split())
         self.assertIn("### The factory's MCP server", read("mail/PROTOCOL.md"))
-        self.assertIn("`[mcp] senders`", text)
+        self.assertIn("**It only reads:** it files no letter and pokes nobody, and no chat has a mailbox.", text)
+        self.assertNotIn("<design session>/", text)                     # v2.0.0 (part 5, K5): no outside sender
 
     def test_the_server_s_own_readme(self):
         text = read("factory_mcp/README.md")
@@ -58,9 +59,9 @@ class TheRulingForm(unittest.TestCase):
         self.assertIn("where the vault's own rules allow", " ".join(read("mail/templates/ruling.md").split()))
         self.assertRegex(text, r"package")
 
-    def test_the_tools_write_the_template_s_lines(self):
-        src = read("factory_mcp/design_tools.py")
-        for line in ("**Rules:**", "**Confirms:**", "**Overturns:**"):
+    def test_the_kit_writes_and_reads_the_template_s_lines(self):
+        src = read("bin/rulings.py")                                    # v2.0.0 (part 5): the dashboard's answers
+        for line in ("**Rules:**", "**Place:**"):
             self.assertIn(line, src)
 
 

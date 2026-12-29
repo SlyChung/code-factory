@@ -28,7 +28,7 @@ SCRIPTS = {
 # every command `factory` knows; `init` and `help` are answered before a factory is looked for
 COMMANDS = ("init", "help") + tuple(SCRIPTS) + ("new", "retire", "runs", "run", "deny", "check", "trial", "monitor",
                                                "fresh", "watch", "mail", "table", "window", "order", "floor", "here",
-                                               "poke", "standing", "mailbox", "mcp", "board", "ledger", "spec",
+                                               "poke", "standing", "mcp", "board", "ledger", "spec",
                                                "housekeep", "rehearsal", "probe", "halt", "resume", "repair", "usage",
                                                "tracker")
 
@@ -78,8 +78,6 @@ USAGE = """usage: factory <command> [arguments]
                                     at each order's end and starts the planner for each job (--watch: the same loop
                                     as `factory watch`)
   mcp settings [--from <file>]      the [mcp] table to paste, from the old mailroom.json; writes nothing
-  mailbox new <name> [--apply]      a mailbox for a chat that reaches the factory through its MCP server, the name
-                                    allowed to sign; a dry run unless --apply
   order new <task> <trade> | order place <number> <stage> | order withdraw <number> | floor move <number> <stage>
                                     the work-order numbers and stages of a board not converted yet (v19.1); on a
                                     converted board an order is `factory board add order`, `withdraw` and `free`
@@ -226,9 +224,6 @@ def run(command, argv, prog=None):
     if command == "mcp":                 # the review of #40: the [mcp] table from the old mailroom.json, writes nothing
         import mcpsettings
         return fleetagent.main(prog or "factory mcp", mcpsettings.mcp_body, argv)
-    if command == "mailbox":             # v18.7 (K2): a new mailbox for a chat, the owner's; never an MCP tool
-        import mailboxes
-        return fleetagent.main(prog or "factory mailbox", mailboxes.mailbox_body, argv)
     if command == "standing":            # v18.4 (K1): standing approvals, from the owner's own approvals
         import standing as standing_approvals    # a module name of its own: run() also calls standing() below
         return fleetagent.main(prog or "factory standing", standing_approvals.standing_body, argv)

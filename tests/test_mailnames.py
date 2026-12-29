@@ -15,11 +15,11 @@ import names  # noqa: E402
 
 
 def mailroom_module():
-    """The slug the server's one writer makes (factory_mcp/letterfile.py, standard library only, shared with the
+    """The slug the server's one writer makes (bin/letterfile.py, standard library only, shared with the
     monitor's Reply). v18.7 (K1.4): the patterns themselves are mailnames' alone; the server imports them."""
     import importlib.util
     import types
-    spec = importlib.util.spec_from_file_location("letterfile", REPO / "factory_mcp" / "letterfile.py")
+    spec = importlib.util.spec_from_file_location("letterfile", REPO / "bin" / "letterfile.py")
     writer = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(writer)
     module = types.ModuleType("server_names")
@@ -57,7 +57,7 @@ class OneCopy(unittest.TestCase):
         own = [t.id for node in tree.body if isinstance(node, ast.Assign) for t in node.targets
                if getattr(t, "id", None) in ("TASK_WORD", "TASK_RE", "LETTER_RE")]
         self.assertEqual(own, [])
-        self.assertIn("import mailnames", (REPO / "factory_mcp" / "server.py").read_text())
+        self.assertIn("import mailnames", (REPO / "bin" / "letterfile.py").read_text())
 
 
 class TestParse(unittest.TestCase):

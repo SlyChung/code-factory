@@ -475,9 +475,7 @@ class Server(C.Running):
         self.assertEqual(m.secret({})[0], self.OLD_SECRET, "the secret the connector already has")
         self.assertEqual(list(m.list_projects()), ["toys"], "the project answers to the name the chats already use")
         self.assertEqual(m.list_projects()["toys"]["file_roots"], ["notes"], "the file roots are served")
-        p = m._project("toys")
-        for chat in C.CHATS:
-            self.assertTrue(p.may_act_as(chat), "%s may still sign" % chat)
+        self.assertFalse(hasattr(m, "send_letter"), "v2.0.0 (part 5, K5): the chats read, and sign nothing")
 
 
     def test_14_verify_while_the_old_service_holds_the_address(self):

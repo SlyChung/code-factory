@@ -107,7 +107,7 @@ change alone; reading is a command too.
 | `edit <id> "<line>" "<new line>"` | one body line of a goal or task (a `setup::` tick, `carried forward::`, prose, a requirement's sentence with its block ID kept); the log is the kit's | the vault and the planner |
 | `priority <task> <n>` | a task's rank | the vault |
 | `gap add <phase> <level> "<what is missing>" [--kind <kind>] [--holds <id>,...]`, `gap close <gap> --by <what filled it>` | a gap | the vault and the planner |
-| `gap escalate <gap> --why "<why>"` | the owner's gap, and why | the vault |
+| `gap escalate <gap> --why "<why>"`, `--default`, `--choices` | the owner's gap | the vault |
 | `add order <task> <what-it-does> [--after <wo>,...] [--covers <requirement>,...] [--risk <which>] [--text "<text>"]` | a work order, numbered by the kit | the planner |
 | `met <requirement> --where "<where>"` | a requirement already true in the code: no order, `met::` under it | the planner |
 | `withdraw <wo> --replaced-by <wo>` | an order stuck by denials, or never picked, replaced; the orders after it follow the replacement | the planner |
@@ -115,7 +115,8 @@ change alone; reading is a command too.
 | `fault <wo> --requirement <id> --where --what` | a fault found later in confirmed work | whoever finds it |
 | `checked <wo> <commit>` | a merge order's commit, checked | the inspector |
 | `pick <wo>`, `idle <agent>`, and the forms `done`, `stuck`, `ask`, `run`, `wait` (`method/the-loop.md`) | an order's status | the order's agent: each type its own forms |
-| `answer <question> "<answer>"` | a question put to the caller | the agent asked: the vault, the inspector, a trade, the millwright |
+| `answer <question> "<answer>"` | a question put to the caller | the agent asked |
+| `gap answer <gap> "<answer>"` | an escalated gap, the vault's again | the owner |
 | `result <run> "<result>"` | a run request's result | the kit, from the console's verdict |
 | `lists <phase>`, `list`, `merge`, `drop`, `agree`, `move`, `carry`, `check`, `points` | a phase's lists and check | see `method/closing-a-phase.md` |
 | `add phase <n>`, `sign <phase> open` or `close`, `free <wo>` | a phase; a stuck order freed | the owner |
@@ -131,8 +132,7 @@ change alone; reading is a command too.
 
 `factory board unplanned` lists every open gap: its level (`scope`, `goal`, `task`, or `order`: a task with no work
 orders), its phase, its kind (`method/gap-hunt.md`'s, `other` when unsaid), what is missing, what it holds up, who
-has it and since when, worked out: the owner once the vault escalates it, the planner at order level, else the vault,
-for words in the spec. **A kit check adds rows of its own, never stored,** each
+has it and since when, worked out: the owner from its escalation to his answer, the planner at order level, else the vault. **A kit check adds rows of its own, never stored,** each
 the planner's: a requirement of a task with orders that no order covers, an order that covers no requirement, and a
 requirement reported done that no order names a test for. A done task adds none.
 

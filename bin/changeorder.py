@@ -794,32 +794,3 @@ def spec_body(argv, ctx):
         print("%s: %s" % (key, ", ".join(got[key]) or "none"))
     for w in got["warnings"]:
         print("warn: " + w)
-
-
-# ---------------------------------------------------------------- writing one (the design tool `propose`)
-
-def render(subject, sections, intro=""):
-    """A change order's text, below its letter's header, from [{page, block, new, heading, added: [item text],
-    changed: [{old, new}], removed: [item text], prose: [{old, new}]}]; parse() reads it back."""
-    out = ["# Change order", ""]
-    if intro.strip():
-        out += [intro.strip(), ""]
-    for s in sections:
-        out += ["## %s#^%s%s" % (s.get("page", ""), s.get("block", ""), " (new)" if s.get("new") else ""), ""]
-        if s.get("new"):
-            out += ["### Heading", "", s.get("heading") or "", ""]
-        if s.get("added"):
-            out += ["### Added", ""] + [str(i).rstrip() for i in s["added"]] + [""]
-        if s.get("changed"):
-            out += ["### Changed", ""]
-            for c in s["changed"]:
-                out += ["Old:", "", str(c.get("old", "")).rstrip(), "", "New:", "", str(c.get("new", "")).rstrip(), ""]
-        if s.get("removed"):
-            out += ["### Removed", ""] + [str(i).rstrip() for i in s["removed"]] + [""]
-        if s.get("prose"):
-            out += ["### Prose", ""]
-            for p in s["prose"]:
-                if p.get("old"):
-                    out += ["Old:", "", str(p["old"]).rstrip(), ""]
-                out += ["New:", "", str(p.get("new") or "").rstrip(), ""]
-    return "\n".join(out).rstrip() + "\n"

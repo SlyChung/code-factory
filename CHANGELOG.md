@@ -215,6 +215,30 @@ anywhere else.
   rule for the rest: the owner's keys and records are never opened. The scan reads shapes and the factory's own secret
   files: a secret in plain words passes. A tracker that only takes a browser sign-in is not supported.
 
+### The MCP server only reads (v2.0.0's part 5, K5)
+
+- **`send_letter`, `handled`, `rule` and `propose` are gone.** No tool changes a file, files a letter or answers a question: a
+  test runs every tool the server has against a toy factory and compares the whole tree. What it reads stays: the
+  factory's mail, spec, board, open questions, goals and plans, figures and listed files.
+- **It is named `<project> factory`,** from `[project] name`, wherever a client shows a name, and its instructions say it in
+  their first line, with where a change is sent instead.
+- **No mailbox belongs to anyone outside the factory.** `factory mailbox new` is gone, and `[mcp] senders` and `poke_skip` are
+  read by nothing: a file that names them is told to take them out. Letters still in a design session's old mailbox stay
+  where they are, and `factory check mail` names it.
+- **A design session's decision reaches the vault through the owner:** his answer on the board (below), his ruling, or a
+  change order he sends (`method/change-orders.md`). A decision made provisionally is confirmed or overturned the same way.
+
+### The owner answers on the board (v2.0.0's part 5, K3)
+
+- **The dashboard's Board shows each question that waits for him** ("To answer"): one put to him, a gap the vault raised, an
+  open question note; with what it holds up, the asker's choices and default. He picks one or writes his own.
+- **His answer is written as `factory board answer` writes it,** and the order goes on. A gap's answer (`factory board gap
+  answer`, new) makes it the vault's again, his words on it; a note's answer is one ruling letter to the vault.
+- **What is settled stays settled.** A second answer, from another window or after a withdrawal, is refused with what stands.
+- **The same sign-in and checks as a mail reply,** and no word of an answer in a log. Run requests are still his to run or
+  deny in his terminal: no route runs a command.
+- **An asker offers choices** with `--choices "<one> | <another>"` on `ask` and `gap escalate` (two to six, 200 characters each).
+
 ### Defaults one edit can undo
 
 | Default | Where | Value |
@@ -230,6 +254,8 @@ anywhere else.
 | A tracker is tried again, and a lost post looked for | `bin/tracker.py` `RETRY`, `LOOK_AFTER` | 5 and 10 minutes |
 | The tracker's answer is waited for | `tracker.timeout_seconds` | 90 |
 | A notice waiting goes to the owner's mailbox | `tracker.mail_after_minutes` | 30 |
+| The owner's answers on the dashboard | `monitor.handled` (the mail replies' switch) | as it is set |
+| The choices an asker may offer, and an answer's length | `bin/board.py` `CHOICES_MAX`, `CHOICE_CHARS`; `bin/rulings.py` `MAX_ANSWER` | 6 of 200 characters; 8,000 |
 
 ### Limits
 

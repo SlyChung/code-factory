@@ -1,6 +1,6 @@
-# A ruling by letter (the factory's MCP server's `rule` tool writes these; the vault applies them as written, where the vault's own rules allow)
+# A ruling by letter (the dashboard writes the first form for the owner's answer; the vault applies them as written, where the vault's own rules allow)
 
-One letter to the vault, `**Asking for:** a vault update: <subject>`, signed by the design session. Exactly one of the
+One letter to the vault, `**Asking for:** a vault update: <subject>`, from the owner. Exactly one of the
 three forms below.
 
 ## Answering one question
@@ -8,14 +8,15 @@ three forms below.
 ```
 **Rules:** [[<the question's title>]]
 
-Place the decision note below as written, and mark the question settled:: [[<D-number> <title>]].
+Place the decision note below as written, and mark the question settled:: [[<D-number> <title>]]. Each section it shapes
+records it: approved:: [[<D-number> <title>]].
 
 **Place:** Decisions/<D-number> <title>.md
 
 ```markdown
 ---
 type: decision
-by: <the design session>
+by: owner
 made: <YYYY-MM-DDTHH:MM>
 tags: [decision]
 ---
@@ -39,7 +40,7 @@ In each, as written:
 ```yaml
 provisional: confirmed
 answered: <YYYY-MM-DDTHH:MM>
-answered_by: <the design session>
+answered_by: owner
 ```
 ```
 
@@ -53,7 +54,7 @@ In it, as written:
 ```yaml
 provisional: overturned
 answered: <YYYY-MM-DDTHH:MM>
-answered_by: <the design session>
+answered_by: owner
 overturned_by: "[[<the new D-number> <title>]]"
 ```
 
@@ -68,5 +69,5 @@ And place the ruling that replaces it:
 
 ## A package of pages
 
-The `propose` tool files a folder of pages beside its cover letter of the same name; the cover letter maps each file to
+A folder of pages sits beside its cover letter of the same name; the cover letter maps each file to
 the vault page it replaces whole. Apply every page, or none.

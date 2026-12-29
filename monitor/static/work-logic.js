@@ -748,11 +748,37 @@
       .concat((((w && w.unplanned) || {}).with_you || []).map(function (r) {
         return { order: r.gap, task: null, href: "#/board/:unplanned", tone: "you", kind: "gap",
           what: "gap: " + readableLinks(r.missing || "what is missing is not recorded"), age: dur(r.age),
-          action: "rule it in a design session", seconds: r.age || 0 };
+          action: "answer it here", seconds: r.age || 0 };
       }))
       .sort(function (a, b) { return OWNER_ORDER.indexOf(a.kind) - OWNER_ORDER.indexOf(b.kind) || b.seconds - a.seconds; });
     return { title: "Needs you · " + items.length, items: items, empty: items.length ? null : "Nothing on the board waits on you.",
       counts: OWNER_COUNTS };
+  }
+
+  // v2.0.0 (part 5, K3): what waits for the owner's answer (GET /api/answers), one card each
+  var ANSWER_KIND = { question: "Question", gap: "Gap raised to you", vault: "Open question in the vault" };
+  function answerKey(it) { return it.kind + ":" + it.id; }
+  function answersView(doc) {
+    var items = ((doc && doc.items) || []).map(function (it) {
+      return { key: answerKey(it), kind: it.kind, id: it.id, head: (ANSWER_KIND[it.kind] || it.kind) + (it.by ? ", from " + it.by : ""),
+        text: it.text || "", why: it.why || "", holds: (it.holds || []).length ? "Holds up " + it.holds.join(", ") : "Holds nothing up",
+        age: it.since && doc.now ? dur(Math.max(0, doc.now - it.since)) : "",
+        choices: (it.choices || []).map(function (c) { return { text: c, mark: c === it.default ? "the asker's own" : "" }; }) };
+    });
+    return { title: "To answer \u00b7 " + items.length, items: items, enabled: !!(doc && doc.enabled), max: (doc && doc.max_chars) || 8000,
+      off: doc && !doc.enabled ? "Answering here is off (monitor.handled): use factory board answer in your terminal." : null };
+  }
+  function answerRequest(it, text) {
+    return { url: "/api/answers", method: "POST", body: JSON.stringify({ kind: it.kind, id: it.id, answer: text }) };
+  }
+  // what the page says after a send: settled (the card goes), or why not, with his words kept
+  function answerResult(status, j) {
+    if (status === 200) {
+      return { settled: true, bad: false, text: "Answered: " + ((j && j.answered) || "") + (j && j.file ? " \u00b7 sent to the vault" : "") };
+    }
+    var why = (j && j.error) || "no answer from the server";
+    if (status === 401) return { settled: false, bad: true, text: "You are signed out. Sign in again: your words are kept here." };
+    return { settled: false, bad: true, text: "Not written: " + why };
   }
 
   function healthView(w) {
@@ -948,7 +974,7 @@
     phaseLine: phaseLine, segments: segments, goalTone: goalTone, orderChips: orderChips, noOrdersText: noOrdersText, goalView: goalView,
     agentView: agentView, gapRow: gapRow, readable: readable, unplannedView: unplannedView, viewKey: viewKey, planSteps: planSteps,
     phaseSpine: phaseSpine, phaseCounts: phaseCounts, BAR_KEY: BAR_KEY, barKeys: barKeys, segmentsText: segmentsText, designView: designView, spendView: spendView, orderParts: orderParts, tok: tok,
-    healthView: healthView, orderItem: orderItem, ownerView: ownerView, kitTimeline: kitTimeline, mailView: mailView, laneOrder: laneOrder, placesLine: placesLine, idleReason: idleReason, subagentLabel: subagentLabel,
+    answersView: answersView, answerRequest: answerRequest, answerResult: answerResult, healthView: healthView, orderItem: orderItem, ownerView: ownerView, kitTimeline: kitTimeline, mailView: mailView, laneOrder: laneOrder, placesLine: placesLine, idleReason: idleReason, subagentLabel: subagentLabel,
     historyMarks: historyMarks };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.WorkLogic = api;

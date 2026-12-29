@@ -124,3 +124,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   names only a key as a key to revoke, and never the kit's own lock.
 - 2026-12-29 K1, the twenty-eighth review: clear, at 5aae16d9. The full run is of the commit that ticks K1's box; its counts are
   on the pull request.
+- 2026-12-29 K5: the MCP server only reads. Its four writing tools, its senders and `factory mailbox new` are gone, its one letter
+  writer moved to `bin/`, its name is `<project> factory`. On the code before, its new tests: 12 run, 8 failures.
+- 2026-12-29 K3: the owner's answers. `bin/answers.py` lists what waits for him and writes his answer; the dashboard shows and
+  sends it. On the code before: 17 run, 3 failures and 12 errors (the kit's); 11 run, 11 errors (the routes); 8 of 171 failed (the
+  page's). Each passes now. The kit's pages say what changed, inside their caps.

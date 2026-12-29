@@ -129,9 +129,9 @@ test("what needs you counts the gaps with you, each with what is missing, its ag
   const gaps = v.items.filter((i) => i.kind === "gap");
   assert.deepEqual(gaps.map((i) => [i.order, i.href, i.tone, i.what, i.age, i.action]), [
     ["gap1", "#/board/:unplanned", "you", "gap: p1-t1501-builders and p1-t1504-builders both name the reading's key", "2d",
-      "rule it in a design session"],
+      "answer it here"],
     ["gap7", "#/board/:unplanned", "you", "gap: forward within a second, or within a tick?", "20h",
-      "rule it in a design session"]]);
+      "answer it here"]]);
   const d = doc();
   d.orders.forEach((o) => { o.hold = null; o.status = o.status === "stuck" ? "picked" : o.status; });
   const none = W.ownerView(d);
@@ -216,4 +216,19 @@ test("each screen says what it counts", () => {
     "Counts the phase's work orders only; the kit's own orders (merge, mail, answer, gap) are counted on Health.");
   assert.equal(W.ownerView(doc()).counts, "Counts every order held on you or stuck, the kit's own too, and each gap with you.");
   assert.equal(W.healthView(doc()).top.counts, "Counts every order, the kit's own (merge, mail, answer, gap) too.");
+});
+
+// v2.0.0 (part 5, K3): the questions the owner answers on the board
+test("an answer's request and what each status says: his words are dropped only once one stands", () => {
+  const it = W.answersView({ now: 10, enabled: true, items: [{ kind: "vault", id: "Which clock rings", text: "?", holds: ["p1-clock1"] }] }).items[0];
+  assert.deepEqual([it.key, it.head, it.holds, it.choices, it.age], ["vault:Which clock rings", "Open question in the vault", "Holds up p1-clock1", [], ""]);
+  assert.deepEqual(W.answerRequest(it, "Yes."), { url: "/api/answers", method: "POST",
+    body: '{"kind":"vault","id":"Which clock rings","answer":"Yes."}' });
+  assert.deepEqual(W.answerResult(200, { answered: "Yes.", file: "keeper/x.md" }), { settled: true, bad: false, text: "Answered: Yes. · sent to the vault" });
+  for (const [st, j, re] of [[401, null, /signed out/], [409, { error: "settled already" }, /Not written: settled already/], [500, null, /no answer/]]) {
+    const r = W.answerResult(st, j);
+    assert.equal(r.settled, false);
+    assert.match(r.text, re);
+  }
+  assert.deepEqual(W.answersView(null).items, []);
 });

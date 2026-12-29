@@ -10,8 +10,8 @@
   letter's 400 words (`caps.letter`): `capcheck --letters` does not count it.
 - It is an order on the vault's list at once, a mail order marked `change`, not after `watch.mail_minutes`.
   Filing the letter ends the order, as for any mail order.
-- **The design tool `propose` writes one** from its `sections`, read back before it is filed: a change order the vault
-  could not read is refused there, and nothing is filed. A spec page that exists is never sent as its whole text.
+- **A design session writes one with the owner,** its `Old:` text copied from the section as the MCP server reads it, and
+  the owner sends it. A spec page that exists is never sent as its whole text.
 
 ## The form
 
@@ -116,13 +116,15 @@ The chime marks the half hour
 - **`**Gap:** gap115` among its headers names each gap it fills,** several by commas. Applied, the kit closes each,
   by the change order, and keeps who settled it: the vault, or for an escalated gap the change order's `**From:**`. A
   gap it names that is closed, or none of the board's, refuses it.
+- **A gap the owner answered is on the vault's list again,** his words on it (`factory board unplanned`): the vault's change
+  order writes them in, with a decision note `by: owner`, and closes it.
 - **A change the vault makes itself to close a gap touches at most `vault.gap_section_limit` spec sections** (2). A
   larger one is refused, naming `factory board gap escalate <gap> --why "<why>"`: it is the owner's. A change order that
   closes only escalated gaps (a design session's answer) has no limit.
 - **The vault's own resolution goes on the resolution doc,** `Board/Resolutions.md`, which the kit writes: every gap
-  the vault settled and every provisional decision, each open until a design session confirms or overturns it with
-  the design tool `rule`. The vault writes a provisional decision naming the gap (`gap: gap115`); one no decision
-  names stays open and says so. **An overturned one reopens its gap,** the vault's again; the design session's change
+  the vault settled and every provisional decision, each open until a ruling or a change order of the owner's
+  confirms or overturns it. The vault writes a provisional decision naming the gap (`gap: gap115`); one no decision
+  names stays open and says so. **An overturned one reopens its gap,** the vault's again; the owner's change
   order that overturns it closes it. The doc and the board are written under `Board/`, so their commits make no
   planner job; the vault's change order does.
 

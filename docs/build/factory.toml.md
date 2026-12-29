@@ -290,8 +290,7 @@ service. Reading `factory.toml` needs Python 3.11+ (`python`).
 | `host` | `"127.0.0.1"` (loopback) | same |
 | `port` | `8765` (the mailroom's, so a connector keeps its address) | same |
 | `public_hosts` | `[]`: the names a tunnel or proxy serves it under | from its `mailroom.json` |
-| `senders` | `["<owner.mailbox>", "claude_*"]`: the names that may sign; `factory mailbox new` adds one | `["owner", "claude_*"]` |
-| `poke_skip` | same as `senders`; plus every agent with `poke = false` | same |
+| `senders`, `poke_skip` | read by nothing since v2.0.0, when the server came to only read: a file that has one is told to take it out | none |
 | `vault_exclude` | `[]` | `[]` |
 | `file_roots` | `{}`: name = folder, read by the files tools; none unless listed | from its `mailroom.json` |
 | `secret_file` | `"<tools_dir>/mcp/secret.env"`: `FACTORY_MCP_SECRET=`, never committed, never served | same |
@@ -299,7 +298,7 @@ service. Reading `factory.toml` needs Python 3.11+ (`python`).
 | `tmux_session` | `"<launcher.session_prefix>mcp"` | `"mcp"` (its prefix is empty) |
 | `python` | `"python3"`: an interpreter with the `mcp` package, 3.11+ | from its service's interpreter |
 
-`project.timezone` dates the letters. The call record is `<tools_dir>/mcp/calls.jsonl` and the figures the tools read
+`project.timezone` dates a file's modified time. The call record is `<tools_dir>/mcp/calls.jsonl` and the figures the tools read
 are `<tools_dir>/monitor/figures.json`, both owner files.
 
 ## `[monitor]`

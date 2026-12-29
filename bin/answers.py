@@ -1,0 +1,98 @@
+"""answers.py -- v2.0.0 (part 5, K3): what waits for the owner's answer, and his answer given.
+
+Three things ask him something, each kept where it was: a question of the board put to him (`factory board ask`), a gap
+the vault raised to him (`factory board gap escalate`), and an open question note of the vault's (Questions/). waiting()
+lists them as one form; give() writes his answer where each one's belongs: on the board's record, as `factory board
+answer` and `factory board gap answer` write it, or as one ruling letter to the vault (rulings.py). An item settled
+meanwhile, answered, withdrawn or closed, refuses a second answer and says what stands. Run requests are not here: he runs
+or denies them in his terminal. Nothing here runs a command. Standard library only.
+"""
+import board
+import names as naming
+import rulings
+import unplanned
+
+KINDS = ("question", "gap", "vault")
+TEXT_MAX = 4000                         # characters of an item's text shown; the rest is where the item is
+
+
+class Refused(Exception):
+    """An answer that cannot be taken, with the reason to read."""
+
+
+def _owners(config):
+    return {config.owner_mailbox, "owner"}
+
+
+def _offered(choices, default):
+    """The answers offered, the asker's default among them, first when the asker listed none."""
+    out = [c for c in choices or [] if isinstance(c, str) and c.strip()]
+    return out if not default or default in out else [default] + out
+
+
+def _row(kind, nid, text, **more):
+    text = (text or "").strip()
+    row = {"kind": kind, "id": nid, "text": text[:TEXT_MAX] + ("\u2026" if len(text) > TEXT_MAX else ""), "why": None, "by": None,
+           "holds": [], "since": None, "default": None, "choices": []}
+    row.update(more)
+    row["choices"] = _offered(row["choices"], row["default"])
+    return row
+
+
+def on_board(config):
+    """The board's questions put to the owner and the gaps raised to him, still open, the oldest first."""
+    if not board.exists(config.vault_dir):
+        return []
+    rec, out = board.load(config.vault_dir), []
+    for qid, q in rec.questions.items():
+        if q.get("answer") or q.get("to") not in _owners(config) or q.get("letter"):      # a letter is answered in Mail
+            continue
+        held = [o for o in (rec.orders.get(i) for i in q.get("orders") or []) if o and o.get("status") == "held"]
+        out.append(_row("question", qid, q.get("asked"), by=q.get("by"), why=q.get("where"), since=q.get("at"),
+                        holds=sorted({x for o in held for x in (o["id"], o.get("task")) if x}, key=naming.sort_key),
+                        default=q.get("default"), choices=q.get("choices")))
+    for r in unplanned.gap_rows(rec):
+        if r["who"] == "owner":
+            g = rec.gaps[r["gap"]]
+            out.append(_row("gap", r["gap"], r["missing"], by=config.vault_stem, why=r["why"], since=r["since"],
+                            holds=r["holds"], default=g.get("default"), choices=g.get("choices")))
+    return sorted(out, key=lambda r: (r["since"] or 0, r["id"]))
+
+
+def in_vault(config):
+    """The vault's open question notes that no letter waiting for it answers, by title."""
+    sent = rulings.waiting(config)["questions"]
+    return [_row("vault", q["title"], q["options"] or q["title"], holds=[q["goal"]] if q["goal"] else [], default=q["default"],
+                 why=("undone by: " + q["undo"]) if q["undo"] else None)
+            for q in rulings.questions(config) if not q["settled"] and q["title"] not in sent]
+
+
+def waiting(config):
+    return on_board(config) + in_vault(config)
+
+
+def give(config, kind, nid, text, now):
+    """The owner's answer to one item. -> {"kind", "id", "answered": his words, "file"?: the letter filed}. Raises
+    Refused: nothing was written."""
+    if kind not in KINDS or not isinstance(nid, str) or not nid.strip():
+        raise Refused("no such question")
+    if not isinstance(text, str) or not text.strip():
+        raise Refused("the answer is empty")
+    if len(text) > rulings.MAX_ANSWER:
+        raise Refused("an answer is at most %d characters; this one is %d" % (rulings.MAX_ANSWER, len(text)))
+    vault, out = config.vault_dir, {"kind": kind, "id": nid, "answered": text.strip()}
+    try:
+        if kind == "question":
+            board.answer(vault, nid, text, "owner", now)
+        elif kind == "gap":
+            unplanned.gap(vault, ["answer", nid, text], "owner", now)
+        elif board.exists(vault):
+            with board.locked(vault):             # two windows: the second reads the letter the first filed
+                out.update(rulings.answer_question(config, nid, text))
+        else:
+            out.update(rulings.answer_question(config, nid, text))
+    except (board.Refused, rulings.Refused) as why:
+        raise Refused(str(why))
+    except board.Unreadable as why:
+        raise Refused("the board's record cannot be read: %s" % why)
+    return out

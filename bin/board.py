@@ -1472,16 +1472,30 @@ def _link(vault, oid, who, now, what, kind, nid, make=None, where=None):
     return taken["id"]
 
 
-def ask(vault, oid, to, text, who, now, where=None, default=None):
+CHOICES_MAX, CHOICE_CHARS = 6, 200       # v2.0.0 (part 5, K3): the answers a question offers, to pick one from
+
+
+def choices_of(text, what):
+    """`--choices "<one> | <another>"`: the answers offered, each one line. None given: []."""
+    out = [" ".join(c.split()) for c in str(text or "").split("|")]
+    out = list(dict.fromkeys(c for c in out if c))
+    if text and len(out) < 2 or len(out) > CHOICES_MAX or any(len(c) > CHOICE_CHARS for c in out):
+        raise Refused("%s: --choices is 2 to %d answers of at most %d characters, with | between them"
+                      % (what, CHOICES_MAX, CHOICE_CHARS))
+    return out
+
+
+def ask(vault, oid, to, text, who, now, where=None, default=None, choices=()):
     """A question filed against a picked order, which it holds: -> the question's number. where: where the order
-    stopped; default: the asker's own answer, if it has one (v19.2, K2)."""
+    stopped; default: the asker's own answer, if it has one (v19.2, K2); choices: the answers it offers (v2.0.0)."""
     if not (text or "").strip():
         raise Refused("ask: the question's text")
     return _link(vault, oid, who, now, "ask", "question", lambda rec: _next(rec, "questions", rec.orders[oid].get("task")),
                  make=lambda rec, qid: ("questions", {"id": qid, "asked": text.strip(), "by": who, "to": to,
                                                       "answer": None, "orders": [oid], "at": now,
                                                       "default": (default or "").strip() or None,
-                                                      "where": (where or "").strip() or None}),
+                                                      "where": (where or "").strip() or None,
+                                                      **({"choices": list(choices)} if choices else {})}),
                  where=where)
 
 
@@ -1924,6 +1938,9 @@ def answer(vault, qid, text, who, now):
             raise Refused("%s is no question of the board" % qid)
         if not (text or "").strip():
             raise Refused("answer: the answer's text")
+        if rec.questions[qid].get("answer"):              # v2.0.0 (part 5, K3): an answer stands, a withdrawal's too
+            raise Refused("%s is settled already, by %s: %s" % (
+                qid, rec.questions[qid].get("answered_by") or "-", rec.questions[qid]["answer"]))
         to = rec.questions[qid].get("to")
         if to and who not in (to, "owner", "kit"):        # v19.2 (K9)
             raise Refused("%s was put to %s: only it, or the owner, answers it" % (qid, to))
@@ -2561,7 +2578,7 @@ USAGE = """usage: factory board <command> ...      (method/board.md). A name is 
             withdraw <wo> --replaced-by <wo> | met <requirement> --where "<where the code meets it>"
   status    pick <wo> | done <wo> --commit <commit> [--test <requirement>=<test> ...] |
             stuck <wo> --where "<where it stopped>" --why "<what was tried>" |
-            ask <wo> --to <agent> --question "<question>" --where "<where it stopped>" [--default "<answer>"] |
+            ask <wo> --to <agent> --question "<question>" --where "<where it stopped>" [--default "<answer>"] [--choices "<one> | <another>"] |
             wait <wo> --on <wo> --where "<where it stopped>" | run <wo> --command "<command>" --why --where --cwd
             --user --changes --undo --batch ... | rule <wo> --answer <the order-inspector's file> |
             fault <wo> [--requirement <requirement>] --where "<path:line>" --what "<the fault>" | checked <wo> <commit> |
@@ -3059,7 +3076,7 @@ def run(argv, config, who, now, out=print):
         stuck(vault, f["order"], f["--why"], who, now, where=f["--where"], unruled=unruled)
         out("%s stuck (%s): on the owner's list" % (f["order"], who))
     elif name == "ask" and len(a) >= 2:
-        f = form(a, "ask", ("--to", "--question", "--where"), optional=("--default",))
+        f = form(a, "ask", ("--to", "--question", "--where"), optional=("--default", "--choices"))
         where_words(config, f["--where"], out)
         mine(config, f["order"], who, "ask")
         to = f["--to"]
@@ -3067,7 +3084,7 @@ def run(argv, config, who, now, out=print):
         if to not in config.agents and len(of_type) == 1:  # v19.2 (K9): the vault by its type
             to = of_type[0]
         out("%s asked; %s held" % (ask(vault, f["order"], to, f["--question"], who, now, where=f["--where"],
-                                       default=f.get("--default")), f["order"]))
+                                       default=f.get("--default"), choices=choices_of(f.get("--choices"), "ask")), f["order"]))
     elif name == "run" and len(a) >= 2:
         f = form(a, "run", RUN_FORM, optional=RUN_FORM_OPTIONAL + (RUN_FORM_TASK,))
         where_words(config, f["--where"], out)
@@ -3195,6 +3212,8 @@ def run(argv, config, who, now, out=print):
     elif name == "gap" and len(a) >= 2:
         if a[1] == "escalate" and who != "owner" and (config.agents.get(who) or {}).get("type") != "vault":
             raise Refused("gap escalate is the vault's: it hands the owner a gap it has (method/board.md)")
+        if a[1] == "answer" and who != "owner":      # v2.0.0 (part 5, K3)
+            raise Refused("gap answer is the owner's: the gap was raised to him (method/board.md)")
         out("%s (%s)" % (gap(vault, a[1:], who, now), who))
     elif name == "idle" and len(a) == 2:
         import theloop                             # the second review of #44 (F3): idle with nothing open or picked

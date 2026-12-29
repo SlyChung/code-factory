@@ -1,0 +1,230 @@
+#!/usr/bin/env python3
+"""v2.0.0 (part 5, K3): the owner's answers. What waits for one (bin/answers.py): a question of the board put to him, a
+gap the vault raised to him, an open question note of the vault's; each with its choices, the asker's default and what it
+holds. An answer is written as `factory board answer` writes it, as the owner's, and the order it held goes on. What is
+settled already, answered, withdrawn or closed, refuses a second answer and says what stands.
+
+    python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_answers.py'
+"""
+import os
+import sys
+import threading
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import test_v19_2_loop as L  # noqa: E402
+
+NOW, MIN = L.NOW, L.MIN
+NOTE = """---
+type: question
+kind: silent
+tags: [question]
+---
+
+# Which clock rings
+
+The spec names two. Options: the tick clock, or the wall clock.
+
+default:: the tick clock
+undo:: one line
+Concerns [[p1-t2-builders]].
+"""
+
+
+class Answers(L.Loop):
+    def setUp(self):
+        super().setUp()
+        import answers
+        self.A = answers
+        os.makedirs(os.path.join(self.root, "mail", "keeper", "handled"), exist_ok=True)
+
+    def ask(self, *more, to="owner"):
+        r = self.b("ask", self.wo, "--to", to, "--question", "Which clock does the store read?", "--where", "the first read", *more)
+        return r.stdout.split()[0]
+
+    def raise_gap(self, *more):
+        self.board.gap(self.vault, ["add", "1", "task", "forward within a second, or a tick?", "--holds", "p1-t2-builders"],
+                       "keeper", NOW)
+        gid = sorted(self.board.load(self.vault).gaps)[-1]
+        self.board.gap(self.vault, ["escalate", gid, "--why", "no line of the spec says"] + list(more), "keeper", NOW + 1)
+        return gid
+
+    def note(self):
+        path = os.path.join(self.vault, "Questions", "p1-clock1", "Which clock rings.md")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as h:
+            h.write(NOTE)
+
+    def rows(self):
+        return {r["id"]: r for r in self.A.waiting(self.config())}
+
+    def give(self, kind, nid, text, now=NOW + 5):
+        return self.A.give(self.config(), kind, nid, text, now)
+
+    def refused(self, *a, **kw):
+        with self.assertRaises(self.A.Refused) as got:
+            self.give(*a, **kw)
+        return str(got.exception)
+
+    def rec(self):
+        return self.board.load(self.vault)
+
+
+class WhatWaits(Answers):
+    def test_a_question_with_its_choices_its_default_and_what_it_holds(self):
+        q = self.ask("--default", "the tick clock", "--choices", "the tick clock | the wall clock")
+        row = self.rows()[q]
+        self.assertEqual((row["kind"], row["text"], row["by"], row["why"]),
+                         ("question", "Which clock does the store read?", "builders", "the first read"))
+        self.assertEqual(row["choices"], ["the tick clock", "the wall clock"])
+        self.assertEqual(row["default"], "the tick clock")
+        self.assertEqual(sorted(row["holds"]), sorted([self.wo, "p1-t2-builders"]))
+
+    def test_the_default_alone_is_the_one_choice_and_none_is_none(self):
+        q = self.ask("--default", "the tick clock")
+        self.assertEqual(self.rows()[q]["choices"], ["the tick clock"])
+        gid = self.raise_gap()
+        self.assertEqual((self.rows()[gid]["choices"], self.rows()[gid]["default"]), ([], None))
+
+    def test_a_gap_raised_to_him(self):
+        gid = self.raise_gap("--default", "within a second", "--choices", "within a tick | within a minute")
+        row = self.rows()[gid]
+        self.assertEqual((row["kind"], row["why"], row["holds"]), ("gap", "no line of the spec says", ["p1-t2-builders"]))
+        self.assertEqual(row["choices"], ["within a second", "within a tick", "within a minute"], "the default is one, first")
+
+    def test_an_open_question_note_of_the_vault(self):
+        self.note()
+        row = self.rows()["Which clock rings"]
+        self.assertEqual((row["kind"], row["choices"], row["holds"]), ("vault", ["the tick clock"], ["p1-clock1"]))
+        self.assertIn("Options: the tick clock, or the wall clock.", row["text"])
+
+    def test_a_question_put_to_another_is_not_his(self):
+        q = self.ask(to="inspector")
+        self.assertNotIn(q, self.rows())
+
+    def test_choices_out_of_their_form_are_refused(self):
+        for bad in ("one alone", "x | " + "y" * 201, " | ".join("abcdefg")):
+            with self.subTest(bad=bad[:20]):
+                r = self.run_board("ask", self.wo, "--to", "owner", "--question", "Which?", "--where", "here", "--choices", bad,
+                                   where="builders")
+                self.assertNotEqual(r.returncode, 0)
+                self.assertIn("--choices", r.stderr)
+
+
+class HisAnswer(Answers):
+    def test_written_as_the_command_writes_it_and_the_order_goes_on(self):
+        q = self.ask()
+        self.assertEqual(self.rec().orders[self.wo]["status"], "held")
+        self.give("question", q, " The tick clock. ")
+        got = self.rec().questions[q]
+        self.assertEqual((got["answer"], got["answered_by"], got["answered_at"]), ("The tick clock.", "owner", NOW + 5))
+        self.assertNotIn(q, self.rows())
+        self.board.settle(self.vault, NOW + 6)
+        self.assertEqual(self.rec().orders[self.wo]["status"], "open")
+
+    def test_the_same_question_in_two_windows_keeps_the_first(self):
+        q = self.ask()
+        self.give("question", q, "The tick clock.")
+        why = self.refused("question", q, "The wall clock.")
+        self.assertIn("settled already, by owner: The tick clock.", why)
+        self.assertEqual(self.rec().questions[q]["answer"], "The tick clock.")
+
+    def test_one_already_withdrawn(self):
+        q = self.ask()
+        self.board.answer(self.vault, q, "withdrawn: its order was withdrawn, replaced by another", "kit", NOW + 1)
+        self.assertNotIn(q, self.rows())
+        self.assertIn("withdrawn", self.refused("question", q, "The tick clock."))
+
+    def test_an_agent_cannot_change_an_answer_either(self):
+        q = self.ask(to="inspector")
+        self.board.answer(self.vault, q, "The tick clock.", "inspector", NOW)
+        with self.assertRaises(self.board.Refused):
+            self.board.answer(self.vault, q, "The wall clock.", "inspector", NOW + 1)
+
+    def test_nothing_empty_nothing_too_long_nothing_unknown(self):
+        q = self.ask()
+        self.assertIn("empty", self.refused("question", q, "  "))
+        self.assertIn("at most", self.refused("question", q, "x" * 8001))
+        self.refused("question", "q999", "yes")
+        self.refused("run", "run4", "yes")
+        self.refused("gap", "gap999", "yes")
+        self.refused("vault", "No such note", "yes")
+        self.assertIsNone(self.rec().questions[q]["answer"])
+
+
+class AGap(Answers):
+    def test_his_words_are_on_the_gap_and_the_vault_has_it_again(self):
+        import unplanned
+        gid = self.raise_gap()
+        self.give("gap", gid, "Within a tick.\nNever later.")
+        g = self.rec().gaps[gid]
+        self.assertEqual((g["answer"], g["answered"], g["answered_by"], g.get("closed")), ("Within a tick.\nNever later.", NOW + 5, "owner", None))
+        self.assertEqual(unplanned.holder(g), ("vault", NOW + 5))
+        self.assertNotIn(gid, self.rows())
+        line = unplanned.lines(unplanned.gap_rows(self.rec()))[0]
+        self.assertIn("the owner answered: Within a tick. Never later.", line)
+        self.run_pass(NOW + MIN)
+        self.assertEqual([o["agent"] for o in self.rec().orders.values() if o.get("gap") == gid], ["keeper"], "an order on its list")
+        self.assertIn("settled already", self.refused("gap", gid, "Within a minute."))
+
+    def test_raised_again_it_waits_on_him_again(self):
+        gid = self.raise_gap()
+        self.give("gap", gid, "Within a tick.")
+        self.board.gap(self.vault, ["escalate", gid, "--why", "which tick"], "keeper", NOW + 9)
+        self.assertEqual(self.rows()[gid]["why"], "which tick")
+        self.give("gap", gid, "The next one.", now=NOW + 10)
+        self.assertEqual(self.rec().gaps[gid]["answer"], "The next one.")
+
+    def test_one_never_raised_or_closed(self):
+        self.board.gap(self.vault, ["add", "1", "task", "nothing says which clock"], "keeper", NOW)
+        gid = sorted(self.rec().gaps)[-1]
+        self.assertIn("not raised", self.refused("gap", gid, "x"))
+        self.board.gap(self.vault, ["close", gid, "--by", "p1-t2-builders"], "keeper", NOW)
+        self.assertIn("closed already", self.refused("gap", gid, "x"))
+
+    def test_the_command_is_the_owners_alone(self):
+        gid = self.raise_gap()
+        r = self.run_board("gap", "answer", gid, "Within a tick.", where="vault")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIsNone(self.rec().gaps[gid].get("answer"))
+
+
+class AVaultNote(Answers):
+    def setUp(self):
+        super().setUp()
+        self.note()
+
+    def letters(self):
+        return sorted(n for n in os.listdir(os.path.join(self.root, "mail", "keeper")) if n.endswith(".md"))
+
+    def test_one_ruling_letter_and_no_second(self):
+        out = self.give("vault", "Which clock rings", "The tick clock.")
+        self.assertEqual(["keeper/" + n for n in self.letters()], [out["file"]])
+        with open(os.path.join(self.root, "mail", out["file"])) as h:
+            text = h.read()
+        self.assertIn("**From:** owner", text)
+        self.assertIn("**Rules:** [[Which clock rings]]", text)
+        self.assertIn("The tick clock.", text)
+        self.assertIn("approved::", text)
+        self.assertEqual(self.rows(), {})
+        self.assertIn("answered already", self.refused("vault", "Which clock rings", "The wall clock."))
+
+    def test_two_windows_at_once_file_one(self):
+        got, gate = [], threading.Barrier(2)
+
+        def one(text):
+            gate.wait()
+            try:
+                got.append(self.give("vault", "Which clock rings", text)["file"])
+            except self.A.Refused as why:
+                got.append(why)
+        pair = [threading.Thread(target=one, args=(t,)) for t in ("The tick clock.", "The wall clock.")]
+        [t.start() for t in pair]
+        [t.join(20) for t in pair]
+        self.assertEqual(len(self.letters()), 1, got)
+        self.assertEqual(sum(isinstance(g, str) for g in got), 1, got)
+
+
+if __name__ == "__main__":
+    unittest.main()

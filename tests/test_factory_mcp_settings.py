@@ -54,8 +54,7 @@ class McpSettings(unittest.TestCase):
         self.assertTrue(m["enabled"], "a factory that has the table runs one")
         self.assertEqual((m["host"], m["port"]), ("127.0.0.1", 8765), "the mailroom's address: a connector keeps it")
         self.assertEqual(m["public_hosts"], [])
-        self.assertEqual(m["senders"], ["owner", "claude_*"])
-        self.assertEqual(m["poke_skip"], ["owner", "claude_*"])
+        self.assertFalse({"senders", "poke_skip"} & set(m), "v2.0.0 (part 5, K5): nobody signs through it")
         self.assertEqual(m["file_roots"], {})
         self.assertEqual(m["tmux_session"], "toy-mcp")
         self.assertTrue(m["secret_file"].endswith(os.path.join("mcp", "secret.env")))
@@ -77,8 +76,16 @@ class McpSettings(unittest.TestCase):
             self.load("\n[mcp]\n\n[mailroom]\n")
         self.assertIn("[mcp]", str(got.exception))
 
+    def test_the_senders_are_read_by_nothing_and_said_so(self):
+        # v2.0.0 (part 5, K5): the server only reads; a factory whose file still names them starts, and is told
+        c = self.load('\n[mcp]\nsenders = ["owner", "claude_*"]\npoke_skip = ["owner"]\n')
+        self.assertTrue(c.mcp["enabled"])
+        self.assertFalse({"senders", "poke_skip"} & set(c.mcp))
+        self.assertEqual([l.split(": ", 1)[1].split()[0] for l in c.renamed], ["mcp.senders", "mcp.poke_skip"])
+        self.assertIn("take it out", c.renamed[0])
+
     def test_values_are_checked(self):
-        for bad in ("port = 0", 'port = "8765"', "enabled = 1", 'host = ""', 'senders = "owner"',
+        for bad in ("port = 0", 'port = "8765"', "enabled = 1", 'host = ""', 'vault_exclude = "x"',
                     'file_roots = ["a"]', 'public_hosts = [""]'):
             with self.subTest(bad=bad):
                 with self.assertRaises(factory_config.ConfigError):

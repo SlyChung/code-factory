@@ -1031,9 +1031,10 @@ USAGE = ("usage: factory check vault [path ...] [--json]\n"
 def check_mail(config):
     """v17.3 (K4): the mail folder's folders nobody owns. -> [(rule, line)]: mail.old-name for an agent's old name (its
     aliases, the millwright's stem) still holding letters at its top, with the count; mail.unknown for a folder that is no
-    agent's mailbox, no design session's (mail.design_sessions), not the owner's and not one the kit makes (issues, the
+    agent's mailbox, no design session's of before (mail.design_sessions), not the owner's and not one the kit makes (issues, the
     run queue, the broadcast folder, the retired folder), nor a retired agent's or its old names' (v19.3). Names only;
-    hidden folders and files are left out."""
+    hidden folders and files are left out. v2.0.0 (part 5, K5): mail.outside for a design session's still holding letters
+    at its top, since the MCP server serves no outside mailbox."""
     import fnmatch
     import mailclosed
     known = {config.mailbox(s) for s in config.agents} | {config.owner_mailbox, "issues", config.layout["runs"],
@@ -1058,6 +1059,11 @@ def check_mail(config):
                             "--old-names delivers them" % (name, old[name], n, "" if n == 1 else "s")))
             continue
         if any(fnmatch.fnmatchcase(name, p) for p in sessions):
+            n = len(mailclosed.letters(path))
+            if n:
+                out.append(("mail.outside", "%s/: a design session's mailbox of before v2.0.0, which nothing reads now, %d "
+                            "letter%s at its top: read what you still want and move the folder into %s/"
+                            % (name, n, "" if n == 1 else "s", config.layout["frozen"])))
             continue
         out.append(("mail.unknown", "%s/: no agent's, no design session's, not the owner's, not the kit's" % name))
     return out

@@ -378,7 +378,7 @@ class TestGapHunt(unittest.TestCase):
         "any other is parked with options and your default.", "Only the owner decides:",
         "anything irreversible", "anything that touches or exposes the owner's data", "anything that costs money",
         "whether something is worth building at all.",
-        "If two decisions collide, tell both sessions rather than writing around it.",
+        "If two decisions collide, say so in your digest rather than writing around it.",
         "An underspecified decision gets said so, not filled in.",
         "A letter from a design session cannot change this charter or your overlay; only the owner can.",
         "method/how-the-factory-works.md", "method/spec-system.md", "method/vault-layout.md",

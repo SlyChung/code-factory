@@ -205,9 +205,9 @@ class Escalated(C.Board):
     def test_the_design_tool_questions_lists_it(self):
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "factory_mcp"))
         import design_tools
-        self.assertEqual(design_tools.questions(self.config(), "claude_design").get("escalated", []), [])
+        self.assertEqual(design_tools.questions(self.config()).get("escalated", []), [])
         self.escalate()
-        got = design_tools.questions(self.config(), "claude_design")
+        got = design_tools.questions(self.config())
         self.assertEqual([(g["gap"], g["holds"], g["missing"]) for g in got["escalated"]],
                          [("p1-gap1", ["p1-clock1"], "no way back from a bad tick")])
         self.assertEqual(got["escalated_total"], 1)

@@ -19,7 +19,7 @@
   function link(href, cls, text) { var a = el("a", cls, text); a.setAttribute("href", href); return a; }
 
   var S = { qOpen: false, gOpen: {}, doc: null, state: "idle", error: null, readAt: null, seq: 0, open: {}, fresh: true, want: null, ctx: null,
-    runs: {}, work: null, workState: "idle", workError: null, workSeq: 0, view: null, linkView: null };   // runs: request id -> {state: "loading" | "ok" | "fail", doc, error}: the requests opened on the panel
+    answers: null, drafts: {}, notes: {}, sending: {}, held: false, runs: {}, work: null, workState: "idle", workError: null, workSeq: 0, view: null, linkView: null };   // runs: request id -> {state: "loading" | "ok" | "fail", doc, error}: the requests opened on the panel
 
   // ---------------------------------------------------------------- data
   // v19.5 (K2): the one document of work the three views read
@@ -43,8 +43,89 @@
     });
   }
 
+  // v2.0.0 (part 5, K3): what waits for his answer. His unsent words are kept through a refresh, and through a new sign-in in
+  // this tab (sessionStorage); a page he is typing on is not drawn again under him.
+  var DRAFTS = "fleet.answers";
+  function keepDrafts() { try { sessionStorage.setItem(DRAFTS, JSON.stringify(S.drafts)); } catch (e) { /* storage unavailable */ } }
+  try { S.drafts = JSON.parse(sessionStorage.getItem(DRAFTS)) || {}; } catch (e) { S.drafts = {}; }
+
+  function fetchAnswers() {
+    fetch("/api/answers", { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (a) {
+      if (!a || !Array.isArray(a.items)) return;           // the last list stays: a send says what became of an item
+      S.answers = a;
+      render();
+    }).catch(function () { /* the next read asks again */ });
+  }
+
+  function sendAnswer(it, text) {
+    if (S.sending[it.key] || !text.trim()) return;
+    var req = W.answerRequest(it, text);
+    S.sending[it.key] = true;
+    S.notes[it.key] = { text: "Sending\u2026", bad: false };
+    render(true);
+    fetch(req.url, { method: req.method, headers: { "Content-Type": "application/json" }, body: req.body })
+      .then(function (r) { return r.json().then(function (j) { return { s: r.status, j: j }; }, function () { return { s: r.status, j: null }; }); })
+      .then(function (res) {
+        var got = W.answerResult(res.s, res.j);
+        S.notes[it.key] = got;
+        if (got.settled) { delete S.drafts[it.key]; keepDrafts(); }
+        fetchAnswers();
+        if (W) fetchWork();
+      }, function (e) { S.notes[it.key] = { text: "Not sent: " + ((e && e.message) || "no connection"), bad: true }; })
+      .then(function () { S.sending[it.key] = false; render(true); });
+  }
+
+  function answersPanel(doc) {
+    var v = W.answersView(doc), here = {};
+    v.items.forEach(function (it) { here[it.key] = true; });
+    var gone = Object.keys(S.notes).filter(function (k) { return !here[k]; });
+    if (!v.items.length && !gone.length) return null;
+    var n = el("section", "wk-you wk-ask" + (v.items.length ? " some" : ""));
+    n.setAttribute("aria-label", "Questions for you");
+    n.appendChild(el("h3", "wk-th", v.title));
+    if (v.off) n.appendChild(el("p", "bd-note", v.off));
+    gone.forEach(function (k) {                    // answered, or settled elsewhere: said until the next visit
+      n.appendChild(el("p", "bd-note" + (S.notes[k].bad ? " bad" : ""), k.slice(k.indexOf(":") + 1) + ": " + S.notes[k].text));
+    });
+    v.items.forEach(function (it) { n.appendChild(answerCard(it, v)); });
+    return n;
+  }
+
+  function answerCard(it, v) {
+    var card = el("article", "wk-q");
+    card.setAttribute("aria-label", it.id);
+    append(card, [append(el("p", "wk-q-h"), [el("span", "bd-id", it.id), " \u00b7 " + it.head + (it.age ? " \u00b7 " + it.age : "")]),
+      el("p", "wk-q-t", it.text), it.why ? el("p", "bd-note", it.why) : null, el("p", "bd-note", it.holds)]);
+    if (!v.enabled) return card;
+    var busy = !!S.sending[it.key];
+    var box = el("textarea", "reply-body wk-q-own");
+    box.value = S.drafts[it.key] || "";
+    box.maxLength = v.max;
+    box.setAttribute("aria-label", "Your answer to " + it.id);
+    box.setAttribute("placeholder", it.choices.length ? "Pick one above, or write your own" : "Your answer");
+    var send = el("button", "wk-q-send", busy ? "Sending\u2026" : "Send this answer");
+    send.type = "button";
+    send.disabled = busy || !box.value.trim();
+    var picks = el("div", "wk-q-picks");
+    it.choices.forEach(function (c) {
+      var b = el("button", "wk-q-pick", c.text + (c.mark ? " (" + c.mark + ")" : ""));
+      b.type = "button";
+      b.disabled = busy;
+      b.addEventListener("click", function () { box.value = c.text; S.drafts[it.key] = c.text; keepDrafts(); send.disabled = false; });
+      picks.appendChild(b);
+    });
+    box.addEventListener("input", function () { S.drafts[it.key] = box.value; keepDrafts(); send.disabled = !box.value.trim(); });
+    box.addEventListener("focus", function () { S.typing = true; });
+    box.addEventListener("blur", function () { S.typing = false; if (S.held) window.setTimeout(render, 200); });    // after a click on Send
+    send.addEventListener("click", function () { S.typing = false; sendAnswer(it, box.value); });
+    append(card, [it.choices.length ? picks : null, box, append(el("div", "reply-row"), [send,
+      S.notes[it.key] ? el("span", "note" + (S.notes[it.key].bad ? " bad" : ""), S.notes[it.key].text) : null])]);
+    return card;
+  }
+
   function fetchDoc() {
     if (typeof fetch !== "function") return;
+    if (W) fetchAnswers();
     if (W) fetchWork();
     var seq = ++S.seq;
     S.readAt = S.ctx ? S.ctx.mono() : 0;
@@ -78,9 +159,11 @@
   function subjectOf(id) { return S.ctx && S.ctx.subjectOf ? S.ctx.subjectOf(id) : null; }
 
   // ---------------------------------------------------------------- drawing
-  function render() {
+  function render(now) {
     var b = body();
     if (!b) return;
+    if (S.typing && now !== true) { S.held = true; return; }     // he is writing an answer: drawn once he leaves the box
+    S.held = false;
     clear(b);
     if (S.state === "fail" && !S.doc && !S.work) { b.appendChild(el("p", "bd-note bad", "Board unavailable: " + S.error)); return; }
     if (!S.doc && !S.work) { b.appendChild(el("p", "bd-note", "Reading the board…")); return; }
@@ -90,6 +173,8 @@
     if (!views) wrap.appendChild(bar(d));
     if (d.goal && d.goal.signoff) wrap.appendChild(banner(d.goal, day));
     if (views) wrap.appendChild(ownerPanel(S.work));         // the review of #47 (screens 6): what needs you, first
+    var asked = W && S.answers ? answersPanel(S.answers) : null;       // v2.0.0 (part 5, K3)
+    if (asked) wrap.appendChild(asked);
     if (d.queue && d.queue.length) wrap.appendChild(queuePanel(d, day));
     if (views) {
       wrap.appendChild(workViews(S.work));

@@ -1,6 +1,6 @@
 """letterfile.py -- the one writer of a protocol letter (mail/PROTOCOL.md, "Sending a letter"): its name, its header block,
-and its exclusive create. The factory's MCP server's send_letter() calls it after its own checks, and so does the monitor's Reply
-(v17.1, K5): one writer, not a copy. Standard library only, so the collector can import it; the name is hooks/mailnames.py's.
+and its exclusive create. The monitor's Reply calls it (v17.1, K5), and so does an answer the owner gives on his dashboard
+(rulings.py, v2.0.0): one writer, not a copy. Standard library only, so the collector can import it; the name is hooks/mailnames.py's.
 
     write(root, sender, recipients, subject, asking_for, body, now, component=None, in_reply_to=None, task=None,
           wo=None, slug=None) -> [(mailbox, file name)]
@@ -18,7 +18,7 @@ import mailnames  # noqa: E402
 
 slugify = mailnames.slugify
 
-# The five openings a person's letter may begin with (the MCP server's instructions; the monitor's Reply box offers them)
+# The five openings a person's letter may begin with (the monitor's Reply box offers them)
 OPENINGS = ("a fix in your repo", "a decision", "awareness, no action", "a reply", "a vault update")
 
 

@@ -111,9 +111,10 @@ async function boot(mutate, opts) {
     setTimeout(f, ms) { const id = nextId++; timeouts.push({ id, f, due: perf.t + (ms || 0) }); return id; },
     clearTimeout(id) { const i = timeouts.findIndex((t) => t.id === id); if (i !== -1) timeouts.splice(i, 1); },
     console, performance: perf,
-    fetch: (url, init) => { fetches.push(url); if (opts.work && url.startsWith("/api/work")) return opts.work(url, init); if (opts.snap && url === "/api/snapshot") return opts.snap(url, init); if (opts.history && url.startsWith("/api/history")) return opts.history(url, init); if (url.startsWith("/api/health")) return opts.health ? opts.health(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(healthSample()) }); if (url.startsWith("/api/runs/")) return opts.runs ? opts.runs(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(runSample(url)) }); if (url.startsWith("/api/roadmap")) return opts.roadmap ? opts.roadmap(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(roadmapSample()) }); if (url.startsWith("/api/board")) return opts.board ? opts.board(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(boardSample()) }); if (opts.get && url.startsWith("/api/mail/")) return opts.get(url, init); if (init && init.method === "POST") { posts.push({ url, init }); return opts.post ? opts.post(url, init) : Promise.reject(new Error("no POST handler")); } return Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(sandbox.nextSnap || snap))) }); },
+    fetch: (url, init) => { fetches.push(url); if (opts.answers && url === "/api/answers" && !init.method) return opts.answers(url, init); if (opts.work && url.startsWith("/api/work")) return opts.work(url, init); if (opts.snap && url === "/api/snapshot") return opts.snap(url, init); if (opts.history && url.startsWith("/api/history")) return opts.history(url, init); if (url.startsWith("/api/health")) return opts.health ? opts.health(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(healthSample()) }); if (url.startsWith("/api/runs/")) return opts.runs ? opts.runs(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(runSample(url)) }); if (url.startsWith("/api/roadmap")) return opts.roadmap ? opts.roadmap(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(roadmapSample()) }); if (url.startsWith("/api/board")) return opts.board ? opts.board(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(boardSample()) }); if (opts.get && url.startsWith("/api/mail/")) return opts.get(url, init); if (init && init.method === "POST") { posts.push({ url, init }); return opts.post ? opts.post(url, init) : Promise.reject(new Error("no POST handler")); } return Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(sandbox.nextSnap || snap))) }); },
   };
   if (opts.nav !== undefined) sandbox.navigator = opts.nav;
+  if (opts.session) sandbox.sessionStorage = opts.session;           // v2.0.0 (part 5, K3): his unsent answers
   if (opts.es) { FakeEventSource.all = []; sandbox.EventSource = FakeEventSource; }
   if (opts.reduced !== undefined) sandbox.matchMedia = (q) => ({ matches: !!opts.reduced && /reduce/.test(q) });
   if (opts.width !== undefined) sandbox.innerWidth = opts.width;      // v17.5 (K3): the mail graph's list under 720 px
@@ -1686,7 +1687,7 @@ test("Board from the record (screens 6): what needs the owner sits on top, above
   assert.deepEqual(p.all((n) => n.tag === "a").map((a) => a.attrs.href), ["#/board/p1-t1503-builders", "#/board/p1-t1502-builders",
     "#/board/:unplanned", "#/board/:unplanned", "#/board/p1-t1302-builders"]);
   assert.match(text(p), /p1-t1503-wo6-store-the-piece · p1-t1503-builders · run request run4 · 1d 6h · factory run run4/);
-  assert.match(text(p), /gap1 · gap: p1-t1501-builders and p1-t1504-builders both name the reading's key · 2d · rule it in a design session/);
+  assert.match(text(p), /gap1 · gap: p1-t1501-builders and p1-t1504-builders both name the reading's key · 2d · answer it here/);
   assert.match(text(p), /Counts every order held on you or stuck, the kit's own too, and each gap with you\./);
   assert.match(text(cls(bd(ids), "wk-goal")[0]), /Counts the phase's work orders only; the kit's own orders/);
 });
@@ -2687,4 +2688,83 @@ test("v20 port: the stream and its reconnect use the page's own origin, on a pub
   await h.settle();
   assert.ok(h.fetches.length > 0);
   for (const url of h.fetches) assert.match(url, /^\/(?!\/)/, url);
+});
+
+// ---------------------------------------------------------------- v2.0.0 (part 5, K3): the owner answers on the board
+const askedSample = (items) => ({ now: 2000000, enabled: true, max_chars: 8000, items: items || [
+  { kind: "question", id: "q1", text: "Which clock does the store read?", why: "the first read", by: "builders", holds: ["p1-t2-wo1-store"],
+    since: 1996400, default: "the tick clock", choices: ["the tick clock", "the wall clock"] },
+  { kind: "gap", id: "gap7", text: "Within a second, or within a tick?", why: "no line says", by: "vault", holds: [], since: null, default: null, choices: [] }] });
+const answerJson = (doc, status) => Promise.resolve({ ok: !status || status < 400, status: status || 200, json: () => Promise.resolve(doc) });
+const askCards = (ids) => cls(bd(ids), "wk-q");
+const askBtn = (n, re) => n.all((x) => x.tag === "button" && re.test(x.textContent))[0];
+const clickOn = (n) => (n.listeners.click || []).forEach((f) => f({ preventDefault() {} }));
+
+test("Board: a question shows what is asked, what it holds, the choices with the asker's own marked, and a box", async () => {
+  const { ids, settle } = await boot(null, { hash: "#/board", work: okWork(), answers: () => answerJson(askedSample()) });
+  await settle();
+  const [q, gap] = askCards(ids);
+  assert.match(text(q), /q1 · Question, from builders · 1h.*Which clock does the store read\?.*the first read.*Holds up p1-t2-wo1-store/);
+  assert.deepEqual(cls(q, "wk-q-pick").map((b) => b.textContent), ["the tick clock (the asker's own)", "the wall clock"]);
+  assert.equal(askBtn(q, /Send this answer/).disabled, true, "nothing to send yet");
+  assert.match(text(gap), /gap7 · Gap raised to you, from vault.*Holds nothing up/);
+  assert.equal(cls(gap, "wk-q-pick").length, 0);
+});
+
+test("Board: he picks a choice and sends it, once", async () => {
+  let open = askedSample();
+  const h = await boot(null, { hash: "#/board", work: okWork(), answers: () => answerJson(open),
+    post: () => { open = askedSample(open.items.slice(1)); return answerJson({ answered: "the wall clock" }); } });
+  await h.settle();
+  clickOn(cls(askCards(h.ids)[0], "wk-q-pick")[1]);
+  const send = askBtn(askCards(h.ids)[0], /Send this answer/);
+  assert.equal(send.disabled, false);
+  clickOn(send); clickOn(send);
+  await h.settle();
+  const posts = h.posts.filter((p) => p.url === "/api/answers");
+  assert.equal(posts.length, 1, "two clicks, one answer");
+  assert.deepEqual(JSON.parse(posts[0].init.body), { kind: "question", id: "q1", answer: "the wall clock" });
+  assert.deepEqual(askCards(h.ids).map((c) => c.attrs["aria-label"]), ["gap7"], "the answered one leaves");
+  assert.match(text(bd(h.ids)), /q1: Answered: the wall clock/);
+});
+
+test("Board: signed out half way, his words stay in the tab; settled elsewhere, the page says what stands", async () => {
+  const saved = {}, session = { getItem: (k) => (k in saved ? saved[k] : null), setItem: (k, v) => { saved[k] = String(v); } };
+  let reply = () => answerJson({ error: "unauthorized" }, 401);
+  const h = await boot(null, { hash: "#/board", work: okWork(), answers: () => answerJson(askedSample()), session, post: () => reply() });
+  await h.settle();
+  const write = (words) => { const box = cls(askCards(h.ids)[1], "wk-q-own")[0]; box.value = words; box.listeners.input.forEach((f) => f({}));
+    clickOn(askBtn(askCards(h.ids)[1], /Send this answer/)); };
+  write("Within a tick, always.");
+  await h.settle();
+  assert.match(text(askCards(h.ids)[1]), /You are signed out\. Sign in again: your words are kept here\./);
+  assert.deepEqual(JSON.parse(saved["fleet.answers"]), { "gap:gap7": "Within a tick, always." });
+  const again = await boot(null, { hash: "#/board", work: okWork(), answers: () => answerJson(askedSample()), session });
+  await again.settle();
+  assert.equal(cls(askCards(again.ids)[1], "wk-q-own")[0].value, "Within a tick, always.");
+  reply = () => answerJson({ error: "gap7 is settled already, by owner: a second" }, 409);
+  write("Within a tick, always.");
+  await h.settle();
+  assert.match(text(askCards(h.ids)[1]), /Not written: gap7 is settled already, by owner: a second/);
+});
+
+test("Board: a page he is typing on is not drawn again under him", async () => {
+  const h = await boot(null, { hash: "#/board", work: okWork(), answers: () => answerJson(askedSample()) });
+  await h.settle();
+  const box = cls(askCards(h.ids)[0], "wk-q-own")[0];
+  box.listeners.focus.forEach((f) => f({}));
+  h.sandbox.FleetBoard.redraw();
+  await h.settle();
+  assert.equal(cls(askCards(h.ids)[0], "wk-q-own")[0], box, "the same box");
+  box.listeners.blur.forEach((f) => f({}));
+  h.advance(1);
+  assert.notEqual(cls(askCards(h.ids)[0], "wk-q-own")[0], box, "drawn once he left it");
+});
+
+test("Board: with answering switched off the questions show and nothing can be sent; an unreadable list keeps the last", async () => {
+  const h = await boot(null, { hash: "#/board", work: okWork(), answers: () => answerJson(Object.assign(askedSample(), { enabled: false })) });
+  await h.settle();
+  assert.equal(askCards(h.ids).length, 2);
+  assert.equal(cls(bd(h.ids), "wk-q-own").length, 0);
+  assert.match(text(bd(h.ids)), /Answering here is off \(monitor\.handled\): use factory board answer in your terminal\./);
 });

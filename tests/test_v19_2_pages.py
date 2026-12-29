@@ -24,7 +24,8 @@ LIST_TYPES = ("trade", "inspector", "vault", "millwright")
 # changed: its jobs are five, and it authors a kit change inside the owner's window (bin/tests/test_v20_5_repair.py
 # holds the new words).
 WHY = ("the loop", "the forms", "two orders", "clean starts", "mail without status", "the job list", "the board",
-       "to code (v19.7)", "dropped (v19.7)", "corrected (v19.7)", "the repair window (v20.5)", "the names (v2.0.0)")
+       "to code (v19.7)", "dropped (v19.7)", "corrected (v19.7)", "the repair window (v20.5)", "the names (v2.0.0)",
+       "the server only reads (v2.0.0)")
 REMOVED = {
     "agents/trade/charter.md": {
         "Your work arrives as work orders from the orchestrator, each carrying the requirements it must satisfy, word "
@@ -51,6 +52,8 @@ REMOVED = {
         "When a line asks for your handoff note, and when you start, follow `method/handoff.md`.": "clean starts",
     },
     "mail/PROTOCOL.md": {
+        'Design sessions and the owner send decisions and goals to the vault under any stem but `a work package`, `an inspection` or `an emergency`;':
+            "the server only reads (v2.0.0)",
         "File it in the recipient's mailbox as `YYYY-MM-DD-<sender>[-<task>][-wo-<n>]-<slug>.md`:":
             "the names (v2.0.0)",
         "No word of a slug looks like `t<n>` or `g<n>`":
@@ -110,6 +113,8 @@ REMOVED = {
         "Started per task, you keep no handoff note:": "the job list",
     },
     "agents/vault/charter.md": {
+        'If two decisions collide, tell both sessions rather than writing around it.':
+            "the server only reads (v2.0.0)",
         "The shared rules are the kit's `method/how-the-factory-works.md`; how the spec and the board are written, "
         "`method/spec-system.md`; where each note lives, `method/vault-layout.md`; working with the owner, "
         "`method/working-with-the-owner.md`; hunting a goal's gaps before it opens, `method/gap-hunt.md`; your handoff "
@@ -161,6 +166,10 @@ REMOVED = {
         "It cannot release code past tests you haven't accepted, and it cannot call a task done.": "to code (v19.7)",
     },
     "method/working-with-the-owner.md": {
+        'One letter a day to each design session,':
+            "the server only reads (v2.0.0)",
+        "A design session's ruling reaches you as one letter,":
+            "the server only reads (v2.0.0)",
         # R1413 (v19.7): the run-request form refuses a block that ends by reporting `$?`
         "Never end a block by reporting `$?`": "to code (v19.7)",
         # R1403, R1404 (v19.7; each sentence cut whole, ruled 2026-12-11): the fence and the drain hook hold them
@@ -282,8 +291,6 @@ LABEL_OFF = {
         "the kit": "R0482",
     },
     "mail/PROTOCOL.md": {
-        "An MCP server that lets a claude.ai session file and read letters without a local session,": "R0656",
-        "It pokes,": "R0657",
         "Mail between the agents of a factory: one folder per mailbox, one file per letter.": "R0590",
         "Recipient not running:": "R0653",
         "Recipient running, idle or busy:": "R0652",

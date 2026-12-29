@@ -1790,8 +1790,8 @@ def planner_gaps(config, now):
 
 
 def escalated_gaps(config, now):
-    """The review of #45 (spec 6): each gap escalated to the owner, one line on Health until it closes; the design tool
-    `questions` lists them too. The kit writes nothing for it."""
+    """The review of #45 (spec 6): each gap escalated to the owner, one line on Health until he answers or it closes; the design
+    tool `questions` lists them too. The kit writes nothing for it."""
     import unplanned
     b = _board(config)
     rec = b.load(config.vault_dir) if b else None
@@ -1802,9 +1802,9 @@ def escalated_gaps(config, now):
         data["escalated"] = [r["gap"] for r in rows]
     out = []
     for r in rows:
-        find(config, r["gap"], "%s (%s, holds %s): %s; escalated to the owner: rule on it in a design session (the "
-             "design tool `questions`), and the vault closes it with the change order" % (
-                 r["gap"], r["level"], ", ".join(r["holds"]) or "nothing", r["missing"]),
+        find(config, r["gap"], "%s (%s, holds %s): %s; escalated to the owner: answer it on the dashboard's Board, "
+             "or `factory board gap answer %s \"<answer>\"`, and the vault closes it with the change order" % (
+                 r["gap"], r["level"], ", ".join(r["holds"]) or "nothing", r["missing"], r["gap"]),
              now, cause={"kind": "escalated", "gap": r["gap"]})
         out.append((r["gap"], "escalated"))
     return out

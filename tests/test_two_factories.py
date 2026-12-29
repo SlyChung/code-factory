@@ -7,7 +7,6 @@ its own HOME and fakes first on PATH: `sudo` installs as a plain copy into the t
 in a file, `conda` knows no environments. The managed settings, the dispatcher and the registry live in the test's
 folders (ops.managed_settings, ops.dispatch_dir). Nothing live is touched.
 """
-import importlib.util
 import json
 import os
 import shutil
@@ -18,8 +17,6 @@ import time
 import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(REPO, "tests"))
-from test_factory_mcp import stub_mcp  # noqa: E402
 
 MARK = " (release ten)"
 
@@ -225,41 +222,6 @@ class TwoFactories(unittest.TestCase):
                 lines.append(h.read())
         self.assertTrue(any("claude -n alpha-vault " in line for line in lines), lines)
         self.assertTrue(any("claude -n beta-shop " in line for line in lines), lines)
-
-    def test_a_letter_to_alphas_vault_pokes_alpha_vault_only(self):
-        stub_mcp()
-        settings = os.path.join(self.tmp, "mailroom.json")
-        with open(settings, "w") as h:
-            json.dump({"tmux_bin": os.path.join(self.fakes, "tmux"),
-                       "projects": {s: {"factory": os.path.join(r, "factory", "factory.toml")} for s, r in self.roots.items()}}, h)
-        saved = {k: os.environ.get(k) for k in ("MAILROOM_CONFIG", "FAKE_LOG", "FAKE_TMUX_STATE", "PATH")}
-        # v18.7 (K1.4): the kit's poke finds tmux on PATH and holds while the usage gate is shut: alpha's meter is open
-        import time
-        meter = os.path.join(self.roots["alpha"], "_tools", "usage", "meter.json")
-        os.makedirs(os.path.dirname(meter), exist_ok=True)
-        with open(meter, "w") as h:
-            json.dump({"used_percentage": 10, "resets_at": time.time() + 86400, "observed_at": time.time() - 30}, h)
-        os.environ.update(MAILROOM_CONFIG=settings, FAKE_LOG=self.log, FAKE_TMUX_STATE=self.env["FAKE_TMUX_STATE"],
-                          PATH=self.fakes + os.pathsep + os.environ.get("PATH", ""))
-        try:
-            spec = importlib.util.spec_from_file_location("mailroom_two", os.path.join(REPO, "factory_mcp", "server.py"))
-            mailroom = importlib.util.module_from_spec(spec)
-            sys.modules[spec.name] = mailroom
-            spec.loader.exec_module(mailroom)
-            with open(self.log, "a") as h:
-                h.write("--- the letter\n")
-            sent = mailroom.send_letter("alpha", "owner", "vault", "A first goal", "awareness, no action", "Hello.")
-        finally:
-            for k, v in saved.items():
-                if v is None:
-                    os.environ.pop(k, None)
-                else:
-                    os.environ[k] = v
-        self.assertEqual(sent["filed"][0]["poke"], "poked alpha-vault")      # v18.7 (K1.4): the kit's poke
-        with open(self.log) as h:
-            after = h.read().split("--- the letter\n", 1)[1]
-        self.assertIn('"alpha-vault', after)
-        self.assertNotIn("beta-", after)
 
     # ------------------------------------------------------------ the registry
 
