@@ -1128,9 +1128,10 @@ class Config:
         out, plain = {}, {}
         for name, entry in table.items():
             where = "%s: spaces.%s" % (self.path, name)
-            if not SPACE_RE.fullmatch(name) or not naming.STEM_RE.fullmatch(name.replace("-", "_")) or name in NO_SPACE:
-                raise ConfigError("%s: a space's name is a lowercase letter, then letters, digits, - and _, 64 at most; not a number of "
-                                  "the board's (t2, wo7), nor %s" % (where, " or ".join(NO_SPACE)))
+            if not SPACE_RE.fullmatch(name) or not naming.STEM_RE.fullmatch(name.replace("-", "_")) or name in NO_SPACE or (
+                    naming.kind_of(name) or naming.requirement_of(name)):         # t2-store is read as the task t2
+                raise ConfigError("%s: a space's name is a lowercase letter, then letters, digits, - and _, 64 at most; no name of "
+                                  "the board's, nor one that starts as one does (t2, wo7, p1-), nor %s" % (where, " or ".join(NO_SPACE)))
             if not isinstance(entry, dict):
                 raise ConfigError("%s is not a table" % where)
             same = plain.setdefault(name.replace("-", "_"), name)

@@ -30,3 +30,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   own folder; the Work screen goes by the spaces the watcher does; the vault's order for a built task waits for no space; the
   words for a task with no space say its owner too; `factory repo-new` asks about a room that is itself a repository
   (`--room-in-git`), as `factory new trade` does.
+- 2026-12-29, K1, review 6: 1 finding, real, 4 cases failing before the fix: a space's name that starts as a name of the board's
+  does (`t2-store`, `wo7-parts`, `p1-store`) is refused, as the board's commands read it as that.

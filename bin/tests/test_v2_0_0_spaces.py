@@ -73,7 +73,7 @@ class Table(Wd.Board):
                             ({"branch": "a b"}, "branch"), ({"strict": ["../x"]}, "strict"), ({"dir": ""}, "dir")):
             with self.subTest(more=more):
                 self.refused(table("parts", "builders", **more), words)
-        for name in ("Parts", "t2", "vault", "owner", "wo7"):
+        for name in ("Parts", "t2", "vault", "owner", "wo7", "t2-store", "wo7-parts", "p1-store", "t2-r1"):
             with self.subTest(name=name):
                 self.refused(table(name, "builders"), "a space's name is")
 
