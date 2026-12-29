@@ -56,3 +56,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   (an older test asked at each hour and now asks within the wait); `.env` values are looked for with their escapes undone and
   over several lines; one settled after the tracker was taken out is told; the same tracker put back is tried; a no to the
   call asked again with its headers is a refusal; a path that begins with a number reads an answer that is a bare list.
+- 2026-12-29 K1, the twelfth review: 3 findings, all real, each fixed (3 of 3 new tests failing on the commit before). An
+  older 3.11 or 3.12 reads a whole answer as whole; a `.env` setting is read however it is named, and a line that reads as no
+  setting is itself looked for; the pass is refused below a session, as the other `tracker` commands are.

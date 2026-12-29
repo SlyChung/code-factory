@@ -957,19 +957,14 @@ def main(argv, out=None, err=None, ask_key=None):
     if argv not in (["key"], ["check"], ["status"], ["pass"]):
         print(USAGE, file=err)
         return 2
-    if argv == ["pass"]:
-        if "CLAUDECODE" in os.environ:            # it uses the owner's key, by whatever settings it is given
-            print("factory tracker: refused: the pass is the watcher's", file=err)
-            return 2
-    else:
-        try:
-            caller = "CLAUDECODE is set" if "CLAUDECODE" in os.environ else fleetlib.claude_ancestor()
-        except fleetlib.AncestryUnknown as problem:
-            caller = "this command's parents cannot be read (%s)" % problem
-        if caller:
-            print("factory tracker: refused: Claude Code is among this command's callers (%s): the tracker's key is the "
-                  "owner's, used and put in from his own shell" % caller, file=err)
-            return 2
+    try:                                          # the pass too: it uses the key, by whatever settings it is given
+        caller = "CLAUDECODE is set" if "CLAUDECODE" in os.environ else fleetlib.claude_ancestor()
+    except fleetlib.AncestryUnknown as problem:
+        caller = "this command's parents cannot be read (%s)" % problem
+    if caller:
+        print("factory tracker: refused: Claude Code is among this command's callers (%s): the tracker's key is the "
+              "owner's, used and put in from his own shell" % caller, file=err)
+        return 2
     try:
         config = factory_config.load()
     except (factory_config.ConfigError, ValueError, KeyError, TypeError) as problem:

@@ -163,14 +163,14 @@ class Client:
                 conn.close()
 
     def _chunks(self, conn, got):
-        size = 0
-        while True:
+        size, whole = 0, got.length               # noted first: an older Python's read1 does not count it down
+        while whole is None or size < whole:
             if conn.sock is not None:
                 conn.sock.settimeout(self.left())
             self.left()
             chunk = got.read1(65536)
             if not chunk:
-                if got.length:                    # fewer bytes than it said
+                if whole:                         # fewer bytes than it said
                     raise http.client.IncompleteRead(b"")
                 return
             size += len(chunk)

@@ -8,6 +8,7 @@ secret leaves; with no tracker the notices go to the owner's mailbox.
 import contextlib
 import glob
 import importlib.util
+import http.client
 import io
 import json
 import os
@@ -1429,6 +1430,47 @@ class TheEleventhReview(Base):
         self.assertEqual(tracker.pick(got, "result.1.id"), "OURS")
         self.assertEqual(tracker._found(got, "0.id", "abcdef"), "OURS")
         self.assertIs(tracker._found({"result": []}, "0.id", "abcdef"), tracker.NOTHING)
+
+
+class TheTwelfthReview(Base):
+    """What the twelfth review of it found."""
+
+    def test_an_older_python_s_answers(self):
+        def read1(got, n=-1):                     # 3.11.2's: the length left is not counted down
+            if got.fp is None or got._method == "HEAD":
+                return b""
+            if got.chunked:
+                return got._read1_chunked(n)
+            if got.length is not None and (n < 0 or n > got.length):
+                n = got.length
+            found = got.fp.read1(n)
+            if not found and n:
+                got._close_conn()
+            return found
+        with mock.patch.object(http.client.HTTPResponse, "read1", read1):
+            self.ask()
+            self.pass_()
+        self.assertEqual(len(self.far.open_tasks()), 1)
+        self.assertEqual(self.health()["tone"], "green")
+
+    def test_a_setting_however_it_is_named(self):
+        for line in ("my-key=plain" + "words", "DB_PASSWORD: plain" + "words", "DJANGO.SECRET=plain" + "words"):
+            with self.subTest(line=line):
+                with open(os.path.join(self.tmp, ".env"), "w") as h:
+                    h.write("A=1\n%s\n" % line)
+                self.assertIn("secret files", outgoing.refusal(self.config, "it is plainwords here") or "")
+        with open(os.path.join(self.tmp, ".env"), "w") as h:
+            h.write("A=1\nplain" + "words1234\n")
+        self.assertIn("secret files", outgoing.refusal(self.config, "it is plain" + "words1234 here") or "")
+
+    def test_no_pass_below_a_session_whatever_its_environment(self):
+        import fleetlib
+        self.ask()
+        env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(
+                fleetlib, "claude_ancestor", lambda *a, **k: "claude, process 7"):
+            self.assertEqual(tracker.main(["pass"], err=io.StringIO()), 2)
+        self.assertEqual(self.far.asked, [])
 
 
 class WithNoTracker(Base):

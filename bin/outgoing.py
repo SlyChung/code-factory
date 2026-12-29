@@ -19,7 +19,7 @@ IPV4_RE = re.compile(r"(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?![\w]|\.\d)")
 IPV6_RE = re.compile(r"(?<![\w:.])[0-9A-Fa-f:]*:[0-9A-Fa-f:]*:[0-9A-Fa-f:.]*")
 HOME_RE = re.compile(r"(?:/home|/Users)/[^\s/]+|(?<![\w/.])/root(?![\w-])|(?<![\w/])~\w*/|\b[A-Za-z]:\\Users\\", re.I)
 SECRET_NAME = re.compile(r"pass|secret|token|key|credential|dsn|auth|salt|pwd", re.I)
-ENV_LINE = re.compile(r"\s*(?:export\s+)?([A-Za-z_]\w*)\s*=\s*(.*?)\s*$")
+ENV_LINE = re.compile(r"\s*(?:export\s+)?([\w.-]+)\s*[=:]\s*(.*?)\s*$")
 ENV_FILES = [("" if n.startswith(".") else dot) + n for n in never_served.NEVER_NAMES if "env" in n for dot in ("", ".")]
 READ_MOST = 256 * 1024                   # bytes of one secret file
 
@@ -69,9 +69,7 @@ def _values(path):
         m = ENV_LINE.match(line)
         if len(lines) == 1 and len(line.strip()) >= 6:
             yield line.strip()
-        if m is None:
-            continue
-        name, value = m.group(1), m.group(2)
+        name, value = m.groups() if m else ("", line.strip())       # a line that reads as no setting is itself looked for
         if not value:
             continue
         for value in _readings(value, "\n".join([value] + whole[at + 1:])):
