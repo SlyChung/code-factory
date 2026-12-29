@@ -91,6 +91,7 @@ class TheEighthReview(S.Spec):
         self.assertEqual(self.board.owed(self.rec(), last), [])
 
     def test_a_check_says_what_the_spec_said_then(self):
+        self.board.met(self.vault, R1, "x:1", "planner", NOW)
         oid = self.board.add_order(self.vault, TASK, "smiths", NOW, who="planner", covers=[R1], extra={
             "kind": "met", "status": "reported", "report": {"met": {R1: "x:1"}}})
         with self.board.locked(self.vault):

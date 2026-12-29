@@ -1812,9 +1812,10 @@ def _says(vault, rec, o, now):
         return
     import places
     now_said, repo = _digests(vault, rec, o), places.repo_of(rec, o)
-    if o.get("kind") == "met":                    # it accepts no test: only what `board show` compares with the spec
-        if now_said:
-            o.update(checked_on=now_said, said_at=now)
+    if o.get("kind") == "met":                    # it accepts no test: only what `board show` compares with the spec, as the claim was made on
+        claims = {r["id"]: r["says"] for r in requirements(rec.tasks.get(o.get("task") or "") or {}) if r["id"] in now_said and r.get("says")}
+        if claims:
+            o.update(checked_on=claims, said_at=now)
         return
     covers = set(coverable(rec, o))
     gone = [r["id"] for r in requirements(rec.tasks.get(o.get("task") or "") or {}) if r["id"] in covers and specreqs.is_removed(r)]
@@ -2003,6 +2004,10 @@ def met(vault, rid, where, who, now, task=None):
                     if specreqs.is_removed(r) or specreqs.is_spec(r) and (now_is is None or now_is.how == "removed"):
                         raise Refused("met: the spec drops %s, and no code meets it: list it again, `factory board add requirement %s --spec %s`; "
                                       "a tests order retires its tests" % (rid, owner, rid))
+                    tested = max((o for o in task_orders(rec, owner) if (o.get("says") or {}).get(rid)), key=lambda o: o.get("said_at") or 0, default=None)
+                    if now_is is not None and tested and tested["says"][rid] != specreqs.digest(now_is):          # nobody would read it against the code
+                        raise Refused("met: the tests of %s were accepted (%s) on other words than the spec's now: a tests order rewrites them, "
+                                      "marked `existing=True` where the code does it already" % (rid, tested["id"]))
                     r["lines"] = [l for l in r.get("lines") or [] if not l.strip().startswith("met::")] + [
                         "  met:: " + where]
                     if specreqs.is_spec(r):         # what it says now: said otherwise later, it is met no more (unmeet)

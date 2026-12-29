@@ -302,3 +302,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   is kept while a task that lists it is open. The tests of the old tags have a file of their own.
 - 2026-12-29 K4 and K5, the fifty-fourth review: 1 finding, real and fixed (1 test failing on the code before): a letter that names a task's
   requirement with its phase in front is closed with the task, as before.
+- 2026-12-29 K4 and K5, the fifty-fifth review: 2 findings, both real and fixed (2 tests failing on the code before): a check confirmed
+  after the spec changed keeps the words its claim was made on; `met` is refused for a requirement whose tests the task had accepted on
+  other words, as nobody would read the claim.

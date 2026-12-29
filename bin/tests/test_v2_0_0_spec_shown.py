@@ -302,6 +302,30 @@ class TheThirtyEighthReview(S.Spec):
         self.board.add_order(self.vault, S.TASK, "smiths", NOW, who="planner", extra={"kind": "tests"})
         self.assertEqual(asked(self.rec()), ([], []))
 
+    # the fifty-fifth review
+    def test_a_check_confirmed_late_keeps_the_words_its_claim_was_made_on(self):
+        self.board.met(self.vault, R1, "x:1", "planner", NOW)
+        rec = self.rec()
+        claim = next(r["says"] for r in self.board.requirements(rec.tasks[S.TASK]) if r["id"] == R1)
+        self.spec(words={R1: "The clock shall commit twice."})
+        o = {"id": "wo%d" % 900, "kind": "met", "task": S.TASK, "covers": [R1]}
+        self.board._says(self.vault, rec, o, NOW)
+        self.assertEqual(o["checked_on"], {R1: claim})
+        self.board.unmeet(self.vault, NOW)               # the claim is gone with the old words: the check says nothing of the new
+        o = {"id": "wo%d" % 900, "kind": "met", "task": S.TASK, "covers": [R1]}
+        self.board._says(self.vault, self.rec(), o, NOW)
+        self.assertNotIn("checked_on", o)
+
+    def test_one_whose_tests_were_accepted_on_other_words_is_not_said_met(self):
+        import specreqs
+        self.accepted_then_changed()
+        with self.assertRaises(self.board.Refused) as no:
+            self.board.met(self.vault, R1, "x:1", "planner", NOW, task=S.TASK)
+        self.assertIn("a tests order rewrites them", str(no.exception))
+        self.assertEqual(self.board.owed(self.rec(), S.TASK), [R1])
+        self.board.met(self.vault, R2, "x:1", "planner", NOW, task=S.TASK)          # its words stand
+        self.assertIn("not proven", specreqs.record(self.rec(), R1, specreqs.read(self.vault))["state"])
+
     def test_a_dropped_one_whose_callout_waits_takes_a_task_said_once(self):
         import floor
         self.board.met(self.vault, R1, "x:1", "planner", NOW)
