@@ -218,7 +218,8 @@ anywhere else.
 - **Limits.** The kit reads tags and changed tests in Python only. In other languages, and for a helper or a fixture a test uses, the
   inspector's reading holds the rule. A goal's own requirements keep their sentences: a goal lists none of the spec's. What stands
   around a frozen test (a mark on its file, a condition, a `pytest.skip(...)` of the module) counts as part of it, so a new test that needs
-  one goes in a file of its own. A frozen test found faulty changes only once the spec's words do, or by the owner's own commit.
+  one goes in a file of its own. A frozen test found faulty changes only once the spec's words do, or by the owner's own commit,
+  taken when the owner confirms the next order on it by hand; a checked merge accepts no test.
 - **A test is frozen once an inspector confirmed an order for a requirement it is tagged with,** and so is one the repository had before the
   factory's first order there. Until then it is anybody's to mend: a denied order's test may be in the branch by then.
 

@@ -622,10 +622,10 @@ class Derive:
             found.setdefault(one_reading(n), {"order": n, "stage": None, "waits_on": None})["order"] = n
         return [found[n] for n in sorted(found, key=order_key)]
 
-    def requirement(self, r, t):
-        """A requirement as a task's row shows it: by its own note while it is in work."""
+    def requirement(self, r, t=None):
+        """A requirement as a goal's card shows it, or a task's row (t): by its own note while it is in work."""
         row = self.results.get(r["id"])
-        if row and t["state"] != "done":
+        if row and t and t["state"] != "done":
             row = ((self.v["conformance"].get(t["id"]) or {}).get("rows") or {}).get(r["id"], row)
         return {"id": r["id"], "text": r["text"], "owner_run": r["owner_run"], "check": r["check"],
                 "result": row["result"] if row else None, "replaced_by": row["by"] if row else [],
@@ -732,8 +732,8 @@ class Derive:
     def waiting(self, g, rows):
         """v17.6 (K4): the requirements, the goal's own and its tasks', waiting on the owner's run (`owner run`): counted,
         never as proven."""
-        ids = [r["id"] for r in g["requirements"]] + [r["id"] for t in rows for r in t["requirements"]]
-        return sorted(i for i in dict.fromkeys(ids) if (self.results.get(i) or {}).get("result") == "owner run")
+        shown = [self.requirement(r) for r in g["requirements"]] + [r for t in rows for r in t["requirements"]]
+        return sorted({r["id"] for r in shown if r["result"] == "owner run"})
 
     def week_change(self, gid, p):
         then = self.week.get(gid)

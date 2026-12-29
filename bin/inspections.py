@@ -547,8 +547,8 @@ def _elsewhere(theirs, name, crews):
 
 
 def accepted_at(rec, o, name, crews=()):
-    """The commits of a repository whose tests stand accepted: each tests and code order's the inspector confirmed, and each merge
-    he checked; o's own tests, where it is the code order of them."""
+    """The commits of a repository whose tests stand accepted: each tests and code order's that was confirmed; a merge he only checked
+    accepts none, for a crew's branch holds the work he denied too; o's own tests, where it is the code order of them."""
     import places
     out = [(o.get("frozen") or {}).get("commit")]
     for x in rec.orders.values():
@@ -559,9 +559,9 @@ def accepted_at(rec, o, name, crews=()):
 
 
 def _taken(x):
-    """The commits of an order that an inspector confirmed."""
-    done = x.get("status") == "done" and x.get("kind") != "built"
-    return [c for c in [(x.get("frozen") or {}).get("commit")] + ([(x.get("report") or {}).get("commit"), x.get("checked")] if done else []) if c]
+    """The commits of an order that were confirmed."""
+    done = x.get("status") == "done" and x.get("kind") not in ("built", "merge")
+    return [c for c in [(x.get("frozen") or {}).get("commit")] + ([(x.get("report") or {}).get("commit")] if done else []) if c]
 
 
 def may_change(rec, spec, o, asked, until=None):
@@ -606,11 +606,11 @@ def in_change(rec, spec, o, path, commit, name, crews):
 
 
 def _never_taken(rec, here, path, was, of):
-    """Whether no inspector took a test (of: the requirements it is tagged with): no order for one of them was confirmed with it there, nor,
-    once one was, a merge he checked: the owner may have renamed it."""
+    """Whether no one took a test (of: the requirements it is tagged with): no order for one of them was confirmed with it there, nor any
+    order by the owner, who takes his own change of a test that way."""
     import testtags
-    taken = [z for z in here if _taken(z) and of & set(board.coverable(rec, z))]
-    return not any(testtags.holds(path, c, was) for z in taken + ([z for z in here if z.get("checked")] if taken else []) for c in _taken(z))
+    return not any(testtags.holds(path, c, was) for z in here for c in _taken(z) if of & set(board.coverable(rec, z)) or any(
+        r.get("verdict") == "confirm" and r.get("by") == "owner" for r in z.get("rulings") or []))
 
 
 def tests_wrong(config, rec, o, asked, commit, path):

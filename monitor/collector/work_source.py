@@ -259,6 +259,7 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
         if _met(r) or state == "done":
             return True
         return any(o["status"] == "done" and o.get("kind") in PROVES and r["id"] in (o.get("covers") or [])
+                   and _n(o["id"]) > r.get("past", -1)          # v2.0.0 (K4): the spec changed it since
                    for o in by_task.get(tid, []))
 
     def counts_of(orders):

@@ -359,7 +359,8 @@ K4 and K5, tests and the spec:
 - **A requirement's record is read, never stored:** `factory board show <requirement>`.
 - **It is proven for each task that lists it,** and the newest task's row is the one the screens count.
 - **The kit refuses the confirm itself** for a Python test. A helper, a fixture or another language stays the inspector's reading.
-- **A commit of the owner's own that changes a frozen test** is taken once a merge order has checked it.
+- **A commit of the owner's own that changes a frozen test** is taken when the owner confirms, by hand (`factory board rule <wo> confirm`), the
+  next order that stands on it: until then the kit refuses each. A merge order's check accepts no test, for a crew's branch holds denied work.
 - **A frozen test found faulty, its requirement's words unchanged, has no order that may change it,** as the brief lets a test change only with
   the spec. The vault changes the words, or the owner commits the repair. The task the kit files for such a fault says so. The other way: let
   an order for a fault the inspector filed change the tests of the requirement it names.
