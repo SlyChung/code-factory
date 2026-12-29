@@ -63,6 +63,8 @@ class TheList(R.Base):
 
     def test_every_file_the_list_names_is_in_the_kit_or_a_later_part_s(self):
         later = {"skills/", "bin/tracker.py", "bin/outgoing.py", ".git/"}          # part 5's two; the git folder may be a file
+        for rel in ("bin/fleetconsole.py", "bin/factory-init", "monitor/static/login.js"):
+            self.assertIsNotNone(repair.never(rel, KIT), "%s: the owner's own word goes through it" % rel)
         for rel, _ in repair.NEVER:
             if rel not in later:
                 self.assertTrue(os.path.exists(os.path.join(KIT, rel)), rel)

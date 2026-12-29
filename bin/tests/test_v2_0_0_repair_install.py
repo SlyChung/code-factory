@@ -3,6 +3,7 @@
 of test_v20_5_repair.py."""
 import json
 import os
+import subprocess
 import sys
 import unittest
 
@@ -88,6 +89,25 @@ class Install(Release2):
         self.assertEqual((code, self.toy()), (0, TOY), out)
         self.assertFalse(repair.not_whole(self.config()))
 
+    def test_the_same_release_again_keeps_what_it_replaces(self):
+        self.assertEqual(self.kit_cmd("v2", "--yes")[0], 0)
+        self.do_the_changes()
+        self.assertEqual(self.kit_cmd("verify")[0], 0)
+        self.assertIn("nothing written", self.kit_cmd("v2", "--yes")[1])
+        for forget in (False, True):              # the way back of the install before is there, or taken away
+            with self.subTest(forget=forget):
+                if forget:
+                    self.kit_cmd("forget")
+                    self.assertFalse(os.path.exists(self.P("way-back")))
+                with open(os.path.join(self.kit, "bin", "toy.py"), "a") as h:
+                    h.write("# by hand\n")
+                code, out = self.kit_cmd("v2", "--yes")
+                self.assertEqual((code, self.toy()), (0, TOY), out)
+                self.assertNotIn("nothing written", out)
+                kept = subprocess.run(["grep", "-rl", "# by hand", self.P("way-back")], capture_output=True, text=True).stdout
+                self.assertNotEqual(kept, "", out)
+                self.assertEqual(self.kit_cmd("verify")[0], 0)
+
     def test_the_way_back_takes_a_repair_made_since_off_first(self):
         import wayback
         self.write_diff(DIFF + "--- /dev/null\n+++ b/bin/tests/test_toy_two.py\n@@ -0,0 +1,1 @@\n+import test_toy  # noqa\n")
@@ -131,7 +151,6 @@ class Install(Release2):
 
     def test_an_install_that_waits_for_its_yes_holds_nothing_up_and_looks_again_after(self):
         import restarts
-        import subprocess
         self.applied()
         env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
         env.update(FACTORY_TOML=self.toml, FAKE_CALLS=self.calls, FAKE_SUDO_FAIL=os.path.join(self.tmp, "sudo-fails"),

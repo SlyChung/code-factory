@@ -94,3 +94,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 part 6, K1, review 21: 4 findings, all fixed, 4 tests failing first. A whole restart starts what the owner started while it
   waited too; a look that a repair broke holds up no undo of it; a folder on a mount that takes no locks stops nothing; a report made
   from an install's exported code reads the checkout.
+- 2026-12-29 part 6, K1, review 22: 2 findings, both fixed, 2 tests failing first. What shows the owner a request, their sign-in page and
+  `factory init` are out of a repair's reach; an install of the same release over a changed kit keeps what it replaces, also where a
+  way back from before the change is there (a third fault, found by the test).

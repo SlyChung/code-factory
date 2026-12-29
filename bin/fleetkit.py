@@ -1635,6 +1635,13 @@ def install_release(argv, ctx, config, held):
                                            kit_changed=kit_changed + kit_added)
     except (RuntimeError, OSError) as problem:
         raise lib().Failed("the way back could not be made (%s); nothing has been written" % problem)
+    if not way_made and (kit_changed or kit_added):      # one from before these changed: it holds no copy of them
+        top = os.path.join(way, "kit-changed", time.strftime("%Y-%m-%d-%H%M%S"))
+        for rel in kit_changed + kit_added:
+            if os.path.isfile(os.path.join(KIT, rel)):
+                os.makedirs(os.path.dirname(os.path.join(top, rel)), exist_ok=True)
+                shutil.copy2(os.path.join(KIT, rel), os.path.join(top, rel))
+        print("what this install replaces is in %s" % top)
     print("the way back, should this stop part way or be undone: %s (%s)" % (
         wayback.command(way), "made now" if way_made else "kept from the run that stopped"))
     sys.stdout.flush()
@@ -1803,7 +1810,7 @@ def install_release(argv, ctx, config, held):
     pages = rerender_pages(config, release)
     wayback.step("pages")
     # V20 (K1): the installed release applied again with nothing due changes nothing, the record included
-    idle = (not upgrade and not older and not changes and not pages and not new_agents and not (
+    idle = (not upgrade and not older and not changes and not pages and not new_agents and not kit_changed and not kit_added and not (
         pin_due or dispatcher_due or registry_due or settings_due or seal_due or trigger_due or hooks_moved)
         and not any(st["state"] == "toml" for st in plan_settings))
     # v15.3 (K1): the install is pending until a read-back passes; only then does the record take its line
