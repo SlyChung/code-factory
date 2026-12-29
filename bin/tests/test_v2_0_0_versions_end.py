@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""v2.0.0 (part 2, K2): what the seventeenth and eighteenth reviews of the versions found.
+"""v2.0.0 (part 2, K2): what the seventeenth to nineteenth reviews of the versions found.
 
     python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_versions_end.py'
 """
 import os
 import sys
+import time
 import unittest
 from unittest import mock
 
@@ -85,6 +86,42 @@ class ReviewEighteen(Made):
         self.board._order_change(self.vault, oid, "builders", NOW, "put down", lambda rec, o: o.update(status="open"))
         self.board.pick(self.vault, oid, "builders", NOW)
         self.assertNotIn("env", self.order(oid))
+
+
+class ReviewNineteen(Made):
+    """The nineteenth review of K2."""
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "another system adopts no process")
+    def test_what_a_suite_detaches_ends_with_it(self):
+        log, at = os.path.join(self.root, "log"), os.path.join(self.root, "pid")
+        away = ("import os, sys, time\nif not os.fork():\n    os.setsid()\n    if not os.fork():\n        open(%r, 'w').write(str(os.getpid()))\n"
+                "        time.sleep(60)\n    os._exit(0)\nwhile not os.path.exists(%r): time.sleep(.01)\ntime.sleep(%%d)" % (at, at))
+        for stays, limit, want in ((0, 30, 0), (60, 2, 124)):
+            with self.subTest(stays=stays):
+                self.assertEqual(versions._run([sys.executable, "-c", away % stays], log, timeout=limit), want)
+                with open(at) as h:
+                    pid = int(h.read())
+                os.remove(at)
+                with self.assertRaises(ProcessLookupError):
+                    os.kill(pid, 0)
+
+    def test_a_session_just_typed_into_is_not_started_again(self):
+        import fleetfresh
+        import typist
+        self.start()
+        os.makedirs(os.path.join(self.root, "_tools", "launch"), exist_ok=True)
+        with open(os.path.join(self.root, "_tools", "launch", "builders.env"), "w") as h:
+            h.write(versions.prefix(self.config(), self.config().env_name("builders")) + "\n")
+        self.asked("clock==2.0", "--why", "a")
+        versions.work(self.config(), NOW)
+        with mock.patch.multiple(typist, running=lambda s: True, has_claude=lambda s: True, gate_open=lambda *a: True,
+                                 line=lambda *a, **k: (typist.SUBMITTED, "")):
+            self.assertEqual(typist.send(self.config(), "builders", "a question for you", now=NOW)[0], typist.SUBMITTED)
+        begun = []
+        for now, want in ((NOW + 5, []), (NOW + 90, ["builders"])):
+            with mock.patch.object(fleetfresh, "read_lanes", lambda config, now: {"builders": {"state": "idle"}}):
+                versions.versions_pass(self.config(), now, start=lambda c: None, running=lambda s: s == "builders", restart=begun.append)
+            self.assertEqual(begun, want)
 
 
 if __name__ == "__main__":

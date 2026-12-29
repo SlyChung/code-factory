@@ -4,14 +4,55 @@
     spacecode.py <command> [arguments]
 
 The kit starts it outside every session, where a `factory` command takes its caller for the owner. This process stays among the
-command's parents, and fleetlib reads it there: who asks cannot be told, so what is the owner's or an agent's is refused.
+command's parents, and fleetlib reads it there: who asks cannot be told, so what is the owner's or an agent's is refused. What the
+command detaches becomes this process's child, and none is left running when it ends (Linux; another system has no such thing).
 """
+import contextlib
 import os
+import signal
 import subprocess
 import sys
 
+PR_SET_CHILD_SUBREAPER = 36
+
+
+def adopt():
+    with contextlib.suppress(Exception):
+        import ctypes
+        ctypes.CDLL(None).prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0)
+
+
+def left_running(proc="/proc"):
+    """The processes that are this one's children now."""
+    for pid in filter(str.isdigit, os.listdir(proc) if os.path.isdir(proc) else ()):
+        with contextlib.suppress(OSError, ValueError, IndexError), open(os.path.join(proc, pid, "stat"), "rb") as h:
+            if int(h.read().rpartition(b")")[2].split()[1]) == os.getpid():
+                yield int(pid)
+
+
+def clear():
+    """Kill what is left, and what that leaves, until there is none."""
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    while True:
+        pids = list(left_running())
+        if not pids:
+            return
+        for pid in pids:
+            with contextlib.suppress(OSError):
+                os.kill(pid, signal.SIGKILL)
+                os.waitpid(pid, 0)
+
 
 def main(argv):
+    adopt()
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))           # it took too long: what it started ends with it
+    try:
+        return run(argv)
+    finally:
+        clear()
+
+
+def run(argv):
     env = {k: v for k, v in os.environ.items() if not k.startswith("FACTORY_")}
     try:
         code = subprocess.call(argv, env=dict(env, CLAUDECODE="1"))

@@ -566,8 +566,12 @@ def _run(argv, log, cwd=None, env=None, timeout=None):
             h.write("stopped after %d s\n" % timeout)
             return 124
         finally:
+            if p.poll() is None:
+                p.terminate()                               # spacecode.py ends all it started, in whatever session
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    p.wait(10)
             with contextlib.suppress(OSError):
-                os.killpg(p.pid, signal.SIGKILL)            # what it left running too
+                os.killpg(p.pid, signal.SIGKILL)
             p.wait()
 
 
@@ -1358,6 +1362,9 @@ def begin(config, now=None):
     return None
 
 
+TYPED_SECONDS = 60           # the monitor writes a lane every 15 s
+
+
 def free_to_restart(config, rec, stem):
     """Whether nothing is under way in an agent's session."""
     return not any(o.get("agent") == stem and begun(o) for o in rec.orders.values())
@@ -1398,6 +1405,9 @@ def versions_pass(config, now, start=start_work, restart=None, running=None):
         if not free_to_restart(config, board.load(config.vault_dir), stem) or housekeep.open_run(config, stem):
             return False
         at = now + time.monotonic() - began
+        import typist
+        if abs(at - (typist.read_ledger(config, stem).get("typed") or 0)) < TYPED_SECONDS:
+            return False                                      # a line has just gone into it, and its lane may not show the turn yet
         lanes = fleetfresh.read_lanes(config, at)
         import theloop                                    # the monitor says nothing of it: its pane and its Stop hook, as the job loop
         lane = lanes.get(stem) or theloop.pane_lanes(config, {}, at, every=True).get(stem)

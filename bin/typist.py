@@ -420,6 +420,7 @@ def send(config, stem, text, kind="line", now=None, enter_left=None, follow=Fals
     if enter_left is None:                        # the third round on #53: every caller, the gate's and the pace's
         enter_left = gate_open(config, now)
     led = read_ledger(config, stem)
+    led["typed"] = now                            # v2.0.0 (part 2, K2): no session is started again on a line that has just gone in
     left = led.get("unsent") or None
     if left and left.get("named"):
         found = box(capture("tmux", session + ":"))

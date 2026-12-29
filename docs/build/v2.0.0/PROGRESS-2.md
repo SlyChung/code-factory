@@ -145,3 +145,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   no agent sets what pip or conda is told for good (`pip config set`, `conda config --add`; the fence's count is 3,328); a room asked for
   is started whatever another waits for; an environment that cannot be made at all waits and is Health's, no fault of the versions;
   conda's brackets are no parts of a library; an order picked again forgets the environment of its earlier pick.
+- 2026-12-29 v2.0.0 part 2, K2 and K3, the nineteenth review (2 findings, both real, 2 tests failing before the fixes): what a suite the kit
+  runs detaches ends with it, so it is never read as the owner's; a session the kit typed into less than a minute ago is not started again.
