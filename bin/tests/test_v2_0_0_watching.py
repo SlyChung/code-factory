@@ -145,7 +145,7 @@ class TheWhole(R.Base):
         with open(self.P("correspondence/builders/2026-01-01-x.md"), "w") as h:
             h.write("**To:** builders\n")
         r = subprocess.run(["bash", os.path.join(KIT, "hooks", "drain_inbox", "drain-inbox.sh"), "builders"], input="{}",
-                           capture_output=True, text=True, env=dict(os.environ, FACTORY_TOML=self.toml))
+                           capture_output=True, text=True, env=dict(os.environ, FACTORY_TOML=self.toml, XDG_STATE_HOME=self.P("state")))
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("starting the factory again", r.stderr)
 

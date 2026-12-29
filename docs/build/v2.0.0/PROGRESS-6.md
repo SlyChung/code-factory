@@ -30,3 +30,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   kit whose half-applied repair cannot be put back; the way back takes off repairs made since the install, first, keeping them
   beside the point. One watcher at a time, wherever it runs. What does not come up after a repair is taken out is told to the
   owner. A report is judged again as it is sent.
+- 2026-12-29 (15:52 UTC): K1, the wide quick run (650 pieces): three failures, all tests of ours. Two older tests stood in for `repair_pass`
+  without its new `loop`; the new clocks were listed under a function renamed since; the watching test ran the drain hook with the
+  real state folder and left a file there, which failed `test_v19_2_told` on any code after it. The three pass now, with clean homes.

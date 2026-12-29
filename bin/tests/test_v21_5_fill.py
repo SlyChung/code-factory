@@ -1298,7 +1298,7 @@ class ReviewSeventeen(Fill):
         import fleetlib
         lib = type("L", (), {"config": staticmethod(lambda: config), "letter_date": staticmethod(fleetlib.letter_date)})
         for name, stand in (("lib", lambda: lib), ("gate_is_shut", lambda *a: True), ("shut_letter", lambda *a: None),
-                            ("monitor_pass", lambda *a: []), ("repair_pass", lambda *a: [])):
+                            ("monitor_pass", lambda *a: []), ("repair_pass", lambda *a, **k: [])):
             self.addCleanup(setattr, F, name, getattr(F, name))
             setattr(F, name, stand)
         import contextlib
