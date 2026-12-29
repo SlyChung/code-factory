@@ -318,7 +318,7 @@ for _page, _n in (("agents/vault/charter.md", 4), ("mail/PROTOCOL.md", 5), ("mai
                   ("method/working-with-the-owner.md", 37)):
     LATER_WORDS.setdefault(_page, []).append(("v2.0.0", _n))
 # v2.0.0 (part 5, K2 and K4): the desk among the types; a document the owner delivers
-LATER_WORDS["method/change-orders.md"].append(("v2.0.0", 223))
+LATER_WORDS["method/change-orders.md"].append(("v2.0.0", 227))
 LATER_WORDS["method/how-the-factory-works.md"].append(("v2.0.0", 41))
 # Files a later release changes outside the signed table's rows, with the release: v20.6 renders every hook command under
 # the factory's own interpreter ({{python}}), so every type's settings template changes.

@@ -358,7 +358,15 @@ def _post(config, entry, item, now):
         entry["posted"] = said
 
 
+def _base(config, got):
+    """What had been told when the last line that reached the tracker was written: one still waiting gives way to the next,
+    which then tells what it told."""
+    before = got.get("before")
+    return before["told"] if before and not tracker.progress_sent(config, before["key"]) else got.get("told") or {}
+
+
 def _say(config, got, now_, words, now):
+    got["before"] = {"key": got["line"]["key"], "told": {k: _base(config, got).get(k) or [] for k in ("goals", "phases", "tasks")}}
     tracker.want_progress(config, got["line"]["key"], progress_line(now_, words), now)
     day = got["told"].get("day")
     at = _local(config, now)
@@ -417,6 +425,7 @@ def keep_up(config, now):
             elif (got.get("line") or {}).get("key") != key:
                 got["line"] = {"key": key, "raised": (got.get("line") or {}).get("raised", now)}
             if got.get("line") and late(got["line"]["raised"]):
+                now_ = standing(board.load(config.vault_dir), _base(config, got))
                 _say(config, got, now_, progress_draft(now_), now)
                 out.append(("desk", "the line of progress said in the kit's own words"))
     return out
@@ -509,7 +518,10 @@ def look(config, session, clock):
             if d["state"] == "gone":              # it is back: what was decided of that text stands
                 d["state"] = d.pop("prior", None) or "new"
             elif d["state"] == "closed" and d.pop("off", None):
-                d["again"] = True                 # opened again: another text is another delivery
+                if d.get("prior"):                # it was only off the list: its close, or the vault's words, are still owed
+                    d["state"] = d.pop("prior")
+                else:
+                    d["again"] = True             # opened again: another text is another delivery
             if d["state"] == "new":
                 d.update(title=_one_line(row["title"]), by=_one_line(row["by"]))
         there = {str(row["id"]): row for row in rows}
@@ -521,7 +533,7 @@ def look(config, session, clock):
                     del got["deliveries"][did]
                 continue
             if d["state"] in ("taken", "unclosed", "refusing"):       # its close landed, or he closed it
-                d["state"] = "closed"
+                d.update(state="closed", off=True, prior=d["state"] if d["state"] != "unclosed" and not d.get("sent") else None)
             elif d["state"] in ("closed", "declined"):
                 d["off"] = True
                 d.pop("again", None)
@@ -608,8 +620,7 @@ def _step(config, session, did, row, clock):
             if not data.strip():
                 raise tracker.Refused("it holds no document")
         except (tracker.Refused, tracker.Lost) as why:
-            if tracker._is_down(why) and (d.get("silent") or 0) < SILENT - 1:       # the tracker's fault, until it is this one alone
-                _now(config, did, state, silent=(d.get("silent") or 0) + 1)
+            if _silent(config, did, state, d, why):
                 raise
             if was in ("refused", "closed", "declined"):       # it is over, until another text is there
                 return None
@@ -625,7 +636,7 @@ def _step(config, session, did, row, clock):
         yes = was == "accepted" and sha == d.get("digest")            # what he said yes to, and no other text
         _put(_doc_path(config, did), data)
         if not _now(config, did, state, state="deliver" if mine or yes else "held", digest=sha, size=len(data), by=by, title=title, why=None,
-                    said=None, words=None, package=None, let_in=yes and not mine or None, prior=None, silent=None, again=None, order=None, made=None, tries=None,
+                    said=None, words=None, package=None, let_in=yes and not mine or None, prior=None, silent=None, again=None, order=None, made=None, tries=None, sent=None,
                     held=None if mine or yes else clock(), changed=True if not mine and not yes and was in ("held", "accepted") else None):
             return None                           # he answered meanwhile: seen to at the next look
         if not (mine or yes):
@@ -728,7 +739,10 @@ def applied(config, rel, delivery):
 
 def document_of(config, letter):
     """The text of the document a letter of these brings (its name in the vault's mailbox), or None."""
-    if not is_delivery(config, letter):
+    try:
+        if not any(d.get("package") == letter[:-3] and d["state"] not in ("refusing", "refused") for d in read(config)["deliveries"].values()):
+            return None                           # none of these, or one the vault sent back: it settles nothing
+    except (OSError, ValueError):
         return None
     try:
         with open(os.path.join(config.correspondence, config.mailbox(config.vault_stem), letter[:-3], DOCUMENT),
@@ -815,29 +829,39 @@ def held(config):
             for i in _held_documents(config, got) if i["choices"]]
 
 
+def _silent(config, did, was, d, why):
+    """No answer about this one, and not yet often enough to be this one's fault and not the tracker's: counted."""
+    if not tracker._is_down(why) or (d.get("silent") or 0) >= SILENT - 1:
+        return False
+    d["silent"] = (d.get("silent") or 0) + 1
+    _now(config, did, was, silent=d["silent"])
+    return True
+
+
 def _close(config, session, did, d):
     import outgoing
     try:
-        if d["digest"] != hashlib.sha256(tracker.fetch(config, session, d["id"])).hexdigest():       # what the vault has is not what is there now
-            _now(config, did, "taken", state="new", package=None)
-            return "changed since it was delivered: it is taken up again"
-    except tracker.Refused:
-        pass                                      # no document there now: what was delivered stands
+        there = tracker.fetch(config, session, d["id"])
+    except (tracker.Refused, tracker.Lost) as why:
+        if _silent(config, did, "taken", d, why):
+            raise
+        there = b""                               # none there, or none to be read: what was delivered stands
+    if there.strip() and hashlib.sha256(there).hexdigest() != d["digest"]:      # what the vault has is not what is there now
+        _now(config, did, "taken", state="new", package=None)
+        return "changed since it was delivered: it is taken up again"
     line = "Delivered to the vault on %s." % tracker._when(config, d.get("filed") or d["taken"])
     more = line + (" It became the change order \"%s\"." % d["made"] if d.get("made") else " The vault has it.")
     try:
         tracker.close(config, session, d["id"], line if outgoing.refusal(config, more) else more)
     except (tracker.Refused, tracker.Lost) as why:
-        if tracker._is_down(why) and (d.get("silent") or 0) < SILENT - 1:      # as a fetch: the tracker's fault, until it is this alone
-            _now(config, did, "taken", silent=(d.get("silent") or 0) + 1)
+        if isinstance(why, tracker.Lost):
+            _now(config, did, "taken", sent=True)      # it may be closed: the next list says
+        if _silent(config, did, "taken", d, why):
             raise
-        if tracker._is_down(why):
-            _now(config, did, "taken", why=str(why), state="unclosed")
-            return "its task was not closed: %s" % why
         n = (d.get("tries") or 0) + 1
-        _now(config, did, "taken", tries=n, why=str(why), state="unclosed" if n >= CLOSES else "taken")
+        _now(config, did, "taken", tries=n, why=str(why), state="unclosed" if n >= CLOSES or tracker._is_down(why) else "taken")
         return "its task was not closed: %s" % why
-    _now(config, did, "taken", state="closed", why=None)           # a lost answer raises: the next list says whether it is closed
+    _now(config, did, "taken", state="closed", why=None)
     return "its task is closed"
 
 
@@ -873,7 +897,7 @@ def show(config):
             if entry is not None and not item["plain"]:
                 entry["shown"] = digest(item)
         if got.get("line"):
-            got["line"]["shown"] = standing(board.load(config.vault_dir), got["told"])
+            got["line"]["shown"] = standing(board.load(config.vault_dir), _base(config, got))
         return shown(config, got)
 
 

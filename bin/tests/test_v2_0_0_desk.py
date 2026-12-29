@@ -384,6 +384,24 @@ class Progress(Desk):
             g = rec.goals[gid]
             self.board._save_many(self.vault, rec, [("goals", dict(g, front=dict(g["front"], state=state)))], "kit", NOW, "set", {})
 
+    def test_what_a_line_never_sent_told_is_in_the_next(self):
+        self.turn()
+        self.far.stop()
+        self.goal("ready for review")
+        self.turn(NOW + MIN)
+        self.says("jobs")
+        self.says("progress", "--text", "The clock is finished.", now=NOW + MIN)
+        self.turn(NOW + 2 * MIN)
+        for _ in range(2):
+            self.turn(NOW + HOUR)
+            self.assertRegex(self.says("jobs"), r"goals finished: .*p1-clock1")
+        self.far.start()
+        self.says("progress", "--text", "The clock is finished, as of yesterday.", now=NOW + HOUR)
+        self.turn(NOW + HOUR + 10 * MIN)
+        self.assertEqual(len(self.far.lines), 1)
+        self.turn(NOW + 25 * HOUR)
+        self.assertIn("goals finished: none", self.says("jobs"))
+
     def test_a_task_dropped_is_not_told_as_finished(self):
         self.turn()
         with self.board.locked(self.vault):

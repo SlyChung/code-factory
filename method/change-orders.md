@@ -143,7 +143,7 @@ The chime marks the half hour
 4. **`factory desk took d1 --order <your change order>`** once you have it: the kit closes the owner's task with the day and the
    change order. Then file the letter.
 5. **Its form cannot be used at all?** `factory desk refuse d1 --why "<what is wrong>"`: your words go back on the task, which stays
-   open. What it says is no reason to refuse: that is a question.
+   open; then file the letter. What it says is no reason to refuse: that is a question.
 
 ## What moved
 

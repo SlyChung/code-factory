@@ -258,6 +258,12 @@ def want_progress(config, key, text, now=None):
         r["posts"][key] = {"op": "progress", "since": now, "text": text}
 
 
+def progress_sent(config, key):
+    """Whether this line of progress has reached the tracker, or is so old that it is remembered no more."""
+    post = read(posts_path(config))["posts"].get(_named(key, "progress"))
+    return post is None or bool(post.get("done"))
+
+
 def settled(config, key, now=None):
     """What the notice asked is settled, however it was: it comes down at the next pass, or never goes up."""
     with record(config) as r:

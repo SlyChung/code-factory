@@ -103,6 +103,23 @@ class Answers(unittest.TestCase):
         self.assertEqual([(i["kind"], i["id"], i["default"], i["choices"]) for i in doc["items"]],
                          [("question", "q1", "the tick clock", ["the tick clock", "the wall clock"])])
 
+    def test_a_document_held_since_the_monitor_started_is_let_in_here(self):
+        import desk
+        sys.path.insert(0, os.path.join(KIT, "bin", "tests"))
+        import trackers
+        with open(self.config.path, "a") as h:                # the tracker is set while the monitor runs
+            h.write(trackers.SETTINGS.format(port=1, more="", find="") + trackers.INBOX)
+        with desk.record(self.config) as got:
+            got["deliveries"]["d1"] = {"ref": "T-1", "id": "T-1", "state": "held", "title": "A door", "by": None, "digest": "ab" * 32,
+                                       "held": NOW, "at": NOW}
+        _, doc = self.h.get_json("/api/answers")
+        row = doc["items"][0]
+        self.assertEqual((row["kind"], row["id"], row["mark"]), ("delivery", "d1", "abababab"))
+        said = {"kind": "delivery", "id": "d1", "answer": row["choices"][0], "since": NOW - 1}
+        self.assertEqual(self.post(said)[0], 409, "it was changed since he read it")
+        self.assertEqual(self.post(dict(said, since=row["since"]))[0], 200)
+        self.assertEqual(desk.read(self.config)["deliveries"]["d1"]["state"], "accepted")
+
     def test_his_answer_is_on_the_record_as_his(self):
         st, doc = self.post()
         self.assertEqual((st, doc["answered"]), (200, "the tick clock"))

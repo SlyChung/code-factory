@@ -1598,8 +1598,17 @@ class Answers:
     def __init__(self, config):
         import owneranswers
         import rulings
-        self._mod, self._config = owneranswers, config
+        self._mod, self._read = owneranswers, config
         self.Refused, self.max_chars, self.mail = owneranswers.Refused, rulings.MAX_ANSWER, config.correspondence
+
+    @property
+    def _config(self):
+        """factory.toml as it is now: a tracker set since the start delivers documents he is asked about."""
+        import factory_config
+        try:
+            return factory_config.load(self._read.path)
+        except (factory_config.ConfigError, OSError):
+            return self._read
 
     def waiting(self):
         return self._mod.waiting(self._config)

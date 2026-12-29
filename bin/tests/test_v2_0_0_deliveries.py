@@ -243,6 +243,44 @@ class TheVaultsWord(Delivered):
         self.assertIn("yours to close", self.notices()[0][1])
         self.assertNotIn("no answer", self.T.health_at(self.T.posts_path(self.config()))["text"])
 
+    def test_a_text_that_cannot_be_read_again_does_not_keep_the_task_open(self):
+        for n, trouble in enumerate((self.T.Lost("the tracker did not answer in time"), self.T.Lost("the answer is larger than 4194304 bytes", status=200))):
+            with self.subTest(trouble=str(trouble)):
+                self.task(text="text %d" % n)
+                did, at = "d%d" % (n + 1), NOW + n * 10 * LOOK
+                self.look(at)
+                self.says("took", did, kind="vault")
+                with mock.patch.object(self.D.tracker, "fetch", side_effect=trouble):
+                    for m in range(1, 5):
+                        self.look(at + m * LOOK)
+                self.assertEqual((self.state(did), self.far.tasks[-1]["done"]), ("closed", True))
+
+    def test_emptied_after_it_was_taken_it_is_closed(self):
+        self.task()
+        self.look()
+        self.says("took", "d1", kind="vault")
+        self.far.tasks[0]["notes"] = "  "
+        self.look(NOW + LOOK)
+        self.assertEqual((self.state(), self.far.tasks[0]["done"], self.notices()), ("closed", True, []))
+
+    def test_off_the_list_for_one_look_what_is_owed_is_still_done(self):
+        for word in ("took", "refuse"):
+            with self.subTest(word=word):
+                self.far.tasks[:] = []
+                with self.D.record(self.config()) as got:
+                    got["deliveries"], got["n"] = {}, 0
+                with self.T.record(self.config()) as got:
+                    got["looked"] = 0
+                t = self.task(text="for " + word)
+                self.look()
+                self.says(word, "d1", *(["--why", "bad form"] if word == "refuse" else []), kind="vault")
+                t["labels"] = []
+                self.look(NOW + LOOK)
+                t["labels"] = ["for-the-vault"]
+                self.look(NOW + 2 * LOOK)
+                self.look(NOW + 2 * LOOK + MIN)
+                self.assertEqual((self.state(), t["done"], len(self.notices())), ("closed", True, 0) if word == "took" else ("refused", False, 1))
+
     def test_a_refused_form_with_no_way_to_say_it_on_the_task_is_a_notice(self):
         self.task()
         self.look()
@@ -397,6 +435,13 @@ class Applied(Delivered):
         self.look()
         self.assertNotIn(gid, [r["id"] for r in self.A.waiting(self.config())])
         self.assertIn("in your change order already", self.refused("gap", gid, "a tick"))
+
+    def test_one_the_vault_sent_back_settles_nothing(self):
+        gid = self.raise_gap()
+        self.task(text=self.from_it("**Gap:** %s" % gid))
+        self.look()
+        self.says("refuse", "d1", "--why", "bad", kind="vault")
+        self.assertIn(gid, [r["id"] for r in self.A.waiting(self.config())])
 
     def test_nor_one_the_vaults_order_from_it_settles(self):
         gid = self.raise_gap()
