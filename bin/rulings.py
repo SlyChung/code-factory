@@ -157,8 +157,8 @@ def answer_question(config, title, text, name=None):
     """The owner's answer to an open question note, as one letter to the vault in the ruling's form. -> {"file":
     "<mailbox>/<name>"}. An answer on its way to the vault is one: a second is refused."""
     name = name or config.owner_mailbox
-    q = next((q for q in questions(config) if q["title"] == title), None)
-    if q is None or q["settled"]:
+    q = next((q for q in questions(config) if q["title"] == title and not q["settled"]), None)
+    if q is None:
         raise Refused("no open question %r" % title)
     if title in waiting(config)["questions"]:
         raise Refused("%r is answered already: the letter waits for the vault" % title)

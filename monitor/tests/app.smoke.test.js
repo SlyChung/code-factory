@@ -2748,17 +2748,36 @@ test("Board: signed out half way, his words stay in the tab; settled elsewhere, 
   assert.match(text(askCards(h.ids)[1]), /Not written: gap7 is settled already, by owner: a second/);
 });
 
-test("Board: a page he is typing on is not drawn again under him", async () => {
-  const h = await boot(null, { hash: "#/board", work: okWork(), answers: () => answerJson(askedSample()) });
+test("Board: a card he is in is not drawn again under him, by a refresh or by another answer coming back", async () => {
+  let back;
+  const h = await boot(null, { hash: "#/board", work: okWork(), answers: () => answerJson(askedSample()),
+    post: () => new Promise((r) => { back = () => r({ ok: true, status: 200, json: () => Promise.resolve({ answered: "the tick clock" }) }); }) });
   await h.settle();
-  const box = cls(askCards(h.ids)[0], "wk-q-own")[0];
-  box.listeners.focus.forEach((f) => f({}));
+  const box = (n) => cls(askCards(h.ids)[n], "wk-q-own")[0];
+  clickOn(cls(askCards(h.ids)[0], "wk-q-pick")[0]);
+  clickOn(askBtn(askCards(h.ids)[0], /Send this answer/));
+  const mine = box(1);
+  h.documentStub.activeElement = mine;             // he writes the next answer while the first is on its way
+  back();
+  await h.settle();
   h.sandbox.FleetBoard.redraw();
-  await h.settle();
-  assert.equal(cls(askCards(h.ids)[0], "wk-q-own")[0], box, "the same box");
-  box.listeners.blur.forEach((f) => f({}));
+  assert.ok(box(1) === mine, "the same box, and his cursor in it");
+  const send = askBtn(askCards(h.ids)[1], /Send this answer/);
+  h.documentStub.activeElement = send;             // he tabs to Send: still in the card
+  askCards(h.ids)[1].fire("focusout");
   h.advance(1);
-  assert.notEqual(cls(askCards(h.ids)[0], "wk-q-own")[0], box, "drawn once he left it");
+  assert.ok(box(1) === mine, "the button he is on stays");
+  askCards(h.ids)[1].fire("pointerdown");          // a press held on it, in a browser that gives a button no focus
+  h.documentStub.activeElement = null;
+  askCards(h.ids)[1].fire("focusout");
+  h.advance(1);
+  assert.ok(box(1) === mine, "nor under a press");
+  h.sandbox.winListeners.pointerup.forEach((f) => f({}));
+  h.advance(1);
+  assert.ok(box(1) !== mine, "drawn once he left it");
+  assert.match(text(bd(h.ids)), /Answered: the tick clock/);
+  h.sandbox.FleetBoard.redraw();
+  assert.ok(box(1), "and it goes on being drawn");
 });
 
 test("Board: with answering switched off the questions show and nothing can be sent; an unreadable list keeps the last", async () => {

@@ -62,7 +62,7 @@
     var req = W.answerRequest(it, text);
     S.sending[it.key] = true;
     S.notes[it.key] = { text: "Sending\u2026", bad: false };
-    render(true);
+    render(it.key);
     fetch(req.url, { method: req.method, headers: { "Content-Type": "application/json" }, body: req.body })
       .then(function (r) { return r.json().then(function (j) { return { s: r.status, j: j }; }, function () { return { s: r.status, j: null }; }); })
       .then(function (res) {
@@ -72,8 +72,16 @@
         fetchAnswers();
         if (W) fetchWork();
       }, function (e) { S.notes[it.key] = { text: "Not sent: " + ((e && e.message) || "no connection"), bad: true }; })
-      .then(function () { S.sending[it.key] = false; render(true); });
+      .then(function () { S.sending[it.key] = false; render(it.key); });
   }
+
+  // the answer card he is in: his cursor, or the button he tabbed to; the page under it is not drawn again meanwhile
+  function cardInHand() {
+    for (var n = document.activeElement; n; n = n.parentNode) if (n.answerKey) return n.answerKey;
+    return null;
+  }
+  function settle() { window.setTimeout(function () { if (S.held && !S.pressed) render(); }, 200); }     // after a click lands
+  ["pointerup", "pointercancel"].forEach(function (t) { window.addEventListener(t, function () { if (S.pressed) { S.pressed = false; settle(); } }); });
 
   function answersPanel(doc) {
     var v = W.answersView(doc), here = {};
@@ -115,9 +123,10 @@
       picks.appendChild(b);
     });
     box.addEventListener("input", function () { S.drafts[it.key] = box.value; keepDrafts(); send.disabled = !box.value.trim(); });
-    box.addEventListener("focus", function () { S.typing = true; });
-    box.addEventListener("blur", function () { S.typing = false; if (S.held) window.setTimeout(render, 200); });    // after a click on Send
-    send.addEventListener("click", function () { S.typing = false; sendAnswer(it, box.value); });
+    card.answerKey = it.key;
+    card.addEventListener("focusout", settle);
+    card.addEventListener("pointerdown", function () { S.pressed = true; });
+    send.addEventListener("click", function () { sendAnswer(it, box.value); });
     append(card, [it.choices.length ? picks : null, box, append(el("div", "reply-row"), [send,
       S.notes[it.key] ? el("span", "note" + (S.notes[it.key].bad ? " bad" : ""), S.notes[it.key].text) : null])]);
     return card;
@@ -159,10 +168,11 @@
   function subjectOf(id) { return S.ctx && S.ctx.subjectOf ? S.ctx.subjectOf(id) : null; }
 
   // ---------------------------------------------------------------- drawing
-  function render(now) {
+  function render(sent) {                    // sent: the card whose answer went, drawn though he is still in it
     var b = body();
     if (!b) return;
-    if (S.typing && now !== true) { S.held = true; return; }     // he is writing an answer: drawn once he leaves the box
+    var held = cardInHand();
+    if (held && held !== sent) { S.held = true; return; }
     S.held = false;
     clear(b);
     if (S.state === "fail" && !S.doc && !S.work) { b.appendChild(el("p", "bd-note bad", "Board unavailable: " + S.error)); return; }

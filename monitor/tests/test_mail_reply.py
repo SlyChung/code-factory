@@ -78,6 +78,16 @@ class Reply(MailBase):
         self.assertEqual((st, doc["handled"]), (200, "left"))
         self.assertIn("2026-10-08-relabel.md", os.listdir(self.mail))
 
+    def test_a_sender_outside_the_factory_is_not_answered_by_letter(self):
+        # v2.0.0 (part 5, K5): an old design session's mailbox is read by nothing
+        h = Http(self.make(mailboxes={"amelia", "issues"}))
+        self.addCleanup(h.close)
+        st, doc = self.post({"body": "Go ahead.", "handled": True}, h=h)
+        self.assertEqual((st, doc["step"]), (409, "write"))
+        self.assertIn("reads no mail", doc["error"])
+        self.assertEqual(self.written(), [])
+        self.assertIn("2026-10-08-relabel.md", os.listdir(self.mail))
+
     def test_a_failed_write_files_nothing(self):
         os.rename(self.box, self.box + "-gone")
         st, doc = self.post({"body": "Go ahead.", "handled": True})

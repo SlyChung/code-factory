@@ -161,6 +161,24 @@ class DesignTools(R.Ready):
         self.assertIn("And the last paragraph stays.", note)
         self.assertIn("```toml\nbell = 0\n```", note)
 
+    def test_a_page_of_questions_always_moves_on(self):
+        # v2.0.0 (part 5), the first review: a long list of decisions to confirm left no room for one question
+        self.more_questions(5)
+        self.write("Questions/p1-clock3/A long one.md", QUESTION.replace("# Does the bell ring at midnight", "# A long one").replace(
+            "default:: ring", "default:: " + "ring " * 900))
+        for n in range(10, 50):
+            self.write("Decisions/D-00%d Provisional call %d.md" % (n, n), PROVISIONAL.replace("{n}", str(n)))
+        total, seen, offset = D.questions(self.config())["total"], [], 0
+        for _ in range(total + 1):
+            got = D.questions(self.config(), offset=offset)
+            self.assertLessEqual(len(json.dumps(got, ensure_ascii=False).encode("utf-8")), D.MAX_BYTES)
+            self.assertTrue(got["questions"] and got["provisional"], offset)
+            seen += [q["question"] for q in got["questions"]]
+            if "cut" not in got:
+                break
+            offset = got["cut"]["next_offset"]
+        self.assertEqual((len(seen), len(set(seen))), (total, total))
+
     def test_questions_are_paged_and_small(self):
         base = D.questions(self.config())["total"]
         self.more_questions(30)

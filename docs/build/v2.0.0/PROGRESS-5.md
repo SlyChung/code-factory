@@ -129,3 +129,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K3: the owner's answers. `bin/answers.py` lists what waits for him and writes his answer; the dashboard shows and
   sends it. On the code before: 17 run, 3 failures and 12 errors (the kit's); 11 run, 11 errors (the routes); 8 of 171 failed (the
   page's). Each passes now. The kit's pages say what changed, inside their caps.
+- 2026-12-29 K3 and K5, the first review: 10 findings, all real, fixed (nine tests failing on the commit before: seven of the
+  kit's, one of the routes, one of the page). A gap he answered closes as settled by him, its order says he answered it, and
+  the vault's charter has it written in. No word of an answer is in the run log. A page of the server's `questions` or
+  `unplanned` always moves on. The Board never redraws the answer he is writing. A reply to an old design session's mailbox is
+  refused.

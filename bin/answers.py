@@ -93,6 +93,8 @@ def give(config, kind, nid, text, now):
             out.update(rulings.answer_question(config, nid, text))
     except (board.Refused, rulings.Refused) as why:
         raise Refused(str(why))
+    except OSError as why:                        # the vault's repository did not take the commit; the write was rolled back
+        raise Refused("nothing was written, for the vault's folder is busy or refused it: send it again (%s)" % str(why)[:200])
     except board.Unreadable as why:
         raise Refused("the board's record cannot be read: %s" % why)
     return out

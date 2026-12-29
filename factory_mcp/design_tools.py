@@ -69,8 +69,8 @@ def unplanned(config, phase=None, closed=False, offset=0):
     rows = u.view(board.load(config.vault_dir), board.log_entries(config.vault_dir), phase=phase, closed=closed)
     out = {"total": len(rows), "offset": offset, "rows": []}
     for r in rows[offset:offset + PAGE]:
-        row = dict(r, since=u.when(r["since"]), closed=u.when(r["closed"]) if r["closed"] else None)
-        if _size(dict(out, rows=out["rows"] + [row])) > MAX_BYTES:
+        row = dict(r, answer=_short(r.get("answer")) or None, missing=_short(r["missing"]), since=u.when(r["since"]), closed=u.when(r["closed"]) if r["closed"] else None)
+        if out["rows"] and _size(dict(out, rows=out["rows"] + [row])) > MAX_BYTES:     # one row at least: a page moves on
             out["cut"] = "at %d bytes: page on with offset %d" % (MAX_BYTES, offset + len(out["rows"]))
             break
         out["rows"].append(row)
@@ -166,11 +166,15 @@ def questions(config, goal=None, offset=0):
 
     def whole(rows):
         return dict(out, questions=rows, cut={"of": len(packets), "shown": len(rows), "narrow": narrow})
-    while out["escalated"] and _size(whole([])) > MAX_BYTES:
-        out["escalated"].pop()
-    while out["provisional"] and _size(whole([])) > MAX_BYTES:
+    room = MAX_BYTES // 2 if shown else MAX_BYTES               # half is the questions': a page always moves on
+    while out["provisional"] and _size(whole([])) > room:
         out["provisional"].pop()
-    while shown and _size(whole(shown)) > MAX_BYTES:
+    while out["escalated"] and _size(whole([])) > room:
+        out["escalated"].pop()
+    if shown and _size(whole(shown[:1])) > MAX_BYTES:            # one alone too long: cut short, never left out
+        shown[0] = dict(shown[0], options=_short(shown[0]["options"], 300), default=_short(shown[0]["default"], 200),
+                        undo=_short(shown[0]["undo"], 200), touches=shown[0]["touches"][:2])
+    while len(shown) > 1 and _size(whole(shown)) > MAX_BYTES:
         shown.pop()
     out["questions"] = shown
     if offset + len(shown) < len(packets):

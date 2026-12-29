@@ -132,7 +132,7 @@ class App:
                  mail_dir=None, token=None, history=None, letters_dir=None, awaiting_mailboxes=None, health_dir=None, vault_dir=None,
                  threshold=None, status_cwd=None, board=None, kit_status=None, efficiency=None, citations=None,
                  devices_path=None, public_host=None, public_port=443, device_days=90, reply_poke=None, reply_max_chars=REPLY_MAX_CHARS,
-                 presence=None, actions_log=None, front_door=None, answers=None):
+                 presence=None, actions_log=None, front_door=None, answers=None, mailboxes=None):
         # The login token lives in this object only. A restart builds a new App and so a new token.
         self.token = token or secrets.token_urlsafe(32)
         self.clock = clock
@@ -157,6 +157,7 @@ class App:
         # v18.4 (K6-K8): "I'm here" and the poke, the dashboard's only actions on the factory (bin/presence.py through
         # presence_of(); None: both answer 503), and the log of each one done: {t, device, action}
         self.presence = presence
+        self.mailboxes = mailboxes    # v2.0.0 (part 5, K5): the factory's own mailboxes; None: any folder there
         self.answers = answers        # v2.0.0 (part 5, K3): Answers(config), or None: both routes answer 503
         self.actions_log = actions_log
         self.usage_src = usage_source.UsageSource(meter_path, threshold_path, series_file, clock=clock, history=history,
@@ -574,6 +575,8 @@ class App:
         if not re.fullmatch(r"[a-z0-9][a-z0-9_]*", box or "") or box == owner or os.path.islink(os.path.join(root, box)) \
                 or not os.path.isdir(os.path.join(root, box)):
             return 409, {"error": "the sender has no mailbox to reply to", "step": "write"}
+        if self.mailboxes is not None and box not in self.mailboxes:      # an old design session's: nothing reads it now
+            return 409, {"error": "%s is outside the factory and reads no mail: tell it yourself" % box, "step": "write"}
         subject = msg.get("subject") or ""
         subject = subject if subject.lower().startswith("re:") else "Re: " + subject
         now = datetime.datetime.fromtimestamp(self.clock(), self.usage_src.tz)
@@ -1786,7 +1789,7 @@ def main(argv=None):
               public_host=mon.get("public_host"), public_port=mon.get("public_port", 443),
               device_days=mon.get("device_days", 90),
               reply_poke=reply_poke_of(config), reply_max_chars=mon.get("reply_max_chars", REPLY_MAX_CHARS),
-              presence=Presence(config), answers=Answers(config), front_door=front_door_of(config), actions_log=config.at_root(os.path.join(config.layout["tools_dir"], "watch",
+              presence=Presence(config), answers=Answers(config), mailboxes=config.own_mailboxes(), front_door=front_door_of(config), actions_log=config.at_root(os.path.join(config.layout["tools_dir"], "watch",
                                                                                  "dashboard-actions.jsonl")),
               board=None if args.no_board else board_source.BoardSource(
                   vault_dir, usage_source.UsageSource(meter).tz, queue=os.path.join(config.correspondence, config.layout["runs"]),

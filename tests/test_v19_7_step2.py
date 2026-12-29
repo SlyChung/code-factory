@@ -312,7 +312,7 @@ LATER_WORDS["method/planning.md"].append(("v2.0.0", 89))
 # v2.0.0 (part 5, K1): the owner's keys and records are never opened, where the read hook cannot see it either
 LATER_WORDS["method/how-the-factory-works.md"].append(("v2.0.0", 39))
 # v2.0.0 (part 5, K5 and K3): the MCP server only reads; the owner's answers, with the asker's choices
-for _page, _n in (("agents/vault/charter.md", 2), ("mail/PROTOCOL.md", 8), ("mail/README.md", 6), ("method/board.md", 4),
+for _page, _n in (("agents/vault/charter.md", 4), ("mail/PROTOCOL.md", 8), ("mail/README.md", 6), ("method/board.md", 4),
                   ("method/change-orders.md", 31), ("method/how-the-factory-works.md", 9), ("method/the-loop.md", 4),
                   ("method/working-with-the-owner.md", 14)):
     LATER_WORDS.setdefault(_page, []).append(("v2.0.0", _n))
@@ -800,7 +800,7 @@ RELEASED = {
     "R1169": ("v2.0.0", "id: p1-clock1 phase: 1"),
     "R1181": ("v2.0.0", "id: p1-t2-builders goal: \"[[p1-clock1]]\""),
     # v2.0.0 (part 5, K5): the MCP server only reads: no design session signs a letter, and the ruling's form is the owner's
-    "R0478": ("v2.0.0", "If two decisions collide, say so in your digest rather than writing around it."),
+    "R0478": ("v2.0.0", "If two decisions collide, say so in your digest."),
     "R1493": ("v2.0.0", "vault/ planner/ inspector/ issues/ <trade>/ runs/"),
     "R0637": ("v2.0.0", "The owner sends decisions and goals to the vault under any stem but a work package, an inspection or an emergency."),
     "R1503": ("v2.0.0", "ruling.md shows the body of a ruling."),
@@ -947,7 +947,7 @@ class TheRulingsOf20261211(unittest.TestCase):
                 self.assertLessEqual(len(read(r["file"]).split()), 500)
 
     def test_the_vault_s_charter_and_spec_system_take_their_signed_rows(self):
-        for f, cap in (("agents/vault/charter.md", 1500), ("method/spec-system.md", 2000)):
+        for f, cap in (("agents/vault/charter.md", 4), ("method/spec-system.md", 2000)):
             rows = [r for r in self.t["rows"] if r["file"] == f and applied_row(r, self.t)]
             edits = [e for e in self.t["edits"] if e["file"] == f and applied_edit(e, self.t)]
             with self.subTest(file=f):

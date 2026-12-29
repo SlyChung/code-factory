@@ -1338,6 +1338,8 @@ def subject(o):
         return "merge of %s at %s" % (o.get("repo"), str(o.get("commit") or "")[:12])
     if o.get("kind") == "phase":
         return "check of phase %s" % o.get("of_phase")
+    if o.get("kind") == "gap" and o.get("answered"):       # v2.0.0 (part 5, K3): never raised to him a second time for the same
+        return "%s, answered by the owner: write his answer in" % o.get("gap")
     return o.get("task") or o.get("letter") or o.get("question") or o.get("gap")
 
 
@@ -1356,11 +1358,12 @@ def add_question_order(vault, agent, qid, number, now, who="kit"):
                                  "status": "open", "since": now, "after": [], "links": [], "covers": []}, who, now)["id"]
 
 
-def add_gap_order(vault, agent, gid, number, now, who="kit"):
+def add_gap_order(vault, agent, gid, number, now, who="kit", answered=False):
     """v19.3 (K8): a gap that needs the spec's words is one gap order on the vault's list; done by the kit on the pass
     after the gap closes (a change order that names it) or is escalated (the owner's)."""
     return add(vault, "orders", {"id": number, "kind": "gap", "agent": agent, "task": None, "gap": gid,
-                                 "status": "open", "since": now, "after": [], "links": [], "covers": []}, who, now)["id"]
+                                 "status": "open", "since": now, "after": [], "links": [], "covers": [],
+                                 **({"answered": True} if answered else {})}, who, now)["id"]
 
 
 def add_merge_order(vault, agent, repo, commit, since_checked, number, now, who="kit"):
@@ -2621,7 +2624,7 @@ FLAG_OPTIONS = ("--chore", "--run-owner")
 # v19.2's forms (ask, stuck, wait, run, done) and `add order --text`: the fields that are free text, each counted in
 # place; every other field (an id, a path, a user, a yes or no) is kept
 TEXT_FIELDS = ("--question", "--where", "--why", "--default", "--text", "--command", "--changes", "--undo", "--check",
-               "--expect", "--what", "--join", "--no-joins")
+               "--expect", "--what", "--join", "--no-joins", "--choices")
 FORM_COMMANDS = ("ask", "stuck", "wait", "run", "done", "fault", "merge", "drop", "move", "check")
 
 
@@ -2634,7 +2637,9 @@ def _summary(argv):
     another command's positional words as one, after its options; a form's text fields in place)."""
     argv = list(argv)
     name = command_name(argv)
-    if name in FORM_COMMANDS or name == "add order":
+    if name == "gap" and argv[1:2] == ["answer"]:           # v2.0.0 (part 5, K3): the owner's words
+        return argv[:3] + ([_Text(" ".join(argv[3:]))] if argv[3:] else [])
+    if name in FORM_COMMANDS or name == "add order" or name == "gap" and argv[1:2] == ["escalate"]:
         out, i = [], 0
         while i < len(argv):
             if argv[i] in TEXT_FIELDS and i + 1 < len(argv):
@@ -2895,7 +2900,7 @@ def named_now(rec, argv, runs=None):
     commas, `field=value`, `requirement=test`. Free text stands as it was given: a line of a note, a question, a command.
     runs: {number: request id} (bin/runnumbers.py), as the board knows a run request by its file's name."""
     known, name = rec.known(), command_name(argv)
-    start = None if name == "gap" and argv[1:2] != ["add"] else 2 if name == "rename" else FREE_FROM.get(name)
+    start = 3 if argv[:2] == ["gap", "answer"] else None if name == "gap" and argv[1:2] != ["add"] else 2 if name == "rename" else FREE_FROM.get(name)
 
     def free(i):
         before = argv[i - 1]

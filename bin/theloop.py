@@ -382,7 +382,8 @@ def gap_orders(config, rec, now):
             o["status"] != "picked", not any(l["kind"] in ("question", "run") for l in o.get("links") or []),
             floor.number_of(o["id"]) or 0))
         if vaults and not mine:
-            number = board.add_gap_order(config.vault_dir, keeper, gid, floor.reserve_number(config, "gap"), now)
+            number = board.add_gap_order(config.vault_dir, keeper, gid, floor.reserve_number(config, "gap"), now,
+                                         answered=bool(g.get("answered")))
             out.append((keeper, "gap order %s: %s" % (number, gid)))
         for o in mine[1:] if vaults else mine:
             board.close_mail_order(config.vault_dir, o["id"], now)

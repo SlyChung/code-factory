@@ -190,6 +190,70 @@ class AGap(Answers):
         self.assertIsNone(self.rec().gaps[gid].get("answer"))
 
 
+class TheReviews(Answers):
+    """The first review of K3 and K5."""
+
+    def test_no_free_text_of_his_in_the_run_log(self):
+        for argv in (["gap", "answer", "gap3", "my own words"], ["gap", "escalate", "gap3", "--why", "my own", "--default", "words x",
+                     "--choices", "red one | blue two"], ["ask", "p1-t1-wo1", "--to", "owner", "--choices", "red one | blue two"]):
+            got = " ".join(self.board.log_args(argv))
+            for word in ("my own", "words x", "red", "blue"):
+                self.assertNotIn(word, got.replace("words>", ""), argv)
+            self.assertIn("words>", got)
+        self.assertEqual(self.board.log_args(["gap", "close", "gap3", "--by", "p1-t2-builders"]),
+                         ["gap", "close", "gap3", "--by", "p1-t2-builders"])
+
+    def test_a_gap_he_answered_is_settled_by_him(self):
+        import changeorder
+        gid = self.raise_gap()
+        self.give("gap", gid, "Within a tick.")
+        changeorder.close_gaps(self.config(), {"from": "keeper"}, "keeper/x.md", {"gaps": [gid]}, NOW + 9)
+        self.assertEqual(self.rec().gaps[gid]["settled_by"], "owner")
+
+    def test_its_order_says_he_answered_it(self):
+        gid = self.raise_gap()
+        self.give("gap", gid, "Within a tick.")
+        self.run_pass(NOW + MIN)
+        o = next(o for o in self.rec().orders.values() if o.get("gap") == gid)
+        self.assertEqual(self.board.subject(o), "%s, answered by the owner: write his answer in" % gid)
+        self.assertIn("answered by the owner", self.run_board("jobs", "keeper", where="vault").stdout)
+
+    def test_a_long_answer_does_not_stop_the_unplanned_tool_at_its_row(self):
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "factory_mcp"))
+        import design_tools
+        gid = self.raise_gap()
+        self.give("gap", gid, "Within a tick. " * 500)
+        self.raise_gap()
+        rows, offset = [], 0
+        for _ in range(9):
+            got = design_tools.unplanned(self.config(), offset=offset)
+            rows += got["rows"]
+            offset += len(got["rows"])
+            if "cut" not in got:
+                break
+        self.assertEqual(len(rows), got["total"])
+        self.assertTrue(next(r for r in rows if r["gap"] == gid)["answer"].startswith("Within a tick."))
+
+    def test_a_settled_note_of_the_same_title_elsewhere(self):
+        self.note()
+        old = os.path.join(self.vault, "Questions", "p0-old", "Which clock rings.md")
+        os.makedirs(os.path.dirname(old))
+        with open(old, "w") as h:
+            h.write(NOTE + "settled:: [[D-0001 The tick clock]]\n")
+        self.assertIn("file", self.give("vault", "Which clock rings", "The tick clock."))
+
+    def test_a_vault_that_does_not_take_the_write(self):
+        q, real = self.ask(), self.board.write_files
+
+        def busy(*a, **kw):
+            raise OSError("the vault's repository did not take the commit: index.lock")
+        self.board.write_files = busy
+        self.addCleanup(setattr, self.board, "write_files", real)
+        why = self.refused("question", q, "The tick clock.")
+        self.assertIn("nothing was written", why)
+        self.assertIn("send it again", why)
+
+
 class AVaultNote(Answers):
     def setUp(self):
         super().setUp()

@@ -721,7 +721,8 @@ def close_gaps(config, order, rel, result, now):
         return
     rec = board.load(config.vault_dir)
     items = [("gaps", dict(rec.gaps[g], closed=now, closed_by="change order " + rel,
-                           settled_by=(order.get("from") or "-") if rec.gaps[g].get("escalated")
+                           settled_by=rec.gaps[g].get("answered_by")        # the owner's, whoever writes it in
+                           or (order.get("from") or "-") if rec.gaps[g].get("escalated")
                            else config.vault_stem)) for g in result["gaps"]]
     board._save_many(config.vault_dir, rec, items, "kit", now, "gap close",
                      {"gaps": result["gaps"], "by": rel})
