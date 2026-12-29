@@ -884,7 +884,8 @@ class TheFourthReview(Base):
         tracker.settled(self.config, "d1", NOW)
         self.pass_(NOW + 1)
         self.assertEqual([t["labels"] for t in self.far.open_tasks()], [["kit"]])
-        self.assertEqual(tracker.read(tracker.posts_path(self.config))["posts"], {})
+        self.assertTrue(tracker.notice(self.config, "d1", "t", "x", to="kit", now=NOW + 2))
+        self.assertEqual(len(self.far.tasks), 2, "what the kit's own place holds is never put there twice")
 
     def test_settings_the_pass_cannot_read_stop_no_letter(self):
         self.ask()
@@ -1288,6 +1289,67 @@ class TheNinthReview(Base):
         self.far.fails = {"finish_task": (500, -1)}
         self.pass_(NOW + 1)
         self.assertEqual(self.health()["tone"], "red")
+
+
+class TheTenthReview(Base):
+    """What the tenth review of it found."""
+
+    def test_one_asked_again_whatever_way_its_takedown_s_answer_was_lost(self):
+        self.ask()
+        self.pass_()
+        tracker.settled(self.config, "q1", NOW)
+        run = self.far.run
+
+        def fails(name, a):
+            got = run(name, a)
+            self.far.status = 500                 # it ran, and the server failed after
+            return got
+        self.far.run = fails
+        send = self.far.send
+        self.far.send = lambda http, status, doc, headers=None: send(http, self.far.status or status, doc, headers)
+        self.pass_(NOW + 1)
+        self.far.run, self.far.status, self.far.send = run, None, send
+        self.assertEqual(self.far.open_tasks(), [])
+        self.ask(now=NOW + 2)
+        self.pass_(NOW + HOUR)
+        self.assertEqual(len(self.far.open_tasks()), 1)
+
+    def test_one_still_to_come_down_as_the_tracker_is_taken_out_is_told(self):
+        self.ask()
+        self.pass_()
+        tracker.settled(self.config, "q1", NOW)
+        self.settings(tables="")
+        self.pass_(NOW + 1)
+        self.assertIn("yours to take down", self.letters()[0])
+        self.assertEqual(tracker.read(tracker.posts_path(self.config))["posts"], {})
+
+    def test_a_list_left_out_where_it_is_empty(self):
+        ours = {"id": "OURS", "notes": "ref abcdef"}
+        self.assertEqual(tracker._found({"p": [{"name": "empty"}, {"t": [ours]}]}, "p.0.t.0.id", "abcdef"), "OURS")
+        with self.assertRaises(trackermcp.Refused):
+            tracker._found({"p": [{"name": "empty"}]}, "p.0.t.0.id", "abcdef")
+
+    def test_a_line_asked_for_at_every_turn_is_sent_once(self):
+        for d in range(0, 60, 5):
+            tracker.want_progress(self.config, "a", "A.", NOW + d * 24 * HOUR)
+            tracker.want_progress(self.config, "day-%d" % d, "Day %d." % d, NOW + d * 24 * HOUR + 1)
+            self.pass_(NOW + d * 24 * HOUR + 2)
+        self.assertNotIn("A.", self.far.lines)
+        self.assertEqual(len(self.far.lines), 12)
+
+    def test_no_session_runs_the_pass(self):
+        self.ask()
+        err = io.StringIO()
+        with mock.patch.dict(os.environ, {"CLAUDECODE": "1"}):
+            self.assertEqual(tracker.main(["pass"], err=err), 2)
+            fleetwatch.tracker_pass(self.config, time.time())       # the watcher's own runs, however it was started
+            self.assertEqual(tracker.RUNNING.pop().wait(), 0)
+        self.assertEqual(len(self.far.tasks), 1)
+
+    def test_an_address_with_a_secret_or_the_key_in_its_host(self):
+        for url in ("https://{key}.example.invalid/mcp", "https://:" + "pw@tracker.example.invalid/mcp"):
+            with self.subTest(url=url), self.assertRaises(factory_config.ConfigError):
+                self.settings(tables=trackers.SETTINGS.format(port=1, find="", more="").replace("http://127.0.0.1:1/mcp", url))
 
 
 class WithNoTracker(Base):

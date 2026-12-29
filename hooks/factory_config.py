@@ -1097,7 +1097,7 @@ class Config:
             host, _ = url.hostname, url.port
         except ValueError:
             host = None
-        if not host or not t["url"].isascii() or not t["url"].isprintable() or " " in t["url"] or url.username or url.fragment:
+        if not host or not t["url"].isascii() or not t["url"].isprintable() or " " in t["url"] or set("@{") & set(url.netloc) or url.fragment:
             no("url %r is the tracker's address, like https://tracker.example.invalid/mcp" % t["url"])
         if url.scheme != "https" and not (url.scheme == "http" and host in ("127.0.0.1", "::1", "localhost")):
             no("url %r is https: the key goes over it (plain http only to this machine's own address)" % t["url"])

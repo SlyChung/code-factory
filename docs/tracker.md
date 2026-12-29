@@ -84,8 +84,8 @@ The other settings, with their defaults, are in [the settings reference](build/f
 
 ## What leaves the factory
 
-Every text is read first (`bin/outgoing.py`). One that holds a key, token or password, a value from one of the
-factory's own secret or `.env` files, an email address, a phone number, a host's address, a path into a home or data
+Every text is read first (`bin/outgoing.py`). One that holds a key, token or password, a value from the
+factory's own secret files or from a `.env` file (one whose name says it is a secret, or one that is long and mixed), an email address, a phone number, a host's address, a path into a home or data
 folder, or rows of data is not posted: it goes to your mailbox, which says what kind of thing was found.
 
 **The scan reads shapes and known values.** A secret spelled out in a sentence, or a person named in one, passes it.

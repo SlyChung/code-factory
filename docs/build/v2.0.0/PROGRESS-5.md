@@ -46,3 +46,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K1, the ninth review: 5 findings, all real, each fixed (5 of 5 new tests failing on the commit before). The
   reference is asked of the very row an id is taken from, in lists within lists too; a search's refusals are not counted as
   the takedown's; a caller's own notice is mailed when the tracker is taken out, and shows on Health when it will not come down.
+- 2026-12-29 K1, the tenth review: 8 findings, all real, each fixed (7 tests, one of them an older one that said the
+  opposite, all failing on the commit before). A takedown whose answer is lost in any way leaves its notice counted as
+  maybe down; one still to come down as the tracker is taken out is told by letter; a line of progress still asked for is
+  remembered past 14 days; what is in the kit's own place is never forgotten; no session runs `tracker.py pass`; an address
+  with the key or a password in its host is refused; the page says which `.env` values are looked for.

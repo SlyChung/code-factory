@@ -233,6 +233,8 @@ def want_progress(config, key, text, now=None):
     now, key = time.time() if now is None else now, _named(key, "progress")
     with record(config) as r:
         if key in r["posts"]:
+            if r["posts"][key].get("done"):
+                r["posts"][key]["done"] = now     # still asked for: remembered from now on
             return
         for p in r["posts"].values():
             if p["op"] == "progress" and not p.get("done"):
@@ -243,15 +245,14 @@ def want_progress(config, key, text, now=None):
 def settled(config, key, now=None):
     """What the notice asked is settled, however it was: it comes down at the next pass, or never goes up."""
     with record(config) as r:
-        for k in (key, _named(key, "kit")):
-            post = r["posts"].get(k)
-            if post is None or post["op"] == "progress":
-                continue
-            if not post["cards"]:
-                del r["posts"][k]
-            elif not post.get("down"):
-                post["down"] = True
-                post.pop("tried", None)
+        post = r["posts"].get(key)                # what is in the kit's own place stays there, and is remembered
+        if post is None:
+            return
+        if not post["cards"]:
+            del r["posts"][key]
+        elif not post.get("down"):
+            post["down"] = True
+            post.pop("tried", None)
 
 
 # ---------------------------------------------------------------- what is to be done now
@@ -441,10 +442,10 @@ def _count(config, key, card):
 def _take_down(config, session, key, card):
     try:
         ask(config, session, config.tracker["takedown"], {"id": card.get("id"), "key": card["token"]})
-    except Lost as problem:
-        with record(config) as r:                 # with no answer at all it may be down already: it is no more counted as up
+    except Lost:
+        with record(config) as r:                 # it may be down already: it is no more counted as up
             for c in r["posts"][key]["cards"]:
-                if c["token"] == card["token"] and _is_down(problem):
+                if c["token"] == card["token"]:
                     c["asked"] = True
         raise
     except Refused as problem:
@@ -465,7 +466,15 @@ def _rows(at, steps):
         return []
     step, rest = steps[0], steps[1:]
     if isinstance(at, list) and step.isdigit():
-        return [row for one in at for row in _rows(one, rest)]
+        rows, no = [], None
+        for one in at:                            # a tracker may leave out what is empty: only when no place has it is it wrong
+            try:
+                rows += _rows(one, rest)
+            except Refused as problem:
+                no = problem
+        if no and not rows:
+            raise no
+        return rows
     if isinstance(at, dict) and step in at:
         return _rows(at[step], rest)
     raise Refused("the search's answer has no %s" % step)
@@ -598,8 +607,15 @@ def _moved(config, r, now):
     `untried` until it has answered."""
     here = place(config)
     if here is None:                              # none any more: what a caller was told is up is mailed with the rest
-        for p in r["posts"].values():
-            if p.get("own") and p.get("to") != "kit" and _shown(p):
+        for key, p in list(r["posts"].items()):
+            if p["op"] != "notice" or p.get("to") == "kit":
+                continue
+            if p.get("down") and p["cards"]:      # ... and what was still to come down is told
+                r.setdefault("tell", []).append(
+                    "## %s\n\nIt is settled, and was still up on your tracker, or may be, when the tracker was taken out of "
+                    "the settings: it is yours to take down." % p["title"])
+                del r["posts"][key]
+            elif p.get("own") and _shown(p):
                 p["own"] = False
         return
     if r.get("place") == here:
@@ -800,6 +816,7 @@ def start_pass(config, now):
         if not free:                              # the last one is still at it
             return []
     env = dict(os.environ, FACTORY_TOML=config.path)
+    env.pop("CLAUDECODE", None)                   # the watcher's own, however it was started
     RUNNING[:] = [subprocess.Popen([sys.executable, os.path.join(BIN, "tracker.py"), "pass"], env=env, stdin=subprocess.DEVNULL,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)]
     return []
@@ -926,7 +943,11 @@ def main(argv, out=None, err=None, ask_key=None):
     if argv not in (["key"], ["check"], ["status"], ["pass"]):
         print(USAGE, file=err)
         return 2
-    if argv != ["pass"]:
+    if argv == ["pass"]:
+        if "CLAUDECODE" in os.environ:            # it uses the owner's key, by whatever settings it is given
+            print("factory tracker: refused: the pass is the watcher's", file=err)
+            return 2
+    else:
         try:
             caller = "CLAUDECODE is set" if "CLAUDECODE" in os.environ else fleetlib.claude_ancestor()
         except fleetlib.AncestryUnknown as problem:
