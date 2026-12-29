@@ -413,7 +413,7 @@ class TheReviews(Answers):
         path = os.path.join(self.root, "mail", "keeper", "2026-12-29-owner-a-tick.md")
         for sender, left in (("builders", 1), ("owner", 0)):
             with open(path, "w") as h:
-                h.write("**From:** %s\n**To:** keeper\n**Gap:** %s\n" % (sender, gid))
+                h.write("**From:** %s\n**To:** keeper\n**gap:** %s\n\n# Change order\n" % (sender, gid))
             self.assertEqual(design_tools.questions(self.config())["escalated_total"], left, sender)
 
     def test_a_vault_that_does_not_take_the_write(self):
@@ -464,6 +464,14 @@ class AVaultNote(Answers):
             if sender == "owner":
                 self.assertIsNone(mailclosed.closed("2026-12-29-sam-x.md", dict(hd, **{"from": "sam"}), done, "sam"))
             self.assertEqual(mailclosed.closed("2026-12-29-%s-x.md" % sender, hd, done), why, (sender, ask))
+
+    def test_words_of_his_that_quote_a_letter_s_form_are_words(self):
+        gid = self.raise_gap()
+        with open(os.path.join(self.vault, "Questions", "p1-clock1", "Which bell.md"), "w") as h:
+            h.write(NOTE.replace("Which clock rings", "Which bell"))
+        self.give("vault", "Which clock rings", "The tick clock.\n\n**Gap:** %s\n**Rules:** [[Which bell]]\nare apart." % gid)
+        self.assertEqual(set(self.rows()), {gid, "Which bell"})
+        self.give("gap", gid, "Within a tick.")
 
     def test_a_title_that_names_a_task_wrongly_is_answered_once_too(self):
         folder = os.path.join(self.vault, "Questions", "p1-clock1")

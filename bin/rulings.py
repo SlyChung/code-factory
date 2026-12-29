@@ -21,7 +21,7 @@ NOTE_RE = re.compile(r"^\*\*Place:\*\* (.+?)\s*$\n+(`{3,})markdown\n(.*?)\n\2[ \
 RULES_RE = re.compile(r"^\*\*Rules:\*\* \[\[([^\]]+)\]\]", re.M)
 SETTLES_RE = re.compile(r"^\*\*(?:Confirms|Overturns):\*\* \[\[([^\]]+)\]\]", re.M)
 FROM_RE = re.compile(r"^\*\*From:\*\*[ \t]*`?([A-Za-z0-9_-]+)", re.M)
-GAP_RE = re.compile(r"^\*\*Gap:\*\*[ \t]*(\S.*?)[ \t]*$", re.M)          # one, or several by commas
+FENCED_RE = re.compile(r"^(`{3,})[^\n]*\n.*?^\1[ \t]*$", re.M | re.S)          # the note a ruling carries: words, not its form
 ASKING = "a vault update"
 MAX_ANSWER = 8000         # characters in a ruling's answer
 
@@ -92,14 +92,18 @@ def waiting(config):
     titles, "gaps": ids}. An answer on its way is not asked for again; another's letter takes no question from him."""
     out = {"questions": set(), "decisions": set(), "gaps": set()}
     import board
+    import changeorder
     known = board.names_now(config.vault_dir)          # a goal or a task renamed since he wrote took its pages' titles with it: both are his
     his = (config.owner_mailbox.lower(), "owner")
     for name, text in _letters(config):               # his by its name, which the fence holds to the writer, and by From:
         if (mailnames.parse(name) or {}).get("sender") not in his or str((FROM_RE.search(text) or [None, ""])[1]).lower() not in his:
             continue
+        if changeorder.is_change_order(text):              # its gaps, as the vault's command reads them
+            out["gaps"].update(g.strip() for g in (changeorder.headers(text).get("gap") or "").split(",") if g.strip())
+            continue
+        text = FENCED_RE.sub("", text)
         out["questions"].update(n for t in RULES_RE.findall(text) for n in (t, _title_now(known, t)))
         out["decisions"].update(n for t in SETTLES_RE.findall(text) for n in (t, _title_now(known, t)))
-        out["gaps"].update(g.strip() for line in GAP_RE.findall(text) for g in line.split(",") if g.strip())
     return out
 
 
@@ -139,7 +143,7 @@ def next_number(config):
     rulings sent in a row take a number each."""
     width, top = 4, 0
     found = [D_RE.match(os.path.basename(rel)) for rel, _ in notes(config, "Decisions")]
-    promised = [d for _, text in _letters(config) for d in PLACE_RE.findall(text)]
+    promised = [d for _, text in _letters(config) for d in PLACE_RE.findall(FENCED_RE.sub("", text))]
     for digits in [m.group(1) for m in found if m] + promised:
         top, width = max(top, int(digits)), max(width, len(digits))
     return "D-%0*d" % (width, top + 1)
