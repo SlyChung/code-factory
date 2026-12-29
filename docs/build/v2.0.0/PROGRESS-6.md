@@ -133,3 +133,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   installed kit, or with none: any other text went out as it was.
 - 2026-12-29 part 6, K1, review 34: 1 finding, fixed, its test failing first. A test file that passed and only took too long, on a busy
   machine, fails no repair.
+- 2026-12-29 part 6, K1, the full run on the commit to merge: `test_dead_session_is_cleared_before_fresh_start` failed once, "server
+  exited unexpectedly". A fault of the kit's, not the test's: `factory-monitor.sh` cleared a dead session and asked for a new one
+  while the tmux server was ending. It asks three times now, as `factory-up` does for an agent (2 tests, both failing first).
