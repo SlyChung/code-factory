@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v2.0.0 (part 2, K2): what the fourth review of the versions found.
+"""v2.0.0 (part 2, K2): what the fourth and fifth reviews of the versions found.
 
     python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_versions_told.py'
 """
@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -94,6 +95,61 @@ class ReviewFour(Made):
         self.assertEqual(self.now()["python"], "3.99")
         self.assertNotEqual(ours, "3.99")
         self.assertEqual(versions.check(self.config()), [])
+
+
+class ReviewFive(Made):
+    """The fifth review of K2."""
+
+    def declares(self, **files):
+        parts = {}
+        files = {k.replace("_", "."): v for k, v in files.items()}
+        got = versions.declared(files.get, "3.11", parts)
+        return {(n, w) for n, w, where in got if where in files}, parts, {n for n, _, where in got if where not in files}
+
+    def test_the_parts_a_setup_cfg_asks_for(self):
+        got, parts, _ = self.declares(setup_cfg="[options]\ninstall_requires =\n  clock[loud]>=1\n")
+        self.assertEqual((got, parts), ({("clock", ">=1")}, {"clock": {"loud"}}))
+
+    def test_a_conda_program_after_pip_s_libraries(self):
+        got, _, others = self.declares(
+            environment_yml="dependencies:\n  - python=3.11\n  - pip:\n    - bells==1\n    - -r requirements.txt\n  - ffmpeg\n  - levers 1.4\n")
+        self.assertEqual(got, {("bells", "==1"), ("python", "==3.11.*")})
+        self.assertEqual(others, {"ffmpeg", "levers"})
+
+    def test_what_names_no_library(self):
+        got, _, others = self.declares(
+            setup_cfg="[options]\ninstall_requires = file: more.txt\n", more_txt="gears\n",
+            pyproject_toml='[tool.setuptools.dynamic]\ndependencies = {file = ["base.txt"]}\n', base_txt="cogs\n",
+            requirements_txt="git+https://example.invalid/a.git\nvendor/foo.whl\n./more\n.[dev]\nclock\n")
+        self.assertEqual(got, {("clock", ""), ("cogs", ""), ("gears", "")})
+        self.assertEqual(others, {"git+https://example.invalid/a.git", "vendor/foo.whl", "./more"})
+        self.start()
+        self.files("store", {"requirements.txt": "clock\nvendor/foo.whl\n"})
+        self.assertIn("vendor/foo.whl", " ".join(l for _, l in versions.check(self.config())))
+        oid = self.asked("clock==2.0", "--why", "a")
+        self.assertEqual(versions.work(self.config(), NOW), [(oid, "done")])
+
+    def test_an_index_that_does_not_answer_is_waited_for(self):
+        self.start()
+        oid = self.asked("clock==2.0", "--why", "a")
+        with mock.patch.dict(os.environ, PIP_INDEX_URL="http://127.0.0.1:1/simple", PIP_RETRIES="1", NO_PROXY="127.0.0.1"):
+            del os.environ["PIP_NO_INDEX"], os.environ["PIP_FIND_LINKS"]
+            [(_, said)] = versions.work(self.config(), NOW)
+        self.assertIn("waits: the network", said)
+        self.assertEqual(versions.work(self.config(), NOW), [(oid, "done")])
+
+    def test_a_library_of_the_project_s_own_that_moves(self):
+        self.files("gauge", {"more.py": "more = 1\n"})
+        got = {"libraries": {"gears": "1.0"}, "own": {"gears": "store"}, "rooms": {}, "brought": {}}
+        was = {"list": got, "commits": {"gears": versions.commit_of(self.config(), got, "gears")}}
+        moved = dict(got, own={"gears": "gauge"})
+        self.assertEqual(versions.commit_of(self.config(), got, "gears", was), was["commits"]["gears"])
+        self.assertNotEqual(versions.commit_of(self.config(), moved, "gears", was), was["commits"]["gears"])
+
+    def test_an_environment_is_no_setup_of_a_goal(self):
+        import vaultnotes
+        _, [(_, why)] = vaultnotes.parse_setup(["setup::", "  - environment: store"])
+        self.assertIn("factory board add version", why)
 
 
 if __name__ == "__main__":

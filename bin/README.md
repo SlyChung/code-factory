@@ -54,8 +54,8 @@ refuse the old names.
 Run leaves the full screen and runs in the ordinary terminal, so sudo can ask for a password and Ctrl-C interrupts;
 it prints `exit N; log …` and waits for Enter.
 
-**Batches (v14).** Every request names its `batch:`: `<goal>-open` (the environments a goal's setup lists, filed
-when it opens), `<goal>-close` (the installs, once its tasks are done) or `fix`. The list shows each goal's batch as a
+**Batches (v14).** Every request names its `batch:`: `<goal>-open` (what its tasks need before they start,
+filed when it opens), `<goal>-close` (the installs, once its tasks are done) or `fix`. The list shows each goal's batch as a
 row of its own, `BATCH <name>  N requests`, its requests straight after it; a `fix` request stands alone. Enter on a
 batch row shows every request in it, one after another, verbatim with its fingerprint; `Run all N` runs them in
 order, out of the full screen, and stops at the first that exits non-zero or is refused. A request that runs as

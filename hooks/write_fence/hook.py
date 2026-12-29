@@ -72,6 +72,7 @@ GREPS = ("grep", "egrep", "fgrep", "zgrep", "rg")    # may name it as a pattern:
 # v2.0.0 (part 2, K2): the options that take a value before pip's or conda's own verb
 PIP_VALUES = ("--proxy", "--log", "--cache-dir", "--python", "--retries", "--timeout", "--exists-action", "--trusted-host", "--cert",
               "--client-cert", "--keyring-provider", "--use-feature", "--use-deprecated", "--resume-retries")
+PIP_PLACES = ("--target", "--prefix", "--root", "--user", "--python")     # where it installs; pip takes them cut short too
 UV_VALUES = ("--project", "--directory", "--config-file", "--cache-dir", "--python", "-p", "--color", "--allow-insecure-host", "--config-setting")
 CONDA_VALUES = ("-n", "--name", "-p", "--prefix", "--cwd", "-r", "--root-prefix", "--rc-file", "--log-level", "-e", "--env")
 GIT_OPTIONS_WITH_VALUES = ("-C", "--git-dir", "--work-tree", "--namespace", "-c", "--config-env")
@@ -226,6 +227,13 @@ def lane_text(config, agent):
         parts.append("a crew repository's `CLAUDE.md` below its first import line, with the Write and Edit tools (the "
                      "repositories in %s)" % ", ".join("`%s`" % d for d in trade_dirs(config)))
     return "; ".join(parts) + ". Nothing else"
+
+
+def pip_word(word):
+    """An option of pip's that says where it installs, whole: `--prefi x` is `--prefix x`. `--pre` is another."""
+    name, eq, value = word.partition("=")
+    whole = [p for p in PIP_PLACES if p.startswith(name) and len(name) > 3 and name != "--pre"]
+    return whole[0] + eq + value if whole else word
 
 
 def module_run(args):
@@ -1302,9 +1310,10 @@ class Fence:
                                   "has-session, show-options, capture-pane, display), and send-keys with no target, "
                                   "to its own pane" % (" ".join(c.args)[:60], why))
 
-    def judge_installs(self, scan):
+    def judge_installs(self, scan, told=False):
         """INSTALLS (v2.0.0, part 2, K2), for agents: nothing goes into, or out of, an environment but by an order for a change of
-        version. A pip called by its own path outside the factory's environments is a throwaway one's, and passes."""
+        version. A pip called by its own path outside the factory's environments is a throwaway one's, and passes.
+        told: the command's text sets pip something by a variable (PIP_PREFIX), which may be where it installs."""
         envs = os.path.realpath(os.path.expanduser(os.path.expandvars(self.config.ops["conda_envs_dir"])))
 
         def place(path, cwd):                        # None: the text does not fix it
@@ -1329,7 +1338,7 @@ class Fence:
                     if rest:
                         bs = sys.modules["bash_scan"]
                         try:
-                            self.judge_installs(bs.scan_command(shlex.join(rest), c.cwd or self.cwd, self.home, self.tmp))
+                            self.judge_installs(bs.scan_command(shlex.join(rest), c.cwd or self.cwd, self.home, self.tmp), told)
                         except bs.Unparsable:
                             raise Refusal("UNRESOLVED", "what `conda run` runs could not be read")
                     continue
@@ -1349,6 +1358,7 @@ class Fence:
                 elif args[:1] in (["add"], ["remove"], ["sync"]):
                     name, args, word = "pip", ["install"] + args, ""
             if re.fullmatch(r"pip[0-9.]*", name):
+                args = [pip_word(a) for a in args]
                 given, verbs = split(args, PIP_VALUES)
                 if verbs[:1] not in (["install"], ["uninstall"], ["sync"]) or "--dry-run" in verbs:
                     continue
@@ -1364,7 +1374,7 @@ class Fence:
                 if not into:
                     into = [os.path.dirname(at) or at] if at else []
                 into = [place(p, c.cwd) for p in into]
-                if into and "--user" not in verbs and all(at and not self.under(at, envs) and any(
+                if into and not told and "--user" not in verbs and all(at and not self.under(at, envs) and any(
                         self.under(at, own) for own in [self.tmp, self.scratch] + self.repos if own) for at in into):
                     continue
                 verbs = verbs or args
@@ -1446,7 +1456,7 @@ class Fence:
         self.judge_halt_commands(scan)
         if getattr(self, "kind", None) is not None:
             self.judge_outside_session(scan)
-            self.judge_installs(scan)
+            self.judge_installs(scan, bool(re.search(r"\bPIP_\w", command)))
         self.judge_git_config(scan)
         for u in scan.unresolved:
             if u.operation in WRITE_OPS or u.operation == "exec":

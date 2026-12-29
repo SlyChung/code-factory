@@ -170,7 +170,7 @@ tags: [goal]
 # p1-clock1 · The system runs off one clock
 
 setup::
-  - environment: store
+  - unit: store-sync · store
 
 ## Requirements
 
@@ -186,8 +186,8 @@ setup::
   task is done; `accomplished` when the owner signs it off.
 - **The kit opens a goal** in an open phase once the goals it comes after are accomplished and no gap at goal or
   task level holds it (`method/working-with-the-owner.md`).
-- `setup::` lists what the goal's repositories need on the machine, one item each: `- environment: <repository>`
-  (from its own pins), `- unit: <name> · <repository>`, `- crontab: <block> · <repository>`,
+- `setup::` lists what the goal's repositories need on the machine, one item each (its libraries are no
+  item: `factory board add version` asks for them): `- unit: <name> · <repository>`, `- crontab: <block> · <repository>`,
   `- promotion: <ENV> · <repository>`, and `- owner: <what the owner does> · <a short id>` for a step no command does,
   ticked `· done <date>`; else `setup:: none`. The trades file the rest in two
   batches of run requests. **A task's `waits_for` may name one as `setup:<id>`:** the task stays planned until

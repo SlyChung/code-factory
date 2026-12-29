@@ -83,3 +83,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   orders lock their agents (OPEN.md, Q44). A room's environment is only ever one the kit built; the parts of a library a space
   declares are installed; what only conda has stops no change; a package that names itself is no library; an error nobody expected is
   told and tried later; the planner's list says what a failed change is; another Python is for every room together.
+- 2026-12-29 v2.0.0 part 2, K2 and K3, the fifth review (7 findings, all real, 6 tests and 8 fence lines failing before the fixes): parts asked
+  for in a `setup.cfg`; what conda has after pip's own; `file:` lists followed, and a link or path with no library's name told apart; an
+  index that does not answer is waited for; a library of the project's own that moves to another space; a throwaway pip told where by
+  a variable or an option cut short; an environment is no setup of a goal's any more, on the pages and in the check. The fence's
+  lines are 3,258.

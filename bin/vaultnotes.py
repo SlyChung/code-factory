@@ -40,7 +40,7 @@ PHASE_RE = names.PHASE_NUMBER_RE                # a goal's phase:, a number, wit
 # v14: a goal's setup (K4) and the owner's sign-off of its readiness review (K3), lines of the goal note's body
 SETUP_RE = re.compile(r"^setup::\s*(.*?)\s*$")
 SETUP_ITEM_RE = re.compile(r"^\s+-\s+(.*?)\s*$")
-SETUP_PARTS = ("environment", "unit", "crontab", "promotion", "owner")      # owner: v17.6 (K4)
+SETUP_PARTS = ("unit", "crontab", "promotion", "owner")      # owner: v17.6 (K4)
 OWNER_DONE_RE = re.compile(r"^done(?:\s+(\S+))?$")
 REVIEWED_RE = re.compile(r"^reviewed::\s*(.*?)\s*$")
 
@@ -323,11 +323,11 @@ def parse_setup(lines):
                 i += 1
                 continue
             what, _, repository = (x.strip() for x in value.partition("·"))
-            if part == "environment" and not repository:
-                what, repository = value, value
-            if not sep or part not in SETUP_PARTS or not what or not repository or "·" in repository:
-                problems.append((i + 1, "a setup:: item is not `- <%s>: <what> · <repository>` "
-                                        "(an environment: `- environment: <repository>`)" % "|".join(SETUP_PARTS)))
+            if part == "environment":                 # v2.0.0 (part 2, K2)
+                problems.append((i + 1, "an environment is no setup of a goal's: the kit builds a room's from the list of versions, and "
+                                        "`factory board add version <library>==<version>` puts a library on it"))
+            elif not sep or part not in SETUP_PARTS or not what or not repository or "·" in repository:
+                problems.append((i + 1, "a setup:: item is not `- <%s>: <what> · <repository>`" % "|".join(SETUP_PARTS)))
             else:
                 setup.append({"part": part, "what": what, "repository": repository, "line": i + 1})
             i += 1

@@ -47,7 +47,7 @@ tags: [goal]
 reviewed:: 2026-10-19
 
 setup::
-  - environment: store
+  - unit: store-sync · store
   - owner: install the fence key · fence-key · done 2026-11-20
 
 ## Requirements

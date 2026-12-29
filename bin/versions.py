@@ -247,16 +247,17 @@ def applies(marker, python_):
 
 
 def _requirement(text, python_=None):
-    """`numpy[x] >=1; python_version > "3"` -> (numpy, `>=1`), or None: no library is named, or it is for another Python than this or
-    another machine. A direct link's words are None."""
+    """`numpy[x] >=1; python_version > "3"` -> (numpy, `>=1`, {x}), or None: it is for another Python than this or another machine. A
+    direct link's words are None. (None, the text, {}): a link, a path or a file's name with no library's before it."""
     text, _, marker = _of(text)
     if python_ and marker.strip() and not applies(marker, python_):
         return None
     m = REQUIREMENT.fullmatch(text.strip())
-    if not m:
-        return None
-    rest = m.group(3).strip()
-    return plain(m.group(1)), None if rest.startswith("@") else rest
+    rest = m.group(3).strip() if m else ""
+    if not m or rest and not re.match(r"\(?\s*[<>=!~]|@", rest):
+        return None if re.fullmatch(r"\.?(\[[^\]]*\])?", text.strip()) else (None, text.strip(), set())     # `.` is the repository itself
+    parts = {plain(e.strip()) for e in (m.group(2) or "[]")[1:-1].split(",") if e.strip()}
+    return plain(m.group(1)), None if rest.startswith("@") else rest, parts
 
 
 def _of(text):
@@ -273,20 +274,23 @@ def at_branch(repo, branch):
 
 
 CONDA = "environment.yml, for conda"
+UNNAMED = "%s, with no library's name"
 
 
 def declared(read, python_=None, extras=None):
     """[(library, the words after it or None, the file)] a repository declares; what makes it a package is not one. read: a file of
     it, by its path (at_branch). python_: the factory's, so what is declared for another alone is left out. extras:
-    {library: {the parts of it asked for}}, filled in. What an environment.yml asks of conda itself is said to be in CONDA."""
+    {library: {the parts of it asked for}}, filled in. What an environment.yml asks of conda itself is said to be in CONDA; what names
+    no library is there as its text, in UNNAMED."""
     out, seen, own = [], set(), {}
 
     def add(text, where):
         got = _requirement(text, python_) if isinstance(text, str) else None
-        if got and got[0] != own.get("name"):
-            for e in (REQUIREMENT.fullmatch(_of(text)[0].strip()).group(2) or "[]")[1:-1].split(",") if extras is not None else ():
-                if e.strip():
-                    extras.setdefault(got[0], set()).add(plain(e.strip()))
+        if got and got[0] is None:
+            out.append((got[1], None, UNNAMED % where))
+        elif got and got[0] != own.get("name"):
+            if got[2] and extras is not None:
+                extras.setdefault(got[0], set()).update(got[2])
             out.append((got[0], got[1], where))
 
     def requirements(where):
@@ -310,10 +314,16 @@ def declared(read, python_=None, extras=None):
         if name == "pyproject.toml":
             import tomllib
             try:
-                project = tomllib.loads(text).get("project") or {}
+                data = tomllib.loads(text)
             except tomllib.TOMLDecodeError:
                 continue
+            project = data.get("project") or {}
             own["name"] = plain(str(project.get("name") or ""))
+            dynamic = ((data.get("tool") or {}).get("setuptools") or {}).get("dynamic") or {}
+            for part in [dynamic.get("dependencies") or {}] + list((dynamic.get("optional-dependencies") or {}).values()):
+                files = part.get("file") or []
+                for f in [files] if isinstance(files, str) else files:
+                    requirements(f)
             if project.get("requires-python"):
                 add("python " + str(project["requires-python"]), name)
             for item in list(project.get("dependencies") or []) + [i for v in (project.get("optional-dependencies") or {}).values() for i in v]:
@@ -327,21 +337,36 @@ def declared(read, python_=None, extras=None):
                 continue
             own["name"] = plain(cfg.get("metadata", "name", fallback="")) or own.get("name")
             lines = cfg.get("options", "install_requires", fallback="").splitlines()
-            extras = "options.extras_require"
-            lines += [i for _, v in (cfg.items(extras) if cfg.has_section(extras) else []) for i in v.splitlines()]
+            part = "options.extras_require"
+            lines += [i for _, v in (cfg.items(part) if cfg.has_section(part) else []) for i in v.splitlines()]
             for item in lines:
-                add(item.strip(), name)
+                if item.strip().startswith("file:"):
+                    for f in item.partition(":")[2].split(","):
+                        requirements(f.strip())
+                else:
+                    add(item.strip(), name)
         else:                                               # environment.yml: the items of `dependencies:`, conda's and pip's
-            inside = pip = False
+            inside, pip = False, None                       # pip: how far in `- pip:` stands, while what it holds is read
             for line in text.splitlines():
                 if re.match(r"\S", line) and not line.startswith(("-", "#")):
                     inside = line.startswith("dependencies:")
-                m = re.match(r"\s*-\s+(.+?)\s*$", line) if inside else None
-                if m and m.group(1).endswith(":"):
-                    pip = m.group(1) == "pip:"
-                elif m:
-                    item = re.split(r"\s#", m.group(1))[0].strip().strip("'\"").split("::")[-1]
-                    add(re.sub(r"^([A-Za-z0-9._-]+)\s*=\s*(\d[^=\s]*?)(\.?\*)?(=\S*)?$", r"\1==\2.*", item), name if pip or item.startswith("python") else CONDA)
+                m = re.match(r"(\s*)-\s+(.+?)\s*$", line) if inside else None
+                if not m:
+                    continue
+                if pip is not None and len(m.group(1)) <= pip:
+                    pip = None
+                item = re.split(r"\s#", m.group(2))[0].strip().strip("'\"")
+                if item.startswith(("-r ", "--requirement ")) and pip is not None:
+                    requirements(item.split()[1])
+                elif item == "pip:":
+                    pip = len(m.group(1))
+                elif pip is not None:
+                    if not item.startswith("-"):
+                        add(item, name)
+                else:
+                    item = item.split("::")[-1]
+                    add(re.sub(r"^([A-Za-z0-9._-]+)(?:\s*=\s*|\s+)(\d[^=\s]*?)(\.?\*)?(=\S*)?$", r"\1==\2.*", item),
+                        name if re.match(r"python(?![\w-])", item) else CONDA)
     return out
 
 
@@ -363,8 +388,8 @@ def parts_lacking(config, now, room):
 
 
 def disagreements(config, got, rooms=None, conda=True):
-    """[(space, words)]: each declaration of a space that the list does not hold to. conda: what it asks of conda too, which the list
-    may not know: it holds what pip installs."""
+    """[(space, words)]: each declaration of a space that the list does not hold to. conda: what it asks of conda too, or with
+    no library's name, which the list may not know: it holds what pip installs."""
     import spaces
     out = []
     for name, s in spaces.found(config):
@@ -382,7 +407,11 @@ def disagreements(config, got, rooms=None, conda=True):
                     out.append((name, "%s declares Python %s, and naming.python is %s" % (where, words, floor)))
                 continue
             version = got["libraries"].get(library) if library in got["rooms"].get(room, ()) else None
-            if version is None and where == CONDA:
+            if where.endswith(UNNAMED[2:]):
+                if conda:
+                    out.append((name, "%s, asks for `%s`: write the library's name before it, `<library> @ <the link>`, or take it out: the "
+                                "list says every version" % (where, library)))
+            elif version is None and where == CONDA:
                 if conda:
                     out.append((name, "%s, asks for %s, which is not on the list for its room, %s: a library goes on the list; what is none "
                                 "is a program of the machine's, which the owner installs" % (where, library, room)))
@@ -504,6 +533,18 @@ def filled_up(log, *where):
         said = re.search(r"No space left on device|NoSpaceLeft|Errno 28\b|not enough (free |disk )*space", h.read(), re.I)
     if said and (not where or any(shutil.disk_usage(w).free < 256 * MB for w in where)):
         raise Waits(FULL)
+
+
+def no_answer(log, since):
+    """Raises Waits when what a program that failed says, from a place in the log on, is that the network or the index did not answer."""
+    with open(log, encoding="utf-8", errors="replace") as h:
+        h.seek(since)
+        said = h.read()
+    if re.search(r"NewConnectionError|ConnectTimeout|ReadTimeout|Read timed out|Connection (?:refused|reset|timed out|aborted|broken)|"
+                 r"name resolution|Name or service not known|Max retries exceeded|Conda(?:HTTP|SSL|Connection)Error|ProxyError|SSLError|"
+                 r"HTTP error (?:5\d\d|429)|HTTP (?:5\d\d|429)|IncompleteRead", said) and not re.search(
+                     r"ResolutionImpossible|conflicting dependencies|from versions: (?!none)", said):
+        raise Waits("the network, or the package index, did not answer (%s): it goes on by itself" % tail(log, 1)[-160:])
 
 
 def surroundings(config, env):
@@ -653,7 +694,7 @@ def commit_of(config, got, name, before=None):
     if s is None:
         raise Red("%s is built from %s, which is no space of this factory" % (name, space))
     version = got["libraries"][name]
-    if before and before["list"]["libraries"].get(name) == version and name in (before.get("commits") or {}):
+    if before and before["list"]["libraries"].get(name) == version and before["list"]["own"].get(name) == space and name in (before.get("commits") or {}):
         return before["commits"][name]
     for ref in ("refs/tags/%s-%s" % (name, version), "refs/heads/%s" % s["branch"]):
         r = subprocess.run(["git", "-C", s["dir"], "rev-parse", "--verify", "--quiet", ref + "^{commit}"], capture_output=True, text=True)
@@ -665,9 +706,11 @@ def commit_of(config, got, name, before=None):
 def build(config, env, room, got, brought, commits, log, python_):
     """Make an environment for a room from the list. -> what its libraries brought with them {name: version}."""
     names, parts = got["rooms"].get(room, []), extras(config, room)
+    since = os.path.getsize(log) if os.path.exists(log) else 0
     code = _run(["conda", "create", "-y", "-q", "--copy", "-p", prefix(config, env), "python=%s" % python_], log)
     if code:
         filled_up(log)
+        no_answer(log, since)
         raise Red("no environment could be made for %s (conda create: exit %d): %s" % (room, code, tail(log)))
     if names:
         with tempfile.TemporaryDirectory(prefix="versions-") as tmp:
@@ -680,6 +723,7 @@ def build(config, env, room, got, brought, commits, log, python_):
                          "-r", os.path.join(tmp, "asked"), "-c", os.path.join(tmp, "held")], log, env=surroundings(config, env))
         if code:
             filled_up(log)
+            no_answer(log, since)
             raise Red("%s's libraries do not install together: %s" % (room, tail(log)))
     have = installed(config, env)
     for name in names:
