@@ -69,14 +69,15 @@ def runs(path):
     if name.endswith(RUNS) or name in NAMED or name.startswith(("dockerfile", "makefile")):
         return True
     try:
-        return bool(os.stat(path).st_mode & 0o111) or "/.git/hooks/" in path or path.endswith("/.git/config")
+        return bool(os.stat(path).st_mode & 0o111) or "/.git/hooks/" in path or path.endswith(
+            ("/.git", "/.git/config"))            # a worktree's .git is a file
     except OSError:
         return False
 
 
 class Seen:
     def __init__(self, found, home):
-        self.found, self.home, self.leads, self.blind = found, home, [], []
+        self.found, self.home, self.leads, self.blind, self.compiled = found, home, [], [], 0
 
     def text(self, where, path):
         """One file read for a closed path."""
@@ -109,6 +110,10 @@ class Seen:
         paths, blind, more = walk(top, skip)
         self.compiled = 0
         for path in paths:
+            if path.endswith("/.git/config"):        # git's objects are not walked: whose others it reads is
+                borrowed = os.path.join(os.path.dirname(path), "objects", "info", "alternates")
+                if os.path.isfile(borrowed):
+                    self.text(where, borrowed)
             if os.path.islink(path):
                 what = leads(self.found, path)
                 if what:
