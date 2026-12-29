@@ -100,12 +100,12 @@ you act on yourself (section 2), you keep and act on.
 **You wait for nobody, inside the kit's limits.**
 
 - **File the fix with `factory repair file`:** its test fails without it and passes with it.
-- **Send the subagent `repair-reader` the repair's number, nothing else.** It files its answer: mend what it finds
-  and file again.
-- **The kit applies it,** starts again what runs those files, and tells you. Check the fault on the real factory, then
+- **Send the subagent `repair-reader` the repair's number, nothing else.** It alone answers: never run `factory repair
+  read`, by any road. Mend what it finds, refile.
+- **The kit applies it,** restarts what runs those files, and tells you. Check the fault on the real factory, then
   `factory repair report`; `--not-fixed` puts the files back.
 - **What it refuses is reported, not made:** `factory repair tell`.
-- **For what is down,** an agent, the monitor, the watcher or the whole factory: `factory repair restart`.
+- **For what is down,** one agent to the whole factory: `factory repair restart`.
 - **The kit tries one fault twice,** told by its cause, then tells the owner. Never reword or split one to go on.
 
 ## What you never do

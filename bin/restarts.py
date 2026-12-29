@@ -45,6 +45,7 @@ WATCHER_LATE = 1800            # a watcher whose last turn began longer ago is s
 DOWN_SECONDS = 300             # an agent down this long is a letter to the millwright
 AGAIN_SECONDS = 300            # the millwright's own starts: twice, this far apart, then the owner, then every two hours
 SELDOM_SECONDS = 7200
+STAYS_SECONDS = 3600           # ... and one that has stayed up this long since is no longer counted
 TOLD_TRIES = 2
 GO_ON = ("Your session was started again by the kit. %s is still picked by you. Go on with it where it was left: `factory board "
          "show %s` has it, and what was not committed is in your working copy. End it one of the ways method/the-loop.md names.")
@@ -218,6 +219,18 @@ def agent_down(config, stem, now):
     return None, False
 
 
+def in_use(config):
+    """Whether a session the whole restart would end holds something of the owner's: which, or None."""
+    import typist
+    states = agentup.states()
+    for stem in sorted(config.agents):
+        if states.get(config.session(stem)) in (agentup.OTHER, agentup.STOPPED):
+            return "something of the owner's is in %s's session: factory attach %s shows it" % (stem, stem)
+        if config.session(stem) in states and typist.typing("tmux", "=" + config.session(stem)):
+            return "somebody is typing in %s's session" % stem
+    return None
+
+
 # ---------------------------------------------------------------- asked for
 
 def requests(config):
@@ -253,6 +266,9 @@ def judge(config, r, now):
         raise repair.Refused("the owner's factory down came after it was asked for")
     if target == "factory":
         wrong = "asked for"
+        theirs = in_use(config)
+        if theirs:
+            raise repair.Refused(theirs)
     elif target == "watcher":
         wrong = watcher_down(config, now) if watcher_on(config) else None
     elif target == "monitor":
@@ -507,8 +523,9 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep):
         to("stop")
     if j["phase"] == "stop":
         how = ended()
-        if how:
-            return over(config, how)
+        theirs = in_use(config)                   # looked at again: the turns took up to settle_minutes to end
+        if how or theirs:
+            return over(config, how or ("failed", theirs))
         j["asked"] = marks = asked(config)        # an agent the owner stopped and started while the turns ended is started too
         repair.write_json(restart_path(config), j)
         run(config, ["close", "--everything"])
@@ -774,14 +791,14 @@ def keep_millwright(config, now, want, sessions):
     path = at(config, "millwright.json")
     if stem is None or stem not in want:
         return []
+    st = repair.read_json(path, None) or {"tries": [], "told": False}
+    last = st["tries"][-1] if st["tries"] else None
     if config.session(stem) in sessions:
-        if os.path.exists(path):
+        if last is not None and now - last >= STAYS_SECONDS:      # up, and still up: one that starts and ends again is not
             os.remove(path)
         return []
     if agent_down(config, stem, now)[1]:          # something of the owner's is in its session: Health names it
         return []
-    st = repair.read_json(path, None) or {"tries": [], "told": False}
-    last = st["tries"][-1] if st["tries"] else None
     if last is not None and now - last < (AGAIN_SECONDS if len(st["tries"]) <= TOLD_TRIES and not st["told"] else SELDOM_SECONDS):
         return []
     out = []

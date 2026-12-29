@@ -19,3 +19,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   public kit does not write itself; the watcher is started again after a repair to `monitor/` too, and an owner told when theirs
   runs in a shell; nobody picks an order or is woken by mail while the whole factory is being started again; an install ends a
   restart that a halt holds. Older tests that count the subagents or read the installer's text follow.
+- 2026-12-29 part 6, K1, review 3: 7 findings, all fixed: `monitor/mod/` and whatever asks a refusal (`pick_refused` and its like) are
+  out of a repair's reach; a millwright that starts and ends again is told to the owner; a restart of the whole factory never
+  ends what the owner does in a session; nothing is applied after the owner's down, and the way back holds the kit's own work off
+  and keeps what the owner stopped; a decorator is no address; the charter forbids answering for the reader. 9 of the new
+  checks failed on the commit before. The new tests are now four files, each under 30 seconds.

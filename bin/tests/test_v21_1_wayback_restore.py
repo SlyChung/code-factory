@@ -50,6 +50,26 @@ class Restore(unittest.TestCase):
                 wayback.put_back_tree(self.point, self.tools, self.copy)
         self.assertEqual(self.live(), ("live-secret\n", '{"devices": []}'))
 
+    def test_the_kit_s_own_work_is_held_off_and_the_owner_s_stop_kept(self):
+        """v2.0.0 (part 6, K1)."""
+        import fcntl
+        for d in ("repair", "launch"):
+            os.makedirs(os.path.join(self.tools, d))
+        with open(os.path.join(self.tools, "launch", "+all.owner"), "w") as h:
+            h.write("7-7-7\n")
+        point = dict(self.point, tools=self.tools)
+        with wayback.kits_work_held(point) as got:
+            self.assertTrue(got)
+            with open(os.path.join(self.tools, "repair", "repairs.lock")) as h, self.assertRaises(BlockingIOError):
+                fcntl.flock(h, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with open(os.path.join(self.tools, "repair", "restarts.lock")) as h:
+            fcntl.flock(h, fcntl.LOCK_EX)
+            with wayback.kits_work_held(point) as got:
+                self.assertFalse(got)
+        self.assertEqual(wayback.stop_marks(point), {os.path.join(self.tools, "launch", "+all.owner"): "7-7-7\n"})
+        with wayback.kits_work_held(self.point) as got:
+            self.assertTrue(got, "a point from before it")
+
     def test_a_full_disk_keeps_them(self):
         # the second review: held in memory and written back, a full disk loses them; moved aside, nothing is written
         real_open = os.open

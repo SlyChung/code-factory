@@ -99,17 +99,20 @@ def release_text(rel, kit=KIT):
 
 
 def not_the_kits(lines, kit=KIT):
-    """The lines, each line of a diff that the release's own file holds emptied."""
-    out, own = [], ()
+    """The lines, each line of a diff that the release's own file holds emptied, and the others without the diff's sign."""
+    out, own, inside = [], (), False
     for ln in lines:
         named = re.match(r"^--- a/(\S+)$", ln)
         if named:
             own = set(release_text(named.group(1), kit).split("\n"))
         section = re.match(r"^@@ [-+,\d ]+ @@ ?(.*)$", ln)
+        inside = bool(section) or inside and ln[:1] in ("+", "-", " ", "\\") and not named
         if section:                               # git's own words after the second @@: the start of a line above
             ln = "" if any(o.startswith(section.group(1)) for o in own) else section.group(1)
         elif ln[:1] in (" ", "-") and ln[1:] in own:
             ln = ""
+        elif inside:
+            ln = ln[1:]
         out.append(ln)
     return out
 

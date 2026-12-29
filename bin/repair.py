@@ -56,6 +56,7 @@ NEVER = (
     ("hooks/", "the fence, the read hook, the usage gate, the settings' checks and every other hook"),
     ("agents/", "the charters and every agent's rules"),
     ("method/", "the method pages and the foundations"),
+    ("monitor/mod/", "the hooks and the panels in every agent's own session"),
     ("mail/", "the mail protocol and its templates"),
     ("skills/", "the agents' skills"),
     ("upgrades/", "a release's manifests"),
@@ -99,7 +100,7 @@ NEVER = (
 # that does
 SENSITIVE = re.compile(r"\b(?:gate_is_shut|gate_shut|usage_gate|starts_held|pace_\w+|holding|owner_shell_refusal|owner_only|"
                        r"owners_alone|owner_restart\w*|agents_run_it|session_agent|never_served|sudo|_signed_in|_cookie|_cookie_ok|_origin_ok|"
-                       r"_guard|_login|_device_post|token_matches|cookie_values|announce_login|devices_path|front_door|FrontDoor)\b|CLAUDECODE|CLAUDE_CODE_|"
+                       r"_guard|_login|\w+_refused|\w+_refusal|_device_post|token_matches|cookie_values|announce_login|devices_path|front_door|FrontDoor)\b|CLAUDECODE|CLAUDE_CODE_|"
                        r"\bconfig\.(?:gate|halt|repair)\b|\bimport (?:halt|repair|restarts|lookout)\b|"
                        r"\b(?:halt|repair|restarts|lookout)\.\w")
 
@@ -842,9 +843,12 @@ def installing(config, now=None):
 
 
 def held(config, now=None):
-    """Why no repair is applied now, or None: a halt, an install."""
+    """Why no repair is applied now, or None: a halt, an owner's down (they may be going back to an older release), an
+    install."""
     import halt
-    return halt.door(config) or installing(config, now)
+    import restarts
+    return halt.door(config) or ("the owner stopped the factory (factory down)" if restarts.stopped(config) else
+                                 installing(config, now))
 
 
 def recover(config, kit=KIT, after=None, now=None):
@@ -941,10 +945,9 @@ def carry(config, pid, now=None, kit=KIT, suites=None, after=None):
     os.remove(applying_path(config))
     tell_millwright(config, "repair-%s-applied" % pid, "Repair %s is applied" % pid,
                     "The kit applied repair %s: %s. Its test passes on the installed kit, and what runs those files was started "
-                    "again.%s\n\nCheck the fault on the real factory, then: `factory repair report %s --seen \"<what you saw>\"`; "
+                    "again.\n\nCheck the fault on the real factory, then: `factory repair report %s --seen \"<what you saw>\"`; "
                     "where the fault is still there, add `--not-fixed`, and the kit puts the files back." % (
-                        pid, p["fault"], " Each agent's own session reads monitor/mod as it starts: it runs the old files until it "
-                        "is started again." if any(f.startswith("monitor/mod/") for f in p["files"]) else "", pid))
+                        pid, p["fault"], pid))
     return ["applied %s (digest %s): %s" % (pid, p["digest"], ", ".join(p["files"]))]
 
 

@@ -35,7 +35,9 @@ has passed and the owner takes it away (`factory apply kit forget`). Nothing in 
 touched by it: the ledger's repair stays a command the owner runs. The install refuses a new release while a point
 from another is kept.
 """
+import contextlib
 import datetime
+import fcntl
 import hashlib
 import json
 import os
@@ -330,7 +332,7 @@ def make_point(config, release, kit, repos, root_files, root_dirs, hooks_path_of
     branch = _git(kit, "symbolic-ref", "-q", "--short", "HEAD")
     point = {
         "made": time.time(), "from": config.kit_release, "to": release, "config": config.path,
-        "kit": kit, "kit_commit": _git(kit, "rev-parse", "HEAD").stdout.strip(),
+        "tools": config.at_root(config.layout["tools_dir"]), "kit": kit, "kit_commit": _git(kit, "rev-parse", "HEAD").stdout.strip(),
         "kit_branch": branch.stdout.strip() if branch.returncode == 0 else None,
         "vault": vault, "vault_head": vault_head, "mail": mail, "mail_had": _listing(mail),
         "vault_untracked": _untracked(vault) if vault_head else [], "vault_dirty": vault_dirty,
@@ -655,6 +657,39 @@ def sudo(argv, stdin=None):
         raise RuntimeError("sudo %s failed (exit %d)" % (" ".join(argv), r.returncode))
 
 
+def _repairs_folder(point):
+    return os.path.join(point["tools"], "repair") if point.get("tools") else None
+
+
+@contextlib.contextmanager
+def kits_work_held(point):
+    """v2.0.0 (part 6, K1): the locks of the kit's own work (bin/restarts.py's worker: a repair, a restart, the timer's look),
+    so none of it writes the kit or starts anything while the way back restores it. -> whether all were got."""
+    folder, held = _repairs_folder(point), []
+    try:
+        got = True
+        if folder and os.path.isdir(folder):
+            for kind in ("repairs", "restarts", "lookout"):
+                h = open(os.path.join(folder, kind + ".lock"), "a", encoding="utf-8")
+                held.append(h)
+                try:
+                    fcntl.flock(h, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    got = False
+        yield got
+    finally:
+        for h in held:
+            h.close()
+
+
+def stop_marks(point):
+    """v2.0.0 (part 6, K1): {path: text} of what the owner stopped (factory-up's marks). The point's own are from before the
+    install: put back over these, the timer would start a factory the owner has down."""
+    top = os.path.join(point["tools"], "launch") if point.get("tools") else None
+    names = [n for n in os.listdir(top) if n.endswith((".owner", ".undone"))] if top and os.path.isdir(top) else []
+    return {os.path.join(top, n): _text(os.path.join(top, n)) for n in names}
+
+
 def restore(point, folder, out=print, lost=()):
     keep_letters(point, folder, lost, out)       # first: every letter the point did not have leaves the mailboxes whole
     kit = point["kit"]
@@ -670,7 +705,12 @@ def restore(point, folder, out=print, lost=()):
     for s in point["saved"]:
         copy = os.path.join(folder, "files", s["copy"])
         if s["tree"]:
+            marks = stop_marks(point) if s["path"] == point.get("tools") else {}
             put_back_tree(point, s["path"], copy)      # v21.1: the live devices and secrets stay as they are
+            for path, text in marks.items():
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "w", encoding="utf-8") as h:
+                    h.write(text or "")
         else:
             shutil.copy2(copy, s["path"])
         out("put back: %s" % s["path"])
@@ -845,7 +885,12 @@ def main(argv):
                   os.path.join(folder, "back.py"), token), file=sys.stderr)
         return 2
     try:
-        restore(point, folder, lost=lost)
+        with kits_work_held(point) as got:
+            if not got:
+                print("way back: refused: the kit is at work on a repair or a restart (factory repair status): nothing was "
+                      "changed; run this again in a few minutes", file=sys.stderr)
+                return 2
+            restore(point, folder, lost=lost)
     except Exception as e:
         print("way back: error: %s: %s; what is done is said above, and running it again goes on" % (
             type(e).__name__, e), file=sys.stderr)

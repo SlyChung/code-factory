@@ -1,0 +1,161 @@
+#!/usr/bin/env python3
+"""v2.0.0 (part 6, K1): a repair the machine stops half way, one that cannot be taken out, and one the kit cannot work on
+(bin/repair.py's recover and undo, bin/restarts.py's work), on the toy factory of test_v20_5_repair.py.
+
+    python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_half_way.py'
+"""
+import functools
+import os
+import sys
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+BIN = os.path.dirname(HERE)
+KIT = os.path.dirname(BIN)
+sys.path[:0] = [HERE, BIN, os.path.join(KIT, "hooks")]
+import test_v20_5_repair as R  # noqa: E402
+import repair  # noqa: E402
+
+TOY = R.TOY
+
+
+class HalfWay(R.Base):
+    def half(self, p):
+        """The machine stops between the first byte written and the last."""
+        with mock.patch.object(repair, "git_apply", side_effect=self.write_half), self.assertRaises(KeyboardInterrupt):
+            self.carry(p["id"])
+        self.assertNotEqual(self.toy(), TOY)
+
+    def write_half(self, cwd, diff, check=False):
+        if check or not cwd.startswith(self.kit):
+            return self.real(cwd, diff, check)
+        with open(os.path.join(self.kit, "bin", "toy.py"), "w") as h:
+            h.write("def ans")
+        raise KeyboardInterrupt
+
+    def setUp(self):
+        super().setUp()
+        self.real = repair.git_apply
+
+    def test_a_repair_applied_half_way_when_the_machine_stops(self):
+        import restarts
+        p = self.read()
+        self.half(p)
+        self.assertEqual(restarts.pending(self.config()), ["repairs"])
+        lines = repair.recover(self.config(), kit=self.kit)
+        self.assertIn("half applied: put back bin/toy.py", lines[0])
+        self.assertEqual((self.toy(), self.state(p["id"])), (TOY, "read"))
+        self.carry(p["id"])
+        self.assertIn("return 42", self.toy())
+
+    def test_twice_and_it_is_not_tried_again(self):
+        p = self.read()
+        for _ in range(2):
+            self.half(p)
+            repair.recover(self.config(), kit=self.kit)
+        self.assertEqual((self.toy(), self.state(p["id"])), (TOY, "refused"))
+
+    def test_an_undo_stopped_half_way_stays_undone(self):
+        p = self.applied()
+        with mock.patch.object(repair, "put_back", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            repair.undo(self.config(), p["id"], kit=self.kit)
+        repair.recover(self.config(), kit=self.kit)
+        self.assertEqual((self.toy(), self.state(p["id"]), repair.repairs(self.config())), (TOY, "undone", []))
+
+    def test_kept_files_that_are_not_whole_put_nothing_back(self):
+        p = self.applied()
+        with open(os.path.join(repair.kept_dir(self.config(), p["id"]), "files", "0"), "w") as h:
+            h.write("")
+        with self.assertRaises(repair.Refused):
+            repair.undo(self.config(), p["id"], kit=self.kit)
+        self.assertIn("return 42", self.toy())
+
+    def test_given_up_it_is_a_letter_and_what_ran_it_is_started_again(self):
+        p, ran = self.read(), []
+        for _ in range(2):
+            self.half(p)
+            repair.recover(self.config(), kit=self.kit, after=lambda files: ran.append(files))
+        self.assertIn("stopped half way 2 times", self.letter("issues", "refused"))
+        self.assertEqual(ran, [["bin/toy.py"]] * 2)
+
+    def work(self):
+        """The worker's turn, on the toy's kit."""
+        import restarts
+        with mock.patch.multiple(repair, **{n: functools.partial(getattr(repair, n), kit=self.kit) for n in (
+                "undo", "recover")}, carry=functools.partial(repair.carry, kit=self.kit, suites=lambda c, b: (0, "total 1 passed"))), \
+                mock.patch.object(restarts, "after_repair", lambda c, f: None):
+            return restarts.work(self.config(), "repairs")
+
+    def test_one_that_did_not_mend_it_and_cannot_be_taken_out_is_told_once(self):
+        import restarts
+        p = self.applied()
+        with open(os.path.join(self.kit, "bin", "toy.py"), "a") as h:
+            h.write("# by hand\n")
+        repair.report(self.config(), p["id"], "it still answers 41", "wright", not_fixed=True)
+        self.assertEqual(restarts.pending(self.config()), ["repairs"])
+        self.work()
+        self.assertEqual((self.state(p["id"]), restarts.pending(self.config())), ("applied", []))
+        repair.report(self.config(), p["id"], "it still answers 41, and more", "wright")
+        self.letter("issues", "stays")
+        self.assertIn("factory repair undo p1", self.letter("owner", "stays"))
+
+    def test_one_the_kit_cannot_work_on_holds_up_no_other_and_is_given_up(self):
+        first, second = self.read(), self.read(fault="and another")
+        real = repair.shown
+
+        def shown(raw, tests, *a, **k):
+            if repair.load(self.config(), first["id"])["state"] == "read":
+                raise OSError("no space left")
+            return real(raw, tests, *a, **k)
+        with mock.patch.object(repair, "shown", shown), mock.patch.object(repair, "filed", lambda c, real=repair.filed: real(c)[:1]):
+            self.work()
+            self.assertEqual(self.state(first["id"]), "read", "once more")
+            self.work()
+        self.assertEqual(self.state(first["id"]), "refused")
+        self.assertIn("no space left", self.letter("issues", "refused"))
+
+        def undo(*a, **k):
+            raise OSError("a disk's own fault")
+        with mock.patch.object(repair, "undo", undo):
+            for q in (first,):
+                q = repair.load(self.config(), q["id"])
+                q["state"] = "undo"
+                repair.save(self.config(), q)
+            self.work()
+        self.assertEqual(self.state(second["id"]), "applied", "the next one was reached")
+
+    def test_after_the_owner_s_down_it_waits(self):
+        import restarts
+        p = self.read()
+        with mock.patch.object(restarts, "stopped", lambda c, name=None: True):
+            self.assertIn("waits: the owner stopped", self.carry(p["id"])[0])
+        self.assertEqual((self.toy(), self.state(p["id"])), (TOY, "read"))
+
+    def test_a_kit_that_cannot_be_made_whole_is_told_to_the_owner_once(self):
+        p = self.read()
+        self.half(p)
+        with open(os.path.join(repair.kept_dir(self.config(), p["id"]), "files", "0"), "w") as h:
+            h.write("")
+        self.work()
+        self.work()
+        self.assertIn("not whole", self.letter("owner", "kit-not-whole"))
+
+    def test_an_undo_refused_for_what_was_kept_leaves_the_kit_free(self):
+        p = self.applied()
+        with open(os.path.join(repair.kept_dir(self.config(), p["id"]), "files", "0"), "w") as h:
+            h.write("")
+        with self.assertRaises(repair.Refused):
+            repair.undo(self.config(), p["id"], kit=self.kit)
+        self.assertFalse(os.path.exists(repair.applying_path(self.config())))
+
+    def test_one_worker_at_a_time(self):
+        import restarts
+        with restarts.worker(self.config()) as one:
+            with restarts.worker(self.config()) as two:
+                self.assertEqual((one, two), (True, False))
+            self.assertFalse(restarts.spawn(self.config(), "repairs"))
+
+
+if __name__ == "__main__":
+    unittest.main()
