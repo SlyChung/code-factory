@@ -160,3 +160,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K3 and K5, the eighth review: 3 findings, all real, fixed (3 tests and 1 fence check fail on the commit before). A letter
   is the owner's by its name and its `From:` both, wherever one takes a question off his list or earns a reply; his mailbox's own
   name counts in the "finished" test; the digest gained a sixth part, what waits to be confirmed, so a day with one sends it.
+- 2026-12-29 K3 and K5, the ninth review: 4 findings, all real, fixed (2 tests, 1 page test and 1 fence check fail on the commit
+  before). One reply to each of his letters whatever the day; words typed for a gap's first raising never
+  fill the box of its second; the old settings file's server says which mailboxes it serves no more, and how to name the
+  owner's; a question whose orders have all ended is asked no longer.

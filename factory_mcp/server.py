@@ -127,6 +127,11 @@ def load_config(path: str, raw: Optional[dict] = None) -> Config:
             vault = Path(p["vault"]).expanduser().resolve()
             if not vault.is_dir():
                 raise SystemExit(f"project {name}: vault {vault} is not a directory")
+        owner = p.get("owner", "owner")
+        gone = [s for s in p.get("senders") or [] if s != owner and not re.search(r"[*?\[]", s)]
+        if gone:                               # a name of its own may be a session's, or the owner's mailbox under another name
+            RENAMED.append(f"project {name}: the mailboxes its old `senders` names are served no more: {', '.join(gone)}; "
+                           "if one is the owner's own, say so with `\"owner\": \"<mailbox>\"`")
         projects[name] = Project(
             name=name,
             root=root,
@@ -134,7 +139,7 @@ def load_config(path: str, raw: Optional[dict] = None) -> Config:
             vault_exclude=list(p.get("vault_exclude", [])),
             queue=str(p.get("queue", "runs")),
             boxes=frozenset(p["boxes"]) if p.get("boxes") else None,
-            outside=[s for s in p.get("senders") or ["claude_*"] if s != p.get("owner", "owner")],      # as its senders were
+            outside=[s for s in p.get("senders") or ["claude_*"] if s != owner],      # as its senders were
             file_roots=file_roots,
             factory=p.get("factory_toml"),
             figures=p.get("figures"),

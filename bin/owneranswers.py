@@ -47,6 +47,9 @@ def on_board(config):
     for qid, q in rec.questions.items():
         if q.get("answer") or q.get("to") not in _owners(config) or q.get("letter"):      # a letter is answered in Mail
             continue
+        its = [rec.orders[i] for i in q.get("orders") or [] if i in rec.orders]
+        if its and all(o.get("status") in ("done", "withdrawn") for o in its):      # nothing waits for it any more
+            continue
         held = [o for o in (rec.orders.get(i) for i in q.get("orders") or []) if o and o.get("status") == "held"]
         out.append(_row("question", qid, q.get("asked"), by=q.get("by"), why=q.get("where"), since=q.get("at"),
                         holds=sorted({x for o in held for x in (o["id"], o.get("task")) if x}, key=naming.sort_key),

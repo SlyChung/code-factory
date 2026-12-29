@@ -1970,13 +1970,13 @@ class Fence:
         sent = [n for n in sent if n != name]
         # v2.0.0 (part 5, K3): a reply to a letter of the owner's still in the vault's mailbox (a change order refused, a
         # ruling that cannot be placed) is no second letter, one for each; and it does not take the digest's place. The first
-        # to each of the owner's letters is that reply, any other is a day's letter
-        replied, days = set(), []
-        for n in sent:
-            his = self.owner_letter_answered(self.letter_text(box, n) or "", waiting=False)
-            if his is None or his in replied:
-                days.append(n)
-            replied.add(his)
+        # to each of the owner's letters, whatever its day, is that reply; any other is a day's letter
+        replied = {}
+        for n in self.vault_letters(box, stem):
+            his = self.owner_letter_answered(self.letter_text(box, n) or "", waiting=False) if n != name else None
+            if his is not None:
+                replied.setdefault(his, n)
+        days = [n for n in sent if n not in replied.values()]
         theirs = self.owner_letter_answered(inp["content"])
         if theirs and theirs not in replied:
             return
@@ -1986,6 +1986,17 @@ class Fence:
             raise Refusal("OWNER_MAIL", "%s: the vault has written the owner today already (%s); lane missed: one letter a "
                           "day, its digest, and a second only when it asks `%s`, or is the one reply (`**In reply to:** %s/<file>`) "
                           "to a letter of theirs not filed yet" % (real, sent[0], EMERGENCY, self.own_box))
+
+    def vault_letters(self, box, stem):
+        """The names of the letters the vault ever sent the owner, the oldest day first."""
+        import mailnames
+        out = set()
+        for folder in (box, os.path.join(box, self.handled)):
+            try:
+                out.update(n for n in os.listdir(folder) if n.endswith(".md") and (mailnames.parse(n) or {}).get("sender") == stem)
+            except OSError:
+                continue
+        return sorted(out)
 
     def letter_text(self, box, name):
         for folder in (box, os.path.join(box, self.handled)):

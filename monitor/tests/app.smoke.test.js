@@ -2831,6 +2831,25 @@ test("Board: a refused answer's words and refusal do not come back when the gap 
   assert.doesNotMatch(text(bd(h.ids)), /Not written/);
 });
 
+test("Board: words typed for a gap's first raising are not in the box of its second", async () => {
+  const gap = (since) => askedSample([{ kind: "gap", id: "gap7", text: "Which tick?", holds: [], since, choices: ["the next"] }]);
+  let list = gap(1000);
+  const h = await boot(null, { hash: "#/board", work: okWork(), answers: () => answerJson(list) });
+  await h.settle();
+  const box = cls(askCards(h.ids)[0], "wk-q-own")[0];
+  const type = (v) => { box.value = v; (box.listeners.input || []).forEach((f) => f({})); };
+  h.documentStub.activeElement = box;
+  type("Within a");
+  list = gap(5000);
+  h.advance(61);
+  await h.settle();
+  type("Within a tick.");                          // the card he is in is still the first raising's
+  h.documentStub.activeElement = null;
+  h.sandbox.FleetBoard.redraw();
+  assert.equal(cls(askCards(h.ids)[0], "wk-q-own")[0].value, "");
+  assert.equal(askBtn(askCards(h.ids)[0], /Send this answer/).disabled, true);
+});
+
 test("Board: an older read of the questions, back late, changes nothing", async () => {
   const waiting = [];
   const h = await boot(null, { hash: "#/board", work: okWork(), answers: () => new Promise((r) => waiting.push(r)) });

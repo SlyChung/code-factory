@@ -163,6 +163,12 @@ class SettingsTests(Mailroom):
         self.assertEqual(m.CONFIG.timezone, "UTC")
         self.assertEqual([b["mailbox"] for b in m.list_mailboxes("legacy")], ["builders", "keeper", "owner", "quiet"],
                          "its old senders' mailboxes are outside ones, but the owner's")
+        self.assertFalse([l for l in m.RENAMED if "served no more" in l])
+        legacy = {"root": os.path.join(self.root, "correspondence"), "senders": ["keeper", "claude_*"]}      # his mailbox's own name
+        m = self.load({"projects": {"legacy": legacy}})
+        self.assertEqual(len([l for l in m.RENAMED if "served no more: keeper;" in l and '"owner": "<mailbox>"' in l]), 1, m.RENAMED)
+        m = self.load({"projects": {"legacy": dict(legacy, owner="keeper")}})
+        self.assertIn("keeper", [b["mailbox"] for b in m.list_mailboxes("legacy")])
         m = self.load({"projects": {"legacy": {"root": os.path.join(self.root, "correspondence")}}})     # the line taken out
         self.assertNotIn("claude_design", [b["mailbox"] for b in m.list_mailboxes("legacy")])
 

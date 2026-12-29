@@ -121,7 +121,7 @@
     if (!v.enabled) return card;
     var busy = !!S.sending[it.key];
     var box = el("textarea", "reply-body wk-q-own");
-    box.value = (S.drafts[it.key] || {}).text || "";
+    box.value = S.drafts[it.key] && S.drafts[it.key].since === it.since ? S.drafts[it.key].text : "";     // words for this raising alone
     box.maxLength = v.max;
     box.setAttribute("aria-label", "Your answer to " + it.id);
     box.setAttribute("placeholder", it.choices.length ? "Pick one above, or write your own" : "Your answer");

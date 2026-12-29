@@ -1833,6 +1833,10 @@ def v14():
     first = "%s-vault-the-order-refused.md" % today
     touch(box + "/" + first, reply(his))
     write("v2.0.0 K3: nor a second to the same letter", box + "/" + second, reply(his), 2, "OWNER_MAIL")
+    earlier = "%s-vault-the-order-refused.md" % yesterday
+    os.rename(P(box + "/" + first), P(box + "/handled/" + earlier))
+    write("v2.0.0 K3: nor on another day", box + "/" + second, reply(his), 2, "OWNER_MAIL")
+    os.rename(P(box + "/handled/" + earlier), P(box + "/" + first))
     write("v2.0.0 K3: one to the next letter", box + "/" + second, reply(more), 0)
     os.rename(P("correspondence/vault/" + his), P("correspondence/vault/handled/" + his))
     os.rename(P(box + "/handled/" + digest), P("a-digest.md"))
@@ -3124,7 +3128,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_tracker)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3240
+CHECKS = 3241
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

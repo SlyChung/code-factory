@@ -99,6 +99,19 @@ class WhatWaits(Answers):
         self.assertEqual((row["kind"], row["choices"], row["holds"]), ("vault", ["the tick clock"], ["p1-clock1"]))
         self.assertIn("Options: the tick clock, or the wall clock.", row["text"])
 
+    def test_a_question_whose_order_ended_waits_for_nobody(self):
+        q = self.ask()
+        self.assertIn(q, self.rows())
+        read = self.board.load
+
+        def ended(vault, *a, **kw):
+            rec = read(vault, *a, **kw)
+            rec.orders[self.wo]["status"] = "done"
+            return rec
+        self.board.load = ended
+        self.addCleanup(setattr, self.board, "load", read)
+        self.assertNotIn(q, self.rows())
+
     def test_a_question_put_to_another_is_not_his(self):
         q = self.ask(to="inspector")
         self.assertNotIn(q, self.rows())
