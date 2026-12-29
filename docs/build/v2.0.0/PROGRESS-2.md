@@ -35,3 +35,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29, K1, review 7: 2 findings, both real, 2 tests failing before the fixes. The Work screen keeps to the watcher's spaces in a
   halt too; what the planner can put right about a task's space (none named, or moved to another room) stays its job, for an
   order stuck as for one to write, and its first words say the command (`spaces.to_put_right`).
+- 2026-12-29, K1, review 8: 3 findings, all real, 2 tests failing before the fixes. An order of no known repository is strict where
+  only `board.vault_strict` is set too; Health names a task its space holds, after `floor.stall_hours`, with why; one whose order
+  is in hand is no job of the planner's until that ends, as a task is given away only then.

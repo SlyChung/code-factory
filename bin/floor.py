@@ -1634,11 +1634,16 @@ def order_jobs(rec, config=None):
 
 
 def held_on_others(config, rec, tid):
-    """v2.0.0 (part 2, K1): whether a task's space takes no order and the planner cannot put that right (spaces.to_put_right): its
-    job waits, and `factory check` names the space. No config: never."""
+    """v2.0.0 (part 2, K1): why a task's space takes no order where the planner cannot put that right (spaces.to_put_right), or while
+    an order of the task is in hand, as a task is given away only then; or None. Its job waits, and planner_waits names it. No
+    config: None."""
     import spaces
+    if config is None:
+        return None
     front, who = (rec.tasks.get(tid) or {}).get("front"), naming.owner(tid or "")
-    return config is not None and bool(spaces.holds(config, front, who, tid)) and not spaces.to_put_right(config, front, who, tid)
+    held = spaces.holds(config, front, who, tid)
+    in_hand = any(o.get("task") == tid and o.get("status") in ("picked", "reported") for o in rec.orders.values())
+    return held if held and (in_hand or not spaces.to_put_right(config, front, who, tid)) else None
 
 
 def first_fix(config, rec, tid):
@@ -1708,12 +1713,17 @@ def all_met(task):
 def planner_waits(config, now):
     """v19.3 (the brief's "nobody answers"): with the planner down, a task nearing opening with no work orders waits on
     its list; once it has waited floor.stall_hours, it is named on Health, once, until its orders land or it leaves the
-    list. The kit writes nothing for it: the planner, or the owner, writes its orders."""
+    list. The kit writes nothing for it: the planner, or the owner, writes its orders. v2.0.0: so is one whose space takes no
+    order, with why."""
     b = _board(config)
     rec = b.load(config.vault_dir) if b else None
     if rec is None:
         return []
-    near = [j["task"] for j in order_jobs(rec, config)]
+    near = {j["task"]: None for j in order_jobs(rec, config)}
+    for j in order_jobs(rec) + stuck_jobs(rec):                    # v2.0.0 (part 2, K1): those its space holds, listed for nobody
+        why = held_on_others(config, rec, j["task"])
+        if why:
+            near[j["task"]] = why
     with Locked(config, orders=False) as data:
         seen = {t: s for t, s in (data.get("planner_waits") or {}).items() if t in near}
         for t in near:
@@ -1723,7 +1733,8 @@ def planner_waits(config, now):
     for t in near:
         hours = int(halt.elapsed(config, seen[t], now) // 3600)
         if halt.elapsed(config, seen[t], now) >= config.floor["stall_hours"] * 3600:
-            find(config, t, "%s nears opening with no work orders and has waited %d h for the planner" % (t, hours),
+            find(config, t, "%s, and has for %d h; no order of it is written until then" % (near[t], hours) if near[t] else
+                 "%s nears opening with no work orders and has waited %d h for the planner" % (t, hours),
                  now, cause={"kind": "planner wait", "task": t})
             out.append((t, "waited on the planner"))
     return out

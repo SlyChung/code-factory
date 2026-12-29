@@ -289,10 +289,29 @@ class Orders(Wd.Board):
             if job["kind"] in ("stuck", "orders"):
                 self.assertIn("factory board set %s owner=readers" % job["task"], floor.ran_words(job))
         self.assertIn("%(ran)s", floor.PLANNER_PROMPTS["stuck"])
+        with self.board.locked(self.vault):                         # one in hand: the task is given away once it ends
+            rec = self.board.load(self.vault)
+            self.board._save(self.vault, rec, "orders", dict(rec.orders[oid], id="p1-t1302-wo9-count", status="reported"), "test", NOW, "set", {})
+        self.assertEqual(listed(), [["orders@" + bare]] * 2)
+        os.unlink(os.path.join(self.board.record_dir(self.vault), "orders", "p1-t1302-wo9-count.json"))
         self.spaces["store"] = entry
         self.write_config()
         shutil.rmtree(os.path.join(self.root, "builders", "store"))
         self.assertEqual(listed(), [[], []])
+        floor.planner_waits(self.config(), NOW)                     # nobody is started for them: Health names both
+        self.assertEqual({t for t, _ in floor.planner_waits(self.config(), NOW + 100 * 60 * MIN)}, {tid, bare})
+        found = json.dumps(floor.findings(self.config()))
+        self.assertIn("the folder of the space store is missing", found)
+
+    def test_an_order_of_no_known_repository_is_strict_where_only_the_vault_s_paths_are_set(self):
+        import inspections
+        _, oid = self.ordered()
+        rec, config = self.board.load(self.vault), self.config()
+        config.spaces.clear()
+        rec.tasks[rec.orders[oid]["task"]]["front"]["component"] = ""
+        self.assertEqual(inspections.strict_why(config, rec, rec.orders[oid]), [])
+        config.board["vault_strict"] = ["Specs/Interfaces/"]
+        self.assertIn("the order's space is not known", inspections.strict_why(config, rec, rec.orders[oid])[0][1])
 
     def test_the_work_screen_says_what_a_task_waits_for(self):
         sys.path.insert(0, os.path.join(KIT, "monitor", "collector"))
