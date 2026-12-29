@@ -3219,6 +3219,11 @@ def run(argv, config, who, now, out=print):
             raise Refused("gap escalate is the vault's: it hands the owner a gap it has (method/board.md)")
         if a[1] == "answer" and who != "owner":      # v2.0.0 (part 5, K3)
             raise Refused("gap answer is the owner's: the gap was raised to him (method/board.md)")
+        if a[1] == "answer":
+            import rulings
+            rec = load(vault)
+            if rec.known().now(a[2] if len(a) > 2 else "") in rulings.in_his_change_order(config, rec):
+                raise Refused("%s is in your change order already, which waits for the vault" % a[2])
         out("%s (%s)" % (gap(vault, a[1:], who, now), who))
     elif name == "idle" and len(a) == 2:
         import theloop                             # the second review of #44 (F3): idle with nothing open or picked

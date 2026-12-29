@@ -219,6 +219,11 @@ test("each screen says what it counts", () => {
 });
 
 // v2.0.0 (part 5, K3): the questions the owner answers on the board
+test("a gap with no card to answer it on is not said to be answered here", () => {
+  const gaps = W.ownerView(doc(), { items: [{ kind: "gap", id: "gap7" }] }).items.filter((i) => i.kind === "gap");
+  assert.deepEqual(gaps.map((g) => [g.order, g.action]), [["gap1", "with the vault: your answer or change order waits for it"], ["gap7", "answer it here"]]);
+});
+
 test("an answer's request and what each status says: his words are dropped only once one stands", () => {
   const it = W.answersView({ now: 10, enabled: true, items: [{ kind: "vault", id: "Which clock rings", text: "?", holds: ["p1-clock1"] }] }).items[0];
   assert.deepEqual([it.key, it.head, it.holds, it.choices, it.age], ["vault:Which clock rings", "Open question in the vault", "Holds up p1-clock1", [], ""]);

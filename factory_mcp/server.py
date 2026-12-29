@@ -912,12 +912,13 @@ def plan(project: str, goal: str) -> dict:
 
 
 @tool()
-def questions(project: str, goal: Optional[str] = None, offset: int = 0) -> dict:
+def questions(project: str, goal: Optional[str] = None, offset: int = 0, only: Optional[str] = None) -> dict:
     """Every open question in the vault no answer is on its way for, of one goal when named, 20 at a time (offset pages;
     total says how many), each as one packet (the question, its options, the vault's default, what it touches, what
     undoing it costs); the provisional decisions to confirm, each with who is to; and the gaps escalated to the owner
-    (escalated: what is missing, what it holds). At most 4 KB an answer."""
-    return _design(project, design_tools.questions, goal=_named_now(_project(project), goal), offset=offset)
+    (escalated: what is missing, what it holds). At most 4 KB an answer: `more` names a list cut short, and only="provisional"
+    or "escalated" gives that one alone, paged by offset."""
+    return _design(project, design_tools.questions, goal=_named_now(_project(project), goal), offset=offset, only=only)
 
 
 ACCESS_LOG = "uvicorn.access"        # the web server's access log: one line a request, with its path

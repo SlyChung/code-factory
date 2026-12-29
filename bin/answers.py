@@ -39,11 +39,6 @@ def _row(kind, nid, text, **more):
     return row
 
 
-def _in_his_change_order(config, rec):
-    """The gaps a change order of the owner's, waiting for the vault, closes: nothing more is asked of him there."""
-    return {rec.known().now(g) for g in rulings.waiting(config, config.owner_mailbox)["gaps"]}
-
-
 def on_board(config):
     """The board's questions put to the owner and the gaps raised to him, still open, the oldest first."""
     if not board.exists(config.vault_dir):
@@ -56,7 +51,7 @@ def on_board(config):
         out.append(_row("question", qid, q.get("asked"), by=q.get("by"), why=q.get("where"), since=q.get("at"),
                         holds=sorted({x for o in held for x in (o["id"], o.get("task")) if x}, key=naming.sort_key),
                         default=q.get("default"), choices=q.get("choices")))
-    sent = _in_his_change_order(config, rec)
+    sent = rulings.in_his_change_order(config, rec)
     for r in unplanned.gap_rows(rec):
         if r["who"] == "owner" and r["gap"] not in sent:
             g = rec.gaps[r["gap"]]
@@ -91,7 +86,7 @@ def give(config, kind, nid, text, now):
         if kind == "question":
             board.answer(vault, nid, text, "owner", now)
         elif kind == "gap":
-            if board.exists(vault) and nid in _in_his_change_order(config, board.load(vault)):
+            if board.exists(vault) and nid in rulings.in_his_change_order(config, board.load(vault)):
                 raise Refused("%s is in your change order already, which waits for the vault" % nid)
             unplanned.gap(vault, ["answer", nid, text], "owner", now)
         elif board.exists(vault):

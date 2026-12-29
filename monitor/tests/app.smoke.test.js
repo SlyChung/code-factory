@@ -2738,7 +2738,7 @@ test("Board: signed out half way, his words stay in the tab; settled elsewhere, 
   write("Within a tick, always.");
   await h.settle();
   assert.match(text(askCards(h.ids)[1]), /You are signed out\. Sign in again: your words are kept here\./);
-  assert.deepEqual(JSON.parse(saved["fleet.answers"]), { "gap:gap7": "Within a tick, always." });
+  assert.deepEqual(JSON.parse(saved["fleet.answers"]), { "gap:gap7": { text: "Within a tick, always.", since: 0 } });
   const again = await boot(null, { hash: "#/board", work: okWork(), answers: () => answerJson(askedSample()), session });
   await again.settle();
   assert.equal(cls(askCards(again.ids)[1], "wk-q-own")[0].value, "Within a tick, always.");
@@ -2810,6 +2810,39 @@ test("Board: a gap raised to him again does not carry the answer he gave the fir
   await h.settle();
   assert.equal(askCards(h.ids).length, 1);
   assert.doesNotMatch(text(bd(h.ids)), /Answered:/);
+});
+
+test("Board: a refused answer's words and refusal do not come back when the gap is raised to him again", async () => {
+  const gap = (since) => askedSample([{ kind: "gap", id: "gap7", text: "Which tick?", holds: [], since, choices: ["the next"] }]);
+  let list = gap(1000);
+  const h = await boot(null, { hash: "#/board", work: okWork(), answers: () => answerJson(list),
+    post: () => { list = askedSample([]); return answerJson({ error: "gap7 is settled already, by owner: a second" }, 409); } });
+  await h.settle();
+  clickOn(cls(askCards(h.ids)[0], "wk-q-pick")[0]);
+  clickOn(askBtn(askCards(h.ids)[0], /Send this answer/));
+  await h.settle();
+  assert.match(text(bd(h.ids)), /gap7: Not written: gap7 is settled already/, "said, though the card is gone");
+  list = gap(5000);
+  h.advance(61);
+  await h.settle();
+  assert.equal(cls(askCards(h.ids)[0], "wk-q-own")[0].value, "");
+  assert.doesNotMatch(text(bd(h.ids)), /Not written/);
+});
+
+test("Board: an older read of the questions, back late, changes nothing", async () => {
+  const waiting = [];
+  const h = await boot(null, { hash: "#/board", work: okWork(), answers: () => new Promise((r) => waiting.push(r)) });
+  await h.settle();
+  h.advance(61);
+  await h.settle();
+  const say = (n, doc, ok) => waiting[n]({ ok, status: ok ? 200 : 503, json: () => Promise.resolve(doc) });
+  const last = waiting.length - 1;
+  assert.ok(last >= 1);
+  say(last, askedSample([]), true);
+  await h.settle();
+  say(0, askedSample(), true);
+  await h.settle();
+  assert.equal(askCards(h.ids).length, 0);
 });
 
 test("Board: with answering switched off the questions show and nothing can be sent; an unreadable list keeps the last", async () => {

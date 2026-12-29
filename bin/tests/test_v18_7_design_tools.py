@@ -178,6 +178,19 @@ class DesignTools(R.Ready):
                 break
             offset = got["cut"]["next_offset"]
         self.assertEqual((len(seen), len(set(seen))), (total, total))
+        got = D.questions(self.config())                                # the third review: the decisions too are read whole
+        self.assertIn("only=provisional, offset %d" % len(got["provisional"]), got["more"]["provisional"])
+        seen, offset = [], 0
+        for _ in range(41):
+            got = D.questions(self.config(), only="provisional", offset=offset)
+            self.assertNotIn("questions", got)
+            seen += [d["decision"] for d in got["provisional"]]
+            if "cut" not in got:
+                break
+            offset = got["cut"]["next_offset"]
+        self.assertEqual((len(seen), len(set(seen))), (got["provisional_total"],) * 2)
+        with self.assertRaises(D.Refused):
+            D.questions(self.config(), only="tasks")
 
     def test_questions_are_paged_and_small(self):
         base = D.questions(self.config())["total"]

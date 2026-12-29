@@ -49,26 +49,33 @@
   function keepDrafts() { try { sessionStorage.setItem(DRAFTS, JSON.stringify(S.drafts)); } catch (e) { /* storage unavailable */ } }
   try { S.drafts = JSON.parse(sessionStorage.getItem(DRAFTS)) || {}; } catch (e) { S.drafts = {}; }
 
+  // an item that left the list, or was raised to him again, takes his words and what was said of them with it
+  function forget(a) {
+    var since = {};
+    a.items.forEach(function (it) { since[it.kind + ":" + it.id] = it.since || 0; });
+    Object.keys(S.drafts).forEach(function (k) { if (!S.sending[k] && S.drafts[k].since !== since[k]) delete S.drafts[k]; });
+    Object.keys(S.notes).forEach(function (k) { if (k in since && !S.sending[k] && S.notes[k].since !== since[k]) delete S.notes[k]; });
+    keepDrafts();
+  }
+
   function fetchAnswers() {
+    var seq = S.answersSeq = (S.answersSeq || 0) + 1;
     fetch("/api/answers", { cache: "no-store" }).then(function (r) {
       return r.ok ? r.json() : r.json().then(function (j) { throw new Error((j && j.error) || "HTTP " + r.status); }, function () { throw new Error("HTTP " + r.status); });
     }).then(function (a) {
-      if (!a || !Array.isArray(a.items)) return;
+      if (seq !== S.answersSeq || !a || !Array.isArray(a.items)) return;         // an older read, back late
       S.answers = a;
       S.answersError = null;
-      a.items.forEach(function (it) {                      // raised to him again: what he answered before is not its answer
-        var k = it.kind + ":" + it.id;
-        if (S.notes[k] && S.notes[k].settled && S.notes[k].since !== it.since) delete S.notes[k];
-      });
+      forget(a);
       render();
-    }).catch(function (e) { S.answersError = (e && e.message) || "no connection"; render(); });     // the last list stays, said to be old
+    }).catch(function (e) { if (seq !== S.answersSeq) return; S.answersError = (e && e.message) || "no connection"; render(); });     // the last list stays, said to be old
   }
 
   function sendAnswer(it, text) {
     if (S.sending[it.key] || !text.trim()) return;
     var req = W.answerRequest(it, text);
     S.sending[it.key] = true;
-    S.notes[it.key] = { text: "Sending\u2026", bad: false };
+    S.notes[it.key] = { text: "Sending\u2026", bad: false, since: it.since };
     render(it.key);
     fetch(req.url, { method: req.method, headers: { "Content-Type": "application/json" }, body: req.body })
       .then(function (r) { return r.json().then(function (j) { return { s: r.status, j: j }; }, function () { return { s: r.status, j: null }; }); })
@@ -77,10 +84,8 @@
         got.since = it.since;
         S.notes[it.key] = got;
         if (got.settled) { delete S.drafts[it.key]; keepDrafts(); }
-        fetchAnswers();
-        if (W) fetchWork();
-      }, function (e) { S.notes[it.key] = { text: "Not sent: " + ((e && e.message) || "no connection"), bad: true }; })
-      .then(function () { S.sending[it.key] = false; render(it.key); });
+      }, function (e) { S.notes[it.key] = { text: "Not sent: " + ((e && e.message) || "no connection"), bad: true, since: it.since }; })
+      .then(function () { S.sending[it.key] = false; render(it.key); fetchAnswers(); fetchWork(); });
   }
 
   // the answer card he is in: his cursor, or the button he tabbed to; the page under it is not drawn again meanwhile
@@ -116,7 +121,7 @@
     if (!v.enabled) return card;
     var busy = !!S.sending[it.key];
     var box = el("textarea", "reply-body wk-q-own");
-    box.value = S.drafts[it.key] || "";
+    box.value = (S.drafts[it.key] || {}).text || "";
     box.maxLength = v.max;
     box.setAttribute("aria-label", "Your answer to " + it.id);
     box.setAttribute("placeholder", it.choices.length ? "Pick one above, or write your own" : "Your answer");
@@ -128,10 +133,10 @@
       var b = el("button", "wk-q-pick", c.text + (c.mark ? " (" + c.mark + ")" : ""));
       b.type = "button";
       b.disabled = busy;
-      b.addEventListener("click", function () { box.value = c.text; S.drafts[it.key] = c.text; keepDrafts(); send.disabled = false; });
+      b.addEventListener("click", function () { box.value = c.text; S.drafts[it.key] = { text: c.text, since: it.since }; keepDrafts(); send.disabled = false; });
       picks.appendChild(b);
     });
-    box.addEventListener("input", function () { S.drafts[it.key] = box.value; keepDrafts(); send.disabled = !box.value.trim(); });
+    box.addEventListener("input", function () { S.drafts[it.key] = { text: box.value, since: it.since }; keepDrafts(); send.disabled = !box.value.trim(); });
     card.answerKey = it.key;
     card.addEventListener("focusout", settle);
     card.addEventListener("pointerdown", function () { S.pressed = true; });
@@ -262,7 +267,7 @@
 
   // the review of #47 (screens 6): each run request, question and stuck order of the owner's, linked to its task
   function ownerPanel(w) {
-    var v = W.ownerView(w);
+    var v = W.ownerView(w, S.answers);
     var n = el("section", "wk-you" + (v.items.length ? " some" : ""));
     n.setAttribute("aria-label", "What needs you");
     n.appendChild(el("h3", "wk-th", v.title));
@@ -752,7 +757,7 @@
       if (viewShown() && S.readAt !== null && ctx.mono() - S.readAt >= RELOAD_MS) fetchDoc();
     },
     hide: function () {                         // what he answered is said until he leaves the screen
-      Object.keys(S.notes).forEach(function (k) { if (S.notes[k].settled) delete S.notes[k]; });
+      Object.keys(S.notes).forEach(function (k) { if (!S.sending[k]) delete S.notes[k]; });
     },
     redraw: function () { if (S.doc && viewShown()) render(); },
     // shared with the Roadmap screen, so the current phase's bar and hold read the same on both

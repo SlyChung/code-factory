@@ -95,6 +95,12 @@ def waiting(config, sender=None):
     return out
 
 
+def in_his_change_order(config, rec):
+    """The gaps a change order of the owner's, waiting for the vault, closes, by their names now: nothing more is asked of
+    him there. Another's letter takes no question from him."""
+    return {rec.known().now(g) for g in waiting(config, config.owner_mailbox)["gaps"]}
+
+
 def _letters(config):
     box = os.path.join(config.correspondence, config.mailbox(config.vault_stem))
     out = []

@@ -133,50 +133,62 @@ def _short(text, limit=MAX_OPTIONS):
     return text if len(text) <= limit else text[:limit - 1].rstrip() + "\u2026"
 
 
-def _escalated(config, answered=()):
-    """The open gaps escalated to the owner (`factory board gap escalate`), from the unplanned board; none without a
-    board record."""
+def _escalated(config):
+    """The open gaps escalated to the owner (`factory board gap escalate`), from the unplanned board, but those a change
+    order of his closes; none without a board record."""
     import board
     import unplanned as u
     if not board.exists(config.vault_dir):
         return []
-    return [{"gap": r["gap"], "level": r["level"], "phase": r["phase"], "kind": r["kind"], "missing": r["missing"],
+    rec = board.load(config.vault_dir)
+    sent = rulings.in_his_change_order(config, rec)
+    return [{"gap": r["gap"], "level": r["level"], "phase": r["phase"], "kind": r["kind"], "missing": _short(r["missing"]),
              "holds": r["holds"], "since": u.when(r["since"])}
-            for r in u.gap_rows(board.load(config.vault_dir)) if r["who"] == "owner" and r["gap"] not in answered]
+            for r in u.gap_rows(rec) if r["who"] == "owner" and r["gap"] not in sent]
 
 
-def questions(config, goal=None, offset=0):
+LISTS = ("questions", "provisional", "escalated")
+
+
+def questions(config, goal=None, offset=0, only=None):
     """Every open question in the vault (of one goal when named) that no letter waiting for the vault answers, PAGE at a
     time from offset and at most MAX_BYTES; the provisional decisions to confirm, each with who is to; and the gaps
-    escalated to the owner."""
+    escalated to the owner. offset pages the questions; only="provisional" or "escalated" gives that list alone, paged by
+    offset. A list cut short is named in `more`, with how to read on."""
+    if only not in LISTS + (None,):
+        raise Refused("only is one of %s" % ", ".join(LISTS))
     done = rulings.waiting(config)
-    packets = [{"question": q["title"], "goal": q["goal"], "kind": q["kind"], "options": _short(q["options"]),
-                "default": q["default"], "undo": q["undo"], "touches": q["touches"][:5]}
-               for q in rulings.questions(config) if not q["settled"] and q["title"] not in done["questions"]
-               and (goal is None or q["goal"] == goal)]
-    provisional = [{"decision": t, "made": d.get("made"), "confirm_by": d.get("confirm_by")}
-                   for t, d in sorted(_decisions(config).items())
-                   if d.get("provisional") == "true" and t not in done["decisions"]]
-    escalated = _escalated(config, done["gaps"])                    # the review of #45 (spec 6): the gaps that wait on the owner
-    offset = max(0, int(offset or 0))
-    out = {"total": len(packets), "offset": offset, "provisional_total": len(provisional),
-           "provisional": provisional[:PAGE], "escalated_total": len(escalated), "escalated": escalated[:PAGE]}
-    shown = packets[offset:offset + PAGE]
-    narrow = "goal" if goal is None else "offset"
+    rows = {"questions": [
+        {"question": q["title"], "goal": q["goal"], "kind": q["kind"], "options": _short(q["options"]),
+         "default": _short(q["default"], 200), "undo": _short(q["undo"], 200), "touches": q["touches"][:5]}
+        for q in rulings.questions(config) if not q["settled"] and q["title"] not in done["questions"]
+        and (goal is None or q["goal"] == goal)]}
+    rows["provisional"] = [{"decision": t, "made": d.get("made"), "confirm_by": d.get("confirm_by")}
+                           for t, d in sorted(_decisions(config).items())
+                           if d.get("provisional") == "true" and t not in done["decisions"]]
+    rows["escalated"] = _escalated(config)                    # the review of #45 (spec 6): the gaps that wait on the owner
+    paged = only or "questions"
+    offset, narrow = max(0, int(offset or 0)), "goal" if goal is None else "offset"
+    start = {k: offset if k == paged else 0 for k in LISTS}
+    out = {"total": len(rows["questions"]), "offset": offset, "provisional_total": len(rows["provisional"]),
+           "escalated_total": len(rows["escalated"])}
+    shown = {k: rows[k][start[k]:start[k] + PAGE] if only in (None, k) else [] for k in LISTS}
 
-    def whole(rows):
-        return dict(out, questions=rows, cut={"of": len(packets), "shown": len(rows), "narrow": narrow})
-    room = MAX_BYTES // 2 if shown else MAX_BYTES               # half is the questions': a page always moves on
-    while out["provisional"] and _size(whole([])) > room:
-        out["provisional"].pop()
-    while out["escalated"] and _size(whole([])) > room:
-        out["escalated"].pop()
-    if shown and _size(whole(shown[:1])) > MAX_BYTES:            # one alone too long: cut short, never left out
-        shown[0] = dict(shown[0], options=_short(shown[0]["options"], 300), default=_short(shown[0]["default"], 200),
-                        undo=_short(shown[0]["undo"], 200), touches=shown[0]["touches"][:2])
-    while len(shown) > 1 and _size(whole(shown)) > MAX_BYTES:
-        shown.pop()
-    out["questions"] = shown
-    if offset + len(shown) < len(packets):
-        out["cut"] = {"of": len(packets), "shown": len(shown), "next_offset": offset + len(shown), "narrow": narrow}
-    return out
+    def whole():
+        got = dict(out, **{k: shown[k] for k in LISTS if only in (None, k)})
+        left = {k: start[k] + len(shown[k]) for k in LISTS if k in got and start[k] + len(shown[k]) < len(rows[k])}
+        if paged in left:
+            got["cut"] = {"of": len(rows[paged]), "shown": len(shown[paged]), "next_offset": left[paged], "narrow": narrow}
+        more = {k: "%d of %d: only=%s, offset %d" % (len(shown[k]), len(rows[k]), k, n) for k, n in left.items() if k != paged}
+        return dict(got, more=more) if more else got
+    others = [k for k in ("provisional", "escalated") if k != paged]
+    while _size(whole()) > MAX_BYTES:                          # the paged list keeps half, and one row at least: a page moves on
+        half = _size(shown[paged]) > MAX_BYTES // 2 and len(shown[paged]) > 1
+        longest = max(others, key=lambda k: _size(shown[k])) if any(shown[k] for k in others) else None
+        if half or longest is None:
+            if len(shown[paged]) < 2:
+                break
+            shown[paged].pop()
+        else:
+            shown[longest].pop()
+    return whole()

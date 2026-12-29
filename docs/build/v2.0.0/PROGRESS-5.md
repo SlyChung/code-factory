@@ -137,3 +137,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K3 and K5, the second review: 5 findings, all real, fixed (five tests failing on the commit before). Questions that
   cannot be read are said to be. A gap raised to him again carries nothing of his first answer, on the page or the record, and the
   vault's order for an answered gap always says so. A gap his own change order closes is not asked of him.
+- 2026-12-29 K3 and K5, the third review: 5 findings, all real, fixed (six tests failing on the commit before). The dashboard, Health,
+  the owner's command and the server's `questions` leave out the same gaps; `questions` pages each of its lists; a refused answer
+  leaves nothing behind for the next question, and an older read, back late, changes nothing.

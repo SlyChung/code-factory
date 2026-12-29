@@ -742,13 +742,15 @@
   var BOARD_COUNTS = "Counts the phase's work orders only; the kit's own orders (merge, mail, answer, gap) are counted on Health.";
   var OWNER_COUNTS = "Counts every order held on you or stuck, the kit's own too, and each gap with you.";
   var HEALTH_COUNTS = "Counts every order, the kit's own (merge, mail, answer, gap) too.";
-  function ownerView(w) {
+  // asked: GET /api/answers, once read: a gap it leaves out is answered, or in a change order of his that waits
+  function ownerView(w, asked) {
+    var open = asked && asked.items ? asked.items.map(answerKey) : null;
     var items = ((w && w.orders) || []).filter(function (o) { return o.hold && MINE.indexOf(o.hold.kind) >= 0; })
       .map(function (o) { return orderItem(w, o.id); })
       .concat((((w && w.unplanned) || {}).with_you || []).map(function (r) {
         return { order: r.gap, task: null, href: "#/board/:unplanned", tone: "you", kind: "gap",
           what: "gap: " + readableLinks(r.missing || "what is missing is not recorded"), age: dur(r.age),
-          action: "answer it here", seconds: r.age || 0 };
+          action: open && open.indexOf("gap:" + r.gap) < 0 ? "with the vault: your answer or change order waits for it" : "answer it here", seconds: r.age || 0 };
       }))
       .sort(function (a, b) { return OWNER_ORDER.indexOf(a.kind) - OWNER_ORDER.indexOf(b.kind) || b.seconds - a.seconds; });
     return { title: "Needs you · " + items.length, items: items, empty: items.length ? null : "Nothing on the board waits on you.",
@@ -760,7 +762,7 @@
   function answerKey(it) { return it.kind + ":" + it.id; }
   function answersView(doc) {
     var items = ((doc && doc.items) || []).map(function (it) {
-      return { since: it.since, key: answerKey(it), kind: it.kind, id: it.id, head: (ANSWER_KIND[it.kind] || it.kind) + (it.by ? ", from " + it.by : ""),
+      return { since: it.since || 0, key: answerKey(it), kind: it.kind, id: it.id, head: (ANSWER_KIND[it.kind] || it.kind) + (it.by ? ", from " + it.by : ""),
         text: it.text || "", why: it.why || "", holds: (it.holds || []).length ? "Holds up " + it.holds.join(", ") : "Holds nothing up",
         age: it.since && doc.now ? dur(Math.max(0, doc.now - it.since)) : "",
         choices: (it.choices || []).map(function (c) { return { text: c, mark: c === it.default ? "the asker's own" : "" }; }) };

@@ -278,6 +278,21 @@ class TheReviews(Answers):
             h.write(text % "owner")
         self.assertNotIn(gid, self.rows())
         self.assertIn("in your change order already", self.refused("gap", gid, "Within a minute."))
+        import floor
+        self.assertEqual(floor.escalated_gaps(self.config(), NOW + 5), [], "nor on Health")
+        r = self.run_board("gap", "answer", gid, "Within a minute.", session=False)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIsNone(self.rec().gaps[gid].get("answer"))
+
+    def test_the_server_s_questions_leave_out_only_what_the_board_does(self):
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "factory_mcp"))
+        import design_tools
+        gid = self.raise_gap()
+        path = os.path.join(self.root, "mail", "keeper", "2026-12-29-x-a-tick.md")
+        for sender, left in (("builders", 1), ("owner", 0)):
+            with open(path, "w") as h:
+                h.write("**From:** %s\n**To:** keeper\n**Gap:** %s\n" % (sender, gid))
+            self.assertEqual(design_tools.questions(self.config())["escalated_total"], left, sender)
 
     def test_a_vault_that_does_not_take_the_write(self):
         q, real = self.ask(), self.board.write_files

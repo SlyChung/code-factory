@@ -1797,7 +1797,9 @@ def escalated_gaps(config, now):
     rec = b.load(config.vault_dir) if b else None
     if rec is None:
         return []
-    rows = [r for r in unplanned.gap_rows(rec) if r["who"] == "owner"]
+    import rulings
+    sent = rulings.in_his_change_order(config, rec)
+    rows = [r for r in unplanned.gap_rows(rec) if r["who"] == "owner" and r["gap"] not in sent]
     with Locked(config, orders=False) as data:
         data["escalated"] = [r["gap"] for r in rows]
     out = []
