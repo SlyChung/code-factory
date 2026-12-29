@@ -658,11 +658,21 @@ def review_43b_owner_shell():
                           ("conda install", "conda install -y numpy"), ("conda env remove", "conda env remove -n toy_builders"),
                           ("mamba create", "mamba create -n x python"), ("in a chain", "cd store && pip install -e ."),
                           ("by an environment's path", "~/miniconda3/envs/toy_x__3/bin/pip install numpy"),
-                          ("by the system's path", "/usr/bin/pip install numpy")):
+                          ("by the system's path", "/usr/bin/pip install numpy"),
+                          ("conda run", "conda run -n toy_x__3 pip install numpy"),
+                          ("conda run python -m pip", "conda run --no-capture-output -p ~/miniconda3/envs/toy_x__3 python -m pip install numpy"),
+                          ("past an option's value", "pip --proxy http://127.0.0.1:1 install numpy"),
+                          ("conda past an option's value", "conda -n toy_x__3 install numpy"),
+                          ("into an environment by --target", "pip install --target ~/miniconda3/envs/toy_x__3/lib/python3.11/site-packages numpy"),
+                          ("a target the text does not fix", "pip install --target \"$(cat where)\" numpy"),
+                          ("--python names an environment", "pip --python ~/miniconda3/envs/toy_x__3/bin/python install numpy"),
+                          ("by conda's own path", "~/miniconda3/bin/pip install numpy")):
             B("v2.0.0 part 2: %s is refused [%s]" % (name, agent), agent, cmd, 2, "INSTALLS")
         for name, cmd in (("pip list", "pip list"), ("pip show", "python -m pip show numpy"), ("conda list", "conda list -n toy_builders"),
                           ("a dry run", "pip install --dry-run numpy"),
-                          ("a throwaway environment's own pip", "/tmp/claude-1/try/bin/pip install numpy"),
+                          ("a throwaway environment's own pip", TMP + "/try/bin/pip install numpy"),
+                          ("into a throwaway folder", "pip install --target %s/lib numpy" % TMP),
+                          ("conda run of a test", "conda run -n toy_x__3 python -m pytest"),
                           ("grep for it", "grep -rn 'pip install' docs/")):
             B("v2.0.0 part 2: %s is not [%s]" % (name, agent), agent, cmd, 0)
         for name, cmd in (("grep for the name", "grep -rn CLAUDECODE bin/"),
@@ -3103,7 +3113,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           review_48b_disguised, review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3204
+CHECKS = 3224
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

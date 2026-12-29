@@ -821,6 +821,9 @@ class Config:
                                   "window only there and ignores any other in silence" % (
                                       self.path, stem, context, CONTEXT_MIN, CONTEXT_MAX))
             env = entry.get("env", "auto" if kind == "trade" else "-")
+            if env == "auto" and kind != "trade":         # v2.0.0 (part 2, K2): an environment of the kit's is built for a room
+                raise ConfigError("%s: agents.%s.env: \"auto\" is a trade's, whose environment the kit builds from the list of versions; "
+                                  "name one, or \"-\" for none" % (self.path, stem))
             if "branch" in entry:                        # v2.0.0 (part 2, K1)
                 raise ConfigError("%s: agents.%s.branch: a branch is a space's now: write it in [spaces.<name>]" % (self.path, stem))
             aliases = entry.get("aliases", [])

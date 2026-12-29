@@ -186,10 +186,73 @@ DECLARED_IN = ("pyproject.toml", "requirements.txt", "setup.cfg", "environment.y
 REQUIREMENT = re.compile(r"\s*(%s)\s*(\[[^\]]*\])?\s*(.*)" % NAME_RE.pattern)
 
 
-def _requirement(text):
-    """`numpy[x] >=1; python_version > "3"` -> (numpy, `>=1`), or None: no library is named. A direct link's words are None."""
-    text = text.split(";")[0]
-    m = REQUIREMENT.fullmatch(re.split(r"\s#", text)[0].strip())
+MARKER = re.compile(r"""\s*(?:([()])|("[^"]*"|'[^']*')|(<=|>=|==|!=|~=|===|<|>|not\s+in\b|in\b)|([A-Za-z_][A-Za-z_.]*))""")
+
+
+def applies(marker, python_):
+    """Whether what is declared for some environments alone (`; python_version < "3.11"`) is declared for this factory's: its Python,
+    this machine. Words it does not know, an extra among them, apply."""
+    import platform
+    here = {"python_version": python_, "sys_platform": sys.platform, "platform_system": platform.system(), "os_name": os.name,
+            "platform_machine": platform.machine()}
+    words, at = [], 0
+    while at < len(marker.rstrip()):
+        m = MARKER.match(marker, at)
+        if not m:
+            return True
+        words.append(next((kind, " ".join(g.split())) for kind, g in zip(("mark", "text", "sign", "name"), m.groups()) if g))
+        at = m.end()
+
+    def one():
+        if words and words[0] == ("mark", "("):
+            words.pop(0)
+            got = either()
+            if not words or words.pop(0) != ("mark", ")"):
+                raise ValueError
+            return got
+        (a, left), (b, sign), (c, right) = words.pop(0), words.pop(0), words.pop(0)
+        if b != "sign" or {a, c} != {"name", "text"}:
+            raise ValueError
+        name, value = (left, right[1:-1]) if a == "name" else (right, left[1:-1])
+        if a == "text":
+            sign = {"<": ">", ">": "<", "<=": ">=", ">=": "<="}.get(sign, sign)
+        if name == "python_full_version":            # whatever its last number
+            return True in (allows(sign + value, python_), allows(sign + value, python_ + ".99"))
+        if name not in here:
+            return True
+        if sign in ("in", "not in"):
+            return (here[name] in re.split(r"[\s,|]+", value)) == (sign == "in")
+        if name == "python_version":
+            return allows(sign + value, python_) is not False
+        return {"==": here[name] == value, "!=": here[name] != value}.get(sign, True)
+
+    def both():
+        got = one()
+        while words and words[0] == ("name", "and"):
+            words.pop(0)
+            got = one() and got
+        return got
+
+    def either():
+        got = both()
+        while words and words[0] == ("name", "or"):
+            words.pop(0)
+            got = both() or got
+        return got
+    try:
+        got = either()
+        return True if words else got
+    except (IndexError, ValueError):
+        return True
+
+
+def _requirement(text, python_=None):
+    """`numpy[x] >=1; python_version > "3"` -> (numpy, `>=1`), or None: no library is named, or it is for another Python than this or
+    another machine. A direct link's words are None."""
+    text, _, marker = re.split(r"\s#", text)[0].partition("; " if " @ " in text else ";")
+    if python_ and marker.strip() and not applies(marker, python_):
+        return None
+    m = REQUIREMENT.fullmatch(text.strip())
     if not m:
         return None
     rest = m.group(3).strip()
@@ -204,13 +267,13 @@ def at_branch(repo, branch):
     return read
 
 
-def declared(read):
+def declared(read, python_=None):
     """[(library, the words after it or None, the file)] a repository declares; what makes it a package is not one. read: a file of
-    it, by its path (at_branch)."""
+    it, by its path (at_branch). python_: the factory's, so what is declared for another alone is left out."""
     out, seen = [], set()
 
     def add(text, where):
-        got = _requirement(text) if isinstance(text, str) else None
+        got = _requirement(text, python_) if isinstance(text, str) else None
         if got:
             out.append((got[0], got[1], where))
 
@@ -275,7 +338,7 @@ def disagreements(config, got, rooms=None):
         if rooms is not None and room not in rooms or room not in globals()["rooms"](config):
             continue
         mine = {n for n, space in got["own"].items() if space == name}
-        for library, words, where in declared(at_branch(s["dir"], s["branch"])):
+        for library, words, where in declared(at_branch(s["dir"], s["branch"]), config.naming["python"]):
             if library in MAKERS or library in mine:
                 continue
             if library == "python":                          # one Python for the product, whatever its last number
@@ -571,9 +634,16 @@ def build(config, env, room, got, brought, commits, log):
 
 def suite(config, name, env, log, minutes):
     """Run a space's whole suite on an environment, in a copy of its branch's newest commit. -> None, or why it is not green."""
+    import spaces
     s = config.spaces[name]
-    if subprocess.run(["git", "-C", s["dir"], "ls-tree", "refs/heads/" + s["branch"]], capture_output=True).stdout.strip() == b"":
-        return None                                      # nothing in it yet
+    why = spaces.why_not(config, name)
+    if why:
+        return why
+    r = subprocess.run(["git", "-C", s["dir"], "ls-tree", "--name-only", "refs/heads/" + s["branch"]], capture_output=True, text=True)
+    if r.returncode and not spaces.has_branch(s["dir"], s["branch"]):
+        return "%s: it has no branch %s (spaces.%s.branch), so nothing shows it still works" % (name, s["branch"], name)
+    if not [f for f in r.stdout.splitlines() if not re.match(r"CLAUDE\.md$|README|LICEN[CS]E|\.git", f)]:
+        return None                                      # nothing in it yet but its page
     if not s["test"]:
         return "%s has no test command (spaces.%s.test), so nothing shows it still works" % (name, name)
     with tempfile.TemporaryDirectory(prefix="versions-") as tmp:
@@ -610,9 +680,10 @@ def recover(config, state):
 
 
 def settled(config, state):
-    """The set in use is said everywhere else: the list's file, and each room's link."""
+    """The set in use is said everywhere else: the list's file, each room's link, and a tag for each version of the project's own."""
     _write(list_path(config), list_text(state["now"]["list"]))
     links(config, state)
+    tag(config, state["now"]["list"], state["now"].get("commits") or {})
     state.pop("writing", None)
     write_state(config, state)
 
@@ -639,7 +710,13 @@ def change(config, order, what, say=lambda line: None, now=None):
     wrong = sorted(touched - set(mine))
     if wrong:
         raise Red("%s is no room with an environment of its own (%s)" % (wrong[0], ", ".join(mine) or "there is none"))
-    touched |= {r for r in mine if not os.path.isfile(python(config, was["rooms"].get(r) or "-"))}
+    there = {r for r in mine if os.path.isfile(python(config, was["rooms"].get(r) or "-"))}
+    touched |= set(mine) - there
+    moved = {n: v for n, v in (what.get("libraries") or {}).items() if v is not None}
+    for room in sorted(there - touched) if moved else ():        # one that has it because another library brings it
+        had = installed(config, was["rooms"][room])
+        if any(n in had and parsed(had[n]) != parsed(v) for n, v in moved.items()):
+            touched.add(room)
     if not touched:
         return []
     room_on_disk(config, touched, was)
@@ -698,10 +775,9 @@ def change(config, order, what, say=lambda line: None, now=None):
                     if name not in got["libraries"]:
                         brought.setdefault(name, version)
         got = dict(got, brought={k: v for k, v in brought.items() if k not in got["libraries"]})
-        import spaces
         red = []
         if what:
-            for name, s in spaces.found(config):
+            for name, s in config.spaces.items():
                 if s["room"] in made:
                     say("testing %s on %s" % (name, made[s["room"]]))
                     why = suite(config, name, made[s["room"]], log, config.versions["test_minutes"])
@@ -721,12 +797,15 @@ def change(config, order, what, say=lambda line: None, now=None):
         raise
     fresh = {"list": got, "rooms": dict({r: e for r, e in was["rooms"].items() if r in mine}, **made), "commits": commits, "order": order,
              "at": state["making"]["at"]}
+    if what:
+        fresh["new"] = sorted(n for n in moved if n not in was["list"]["libraries"])
+    elif state.get("now"):                                # a room more, on the versions in use: the set before stays what it is
+        fresh.update({k: was[k] for k in ("order", "new") if k in was})
     state.pop("making")
-    if state.get("now"):
+    if what and state.get("now"):
         state["before"] = state["now"]
     state["now"], state["writing"] = fresh, True
     write_state(config, state)                           # the one write that makes the change
-    tag(config, got, commits)
     settled(config, state)
     return sorted(made)
 
@@ -734,6 +813,8 @@ def change(config, order, what, say=lambda line: None, now=None):
 def tag(config, got, commits):
     """Each version of the project's own libraries is a tag in its space: the kit's, once the change is made."""
     for name, commit in commits.items():
+        if got["own"].get(name) not in config.spaces:
+            continue
         repo, ref = config.spaces[got["own"][name]]["dir"], "%s-%s" % (name, got["libraries"][name])
         if subprocess.run(["git", "-C", repo, "rev-parse", "--verify", "--quiet", "refs/tags/" + ref], capture_output=True).returncode:
             subprocess.run(["git", "-C", repo, "tag", ref, commit], capture_output=True)
@@ -783,7 +864,7 @@ def session_env(config, stem):
 
 def behind(config, stem):
     """Whether an agent's session runs on an environment that is not its room's any more."""
-    if (config.agents.get(stem) or {}).get("env") != "auto":
+    if ((getattr(config, "agents", None) or {}).get(stem) or {}).get("env") != "auto":     # a reader's own few settings
         return False
     now = ((read_state(config).get("now") or {}).get("rooms") or {}).get(stem)
     was = session_env(config, stem)
@@ -791,8 +872,8 @@ def behind(config, stem):
 
 
 def for_a_change(rec, o):
-    """Whether an order waits, or waited, for a change of version: it goes on once its room has the new one."""
-    return any(l.get("kind") == "order" and (rec.orders.get(l.get("id")) or {}).get("kind") == "version" for l in o.get("links") or [])
+    """Whether an order waits for a change of version: it goes on once its room has the new one, where it is picked again."""
+    return any(l.get("kind") == "order" and not l.get("over") and (rec.orders.get(l.get("id")) or {}).get("kind") == "version" for l in o.get("links") or [])
 
 
 def begun(rec, o):
@@ -804,8 +885,17 @@ def begun(rec, o):
 
 def holds(config, rec, stem, o):
     """Why an agent's order waits: its session is on the versions before the last change. An order begun there ends there."""
+    import board
     if begun(rec, o) or not behind(config, stem):
         return None
+    todo, seen = [x for x in rec.orders.values() if x.get("agent") == stem and x["status"] == "held" and begun(rec, x)], set()
+    while todo:                                          # what an order begun there waits for is done there too, or neither ends
+        for kind, i in board.unresolved(rec, todo.pop()):
+            if i == o["id"]:
+                return None
+            if kind == "order" and i not in seen and i in rec.orders:
+                seen.add(i)
+                todo.append(rec.orders[i])
     return "%s waits: the versions changed, and %s's session is on those before: it is started again on the new ones once what it began " \
            "is done" % (o["id"], stem)
 
@@ -871,13 +961,18 @@ def give_up(config, oid, why, who, now):
     def apply(rec, o):
         if o.get("kind") != "version":
             raise board.Refused("withdraw: %s is no change of version: name the order that replaces it, --replaced-by <wo>" % oid)
-        if o["status"] == "picked":
+        if o["status"] == "picked" and (not mine or (state.get("now") or {}).get("order") == oid):
             raise board.Refused("withdraw: %s is under way: it ends by itself, done or stuck" % oid)
         if not (why or "").strip():
             raise board.Refused("withdraw: say why, --why \"<why>\"")
         board._move(o, "withdrawn", "withdraw", now)
         o["ended"] = why.strip()
-    board._order_change(config.vault_dir, oid, who, now, "withdraw", apply)
+    with only_one(config) as mine:                       # one that waits, for room on the disk say, is under way for nobody
+        state = read_state(config)
+        board._order_change(config.vault_dir, oid, who, now, "withdraw", apply)
+        if mine and (state.get("waits") or {}).get("order") == oid:
+            del state["waits"]
+            write_state(config, state)
 
 
 def waiting(rec):
@@ -920,7 +1015,6 @@ def work(config, now=None, say=lambda line: None):
             state = read_state(config)
             red = None
             if (state.get("now") or {}).get("order") != oid:          # else it was made, and the kit stopped before it said so
-                before = in_use(config)["libraries"] if state.get("now") else read_list(list_path(config))["libraries"]
                 try:
                     change(config, oid, o["change"], say, now)
                 except (Waits, OSError, subprocess.SubprocessError) as problem:
@@ -930,13 +1024,14 @@ def work(config, now=None, say=lambda line: None):
                     return out + [(oid, "waits: %s" % problem)]
                 except Red as problem:
                     red = str(problem)
-                else:
-                    told = [{"t": clock(), "library": n, "version": v, "by": o.get("by"), "why": o.get("why"), "order": oid,
-                             "rooms": sorted(r for r, names in in_use(config)["rooms"].items() if n in names)}
-                            for n, v in sorted(o["change"]["libraries"].items()) if v is not None and n not in before]
-                    with open(news_path(config), "a", encoding="utf-8") as h:
-                        h.writelines(json.dumps(n, sort_keys=True) + "\n" for n in told)
             state = read_state(config)
+            told = {n["library"] for n in news(config) if n["order"] == oid}
+            fresh = [] if red else [n for n in state["now"].get("new") or [] if n not in told]
+            if fresh:
+                with open(news_path(config), "a", encoding="utf-8") as h:
+                    h.writelines(json.dumps({"t": clock(), "library": n, "version": o["change"]["libraries"][n], "by": o.get("by"), "why": o.get("why"),
+                                             "order": oid, "rooms": sorted(r for r, names in in_use(config)["rooms"].items() if n in names)},
+                                            sort_keys=True) + "\n" for n in fresh)
             if state.pop("waits", None):
                 write_state(config, state)
             if red:
@@ -969,6 +1064,7 @@ def versions_pass(config, now, start=start_work, restart=None, running=None):
     way; an environment nothing uses goes. -> [(name, what)]"""
     import board
     import fleetfresh
+    import halt
     out = []
     if not board.exists(config.vault_dir):
         return out
@@ -978,7 +1074,8 @@ def versions_pass(config, now, start=start_work, restart=None, running=None):
     if stopped:
         import floor
         floor.find(config, "versions", "%s waits: %s" % (stopped["order"], stopped["why"]), now, cause={"kind": "versions"})
-    if (todo or state.get("making") or state.get("writing")) and now - (stopped.get("at") or 0) >= 60 * config.versions["retry_minutes"]:
+    if (todo or state.get("making") or state.get("writing")) and halt.elapsed(
+            config, stopped.get("at") or 0, now) >= 60 * config.versions["retry_minutes"]:
         with only_one(config) as mine:
             pass
         if mine and todo:
@@ -990,7 +1087,7 @@ def versions_pass(config, now, start=start_work, restart=None, running=None):
                     recover(config, read_state(config))
     restart = restart or (lambda stem: fleetfresh.restart(config, stem))
     running = running or (lambda stem: fleetfresh.is_running(config, stem))
-    kept = []
+    kept = [o["env"] for o in rec.orders.values() if o.get("env") and o["status"] not in ("done", "withdrawn")]
     for stem in rooms(config):
         env = session_env(config, stem)
         if env and running(stem):

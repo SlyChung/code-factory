@@ -126,7 +126,7 @@ class Long(Real):
         self.run_up("restart", "store")
         with open(path) as h:
             self.assertNotIn("section-1", h.read())
-        self.assertEqual(sorted(os.listdir(folder)), ["store.lock", "store.sh"])
+        self.assertEqual(sorted(os.listdir(folder)), ["store.env", "store.lock", "store.sh"])
 
     def test_a_launch_file_that_cannot_be_written_starts_nothing(self):
         tools = self.config().at_root(self.config().layout["tools_dir"])
@@ -555,7 +555,7 @@ class Failed(Real):
         self.write_toml("start_seen_seconds = 20\n")
         after = os.path.join(self.sb, "after")
         code, err, answer = self.while_its_environment_is_made(
-            "CLAUDE_ARGS=x UP up builders > %s.out 2>&1 9>&- && : > %s.0 || echo $? > %s & sleep 2; UP down builders" % (
+            "setsid bash -c \"CLAUDE_ARGS=x UP up builders > %s.out 2>&1 9>&- && : > %s.0 || echo 1 > %s\" & sleep 2; UP down builders" % (
                 after, after, after))
         self.assertTrue(self.wait_for(lambda: os.path.exists(after) or os.path.exists(after + ".0")))
         with open(after + ".out") as h:

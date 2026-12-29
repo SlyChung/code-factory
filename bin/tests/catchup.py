@@ -585,9 +585,11 @@ class Running(Factory):
                     '>/dev/null 2>&1 & ;; esac\nfi\nexec %s "$@"\n' % os.path.join(bin_, "tmux"))
         os.chmod(os.path.join(listen, "tmux"), 0o755)
         self.up_path = os.pathsep.join([listen, bin_, os.environ["PATH"]])
-        with open(self.toml, "a") as h:
-            h.write('\n[launcher]\nstagger_seconds = 0\nstop_timeout_seconds = 1\n\n[ops]\nconda_envs_dir = "%s"\n'
-                    % os.path.join(self.sb, "envs"))
+        with open(self.toml) as h:
+            text = h.read()
+        with open(self.toml, "w") as h:
+            h.write(text.replace("\n[ops]\n", '\n[ops]\nconda_envs_dir = "%s"\n' % os.path.join(self.sb, "envs"))
+                    + "\n[launcher]\nstagger_seconds = 0\nstop_timeout_seconds = 1\n")
 
     def factory_up(self, *args, **env):
         """The kit's own `factory up` (bin/factory-up), on this factory, with the fakes. -> (code, stdout, stderr)."""

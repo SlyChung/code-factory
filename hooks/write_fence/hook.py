@@ -68,6 +68,10 @@ GIT_TEXT_OPTIONS = {"commit": ("-m", "--message"), "log": ("--grep", "--grep-ref
                     "shortlog": ("--grep",)}
 PREFIX_EXPANSION_RE = re.compile(r"\$\{!([A-Za-z0-9_]*)[@*]\}")
 GREPS = ("grep", "egrep", "fgrep", "zgrep", "rg")    # may name it as a pattern: they run nothing (rg but --pre)
+# v2.0.0 (part 2, K2): the options that take a value before pip's or conda's own verb
+PIP_VALUES = ("--proxy", "--log", "--cache-dir", "--python", "--retries", "--timeout", "--exists-action", "--trusted-host", "--cert",
+              "--client-cert", "--keyring-provider", "--use-feature", "--use-deprecated", "--resume-retries")
+CONDA_VALUES = ("-n", "--name", "-p", "--prefix", "--cwd", "-r", "--root-prefix", "--rc-file", "--log-level", "-e", "--env")
 GIT_OPTIONS_WITH_VALUES = ("-C", "--git-dir", "--work-tree", "--namespace", "-c", "--config-env")
 ENV_SWITCHERS = ("sudo", "su", "runuser", "doas")    # each starts its command in an environment of its own
 # what starts a process outside the agent's session, so its parents are not the agent's (the second review of #43)
@@ -1281,21 +1285,59 @@ class Fence:
         """INSTALLS (v2.0.0, part 2, K2), for agents: nothing goes into, or out of, an environment but by an order for a change of
         version. A pip called by its own path outside the factory's environments is a throwaway one's, and passes."""
         envs = os.path.realpath(os.path.expanduser(os.path.expandvars(self.config.ops["conda_envs_dir"])))
+
+        def place(path, cwd):                        # None: the text does not fix it
+            return None if not path or "$" in path or "`" in path else os.path.realpath(os.path.join(cwd or "/", os.path.expanduser(path)))
+
+        def split(args, values):                     # (options with their values, the words from the first that is neither)
+            given, i = {}, 0
+            while i < len(args) and args[i].startswith("-"):
+                name, eq, value = args[i].partition("=")
+                if not eq and name in values:
+                    i += 1
+                    value = args[i] if i < len(args) else ""
+                given[name] = value
+                i += 1
+            return given, args[i:]
         for c in scan.commands:
             name, args, word = c.name, list(c.args), c.word
+            if name in ("conda", "mamba", "micromamba"):
+                rest = split(args, CONDA_VALUES)[1]
+                if rest[:1] == ["run"]:                  # what it runs, in an environment of the factory's or its own
+                    rest = split(rest[1:], CONDA_VALUES)[1]
+                    if not rest:
+                        continue
+                    name, args, word = os.path.basename(rest[0]), rest[1:], rest[0] if "/" in rest[0] else ""
+                elif any(v in ("create", "install", "update", "upgrade", "remove", "uninstall", "rename") for v in rest[:2]):
+                    args = rest
+                else:
+                    continue
             if re.fullmatch(r"python[0-9.]*", name) and "-m" in args:
                 args = args[args.index("-m") + 1:]
                 name = args.pop(0) if args else ""
             if name == "uv" and args[:1] == ["pip"]:
                 name, args, word = "pip", args[1:], ""
-            verbs = [a for a in args if not a.startswith("-")]
-            if re.fullmatch(r"pip[0-9.]*", name) and verbs[:1] in (["install"], ["uninstall"]):
-                at = os.path.realpath(os.path.join(c.cwd or "/", os.path.dirname(word))) if "/" in word else envs
-                own = not (at + os.sep).startswith(envs + os.sep) and at not in ("/bin", "/usr/bin", "/usr/local/bin")
-                if own or "--dry-run" in args or any(a in ("-t", "--target") or a.startswith("--target=") for a in args):
+            if re.fullmatch(r"pip[0-9.]*", name):
+                given, verbs = split(args, PIP_VALUES)
+                if verbs[:1] not in (["install"], ["uninstall"]) or "--dry-run" in verbs:
                     continue
-            elif not (name in ("conda", "mamba", "micromamba") and any(v in (
-                    "create", "install", "update", "upgrade", "remove", "uninstall", "rename") for v in verbs[:2])):
+                into, i = None, 0
+                for i, a in enumerate(verbs):            # --target puts it there, whichever pip it is
+                    if a in ("-t", "--target"):
+                        into = verbs[i + 1] if i + 1 < len(verbs) else ""
+                    elif a.startswith("--target="):
+                        into = a.partition("=")[2]
+                at = given["--python"] if "--python" in given else word if "/" in word else None
+                if into is not None:
+                    at = place(into, c.cwd)
+                elif at is not None:
+                    at = place(os.path.dirname(at) or at, c.cwd)
+                if at and not self.under(at, envs) and any(self.under(at, own) for own in [self.tmp, self.scratch] + self.repos if own):
+                    continue
+                verbs = verbs or args
+            elif name in ("conda", "mamba", "micromamba"):
+                verbs = args
+            else:
                 continue
             raise Refusal("INSTALLS", "`%s %s`: no agent installs into an environment; lane missed: ask for the change, `factory board "
                           "add version <library>==<version> --why \"<why>\"`, and wait for it, `factory board wait <wo> --on <that order>`. "

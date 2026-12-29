@@ -95,6 +95,7 @@ SLOW_MIN = 60.0                          # ... and at least this many seconds is
 LINE = 30.0                              # v22.1 (K7): a test file recorded over this many seconds fails the run ...
 # ... unless it is named here with why it takes as long as it does. The seconds are those of a 4-core machine, 2026-12-24.
 LONG = {
+    "bin/tests/test_v2_0_0_versions.py": "83: real environments made, installed into by pip and tested on, some hundred of them",
     "bin/tests/test_v20_day.py": "500: the simulated day, three times over; its length is what it tests",
     "bin/tests/test_v21_8_launch.py": "430: some 60 real starts of factory-up in a real tmux, each waited for until claude is up",
     "bin/tests/test_v20_wayback.py": "128: an install killed after each of its steps, taken back and made again",

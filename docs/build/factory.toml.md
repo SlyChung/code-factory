@@ -94,7 +94,7 @@ folder as `factory new` makes an agent, and writes its `[agents.planner]` table.
 | `type` | required, except in a table named `vault`, `planner` or `inspector` | `vault`, `planner`, `inspector`, `trade`, `millwright`. `specialist` is refused since v10: write `trade` (a crew of one repository); `orchestrator` is read as retired since v19.3 |
 | `dir` | `"<stem>"`; the core three: as above | working directory and fence lane |
 | `also_dirs` | `[]` | further lanes the agent owns |
-| `env` | `"auto"` for a trade, else `"-"` | `auto` = `<slug>_<stem>`; `-` = none; else that env |
+| `env` | `"auto"` for a trade, else `"-"` | `auto` = `<slug>_<stem>`, a trade's alone (v2.0.0): the kit builds it from the list of versions; `-` = none; else that env |
 | `model` | by type (BRIEF) | `opus` for the vault and the planner, `sonnet` otherwise; the planner's model by job is `[planner]`'s |
 | `context` | by type (BRIEF) | 400000 for the vault, the planner (v19.3) and the millwright; 200000 for the inspector (v17.8: the two on Sonnet re-read less each request); 150000 for a trade (v16.7: its main session coordinates, its subagents do the heavy reading). A whole number from 100000 to 1000000 (v15.4: Claude Code ignores any other window) |
 | `subagent_models` | none (v15): a subagent's model, `{ review = "haiku" }`, for one of its type's subagents: a trade's, the vault's (`reader`, `scribe`, `mail-clerk`), the planner's or the inspector's, each listed with its default in the table below (v19.4); refused for a type with none; `opus`, `sonnet`, `haiku`, `fable` or `inherit`. `factory apply settings` writes the definition with that one `model:` line; `verify` checks it so | none |

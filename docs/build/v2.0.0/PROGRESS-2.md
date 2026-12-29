@@ -61,3 +61,9 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   (`inspections.work_brief`), and an inspection reads it as the commit has it and may deny for one left false (`page false`).
   8 new tests, for a function and a command answer that were not there. Decided: the import line of a room whose folder is the
   repository is no word of the page; `factory repo-new` commits the template, for the owner or the trade to fill in.
+- 2026-12-29 v2.0.0 part 2, K2 and K3, the first review (13 findings, all real, each with a test that failed first): a room that has a
+  library only because another brings it moves with the change; a space that cannot be tested makes a change red, and one with nothing
+  but its page does not; what is declared for another Python or machine alone is left out; a new room leaves the set before as it is; the
+  kit stopped before it tagged or told does both; a change that waits for room on the disk can be given up; an environment an order
+  names stays; an agent whose order waits on another of its own is not locked; `factory board show` says why a change failed; the fence
+  reads `conda run` and options with values; `env = "auto"` is a trade's alone. The fence's lines are 3,224.

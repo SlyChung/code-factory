@@ -156,7 +156,7 @@ class NewTests(Factory):
         self.assertEqual(os.listdir(self.P("correspondence/boss")), [], "no letter to the planner")
         self.assertTrue(all(name.endswith("-owner-agent-new-readers.md") for name in letters), letters)
         self.assertIn("poke owed to keeper", out)
-        self.assertIn("environment toyworks_readers: not yet", out)
+        self.assertIn("9  its environment: `factory up readers` builds it from the list of versions", out)
 
     def test_factory_toml_gains_only_the_agent_s_table(self):
         before = self.read("factory.toml")
@@ -340,16 +340,6 @@ class NewTests(Factory):
         self.assertNotIn("{{", rest)
         for name in ("test-maker", "implementation", "review", "triage"):
             self.assertTrue(os.path.isfile(self.P("store/.claude/agents/%s.md" % name)))
-
-    def test_environment_made_when_code_is_declared(self):
-        os.makedirs(self.P("readers"))
-        with open(self.P("readers/requirements.txt"), "w") as h:
-            h.write("")
-        code, out = self.run_cmd("fleet-agent-new", "trade", "readers", "--dir", "readers", "--apply")
-        self.assertEqual(code, 0, out)
-        self.assertIn("ok   9  environment toyworks_readers at Python 3.10", out)
-        with open(self.calls) as h:
-            self.assertIn("conda create -y -n toyworks_readers python=3.10", h.read())
 
     def test_running_session_is_poked(self):
         with open(self.sessions, "w") as h:
