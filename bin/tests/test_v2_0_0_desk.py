@@ -82,7 +82,7 @@ class OneNoticeAThing(Desk):
         (title, notes), = self.cards()
         self.assertEqual(title, "%s \u00b7 Which clock should the store read?" % q)
         for line in ("The store reads one of two clocks.", "Holds up: %s." % ", ".join(sorted(["p1-t2-builders", self.wo], key=self.D.naming.sort_key)),
-                     "Choices: the tick clock (the asker's default); the wall clock.", "Answer: on the factory's dashboard, under Needs you."):
+                     "Choices: the tick clock (the asker's default); the wall clock.", "Answer: on the factory's dashboard: Board, under To answer."):
             self.assertIn(line, notes)
 
     def test_ten_questions_in_a_minute_are_one_session_and_ten_notices(self):

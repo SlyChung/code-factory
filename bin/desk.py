@@ -111,7 +111,7 @@ def _asked(config):
     out = []
     for r in owneranswers.on_board(config, letters=True) + owneranswers.in_vault(config, his=True):
         at = "in Mail on the factory's dashboard" if r.get("letter") else (
-            "on the factory's dashboard, under Needs you" if config.monitor.get("handled", True) else
+            "on the factory's dashboard: Board, under To answer" if config.monitor.get("handled", True) else
             "in your own terminal: factory board %s %s \"<your answer>\"" % (
                 "gap answer" if r["kind"] == "gap" else "answer", r["id"]) if r["kind"] != "vault" else "with a letter to the vault")
         out.append(_item("%s %s" % (r["kind"], r["id"]), r["kind"], r["id"], r["text"], why=r["why"], holds=r["holds"],

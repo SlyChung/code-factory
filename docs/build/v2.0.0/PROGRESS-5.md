@@ -204,3 +204,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   in `bin/tests` (no such module), 5 of 5 of the read hook's, 5 of 5 of the settings', the 17 fence checks and 1 page test fail there.
   After: 55, 5, 5 and 17 pass. The read hook's test found the desk's own four commands refused, as the scanner takes any command's
   words for possible files. Decided: OPEN Q43. Next: a quick run, the reviews, a full run, one real run.
+- 2026-12-29 K3 and K5, the full run of abf11469 as an ordinary user, 4 workers: 10,629 run, 10,624 passed, 0 failed, 5 skipped (the
+  retired verdict template; no real CLI; `/usr/bin/python3` found by its path; no Python 3.10; no Playwright). Pull request 83, on top of 81.
