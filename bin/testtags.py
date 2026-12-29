@@ -12,8 +12,9 @@ import copy
 import re
 import subprocess
 
-# where: path::Class::name. tags: {(requirement, existing, run)}. body: what the test does, its tags apart. line: its first
-Test = collections.namedtuple("Test", "where tags body line")
+# where: path::Class::name. tags: {(requirement, existing, run)}. body: what the test does, its tags apart. line: its first.
+# For one a class takes from another of its file, written: the tags it bears there, and adds: what the class that takes it adds, as text
+Test = collections.namedtuple("Test", "where tags body line written adds", defaults=(frozenset(), ""))
 FILE_RE = re.compile(r"(?:^|/)(?:test_[^/]*|[^/]*_test)\.py$")
 TAG_RE = re.compile(rb"\bmark\.req\b|\breq\s*\(")        # in a file of another name (`tests.py`): a repository says which it runs
 PLAIN = ("object", "dict", "list", "set", "tuple", "str", "int", "Exception", "ValueError", "RuntimeError")     # a base that is no case
@@ -161,7 +162,8 @@ def _tests(tree, path):
         """A name defined twice, in the two branches of an `if`: one test that does what each says, and tagged only where both are."""
         had = out.get(where)
         none = frozenset() if had is None or bool(had.tags) == bool(t.tags) else frozenset([(UNREAD, False, None)])
-        out[where] = t if had is None else Test(where, had.tags | t.tags | none, had.body + "\n" + t.body, had.line)
+        out[where] = t if had is None else Test(where, had.tags | t.tags | none, had.body + "\n" + t.body, had.line, (
+            had.written | t.written) if had.written and t.written else frozenset(), had.adds + "\n" + t.adds)
 
     def holds(c):
         return any(isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef)) and x.name.startswith("test") for x in ast.walk(c))
@@ -174,15 +176,13 @@ def _tests(tree, path):
         """lent: in a class that is not run by itself, whose tests a class of another file may take: the tagged ones are read, under
         its own name. again: the classes given twice where this stands, which is a part of what each of their tests does. given: the
         tests the class has already, from itself or a base before this one. taken: (the tags of the base this is, as text what the
-        class adds to it): a test tagged in its own class is read there, and here only as taken from it."""
+        class adds to it)."""
         again = _again(body).union(again)
         last = {n.name: n for n in body if isinstance(n, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))}
         for n in body:
             if last.get(getattr(n, "name", None), n) is not n:                # defined again below: this one never runs
                 continue
             if isinstance(n, ast.ClassDef):
-                if taken:                         # a class inside a base is read with the base
-                    continue
                 every, had = held(n), set()
                 named = {getattr(y, "name", "") for z in every for y in z.body}
 
@@ -193,8 +193,7 @@ def _tests(tree, path):
                 for c in every if collected(n) else [n]:
                     walk(c.body, prefix + [n.name], tags | tags_on(every), on(every), lent or not collected(n), given=frozenset(had),
                          taken=None if c is n else (tags | tags_on(held(c)), on([x for x in every if x not in held(c)]) + ["from class " + c.name]))
-                    had |= {x.name for y in c.body for z in _outside(y) for x in [z, *ast.iter_child_nodes(z)] if isinstance(
-                        x, (ast.FunctionDef, ast.AsyncFunctionDef))} | {getattr(y, "name", "") for y in c.body}
+                    had |= {getattr(y, "name", "") for y in c.body}          # one under a condition leaves the base's for when it is false
             elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name.startswith("test"):
                 if n.name in given:
                     continue
@@ -204,8 +203,8 @@ def _tests(tree, path):
                 if lent:
                     borne.add(where)
                 n = _Untagged(names, marked).visit(copy.deepcopy(n))        # a class may share it with another
-                put(where, Test(where, frozenset(tags | bears), "\n".join(
-                    taken[1] if taken and taken[0] | bears else above + [ast.dump(n)]), line))
+                put(where, Test(where, frozenset(tags | bears), "\n".join(above + [ast.dump(n)]), line, *(
+                    (frozenset(taken[0] | bears), "\n".join(taken[1])) if taken else ())))
             elif not isinstance(n, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):          # under a condition, a `try`, a `with` or a loop: which, and where in it, is its own
                 on = [type(n).__name__] + [ast.dump(x) for x in (getattr(n, "test", None), getattr(n, "iter", None)) if x is not None] + [
                     ast.dump(x.context_expr) for x in getattr(n, "items", []) if isinstance(x, ast.withitem)]

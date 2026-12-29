@@ -250,3 +250,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K4 and K5, the thirty-fourth review: 2 findings, both real and fixed (2 tests failing on the code before). The reading of tests one
   class takes from another is one rule now: what a test does is read where it is written, and the class that takes it says only what
   it adds or gives again.
+- 2026-12-29 K4 and K5, the thirty-fifth review: 4 findings, all real and fixed (2 tests failing on the code before): a test one class takes
+  from another is read whole under each, and where only the requirement of the class it is written in changed, it may change under
+  the others too. The tests of the reviews from the twenty-sixth are in `test_v2_0_0_spec_reading.py`, to keep each file under 30 s.

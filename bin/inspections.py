@@ -641,9 +641,10 @@ def tests_wrong(config, rec, o, asked, commit, path):
     before = testtags.before(path, commit, first)
     for was, now in got["frozen"]:
         tags = specreqs.meant(was.tags, old)
-        of = {t[0] for t in tags}
-        if of <= changing or now is not None and now.body == was.body and testtags.only_more(tags, specreqs.meant(now.tags, old)) and {
-                t for t in tags if t[0] not in changing} <= specreqs.meant(now.tags, old):        # an old tag may give way to what it proves
+        of, written = {t[0] for t in tags}, {t[0] for t in specreqs.meant(was.written, old)}
+        same = now is not None and (now.body == was.body or bool(written) and written <= changing and now.adds == was.adds)
+        if of <= changing or same and testtags.only_more(tags, specreqs.meant(now.tags, old)) and {        # or taken from a class whose
+                t for t in tags if t[0] not in changing} <= specreqs.meant(now.tags, old):       # test may change; an old tag may give way
             continue
         if not (before and testtags.holds(path, before, was)) and _never_taken(rec, here, path, was, of):
             continue                                      # no inspector took it yet: it came in under a confirm of something else
