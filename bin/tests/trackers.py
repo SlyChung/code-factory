@@ -77,6 +77,7 @@ class Tracker:
         self.refuse = None                   # a tool's own refusal, said
         self.status = None                   # an HTTP status answered instead of anything
         self.fails = {}                      # {a tool or a method: (HTTP status, JSON-RPC code)} answered for it
+        self.closed_too = False              # its search finds closed tasks too
         self.wrap = False                    # its tools answer in one text, as a library wraps it
         self.mirror = False                  # the tool wants an argument in a header too
         self.no_id = False                   # it takes a task and does not say which it is
@@ -192,7 +193,7 @@ class Tracker:
             self.tasks.append(t)
             return {"ok": True} if self.no_id else {"task": t}
         if name == "find_tasks":
-            return {"tasks": [t for t in self.open_tasks() if a.get("text", "") in (t["notes"] or "")
+            return {"tasks": [t for t in (self.tasks if self.closed_too else self.open_tasks()) if a.get("text", "") in (t["notes"] or "")
                               and ("label" not in a or a["label"] in t["labels"])]}
         t = next(t for t in self.tasks if t["id"] == a["id"])
         if name == "finish_task":

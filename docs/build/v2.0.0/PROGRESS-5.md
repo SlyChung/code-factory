@@ -13,3 +13,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   put back an old record of what is up; a caller that waits looked too soon and posted twice; a notice settled just before
   it was sent went up; looking for one found another's (`{key}` is now a word of its own); a changed address used the old
   tracker's ids; a busy tracker counted as one that refuses; two kinds of older server could not be read.
+- 2026-12-29 K1, the second review: 13 findings, all real. Most were in how a post's state was kept, so that part of
+  `bin/tracker.py` was written again, simpler: an entry says what is wanted, its cards what is on the tracker, and each step
+  brings the one to the other. 15 of the 72 tests failing on the commit before (12 of the 13 new ones; 3 old ones read the
+  record's new shape). The status file's new test found a fault no review did: the monitor could not have started, its
+  `Site` taking no `tracker`. Decided: a line of progress is recorded as sent before the call, and sent once or not at all.

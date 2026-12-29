@@ -35,7 +35,7 @@ The first three are required; the last three come together or not at all. Two mo
 (`{id}`, `{line}`), a document sent back with its task left open, and `[tracker.kit]` (as `notice`), where a notice
 about the kit itself goes.
 
-`{key}` in `args` is the notice's own reference, twelve letters and digits no other notice has (never the tracker's key). An answer is read at a dotted path, a
+`{key}` in `args` is twelve letters and digits, new each time a notice is put up, to find it by (never the tracker's key). An answer is read at a dotted path, a
 number for a place in a list: `task.id`, `tasks.0.id`.
 
 ```toml
@@ -77,6 +77,8 @@ The other settings, with their defaults, are in [the settings reference](build/f
 - **Slow:** an answer is waited for `timeout_seconds`. Nothing else in the factory waits.
 - **An answer lost:** the notice may be up. It is looked for (`find`) after 10 minutes, or you are told; it is never
   just sent again.
+- **Not taken down:** a tracker that fails at it is asked until it does it. One that refuses five times is asked no more,
+  and a letter says the notice is yours to take down.
 - **A notice changed:** the old one is taken down and the new one put up, so there is one for each thing.
 
 ## What leaves the factory

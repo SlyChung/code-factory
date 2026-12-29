@@ -17,7 +17,7 @@ import json
 import re
 import ssl
 import time
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 MODERN, LEGACY = "2026-07-28", "2025-11-25"
 META = "io.modelcontextprotocol/"
@@ -82,7 +82,7 @@ class Client:
         self.host, self.port = parts.hostname, parts.port
         self.target = (parts.path or "/") + ("?" + parts.query if parts.query else "")
         self.header, self.secret = header, secret
-        self.clock, self.until = clock, clock() + timeout
+        self.clock, self.timeout, self.until = clock, timeout, clock() + timeout
         self.version = self.session = None
         self.n = 0
         self.schemas = None
@@ -97,8 +97,8 @@ class Client:
     def clean(self, text):
         """Text of the tracker's for a person: one line, short, the key out of it."""
         text = str(text)
-        if self.secret:
-            text = text.replace(self.secret, KEY_SHOWN)
+        for secret in {self.secret, quote(self.secret, safe="")} if self.secret else ():
+            text = text.replace(secret, KEY_SHOWN)
         text = " ".join("".join(c if c.isprintable() else " " for c in text).split())
         return text[:200] + ("..." if len(text) > 200 else "")
 
@@ -296,7 +296,9 @@ class Client:
         return out
 
     def call(self, name, args):
-        """One tool's answer, a table: its structured content, else its text read as JSON, else {"text": it}."""
+        """One tool's answer, a table: its structured content, else its text read as JSON, else {"text": it}. Each call has
+        the whole of the time allowed."""
+        self.until = self.clock() + self.timeout
         asked = {"name": name, "arguments": args}
         try:
             got = self.ask("tools/call", asked)

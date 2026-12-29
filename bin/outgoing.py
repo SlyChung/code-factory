@@ -41,12 +41,9 @@ def secret_files(config):
 
 def _values(path):
     """The values in one such file worth looking for: each of a setting named like a secret, else a long mixed one; a
-    file of one bare line is that line."""
-    try:
-        with open(path, encoding="utf-8", errors="replace") as h:
-            lines = h.read(READ_MOST).splitlines()
-    except OSError:
-        return
+    file of one bare line is that line. OSError when it cannot be read."""
+    with open(path, encoding="utf-8", errors="replace") as h:
+        lines = h.read(READ_MOST).splitlines()
     lines = [s for s in lines if s.strip() and not s.lstrip().startswith("#")]
     for line in lines:
         m = ENV_LINE.match(line)
@@ -91,9 +88,13 @@ def _ipv6(text):
 
 def refusal(config, text):
     for path in secret_files(config):
-        for value in _values(path):
-            if value in text:
+        try:
+            if any(value in text for value in _values(path)):
                 return "a value kept in one of the factory's secret files"
+        except FileNotFoundError:
+            continue
+        except OSError:                           # what it holds is not known, so neither is whether the text does
+            return "what may be a secret, as one of the factory's secret files cannot be read"
     if EMAIL_RE.search(text):
         return "an email address"
     if closing.reads_as_secret(text):

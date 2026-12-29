@@ -92,6 +92,9 @@ class Base(unittest.TestCase):
     def pass_(self, now=NOW):
         return tracker.flush(self.config, now)
 
+    def cards(self, key, up=False):
+        return [c for c in (tracker._entry(self.config, key) or {}).get("cards") or () if c.get("up") or not up]
+
     def health(self):
         return tracker.health_at(tracker.posts_path(self.config), tracker.is_set(self.config))
 
@@ -235,7 +238,7 @@ class ItsBadDays(Base):
             self.assertEqual(fleetwatch.tracker_pass(self.config, NOW), [])
             self.assertLess(time.monotonic() - began, 2.5)
         until = time.monotonic() + 25
-        while time.monotonic() < until and not (tracker._entry(self.config, "q1") or {}).get("up"):
+        while time.monotonic() < until and not self.cards("q1", up=True):
             time.sleep(0.1)
         self.assertEqual(len(self.far.tasks), 1)
         tracker.RUNNING.pop().wait()
@@ -265,7 +268,7 @@ class ItsBadDays(Base):
         self.pass_(NOW + MIN)
         self.assertEqual(self.far.calls[-1][0], "add_task", "it may still be landing")
         self.pass_(NOW + 11 * MIN)
-        self.assertTrue(tracker._entry(self.config, "q1")["up"]["id"])
+        self.assertEqual(self.cards("q1")[0]["id"], "T-1")
         tracker.settled(self.config, "q1", NOW + HOUR)
         self.pass_(NOW + HOUR)
         self.assertEqual((len(self.far.tasks), self.far.open_tasks(), self.letters()), (1, [], []))
@@ -338,6 +341,7 @@ class ItsBadDays(Base):
         for h in range(1, 8):
             self.pass_(NOW + h * HOUR)
         self.assertEqual(tracker.read(tracker.posts_path(self.config))["posts"], {})
+        self.assertIn("yours to take down", self.letters()[0])
 
     def test_the_wrong_key(self):
         self.put_key(self.config, "another-key")
@@ -497,7 +501,7 @@ class TheFirstReview(Base):
         self.far.wrap = True
         self.ask()
         self.pass_()
-        self.assertEqual(tracker._entry(self.config, "q1")["up"]["id"], "T-1")
+        self.assertEqual(self.cards("q1")[0]["id"], "T-1")
 
     def test_a_busy_tracker_has_refused_nothing(self):
         self.ask()
@@ -531,6 +535,140 @@ class TheFirstReview(Base):
         with tracker.client(self.config) as session, self.assertRaises(trackermcp.Refused):
             tracker.close(self.config, session, "T-1", "as ann@example.invalid asked")
         self.assertEqual(len(self.far.open_tasks()), 1)
+
+
+class TheSecondReview(Base):
+    """What the second review of it found."""
+
+    def test_health_says_it_is_back_with_nothing_waiting(self):
+        self.far.stop()
+        self.ask()
+        self.pass_()
+        self.pass_(NOW + 31 * MIN)
+        self.assertEqual(self.health()["tone"], "red")
+        self.far.start()
+        self.assertTrue(tracker.due(self.config, NOW + 40 * MIN))
+        self.pass_(NOW + 40 * MIN)
+        self.assertEqual(self.health()["tone"], "green")
+        self.assertFalse(tracker.due(self.config, NOW + 50 * MIN))
+
+    def test_a_tool_the_key_may_not_use_stops_no_other(self):
+        self.far.fails = {"log": (403, -1)}
+        tracker.want_progress(self.config, "day-1", "One.", NOW)
+        self.ask(now=NOW + 1)
+        self.pass_(NOW + 2)
+        self.assertEqual(len(self.far.tasks), 1)
+        self.assertEqual(self.health()["tone"], "red")
+        self.assertIn("refuses 1 post", self.health()["text"])
+
+    def test_a_closed_one_is_not_taken_for_the_one_lost(self):
+        self.settings(find=trackers.FIND)
+        self.far.closed_too = True
+        self.ask()
+        self.pass_()
+        self.far.lose, run = 0, self.far.run
+        self.far.run = lambda name, a: 1 / 0 if name == "add_task" else run(name, a)
+        self.ask(text="Two shelves.", now=NOW + 1)
+        self.pass_(NOW + 1)
+        self.far.run = run
+        self.pass_(NOW + 12 * MIN)
+        self.assertEqual([t["notes"].split("\n")[0] for t in self.far.open_tasks()], ["Two shelves."])
+
+    def test_each_call_has_the_whole_time(self):
+        self.settings(more="timeout_seconds = 2")
+        self.ask()
+        self.pass_()
+        self.far.delay = 1.2
+        self.ask(text="Two shelves.", now=NOW + 1)
+        self.pass_(NOW + 1)
+        self.assertEqual(self.cards("q1")[0]["id"], "T-2")
+
+    def test_a_post_given_up_late_is_looked_for_later_still(self):
+        self.settings(find=trackers.FIND)
+        self.far.lose = 1
+        self.ask()
+        run, at = self.far.run, [NOW]
+        self.far.run = lambda name, a: at.__setitem__(0, NOW + 600) or run(name, a)          # ten minutes go by in the call
+        with mock.patch.object(tracker, "ticking", lambda now: lambda: at[0]):
+            self.pass_()
+        self.assertEqual(self.cards("q1")[0]["t"], NOW + 600)
+        self.assertFalse(tracker.due(self.config, NOW + 601))
+
+    def test_since_when_is_when_it_began(self):
+        self.ask()
+        self.far.fails = {"add_task": (503, -1)}
+        for t in (0, 6, 12):
+            self.pass_(NOW + t * MIN)
+        self.assertIn("since 2027-01-15 08:00", tracker.health_at(
+            tracker.posts_path(self.config), True, __import__("zoneinfo").ZoneInfo("UTC"))["text"])
+
+    def test_one_wanted_again_as_it_comes_down_goes_up(self):
+        self.ask()
+        self.pass_()
+        tracker.settled(self.config, "q1", NOW)
+        run = self.far.run
+
+        def meanwhile(name, a):
+            if name == "finish_task":
+                self.ask(text="Asked again.", now=NOW + 1)
+            return run(name, a)
+        self.far.run = meanwhile
+        self.pass_(NOW + 1)
+        self.assertEqual([t["notes"].split("\n")[0] for t in self.far.open_tasks()], ["Asked again."])
+
+    def test_a_mailed_one_that_changes_waits_before_it_is_mailed_again(self):
+        self.far.stop()
+        for t in range(0, 85, 5):
+            self.ask(text="Waiting %d minutes." % t, now=NOW + t * MIN)
+            self.pass_(NOW + t * MIN)
+        self.assertEqual(len(self.letters()), 2)
+
+    def test_a_refusal_its_caller_was_told_of_leaves_health_alone(self):
+        self.far.refuse = "no"
+        self.assertFalse(tracker.notice(self.config, "d1", "t", "x", now=NOW))
+        self.assertEqual(self.health()["tone"], "green")
+        self.assertIsNone(tracker._entry(self.config, "d1"))
+
+    def test_a_tracker_that_fails_to_take_one_down_is_asked_until_it_does(self):
+        self.ask()
+        self.pass_()
+        tracker.settled(self.config, "q1", NOW)
+        self.far.fails = {"finish_task": (500, -1)}
+        for h in range(1, 9):
+            self.pass_(NOW + h * HOUR)
+        self.assertEqual(self.health()["tone"], "red")
+        self.far.fails = {}
+        self.pass_(NOW + 10 * HOUR)
+        self.assertEqual(self.far.open_tasks(), [])
+        self.assertEqual(self.letters(), [])
+
+    def test_a_secret_file_that_cannot_be_read_holds_a_text_back(self):
+        path = os.path.join(self.tmp, ".env")
+        with open(path, "w") as h:
+            h.write("DB_PASSWORD=plainwords\n")
+        os.chmod(path, 0)
+        self.addCleanup(os.chmod, path, 0o600)
+        if os.access(path, os.R_OK):
+            self.skipTest("this user reads every file")
+        self.ask()
+        self.pass_()
+        self.assertEqual(self.far.tasks, [])
+        self.assertIn("cannot be read", self.letters()[0])
+
+    def test_the_status_file_names_it_too(self):
+        import statusfile
+        self.put_key(self.config, "another-key")
+        self.ask()
+        self.pass_()
+        self.assertIn("tracker", [x["kind"] for x in statusfile.red(self.config, None, NOW)])
+
+    def test_a_key_with_an_address_s_own_marks(self):
+        self.settings(tables=trackers.SETTINGS.format(port=self.far.port, find="", more='key_header = ""').replace(
+            "/mcp", "/mcp?key={key}"))
+        self.put_key(self.config, "ab#c&d+e/%")
+        session = tracker.client(self.config)
+        self.assertEqual(session.target, "/mcp?key=ab%23c%26d%2Be%2F%25")
+        self.assertNotIn("ab%23", session.clean("no " + session.target))
 
 
 class WithNoTracker(Base):

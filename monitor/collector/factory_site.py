@@ -25,9 +25,10 @@ class Site:
                  pace_tolerance=1.0, decisions="Decisions", installs=None, changelog=None, runs="runs", outside=(),
                  waiting_stale_days=7, reads=None, pokes=None, outside_sessions=None, mail_old_hours=24, settings=None,
                  floor=None, stall_hours=24, on_demand=(), standing=None, permissions=None, mcp=None, vault_dir=None,
-                 held_limit_hours=24, halt=None, checks=None):
+                 held_limit_hours=24, halt=None, checks=None, tracker=None):
         """roster: [(stem, kind, type)] in table order; aliases: {old name: stem}."""
         self.checks = checks                  # v21.6 (K2): the usage check's state.json (bin/usagecheck.py)
+        self.tracker = tracker                # v2.0.0 (part 5, K1): (the tracker's record, whether one is set)
         self.halt = halt                      # V20 (H5): <tools_dir>/halt, the owner's halt record (halt_source.py)
         self.vault_dir = vault_dir            # v19.1 (K7): the vault, whose board record holds the work orders once converted
         self.held_limit_hours = held_limit_hours  # v19.1 (K2): board.held_limit_hours

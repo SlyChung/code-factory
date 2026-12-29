@@ -247,7 +247,7 @@ def red(config, rec, now, was=(), collected=None):
                    here.floor, here.stall_hours, tz, now, vault=here.vault_dir, held_limit=here.held_limit_hours),
                    hs.holder()),
                "permissions": permstops.health_at(here.permissions["refusals"], here.permissions["prompts"], now),
-               "usage_check": hs.usage_check_now(), "mcp": hs.mcp_now(), "issues": hs.issues_now()}
+               "usage_check": hs.usage_check_now(), "mcp": hs.mcp_now(), "tracker": hs.tracker_now(), "issues": hs.issues_now()}
         doc.update(collected or {})
         records = hs.watch_records()
     finally:
