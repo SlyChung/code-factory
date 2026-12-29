@@ -817,6 +817,8 @@ RELEASED = {
     "R1157": ("v2.0.0", "**In the tests stage the test-maker rewrites that requirement's tests**"),
     "R1159": ("v2.0.0", '**A frozen test changes only if the order covers every requirement tagged on it, and the spec changed each'),
     "R1182": ("v2.0.0", '- clock-store-commits-r1 - clock-store-commits-r3 run:: owner'),
+    "R0320": ("v2.0.0", '**The requirements whose frozen tests it may change (`show` names them), and those tests.**'),
+    "R1591": ("v2.0.0", "A test rewritten or retired in the accepted tests commit of a task whose spec requirement the spec changed or dropped"),
     "R1613": ("v2.0.0", 'Each is rewritten to the new words, failing on the current code, or retired where the behaviour goes away.'),
 }
 # v2.0.0 (part 1, K4): a rule whose signed reason no longer holds, with the words that say it now

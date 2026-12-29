@@ -113,34 +113,28 @@ class TheEighthReview(S.Spec):
 class TheNinthReview(S.Spec):
     def test_an_order_no_repository_can_be_found_for_is_not_accepted(self):
         r = self.run_board("add", "task", "p1-clock1", "The clock again", "--component", "alhpa", "--owner", "smiths", where="planner")
-        task = r.stdout.split()[0]
-        self.lists(task, R1)
-        self.confirmed(one=page(test(R1)))
-        oid = self.order(task, one=page("def test_one():\n    pass\n"))
-        self.not_ruled(oid, self.answer(oid), "test_one (%s) is changed" % R1)          # by its commit, whatever the component says
+        self.assertIn("alhpa is no crew's repository: a task's component is the one it works in (alpha), vault or owner", r.stderr)
+        oid = self.order(one=page(test(R1)))
         with self.board.locked(self.vault):
             rec = self.rec()
             o = rec.orders[oid]
             self.board._save(self.vault, rec, "orders", dict(o, report=dict(o["report"], commit="a" * 40)), "test", NOW, "set", {})
+            task = rec.tasks[TASK]
+            self.board._save(self.vault, rec, "tasks", dict(task, front=dict(task["front"], component="")), "test", NOW, "set", {})
         self.not_ruled(oid, self.answer(oid), "no one repository of the crews' that holds that commit")
         self.assertIn("refused as it stands: the kit finds no one repository", "\n".join(self.ins.brief(self.config(), oid)))
 
     def test_one_dropped_is_removed_only_once_every_repository_retired_its_tests(self):
         import specreqs
-        import vaultnotes
         self.confirmed(one=page(test(R1)))
+        os.makedirs(os.path.join(self.root, "smiths", "beta", ".git"))
         r = self.run_board("add", "task", "p1-clock1", "The page", "--component", "beta", "--owner", "smiths", where="planner")
         beta = r.stdout.split()[0]
         self.spec(R2)
         self.lists(beta, R1)
         self.assertEqual(self.board.owed(self.rec(), beta), [], "its repository has no test of it")
         self.assertIn("its tests not retired yet in alpha", self.show(R1))
-        plain, gone = {"id": R1, "spec": True}, {"id": R1, "spec": True, "removed": True}
-        tasks = {"p1-t2-a": {"state": "done", "component": "alpha", "requirements": [plain]},
-                 "p1-t3-a": {"state": "done", "component": "beta", "requirements": [gone]}}
-        self.assertEqual(vaultnotes.retired(tasks), set())
-        tasks["p1-t4-a"] = {"state": "done", "component": "alpha", "requirements": [gone]}
-        self.assertEqual(vaultnotes.retired(tasks), {R1})
+        self.assertEqual(self.board.retired_requirements(self.vault), set())
         self.assertEqual(specreqs.tests_left(self.rec(), R1, set()), {"alpha"})
 
     def test_an_old_test_retired_once_is_owed_by_nobody(self):
@@ -182,6 +176,44 @@ class TheNinthReview(S.Spec):
                 self.assertEqual(self.board.owed(self.rec(), task), [R1])
                 self.assertIn("not proven", self.show(R1))
                 self.assertNotIn("already", self.show(task))
+
+
+class TheTenthReview(S.Spec):
+    def test_an_order_does_not_stand_on_one_that_changed_a_test_it_may_not(self):
+        two = test(R2, "assert clock() == 2", "two")
+        self.confirmed(covers=(R1, R2), one=page(test(R1), two))
+        bad = self.order(covers=(R2,), one=page(test(R1, "pass"), two))
+        on_it = self.order(covers=(R2,), more=page(test(R2, name="more")))
+        self.not_ruled(on_it, self.answer(on_it), "test_one (%s) is changed by %s" % (R1, bad))
+        self.commit({"tests/test_one.py": page(test(R1), two)})
+        self.confirmed(covers=(R2,), again=page(test(R2, name="again")))
+
+    def test_nor_waits_for_one_that_may(self):
+        self.confirmed(one=page(test(R1)))
+        self.spec(state="pending", callout=CHANGED)
+        other = self.another(R1)
+        self.order(other, one=page(test(R1, "assert clock() == 3")))
+        self.confirmed(covers=(R2,), more=page(test(R2, name="more")))
+
+    def test_words_changed_between_the_tests_and_the_code_are_owed(self):
+        self.confirmed(covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
+        self.spec(words={R1: "The clock shall commit twice."})
+        code = self.order(covers=(R1, R2), kind="code", code="A = 1\n")
+        self.assertIn("the spec changed it since its tests were accepted", "\n".join(self.ins.brief(self.config(), code)))
+        self.filed(code, self.answer(code))
+        self.assertEqual(self.board.owed(self.rec(), TASK), [R1])
+        self.assertNotEqual(self.board.task_state(self.rec(), TASK), "done")
+        self.confirmed(one=page(test(R1, "assert clock() == 3"), test(R2, "assert clock() == 2", "two")))
+        self.confirmed(kind="code", code="A = 2\n")
+        self.assertEqual((self.board.owed(self.rec(), TASK), self.board.task_state(self.rec(), TASK)), ([], "done"))
+
+    def test_and_before_the_code_too(self):
+        self.confirmed(one=page(test(R1)))
+        self.board.add_order(self.vault, TASK, "smiths", NOW, who="planner", covers=[R1], extra={"kind": "code"})
+        self.assertEqual(self.board.unmeet(self.vault, NOW), [])
+        self.spec(words={R1: "The clock shall commit twice."})
+        self.assertEqual(self.board.unmeet(self.vault, NOW), [(TASK, R1)])
+        self.assertEqual(self.board.unmeet(self.vault, NOW), [], "said once")
 
 
 if __name__ == "__main__":

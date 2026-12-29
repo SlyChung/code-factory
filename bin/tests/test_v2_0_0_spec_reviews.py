@@ -186,7 +186,7 @@ class TheSecondReview(S.Spec):
         self.board.pick(self.vault, oid, "smiths", NOW)
         self.board.report_done(self.vault, oid, self.commit({"store/a.py": "A = 1\n"}), {R1: "test_one"}, "smiths", NOW)
         self.filed(oid, self.answer(oid))
-        self.assertIn("not proven since the spec changed it", self.show(R1))
+        self.assertIn("%s · not proven: open on %s" % (R1, TASK), self.show(R1))
 
     def test_one_said_met_is_proven_by_the_words_it_was_met_on(self):
         self.board.met(self.vault, R2, "x:1", "planner", NOW)

@@ -79,6 +79,8 @@ class OneRequirementOnTwoTasks(unittest.TestCase):
             with open(path, "w") as h:
                 h.write(text + more)
         vault = board_source.read_vault(self.vault)
+        self.assertEqual(board_source.Derive(vault).results[RID]["result"], "failing")
+        vault["retired"] = {RID}
         self.assertNotIn(RID, board_source.Derive(vault).results)
 
     def test_the_figures_read_the_newest_task_s_row(self):

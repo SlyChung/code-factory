@@ -195,12 +195,14 @@ class TheFourthReview(TheThirdReview):
         self.assertIn("%s · removed" % R1, self.show(R1))
 
     def test_no_run_is_waited_on_for_one_whose_tests_are_retired(self):
-        import vaultnotes
-        tasks = {"p1-t2-a": {"state": "done", "requirements": [{"id": R1, "spec": True}]},
-                 "p1-t10-a": {"state": "open", "requirements": [{"id": R1, "spec": True, "removed": True}]}}
-        self.assertEqual(vaultnotes.retired(tasks), set())
-        tasks["p1-t10-a"]["state"] = "done"
-        self.assertEqual(vaultnotes.retired(tasks), {R1})
+        self.confirmed(one=page(test(R1)))
+        self.drop()
+        other = self.another(R1)
+        self.assertEqual(self.board.retired_requirements(self.vault), set())
+        self.confirmed(other, one="A = 1\n")
+        self.assertEqual(self.board.retired_requirements(self.vault), {R1})
+        self.spec()                               # the drop is taken back
+        self.assertEqual(self.board.retired_requirements(self.vault), set())
 
     def test_an_old_tag_for_two_gives_way_to_the_one_the_spec_keeps(self):
         with open(os.path.join(self.vault, "Board", "Old tags.md"), "w") as h:
@@ -283,10 +285,14 @@ class TheFifthReview(S.Spec):
         self.assertIn("is one the spec dropped", str(got.exception))
 
     def test_one_retired_by_an_older_task_is_retired(self):
-        import vaultnotes
-        tasks = {"p1-t2-a": {"state": "done", "requirements": [{"id": R1, "spec": True, "removed": True}]},
-                 "p1-t10-a": {"state": "done", "requirements": [{"id": R1, "spec": True}]}}
-        self.assertEqual(vaultnotes.retired(tasks), {R1})
+        self.confirmed(one=page(test(R1)))
+        self.confirmed(covers=(R2,), two=page(self.two))
+        newer = self.another(R1)
+        self.confirmed(newer, one=page(test(R1)), x="A = 1\n")
+        self.spec(R2)
+        self.lists(TASK, R1)
+        self.confirmed(one="A = 1\n")
+        self.assertEqual(self.board.retired_requirements(self.vault), {R1})
 
     def test_a_task_opened_again_by_a_drop_says_so(self):
         """The efficiency screen counts no refused report for a task that was given more to do."""

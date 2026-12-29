@@ -154,13 +154,10 @@ def repository(config, rec, o):
     crews = [p for p, _ in fleetkit.crew_repositories(config)]
     paths = [p for p in crews if name is None or os.path.basename(p) == name]
     sha = (o.get("report") or {}).get("commit")
-    if sha and not paths:                                 # a component that is no repository's name: the commit tells, and names it
-        name, paths = None, crews
-    if sha and (name is None or len(paths) > 1):          # its task names none, or two share its name: the same
-        paths = [p for p in paths if _holds(p, sha)]
-    if len(paths) != 1:
-        return name, None
-    return name or os.path.basename(paths[0]), paths[0]
+    by_name = bool(paths) and name is not None
+    if sha and (not by_name or len(paths) > 1):           # its task names none of them, or two share its name: the commit tells
+        paths = [p for p in paths or crews if _holds(p, sha)]
+    return (os.path.basename(paths[0]), paths[0]) if len(paths) == 1 else (name, None)
 
 
 def _no_repository(config, rec, o):
@@ -579,15 +576,15 @@ def may_lines(rec, spec, o, asked):
 
 
 def beside(rec, o, name, crews=()):
-    """The commits other orders of the repository were reported at and are not ruled on yet, or were sent back at: what they did to
+    """{commit: order}: those other orders of the repository were reported at and are not ruled on yet, or were sent back at: what they did to
     the tests is theirs to answer for, not that of an order whose commit stands on them."""
     import places
-    out = []
+    out = {}
     for x in rec.orders.values():
         if x["id"] != o["id"] and x.get("status") not in ("done", "withdrawn") and (name is None or not _elsewhere(
                 places.repo_of(rec, x), name, crews)):
-            out += [(x.get("report") or {}).get("commit")] + [r.get("commit") for r in x.get("rulings") or []]
-    return [c for c in dict.fromkeys(out) if c]
+            out.update({c: x["id"] for c in [(x.get("report") or {}).get("commit")] + [r.get("commit") for r in x.get("rulings") or []] if c})
+    return out
 
 
 def tests_wrong(config, rec, o, asked, commit, path):
@@ -598,12 +595,19 @@ def tests_wrong(config, rec, o, asked, commit, path):
     may, name = may_change(rec, spec, o, asked), repository(config, rec, o)[0]
     crews = {os.path.basename(p) for p, _ in fleetkit.crew_repositories(config)} | {"vault"}
     said = may_lines(rec, spec, o, asked)
-    got = testtags.changes(path, commit, accepted_at(rec, o, name, crews), beside(rec, o, name, crews), o.get("picked_at"))
+    theirs = beside(rec, o, name, crews)
+    got = testtags.changes(path, commit, accepted_at(rec, o, name, crews), list(theirs), o.get("picked_at"))
     if got is None:
         why = "the kit could not read what it did to the tests" if _holds(path, commit) else "the repository holds no such commit"
         return said + ["refused as it stands: " + why], [why + ": the order is reported again at the commit its work is in"]
     known, wrong = specreqs.known(rec, spec), []
     old = specreqs.old_tags(config.vault_dir, known, specreqs.dropped(rec))
+    for was, now, at in got["beside"]:                    # an accepted commit makes what is in it accepted, so it waits for a wrong one
+        x = next((x for c, x in theirs.items() if at.startswith(c) or c.startswith(at)), None)
+        of = {t[0] for t in specreqs.meant(was.tags, old)}
+        if x and not of <= set(may_change(rec, spec, rec.orders[x], kind_of(rec.orders[x]))):
+            wrong.append("the frozen test %s (%s) is changed by %s, whose commit it stands on and which may not do it: it stands on one "
+                         "that has the test as it was" % (was.where, ", ".join(sorted(of)), x))
     for was, now in got["frozen"]:
         tags = specreqs.meant(was.tags, old)
         of = {t[0] for t in tags}
@@ -904,6 +908,9 @@ def brief(config, oid, now=None, start=False):
             out.append("- ^%s %s%s%s" % (r["id"], specreqs.said(r, spec), " [test: %s]" % tests[r["id"]] if tests.get(r["id"]) else "",
                                          " [met at: %s]" % report["met"][r["id"]] if (report.get("met") or {}).get(r["id"])
                                          else ""))
+            then = (o if o.get("says") else specreqs.accepted(rec, r["id"], name, oid) or {}).get("says") or {}
+            if asked == CODE and then.get(r["id"]) not in (None, specreqs.words(spec.get(r["id"]))):
+                out.append("  the spec changed it since its tests were accepted: judge the code by those tests; its task owes an order for the rest")
             out += [] if specreqs.is_removed(r) else _marks(r, asked, report.get("ran"), ran, r["id"] in (report.get("met") or {})) + [
                 "  " + l for l in specreqs.under(r, spec)] + _section(config, r, spec)
     if not may:

@@ -577,7 +577,7 @@ class Derive:
                 n[0] in vault["tasks"] or n[0] in vault["goals"], naming.sort_key(n[0]))):      # and of a spec requirement's, the
             for rid, row in note["rows"].items():                                               # newest task's (v2.0.0, K4)
                 self.results[rid] = row
-        for rid in vaultnotes.retired(vault["tasks"]):          # its tests are gone: it neither fails nor waits on a run
+        for rid in vault.get("retired") or ():          # its tests are gone: it neither fails nor waits on a run
             self.results.pop(rid, None)
 
     def owners(self, t):
@@ -869,6 +869,7 @@ class BoardSource:
         import board as record
         unbuilt = record.unbuilt(self.vault)      # v22.3 (K3): merged, dropped or moved: no work done
         v["unbuilt"] = record.unbuilt_requirements(self.vault)
+        v["retired"] = record.retired_requirements(self.vault)
         self._tasks = {tid: {"state": t["state"], "orders": list(t["orders"])} for tid, t in v["tasks"].items()}
         problems = Problems()
         problems.named = list(v["problems"])

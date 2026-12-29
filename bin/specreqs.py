@@ -296,6 +296,16 @@ def to_retire(vault, rec, rid, item):
     return bool(left & {name, None}) if name and name != "owner" else bool(left)
 
 
+def behind(orders, r, spec):
+    """Whether the spec says otherwise of a task's requirement than when the newest of these orders of it had its tests accepted, and none
+    was asked for since (`past`)."""
+    import board
+    with_words = [o for o in orders if (o.get("says") or {}).get(r["id"]) and board.order_number(o["id"]) > r.get("past", -1)]
+    if not with_words or not is_spec(r) or is_removed(r) or not digest(spec.get(r["id"])):
+        return False
+    return max(with_words, key=lambda o: (o.get("said_at") or 0, board.order_number(o["id"])))["says"][r["id"]] != digest(spec[r["id"]])
+
+
 def may_change(rec, spec, o):
     """The spec requirements whose frozen tests this order may change: those it is given whose words the spec changed since
     their tests were accepted in its repository, and those the spec drops; where no acceptance is on record, those a pending
@@ -388,6 +398,18 @@ def record(rec, rid, spec, conf=None, before=()):
         state = {"failing": "failing", "owner run": "waits on the owner's run"}[row["result"]]
     return {"id": rid, "state": state, "tests": sorted(tests), "tasks": tasks, "open": left, "orders": [o["id"] for o in orders],
             "commit": row["commit"] if row else None}
+
+
+def retired(vault):
+    """The requirements the spec dropped whose tests are gone, as `show` says of each: nothing fails or waits on a run of one, whatever a
+    conformance note says."""
+    import board
+    if not board.exists(vault):
+        return set()
+    rec = board.load(vault)
+    ids = {r["id"] for t in rec.tasks.values() for r in board.requirements(t) if is_spec(r) and is_removed(r)}
+    spec, before = (read(vault), proved_before(vault)) if ids else ({}, set())
+    return {r for r in ids if record(rec, r, spec, None, before)["state"] == "removed"}
 
 
 def show(rec, rid, spec, conf=None, before=()):

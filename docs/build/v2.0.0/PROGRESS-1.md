@@ -181,3 +181,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   A dropped requirement reads removed once every repository that held its tests retired them; a drop taken back is owed again; an order
   whose repository the kit cannot tell is not accepted; no row and no run is asked for a dropped one; three pages still named `replaces:`
   alone.
+- 2026-12-29 K4 and K5, the tenth review: 6 findings, all real, each fixed (3 tests failing on the code before, 1 more for a rule kept). An order
+  that stands on another's commit is not accepted while that one changed a frozen test it may not change; the screens and the check read
+  what is retired from the board's record, one rule; a requirement whose words change between its tests and its code is owed again; a
+  task's component is a crew's repository, `vault` or `owner`, or `add task` refuses it, as the frozen tests are read there.

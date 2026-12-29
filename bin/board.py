@@ -1759,6 +1759,8 @@ def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reo
             o["covers"] = coverable(rec, o)       # v2.0.0 (K4): what it was judged by, whatever its task lists later
         if verdict == "confirm":                  # v2.0.0 (K4): what the spec said when these tests were accepted
             _says(vault, rec, o, now)
+            if phase_of(o) != "code" and o["status"] == "done" and o.get("kind") in ("code", "one") or o.get("kind") == "code":
+                extra = _behind(vault, rec, o, extra)
         if verdict == "confirm" and o.get("kind") == "tests":                  # the tests freeze onto the code order
             for c in rec.orders.values():
                 if c.get("kind") == "code" and any(_stands_for(rec, a) == oid for a in c.get("after") or []):
@@ -1771,6 +1773,22 @@ def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reo
         return extra
     _order_change(vault, oid, who, now, "rule " + str(verdict), apply)
     return warnings
+
+
+def _behind(vault, rec, o, extra):
+    """The parts a confirm writes, extra, with the task owing each requirement whose words the spec changed after the tests this order was
+    built to were accepted: the task would be done with the old words."""
+    item = next((x for k, x in extra if k == "tasks" and x["id"] == o.get("task")), None) or json.loads(json.dumps(rec.tasks.get(o.get("task") or "") or {}))
+    if not any(specreqs.is_spec(r) for r in requirements(item)):
+        return extra
+    spec = specreqs.read(vault)
+    late = [r for r in requirements(item) if specreqs.behind([x for x in task_orders(rec, item["id"]) if x["id"] != o["id"]] + [o], r, spec)]
+    for r in late:
+        r["past"] = specreqs.newest(rec, item["id"])
+    if late:
+        item["gained"] = sorted(set(item.get("gained") or []) | {r["id"] for r in late})
+        extra = [(k, x) for k, x in extra if (k, x["id"]) != ("tasks", item["id"])] + [("tasks", item)]
+    return extra
 
 
 def _says(vault, rec, o, now):
@@ -2010,15 +2028,17 @@ def result(vault, run, text, who, now, ended=None):
 
 
 def unmeet(vault, now, who="kit"):
-    """v2.0.0 (K4): a spec requirement said met on a task still to be done, and the spec says otherwise since: it is met no more
-    and the task owes it. -> [(task, requirement)]"""
+    """v2.0.0 (K4): a spec requirement said met on a task still to be done, or whose tests were accepted there, and the spec says
+    otherwise since: the task owes it. -> [(task, requirement)]"""
+    import unplanned
     out = []
     with locked(vault):
         rec, spec = load(vault), None
         for tid in sorted(rec.tasks, key=naming.sort_key):
             t = rec.tasks[tid]
             if t.get("left") or t["front"].get("state") == "done" or task_state(rec, tid) == "done" or not any(
-                    "says" in r or specreqs.is_removed(r) for r in requirements(t)):
+                    "says" in r or specreqs.is_removed(r) or any(r["id"] in (o.get("says") or {}) for o in task_orders(rec, tid))
+                    for r in requirements(t)):
                 continue
             spec = specreqs.read(vault) if spec is None else spec
             item, ids = json.loads(json.dumps(t)), []
@@ -2032,6 +2052,9 @@ def unmeet(vault, now, who="kit"):
                         r.pop(k, None)
                     r["lines"] = [l for l in r.get("lines") or [] if not l.strip().startswith("met::")]
                     r["past"] = specreqs.newest(rec, tid)          # no order of before was written for what it says now
+                    ids.append(r["id"])
+                elif not unplanned._met(r) and specreqs.behind(task_orders(rec, tid), r, spec):          # its tests were accepted on other words
+                    r["past"] = specreqs.newest(rec, tid)
                     ids.append(r["id"])
             if ids:
                 item["gained"] = sorted(set(item.get("gained") or []) | set(ids))
@@ -2092,6 +2115,14 @@ def unbuilt_requirements(vault):
     has = {r["id"] for t, item in rec.tasks.items() for r in requirements(item)          # v2.0.0 (K4): one the spec's own may be on
            if not item.get("left") or closing.finished(rec, t, r)}                       # another task, which builds it
     return {r["id"] for item in rec.tasks.values() if item.get("left") for r in requirements(item)} - has
+
+
+def retired_requirements(vault):
+    """v2.0.0 (K4): those the spec dropped whose tests are gone (specreqs.retired); none for a record that cannot be read."""
+    try:
+        return specreqs.retired(vault)
+    except Exception:
+        return set()
 
 
 def aside(rec, task):
@@ -3003,7 +3034,11 @@ def _its_own(config, what, component, stem):
     """The vault's own work and the owner's go by the component: the task is named for no other. A trade's task is in a repository it
     keeps: the fence lets it write nowhere else."""
     import fleetkit
-    keep = {s for repo, _, s in fleetkit.crew(config) if os.path.basename(repo) == component}
+    crew = fleetkit.crew(config)
+    keep = {s for repo, _, s in crew if os.path.basename(repo) == component}
+    if component and crew and not keep and component not in ("vault", "owner"):          # v2.0.0 (K4): its frozen tests are read there
+        raise Refused("%s: %s is no crew's repository: a task's component is the one it works in (%s), vault or owner" % (
+            what, component, ", ".join(sorted({os.path.basename(repo) for repo, _, _ in crew}))))
     if keep and stem not in keep:
         raise Refused("%s: %s keeps %s, and %s cannot write there: name its component in the same command (%s)" % (
             what, " and ".join(sorted(keep)), component, stem, "--component" if what == "add task" else "component=<repo>"))

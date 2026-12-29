@@ -225,8 +225,8 @@ def _before(repo, sha, since):
 def changes(repo, sha, commits, beside=(), since=None):
     """What a commit did to the tests, against each of the commits whose tests stand accepted (`commits`) that it stands on; where it
     stands on none, against the one its work started from (since: when it was picked). beside: the commits of other orders not
-    ruled on yet: what one of them that this stands on did is that order's, read when it is ruled on. -> {"frozen": [(Test as it was, as it is now or None)], "wrote": [Test], "unread": [path]},
-    or None when git cannot tell. A frozen test that reads as another accepted commit has it was changed there, and a test moved to
+    ruled on yet: what one of them that this stands on did is that order's, read when it is ruled on. -> {"frozen": [(Test as it was, as it is now or None)], "wrote": [Test], "unread": [path],
+    "beside": [(as it was, as it is now, the commit beside that changed it)]}, or None when git cannot tell. A frozen test that reads as another accepted commit has it was changed there, and a test moved to
     another file, or given one more tag, is not changed."""
     stand, own = bases(repo, sha, commits), (_git(repo, "rev-parse", "--verify", "--quiet", sha + "^{commit}") or "").strip()
     beside = [c for c in beside if not own.startswith(c)]      # another order's report at this same commit excuses nothing
@@ -239,9 +239,9 @@ def changes(repo, sha, commits, beside=(), since=None):
             return None
         got = {f: at(repo, sha, f) for f in files}
         theirs = [at(repo, c, f) or {} for c in bases(repo, sha, beside) for f in files]
-        return {"frozen": [], "wrote": [t for f in got.values() for t in (f or {}).values() if not any(
+        return {"frozen": [], "beside": [], "wrote": [t for f in got.values() for t in (f or {}).values() if not any(
             _same(t, x.get(t.where)) for x in theirs)], "unread": [f for f in got if got[f] is None]}
-    frozen, wrote, unread, kept = {}, {}, set(), {}
+    frozen, by, wrote, unread, kept = {}, {}, {}, set(), {}
 
     def read(commit, path):
         if (commit, path) not in kept:
@@ -285,13 +285,17 @@ def changes(repo, sha, commits, beside=(), since=None):
                 moved.remove(to)
                 continue
             path = w.split("::", 1)[0]
-            if any(there(base, c, path, w, n) for c in others + theirs if c != base):
+            if any(there(base, c, path, w, n) for c in others if c != base):
+                continue
+            its = next((c for c in theirs if c != base and there(base, c, path, w, n)), None)
+            if its:
+                by[w] = (t, n, its)
                 continue
             frozen[w] = (t, n)
         new = {w for w in new if not any(_same(now[w], (read(c, w.split("::", 1)[0]) or {}).get(w)) for c in theirs)}
         seen = new if seen is None else seen & new
         wrote.update({w: now[w] for w in new})
-    return {"frozen": [frozen[w] for w in sorted(frozen)], "wrote": [wrote[w] for w in sorted(seen or ())], "unread": sorted(unread)}
+    return {"frozen": [frozen[w] for w in sorted(frozen)], "beside": [by[w] for w in sorted(by) if w not in frozen], "wrote": [wrote[w] for w in sorted(seen or ())], "unread": sorted(unread)}
 
 
 def stands(was, now):
@@ -300,9 +304,9 @@ def stands(was, now):
     return now.body == was.body and now.tags >= was.tags and only_more(was.tags, now.tags)
 
 
-def only_more(was, now):
-    """Whether the tags now add to those of before none that could keep the test from running."""
-    return all(existing and run is None for _, existing, run in now - was)
+def only_more(before, after):
+    """Whether the tags after add to those before none that could keep the test from running."""
+    return all(existing and run is None for _, existing, run in after - before)
 
 
 def _same(a, b):
