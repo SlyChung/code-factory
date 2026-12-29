@@ -353,14 +353,20 @@ def unmet(r, changed=False):
     r["lines"] = [l for l in r.get("lines") or [] if not l.strip().startswith("met::")]
 
 
+def judged_on(o):
+    """{requirement: what the spec said, short, of what an order proved}: its tests' words, or a check's, one filed on the owner's run not yet
+    confirmed too."""
+    return o.get("says") or o.get("checked_on") or (((o.get("report") or {}).get("said") or {}) if o.get("kind") == "met" else {})
+
+
 def behind(orders, r, spec):
-    """Whether the spec says otherwise of a task's requirement than when the newest of these orders of it had its tests accepted, and none
+    """Whether the spec says otherwise of a task's requirement than when the newest of these orders of it had its tests accepted, or was a check of it, and none
     was asked for since (`past`)."""
     import board
-    with_words = [o for o in orders if (o.get("says") or {}).get(r["id"]) and board.order_number(o["id"]) > r.get("past", -1)]
+    with_words = [o for o in orders if judged_on(o).get(r["id"]) and board.order_number(o["id"]) > r.get("past", -1)]
     if not with_words or not is_spec(r) or is_removed(r) or not digest(spec.get(r["id"])):
         return False
-    return max(with_words, key=lambda o: (o.get("said_at") or 0, board.order_number(o["id"])))["says"][r["id"]] != digest(spec[r["id"]])
+    return judged_on(max(with_words, key=lambda o: (o.get("said_at") or 0, board.order_number(o["id"]))))[r["id"]] != digest(spec[r["id"]])
 
 
 def proved_on(rec, r, spec, repo=None, until=None):

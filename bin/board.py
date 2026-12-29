@@ -2066,7 +2066,7 @@ def unmeet(vault, now, who="kit"):
         for tid in sorted(rec.tasks, key=naming.sort_key):
             t = rec.tasks[tid]
             if t.get("left") or t["front"].get("state") == "done" or task_state(rec, tid) == "done" or not any(
-                    "says" in r or specreqs.is_removed(r) or any(r["id"] in (o.get("says") or {}) for o in task_orders(rec, tid))
+                    "says" in r or specreqs.is_removed(r) or any(r["id"] in specreqs.judged_on(o) for o in task_orders(rec, tid))
                     for r in requirements(t)):
                 continue
             spec = specreqs.read(vault) if spec is None else spec

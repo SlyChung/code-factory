@@ -326,6 +326,20 @@ class TheThirtyEighthReview(S.Spec):
         self.board._says(self.vault, self.rec(), o, NOW)
         self.assertEqual(o["checked_on"], said)
 
+    def test_a_task_closed_on_the_owner_s_run_owes_what_changed_before_the_ruling(self):
+        """The fifty-seventh review."""
+        for confirm_first in (False, True):
+            tid = self.another(R1)
+            said = self.board.said_now(self.vault, self.board.requirements(self.rec().tasks[tid]))
+            oid = self.board.add_order(self.vault, tid, "smiths", NOW, who="kit", covers=[R1], extra={
+                "kind": "met", "status": "reported", "report": {"met": {R1: "his run"}, "ran": ["x"], "said": said}})
+            self.spec(words={R1: "The clock shall commit %s." % ("again" if confirm_first else "twice")})
+            if not confirm_first:
+                self.board.unmeet(self.vault, NOW)
+            self.board.rule(self.vault, oid, "confirm", "", "owner", NOW)
+            self.assertEqual(self.board.owed(self.rec(), tid), [R1])
+            self.assertNotEqual(self.board.task_state(self.rec(), tid), "done")
+
     def test_a_check_is_read_where_the_task_says_it_is_met_now(self):
         self.board.met(self.vault, R1, "x:1", "planner", NOW)
         oid = self.board.add_order(self.vault, S.TASK, "smiths", NOW, who="kit", covers=[R1], extra={

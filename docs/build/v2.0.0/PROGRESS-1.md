@@ -307,3 +307,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   other words, as nobody would read the claim.
 - 2026-12-29 K4 and K5, the fifty-sixth review: 2 findings, both real and fixed (2 tests failing on the code before): a check filed on the
   owner's run keeps what the spec said then; a check's brief names the place its task names now.
+- 2026-12-29 K4 and K5, the fifty-seventh review: 1 finding, real and fixed (1 test failing on the code before): a task checked on the
+  owner's run owes a requirement the spec changed before the ruling.
