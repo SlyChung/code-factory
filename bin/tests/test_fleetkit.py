@@ -110,6 +110,7 @@ def toy_changelog():
     v2.18.2), as `fixtures/upgrades/` has their manifests: a long record to walk (v2.0.0, K6)."""
     with open(os.path.join(KIT, "CHANGELOG.md"), encoding="utf-8") as h:
         old = h.read().split("\n# The first generation\n", 1)[1]
+    old = re.sub(r"(?m)^\| v19\.0 \|.*\n", "", old)            # it would take v19's name
     return "# Changelog\n" + re.sub(r"(?<![\w./-])v(\d{1,2})(?:\.(\d{1,2}))?(?![\w]|\.\d)",
                                    lambda m: "v2.%s.%s" % (m.group(1), m.group(2) or 0), old)
 

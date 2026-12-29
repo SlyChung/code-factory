@@ -224,6 +224,11 @@ def task_in(name):
     return m.group(1) if m else None
 
 
+def begins_with_a_task(text):
+    """Whether a name begins with a task's, in this shape or an older one: p3-t212-r1, t07-r2. None of the spec's requirements does."""
+    return bool(re.match(r"(?:p[0-9]+[a-z]?-)?t[0-9]+-", text))
+
+
 def requirement_of(rid):
     """-> (its owner: a goal's name or a task's identity, its number), or None."""
     m = REQUIREMENT_RE.fullmatch(rid or "")

@@ -139,7 +139,6 @@ def head(path):
     return out
 
 
-TASK_IN = re.compile(r"(?:p[0-9]+[a-z]?-)?t[0-9]+-")                # p3-t212-r1, and an old tag: none of the spec's
 SPEC_REQ_RE = re.compile(r"(?<![A-Za-z0-9_-])[a-z0-9]+(?:-[a-z0-9]+)*-r[0-9]+(?![A-Za-z0-9_-])")
 
 
@@ -157,7 +156,7 @@ def named(name, hd):
             wos.add(names.number_in(kind, n))
         elif kind in ("tasks", "goals"):
             ids.add(names.short(n))
-    ids |= {"^" + r for r in SPEC_REQ_RE.findall(text) if not names.requirement_of(r) and not TASK_IN.match(r)}       # v2.0.0 (K4): the spec's
+    ids |= {"^" + r for r in SPEC_REQ_RE.findall(text) if not names.requirement_of(r) and not names.begins_with_a_task(r)}       # v2.0.0 (K4): the spec's
     if names.goal_at(parsed.get("slug")) and not (parsed.get("task") or parsed.get("wo")):       # a number says it (mailnames.about)
         ids.add(parsed["slug"] + "*")
     if parsed.get("wo"):

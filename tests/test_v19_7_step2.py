@@ -318,7 +318,7 @@ for _f, _n in {
     "method/change-orders.md": 3,
     "method/how-the-factory-works.md": 1,
     "method/inspection.md": 4,
-    "method/naming.md": 4,
+    "method/naming.md": 86,
     "method/spec-system.md": 14,
     "method/testing.md": 88,
 }.items():

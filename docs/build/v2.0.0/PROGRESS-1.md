@@ -311,6 +311,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   owner's run owes a requirement the spec changed before the ruling.
 - 2026-12-29 K4 and K5, the fifty-eighth review: 1 finding, real and fixed (1 test failing on the code before): what a check proved keeps
   the spec's words through a merge.
+- 2026-12-29 K4 and K5, the fifty-ninth review: clear. The full run on 305cead3 then failed one test of 10,000-odd: a name's pattern
+  stood in `bin/mailclosed.py`, from an earlier round's fix. It is asked of `hooks/names.py` now (`names.begins_with_a_task`).
 - 2026-12-29 K6: the kit's version is three numbers. One pattern in `bin/fleetkit.py`, the same in the three readers of the monitor's
   collector and its three screens. A first-generation factory is refused every install in one line, before anything is written; old
   tags are never listed or walked. The 34 `upgrades/` files are gone, and the installer's one-time steps for v19.2 to v19.4; an install
