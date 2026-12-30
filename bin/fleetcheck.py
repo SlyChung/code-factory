@@ -671,7 +671,7 @@ class Check:
         import generated_record
         import spectables
         try:
-            installed = generated_record.current(self.config)
+            installed = generated_record.current(self.config, copies=False)          # what is not merged stands nowhere yet
         except generated_record.Unreadable as e:
             first = sorted((note.rel, m["line"]) for title, ms in self.marks.items() for m in ms.values()
                            for note in [self.titled_spec(title)] if note)[:1]

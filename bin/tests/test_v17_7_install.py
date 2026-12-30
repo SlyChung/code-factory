@@ -15,6 +15,7 @@
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import unittest
@@ -67,7 +68,7 @@ class Install(InstallFixture):
         self.assertEqual(os.path.dirname(os.path.dirname(self.config().at_root(self.config().layout["tools_dir"]) + "/x")),
                          self.root)
 
-    def test_in_an_order_s_copy_it_is_recorded_where_the_merge_puts_it(self):
+    def test_in_an_order_s_copy_it_is_recorded_there(self):
         import factorytable
         M.git(self.repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "begun")
         copies = [os.path.join(self.root, "_copies", "store", name) for name in ("one", "two")]
@@ -76,12 +77,19 @@ class Install(InstallFixture):
             os.makedirs(os.path.join(at, "src"))
             code, out = self.install(dest=os.path.join(at, "src", "registered.json"))
             self.assertEqual(code, 0, out)
-        self.assertEqual({(r["repository"], r["path"]) for r in self.record()}, {(self.repo, self.dest)})
-        with open(self.src, "rb") as a, open(self.dest, "wb") as b:              # merged, and the copies gone
-            b.write(a.read())
+        self.assertEqual([r["repository"] for r in self.record()], copies)
         digest = json.load(open(self.src))["source_digest"]
-        for path in [self.dest] + [os.path.join(at, "src", "registered.json") for at in copies]:
-            self.assertEqual(factorytable.installed_answer(self.config(), path, digest), (True, "yes"))
+        look = os.path.join(self.root, "look")                                  # as an inspector reads one
+        M.git(self.root, "clone", "-q", copies[0], look)
+        os.makedirs(os.path.join(look, "src"))
+        shutil.copy(self.src, os.path.join(look, "src", "registered.json"))
+        for at in copies + [look]:
+            self.assertEqual(factorytable.installed_answer(self.config(), os.path.join(at, "src", "registered.json"), digest), (True, "yes"))
+        self.assertIs(factorytable.installed_answer(self.config(), self.dest, digest)[0], False, "nothing is merged")
+        import generated_record
+        self.assertEqual(generated_record.current(self.config(), copies=False), {})
+        shutil.rmtree(copies[0])
+        self.assertEqual([r["repository"] for r in generated_record.current(self.config()).values()], copies[1:])
 
     def test_refuses_a_file_that_does_not_verify(self):
         doc = json.load(open(self.src))

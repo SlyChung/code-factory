@@ -555,11 +555,11 @@ def accepted_at(rec, o, name, crews=()):
     """The commits of a repository whose tests stand accepted: each tests and code order's that was confirmed; a merge he only checked
     accepts none, for a crew's branch holds the work he denied too; o's own tests, where it is the code order of them."""
     import places
-    out = [(o.get("frozen") or {}).get("commit")]
+    out, own = [(o.get("frozen") or {}).get("commit")], {r.get("commit") for r in o.get("rulings") or []}
     for x in rec.orders.values():
         if x["id"] == o["id"] or name is not None and _elsewhere(places.repo_of(rec, x), name, crews):
             continue
-        out += _taken(x)
+        out += [c for c in _taken(x) if c not in own]         # its own tests, frozen for the code order after it, and back from the merge since
     return [c for c in dict.fromkeys(out) if c]
 
 

@@ -28,3 +28,9 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   scan passes over what the branch holds already, and takes a secret's value as a whole word, no plain short one. An inspection counts no
   commit the branch brought in. Tests first: 7 of 9 failed (6 of 8 in the reviews' file, the install's one) and 4 of the fence's 6. A
   whole run beside it found two of the older tests' lists without the copies: put right.
+- 2026-12-30, K1 and K2, review 4: eight findings, fixed. The scan takes a file in a folder's place, and stops one the branch holds that
+  becomes data or grows past 5 MB. An order the scan stopped has its tests accepted again once its branch is written anew, and one of tests
+  back from its merge may put its own right. `factory copy submodules <wo>` has a copy's submodules as its branch has them (git refuses
+  `git submodule update` there). Trouble in a space that relies on another holds up that one order alone. An installed table stands in the
+  space's record once it is merged. A ports folder of another user's is named. Tests first: 9 of 9 new or changed ones failed, and the
+  install's one.

@@ -23,6 +23,7 @@ import re
 import shlex
 import shutil
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -105,7 +106,7 @@ def submodule_paths(at):
 
 
 def submodules(at, source):
-    """The submodules of a work tree as its commit has them, from the folder `source` where it has them, so that no network is asked. The
+    """`git submodule update`: the submodules of a work tree as its commit has them, from the folder `source` where it has them, so that no network is asked. The
     addresses are given to the one command: the settings are the space's own, shared by each of its copies. -> what git said against it, or None"""
     if not os.path.exists(os.path.join(at, ".gitmodules")):
         return None
@@ -186,7 +187,7 @@ def to_report(config, o, said):
     left = git(at, "status", "--porcelain").stdout.strip().split("\n")[0]
     if left:
         raise Refused("its copy, %s, holds what is not committed (%s): commit it, or take it away%s" % (at, left, "; a submodule behind its "
-                      "commit, `git submodule update` there" if os.path.exists(os.path.join(at, ".gitmodules")) else ""))
+                      "commit, `factory copy submodules %s`" % o["id"] if os.path.exists(os.path.join(at, ".gitmodules")) else ""))
     return got
 
 
@@ -336,6 +337,10 @@ def ports(slot):
     listens on. -> (what holds it, closed at the run's end; its number)"""
     folder = PORTS_FOLDER % os.getuid()
     os.makedirs(folder, mode=0o700, exist_ok=True)
+    whose = os.lstat(folder)
+    if not stat.S_ISDIR(whose.st_mode) or whose.st_uid != os.getuid():
+        raise Refused("%s, where the runs of this machine's user take their ports, is not that user's: whoever looks after the machine takes "
+                      "it away" % folder)
     for n in [slot + k for k in range(BLOCKS)]:
         h = open(os.path.join(folder, str(n % BLOCKS)), "a")
         try:
@@ -441,7 +446,8 @@ def environment(config, o):
 
 USAGE = """usage: factory copy <order>                       the folder of the order's own copy, and its branch
        factory copy test <order> [arguments]      its space's tests there (spaces.<name>.test, the arguments after it),
-                                                  and whether the run counts: that they loaded the copy's own modules"""
+                                                  and whether the run counts: that they loaded the copy's own modules
+       factory copy submodules <order>            its submodules at the commits its branch has them at"""
 
 
 def _order(config, oid):
@@ -478,7 +484,16 @@ def body(argv, ctx):
             print("%s: exit %d; %s" % (o["id"], got.code, "it counts: its modules came from the copy" if got.why is None else
                                        "IT DOES NOT COUNT: " + got.why))
             raise SystemExit(got.code or (0 if got.why is None else 3))
-        if len(argv) == 1 and argv[0] not in ("-h", "--help"):
+        if argv[:1] == ["submodules"] and len(argv) == 2:
+            o = _order(config, argv[1])
+            if board.caller(config)[0] not in ("owner", o["agent"]):
+                raise Refused("%s is %s's order: its copy is its agent's to work in" % (o["id"], o["agent"]))
+            why = submodules(path(config, o), config.spaces[o["copy"]["space"]]["dir"])
+            if why:
+                raise Refused("its submodules cannot be had: " + why)
+            print("%s: its submodules are at the commits its branch has them at" % o["id"])
+            return
+        if len(argv) == 1 and argv[0] not in ("-h", "--help", "test", "submodules"):
             o = _order(config, argv[0])
             print("%s\nbranch %s, from %s of %s; its tests' ports from %d to %d, or the next free ones" % (
                 path(config, o), o["copy"]["name"], o["copy"]["base"][:12], o["copy"]["space"],

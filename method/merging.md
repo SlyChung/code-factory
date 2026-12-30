@@ -17,6 +17,9 @@ or `own_copies` of one space, set to false turns this off: the space then takes 
   takes it away once the order is merged or withdrawn; what was not committed is kept in the space's stash. `factory
   check` names a copy nothing owns.
 
+**A submodule.** Once the space's branch is merged into the copy, or the branch moved it, `factory copy submodules <wo>` puts the
+copy's submodules at the commits its branch has them at. `git submodule update` cannot: git refuses a folder's address there.
+
 ## Its tests
 
 **Run them by `factory copy test <wo>`,** the space's own test command (`spaces.<name>.test`), with any arguments after the

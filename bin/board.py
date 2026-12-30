@@ -2039,11 +2039,14 @@ def met(vault, rid, where, who, now, task=None):
 
 def free(vault, oid, who, now):
     def apply(rec, o):
-        back = o.pop("stuck_from", None) == "reported"
+        back, stopped = o.pop("stuck_from", None) == "reported", o.get("stuck_by")
         _move(o, "reported" if back else "open", "free", now)
         if back:
             o["freed"] = True        # v22.2 (K1): its reporter's session was cleared while it was stuck
         o.pop("stuck", None)
+        if stopped == "scan" and phase_of(o) is not None and o.get("frozen"):       # its branch is written anew, its tests with it: they are accepted again
+            o["phase"] = "tests"
+            del o["frozen"]
         if o.get("merge"):                      # v2.0.0 (part 3, K2): its comings back counted again, and what the last was for is still said
             o["merge"]["from"] = o["merge"].get("back") or 0
         o["denials_from"] = len(o.get("rulings") or [])     # the second review of #44 (F12): denials counted again

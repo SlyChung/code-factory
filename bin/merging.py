@@ -217,7 +217,12 @@ def scan(config, space, where, before, after):
             raise Waits("one of the factory's own files of secrets, %s, cannot be read, so nothing shows its values are not in the work: %s" % (
                 path, type(problem).__name__))
     shapes = re.compile(b"|".join([KEY_RE.pattern] + [rb"(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])" % re.escape(v) for v in sorted(known)]))
-    has = lambda path: copies.git(where, "rev-parse", "--verify", "--quiet", "%s:%s" % (before, path)).stdout.strip()  # noqa: E731
+
+    def held(path):
+        """The file the branch has there: (its blob, its size), or (None, 0): a folder or a submodule is none."""
+        said = copies.git(where, "ls-tree", "-lz", before, "--", ":(literal)" + path).stdout.split("\t")[0].split()
+        return (said[2], int(said[3])) if len(said) == 4 and said[1] == "blob" else (None, 0)
+
     out = []
     for sha in copies.git(where, "rev-list", after, "^" + before).stdout.split():
         text = _cat(where, "commit", sha, stdin=subprocess.DEVNULL)
@@ -226,7 +231,7 @@ def scan(config, space, where, before, after):
     for path, blob, size, sha in blobs:
         if _allowed(path, allows):
             continue
-        had = has(path)                               # what the branch holds there already is not this order's to answer for
+        had, was = held(path)                         # what the branch holds there already is not this order's to answer for
         kind, place, name = None, None, os.path.basename(path).lower()
         if had:
             pass
@@ -234,14 +239,15 @@ def scan(config, space, where, before, after):
             kind = "a file that holds secrets, by its name"
         elif any(fnmatch.fnmatchcase(name, p) for p in DATA_NAMES):
             kind = "a file of data, by its name"
-        elif size > MOST_BYTES:
+        if not kind and size > MOST_BYTES >= was:
             kind = "a file of %d MB: data, or something built" % (size // 1024 // 1024)
         if not kind:
             text = _cat(where, "blob", blob, stdin=subprocess.DEVNULL)
-            if text.startswith(DATA_STARTS) and not had:
+            before_it = _cat(where, "blob", had, stdin=subprocess.DEVNULL) if had else b""
+            if text.startswith(DATA_STARTS) and not before_it.startswith(DATA_STARTS):
                 kind = "a file of data"
             else:
-                old = {m.group() for m in shapes.finditer(_cat(where, "blob", had, stdin=subprocess.DEVNULL))} if had else set()
+                old = {m.group() for m in shapes.finditer(before_it)}
                 m = next((m for m in shapes.finditer(text) if m.group() not in old), None)
                 if m:
                     place = ":%d" % (text.count(b"\n", 0, m.start()) + 1)
@@ -305,10 +311,10 @@ def _bring_in(config, space, o, at, tip):
     return copies.commit(at)
 
 
-def _its_submodules(space, at, source):
+def _its_submodules(space, at, source, waits=Waits):
     why = copies.submodules(at, source)
     if why:
-        raise Waits("the submodules of %s cannot be had: %s" % (space, why))
+        raise waits("the submodules of %s cannot be had: %s" % (space, why))
 
 
 def _surroundings(config, space):
@@ -332,7 +338,7 @@ def _suites(config, space, o, at):
         if got.code:
             versions.filled_up(log, tempfile.gettempdir(), at)
         if got.unset and not got.code:
-            raise Waits(got.why)
+            raise (Waits if name == space else WaitsAlone)(got.why)
         if got.code == 124:
             return "it was stopped after %d minutes (board.merge_minutes)" % minutes
         return "it failed (exit %d): %s" % (got.code, versions.tail(log)) if got.code else got.why and "it does not count: " + got.why
@@ -356,8 +362,8 @@ def _suites(config, space, o, at):
                     got = subprocess.run(["git", "clone", "-q", "--shared", "--branch", other["branch"], other["dir"], there],
                                          capture_output=True, text=True, stdin=subprocess.DEVNULL)
                     if got.returncode:
-                        raise Waits("no copy of %s, which relies on it, could be made: %s" % (name, got.stderr.strip()[-200:]))
-                    _its_submodules(name, there, other["dir"])
+                        raise WaitsAlone("no copy of %s, which relies on it, could be made: %s" % (name, got.stderr.strip()[-200:]))
+                    _its_submodules(name, there, other["dir"], WaitsAlone)
                     why = one(name, there, [(space, at)])
                 if why:
                     raise Back("suite", "the suite of %s, which relies on %s: %s" % (name, space, why))
@@ -420,9 +426,25 @@ def _was_moved(config, space, state):
     return bool(state.get("result")) and copies.git(s["dir"], "merge-base", "--is-ancestor", state["result"], "refs/heads/" + s["branch"]).returncode == 0
 
 
+def _tables(config, o):
+    """What `factory table install` put in a copy stands in the space now that it is merged: the kit's record says so too."""
+    import generated_record
+    space, at = o["copy"]["space"], copies.path(config, o)
+    there = os.path.realpath(config.spaces[space]["dir"])
+    with contextlib.suppress(generated_record.Unreadable):           # the owner's to repair: `factory check` says so
+        rows = generated_record.current(config)
+        for row in rows.values():
+            if not row["path"].startswith(os.path.realpath(at) + os.sep):
+                continue
+            path = os.path.join(there, os.path.relpath(row["path"], os.path.realpath(at)))
+            if os.path.isfile(path) and (rows.get(path) or {}).get("source_digest") != row["source_digest"]:
+                generated_record.append(config, dict(row, repository=there, path=path))
+
+
 def _done(config, o, before, after, now):
     import board
     space = o["copy"]["space"]
+    _tables(config, o)
     if before != after:
         _say_merged(config, {"t": now, "order": o["id"], "space": space, "repo": config.spaces[space]["dir"], "before": before, "after": after,
                              "confirmed": o.get("since"), "back": (o.get("merge") or {}).get("back") or 0, "ruled": True})
@@ -495,6 +517,7 @@ def _housekeeping(config, space, state, clock, stop):
             else:
                 with same_versions(config):
                     before, after = merge(config, o, clock(), stop)
+            _tables(config, o)
             _say_merged(config, {"t": clock(), "order": o["id"], "space": space, "repo": repo, "before": before, "after": after, "ruled": False})
             _record(config, repo, after)
         except Halted:

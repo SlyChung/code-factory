@@ -54,7 +54,7 @@ USAGE = """usage: factory <command> [arguments]
   repo-new <room> <name> ...        a new space: its repository and its [spaces.<name>]
   versions [show] | versions back   every library's one version and each room's environment; back: the set before this
                                     one in use again. A change is an order: factory board add version
-  copy <order> | copy test <order> [arguments]
+  copy <order> | copy test <order> [arguments] | copy submodules <order>
                                     an order's own copy of its space; its space's tests there
   runs [--list]                     the console: the run requests waiting, driven with the arrow keys
                                     (--list prints them, numbered; off a terminal, runs prints them)

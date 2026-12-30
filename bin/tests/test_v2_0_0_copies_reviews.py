@@ -3,6 +3,8 @@
 
     python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_copies_reviews.py'
 """
+import contextlib
+import io
 import os
 import shutil
 import socket
@@ -121,6 +123,13 @@ class Copies(Space):
             self.addCleanup(three.close)
             self.assertNotIn(c, (a, b))
 
+    def test_a_ports_folder_of_another_s_is_said_to_be(self):
+        far = folder(self, "ports")
+        with mock.patch.object(self.copies, "PORTS_FOLDER", far + "-%d"):
+            os.symlink(far, far + "-%d" % os.getuid())
+            with self.assertRaisesRegex(self.copies.Refused, "is not that user's"):
+                self.copies.ports(0)
+
     def test_a_confirmed_order_fills_its_space_where_a_trade_has_one_order_at_a_time(self):
         import theloop
         self.space("store", "builders", test=TESTED, orders_at_once=1)
@@ -191,7 +200,12 @@ class Submodules(Space):
         self.merge()
         git(self.at(b), "merge", "-q", "main")
         sha = git(self.at(b), "rev-parse", "HEAD")
-        self.refused("`git submodule update` there", "done", b, "--commit", sha)
+        self.refused("`factory copy submodules %s`" % b, "done", b, "--commit", sha)
+        with mock.patch.dict(os.environ, {"FACTORY_TOML": self.config().path}), contextlib.redirect_stdout(io.StringIO()), \
+                mock.patch.object(self.board, "caller", return_value=("builders", None)):
+            self.copies.body(["submodules", b], None)
+        self.do("done", b, "--commit", sha)
+        self.assertTrue(os.path.isfile(self.at(b) + "/lib/two.txt"))
 
 
 class Merging(Space):
@@ -261,6 +275,77 @@ class Merging(Space):
         answer = {"rows": [], "vault": [], "commit": "abc"}
         with mock.patch.object(self.board, "task_state", lambda r, t: "done" if all(o["status"] == "done" for o in r.orders.values()) else "open"):
             self.assertIn("close, each in its own task's note: ^t1-r1", "\n".join(inspections.after(answer, rec, oid)))
+
+
+class Relied(Space):
+    """A contract order, and a space that relies on its own."""
+
+    def test_trouble_in_the_other_space_holds_up_that_order_alone(self):
+        self.space("shop", "builders", test="true", relies_on=["store"])
+        a = self.picked("one-thing", risk=["contract"])
+        self.confirmed(a, {"notes.txt": "two\n"})
+        b = self.picked("another-thing")
+        self.confirmed(b, {"more.txt": "x\n"}, now=NOW + 1)
+        repo = os.path.join(self.root, "builders", "shop")
+        for why, files in (("no copy of shop", None), ("spaces.shop.source", {"back/shop.py": "x = 1\n"})):
+            with self.subTest(why=why):
+                shutil.rmtree(repo, True)
+                os.makedirs(repo)
+                git(repo, "init", "-q", "-b", "main")
+                if files:
+                    self.write(repo, files)
+                    self.commit(repo)
+                said = dict(self.merge(NOW + 2))
+                self.assertIn(why, said[a])
+                self.assertEqual(self.o(b)["status"], "done", said)
+
+
+class TestsOrders(Space):
+    """What the merge sends back or stops of an order that wrote tests."""
+
+    def test_its_own_accepted_tests_do_not_stop_it_put_them_right(self):
+        import inspections
+        self.space("store", "builders", test="false")
+        a = self.picked("one-thing")
+        self.confirmed(a, {"tests/test_more.py": "x = 1\n"})
+        first = self.o(a)["report"]["commit"]
+        b = self.order("another-thing")
+        self.board._order_change(self.vault, a, "kit", NOW, "test", lambda rec, o: o.update(kind="tests"))
+        self.board._order_change(self.vault, b, "kit", NOW, "test", lambda rec, o: o.update(kind="code", after=[a], frozen={"commit": first}))
+        self.assertIn("sent back", self.merge(NOW + 1)[0][1])
+        rec = self.board.load(self.vault)
+        self.assertNotIn(first, inspections.accepted_at(rec, rec.orders[a], "store"))
+        self.assertIn(first, inspections.accepted_at(rec, rec.orders[b], "store"))
+
+    def test_what_the_scan_stopped_has_its_tests_accepted_anew(self):
+        oid = self.picked("one-thing")
+        self.confirmed(oid, {"conf/.env": "A=1\n"})
+        sha = self.o(oid)["report"]["commit"]
+        self.board._order_change(self.vault, oid, "kit", NOW, "test", lambda rec, o: o.update(kind="one", phase="code", frozen={"commit": sha}))
+        self.assertIn("stuck", self.merge()[0][1])
+        self.do("free", oid)
+        self.assertEqual((self.board.phase_of(self.o(oid)), self.o(oid).get("frozen")), ("tests", None))
+
+
+class Tables(Space):
+    """What `factory table install` put in a copy stands in the space once it is merged, and not before."""
+
+    def test_the_record_follows_the_merge(self):
+        import generated_record
+        config = self.config()
+        ends = []
+        for what, merged in (("one-thing", False), ("another-thing", True)):
+            oid = self.picked(what)
+            at = self.at(oid)
+            generated_record.append(config, {"at": "2026-11-20T10:00:00Z", "repository": at, "path": at + "/names.json", "file": "names.json",
+                                             "source_page": "The Clock", "source_version": "a" * 40, "source_digest": what})
+            self.confirmed(oid, {"names.json": "{}\n"})
+            if not merged:
+                self.board._order_change(self.vault, oid, "kit", NOW, "withdraw", lambda rec, o: o.update(status="withdrawn"))
+            self.merge()
+            self.copies.tidy(config, self.board.load(self.vault))
+            ends.append({r["path"]: r["source_digest"] for r in generated_record.current(config).values()})
+        self.assertEqual(ends, [{}, {self.repo + "/names.json": "another-thing"}])
 
 
 class Looks(Space):
@@ -359,6 +444,21 @@ class Scan(Space):
         self.write(self.repo, {"sample.env": "A=1\n", "doc.md": "a sample: %s\n" % key})
         self.commit(self.repo, "the owner's own")
         self.assertEqual(self.said({"sample.env": "A=2\n", "doc.md": "a better sample: %s\n" % key}), "merged")
+
+    def test_a_file_where_the_branch_has_a_folder(self):
+        self.write(self.repo, {"conf/a.txt": "1\n"})
+        self.commit(self.repo, "the owner's own")
+        oid = self.picked("one-thing")
+        shutil.rmtree(self.at(oid) + "/conf")
+        self.confirmed(oid, {"conf": "one file now\n"})
+        self.assertEqual(self.merge(), [(oid, "merged")])
+
+    def test_a_file_the_branch_holds_becomes_data_or_too_big(self):
+        self.write(self.repo, {"one.txt": "1\n", "two.csv": "1\n"})
+        self.commit(self.repo, "the owner's own")
+        said = self.said({"one.txt": "SQLite format 3\0" + "x" * 50, "two.csv": "1,2,3\n" * 1000000})
+        self.assertIn("one.txt (commit ", said)
+        self.assertIn("two.csv (commit ", said)
 
     def test_a_new_key_in_a_file_the_branch_holds(self):
         self.write(self.repo, {"sample.env": "A=1\n"})
