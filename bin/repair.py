@@ -1071,8 +1071,10 @@ def send_unsent(config):
         if not isinstance(what, list) or len(what) != 5:
             continue
         try:
-            fleetagent.file_letter(config, *what, next_free=True, sender="factory")
+            path = fleetagent.file_letter(config, *what, next_free=True, sender="factory")
             os.remove(os.path.join(d, n))
+            if what[0] == millwright(config):
+                told_later(config, path)
         except Exception as problem:
             return out + ["a letter still cannot be written: %s: %s" % (type(problem).__name__, problem)]
         out.append("a letter that could not be written is there now: %s" % what[2])
@@ -1091,13 +1093,19 @@ def millwright(config):
 
 def tell_millwright(config, slug, subject, text, asking="a reply: your report, by its command"):
     """One letter in `issues`, which is an order on the millwright's list at once. -> its path, or None with none."""
-    import together
     stem = millwright(config)
     path = None if stem is None else letter(config, stem, slug, subject, asking, text)
-    if path and together.alone(config):          # v2.0.0 (part 6, K2)
+    if path:
+        told_later(config, path)
+    return path
+
+
+def told_later(config, path):
+    """v2.0.0 (part 6, K2): where no watcher runs yet, the line that a letter lies in `issues`."""
+    import together
+    if together.alone(config):
         together.owe(config, path)
         together.tell_again(config)
-    return path
 
 
 # ---------------------------------------------------------------- repairs filed

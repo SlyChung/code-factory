@@ -530,6 +530,13 @@ def folder_refusals(plan):
         if not PLAIN.match(path):
             out.append("%s, %s, has a character a hook, an import or a timer's line cannot carry (letters, digits and _ . / - only)" % (
                 what, path))
+    for what, path in [("the plan's folder", plan.root), ("the factory folder", os.path.dirname(plan.toml)), ("the vault", config.vault_dir),
+                       ("the mail", config.correspondence), ("the tools folder", tools), ("the data folder", config.at_root(config.data_dir))] + [
+                           ("the folder of %s" % s, config.at_root(d)) for s, a in config.agents.items() for d in [a["dir"]] + a["also_dirs"]]:
+        while not os.path.lexists(path) and path != os.path.dirname(path):
+            path = os.path.dirname(path)
+        if not os.path.isdir(path):              # it, or one it would be in
+            out.append("%s cannot be made: %s is there and is no folder" % (what, path))
     apart = [("the vault", config.vault_dir), ("the mail", config.correspondence), ("the tools folder", tools),
              ("the data folder", config.at_root(config.data_dir))]
     factory = ("the factory folder", os.path.dirname(plan.toml))

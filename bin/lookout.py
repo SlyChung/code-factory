@@ -78,6 +78,8 @@ def looked(config, now, later, start, sessions):
     down = restarts.watcher_down(config, now, sessions) if restarts.watcher_on(config) else None
     window = fleetkit.open_window(config)
     half = os.path.lexists(repair.applying_path(config)) and not repair.not_whole(config)
+    if ran is None or not restarts.watcher_on(config):
+        out += repair.send_unsent(config)         # the watcher's to do, once there is one
     building = together.going(config) and not restarts.no_start(config)         # being put together: no watcher yet, or never one
     if building and (ran is None and not (half and down is not None) or not restarts.watcher_on(config)):
         import halt

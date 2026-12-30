@@ -222,6 +222,14 @@ class ThePlan(Base):
         with open(fleetkit.installs_path(config)) as h:
             self.assertEqual(len(h.read().splitlines()), 1)
 
+    def test_a_file_where_a_folder_must_go(self):
+        self.assertNotIn("cannot be made", " ".join(self.refusals(self.plan())))
+        for name, what in (("shop", "the folder of shop"), ("vault", "the vault"), ("mail", "the mail"), ("_tools", "the tools folder"), ("factory", "the factory folder")):
+            path = os.path.join(self.root, name)
+            open(path, "w").close()
+            self.assertIn("%s cannot be made: %s is there and is no folder" % (what, path), " ".join(self.refusals(self.plan())))
+            os.remove(path)
+
     def test_a_folder_with_settings_of_its_own(self):
         page = os.path.join(self.root, "shop", ".claude", "settings.json")
         os.makedirs(os.path.dirname(page))
@@ -471,6 +479,18 @@ class TheList(Base):
                 self.assertEqual(poked.call_count, told, name)
         self.assertEqual(poked.call_args.args[1], "millwright")
         self.assertIn("step-one", poked.call_args.args[3])
+
+    def test_a_letter_that_could_not_be_written_is_written_later(self):
+        import fleetagent
+        import lookout
+        config = self.config()
+        together.first_folders(config)
+        together.write_state(config, {"begun": 1})
+        with mock.patch.object(fleetagent, "file_letter", mock.Mock(side_effect=OSError(28, "full"))), contextlib.redirect_stderr(io.StringIO()):
+            together.tell(config, "put-together-done", "The factory is put together", "x")
+        look = lambda: lookout.look(config, spawn=lambda c, kind: None, start=lambda: None, sessions={"toyworks-millwright"})        # noqa: E731
+        self.assertIn("a letter that could not be written is there now", " ".join(look()))
+        self.assertEqual(len([n for n in os.listdir(os.path.join(config.correspondence, config.owner_mailbox)) if "put-together" in n]), 1)
 
     def test_a_letter_about_a_repair_is_told_too(self):
         """No watcher runs before the owner's first start, and the millwright ended its turn to wait for that letter."""

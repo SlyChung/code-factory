@@ -258,3 +258,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30 part 6, K2, review 33: 1 finding, fixed, its test failing first. A step that passed is not asked for again while one before it fails.
 - 2026-12-30 part 6, K2, review 34: 2 findings, both fixed, each test failing first. `factory check reach` reads each submodule's own settings and alternates;
   why a room's environment was not made is kept in the step's line.
+- 2026-12-30 part 6, K2, review 35: 2 findings, both fixed, each test failing first. A file where one of the plan's folders must go is refused before anything
+  is written; a letter that could not be written is written by the timer while no watcher runs.
