@@ -255,6 +255,14 @@ def want_notice(config, key, title, text, now=None, same=False, uncut=None):
             r["posts"][key]["uncut"] = uncut
 
 
+def has(config, key):
+    """Whether a notice of this key is on the record; one that cannot be read is Health's, and is taken to hold it."""
+    try:
+        return key in read(posts_path(config))["posts"]
+    except (OSError, ValueError):
+        return True
+
+
 def renamed(config, old, new, now=None):
     """What a notice is about has another name: the notice up is that one's. Where the name still has a notice of what was
     settled under it, that one and this both come down as any settled one does, and the next is new."""
@@ -726,6 +734,17 @@ def broke(config, problem, now=None):
                                "why": problem if isinstance(problem, str) else type(problem).__name__})
 
 
+def desk_fault(config, problem, now):
+    """The desk's pass failed, or (None) ran through: on Health beside the tracker, for its notices are brought up by it."""
+    if problem is None and not read(posts_path(config)).get("desk"):
+        return
+    with record(config) as r:
+        if problem is None:
+            r.pop("desk", None)
+        else:
+            r["desk"] = {"since": (r.get("desk") or {}).get("since", now), "why": type(problem).__name__}
+
+
 def _halted(config):
     import halt
     return halt.read(config) is not None
@@ -888,6 +907,10 @@ def health_at(path, tz=None):
         return {"tone": "red", "since": at(r["broke"]["since"]).replace(microsecond=0).isoformat(), "text":
                 "the tracker's pass fails since %s (%s): nothing is posted"
                 % (at(r["broke"]["since"]).strftime("%Y-%m-%d %H:%M"), r["broke"]["why"])}
+    if r.get("desk"):
+        return {"tone": "red", "since": at(r["desk"]["since"]).replace(microsecond=0).isoformat(), "text":
+                "what waits on the owner cannot be read whole since %s (%s): a notice may be missing or out of date"
+                % (at(r["desk"]["since"]).strftime("%Y-%m-%d %H:%M"), r["desk"]["why"])}
     if not r.get("unset") and not r.get("place"):
         return None                               # no pass has run yet
     if r.get("unset"):

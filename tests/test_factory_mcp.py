@@ -287,6 +287,13 @@ class FileRootTests(Mailroom):
             with self.assertRaises(self.m.MailError):
                 self.m.files_list("toyworks", "own")
 
+    def test_a_projects_own_folder_of_that_name_is_served(self):
+        path = os.path.join(self.served, "src", "tracker", "posts.json")
+        os.makedirs(os.path.dirname(path))
+        with open(path, "w") as h:
+            h.write("[]\n")
+        self.assertEqual(self.m.files_read("toyworks", "kit", "src/tracker/posts.json")["text"], "[]")
+
     def test_a_link_out_of_the_root_is_refused(self):
         for rel in ("link.md", "linkdir", "linkdir/away.md"):
             self.assertEqual(self.refused(self.m.files_read, rel), "no such file or folder: %r" % rel)

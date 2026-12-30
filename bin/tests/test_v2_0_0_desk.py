@@ -287,6 +287,32 @@ class OneNoticeAThing(Desk):
             self.turn(NOW + m * MIN)
         self.assertEqual(self.cards(), [])
 
+    def test_the_trackers_record_begun_anew_has_every_notice_again(self):
+        q = self.ask()
+        self.turn()
+        self.word(q)
+        self.turn(NOW + 3 * MIN)
+        self.assertEqual(len(self.cards()), 1)
+        os.unlink(self.T.posts_path(self.config()))
+        self.far.tasks[:] = []
+        self.turn(NOW + 6 * MIN)
+        self.assertEqual(len(self.cards()), 1)
+
+    def test_a_pass_that_fails_is_on_health_until_one_runs_through(self):
+        import fleetwatch
+        self.ask()
+        self.turn()
+        with open(self.D.path(self.config()), "w") as h:
+            h.write("{")
+        self.addCleanup(fleetwatch.FAILING.clear)
+        fleetwatch.desk_pass(self.config(), NOW + MIN)
+        said = self.T.health_at(self.T.posts_path(self.config()))
+        self.assertEqual(said["tone"], "red")
+        self.assertIn("what waits on the owner cannot be read whole", said["text"])
+        os.unlink(self.D.path(self.config()))
+        fleetwatch.desk_pass(self.config(), NOW + 2 * MIN)
+        self.assertNotIn("cannot be read", (self.T.health_at(self.T.posts_path(self.config())) or {"text": ""})["text"])
+
     def test_a_long_text_says_that_it_is_cut(self):
         self.assertTrue(self.D._item("k", "gap", "gap1", "x" * 1501)["what"].endswith("(cut here: the rest is where you answer it)"))
         self.assertEqual(self.D._item("k", "gap", "gap1", "x" * 1500)["what"], "x" * 1500)

@@ -1409,11 +1409,16 @@ def desk_pass(config, now):
     -> [(stem, outcome)]; a failure is one line, and the turn goes on."""
     try:
         import desk
+        import tracker
         out = desk.desk_pass(config, now)
         own_failure("desk")
+        with contextlib.suppress(OSError, ValueError):
+            tracker.desk_fault(config, None, now)
         return out
     except Exception as problem:
         own_failure("desk", problem)
+        with contextlib.suppress(Exception):      # a record that cannot be read either says so itself
+            tracker.desk_fault(config, problem, now)
         return [("desk", "the desk's pass failed: %s" % type(problem).__name__)]
 
 

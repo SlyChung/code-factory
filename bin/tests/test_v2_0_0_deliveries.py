@@ -595,6 +595,7 @@ class TheVaultsWord(Delivered):
         self.assertTrue(C.owners_words(self.config(), rel))
         name = "keeper/2027-01-15-%s-the-door.md"
         self.assertTrue(C.owners_words(self.config(), name % "keeper", "d1", "keeper"))
+        self.assertTrue(C.owners_words(self.config(), name % "keeper", "`d1`", "`keeper`"), "as the kit's other readers take a header")
         self.assertFalse(C.owners_words(self.config(), name % "keeper", "d2", "keeper"))
         self.assertFalse(C.owners_words(self.config(), name % "keeper", None, "keeper"))
         self.assertFalse(C.owners_words(self.config(), name % "builders", "d1", "keeper"), "the vault alone writes one from it")

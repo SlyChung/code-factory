@@ -415,7 +415,7 @@ def progress(config, words, now):
 def _post(config, entry, item, now):
     title, text = whole(item, entry["said"])
     said = tracker.digest({"title": title, "text": text})
-    if entry.get("posted") != said:
+    if entry.get("posted") != said or not tracker.has(config, item["key"]):       # its record may have been begun anew
         asks = tracker.digest({"title": digest(item), "text": json.dumps(entry["said"], sort_keys=True)})
         tracker.want_notice(config, item["key"], title, text, now, same=entry.get("asks") == asks,              # same: the kit's own lines alone
                             uncut=item["uncut"] if entry["said"].get("by") == "kit" else None)      # the desk's words are read as they stand
@@ -965,12 +965,17 @@ def is_delivery(config, letter):
         return False
 
 
+def _plain(value):
+    """A header's value as the kit's other readers take it: without the code marks some writers put round a name."""
+    return (value or "").strip().strip("`").strip()
+
+
 def owners_words(config, rel, delivery=None, sender=None):
     """Whether a change order is the owner's by a document delivered: it is the document itself (rel: its place in the mail
     folder), or the vault, by the letter's name and its From: (sender), wrote it from the one its `**Delivery:**` names, and
     no other was applied from that one."""
     import mailnames
-    parts = rel.split("/")
+    parts, delivery, sender = rel.split("/"), _plain(delivery), _plain(sender)
     try:
         all_ = read(config)["deliveries"]
     except (OSError, ValueError):
@@ -978,8 +983,8 @@ def owners_words(config, rel, delivery=None, sender=None):
     if len(parts) >= 3 and parts[-1] == DOCUMENT and parts[0] == config.mailbox(config.vault_stem):
         return any(d.get("package") == parts[-2] and d.get("order") in (None, DOCUMENT) and _stood(d) in ("filed", "taken", "unclosed", "closed") and _same(
             os.path.join(config.correspondence, rel), d["digest"]) for d in all_.values())
-    d, his = all_.get((delivery or "").strip()), {config.vault_stem.lower(), config.mailbox(config.vault_stem).lower()}
-    return bool(d and d.get("package") and _stood(d) in ("filed", "taken", "unclosed", "closed") and (sender or "").strip().lower() in his
+    d, his = all_.get(delivery), {config.vault_stem.lower(), config.mailbox(config.vault_stem).lower()}
+    return bool(d and d.get("package") and _stood(d) in ("filed", "taken", "unclosed", "closed") and sender.lower() in his
                 and (mailnames.parse(parts[-1]) or {}).get("sender") in his and d.get("order") in (None, parts[-1]))
 
 
@@ -988,7 +993,7 @@ def applied(config, rel, delivery):
     parts = rel.split("/")
     with record(config) as got:
         for did, d in got["deliveries"].items():
-            if d.get("package") == parts[-2] if parts[-1] == DOCUMENT and len(parts) > 2 else did == (delivery or "").strip():
+            if d.get("package") == parts[-2] if parts[-1] == DOCUMENT and len(parts) > 2 else did == _plain(delivery):
                 d["order"] = parts[-1]
 
 

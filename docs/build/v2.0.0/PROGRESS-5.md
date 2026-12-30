@@ -322,3 +322,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   whatever the tracker answers; a title left out of a notice stays out while a secret file cannot be read. 4 new tests, each
   failing on the code before. Desk 62, deliveries 105, tracker 186, answers 45, all passed; 360 more invented orders of events,
   a tracker that writes into the text among them, found nothing.
+- 2026-12-30 K2 and K4, the twenty-fourth review: 4 findings, all real and fixed. A tracker's record that was removed has every notice
+  again; a desk's pass that fails is on Health, red, until one runs through; the vault's name and the document's in code marks are
+  read as the kit's other readers take them; the MCP server serves a project's own folder named `tracker`. 3 new tests and 1
+  longer, each failing on the code before. Desk 64, deliveries 105, the MCP server's 118, tracker 186, all passed.
