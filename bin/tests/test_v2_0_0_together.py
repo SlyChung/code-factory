@@ -420,6 +420,7 @@ class TheList(Base):
         together.write_state(config, {"begun": 1})
         with mock.patch.object(fleetagent, "poke", lambda *a, **k: "poke owed to millwright (not running)"):
             self.assertIn("not told yet", together.tell_millwright(config, "folders", None))
+        self.assertIn("-factory-", os.path.basename(together.read_state(config)["untold"]), "the kit's letter, not the owner's")
         lines = []
         with mock.patch.object(fleetagent, "poke", lambda *a, **k: lines.append(a[3]) or "poked toyworks-millwright"):
             for _ in range(2):                           # the timer, a minute later, and the next
@@ -442,6 +443,22 @@ class TheList(Base):
         together.empty_commit(config, there, "x")
         together.make_spaces(config, {"store": there})
         self.assertTrue(os.path.isdir(theirs) and os.path.isdir(os.path.join(self.root, "shop", "store", ".git")))
+
+    def test_a_clone_that_stops_on_its_way_into_the_room_is_made_again(self):
+        there, store = os.path.join(self.tmp, "there"), os.path.join(self.root, "shop", "store")
+        config = self.config()
+        together.subprocess.run(["git", "init", "-q", "-b", "main", there], check=True)
+        together.empty_commit(config, there, "x")
+
+        def half(source, target):                      # the disk is full: what the move got to is there
+            os.makedirs(os.path.join(target, ".git"))
+            raise OSError(28, "No space left on device")
+        with mock.patch.object(together.shutil, "move", half), self.assertRaises(OSError):
+            together.make_spaces(config, {"store": there})
+        self.assertEqual(os.listdir(os.path.dirname(store)), [])
+        together.make_spaces(config, {"store": there})
+        self.assertEqual(together.subprocess.run(["git", "-C", store, "log", "--oneline"], capture_output=True).returncode, 0)
+        self.assertEqual(os.listdir(os.path.dirname(store)), ["store"])
 
     def test_a_half_built_environment_is_built_again(self):
         import fleetagent
@@ -698,6 +715,13 @@ class TheReach(Base):
         with self.subTest("a test command that goes down into it"):
             self.made.spaces["store"]["test"] = "python3 -m pytest -q %s" % os.path.dirname(self.closed)
             self.assertIn("its test command", " ".join(self.found()[0]))
+            self.made.spaces["store"]["test"] = "true"
+        with self.subTest("a test command only the shell can place"):
+            self.made.spaces["store"]["test"] = 'bash "$(git rev-parse --show-toplevel)/../tools/test.sh"'
+            led, blind = self.found()
+            self.assertEqual((led, "its test command" in " ".join(blind)), ([], True))
+            with mock.patch.object(reachcheck.reaching, "of", lambda c, k: reach.Reach([], {}, [])):
+                self.assertNotIn("its test command", " ".join(sum(self.found(), [])), "nothing is closed")
             self.made.spaces["store"]["test"] = "true"
         with self.subTest("a home in quotes"), mock.patch.object(
                 reachcheck.reaching, "of", lambda c, k: reach.Reach([(os.path.join(self.tmp, "theirs"), "closed")], {}, [])):

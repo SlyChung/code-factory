@@ -83,6 +83,8 @@ DATABASE = re.compile(r"(\b(?:file|sqlite\d?(?:\+\w+)?):[^\s'\"?]*)\?(?=\w+=)[^\
 ADDRESS = re.compile(r"(?!file:)\b\w+://\S*")
 CLOSED = "closed in factory.toml ([reach] closed)"
 
+LONGEST = 4096                                              # characters of a path: Linux takes no longer one
+
 
 class TooWide(Exception):
     """More than can be judged here: refused, not let through."""
@@ -269,13 +271,20 @@ def glob_refusal(reach, form, p):
             continue
         if glob_reaches(p, closed) and not reach.free(re.split(r"[*?\[]", os.path.normpath(p))[0].rstrip("/"), closed):
             return "%s may name %s, %s" % (form, closed, what)
-    for n, got in enumerate(glob.iglob(p)):
-        if n >= GLOBS:
-            raise TooWide("%s names over %d files" % (form, GLOBS))
-        why = path_refusal(reach, got)
-        if why:
-            return why
-    return None
+    return next((why for got in on_disk(form, p) for why in [path_refusal(reach, got)] if why), None)
+
+
+def on_disk(form, p):
+    """Each path on the disk that a word with wildcards names."""
+    if len(p) > LONGEST:                                    # no file has such a name: a text, with a * in it
+        return
+    try:
+        for n, got in enumerate(glob.iglob(p)):
+            if n >= GLOBS:
+                raise TooWide("%s names over %d files" % (form, GLOBS))
+            yield got
+    except RecursionError:
+        raise TooWide("%s... has too many parts" % form[:60]) from None
 
 
 def is_here(host):
@@ -938,9 +947,7 @@ def down_refusal(reach, scan, bare, given, folders):
         for form in (f for a in args for f in forms_of(a) if f.strip("/") and f not in ANYTHING and "\0" not in f):
             for base in bases:
                 p = os.path.join(base, form)
-                for n, got in enumerate(glob.iglob(p) if any(c in form for c in "*?[") else [p]):
-                    if n >= GLOBS:
-                        raise TooWide("%s names over %d files" % (form, GLOBS))
+                for got in on_disk(form, p) if any(c in form for c in "*?[") else [p]:
                     why = os.path.isdir(got) and (path_refusal(reach, got, True) or follows and link_below(reach, got))
                     if why:
                         return why

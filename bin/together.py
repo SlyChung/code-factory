@@ -25,6 +25,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import tomllib
 
@@ -637,7 +638,7 @@ def make_spaces(config, sources, kit=KIT):
     out = []
     for name, s in config.spaces.items():
         path, source = s["dir"], sources.get(name)
-        if spaces.is_repository(path) and subprocess.run(["git", "-C", path, "rev-parse", "--verify", "--quiet", "HEAD"],
+        if spaces.is_repository(path) and subprocess.run(["git", "-C", path, "rev-parse", "--verify", "--quiet", "HEAD^{commit}"],
                                                          capture_output=True).returncode == 0:
             continue
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -650,7 +651,11 @@ def make_spaces(config, sources, kit=KIT):
                 run(["git", "-C", part, "remote", "remove", "origin"])        # nothing leads back to a closed path
             if os.path.isdir(path):
                 os.rmdir(path)
-            shutil.move(part, path)
+            beside = tempfile.mkdtemp(prefix=".clone-", dir=os.path.dirname(path))        # on the room's own disk: it is there whole, or not at all
+            try:
+                os.rename(shutil.move(part, os.path.join(beside, "clone")), path)
+            finally:
+                shutil.rmtree(beside, ignore_errors=True)
             out.append("the space %s: cloned into %s" % (name, path))
         else:
             os.makedirs(path, exist_ok=True)
@@ -1140,7 +1145,7 @@ def tell_millwright(config, name, problem):
     try:
         path = fleetagent.file_letter(config, stem, "step-%s" % name, "The step %s has ended" % name, "a reply: once the list is done, or what stops it",
                                       "The step `%s` %s.\n\nGo on: `factory step next`." % (name, "did not pass: " + problem if problem else "has passed"),
-                                      next_free=True)
+                                      next_free=True, sender="factory")
     except (lib().Refused, lib().Failed, OSError) as wrong:
         return "the millwright could not be told: %s" % wrong
     st = read_state(config) or {}

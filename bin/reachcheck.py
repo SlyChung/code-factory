@@ -249,9 +249,13 @@ def look(config, kit=None, home=None, cron=cron_lines):
         if s["test"] is None:
             seen.blind.append("the space %s has no test command: nobody can say what its tests open" % name)
             continue
+        if not seen.found.paths and not seen.found.ports:
+            continue
         why = reaching.text_refusal(seen.found, s["test"], [s["dir"]], home, scanner(s["dir"], home), bash_scan.brace_expand)
-        if why:
-            seen.leads.append("the space %s: its test command: %s" % (name, why))
+        if why:                                        # one only the shell can tell is not proved to lead there
+            sure = any(w in why for closed, what in seen.found.paths for w in (closed, what)) or any(
+                whose in why for whose in seen.found.ports.values()) or "session" in why
+            (seen.leads if sure else seen.blind).append("the space %s: its test command: %s" % (name, why))
     seen.blind.append("a path or an address a program works out as it runs, or gets from the network, from a database or from the "
                       "environment it is started in, is on no disk to be read")
     return list(dict.fromkeys(seen.leads)), list(dict.fromkeys(seen.blind))

@@ -225,3 +225,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30 part 6, K2, review 19: 4 findings, all fixed, each test failing first. The way back of a first install that stopped before the vault's first
   commit no longer fails; three searches that took time by the square of a long line's length (two in the fence's rule, one in `factory check reach`)
   take it by the length: 60 KB in quotes is answered in a fifth of a second, it was 15; the refusal of an install beside a step is tested with a real release.
+- 2026-12-30 part 6, K2, review 20: 4 findings, all fixed, each test failing first. A test command only the shell can place is listed as not proved, and
+  does not stop the list (with nothing closed it is not looked at); a long text in quotes with paths and stars no longer crashes the fence's rule; the kit's
+  letter about a step is signed `factory`; a clone is in its room whole or not at all, on another disk too.

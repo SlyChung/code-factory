@@ -266,6 +266,14 @@ class EachCommandInEachSetting(unittest.TestCase):
         page = "cat > till/a.html <<'EOF'\n%s\nEOF" % "\n".join("<div class=c%d>$class</div>" % n for n in range(520))
         self.assertIsNone(self.judged(page))
 
+    def test_a_long_text_with_paths_and_stars_in_it(self):
+        said = "[%s]" % ", ".join('{"id": %d, "path": "/x/*"}' % n for n in range(900))
+        for command in ("curl -d '%s' http://localhost:3000/", "echo '%s' > till/a.json", "python3 -c 'x = %s'"):
+            with self.subTest(command=command):
+                self.assertIsNone(self.judged(command % said))
+        with self.assertRaisesRegex(reach.TooWide, "too many parts"):
+            list(reach.on_disk("a path", "till/" + "[b]/" * 1000))
+
     def test_a_long_command_is_answered_in_time(self):
         """The fence has 20 seconds; each of these took over 10 before v2.0.0 K2's nineteenth review, and takes about one."""
         for command in ("echo %s | base64 -d > till/x.png" % ("QUJD" * 15000), "python3 -c '%s'" % ("x = 1; print(2)\n" * 3700), "echo a; ls till\n" * 3500):
