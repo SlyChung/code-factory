@@ -252,6 +252,11 @@ class Copies(Space):
         self.assertIn("work only in: %s, on the branch %s" % (self.at(oid), oid), text)
         self.assertIn("factory copy test %s" % oid, text)
         self.assertNotIn("branch: main. Its tests", text)
+        self.write(self.repo, {"CLAUDE.md": "What the space says.\n"})
+        self.write(self.at(oid), {"CLAUDE.md": "What the order made of it.\n"})
+        text = "\n".join(inspections.brief(self.config(), oid))
+        self.assertIn("What the order made of it.", text)
+        self.assertNotIn("What the space says.", text)
 
 
 class Proof(Space):

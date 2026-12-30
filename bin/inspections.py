@@ -1037,7 +1037,7 @@ def page_lines(config, rec, o, commit=None):
     name, _ = repository(config, rec, o)
     if name not in config.spaces:
         return []
-    text = spaces.page(config, name, commit)
+    text = spaces.page(config, name, commit, copies.path(config, o))            # as the order's own work has it
     if text is None:
         return ["its page: none: say so in your report"]
     return ["its page, %s%s, between the two lines:" % (spaces.PAGE, " at %s" % commit if commit else ""), "-" * 20] + text.split("\n") + [

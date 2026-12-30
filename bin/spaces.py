@@ -137,12 +137,13 @@ def unlisted(config):
 PAGE = "CLAUDE.md"
 
 
-def page(config, name, commit=None):
-    """v2.0.0 (part 2, K3): a space's page, its repository's CLAUDE.md, as it stands or as a commit has it, or None: there is none.
+def page(config, name, commit=None, copy=None):
+    """v2.0.0 (part 2, K3): a space's page, its repository's CLAUDE.md, as it stands (in an order's copy, where one is given) or as a
+    commit has it, or None: there is none.
     Without the import line of an agent whose folder the repository is: that is the agent's own."""
     import copies
     import importline
-    folder = config.spaces[name]["dir"]
+    folder = copy if copy and os.path.isdir(copy) else config.spaces[name]["dir"]
     if commit:
         r = copies.raw(folder, "cat-file", "blob", "%s:%s" % (commit, PAGE))
         text = r.stdout.decode("utf-8", "replace") if r.returncode == 0 else None

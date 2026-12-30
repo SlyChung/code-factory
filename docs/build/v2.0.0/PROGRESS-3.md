@@ -136,3 +136,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   holds is loaded into it. A trade's git from its note's folder, `<space>/.factory`, is refused as from the space's own. An order the scan
   stopped, once freed, keeps nothing of the wording its tests were accepted on. A pick of an order that has a copy says where the space's
   branch has moved on since, with the command that brings it in. Tests first: 4 of 4 failed, and three words of the fence (3,867 checks).
+- 2026-12-30, K1 and K2, review 29: one finding, fixed. The brief of an order with a copy shows the space's page as that copy has it, not
+  as the space's own folder does. Test first: 1 of 1 failed.
