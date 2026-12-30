@@ -400,6 +400,20 @@ class TheVaultsWord(Delivered):
             self.look(NOW + 8 * 24 * HOUR + m * LOOK)
         self.assertEqual(self.notices(), [])
 
+    def test_sent_back_after_a_change_of_tracker_he_is_told_too(self):
+        self.task()
+        self.look()
+        self.D.forget(self.config())
+        self.far.tasks[:] = []
+        self.look(NOW + LOOK)
+        self.says("refuse", "d1", "--why", "it is a picture", kind="vault")
+        for n in (2, 3):
+            self.look(NOW + n * LOOK)
+        self.assertIn("it is a picture", self.notices()[0][1])
+        for m in (0, 1):
+            self.look(NOW + 8 * 24 * HOUR + m * LOOK)
+        self.assertEqual((self.state(), self.notices()), ("refused", []))
+
     def test_sent_back_with_its_task_gone_the_notice_goes_with_his_next_document(self):
         self.task()
         self.look()
@@ -702,6 +716,17 @@ class AnotherAgents(Delivered):
         self.look(NOW + 3 * LOOK)
         self.assertEqual((self.state(), self.document()), ("filed", DOC.encode()))
 
+    def test_each_change_to_one_held_is_a_notice_with_its_mark(self):
+        self.task(by="A Stranger")
+        self.look()
+        for n in (1, 2, 3):
+            self.far.tasks[0]["notes"] = "text %d" % n
+            before = self.D.items(self.config(), self.D.read(self.config()))["delivery d1"]
+            self.look(NOW + n * LOOK)
+            after = self.D.items(self.config(), self.D.read(self.config()))["delivery d1"]
+            self.assertNotEqual(self.D.digest(before), self.D.digest(after))
+            self.assertIn("its mark is " + self.mark(), self.says("jobs", kind=None))
+
     def test_changed_after_he_was_asked_it_is_held_again(self):
         self.task(by="A Stranger")
         self.look()
@@ -849,6 +874,15 @@ class TheTrackerFails(Delivered):
             self.look(NOW + 2 * LOOK + MIN)
         self.assertEqual((self.state(), self.state("d2"), self.document()), ("unread", "filed", b"the second"))
         self.assertIn("larger than", self.notices()[0][1])
+
+    def test_the_same_trouble_in_other_words_is_one_notice(self):
+        self.task()
+        seen = []
+        with mock.patch.object(self.D.tracker, "fetch", side_effect=lambda *a: (_ for _ in ()).throw(self.T.Refused("no (request %d)" % len(seen)))):
+            for n in range(6):
+                seen.append(self.look(NOW + n * LOOK))
+                self.look(NOW + n * LOOK + MIN)
+        self.assertEqual((len([t for t in self.far.tasks if "d1" in t["title"]]), len(self.notices())), (1, 1))
 
     def test_one_that_never_answers_goes_last_and_is_told_in_the_end(self):
         self.task()

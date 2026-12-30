@@ -18,7 +18,7 @@ one, is shown to the desk.
     factory desk idle                                         the desk's end
     factory desk took <d1> [--order <letter>]                 the vault: it has the document, and the change order it is
     factory desk refuse <d1> --why "<what is wrong>"          the vault: its form cannot be used
-    factory desk accept <d1> | decline <d1>                   the owner: a document held
+    factory desk accept|decline <d1> <mark>                   the owner: a document held, by the mark the notice shows
 
 The record is <tools_dir>/tracker/desk.json, in the folder no agent reads.
 """
@@ -105,7 +105,7 @@ def name_of(config):
 def _item(key, kind, name, what, plain=False, **more):
     """plain: said in the kit's own words at once, never shown to the desk."""
     out = {"key": key, "kind": kind, "name": name, "what": (what or "").strip()[:SHOWN], "why": None, "holds": [], "default": None,
-           "choices": [], "by": None, "where": None, "note": None, "plain": plain}
+           "choices": [], "by": None, "where": None, "note": None, "mark": None, "plain": plain}
     out.update(more)
     return out
 
@@ -157,7 +157,7 @@ def _held_documents(config, got, inside=False):
         if d["state"] == "held":
             out.append(_item("delivery " + did, "delivery", did, "%s, waits%s. It goes to the vault as a request of yours for the spec "
                              "only if you say so." % (about, ", changed since you were asked" if d.get("changed") else ""), plain=True,
-                             choices=[YES, NO], where="%sin your own terminal: factory desk accept %s %s (or decline)" % (
+                             mark=d["digest"][:MARK], choices=[YES, NO], where="%sin your own terminal: factory desk accept %s %s (or decline)" % (
                                  "on the factory's dashboard, or " if _dashboard(config) else "", did, d["digest"][:MARK]), title="A document for the vault waits for your word"))
         elif d["state"] == "unread":
             out.append(_item("delivery " + did, "delivery", did, "%s, could not be taken whole: %s. It was not delivered; the kit "
@@ -181,7 +181,7 @@ def items(config, got):
 
 def digest(item):
     """What the words are about: what it holds and where it is answered are the kit's own lines, and change with no new words."""
-    return hashlib.sha256(json.dumps([item[k] for k in ("what", "why", "default", "choices", "by")]).encode()).hexdigest()[:16]
+    return hashlib.sha256(json.dumps([item[k] for k in ("what", "why", "default", "choices", "by", "mark")]).encode()).hexdigest()[:16]
 
 
 KINDS = {"question": "a question", "gap": "a gap in the spec", "vault": "a question of the vault's", "run": "a run request"}
@@ -563,16 +563,20 @@ def look(config, session, clock):
         for did, d in list(got["deliveries"].items()):
             if d["ref"] in there:
                 continue
-            if d["ref"] is None and d["state"] in WITH_VAULT + ("replaced",):       # of another tracker's: kept, for the task may be here too
-                if now - d["at"] > KEPT and d["state"] != "filed":
-                    del got["deliveries"][did]
-                continue
-            if d["state"] == "refusing":          # no task to put the vault's words on: a notice brings them
-                d.update(state="refused", unheard=now)
+            if d["state"] == "refusing" or d["ref"] is None and d["state"] == "refused" and not d.get("said") and not d.get("unheard"):
+                d.update(state="refused", unheard=now)      # no task to put the vault's words on: a notice brings them
             if d.get("unheard"):                  # it stands till he posts another document, or a week
                 later = any(o.get("filed") and not o.get("let_in") and o["seen"] > d["unheard"] + READ for o in got["deliveries"].values())
                 if not later and now - d["unheard"] <= UNHEARD:
                     continue
+                d.pop("unheard")
+                d["said"] = True
+            if d["ref"] is None and d["state"] == "unclosed":       # the task he would close is not on this tracker
+                d["state"] = "taken"
+            if d["ref"] is None and d["state"] in WITH_VAULT + ("replaced",):       # of another tracker's: kept, for the task may be here too
+                if now - d["at"] > KEPT and d["state"] != "filed":
+                    del got["deliveries"][did]
+                continue
             if d["state"] in ("taken", "unclosed"):       # its close landed, or he closed it
                 d.update(state="closed", off=True, prior=d["state"] if d["state"] != "unclosed" and not d.get("sent") else None)
             elif d["state"] in ("closed", "declined"):
@@ -698,7 +702,7 @@ def _step(config, session, did, row, clock):
                 raise
             if was in ("refused", "closed", "declined"):       # it is over, until another text is there
                 return None
-            return "not taken: %s" % why if _now(config, did, state, state="unread", prior=was, why=str(why)) and state != "unread" else None
+            return "not taken: %s" % why if _now(config, did, state, state="unread", prior=was, why=d.get("why") if state == "unread" else str(why)) and state != "unread" else None
         sha = hashlib.sha256(data).hexdigest()
         if was == "new" and _again(config, did, sha):
             return "known already, by its text"
@@ -1061,7 +1065,8 @@ def run(argv, config, kind, now, out=print):
             out(line)
         for did, d in got["deliveries"].items() if kind != "desk" else ():
             if kind is None or d.get("package") and d["state"] in HAS:      # the vault: what it was sent, and no stranger's title
-                out("%s, \"%s\": %s" % (did, d.get("title") or "no title", WORDS[d["state"]]))
+                out("%s, \"%s\": %s%s" % (did, d.get("title") or "no title", WORDS[d["state"]],
+                                         "; its mark is %s" % d["digest"][:MARK] if d["state"] == "held" else ""))
     elif name == "notice":
         notice(config, rest[0], opts["--title"], opts["--text"], now)
         out("%s: taken" % rest[0])

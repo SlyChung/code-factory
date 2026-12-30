@@ -243,3 +243,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   kit's own that changes files no second letter; the owner's yes outlives a stop half way and a look that did not list its task; one answer
   lost loses no edit; a delivered change order the spec refuses goes back to the owner (`method/change-orders.md`, 246 words more than v19.7
   in all); one with no Subject goes by its package's name; nobody asks the desk a question.
+- 2026-12-30 K2 and K4, the ninth review: 4 findings, all real, fixed; 4 tests fail on the commit before (1 of 43, 3 of 77). The vault's
+  refusal reaches the owner after a change of tracker too; a kit line that changes while a post is unanswered loses no notice; each change to
+  a document held is told with its new mark, which `factory desk jobs` prints; one trouble told in other words is one notice.

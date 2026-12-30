@@ -191,6 +191,18 @@ class OneNoticeAThing(Desk):
         (_, notes), = self.cards()
         self.assertIn("Holds up: wo99.", notes)
 
+    def test_a_line_that_changes_while_a_post_is_unanswered_loses_no_notice_and_files_no_second_letter(self):
+        T, c = self.T, self.config()
+        with T.record(c) as r:
+            post = T._want(r, "question q9", "q9", "Holds up: a.", NOW)
+            r["posts"]["question q9"].update(mailed=T.digest(post), cards=[{"token": "x", "digest": T.digest(post), "t": NOW}])
+        for text in ("Holds up: a, b.", "Holds up: a, b, c."):
+            T.want_notice(c, "question q9", "q9", text, NOW + HOUR, same=True)
+            self.assertFalse(T._to_mail(c, T._entry(c, "question q9"), NOW + 9 * HOUR), text)
+        for n in range(4):
+            T.flush(c, NOW + 2 * HOUR + n * 40 * MIN)
+        self.assertEqual([n.split("\n")[0] for _, n in self.cards()], ["Holds up: a, b, c."])
+
     def test_a_question_the_vault_settles_itself_is_not_his(self):
         self.note()
         self.turn()

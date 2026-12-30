@@ -228,13 +228,16 @@ def _want(r, key, title, text, now, own=False, to="owner", same=False):
     post = r["posts"].get(key) or {"op": "notice", "since": now, "cards": []}
     was = None if "text" not in post or post.get("down") else digest(post)
     post.update(title=title, text=text, down=False, own=own, to=to)
-    if same and was is not None and was == post.get("mailed"):
+    had = same and was is not None and was in (post.get("mailed"), post.get("had"))
+    if had and not post["cards"]:
         post["mailed"] = digest(post)
     elif was != digest(post):
         if was is None or was == post.get("mailed") or any(c["digest"] == was for c in post["cards"]):
             post["since"] = now
-        for name in ("mailed", "held", "tried", "why", "refusals"):       # all of the text before it
+        for name in ("mailed", "had", "held", "tried", "why", "refusals"):       # all of the text before it
             post.pop(name, None)
+        if had:                                   # one may be up: this text takes its place there, and goes in no letter
+            post["had"] = digest(post)
         for card in [c for c in post["cards"] if c["digest"] == digest(post)]:
             card.pop("refused", None)             # wanted again: no more to be taken down
     r["posts"][key] = post
@@ -324,7 +327,7 @@ def _is_up(card):
 def _to_mail(config, post, now):
     """Whether this notice goes to the owner's mailbox now. A halt's time is left out of its wait."""
     import halt
-    if post["op"] != "notice" or post.get("own") or post.get("down") or post.get("mailed") == digest(post):
+    if post["op"] != "notice" or post.get("own") or post.get("down") or digest(post) in (post.get("mailed"), post.get("had")):
         return False
     here = [c for c in post["cards"] if c["digest"] == digest(post) and not c.get("asked")] if is_set(config) else []
     if post.get("held") == digest(post) or here and not here[0].get("up") and not _found_by(config, post, here[0]):
