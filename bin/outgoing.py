@@ -6,6 +6,7 @@ into a home or data folder, rows of data. It reads shapes and known values: a se
 named in a sentence, passes. What must not leave is best not written in a task or a question at all.
 """
 import codecs
+import fnmatch
 import glob
 import ipaddress
 import os
@@ -27,6 +28,7 @@ ESCAPE = re.compile(r"\\(x[0-9A-Fa-f]{1,2}|u\{[0-9A-Fa-f]{1,6}\}|u[0-9A-Fa-f]{1,
 ENV_FILES = [("" if n.startswith(".") else dot) + n for n in never_served.NEVER_NAMES if "env" in n for dot in ("", ".")]
 NO_SECRETS = (".example", ".sample", ".template",       # ... none in it, or none that can be read: encrypted, or an editor's
               ".gpg", ".age", ".enc", ".asc", ".swp", ".swo", ".swn")
+NOT_OURS = (".git", "node_modules", "site-packages", "__pycache__")       # folders of others' code, which no walk goes into
 READ_MOST = 4 * 1024 * 1024              # bytes of one secret file: a longer one counts as one that cannot be read
 
 
@@ -35,20 +37,18 @@ class Unread(str):
 
 
 def secret_files(config):
-    """The factory's own files of secrets: the owner's records, and the .env files at the top of the root and of each folder
-    of an agent's, of each repository in one, listed as a space or not, of the folders between, and of each folder in those."""
-    import spaces
+    """The factory's own files of secrets: the owner's records, the .env files at the top of the root and of the tools folder and
+    of each folder in that, and every .env file anywhere in an agent's folder: a space may be any way down in one."""
     tools = config.at_root(config.layout["tools_dir"])
     owned = [config.tracker.get("key_file"), config.monitor.get("front_door_secret_file"), config.mcp.get("secret_file")]
     out = {config.at_root(p) for p in owned if p}
     tops = {config.root, tools, os.path.join(tools, "*")}
     for a in config.agents.values():
         for folder in map(config.at_root, [a["dir"]] + list(a.get("also_dirs") or ())):
-            tops |= {folder, os.path.join(folder, "*")}
-    for folder in [s["dir"] for s in config.spaces.values()] + [repo for repo, _ in spaces.unlisted(config)]:
-        while config.agent_of(folder):           # up to its room's own folder: a repository may be any way down in it
-            tops |= {folder, os.path.join(folder, "*")}
-            folder = os.path.dirname(folder)
+            tops.add(os.path.join(folder, "*"))  # a link in it is followed here, and never by the walk
+            for at, names, files in os.walk(folder):
+                names[:] = [n for n in names if n not in NOT_OURS]
+                out.update(os.path.join(at, f) for f in files if any(fnmatch.fnmatchcase(f.lower(), n) for n in ENV_FILES))
     for top in tops:
         base, star = (os.path.dirname(top), "/*") if os.path.basename(top) == "*" else (top, "")
         for name in ENV_FILES:

@@ -184,14 +184,26 @@ class TheFirstReview(Base):
         self.settings(rest='\n[agents.potters]\ntype = "trade"\nalso_dirs = ["kiln"]\n')
         self.assertIn("secret files", outgoing.refusal(self.config, "sign in with plainwords") or "")
 
-    def test_a_secret_in_or_above_a_repository_further_down(self):
+    def test_a_secret_anywhere_in_an_agent_s_folder(self):
         self.settings(rest='\n[spaces.shop]\nroom = "builders"\ndir = "builders/libs/web/shop"\n')
-        os.makedirs(os.path.join(self.tmp, "builders", "old", "far", "kiln", ".git"))        # one no space names
-        for n, at in enumerate(("libs/web/shop", "libs/web/shop/app", "libs/web", "old/far/kiln")):
-            os.makedirs(os.path.join(self.tmp, "builders", at), exist_ok=True)
-            with open(os.path.join(self.tmp, "builders", at, ".env"), "w") as h:
+        places = {"libs/web/shop": "", "libs/web/shop/app/far": "", "libs/web": "", "old/far/kiln": ".git/", "wt/a/kiln": ".git",
+                  "libs/web/shop/vendor/kiln": ".git/", "old/far/kiln/x/y": ".git/", ".hid/a/kiln": ".git/"}
+        for n, (at, mark) in enumerate(places.items()):
+            folder = os.path.join(self.tmp, "builders", at)
+            os.makedirs(os.path.join(folder, mark if mark.endswith("/") else ""), exist_ok=True)
+            if mark == ".git":                   # a worktree's
+                with open(os.path.join(folder, mark), "w") as h:
+                    h.write("gitdir: /elsewhere\n")
+            with open(os.path.join(folder, ".env"), "w") as h:
                 h.write("DB_PASSWORD=plainwords%d\n" % n)
             self.assertIn("secret files", outgoing.refusal(self.config, "sign in with plainwords%d" % n) or "", at)
+
+    def test_a_package_s_own_files_are_not_the_factory_s(self):
+        folder = os.path.join(self.tmp, "builders", "shop", "node_modules", "kiln")
+        os.makedirs(folder)
+        with open(os.path.join(folder, ".env"), "w") as h:
+            h.write("DB_PASSWORD=plainwords\n")
+        self.assertIsNone(outgoing.refusal(self.config, "sign in with plainwords"))
 
     def test_the_line_that_closes_a_delivery_is_read_too(self):
         self.settings(rest=trackers.INBOX)
