@@ -149,7 +149,10 @@ def _runs(config):
 def _held_documents(config, got, inside=False):
     """inside: for the factory's own dashboard. Else a title or a name that may not go out is left out, and the rest goes."""
     import outgoing
-    fits = lambda text: inside or not outgoing.refusal(config, text)  # noqa: E731
+
+    def fits(text):                               # not known just now changes no words: the post itself waits for that
+        why = None if inside else outgoing.refusal(config, text)
+        return not why or isinstance(why, outgoing.Unread)
     out = []
     for did, d in got["deliveries"].items() if tracker._delivers(config) else ():
         about = "\"%s\"" % (d["title"] or "no title") if fits(d["title"] or "") else "A document whose title stays in the factory"
@@ -365,7 +368,7 @@ def fault(config, words, known, title=None, most=WORDS_MAX):
 def notice(config, name, title, words, now):
     """The desk's words for one item that waits. Raises Refused."""
     with record(config) as got:
-        found = [i for i in items(config, got).values() if name in (i["name"], i["key"])]
+        found = [i for i in items(config, got, []).values() if name in (i["name"], i["key"])]
         if not found:
             raise Refused("%s waits on the owner no more: there is nothing to say" % name)
         item = found[0]
@@ -1061,10 +1064,11 @@ def show(config, now):
     """`factory desk jobs` run by the desk: what it is shown is kept, for its words are of that and of nothing newer."""
     import board
     with record(config) as got:
-        for key, item in items(config, got).items():
+        broke = []
+        for key, item in items(config, got, broke).items():
             if not item["plain"]:                 # one the watcher has not seen yet too: its words are taken as well
                 _entry(got, key, item, now)["shown"] = digest(item)
-        if got.get("line"):
+        if got.get("line") and not any("question" in kinds for kinds, _ in broke):
             base = _base(config, got)
             got["line"].update(shown=standing(board.load(config.vault_dir), base), base=base)
         return shown(config, got)
@@ -1073,13 +1077,16 @@ def show(config, now):
 def shown(config, got):
     """What waits for words, with the facts and the command for each."""
     import board
-    here, out = items(config, got), []
+    broke, out = [], []
+    here = items(config, got, broke)
+    for kinds, problem in broke:
+        out += ["not read just now (%s): %s" % (type(problem).__name__, ", ".join(KINDS.get(k, "a document") for k in kinds)), ""]
     for key, item in here.items():
         if item["plain"] or (got["items"].get(key) or {}).get("said") and got["items"][key].get("digest") == digest(item):
             continue
         out += ["%s, %s" % (item["name"], KINDS[item["kind"]])] + ["  " + l.replace("\n", "\n    ") for l in facts(item)] + [
             "  say it: factory desk notice %s --title \"...\" --text \"...\"" % (item["name"] if " " not in item["name"] else "\"%s\"" % item["name"]), ""]
-    if got.get("line"):
+    if got.get("line") and not any("question" in kinds for kinds, _ in broke):
         now_ = got["line"].get("shown") or standing(board.load(config.vault_dir), got["told"])
         out += ["the line of progress"] + ["  " + l for l in progress_facts(now_)] + ["  say it: factory desk progress --text \"...\"", ""]
     return out or ["nothing waits for words"]

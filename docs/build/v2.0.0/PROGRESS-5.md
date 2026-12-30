@@ -269,3 +269,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   (the fence's count is 3,378), and `bin/mailclosed.py`, where each side had added to one place. `method/board.md` was 2 words over its cap with both, and lost 3.
 - 2026-12-30 K2 and K4: the board's branch as it is now, `v2-dev` at 77436b38 in it, merged in: both sides kept (the fence's count is 3,395);
   the README lost words to stay under its 1,200.
+- 2026-12-30 K2 and K4, the thirteenth review: 2 findings, both real and fixed, each with a test that fails on the code before (2 of 2).
+  One source of waiting items that cannot be read no longer stops the desk from wording the rest: `factory desk jobs` says which one
+  it could not read. A secret file that cannot be read just now no longer changes a notice's words, so the notice stays up.
+  Desk 51, deliveries 89, answer routes 15, all passed.

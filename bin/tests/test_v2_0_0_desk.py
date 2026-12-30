@@ -224,6 +224,20 @@ class OneNoticeAThing(Desk):
         self.assertEqual(sorted(t.split(" ")[0] for t, _ in self.cards()), [q, "run5"])
         self.assertIn("desk", self.stopped)
 
+    def test_the_desk_words_the_rest_when_one_source_cannot_be_read(self):
+        import fleetruns
+        q = self.ask()
+        self.turn()
+        for source, broken in ((self.A, "in_vault"), (fleetruns, "entries")):
+            with self.subTest(broken=broken), mock.patch.object(source, broken, side_effect=OSError("cannot be read")):
+                with self.D.record(self.config()) as got:
+                    got["items"]["question " + q].pop("said", None)
+                said = self.says("jobs")
+                self.assertIn("not read just now (OSError)", said)
+                self.assertIn(q + ", a question", said)
+                self.assertIn("not read just now", self.says("jobs", kind=None))
+                self.says("notice", q, "--title", "Which clock?", "--text", "The store reads one of two clocks.")
+
     def test_a_long_text_says_that_it_is_cut(self):
         self.assertTrue(self.D._item("k", "gap", "gap1", "x" * 1501)["what"].endswith("(cut here: the rest is where you answer it)"))
         self.assertEqual(self.D._item("k", "gap", "gap1", "x" * 1500)["what"], "x" * 1500)

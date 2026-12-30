@@ -757,6 +757,17 @@ class AnotherAgents(Delivered):
         (row,) = self.A.waiting(self.config())
         self.assertIn("someone@example.invalid", repr(row), "his own dashboard says who")
 
+    def test_a_secret_file_that_cannot_be_read_takes_no_notice_down(self):
+        self.task(by="A Stranger")
+        self.look()
+        self.look(NOW + MIN)
+        before = self.notices()
+        with open(os.path.join(self.root, "big.env"), "w") as h:
+            h.write("x" * (5 << 20))
+        for n in (1, 2, 3):
+            self.look(NOW + n * LOOK)
+        self.assertEqual((len(before), self.notices()), (1, before))
+
     def test_after_afresh_one_he_declined_is_not_asked_about_again(self):
         self.task(by="A Stranger")
         self.look()
