@@ -795,7 +795,7 @@ def _another(config, did, was, stood):
         got["n"] = got.get("n", 0) + 1
         new = "d%d" % got["n"]
         got["deliveries"][new] = {"ref": d["ref"], "id": d["id"], "state": "new", "seen": d["at"], "at": d["at"], "after": did,
-                                  "title": d.get("title"), "by": d.get("by")}
+                                  "title": d.get("title"), "by": d.get("by"), "lines": list(d.get("lines") or ())}      # they are on the task yet
         for k in ("prior", "off", "again", "why", "silent", "mute", "tries", "sent", "unheard"):
             d.pop(k, None)
         d.update(ref=None, state="replaced", stood=stood)
@@ -821,6 +821,11 @@ def _bare(data, lines):
         if said in words:
             words, found = b" ".join(words.replace(said, b" ").split()), True
     return hashlib.sha256(words).hexdigest(), found
+
+
+def _blank(data, lines):
+    """Whether a task holds no text of anybody's: nothing, or the kit's own lines alone."""
+    return _bare(data, lines)[0] == hashlib.sha256(b"").hexdigest()
 
 
 def _saying(config, did, was, line):
@@ -880,7 +885,7 @@ def _step(config, session, did, row, clock):
     if state in ("new", "held", "accepted", "unread", "refused", "declined") or d.get("again"):
         try:
             data = tracker.fetch(config, session, d["id"])
-            if not data.strip():
+            if _blank(data, _lines(read(config))):
                 raise tracker.Refused("it holds no document")
         except tracker.Trouble as why:
             if _theirs(why) or _silent(config, did, state, d, why):
@@ -1182,7 +1187,7 @@ def _close(config, session, did, d):
     else:
         if d.pop("silent", None):
             _now(config, did, was, silent=None)
-    if there.strip() and not _same_text(d, there, _lines(read(config))):      # what the vault has is not what is there now
+    if not _blank(there, _lines(read(config))) and not _same_text(d, there, _lines(read(config))):      # what the vault has is not what is there now
         new = _another(config, did, was, "taken")
         return new and "changed since it was delivered: its new text is %s" % new
     if tracker._halted(config):

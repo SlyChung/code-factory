@@ -1052,14 +1052,36 @@ class AnotherAgents(Delivered):
             self.far.tasks[0]["notes"] = self.far.tasks[0]["notes"].replace("nine", "ten")
             for n in (2, 3):
                 self.look(NOW + n * LOOK)
-            self.says("refuse", "d2", "--why", "it names no page", kind="vault")
+            self.says("refuse", "d2", "--why", "it names no page yet", kind="vault")
             for n in (4, 5, 6):
                 self.look(NOW + n * LOOK)
             self.assertEqual((len(self.letters()), self.far.tasks[0]["notes"].count("it names no page")), (2, 2))
+            for day in (15, 31, 32):              # the first is forgotten, and its line is in the text yet
+                self.look(NOW + day * 24 * 60 * MIN)
+            self.assertNotIn("d1", self.D.read(self.config())["deliveries"])
+            self.assertEqual(len(self.letters()), 2)
             self.D.forget(self.config())
             for n in (7, 8, 9):
-                self.look(NOW + n * LOOK)
+                self.look(NOW + 33 * 24 * 60 * MIN + n * LOOK)
             self.assertEqual(len(self.letters()), 2)
+
+    def test_a_text_with_nothing_but_the_kits_line_left_is_no_document(self):
+        for word in ("refuse", "took"):
+            with self.subTest(word=word):
+                self.settings(self.owners, trackers.INBOX + REFUSE)
+                self.anew()
+                self.far.tasks[:] = []
+                self.task()
+                self.look()
+                self.says(word, "d1", *(("--why", "it is a picture") if word == "refuse" else ()), kind="vault")
+                self.far.fails = {} if word == "refuse" else {"finish_task": (500, -1)}
+                self.look(NOW + LOOK)
+                self.far.fails = {}
+                (line,) = self.D.read(self.config())["deliveries"]["d1"]["lines"]
+                self.far.tasks[0]["notes"] = line + "\n"
+                for n in (2, 3, 4):
+                    self.look(NOW + n * LOOK)
+                self.assertEqual((len(self.letters()), self.state()), (1, "refused" if word == "refuse" else "closed"))
 
     def test_a_title_left_out_stays_out_while_a_secret_file_cannot_be_read(self):
         with open(os.path.join(self.root, ".env"), "w") as h:

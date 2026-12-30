@@ -352,3 +352,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   the owner by letter where the tracker brings no documents any more; a program of the owner's in the desk's session is left alone.
   2 new tests, each failing on the code before. Desk 68, deliveries 111, the MCP server's 118, tracker 187, the watcher's 24, the
   usage check's 62, halt clocks 16, all passed.
+- 2026-12-30 K2 and K4, the thirtieth review: 2 findings, both real and fixed. The kit's lines on a task are known for as long as the
+  task is, so a document sent back is not delivered again after a month; a task whose text holds the kit's lines alone holds no
+  document. 1 new test and 1 longer, each failing on the code before. Desk 68, deliveries 112, the MCP server's 118, tracker 187,
+  the watcher's 24, the usage check's 62, halt clocks 16, all passed.
