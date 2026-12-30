@@ -282,7 +282,7 @@ def judge(config, r, now):
     if target in config.on_demand():
         raise repair.Refused("%s has no session of its own to start: the kit starts it for each job" % target)
     import together
-    if together.read_state(config) is not None and was_running(config) is None and target not in ("monitor", repair.millwright(config)):
+    if (together.going(config) or together.read_state(config) is not None and watcher_on(config)) and was_running(config) is None and target not in ("monitor", repair.millwright(config)):
         raise repair.Refused("this factory was never started since it was put together (factory step says how far that is): only the owner starts %s, with factory up" % (
             "it" if target == "factory" else target))
     why = no_start(config, target if target in config.agents else None) or repair.installing(config, now)

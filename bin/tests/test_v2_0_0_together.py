@@ -522,6 +522,9 @@ class TheList(Base):
                     together.write_state(config, {"begun": 1, "ended": 2})             # the list's end is no start of the owner's
                     with self.assertRaisesRegex(repair.Refused, "never started since it was put together"):
                         restarts.judge(config, r, 1.0)
+                    if target == "shop":                 # no watcher, no record of its first start: nothing to go by
+                        with mock.patch.object(restarts, "watcher_on", lambda c: False):
+                            self.assertEqual(restarts.judge(config, r, 1.0), "its session is gone")
 
     def test_the_way_back_of_the_first_install(self):
         import wayback

@@ -3379,6 +3379,58 @@ def v2_0_0_reach():
                 'echo "curl localhost:9471" >> a.sh; sh a.sh',
                 'cat ../../other/shop/a.md 2>&1'):
         B("reach: opened all the same: %s" % (cmd % at_places), b, cmd % at_places, 2, "REACH", cwd=P(b), **at)
+    for cmd in (  # the fourteenth: quotes, comments, and an option's own word
+                "grep -rn --include='*.py' 'localhost:9471' till",
+                "rg -n -g '*.py' 'localhost:9471' src",
+                "rg -t py 'localhost:9471' src",
+                'echo "| monitor | localhost:9471 |" >> notes.md',
+                'echo "a > b; see %(other)s" >> notes.md',
+                "# 9473, since localhost:9471 is the other factory's\npython3 -m http.server 9473",
+                '# same layout as ../../other/shop\nls src',
+                "find %(sb)s -maxdepth 1 -name '*.toml'",
+                'tree -L 1 ../..',
+                "git commit -am 'the port 9471 (theirs); see %(other)s'",
+                "find till -name '*.md' -exec grep -l 'localhost:9471' {} +",
+                "git log --grep='localhost:9471' --oneline",
+                'awk -F\',\' \'{s+=$2; printf "%%s\\n", $1}\' till/x.csv | cut -d\',\' -f1',
+                'jq \'.port == "localhost:9471"\' till/x.json',
+                "echo 'PORT=9471'",
+                'echo done 2>&1 | tail -1'):
+        B("reach: said, not opened: %s" % (cmd % at_places), b, cmd % at_places, 0, cwd=P(b), **at)
+    for cmd in (  # the fourteenth: quotes, comments, and an option's own word
+                'ls\necho\ncat ../../other/shop/a.md',
+                'echo\ncurl localhost:9471',
+                'cat > run.py <<\'EOF\' && python3 run.py\nrequests.get("http://localhost:9471")\nEOF',
+                'tee run.py <<\'EOF\'\nrequests.get("http://localhost:9471")\nEOF\npython3 run.py',
+                'cat <<\'EOF\' | python3 - && echo ok\nrequests.get("http://localhost:9471")\nEOF',
+                'rg token -S ../../other/shop',
+                'rg -S token ../../other/shop',
+                'awk -F\',\' \'{s+=$2; printf "%%s\\n", $1}\' ../../other/shop/x.csv | cut -d\',\' -f1',
+                'PORT=9471 npm run dev',
+                'MONITOR_PORT=9471 python3 x.py',
+                'python3 -m http.server 9471',
+                "printf '%%s\\n' ../../other/shop/*",
+                'echo ../../other/mail/*',
+                "grep -rn --include '*.md' x ../../other/shop",
+                "rg -g '*.md' x ../../other/shop",
+                "rg x -g '*.md' ../../other/shop",
+                'grep -c x -m 1 ../../other/shop/a.md',
+                "sed -i.bak 's/a/b/' ../../other/shop/a.md",
+                'sed -ne 1p ../../other/shop/a.md',
+                "awk -v x=1 '{print}' ../../other/shop/a.md",
+                'jq -r . ../../other/shop/a.json',
+                'find ../.. -maxdepth 1 -exec cat {}/shop/a.md +',
+                'sudo cat ../../other/shop/a.md',
+                'echo "it\'s"; cat ../../other/shop/a.md',
+                'echo a \\; cat; cat ../../other/shop/a.md',
+                'git log -S x -- ../../other/shop/a.md',
+                'gh pr create -b x -F ../../other/shop/a.md',
+                'git commit -F ../../other/shop/a.md',
+                'echo "a#b" ; cat ../../other/shop/a.md # x',
+                'cat till/x#y ../../other/shop/a.md',
+                'x="# no"; cat ../../other/shop/a.md',
+                'xargs -n 1 cat < ../../other/shop/a.md'):
+        B("reach: opened all the same: %s" % (cmd % at_places), b, cmd % at_places, 2, "REACH", cwd=P(b), **at)
     os.makedirs(P("vault/shelf"), exist_ok=True)              # one folder up is still the factory's, two up holds a closed path
     for cmd in ("cd .. && echo \"$x\"", "cd .. && for f in shelf/*.md; do wc -l \"$f\"; done", "cd .. && git log --since=$(date +%F)",
                 "cd .. && ls *"):
@@ -3426,7 +3478,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_put_together)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3786
+CHECKS = 3834
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

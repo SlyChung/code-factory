@@ -38,16 +38,22 @@ SHELL = re.compile(r"(?<![\w.-])(?:[bdkz]a?sh|sh|ssh|eval|source|xargs|tmux|cron
 PWDS = r"\$\{(?:OLD)?PWD\}|\$(?:OLD)?PWD\b"            # the folder a command runs in, whole
 CUT = re.compile(r"\$\{(?:(?:OLD)?PWD|HOME)[%/:][^}]*\}")       # and a part of it: a folder above it
 FILLS_IN = re.compile(r"\b(?:xargs|parallel)\b[^|;&\n]*?\s(?:-I\s*|--replace[= ]|-i(?=\S))(\S+)")        # the name xargs puts its words for
-ONE = r"""(?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^\s;&|()<>'"\\])+"""             # one word of a command, with its quotes
-BEGINS = r"((?:^|[;&|(\n]|\s-exec\s)\s*(?:(?:if|elif|while|until|then|else|do|!|time|sudo|command|env|nohup|\w+=\S*|xargs(?:\s+-\S+)*)\s+)*"
-MESSAGE = re.compile(r"(\s(?:-[a-zA-Z]*m|--message|--body|--title|--notes|-[btn]|-[fF]\s+\w+=(?![\"']?@))(?:\s+|=)?)(" + ONE + ")")       # git's and gh's
-MESSAGE_OPENS = re.compile(r"""\b(?:git|gh)\s.*\s(?:-[a-zA-Z]*m|--message|--body|--title|--notes|-[btn]|-[fF]\s+\w+)[\s=]*"?\$\(\s*cat\s*$""")
-OF_GIT = re.compile(r"\s*(?:\w+=\S*\s+)*(git|gh)\s")
-LOOKS_FOR = re.compile(BEGINS + r"(?:[ef]?grep|rg|ag|ack|sed|[gm]?awk(?![^\n]*(?:getline|system))|git\s+(?:-C\s+\S+\s+)?grep)(?:\s+-\w*[ABCm]\s+\d+|\s+-(?!-files|-file\b|-regexp|-expression|-\w*[fe]\b|[ef])[^\s;&|()<>'\"]*)*)\s+(?!-)" + ONE)
-PICKS = re.compile(r"((?:^|\s)(?:-e|-S|-G|--grep|--regexp|--expression)(?:\s*=?\s*))" + ONE)
-PICKER = re.compile(BEGINS + r"(?:[ef]?grep|rg|sed|git\s+(?:-C\s+\S+\s+)?(?:grep|log|show|diff))\b)(?:" + ONE + r"|[ \t]+)*")
-PRINTS = re.compile(BEGINS + r"(?:echo|printf))\s+(?:" + ONE + r"|[ \t]+)*")
-READS = r"\s*(?:cat|tee|ls|wc|head|tail|less|rm|mv|cp|chmod|diff|git|[ef]?grep|rg|sed|[gm]?awk|jq|sort|uniq|tr|cut|column|fold|test|\[)\b"       # they run nothing they are given
+SEPARATORS = " \t\n;&|()<>#*?["                               # what means nothing in quotes: written as SHIFT + itself there
+SHIFT = 0xE000
+MESSAGES = {"git": {"-m", "--message"}, "gh": {"-m", "--message", "--body", "-b", "--title", "-t", "--notes", "-n", "--subject"}}       # and the word after
+PATTERNS = {"-e", "--regexp", "--expression"}                # a pattern given by an option
+PROGRAMS = {"-f", "--file", "--from-file", "--files"}        # none stands among the words
+TAKE_ONE = {"grep": "-A -B -C -m -d -D --include --exclude --exclude-dir --max-count --context --after-context --before-context --color",
+            "rg": "-A -B -C -m -g -t -T -j -M -r -E --glob --iglob --type --type-not --max-count --context --sort --max-depth --color --replace",
+            "sed": "-l", "awk": "-F -v", "jq": "--indent --arg --argjson", "find": ""}       # and those whose word is no pattern
+LOOKERS = {"grep": "grep", "egrep": "grep", "fgrep": "grep", "zgrep": "grep", "rg": "rg", "ag": "rg", "ack": "rg", "sed": "sed", "gsed": "sed",
+           "awk": "awk", "gawk": "awk", "mawk": "awk", "nawk": "awk", "jq": "jq"}
+NAMES = {"-name", "-iname", "-path", "-ipath", "-wholename", "-regex", "-iregex"}       # find's
+PICKS = {"-S", "-G", "--grep", "--author"}                   # git log's
+FIRST = {"if", "elif", "while", "until", "then", "else", "do", "!", "{", "time", "sudo", "command", "env", "nohup", "exec", "builtin", "nice"}
+MESSAGE_IS = re.compile(r"""(\b(?:git|gh)\s[^\n]*\s(?:-[a-zA-Z]*m|--message|--body|--title|--notes|-[btn]|-[fF]\s+\w+)[\s=]*"?)\$\(\s*cat\s*<<-?[ \t]*(['"\\]?)(\w+)\2\s*\0(\d+)\0\3\s*\)""")
+READS = {"cat", "tee", "ls", "wc", "head", "tail", "less", "rm", "mv", "cp", "chmod", "diff", "git", "sort", "uniq", "tr", "cut", "column", "fold",
+         "test", "[", "echo", "printf"} | set(LOOKERS)       # they run nothing they are given
 CONTAINERS = ("docker", "podman", "nerdctl", "buildah", "bwrap")
 NO_PORT = r"\b(?:ps|mkdir|cp|install|touch|head|tail|grep|kill|pgrep|pkill|top|pmap|strace|gdb|lsof|renice|taskset)\s"       # their -p is something else
 HERE = r"\$\(\s*(?:hostname(?:\s+-\w+)?|uname\s+-n)\s*\)|`\s*(?:hostname(?:\s+-\w+)?|uname\s+-n)\s*`|\$\{HOSTNAME\}|\$HOSTNAME\b"
@@ -282,7 +288,7 @@ def port_refusal(reach, said):
         if re.search(r"/dev/tcp/[^/\s]+/%d(?!\d)" % port, bare):
             return "port %d is %s" % (port, whose)
         for part in re.split(r"[;&|\n]+", bare):
-            if re.search(r"(?<![\w-])(?:-[pP]|--port|port)[\s=:]*%d(?!\d)" % port, part) and not elsewhere(part):
+            if re.search(r"(?<![\w-])(?:-p|--port|(?:\w+_)?port)[\s=:]*%d(?!\d)|\bhttp\.server\s+%d(?!\d)" % (port, port), part, re.I) and not elsewhere(part):
                 return "port %d is %s" % (port, whose)
         for m in re.finditer(r"(?<!\d)%d(?!\d)" % port, bare):
             host = HOST.search(bare[:m.start()][-300:])
@@ -329,40 +335,118 @@ def printed(text, says):
     raise TooWide("its $(...) are too deep")
 
 
-def runs_it(text, begun, ended, head):
-    """Whether what a command prints (head: its line, `ended`: what follows it) may be run: it goes to a program, or to a file that
-    something else of the text is given."""
-    after = re.split(r"[;&\n]", head)[-1]
-    if "|" in after:
-        return not all(re.match(READS, part) for part in after.split("|")[1:])
-    to = re.search(r">\s*['\"]?([^\s'\"<>;&|]+)", after)
-    if not to:
-        return False
-    rest = re.split(r"[;&|\n()]+", text[:begun] + "\n" + text[ended:])
-    return any(os.path.basename(to.group(1)) in part and not re.match(READS, part) for part in rest)
+def shifted(text):
+    """A text with each separator that stands in quotes, or behind a backslash, written so that it separates nothing, and without its
+    comments. `plain` turns it back."""
+    out, quote, n = [], "", 0
+    while n < len(text):
+        c = text[n]
+        if c == "\\" and quote != "'" and n + 1 < len(text):
+            out.append(c + hidden(text[n + 1]))
+            n += 2
+            continue
+        if quote:
+            quote = "" if c == quote else quote
+            out.append(hidden(c))
+        elif c == "#" and (not n or text[n - 1] in " \t\n;&|("):
+            end = text.find("\n", n)
+            n = end if end >= 0 else len(text)
+            continue
+        else:
+            quote = c if c in "'\"" else ""
+            out.append(c)
+        n += 1
+    return "".join(out)
+
+
+def hidden(c):
+    return chr(SHIFT + ord(c)) if c in SEPARATORS else c
+
+
+def plain(text):
+    return re.sub("[%s-%s]" % (chr(SHIFT), chr(SHIFT + 127)), lambda m: chr(ord(m.group(0)) - SHIFT), text)
+
+
+def pieces(text):
+    """[a command's words, what separates it from the next, the next's words ...] of a shifted text; 2>&1 is no separator."""
+    return re.split(r"([;&|()\n]+|[<>]+)", re.sub(r"\d*>&(?:\d|-)", " ", text).replace("&>", ">").replace("|&", "|"))
+
+
+def runs_it(text, words, after):
+    """Whether what a command prints (`words`: itself, `after`: the pieces behind it) may be run: it goes to a program, or to a file
+    that something else of the text is given."""
+    files = [w for w in words.split()[1:] if not w.startswith("-")] if name_of(words.split()) == "tee" else []
+    for sep, piece in zip(after[::2], after[1::2]):
+        if "<" in sep:                                       # its own heredoc's marker
+            continue
+        if sep.startswith(">"):
+            files += piece.split()[:1]
+        elif sep == "|":
+            name = name_of(piece.split())
+            if name not in READS or re.search(r"\b(?:xargs|parallel)\b", piece):
+                return True
+            files += [w for w in piece.split()[1:] if not w.startswith("-")] if name == "tee" else []
+        else:
+            break
+    files = {os.path.basename(plain(re.sub(r"['\"\\]", "", f))) for f in files} - {"", "null"}
+    parts = pieces(text)
+    others = [p for sep, p in zip([""] + parts[1::2], parts[::2]) if ">" not in sep and p != words]
+    return any(f in p and name_of(p.split()) not in READS for f in files for p in others)
+
+
+def command_at(words):
+    """Where in a command's words its own name stands, behind what only begins one (if, sudo, X=1, xargs -n 1, timeout 9)."""
+    n = 0
+    while n < len(words):
+        w = os.path.basename(words[n])
+        if w in ("xargs", "timeout", "stdbuf"):
+            n += 1
+            while n < len(words) and re.match(r"-|\d|\{\}", words[n]):
+                n += 1
+        elif w in FIRST or re.match(r"\w+\+?=", words[n]):
+            n += 1
+        else:
+            return n
+    return n
+
+
+def name_of(words):
+    n = command_at(words)
+    return os.path.basename(re.sub(r"['\"\\]", "", words[n])) if n < len(words) else ""
 
 
 def quiet(text):
     """A command without what it only says or looks for, which opens nothing: git's and gh's messages, a pattern, a printed word, a
-    text written to a file that nothing here runs. What each $(...) runs stands at the end, on a line of its own, and `$_` in its place."""
+    comment, a text written to a file that nothing here runs. What each $(...) runs stands at the end, on a line of its own, and `$_`
+    in its place."""
     text = DATABASE.sub(r"\1", re.sub(r"\\\n", "", text))
-    kept = []
+    kept, plainly = [], []
 
     def body(m):
-        head = m.group(1)
-        before, after = head[:head.index("<<")], head[head.index("<<"):]
-        last = re.split(r"[;&|(]", before)[-1]
-        says = MESSAGE_OPENS.search(before) or OF_GIT.match(last) or re.match(r"\s*(?:cat|tee)\b", last) and not runs_it(
-            text, m.start(), m.end(), last + after) and not re.search(r"<\(\s*cat\s*$|\$\(\s*(?:cat|tee)\s*$|`\s*cat\s*$", before)
-        kept.append("" if says else m.group(4) + "\n")
-        run = "" if m.group(2) or not says else "".join("\n(%s)" % i for i in flat(m.group(4))[1:])
-        return "%s\n\0%d\0%s%s" % (head, len(kept) - 1, m.group(3), run)
+        kept.append(m.group(4) + "\n")
+        plainly.append(not m.group(2))                       # its $(...) runs
+        return "%s\n\0%d\0%s" % (m.group(1), len(kept) - 1, m.group(3))
+    run = []
+
+    def drop(n):
+        run.extend(flat(kept[n])[1:] if plainly[n] else [])
+        kept[n] = ""
     text = HEREDOC.sub(body, text)
-    text = re.sub(r"\$\(\s*cat\s*<<-?[ \t]*(['\"\\]?)(\w+)\1\s*\0(\d+)\0\2\s*\)", lambda m: m.group(0) if kept[int(m.group(3))] else "x", text)
+    text = MESSAGE_IS.sub(lambda m: drop(int(m.group(4))) or m.group(1) + "x", text)
     text = re.sub(r"\$\(\s*pwd\s*\)|`\s*pwd\s*`", "$PWD", re.sub(HERE, lambda m: socket.gethostname(), text))
-    parts = flat(text)
-    parts = [hushed(p, parts[0]) for p in parts]
-    text = "\n".join([parts[0]] + ["(%s)" % p.strip() for p in parts[1:] if p.strip()])
+    parts = [shifted(p) for p in flat(text)]
+    whole = "\n".join(parts)
+    for at, part in enumerate(parts):
+        for m in re.finditer(r"([^\n]*)\n\0(\d+)\0", part):
+            some = pieces(m.group(1))
+            owner = next((n for n in range(0, len(some) - 1, 2) if some[n + 1].startswith("<<") and some[n + 1] != "<<<"), 0)
+            while owner and re.search("[<>]", some[owner - 1]):       # cat > a <<EOF
+                owner -= 2
+            name = name_of(some[owner].split())
+            if name in ("git", "gh") or name in ("cat", "tee") and not at and not runs_it(whole, some[owner], some[owner + 1:]):
+                drop(int(m.group(2)))
+    parts = [hushed(p, whole) for p in parts] + run
+    text = plain("\n".join([parts[0]] + ["(%s)" % p.strip() for p in parts[1:] if p.strip()]))
     return re.sub(r"\0(\d+)\0", lambda m: kept[int(m.group(1))], text)
 
 
@@ -378,20 +462,81 @@ def flat(text):
 
 
 def hushed(text, whole):
-    """A text of a command's without its messages, its patterns and its printed words."""
-    at = 0
-    while m := MESSAGE.search(text, at):
-        at = m.end(1)
-        says = OF_GIT.match(re.split(r"[;&|(\n]", text[:m.start()])[-1] + " ")
-        if says and (says.group(1) == "gh" or not re.match(r"\s-(?:[btn]\b|[fF])", m.group(1))):       # git's -b is a branch
-            text, at = text[:m.end(1)] + "_" + text[m.end():], at + 1
-    text = PICKER.sub(lambda m: PICKS.sub(r"\1_", m.group(0)), text)
-    text = LOOKS_FOR.sub(r"\1 _", text)
+    """A shifted text without its messages, its patterns and its printed words."""
+    parts = pieces(text)
+    for n in range(0, len(parts), 2):
+        if n and re.search("[<>]", parts[n - 1]):            # a redirection's file, and what little stands behind it
+            continue
+        words = parts[n].split()
+        at = command_at(words)
+        if at >= len(words):
+            continue
+        ends = parts[n][:len(parts[n]) - len(parts[n].lstrip())], parts[n][len(parts[n].rstrip()):]
+        words = words[:at] + said(words[at:], lambda: runs_it(whole, parts[n], parts[n + 1:]))
+        parts[n] = ends[0] + " ".join(words) + ends[1]
+    return "".join(parts)
 
-    def printed_word(m):
-        goes = re.match(r"(?:[^;&\n]|>&|&>)*", text[m.end():]).group(0)               # where to: | sh, > a file
-        return m.group(0) if runs_it(whole, m.start(), m.end() + len(goes), m.group(0) + goes) else m.group(1) + " "
-    return PRINTS.sub(printed_word, text)
+
+def said(words, runs):
+    """One command's words, `_` for each that it only says or looks for."""
+    name, out = name_of(words), list(words)
+    if name in ("echo", "printf"):                           # a pattern the shell fills in is no word: it lists a folder
+        return out if runs() else [out[0]] + [w for w in out[1:] if "/" in w and re.search(r"[*?\[]", w)]
+    if name in MESSAGES:
+        after(out, MESSAGES[name], "m")
+        for n, w in enumerate(out[1:], 1):                   # gh api -f body=...; -F body=@file reads one
+            if name == "gh" and out[n - 1] in ("-f", "-F", "--field", "--raw-field") and "=" in w and not re.search(r"=['\"]?@", w):
+                out[n] = "_"
+        verb = next((n for n, w in enumerate(out[1:], 1) if not w.startswith("-") and out[n - 1] not in ("-C", "-c")), len(out))
+        if name == "git" and out[verb:verb + 1] == ["grep"]:
+            return out[:verb] + looked_for(["grep"] + out[verb + 1:], "grep")
+        if name == "git" and out[verb:verb + 1] and out[verb] in ("log", "show", "diff", "shortlog", "rev-list"):
+            after(out, PICKS)
+        return out
+    if name == "find":
+        do = next((n for n, w in enumerate(out) if w in ("-exec", "-execdir", "-ok", "-okdir")), len(out))
+        head, tail = out[:do], out[do + 1:]
+        after(head, NAMES)
+        return head + (out[do:do + 1] + said(tail, runs) if tail else [])
+    return looked_for(out, LOOKERS[name]) if name in LOOKERS else out
+
+
+def after(words, options, cluster=None):
+    """`_` for the word an option takes: behind it, or glued to it by a =, or to its one letter."""
+    for n, w in enumerate(words):
+        if w in options or cluster and re.fullmatch(r"-[a-zA-Z]*%s" % cluster, w):
+            words[n + 1:n + 2] = ["_"] * len(words[n + 1:n + 2])
+        elif any(w.startswith(o + "=") if o.startswith("--") else w.startswith((o + "'", o + '"', o + "=")) for o in options):
+            words[n] = re.match(r"--[\w-]+=|-\w", w).group(0) + "_"
+
+
+def looked_for(words, kind):
+    """A search's words without its pattern: the one each -e gives, else the first that is no option nor an option's."""
+    takes, out, given, first, n = set(TAKE_ONE[kind].split()), list(words), False, None, 1
+    if kind == "awk" and re.search(r"getline|system", " ".join(words)):
+        return out
+    while n < len(out):
+        w = re.sub(r"^['\"](?=-)", "", out[n])
+        short = re.match(r"-[a-zA-Z]", w) and w
+        if w == "--":
+            first = first if first is not None else n + 1
+            break
+        if w in PATTERNS or short and kind != "awk" and re.fullmatch(r"-[a-zA-Z]*e", w):
+            given, out[n + 1:n + 2] = True, ["_"] * len(out[n + 1:n + 2])
+            n += 1
+        elif w.startswith(("--regexp=", "--expression=")) or w.startswith(("-e'", '-e"')) and kind != "awk":
+            given, out[n] = True, "-e_"
+        elif w.split("=")[0] in PROGRAMS or short and re.match(r"-[a-zA-Z]*f", w) and not (kind == "sed" and w.startswith("-i")):
+            given = True
+            n += w in PROGRAMS and w != "--files" or bool(re.fullmatch(r"-[a-zA-Z]*f", w))
+        elif w in takes or short and len(w) > 2 and "-" + w[-1] in takes and kind in ("grep", "rg") and w[1:].isalpha():
+            n += 2 if w in ("--arg", "--argjson") else 1
+        elif not w.startswith("-") and first is None:
+            first = n
+        n += 1
+    if not given and first is not None and first < len(out):
+        out[first] = "_"
+    return out
 
 
 def defaults(text):
@@ -495,6 +640,7 @@ def judged(reach, command, folders, home, scan, expand):
     given = values_in(said_here)
     for name, some in given_so.items():
         given[name] = given.get(name, []) + [printed(written_out(v, home), "*") for v in some]
+    listed = [v for some in given.values() for v in some if "/" in v]             # what a loop lists, used or not
     given = {k: v for k, v in given.items() if re.search(r"\$\{?%s\b" % k, said_here)}
     whole = [v for w in dict.fromkeys(bare.split()) for v in filled(w, given)]
     as_written = set(bare.split())
@@ -528,6 +674,7 @@ def judged(reach, command, folders, home, scan, expand):
                 pass
     globs = {f for a in args + [p for w in unknown for p in [w] + [x for x in WORDS.split(ADDRESS.sub("", w)) if "/" in x]] if not re.search(r"\s", a)
              for f in forms_of(a)} - ANYTHING     # a pattern of a command's, no prose
+    globs |= {f for v in listed if not re.search(r"\s", v) for f in forms_of(v)}
     globs |= {f for vs in given.values() for g in vs for v in filled(g, given) if not re.search(r"\s", v) for f in forms_of(v)}       # a loop's, a variable's
     if not re.search(r"(?:=|\sin\s(?:[^;\n]*\s)?)\*(?=[\s;&|)]|$)", bare):
         globs.discard("*")                                   # what a $(...) gave a variable, and no pattern anybody wrote
@@ -566,12 +713,15 @@ def judged(reach, command, folders, home, scan, expand):
                 continue
             if why:
                 return why
+    walks = [c for c in getattr(scan, "commands", None) or [] if c.name in ("find", "tree")]
+    shallow = bool(walks) and all(only_looks(c.name, c.args) for c in walks)
     for a in getattr(scan, "accesses", None) or []:
         git = re.match(r"git (?!clean |rm |stash )", a.note)       # a commit in a repository that holds one goes into none
         if any(c in a.path for c in "*?[") and a.path not in ANYTHING:                  # a redirection's, that the shell opens where one name fits
             why = glob_refusal(reach, a.path, a.path)
             if why:
                 return why
+        git = git or shallow and (a.note.startswith("find walks") or a.operation == "search" and "tree" in [c.name for c in walks])
         why = path_refusal(reach, a.path, not git and (a.recursive or a.operation in ("search", "delete", "modify")))
         if why:
             return why
@@ -599,6 +749,10 @@ def judged(reach, command, folders, home, scan, expand):
 
 def only_looks(name, args):
     """Whether a command, given a folder, leaves what is in it alone."""
+    if name == "find" and "-maxdepth" in args[:-1] and not any(a.startswith(("-exec", "-ok", "-delete")) for a in args):
+        return args[args.index("-maxdepth") + 1] in ("0", "1")
+    if name == "tree":
+        return "-L" in args[:-1] and args[args.index("-L") + 1] == "1"
     if name in ("chmod", "chown", "chgrp"):
         return not any(re.fullmatch(r"-\w*R\w*|--recursive", a) for a in args)
     return name in GOES_DOWN_NOT and not (name in ("ls", "dir") and any(re.fullmatch(r"-\w*R\w*|--recursive", a) for a in args))

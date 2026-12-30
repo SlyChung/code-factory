@@ -204,3 +204,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   runs are left out first, and paths, ports and sessions are all judged on what is left. The scanner reads that text too. A word is read from the
   folders a command goes to, no longer from each it names. A line the millwright's session did not take is typed again each minute; a plan
   whose folder lies in another factory's data is refused.
+- 2026-12-30 part 6, K2, review 14: 11 findings, all fixed, each test failing first (22 checks of the fence, 1 test). `quiet` now respects quotes and
+  comments, and knows each search's own options, instead of patterns over the raw text. New: `bin/tests/test_v2_0_0_reach.py` puts 65 common commands
+  and 7 calls to a port into 24 common settings, each out of reach (refused) and in the room (let through).
