@@ -161,6 +161,21 @@ class ThePlan(Base):
                 together.put_together([os.path.join(self.root, "plan.toml"), "--dry-run"], out=lambda *a: None)
             self.assertEqual(asked, ["v2.9.1"] if "from" in spaces else [], plan.wrong)
 
+    def test_a_project_to_take_in_named_too_late(self):
+        first = self.plan(also_closed=[os.path.join(self.closed, "vault")])
+        kept = os.path.join(together.folder(first.config), "plan.toml")
+        os.makedirs(os.path.dirname(kept), exist_ok=True)
+        with open(kept, "wb") as h:
+            h.write(first.raw)
+        for steps, words in (({"intake": {"t": 1}}, "past the step that takes a project in"), ({}, "is no vault")):
+            together.write_state(first.config, {"begun": 1, "steps": steps})
+            plan = self.plan(also_closed=[os.path.join(self.closed, "vault")], more="[take_in]\nvault = \"../old store/vault\"\n")
+            self.assertEqual(plan.text, first.text)
+            with mock.patch.object(together.lib(), "refuse", side_effect=SystemExit) as refused, mock.patch.object(together, "release_refusals", lambda r: []), \
+                    mock.patch.dict(os.environ), self.assertRaises(SystemExit):
+                together.put_together([plan.path, "--dry-run"], out=lambda *a: None)
+            self.assertIn(words, refused.call_args.args[0])
+
     def test_what_the_installer_refuses_is_said_first(self):
         settings = os.path.join(self.tmp, "managed.json")
         with open(settings, "w") as h:

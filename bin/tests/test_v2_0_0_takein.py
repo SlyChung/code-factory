@@ -241,6 +241,8 @@ class WhatComesIn(Base):
         self.assertTrue(os.path.exists(os.path.join(config.vault_dir, "Specs/Core/The Clock.md")))
         self.assertNotIn("deleted there", said)
         self.assertEqual([takein.read(config.vault_dir)["requirements"]["clock-store-r%d" % n]["state"] for n in (1, 2)], ["not proven", "proven"])
+        spec = specreqs.read(config.vault_dir)
+        self.assertNotIn(spec.before("clock-store-r1"), (None, specreqs.digest(spec["clock-store-r1"])))
 
     def test_a_page_deleted_is_no_page_moved(self):
         put(self.old, "Decisions/D-0005 A.md", "# D-0005 A\n\nSo. ^why\n")
@@ -255,13 +257,16 @@ class WhatComesIn(Base):
         with open(os.path.join(self.old, "Specs", "The Bell.md"), "wb") as h:
             h.write(b"# The Bell \xe9\n")
         put(self.old, "Attachments/a.png", "1")
-        put(self.old, "Specs/The Clock.md", SPEC + "\n![[a.png]]\n")
+        put(self.old, "Specs/The Clock.md", SPEC + "\n![[a.png]] ![[big.pdf]] [s](../Attachments/s.pdf#page=3)\n")
+        put(self.old, "Attachments/s.pdf", "s")
+        put(self.old, ".gitignore", "Conformance/\nbig.pdf\n")
+        put(self.old, "Attachments/big.pdf", "b")
         self.older()
         put(self.old, "Attachments/a.png", "2")
         put(self.old, "Specs/The Bell.md", "# The Bell e\n")
         older = takein.Older(self.old)
         self.assertIn("The Bell.md was changed by hand", older.wrong[0])
-        self.assertEqual(older.edited, ["Attachments/a.png"])
+        self.assertEqual((older.edited, sorted(older.held), older.lost), (["Attachments/a.png"], ["Attachments/a.png", "Attachments/s.pdf"], ["Attachments/big.pdf"]))
 
     def test_a_file_whose_name_is_no_text(self):
         self.older()
@@ -556,6 +561,13 @@ class WhatIsSorted(Base):
         self.assertIn("already built", pile["ledger-t2"]["why"])
         self.assertEqual([(v["id"], v["task"]) for v in got.vault if "still reads planned" in v["why"]], [("clock-ledger", "ledger-t1")])
 
+    def test_a_line_written_by_hand_and_a_result_of_nothing(self):
+        t = task("clock-t2", "clock-g1")
+        t["body"][1]["requirements"] = [{"raw": ""}, {"raw": "- One thing.  ^clock-t2-r1 "}, {"raw": "  spec:: ^clock-store-r1"}, {"id": "clock-t2-r2", "text": "Two.", "lines": []}]
+        got, _ = self.pile(tasks=[t], more=[("Conformance/clock-t2.md", conformance("clock-t2", [("clock-t2-r1", "t.py::x", "passing", "abc1234"), ("clock-t2-r9", "", "failing", "")]))])
+        self.assertEqual((got.requirements["clock-store-r1"]["state"], got.tags), ("proven", [("clock-t2-r1", "clock-store-r1")]))
+        self.assertEqual([v["id"] for v in got.vault], ["clock-t2-r2", "clock-t2-r9"])
+
     def test_what_a_done_task_left(self):
         got, pile = self.pile(tasks=[task("clock-t2", "clock-g1", reqs=[("One.", ["clock-store-r1"]), ("Two.", [])])], more=[
             ("Conformance/clock-t2.md", conformance("clock-t2", [("clock-t2-r1", "", "owner run", ""), ("clock-t2-r2", "t.py::x", "failing", "")]))])
@@ -729,6 +741,16 @@ class TheSuites(Base):
                "ledger": {"commit": "b", "exit": 2, "said": "no", "tests": {}}}
         takein.suites(config, run=lambda c, name, s: ran[name])
         self.assertEqual([(p["id"], p["requirements"]) for p in takein.read(config.vault_dir)["pile"]], [("suite of ledger", ["clock-store-r2"])])
+
+    def test_one_of_its_tests_passed_and_the_run_broke_off(self):
+        self.older(**self.BUILT)
+        config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n')
+        takein.take(config, self.old)
+        with mock.patch.object(takein, "_tags", lambda c, only=None: {"clock-t2-r1"}):
+            takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": None, "said": "", "tests": {"t": {"tags": ["clock-t2-r1"], "how": "passed"}}})
+        got = takein.read(config.vault_dir)
+        self.assertEqual(got["requirements"]["clock-store-r1"]["why"], "not every test of it was run")
+        self.assertEqual([p["requirements"] for p in got["pile"]], [["clock-store-r1", "clock-store-r2"]])
 
     def test_one_stopped_at_its_limit_with_some_done(self):
         self.older(**self.BUILT)

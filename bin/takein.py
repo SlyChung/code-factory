@@ -47,6 +47,7 @@ MERGED_RE = re.compile(r"^\s*(?:-\s+)?(?:[0-9][0-9:T.-]*\s+)*(?:·\s*)?merged in
 CARRIED_RE = re.compile(r"^\s*(?:-\s+)?carried forward::\s*\[\[([^\]|#]+)(?:\|[^\]]*)?\]\]\s*-?\s*(?:`((?:[a-z0-9]+(?:-[a-z0-9]+)*-)?r[0-9]+)`)?")
 BLOCK_RE = re.compile(r"\[\[([^\[\]|#\n]+#\^[A-Za-z0-9-]+)")
 BLOCK_ID_RE = re.compile(r"(?m)\s\^([A-Za-z0-9-]+)[ \t\r]*$")
+LOOSE_RE = re.compile(r"^\s*[-*]\s+(.*?)\s*\^([a-z0-9]+(?:-[a-z0-9]+)*-r[0-9]+)\s*$")
 STATE_RE = re.compile(r"^state::\s*([a-z ]+?)\s*(?:·.*?)?\s\^([A-Za-z0-9-]+)\s*$")
 NOT_PICKED = ("new", "open", "held")                     # an order nobody has, and nobody had unless it says so (Intake.begun)
 SUITE_SECONDS = 3600
@@ -108,7 +109,7 @@ def blobs(repo, wanted):
 def linked_files(text):
     """Every file or page a page links to or shows, by the name the link says."""
     return [m.split("|")[0].split("#")[0].rstrip("\\") for m in re.findall(r"\[\[([^\[\]\n]+)\]\]", text)] + [
-        os.path.basename(urllib.parse.unquote(a or b)) for a, b in re.findall(r"\]\((?:<([^<>\n]+)>|((?:[^()\s<>]|\([^()\s]*\))+))", text)]
+        os.path.basename(urllib.parse.unquote(re.split("[#?]", a or b)[0])) for a, b in re.findall(r"\]\((?:<([^<>\n]+)>|((?:[^()\s<>]|\([^()\s]*\))+))", text)]
 
 
 def is_record(path):
@@ -142,7 +143,7 @@ class Older:
                     continue
                 if name in self.record[kind]:
                     self.wrong.append("%s is on the older board twice" % name)
-                self.record[kind][name] = item
+                self.record[kind][name] = canonical(item)
         if any(r.get("spec") for t in self.record["tasks"].values() for r in requirements_of(t)):
             raise Wrong("the tasks of %s list the spec's requirements by their own IDs, as a factory of v2.0.0 or later writes them: this takes in one of "
                         "v19.1 to v21" % self.vault)
@@ -154,14 +155,13 @@ class Older:
                 self.gone.append(p)
             elif there != self.pages[p] and there.replace(b"\r\n", b"\n") != self.pages[p]:
                 self.by_hand[p] = there
-        self.was = dict(self.pages)              # {a page: its committed bytes}, one moved by hand under where it is now
         for p in self.new_pages():
             self.by_hand[p] = self.on_disk(p)
             blocks = set(BLOCK_ID_RE.findall(self.text(p)))
             old = next((g for g in self.gone if g.startswith(p.split("/")[0]) and (os.path.basename(g) == os.path.basename(p) or self._most(blocks, g))), None)
             if old:                              # it is that page, moved: not both
                 self.gone.remove(old)
-                self.was[p] = self.pages.pop(old)
+                self.pages[p], self.files[p] = self.pages.pop(old), self.files[old]
         said = {w.strip() for p in set(self.pages) | set(self.by_hand) for w in linked_files(self.text(p))}
         held = [p for p in self.files if self.is_page(p) and p not in self.pages and not p.endswith(".md") and not p.startswith((".", "Board/"))
                 and (os.path.basename(p) in said or p in said)]
@@ -172,7 +172,7 @@ class Older:
                 self.by_hand[p] = data
         got = blobs(self.vault, [self.files[p][1] for p in held])
         self.held = {p: got[self.files[p][1]] for p in held}              # the pictures and files those pages show
-        loose = git(self.vault, "ls-files", "-o", "--exclude-standard", "-z").decode("utf-8", "surrogateescape").split("\0")
+        loose = git(self.vault, "ls-files", "-o", "-z").decode("utf-8", "surrogateescape").split("\0")
         self.edited = sorted(p for p in self.held if not p.endswith(".md") and self.on_disk(p) not in (None, self.held[p]))           # come in as committed: named
         self.lost = sorted(p for p in loose if p and not p.endswith(".md") and (os.path.basename(p) in said or p in said))        # in no commit: named
         for p, data in self.by_hand.items():
@@ -308,6 +308,24 @@ def lines_of(item):
                                                                              for r in b.get("requirements") or [] if "raw" in r] + list(item.get("log") or [])
 
 
+def canonical(item):
+    """An older item with each requirement read as one, also where its line was written by hand, with a space too many: the board kept that one as it
+    stood, and the lines under it."""
+    for b in item.get("body") or []:
+        out = []
+        for r in b.get("requirements") or []:
+            m = LOOSE_RE.match(r["raw"]) if isinstance(r.get("raw"), str) else None
+            if m:
+                out.append({"id": m.group(2), "text": m.group(1), "lines": []})
+            elif "raw" in r and out and "id" in out[-1] and r["raw"].strip() and r["raw"][:1].isspace():
+                out[-1]["lines"] = list(out[-1].get("lines") or []) + [r["raw"]]
+            else:
+                out.append(r)
+        if "requirements" in b:
+            b["requirements"] = out
+    return item
+
+
 def requirements_of(item):
     return [r for b in item.get("body") or [] for r in b.get("requirements") or [] if "id" in r]
 
@@ -344,8 +362,8 @@ class Intake:
                         self.sections[page, m.group(2)] = m.group(1)
         self.reworded = set()                     # what a hand changed since the older factory proved it
         for path in older.by_hand:
-            if path in older.was and path.startswith("Specs/"):
-                was = specreqs.of_page(older.was[path].decode("utf-8", "replace"), os.path.basename(path)[:-3], path)
+            if path in older.pages and path.startswith("Specs/"):
+                was = specreqs.of_page(older.pages[path].decode("utf-8", "replace"), os.path.basename(path)[:-3], path)
                 self.reworded |= {r for r, x in self.spec.items() if x.path == path and r in was and specreqs.digest(was[r]) != specreqs.digest(x)}
         self._names(rec, phases or {})
         if self.wrong:                            # no name, no more to say
@@ -544,6 +562,11 @@ class Intake:
                         provers.setdefault(i, []).append((rid, nid, row, kind == "goals" or self.finished(self._merged_to(nid) or nid)))
                     if any(l.strip().startswith("check::") for l in r.get("lines") or []):
                         checked.add(rid)
+        for nid, rows in sorted(self.rows.items()):          # a result of something the board has no line for: nobody loses it unseen
+            for rid, row in sorted(rows.items()):
+                if ("requirements", rid) not in self.fate and row.get("result") != "replaced":
+                    self.vault.append({"id": rid, "text": "", "task": nid, "title": "", "test": row.get("test"),
+                                       "why": "Conformance/ has a result of it (%s), and the older board has no such requirement" % row.get("result")})
         over = {self.goal_ids[r["id"]] for g in rec["goals"].values() if (g.get("front") or {}).get("state") == "accomplished" for r in requirements_of(g)}
         self.requirements, self.paged = {}, {}
         for rid in list(self.spec) + sorted(goal_ids.values(), key=naming_key):
@@ -1086,7 +1109,8 @@ def judge(config, done):
             short.append(pile[-1])
     for rid, r in done["requirements"].items():
         was, said = r["state"], how.get(rid, set())
-        if "passed" in said and not said & {"failed", "pending", "skipped"}:
+        halfway = said and [n for n, got in sorted(done["suites"].items()) if not told(got) and rid in {i for t in got.get("tagged") or [] for i in old.get(t, (t,))}]
+        if "passed" in said and not halfway and not said & {"failed", "pending", "skipped"}:
             r["here"] = sorted({"%s: %s" % (n, t) for n, t, _ in tests[rid]})
             r["commits"] = sorted({c for _, _, c in tests[rid] if c})
             if r.get("open") or r.get("waits"):
@@ -1104,6 +1128,8 @@ def judge(config, done):
             why = "a test of it waits for the owner's run, or is skipped"
         elif "pending" in said:
             why = "a test of it is on the pending list"
+        elif halfway:
+            why = "not every test of it was run"
         elif was == "proven":
             why = "no test that ran here carries its tag"
         else:
@@ -1115,7 +1141,7 @@ def judge(config, done):
                 at["why"] += "; " + why
                 continue
             if was == "proven" or "failed" in said:
-                there = [n for n, got in sorted(done["suites"].items()) if not said and rid in {i for t in got.get("tagged") or [] for i in old.get(t, (t,))}]
+                there = [n for n, got in sorted(done["suites"].items()) if (not said or n in halfway) and rid in {i for t in got.get("tagged") or [] for i in old.get(t, (t,))}]
                 if there:        # its test stands in a space whose run did not come to it: one thing for them all
                     for n in there:
                         x = next((x for x in pile if (x["kind"], x["space"]) == ("suite", n)), None)

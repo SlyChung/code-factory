@@ -305,3 +305,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30 part 6, K3, review 8: 8 findings, all fixed, each with its test. A deleted page is taken for a moved one only by its name or most of its blocks; a page written in part is
   written again; a section a finished task built and the vault had not marked goes to the vault's list; what a finished task left failing or waiting on the owner's run
   goes to the planner; a picture changed by hand is named; a halt ends the suite that runs.
+- 2026-12-30 part 6, K3, review 9: 6 findings, all fixed, each with its test. A requirement is proven only once every test of it was run; a requirement's line written by hand is read,
+  and a result of nothing on the board goes to the vault's list; `[take_in]` added past its step is refused; files a page links to at a page, and ignored ones, are found
+  or named; a page moved and reworded by hand keeps what its tests proved.
