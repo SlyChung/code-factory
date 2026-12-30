@@ -58,7 +58,8 @@ class ReviewNine(Made):
         before = versions.read_state(self.config())
         to_three = {"libraries": {"clock": "3.0"}, "rooms": None, "space": None}
         with mock.patch.dict(os.environ, {"CLAUDECODE": "1"}):
-            for way in (lambda: versions.go_back(self.config(), NOW), lambda: versions.change(self.config(), "x", to_three, now=NOW)):
+            for way in (lambda: versions.go_back(self.config(), NOW), lambda: versions.change(self.config(), "x", to_three, now=NOW),
+                        lambda: versions.work(self.config(), NOW), lambda: versions.start_work(self.config())):
                 with self.assertRaises(fleetlib.Refused):
                     way()
         self.assertEqual(versions.read_state(self.config()), before)

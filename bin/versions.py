@@ -1341,6 +1341,7 @@ def news(config, since=None):
 
 def work(config, now=None, say=lambda line: None):
     """Make every change that waits, one after another. Nothing when another process is at it. -> [(order, what became of it)]"""
+    no_session("a change of version is the kit's to make")
     import board
     import halt
     clock = (lambda: time.time()) if now is None else (lambda: now)
@@ -1417,6 +1418,7 @@ RUNNING = []         # the process this watcher started, looked at so that it is
 
 
 def start_work(config):
+    no_session("a change of version is the kit's to make")
     env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
     os.makedirs(folder(config), exist_ok=True)
     with open(os.path.join(folder(config), "work.log"), "a", encoding="utf-8") as log:
