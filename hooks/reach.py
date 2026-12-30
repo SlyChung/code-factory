@@ -966,6 +966,7 @@ def down_refusal(reach, scan, bare, given, folders):
     for name, args, bases in asked:
         if name in FIRST or name in ("xargs", "timeout"):        # what it begins is a command of its own here
             continue
+        args = here_only(name, args)
         ends = next((n for n, a in enumerate(args) if name == "find" and a in ("-exec", "-execdir", "-ok", "-okdir")), len(args))
         args = [a for a in args[:ends] if name not in PUTS or a not in (";", "+")]
         args, bases = from_there(args, bases)
@@ -1001,6 +1002,20 @@ def down_refusal(reach, scan, bare, given, folders):
                     if why:
                         return why
     return None
+
+
+def here_only(name, args):
+    """A command's words without those that are a container's or another machine's: docker exec web ls /srv, ssh h ls /srv."""
+    if name == "ssh":
+        return [] if elsewhere(" ".join([name] + args)) else args
+    if name not in CONTAINERS + ("kubectl", "docker-compose"):
+        return args
+    if {"cp"} & set(args[:3]):
+        return [a for a in args if not re.match(r"[\w./-]*\w:", a)]
+    if not {"exec", "run"} & set(args) or name == "bwrap":
+        return args
+    glued = [a for a in args if re.match(r"-v.|--(?:volume|mount|env-file)=", a)]
+    return glued + [b for a, b in zip(args, args[1:]) if a in ("-v", "--volume", "--mount", "--env-file")]          # what it is given of this one's
 
 
 def from_there(args, bases):
