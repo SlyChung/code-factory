@@ -138,7 +138,7 @@ def start(config, stem, now):
         return None, "no housekeeper: each of your repositories was tidied within housekeeping.every_days (%d)" % (
             every_days)
     repo = sorted(due)[0][1]
-    if _git(repo, "status", "--porcelain").stdout.strip():
+    if copies.dirty(repo):
         return None, "no housekeeper: %s is not clean; housekeeping starts from a clean tree" % repo
     head = _git(repo, "rev-parse", "HEAD").stdout.strip()
     own = _own_copy(config, repo, now)             # v2.0.0 (part 3, K1): the space's folder is the kit's alone
@@ -212,10 +212,11 @@ def tell_not_merged(config, now):
 def _put_back(repo):
     """What a run changed, stashed: nothing lost, nothing committed. -> the words for Health: nothing changed,
     stashed, or not put back (the review of #46, 9: git's own refusal, a locked index, is said, never "stashed")."""
-    if not _git(repo, "status", "--porcelain").stdout.strip():
+    import copies
+    if not copies.dirty(repo):
         return "nothing changed"
     r = _git(repo, "stash", "push", "--include-untracked", "-m", STASH_MESSAGE)
-    if r.returncode or _git(repo, "status", "--porcelain").stdout.strip():
+    if r.returncode or copies.dirty(repo):
         why = " ".join((r.stderr or r.stdout or "git stash exit %d" % r.returncode).split())[:200]
         return "what it changed is not put back (git stash: %s): it is still in the tree, nothing committed" % why
     return "what it changed stashed (`git stash list` there), nothing committed"
@@ -281,7 +282,8 @@ def done(config, stem, now, fixed=(), behaviour=(), security=()):
         _stopped(config, repo, now)
         return []
     if r.get("copy"):                              # v2.0.0 (part 3): what it did not commit is no part of it, and is not lost either
-        left = _git(r["copy"], "status", "--porcelain").stdout.strip().split("\n")[0]
+        import copies
+        left = copies.dirty(r["copy"]).split("\n")[0]
         if left:
             raise Refused("housekeep done: %s holds what is not committed (%s): only what is committed there is merged. Commit it, or put it "
                           "back, then record the run again" % (r["copy"], left))

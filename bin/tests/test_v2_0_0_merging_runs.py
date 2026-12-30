@@ -134,6 +134,26 @@ class Runs(Space):
         with open(self.root + "/said") as h:
             self.assertEqual(set(h.read().split()), {"1"})
 
+    def test_the_user_s_own_settings_of_git_change_nothing_of_a_merge(self):
+        self.write(self.root, {"mine": "[status]\n\tshowUntrackedFiles = no\n[merge]\n\tverifySignatures = true\n[user]\n\tname = t\n\temail = t@example.invalid\n"})
+        with mock.patch.dict(os.environ, GIT_CONFIG_GLOBAL=self.root + "/mine"):
+            a, b = self.picked("one-thing"), self.picked("another-thing")
+            self.write(self.at(a), {"new.txt": "x\n"})
+            self.assertRaises(self.board.Refused, self.do, "done", a, "--commit", git(self.at(a), "rev-parse", "HEAD"))
+            self.confirmed(a, {"notes.txt": "two\n"})
+            self.confirmed(b, {"more.txt": "x\n"}, now=NOW + 1)
+            self.assertEqual(self.merge(NOW + 2), [(a, "merged"), (b, "merged")])
+
+    def test_a_copy_whose_state_cannot_be_read_is_not_a_clean_one(self):
+        a = self.picked()
+        self.write(self.at(a), {"new.txt": "x\n"})
+        with open(os.path.join(self.at(a), git(self.at(a), "rev-parse", "--git-path", "index")), "w") as h:
+            h.write("broken")
+        self.assertIn("git status fails there", self.copies.dirty(self.at(a)))
+        self.board._order_change(self.vault, a, "kit", NOW, "withdraw", lambda rec, o: o.update(status="withdrawn"))
+        self.assertIn("so the folder stays", self.copies.tidy(self.config(), self.board.load(self.vault))[0][1])
+        self.assertTrue(os.path.exists(self.at(a) + "/new.txt"))
+
     def test_which_settings_are_plain(self):
         a, at = self.picked(), self.repo + "/.git/config"
         with open(at) as h:
@@ -176,18 +196,19 @@ class Runs(Space):
         self.assertEqual(self.merge(), [(a, "merged")])
 
     def test_what_a_killed_run_left_goes(self):
-        import subprocess
         import tempfile
-        over = subprocess.Popen(["true"])
-        over.wait()
         a = self.picked()
         with mock.patch.object(tempfile, "gettempdir", return_value=self.root):
-            left = [self.root + "/%s-1-p%d-abc" % (n, over.pid) for n in ("ruled", "copy")]
-            mine = self.root + "/copy-1-p%d-abc" % os.getpid()
-            for at in left + [mine]:
+            left = [self.root + "/%s-1-kit-abc" % n for n in ("ruled", "copy")]
+            held, new, other = self.root + "/copy-2-kit-abc", self.root + "/copy-3-kit-abc", self.root + "/copy-of-mine"
+            for at in left + [held, new, other]:
                 os.makedirs(at)
+                if at != new:
+                    os.utime(at, (1, 1))
+            lock = self.copies._hold(held)
+            self.addCleanup(os.close, lock)
             self.copies.tidy(self.config(), self.board.load(self.vault))
-        self.assertEqual([os.path.exists(at) for at in left + [mine]], [False, False, True])
+        self.assertEqual([os.path.exists(at) for at in left + [held, new, other]], [False, False, True, True, True])
         with self.assertRaises(SystemExit), self.copies.cleaned_up(), self.copies.throwaway(self.config(), dict(self.o(a), report={"commit": self.main()})) as at:
             os.kill(os.getpid(), 15)
         self.assertFalse(os.path.exists(at))

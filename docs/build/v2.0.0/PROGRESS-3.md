@@ -106,3 +106,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   since the repository's settings can name programs. A new copy has the space's ignored `.env`. What a suite said is not asked again within an
   hour where nothing it stands on changed, housekeeping and every wait included. Tests first: 3 of 3 failed. The merge reviews' tests are three
   files now, each under its 30 seconds. The whole run on 507e485f (review 19): 11,732 run, 11,727 passed, 0 failed, 5 skipped.
+- 2026-12-30, K1 and K2, review 22: four findings, fixed. A run going on holds its folder's lock, so the watcher takes only a dead one's, with
+  or without /proc. A copy whose state git cannot say is no clean one, and its folder stays. The user's own `status.showUntrackedFiles`,
+  `merge.verifySignatures` and `submodule.recurse` change nothing the kit does. Tests first: 3 of 3 failed.

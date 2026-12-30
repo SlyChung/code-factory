@@ -309,7 +309,7 @@ def _ready(config, space):
     on = copies.git(s["dir"], "symbolic-ref", "--quiet", "HEAD").stdout.strip()
     if on != "refs/heads/" + s["branch"]:
         raise Waits("%s, its own folder, is not on its branch %s: check it out there, `git -C %s switch %s`" % (s["dir"], s["branch"], s["dir"], s["branch"]))
-    dirty = copies.git(s["dir"], "status", "--porcelain", "--untracked-files=no", "--ignore-submodules=all").stdout.split("\n")[0]
+    dirty = copies.dirty(s["dir"], "--untracked-files=no", "--ignore-submodules=all").split("\n")[0]
     if dirty.strip():
         raise Waits("%s, its own folder, has changes nobody committed (%s): only the kit writes there; commit or undo them" % (s["dir"], dirty.strip()))
     return s

@@ -100,12 +100,22 @@ def _plain(folder):
         return False
 
 
+# what the user's own settings of git may say otherwise, and the kit goes by
+OWN = ("-c", "status.showUntrackedFiles=normal", "-c", "merge.verifySignatures=false", "-c", "submodule.recurse=false")
+
+
+def dirty(folder, *more):
+    """What a work tree holds that nobody committed, as git status says it; its own words where it cannot, so that no such tree passes for clean."""
+    got = git(folder, "status", "--porcelain", *more)
+    return got.stdout.strip() or (got.returncode and "git status fails there: %s" % (" ".join(got.stderr.split())[-200:] or "exit %d" % got.returncode)) or ""
+
+
 def git(folder, *args, **more):
     """Git in a folder, the factory's hooks and the user's own settings of hooks aside: what the kit does is no agent's commit. A repository's
     settings can name programs of their own (a filter, a file monitor), and what runs in a copy can write them: with any but the plain ones in
     them, all but what only looks a name up runs as a space's own code does, with nobody's rights in the factory."""
     first = [] if args[0] in LOOKS_UP or _plain(folder) else [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "spacecode.py")]
-    return subprocess.run(first + ["git", "-C", folder, "-c", "core.hooksPath=/dev/null"] + list(args), capture_output=True, text=True,
+    return subprocess.run(first + ["git", *OWN, "-C", folder, "-c", "core.hooksPath=/dev/null"] + list(args), capture_output=True, text=True,
                           stdin=subprocess.DEVNULL, errors="replace", **more)
 
 
@@ -225,8 +235,8 @@ def for_pick(config, rec, oid, now):
             os.rename(folder, aside)
             said = "its copy was no sound work tree any more and is set aside, at %s" % aside
         if os.path.lexists(folder):
-            dirty = git(folder, "status", "--porcelain").stdout.strip()
-            return c, "its copy was kept, with work in it that is not committed (git status there)" if dirty else None
+            left = dirty(folder)
+            return c, "its copy was kept, with work in it that is not committed (git status there)" if left else None
         if o.get("copy") and said is None:
             said = "its copy was missing, and is made again from its branch"
         _add(s, folder, c)
@@ -249,7 +259,7 @@ def to_report(config, o, said):
             said, name, (newest or "gone")[:12]))
     if got == o["copy"]["base"] and o.get("covers"):
         raise Refused("%s is the commit its copy began from: nothing is committed there yet" % got[:12])
-    left = git(at, "status", "--porcelain").stdout.strip().split("\n")[0]
+    left = dirty(at).split("\n")[0]
     if left:
         raise Refused("its copy, %s, holds what is not committed (%s): commit it, or take it away%s" % (at, left, "; a submodule behind its "
                       "commit, `factory copy submodules %s`" % o["id"] if os.path.exists(os.path.join(at, ".gitmodules")) else ""))
@@ -272,23 +282,22 @@ def keep(folder, name, space):
     """What a copy holds that nobody committed, into the space's stash, so that the folder may go. -> what is said of it, or None: nothing."""
     for path in submodule_paths(folder):        # its own store goes with the copy
         lib = os.path.join(folder, path)
-        if git(lib, "status", "--porcelain").stdout.strip():
+        if dirty(lib):
             raise Refused("%s, a submodule in the copy of %s, holds what is not committed, so the folder stays" % (lib, name))
         if commit(lib) and not git(lib, "for-each-ref", "--contains", "HEAD", "refs/remotes").stdout.strip():
             there = os.path.join(space, path)
             if not os.path.exists(os.path.join(there, ".git")) or git(there, "-c", "protocol.file.allow=always", "fetch", "-q", lib,
                                                                       "HEAD:refs/copies/" + name).returncode:
                 raise Refused("%s, a submodule in the copy of %s, holds a commit that is nowhere else, so the folder stays" % (lib, name))
-    dirty = lambda: git(folder, "status", "--porcelain", "--ignore-submodules=all").stdout.strip()  # noqa: E731
     loose = None
     if commit(folder) and not git(folder, "for-each-ref", "--contains", "HEAD", "refs/heads", "refs/copies").stdout.strip():         # on no branch: nothing else would hold it
         if git(folder, "update-ref", "refs/copies/" + name, "HEAD").returncode:
             raise Refused("the copy of %s holds commits that are on no branch and could not be kept, so the folder stays" % name)
         loose = "commits it held on no branch are at refs/copies/%s" % name
-    if not dirty():
+    if not dirty(folder, "--ignore-submodules=all"):
         return loose
     got = git(folder, *ME, "stash", "push", "-q", "--include-untracked", "-m", "factory: left in the copy of %s" % name)
-    if got.returncode or dirty():
+    if got.returncode or dirty(folder, "--ignore-submodules=all"):
         raise Refused("what is not committed in %s could not be stashed (%s), so the folder stays" % (
             folder, " ".join((got.stderr or got.stdout or "git stash").split())[-200:]))
     return "; ".join(filter(None, [loose, "what was not committed there is in the space's stash (`git stash list`)"]))
@@ -499,7 +508,8 @@ def tests(config, c, folder, test, base, out, minutes=None, args=(), others=(), 
     trees = [(n, f, set().union(*(modules(r, deep=r != f or config.spaces[n]["source"] is not None) for r in roots)) if roots else set(), roots) for n, f, roots in (
         (n, f, sources(f, config.spaces[n]["source"])) for n, f in [(of or c["space"], folder)] + list(others))]
     trees[1:] = [(n, f, names - trees[0][2], roots) for n, f, names, roots in trees[1:]]       # a name both have is the suite's own
-    scratch = tempfile.mkdtemp(prefix="copy-%d-p%d-" % (number(c), os.getpid()), dir=tempfile.gettempdir())
+    scratch = tempfile.mkdtemp(prefix="copy-%d-kit-" % number(c), dir=tempfile.gettempdir())
+    lock_ = _hold(scratch)
     held, slot = ports(c["slot"])
     c = dict(c, slot=slot)
     try:
@@ -527,6 +537,7 @@ def tests(config, c, folder, test, base, out, minutes=None, args=(), others=(), 
     finally:
         held.close()
         shutil.rmtree(scratch, ignore_errors=True)
+        os.close(lock_)
 
 
 @contextlib.contextmanager
@@ -535,7 +546,8 @@ def throwaway(config, o):
     sha, s = (o.get("report") or {}).get("commit"), config.spaces[o["copy"]["space"]]
     if not sha or commit(s["dir"], sha) is None:
         raise Refused("%s is reported at no commit: there is nothing to inspect" % o["id"])
-    folder = tempfile.mkdtemp(prefix="ruled-%d-p%d-" % (number(o["copy"]), os.getpid()))
+    folder = tempfile.mkdtemp(prefix="ruled-%d-kit-" % number(o["copy"]))
+    mine = _hold(folder)
     at = os.path.join(folder, os.path.basename(s["dir"]))
     try:
         with lock(config):
@@ -551,6 +563,7 @@ def throwaway(config, o):
             git(s["dir"], "worktree", "remove", "--force", "--force", at)
             shutil.rmtree(folder, ignore_errors=True)
             git(s["dir"], "worktree", "prune")
+        os.close(mine)
 
 
 def bring_env(source, there, ignored=False):
@@ -580,15 +593,29 @@ def cleaned_up():
             signal.signal(s, before)
 
 
+def _hold(folder):
+    """Lock a run's folder, for as long as the program goes on. -> the lock, for os.close, or None: another holds it."""
+    fd = os.open(folder, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return fd
+    except OSError:
+        os.close(fd)
+
+
 def sweep(config):
-    """What a run that was killed outright left in the machine's temporary folder goes: its program is named in the folder's name."""
+    """What a run that was killed outright left in the machine's temporary folder goes: one that goes on holds the folder's lock (_hold)."""
     gone = False
     with contextlib.suppress(OSError):
         for f in os.scandir(tempfile.gettempdir()):
-            m = re.fullmatch(r"(?:ruled|copy)-\d+-p(\d+)-\w+", f.name)
-            if m and f.is_dir(follow_symlinks=False) and f.stat(follow_symlinks=False).st_uid == os.getuid() and not os.path.exists("/proc/" + m.group(1)):
-                shutil.rmtree(f.path, ignore_errors=True)
-                gone = True
+            if re.fullmatch(r"(?:ruled|copy)-\d+-kit-\w+", f.name) and f.is_dir(follow_symlinks=False):
+                is_ = f.stat(follow_symlinks=False)
+                if is_.st_uid == os.getuid() and time.time() - is_.st_mtime > 60:        # not one just made, and not held yet
+                    over = _hold(f.path)
+                    if over is not None:
+                        shutil.rmtree(f.path, ignore_errors=True)
+                        os.close(over)
+                        gone = True
     for s in config.spaces.values() if gone else ():
         with lock(config):
             git(s["dir"], "worktree", "prune")
