@@ -135,6 +135,7 @@ def owner_records(config):
     if isinstance(key, str):                                           # what is up there, which no way back takes down
         out.add(os.path.realpath(config.at_root(key)))
     out.add(os.path.realpath(os.path.join(tools, "tracker", "posts.json")))
+    out.add(os.path.realpath(os.path.join(tools, "versions", "merges")))       # part 3, K2: held while a space's merge is
     out.add(os.path.realpath(versions_lock(config)))      # part 2, K2: held while a change of version is made
     return out
 
@@ -858,9 +859,10 @@ def _no_change(point):
     if not lock or not os.path.isdir(os.path.dirname(lock)):
         yield True
         return
-    with open(lock, "a") as h:
+    with open(lock, "a") as h, open(os.path.join(os.path.dirname(lock), "merges"), "a") as m:
         try:
             fcntl.flock(h, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(m, fcntl.LOCK_EX | fcntl.LOCK_NB)              # and no merge is (bin/merging.py)
         except BlockingIOError:
             yield False
             return

@@ -325,7 +325,7 @@ class Proof(Space):
             said[oid] = [l for l in self.said.splitlines() if l.startswith("ENV ")][0][4:].split("|")
         self.assertFalse(set(said[a]) & set(said[b]))
         self.assertEqual((said[a][3], said[b][3]), ("21000", "21020"))
-        self.assertRegex(os.path.basename(said[a][0]), r"^wo%d-" % self.board.order_number(a))
+        self.assertRegex(os.path.basename(said[a][0]), r"^copy-%d-" % self.board.order_number(a))
         self.assertFalse(os.path.exists(said[a][0]), "its scratch folder goes with it")
 
     def test_the_command(self):

@@ -1305,10 +1305,11 @@ class Fence:
                 if not w or w.startswith("-"):
                     continue
                 path = os.path.normpath(os.path.join(c.cwd or self.cwd, w))
-                if os.path.basename(path) == "rehearsal.py" or (
+                if os.path.basename(path) == "rehearsal.py" or os.path.basename(path) == "merging.py" and os.path.isfile(
+                        os.path.join(os.path.dirname(path), "theloop.py")) or (
                         os.path.basename(path) == "back.py" and os.path.basename(os.path.dirname(path)) == "way-back"):
                     raise Refusal("OWNER_ONLY", "%s is the owner's alone (%s); lane missed: none" % (
-                        path, "the rehearsal" if path.endswith("rehearsal.py") else
+                        path, "the merge, which the kit makes itself" if path.endswith("merging.py") else "the rehearsal" if path.endswith("rehearsal.py") else
                         "the way back from an install, which takes letters and pages with it"))
 
     def judge_halt_text(self, command, scan=None):

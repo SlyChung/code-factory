@@ -76,6 +76,7 @@ A factory lives in your project, never in the kit. `factory init` asks seven que
 | `run <number> --chain`, `run --batch <name>` | a request and what follows it, or a batch, in one go |
 | `watch`, `fresh` | the loop `factory up` starts: the floor, each agent's list, mail |
 | `board <command>` | the board: read it; each change is one command |
+| `copy <wo>`, `copy test <wo>`, `copy submodules <wo>` | an order's own copy of its space, and its tests there |
 | `check vault` | check the spec and the board; read-only |
 | `order`, `floor`, `standing`, `here`, `poke`, `trial`, `repo-new`, `versions`, `spec apply`, `housekeep`, `ledger repair`, `rehearsal`, `probe`, `halt`, `resume`, `monitor devices`, `monitor front-door`, `mailbox new`, `mcp settings`, `usage check`, `tracker`, `help` | the rest: `factory help` |
 | `mail sweep`, `mail sweep --old-names` | file finished letters; deliver those left under an old name |

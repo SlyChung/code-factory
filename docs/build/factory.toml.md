@@ -176,7 +176,7 @@ and `a_b` are one name).
 | `room` | required | the stem of the agent whose room it is in, a `type = "trade"` agent |
 | `dir` | `"<the room's dir>/<name>"` | its folder, at any depth in the room's `dir` or `also_dirs`; never the vault's, another agent's, or inside another space |
 | `branch` | `"main"` | the branch its merge trigger watches (v10; it was `agents.<stem>.branch`, which is refused now) |
-| `test` | none | the command that runs its whole suite; `factory check` names a space with none |
+| `test` | none | the command that runs its whole suite, from a clean checkout: what git ignores is not there before a merge, so it installs or builds that itself (`npm ci && npm test`); `factory check` names a space with none |
 | `orders_at_once` | 2 | how many orders it takes at once, from pick to merge. One, whatever it says, where its orders have no copies of their own |
 | `own_copies` | `board.own_copies` | whether each order works in its own copy (v2.0.0, part 3, K1; `method/merging.md`); `false`: in the space's own folder, one at a time, merged by its trade |
 | `source` | found | the folders in it its modules are imported from, like `["src"]`; found: `src` where it holds a module, and the top. `[]`: it has none, so a run of its tests counts by its exit code alone |

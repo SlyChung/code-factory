@@ -1373,10 +1373,10 @@ class Config:
                     self.path, name, ", ".join(n for n in out if n != name) or "this factory has none", on))
             space["relies_on"] = list(on)
         top = os.path.normpath(self.at_root(self.layout["copies_dir"]))
-        held = next((n for n, s in out.items() if top == s["dir"] or (top + os.sep).startswith(s["dir"] + os.sep)), None)
-        if out and (held or self.agent_of(top)):
-            raise ConfigError("%s: layout.copies_dir %s is in %s's folder: the copies are the kit's, in a folder of their own" % (
-                self.path, top, held or self.agent_of(top)))
+        held = next((n for n, s in out.items() if s["own_copies"] is not False and (top + os.sep).startswith(s["dir"] + os.sep)), None)
+        if held:
+            raise ConfigError("%s: layout.copies_dir %s is in the folder of %s, a space: the copies are the kit's, in a folder of their own" % (
+                self.path, top, held))
         return out
 
     def _in_its_room(self, folder):

@@ -535,9 +535,9 @@ def remove(root, apply, tmux="tmux", home=None, sudo=run_sudo, out=print):
     if not apply:
         return 0
     import versions
-    with versions.only_one(config) as mine:       # held to the end, so no change of version begins either
+    with versions.only_one(config, merges=True) as mine:       # held to the end, so no change of version begins either, and no merge
         if not mine:
-            raise Refused("a change of version is being made in it (%s): nothing is removed; again once it is done" % versions.folder(config))
+            raise Refused("a change of version is being made in it, or a merge (%s): nothing is removed; again once it is done" % versions.folder(config))
         take_away(config, marker, root, sessions, outside(config, marker, home or os.path.expanduser("~")), parts, tmux, sudo)
     out("removed")
     return 0

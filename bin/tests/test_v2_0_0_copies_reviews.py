@@ -300,6 +300,76 @@ class Relied(Space):
                 self.assertEqual(self.o(b)["status"], "done", said)
 
 
+class Settings(Space):
+    """What only the owner's settings, or his files, can put right."""
+
+    def test_a_green_suite_that_loads_no_module_waits_for_the_owner(self):
+        self.write(self.repo, {"tests/test_clock.py": "import unittest\n"})
+        self.commit(self.repo, "a suite of another kind")
+        self.space("store", "builders", test="true")
+        a, b = self.picked("one-thing"), self.picked("another-thing")
+        self.confirmed(a, {"src/clock/more.py": "x = 1\n"})
+        self.confirmed(b, {"tests/test_more.py": "x = 1\n"}, now=NOW + 1)
+        said = dict(self.merge(NOW + 2))
+        self.assertIn("spaces.store.source says where they are", said[a])
+        self.assertEqual([self.o(x)["status"] for x in (a, b)], ["confirmed", "open"], "its own change of a test may be what is wrong")
+
+    def test_a_copy_is_as_a_fresh_one_before_its_suite_and_keeps_its_secrets(self):
+        self.write(self.repo, {".gitignore": "__pycache__/\nbuilt/\n.env\n"})
+        self.commit(self.repo, "what is ignored")
+        self.space("store", "builders", test="test ! -e built && false")
+        oid = self.picked("one-thing")
+        self.write(self.at(oid), {"built/x": "1\n", ".env": "SHOP_PASSWORD=kettle-and-lamp\n"})
+        self.confirmed(oid, {"notes.txt": "two\n"})
+        self.assertIn("exit 1", self.merge()[0][1])
+        self.assertEqual([os.path.exists(os.path.join(self.at(oid), x)) for x in ("built", ".env")], [False, True])
+        self.do("pick", oid)
+        self.confirmed(oid, {"b.py": "p = 'kettle-and-lamp'\n"}, now=NOW + 9)
+        self.assertIn("b.py:1 (commit ", self.merge(NOW + 10)[0][1])
+
+    def test_no_session_and_no_suite_makes_a_merge(self):
+        import versions
+        with mock.patch.object(versions, "in_a_session", return_value="CLAUDECODE is set"), mock.patch.object(self.merging, "work") as work, \
+                contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(self.merging.main(["work", "store"]), 2)
+        work.assert_not_called()
+
+    def test_a_change_of_version_waits_for_a_merge_and_goes_before_the_next(self):
+        import threading
+        import versions
+        config, order = self.config(), []
+
+        def change():
+            with versions.only_one(config, merges="wait") as mine:
+                order.append(("change", mine))
+
+        def another():
+            with self.merging.same_versions(config):
+                order.append(("merge", True))
+        with self.merging.same_versions(config):
+            self.assertTrue(versions.merges_run(config))
+            with versions.only_one(config) as mine:
+                self.assertTrue(mine, "no change is under way")
+            with versions.only_one(config, merges=True) as mine:
+                self.assertFalse(mine)
+            threads = [threading.Thread(target=change)]
+            threads[0].start()
+            for _ in range(200):
+                with versions.only_one(config) as mine:
+                    pass
+                if not mine:
+                    break
+                threading.Event().wait(0.01)
+            self.assertFalse(mine, "it stands first")
+            threads.append(threading.Thread(target=another))
+            threads[1].start()
+            threads[1].join(0.2)
+            self.assertEqual(order, [])
+        for t in threads:
+            t.join(10)
+        self.assertEqual(order, [("change", True), ("merge", True)])
+
+
 class TestsOrders(Space):
     """What the merge sends back or stops of an order that wrote tests."""
 
@@ -367,6 +437,7 @@ class Looks(Space):
         self.assertEqual(inspections.touched(config, rec, o), ["mine-too.txt", "mine.txt"])
         with mock.patch.object(inspections, "earlier", return_value=[{"commit": first}]):
             self.assertEqual(inspections.changed_since(config, rec, o), ["mine-too.txt"])
+            self.assertEqual([inspections._on_changed_line(config, rec, o, x) for x in ("mine-too.txt:1", "theirs.txt:1")], [True, False])
 
 
 class Housekeeping(Space):
@@ -466,8 +537,8 @@ class Scan(Space):
         self.assertIn("sample.env:2 (commit ", self.said({"sample.env": "A=1\nB=AK" + "IA" + "ABCDEFGHIJKLMNOP\n"}))
 
     def test_a_secret_value_is_a_whole_word_and_no_plain_one(self):
-        self.write(self.root, {"builders/.env": "DB_PASSWORD=postgres\nSHOP_SECRET=shop-clock\n"})
-        self.assertEqual(self.said({"b.py": "url = 'postgres://x'\nname = 'shop-clocks'\n"}), "merged")
+        self.write(self.root, {"builders/.env": "DB_PASSWORD=postgres\nSHOP_SECRET=shop-clock\nREDIS_URL=localhost:6379\nAUTH_URL=https://shop.example.invalid/sign-in\n"})
+        self.assertEqual(self.said({"b.py": "url = 'postgres://x'\nname = 'shop-clocks'\nr = 'localhost:6379 https://shop.example.invalid/sign-in'\n"}), "merged")
 
     def test_a_long_plain_value_is_one(self):
         self.write(self.root, {"builders/.env": "SHOP_SECRET=abcdefghijklmnopqrst\n"})

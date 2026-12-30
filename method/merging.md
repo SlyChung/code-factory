@@ -32,6 +32,9 @@ order. It ends with whether the run counts:
   the environment: `COPY_PORT` (the first of its block, `COPY_PORTS`) and `COPY_NAME`. **A test that writes a fixed port,
   socket, store or container name is a fault:** it fails beside another order's.
 
+**The merge runs it on a clean checkout,** without what git ignores: the test command itself installs or builds what it needs.
+`git clean -ffdx -e .env` in the copy and then `factory copy test <wo>` shows what the merge will see.
+
 **The done form is refused** where the commit is not on the order's branch, or the copy holds what nobody committed.
 
 ## The merge
@@ -40,7 +43,7 @@ Once the inspector confirms an order, the kit merges it, one at a time in each s
 
 1. it brings the space's branch into the order's copy, where the branch has moved;
 2. it scans what would be merged for keys and for data that must not enter git;
-3. it runs the space's whole suite there, and for an order marked `contract` the suite of each space that relies on it;
+3. it runs the space's whole suite there, on a clean checkout, and for an order marked `contract` the suite of each space that relies on it;
 4. it moves the space's branch on to the result.
 
 **So a space's branch is never red.** An order that waits on this one waits for its merge. A tests order merges the same way, its

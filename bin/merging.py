@@ -110,8 +110,10 @@ def same_versions(config):
     of several spaces go on beside each other."""
     import versions
     os.makedirs(versions.folder(config), exist_ok=True)
-    with open(os.path.join(versions.folder(config), "lock"), "a") as h:
-        fcntl.flock(h, fcntl.LOCK_SH)
+    with open(os.path.join(versions.folder(config), "merges"), "a") as h:
+        with open(os.path.join(versions.folder(config), "lock"), "a") as change:       # a change that waits for the merges goes first
+            fcntl.flock(change, fcntl.LOCK_SH)
+            fcntl.flock(h, fcntl.LOCK_SH)
         yield
 
 
@@ -210,7 +212,7 @@ def scan(config, space, where, before, after):
     known = set()
     for path in [p for p, near in outgoing.secret_files(config).items() if near]:
         try:
-            known |= {v.encode() for v in outgoing._values(path) if len(v) >= 8 and not (v.isalpha() and len(v) < 16)}      # no plain word
+            known |= {v.encode() for v in outgoing.secrets(path)}
         except FileNotFoundError:
             continue
         except (OSError, ValueError) as problem:
@@ -277,7 +279,9 @@ def _ready(config, space):
 
 
 def _copy_at(config, o, commit):
-    """The order's copy, clean, at that commit and on no branch."""
+    """The order's copy at that commit, on no branch, and as a fresh one would be: what git ignores is gone too, or the space's branch could
+    lack what only this copy has. A file of secrets stays: the scan looks for what it holds."""
+    import outgoing
     c, s = o["copy"], config.spaces[o["copy"]["space"]]
     at = copies.path(config, o)
     with copies.lock(config):
@@ -285,7 +289,7 @@ def _copy_at(config, o, commit):
             if os.path.lexists(at):
                 os.rename(at, "%s.broken-%d" % (at, time.time()))
             copies._add(s, at, c)
-    for args in (("merge", "--abort"), ("checkout", "-q", "-f", "--detach", commit), ("clean", "-qffdx")):
+    for args in (("merge", "--abort"), ("checkout", "-q", "-f", "--detach", commit), ("clean", "-qffdx", *("--exclude=" + n for n in outgoing.ENV_FILES))):
         got = copies.git(at, *args)
         if got.returncode and args[0] != "merge":
             raise Waits("the copy of %s cannot be put at %s: %s" % (o["id"], commit[:12], got.stderr.strip()[-200:]))
@@ -326,8 +330,10 @@ def _surroundings(config, space):
     return dict({k: v for k, v in os.environ.items() if k != "PYTHONPATH"}, PYTHONNOUSERSITE="1")
 
 
-def _suites(config, space, o, at):
+def _suites(config, space, o, at, tip):
     """3. The space's suite on what would be merged, and that of each space that relies on it. Raises Back, or Waits."""
+    changed = copies.git(at, "diff", "--name-only", "--no-renames", "-z", tip, "HEAD").stdout.split("\0")
+    rooms = any(re.search(r"(^|/)(tests?/.*|test_[^/]*|[^/]*_test)\.py$", p) for p in changed)      # its own change of a test may be what is wrong
     import versions
     minutes, s, c = config.board["merge_minutes"], config.spaces[space], o["copy"]
     log = _file(config, space, ".log")
@@ -337,8 +343,9 @@ def _suites(config, space, o, at):
             got = copies.tests(config, c, where, config.spaces[name]["test"], _surroundings(config, name), out, minutes=minutes, others=others, of=name)
         if got.code:
             versions.filled_up(log, tempfile.gettempdir(), at)
-        if got.unset and not got.code:
-            raise (Waits if name == space else WaitsAlone)(got.why)
+        none = copies.NONE_LOADED in (got.why or "")
+        if got.unset and not got.code and not (none and rooms):
+            raise (WaitsAlone if none or name != space else Waits)(got.why)       # where nothing was found, each order would wait as this one
         if got.code == 124:
             return "it was stopped after %d minutes (board.merge_minutes)" % minutes
         return "it failed (exit %d): %s" % (got.code, versions.tail(log)) if got.code else got.why and "it does not count: " + got.why
@@ -400,7 +407,7 @@ def merge(config, o, now, stop=lambda: None):
             raise Found(found)
         if result != tip:
             try:
-                _suites(config, space, o, at)
+                _suites(config, space, o, at, tip)
             except Back as problem:
                 problem.result = result
                 raise
@@ -652,6 +659,11 @@ def main(argv):
     import fleetlib
     if len(argv) != 2 or argv[0] != "work":
         print("usage: merging.py work <space>: the watcher begins it", file=sys.stderr)
+        return 2
+    import versions
+    why = versions.in_a_session()
+    if why:
+        print("merging.py: refused: a merge is the kit's to make: %s" % why, file=sys.stderr)
         return 2
     config = fleetlib.config()
     for oid, what in work(config, argv[1]):

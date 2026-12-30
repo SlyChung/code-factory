@@ -2301,6 +2301,10 @@ def v2_0_0_copies():
                 "checkout main -- a.py"):
         B(n + "git that reads", "builders", "cd %s && git %s" % (P(one), cmd), 0, **kw)
     B(n + "a space with copies off is pushed by its trade as before", "builders", "git -C %s push origin main" % P("builders/bells"), 0, **kw)
+    touch("kit/bin/theloop.py")
+    for cmd in ("python3 %s work clocks", "%s work clocks", "FACTORY_TOML=/tmp/x.toml python3 -B %s work clocks"):
+        B(n + "nor makes the kit's merge", "builders", cmd % P("kit/bin/merging.py"), 2, "OWNER_ONLY", **kw)
+    B(n + "it reads that", "builders", "sed -n 1,20p %s" % P("kit/bin/merging.py"), 0, **kw)
     B(n + "nor from elsewhere", "builders", "git -C %s push origin main" % P("builders/clocks"), 2, "COPIES", **kw)
     B(n + "nor where it cannot be told", "builders", "git -C $D push origin main", 2, "UNRESOLVED", **kw)
     made = P("_tools/fleet/generated-files.jsonl")          # the third review of the copies: what stands in the space stands in a copy of it
@@ -3351,7 +3355,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_tracker, v2_0_0_copies)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3843
+CHECKS = 3847
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

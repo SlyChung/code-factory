@@ -34,3 +34,10 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   `git submodule update` there). Trouble in a space that relies on another holds up that one order alone. An installed table stands in the
   space's record once it is merged. A ports folder of another user's is named. Tests first: 9 of 9 new or changed ones failed, and the
   install's one.
+- 2026-12-30, K1 and K2, review 5: seven findings, fixed, with the ten older test files a whole run on eecda9da found behind (the moves'
+  table in `method/board.md`, now 1,996 words, the README's commands, the Health order, names and lists). A green suite that loads none of
+  the space's modules waits for the owner, where the order changed no test. The scan looks for the values of settings named like a secret
+  alone, in the copies' `.env` files too, and no host, port or folder. A second look asks for no line the branch brought. A change of
+  version stands before the next merge, and says what it waits for. No session makes a merge. The merge's suite runs on a clean checkout,
+  which `method/merging.md` and `spaces.<name>.test` now say; an ignored `.env` stays. An agent whose folder is the factory's root may have
+  the copies in it. Tests first: 6 of 6 failed, and 3 of the fence's 4.

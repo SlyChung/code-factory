@@ -36,6 +36,7 @@ import spaces  # noqa: E402
 
 LIVE = ("held", "open", "picked", "reported", "confirmed", "stuck")       # an order that is not over may need its copy
 FIRST_PORT, PORTS = 21000, 20             # an order's block: FIRST_PORT + its slot * PORTS, and the PORTS after it
+NONE_LOADED = "it loaded none of "
 PORTS_FOLDER = "/tmp/code-factory-ports-%d"          # one for the machine, whatever a factory's TMPDIR
 BLOCKS = 2000                             # as many as there are ports for
 TIDYING = 500                             # the housekeeping's blocks of ports begin with this one
@@ -321,7 +322,8 @@ class Run:
     """What one run of a space's tests said: its exit code, and whether it counts (why: None) as one on the copy."""
 
     def __init__(self, code, why, unset=False):
-        self.code, self.why, self.unset = code, why, unset         # unset: the owner's setting is wanted, which no room can write
+        self.code, self.why = code, why
+        self.unset = unset or NONE_LOADED in (why or "")         # the owner's setting is wanted, which no room can write
 
     @property
     def green(self):
@@ -393,7 +395,7 @@ def judged(told, trees, must=True):
                 return "it loaded %s's module %s from %s, not from the copy at %s" % (space, module, out[0], folder)
             seen.add(module)
     if must and trees[0][2] and not seen & trees[0][2]:
-        return "it loaded none of %s's modules (%s), so nothing shows it tested them; spaces.%s.source says where they are" % (
+        return NONE_LOADED + "%s's modules (%s), so nothing shows it tested them; spaces.%s.source says where they are" % (
             trees[0][0], ", ".join(sorted(trees[0][2])[:4]), trees[0][0])
     return None
 
@@ -405,7 +407,7 @@ def tests(config, c, folder, test, base, out, minutes=None, args=(), others=(), 
     trees = [(n, f, set().union(*map(modules, roots)) if roots else set(), roots) for n, f, roots in (
         (n, f, sources(f, config.spaces[n]["source"])) for n, f in [(of or c["space"], folder)] + list(others))]
     trees[1:] = [(n, f, names - trees[0][2], roots) for n, f, names, roots in trees[1:]]       # a name both have is the suite's own
-    scratch = tempfile.mkdtemp(prefix="wo%d-" % number(c), dir=tempfile.gettempdir())
+    scratch = tempfile.mkdtemp(prefix="copy-%d-" % number(c), dir=tempfile.gettempdir())
     held, slot = ports(c["slot"])
     c = dict(c, slot=slot)
     try:

@@ -285,6 +285,8 @@ def _on_changed_line(config, rec, o, where):
     """Whether `store/clock.py:12`, or any line of `store/clock.py:10-20`, was written since the last look; one that names
     no line, whether anything in the file was. False when it cannot be told."""
     named = _place(where)[1]
+    if o.get("copy") and _path(where) not in (changed_since(config, rec, o) or ()):
+        return False                                      # v2.0.0 (part 3): or the space's branch brought it
     _, path = repository(config, rec, o)
     now, last = (o.get("report") or {}).get("commit"), earlier(o)[-1].get("commit")
     if path is None or not now or not last:

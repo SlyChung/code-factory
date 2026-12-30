@@ -343,6 +343,7 @@ LATER_WORDS["agents/inspector/charter.md"].append(("v2.0.0 part 2, K2", 8))
 LATER_WORDS["method/inspection.md"].append(("v2.0.0 part 2, K3", 18))
 # v2.0.0 (part 3, K1 and K2): each order in its own copy, merged by the kit (method/merging.md)
 for page, more in (("agents/planner/order-writer", 12),
+                   ("method/board", -3),
                    ("agents/trade/charter", -10),
                    ("method/README", 25),
                    ("method/housekeeping", 29),

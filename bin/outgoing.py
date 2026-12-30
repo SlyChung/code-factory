@@ -6,6 +6,7 @@ into a home or data folder, rows of data. It reads shapes and known values: a se
 named in a sentence, passes. What must not leave is best not written in a task or a question at all.
 """
 import codecs
+import contextlib
 import fnmatch
 import ipaddress
 import os
@@ -72,6 +73,10 @@ def secret_files(config):
     owned = [config.tracker.get("key_file"), config.monitor.get("front_door_secret_file"), config.mcp.get("secret_file")]
     near, down = {config.at_root(p) for p in owned if p}, set()
     tops = [config.root] + _and_each_in(config.at_root(config.layout["tools_dir"])) + [s["dir"] for s in config.spaces.values()]
+    import order_copies                          # v2.0.0 (part 3): each order's own copy, where its room works now
+    with contextlib.suppress(OSError):
+        for space in os.scandir(order_copies.top(config)):
+            tops += [t for c in _and_each_in(space.path)[1:] for t in _and_each_in(c)]
     for a in config.agents.values():
         for folder in map(config.at_root, [a["dir"]] + list(a.get("also_dirs") or ())):
             tops += _and_each_in(folder)         # a link in it is followed here, and never by the walk
@@ -130,16 +135,25 @@ def _text(path):
         return raw.decode("latin-1")
 
 
-def _values(path):
+PLAIN = re.compile(r"(?:[a-z][a-z0-9+.-]*://)?[\w.-]*:\d+(?:/[a-z/._-]*)?|[a-z][a-z0-9+.-]*://[\w.-]+(?:/[a-z/._-]*)?|/[a-z0-9._/-]+")
+
+
+def secrets(path):
+    """Of _values, those that are secrets by the setting's name, or an address's password: the ones a file must not hold on their account
+    alone. A host, a port or a folder is none, whatever its setting is called, and so is a short plain word."""
+    return [v for v in _values(path, named=True) if len(v) >= 8 and not PLAIN.fullmatch(v) and not (v.isalpha() and len(v) < 16)]
+
+
+def _values(path, named=False):
     """The values in one such file worth looking for: each of a setting named like a secret, else a long mixed one; a
-    file of one bare line is that line. OSError when it cannot be read."""
+    file of one bare line is that line. named: no value of a setting named otherwise. OSError when it cannot be read."""
     whole = _text(path).splitlines()
     lines = [s for s in whole if s.strip() and not s.lstrip().startswith("#")]
     for at, line in enumerate(whole):
         if not line.strip() or line.lstrip().startswith("#"):
             continue
         m = ENV_LINE.match(line)
-        if len(lines) == 1 and len(line.strip()) >= 6:
+        if len(lines) == 1 and len(line.strip()) >= 6 and not (named and m):
             yield line.strip()
         name, value = m.groups() if m else ("", line.strip())       # a line that reads as no setting is itself looked for
         if not value:
@@ -148,7 +162,7 @@ def _values(path):
         for name, value in [(name, value)] + more:
             for value in _readings(value, "\n".join([value] + whole[at + 1:at + 200])):
                 if SECRET_NAME.search(name) and len(value) >= 6 or (
-                        len(value) >= 12 and re.search(r"\d", value) and re.search(r"[A-Za-z]", value)):
+                        not (named and name) and len(value) >= 12 and re.search(r"\d", value) and re.search(r"[A-Za-z]", value)):
                     yield value
                 inside = re.search(r"://[^\s/:@]*:([^\s/@]{6,})@", value)   # an address with its password in it
                 if inside:

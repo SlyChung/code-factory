@@ -507,8 +507,9 @@ def write_state(config, state):
 
 
 @contextlib.contextmanager
-def only_one(config, wait=False):
-    """One change at a time: the lock goes with the process that holds it. Yields whether it is ours."""
+def only_one(config, wait=False, merges=False):
+    """One change at a time: the lock goes with the process that holds it. Yields whether it is ours. merges: and no merge under way
+    (merging.same_versions), which it waits for with "wait"; none begins meanwhile, so one after another holds up no change."""
     os.makedirs(folder(config), exist_ok=True)
     with open(os.path.join(folder(config), "lock"), "a") as h:
         try:
@@ -516,7 +517,27 @@ def only_one(config, wait=False):
         except BlockingIOError:
             yield False
             return
-        yield True
+        if not merges:
+            yield True
+            return
+        with open(os.path.join(folder(config), "merges"), "a") as m:
+            try:
+                fcntl.flock(m, fcntl.LOCK_EX | (0 if merges == "wait" else fcntl.LOCK_NB))
+            except BlockingIOError:
+                yield False
+                return
+            yield True
+
+
+def merges_run(config):
+    """Whether a space's suite runs before its merge, which a change of version waits for."""
+    os.makedirs(folder(config), exist_ok=True)
+    with open(os.path.join(folder(config), "merges"), "a") as m:
+        try:
+            fcntl.flock(m, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+        return False
 
 
 def in_use(config):
@@ -1346,7 +1367,7 @@ def work(config, now=None, say=lambda line: None):
     import halt
     clock = (lambda: time.time()) if now is None else (lambda: now)
     vault, out = config.vault_dir, []
-    with only_one(config) as mine:
+    with only_one(config, merges="wait") as mine:
         if not mine:
             return out
 
@@ -1472,7 +1493,7 @@ def versions_pass(config, now, start=start_work, restart=None, running=None):
             started = True
             out.append((todo[0]["id"], "begun" if todo[0]["status"] == "open" else "taken up again") if todo else (stopped["order"], "tried again"))
         elif mine:
-            with only_one(config) as still:
+            with only_one(config, merges=True) as still:
                 if still:
                     recover(config, read_state(config))
     restart = restart or (lambda stem: fleetfresh.restart(config, stem))
@@ -1526,7 +1547,7 @@ def versions_pass(config, now, start=start_work, restart=None, running=None):
         started = True
         out.append((lack[0], "its environment is being built"))
     if state.get("now") and not started:                    # else the one just begun would find the lock taken
-        with only_one(config) as mine:
+        with only_one(config, merges=True) as mine:
             if mine:
                 links(config)
                 out += [(env, "removed: nothing uses it") for env in tidy(config, kept)]
@@ -1607,7 +1628,9 @@ def env_for_start(config, stem):
         with only_one(config) as mine:
             if not mine:
                 print("a change of version is being made: %s's environment is built after it" % stem, file=sys.stderr)
-        with only_one(config, wait=True):                     # a change under way ends first
+        if merges_run(config):
+            print("a merge's suite is running: %s's environment is built after it" % stem, file=sys.stderr)
+        with only_one(config, wait=True, merges="wait"):      # a change under way ends first
             first(config, stem, lambda line: print(line, file=sys.stderr))
     return prefix(config, config.env_name(stem))
 
@@ -1631,7 +1654,9 @@ def body(argv, ctx):
     if argv == ["show"] or not argv:
         show(config)
     elif argv == ["back"]:
-        with only_one(config) as mine:
+        if merges_run(config):
+            print("a merge's suite is running: the versions go back once it has ended, and none begins before", flush=True)
+        with only_one(config, merges="wait") as mine:
             if not mine:
                 lib().refuse("a change of version is under way: try again once it has ended")
             try:

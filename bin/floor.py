@@ -469,7 +469,7 @@ FINDING_RANK = ("board", "no lanes", "unreadable", "stopped", "untold", "unsent"
                 "config", "unfilled", "not taken",     # v21.5: a factory.toml not taken up; places no trade fills; red
                 "grounding", "planner repeat", "planner up", "derive", "write", "note", "holds", "resolutions", "openings held",
                 "versions", "behind", "planner wait", "planner gap", "escalated", "task", "order", "budget", "met wait", "met failing",
-                "merge wait", "housekeeping", "retired letters", "elsewhere",
+                "merge wait", "merging", "housekeeping", "retired letters", "elsewhere",
                 "version",         # v2.0.0 (K7): a repository without the tag of a version of the project; not red
                 "clear held",      # v21.4 (K6): an idle clear a letter not read holds; not red
                 "punch list", "lists failing",   # v22.3: a list that holds its phase and does not shrink; not red
