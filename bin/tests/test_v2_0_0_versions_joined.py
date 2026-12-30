@@ -8,6 +8,7 @@ import io
 import os
 import subprocess
 import sys
+import types
 import unittest
 from unittest import mock
 
@@ -152,6 +153,37 @@ class Joined(Made):
         got = versions.change(self.config(), None, {"libraries": {"clock": "2.0"}, "rooms": None, "space": None})
         self.assertEqual(self.now()["rooms"]["builders"], "toyworks_builders__6", (state.get("last"), got))
         self.assertTrue(os.path.isdir(there))
+
+    def test_a_library_taken_off_earlier_is_still_the_project_s_own(self):
+        self.start()
+        state = versions.read_state(self.config())
+        state["gone"] = ["cogs"]                     # taken out by a change before, when nothing brought it
+        versions.write_state(self.config(), state)
+        with self.assertRaisesRegex(versions.Red, "without cogs, the project's own"):
+            versions.change(self.config(), "wo7", {"libraries": {"clock": "2.0"}, "rooms": None, "space": None})
+        versions.change(self.config(), "wo8", {"libraries": {"cogs": "1.0"}, "rooms": ["builders", "readers"], "space": None})
+        self.assertEqual(versions.read_state(self.config())["gone"], [], "an index's again, by name")
+
+
+class BetweenTwoTasks(unittest.TestCase):
+    """A change of version, which is of no task, between the orders of two."""
+
+    def rec(self, **version):
+        orders = {"wo1": {"id": "wo1", "task": "a", "status": "held", "after": ["wo2"]},
+                  "wo2": dict({"id": "wo2", "kind": "version", "status": "held", "after": ["wo3"]}, **version),
+                  "wo3": {"id": "wo3", "task": "b", "status": "open"}}
+        return types.SimpleNamespace(orders=orders, tasks={"a": {"front": {}}, "b": {"front": {}}}, questions={}, runs={}, goals={}, phases={})
+
+    def test_a_task_waits_on_what_the_change_it_waits_on_does(self):
+        import closing
+        self.assertEqual(closing.Standing(self.rec())._waits(), {"a": {"b"}, "b": set()})
+        self.assertEqual(closing.Standing(self.rec(status="withdrawn"))._waits(), {"a": set(), "b": set()})
+
+    def test_one_given_up_blocks_nothing(self):
+        import score
+        rec = self.rec(status="withdrawn")
+        self.assertEqual(score._edges(rec, rec.orders["wo1"]), ([], False))
+        self.assertEqual(score._edges(self.rec(), rec.orders["wo1"]), (["wo2"], False))
 
 
 if __name__ == "__main__":

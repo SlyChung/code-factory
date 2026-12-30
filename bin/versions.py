@@ -825,7 +825,7 @@ def commit_of(config, got, name, before=None):
 def build(config, env, room, got, brought, commits, log, python_, gone=()):
     """Make an environment for a room from the list. -> (what its libraries brought with them {name: version}, the parts of them it was
     made with {name: [part]})."""
-    # gone: the project's own libraries that this change takes off the list: what an index has by that name is a stranger's
+    # gone: the project's own libraries that this change or one before took off the list: what an index has by that name is a stranger's
     names, parts = got["rooms"].get(room, []), extras(config, room)
     since = os.path.getsize(log) if os.path.exists(log) else 0
     code = _run(["conda", "create", "-y", "-q", "--copy", "-p", prefix(config, env), "python=%s" % python_], log, timeout=BUILD_SECONDS)
@@ -1013,7 +1013,7 @@ def change(config, order, what, say=lambda line: None, now=None, only=None):
     log = os.path.join(logs, "%d.log" % n)
     state["last"], state["making"] = n, {"order": order, "envs": [], "n": n, "at": time.time() if now is None else now}
     made, held, brought, parts = {}, dict(got["brought"]), {}, {}
-    gone = set(was["list"]["own"]) - set(got["own"]) - set(got["libraries"])
+    gone = (set(state.get("gone") or ()) | set(was["list"]["own"])) - set(got["own"]) - set(got["libraries"])
 
     def env_for(room):
         env = "%s%s__%d" % (config.naming["env_prefix"], room, n)
@@ -1093,7 +1093,7 @@ def change(config, order, what, say=lambda line: None, now=None, only=None):
     if what and state.get("now") and [state["now"].get("python")] + [state["now"]["list"][k] for k in ("libraries", "own", "rooms")] != [
             python_] + [got[k] for k in ("libraries", "own", "rooms")]:
         state["before"] = state["now"]                    # the same list built again leaves the set to go back to as it is
-    state["now"], state["writing"] = fresh, True
+    state["now"], state["writing"], state["gone"] = fresh, True, sorted(gone)
     state["built"] = sorted(set(state.get("built") or []) | set(fresh["rooms"]))
     state.pop("waits", None)
     if what:

@@ -728,17 +728,20 @@ SEARCHERS = {"grep", "egrep", "fgrep", "zgrep", "rg", "ag", "ack", "fd", "fdfind
 ALWAYS_RECURSIVE = {"rg", "ag", "ack", "fd", "fdfind", "find", "tree", "du"}
 
 # v2.0.0 (part 2, K2): `<one of these> [options] run [options] <command>`; and the options whose value is where it runs
-RUNNERS = {"conda", "mamba", "micromamba", "uv", "poetry", "pdm", "pipenv", "pixi"}
+RUNNERS = {"conda", "mamba", "micromamba", "uv", "uvx", "poetry", "pdm", "pipenv", "pipx", "pixi"}
+XARGS_INSTALLERS = re.compile(r"(pip[0-9.]*|conda-env)$")          # and the runners
+XARGS_READS = {"list", "show", "info", "search", "freeze", "check", "help", "tree", "download", "wheel", "inspect", "hash"}
 RUNNER_FOLDERS = {"-C", "--directory", "--cwd"}
 RUNNER_VALUES = RUNNER_FOLDERS | {                            # take a value in each of them that has it
     "--python", "--with", "--with-requirements", "--with-editable", "--project", "-p", "--prefix", "--name", "--environment", "--env-file",
     "--extra", "--no-extra", "--group", "--only-group", "--no-group", "--package", "--index", "--default-index", "--index-url",
     "--extra-index-url", "--find-links", "--cache-dir", "--config-file", "--config-setting", "--manifest-path", "--color", "--link-mode",
     "--resolution", "--prerelease", "--exclude-newer", "--index-strategy", "--keyring-provider", "--refresh-package",
-    "--reinstall-package", "--upgrade-package", "--no-build-package", "--no-binary-package"}
+    "--reinstall-package", "--upgrade-package", "--no-build-package", "--no-binary-package", "--from", "--spec", "--pip-args"}
 RUNNER_OWN_VALUES = {"conda": ("-n",), "mamba": ("-n",), "micromamba": ("-n",), "pixi": ("-e", "-m"), "uv": ("-i", "-f", "-w", "-P"),
-                     "poetry": ("-P",)}
-RUNNER_OWN_PLAIN = {"uv": ("-n", "-s", "--script"), "poetry": ("-n",)}
+                     "poetry": ("-P",),
+                     "uvx": ("-i", "-f", "-w", "-P")}
+RUNNER_OWN_PLAIN = {"uv": ("-n", "-s", "--script"), "poetry": ("-n",), "uvx": ("-n",)}
 RUNNER_MOVES = re.compile(r"\b(?:UV_WORKING_DIR(?:ECTORY)?|PDM_PROJECT)\b")           # a variable that says where it runs, wherever it is set
 RUNNER_PLAIN = {                                              # take none in each of them that has it
     "-q", "--quiet", "-v", "-vv", "-vvv", "--verbose", "--frozen", "--locked", "--no-sync", "--isolated", "--active", "--exact", "--offline",
@@ -881,7 +884,7 @@ class Scanner:
         head = words[0]
         if head.raw in ("[", "[["):
             return cwd      # a test expression; it names files but changes nothing
-        if head.expanded or head.has_glob:
+        if head.expanded or head.has_glob or head.has_brace:
             self.unresolve("exec", "the command name `%s` is computed at run time, so what runs is not visible" % head.raw)
             return cwd
 
@@ -1021,12 +1024,12 @@ class Scanner:
         """What `conda run`, `uv run` and the like run, and the folder it runs in (None: the text is not read for it). An option
         the tables above do not name may take the next word or not, so what is run is not known: it is unresolved."""
         runs = ("run", "r") if name == "pixi" else ("run",)
-        index, begun = 0, False
+        index, begun = 0, name == "uvx"
         if self.moved:
             cwd = None
         while index < len(args):
             raw = args[index].text
-            if args[index].expanded and not begun and not raw.startswith("-"):
+            if (args[index].expanded or args[index].has_brace) and not begun and not raw.startswith("-"):
                 self.unresolve("exec", "`%s %s`: the word is computed at run time, and may be `run`" % (name, args[index].raw))
                 return [], cwd
             option = raw.partition("=")[0] if raw.startswith("--") else raw
@@ -1049,6 +1052,8 @@ class Scanner:
                 return args[index:], cwd
             elif raw in runs:
                 begun, index = True, index + 1
+            elif raw == "tool" and name == "uv":
+                index += 1
             else:
                 break
         return [], cwd
@@ -1208,6 +1213,9 @@ class Scanner:
                 index += 2 if raw in with_value else 1
                 continue
             break
+        holder = next((word.text[2:] or (args[i + 1].text if i + 1 < len(args) else "") for i, word in enumerate(args[:index])
+                       if word.text.startswith("-I")), None) or next((word.text.partition("=")[2] or "{}" for word in args[:index]
+                                                                      if word.text.startswith(("--replace", "-i"))), None)
         inner = args[index:]
         if not inner:
             return cwd
@@ -1215,6 +1223,8 @@ class Scanner:
         last = inner                                         # what is run in the end, behind `env`, `uv run` and the like
         while last:
             inner_name = os.path.basename(last[0].text)
+            if holder and holder in last[0].text:
+                self.unresolve("exec", "xargs puts in what it runs from standard input")
             if inner_name in WRAPPERS_WITH_OPTIONS:
                 last = self.strip_wrapper(inner_name, last[1:])
                 if not last:
@@ -1224,11 +1234,15 @@ class Scanner:
                 last = self.strip_runner(inner_name, rest, cwd)[0]
                 if not last and any(word.text in ("run", "r") for word in rest):
                     self.unresolve("exec", "xargs of `%s run`: what it runs comes from standard input" % inner_name)
+                elif not last and not any(word.text in XARGS_READS for word in rest):
+                    self.unresolve("exec", "xargs of `%s`: what it does comes from standard input" % inner_name)
             elif inner_name == "flock":
                 self.unresolve("exec", "xargs of `flock`: what it runs is not read")
                 break
             else:
                 break
+        if last and XARGS_INSTALLERS.match(inner_name) and not any(word.text in XARGS_READS for word in last[1:]):
+            self.unresolve("exec", "xargs of `%s`: what it does comes from standard input" % inner_name)
         supplies_targets = (
             inner_name in DELETERS or inner_name in CREATORS or inner_name in MODIFIERS or inner_name in COPIERS
             or inner_name in IN_PLACE_COMPRESSORS or inner_name in EDITORS or inner_name in ("tee", "sed", "perl", "truncate", "git", "dd")

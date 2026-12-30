@@ -49,7 +49,7 @@ NO_EXEMPTION_RE = re.compile(r"\b(?:eval|source|hash|enable|alias)\b"
                              r"|[^\s(){};&|<>$\"']+\s*\(\s*\)", re.M)
 
 # The kit's pin for bash_scan.py; fence.bash_scan_sha256_prefix overrides it.
-BASH_SCAN_PIN = "9e2a1952466bc4d6"
+BASH_SCAN_PIN = "88cade5e84143fb2"
 
 # The rule ids. Every refusal's first line carries one of these in square brackets.
 # the review of #43 (item 1, and the second review's findings 3 and 7): a `factory` command reads CLAUDECODE to tell an
@@ -71,7 +71,8 @@ PREFIX_EXPANSION_RE = re.compile(r"\$\{!([A-Za-z0-9_]*)[@*]\}")
 GREPS = ("grep", "egrep", "fgrep", "zgrep", "rg")    # may name it as a pattern: they run nothing (rg but --pre)
 # v2.0.0 (part 2, K2): the options that take a value before pip's or conda's own verb
 INSTALLERS = ("pip", "conda", "mamba", "micromamba", "conda-env", "uv", "uvx", "poetry", "pdm", "pipenv", "pipx", "pixi", "easy_install", "ensurepip", "piptools", "pip-sync")
-INSTALLER_WRITES = {"install", "uninstall", "sync", "add", "remove", "create", "update", "upgrade", "rename", "inject", "runpip", "self", "develop"}
+INSTALLER_WRITES = {"install", "uninstall", "sync", "add", "remove", "create", "update", "upgrade", "rename", "inject", "runpip", "self", "develop",
+                    "upgrade-all", "reinstall", "reinstall-all", "uninstall-all", "self-update", "upgrade-shared"}
 INSTALLER_READS = {"list", "show", "info", "search", "freeze", "check", "help", "tree", "download", "wheel", "run", "activate", "deactivate",
                    "venv", "config", "index", "lock", "shell", "export", "build", "cache", "inspect", "hash", "debug", "tool"}
 PIXI_WRITES = {"a", "i", "rm"}                             # pixi's short names for add, install and remove, `global`'s too
@@ -1413,12 +1414,6 @@ class Fence:
                 for i in range(len(args)):
                     judge(args[i:], "", cwd)
                 return
-            if name == "xargs":                              # an installer whose verb comes on standard input
-                for i, a in enumerate(args):
-                    base = re.sub(r"^pip[0-9.]+$", "pip", os.path.basename(a))
-                    if base in INSTALLERS and all(w.startswith("-") for w in args[i + 1:]):
-                        refuse(base, args[i + 1:])
-                return
             if re.fullmatch(r"i?python[0-9.]*", name):
                 if any(os.path.basename(a) == "setup.py" and {"install", "develop"} & set(args[i:]) for i, a in enumerate(args)):
                     refuse(name, args)
@@ -1456,10 +1451,11 @@ class Fence:
                         verb in ("list", "get", "debug") or options & set(CONFIG_READS)):
                     refuse(name, args)
             reads = next((i for i, a in enumerate(args) if a in INSTALLER_READS), len(args))
-            unsaid = [a for i, a in enumerate(args[:reads]) if "$" in a and not a.startswith("--") and (not i or args[i - 1] not in INSTALLER_VALUES)]
+            unsaid = [a for i, a in enumerate(args[:reads]) if ("$" in a or re.search(r"\{.*(,|\.\.).*\}", a)) and not a.startswith("--") and (not i or args[i - 1] not in INSTALLER_VALUES)]
             short = name == "pixi" and [a for i, a in enumerate(args[:reads]) if a in PIXI_WRITES and (
                 not i or args[i - 1] not in INSTALLER_VALUES + ("-e", "--environment", "-m", "--manifest-path"))]
-            if name in ("easy_install", "ensurepip", "pip-sync") or INSTALLER_WRITES & set(args) or unsaid or short:
+            if name in ("easy_install", "ensurepip", "pip-sync") or INSTALLER_WRITES & set(args) or unsaid or short or (
+                    name == "pipenv" and {"--rm", "--two", "--three", "--python"} & {a.partition("=")[0] for a in args}):
                 refuse(name, args)
         for c in scan.commands:
             if c.name:                                       # `$`: a word the text does not say

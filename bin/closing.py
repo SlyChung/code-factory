@@ -176,8 +176,13 @@ class Standing:
         for o in self.rec.orders.values():
             if o.get("task") not in self.rec.tasks or o.get("status") == "withdrawn":
                 continue
-            for kind, nid in board._waits(o):
+            todo, seen = list(board._waits(o)), set()
+            while todo:
+                kind, nid = todo.pop()
                 on = self.rec.orders.get(board._stands_for(self.rec, nid)) or {} if kind == "order" else {}
+                if on.get("kind") == "version" and on.get("status") not in ("done", "withdrawn") and on["id"] not in seen:
+                    seen.add(on["id"])                   # of no task: what it waits on in turn
+                    todo += board._waits(on)
                 if on.get("task") and on["task"] != o["task"] and on.get("status") != "withdrawn" and (
                         on.get("status") != "done" or self.done(on["task"])):        # one done holds up nothing its task has left
                     out[o["task"]].add(on["task"])

@@ -219,3 +219,10 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   short names are read under `global` too. A library of the project's own taken off the list is never taken from an index instead: the
   change is refused while another library brings it. The list set aside on the way back is beside the point, not in the vault. Fixed on
   the way: going back failed at the vault's commit where the vault had an untracked page and nothing else to commit.
+- 2026-12-30, K2, review 33: 9 findings, three of them older than K2, all fixed (3 tests, and 17 fence checks for each of two agents,
+  failing before the fixes). `xargs` is judged by what it runs in the end, so a search for the word pip is no install; a command, a runner's
+  or an installer's word that is a brace list is refused; `uvx`, `uv tool run` and `pipx run` are read as `uv run` is. A library of the
+  project's own taken off the list is remembered in the record, for every change after. A task waits on what the change of version it waits
+  on does, on the phase's lists; and one given up blocks nothing in the score.
+  Decided: no further forms of installing or of `uv run` are chased in the fence. What keeps an environment as it is made is that its files
+  are closed to writing (`versions.close`); the CHANGELOG says what the fence does not see.
