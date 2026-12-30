@@ -568,6 +568,12 @@ class WhatIsSorted(Base):
         self.assertEqual((got.requirements["clock-store-r1"]["state"], got.tags), ("proven", [("clock-t2-r1", "clock-store-r1")]))
         self.assertEqual([v["id"] for v in got.vault], ["clock-t2-r2", "clock-t2-r9"])
 
+    def test_a_section_half_built(self):
+        put(self.old, "Specs/The Clock.md", SPEC.replace("tasks:: [[ledger-t1]] ^clock-ledger", "tasks:: [[ledger-t1]], [[ledger-t2]] ^clock-ledger"))
+        plan = ["[[The Clock#^clock-ledger]]"]
+        got, pile = self.pile(tasks=[task("ledger-t1", "ledger-g1", reqs=[("It posts.", ["clock-ledger-r1"])], builds=plan), task("ledger-t2", "ledger-g1", "planned", [("More.", [])], plan)])
+        self.assertEqual((pile, [v for v in got.vault if "still reads planned" in v["why"]]), ({}, []))
+
     def test_a_requirement_that_names_two(self):
         g = goal("clock-g1", "1", reqs=["One clock."])
         g["body"][1]["requirements"][0]["lines"] = ["  spec:: ^clock-store-r3"]
@@ -777,6 +783,20 @@ class TheSuites(Base):
                 self.assertEqual(got["requirements"]["clock-store-r1"]["state"], "proven" if proven else "not proven")
                 self.assertEqual("clock-store-r1" in [r for p in got["pile"] if p["kind"] == "suite" for r in p["requirements"]], not proven)
                 self.assertTrue(takein.told(got["suites"]["store"]))
+
+    def test_a_root_above_the_space_and_a_test_written_in_another_file(self):
+        self.older(**self.BUILT)
+        config = self.config('[spaces.store]\nroom = "shop"\ntest = "%s -m pytest -q tests"\n' % sys.executable)
+        at = self.repo(os.path.join(self.root, "shop", "store"), {
+            "tests/test_a.py": "import pytest\n@pytest.mark.req('clock-t2-r1')\ndef test_x(): pass\n",
+            "tests/cases.py": "import pytest\nclass StoreCases:\n    @pytest.mark.req('clock-t2-r1')\n    def test_y(self): pass\n",
+            "tests/test_disk.py": "from cases import StoreCases\nclass TestDisk(StoreCases): pass\n"})
+        put(os.path.dirname(at), "pytest.ini", "[pytest]\nmarkers =\n    req: x\n")
+        takein.take(config, self.old)
+        takein.suites(config)
+        got = takein.read(config.vault_dir)
+        self.assertEqual(sorted(got["suites"]["store"]["tests"]), ["tests/test_a.py::test_x", "tests/test_disk.py::TestDisk::test_y"])
+        self.assertEqual((got["requirements"]["clock-store-r1"]["state"], got["pile"]), ("proven", []))
 
     def test_one_stopped_at_its_limit_with_some_done(self):
         self.older(**self.BUILT)

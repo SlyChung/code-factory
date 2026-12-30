@@ -2,9 +2,11 @@
 
 Taking in a project under way (bin/takein.py) runs every space's suite once. The kit loads this beside whatever the space's own
 command loads (PYTEST_PLUGINS) and reads what it wrote at $FACTORY_OUTCOMES.<process>, a line as each test ends, so a run that is stopped
-has said what it did: {"root": <pytest's own folder>, "test": <node ID>, "tags": [...], "how": "passed" | "failed" | "skipped" | "pending"},
-a test's last line the one that counts; and last {"root", "ended": <pytest's own exit>}. Under pytest-xdist each worker writes a file too, which has the tags. It changes nothing of the run. Python 3.10, pytest alone.
+has said what it did: {"root": <pytest's own folder>, "test": <node ID>, "tags": [...], "how": "passed" | "failed" | "skipped" | "pending",
+"file": <its file>, "at": <the file and the name it is written under, a base class's perhaps>},
+a test's last line the one that counts; and last {"root", "ended": <pytest's own exit>}. Under pytest-xdist each worker writes a file, and the process that leads them its end alone. It changes nothing of the run. Python 3.10, pytest alone.
 """
+import inspect
 import json
 import os
 
@@ -23,7 +25,8 @@ def pytest_configure(config):
 @pytest.hookimpl(hookwrapper=True, tryfirst=True)
 def pytest_runtest_protocol(item):
     """The test's tags, by the name its reports have. A pytest that a test starts is the test's own: it is not told of this plugin."""
-    FOUND[item.nodeid] = {"tags": sorted({m.args[0] for m in item.iter_markers("req") if m.args and isinstance(m.args[0], str)}), "how": None}
+    FOUND[item.nodeid] = {"tags": sorted({m.args[0] for m in item.iter_markers("req") if m.args and isinstance(m.args[0], str)}), "how": None,
+                          "file": os.path.realpath(str(item.fspath)), "at": written(item)}
     kept = {k: os.environ[k] for k in OURS if k in os.environ}
     os.environ.pop("FACTORY_OUTCOMES", None)
     own = [p for p in kept.get("PYTEST_PLUGINS", "").split(",") if p and p != "factory_outcomes"]
@@ -34,8 +37,17 @@ def pytest_runtest_protocol(item):
     os.environ.update(kept)
 
 
+def written(item):
+    """[the file, the name] a test's function is written under, or None."""
+    f = inspect.unwrap(getattr(item, "function", None) or (lambda: None))
+    code = getattr(f, "__code__", None)
+    return [os.path.realpath(code.co_filename), code.co_name] if code and hasattr(item, "function") else None
+
+
 def pytest_runtest_logreport(report):
-    got = FOUND.setdefault(report.nodeid, {"tags": [], "how": None})
+    got = FOUND.get(report.nodeid)
+    if got is None:                              # pytest-xdist's own process hears of what its workers run, and they say it themselves
+        return
     if hasattr(report, "wasxfail"):
         how = "pending"                          # one that was to fail, whether it did or not: it proves nothing
     elif report.failed:

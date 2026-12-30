@@ -350,7 +350,7 @@ class Intake:
         self.wrong = list(older.wrong)
         self.fate = {}                            # {(kind, name): what became of it}
         self.spec = {}
-        self.sections = {}                        # {(page, block): state}
+        self.sections, self.named = {}, {}        # {(page, block): state}, and the tasks its line names
         for path in sorted(set(older.pages) | set(older.by_hand)):
             if path.startswith("Specs/") and path.endswith(".md"):
                 page, text = os.path.basename(path)[:-3], older.text(path)
@@ -360,6 +360,7 @@ class Intake:
                     m = STATE_RE.match(line.strip())
                     if m:
                         self.sections[page, m.group(2)] = m.group(1)
+                        self.named[page, m.group(2)] = re.findall(r"\[\[([^\]|#]+)", line)
         self.reworded = set()                     # what a hand changed since the older factory proved it
         for path in older.by_hand:
             if path in older.pages and path.startswith("Specs/"):
@@ -418,12 +419,6 @@ class Intake:
         for tid, t in rec["tasks"].items():
             for r in requirements_of(t):
                 own[r["id"]] = r
-        self.unmarked = {}                        # {(page, block): the finished task that built it}: the vault had not said so on its page yet
-        for tid in sorted(rec["tasks"], key=naming_key):
-            for b in (rec["tasks"][tid].get("front") or {}).get("builds") or []:
-                if self.sections.get(linked(b)) == "planned" and self.finished(tid) and not rec["tasks"][tid].get("left"):
-                    self.unmarked.setdefault(linked(b), tid)
-                    self.sections[linked(b)] = "built"
         self.into = {}
         for tid, t in rec["tasks"].items():
             left = t.get("left") or {}
@@ -431,6 +426,13 @@ class Intake:
             to = to or next((m.group(1) for l in lines_of(t) for m in [MERGED_RE.search(l)] if m), None)
             if to and to != tid and to in rec["tasks"]:
                 self.into[tid] = to
+        self.unmarked = {}                        # {(page, block): the finished task that built it}: the vault had not said so on its page yet
+        for tid in sorted(rec["tasks"], key=naming_key):
+            for b in (rec["tasks"][tid].get("front") or {}).get("builds") or []:
+                if self.sections.get(linked(b)) == "planned" and self.finished(tid) and not rec["tasks"][tid].get("left") and all(
+                        self.finished(self._merged_to(t) or t) or rec["tasks"][t].get("left") for t in self.named[linked(b)] if t in rec["tasks"]):
+                    self.unmarked.setdefault(linked(b), tid)
+                    self.sections[linked(b)] = "built"
         built = {rid for tid, rows in self.rows.items() for old, row in rows.items() if row["result"] == "passing" and old in own for rid in spec_ids(own[old])}
         for tid in sorted(rec["tasks"], key=naming_key):
             t = rec["tasks"][tid]
@@ -1018,11 +1020,17 @@ def run_suite(config, name, s, seconds=SUITE_SECONDS, plugin=True):
                                 last[t["root"], t["test"]] = t
                             end = t.get("ended") in (0, 1, 5)        # to its own end, whatever the command around it says
                 ends.append(end)
-                for (root, node), t in last.items():      # a test in more files than one ran in a worker, or twice: the worst counts
-                    at = os.path.relpath(root, os.path.realpath(s["dir"]))
-                    if not os.path.normpath(os.path.join(root, node.split("::")[0])).startswith(os.path.realpath(s["dir"]) + os.sep):
+                here = os.path.realpath(s["dir"])
+                for (root, node), t in last.items():      # a test in more files than one ran twice: the worst counts
+                    path, _, name = node.partition("::")           # named by its file from the space's folder, whatever pytest calls its root
+                    file = os.path.normpath(t.get("file") or os.path.join(root, path))
+                    if not file.startswith(here + os.sep):
                         continue                      # a pytest that a test started, on files of its own
-                    was = tests.setdefault(node if at == "." else "%s/%s" % (at, node), {"tags": [], "how": "passed"})
+                    was = tests.setdefault("%s::%s" % (os.path.relpath(file, here), name), {"tags": [], "how": "passed"})
+                    if t.get("at") and t["at"][0].startswith(here + os.sep):
+                        at = "%s::%s" % (os.path.relpath(t["at"][0], here), t["at"][1])
+                        if _plain(at) != _plain("%s::%s" % (os.path.relpath(file, here), name)):          # written elsewhere: in a base class, or a helper
+                            was["at"] = at
                     was["tags"] = sorted(set(was["tags"]) | set(t["tags"]))
                     was["how"] = max(was["how"], t["how"], key=WORST.index)
         with open(log, "rb") as h:
@@ -1098,7 +1106,7 @@ def judge(config, done):
                     how.setdefault(rid, set()).add(t["how"])
                     if t["how"] == "passed":
                         tests.setdefault(rid, []).append((name, node, got["commit"]))
-    ran = {name: {_plain(t) for t in got["tests"]} for name, got in done["suites"].items()}
+    ran = {name: {_plain(x) for t, g in got["tests"].items() for x in (t, g.get("at") or t)} for name, got in done["suites"].items()}
     pile, short = done["pile"], []                 # short: the suites that did not run to their end
     for name, got in sorted(done["suites"].items()):
         failed = sorted(n for n, t in got["tests"].items() if t["how"] == "failed" and not any(r in known for tag in t["tags"] for r in old.get(tag, (tag,))))
