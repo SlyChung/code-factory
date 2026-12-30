@@ -98,7 +98,7 @@ unless a setting says otherwise, with no default password: the
 | `hooks/` | the write fence, the read hook, the usage gate, the inbox drain, the page-size check |
 | `bin/` | `factory` and the scripts behind it |
 | `testing/` | the pytest plugin that ties each test to the requirement it proves |
-| `upgrades/` | each release's changes to agents' files |
+| `upgrades/` | changes to agents' files, a release each, after v2.0.0 |
 | `docs/` | the field guide, the architecture; `docs/build/`, the build record |
 
 ## How it is built

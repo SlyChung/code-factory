@@ -138,3 +138,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   while the tmux server was ending. It asks three times now, as `factory-up` does for an agent (2 tests, both failing first).
 - 2026-12-29 part 6, K1, a full run at 80564f44: 4 test files failed, all for one reason. Their stand-in for `fleetlib` had no
   `in_repair_tests`, which the watcher now asks as it starts. The stand-ins have it.
+- 2026-12-29 part 6, K1: took in `v2-dev` with part 1 whole (PRs 80 and 82), ten conflicts. The fence keeps both changes (3,343 checks); this
+  part's tests name their releases by three numbers; `upgrades/` holds no manifest yet, and stays on the list no repair touches.

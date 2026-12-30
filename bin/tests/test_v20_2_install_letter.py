@@ -30,8 +30,8 @@ class InstallLetter(unittest.TestCase):
     def setUp(self):
         self.kit = tempfile.mkdtemp()
         os.makedirs(os.path.join(self.kit, "upgrades"))
-        with open(os.path.join(self.kit, "upgrades", "v9.2.toml"), "w") as handle:
-            handle.write('release = "v9.2"\n')
+        with open(os.path.join(self.kit, "upgrades", "v2.9.2.toml"), "w") as handle:
+            handle.write('release = "v2.9.2"\n')
         self.letters = []
 
         def file_letter(config, stem, name, subject, asking, body, next_free=False):
@@ -44,30 +44,30 @@ class InstallLetter(unittest.TestCase):
             self.addCleanup(patch.stop)
 
     def test_the_millwrights_job_names_only_manifests_that_exist_and_says_the_others_changed_no_agents_file(self):
-        window = {"releases": ["v9.1", "v9.2"], "paths": ["a"], "expires_at": time.time() + 3600}
+        window = {"releases": ["v2.9.1", "v2.9.2"], "paths": ["a"], "expires_at": time.time() + 3600}
         with mock.patch.object(halt, "door", lambda config: "halted"):
-            fleetkit.spawn_millwright(Config(), "millwright", "v9.2", window)
+            fleetkit.spawn_millwright(Config(), "millwright", "v2.9.2", window)
         job = self.letters[-1]
-        self.assertIn("upgrades/v9.2.toml", job)
-        self.assertNotIn("upgrades/v9.1.toml", job, "a manifest that is not there is never named")
-        self.assertIn("v9.1 has no manifest: no agent's file changed in it", job)
+        self.assertIn("upgrades/v2.9.2.toml", job)
+        self.assertNotIn("upgrades/v2.9.1.toml", job, "a manifest that is not there is never named")
+        self.assertIn("v2.9.1 has no manifest: no agent's file changed in it", job)
 
     def test_the_vaults_letter_says_no_agents_file_changed_for_a_release_with_no_manifest(self):
         with mock.patch.object(fleetkit, "notes_place", lambda target, r: "the kit's CHANGELOG.md"):
-            fleetkit.tell_the_vault_once(Config(), "v9.2", ["v9.1", "v9.2"],
-                                         manifest_of={"v9.2": {"release": "v9.2"}}.get)
+            fleetkit.tell_the_vault(Config(), "v2.9.2", ["v2.9.1", "v2.9.2"],
+                                    manifest_of={"v2.9.2": {"release": "v2.9.2"}}.get)
         body = self.letters[-1]
-        row = [line for line in body.splitlines() if line.startswith("- v9.1")]
+        row = [line for line in body.splitlines() if line.startswith("- v2.9.1")]
         self.assertEqual(len(row), 1, body)
         self.assertIn("no manifest: no agent's file changed", row[0])
-        self.assertNotIn("no agent's file changed", [line for line in body.splitlines() if line.startswith("- v9.2")][0])
+        self.assertNotIn("no agent's file changed", [line for line in body.splitlines() if line.startswith("- v2.9.2")][0])
 
     def test_a_release_carried_by_another_is_not_said_to_have_no_manifest(self):
         with mock.patch.object(fleetkit, "notes_place", lambda target, r: "the kit's CHANGELOG.md"):
-            fleetkit.tell_the_vault_once(Config(), "v9.2", ["v9.1", "v9.2"], carried_only={"v9.1": "v9.2"},
-                                         manifest_of={"v9.2": {"release": "v9.2"}}.get)
-        row = [line for line in self.letters[-1].splitlines() if line.startswith("- v9.1")][0]
-        self.assertIn("carried by v9.2", row)
+            fleetkit.tell_the_vault(Config(), "v2.9.2", ["v2.9.1", "v2.9.2"], carried_only={"v2.9.1": "v2.9.2"},
+                                    manifest_of={"v2.9.2": {"release": "v2.9.2"}}.get)
+        row = [line for line in self.letters[-1].splitlines() if line.startswith("- v2.9.1")][0]
+        self.assertIn("carried by v2.9.2", row)
         self.assertNotIn("no manifest", row, "no tag was walked for it: its manifest is its carrier's to read")
 
 

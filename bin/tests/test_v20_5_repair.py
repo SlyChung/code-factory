@@ -46,9 +46,9 @@ class Base(F.Kit):
             h.write(TOY_TEST)
         self.git("add", ".")
         self.git("commit", "-q", "-m", "the toy's fault")
-        self.git("tag", "-f", "v1")
-        self.git("tag", "-f", "v0")           # the release its settings name: the kit is whole
-        self.git("checkout", "-q", "--detach", "v1")
+        self.git("tag", "-f", "v2.1.0")
+        self.git("tag", "-f", "v2.0.0")           # the release its settings name: the kit is whole
+        self.git("checkout", "-q", "--detach", "v2.1.0")
         self.diff = os.path.join(self.tmp, "fix.diff")
         with open(self.diff, "w") as h:
             h.write(DIFF)
@@ -198,7 +198,7 @@ class Carried(Base):
         p = self.read()
         with mock.patch.object(halt, "door", lambda c: "the factory is halted; nothing"):
             self.assertIn("waits", self.carry(p["id"])[0])
-        with mock.patch.object(fleetkit, "open_window", lambda c: ("v9", "wright", set(), time.time() + 60)):
+        with mock.patch.object(fleetkit, "open_window", lambda c: ("v2.9.0", "wright", set(), time.time() + 60)):
             self.assertIn("waits", self.carry(p["id"])[0])
         self.assertEqual((self.toy(), self.state(p["id"])), (TOY, "read"))
         self.carry(p["id"])
@@ -217,13 +217,13 @@ class Carried(Base):
             letter = h.read()
         for words in ("**Asking for:** a fix in the kit", p["digest"], "+    return 42", "it answers 42", "bin/toy.py:2"):
             self.assertIn(words, letter)
-        self.assertEqual([r["key"] for r in kitreport.due(self.config())], ["repair-%s-v0" % p["digest"]],
+        self.assertEqual([r["key"] for r in kitreport.due(self.config())], ["repair-%s-v2.0.0" % p["digest"]],
                          "p1 is every factory's first")
         self.assertIn("`%s` (`closes`)" % repair.report_key(p), letter)
         again = repair.read_json(repair.proposal_path(self.config(), p["id"]), None)
         again.pop("seen")
         repair.save(self.config(), again)
-        with mock.patch.object(repair, "release_of", lambda c: "v2"):       # not carried, and filed again
+        with mock.patch.object(repair, "release_of", lambda c: "v2.2.0"):       # not carried, and filed again
             repair.report(self.config(), p["id"], "it answers 42", "wright")
         self.assertEqual(len(kitreport.kept(self.config())), 2)
 
@@ -246,18 +246,18 @@ class Carried(Base):
 
 class Seen(Base):
     def test_a_repair_shows_in_status_health_and_verify(self):
-        self.assertEqual(self.kit_cmd("v1", "--yes")[0], 0)
+        self.assertEqual(self.kit_cmd("v2.1.0", "--yes")[0], 0)
         self.do_the_changes()
         self.assertEqual(self.kit_cmd("verify")[0], 0)
         p = self.applied()
         lines = repair.status_lines(self.config(), kit=self.kit)
-        self.assertTrue(any(ln.startswith("repair %s on v1: bin/toy.py" % p["id"]) and p["digest"] in ln for ln in lines), lines)
+        self.assertTrue(any(ln.startswith("repair %s on v2.1.0: bin/toy.py" % p["id"]) and p["digest"] in ln for ln in lines), lines)
         repair.health(self.config(), kit=self.kit)
         import floor
         found = [f["what"] for f in floor.findings(self.config()) if (f.get("cause") or {}).get("kind") == "repair"]
         self.assertTrue(any("repair %s" % p["id"] in f for f in found), found)
         code, out = self.kit_cmd("verify")
-        self.assertIn("repair %s on v1: bin/toy.py" % p["id"], out)
+        self.assertIn("repair %s on v2.1.0: bin/toy.py" % p["id"], out)
 
     def test_a_hand_changed_file_with_no_record_is_named(self):
         with open(os.path.join(self.kit, "bin", "toy.py"), "a") as h:

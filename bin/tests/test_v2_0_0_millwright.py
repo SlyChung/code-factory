@@ -66,7 +66,7 @@ class TheList(R.Base):
         self.assertEqual((repair.filed(self.config()), self.toy()), ([], TOY))
 
     def test_every_file_the_list_names_is_in_the_kit_or_a_later_part_s(self):
-        later = {"skills/", "bin/tracker.py", "bin/outgoing.py", ".git/"}          # part 5's two; the git folder may be a file
+        later = {"upgrades/", "skills/", "bin/tracker.py", "bin/outgoing.py", ".git/"}          # no release has a manifest yet; part 5's two; the git folder may be a file
         for rel in ("bin/fleetconsole.py", "bin/factory-init", "monitor/static/login.js"):
             self.assertIsNotNone(repair.never(rel, KIT), "%s: the owner's own word goes through it" % rel)
         for rel, _ in repair.NEVER:
@@ -180,7 +180,7 @@ class TheList(R.Base):
         tell()
         with self.assertRaises(repair.Refused):
             tell()
-        with mock.patch.object(repair, "release_of", lambda c: "v9"):
+        with mock.patch.object(repair, "release_of", lambda c: "v2.9.0"):
             tell()
 
 
@@ -425,17 +425,17 @@ class WhatIsApplied(R.Base):
     def test_an_install_that_did_not_end_is_no_kit_to_repair(self):
         p = self.read()
         self.git("commit", "-qm", "the next release", "--allow-empty")
-        self.assertIn("waits: the installed kit is not at v0", self.carry(p["id"])[0])
+        self.assertIn("waits: the installed kit is not at v2.0.0", self.carry(p["id"])[0])
         self.assertEqual((self.state(p["id"]), self.toy()), ("read", TOY))
         import restarts
-        self.assertIn("waits: the installed kit is not at v0", "\n".join(repair.status_lines(self.config(), self.kit)))
+        self.assertIn("waits: the installed kit is not at v2.0.0", "\n".join(repair.status_lines(self.config(), self.kit)))
         whole = repair.half_installed
         with mock.patch.object(repair, "half_installed", lambda c, kit=None: whole(c, self.kit)):
             self.assertNotIn("repairs", restarts.pending(self.config()), "no worker for what cannot be done")
         told = [repair.tell_half_installed(self.config(), self.kit) for _ in range(2)]
         self.assertEqual([len(t) for t in told], [1, 0], "once")
         self.assertIn("applies no repair, and p1 waits", self.letter("owner", "half-installed"))
-        self.git("tag", "-f", "v0")
+        self.git("tag", "-f", "v2.0.0")
         self.assertEqual(repair.tell_half_installed(self.config(), self.kit), [])
         self.git("commit", "-qm", "another", "--allow-empty")
         self.assertEqual(len(repair.tell_half_installed(self.config(), self.kit)), 1, "and once more when it is so again")
@@ -463,8 +463,8 @@ class WhatIsApplied(R.Base):
 
     def test_one_read_on_another_release_is_not_applied(self):
         p, q = self.read(), None
-        self.git("tag", "v9")
-        with mock.patch.object(repair, "release_of", lambda c: "v9"):
+        self.git("tag", "v2.9.0")
+        with mock.patch.object(repair, "release_of", lambda c: "v2.9.0"):
             self.carry(p["id"])
             self.assertEqual((self.state(p["id"]), self.toy()), ("refused", TOY))
             q = self.proposal()
@@ -992,7 +992,7 @@ class TheCopy(R.Base):
             h.write("import time\ntime.sleep(120)\n")
         self.git("add", "run_tests.py")
         self.git("commit", "-qm", "a slow one")
-        self.git("tag", "-f", "v0")
+        self.git("tag", "-f", "v2.0.0")
         with mock.patch.object(repair, "STOP_LOOK", 0.2), mock.patch.object(
                 restarts, "stopped", lambda c, name=None: time.monotonic() - began > 3):
             said = repair.carry(self.config(), p["id"], kit=self.kit)

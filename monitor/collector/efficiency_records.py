@@ -38,7 +38,7 @@ for _part in ("hooks", "bin"):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 from vaultnotes import (REQ_ID_RE, REQ_LINE_RE, Malformed, grouped_notes, looks_once, note_id, parse_conformance,  # noqa: E402
-                        parse_goal, parse_result, parse_task, read_note)
+                        parse_goal, parse_result, parse_task, read_note, spec_line)
 import mailnames  # noqa: E402
 import names as naming  # noqa: E402
 
@@ -166,11 +166,24 @@ def notes_history(vault):
       accepted      [(t, task)]: an `accepted:` written or changed (the inspector accepted a tests commit)
       reruns        [(t, commit)]: a commit rows were first read at that is no accepted commit (a merge's rerun)
     IDs, states and short commit names only."""
+    import board
     known = _known(vault)
     written, accepted, rows, goal_state, reviewed_val = {}, {}, {}, {}, {}
     out = {"requirements": {}, "goals": {}, "reviewed": [], "accepted": [], "reruns": []}
     seen_commits = set()
     of = {}                                     # {a goal's name or a task's number: its requirements read so far}
+    gone = {(naming.short(t), r) for t, r in board.unbuilt_requirements(vault)}
+    on = {}                                     # v2.0.0 (K4): {a spec requirement: the tasks' numbers that list it}
+
+    def row_of(rid):
+        """Its row, that of the newest task with one: one of the spec's may be on several. A task merged or dropped before it built it
+        counts only while no other has a row."""
+        got = rows.get(rid)
+        got = {n: row for n, row in (got or {}).items() if (naming.short(n), rid) not in gone} or got
+        return got[max(got, key=naming.sort_key)] if got else None
+
+    def whose_is(rid):
+        return on.get(rid) or {_owner(rid)}
 
     def id_now(rid):
         """A requirement as it is called now: a goal's by the name the goal has."""
@@ -178,9 +191,9 @@ def notes_history(vault):
         return "%s-r%d" % (known.now(whose), number) if naming.kind_of(whose) == "goals" else rid
 
     def status(rid):
-        if rid in rows:
-            return rows[rid][0]
-        if accepted.get(_owner(rid)):
+        if rows.get(rid):
+            return row_of(rid)[0]
+        if any(accepted.get(x) for x in whose_is(rid)):
             return "tests accepted"
         return "written" if written.get(rid) else None
 
@@ -199,10 +212,14 @@ def notes_history(vault):
     def apply(t, kind, nid, sign, text, touched):
         if kind in ("Board/Tasks", "Board/Goals"):
             m = REQ_LINE_RE.match(text)
-            if m and REQ_ID_RE.fullmatch(m.group(2)):
-                rid = id_now(m.group(2))
+            listed = spec_line(text) if kind == "Board/Tasks" else None
+            if listed or m and REQ_ID_RE.fullmatch(m.group(2)):
+                rid = listed or id_now(m.group(2))
                 written[rid] = written.get(rid, 0) + (1 if sign == "+" else -1)
-                of.setdefault(_owner(rid), set()).add(rid)
+                if listed:
+                    (on.setdefault(rid, set()).add if sign == "+" else on.setdefault(rid, set()).discard)(naming.short(nid))
+                for x in {naming.short(nid)} if listed else {_owner(rid)}:
+                    of.setdefault(x, set()).add(rid)
                 touched.add(rid)
             if kind == "Board/Goals" and sign == "+" and text.startswith("state:"):
                 st = text[len("state:"):].strip()
@@ -233,9 +250,9 @@ def notes_history(vault):
             rid, result, commit = id_now(r[0]), r[1], r[2]
             touched.add(rid)
             if sign == "-":
-                rows.pop(rid, None)
+                rows.get(rid, {}).pop(nid, None)
                 return
-            rows[rid] = (result, commit)
+            rows.setdefault(rid, {})[nid] = (result, commit)
             of.setdefault(_owner(rid), set()).add(rid)
             if commit and commit not in seen_commits and commit not in accepted.values():
                 out["reruns"].append((t, commit))
@@ -284,6 +301,9 @@ def notes_history(vault):
         try:
             for r in parse_task(text_, nid)["requirements"]:
                 now_reqs[r["id"]] = mt
+                if r.get("spec"):
+                    on.setdefault(r["id"], set()).add(naming.short(nid))
+                    of.setdefault(naming.short(nid), set()).add(r["id"])
         except (Malformed, ValueError):
             continue
     for nid, text_, mt in notes(GOALS):
@@ -317,11 +337,11 @@ def notes_history(vault):
             accepted[task] = c["accepted"]
             touched.update(of.get(task) or ())
         for rid, row in c["rows"].items():
-            if rows.get(rid) != (row["result"], row["commit"]):
+            if rows.get(rid, {}).get(nid) != (row["result"], row["commit"]):
                 if row["commit"] and row["commit"] not in seen_commits and row["commit"] not in accepted.values():
                     out["reruns"].append((mt, row["commit"]))
                     seen_commits.add(row["commit"])
-                rows[rid] = (row["result"], row["commit"])
+                rows.setdefault(rid, {})[nid] = (row["result"], row["commit"])
                 touched.add(rid)
         for rid in sorted(touched):
             last = (out["requirements"].get(rid) or [(mt,)])[-1][0]
@@ -515,7 +535,11 @@ def read(vault, mail, runs, roster, owner, crew, kit=None, tz=datetime.timezone.
     done, proven, tasks_done, mistakes, rework = {}, [], [], [], {}
     unbuilt = board.unbuilt(vault)                # v22.3 (K3): merged, dropped or moved: no work done
     gained, reopened, part = _gained(vault), set(), board.unbuilt_requirements(vault)
-    conf = read_conformance(vault)
+    conf, once = read_conformance(vault), {}      # once (v2.0.0, K4): a requirement of the spec's counts for the first task that proved it
+    for at, tid in sorted((next((t for t, s in runs_ if s == "done"), None) or float("inf"), tid) for tid, runs_ in history.items()):
+        for rid, r in conf.get(tid, {}).items():
+            if r["result"] == "passing" and (tid, rid) not in part and at != float("inf"):
+                once.setdefault(rid, tid)
     for tid, runs_ in history.items():
         first_done = next((t for t, s in runs_ if s == "done"), None)
         agent = agent_of(tid)
@@ -523,11 +547,11 @@ def read(vault, mail, runs, roster, owner, crew, kit=None, tz=datetime.timezone.
             done[tid] = _day(first_done, tz)
             tasks_done.append({"day": done[tid], "task": tid, "agent": agent})
             rows = conf.get(tid, {})
-            n = sum(1 for r in rows.values() if r["result"] in ("passing", "replaced"))
+            n = sum(1 for rid, r in rows.items() if r["result"] in ("passing", "replaced") and once.get(rid, tid) == tid)
             if n:
                 proven.append({"day": done[tid], "task": tid, "agent": agent, "n": n})
         elif first_done is not None and tid in unbuilt:                      # what of it was built before the rest was dropped
-            n = sum(1 for rid, r in conf.get(tid, {}).items() if r["result"] in ("passing", "replaced") and rid not in part)
+            n = sum(1 for rid, r in conf.get(tid, {}).items() if r["result"] in ("passing", "replaced") and (tid, rid) not in part and once.get(rid, tid) == tid)
             if n:
                 proven.append({"day": _day(first_done, tz), "task": tid, "agent": agent, "n": n})
         for (t0, s0), (t1, s1) in zip(runs_, runs_[1:]):

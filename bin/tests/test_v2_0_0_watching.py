@@ -293,7 +293,7 @@ class TheWhole(R.Base):
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w") as h:
             h.write("9-9-9\n")
-        code, out = self.kit_cmd("v1", "--yes")
+        code, out = self.kit_cmd("v2.1.0", "--yes")
         self.assertEqual(code, 0, out)
         self.assertFalse(restarts.quiet(self.config()))
 

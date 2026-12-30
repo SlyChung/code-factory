@@ -8,7 +8,6 @@ import os
 import re
 import subprocess
 import sys
-import tomllib
 import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -106,13 +105,10 @@ class TheMethodPage(unittest.TestCase):
             head = head[:head.find("\n## ", 5)]
             self.assertNotIn("method/board.md", head, kind)
 
-    def test_the_settings_page_and_the_manifest(self):
+    def test_the_settings_page(self):
         page = read("docs/build/factory.toml.md")
         for key in ("`held_limit_hours`", "`denial_note_words`", "`may`"):
             self.assertIn(key, page[page.index("## `[board]`"):])
-        manifest = tomllib.loads(read("upgrades/v19.1.toml"))
-        self.assertEqual(manifest["release"], "v19.1")
-        self.assertEqual(sorted(c["agents"] for c in manifest["change"]), ["type:orchestrator", "type:vault"])
 
 
 if __name__ == "__main__":

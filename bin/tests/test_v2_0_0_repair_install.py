@@ -20,13 +20,13 @@ DIFF = R.DIFF
 
 
 class Release2(R.Base):
-    """A factory installed at v1, and a v2 beside it."""
+    """A factory installed at v2.1.0, and a v2.2.0 beside it."""
     def setUp(self):
         super().setUp()
         self.git("checkout", "-q", "-b", "next")
-        self.commit("v2")
-        self.git("checkout", "-q", "--detach", "v1")
-        self.assertEqual(self.kit_cmd("v1", "--yes")[0], 0)
+        self.commit("v2.2.0")
+        self.git("checkout", "-q", "--detach", "v2.1.0")
+        self.assertEqual(self.kit_cmd("v2.1.0", "--yes")[0], 0)
         self.do_the_changes()
         self.assertEqual(self.kit_cmd("verify")[0], 0)
         self.kit_cmd("forget")
@@ -40,10 +40,10 @@ class Install(Release2):
         repair.report(self.config(), p["id"], "it reads 42", "wright")
         with open(os.path.join(self.kit, "bin", "tests", "test_toy.py"), "a") as h:
             h.write("# by hand\n")
-        code, out = self.kit_cmd("v2", "--yes")
+        code, out = self.kit_cmd("v2.2.0", "--yes")
         self.assertIn("this install replaces repair %s" % p["id"], out)
         self.assertIn("this install replaces bin/tests/test_toy.py, changed with no repair on record", out)
-        self.assertIn("repair %s (the toy answers 41) is not carried by v2" % p["id"], out)
+        self.assertIn("repair %s (the toy answers 41) is not carried by v2.2.0" % p["id"], out)
         self.assertEqual(self.git("status", "--porcelain", "--untracked-files=no"), "", out)
         self.assertEqual(self.toy(), TOY)
         self.assertFalse(os.path.exists(os.path.join(self.kit, "bin", "tests", "test_toy_two.py")), "a repair's own files go")
@@ -56,13 +56,13 @@ class Install(Release2):
         self.git("checkout", "-q", "next")
         with open(os.path.join(self.kit, ".git", "info", "exclude"), "a") as h:
             h.write("__pycache__/\n")
-        self.commit("v2.1", manifest=True, text=R.F.V2_SAME_PATH.replace('"v2"', '"v2.1"'))
-        self.git("checkout", "-q", "--detach", "v1")
+        self.commit("v2.2.1", manifest=True, text=R.F.V2_SAME_PATH.replace('"v2.2.0"', '"v2.2.1"'))
+        self.git("checkout", "-q", "--detach", "v2.1.0")
         p = self.applied()
-        code, out = self.kit_cmd("v2.1", "--yes")
+        code, out = self.kit_cmd("v2.2.1", "--yes")
         self.assertEqual(code, 0, out)
         self.assertTrue(os.path.exists(self.P("_tools/fleet/update-window.json")), out)
-        self.assertIn("repair %s (the toy answers 41) is not carried by v2.1" % p["id"], out)
+        self.assertIn("repair %s (the toy answers 41) is not carried by v2.2.1" % p["id"], out)
         with self.assertRaises(repair.Refused) as got:
             repair.report(self.config(), p["id"], "it answers 42", "wright")
         self.assertIn("an install replaced it", str(got.exception))
@@ -74,11 +74,11 @@ class Install(Release2):
         import io
         p = self.applied()
         record = repair.read_json(repair.record_path(self.config()), None)
-        for closes, words in ((["repair-p1"], "is not carried"), ([repair.report_key(p)], "v2 carries it")):
+        for closes, words in ((["repair-p1"], "is not carried"), ([repair.report_key(p)], "v2.2.0 carries it")):
             repair.write_json(repair.record_path(self.config()), record)
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
-                fleetkit.repairs_replaced(self.config(), "v2", closes)
+                fleetkit.repairs_replaced(self.config(), "v2.2.0", closes)
             self.assertIn(words, out.getvalue())
 
     def test_over_a_repair_that_cannot_be_put_back_the_install_goes_on(self):
@@ -86,15 +86,15 @@ class Install(Release2):
         repair.write_json(repair.not_whole_path(self.config()), {"said": "x"})
         with open(os.path.join(self.kit, "bin", "toy.py"), "w") as h:
             h.write("def ans")
-        code, out = self.kit_cmd("v2", "--yes")
+        code, out = self.kit_cmd("v2.2.0", "--yes")
         self.assertEqual((code, self.toy()), (0, TOY), out)
         self.assertFalse(repair.not_whole(self.config()))
 
     def test_the_same_release_again_keeps_what_it_replaces(self):
-        self.assertEqual(self.kit_cmd("v2", "--yes")[0], 0)
+        self.assertEqual(self.kit_cmd("v2.2.0", "--yes")[0], 0)
         self.do_the_changes()
         self.assertEqual(self.kit_cmd("verify")[0], 0)
-        self.assertIn("nothing written", self.kit_cmd("v2", "--yes")[1])
+        self.assertIn("nothing written", self.kit_cmd("v2.2.0", "--yes")[1])
         for forget in (False, True):              # the way back of the install before is there, or taken away
             with self.subTest(forget=forget):
                 if forget:
@@ -102,7 +102,7 @@ class Install(Release2):
                     self.assertFalse(os.path.exists(self.P("way-back")))
                 with open(os.path.join(self.kit, "bin", "toy.py"), "a") as h:
                     h.write("# by hand\n")
-                code, out = self.kit_cmd("v2", "--yes")
+                code, out = self.kit_cmd("v2.2.0", "--yes")
                 self.assertEqual((code, self.toy()), (0, TOY), out)
                 self.assertNotIn("nothing written", out)
                 # beside a way back that was there, which `back.py` takes away once it is used; else in the one made now
@@ -161,10 +161,10 @@ class Install(Release2):
         env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
         env.update(FACTORY_TOML=self.toml, FAKE_CALLS=self.calls, FAKE_SUDO_FAIL=os.path.join(self.tmp, "sudo-fails"),
                    PATH=self.fakes + os.pathsep + env.get("PATH", "/usr/bin:/bin"))
-        p = subprocess.Popen([sys.executable, os.path.join(self.kit, "bin", "fleet-apply"), "kit", "v2"], stdin=subprocess.PIPE,
+        p = subprocess.Popen([sys.executable, os.path.join(self.kit, "bin", "fleet-apply"), "kit", "v2.2.0"], stdin=subprocess.PIPE,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
         out = ""
-        while "Install v2?" not in out:
+        while "Install v2.2.0?" not in out:
             got = p.stdout.read(1)
             self.assertTrue(got, out)
             out += got

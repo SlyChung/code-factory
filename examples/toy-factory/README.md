@@ -37,7 +37,7 @@ Each component is its own git repository inside its trade's folder.
 
 ```sh
 for repo in workshop/widgets workshop/gadgets; do
-  git -C "$repo" init -q
+  git -C "$repo" init -q -b main
   git -C "$repo" add .
   git -C "$repo" -c user.name=Owner -c user.email=owner@example.invalid commit -q -m "first commit"
   (cd "$repo" && python3 -m unittest -q)

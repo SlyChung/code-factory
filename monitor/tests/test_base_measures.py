@@ -52,8 +52,8 @@ class FullList(unittest.TestCase):
                 L("orchestrator", t(3, 15), "builders", "a reply", ["p1-t4-builders"], 10.0),
                 L("builders", t(3, 16), "orchestrator", "a work package", ["p1-t5-builders"], 50.0, "8")],
         }
-        ups = [{"d": day(0), "short": "v14", "status": ""}, {"d": day(3), "short": "v14.2", "status": ""},
-               {"d": day(3), "short": "v14.1", "status": ""}, {"d": day(2), "short": "v15", "status": "proposed"}]
+        ups = [{"d": day(0), "short": "v2.14.0", "status": ""}, {"d": day(3), "short": "v2.14.2", "status": ""},
+               {"d": day(3), "short": "v2.14.1", "status": ""}, {"d": day(2), "short": "v2.15.0", "status": "proposed"}]
         self.got = B.days(rec, tz=UTC, upgrades=ups, today=day(5))
 
     def n(self, d, measure):
@@ -107,11 +107,11 @@ class FullList(unittest.TestCase):
         self.assertEqual((self.n(3, "letters.words.sender.builders"), self.n(3, "letters.words.sender.orchestrator")), (50, 50))
 
     def test_the_kit_s_release_in_force_and_days_on_it(self):
-        self.assertEqual([self.n(d, "kit.release.v14") for d in range(6)], [1, 1, 1, 0, 0, 0])
-        self.assertEqual([self.n(d, "kit.release.v14.2") for d in range(6)], [0, 0, 0, 1, 1, 1],
+        self.assertEqual([self.n(d, "kit.release.v2.14.0") for d in range(6)], [1, 1, 1, 0, 0, 0])
+        self.assertEqual([self.n(d, "kit.release.v2.14.2") for d in range(6)], [0, 0, 0, 1, 1, 1],
                          "two on one day: the later release; a proposed one is not in force")
         self.assertEqual([self.n(d, "kit.days on release") for d in range(6)], [1, 2, 3, 1, 2, 3])
-        self.assertFalse(any(k.startswith("kit.release.v15") or k == "kit.release.v14.1" for v in self.got.values() for k in v))
+        self.assertFalse(any(k.startswith("kit.release.v2.15.0") or k == "kit.release.v2.14.1" for v in self.got.values() for k in v))
 
 
 def L(box, t, sender, ask, tasks, words, wo=None):

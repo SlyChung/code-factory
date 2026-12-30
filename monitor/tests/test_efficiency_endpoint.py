@@ -116,11 +116,11 @@ class Endpoint(Toy):
         src = ES.EfficiencySource(vault=self.vault, mail=self.mail, runs=os.path.join(self.mail, "runs"), roster=self.roster,
                                   owner="amelia", crew={self.store_repo: "builders"}, kit=self.kit, tz=UTC, store=self.store,
                                   clock=lambda: self.t[0],
-                                  upgrades=lambda: [{"d": day(1), "short": "v14", "name": "x", "status": ""}])
+                                  upgrades=lambda: [{"d": day(1), "short": "v2.14.0", "name": "x", "status": ""}])
         self.at(10)
         src.poll()
         kept = {(d, m): n for d, m, n, _ in self.store.base_rows()}
-        self.assertEqual((kept.get((day(10), "kit.release.v14")), kept.get((day(10), "kit.days on release"))), (1, 10))
+        self.assertEqual((kept.get((day(10), "kit.release.v2.14.0")), kept.get((day(10), "kit.days on release"))), (1, 10))
         self.assertEqual(kept.get((day(0), "requirements.written")), 3, "each task's one requirement, written on day 0")
 
     def test_the_roadmap_s_estimates(self):
@@ -147,14 +147,14 @@ class Endpoint(Toy):
                                   clock=lambda: self.t[0],
                                   goals=lambda: [{"id": "p1-clock1", "phase": "1", "title": "The clock ticks", "started": "2026-11-02",
                                                   "accomplished": None}],
-                                  upgrades=lambda: [{"d": "2026-11-04", "short": "v14.2", "name": "Point releases"},
-                                                    {"d": "2026-11-04", "short": "v14", "name": "The owner designs"}],
+                                  upgrades=lambda: [{"d": "2026-11-04", "short": "v2.14.2", "name": "Point releases"},
+                                                    {"d": "2026-11-04", "short": "v2.14.0", "name": "The owner designs"}],
                                   trials=lambda: [{"agent": "builders", "sub": "review", "during": "haiku", "before": "inherit",
                                                    "start": T0 + DAY, "end": T0 + 3 * DAY}])
         self.spend(2.1, "builders", 0)
         tl = src.timeline()
         self.assertEqual(tl["goals"][0]["title"], "The clock ticks")
-        self.assertEqual([r["short"] for r in tl["releases"]], ["v14", "v14.2"], "one day's releases in release order")
+        self.assertEqual([r["short"] for r in tl["releases"]], ["v2.14.0", "v2.14.2"], "one day's releases in release order")
         self.assertEqual([(m["kind"], m["label"]) for m in tl["marks"]],
                          [("trial", "trial: builders.review on haiku"), ("trial", "trial ends: builders.review")])
         self.assertIsNotNone(tl["ledger_since"])
