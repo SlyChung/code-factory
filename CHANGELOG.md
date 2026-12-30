@@ -68,7 +68,7 @@ released and is part of it.
 
 | What | Where | Default |
 | --- | --- | --- |
-| How many orders a space takes at once | `spaces.<name>.orders_at_once` | 2, once each order works in a copy of its own (part 3); until then one, as before |
+| How many orders a space takes at once | `spaces.<name>.orders_at_once` | 2; one where its orders have no copies |
 | The paths that make an order strict | `spaces.<name>.strict`; the vault's, `board.vault_strict` | none |
 | The branch a space's merges are seen on | `spaces.<name>.branch` | `main` |
 | A space's folder | `spaces.<name>.dir` | its room's folder and its name |
@@ -131,6 +131,45 @@ released and is part of it.
 | What | Where | Default |
 | --- | --- | --- |
 | The words a space's page may run to | `board.page_words` | 600 |
+
+### Each order in its own copy, and the kit merges (part 3, K1 and K2)
+
+Every order in a repository worked in the same folder on the same branch, so the repository was locked from the pick to the verdict,
+and work that was denied was already on the branch.
+
+- **An order has its own copy of its space from the pick:** a git work tree on a branch with the order's full name. Its subagents
+  work there and nowhere else. `method/merging.md` is the page.
+- **The space's own folder is written only by the kit.** The write fence refuses an agent there, `git` that reaches past the copy, and a
+  subagent that writes in a second order's copy. **It reads a tool's path and a command's text: what a script writes by itself, and a
+  trade's own session that mixes two orders, it does not see. The charter has the rule.**
+- **`factory copy test <wo>` proves what a run tested:** each of the space's modules has to have come from the order's copy. A run on an
+  installed older version, or on another copy, says that it does not count. It is Python's imports that are seen; for a space in
+  another language `source = []` leaves the exit code alone.
+- **Two runs do not meet:** a scratch folder, twenty ports and a container name for each.
+- **An order is finished when it is merged.** Once it is confirmed the kit brings the space's branch into the copy, scans what would be
+  merged, runs the whole suite there, and moves the branch on. So the branch is never red. An order that waits on another waits for its
+  merge.
+- **A conflict or a red suite sends the order back to its room,** first on its list. It is no denial. The third time it is stuck. The
+  inspector then looks only at what was changed to make it fit.
+- **The scan** stops an order that would bring a key, a value of the factory's own secret files, a database or a file past 5 MB into git, and
+  tells the vault and the owner the place and the kind.
+- **The kit's own merges make no merge order.** A commit nobody ruled on (the owner's, a housekeeper's) still does.
+- **A trade's housekeeper works in a copy too,** and the kit merges what the trade commits there.
+- **A space takes two orders at once,** from pick to merge, where the factory has a place free for the second.
+
+**Defaults one edit can undo**
+
+| What | Where | Default |
+| --- | --- | --- |
+| Whether orders have their own copies | `board.own_copies`; one space's, `spaces.<name>.own_copies` | true |
+| Where the copies are | `layout.copies_dir` | `_copies` |
+| How many times back from a merge is stuck | `board.merges_before_stuck` | 3 |
+| How long one suite may take before a merge | `board.merge_minutes` | 60 |
+| What the scan passes over | `spaces.<name>.scan_allows` | nothing |
+| What the scan looks for | `bin/merging.py`, `DATA_NAMES`, `KEY_RE`, `MOST_BYTES` | keys by their shape and name, the factory's own secrets, databases and dumps, 5 MB |
+| Whose suites a `contract` order runs too | `spaces.<name>.relies_on` | none |
+| How often a merge that waits is tried again | `bin/merging.py`, `RETRY_SECONDS` | 5 minutes |
+| The ports of an order's tests | `bin/copies.py`, `FIRST_PORT`, `PORTS` | from 21000, 20 each |
 
 ### Substantial completion
 

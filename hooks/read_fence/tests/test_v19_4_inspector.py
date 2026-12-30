@@ -65,6 +65,20 @@ class ItsOwnSession(Inspector):
             with self.subTest(command=command):
                 self.allowed("inspector", "Bash", {"command": command})
 
+    def test_an_order_s_own_copy_is_a_crew_s(self):
+        """v2.0.0 (part 3, K1): the work is in <copies_dir>/<space>/<order>, outside every trade's folder."""
+        with open(self.toml, "a") as h:
+            h.write('\n[spaces.shop]\nroom = "shop"\ndir = "shop"\n')
+        at = "_copies/shop/p1-t2-wo7-keep-old-store/app.py"
+        os.makedirs(os.path.dirname(self.P(at)))
+        with open(self.P(at), "w") as h:
+            h.write("x = 1\n")
+        self.refused("inspector", "Read", {"file_path": self.P(at)}, "INSPECTOR_OWN")
+        self.refused("inspector", "Bash", {"command": "cat " + self.P(at)}, "INSPECTOR_OWN")
+        self.refused("vault", "Read", {"file_path": self.P(at)}, "CODE_BLIND")
+        self.allowed("inspector", "Read", {"file_path": self.P(at)}, extra=SUB)
+        self.allowed("shop", "Read", {"file_path": self.P(at)})
+
     def test_unreadable_text_naming_a_crew_is_refused(self):
         self.refused("inspector", "Bash", {"command": "cat %s/app.py | (" % self.P("shop")}, "INSPECTOR_OWN")
 

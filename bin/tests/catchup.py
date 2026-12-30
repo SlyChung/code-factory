@@ -83,7 +83,8 @@ def agents_toml():
         if stem in KINDS:
             out.append('kind = "%s"\n' % KINDS[stem])
     # v2.0.0 (part 2, K1): the two spaces the board's tasks name, in the room of the agent every one of them is of
-    out += ['[spaces.%s]\nroom = "builders"\n' % name for name in SPACES]
+    # part 3: these factories were begun before orders had copies of their own; a day with them is test_v2_0_0_merging's
+    out += ['[spaces.%s]\nroom = "builders"\nown_copies = false\n' % name for name in SPACES]
     return "\n" + "\n".join(out)
 
 

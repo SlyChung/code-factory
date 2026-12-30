@@ -58,6 +58,7 @@ HOOKS = os.path.dirname(HERE)
 sys.path.insert(0, HOOKS)
 import factory_config  # noqa: E402
 import never_served  # noqa: E402  (v17.4, K5: the MCP server's never-served names, one list)
+import order_copies  # noqa: E402
 
 RULES = {
     "FAIL_CLOSED": "the read hook could not decide (bad stdin, settings, import, or a bug): it refuses",
@@ -377,7 +378,8 @@ class Reader:
         self.config, self.agent, self.cwd, self.home, self.tmp = config, agent, cwd, home, tmp
         self.kind = config.agents[agent]["type"]
         self.crews = sorted({os.path.realpath(config.at_root(d)) for a in config.agents.values() if a["type"] == "trade"
-                             for d in [a["dir"]] + a["also_dirs"]})
+                             for d in [a["dir"]] + a["also_dirs"]}
+                            | ({order_copies.top(config)} if getattr(config, "spaces", None) else set()))      # v2.0.0 (part 3): each order's copy
         self.roots = os.path.realpath(config.roots)
         self.vault = os.path.realpath(config.vault_dir)
         self.others = sorted(os.path.join(self.roots, stem + ".md") for stem in config.agents if stem != agent)

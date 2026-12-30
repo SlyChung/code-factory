@@ -48,6 +48,7 @@ string in an array, such as `"{{allow}}"`, expands to that many strings.
 | `{{owner}}` `{{owner_mailbox}}` | `owner.name`, `owner.mailbox` |
 | `{{vault}}` `{{roots}}` | `layout.vault`, and `layout.vault` + `layout.roots_dir`, absolute |
 | `{{correspondence}}` | `layout.correspondence`, absolute |
+| `{{copies}}` | `layout.copies_dir`, absolute: where each order's own copy is (v2.0.0) |
 | `{{rules_page}}` `{{may_do_page}}` | `vault.rules_page`, `vault.may_do_page`, absolute (both `Rules.md` by default) |
 | `{{model}}` `{{context}}` | the agent's `model` and `context`, else the type's default; a string that is exactly `{{context}}` renders as an integer (v15.4: Claude Code ignores a string) |
 | `{{hooks}}` | the kit checkout's `hooks/` (absolute), where the drain and the status line run from; the fence runs from the factory's pin (`fence.pin_dir`) |

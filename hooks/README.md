@@ -17,6 +17,7 @@ activated environment may be Python 3.10; a session hook that cannot run says so
 | `capcheck/` | word caps on vault pages, specs, session-start files and letters (a change order is not a letter's length); `reqform.py` (v19.3): a new or changed spec requirement in the form | the vault's git pre-commit hook |
 | `localtime.py` | v21.4: `at`, the local time beside a record's epoch time, for a person to read; nothing decides by it | imported by whatever writes a record |
 | `factory_config.py` | reads `factory.toml` and fills the kit's defaults | imported by all of the above |
+| `order_copies.py` | v2.0.0 (part 3, K1): the orders' own copies of their spaces: whose each is, and which spaces only the kit writes | imported by the write fence (`COPIES`) and by `bin/copies.py` |
 | `housekeeping_runs.py` | v19.4 (K5): a trade's open housekeeping run, as `bin/housekeep.py` records it, and the paths housekeeping never changes | imported by the write fence (`HOUSEKEEPER`) |
 
 ## Settings each one reads

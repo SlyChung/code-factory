@@ -1194,12 +1194,14 @@ def check_spaces(config):
     """v2.0.0 (part 2, K1): each repository no space names, each space that takes no order, and each task whose space and agent do
     not go together. -> [(rule, line)]"""
     import board
+    import copies
     import spaces
     import versions
     out = spaces.check(config) + versions.check(config)
     try:
         if board.exists(config.vault_dir):
-            out += spaces.tasks_astray(config, board.load(config.vault_dir))
+            rec = board.load(config.vault_dir)
+            out += spaces.tasks_astray(config, rec) + copies.check(config, rec)      # copies: part 3
     except Exception:                               # check_tasks says of a board that cannot be read
         pass
     return out

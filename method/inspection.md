@@ -108,10 +108,16 @@ A check order covers requirements recorded as already met, each with the `met::`
 2. **Propose: confirm only if each meets its requirement there.** Otherwise `deny` with each requirement that does
    not and where; the task is not met as it stands, and the planner replaces it with orders.
 
+## An order back from its merge
+
+An order the kit could not merge comes back to its room, and is reported again (`method/merging.md`). **Its brief says what was
+confirmed and how to see only what was changed since: inspect that alone,** and the tests it touches. A changed frozen test is
+denied, as ever.
+
 ## Working a merge order
 
 A merge order names a repository and its newest commit; the kit makes one for each repository with a commit you
-have not checked, and moves its commit while it waits. It is never reported done and never ruled on.
+have not checked, and moves its commit while it waits; its own merges of what you confirmed make none. It is never reported done and never ruled on.
 
 1. **Brief the `test-runner`** with the repository, the commit you last checked there (the order's `from`), the
    order's commit and the whole suite; it reads the pending list there and returns its IDs, and each test with no

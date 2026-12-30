@@ -1,0 +1,389 @@
+"""copies.py -- v2.0.0 (part 3, K1): each order works in a copy of its space of its own, a git work tree the kit makes at the pick.
+
+The copy of p3-t212-wo27-keep-old-store in the space store is <layout.copies_dir>/store/p3-t212-wo27-keep-old-store, on a branch of that
+name begun from the space's branch. The order's subagents work there; the space's own folder is written only by the kit, which brings
+the order's work into it once it is confirmed (bin/merging.py). The write fence holds both. board.own_copies, or own_copies of one
+space, set to false: an order works in the space's folder, one at a time, as before.
+
+On the board the order carries `copy`: {"space", "name" (the folder's and the branch's), "base" (the commit it began from), "slot" (its
+block of ports), "at_once" (spaces.<name>.orders_at_once at its pick), "made"}. Everything that treats such an order in another way
+goes by that field, so an order picked before this release ends as it began.
+
+`factory copy test <order> [arguments]` runs the space's tests there. What a run counts for is proved, never supposed: with an environment
+a room shares, `import` may find an installed older version of the space, or another copy. So the copy's own modules come first on the
+path, and a witness (witness/sitecustomize.py) writes down where each of them was loaded from. A run with one from anywhere else, or with
+none at all, does not count. Two runs meet nowhere: each has a scratch folder, a block of ports and a name for its containers of its own.
+Standard library only.
+"""
+import contextlib
+import fcntl
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+sys.path[:0] = [p for p in (os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hooks"),) if p not in sys.path]
+import names as naming  # noqa: E402
+import order_copies  # noqa: E402
+import spaces  # noqa: E402
+
+LIVE = ("held", "open", "picked", "reported", "confirmed", "stuck")       # an order that is not over may need its copy
+FIRST_PORT, PORTS = 21000, 20             # an order's block: FIRST_PORT + its slot * PORTS, and the PORTS after it
+KEEP_PINS = 7 * 86400
+WITNESS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "witness")
+NO_MODULE = ("setup.py", "conftest.py", "noxfile.py", "fabfile.py", "tasks.py", "manage.py")       # a tool's file at the top, imported by none
+
+
+class Refused(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- where a copy is
+
+on, top = order_copies.on, order_copies.top              # as the write fence reads them: hooks/order_copies.py
+
+
+def path(config, o):
+    """The folder of an order's copy, or None: it has none."""
+    c = o.get("copy")
+    return os.path.join(top(config), c["space"], c["name"]) if c else None
+
+
+def where(config, o, otherwise=None):
+    """The folder an order's work is in: its copy, else its space's own."""
+    return path(config, o) or otherwise
+
+
+def git(folder, *args, **more):
+    """Git in a folder, the factory's hooks and the user's own settings of hooks aside: what the kit does is no agent's commit."""
+    return subprocess.run(["git", "-C", folder, "-c", "core.hooksPath=/dev/null"] + list(args), capture_output=True, text=True,
+                          stdin=subprocess.DEVNULL, errors="replace", **more)
+
+
+def commit(folder, name="HEAD"):
+    got = git(folder, "rev-parse", "--verify", "--quiet", name + "^{commit}")
+    return got.stdout.strip() if got.returncode == 0 else None
+
+
+def _of(folder, repo):
+    """Whether a folder is a sound work tree of that repository."""
+    if not os.path.isfile(os.path.join(folder, ".git")):
+        return False
+    got = git(folder, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir")
+    return got.returncode == 0 and [os.path.realpath(p) for p in got.stdout.split("\n")[:2]] == [
+        os.path.realpath(folder), os.path.realpath(os.path.join(repo, ".git"))]
+
+
+@contextlib.contextmanager
+def lock(config):
+    """One work tree made or taken away at a time."""
+    folder = os.path.join(config.at_root(config.layout["tools_dir"]), "copies")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "lock"), "a") as h:
+        fcntl.flock(h, fcntl.LOCK_EX)
+        yield
+
+
+# ---------------------------------------------------------------- made, taken up again, and taken away
+
+# the submodules of a copy, from the space's own folder where it has them, so that no network is asked
+SUBMODULES = """git submodule init -q || exit 1
+git config --file .gitmodules --get-regexp '^submodule[.].*[.]path$' | while read -r key path; do
+  [ -e "$1/$path/.git" ] && git config "${key%.path}.url" "$1/$path"
+done
+git -c protocol.file.allow=always submodule update -q --recursive"""
+
+
+def _slot(rec):
+    taken = {(o.get("copy") or {}).get("slot") for o in rec.orders.values() if o.get("status") in LIVE}
+    return next(n for n in range(len(taken) + 1) if n not in taken)
+
+
+def for_pick(config, rec, oid, now):
+    """The copy an order works in, made at its pick, or the one it has. -> (what the board keeps as `copy`, or None: it works in the
+    space's own folder; what to say of it, or None)."""
+    o = rec.orders.get(oid) or {}
+    import places
+    name = places.repo_of(rec, o)
+    if o.get("status") != "open" or not places.is_work(o) or (config.spaces.get(name) is None) or not on(config, name) and not o.get("copy"):
+        return o.get("copy"), None                # the board refuses what it refuses, in its own words
+    if not o.get("copy") and o.get("picked_at"):  # begun before copies were on: it ends where it began
+        return None, None
+    c = o.get("copy")
+    s = config.spaces[c["space"] if c else name]
+    with lock(config):
+        base = commit(s["dir"], "refs/heads/" + s["branch"])
+        if base is None:
+            raise Refused("%s has no commit on its branch %s, so no copy of it can be made: it needs a first one (`factory repo-new` "
+                          "makes one), or its `branch` in factory.toml is wrong" % (name, s["branch"]))
+        said = None
+        if c is None:
+            c = {"space": name, "name": oid, "base": base, "slot": _slot(rec), "at_once": s["orders_at_once"], "made": int(now)}
+        folder = path(config, {"copy": c})
+        if os.path.lexists(folder) and not _of(folder, s["dir"]):
+            aside = "%s.broken-%d" % (folder, int(now))
+            os.rename(folder, aside)
+            said = "its copy was no sound work tree any more and is set aside, at %s" % aside
+        if os.path.lexists(folder):
+            dirty = git(folder, "status", "--porcelain").stdout.strip()
+            return c, "its copy was kept, with work in it that is not committed (git status there)" if dirty else None
+        if o.get("copy") and said is None:
+            said = "its copy was missing, and is made again from its branch"
+        _add(s, folder, c)
+        return c, said
+
+
+def to_report(config, o, said):
+    """The commit an order may be reported done at, in full: its branch's newest, with nothing in its copy left out of it. One with no copy:
+    what was said."""
+    if not o.get("copy") or o.get("status") != "picked":
+        return said
+    at, name = path(config, o), o["copy"]["name"]
+    if not os.path.isdir(at):
+        raise Refused("its copy is not there: %s" % at)
+    newest, got = commit(at, "refs/heads/" + name), commit(at, said if re.fullmatch(r"[0-9a-f]{7,40}", said or "") else "-")
+    if got is None:
+        raise Refused("%s is no commit of its copy's, %s: its work is committed there, on the branch %s" % (said, at, name))
+    if got != newest:
+        raise Refused("%s is not the newest commit of its branch %s, which is %s: the branch as it stands is what is inspected and merged" % (
+            said, name, (newest or "gone")[:12]))
+    if got == o["copy"]["base"] and o.get("covers"):
+        raise Refused("%s is the commit its copy began from: nothing is committed there yet" % got[:12])
+    left = git(at, "status", "--porcelain").stdout.strip().split("\n")[0]
+    if left:
+        raise Refused("its copy, %s, holds what is not committed (%s): commit it, or take it away" % (at, left))
+    return got
+
+
+def _add(s, folder, c):
+    os.makedirs(os.path.dirname(folder), exist_ok=True)
+    git(s["dir"], "worktree", "prune")
+    there = commit(s["dir"], "refs/heads/" + c["name"])
+    got = git(s["dir"], "worktree", "add", "-q", *((folder, c["name"]) if there else ("-b", c["name"], "--no-track", folder, c["base"])))
+    if got.returncode == 0 and os.path.exists(os.path.join(folder, ".gitmodules")):
+        got = subprocess.run(["sh", "-c", SUBMODULES, "sh", s["dir"]], cwd=folder, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    if got.returncode:
+        git(s["dir"], "worktree", "remove", "--force", folder)
+        raise Refused("no copy of %s could be made for %s: %s" % (c["space"], c["name"], (got.stderr or got.stdout).strip()[-300:]))
+
+
+def take_away(config, o):
+    """An order is over: its folder goes, and its branch where all it holds is in the space's. -> what is left of it, or None."""
+    c = o.get("copy")
+    s = config.spaces.get(c["space"]) if c else None
+    if s is None:
+        return None
+    folder = path(config, o)
+    with lock(config):
+        if os.path.lexists(folder):
+            got = git(s["dir"], "worktree", "remove", "--force", "--force", folder)
+            if got.returncode:
+                shutil.rmtree(folder, ignore_errors=True)
+        git(s["dir"], "worktree", "prune")
+        branch = "refs/heads/" + c["name"]
+        if commit(s["dir"], branch) is None:
+            return None
+        if git(s["dir"], "merge-base", "--is-ancestor", branch, "refs/heads/" + s["branch"]).returncode:
+            return "the branch %s stays in %s: it holds work that was never merged" % (c["name"], c["space"])
+        git(s["dir"], "branch", "-q", "-D", c["name"])
+    return None
+
+
+def tidy(config, rec):
+    """The copies of orders that are over go. -> [(order, what is said of it)]"""
+    out = []
+    for oid, o in rec.orders.items():
+        if o.get("copy") and o.get("status") in ("done", "withdrawn") and os.path.lexists(path(config, o)):
+            out.append((oid, take_away(config, o) or "its copy is taken away"))
+    old = time.time() - KEEP_PINS
+    with contextlib.suppress(OSError):
+        for pin in os.scandir(order_copies.pins(config)):          # which copy a subagent wrote to: it is long over
+            if pin.stat().st_mtime < old:
+                os.unlink(pin.path)
+    return out
+
+
+def unowned(config, rec):
+    """[(folder, why)] of what is in the copies' folder and no order's that goes on, nor a housekeeping run's."""
+    import housekeep
+    mine = {path(config, o) for o in rec.orders.values() if o.get("copy") and o.get("status") in LIVE}
+    mine |= {r.get("copy") for r in housekeep.last_runs(config).values() if r.get("outcome") in ("open", "merging")}
+    out = []
+    for space in sorted(os.listdir(top(config))) if os.path.isdir(top(config)) else []:
+        folder = os.path.join(top(config), space)
+        for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else [""]:
+            if os.path.join(folder, name) not in mine:
+                out.append((os.path.join(folder, name).rstrip("/"),
+                            "set aside as broken" if ".broken-" in name else "no order in work owns it"))
+    return out
+
+
+def check(config, rec):
+    """What `factory check` says of the copies. -> [(rule, line)]"""
+    return [("copy.unowned", "%s is in the copies' folder and %s: take out of it what is needed, then remove it with `git worktree remove` in "
+             "its space, or by hand" % (folder, why)) for folder, why in unowned(config, rec)]
+
+
+# ---------------------------------------------------------------- a run there, and what it proves
+
+def sources(folder, said=None):
+    """The folders of a space its modules are imported from. said: spaces.<name>.source. Found: `src` where it holds a module, and the top."""
+    if said is not None:
+        return [os.path.normpath(os.path.join(folder, x)) for x in said]
+    src = os.path.join(folder, "src")
+    return ([src] if modules(src) else []) + [folder]
+
+
+def modules(folder):
+    """The names a folder on the path gives an import: its packages, and its single modules."""
+    out = set()
+    with contextlib.suppress(OSError):
+        for name in os.listdir(folder):
+            at = os.path.join(folder, name)
+            if name.endswith(".py") and name[:-3].isidentifier() and name not in NO_MODULE and not re.match(r"test_|.*_test\.py$", name):
+                out.add(name[:-3])
+            elif name.isidentifier() and name not in ("tests", "test") and os.path.isfile(os.path.join(at, "__init__.py")):
+                out.add(name)
+    return out
+
+
+class Run:
+    """What one run of a space's tests said: its exit code, and whether it counts (why: None) as one on the copy."""
+
+    def __init__(self, code, why):
+        self.code, self.why = code, why
+
+    @property
+    def green(self):
+        return self.code == 0 and self.why is None
+
+
+def number(c):
+    return naming.number_in("orders", c["name"]) or 0
+
+
+def surroundings(c, scratch, base):
+    """The process environment of a run in a copy: a scratch folder, a block of ports and a name for its containers no other run has."""
+    port, tag = FIRST_PORT + c["slot"] * PORTS, os.path.basename(scratch)
+    run = os.path.join(scratch, "run")
+    os.makedirs(run, mode=0o700, exist_ok=True)
+    return dict(base, TMPDIR=scratch, TMP=scratch, TEMP=scratch, XDG_RUNTIME_DIR=run, COMPOSE_PROJECT_NAME=tag.lower().replace("_", "-"),
+                COPY_ORDER=c["name"], COPY_PORT=str(port), COPY_PORTS="%d-%d" % (port, port + PORTS - 1), COPY_NAME=tag)
+
+
+def judged(told, trees, must=True):
+    """Why a run does not count, or None: trees: [(the space's name, its folder, the names of its modules)]."""
+    seen, asked = set(), {}
+    with contextlib.suppress(OSError), open(told, encoding="utf-8", errors="replace") as h:
+        for line in h:
+            module, _, at = line.rstrip("\n").partition("\t")
+            if at:
+                asked.setdefault(module, set()).add(at)
+    for space, folder, names in trees:
+        real = os.path.realpath(folder) + os.sep
+        for module in sorted(names & set(asked)):
+            out = sorted(at for at in asked[module] if not (os.path.realpath(at) + os.sep).startswith(real))
+            if out:
+                return "it loaded %s's module %s from %s, not from the copy at %s" % (space, module, out[0], folder)
+            seen.add(module)
+    if must and trees[0][2] and not seen & trees[0][2]:
+        return "it loaded none of %s's modules (%s), so nothing shows it tested them; spaces.%s.source says where they are" % (
+            trees[0][0], ", ".join(sorted(trees[0][2])[:4]), trees[0][0])
+    return None
+
+
+def tests(config, c, folder, test, base, out, minutes=None, args=(), others=(), of=None):
+    """Run a space's tests in a copy, and prove what they ran on. test: the command; base: the process environment; out: an open file for
+    what it says; others: [(space, folder)] whose modules must come from these folders too; of: the space whose suite it is, where it is
+    not the copy's own. -> Run"""
+    trees = [(n, f, set().union(*map(modules, roots)) if roots else set(), roots) for n, f, roots in (
+        (n, f, sources(f, config.spaces[n]["source"])) for n, f in [(of or c["space"], folder)] + list(others))]
+    trees[1:] = [(n, f, names - trees[0][2], roots) for n, f, names, roots in trees[1:]]       # a name both have is the suite's own
+    scratch = tempfile.mkdtemp(prefix="wo%d-" % number(c), dir=tempfile.gettempdir())
+    try:
+        told = os.path.join(scratch, "loaded-from")
+        env = surroundings(c, scratch, base)
+        first = [WITNESS] + [r for t in trees for r in t[3]]
+        env.update(PYTHONPATH=os.pathsep.join(first + [p for p in (base.get("PYTHONPATH"),) if p]), PWD=folder,
+                   COPY_WITNESS=told, COPY_MODULES=",".join(sorted(set().union(*(t[2] for t in trees)))))
+        line = test + "".join(" " + shlex.quote(a) for a in args)
+        out.write("$ %s   (in %s)\n" % (line, folder))
+        out.flush()
+        import versions
+        p = subprocess.Popen([sys.executable, versions.SPACECODE, "bash", "-c", line], stdin=subprocess.DEVNULL, stdout=out,
+                             stderr=subprocess.STDOUT, cwd=folder, env=env, start_new_session=True)
+        try:
+            code = p.wait(None if minutes is None else minutes * 60)
+        except subprocess.TimeoutExpired:
+            out.write("stopped after %d minutes\n" % minutes)
+            code = 124
+        finally:
+            versions.end(p)
+        return Run(code, judged(told, [t[:3] for t in trees]))
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
+def environment(config, o):
+    """The process environment an order's tests run in: its room's, with the libraries of the factory's list, else the caller's own."""
+    import versions
+    env = o.get("env") or versions.session_env(config, o.get("agent"))
+    if env and os.path.isdir(versions.prefix(config, env)):
+        return versions.surroundings(config, env)
+    return dict(os.environ, PYTHONNOUSERSITE="1")
+
+
+USAGE = """usage: factory copy <order>                       the folder of the order's own copy, and its branch
+       factory copy test <order> [arguments]      its space's tests there (spaces.<name>.test, the arguments after it),
+                                                  and whether the run counts: that they loaded the copy's own modules"""
+
+
+def _order(config, oid):
+    import board
+    orders = board.load(config.vault_dir).orders
+    o = orders.get(naming.find(orders, "orders", oid))
+    if o is None:
+        raise Refused("%s is no work order of the board" % oid)
+    if not o.get("copy"):
+        raise Refused("%s has no copy of its own: %s" % (oid, "it is made when the order is picked" if not o.get("picked_at") else
+                                                       "it works in its space's folder"))
+    if not os.path.isdir(path(config, o)):
+        raise Refused("the copy of %s is not there: %s; it is made again when the order is picked" % (oid, path(config, o)))
+    return o
+
+
+def body(argv, ctx):
+    """`factory copy`, through the guard every fleet command shares; an agent runs it in its own session."""
+    import board
+    import fleetlib
+    config = fleetlib.config()
+    try:
+        if argv[:1] == ["test"] and len(argv) > 1:
+            o = _order(config, argv[1])
+            who, _ = board.caller(config)
+            if who not in ("owner", o["agent"], config.inspector):
+                raise Refused("%s is %s's order: its tests are its agent's to run, or the inspector's" % (o["id"], o["agent"]))
+            c = o["copy"]
+            test = config.spaces[c["space"]]["test"]
+            if not test:
+                raise Refused("%s has no test command: spaces.%s.test in factory.toml, the owner's to write" % (c["space"], c["space"]))
+            sys.stdout.flush()
+            got = tests(config, c, path(config, o), test, environment(config, o), sys.stdout, args=argv[2:])
+            print("%s: exit %d; %s" % (o["id"], got.code, "it counts: its modules came from the copy" if got.why is None else
+                                       "IT DOES NOT COUNT: " + got.why))
+            raise SystemExit(got.code or (0 if got.why is None else 3))
+        if len(argv) == 1 and argv[0] not in ("-h", "--help"):
+            o = _order(config, argv[0])
+            print("%s\nbranch %s, from %s of %s; ports %d to %d" % (
+                path(config, o), o["copy"]["name"], o["copy"]["base"][:12], o["copy"]["space"],
+                FIRST_PORT + o["copy"]["slot"] * PORTS, FIRST_PORT + (o["copy"]["slot"] + 1) * PORTS - 1))
+            return
+        print(USAGE)
+        raise SystemExit(0 if argv[:1] in (["-h"], ["--help"]) else 2)
+    except (Refused, board.Refused, board.Unreadable) as problem:
+        fleetlib.refuse(str(problem))

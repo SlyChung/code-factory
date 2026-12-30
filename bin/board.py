@@ -870,7 +870,7 @@ def _given_to(rec, task, stem):
         raise Refused("owner: one task has one agent, not %r: what two do is two tasks" % (stem,))
     if (rec.tasks[task]["front"].get("state") == "done" or rec.tasks[task].get("left")) and naming.owner(task) != stem:
         raise Refused("owner: %s is over, and stays the agent's that worked it" % task)
-    at_work = sorted((o["id"] for o in rec.orders.values() if o.get("task") == task and o.get("status") in ("picked", "reported")), key=naming.sort_key)
+    at_work = sorted((o["id"] for o in rec.orders.values() if o.get("task") == task and o.get("status") in ("picked", "reported", "confirmed")), key=naming.sort_key)
     if at_work and naming.owner(task) != stem:
         raise Refused("owner: %s is %s, by %s: %s is given to another agent when none of its orders is picked or before the "
                       "inspector" % (at_work[0], rec.orders[at_work[0]]["status"], rec.orders[at_work[0]].get("agent"), task))
@@ -1172,7 +1172,7 @@ def _convert(vault, now, orders, who, extra):
 
 # ---------------------------------------------------------------- K2: an order's status, from its links
 
-STATUSES = ("new", "held", "open", "picked", "reported", "done", "stuck", "withdrawn")
+STATUSES = ("new", "held", "open", "picked", "reported", "confirmed", "done", "stuck", "withdrawn")      # confirmed: v2.0.0 (part 3, K2)
 MOVES = {                                   # (from, to): what moves it; no other move is taken
     ("new", "held"): "the kit", ("new", "open"): "the kit", ("open", "picked"): "pick",
     ("picked", "held"): "ask, run or wait", ("held", "open"): "the kit", ("picked", "reported"): "done",
@@ -1190,6 +1190,10 @@ MOVES = {                                   # (from, to): what moves it; no othe
     ("picked", "done"): "the kit: a mail order's letter filed; or checked: a merge order's commit recorded (v19.4)",
     ("stuck", "done"): "the kit: a mail order's letter filed",     # the fifth review of #44 (H1): stuck after filing
     ("held", "done"): "the kit: a gap order whose gap left the vault, or an extra order of one gap",
+    # v2.0.0 (part 3, K2): an order that worked in its own copy is done once the kit has merged it (bin/merging.py)
+    ("reported", "confirmed"): "rule", ("confirmed", "done"): "merge",
+    ("confirmed", "open"): "merge: a conflict or a red suite, back to its room",
+    ("confirmed", "stuck"): "merge: it came back too often, or the scan found what must not enter git",
 }
 # v20.3 (K2): the verbs each move is taken by; a move is taken only by the verb it names. Until v20.3 any verb took any
 # move the table held, so `pick` took reported -> picked (rule's move, for a denial) and the order was never ruled.
@@ -1204,6 +1208,7 @@ MOVED_BY = {
     ("picked", "done"): {"the kit", "checked", "done", INSTALL},    # done: a built order's report ends it
     ("stuck", "done"): {"the kit", INSTALL},
     ("held", "done"): {"the kit"},
+    ("reported", "confirmed"): {"rule"}, ("confirmed", "done"): {"merge"}, ("confirmed", "open"): {"merge"}, ("confirmed", "stuck"): {"merge"},
 }
 DENIAL_NOTE_WORDS = 150
 HELD_LIMIT_HOURS = 24
@@ -1445,13 +1450,16 @@ def add_order(vault, task, agent, now, who="orchestrator", after=(), covers=(), 
         return oid
 
 
-def pick(vault, oid, who, now, env=None):
-    """env (v2.0.0, part 2): the environment the agent's session runs on, which the order ends on."""
+def pick(vault, oid, who, now, env=None, copy=None):
+    """env (v2.0.0, part 2): the environment the agent's session runs on, which the order ends on. copy (part 3): its own copy of its
+    space (bin/copies.py)."""
     def apply(rec, o):
         _move(o, "picked", "pick", now)
         o.pop("env", None)                      # an earlier pick's: what it stands for may be gone
         if env:
             o["env"] = env
+        if copy:
+            o["copy"] = copy
         before = o.get("picked_at")
         o.setdefault("picked_at", now)          # v19.3 (K1): picked once, so the task after it nears opening
         if o.get("task") and not before and "list" not in o:   # v22.3 (K8): the list its task is on, kept from its first pick
@@ -1766,7 +1774,7 @@ def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reo
             o["phase"], o["frozen"] = "code", {"commit": report.get("commit") or (o.get("commits") or {}).get("tests"),
                                                "tests": report.get("tests", {})}
         else:
-            _move(o, "done", "rule", now)
+            _move(o, "confirmed" if o.get("copy") else "done", "rule", now)       # v2.0.0 (part 3, K2): its merge ends it
         sha = (o.get("report") or {}).get("commit")          # v2.0.0 (K4): the owner's own ruling says which report it is on, too
         ruling = {"verdict": verdict, "by": who, "at": now, **({"commit": sha} if sha else {}), **({"failed": failed} if verdict == "deny" else {})}
         o.setdefault("rulings", []).append({**ruling, **more.get("ruling", {})})
@@ -1775,7 +1783,7 @@ def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reo
             o["covers"] = coverable(rec, o)       # v2.0.0 (K4): what it was judged by, whatever its task lists later
         if verdict == "confirm":                  # v2.0.0 (K4): what the spec said when these tests were accepted
             _says(vault, rec, o, now)
-            if o["status"] == "done":
+            if o["status"] in ("done", "confirmed"):
                 extra = _behind(vault, rec, o, extra)
         if verdict == "confirm" and o.get("kind") == "tests":                  # the tests freeze onto the code order
             for c in rec.orders.values():
@@ -1908,7 +1916,7 @@ def withdraw(vault, oid, replaced_by, who, now):
         else:
             raise Refused("withdraw: %s is %s%s: only an order nobody has picked, or one stuck by denials, is withdrawn"
                           % (oid, o["status"], " by %s, not withdrawn from under its agent" % o.get("agent")
-                             if o["status"] in ("picked", "reported") else ""))
+                             if o["status"] in ("picked", "reported", "confirmed") else ""))
         new = rec.orders.get(replaced_by)
         if new is None or not new.get("task") or new.get("task") != o.get("task") or replaced_by == oid:
             raise Refused("withdraw: --replaced-by names a new order of %s, not %r" % (o.get("task"), replaced_by))
@@ -2035,6 +2043,8 @@ def free(vault, oid, who, now):
         if back:
             o["freed"] = True        # v22.2 (K1): its reporter's session was cleared while it was stuck
         o.pop("stuck", None)
+        if o.get("merge"):                      # v2.0.0 (part 3, K2): its comings back counted again
+            o["merge"]["back"] = 0
         o["denials_from"] = len(o.get("rulings") or [])     # the second review of #44 (F12): denials counted again
     _order_change(vault, oid, who, now, "free", apply)
 
@@ -2291,7 +2301,7 @@ def task_state(rec, task):
     """v19.2 (K8): a task's state worked out from its orders, or None for a task with none (it keeps its own). An order
     reported in its tests phase (a single order, or one in flight at the install) is still being worked: the task is
     claimed, never proposed done (the second review of #44, found with F2)."""
-    statuses = ["picked" if o["status"] == "reported" and phase_of(o) == "tests" else o["status"]
+    statuses = ["picked" if o["status"] == "reported" and phase_of(o) == "tests" else "reported" if o["status"] == "confirmed" else o["status"]
                 for o in task_orders(rec, task)]
     if not statuses:
         return None
@@ -3260,9 +3270,17 @@ def run(argv, config, who, now, out=print):
             why = theloop.pick_refused(config, who, a[1])
             if why:
                 raise Refused(why)
+        import copies
         import versions
-        pick(vault, a[1], who, now, env=versions.session_env(config, who) if who != "owner" else None)
+        try:                                       # v2.0.0 (part 3, K1): its own copy of its space, made or taken up again
+            copy, said = copies.for_pick(config, load(vault), a[1], now)
+        except copies.Refused as problem:
+            raise Refused("pick: %s" % problem)
+        pick(vault, a[1], who, now, env=versions.session_env(config, who) if who != "owner" else None, copy=copy)
         out("%s picked by %s" % (a[1], who))
+        if copy:
+            out("its work is done in its own copy, %s, on the branch %s, and nowhere else%s" % (
+                copies.path(config, {"copy": copy}), copy["name"], "; " + said if said else ""))
     elif name == "done" and len(a) >= 2:
         f = form(a, "done", ("--commit",), repeat=("--test",))
         tests = {}
@@ -3272,6 +3290,11 @@ def run(argv, config, who, now, out=print):
             k, v = pair.split("=", 1)
             tests[k.strip()] = v.strip()
         mine(config, f["order"], who, "done")
+        import copies
+        try:                                       # v2.0.0 (part 3, K1): what is ruled on and merged is its branch's newest
+            f["--commit"] = copies.to_report(config, load(vault).orders.get(f["order"]) or {}, f["--commit"])
+        except copies.Refused as problem:
+            raise Refused("done: %s" % problem)
         report_done(vault, f["order"], f["--commit"], tests, who, now)
         out("%s reported by %s" % (f["order"], who))
     elif name == "stuck" and len(a) >= 2:
@@ -3727,7 +3750,7 @@ def board_body(argv, ctx):
 
 GROUPS = (("picked", True), ("picked", False), ("open", True), ("open", "mail"), ("open", False), ("held", True),
           ("held", False),
-          ("reported", True), ("reported", False),
+          ("reported", True), ("reported", False), ("confirmed", True), ("confirmed", False),
           ("open", "merge"),        # the review of #46 (6), the owner's ruling: a verdict a trade waits for comes first
           ("stuck", True), ("stuck", False), ("new", True), ("new", False))
 
@@ -3837,7 +3860,7 @@ STAGE_STATUS = {                    # each floor stage maps to exactly one statu
 FLOOR_ONLY = ("number", "trade")    # the floor's names for the record's id and agent
 RECORD_ONLY = ("id", "agent", "status", "since", "after", "links", "covers", "report", "notes", "rulings", "stuck",
                "moves", "denials_from", "risk", "raised", "found_later", "stuck_from", "freed",
-               "list", "ended", "asked", "env")   # the record's own fields of an order; the rest are the floor's
+               "list", "ended", "asked", "env", "copy", "merge")   # the record's own fields of an order; the rest are the floor's
 
 
 def order_ids(vault):
@@ -4050,8 +4073,8 @@ def orders_done(vault, task, now, who="kit"):
         for o in task_orders(rec, task):
             if o["status"] == "reported":
                 o = json.loads(json.dumps(o))
-                _move(o, "done", "rule", now)
-                o.setdefault("moves", []).append({"from": "reported", "to": "done", "at": now, "by": who,
+                _move(o, "confirmed" if o.get("copy") else "done", "rule", now)
+                o.setdefault("moves", []).append({"from": "reported", "to": o["status"], "at": now, "by": who,
                                                   "how": "rule: done accepted"})
                 items.append(("orders", o))
         if items:

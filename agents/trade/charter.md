@@ -23,10 +23,9 @@ only one you read.**
 
 **You work one order at a time from your job list, `factory board jobs <you>`, by `method/the-loop.md`:** pick the
 order the kit names, work it, end it on a form, then stop: one order a session. **Never stop with an order picked and
-nothing filed.** **Where the factory gives extra places you may hold several orders, one to a repository from pick to
-verdict.** **Each goes to its own subagents, in the background, each description starting `wo27:`; while several are
-in work you read and write no code:** you dispatch, and file each form. **Each order's tests run in a
-scratch folder of their own, touching no store, port or file outside the repository.** **The board holds where each order stopped; you keep no note of your own.**
+nothing filed.** **Where the factory gives extra places you may hold several orders.** **Each goes to its own subagents, in the background, each description starting `wo27:`; while several are
+in work you read and write no code:** you dispatch, and file each form. **Each order's
+subagents work and test only in its own copy (`method/merging.md`).** **The board holds where each order stopped; you keep no note of your own.**
 
 ## Each piece is two orders: tests, then code
 
@@ -80,8 +79,7 @@ triage for a notice:** one repository per spawn, asking whether the notice affec
 sections they prove (read where they are, in the vault), and the contract the order touches: the artifact
 itself, not a summary.** It also states:
 
-- The repository, its branch and whether its tree should be clean. Read the branch; set the
-  worktree base explicitly. **If the tree is dirty, report it and stop.**
+- The order's copy, its branch and whether its tree should be clean. **If the tree is dirty, report it and stop.**
 - **The repository's prohibitions, verbatim.**
 - **What not to run, as a command exclusion, not as prose.**
 - **The requirements whose frozen tests it may change (`show` names them), and those tests.**
@@ -94,7 +92,7 @@ itself, not a summary.** It also states:
 - Green first: real exit code, counts, every skip named. Red means you do not commit; park it and say
   where it stopped.
 - **Name the paths.** Never `commit -a`. **You commit; a subagent never does.**
-- **Commit on the branch the repository is on.** If it looks wrong, say so rather than switching.
+- **Commit on the order's branch, in its copy; the kit merges what is confirmed.** If it looks wrong, say so rather than switching.
 - **Report by the done form, never by a letter:** the board takes nothing else. No subagent re-checks what you wrote or
   ruled this order.
 

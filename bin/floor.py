@@ -543,6 +543,9 @@ def cause_stands(config, f, now=None):
     if kind == "versions":                                     # v2.0.0 (part 2, K2): a change of version that waits
         import versions
         return bool(versions.read_state(config).get("waits"))
+    if kind == "merging":                                      # v2.0.0 (part 3, K2): a merge that cannot go on
+        import merging
+        return c.get("space") in config.spaces and bool(merging.read_state(config, c["space"]).get("waits"))
     if kind == "behind":                                       # a session on the environment of before
         import versions
         return c.get("agent") in config.agents and versions.behind(config, c["agent"])
@@ -1475,7 +1478,7 @@ PLANNER_PROMPTS = {
                  "it. When your work is filed, `factory board idle %(stem)s`: you are stopped, and started fresh for the "
                  "next job."),
 }
-PICKED_ONCE = ("picked", "reported", "done", "stuck")
+PICKED_ONCE = ("picked", "reported", "confirmed", "done", "stuck")
 
 
 def read_log(config):
@@ -1663,7 +1666,7 @@ def held_on_others(config, rec, tid):
         return None
     front, who = (rec.tasks.get(tid) or {}).get("front"), naming.owner(tid or "")
     held = spaces.holds(config, front, who, tid)
-    in_hand = any(o.get("task") == tid and o.get("status") in ("picked", "reported") for o in rec.orders.values())
+    in_hand = any(o.get("task") == tid and o.get("status") in ("picked", "reported", "confirmed") for o in rec.orders.values())
     return held if held and (in_hand or not spaces.to_put_right(config, front, who, tid)) else None
 
 

@@ -55,6 +55,7 @@ draft: M4-M6 settle the final names as each part is made to read it.
 | `factory` | the folder holding `factory.toml`, relative to the root | `"."` | the orchestrator's and the inspector's default dirs (`<factory>/orchestrator`, `<factory>/inspector`) |
 | `roots_dir` | `"_roots"` | same | overlays (vault side), fence's protected paths |
 | `tools_dir` | `"_tools"` | same | the factory's tools: the pinned hooks (`fence.pin_dir`), the meter, the update window |
+| `copies_dir` | `"_copies"` | none | v2.0.0 (part 3, K1): where each order's own copy of its space is, `<space>/<the order's full name>`; in no agent's folder and no space's |
 
 ## `[vault]`
 
@@ -176,7 +177,11 @@ and `a_b` are one name).
 | `dir` | `"<the room's dir>/<name>"` | its folder, at any depth in the room's `dir` or `also_dirs`; never the vault's, another agent's, or inside another space |
 | `branch` | `"main"` | the branch its merge trigger watches (v10; it was `agents.<stem>.branch`, which is refused now) |
 | `test` | none | the command that runs its whole suite; `factory check` names a space with none |
-| `orders_at_once` | 2 | how many orders it takes at once, from pick to merge. **Read, not yet used:** it takes one until each order works in a copy of its own (part 3, K1) |
+| `orders_at_once` | 2 | how many orders it takes at once, from pick to merge. One, whatever it says, where its orders have no copies of their own |
+| `own_copies` | `board.own_copies` | whether each order works in its own copy (v2.0.0, part 3, K1; `method/merging.md`); `false`: in the space's own folder, one at a time, merged by its trade |
+| `source` | found | the folders in it its modules are imported from, like `["src"]`; found: `src` where it holds a module, and the top. `[]`: it has none, so a run of its tests counts by its exit code alone |
+| `relies_on` | `[]` | the spaces it relies on. Its suite runs too before an order marked `contract` in one of them is merged |
+| `scan_allows` | `[]` | the paths in it the scan before a merge passes over, as `strict` writes them: invented keys in tests, a small sample |
 | `strict` | `[]` | the paths in it that make an order strict whatever its mark: `["store/", "*.sql"]`. A path ending in `/` is a folder; any other is matched as a file pattern (v22.2; it was `board.strict_paths`, which is refused now; the vault's own are `board.vault_strict`) |
 
 **A bare `factory check` names** each repository in a room's folder with no entry (`space.unlisted`), each space whose
@@ -546,6 +551,9 @@ into it, with the factory down.
 | `vault_strict` | `[]` | v2.0.0 (part 2, K1): the paths in the vault that make a change to it strict, as `spaces.<name>.strict` does for a repository. |
 | `answer_words` | 500 | v22.2 (K1): an order-inspector's answer past this many words is refused, and nothing is ruled. A whole number, 50 or more. |
 | `page_words` | 600 | v2.0.0 (part 2, K3): `factory check` names a space's page, its repository's `CLAUDE.md`, past this many words. A whole number, 100 or more. |
+| `own_copies` | `true` | v2.0.0 (part 3, K1): each order works in its own copy of its space, and the kit merges it; a space's own `own_copies` wins. |
+| `merges_before_stuck` | 3 | v2.0.0 (part 3, K2): the times an order may come back from its merge (a conflict, a red suite); at this many it is stuck. A whole number, 1 or more. |
+| `merge_minutes` | 60 | v2.0.0 (part 3, K2): how long one space's suite may take before a merge; past it the suite counts as red. A whole number, 1 or more. |
 | `second_look_denies` | all four | v22.2 (K4): what a new fault, in a part that did not change since the last ruling, must do to deny on a second look: `["loses data", "records something false", "stops for good", "security hole"]`. Take one out and that fault becomes a task instead; `[]`: none denies. |
 | `punch_limit` | 10 | v22.3 (K3): the open tasks a phase's punch list may hold; past it the phase does not close. The watcher takes a change up without a restart, and keeps its day, the old value and the new. A whole number, 0 or more. |
 | `punch_stall_hours` | 24 | v22.3 (K5): where the list alone holds a phase and has not shrunk in this many hours, halts and usage holds not counted, the owner is told once. |

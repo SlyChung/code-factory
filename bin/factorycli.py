@@ -28,7 +28,7 @@ SCRIPTS = {
 COMMANDS = ("init", "help") + tuple(SCRIPTS) + ("new", "retire", "runs", "run", "deny", "check", "trial", "monitor",
                                                "fresh", "watch", "mail", "table", "window", "order", "floor", "here",
                                                "poke", "standing", "mailbox", "mcp", "board", "ledger", "spec",
-                                               "housekeep", "rehearsal", "probe", "halt", "resume", "repair", "usage", "versions",
+                                               "housekeep", "rehearsal", "probe", "halt", "resume", "repair", "usage", "versions", "copy",
                                                "tracker")
 
 USAGE = """usage: factory <command> [arguments]
@@ -54,6 +54,8 @@ USAGE = """usage: factory <command> [arguments]
   repo-new <room> <name> ...        a new space: its repository and its [spaces.<name>]
   versions [show] | versions back   every library's one version and each room's environment; back: the set before this
                                     one in use again. A change is an order: factory board add version
+  copy <order> | copy test <order> [arguments]
+                                    an order's own copy of its space; its space's tests there
   runs [--list]                     the console: the run requests waiting, driven with the arrow keys
                                     (--list prints them, numbered; off a terminal, runs prints them)
   run <number|id> [--chain]  |  run --batch <name>
@@ -206,6 +208,9 @@ def run(command, argv, prog=None):
     if command == "spec":                # v19.3 (K6): a change order applied whole; the vault's, or the owner's
         import changeorder
         return fleetagent.main(prog or "factory spec", changeorder.spec_body, argv, agents_run_it=("vault",))
+    if command == "copy":                # v2.0.0 (part 3, K1): an order's own copy, and its tests there
+        import copies
+        return fleetagent.main(prog or "factory copy", copies.body, argv, agents_run_it=("trade", "inspector"))
     if command == "housekeep":           # v19.4 (K5): a trade's housekeeper, bounded by the kit; the trade's
         import housekeep
         return fleetagent.main(prog or "factory housekeep", housekeep.housekeep_body, argv, agents_run_it=("trade",))

@@ -136,7 +136,7 @@ class NewTests(Factory):
         self.assertEqual(self.read("readers/CLAUDE.md").split("\n", 1)[0], "@%s/readers.md" % self.P("vault/_roots"))
         settings = json.loads(self.read("readers/.claude/settings.json"))
         self.assertEqual(settings["model"], "sonnet")
-        self.assertEqual(settings["permissions"]["additionalDirectories"], [self.P("correspondence"), self.P("vault")])
+        self.assertEqual(settings["permissions"]["additionalDirectories"], [self.P("correspondence"), self.P("vault"), self.P("_copies")])
         self.assertNotIn("{{", json.dumps(settings))
         # v14 (K5): what the kit wrote is recorded, so verify can tell a hand edit from a change of factory.toml
         self.assertEqual(json.loads(self.read("_tools/fleet/settings/readers.json")), settings)

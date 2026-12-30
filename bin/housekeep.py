@@ -30,7 +30,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(HERE), "hooks"))
 import names as naming  # noqa: E402
 
 DAY = 86400
-LIVE = ("new", "open", "picked", "held", "reported")   # an order on a trade's list, or waiting for its verdict
+LIVE = ("new", "open", "picked", "held", "reported", "confirmed")   # an order on a trade's list, or waiting for its verdict
 STOPPED = "stopped"         # a stopped run's marker: the commit-msg hook refuses its late housekeeping commit
 STASH_MESSAGE = "factory: housekeeping past its time"
 USAGE = ('factory housekeep start | factory housekeep done [--fixed "<what>"]... [--behaviour "<path:line why>"]... '
@@ -114,6 +114,8 @@ def start(config, stem, now):
     if open_run(config, stem):
         raise Refused("housekeep start: %s has a run open; `factory housekeep done` first" % open_run(config, stem)[0])
     import board
+    import copies
+    import spaces
     rec = board.load(config.vault_dir)
     live = sorted(oid for oid, o in rec.orders.items() if o.get("agent") == stem and o.get("status") in LIVE)
     if live:
@@ -125,6 +127,9 @@ def start(config, stem, now):
         run = last.get(repo)
         if run and halt.elapsed(config, run["started"], now) < every_days * DAY:     # V20, the halt (H4)
             continue
+        name = spaces.name_of(config, repo)
+        if name and copies.on(config, name) and copies.commit(repo, "refs/heads/" + config.spaces[name]["branch"]) is None:
+            continue                               # v2.0.0 (part 3): nothing in it yet
         due.append(((run or {}).get("started", -1), repo))
     if not due:
         return None, "no housekeeper: each of your repositories was tidied within housekeeping.every_days (%d)" % (
@@ -133,16 +138,60 @@ def start(config, stem, now):
     if _git(repo, "status", "--porcelain").stdout.strip():
         return None, "no housekeeper: %s is not clean; housekeeping starts from a clean tree" % repo
     head = _git(repo, "rev-parse", "HEAD").stdout.strip()
+    own = _own_copy(config, repo, now)             # v2.0.0 (part 3, K1): the space's folder is the kit's alone
     deadline = now + minutes * 60
     with _locked(config) as runs:
         runs[repo] = {"trade": stem, "started": now, "head": head, "deadline": deadline, "outcome": "open",
-                      "returned": None, "ended": None}
+                      "returned": None, "ended": None, **own}
     marker = os.path.join(open_dir(config), record_name(repo))
     with open(marker + ".tmp", "w") as h:
         h.write("%d\n" % deadline)
     os.replace(marker + ".tmp", marker)
     return repo, "housekeeper: %s, from %s, until %s (housekeeping.minutes, %d)" % (
-        repo, head[:12], time.strftime("%H:%M", time.localtime(deadline)), minutes)
+        "%s, in its own copy %s" % (repo, own["copy"]) if own else repo, head[:12], time.strftime("%H:%M", time.localtime(deadline)), minutes)
+
+
+def _own_copy(config, repo, now):
+    """The copy a run works in, where the space's orders have copies: {"copy": its folder, "space", "branch"}, or {}."""
+    import copies
+    import spaces
+    name = spaces.name_of(config, repo)
+    if name is None or not copies.on(config, name):
+        return {}
+    s, branch = config.spaces[name], "housekeeping-" + time.strftime("%Y%m%d-%H%M%S", time.gmtime(now))
+    base = copies.commit(s["dir"], "refs/heads/" + s["branch"])
+    if base is None:
+        raise Refused("housekeep start: %s has no commit on its branch %s" % (name, s["branch"]))
+    c = {"space": name, "name": branch, "base": base, "slot": 0}
+    with copies.lock(config):
+        try:
+            copies._add(s, copies.path(config, {"copy": c}), c)
+        except copies.Refused as problem:
+            raise Refused("housekeep start: %s" % problem)
+    return {"copy": copies.path(config, {"copy": c}), "space": name, "branch": branch}
+
+
+def as_order(run):
+    """A run that worked in a copy, as copies.py and merging.py read an order."""
+    return {"id": run["branch"], "status": "confirmed", "agent": run["trade"], "since": run.get("ended"), "report": {"commit": run.get("commit")},
+            "copy": {"space": run["space"], "name": run["branch"], "base": run["head"], "slot": 0}}
+
+
+def to_merge(config, space):
+    """The runs recorded whose commit the kit has still to merge there: [(repository, run)]."""
+    return [(repo, run) for repo, run in sorted(last_runs(config).items()) if run.get("outcome") == "merging" and run.get("space") == space]
+
+
+def merged(config, repo, now, why=None):
+    """The kit has merged a run's commit, or will not: why."""
+    import copies
+    with _locked(config) as runs:
+        run = runs[repo] = dict(runs[repo], outcome="returned", **({"not_merged": why} if why else {}))
+    said = copies.take_away(config, as_order(run))
+    if why:
+        import floor
+        floor.find(config, "housekeeping " + repo, "what housekeeping committed in %s is not merged: %s%s" % (repo, why, "; " + said if said else ""),
+                   now, cause={"kind": "housekeeping", "until": now + DAY})
 
 
 def _put_back(repo):
@@ -170,7 +219,13 @@ def _stopped(config, repo, now):
     trade = (last_runs(config).get(repo) or {}).get("trade")
     picked = sorted(oid for oid, o in board.load(config.vault_dir).orders.items()
                     if o.get("agent") == trade and o.get("status") == "picked")
-    if picked:                                    # the second review of #46 (3): the tree holds an order's work too
+    run = last_runs(config).get(repo) or {}
+    if run.get("copy"):
+        import copies
+        said = _put_back(run["copy"])
+        left = "not put back" in said or copies.take_away(config, as_order(run))
+        said += "; " + left if isinstance(left, str) else ""
+    elif picked:                                  # the second review of #46 (3): the tree holds an order's work too
         said = "the tree left as it is: %s is picked there, so nothing is stashed" % ", ".join(picked)
     else:
         said = _put_back(repo)
@@ -218,8 +273,16 @@ def done(config, stem, now, fixed=(), behaviour=(), security=()):
                                       "quarantined, nothing changed" % repo)
             return g
         filed.append(board.add(config.vault_dir, "gaps", make, stem, now, why="housekeeping")["id"])
-    _close(config, repo, "returned", now, {"fixed": [" ".join(str(f).split()) for f in fixed],
+    if r.get("copy"):                              # v2.0.0 (part 3, K2): the kit merges what the trade committed there
+        import copies
+        _put_back(r["copy"])                       # what it did not commit is no part of it
+        newest = copies.commit(r["copy"], "refs/heads/" + r["branch"])
+        with _locked(config) as runs:
+            runs[repo] = dict(runs[repo], commit=newest)
+    _close(config, repo, "merging" if r.get("copy") and newest not in (None, r["head"]) else "returned", now, {"fixed": [" ".join(str(f).split()) for f in fixed],
                                            "behaviour": list(behaviour), "security": list(security), "gaps": filed})
+    if r.get("copy") and newest in (None, r["head"]):
+        copies.take_away(config, as_order(r))
     return filed
 
 

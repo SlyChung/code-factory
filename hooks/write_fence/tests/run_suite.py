@@ -2239,6 +2239,63 @@ def v21_1_front_door():
     set_window(None)
 
 
+def v2_0_0_copies():
+    """v2.0.0 (part 3, K1): a space whose orders have their own copies is written by the kit alone, a copy by the agent whose order it is
+    while it is picked, and by a subagent only in the first one it wrote to."""
+    config = os.path.join(ROOT, "copies.toml")
+    write_config(config)
+    with open(config, "a") as h:
+        h.write('\n[spaces.clocks]\nroom = "builders"\n[spaces.bells]\nroom = "builders"\nown_copies = false\n'
+                '[spaces.chimes]\nroom = "readers"\n[spaces.hands]\nroom = "readers"\n')
+    record_ = VAULT_DIR + "/Board/record"
+    for number, agent, status, space, copy in ((1, "builders", "picked", "clocks", True), (2, "builders", "picked", "clocks", True),
+                                               (3, "builders", "reported", "clocks", True), (4, "readers", "picked", "chimes", True),
+                                               (5, "readers", "picked", "hands", False)):
+        oid, task = "p1-t%d-wo%d-a-piece" % (number, number), "p1-t%d-%s" % (number, agent)
+        touch("%s/orders/%s.json" % (record_, oid), json.dumps(dict({"id": oid, "agent": agent, "status": status, "task": task}, **(
+            {"copy": {"space": space, "name": oid}} if copy else {}))))
+        touch("%s/tasks/p1-bell1/%s.json" % (record_, task), json.dumps({"id": task, "front": {"component": space}}))
+        touch("_copies/%s/%s/a.py" % (space, oid) if copy else "readers/hands/a.py")
+    for d in ("builders/clocks", "builders/bells", "readers/chimes", "readers/hands"):
+        touch(d + "/a.py")
+        os.makedirs(P(d + "/.git"), exist_ok=True)
+    one, two, three, four = ("_copies/%s/p1-t%d-wo%d-a-piece" % (s, n, n) for n, s in ((1, "clocks"), (2, "clocks"), (3, "clocks"), (4, "chimes")))
+    kw = {"config": config}
+    n = "v2.0.0 copies: "
+    W(n + "a trade writes in the copy of its picked order", "builders", P(one + "/b.py"), 0, **kw)
+    W(n + "and edits there", "builders", P(one + "/a.py"), 0, tool="Edit", **kw)
+    B(n + "and commits there", "builders", "cd %s && git add a.py && git commit -m 'p1-t1-wo1-a-piece: x'" % P(one), 0, **kw)
+    B(n + "and brings the branch in", "builders", "git -C %s merge main" % P(one), 0, **kw)
+    B(n + "and removes a file of it", "builders", "rm %s" % P(two + "/a.py"), 0, **kw)
+    W(n + "not in the space's own folder", "builders", P("builders/clocks/a.py"), 2, "COPIES", **kw)
+    B(n + "nor by a shell", "builders", "echo x > %s" % P("builders/clocks/a.py"), 2, "COPIES", **kw)
+    B(n + "nor by git", "builders", "git -C %s commit -m x" % P("builders/clocks"), 2, "COPIES", **kw)
+    B(n + "nor with git's own files", "builders", "rm -f %s" % P("builders/clocks/.git/HEAD"), 2, "COPIES", **kw)
+    B(n + "it reads there", "builders", "git -C %s log -3 && cat %s" % (P("builders/clocks"), P("builders/clocks/a.py")), 0, **kw)
+    W(n + "its note for its next session", "builders", P("builders/clocks/.factory/handoff.md"), 0, **kw)
+    W(n + "a space with copies off is written as before", "builders", P("builders/bells/a.py"), 0, **kw)
+    W(n + "beside the spaces, as before", "builders", P("builders/notes.txt"), 0, **kw)
+    W(n + "not in the copy of an order that is reported", "builders", P(three + "/a.py"), 2, "COPIES", **kw)
+    W(n + "nor of another agent's order", "builders", P(four + "/a.py"), 2, "COPIES", **kw)
+    W(n + "nor of no order", "builders", P("_copies/clocks/p1-t9-wo9-gone/a.py"), 2, "COPIES", **kw)
+    W(n + "nor beside the copies", "builders", P("_copies/a.py"), 2, "COPIES", **kw)
+    B(n + "nor takes one away", "builders", "rm -rf %s" % P(one), 2, "COPIES", **kw)
+    B(n + "nor its link to the repository", "builders", "rm %s" % P(one + "/.git"), 2, "COPIES", **kw)
+    for agent in ("inspector", "planner", "vault", "indexer", "millwright"):
+        W(n + "another agent writes in no copy", agent, P(one + "/a.py"), 2, "COPIES", **kw)
+    W(n + "an order begun before the copies ends where it is", "readers", P("readers/hands/a.py"), 0, **kw)
+    W(n + "and that alone", "readers", P("readers/chimes/a.py"), 2, "COPIES", **kw)
+    for sub, path, code in (("sub1", one, 0), ("sub1", one, 0), ("sub1", two, 2), ("sub2", two, 0), ("sub2", one, 2)):
+        W(n + "a subagent's one copy", "builders", P(path + "/a.py"), code, "COPIES", agent_id=sub, agent_type="implementation", **kw)
+    for cmd in ("worktree add ../x", "worktree remove x", "push origin HEAD", "push . HEAD:main", "update-ref refs/heads/main HEAD",
+                "remote add x /tmp/x", "symbolic-ref HEAD refs/heads/main", "gc"):
+        B(n + "git past the copy", "builders", "cd %s && git %s" % (P(one), cmd), 2, "COPIES", **kw)
+    for cmd in ("worktree list", "remote -v", "status", "diff main", "log --oneline main..HEAD"):
+        B(n + "git that reads", "builders", "cd %s && git %s" % (P(one), cmd), 0, **kw)
+    touch(record_ + "/orders/p1-t1-wo1-a-piece.json", "{")
+    W(n + "a record that cannot be read refuses", "builders", P(one + "/a.py"), 2, "FAIL_CLOSED", **kw)
+
+
 def v2_0_0_tracker():
     """v2.0.0 (part 5, K1): the owner's tracker: its key and the record of what is up are no agent's to write."""
     for name in ("tracker.key", "posts.json"):
@@ -3264,10 +3321,10 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v19_3_planner, review_45_planner, v19_4_verdict_hint, v19_4_housekeeper, review_46_housekeeper,
           review_46_inspector_subagents, review_49_gate, v20_halt, review_48_halt, review_48b_halt_text,
           review_48b_disguised, review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door,
-          v2_0_0_tracker)
+          v2_0_0_tracker, v2_0_0_copies)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3750
+CHECKS = 3795
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

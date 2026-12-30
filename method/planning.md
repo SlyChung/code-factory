@@ -71,7 +71,7 @@ missing and where you looked; stop at the first "no" for that part of the phase.
 | Already true in the code? | no order: record it against the requirement, with where it is true | next |
 | Can it be tested as written? | next | a `task` gap for the vault |
 | Does it touch more than one trade? | a task for each trade, this one its own part | one task |
-| Does a piece need another order's result? | linked after that order | a free order |
+| Does a piece need another order's result, or change the same part of the code as one? | linked after that order | a free order |
 
 - **Each piece is a tests order and a code order:** `factory board add order <task> <what-it-does> --covers <requirements>
   --after <wo>,... --text "<what you found>"` writes both, the code order after the tests order (one order in two phases

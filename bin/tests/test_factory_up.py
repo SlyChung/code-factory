@@ -333,7 +333,7 @@ class TestUp(Sandbox):
         got = json.loads(self.launched()["builders"]["activity"])
         self.assertEqual(got, {"type": "trade", "dir": os.path.join(root, "builders"), "kit": kit,
                                "mail": os.path.join(root, "correspondence"), "runs": os.path.join(root, "correspondence", "runs"),
-                               "vault": os.path.join(root, "docs", "vault"), "repos": [os.path.join(root, "builders", "parser")],
+                               "vault": os.path.join(root, "docs", "vault"), "repos": [os.path.join(root, "builders", "parser"), os.path.join(root, "_copies")],
                                "rules": [os.path.join(root, "builders", "CLAUDE.md"),
                                          os.path.join(root, "docs", "vault", "_roots", "builders.md")]})
         orch = json.loads(self.launched()["planner"]["activity"])

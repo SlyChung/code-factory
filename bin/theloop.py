@@ -300,6 +300,8 @@ def merge_orders(config, rec, now):
         return []
     out = []
     base = baselines(config)            # what the inspector checked before this factory
+    import merging
+    done = merging.merged(config)       # v2.0.0 (part 3, K2): the kit's own merges are of what it ruled on, and none makes an order
     for repo, commit in sorted(merge_records(config).items()):
         mine = sorted((o for o in rec.orders.values() if o.get("kind") == "merge" and o.get("repo") == repo),
                       key=lambda o: floor.number_of(o["id"]) or 0)
@@ -314,7 +316,7 @@ def merge_orders(config, rec, now):
                     continue        # the review of #46 (8): picked since the pass read the record; the next order follows
                 out.append((stem, "merge order %s moved to %s" % (o["id"], commit[:12])))
         elif commit != last:
-            number = board.add_merge_order(config.vault_dir, stem, repo, commit, last, floor.reserve_number(config, "merge"), now)
+            number = board.add_merge_order(config.vault_dir, stem, repo, commit, merging.past(done, repo, last), floor.reserve_number(config, "merge"), now)
             out.append((stem, "merge order %s: %s at %s" % (number, repo, commit[:12])))
     return out
 
@@ -494,7 +496,7 @@ def goes_on(o):
     for its verdict, and a merge order (an accepted order's merge). The owner's decision on #49 (V20): an answer order
     (a question put to the agent), and an order made from the owner's own letter. Anything else is new work, and
     waits."""
-    return (bool(o.get("picked_at")) or o.get("status") in ("picked", "reported")
+    return (bool(o.get("picked_at")) or o.get("status") in ("picked", "reported", "confirmed")
             or o.get("kind") in ("merge", "question") or bool(o.get("owner")))
 
 
@@ -1969,7 +1971,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                     typed_now.add(stem)
                     state.setdefault("told", {}).setdefault(stem, []).append(told_key(o))
                 out.append((stem, "%s %s" % (oid, what)))
-            if s in ("held", "stuck", "done", "open"):
+            if s in ("held", "stuck", "done", "open", "confirmed"):      # confirmed: the kit merges it, and its session is free
                 ended.append("%s %s" % (oid, s))
                 track.pop(oid)
                 continue
@@ -1983,7 +1985,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         for e in mine[picks[-1]:] if picks else mine:     # v21.5: picked and ended between two passes: it ends the
             o = rec.orders.get(e.get("id") or "") or {}
             if (e.get("what") in ENDINGS and o.get("agent") == stem and places.is_work(o)
-                    and o["status"] in ("held", "stuck", "done", "open")     # session too, freed again by now or not
+                    and o["status"] in ("held", "stuck", "done", "open", "confirmed")     # session too, freed again by now or not
                     and not [x for x in ended if x.split()[0] == o["id"]]):
                 ended.append("%s %s" % (o["id"], o["status"]))
         if not work:

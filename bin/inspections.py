@@ -25,6 +25,7 @@ import shlex
 import time
 
 import board
+import copies
 import specreqs
 import names as naming  # noqa: E402  (hooks/, on the path from vaultnotes)
 
@@ -939,6 +940,8 @@ def brief(config, oid, now=None, start=False):
         out.append("commit: %s" % report["commit"])
     else:                                                 # a check order's: the kit made it, and reported no commit
         out.append("commit: none was reported: read it at the repository's newest%s, and name that commit" % _newest(config, path))
+    if o.get("copy"):
+        out += _confirmed_before(config, o)
     if frozen.get("commit"):
         out.append("tests accepted at: %s" % frozen["commit"])
     tests = dict(frozen.get("tests") or {}, **(report.get("tests") or {}))
@@ -1021,7 +1024,14 @@ def work_brief(config, rec, o):
     out = ["%s: %s order of %s, in work by %s" % (o["id"], {MET: "a check", TESTS: "a tests", CODE: "a code"}[asked],
                                                   o.get("task") or "no task", o.get("agent")),
            "repository: %s%s" % (name or "not named", " at %s" % path if path else "")]
-    if space:
+    copy = copies.path(config, o)
+    if copy:                                              # v2.0.0 (part 3, K1)
+        out.append("work only in: %s, on the branch %s: the order's own copy. Never in %s itself: only the kit writes there" % (
+            copy, o["copy"]["name"], path or name))
+        out.append("its tests: `factory copy test %s [arguments]`, which says whether the run counts%s" % (
+            o["id"], "" if space.get("test") else "; it has no test command yet: as its page says"))
+        out += _came_back(config, o)
+    elif space:
         out.append("branch: %s. Its tests: %s" % (space["branch"], space["test"] or "as its page says"))
     if o.get("env"):
         import versions
@@ -1055,6 +1065,28 @@ def work_brief(config, rec, o):
     if space:
         out.append("What you change that the page states, change on the page in the same commit; add nothing else to it.")
     return out
+
+
+def _came_back(config, o):
+    """What its merge sent an order back for, for the one who puts it right, [line]."""
+    m = o.get("merge") or {}
+    if not m.get("back"):
+        return []
+    branch = (config.spaces.get(o["copy"]["space"]) or {}).get("branch")
+    return ["came back from its merge (%d of %d): %s. %s, and change no more than it takes to fit: only that is inspected again" % (
+        m["back"], config.board["merges_before_stuck"], m["why"], "%s is merged into its branch already: put it right there" % branch if m.get("result")
+        else "Merge %s into its branch, in its copy, and put it right there" % branch)]
+
+
+def _confirmed_before(config, o):
+    """v2.0.0 (part 3, K2): what is inspected of an order its merge sent back: only what its room changed since, [line]."""
+    m = o.get("merge") or {}
+    if not m.get("back") or not m.get("confirmed"):
+        return []
+    was, branch = m.get("result") or m["confirmed"], config.spaces[o["copy"]["space"]]["branch"]
+    return ["confirmed before, at %s, and sent back by its merge: %s" % (m["confirmed"][:12], m["why"]),
+            "inspect only what changed since: `git log -p --remerge-diff %s..%s --not %s` in the repository. The rest is confirmed, and what %s "
+            "brought in was judged on its own order" % (was[:12], (o.get("report") or {}).get("commit", "")[:12], branch, branch)]
 
 
 def _said(task):

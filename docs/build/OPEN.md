@@ -469,6 +469,22 @@ K3, a space's page:
 
 Until decided: as built.
 
+### Q46 · Choices made building v2.0.0's part 3 (2026-12-30, for the owner to check)
+
+K1 and K2, own copies and the merge:
+
+- **A tests order merges before its code order,** and a clean merge with a green suite is not inspected again (the brief's own two).
+- **An order picked before this release ends as it began:** in its space's folder. Everything goes by the order's own `copy` field.
+- **The millwright still writes a space's `CLAUDE.md` in its own folder,** the one agent's write there, as its rules-edit job needs it.
+- **A merge with nothing to test waits.** A space with no test command keeps its confirmed orders waiting, and Health says so; the
+  brief says the branch is never red, and nothing would show it.
+- **What the scan finds makes the order stuck, not sent back:** whether a found key is real is the owner's to say.
+- **The scan reads every commit of the order's branch,** not only the end: what one adds and the next takes out is pushed too.
+- **A trade's housekeeper has a copy as well,** though the brief speaks of orders: the space's folder is written only by the kit.
+- **A housekeeping commit that conflicts or is red is not put back to the trade.** It stays on its branch, Health names it, and the
+  next housekeeping starts afresh: it is tidying, and nobody waits for it.
+- **The witness of what a run loaded is for Python.** Another language's suite counts by its exit code (`source = []`).
+
 ## Closed
 
 - **Q41 · A `factory down` during a long start** (raised by the reviews of v21.9 → closed v21.10, 2026-12-26): built, in a

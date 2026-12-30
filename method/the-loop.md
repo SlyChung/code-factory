@@ -24,7 +24,8 @@
 Where `board.extra_places_max` is set, the kit moves extra places each pass from where the week will land, and a
 trade or the inspector may hold more than one order in work:
 
-- **One order to a repository, from its pick to its verdict.** A second pick there is refused, by name.
+- **As many orders to a space as its `orders_at_once` (2), from pick to merge,** each in its own copy (`method/merging.md`); one,
+  where copies are off. A further pick there is refused, by name.
 - **A report no longer waits.** Pick the next order at once; a pick that needs a place there is none of is refused,
   naming what holds the places, and the kit tells you when one frees. A denial comes back first.
 - **Pick every order the kit names, in the order named,** hand each to its own background subagents, then end your
@@ -33,8 +34,7 @@ trade or the inspector may hold more than one order in work:
   subagent's description starting with its order (`wo27: ...`) and its brief with `factory board brief wo27`, which prints
   the order, its requirements and its space's page. **While more than one order is in work you read no
   code and write none:** you start subagents, read what they return, and file each order's form by itself.
-- **Tests do not share.** Each order's tests run in their own scratch folder and touch no store, port or file outside
-  their repository.
+- **Tests do not share.** Each order's run in its copy, by `factory copy test <wo>`, and touch no store, port or file outside it.
 - The kit clears your session only once nothing is in work. A trade past its context's threshold is named no new order
   until then, and a pick is refused. An inspector past its cap, or a trade whose reports wait too long, is cleared before; the new session is
   told each order in work and takes each up from `factory board show <wo>`.
@@ -76,8 +76,8 @@ factory board done <wo> --commit <sha> --test <requirement>=<test> [--test ...]
 ```
 
 - **One `--test` for each requirement the order covers,** naming the test that proves it.
-- **The commit is the one the work is in,** on the branch the repository is on.
-- The order goes to the inspector's list. **Stop, and stay in this session until the verdict, or
+- **The commit is the one the work is in,** on the order's own branch.
+- The order goes to the inspector's list; the kit merges what it confirms, and sends back what does not fit (`method/merging.md`). **Stop, and stay in this session until the verdict, or
   `board.verdict_wait_minutes`.** A denial past `board.denials_before_stuck` (the second, by default) makes the order
   stuck; the planner writes its replacement.
 

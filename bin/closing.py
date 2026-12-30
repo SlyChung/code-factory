@@ -1185,7 +1185,7 @@ def _needs(config, c):
 def under_way(rec, o):
     """Whether an order's work is begun and not over: in its agent's hands or before the inspector, or picked once and held
     on what it asked, or back on its list."""
-    return o.get("kind") != "built" and (o.get("status") in ("picked", "reported") or (
+    return o.get("kind") != "built" and (o.get("status") in ("picked", "reported", "confirmed") or (
         o.get("status") in ("held", "open") and bool(o.get("picked_at"))))
 
 

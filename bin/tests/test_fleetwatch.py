@@ -71,6 +71,8 @@ def make_repository(path):
 
 
 class Watch(unittest.TestCase):
+    OWN_COPIES = False           # v2.0.0 (part 3): whether its spaces' orders each work in a copy; the toy's repositories have no commit
+
     def setUp(self):
         self.root = os.path.realpath(tempfile.mkdtemp(prefix="fleet-watch-"))
         self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
@@ -102,7 +104,7 @@ class Watch(unittest.TestCase):
         for name, s in self.spaces.items():
             if "[agents.%s]" % s["room"] in text:
                 make_repository(os.path.join(self.root, s.get("dir") or os.path.join(s["room"], name)))
-                text += "\n[spaces.%s]\n" % name + "".join("%s = %s\n" % (k, json.dumps(v)) for k, v in s.items())
+                text += "\n[spaces.%s]\n" % name + "".join("%s = %s\n" % (k, json.dumps(v)) for k, v in dict({} if self.OWN_COPIES else {"own_copies": False}, **s).items())
         with open(self.toml, "w") as h:
             h.write(text)
 

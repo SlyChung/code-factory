@@ -155,6 +155,7 @@ COVERS = {
     "mail": KIT_PAGES,
     "examples": ("tests/test_v20_names.py", "tests/test_toy_factory.py"),
     "docs": ("tests/test_agents.py", "tests/test_public_docs.py"),
+    "bin/letters": ("bin/tests/test_letter_time.py", "bin/tests/test_v2_0_0_merging.py"),
     "upgrades": ("bin/tests/test_v2_0_0_versions.py", "bin/tests/test_v20_install.py"),
     "run_tests.py": ("tests/test_run_tests.py", "tests/test_v20_2_test_command.py", "tests/test_v22_1_fast_tests.py"),
     ".github": ("tests/test_v22_1_fast_tests.py",),

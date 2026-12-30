@@ -1,0 +1,571 @@
+#!/usr/bin/env python3
+"""merging.py -- v2.0.0 (part 3, K2): the kit merges each order's work, one at a time for each space.
+
+An order that worked in its own copy (bin/copies.py) is not over when it is confirmed: it is `confirmed`, and done once it is merged. In
+the copy, from the commit that was confirmed, the kit:
+
+  1. brings in the space's branch, if it has moved;
+  2. scans every file the merge would bring into the branch, those of each commit on the way too, for secrets and for data;
+  3. runs the space's whole suite there; for an order marked `contract`, the suite of each space that relies on it too;
+  4. moves the space's branch on to what was tested, only ever forward.
+
+So the space's branch is never red, and nothing reaches it that was not confirmed, or made by the kit from what was. A conflict or a red
+suite puts the order back on its room's list, first, saying which; that is no denial. board.merges_before_stuck times for one order is
+stuck. What the scan finds stops the order for the vault and the owner to decide: a place and a kind, never the value.
+
+A process of its own does it, one for each space, begun by the watcher; the record beside the versions', in <tools_dir>/merging/:
+  <space>.json   what is under way: {"order", "before", "result"} written before the branch moves, and {"waits"} when it cannot go on
+  <space>.lock   held by the process that works; it goes with it
+  <space>.log    what the merges and the suites said
+  merged.jsonl   a line for each merge: the commits before and after, so the inspector gets no merge order for what it ruled on
+Stopped anywhere and begun again, it does the steps over, and the last one only if the branch has not moved to the result.
+Standard library only.
+"""
+import contextlib
+import fcntl
+import fnmatch
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [p for p in (HERE, os.path.join(os.path.dirname(HERE), "hooks")) if p not in sys.path]
+import copies  # noqa: E402
+import names as naming  # noqa: E402
+
+RETRY_SECONDS = 300          # after a merge that could not go on
+MOST_LOOKS = 5               # the times the branch may move during a merge's suite before it waits for the next pass
+ME = ("-c", "user.name=factory", "-c", "user.email=factory@localhost", "-c", "commit.gpgsign=false", "-c", "rerere.enabled=false",
+      "-c", "merge.conflictStyle=merge", "-c", "core.editor=true")
+
+
+class Waits(Exception):
+    """The merge cannot go on now, and it is nothing of the order's: tried again by itself."""
+
+
+class Back(Exception):
+    """The order goes back to its room. kind: conflict or suite."""
+
+    def __init__(self, kind, why):
+        super().__init__(why)
+        self.kind = kind
+
+
+class Found(Exception):
+    """The scan found what must not enter git: [(place, kind)]."""
+
+
+def folder(config):
+    return os.path.join(config.at_root(config.layout["tools_dir"]), "merging")
+
+
+def _file(config, space, end):
+    return os.path.join(folder(config), space + end)
+
+
+def read_state(config, space):
+    try:
+        with open(_file(config, space, ".json"), encoding="utf-8") as h:
+            got = json.load(h)
+        return got if isinstance(got, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def write_state(config, space, state):
+    os.makedirs(folder(config), exist_ok=True)
+    at = _file(config, space, ".json")
+    with open(at + ".tmp", "w", encoding="utf-8") as h:
+        json.dump(state, h, sort_keys=True)
+        h.flush()
+        os.fsync(h.fileno())
+    os.replace(at + ".tmp", at)
+
+
+@contextlib.contextmanager
+def only_one(config, space):
+    """Yields whether this space's merges are ours."""
+    os.makedirs(folder(config), exist_ok=True)
+    with open(_file(config, space, ".lock"), "a") as h:
+        try:
+            fcntl.flock(h, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+            return
+        yield True
+
+
+@contextlib.contextmanager
+def same_versions(config):
+    """No change of a library's version is made meanwhile, and none is under way: what is tested here is what is in use after it. Merges
+    of several spaces go on beside each other."""
+    import versions
+    os.makedirs(versions.folder(config), exist_ok=True)
+    with open(os.path.join(versions.folder(config), "lock"), "a") as h:
+        fcntl.flock(h, fcntl.LOCK_SH)
+        yield
+
+
+# ---------------------------------------------------------------- what waits, and what was merged
+
+def waiting(rec, space):
+    """The orders to merge there, the one confirmed first ahead."""
+    return sorted((o for o in rec.orders.values() if o.get("status") == "confirmed" and (o.get("copy") or {}).get("space") == space),
+                  key=lambda o: (o.get("since") or 0, naming.sort_key(o["id"])))
+
+
+def merged(config):
+    """{(repository, the commit before): the commit after} of each of the kit's own merges."""
+    out = {}
+    with contextlib.suppress(OSError), open(os.path.join(folder(config), "merged.jsonl"), encoding="utf-8", errors="replace") as h:
+        for line in h:
+            with contextlib.suppress(ValueError, KeyError, TypeError):
+                m = json.loads(line)
+                if m.get("ruled"):
+                    out[m["repo"], m["before"]] = m["after"]
+    return out
+
+
+def past(done, repo, commit):
+    """The commit the branch stood at after the kit's own merges that followed this one: the inspector ruled on each of those."""
+    seen = set()
+    while (repo, commit) in done and commit not in seen:
+        seen.add(commit)
+        commit = done[repo, commit]
+    return commit
+
+
+def _say_merged(config, line):
+    at = os.path.join(folder(config), "merged.jsonl")
+    with contextlib.suppress(OSError), open(at, encoding="utf-8") as h:
+        for had in h:
+            with contextlib.suppress(ValueError):
+                if json.loads(had).get("after") == line["after"] and json.loads(had).get("order") == line["order"]:
+                    return
+    with open(at, "a", encoding="utf-8") as h:
+        h.write(json.dumps(line, sort_keys=True) + "\n")
+
+
+# ---------------------------------------------------------------- the scan
+
+DATA_NAMES = ("*.db", "*.sqlite", "*.sqlite3", "*.db3", "*.mdb", "*.accdb", "*.parquet", "*.feather", "*.pkl", "*.pickle", "*.dump", "*.sql.gz",
+              "*.bak", "*.pcap", "*.p12", "*.pfx", "*.jks", "*.keystore", "*.kdbx")
+DATA_STARTS = (b"SQLite format 3\0", b"PAR1", b"PGDMP")
+MOST_BYTES = 5 * 1024 * 1024
+KEY_RE = re.compile(rb"-----BEGIN (?:[A-Z]+ )*PRIVATE KEY(?: BLOCK)?-----|\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{40,}|"
+                    rb"\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{32,}|\bxox[abprs]-[A-Za-z0-9-]{20,}|\bAIza[0-9A-Za-z_-]{35}\b|\bglpat-[A-Za-z0-9_-]{20,}")
+
+
+def _allowed(path, allows):
+    return any(path == a.rstrip("/") or path.startswith(a.rstrip("/") + "/") or fnmatch.fnmatchcase(path, a) for a in allows)
+
+
+def scan(config, space, where, before, after):
+    """[(place, kind)]: what the commits after `before`, to `after`, would bring into git that must not be there. Each file as each of those
+    commits has it: what one adds and the next takes out is in the history too."""
+    import never_served
+    import outgoing
+    allows = config.spaces[space]["scan_allows"]
+    got = copies.git(where, "-c", "core.quotePath=false", "rev-list", "--objects", after, "^" + before)
+    if got.returncode:
+        raise Waits("git cannot list what would be merged: %s" % got.stderr.strip()[-200:])
+    new = [line.split(" ", 1) for line in got.stdout.split("\n") if " " in line]
+    kinds = subprocess.run(["git", "-C", where, "cat-file", "--batch-check=%(objecttype) %(objectsize)"], input="\n".join(b for b, _ in new) + "\n",
+                           capture_output=True, text=True).stdout.split("\n")
+    blobs = sorted((path, blob, int(k.split()[1])) for (blob, path), k in zip(new, kinds) if k.startswith("blob "))
+    known = set()
+    for path in [p for p, near in outgoing.secret_files(config).items() if near]:
+        with contextlib.suppress(OSError, ValueError):
+            known |= {v.encode() for v in outgoing._values(path) if len(v) >= 8}
+    out = []
+    for path, blob, size in blobs:
+        if _allowed(path, allows):
+            continue
+        kind, name = None, os.path.basename(path).lower()
+        if never_served.secret_name(name) and not name.endswith(outgoing.NO_SECRETS):
+            kind = "a file that holds secrets, by its name"
+        elif any(fnmatch.fnmatchcase(name, p) for p in DATA_NAMES):
+            kind = "a file of data, by its name"
+        elif size > MOST_BYTES:
+            kind = "a file of %d MB: data, or something built" % (size // 1024 // 1024)
+        else:
+            text = subprocess.run(["git", "-C", where, "cat-file", "blob", blob], capture_output=True, stdin=subprocess.DEVNULL).stdout
+            line = lambda at: ":%d" % (text.count(b"\n", 0, at) + 1)  # noqa: E731, B023
+            m = KEY_RE.search(text)
+            if text.startswith(DATA_STARTS):
+                kind = "a file of data"
+            elif m:
+                path, kind = path + line(m.start()), "a key, by its shape"
+            else:
+                at = min((text.find(v) for v in known if v in text), default=None)
+                if at is not None:
+                    path, kind = path + line(at), "a value of one of the factory's secret files"
+        if kind:
+            sha = copies.git(where, "log", "--format=%h", "--find-object=" + blob, after, "^" + before).stdout.split()
+            out.append((path + (" (commit %s)" % sha[-1] if sha else ""), kind))
+    return out
+
+
+# ---------------------------------------------------------------- one merge
+
+def _ready(config, space):
+    """The space's folder takes the merge: raises Waits, saying what is in the way."""
+    import spaces
+    s = config.spaces[space]
+    why = spaces.why_not(config, space)
+    if why:
+        raise Waits(why)
+    on = copies.git(s["dir"], "symbolic-ref", "--quiet", "HEAD").stdout.strip()
+    if on != "refs/heads/" + s["branch"]:
+        raise Waits("%s, its own folder, is not on its branch %s: check it out there, `git -C %s switch %s`" % (s["dir"], s["branch"], s["dir"], s["branch"]))
+    dirty = copies.git(s["dir"], "status", "--porcelain", "--untracked-files=no").stdout.split("\n")[0]
+    if dirty.strip():
+        raise Waits("%s, its own folder, has changes nobody committed (%s): only the kit writes there; commit or undo them" % (s["dir"], dirty.strip()))
+    return s
+
+
+def _copy_at(config, o, commit):
+    """The order's copy, clean, at that commit and on no branch."""
+    c, s = o["copy"], config.spaces[o["copy"]["space"]]
+    at = copies.path(config, o)
+    with copies.lock(config):
+        if not copies._of(at, s["dir"]):
+            if os.path.lexists(at):
+                os.rename(at, "%s.broken-%d" % (at, time.time()))
+            copies._add(s, at, c)
+    for args in (("merge", "--abort"), ("checkout", "-q", "-f", "--detach", commit), ("clean", "-qffdx")):
+        got = copies.git(at, *args)
+        if got.returncode and args[0] != "merge":
+            raise Waits("the copy of %s cannot be put at %s: %s" % (o["id"], commit[:12], got.stderr.strip()[-200:]))
+    return at
+
+
+def _bring_in(config, space, o, at, tip):
+    """1. The space's branch brought into the copy. -> the commit that would be merged."""
+    s = config.spaces[space]
+    here = copies.commit(at)
+    if copies.git(at, "merge-base", "--is-ancestor", tip, here).returncode == 0:
+        return here
+    got = copies.git(at, *ME, "merge", "-q", "--no-edit", "--no-ff", "--no-verify", "-m", "Merge %s into %s" % (s["branch"], o["copy"]["name"]), tip)
+    if got.returncode:
+        both = copies.git(at, "diff", "--name-only", "--diff-filter=U").stdout.split()
+        copies.git(at, "merge", "--abort")
+        if not both:
+            raise Waits("git could not merge %s: %s" % (s["branch"], (got.stderr or got.stdout).strip()[-200:]))
+        raise Back("conflict", "it conflicts with what %s holds now, in %s" % (s["branch"], ", ".join(both[:6]) + (
+            " and %d more" % (len(both) - 6) if len(both) > 6 else "")))
+    if os.path.exists(os.path.join(at, ".gitmodules")):
+        subprocess.run(["sh", "-c", copies.SUBMODULES, "sh", s["dir"]], cwd=at, capture_output=True, stdin=subprocess.DEVNULL)
+    return copies.commit(at)
+
+
+def _surroundings(config, space):
+    """The process environment of a space's suite: its room's libraries as they are now."""
+    import versions
+    env = ((versions.read_state(config).get("now") or {}).get("rooms") or {}).get(config.spaces[space]["room"])
+    if env and os.path.isdir(versions.prefix(config, env)):
+        return versions.surroundings(config, env)
+    return dict({k: v for k, v in os.environ.items() if k != "PYTHONPATH"}, PYTHONNOUSERSITE="1")
+
+
+def _suites(config, space, o, at):
+    """3. The space's suite on what would be merged, and that of each space that relies on it. Raises Back, or Waits."""
+    import versions
+    minutes, s, c = config.board["merge_minutes"], config.spaces[space], o["copy"]
+    log = _file(config, space, ".log")
+
+    def one(name, where, others):
+        with open(log, "a", encoding="utf-8") as out:
+            got = copies.tests(config, c, where, config.spaces[name]["test"], _surroundings(config, name), out, minutes=minutes, others=others, of=name)
+        if got.code:
+            versions.filled_up(log, tempfile.gettempdir(), at)
+        if got.code == 124:
+            return "it was stopped after %d minutes (board.merge_minutes)" % minutes
+        return "it failed (exit %d): %s" % (got.code, versions.tail(log)) if got.code else got.why and "it does not count: " + got.why
+
+    if not s["test"]:
+        raise Waits("it has no test command (spaces.%s.test), so nothing shows a merge leaves it working: the owner writes one" % space)
+    try:
+        why = one(space, at, ())
+        if why:
+            raise Back("suite", "the suite of %s, with the newest %s in it: %s" % (space, s["branch"], why))
+        if "contract" in set(o.get("risk") or []) | set(o.get("raised") or []):
+            for name, other in config.spaces.items():
+                if space not in other["relies_on"]:
+                    continue
+                if not other["test"]:
+                    raise Waits("%s relies on it and has no test command (spaces.%s.test)" % (name, name))
+                with tempfile.TemporaryDirectory(prefix="merging-") as tmp:
+                    there = os.path.join(tmp, name)
+                    got = subprocess.run(["git", "clone", "-q", "--shared", "--branch", other["branch"], other["dir"], there],
+                                         capture_output=True, text=True, stdin=subprocess.DEVNULL)
+                    if got.returncode:
+                        raise Waits("no copy of %s, which relies on it, could be made: %s" % (name, got.stderr.strip()[-200:]))
+                    why = one(name, there, [(space, at)])
+                if why:
+                    raise Back("suite", "the suite of %s, which relies on %s: %s" % (name, space, why))
+    except versions.Waits as problem:
+        raise Waits(str(problem))
+
+
+def merge(config, o, now, stop=lambda: None):
+    """Merge a confirmed order. -> (the branch's commit before, and after). Raises Back, Found or Waits; stop() raises where a halt began."""
+    space = o["copy"]["space"]
+    s = _ready(config, space)
+    confirmed = copies.commit(s["dir"], (o.get("report") or {}).get("commit") or "-")
+    if confirmed is None:
+        raise Waits("the commit %s was confirmed at is not in %s" % (o["id"], space))
+    branch = "refs/heads/" + s["branch"]
+    for _ in range(MOST_LOOKS):
+        tip = copies.commit(s["dir"], branch)
+        at = _copy_at(config, o, confirmed)
+        result = _bring_in(config, space, o, at, tip)
+        found = scan(config, space, at, tip, result)
+        if found:
+            raise Found(found)
+        if result != tip:
+            try:
+                _suites(config, space, o, at)
+            except Back as problem:
+                problem.result = result
+                raise
+        stop()
+        if copies.commit(s["dir"], branch) != tip:
+            continue
+        _ready(config, space)
+        write_state(config, space, {"order": o["id"], "before": tip, "result": result, "at": now})
+        if result != tip:
+            got = copies.git(s["dir"], "merge", "-q", "--ff-only", "--no-verify", result)
+            if copies.commit(s["dir"], branch) != result:
+                raise Waits("%s could not be moved on to %s: %s" % (s["branch"], result[:12], (got.stderr or got.stdout).strip()[-200:]))
+        return tip, result
+    raise Waits("its branch %s moved %d times while its suite ran" % (s["branch"], MOST_LOOKS))
+
+
+# ---------------------------------------------------------------- what becomes of the order
+
+def _was_moved(config, space, state):
+    """Whether the branch holds the result a stopped process had written down before it moved it."""
+    s = config.spaces[space]
+    return bool(state.get("result")) and copies.git(s["dir"], "merge-base", "--is-ancestor", state["result"], "refs/heads/" + s["branch"]).returncode == 0
+
+
+def _done(config, o, before, after, now):
+    import board
+    space = o["copy"]["space"]
+    if before != after:
+        _say_merged(config, {"t": now, "order": o["id"], "space": space, "repo": config.spaces[space]["dir"], "before": before, "after": after,
+                             "confirmed": o.get("since"), "back": (o.get("merge") or {}).get("back") or 0, "ruled": True})
+
+    def apply(rec, x):
+        board._move(x, "done", "merge", now)
+        x["merge"] = dict(x.get("merge") or {}, before=before, commit=after, at=now)
+    board._order_change(config.vault_dir, o["id"], "kit", now, "merge", apply)
+    copies.take_away(config, o)
+
+
+def _back(config, o, problem, now):
+    """The order goes back to its room, first on its list, or is stuck. -> what became of it."""
+    import board
+    most, at = config.board["merges_before_stuck"], copies.path(config, o)
+    result, name = getattr(problem, "result", None), o["copy"]["name"]
+    confirmed = copies.commit(at, o["report"]["commit"])
+    if result and result != confirmed and copies.commit(at, "refs/heads/" + name) == confirmed:
+        copies.git(at, "branch", "-q", "-f", name, result)       # the room goes on from the merge, which was clean
+    copies.git(at, "checkout", "-q", "-f", name)
+    out = {}
+
+    def apply(rec, x):
+        m = x.get("merge") or {}
+        n = (m.get("back") or 0) + 1
+        x["merge"] = {"back": n, "kind": problem.kind, "why": str(problem), "at": now, "confirmed": confirmed,
+                      **({"result": result} if result and result != confirmed else {})}
+        if n >= most:
+            board._move(x, "stuck", "merge", now)
+            x["stuck"], x["stuck_by"] = "came back from its merge %d times; the last: %s" % (n, problem), "merge"
+        else:
+            board._move(x, "open", "merge", now)
+        out["said"] = "stuck" if n >= most else "sent back"
+    board._order_change(config.vault_dir, o["id"], "kit", now, "merge back", apply)
+    return "%s: %s" % (out["said"], problem)
+
+
+def _found(config, o, found, now):
+    """What the scan found stops the order: its place and its kind, to the vault and the owner."""
+    import board
+    import floor
+    what = "; ".join("%s: %s" % f for f in found[:10]) + (" and %d more" % (len(found) - 10) if len(found) > 10 else "")
+
+    def apply(rec, x):
+        board._move(x, "stuck", "merge", now)
+        x["stuck"], x["stuck_by"] = "not merged: the scan found what must not enter git: " + what, "scan"
+        x["merge"] = dict(x.get("merge") or {}, kind="scan", why=what, at=now, confirmed=x["report"]["commit"])
+    board._order_change(config.vault_dir, o["id"], "kit", now, "merge back", apply)
+    copies.git(copies.path(config, o), "checkout", "-q", "-f", o["copy"]["name"])
+    with contextlib.suppress(Exception):
+        floor.send(config, config.vault_stem, "scan-found.md", "scan-found", o.get("task"), o["id"],
+                   {"vault": config.vault_stem, "space": o["copy"]["space"], "found": "\n".join("- %s: %s" % f for f in found)}, None)
+    return "stuck: " + what
+
+
+class Halted(Exception):
+    pass
+
+
+def _housekeeping(config, space, state, clock, stop):
+    """Merge what a trade's housekeeping committed in its copy (bin/housekeep.py), as an order is. Nobody has ruled on it, so the inspector gets
+    a merge order for it. One that does not go in is left on its branch, and Health says why. -> (its branch, what became of it), or None."""
+    import housekeep
+    for repo, run in housekeep.to_merge(config, space):
+        o, why = housekeep.as_order(run), None
+        try:
+            if state.get("order") == o["id"] and _was_moved(config, space, state):
+                before, after = state["before"], state["result"]
+            else:
+                with same_versions(config):
+                    before, after = merge(config, o, clock(), stop)
+            _say_merged(config, {"t": clock(), "order": o["id"], "space": space, "repo": repo, "before": before, "after": after, "ruled": False})
+            _record(config, repo, after)
+        except Halted:
+            return None
+        except (Back, Found) as problem:
+            why = "; ".join("%s: %s" % f for f in problem.args[0]) if isinstance(problem, Found) else str(problem)
+        except Exception as problem:
+            return _wait(config, space, o["id"], problem, clock())
+        housekeep.merged(config, repo, clock(), why)
+        write_state(config, space, {})
+        return o["id"], "not merged: " + why if why else "merged"
+    return None
+
+
+def _record(config, repo, commit):
+    """What the merge trigger writes of a commit nobody ruled on (hooks/merge_trigger/hook.sh.in): the inspector's merge order comes of it."""
+    import fleetkit
+    import theloop
+    at = os.path.join(theloop.merges_dir(config), fleetkit.record_name(repo))
+    os.makedirs(os.path.dirname(at), exist_ok=True)
+    with open(at + ".tmp", "w", encoding="utf-8") as h:
+        h.write("%s %s\n" % (commit, repo))
+    os.replace(at + ".tmp", at)
+
+
+def _wait(config, space, oid, problem, now):
+    why = str(problem) if isinstance(problem, (Waits, copies.Refused)) else "%s: %s" % (type(problem).__name__, problem)
+    write_state(config, space, dict({k: v for k, v in read_state(config, space).items() if k != "waits"}, waits={"order": oid, "why": why, "at": now}))
+    return oid, "waits: " + why
+
+
+def work(config, space, now=None):
+    """Merge what waits in a space, one order after another. -> [(order, what became of it)]; nothing when another process is at it."""
+    import board
+    import halt
+    clock = time.time if now is None else lambda: now
+    out = []
+
+    def stop():
+        if halt.door(config):
+            raise Halted()
+    with only_one(config, space) as mine:
+        if not mine:
+            return out
+        while True:
+            rec, state = board.load(config.vault_dir), read_state(config, space)
+            o = rec.orders.get(state.get("order") or "")
+            if o is not None and o.get("status") == "confirmed" and _was_moved(config, space, state):
+                _done(config, o, state["before"], state["result"], clock())       # moved, and the kit stopped before it said so
+                write_state(config, space, {})
+                out.append((o["id"], "merged"))
+                continue
+            todo = waiting(rec, space)
+            if not todo and not halt.door(config):
+                tidied = _housekeeping(config, space, state, clock, stop)
+                if tidied:
+                    out.append(tidied)
+                    if tidied[1].startswith("waits: "):
+                        return out
+                    continue
+            if not todo or halt.door(config):
+                if not todo and state:
+                    write_state(config, space, {})
+                return out
+            o = todo[0]
+            try:
+                with same_versions(config):
+                    before, after = merge(config, o, clock(), stop)
+                _done(config, o, before, after, clock())
+                said = "merged"
+            except Halted:
+                return out
+            except Found as problem:
+                said = _found(config, o, problem.args[0], clock())
+            except Back as problem:
+                said = _back(config, o, problem, clock())
+            except Exception as problem:                       # Waits, or what nobody expected: told, and tried again
+                return out + [_wait(config, space, o["id"], problem, clock())]
+            write_state(config, space, {})
+            out.append((o["id"], said))
+
+
+# ---------------------------------------------------------------- the watcher's
+
+RUNNING = []
+
+
+def start_work(config, space):
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
+    os.makedirs(folder(config), exist_ok=True)
+    with open(_file(config, space, ".log"), "a", encoding="utf-8") as log:
+        RUNNING.append(subprocess.Popen([sys.executable, os.path.abspath(__file__), "work", space], stdin=subprocess.DEVNULL, stdout=log,
+                                        stderr=subprocess.STDOUT, start_new_session=True, env=dict(env, FACTORY_TOML=config.path)))
+
+
+def merging_pass(config, now, start=start_work):
+    """The watcher's: each space with a confirmed order has it merged, by a process of its own; the copies of orders that are over go.
+    -> [(name, what)]"""
+    import board
+    import floor
+    import halt
+    import housekeep
+    out = []
+    RUNNING[:] = [p for p in RUNNING if p.poll() is None]
+    if not board.exists(config.vault_dir):
+        return out
+    rec = board.load(config.vault_dir)
+    if any(copies.on(config, space) for space in config.spaces):
+        os.makedirs(copies.top(config), exist_ok=True)            # there when a session starts: its settings name it
+    for space in config.spaces:
+        todo, stopped = waiting(rec, space), read_state(config, space).get("waits") or {}
+        todo = todo or [housekeep.as_order(run) for _, run in housekeep.to_merge(config, space)]
+        if not todo:
+            continue
+        if stopped:
+            floor.find(config, "merging", "%s waits to be merged into %s: %s" % (stopped["order"], space, stopped["why"]), now,
+                       cause={"kind": "merging", "space": space})
+            if halt.elapsed(config, stopped["at"], now) < RETRY_SECONDS:
+                continue
+        with only_one(config, space) as mine:
+            pass
+        if mine:
+            start(config, space)
+            out.append((todo[0]["id"], "its merge is begun"))
+    return out + copies.tidy(config, rec)
+
+
+def main(argv):
+    import fleetlib
+    if len(argv) != 2 or argv[0] != "work":
+        print("usage: merging.py work <space>: the watcher begins it", file=sys.stderr)
+        return 2
+    config = fleetlib.config()
+    for oid, what in work(config, argv[1]):
+        print("%s: %s" % (oid, what), flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

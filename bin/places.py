@@ -453,8 +453,16 @@ def at_once(rec, orders):
 
 
 def clash(rec, o, others):
-    """The first of `others` in the same repository as `o` (either not known: every repository), or None."""
+    """The first of `others` in the same repository as `o` (either not known: every repository), or None. v2.0.0 (part 3): a space whose
+    orders each work in a copy of their own takes orders_at_once of them, from the pick to the merge, so one confirmed and not yet merged
+    counts too; `at_once` on a copy is the setting at its pick."""
     r = repo_of(rec, o)
+    if r is not None:
+        there = [x for x in others if x["id"] != o["id"] and repo_of(rec, x) in (None, r)]
+        merging = [x for x in rec.orders.values() if o.get("status") != "reported" and x.get("status") == "confirmed" and x["id"] != o["id"] and repo_of(rec, x) == r]
+        there += [x for x in merging if x["id"] not in {y["id"] for y in there}]
+        if there and all(x.get("copy") for x in there):
+            return there[0] if len(there) >= min(x["copy"].get("at_once") or 1 for x in there) else None
     for x in others:
         if x["id"] == o["id"]:
             continue
@@ -468,7 +476,8 @@ def order_class(rec, o):
     """K2: 0 an order denied and come back; 1 a code order whose tests are confirmed; 2 a new tests order (or any
     other)."""
     import board
-    if ((o.get("rulings") or [{}])[-1]).get("verdict") == "deny":
+    import score
+    if score.denied_back(o):                          # or one its merge sent back (v2.0.0, part 3)
         return 0
     if o.get("kind") == "code" or board.phase_of(o) == "code":
         return 1
@@ -559,6 +568,10 @@ def refusal(config, rec, stem, oid, places=None, now=None, aside=None):
         if repo_of(rec, o) is None:
             return ("one order to a repository: %s's task names no repository, which counts as every repository, "
                     "and %s is in work until its verdict" % (oid, other["id"]))
+        if other.get("copy"):                     # v2.0.0 (part 3)
+            return "%s takes %d order%s at once, from the pick to the merge (spaces.%s.orders_at_once): %s is %s" % (
+                repo_of(rec, other), other["copy"].get("at_once") or 1, "" if other["copy"].get("at_once") == 1 else "s", repo_of(rec, other), other["id"],
+                "being merged" if other["status"] == "confirmed" else "in work")
         return ("one order to a repository: %s is in work in %s until its verdict"
                 % (other["id"], repo_of(rec, other) or "every repository (its task names none)"))
     import closing

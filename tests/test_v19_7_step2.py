@@ -341,6 +341,17 @@ for page, more in (("how-the-factory-works", 28), ("the-loop", 27)):          # 
     LATER_WORDS.setdefault("method/%s.md" % page, []).append(("v2.0.0 part 2, K2", more))
 LATER_WORDS["agents/inspector/charter.md"].append(("v2.0.0 part 2, K2", 8))
 LATER_WORDS["method/inspection.md"].append(("v2.0.0 part 2, K3", 18))
+# v2.0.0 (part 3, K1 and K2): each order in its own copy, merged by the kit (method/merging.md)
+for page, more in (("agents/planner/order-writer", 12),
+                   ("agents/trade/charter", -17),
+                   ("method/README", 25),
+                   ("method/housekeeping", 29),
+                   ("method/inspection", 64),
+                   ("method/planning", 10),
+                   ("method/testing", 18),
+                   ("method/the-loop", 27)):
+    LATER_WORDS.setdefault(page + ".md", []).append(("v2.0.0 part 3", more))
+ADDED_FILES["method/merging.md"] = "v2.0.0"
 # v2.0.0 (part 5, K1): the owner's keys and records are never opened, where the read hook cannot see it either
 LATER_WORDS["method/how-the-factory-works.md"].append(("v2.0.0", 39))
 # Files a later release changes outside the signed table's rows, with the release: v20.6 renders every hook command under
