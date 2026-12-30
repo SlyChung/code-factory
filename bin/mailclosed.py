@@ -146,8 +146,8 @@ def settles(hd, owner=None):
     """v2.0.0 (part 5, K3): a ruling, or a vault update of the owner's (a change order): it settles something, so it is never
     finished before the vault applied it, whatever done task its subject names. owner: his mailbox's name."""
     ask = _bare(hd.get("asking for", "")).lower()
-    return ask.startswith("a vault update: ruling:") or (ask.startswith("a vault update")
-                                                         and _bare(hd.get("from", "")).lower() in ("owner", (owner or "owner").lower()))
+    return ask.startswith("a vault update: ruling:") or (ask.startswith("a vault update") and (
+        _bare(hd.get("from", "")).lower() in ("owner", (owner or "owner").lower()) or bool(_bare(hd.get("delivery", "")))))       # K4: written from a document of his
 
 
 def named(name, hd, owner=None):

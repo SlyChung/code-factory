@@ -471,6 +471,8 @@ class AVaultNote(Answers):
             if sender == "owner":
                 self.assertIsNone(mailclosed.closed("2026-12-29-sam-x.md", dict(hd, **{"from": "sam"}), done, "sam"))
             self.assertEqual(mailclosed.closed("2026-12-29-%s-x.md" % sender, hd, done), why, (sender, ask))
+        hd = {"from": "keeper", "subject": "What p1-t2-builders keeps", "asking for": "a vault update: a change order", "delivery": "d1"}
+        self.assertIsNone(mailclosed.closed("2026-12-29-keeper-x.md", hd, done), "written from a document of the owner's")
 
     def test_words_of_his_that_quote_a_letter_s_form_are_words(self):
         gid = self.raise_gap()

@@ -137,9 +137,10 @@ def _asked(config, rows):
 def _runs(config):
     import fleetruns
     import runnumbers
+    import standing
     out = []
     for e in fleetruns.entries(config):
-        if e["running"] or e["problem"] is not None:
+        if e["running"] or e["problem"] is not None or standing.runs_itself(config, e["path"]):      # his word on the last is in already
             continue
         name = runnumbers.label(e["number"]) if e.get("number") else e["id"]
         out.append(_item("run " + e["id"], "run", name, e["purpose"], by=e["from"], note=e["held"] and "It runs %s." % e["held"],

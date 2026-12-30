@@ -366,3 +366,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   its words, then its id), kept for good, and whatever in a list of deliveries is one of these is no document: however old, after
   `afresh`, and a line of progress too. 1 new test of four cases, each failing on the code before. Desk 71, deliveries 114, the MCP
   server's 118, tracker 187, the way back's 20, halt clocks 16, all passed.
+- 2026-12-30 K2 and K4, the thirty-third review: 3 findings, all real and fixed. A document of the owner's that quotes a line of
+  progress is a document; a change order the vault wrote from a delivered one is never filed unread as about a done task; a run
+  request that a standing approval or an open rerun window lets run is no notice. 2 new tests and 1 longer, each failing on the code
+  before. Desk 72, deliveries 115, answers 45, tracker 187, standing 39, rerun 13, closed mail 13, halt clocks 16, all passed.

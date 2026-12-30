@@ -215,7 +215,7 @@ class OneNoticeAThing(Desk):
         self.running.add("desk")
         with self.D.record(self.config()) as got:
             got["session"] = {"since": NOW, "name": self.config().session("desk")}
-        row = {"id": "2027-01-01-builders-t2-soak", "running": None, "problem": None, "number": 5, "purpose": "soak the store", "from": "builders",
+        row = {"id": "2027-01-01-builders-t2-soak", "path": "/nowhere.md", "running": None, "problem": None, "number": 5, "purpose": "soak the store", "from": "builders",
                "task": "p1-t2-builders", "held": None}
         with mock.patch.object(fleetruns, "entries", lambda config, owner=None: [row]), \
                 mock.patch.object(self.A, "on_board", side_effect=OSError("cannot be read")):
@@ -367,8 +367,26 @@ class OneNoticeAThing(Desk):
         self.turn()
         self.assertIn("Which clock rings", self.says("jobs"))
 
+    def test_a_run_request_that_runs_with_no_word_of_his_is_no_notice(self):
+        row = {"id": "2027-01-01-builders-t2-soak", "path": "/q.md", "running": None, "problem": None, "number": 5, "purpose": "soak",
+               "from": "builders", "task": "p1-t2-builders", "held": "after run4"}
+        import fleetruns
+        import standing
+        by_template = {"fields": {"template": "look", "from": "builders", "cwd": "/", "user": "kit"}, "block": "true"}
+        window = {"from": "builders", "cwd": "/", "user": "kit", "block": standing.block_print("true"), "closed": None, "until": 4e9, "used": 0, "max": 2}
+        plain = {"fields": {"from": "builders", "cwd": "/", "user": "kit"}, "block": "true"}
+        look = {"name": "look", "cap": 2}
+        with mock.patch.object(fleetruns, "entries", lambda config, owner=None: [row]), mock.patch.object(standing, "never", lambda *a: False):
+            for req, t, ran, windows, his in ((by_template, look, 0, [], False), (by_template, dict(look, suspended="exit 1"), 0, [], True),
+                                              (by_template, look, 2, [], True), (plain, None, 0, [window], False),
+                                              (plain, None, 0, [dict(window, used=2)], True), (plain, None, 0, [], True)):
+                with self.subTest(req=req, t=t, ran=ran, windows=windows), mock.patch.object(fleetruns, "parse", lambda c, p: req), \
+                        mock.patch.object(standing, "template", lambda c, n: t), mock.patch.object(standing, "runs_today", lambda c, n, now: ran), \
+                        mock.patch.object(standing, "open_windows", lambda c, now=None: [w for w in windows if standing.is_open(w, now)]):
+                    self.assertEqual([i["name"] for i in self.D._runs(self.config())], ["run5"] if his else [])
+
     def test_a_run_request_that_waits(self):
-        row = {"id": "2027-01-01-builders-t2-soak", "running": None, "problem": None, "number": 5, "purpose": "soak the store for a night",
+        row = {"id": "2027-01-01-builders-t2-soak", "path": "/nowhere.md", "running": None, "problem": None, "number": 5, "purpose": "soak the store for a night",
                "from": "builders", "task": "p1-t2-builders", "held": "after run4"}
         import fleetruns
         with mock.patch.object(fleetruns, "entries", lambda config, owner=None: [row]):

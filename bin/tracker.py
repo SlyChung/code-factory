@@ -43,6 +43,7 @@ RETRY = 5 * 60                           # seconds between two tries of a tracke
 LOOK_AFTER = 10 * 60                     # ... before a post whose answer was lost is looked for: it may still be landing
 LOOKS = 5 * 60                           # seconds between two looks at the deliveries waiting (bin/desk.py, K4)
 REFUSALS = 5                             # a notice that cannot be taken down is let go after this many
+BESIDE = 6                               # words the settings may put beside a line of progress, its reference with them
 KEPT = 14 * 86400                        # a line of progress sent is remembered this long
 PLACE_RE = re.compile(r"\{([a-z_]+)\}")
 
@@ -495,7 +496,7 @@ def _say(config, session, key, post, now):
             return "%s: not posted: %s" % (key, live["why"])
         live["sending"] = now
     token = secrets.token_hex(6)
-    _ours(config, key=token, text=_words(post["text"]))
+    _ours(config, key=token, text=_words(post["text"]), n=len(post["text"].split()))
     try:
         ask(config, session, _op(config, post), {"key": token, "text": post["text"]})
     except (Down, Refused) as problem:            # it was not taken
@@ -1094,7 +1095,7 @@ def deliveries(config, session):
 
 def is_own(config, row, data=b""):
     """Whether a row of the deliveries is something the kit posted, whenever that was: by its id; by its title and, in its text (data),
-    its reference; or by its words alone."""
+    its reference; or by its words alone, in a line of progress with little more than its reference beside them."""
     ids, keys, texts = set(), {}, set()
     try:
         with open(ours_path(config), encoding="utf-8") as h:
@@ -1111,11 +1112,18 @@ def is_own(config, row, data=b""):
         elif "id" in one:
             ids.add(one["id"])
         else:
-            keys[one["key"]] = one.get("title")
+            keys[one["key"]] = one
             texts.add(one["text"])
-    title = _words(row["title"] or "")
-    return str(row["id"]) in ids or title in texts or bool(data.strip()) and _words(data.decode("utf-8", "replace")) in texts or any(
-        k in keys and keys[k] in (None, title) for k in re.findall(r"[0-9a-f]{12}", data.decode("utf-8", "replace")))
+    title, said = _words(row["title"] or ""), data.decode("utf-8", "replace")
+    if str(row["id"]) in ids or title in texts or said.strip() and _words(said) in texts:
+        return True
+    words = said.split()
+
+    def its(one):
+        if "title" in one:
+            return one["title"] == title
+        return len(words) <= one["n"] + BESIDE and any(_words(" ".join(words[i:i + one["n"]])) == one["text"] for i in range(len(words) - one["n"] + 1))
+    return any(k in keys and its(keys[k]) for k in re.findall(r"[0-9a-f]{12}", said))
 
 
 def fetch(config, session, ref):

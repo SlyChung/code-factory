@@ -1088,6 +1088,19 @@ class AnotherAgents(Delivered):
                     self.assertEqual((self.letters(), len(self.far.open_tasks())), ([], self.asked))
                     self.assertEqual([d["state"] for d in self.D.read(self.config())["deliveries"].values() if d["state"] != "gone"], [])
 
+    def test_a_document_that_quotes_a_line_of_progress_is_one_and_the_line_is_none(self):
+        tables = trackers.SETTINGS.replace('args = {{ text = "{{text}}" }}', 'args = {{ text = "{{text}} ref {{key}}" }}')
+        with mock.patch.object(trackers, "SETTINGS", tables):
+            self.settings(self.owners, trackers.INBOX)
+        self.T.want_progress(self.config(), "day-1", "The store is under way.", NOW)
+        self.turn()
+        (line,) = self.far.lines
+        self.assertIn(" ref ", line)
+        self.task("You wrote: %s\n\nLet the store commit once a tick, and no more often than that." % line)
+        self.task(line)
+        self.look(NOW + LOOK)
+        self.assertEqual((len(self.letters()), self.document()[:9]), (1, b"You wrote"))
+
     def test_nor_is_one_that_was_up_for_a_month_or_from_before_afresh_or_a_line_of_progress(self):
         self.desk_table, day = "", 24 * 60 * MIN
         wide = trackers.INBOX.replace('args = { label = "for-the-vault" }', "args = {}")
