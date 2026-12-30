@@ -879,7 +879,7 @@ class Check:
             self.fail(rel, line, "link.hold", "%s: no letter or run request of that name in the mail folder" % name)
 
     def link(self, note, line, inner):
-        target = inner.split("|", 1)[0]
+        target = inner.split("|", 1)[0].rstrip("\\")        # in a table the bar is written \|
         name, _, frag = target.partition("#")
         name, frag = name.strip(), frag.strip()
         if "/" in name:

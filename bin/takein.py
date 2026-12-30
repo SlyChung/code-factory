@@ -46,6 +46,7 @@ SPEC_ID_RE = re.compile(r"(?<![a-z0-9-])\^?([a-z0-9]+(?:-[a-z0-9]+)*-r[0-9]+)(?!
 MERGED_RE = re.compile(r"^\s*(?:-\s+)?(?:[0-9][0-9:T.-]*\s+)*(?:·\s*)?merged into (?:\[\[)?([a-z0-9]+(?:-[a-z0-9]+)*-t[0-9]+)", re.I)     # a line that says so of its own task
 CARRIED_RE = re.compile(r"^\s*(?:-\s+)?carried forward::\s*\[\[([^\]|#]+)(?:\|[^\]]*)?\]\]\s*-?\s*(?:`((?:[a-z0-9]+(?:-[a-z0-9]+)*-)?r[0-9]+)`)?")
 BLOCK_RE = re.compile(r"\[\[([^\[\]|#\n]+#\^[A-Za-z0-9-]+)")
+BLOCK_ID_RE = re.compile(r"(?m)\s\^([A-Za-z0-9-]+)[ \t\r]*$")
 STATE_RE = re.compile(r"^state::\s*([a-z ]+?)\s*(?:·.*?)?\s\^([A-Za-z0-9-]+)\s*$")
 NOT_PICKED = ("new", "open", "held")                     # an order nobody has, and nobody had unless it says so (Intake.begun)
 SUITE_SECONDS = 3600
@@ -104,7 +105,7 @@ def blobs(repo, wanted):
 
 def linked_files(text):
     """Every file or page a page links to or shows, by the name the link says."""
-    return [m.split("|")[0].split("#")[0] for m in re.findall(r"\[\[([^\[\]\n]+)\]\]", text)] + [
+    return [m.split("|")[0].split("#")[0].rstrip("\\") for m in re.findall(r"\[\[([^\[\]\n]+)\]\]", text)] + [
         os.path.basename(urllib.parse.unquote(a or b)) for a, b in re.findall(r"\]\((?:<([^<>\n]+)>|((?:[^()\s<>]|\([^()\s]*\))+))", text)]
 
 
@@ -151,8 +152,15 @@ class Older:
                 self.gone.append(p)
             elif there != self.pages[p] and there.replace(b"\r\n", b"\n") != self.pages[p]:
                 self.by_hand[p] = there
+        self.was = dict(self.pages)              # {a page: its committed bytes}, one moved by hand under where it is now
         for p in self.new_pages():
             self.by_hand[p] = self.on_disk(p)
+            blocks = set(BLOCK_ID_RE.findall(self.text(p)))
+            old = next((g for g in self.gone if g.startswith(p.split("/")[0]) and (os.path.basename(g) == os.path.basename(p) or blocks & set(
+                BLOCK_ID_RE.findall(self.pages[g].decode("utf-8", "replace"))))), None)
+            if old:                              # it is that page, moved: not both
+                self.gone.remove(old)
+                self.was[p] = self.pages.pop(old)
         said = {w.strip() for p in set(self.pages) | set(self.by_hand) for w in linked_files(self.text(p))}
         held = [p for p in self.files if self.is_page(p) and p not in self.pages and not p.endswith(".md") and not p.startswith((".", "Board/"))
                 and (os.path.basename(p) in said or p in said)]
@@ -328,8 +336,8 @@ class Intake:
                         self.sections[page, m.group(2)] = m.group(1)
         self.reworded = set()                     # what a hand changed since the older factory proved it
         for path in older.by_hand:
-            if path in older.pages and path.startswith("Specs/"):
-                was = specreqs.of_page(older.pages[path].decode("utf-8", "replace"), os.path.basename(path)[:-3], path)
+            if path in older.was and path.startswith("Specs/"):
+                was = specreqs.of_page(older.was[path].decode("utf-8", "replace"), os.path.basename(path)[:-3], path)
                 self.reworded |= {r for r, x in self.spec.items() if x.path == path and r in was and specreqs.digest(was[r]) != specreqs.digest(x)}
         self._names(rec, phases or {})
         if self.wrong:                            # no name, no more to say
@@ -611,7 +619,7 @@ class Intake:
             front.update({k: was[k] for k in ("target",) + (("started", "accomplished") if over else ()) if was.get(k)})
             front["tags"] = ["goal"]
             item = board._note_item("goals", name, front, title_of(g))
-            entries = [{"id": self.goal_ids[r["id"]], "text": r["text"], "lines": [l for l in r.get("lines") or [] if l.strip().startswith("run::")] + (
+            entries = [{"id": self.goal_ids[r["id"]], "text": r["text"], "lines": [l for l in r.get("lines") or [] if l.strip().startswith(("run::", "check::"))] + (
                 ["  met:: signed off in the older factory"] if over else [])}
                        for r in requirements_of(g)]
             prose = [] if over else prose_of(g)
@@ -699,7 +707,8 @@ def older_blocks(vault):
 
 
 def _dump(told):
-    return json.dumps(told, indent=1, sort_keys=True, ensure_ascii=False) + "\n"
+    """A file's name that is no UTF-8 is written with a mark in its place."""
+    return (json.dumps(told, indent=1, sort_keys=True, ensure_ascii=False) + "\n").encode("utf-8", "surrogateescape").decode("utf-8", "replace")
 
 
 def take(config, vault, phases=None, now=None):
@@ -745,6 +754,7 @@ def take(config, vault, phases=None, now=None):
         if older.by_hand:                             # first, beside the words those tests proved (specreqs.Pages.before)
             board.write_files(new, {"Board/Old tags.md": files["Board/Old tags.md"]}, "board: the older tests, and what each proves")
         files[BEFORE] = _dump(told)
+        told = json.loads(files[BEFORE])
         rel, text = board._log_line(new, now, {"what": "take in", "kind": "board", "id": "board", "who": "kit", "fields": {
             "goals": len(got.goals), "to sort": len(got.pile), "requirements": len(got.requirements)}})
         files[rel] = text
@@ -815,8 +825,11 @@ def _history(new, older):
         sha = git(new, "-c", "user.name=factory", "-c", "user.email=factory@localhost", "commit-tree", tree, "-p", at, "-p", older.sha, "-m",
                   "vault: the spec, its decisions and its glossary, with their history").decode().strip()
         git(new, "update-ref", "HEAD", sha, at)
+    listed = b"\0".join((":(literal)" + p).encode("utf-8", "surrogateescape") for p in pages)
+    if pages:                                    # git's own list of them first, whatever stands on the disk: one stopped half way had not got to it
+        git(new, "reset", "-q", "HEAD", "--pathspec-from-file=-", "--pathspec-file-nul", data=listed)
     missing = [p for p in pages if not os.path.exists(os.path.join(new, p)) or p == WHOLE[2]]
-    if missing:                                  # the files, and git's own list of them, as the commit has them
+    if missing:                                  # the files, as the commit has them
         git(new, "checkout", "-q", "HEAD", "--pathspec-from-file=-", "--pathspec-file-nul", data=b"\0".join(
             (":(literal)" + p).encode("utf-8", "surrogateescape") for p in missing))
 
@@ -967,7 +980,7 @@ def run_suite(config, name, s, seconds=SUITE_SECONDS, plugin=True):
 def suites(config, now=None, run=run_suite):
     """Each space's suite, run once and written down as it ends; then what they say of each requirement. -> lines"""
     import board
-    import halt
+    import restarts
     new = config.vault_dir
     done = read(new)
     if done is None:
@@ -976,7 +989,7 @@ def suites(config, now=None, run=run_suite):
     for name, s in sorted(config.spaces.items()):
         if name in ran and told(ran[name]):              # one that was not is run each time the step is asked for
             continue
-        why = halt.door(config)
+        why = restarts.no_start(config)          # a halt, or the owner's down
         if why:
             raise Wrong("%s: the suites go on after it, from %s" % (why, name))
         got = run(config, name, s) if s["test"] else {"commit": None, "exit": None, "tests": {}, "said": "", "none": True}

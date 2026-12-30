@@ -230,6 +230,37 @@ class WhatComesIn(Base):
         self.assertIn("nearly full", specreqs.read(config.vault_dir)["clock-store-r3"].text)
         self.assertTrue(os.path.exists(os.path.join(config.vault_dir, "Specs/The Bell.md")))
 
+    def test_a_page_moved_by_hand(self):
+        self.older(**self.BUILT)
+        os.makedirs(os.path.join(self.old, "Specs", "Core"))
+        os.rename(os.path.join(self.old, "Specs/The Clock.md"), os.path.join(self.old, "Specs/Core/The Clock.md"))
+        put(self.old, "Specs/Core/The Clock.md", SPEC.replace("make one commit", "make two commits"))
+        config = self.config()
+        said = " / ".join(takein.take(config, self.old))
+        self.assertFalse(os.path.exists(os.path.join(config.vault_dir, "Specs/The Clock.md")))
+        self.assertTrue(os.path.exists(os.path.join(config.vault_dir, "Specs/Core/The Clock.md")))
+        self.assertNotIn("deleted there", said)
+        self.assertEqual([takein.read(config.vault_dir)["requirements"]["clock-store-r%d" % n]["state"] for n in (1, 2)], ["not proven", "proven"])
+
+    def test_a_file_whose_name_is_no_text(self):
+        self.older()
+        with open(os.path.join(os.fsencode(self.old), b"caf\xe9.pdf"), "wb") as h:
+            h.write(b"x")
+        git(self.old, "add", ".")
+        git(self.old, "commit", "-qm", "x")
+        config = self.config()
+        takein.take(config, self.old)
+        self.assertEqual(len(board.load(config.vault_dir).goals), 2)
+
+    def test_stopped_before_git_had_its_list(self):
+        self.older(**self.BUILT)
+        config = self.config()
+        with mock.patch.object(board, "write_files", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            takein.take(config, self.old)
+        git(config.vault_dir, "rm", "-r", "-q", "--cached", "Specs", "Decisions")
+        takein.take(config, self.old)
+        self.assertEqual(git(config.vault_dir, "status", "--porcelain"), "")
+
     def test_a_page_by_hand_that_is_no_text(self):
         self.older()
         with open(os.path.join(self.old, "Specs", "The Bell.md"), "wb") as h:
@@ -238,7 +269,7 @@ class WhatComesIn(Base):
 
     def test_the_pictures_its_pages_show(self):
         import fleetcheck
-        put(self.old, "Specs/The Clock.md", SPEC + "\n![[states.png]] and ![x](../Attachments/a%20b.png) and ![y](<../Attachments/c (d).png>) and [[lost.pdf]], as [[Rules#^r-one]] says.\n")
+        put(self.old, "Specs/The Clock.md", SPEC + "\n| a | ![[states.png\\|300]] |\n\nAnd ![x](../Attachments/a%20b.png) and ![y](<../Attachments/c (d).png>) and [[lost.pdf]], as [[Rules#^r-one]] says.\n")
         for n in ("states.png", "a b.png", "c (d).png", "other.png"):
             put(self.old, "Attachments/" + n, n)
         put(self.old, "Rules.md", "# Rules\n\nOne. ^r-one\n")
@@ -321,9 +352,16 @@ class WhatComesIn(Base):
             goal("clock-g1", "1", reqs=["The system follows [[House Rules]]."], accomplished="2026-02-01"),
             goal("ledger-g1", "2", "working", reqs=["It adds up."], more=["carried forward:: [[clock-t3]] - `r1` why · to [[bell-g1]]", "setup::", "- [ ] owner: the disk is bought", ""])], more=[
                 ("Conformance/clock-g1.md", conformance("clock-g1", [("clock-g1-r1", "t.py::x", "passing", "abc1234")]))])
+        path = os.path.join(self.old, "Board/record/goals/ledger-g1.json")
+        with open(path) as h:
+            item = json.load(h)
+        item["body"][1]["requirements"][0]["lines"] = ["  check:: vault"]
+        put(self.old, "Board/record/goals/ledger-g1.json", item)
+        git(self.old, "commit", "-qam", "x")
         config = self.config("[spaces.store]\nroom = \"shop\"\ntest = \"x\"\n")
         takein.take(config, self.old)
         rec = board.load(config.vault_dir)
+        self.assertEqual(board.requirements(rec.goals["p2-ledger"])[0]["lines"], ["  check:: vault"])
         self.assertEqual(closing.of(rec).uncovered("1"), [])
         with open(os.path.join(config.vault_dir, "Board/Goals/p2-ledger.md")) as h:
             text = h.read()
@@ -832,12 +870,12 @@ class TheSuites(Base):
         self.assertEqual(takein.activation(None), "")
 
     def test_a_halt_ends_them(self):
-        import halt
+        import restarts
         self.older(**self.BUILT)
         config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n[spaces.ledger]\nroom = "shop"\ntest = "x"\n')
         takein.take(config, self.old)
         ran = []
-        with mock.patch.object(halt, "door", lambda c: "the factory is halted" if ran else None), self.assertRaisesRegex(takein.Wrong, "halted.*from store"):
+        with mock.patch.object(restarts, "no_start", lambda c: "the factory is halted" if ran else None), self.assertRaisesRegex(takein.Wrong, "halted.*from store"):
             takein.suites(config, run=lambda c, name, s: ran.append(name) or {"commit": "a", "exit": 0, "said": "", "tests": {}})
         self.assertEqual((ran, list(takein.read(config.vault_dir)["suites"])), (["ledger"], ["ledger"]))
 

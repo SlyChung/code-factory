@@ -300,3 +300,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30 part 6, K3, review 6: 7 findings, all fixed, each with its test. Questions and decisions in no commit come in together; a goal signed off there is not undone by a test
   that is skipped; any suite that did not run to its end is run when the step is asked for again; the kit's own files in a space hold nothing; a task that says
   itself that it had begun, and a change of the spec written as prose, go to the planner; an order only held behind another had not begun.
+- 2026-12-30 part 6, K3, review 7: 6 findings, all fixed, each with its test. An intake stopped as git writes its list goes on whole; a file's name that is no text stops nothing; a goal's
+  requirement keeps its `check::` line; a page moved by hand comes in once; a picture in a table is found; the owner's `factory down` ends the suites.
