@@ -212,7 +212,7 @@ class OneNoticeAThing(Desk):
         self.turn(NOW + 4 * MIN)
         self.running.add("desk")
         with self.D.record(self.config()) as got:
-            got["session"] = {"since": NOW, "name": "x"}
+            got["session"] = {"since": NOW, "name": self.config().session("desk")}
         row = {"id": "2027-01-01-builders-t2-soak", "running": None, "problem": None, "number": 5, "purpose": "soak the store", "from": "builders",
                "task": "p1-t2-builders", "held": None}
         with mock.patch.object(fleetruns, "entries", lambda config, owner=None: [row]), \
@@ -406,6 +406,38 @@ class TheSession(Desk):
         for m in (3, 4):
             self.D.desk_pass(self.config(), NOW + m * MIN, end=ended.append)
         self.assertEqual(ended, [name])
+
+    def test_the_table_named_anew_ends_the_session_under_the_old_name(self):
+        self.ask()
+        self.turn()
+        self.turn(NOW + 2 * MIN)
+        name, ended, started = self.config().session("desk"), [], []
+        self.desk_table = '\n[agents.front]\ntype = "desk"\n'
+        self.settings()
+        for m in range(3, 9):
+            self.D.desk_pass(self.config(), NOW + m * MIN, end=ended.append, running=lambda s: s in started,
+                             start=lambda s, first: started.append(s), stop=started.remove, gate_shut=lambda: False)
+        self.assertEqual((ended, started), ([name], ["front"]))
+
+    def test_no_session_is_started_for_what_cannot_be_read(self):
+        q = self.ask()
+        self.turn()
+        with mock.patch.object(self.A, "on_board", side_effect=OSError("cannot be read")):
+            for m in range(2, 60, 2):
+                with self.assertRaises(OSError):
+                    self.turn(NOW + m * MIN)
+        self.assertEqual(self.started, [])
+        self.turn(NOW + 61 * MIN)
+        self.assertEqual([t.split(" ")[0] for t, _ in self.cards()], [q])
+
+    def test_the_run_log_keeps_no_free_text(self):
+        for argv in (["progress", "--text=the shop key is under the mat"], ["progress", "--text", "the shop key", "is under", "the mat"],
+                     ["notice", "p1-t2-q1", "--title", "--text", "--text", "key"], ["the shop key"], ["key"], ["refuse", "d1", "--because", "key"],
+                     ["notice", "the shop key", "--title=key"]):
+            with self.subTest(argv=argv):
+                self.assertNotIn("key", " ".join(self.D.log_args(argv)))
+        for argv in (["jobs"], ["took", "d1", "--order", "CO-12"], ["accept", "d1", "ab12cd34"]):
+            self.assertEqual(self.D.log_args(argv), argv)
 
     def test_a_session_of_the_owners_own_is_left_alone(self):
         self.running.add("desk")

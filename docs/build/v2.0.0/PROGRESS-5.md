@@ -273,3 +273,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   One source of waiting items that cannot be read no longer stops the desk from wording the rest: `factory desk jobs` says which one
   it could not read. A secret file that cannot be read just now no longer changes a notice's words, so the notice stays up.
   Desk 51, deliveries 89, answer routes 15, all passed.
+- 2026-12-30 K2 and K4, the fourteenth review: 3 findings, all real and fixed, each with a test that fails on the code before (3 of 3).
+  No session is started for what cannot be read just now; a desk whose table gets a new name has its old session ended; the run log
+  keeps of a `factory desk` command only its name, options and what reads as an ID, with no free text even from a refused one.
+  Desk 54, deliveries 89, answer routes 15, all passed.

@@ -436,10 +436,10 @@ def staffed(config):
     return bool(getattr(config, "desk_stem", None) in config.on_demand() and tracker.is_set(config))
 
 
-def outstanding(config, got):
-    """What waits for the desk's words: [(key, since)]."""
-    out = [(k, e["raised"]) for k, e in got["items"].items() if not e.get("said")]
-    return out + ([("progress", got["line"]["raised"])] if got.get("line") else [])
+def outstanding(config, got, unread=()):
+    """What waits for the desk's words: [(key, since)]; unread: kinds that cannot be read just now, so not worded either."""
+    out = [(k, e["raised"]) for k, e in got["items"].items() if not e.get("said") and k.split(" ")[0] not in unread]
+    return out + ([("progress", got["line"]["raised"])] if got.get("line") and "question" not in unread else [])
 
 
 def _past(config, since, name, now):
@@ -515,13 +515,15 @@ def desk_pass(config, now, **with_):
 def _pass(config, now, broke, running=None, start=None, stop=None, gate_shut=None, end=_end):
     """The watcher's, every turn, gated or not (the gate holds the desk's session, never a notice). -> [(who, a line)]"""
     out, stem = keep_up(config, now, broke), getattr(config, "desk_stem", None)
-    mine = (read(config).get("session") or {}).get("name") if stem is None or stem not in config.on_demand() else None
-    if mine:                                      # the table was taken out, or the floor turned off, while it was up: by its name
+    none = stem is None or stem not in config.on_demand()
+    mine = (read(config).get("session") or {}).get("name")
+    if mine and (none or mine != config.session(stem)):           # taken out, named anew or off the floor while it was up: by its name
         end(mine)
         with record(config) as r:
             r.pop("session", None)
-        out.append(("desk", "stopped: factory.toml gives the kit no desk to run now"))
-    if stem is None or stem not in config.on_demand():
+        out.append(("desk", "stopped: factory.toml gives the kit no desk to run now" if none else
+                    "stopped: factory.toml names the desk's session %s now" % config.session(stem)))
+    if none:
         return out
     import agentup
     import fleetwatch
@@ -532,7 +534,7 @@ def _pass(config, now, broke, running=None, start=None, stop=None, gate_shut=Non
     stop = stop or (lambda s: floor.session_stop(config, s))
     gate_shut = gate_shut or (lambda: fleetwatch.starts_held(config, now))
     got = read(config)
-    cur, waits = got.get("session"), outstanding(config, got)
+    cur, waits = got.get("session"), outstanding(config, got, {kind for kinds, _ in broke for kind in kinds})
     if cur:
         up, since = running(stem), cur["since"]
         idle = (got.get("idle") or 0) >= since
@@ -1160,9 +1162,18 @@ def desk_body(argv, ctx):
 
 
 def log_args(argv):
-    """What of a command the run log keeps: never the free text."""
-    out, skip = [], False
-    for a in argv:
-        out.append("(%d words)" % len(a.split()) if skip else a)
-        skip = a in ("--title", "--text", "--why")
+    """What of a command the run log keeps: its name, its options and what reads as an ID, an order or a mark where one goes;
+    of anything else, refused or not, how many words it was."""
+    known = {name for names in MAY.values() for name in names}
+    out, rest, last = [], 0, None
+    for n, a in enumerate(argv):
+        if n == 0:
+            keep = a in known
+        elif last == "--order" or last is None and not a.startswith("--"):
+            rest += last is None
+            keep = rest <= 2 and bool(re.fullmatch(r"[\w.-]{1,40}", a))
+        else:
+            keep = last is None and a in ("--title", "--text", "--why", "--order")
+        last = a if last is None and a.startswith("--") and "=" not in a else None       # the word after it goes with it
+        out.append(a if keep else "(%d words)" % len(a.split()))
     return out
