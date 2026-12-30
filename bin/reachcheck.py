@@ -17,10 +17,11 @@ import subprocess
 import sys
 
 BIN = os.path.dirname(os.path.realpath(__file__))
-for _p in (BIN, os.path.join(os.path.dirname(BIN), "hooks")):
+for _p in (BIN, os.path.join(os.path.dirname(BIN), "hooks"), os.path.join(os.path.dirname(BIN), "hooks", "write_fence")):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
+import bash_scan  # noqa: E402
 import reach as reaching  # noqa: E402
 
 WALK = 400000                            # files looked at in one folder
@@ -198,6 +199,16 @@ def cron_lines():
     return [ln for ln in r.stdout.splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
 
 
+def scanner(folder, home):
+    """The fence's own reader of a command that runs in a folder."""
+    def scan(text):
+        try:
+            return bash_scan.scan_command(text, folder, home)
+        except bash_scan.Unparsable:
+            return None
+    return scan
+
+
 def look(config, kit=None, home=None, cron=cron_lines):
     """-> (what leads there, what cannot be proved), each a list of lines."""
     import fleetagent
@@ -237,7 +248,7 @@ def look(config, kit=None, home=None, cron=cron_lines):
         if s["test"] is None:
             seen.blind.append("the space %s has no test command: nobody can say what its tests open" % name)
             continue
-        why = reaching.text_refusal(seen.found, s["test"], [s["dir"]], home)
+        why = reaching.text_refusal(seen.found, s["test"], [s["dir"]], home, scanner(s["dir"], home), bash_scan.brace_expand)
         if why:
             seen.leads.append("the space %s: its test command: %s" % (name, why))
     seen.blind.append("a path or an address a program works out as it runs, or gets from the network, from a database or from the "

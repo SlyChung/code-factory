@@ -215,3 +215,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   `closed`, and `[closed]` in factory.toml is refused. `factory check reach` finds the address of another factory's monitor in a room's files. The
   scanner no longer takes grep's -E, -w and the like for options with a word (its pin moved). What the millwright asks for between the list's end and
   the first start is done. The reviews' commands moved into `bin/tests/test_v2_0_0_reach.py`, which asks the rule itself: 4 s for 1,900.
+- 2026-12-30 part 6, K2, review 17: 7 findings, all fixed, each test failing first (16 commands, 2 tests). The way back leaves in the vault what was there
+  before the first install, committed since or not. `factory check reach` reads a space's test command as the fence does. A script handed on through
+  `cat | bash`, more test runners and a `seq` of ports are judged; a chmod or a grep that goes down nowhere is let through.

@@ -28,6 +28,8 @@ END = r"(?![\w-]|\.[\w-])"                # where a path's name ends: /srv/old i
 GOES_DOWN_NOT = ("cd", "pushd", "popd", "ls", "dir", "echo", "printf", "pwd", "stat", "test", "[", "[[", "mkdir", "dirname", "basename",
                  "realpath", "readlink", "file", "touch", "df", "which", "for", "select",
                  "case", "export", "local", "declare", "unset", "read", "return", "exit")       # given a folder, these leave what is in it alone
+OPENS_FILES = ("cat", "head", "tail", "sort", "uniq", "wc", "sed", "awk", "gawk", "cut", "less", "more", "nl", "od", "xxd", "md5sum", "sha256sum",
+               "jq", "column", "tr", "grep", "egrep", "fgrep", "zgrep", "diff")
 ANYTHING = {"/*", "/**", "/**/"}          # a comment's opening: no place is named
 UNKNOWN = re.compile(r"\$\([^()]*\)|`[^`]*`|\$\{[^}]*\}|\$\w+|\$[@*]")       # what only the shell can say: any name
 FILLED = 500                              # values one word may take
@@ -57,7 +59,8 @@ MESSAGE_IS = re.compile(r"""(\b(?:git|gh|factory)\s[^\n]*\s(?:--(?:question|wher
 READS = {"cat", "tee", "ls", "wc", "head", "tail", "less", "rm", "mv", "cp", "chmod", "diff", "git", "sort", "uniq", "tr", "cut", "column", "fold",
          "test", "[", "echo", "printf", "gh", "factory"} | set(LOOKERS)       # they run nothing they are given
 TEXTS = {"--question", "--where", "--why", "--default", "--text", "--command", "--changes", "--undo", "--check", "--what", "--on"}      # of `factory board`
-RUNS_ALL = re.compile(r"\b(?:pytest|py\.test|unittest|tox|nox|make|npm|pnpm|yarn|go|cargo|jest|vitest|rspec|node\s+--test)\b|\s-m\s")      # runs files it is not given by name
+RUNS_ALL = re.compile(r"\b(?:pytest|py\.test|unittest|tox|nox|make|npm|pnpm|yarn|go|cargo|jest|vitest|mocha|playwright|cypress|phpunit|bun|rspec|docker[ -]compose|podman[ -]compose|node\s+--test)\b|\s-m\s")      # runs files it is not given by name
+SETS_UP = re.compile(r"compose[\w.-]*\.ya?ml$|^(?:package\.json|tox\.ini|pytest\.ini|setup\.cfg|pyproject\.toml|\.mocharc.*)$")       # what a runner reads first
 A_TEXT = re.compile(r"\.(?:md|txt|toml|json|ya?ml|csv|tsv|html?|css|cfg|ini|log|rst)$")
 UP = re.compile(r"""\$\(\s*dirname\s+(?:--\s+)?"?((?:~|\$\{?(?:PWD|HOME)\}?)?[\w./+-]*)"?\s*\)|`\s*dirname\s+"?((?:~|\$\{?(?:PWD|HOME)\}?)?[\w./+-]*)"?\s*`""")
 SAME = re.compile(r"""\$\(\s*(?:realpath|readlink\s+-[fem])\s+(?:--\s+)?"?((?:~|\$\{?(?:PWD|HOME)\}?)?[\w./+-]*)"?\s*\)""")
@@ -404,9 +407,25 @@ def runs_it(text, words, after):
     files = {os.path.basename(plain(re.sub(r"['\"\\]", "", f))) for f in files} - {"", "null"}
     parts = pieces(text)
     others = [p for sep, p in zip([""] + parts[1::2], parts[::2]) if ">" not in sep and p != words]
-    if any(not A_TEXT.search(f) for f in files) and any(RUNS_ALL.search(p) and name_of(p.split()) not in READS for p in others):
+    for n in range(0, len(parts), 2):                        # cat r.sh | bash
+        if any(f in parts[n] for f in files) and parts[n] != words and any(
+                sep == "|" and (name_of(p.split()) not in READS or re.search(r"\b(?:xargs|parallel)\b", p)) for sep, p in piped(parts[n + 1:])):
+            return True
+    if any(f.endswith(".py") and re.search(r"\bimport\b[^\n]*\b%s\b" % re.escape(f[:-3]), plain(p)) for f in files for p in others):
+        return True
+    if any(SETS_UP.search(f) or not A_TEXT.search(f) for f in files) and any(RUNS_ALL.search(p) and name_of(p.split()) not in READS for p in others):
         return True
     return any(f in p and name_of(p.split()) not in READS for f in files for p in others)
+
+
+def piped(after):
+    """The pieces behind a command that belong to its pipe, each with what stands before it."""
+    out = []
+    for sep, piece in zip(after[::2], after[1::2]):
+        if sep != "|" and not re.search("[<>]", sep):
+            break
+        out.append((sep, piece))
+    return out
 
 
 def command_at(words):
@@ -435,6 +454,8 @@ def quiet(text):
     comment, a text written to a file that nothing here runs. What each $(...) runs stands at the end, on a line of its own, and `$_`
     in its place."""
     text = DATABASE.sub(r"\1", re.sub(r"\\\n", "", text))
+    text = re.sub(r"\$\(\s*seq\s+(\d+)\s+(?:\d+\s+)?(\d+)\s*\)", r"{\1..\2}", text)
+    text = re.sub(r"\bfor\s*\(\(\s*(\w+)\s*=\s*(\d+)\s*;\s*\1\s*<=?\s*(\d+)\s*;[^)]*\)\)", r"for \1 in {\2..\3}", text)
     kept, plainly = [], []
 
     def body(m):
@@ -593,10 +614,10 @@ def looked_for(words, kind):
         if w == "--":
             first = first if first is not None else n + 1
             break
-        if w in PATTERNS or short and kind != "awk" and re.fullmatch(r"-[a-zA-Z]*e", w):
+        if kind != "jq" and w in PATTERNS or short and kind not in ("awk", "jq") and re.fullmatch(r"-[a-zA-Z]*e", w):
             given, out[n + 1:n + 2] = True, ["_"] * len(out[n + 1:n + 2])
             n += 1
-        elif w.startswith(("--regexp=", "--expression=")) or w.startswith(("-e'", '-e"')) and kind != "awk":
+        elif w.startswith(("--regexp=", "--expression=")) or w.startswith(("-e'", '-e"')) and kind not in ("awk", "jq"):
             given, out[n] = True, "-e_"
         elif w.split("=")[0] in PROGRAMS or short and re.match(r"-[a-zA-Z]*f", w) and not (kind == "sed" and w.startswith("-i")):
             given = True
@@ -751,7 +772,7 @@ def judged(reach, command, folders, home, scan, expand):
     anything = re.search(r"(?:=|\sin\s(?:[^;\n]*\s)?)\*(?=[\s;&|)]|$)", bare)
     if not anything:
         globs.discard("*")                                   # what a $(...) gave a variable, and no pattern anybody wrote
-    words = dict.fromkeys(args + [part for w in whole for part in [w] + WORDS.split(w) if part])
+    words = dict.fromkeys(args + [part for w in whole for x in [w] + WORDS.split(w) for part in (x, x.strip("[]{}")) if part])
     forms = list(dict.fromkeys(f for w in words for f in forms_of(w)))
     if any(form.strip("/.") for form in forms):          # a folder it goes to: tar -C there, git -C there, pushd there: the rest is read from there too
         climbs = any(".." in form for form in forms)
@@ -797,7 +818,7 @@ def judged(reach, command, folders, home, scan, expand):
             if why:
                 return why
         git = git or a.note == "tar source" or shallow and (a.note.startswith("find walks") or a.operation == "search" and "tree" in [c.name for c in walks])
-        why = path_refusal(reach, a.path, not git and (a.recursive or a.operation in ("search", "delete", "modify")))
+        why = path_refusal(reach, a.path, not git and (a.recursive or a.operation in ("search", "delete")))
         if why:
             return why
     why = down_refusal(reach, scan, commands, {k: [v for v in some if anything or v != "*"] for k, some in given.items()}, folders)
@@ -829,6 +850,9 @@ def only_looks(name, args):
         return args[args.index("-maxdepth") + 1] in ("0", "1")
     if name == "tree":
         return "-L" in args[:-1] and args[args.index("-L") + 1] == "1"
+    if name in OPENS_FILES:                                  # each opens the files it is given, and says of a folder that it is one
+        return not any(re.fullmatch(r"-[a-zA-Z]*[rR][a-zA-Z]*|--(?:dereference-)?recursive|--directories=recurse|recurse", a) for a in args) or name not in (
+            "grep", "egrep", "fgrep", "zgrep", "diff")
     if name in ("chmod", "chown", "chgrp"):
         return not any(re.fullmatch(r"-\w*R\w*|--recursive", a) for a in args)
     return name in GOES_DOWN_NOT and not (name in ("ls", "dir") and any(re.fullmatch(r"-\w*R\w*|--recursive", a) for a in args))

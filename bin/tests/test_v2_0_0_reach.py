@@ -62,6 +62,9 @@ EVERYDAY = (
 
 # what a command only says, looks for, or does somewhere else: found by the reviews of the rule
 SAID = (
+    'chmod 755 sub', 'chmod +x *', 'grep foo *', 'head -5 *', "sed -i 's/a/b/' *", 'for i in $(seq 1 20); do cat till/$i; done',
+    'for i in $(seq 3); do echo $i; done', "cat > till/r.sh <<'EOF'\necho 9471\nEOF\ncat till/r.sh | head -3",
+    'for ((i=0; i<3; i++)); do echo $i; done', "jq -e '.a' till/a.json", "cat > notes.md <<'EOF'\nsee ../../other\nEOF\nnpx playwright test",
     'curl http://localhost:9473/', 'ls {top}/toyworks/shop/till/**/*.md', 'ls ../builders/till/**/*.md', 'curl http://example.invalid:9471/',
     'head -n 9471 notes.md', 'grep -n x notes.md:9471', 'tmux capture-pane -pt toyworks-shop', 'ls ../builders/*.md', 'cat {top}/other.md',
     'cat {top}/other.bak/a.md', 'make -C till all', "cat > till/a.js <<'EOF'\n/**\n * words\n */\nEOF", "grep -n '/**' notes.md",
@@ -119,6 +122,14 @@ SAID = (
     "awk '$1 > 3 {print}' till/a.md", 'case $x in a) echo 1;; b) ls till;; esac', 'echo "$(ls till | wc -l) files (all)"',)
 # and what opens something all the same
 OPENED = (
+    "jq '.a' -re ../../other/shop/a.json", 'jq .a -r -e ../../other/shop/a.json',
+    "cat > r.sh <<'EOF'\ncat ../../other/shop/a.md\nEOF\ncat r.sh | bash",
+    "cat > r.sh <<'EOF'\ncat ../../other/shop/a.md\nEOF\nsed 's/x/y/' r.sh | sh", 'echo ../../other/shop/a.md > list.txt; cat list.txt | xargs cat',
+    "cat > till/a.spec.ts <<'EOF'\nfetch('http://localhost:9471')\nEOF\nnpx playwright test",
+    'cat > docker-compose.yml <<\'EOF\'\nvolumes: ["../../other:/x"]\nEOF\ndocker compose up -d',
+    "cat > h.py <<'EOF'\nopen('../../other/shop/a.md')\nEOF\npython3 -c 'import h'", 'for p in $(seq 9465 9475); do curl localhost:$p; done',
+    'nc -zv localhost $(seq 9465 9475)', 'for ((p=9465;p<9475;p++)); do nc -z localhost $p; done', 'chmod -R 755 sub', 'grep -r foo *',
+    'diff -r sub till',
     'docker run -v "$HOME/..":/x img ls', 'docker run -v ../..:/x img', 'docker run --mount type=bind,src=../..,dst=/x img',
     'cat > run.py <<\'EOF\'\nrequests.get("http://localhost:9471")\nEOF\nuv run run.py',
     'cat > run.py <<\'EOF\'\nrequests.get("http://localhost:9471")\nEOF\npytest -q run.py',

@@ -786,16 +786,19 @@ def restore(point, folder, out=print, lost=()):
             out("taken away: %s" % p)
     if point.get("vault_head"):
         vault, head = point["vault"], point["vault_head"]
-        added = _git(vault, "diff", "--name-only", "--diff-filter=A", head, "HEAD").stdout.split("\n")
+        added = _git(vault, "diff", "--name-only", "-z", "--diff-filter=A", head, "HEAD").stdout.split("\0")
         tree = _git(vault, "ls-tree", head)
         nothing = tree.returncode == 0 and not tree.stdout.strip()        # the vault's first commit: nothing to put back
         r = _git(vault, "checkout", head, "--", ".")
         if r.returncode != 0 and not nothing:
             raise RuntimeError("the vault's files at %s: %s" % (head[:12], r.stderr.strip()))
-        added = [a for a in added if a]
+        had = set(point.get("vault_untracked") or [])
+        kept = [a for a in added if a in had]          # there before the install, and put under git since: the owner's, and it stays
+        if kept:
+            _git(vault, "rm", "-q", "--cached", "--", *kept)
+        added = [a for a in added if a and a not in had]
         if added:
             _git(vault, "rm", "-q", "-r", "--", *added)
-        had = set(point.get("vault_untracked") or [])
         for rel in _untracked(vault):             # a page the install wrote and did not commit
             if rel not in had:
                 os.remove(os.path.join(vault, rel))

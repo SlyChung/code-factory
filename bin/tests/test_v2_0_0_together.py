@@ -555,13 +555,16 @@ class TheList(Base):
             h.write("1")
         for words in (["init", "-q"], ["add", "a"], ["-c", "user.name=o", "-c", "user.email=o@example.invalid", "commit", "-qm", "a"]):
             together.run(["git", "-C", kit] + words)
+        notes = os.path.join(config.vault_dir, "Not\u00e9s.md")               # the owner's, there before
+        with open(notes, "w") as h:
+            h.write("x")
         folder = wayback.make_point(config, "v2.9.0", kit, [], [], [], lambda d: None, **self.first)[0]
-        work, page = (os.path.join(config.root, *p) for p in (("dock", "pier", "a.py"), ("vault", "Home.md")))
+        work, page = (os.path.join(config.root, *p) for p in (("dock", "pier", "a.py"), ("vault", "New.md")))
         for path in (work, page):
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w") as h:
                 h.write("x")
-        together.git_as(config, config.vault_dir, "add", "Home.md")
+        together.git_as(config, config.vault_dir, "add", "New.md", notes)
         together.git_as(config, config.vault_dir, "commit", "-qm", "a page")
         with self.assertRaisesRegex(RuntimeError, "the vault's files at 0000"):          # a commit that is gone is not an empty one
             wayback.restore(dict(wayback.read_point(folder), vault_head="0" * 40), folder, out=lambda *a: None)
@@ -569,6 +572,7 @@ class TheList(Base):
         wayback.restore(wayback.read_point(folder), folder, out=lambda *a: None)
         self.assertTrue(os.path.isfile(work), "a room is not the install's to take away")
         self.assertFalse(os.path.exists(page))
+        self.assertTrue(os.path.isfile(notes), "nor is what was in the vault before it")
     first = {"first": True}
 
     def test_the_way_back_waits_for_a_step(self):
@@ -659,6 +663,10 @@ class TheReach(Base):
             self.put(os.path.join(store, "till.py"), "get('http://localhost:9471/api')\nget('http://e.invalid:9471/')\n")
             self.assertEqual([ln.split(": ", 1)[1] for ln in self.found()[0]],
                              [os.path.join(store, "till.py") + ":1 calls port 9471, the monitor of another factory"])
+        with self.subTest("a test command that goes down into it"):
+            self.made.spaces["store"]["test"] = "python3 -m pytest -q %s" % os.path.dirname(self.closed)
+            self.assertIn("its test command", " ".join(self.found()[0]))
+            self.made.spaces["store"]["test"] = "true"
         with self.subTest("a home in quotes"), mock.patch.object(
                 reachcheck.reaching, "of", lambda c, k: reach.Reach([(os.path.join(self.tmp, "theirs"), "closed")], {}, [])):
             for text in ('D="$HOME"/theirs\n', 'D="${HOME}"/theirs\n', "D=$HOME/theirs\n"):
