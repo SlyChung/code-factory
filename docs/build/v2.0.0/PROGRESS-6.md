@@ -142,5 +142,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   part's tests name their releases by three numbers; `upgrades/` holds no manifest yet, and stays on the list no repair touches.
 - 2026-12-30 part 6, K1, the review of that merge: 2 findings, both fixed, each test failing first: no repair touches the code that signs and tags the
   project's versions (`bin/projectversion.py`, and what calls it), and no report names a goal, a task or a requirement of the project's.
-  Three reviews after it: 6 more, all fixed, each test failing first. A report is refused for any joined word that holds a phase or an identity
+  Four reviews after it: 7 more, all fixed, each test failing first. A report is refused for any joined word that holds a phase or an identity
   and a word beside it (`names.labelled`), and every start of a tmux session of the kit's is asked for up to three times.

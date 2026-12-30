@@ -239,9 +239,11 @@ def labelled(text):
     requirement's name, whatever its form and whatever stands round it, a letter's file name too. wo7, t4-r2 and p3 hold no word. With no hyphen, only
     a phase or an order tells it from a program's own t1_end."""
     for m in JOINED_RE.finditer(HYPHENS_RE.sub("-", text or "")):
-        parts = re.split(r"[-_]+", m.group(0))
+        # a letter's file name holds what it is about, and writes t4 as t-4 (mailnames.slugify): no such name goes
+        letter = re.match(r"[0-9]{4}-[0-9]{2}-[0-9]{2}-.*[A-Za-z]{2}", m.group(0))
+        parts = re.split(r"[-_]+", re.sub(r"(?<![A-Za-z0-9])(t|wo|q|run|gap|r|p)-(?=[0-9]+(?![A-Za-z0-9]))", r"\1", m.group(0), flags=re.I))
         placed = [w for w in parts if PLACED_RE.fullmatch(w)]
-        if placed and ("-" in m.group(0) or any(w[0] in "pPwW" for w in placed)) and any(re.search(r"[^\W\d]", w) and not PLACED_RE.fullmatch(w) for w in parts):
+        if letter or placed and ("-" in m.group(0) or any(w[0] in "pPwW" for w in placed)) and any(re.search(r"[^\W\d]", w) and not PLACED_RE.fullmatch(w) for w in parts):
             yield m.group(0)
 
 
