@@ -306,6 +306,10 @@ class EachCommandInEachSetting(unittest.TestCase):
             began = time.perf_counter()
             self.assertIsNone(self.judged(command))
             self.assertLess(time.perf_counter() - began, 3, command[:40])
+        for command in ("time (for ((i=0;i<9000000;i++)); do :; done)", "for n in $(seq 1 9000000); do echo $n; done"):
+            began = time.perf_counter()
+            self.assertIsNone(self.judged(command))
+            self.assertLess(time.perf_counter() - began, 0.5, command)
         os.makedirs(os.path.join(self.room, "src"))
         for n in range(150):
             os.mkdir(os.path.join(self.room, "src", "m%d" % n))

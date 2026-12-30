@@ -661,7 +661,7 @@ def make_spaces(config, sources, kit=KIT):
             part = os.path.join(folder(config), "clone")         # the kit's own place: one stopped half way is no repository of the room's
             os.makedirs(folder(config), mode=0o700, exist_ok=True)
             shutil.rmtree(part, ignore_errors=True)
-            run(["git", "clone", "-q", "--template=", "--origin", "origin", "--no-hardlinks", "-b", s["branch"], "--", source, part], quiet=False)
+            run(["git", "clone", "-q", "--template=", "--origin", "origin", "--no-hardlinks", "--dissociate", "-b", s["branch"], "--", source, part], quiet=False)
             if os.path.isabs(source) and any(reach.of(config, kit).holding(p) for p in (source, os.path.realpath(source))):
                 run(["git", "-C", part, "remote", "remove", "origin"])        # nothing leads back to a closed path
             if os.path.isdir(path):
@@ -1048,12 +1048,13 @@ def step_monitor(config):
 
 
 def step_mcp(config):
+    import factory_up_settings
     import fleetagent
     import fleetkit
     import restarts
     if not config.mcp["enabled"]:
         return ["none (mcp.enabled is false)"]
-    if config.mcp["tmux_session"] not in fleetagent.tmux_sessions():
+    if config.mcp["tmux_session"] not in fleetagent.tmux_sessions() or not factory_up_settings.listening(config):     # a failed start leaves its session
         problem = restarts.restart_mcp(config, restarts.asked(config))
         if problem:
             raise Wrong("the MCP server does not come up: %s" % problem)

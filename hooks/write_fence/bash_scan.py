@@ -623,9 +623,9 @@ def brace_expand(pattern):
             return [pattern.replace("{", "").replace("}", "")]
         low, high = int(sequence.group(1)), int(sequence.group(2))
         step = 1 if high >= low else -1
-        options = [str(number) for number in range(low, high + step, step)]
-        if len(options) > 200:
+        if abs(high - low) >= 200:               # before it is made: a benchmark counts to a hundred million
             raise Unparsable("brace range too large to check")
+        options = [str(number) for number in range(low, high + step, step)]
 
     results = []
     for option in options:

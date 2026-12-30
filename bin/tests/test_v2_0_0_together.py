@@ -493,6 +493,29 @@ class TheList(Base):
             together.start_millwright(config, restarts.asked(config))
         self.assertIn("put-together", together.read_state(config)["untold"], "the owner's command, with the millwright up and busy")
 
+    def test_a_server_that_answers_nothing_is_not_up(self):
+        import factory_up_settings
+        import fleetagent
+        import restarts
+        config = self.config()
+        with mock.patch.object(fleetagent, "tmux_sessions", lambda: {config.mcp["tmux_session"]}), \
+                mock.patch.object(factory_up_settings, "listening", lambda c: False), \
+                mock.patch.object(restarts, "restart_mcp", lambda c, marks: "nothing answers"):
+            for _ in range(2):
+                with self.assertRaisesRegex(together.Wrong, "nothing answers"):
+                    together.step_mcp(config)
+
+    def test_a_clone_of_one_that_borrows_objects(self):
+        first, there = os.path.join(self.closed, "first"), os.path.join(self.closed, "there")
+        config, run = self.config(), together.subprocess.run
+        run(["git", "init", "-q", "-b", "main", first], check=True)
+        together.empty_commit(config, first, "x")
+        run(["git", "clone", "-q", "-s", first, there], check=True)
+        together.make_spaces(config, {"store": there})
+        store = config.spaces["store"]["dir"]
+        self.assertFalse(os.path.exists(os.path.join(store, ".git", "objects", "info", "alternates")))
+        self.assertEqual(run(["git", "-C", store, "fsck"], capture_output=True).returncode, 0)
+
     def test_an_owner_whose_git_is_set_otherwise(self):
         """A template with hooks in it (pre-commit init-templatedir), and another name for the remote a clone has."""
         there, home = os.path.join(self.closed, "there"), os.path.join(self.tmp, "gitconfig")

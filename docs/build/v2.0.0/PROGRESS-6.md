@@ -240,3 +240,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30 part 6, K2, review 25: 5 findings, all fixed, each test failing first. One value of a variable stands at every place of a word at once; a string
   put together in a dozen steps is judged; 200 lines with a `cd` each are judged in a second (what is on the disk is looked at once); the machine-wide
   settings no longer name `put-together`, so an older factory's `factory verify` still passes beside a new one; conda's `base` is refused for a room.
+- 2026-12-30 part 6, K2, review 26: 3 findings, all fixed, each test failing first. A count to millions is refused as too large before the list of its
+  numbers is made; an MCP server that answers nothing is started again by its step, not taken as up; a clone borrows no objects from where it came from.
