@@ -918,7 +918,8 @@ def held_by(config, req):
 
 
 def _unmerged(config, rid):
-    """v2.0.0 (part 3): the order a request proves a requirement of, confirmed and not merged yet: the space's folder does not hold its work."""
+    """v2.0.0 (part 3): the order a request proves a requirement of, confirmed and not merged yet: the space's folder does not hold its work. One withdrawn
+    is followed to what replaced it; with nothing in its place the request is held, for the owner to withdraw."""
     import board
     if not rid or not board.exists(config.vault_dir):
         return []
@@ -927,7 +928,7 @@ def _unmerged(config, rid):
     except (board.Unreadable, OSError) as problem:
         return [("its order", "which cannot be read: %s" % problem)]
     of = rec.runs.get(rid) or {}
-    orders = [rec.orders.get(oid) or {} for oid in of.get("orders") or ()] if of.get("merged_first") else []
+    orders = [rec.orders.get(board._stands_for(rec, oid)) or {} for oid in of.get("orders") or ()] if of.get("merged_first") else []
     return [(o["id"], "which is %s" % ("not merged yet" if o["status"] == "confirmed" else o["status"])) for o in orders if o and o["status"] != "done"]
 
 

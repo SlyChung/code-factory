@@ -285,6 +285,8 @@ class Housekeeping(Space):
         self.hk.done(self.config(), "builders", NOW + 60)
         self.assertIn("not merged: the suite of store", self.merge(NOW + 61)[0][1])
         self.assertEqual((self.main(), git(self.repo, "rev-parse", branch)), (was, sha))
+        self.assertEqual(floor.findings(self.config()), [], "the watcher's to write, which rewrites them")
+        self.merging.merging_pass(self.config(), NOW + 62, start=lambda *w: self.fail("it is over"))
         self.assertIn("what housekeeping committed in %s is not merged" % self.repo, floor.findings(self.config())[0]["what"])
         self.assertEqual(self.merge(NOW + 62), [])
 

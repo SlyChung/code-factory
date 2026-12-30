@@ -259,8 +259,39 @@ class RedAlready(Space):
         rid = ask(self.repo)
         held = lambda: fleetruns.held_by(self.config(), {"fields": {}, "id": rid})
         self.assertEqual(held(), [(a, "which is not merged yet")])
+        b = self.order("another-thing")
+        was = self.o(a)
+        self.board._order_change(self.vault, a, "kit", NOW, "test", lambda rec, o: o.update(status="withdrawn"))
+        self.assertEqual(held(), [(a, "which is withdrawn")])
+        self.board._order_change(self.vault, a, "kit", NOW, "test", lambda rec, o: o.update(replaced_by=b))
+        self.assertEqual(held(), [(b, "which is open")])
+        self.board._order_change(self.vault, a, "kit", NOW, "test", lambda rec, o: (o.pop("replaced_by"), o.update(status=was["status"])))
         self.merge()
         self.assertEqual((self.o(a)["status"], held()), ("done", []))
+
+    def test_an_untracked_file_in_the_way_holds_up_its_order_alone_and_runs_no_suite(self):
+        self.space("store", "builders", test="echo ran >> %s/ran; %s" % (self.root, TESTED))
+        a, b = self.picked("one-thing"), self.picked("another-thing")
+        self.write(self.repo, {"more.txt": "the owner's\n"})
+        self.confirmed(a, {"more.txt": "x\n"})
+        self.confirmed(b, {"notes.txt": "two\n"}, now=NOW + 1)
+        said = dict(self.merge(NOW + 2))
+        self.assertIn("holds more.txt, which nobody committed", said[a])
+        self.assertEqual(said[b], "merged")
+        with open(self.root + "/ran") as h:
+            self.assertEqual(h.read(), "ran\n")
+        os.remove(self.repo + "/more.txt")
+        self.assertEqual(self.merge(NOW + 3), [(a, "merged")])
+
+    def test_what_is_over_waits_no_more(self):
+        import floor
+        a = self.picked()
+        self.confirmed(a, {"notes.txt": "two\n"})
+        with mock.patch.object(self.copies, "take_away", side_effect=OSError("no room")):
+            self.assertEqual(self.merge(), [(a, "waits: OSError: no room")])
+        self.merging.merging_pass(self.config(), NOW + 1, start=lambda *w: self.fail("nothing to merge"))
+        self.assertNotIn("waits", self.merging.read_state(self.config(), "store"))
+        self.assertFalse(floor.cause_stands(self.config(), {"cause": {"kind": "merging", "space": "store", "order": a}}))
 
     def test_a_room_with_an_environment_of_its_own_has_its_suites_run_there(self):
         import versions

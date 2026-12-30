@@ -85,3 +85,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30, K1 and K2, review 16: three findings, fixed. `scan_allows` is matched as `strict` is, folders at any depth too. Each order that
   waits for its merge is on Health, not the last alone. With copies switched off while an order is in one, its trade is told of the next only
   once that is merged. Tests first: 3 of 3 failed.
+- 2026-12-30, K1 and K2, review 17: six findings, fixed. A merge killed before it brought a submodule in brings it in when it goes on. Commits
+  a copy held on no branch are kept at refs/copies/<name>. A file nobody committed in the space's folder, where an order adds one of that
+  name, holds up that order alone and no suite runs for it. Health says nothing waits once nothing does, and the watcher alone writes there of
+  housekeeping not merged. The owner's run follows an order's replacement. Tests first: 6 of 6 failed. The whole run on feaca465: 11,718 run, 1
+  failed (test_vaultnotes' list of imports, put right).

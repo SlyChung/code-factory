@@ -242,13 +242,18 @@ def keep(folder, name, space):
                                                                       "HEAD:refs/copies/" + name).returncode:
                 raise Refused("%s, a submodule in the copy of %s, holds a commit that is nowhere else, so the folder stays" % (lib, name))
     dirty = lambda: git(folder, "status", "--porcelain", "--ignore-submodules=all").stdout.strip()  # noqa: E731
+    loose = None
+    if commit(folder) and not git(folder, "for-each-ref", "--contains", "HEAD", "refs/heads", "refs/copies").stdout.strip():         # on no branch: nothing else would hold it
+        if git(folder, "update-ref", "refs/copies/" + name, "HEAD").returncode:
+            raise Refused("the copy of %s holds commits that are on no branch and could not be kept, so the folder stays" % name)
+        loose = "commits it held on no branch are at refs/copies/%s" % name
     if not dirty():
-        return None
+        return loose
     got = git(folder, *ME, "stash", "push", "-q", "--include-untracked", "-m", "factory: left in the copy of %s" % name)
     if got.returncode or dirty():
         raise Refused("what is not committed in %s could not be stashed (%s), so the folder stays" % (
             folder, " ".join((got.stderr or got.stdout or "git stash").split())[-200:]))
-    return "what was not committed there is in the space's stash (`git stash list`)"
+    return "; ".join(filter(None, [loose, "what was not committed there is in the space's stash (`git stash list`)"]))
 
 
 def take_away(config, o):

@@ -206,6 +206,15 @@ class Copies(Space):
             with self.assertRaisesRegex(factory_config.ConfigError, "own_copies = false"):
                 self.config()
 
+    def test_commits_on_no_branch_are_kept(self):
+        a = self.picked()
+        git(self.at(a), "checkout", "-q", "--detach")
+        self.write(self.at(a), {"half.txt": "x\n"})
+        sha = self.commit(self.at(a))
+        self.board._order_change(self.vault, a, "kit", NOW, "withdraw", lambda rec, o: o.update(status="withdrawn"))
+        self.assertIn("are at refs/copies/" + a, self.copies.tidy(self.config(), self.board.load(self.vault))[0][1])
+        self.assertEqual(git(self.repo, "rev-parse", "refs/copies/" + a), sha)
+
     def test_copies_switched_off_while_an_order_is_in_one(self):
         a, b = self.picked("one-thing"), self.order("another-thing")
         self.space("store", "builders", test=TESTED, own_copies=False)
@@ -257,6 +266,17 @@ class Submodules(Space):
         self.assertEqual(git(self.repo + "/lib", "rev-parse", "HEAD"), two)
         c = self.picked("a-third-thing")
         self.assertTrue(os.path.isfile(self.at(c) + "/lib/two.txt"))
+
+    def test_a_merge_killed_before_it_brought_the_submodule_in(self):
+        a = self.picked()
+        two = self.bump(a)
+        git(self.lib, "fetch", "-q", self.at(a) + "/lib", "HEAD:refs/heads/two")
+        git(self.at(a) + "/lib", "fetch", "-q", "origin")            # on its own remote already: nothing keeps it for the copy
+        self.confirmed(a, {})
+        with mock.patch.object(self.merging, "_submodules_too", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            self.merge()
+        self.assertEqual(self.merge(NOW + 1), [(a, "merged")])
+        self.assertEqual(git(self.repo + "/lib", "rev-parse", "HEAD"), two)
 
     def test_work_in_it_that_was_never_merged_is_kept(self):
         oid = self.picked()

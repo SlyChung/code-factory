@@ -192,9 +192,20 @@ def merged(config, repo, now, why=None):
         run = runs[repo] = dict(runs[repo], outcome="returned", **({"not_merged": why} if why else {}))
     said = copies.take_away(config, as_order(run))
     if why:
-        import floor
-        floor.find(config, "housekeeping " + repo, "what housekeeping committed in %s is not merged: %s%s" % (repo, why, "; " + said if said else ""),
-                   now, cause={"kind": "housekeeping", "until": now + DAY})
+        with _locked(config) as runs:
+            runs[repo] = dict(runs[repo], untold="%s%s" % (why, "; " + said if said else ""))
+
+
+def tell_not_merged(config, now):
+    """The watcher's: Health says of each run what the kit did not merge. The merges' own process writes no finding: the watcher rewrites them."""
+    import floor
+    for repo, run in last_runs(config).items():
+        if run.get("untold"):
+            floor.find(config, "housekeeping " + repo, "what housekeeping committed in %s is not merged: %s" % (repo, run["untold"]), now,
+                       cause={"kind": "housekeeping", "until": now + DAY})
+            with _locked(config) as runs:
+                if (runs.get(repo) or {}).get("untold") == run["untold"]:
+                    runs[repo] = {k: v for k, v in runs[repo].items() if k != "untold"}
 
 
 def _put_back(repo):

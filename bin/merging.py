@@ -524,6 +524,7 @@ def _merge(config, o, now, stop):
         if found:
             raise Found(found)
         if result != tip:
+            _in_the_way(s["dir"], tip, result)
             try:
                 _suites(config, space, o, at, tip)
             except Back as problem:
@@ -537,7 +538,7 @@ def _merge(config, o, now, stop):
         if result != tip:
             got = copies.git(s["dir"], "merge", "-q", "--ff-only", "--no-verify", result)
             if copies.commit(s["dir"], branch) != result:
-                raise Waits("%s could not be moved on to %s: %s" % (s["branch"], result[:12], (got.stderr or got.stdout).strip()[-200:]))
+                raise WaitsAlone("%s could not be moved on to %s: %s" % (s["branch"], result[:12], (got.stderr or got.stdout).strip()[-200:]))
             _submodules_too(s["dir"], at)
         return tip, result
     raise Waits("its branch %s moved %d times while its suite ran" % (s["branch"], MOST_LOOKS))
@@ -545,10 +546,22 @@ def _merge(config, o, now, stop):
 
 # ---------------------------------------------------------------- what becomes of the order
 
-def _was_moved(config, space, state):
+def _was_moved(config, space, state, o):
     """Whether the branch holds the result a stopped process had written down before it moved it."""
     s = config.spaces[space]
-    return bool(state.get("result")) and copies.git(s["dir"], "merge-base", "--is-ancestor", state["result"], "refs/heads/" + s["branch"]).returncode == 0
+    moved = bool(state.get("result")) and copies.git(s["dir"], "merge-base", "--is-ancestor", state["result"], "refs/heads/" + s["branch"]).returncode == 0
+    if moved:                                        # it may have stopped before this: the copy, where they are, goes next
+        _submodules_too(s["dir"], copies.path(config, o))
+    return moved
+
+
+def _in_the_way(folder, tip, result):
+    """A file nobody committed in the space's own folder where the result adds one: git would refuse to write over it, once the suite has run."""
+    new = [p for p in copies.git(folder, "diff", "--name-only", "--no-renames", "--diff-filter=A", "-z", tip, result).stdout.split("\0") if p]
+    for n in range(0, len(new), 500):
+        got = copies.git(folder, "--literal-pathspecs", "ls-files", "--others", "--exclude-standard", "-z", "--", *new[n:n + 500]).stdout
+        if got:
+            raise WaitsAlone("%s holds %s, which nobody committed, where the order adds a file of that name: move it away" % (folder, got.split("\0")[0]))
 
 
 def _tables(config, o):
@@ -647,7 +660,7 @@ def _housekeeping(config, space, state, clock, stop, alone=None):
     for repo, run in housekeep.to_merge(config, space):
         o, why = housekeep.as_order(run), None
         try:
-            if state.get("order") == o["id"] and _was_moved(config, space, state):
+            if state.get("order") == o["id"] and _was_moved(config, space, state, o):
                 before, after = state["before"], state["result"]
             else:
                 with same_versions(config):
@@ -715,7 +728,7 @@ def work(config, space, now=None):
         while True:
             rec, state = board.load(config.vault_dir), read_state(config, space)
             o = rec.orders.get(state.get("order") or "")
-            if o is not None and o.get("status") == "confirmed" and _was_moved(config, space, state):
+            if o is not None and o.get("status") == "confirmed" and _was_moved(config, space, state, o):
                 try:
                     _done(config, o, state["before"], state["result"], clock())   # moved, and the kit stopped before it said so
                 except Exception as problem:
@@ -801,10 +814,15 @@ def merging_pass(config, now, start=start_work):
         if o.get("status") == "confirmed" and (o.get("copy") or {}).get("space", next(iter(config.spaces), None)) not in config.spaces:
             floor.find(config, "merging", "%s waits to be merged into %s, which is no space of factory.toml now: put its entry back" % (
                 o["id"], o["copy"]["space"]), now, cause={"kind": "merging", "space": o["copy"]["space"], "order": o["id"]})
+    housekeep.tell_not_merged(config, now)
     for space in config.spaces:
         todo, stopped = waiting(rec, space), read_state(config, space).get("waits") or {}
         todo = todo or [housekeep.as_order(run) for _, run in housekeep.to_merge(config, space)]
         if not todo:
+            if stopped:                              # over, though its last step failed: nothing waits
+                with only_one(config, space) as mine:
+                    if mine:
+                        write_state(config, space, {k: v for k, v in read_state(config, space).items() if k != "waits"})
             continue
         if stopped:
             for w in [stopped] + (stopped.get("also") or []):
