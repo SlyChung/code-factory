@@ -113,3 +113,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   is not there for the merge's suite. The scan sees the first commit of a history whatever `log.showRoot` says. More `board.merge_minutes`, or
   another environment for the room, has a suite asked again at once. What housekeeping committed is merged though its copy is gone. `git
   reflog drop` is refused in a copy. Tests first: 4 of 4 failed, and the fence's one word (3,861 checks).
+- 2026-12-30, the runner: a built version of an environment is read-only, so `run_tests.py` could not remove what a run's tests left, and each
+  full run left 5 GB. Eleven of mine filled the disk, and five files failed for it (`its environment could not be built: ... has 2.3 GB free`).
+  The runner opens its own scratch folders before it removes them, and follows no link. Test first: failed on the runner before.

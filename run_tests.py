@@ -681,6 +681,18 @@ def stop_tmux(tmp):
             pass
 
 
+def clear(folder):
+    """Remove a scratch folder, with the read-only folders a test left in it (v2.0.0: a built version of an environment is one)."""
+    for at, dirs, _files in os.walk(folder):         # it follows no link; a folder is opened up before it is listed
+        for name in [at] + [os.path.join(at, d) for d in dirs]:
+            if not os.path.islink(name):
+                try:
+                    os.chmod(name, 0o700)
+                except OSError:
+                    pass
+    shutil.rmtree(folder, ignore_errors=True)
+
+
 class Run:
     def __init__(self, root, pieces, workers, timeout, python, quiet=False, out=sys.stdout, serial=False):
         self.root, self.pieces, self.workers, self.timeout, self.python = root, pieces, workers, timeout, python
@@ -765,7 +777,7 @@ class Run:
             else:
                 piece.status = "ok"
         shutil.rmtree(where, ignore_errors=True)
-        shutil.rmtree(tmp, ignore_errors=True)
+        clear(tmp)
         self.report(piece)
 
     def read_result(self, piece, where):
@@ -833,7 +845,7 @@ class Run:
             raise
         finally:
             stop_processes(None, self.mark)
-            shutil.rmtree(self.base, ignore_errors=True)
+            clear(self.base)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
