@@ -231,3 +231,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30, K2, review 35: 7 findings, all ordinary commands that the fence refused, all fixed (10 fence checks for each of two agents
   failing before the fixes). `xargs` of an installer is refused only where nothing says what it runs; a string in inline code that starts
   no process is text, and no install; an installer's help is no install.
+- 2026-12-30, K2, review 36: 1 finding, fixed (1 fence check for each of two agents, failing before the fix): whether Python starts a process
+  is read from its calls, not from any word in its text.

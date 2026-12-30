@@ -742,6 +742,7 @@ def review_43b_owner_shell():
                           ("pixi add", "pixi add numpy"), ("pixi rm", "pixi rm numpy"), ("pixi a", "pixi -q a numpy"),
                           ("pixi global i", "pixi g i ruff"), ("a variable before run", "F=--frozen; uv $F run rm a"), ("pixi --color a", "pixi --color never a numpy"),
                           ("a program that installs", "python3 -c \"import subprocess; subprocess.run('pip install numpy', shell=True)\""),
+                          ("one by os.system", "python3 -c \"import os; os.system('pip install numpy')\""), ("one of perl's", "perl -e 'system \"pip install numpy\"; unlink \"a\"'"),
                           ("a brace list", "pip {install,numpy}"), ("uv of one", "uv {run,rm} a"), ("pipenv --rm", "pipenv --rm"), ("pipenv --python", "pipenv --python 3.12"),
                           ("pipx upgrade-all", "pipx upgrade-all"), ("pixi reinstall", "pixi reinstall"), ("ensurepip", "python -m ensurepip --upgrade"),
                           ("poetry config with a value", "poetry config cache-dir /srv")):
@@ -788,6 +789,7 @@ def review_43b_owner_shell():
                           ("pip's help", "pip install --help"), ("pip help install", "pip help install"), ("xargs command -v", "ls | xargs -n1 command -v"),
                           ("flock -w10", "flock -w10 %s/l ls" % TMP),
                           ("a note of an install", "python3 -c \"open('%s/x', 'a').write('pip install numpy is asked for by order')\"" % TMP),
+                          ("a page's edit that names one", "python3 - <<'E'\nopen('%s/x', 'w').write('the system: `pip install numpy` first'.replace('execute it', 'ask'))\nE" % TMP),
                           ("a free descriptor", "exec {fd}>%s/l; ls" % TMP),
                           ("xargs uv run of a reader", "ls docs | xargs uv run grep -l kiln"),
                           ("uv with an option before another verb", "uv --some-option tree"),
@@ -3254,7 +3256,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_tracker)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3712
+CHECKS = 3718
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

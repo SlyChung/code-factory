@@ -732,7 +732,9 @@ ALWAYS_RECURSIVE = {"rg", "ag", "ack", "fd", "fdfind", "find", "tree", "du"}
 RUNNERS = {"conda", "mamba", "micromamba", "uv", "uvx", "poetry", "pdm", "pipenv", "pipx", "pixi"}
 BRACE_LIST = re.compile(r"\{[^{}'\"\s]*(?:,|\.\.)[^{}'\"\s]*\}")          # a word that bash makes several of
 XARGS_INSTALLERS = re.compile(r"(pip[0-9.]*|conda-env)$")          # and the runners
-STARTS_NOTHING = re.compile(r"^(?!.*(?:subprocess|popen|\bsystem\b|spawn|\bexec|\bpty\b|`|%x)).*$", re.S | re.I)       # of inline code: its text is text
+# inline code that may start a process, by its calls (Python) or its words (the others, whose backticks run too)
+STARTS_PYTHON = re.compile(r"\bsubprocess\b(?=\s*[.,;\n]|\s+import\b|\s+as\b|\s*$)|popen\w*\s*\(|\b(?:system|exec\w*|posix_spawn\w*|spawn\w*)\s*\(|\bpty\s*\.", re.I)
+STARTS_OTHER = re.compile(r"child_process|popen|\bsystem\b|spawn|\bexec|`|%x|\bqx\b", re.I)
 RUNNER_FOLDERS = {"-C", "--directory", "--cwd"}
 RUNNER_VALUES = RUNNER_FOLDERS | {                            # take a value in each of them that has it
     "--python", "--with", "--with-requirements", "--with-editable", "--project", "-p", "--prefix", "--name", "--environment", "--env-file",
@@ -1134,13 +1136,13 @@ class Scanner:
                 self.record("modify", word, cwd, "perl -i in-place edit")
 
         if code is not None and not code.expanded:
-            self.scan_inline_code(code.text, cwd, depth)
+            self.scan_inline_code(code.text, cwd, depth, family)
         elif code is None and command.heredoc is not None and any(word.raw == "-" for word in args):
-            self.scan_inline_code(command.heredoc, cwd, depth)
+            self.scan_inline_code(command.heredoc, cwd, depth, family)
         elif code is None and command.heredoc is not None and not [w for w in args if not w.raw.startswith("-")]:
-            self.scan_inline_code(command.heredoc, cwd, depth)
+            self.scan_inline_code(command.heredoc, cwd, depth, family)
         elif code is None and command.herestring is not None and self.code_from_stdin(family, args):
-            self.scan_inline_code(command.herestring, cwd, depth)
+            self.scan_inline_code(command.herestring, cwd, depth, family)
         elif code is None and command.piped_in and self.code_from_stdin(family, args):
             # the second review of #48 (package 19, M-2): as a shell reading its commands from a pipe
             self.unresolve("exec", "an interpreter reading its code from a pipe: what runs is not visible; write the "
@@ -1165,7 +1167,7 @@ class Scanner:
             index += 2 if raw in valued else 1
         return True
 
-    def scan_inline_code(self, code, cwd, depth):
+    def scan_inline_code(self, code, cwd, depth, family="python"):
         """
         Inline interpreter code is read for string literals only.
 
@@ -1186,7 +1188,8 @@ class Scanner:
             if writes_something and re.search(r"\s", literal) and depth < MAX_DEPTH:
                 # a literal with spaces in code that shells out may itself be a command line
                 was = self.inline, self.text
-                self.inline, self.text = True, self.text or STARTS_NOTHING.match(code) is not None
+                self.inline, self.text = True, self.text or not (
+                    STARTS_PYTHON if family in ("python", "ipython", "pypy") else STARTS_OTHER).search(code)
                 try:
                     self.scan_script(literal, cwd, depth + 1)
                 except Unparsable:
