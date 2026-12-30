@@ -199,3 +199,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   holds a closed path, looking for a port's number and a `*.md` there are no longer refused. A plan's closed paths are read from the plan's own folder,
   and one that is not there is said. No request starts another agent before the owner's first `factory up`, also once the list has ended.
   `factory check reach` names each folder outside a room that something in it leads to.
+- 2026-12-30 part 6, K2, review 13: 13 findings, all fixed, each test failing first (36 checks of the fence, 2 tests). Eleven were in how
+  `hooks/reach.py` reads a command, so that was rebuilt around one function, `quiet`: messages, patterns, printed words and texts for a file nothing
+  runs are left out first, and paths, ports and sessions are all judged on what is left. The scanner reads that text too. A word is read from the
+  folders a command goes to, no longer from each it names. A line the millwright's session did not take is typed again each minute; a plan
+  whose folder lies in another factory's data is refused.

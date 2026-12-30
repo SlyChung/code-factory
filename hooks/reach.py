@@ -5,8 +5,9 @@ its mail and vault wherever they are, its tmux sessions, and the addresses its m
 fence asks this of every call before anything else it judges, for reading as much as writing, in an update window or out of one;
 `factory check reach` (bin/reachcheck.py) asks it of what is on the disk.
 
-A path is held as it is written and as where its links lead. A command is held by its text: every word that is a path, from
-each folder the command runs in. What a program works out as it runs is past what a hook reads: this stops a mistake, not
+A path is held as it is written and as where its links lead. A command is held by its text. First `quiet` leaves out what it only
+says or looks for (a message, a pattern, a printed word, a text written to a file that nothing in it runs), and puts what each $(...)
+runs on a line of its own. Then every word left that is a path is judged, from each folder the command runs in or goes to. What a program works out as it runs is past what a hook reads: this stops a mistake, not
 somebody who sets out to get round it, and the charters carry the rule.
 """
 import fnmatch
@@ -37,13 +38,22 @@ SHELL = re.compile(r"(?<![\w.-])(?:[bdkz]a?sh|sh|ssh|eval|source|xargs|tmux|cron
 PWDS = r"\$\{(?:OLD)?PWD\}|\$(?:OLD)?PWD\b"            # the folder a command runs in, whole
 CUT = re.compile(r"\$\{(?:(?:OLD)?PWD|HOME)[%/:][^}]*\}")       # and a part of it: a folder above it
 FILLS_IN = re.compile(r"\b(?:xargs|parallel)\b[^|;&\n]*?\s(?:-I\s*|--replace[= ]|-i(?=\S))(\S+)")        # the name xargs puts its words for
-MESSAGE = re.compile(r"""(\s(?:-[a-zA-Z]*m|--message|--body|--title|--notes|-[btn]|-[fF]\s+\w+=(?!["']?@))(?:\s+|=)?)("(?:[^"\\]|\\.)*"|'[^']*')""")       # git's and gh's
-MESSAGE_OPENS = re.compile(r"""\s(?:-[a-zA-Z]*m|--message|--body|--title|--notes|-[btn]|-[fF]\s+\w+)[\s=]*"?\$\(\s*cat\s*$""")
-OF_GIT = re.compile(r"\s*(?:\w+=\S*\s+)*(?:git|gh)\s")
-RUNNER = re.compile(r"(?<![\w.-])(?:python[\d.]*|node|deno|bun|perl|ruby|php|lua|Rscript|julia)(?![\w-])|(?:^|[;&|(\n])\s*\./")       # what may run a text as a program
-SAYS = re.compile(r"""((?:^|[;&|(\n]|\s-exec\s)\s*(?:(?:if|elif|while|until|then|else|do|!|time|sudo|command|env|nohup|xargs(?:\s+-\S+)*)\s+)*
-                      (?:(echo|printf)|[ef]?grep|rg|ag|ack|sed|[gm]?awk|git\s+(?:-C\s+\S+\s+)?(?:grep|log|show|diff))\b)
-                      (?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^;&|\n()<>'"\\])*(?=\s*([|>])?)""", re.X)
+ONE = r"""(?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^\s;&|()<>'"\\])+"""             # one word of a command, with its quotes
+BEGINS = r"((?:^|[;&|(\n]|\s-exec\s)\s*(?:(?:if|elif|while|until|then|else|do|!|time|sudo|command|env|nohup|\w+=\S*|xargs(?:\s+-\S+)*)\s+)*"
+MESSAGE = re.compile(r"(\s(?:-[a-zA-Z]*m|--message|--body|--title|--notes|-[btn]|-[fF]\s+\w+=(?![\"']?@))(?:\s+|=)?)(" + ONE + ")")       # git's and gh's
+MESSAGE_OPENS = re.compile(r"""\b(?:git|gh)\s.*\s(?:-[a-zA-Z]*m|--message|--body|--title|--notes|-[btn]|-[fF]\s+\w+)[\s=]*"?\$\(\s*cat\s*$""")
+OF_GIT = re.compile(r"\s*(?:\w+=\S*\s+)*(git|gh)\s")
+LOOKS_FOR = re.compile(BEGINS + r"(?:[ef]?grep|rg|ag|ack|sed|[gm]?awk(?![^\n]*(?:getline|system))|git\s+(?:-C\s+\S+\s+)?grep)(?:\s+-\w*[ABCm]\s+\d+|\s+-(?!-files|-file\b|-regexp|-expression|-\w*[fe]\b|[ef])[^\s;&|()<>'\"]*)*)\s+(?!-)" + ONE)
+PICKS = re.compile(r"((?:^|\s)(?:-e|-S|-G|--grep|--regexp|--expression)(?:\s*=?\s*))" + ONE)
+PICKER = re.compile(BEGINS + r"(?:[ef]?grep|rg|sed|git\s+(?:-C\s+\S+\s+)?(?:grep|log|show|diff))\b)(?:" + ONE + r"|[ \t]+)*")
+PRINTS = re.compile(BEGINS + r"(?:echo|printf))\s+(?:" + ONE + r"|[ \t]+)*")
+READS = r"\s*(?:cat|tee|ls|wc|head|tail|less|rm|mv|cp|chmod|diff|git|[ef]?grep|rg|sed|[gm]?awk|jq|sort|uniq|tr|cut|column|fold|test|\[)\b"       # they run nothing they are given
+CONTAINERS = ("docker", "podman", "nerdctl", "buildah", "bwrap")
+NO_PORT = r"\b(?:ps|mkdir|cp|install|touch|head|tail|grep|kill|pgrep|pkill|top|pmap|strace|gdb|lsof|renice|taskset)\s"       # their -p is something else
+HERE = r"\$\(\s*(?:hostname(?:\s+-\w+)?|uname\s+-n)\s*\)|`\s*(?:hostname(?:\s+-\w+)?|uname\s+-n)\s*`|\$\{HOSTNAME\}|\$HOSTNAME\b"
+GOES_TO = re.compile(r"(?:\b(?:cd|pushd)\s+(?:-[LPe]+\s+|--\s+)*|(?:^|\s)-C\s*|--(?:directory|cwd|chdir|prefix|work-tree|project|rootdir)[=\s]\s*|\bchdir\(\s*|\bcwd\s*=\s*)([^\s;&|()<>,]+)")
+WALKED = re.compile(r"""\b(?:walk|fwalk|rmtree|copytree)\(\s*[rfb]*(['"])([^'"\n]+)\1|Path\(\s*[rfb]*(['"])([^'"\n]+)\3\s*\)\s*\.\s*(?:rglob|walk)\(|"""
+                    r"""Path\(\s*[rfb]*(['"])([^'"\n]+)\5\s*\)\s*\.\s*glob\(\s*[rfb]*['"]\*\*|\bglob\(\s*[rfb]*(['"])([^'"\n*]*)\*\*""")       # a program's own search
 DEFAULT = re.compile(r"\$\{(\w+):?[-=+]([^{}]*)\}")
 FOLLOWS = {"grep": r"-\w*R\w*|--dereference-recursive", "find": r"-L|-follow", "rg": r"-\w*L\w*|--follow", "cp": r"-\w*L\w*|--dereference",
            "rsync": r"-\w*[Lk]\w*|--copy-links|--copy-dirlinks", "tar": r"-?\w*h\w*|--dereference", "ls": r"-\w*L\w*|--dereference",
@@ -203,7 +213,7 @@ def of(config, kit=None, planned=False):
     seen, whole, theirs = set(), [], set()
     for path, what in paths:                       # as it is written, and where it leads
         for p in (os.path.normpath(path), os.path.realpath(path)):
-            if p not in seen and not under(config.root, p):      # a layout that names this factory's own folder closes nothing
+            if p not in seen and (planned or not under(config.root, p)):      # a layout that names this factory's own folder closes nothing
                 seen.add(p)
                 whole.append((p, what))
                 theirs |= set() if what is CLOSED else {p}
@@ -263,18 +273,34 @@ def is_here(host):
     return at.is_loopback or at.is_unspecified
 
 
-def port_refusal(reach, bare):
+def port_refusal(reach, said):
     for port, whose in reach.ports.items():
+        bare = re.sub(r"(?<![\w.-])(\d{1,5})-(\d{1,5})(?![\w.-])", lambda m: str(port) if int(m.group(1)) <= port <= int(m.group(2)) else m.group(0), said)
         if re.search(r"\blsof\b[^;&|\n]*?\s-\w*?i\s*[46]?(?:tcp|udp)?:[\d,-]*(?<!\d)%d(?!\d)|\b(?:fuser|kill-port)\b[^;&|\n]*?(?<![\w.])%d(?!\d)" % (
                 port, port), bare, re.I):                    # what frees a port ends who answers on it
             return "port %d is %s" % (port, whose)
-        if re.search(r"/dev/tcp/[^/\s]+/%d(?!\d)|(?<![\w-])(?:-[pP]|--port|port)[\s=:]*%d(?!\d)" % (port, port), bare):
+        if re.search(r"/dev/tcp/[^/\s]+/%d(?!\d)" % port, bare):
             return "port %d is %s" % (port, whose)
+        for part in re.split(r"[;&|\n]+", bare):
+            if re.search(r"(?<![\w-])(?:-[pP]|--port|port)[\s=:]*%d(?!\d)" % port, part) and not elsewhere(part):
+                return "port %d is %s" % (port, whose)
         for m in re.finditer(r"(?<!\d)%d(?!\d)" % port, bare):
             host = HOST.search(bare[:m.start()][-300:])
-            if host and is_here(host.group(1)) and (host.group(1) or host.group(2) == ":"):
+            if not host or re.search(r"[\[{]$", bare[max(0, m.start() - 300):m.start()][:-len(host.group(0))]):       # a slice: x[0:9000]
+                continue
+            if is_here(host.group(1)) and (host.group(2) == ":" or host.group(1) and not host.group(1).isdigit()):
                 return "port %d is %s" % (port, whose)
     return None
+
+
+def elsewhere(part):
+    """Whether a command with a -p gives it to another machine, or means no port by it."""
+    if re.search(NO_PORT, part):
+        return True
+    named = re.findall(r"[\w.-]+@([\w.-]+)|(?<!\S)(?:-[hH]|--host(?:name)?)[=\s]*([\w.:-]+)|\w+://([\w.-]+)|host=([\w.-]+)", part)
+    ssh = re.search(r"\b(?:ssh|sftp|nc|ncat|telnet|nmap)\b((?:\s+(?:-[pPiolLRDFJ]\s+\S+|-\S+))*)\s+([\w.-]*[A-Za-z][\w.-]*|\d+(?:\.\d+){3})", part)
+    hosts = [h for some in named for h in some if h] + ([ssh.group(2)] if ssh else [])
+    return bool(hosts) and not any(is_here(h) for h in hosts)
 
 
 def ports_out(said, expand):
@@ -303,51 +329,69 @@ def printed(text, says):
     raise TooWide("its $(...) are too deep")
 
 
-def insides(text):
-    """What each $(...) and `...` of a text runs, one in another as `$_`."""
+def runs_it(text, begun, ended, head):
+    """Whether what a command prints (head: its line, `ended`: what follows it) may be run: it goes to a program, or to a file that
+    something else of the text is given."""
+    after = re.split(r"[;&\n]", head)[-1]
+    if "|" in after:
+        return not all(re.match(READS, part) for part in after.split("|")[1:])
+    to = re.search(r">\s*['\"]?([^\s'\"<>;&|]+)", after)
+    if not to:
+        return False
+    rest = re.split(r"[;&|\n()]+", text[:begun] + "\n" + text[ended:])
+    return any(os.path.basename(to.group(1)) in part and not re.match(READS, part) for part in rest)
+
+
+def quiet(text):
+    """A command without what it only says or looks for, which opens nothing: git's and gh's messages, a pattern, a printed word, a
+    text written to a file that nothing here runs. What each $(...) runs stands at the end, on a line of its own, and `$_` in its place."""
+    text = DATABASE.sub(r"\1", re.sub(r"\\\n", "", text))
+    kept = []
+
+    def body(m):
+        head = m.group(1)
+        before, after = head[:head.index("<<")], head[head.index("<<"):]
+        last = re.split(r"[;&|(]", before)[-1]
+        says = MESSAGE_OPENS.search(before) or OF_GIT.match(last) or re.match(r"\s*(?:cat|tee)\b", last) and not runs_it(
+            text, m.start(), m.end(), last + after) and not re.search(r"<\(\s*cat\s*$|\$\(\s*(?:cat|tee)\s*$|`\s*cat\s*$", before)
+        kept.append("" if says else m.group(4) + "\n")
+        run = "" if m.group(2) or not says else "".join("\n(%s)" % i for i in flat(m.group(4))[1:])
+        return "%s\n\0%d\0%s%s" % (head, len(kept) - 1, m.group(3), run)
+    text = HEREDOC.sub(body, text)
+    text = re.sub(r"\$\(\s*cat\s*<<-?[ \t]*(['\"\\]?)(\w+)\1\s*\0(\d+)\0\2\s*\)", lambda m: m.group(0) if kept[int(m.group(3))] else "x", text)
+    text = re.sub(r"\$\(\s*pwd\s*\)|`\s*pwd\s*`", "$PWD", re.sub(HERE, lambda m: socket.gethostname(), text))
+    parts = flat(text)
+    parts = [hushed(p, parts[0]) for p in parts]
+    text = "\n".join([parts[0]] + ["(%s)" % p.strip() for p in parts[1:] if p.strip()])
+    return re.sub(r"\0(\d+)\0", lambda m: kept[int(m.group(1))], text)
+
+
+def flat(text):
+    """[a text with `$_` for each $(...) and `...` in it, and then what each of those runs, one in another the same way]."""
     out = []
     for _ in range(9):
-        got = re.findall(r"\$\(([^()]*)\)|`([^`]*)`", text)
-        if not got:
-            return out
-        out += [a or b for a, b in got]
-        text = re.sub(r"\$\([^()]*\)|`[^`]*`", "$_", text)
+        now = re.sub(r"\$\(((?!\()[^()]*)\)|`([^`]*)`", lambda m: out.append(m.group(1) or m.group(2) or "") or "$_", text)
+        if now == text:
+            return [text] + out
+        text = now
     raise TooWide("its $(...) are too deep")
 
 
-def without_messages(text):
-    """A command without what it gives git or gh to write down, which opens nothing. What a $(...) in one runs stands at the end."""
-    def body(m):
-        before = m.group(1)[:m.group(1).index("<<")]
-        said = m.group(2) and (re.search(r"\b(?:git|gh)\s", before) and MESSAGE_OPENS.search(before) or OF_GIT.match(re.split(r"[;&|(]", before)[-1]))
-        return m.group(1) + "\n" + m.group(3) if said else m.group(0)
-    text = re.sub(r"\$\(\s*cat\s*<<-?[ \t]*(['\"\\]?)(\w+)\1\s*\2\s*\)", "x", HEREDOC.sub(body, text))
-    at, run = 0, []
+def hushed(text, whole):
+    """A text of a command's without its messages, its patterns and its printed words."""
+    at = 0
     while m := MESSAGE.search(text, at):
-        at = m.end()
+        at = m.end(1)
         says = OF_GIT.match(re.split(r"[;&|(\n]", text[:m.start()])[-1] + " ")
-        if says and (says.group(0).split()[-1] == "gh" or not re.match(r"\s-(?:[btn]\b|[fF])", m.group(1))):       # git's -b is a branch
-            run += insides(m.group(2)) if m.group(2)[0] == '"' else []
-            text, at = text[:m.start()] + m.group(1) + "x" + text[at:], m.end(1) + 1
-    return "\n".join([text] + run)
+        if says and (says.group(1) == "gh" or not re.match(r"\s-(?:[btn]\b|[fF])", m.group(1))):       # git's -b is a branch
+            text, at = text[:m.end(1)] + "_" + text[m.end():], at + 1
+    text = PICKER.sub(lambda m: PICKS.sub(r"\1_", m.group(0)), text)
+    text = LOOKS_FOR.sub(r"\1 _", text)
 
-
-def opens(text):
-    """The parts of a command that may open a port or a session: itself and what each $(...) runs, without what is only printed or
-    looked for, unless a shell may run that."""
-    out = [text] + insides(text)
-    runs = SHELL.search(re.sub(r"\btmux\b", "", text)) or RUNNER.search(text)
-
-    def file_of(m):
-        """A heredoc for a file is dropped, but one that the same command runs: `cat > t.py <<EOF`, then `python3 t.py`."""
-        head = m.group(1)
-        if not re.search(r"(?:^|[;&|(])\s*cat\b[^;&|(]*<<", head):
-            return m.group(0)
-        to = re.search(r">\s*['\"]?([^\s'\"<>;&|]+)", head)
-        rest = text.replace(m.group(0), "", 1)
-        return m.group(0) if runs and (not to or os.path.basename(to.group(1)) in rest) else head + "\n"
-    # what is looked for opens nothing; what is printed, where nothing may run it: no pipe and no file it goes to
-    return [SAYS.sub(lambda m: m.group(0) if m.group(2) and m.group(3) and runs else m.group(1) + " ", HEREDOC.sub(file_of, t)) for t in out]
+    def printed_word(m):
+        goes = re.match(r"(?:[^;&\n]|>&|&>)*", text[m.end():]).group(0)               # where to: | sh, > a file
+        return m.group(0) if runs_it(whole, m.start(), m.end() + len(goes), m.group(0) + goes) else m.group(1) + " "
+    return PRINTS.sub(printed_word, text)
 
 
 def defaults(text):
@@ -433,8 +477,9 @@ def written_out(text, home):
 
 def judged(reach, command, folders, home, scan, expand):
     """Why a command's text leads out of reach, or None. folders: where it runs."""
-    text = without_messages(DATABASE.sub(r"\1", re.sub(r"\\\n", "", command)))
-    text, given_so = defaults(text)
+    text, given_so = defaults(quiet(command))
+    scan = scan(text) if callable(scan) else scan
+    folders = folders + [c.cwd for c in getattr(scan, "commands", None) or []]
     bare = written_out(text, home)
     if CUT.search(bare):
         return "%s is a folder above only the shell can tell: write it out" % CUT.search(bare).group(0)
@@ -443,7 +488,7 @@ def judged(reach, command, folders, home, scan, expand):
                             m.group(1) + "\n", text)             # a heredoc's own text, but one a shell runs: no variable is set or used in it
     commands = written_out(said_here, home)
     said_here = re.sub(r"(\b(?:g?awk|jq|sed|e?grep|rg|perl)\b[^'|;&\n]*)'[^']*'", r"\1", said_here)         # a program or a pattern: its $1 is its own
-    said_here = printed(written_out(said_here, home), "*")
+    said_here = re.sub(r"\$_(?!\w)", "*", printed(written_out(said_here, home), "*"))
     said_here = re.sub(r"\{(?:\w\.\.\w|-?\d+\.\.-?\d+\.\.-?\d+)\}", lambda m: m.group(0) if re.fullmatch(r"\{\d\.\.\d\}", m.group(0)) else "*", said_here)
     for name in set(FILLS_IN.findall(said_here)) | ({"{}"} if re.search(r"\b(?:xargs|parallel)\b", said_here) else set()):
         said_here = said_here.replace(name, "*")
@@ -488,12 +533,13 @@ def judged(reach, command, folders, home, scan, expand):
         globs.discard("*")                                   # what a $(...) gave a variable, and no pattern anybody wrote
     words = dict.fromkeys(args + [part for w in whole for part in [w] + WORDS.split(w) if part])
     forms = list(dict.fromkeys(f for w in words for f in forms_of(w)))
-    if any(form.strip("/.") for form in forms):          # tar -C there, git -C there, pushd there: the rest is read from there too
+    if any(form.strip("/.") for form in forms):          # a folder it goes to: tar -C there, git -C there, pushd there: the rest is read from there too
         climbs = any(".." in form for form in forms)
+        to = {v for w in GOES_TO.findall(bare) for v in filled(w, given)}
         gone = re.findall(r"\bcd\s+([^\s;&|()<>]+)", bare)                       # a cd's own folder is among `folders`: it is not gone to twice
         gone = {w for w in gone if len(re.findall(r"(?<![^\s;&|()<>])%s(?![^\s;&|()<>])" % re.escape(w), bare)) == gone.count(w) and
                 os.path.normpath(os.path.join(folders[0], w)) in folders}
-        bases = [p for p in dict.fromkeys(os.path.normpath(os.path.join(f, form)) for form in forms if form not in gone and form.strip("/") and "\0" not in form for f in folders)
+        bases = [p for p in dict.fromkeys(os.path.normpath(os.path.join(f, form)) for form in to if form not in gone and form.strip("/") and "\0" not in form for f in folders)
                  if os.path.isdir(p) and (climbs or reach.held_below(os.path.realpath(p)))]          # from any other nothing is reached
         if len(bases) > BASES:
             raise TooWide("it names over %d folders" % BASES)
@@ -532,8 +578,15 @@ def judged(reach, command, folders, home, scan, expand):
     why = down_refusal(reach, scan, commands, given, folders)
     if why:
         return why
-    asked = [printed(written_out(t, home), "$_") for t in opens(text)]
-    for said in asked + [" ".join(filled(w, {k: [v] for k, v in chosen.items()})[0] for w in t.split()) for t in asked for chosen in one_each(given)]:
+    for m in WALKED.finditer(re.sub(r"(['\"])~(?=/|['\"])", lambda m: m.group(1) + home, text)):
+        top = next(g for g in m.groups()[1::2] if g)
+        for folder in folders:
+            why = path_refusal(reach, os.path.join(folder, top), True)
+            if why:
+                return why
+    bare = printed(bare, "$_")
+    for said in [bare] + ["\n".join(" ".join(filled(w, {k: [v] for k, v in chosen.items()})[0] for w in line.split()) for line in bare.split("\n"))
+                          for chosen in one_each(given)]:
         why = next((r for v in ports_out(said, expand) for r in [port_refusal(reach, v)] if r), None) if reach.ports else None
         for part in re.split(r"[;&|\n()]+", said) if not why else []:
             words = part.split()
@@ -570,6 +623,8 @@ def down_refusal(reach, scan, bare, given, folders):
         elif name in PUTS and len([a for a in args if not a.startswith("-")]) > 1 and not any(re.match(r"-\w*t|--target|--delete", a) for a in args):
             *some, to = [a for a in args if not a.startswith("-")]        # what lands on something closed goes into it
             args = [a for a in args if a != to] + [os.path.join(to, os.path.basename(a) or ".") for a in some]
+        elif name in CONTAINERS:                             # -v folder:there, --mount type=bind,src=folder
+            args = args + [x for a in args for x in re.split(r"[:,=]", a) if x.startswith(("/", ".", "~"))]
         follows = name in FOLLOWS and any(re.fullmatch(FOLLOWS[name], a) for a in args[:1 if name == "tar" else None])
         for form in (f for a in args for f in forms_of(a) if f.strip("/") and f not in ANYTHING and "\0" not in f):
             for base in bases:
@@ -626,8 +681,7 @@ def refusal(config, payload, cwd, home, kit=None, scan=None, expand=None):
     if tool == "Bash":
         if not isinstance(inp.get("command"), str):
             return None                            # the fence refuses it itself
-        return text_refusal(reach, inp["command"], [cwd] + [c.cwd for c in getattr(scan, "commands", None) or []], home, scan,
-                            expand)
+        return text_refusal(reach, inp["command"], [cwd], home, scan, expand)
     raw = inp.get(TOOL_PATHS[tool])
     raw = raw if isinstance(raw, str) and raw else "."
     if raw == "~" or raw.startswith("~/"):

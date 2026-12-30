@@ -2214,10 +2214,14 @@ def judge_reach(config, payload, cwd, home, kit, tmp):
     if payload.get("tool_name") == "Bash" and isinstance(inp, dict) and isinstance(inp.get("command"), str):
         bs = sys.modules["bash_scan"]
         expand = bs.brace_expand
-        try:
-            scan = bs.scan_command(inp["command"], cwd, home, tmp)
-        except bs.Unparsable:                       # judged by its words alone; the fence refuses it itself below
-            pass
+
+        def scan(text):
+            for said in (text, inp["command"]):
+                try:
+                    return bs.scan_command(said, cwd, home, tmp)
+                except bs.Unparsable:               # judged by its words alone; the fence refuses it itself below
+                    pass
+            return None
     why = reach.refusal(config, payload, cwd, home, kit, scan, expand)
     if why:
         raise Refusal("REACH", "%s; lane missed: none, it is out of every agent's reach. If the work needs it, say so in a letter "

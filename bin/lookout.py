@@ -83,6 +83,7 @@ def looked(config, now, later, start, sessions):
         import halt
         if not halt.door(config) and not repair.installing(config, now) and not together.held_by_usage(config, now):
             out += restarts.keep_millwright(config, now, [repair.millwright(config)], fleetagent.agents_up(sessions))       # nobody else goes on with it
+            together.tell_again(config)
         later += [(kind, None) for kind in restarts.pending(config, now)]
     elif not restarts.watcher_on(config):         # nobody else begins the kit's work here
         if not restarts.no_start(config) or half:

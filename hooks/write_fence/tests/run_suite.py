@@ -3288,6 +3288,97 @@ def v2_0_0_reach():
                 "gh pr comment 3 -b \"the monitor on localhost:9471\"", "echo ${X:-hello world}", "cat > x.toml <<'EOF'\nport = 9471\nEOF\npython3 y.py",
                 "echo \"port 9471\"; python3 y.py", "grep -R x till", "grep -r x lend"):
         B("reach: as before: %s" % cmd, b, cmd, 0, cwd=P(b), **at)
+    # the thirteenth review: what a command only says or looks for is left out of it first, and the rest is judged whole
+    at_places = dict(other=theirs, sb=SB)
+    for cmd in (
+                'sed -n "/$pat/p" src/a.py',
+                'sed "/$x/d" src/a.py',
+                'awk "/$pat/ {print}" src/a.py',
+                'rg "/$x/" src',
+                'echo "GET /$path HTTP/1.1"',
+                'x=foo; grep "/$x" src/a.py',
+                'python3 -c "print(open(\'a\').read()[:9471])"',
+                'python3 -c "print(open(\'a\').read()[0:9471])"',
+                'python3 -c "print(sum(range(0, 9471)))"',
+                'node -e "console.log(arr.slice(0, 9471))"',
+                'seq 0 9471',
+                'ssh -p 9471 me@example.invalid ls',
+                "psql -h db.example.invalid -p 9471 -c 'select 1'",
+                'ps -p 9471 -o cmd',
+                "cat > notes.md <<'EOF'\nPaths may start with ~/.. or ../.. here.\nThe other asks for bread.\nEOF",
+                'grep -n other notes.md; ls ../..',
+                "rg -n '%(other)s' src",
+                "sed -i 's#%(other)s#/srv/new#' till/a.py",
+                "sed -i -e 's#%(other)s#/srv/new#' -e 's/a/b/' till/a.py",
+                'git commit -m "$(cat <<EOF\ndrop %(other)s (yes)\nEOF\n)"',
+                'git commit -F- <<EOF\ndrop %(other)s\nEOF',
+                'echo "see %(other)s"',
+                'echo "see %(other)s" >> notes.md',
+                "grep -A 3 'port 9471' notes.md",
+                'git add till && git commit -m "it\'s 9471: port 9471"',
+                "cat > till/x.toml <<'EOF'\nport = 9471\nEOF\ngit add till/x.toml && cat till/x.toml",
+                'docker run -v "$PWD/till":/x img ls',
+                'for i in 1 2 3; do echo "$i"; done',
+                'date +%%F-%%H; echo "2020-9999"',
+                'nc -z localhost 9000-9400',
+                'git log --oneline | grep -c "%(other)s"',
+                'echo $(git rev-parse HEAD) | tee x.txt'):
+        B("reach: said, not opened: %s" % (cmd % at_places), b, cmd % at_places, 0, cwd=P(b), **at)
+    for cmd in (
+                'docker run -v "$HOME/..":/x img ls',
+                'docker run -v ../..:/x img',
+                'docker run --mount type=bind,src=../..,dst=/x img',
+                'cat > run.py <<\'EOF\'\nrequests.get("http://localhost:9471")\nEOF\nuv run run.py',
+                'cat > run.py <<\'EOF\'\nrequests.get("http://localhost:9471")\nEOF\npytest -q run.py',
+                'echo "fetch(\'http://localhost:9471\')" > a.ts; npx tsx a.ts',
+                'curl http://$(hostname):9471/',
+                'curl "http://$(hostname -f):9471/"',
+                'curl http://$HOSTNAME:9471/',
+                "python3 - <<'EOF'\nfor p in Path('%(sb)s').rglob('*.md'): print(p.read_text())\nEOF",
+                'python3 -c "import os; print(list(os.walk(\'../..\')))"',
+                'python3 -c "import glob; glob.glob(\'../../**/*.md\', recursive=True)"',
+                'nc -z localhost 9465-9475',
+                'nmap -p 9460-9480 localhost',
+                'grep -n 5 ../../other/a.md',
+                'grep x ../../other/shop/a.md',
+                'grep -f ../../other/shop/a.md notes.md',
+                'grep -e x -e y ../../other/shop/a.md',
+                "grep -rn --include='*.md' x ../../other",
+                'grep -A3 x ../../other/a',
+                'grep -A 3 x ../../other/a',
+                'grep "a b" ../../other/a',
+                'sed -n 1,5p ../../other/a.md',
+                'sed -n -e 1p ../../other/a.md',
+                'sed --expression=1p ../../other/a.md',
+                'awk -f ../../other/a.awk x',
+                'rg --files ../../other',
+                'rg -f ../../other/p x',
+                'grep --file=../../other/p x',
+                'echo ../../other/* | xargs cat',
+                'echo "../../other/shop/a.md" | xargs cat',
+                'echo $(cat ../../other/shop/a.md)',
+                'echo hi > ../../other/x',
+                'echo hi | tee ../../other/x',
+                "printf 'cat ../../other/shop/a.md' > x.sh && bash x.sh",
+                'git log --grep=x -- ../../other',
+                'git -C ../../other log',
+                'git diff --no-index ../../other/shop/a.md notes.md',
+                'git show HEAD:x > ../../other/x',
+                'cat <<EOF\n$(cat ../../other/shop/a.md)\nEOF',
+                'psql -h localhost -p 9471',
+                'python3 x.py --port 9471',
+                'ssh -L 1:localhost:9471 me@h.invalid',
+                'grep x <(cat ../../other/shop/a.md)',
+                'cat ../../other/shop/a.md | grep x',
+                "bash -c 'cat ../../other/shop/a.md'",
+                'cd ../../other/shop && cat a.md',
+                'x=$(cd ../..; cat other/shop/a.md)',
+                'awk \'BEGIN{while((getline l < "../../other/shop/a.md")>0) print l}\'',
+                'grep -v x -r ../..',
+                'grep -r x',
+                'echo "curl localhost:9471" >> a.sh; sh a.sh',
+                'cat ../../other/shop/a.md 2>&1'):
+        B("reach: opened all the same: %s" % (cmd % at_places), b, cmd % at_places, 2, "REACH", cwd=P(b), **at)
     os.makedirs(P("vault/shelf"), exist_ok=True)              # one folder up is still the factory's, two up holds a closed path
     for cmd in ("cd .. && echo \"$x\"", "cd .. && for f in shelf/*.md; do wc -l \"$f\"; done", "cd .. && git log --since=$(date +%F)",
                 "cd .. && ls *"):
@@ -3335,7 +3426,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_put_together)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3701
+CHECKS = 3786
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

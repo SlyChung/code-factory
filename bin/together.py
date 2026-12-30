@@ -1140,9 +1140,30 @@ def tell_millwright(config, name, problem):
         path = fleetagent.file_letter(config, stem, "step-%s" % name, "The step %s has ended" % name, "a reply: once the list is done, or what stops it",
                                       "The step `%s` %s.\n\nGo on: `factory step next`." % (name, "did not pass: " + problem if problem else "has passed"),
                                       next_free=True)
-        fleetagent.poke(config, stem, None, path)
     except (lib().Refused, lib().Failed, OSError) as wrong:
         return "the millwright could not be told: %s" % wrong
+    st = read_state(config) or {}
+    st["untold"] = path
+    write_state(config, st)
+    return tell_again(config)
+
+
+def tell_again(config):
+    """The line that a letter lies there, typed until it went in: no watcher delivers one that is owed. -> why not yet, or None."""
+    import fleetagent
+    import repair
+    st = read_state(config) or {}
+    if not st.get("untold") or st.get("asked"):
+        return None
+    try:
+        said = fleetagent.poke(config, repair.millwright(config), None, st["untold"])
+    except (lib().Refused, lib().Failed, OSError) as wrong:
+        said = str(wrong)
+    if not said.startswith("poked"):
+        return "the millwright is not told yet, and the timer tries again each minute: %s" % said
+    st = read_state(config) or {}
+    st.pop("untold", None)
+    write_state(config, st)
     return None
 
 
@@ -1188,6 +1209,7 @@ def ask_step(config, name, wait=None, pause=time.sleep, clock=time.monotonic):
         if name not in steps_done(st) and name != due:
             refuse("%s comes after %s, which has not passed: no step is skipped" % (name, due))
         st["asked"], st["asked_at"] = name, time.time()
+        st.pop("untold", None)                   # it goes on: nothing is left to tell it
         write_state(config, st)
         if "CLAUDECODE" not in os.environ:       # the owner's own shell may begin the kit's work; an agent's waits for the timer
             restarts.spawn(config, "together")

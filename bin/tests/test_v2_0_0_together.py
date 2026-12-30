@@ -177,6 +177,15 @@ class ThePlan(Base):
             except factory_config.ConfigError as problem:
                 self.assertTrue(wrong and "nothing could work" in str(problem), problem)
 
+    def test_a_folder_in_another_factory_s_data(self):
+        other = os.path.join(self.tmp, "other")
+        os.makedirs(other)
+        with open(os.path.join(other, "factory.toml"), "w") as h:
+            h.write('[project]\nname = "Other"\nroot = "."\ndata_dir = "%s"\n' % os.path.dirname(self.root))
+        with open(os.path.join(self.lib, "factories.json"), "w") as h:
+            json.dump({"factories": {"other": {"root": other, "config": os.path.join(other, "factory.toml")}}}, h)
+        self.assertIn("the folder, %s, is in the folder of another factory" % self.root, " ".join(self.refusals(self.plan())))
+
     def test_a_closed_path_is_read_from_the_plan_s_folder(self):
         path = self.plan().path
         with open(path) as h:
@@ -379,6 +388,20 @@ class TheList(Base):
                 self.assertEqual(poked.call_count, told, name)
         self.assertEqual(poked.call_args.args[1], "millwright")
         self.assertIn("step-one", poked.call_args.args[3])
+
+    def test_a_line_that_did_not_go_in_is_typed_again(self):
+        import fleetagent
+        config = self.config()
+        together.write_state(config, {"begun": 1})
+        with mock.patch.object(fleetagent, "poke", lambda *a, **k: "poke owed to millwright (not running)"):
+            self.assertIn("not told yet", together.tell_millwright(config, "folders", None))
+        lines = []
+        with mock.patch.object(fleetagent, "poke", lambda *a, **k: lines.append(a[3]) or "poked toyworks-millwright"):
+            for _ in range(2):                           # the timer, a minute later, and the next
+                import lookout
+                lookout.look(config, spawn=lambda c, kind: None, start=lambda: None, sessions={"toyworks-millwright"})
+        self.assertEqual(len(lines), 1)
+        self.assertIn("step-folders", lines[0])
 
     def test_a_folder_of_the_owner_s_beside_a_clone_stays(self):
         theirs = os.path.join(self.root, "shop", "store.part")
