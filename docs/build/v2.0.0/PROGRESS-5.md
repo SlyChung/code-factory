@@ -405,3 +405,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   settings had it fill in, so a notice whose title has words of its own round it is no document; and what was posted is written down
   before a post counts as sent, so a disk that is full loses no line of progress. 1 new test and 4 new cases in two others, each
   failing on the code before. Desk 73, deliveries 124, tracker 188, answers 45, MCP 118, halt clocks 16, all passed.
+- 2026-12-30 K2 and K4, the forty-third review: clear, at ffc11dd1.
+- 2026-12-30 K2 and K4, the real run again, at ffc11dd1, as on 2026-12-29: the gap raised to the owner was up in 5 seconds in the desk's
+  words and down 73 seconds after his answer; his document reached the vault byte for byte, and its task closed once the vault said it
+  had it; a stranger's was held and asked about, an agent's yes and a wrong mark were refused, and the owner's no took the notice down.
+  Three test files' times recorded again. What is left is the full run on this commit; its counts are in the pull request.
