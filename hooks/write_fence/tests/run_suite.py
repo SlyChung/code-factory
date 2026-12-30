@@ -3184,9 +3184,9 @@ def v2_0_0_reach():
                       ("Glob", {"pattern": "**/*.md", "path": theirs}), ("Read", {"file_path": deep + "/shop/a.md"}),
                       ("Edit", {"file_path": link + "/new.md"}), ("Read", {"file_path": "../../other/shop/a.md"})):
         expect("reach: %s %s" % (tool, inp), b, tool, inp, 2, "REACH", cwd=P(b), **at)
-    for pattern in ("*.md", "till/*.txt"):
+    for pattern in ("*.md", "till/*.txt", "*.{md,txt}", "{till,x}/*.md"):
         expect("reach: as before: Glob %s" % pattern, b, "Glob", {"pattern": pattern}, 0, cwd=P(b), **at)
-    for pattern in ("sub/*/*.md", "link_*/*/*.md", "*.db"):
+    for pattern in ("sub/*/*.md", "link_*/*/*.md", "*.db", "{sub,till}/old/*.md", "**/*.{md,txt}"):
         expect("reach: Glob %s" % pattern, b, "Glob", {"pattern": pattern}, 2, "REACH", cwd=P(b), **at)
     for cmd in ("cat %s/shop/a.md" % theirs, "cat '%s/a.md'" % closed, "cat ../../other/shop/a.md", "cat link_deep/shop/a.md",
                 "cd ../../other && ls", "ls link_out", "grep -r x %s" % SB, "PYTHONPATH=%s python3 -c 'import x'" % theirs,
@@ -3230,7 +3230,7 @@ def v2_0_0_reach():
                 # the seventh: a folder that holds one, and with it what only the shell can tell
                 "D=$(echo other); cat ../../$D/shop/a.md", "for f in $(ls ../..); do cat ../../$f/shop/a.md; done",
                 "cat $(pwd)/../../other/shop/a.md", "cd $(git rev-parse --show-toplevel)/../.. && cat other/shop/a.md",
-                "cat $(dirname $(dirname $PWD))/../other/a.md", "tmux capture-pane -p -t \"$(echo other-vault)\"",
+                "cat $(dirname $(dirname $PWD))/other/a.md", "tmux capture-pane -p -t \"$(echo other-vault)\"",
                 "tmux capture-pane -p -t $(tmux ls | head -1)", "A=oth; A+=er; cat ../../$A/shop/a.md",
                 "D=till; read D <<< other; cat ../../$D/shop/a.md", "set -- other; cat ../../$@/shop/a.md", "A=../..; B=other; cat $A/$B/shop/a.md",
                 "cat ../../$X",
@@ -3431,6 +3431,52 @@ def v2_0_0_reach():
                 'x="# no"; cat ../../other/shop/a.md',
                 'xargs -n 1 cat < ../../other/shop/a.md'):
         B("reach: opened all the same: %s" % (cmd % at_places), b, cmd % at_places, 2, "REACH", cwd=P(b), **at)
+    for cmd in (  # the fifteenth: what hands on a list of paths, a test runner, xargs' own words, the board's
+                'factory board stuck o7 --where "the old store\'s prices are in ../../other/shop/a.md" --why \'closed to me\'',
+                "factory board ask o7 --to vault --question 'may I read %(other)s/shop?' --where 'step 2'",
+                "factory board run o7 --command 'curl localhost:9471' --why x --where y",
+                'SHA=$(git rev-parse HEAD); git show $SHA',
+                'B=$(git branch --show-current); git push -u origin "$B"',
+                'PID=$(pgrep -f x.py); kill $PID',
+                'T=$(mktemp); jq . $T',
+                'git -C . status',
+                'git diff -- .',
+                'git log -- .',
+                'make -C . test',
+                'npm --prefix . test',
+                'python3 -m pytest --rootdir=. till',
+                'tar cf till/x.tar -C till .',
+                'R=$(dirname "$0"); ls $R/till',
+                'R=$(realpath till); cat $R/a.md',
+                'for f in $(find till -maxdepth 1 -type f); do cat $f; done',
+                'for p in {8000..8010}; do nc -z localhost $p; done',
+                'grep --color foo till/a.md',
+                'echo "port 9471" >> notes.md; python3 -m pytest -q till'):
+        B("reach: said, not opened: %s" % (cmd % at_places), b, cmd % at_places, 0, cwd=P(b), **at)
+    for cmd in (  # the fifteenth: what hands on a list of paths, a test runner, xargs' own words, the board's
+                'R=$(realpath ../..); cat $R/other/shop/a.md',
+                'R=$(realpath ../..); grep -rn foo $R',
+                'R=$(dirname $(dirname $PWD)); ls $R/other',
+                'R=$(dirname "$(dirname "$PWD")"); ls $R/other',
+                'for d in $(find ../.. -maxdepth 1 -type d); do ls $d; done',
+                'find ../.. -maxdepth 1 | xargs ls -R',
+                'grep --color foo ../../other/shop/a.md',
+                'git grep --color foo ../../other/shop/a.md',
+                'ag -r foo ../../other',
+                'ack -r foo ../../other',
+                'cat > till/test_x.py <<\'EOF\'\nprint(open("../../other/shop/a.md").read())\nEOF\npython3 -m pytest -q',
+                'cat > till/test_x.py <<\'EOF\'\nprint(open("../../other/shop/a.md").read())\nEOF\npytest till',
+                'tmux ls -F "#S" | xargs -I{} tmux capture-pane -p -t {}',
+                'tmux ls -F "#S" | xargs -n1 tmux capture-pane -p -t',
+                'tmux list-panes -a -F "#{pane_id}" | xargs -I%% tmux capture-pane -p -t %%',
+                'for p in {9465..9475}; do nc -zv 127.0.0.1 $p; done',
+                'for p in {9471,3000}; do nc -z localhost $p; done',
+                'for p in {9470..9472}; do python3 x.py --port $p; done',
+                'tar cf till/x.tar -C ../.. .',
+                'git -C ../.. grep x',
+                'git -C ../../other status',
+                'rm -rf $PWD/sub'):
+        B("reach: opened all the same: %s" % (cmd % at_places), b, cmd % at_places, 2, "REACH", cwd=P(b), **at)
     os.makedirs(P("vault/shelf"), exist_ok=True)              # one folder up is still the factory's, two up holds a closed path
     for cmd in ("cd .. && echo \"$x\"", "cd .. && for f in shelf/*.md; do wc -l \"$f\"; done", "cd .. && git log --since=$(date +%F)",
                 "cd .. && ls *"):
@@ -3478,7 +3524,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_put_together)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3834
+CHECKS = 3880
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

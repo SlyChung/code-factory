@@ -22,6 +22,7 @@ import tomllib
 GLOBS = 20000                             # names on the disk a wildcard is followed to
 TOOL_PATHS = {"Read": "file_path", "Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", "LS": "path",
               "NotebookEdit": "notebook_path", "NotebookRead": "notebook_path", "Grep": "path", "Glob": "path"}
+CUTS = re.compile(r"[\s;&|()<>]+")
 WORDS = re.compile(r"[\s=:;|&<>(),`@]+")
 END = r"(?![\w-]|\.[\w-])"                # where a path's name ends: /srv/old is no part of /srv/old.bak
 GOES_DOWN_NOT = ("cd", "pushd", "popd", "ls", "dir", "echo", "printf", "pwd", "stat", "test", "[", "[[", "mkdir", "dirname", "basename",
@@ -43,10 +44,11 @@ SHIFT = 0xE000
 MESSAGES = {"git": {"-m", "--message"}, "gh": {"-m", "--message", "--body", "-b", "--title", "-t", "--notes", "-n", "--subject"}}       # and the word after
 PATTERNS = {"-e", "--regexp", "--expression"}                # a pattern given by an option
 PROGRAMS = {"-f", "--file", "--from-file", "--files"}        # none stands among the words
-TAKE_ONE = {"grep": "-A -B -C -m -d -D --include --exclude --exclude-dir --max-count --context --after-context --before-context --color",
+TAKE_ONE = {"grep": "-A -B -C -m -d -D --include --exclude --exclude-dir --max-count --context --after-context --before-context",
+            "ag": "-A -B -C -m -G -p --ignore --ignore-dir --depth --max-count", "ack": "-A -B -C -m --type --ignore-dir --max-count",
             "rg": "-A -B -C -m -g -t -T -j -M -r -E --glob --iglob --type --type-not --max-count --context --sort --max-depth --color --replace",
             "sed": "-l", "awk": "-F -v", "jq": "--indent --arg --argjson", "find": ""}       # and those whose word is no pattern
-LOOKERS = {"grep": "grep", "egrep": "grep", "fgrep": "grep", "zgrep": "grep", "rg": "rg", "ag": "rg", "ack": "rg", "sed": "sed", "gsed": "sed",
+LOOKERS = {"grep": "grep", "egrep": "grep", "fgrep": "grep", "zgrep": "grep", "rg": "rg", "ag": "ag", "ack": "ack", "sed": "sed", "gsed": "sed",
            "awk": "awk", "gawk": "awk", "mawk": "awk", "nawk": "awk", "jq": "jq"}
 NAMES = {"-name", "-iname", "-path", "-ipath", "-wholename", "-regex", "-iregex"}       # find's
 PICKS = {"-S", "-G", "--grep", "--author"}                   # git log's
@@ -54,6 +56,11 @@ FIRST = {"if", "elif", "while", "until", "then", "else", "do", "!", "{", "time",
 MESSAGE_IS = re.compile(r"""(\b(?:git|gh)\s[^\n]*\s(?:-[a-zA-Z]*m|--message|--body|--title|--notes|-[btn]|-[fF]\s+\w+)[\s=]*"?)\$\(\s*cat\s*<<-?[ \t]*(['"\\]?)(\w+)\2\s*\0(\d+)\0\3\s*\)""")
 READS = {"cat", "tee", "ls", "wc", "head", "tail", "less", "rm", "mv", "cp", "chmod", "diff", "git", "sort", "uniq", "tr", "cut", "column", "fold",
          "test", "[", "echo", "printf"} | set(LOOKERS)       # they run nothing they are given
+TEXTS = {"--question", "--where", "--why", "--default", "--text", "--command", "--changes", "--undo", "--check", "--what", "--on"}      # of `factory board`
+RUNS_ALL = re.compile(r"\b(?:pytest|py\.test|unittest|tox|nox|make|npm|pnpm|yarn|go|cargo|jest|vitest|rspec|node\s+--test)\b|\s-m\s")      # runs files it is not given by name
+A_TEXT = re.compile(r"\.(?:md|txt|toml|json|ya?ml|csv|tsv|html?|css|cfg|ini|log|rst)$")
+UP = re.compile(r"""\$\(\s*dirname\s+(?:--\s+)?"?((?:~|\$\{?(?:PWD|HOME)\}?)?[\w./+-]*)"?\s*\)|`\s*dirname\s+"?((?:~|\$\{?(?:PWD|HOME)\}?)?[\w./+-]*)"?\s*`""")
+SAME = re.compile(r"""\$\(\s*(?:realpath|readlink\s+-[fem])\s+(?:--\s+)?"?((?:~|\$\{?(?:PWD|HOME)\}?)?[\w./+-]*)"?\s*\)""")
 CONTAINERS = ("docker", "podman", "nerdctl", "buildah", "bwrap")
 NO_PORT = r"\b(?:ps|mkdir|cp|install|touch|head|tail|grep|kill|pgrep|pkill|top|pmap|strace|gdb|lsof|renice|taskset)\s"       # their -p is something else
 HERE = r"\$\(\s*(?:hostname(?:\s+-\w+)?|uname\s+-n)\s*\)|`\s*(?:hostname(?:\s+-\w+)?|uname\s+-n)\s*`|\$\{HOSTNAME\}|\$HOSTNAME\b"
@@ -251,6 +258,9 @@ def glob_reaches(word, closed):
 def glob_refusal(reach, form, p):
     """Why a word with wildcards leads there: by its text, or by a link one of its names on the disk is."""
     for closed, what in reach.paths:
+        inside = len(os.path.normpath(p).split(os.sep)) > len(closed.split(os.sep))
+        if inside and os.path.isfile(closed) and "**" not in p:             # nothing is in a file
+            continue
         if glob_reaches(p, closed) and not reach.free(re.split(r"[*?\[]", os.path.normpath(p))[0].rstrip("/"), closed):
             return "%s may name %s, %s" % (form, closed, what)
     for n, got in enumerate(glob.iglob(p)):
@@ -312,13 +322,13 @@ def elsewhere(part):
 def ports_out(said, expand):
     """A command, and the command again for each number a word with {a,b} or curl's own [a-b] stands for."""
     yield said
-    for w in dict.fromkeys(said.split()) if expand else ():
+    for w in dict.fromkeys(re.split(r"[\s;&|()]+", said)) if expand else ():
         braces = re.sub(r"\[(\d+)-(\d+)(?::\d+)?\]", r"{\1..\2}", w)
         if not re.search(r"\{[^{}]*(?:,|\.\.)[^{}]*\}", braces) or not re.search(r"\d", braces):
             continue
         try:
             for one in expand(braces):
-                yield said.replace(w, one, 1)
+                yield said.replace(w, one)
         except Exception:
             if re.search(r":[\d{]*\{", braces):
                 raise TooWide("%s is more ports than can be judged" % w) from None
@@ -391,6 +401,8 @@ def runs_it(text, words, after):
     files = {os.path.basename(plain(re.sub(r"['\"\\]", "", f))) for f in files} - {"", "null"}
     parts = pieces(text)
     others = [p for sep, p in zip([""] + parts[1::2], parts[::2]) if ">" not in sep and p != words]
+    if any(not A_TEXT.search(f) for f in files) and any(RUNS_ALL.search(p) and name_of(p.split()) not in READS for p in others):
+        return True
     return any(f in p and name_of(p.split()) not in READS for f in files for p in others)
 
 
@@ -434,6 +446,8 @@ def quiet(text):
     text = HEREDOC.sub(body, text)
     text = MESSAGE_IS.sub(lambda m: drop(int(m.group(4))) or m.group(1) + "x", text)
     text = re.sub(r"\$\(\s*pwd\s*\)|`\s*pwd\s*`", "$PWD", re.sub(HERE, lambda m: socket.gethostname(), text))
+    for _ in range(9):                                       # $(dirname a/b) is a, $(realpath a) is a: one in another too
+        text = SAME.sub(lambda m: m.group(1) or ".", UP.sub(lambda m: (m.group(1) or m.group(2) or ".") + "/..", text))
     parts = [shifted(p) for p in flat(text)]
     whole = "\n".join(parts)
     for at, part in enumerate(parts):
@@ -482,6 +496,9 @@ def said(words, runs):
     name, out = name_of(words), list(words)
     if name in ("echo", "printf"):                           # a pattern the shell fills in is no word: it lists a folder
         return out if runs() else [out[0]] + [w for w in out[1:] if "/" in w and re.search(r"[*?\[]", w)]
+    if name == "factory":                                    # what an agent tells the board, the owner or another
+        after(out, TEXTS)
+        return [w if n == 0 or hidden(" ") not in w else "_" for n, w in enumerate(out)]
     if name in MESSAGES:
         after(out, MESSAGES[name], "m")
         for n, w in enumerate(out[1:], 1):                   # gh api -f body=...; -F body=@file reads one
@@ -529,7 +546,7 @@ def looked_for(words, kind):
         elif w.split("=")[0] in PROGRAMS or short and re.match(r"-[a-zA-Z]*f", w) and not (kind == "sed" and w.startswith("-i")):
             given = True
             n += w in PROGRAMS and w != "--files" or bool(re.fullmatch(r"-[a-zA-Z]*f", w))
-        elif w in takes or short and len(w) > 2 and "-" + w[-1] in takes and kind in ("grep", "rg") and w[1:].isalpha():
+        elif w in takes or short and len(w) > 2 and "-" + w[-1] in takes and kind in ("grep", "rg", "ag", "ack") and w[1:].isalpha():
             n += 2 if w in ("--arg", "--argjson") else 1
         elif not w.startswith("-") and first is None:
             first = n
@@ -642,10 +659,10 @@ def judged(reach, command, folders, home, scan, expand):
         given[name] = given.get(name, []) + [printed(written_out(v, home), "*") for v in some]
     listed = [v for some in given.values() for v in some if "/" in v]             # what a loop lists, used or not
     given = {k: v for k, v in given.items() if re.search(r"\$\{?%s\b" % k, said_here)}
-    whole = [v for w in dict.fromkeys(bare.split()) for v in filled(w, given)]
-    as_written = set(bare.split())
+    whole = [v for w in dict.fromkeys(CUTS.split(bare)) if w for v in filled(w, given)]
+    as_written = set(bare.split()) | set(CUTS.split(bare))
     unknown = {re.sub("(" + PWDS + ")|" + UNKNOWN.pattern, lambda m: m.group(0) if m.group(1) else "*", v)
-               for w in dict.fromkeys(said_here.split()) for v in filled(w, given)} - as_written
+               for w in dict.fromkeys(CUTS.split(said_here)) for v in filled(w, given)} - as_written
     unknown = {w for w in unknown if "/" in w}               # one with nothing round it says nothing of where it leads
     whole += sorted(unknown)
     loose = [w for w in dict.fromkeys(said_here.split()) if "*" in w and w not in as_written or UNKNOWN.search(re.sub(PWDS, "", w))]
@@ -655,7 +672,7 @@ def judged(reach, command, folders, home, scan, expand):
     for closed, what in reach.paths:                                          # one with a space in it too
         for said in [bare] + [w for w in whole if "$" not in w]:
             for at in mentions(said, closed):
-                if not reach.free(said[at:].split()[0], closed):
+                if not reach.free(re.match(r"[^\s:;,()|&<>`]*", said[at:]).group(0), closed):
                     return "it names %s, %s" % (closed, what)
     for folder in folders:
         why = path_refusal(reach, folder)
@@ -676,7 +693,8 @@ def judged(reach, command, folders, home, scan, expand):
              for f in forms_of(a)} - ANYTHING     # a pattern of a command's, no prose
     globs |= {f for v in listed if not re.search(r"\s", v) for f in forms_of(v)}
     globs |= {f for vs in given.values() for g in vs for v in filled(g, given) if not re.search(r"\s", v) for f in forms_of(v)}       # a loop's, a variable's
-    if not re.search(r"(?:=|\sin\s(?:[^;\n]*\s)?)\*(?=[\s;&|)]|$)", bare):
+    anything = re.search(r"(?:=|\sin\s(?:[^;\n]*\s)?)\*(?=[\s;&|)]|$)", bare)
+    if not anything:
         globs.discard("*")                                   # what a $(...) gave a variable, and no pattern anybody wrote
     words = dict.fromkeys(args + [part for w in whole for part in [w] + WORDS.split(w) if part])
     forms = list(dict.fromkeys(f for w in words for f in forms_of(w)))
@@ -692,6 +710,8 @@ def judged(reach, command, folders, home, scan, expand):
             raise TooWide("it names over %d folders" % BASES)
         named = [os.path.join(f, w) for w in (re.split(r"[$*?\[{]", part)[0].rpartition("/")[0] or "/" for whole_ in loose for part in
                                               re.split(r"[=:,@]", ADDRESS.sub("", whole_)) if re.search(r"[$*?\[{]", part) and "/" in re.split(r"[$*?\[{]", part)[0]) for f in folders]
+        named += [os.path.join(f, w) for m in re.finditer(r"(?:^|\n)\((?:find|fd|realpath|readlink|dirname)\s([^\n]*)\)|\b(?:find|fd|realpath|readlink)\s([^;&\n|]*)\|[^;&\n]*?\b(?:xargs|while|parallel)\b", bare)
+                  for w in (m.group(1) or m.group(2) or "").split() if not w.startswith("-") for f in folders]          # a list of paths, for something else to open
         for p in bases + folders[1:] + named if loose else []:           # a variable's value, or a part of it, may be all that is missing
             what = not under(os.path.normpath(p), folders[0]) and os.path.isdir(p) and reach.held_below(os.path.realpath(p))
             if what:
@@ -721,11 +741,11 @@ def judged(reach, command, folders, home, scan, expand):
             why = glob_refusal(reach, a.path, a.path)
             if why:
                 return why
-        git = git or shallow and (a.note.startswith("find walks") or a.operation == "search" and "tree" in [c.name for c in walks])
+        git = git or a.note == "tar source" or shallow and (a.note.startswith("find walks") or a.operation == "search" and "tree" in [c.name for c in walks])
         why = path_refusal(reach, a.path, not git and (a.recursive or a.operation in ("search", "delete", "modify")))
         if why:
             return why
-    why = down_refusal(reach, scan, commands, given, folders)
+    why = down_refusal(reach, scan, commands, {k: [v for v in some if anything or v != "*"] for k, some in given.items()}, folders)
     if why:
         return why
     for m in WALKED.finditer(re.sub(r"(['\"])~(?=/|['\"])", lambda m: m.group(1) + home, text)):
@@ -741,7 +761,8 @@ def judged(reach, command, folders, home, scan, expand):
         for part in re.split(r"[;&|\n()]+", said) if not why else []:
             words = part.split()
             at = next((n for n, w in enumerate(words) if os.path.basename(w) == "tmux"), None)
-            why = why or at is not None and session_refusal(reach, words[at + 1:])
+            fills = set(FILLS_IN.findall(part)) | {"{}"} if at and re.search(r"\b(?:xargs|parallel)\b", part) else None
+            why = why or at is not None and session_refusal(reach, words[at + 1:], fills)
         if why:
             return why
     return None
@@ -766,10 +787,13 @@ def down_refusal(reach, scan, bare, given, folders):
         said = set(words) - {v for w in words if "$" in w for v in filled(w, given)}
         while words and words[0] in ("do", "then", "else", "!", "{", "time", "sudo", "exec", "command", "env", "nohup"):
             words = words[1:]
-        if words and any("$" in w for w in words[1:]) and "=" not in words[0]:
+        if words and "$" in part and "=" not in words[0]:
             asked.append((os.path.basename(words[0]), [v + "/." if v in ANYTHING and v not in said else v for w in words[1:] for v in filled(w, given)],
                           folders))
     for name, args, bases in asked:
+        args, bases = from_there(args, bases)
+        if name == "git" and not {"grep", "archive", "clean", "rm", "stash", "--no-index"} & set(args):       # its own files, and no others
+            continue
         if name == "git" and {"grep", "archive"} & set(args):       # the whole of where it runs, or what is named after --
             args = args[args.index("--") + 1:] if "--" in args[:-1] else args + ["."]
         elif only_looks(name, args):
@@ -792,6 +816,22 @@ def down_refusal(reach, scan, bare, given, folders):
     return None
 
 
+def from_there(args, bases):
+    """A command's words without the folder it goes to, and that folder: tar -C there ., make -C there, pytest --rootdir=there."""
+    out, n, to = [], 0, None
+    while n < len(args):
+        a = args[n]
+        m = re.fullmatch(r"(-C|--(?:directory|prefix|rootdir|work-tree|cwd|project))(?:=(.*))?", a)
+        if m and (m.group(2) or n + 1 < len(args)):
+            got = m.group(2) or args[n + 1]
+            to = got if m.group(1) in ("-C", "--directory", "--cwd") else to
+            n += 1 if m.group(2) else 2
+            continue
+        out.append(a)
+        n += 1
+    return out, [os.path.join(b, to) for b in bases] if to else bases
+
+
 def one_each(given):
     """The variables with one value each, every value in turn: for what is judged by a whole command, a port or a session."""
     most = max([len(v) for v in given.values()] or [0])
@@ -800,14 +840,16 @@ def one_each(given):
     return [{k: v[min(n, len(v) - 1)] for k, v in given.items() if v} for n in range(most)]
 
 
-def session_refusal(reach, args):
+def session_refusal(reach, args, fills=None):
     """A target (-t, or the source -s, alone, glued or in a cluster) that tmux would find another factory's session by: it takes a
-    name's beginning, and a pattern, for the name."""
+    name's beginning, and a pattern, for the name. fills: what xargs puts its own words for, where it runs this."""
     for n, a in enumerate(args):
         if not a.startswith("-") or a.startswith("--"):
             continue
         for i in (i for i, c in enumerate(a) if c in "ts" and re.fullmatch(r"-[A-Za-z]*", a[:i])):
             name = (a[i + 1:] or (args[n + 1] if n + 1 < len(args) else "")).lstrip("=").split(":")[0]
+            if fills is not None and reach.sessions and (not name or any(f in name for f in fills)):
+                return "what xargs fills in may be another factory's session: name it"
             if not name or name in ("$TMUX_PANE", "${TMUX_PANE}"):       # its own
                 continue
             if UNKNOWN.search(name) and reach.sessions and not (reach.own_prefix and name.startswith(reach.own_prefix)):
@@ -844,6 +886,18 @@ def refusal(config, payload, cwd, home, kit=None, scan=None, expand=None):
     if tool != "Glob":
         return path_refusal(reach, base, recursive=tool == "Grep" and os.path.isdir(base))
     pattern = inp.get("pattern") if isinstance(inp.get("pattern"), str) else ""
+    some = [pattern]
+    while any("{" in p for p in some) and len(some) <= FILLED:       # {a,b}, each as a pattern of its own
+        now = [p[:m.start()] + w + p[m.end():] for p in some for m in [re.search(r"\{([^{}]*)\}", p)] if m for w in m.group(1).split(",")] + [
+            p for p in some if not re.search(r"\{[^{}]*\}", p)]
+        if now == some:
+            break
+        some = now
+    return next((why for p in some for why in [glob_tool(reach, base, p)] if why), None)
+
+
+def glob_tool(reach, base, pattern):
+    """The same, for one pattern of the Glob tool."""
     fixed = []
     for part in pattern.split("/"):
         if any(c in part for c in "*?[{"):

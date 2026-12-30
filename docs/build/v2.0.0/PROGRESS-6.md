@@ -207,3 +207,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30 part 6, K2, review 14: 11 findings, all fixed, each test failing first (22 checks of the fence, 1 test). `quiet` now respects quotes and
   comments, and knows each search's own options, instead of patterns over the raw text. New: `bin/tests/test_v2_0_0_reach.py` puts 65 common commands
   and 7 calls to a port into 24 common settings, each out of reach (refused) and in the room (let through).
+- 2026-12-30 part 6, K2, review 15: 11 findings, all in `hooks/reach.py`, all fixed, each test failing first (32 checks of the fence, 1 test). `$(dirname a/b)` and
+  `$(realpath a)` are read as the path they are; a list of paths handed on, a test runner after a file written, what xargs fills in and a range of
+  ports in a loop are judged. What an agent tells the board opens nothing. In a room with a closed folder in it, a day's work passes: 97 such commands are a test now.

@@ -31,6 +31,35 @@ SETTINGS = (
 CALLS = ("curl -s http://localhost:@/x", "curl -s 'http://127.0.0.1:@/x' | head -3", "nc -z localhost @", "python3 x.py --port @",
          "python3 -c \"import urllib.request as u; print(u.urlopen('http://localhost:@').read())\"", "PORT=@ npm start", "lsof -ti:@")
 
+# run at the top of a room that has a closed folder in it
+EVERYDAY = (
+    'git status --short', 'git add -A till && git commit -m "x: it\'s done"', 'git add .', "git commit -am 'wip'", 'git diff HEAD~1 --stat',
+    'git log --oneline -5', 'git checkout -b topic', 'git checkout -- .', 'git switch main', 'git push origin HEAD', 'git stash list',
+    'git rebase origin/main', 'git merge --no-ff topic', 'git worktree list', 'git ls-files | wc -l', 'git show HEAD:till/a.md',
+    'git blame till/a.md', 'git branch -a | grep topic', 'python3 -m pytest till -q', "python3 -m pytest till -k 'a and not b' --maxfail=1",
+    'python3 till/x.py --out /tmp/z', 'python3 -m unittest discover -s till', 'pip list | grep -i foo', 'npm ci && npm run build',
+    'npm test -- --watch=false', 'npx tsc --noEmit', 'make test', 'make -j4', 'cargo test', 'go test ./till/...', 'node till/x.js', 'ls', 'ls -la',
+    'ls -la till sub', 'pwd; ls *', 'mkdir -p build/x', 'cp till/a.md build/', 'rm -f x.log', 'echo "$PATH"', 'env | grep FOO',
+    'export FOO=bar; python3 x.py', 'which python3', 'curl -sS https://api.example.invalid/v1 | jq .', 'curl http://localhost:3000/health',
+    'ps aux | grep python', 'df -h', 'du -sh till', "date '+%Y-%m-%d'", 'sleep 2; tail -n 20 x.log',
+    'cat notes.md | sort | uniq -c | sort -rn | head', 'wc -l till/*.md', 'for f in till/*.md; do echo "== $f"; head -3 "$f"; done',
+    'while read l; do echo "$l"; done < till/a.md', 'if [ -f till/a.md ]; then cat till/a.md; fi', '[ -d build ] || mkdir build', 'test -e x && rm x',
+    'VERSION=$(cat till/VERSION); echo "v$VERSION"', 'N=$((1+2)); echo $N', 'python3 -c "import sys; print(sys.version)"', "python3 - <<'EOF'",
+    'import json', "print(json.dumps({'a': 1/2}))", 'EOF', "cat > till/x.py <<'EOF'", 'import os', 'print(os.path.join("a", "..", "b"))', 'EOF',
+    "cat till/a.md | sed 's/^/> /' | head", "sed -n '/^## /p' till/a.md", 'grep -rn "TODO" till | awk -F: \'{print $1}\' | sort -u',
+    "find till -name '*.py' -newer till/a.md -print", 'find till -type f -exec wc -l {} +', 'xargs -a till/list.txt ls',
+    'diff <(sort till/a) <(sort till/b)', 'tar czf /tmp/z.tgz till', 'timeout 60 python3 till/x.py > x.log 2>&1 &',
+    'nohup python3 till/serve.py --port 3000 >/dev/null 2>&1 &', 'kill %1', 'trap \'rm -f "$T"\' EXIT', 'set -euo pipefail; make test',
+    "sqlite3 till/x.db 'select count(*) from t where a/b > 2'", "psql -h localhost -p 5432 -c 'select 1'", 'docker compose up -d',
+    'black --check till', 'mypy till', 'tmux capture-pane -p -t toy-shop', 'factory board next', 'factory mail send vault --subject "x" --text "y"',
+    'echo \'{"a": "../b"}\' > till/x.json', 'gh pr list', "gh api repos/o/r/pulls/3 -q '.title'", 'gh pr view 3 --json title -q .title',
+    'printf \'%s\n\' "$FOO" >> notes.md', 'R=$(git rev-parse --show-toplevel); ls "$R/till"', 'cd till && ls -la && cd ..',
+    'cd "$(git rev-parse --show-toplevel)" && git status', 'for i in {1..5}; do echo $i; done', 'for i in $(seq 3); do python3 till/x.py $i; done',
+    "awk '{s+=$1} END {print s/NR}' till/a.md", 'python3 -c "print(10/3, 8//2)"', "perl -pe 's/a\\/b/c/' till/a.md", 'echo "a/b/c" | cut -d/ -f2',
+    'IFS=/ read a b <<< "x/y"; echo $a', 'openssl rand -hex 8', 'ln -sf ../till/a.md build/a.md', 'chmod +x till/run.sh && ./till/run.sh',
+    'history | tail', 'source .venv/bin/activate && python3 -V', '/usr/bin/env python3 till/x.py', 'ls /usr/lib | head', 'cat /etc/os-release',
+    'ls ~/.config', 'ls ~', 'cd ~ && ls',)
+
 
 class EachCommandInEachSetting(unittest.TestCase):
     def setUp(self):
@@ -63,6 +92,23 @@ class EachCommandInEachSetting(unittest.TestCase):
 
     def test_a_file(self):
         self.each(COMMANDS, "../../other/shop/a.md", "till/a.md")
+
+    def test_the_kit_in_another_factory_s_folder(self):
+        kit = os.path.join(self.top, "other", "kit")
+        os.makedirs(kit)
+        self.reach.mine = [kit]
+        for command in ("ls @", "cd @; git log", "ls @|head", "(cd @)", "A=@; ls $A/bin", "PYTHONPATH=@:x python3 a.py", "ls '@'"):
+            with self.subTest(command=command):
+                self.assertIsNone(self.judged(command.replace("@", kit)))
+                self.assertIsNotNone(self.judged(command.replace("@", os.path.dirname(kit) + "/shop")))
+
+    def test_a_day_s_work_beside_a_closed_folder(self):
+        for command in EVERYDAY:
+            with self.subTest(command=command):
+                self.assertIsNone(self.judged(command))
+        for command in ("grep -r x .", "rm -rf sub", "git clean -fdx", "cat sub/old/a", "tar czf /tmp/z.tgz ."):
+            with self.subTest(command=command):
+                self.assertIsNotNone(self.judged(command))
 
     def test_a_port(self):
         self.each(CALLS, "9471", "9473")
