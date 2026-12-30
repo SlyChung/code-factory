@@ -66,7 +66,7 @@ args = { id = "{id}" }
 **Before you point the kit at another tracker,** take down what is up on the old one: the kit forgets those notices, and
 puts the ones still wanted up on the new one. It tells a tracker by its `url` alone. For another account or project at the
 same address: `factory halt`, change the key or the `args`, `factory tracker afresh`, `factory resume`. A document the vault was sent already is known by its
-text, and not sent again. Without the halt a
+text, and not sent again: the same text posted by somebody who is not in `owners`, and did not post it before, waits for you. Without the halt a
 pass between two of these would use what it knows of the old account on the new one.
 
 `find` says how to look for a notice whose answer was lost. What it finds must show the reference (`{key}`), as the notes do

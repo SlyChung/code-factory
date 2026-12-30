@@ -721,7 +721,10 @@ def look(config, session, clock):
             if d["state"] == "new":
                 d.update(title=_one_line(row["title"]), by=_one_line(row["by"]))
         there = {str(row["id"]): row for row in rows}
-        old = lambda d: now - d.setdefault("over", now) > KEPT       # from when it was over, not from when its task was last there  # noqa: E731
+
+        def old(d):                               # from when it was over, not from when its task was last there
+            due = now - d.setdefault("over", now) > KEPT
+            return due and not (d.get("package") and not d.get("order") and _stood(d) in THE_VAULTS)       # an order from it may come yet
         for did, d in list(got["deliveries"].items()):
             if d["ref"] in there:
                 continue
@@ -781,6 +784,7 @@ def look(config, session, clock):
     return out
 
 
+THE_VAULTS = ("filed", "taken", "unclosed", "closed")            # one it has: an order written from it is the owner's
 WITH_VAULT = ("filed", "taken", "unclosed", "refusing", "refused")
 
 
@@ -807,11 +811,11 @@ def _again(config, did, data, moved=True):
         if not moved:
             return False
         his = lambda d, *said: was(d) in said and (d["by"], d["title"]) == (new["by"], new["title"])  # noqa: E731    (his word was on that)
-        mine = [d for d in same if d["ref"] is None and d.get("moved") and (
+        mine = [d for d in same if d["ref"] is None and d.get("moved") and (_his(config, new["by"]) or d["by"] == new["by"]) and (      # never the owner's for a stranger's task
             was(d) in WITH_VAULT + ("filing", "closed") or his(d, "accepted", "declined")) or d["state"] == "gone" and his(d, "accepted")]
         if not mine:
             return False
-        old = min(mine, key=lambda d: was(d) not in WITH_VAULT)      # one still under way before one that is over
+        old = min(mine, key=lambda d: (d["by"] != new["by"], d["title"] != new["title"], was(d) not in WITH_VAULT))     # the task's own, then one under way
         old["state"] = was(old)
         for k in ("prior", "off", "stood", "moved"):
             old.pop(k, None)
@@ -1061,14 +1065,14 @@ def owners_words(config, rel, delivery=None, sender=None):
     import mailnames
     parts, delivery, sender = rel.split("/"), _plain(delivery), _plain(sender)
     try:
-        all_ = read(config)["deliveries"]
+        all_ = _arrived(config, read(config))["deliveries"]
     except (OSError, ValueError):
         return False
     if len(parts) >= 3 and parts[-1] == DOCUMENT and parts[0] == config.mailbox(config.vault_stem):
-        return any(d.get("package") == parts[-2] and d.get("order") in (None, DOCUMENT) and _stood(d) in ("filed", "taken", "unclosed", "closed") and _same(
+        return any(d.get("package") == parts[-2] and d.get("order") in (None, DOCUMENT) and _stood(d) in THE_VAULTS and _same(
             os.path.join(config.correspondence, rel), d["digest"]) for d in all_.values())
     d, his = all_.get(delivery), {config.vault_stem.lower(), config.mailbox(config.vault_stem).lower()}
-    return bool(d and d.get("package") and _stood(d) in ("filed", "taken", "unclosed", "closed") and sender.lower() in his
+    return bool(d and d.get("package") and _stood(d) in THE_VAULTS and sender.lower() in his
                 and (mailnames.parse(parts[-1]) or {}).get("sender") in his and d.get("order") in (None, parts[-1]))
 
 
@@ -1122,9 +1126,21 @@ WORDS = {"new": "not read yet", "held": "held for the owner's word", "accepted":
 HAS = ("filed", "taken", "unclosed", "closed", "refusing", "refused", "replaced")      # the states of one the vault was sent
 
 
-def _his_word(got, did):
+def _arrived(config, got):
+    """The record, with each letter that is in the vault's mailbox called so: a pass may have been stopped before it wrote it down,
+    and the next waits for a tracker that answers."""
+    box = os.path.join(config.correspondence, config.mailbox(config.vault_stem))
+    for d in got["deliveries"].values():
+        for folder in (box, os.path.join(box, config.layout["handled"])) if d["state"] == "filing" else ():
+            with contextlib.suppress(OSError):
+                d.update(filed=os.lstat(os.path.join(folder, d["package"] + ".md")).st_mtime, state="filed")
+    return got
+
+
+def _his_word(config, got, did):
     """A delivery the vault may say something of: one it has, or one whose letter it filed first with no word, until its
     task is closed."""
+    _arrived(config, got)
     unsaid = (got["deliveries"].get(did) or {}).get("unsaid")
     return _delivery(got, did, "filed", *(("taken", "unclosed") if unsaid else ()))
 
@@ -1133,7 +1149,7 @@ def took(config, did, order, now):
     """The vault has it. order: the change order it wrote from it, unless the document is one itself."""
     import changeorder
     with record(config) as got:
-        d = _his_word(got, did)
+        d = _his_word(config, got, did)
         made, known = None, d.get("order")        # the one the spec was changed by, where one was
         if known == DOCUMENT:
             known = "%s/%s/%s" % (config.mailbox(config.vault_stem), d["package"], DOCUMENT)
@@ -1161,7 +1177,7 @@ def took(config, did, order, now):
 
 def refuse(config, did, words, now):
     with record(config) as got:
-        d = _his_word(got, did)
+        d = _his_word(config, got, did)
         if d.get("order"):
             raise Refused("the spec was changed from %s already, by %s: say factory desk took %s, and ask the owner what is left open" % (
                 did, d["order"] if d["order"] != DOCUMENT else "the document itself", did))

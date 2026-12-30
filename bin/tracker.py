@@ -441,7 +441,7 @@ def _card(config, key, token, gone=False, **fields):
         for card in [c for c in post["cards"] if c["token"] == token]:
             card.update(fields)
             if fields.get("id") is not None:
-                _ours(config, id=str(fields["id"]))
+                _ours(config, id=str(fields["id"]), title=_words(card.get("title") or ""))
             if gone:
                 post["cards"].remove(card)
         for name in ("tried", "why", "refusals"):
@@ -1094,8 +1094,8 @@ def deliveries(config, session):
 
 
 def is_own(config, row, data=b""):
-    """Whether a row of the deliveries is something the kit posted, whenever that was: by its id; by its title and, in its text (data),
-    its reference; or by its words alone, in a line of progress with little more than its reference beside them."""
+    """Whether a row of the deliveries is something the kit posted, whenever that was: by its id and title (another list may number its tasks
+    from 1 too); by its title and, in its text (data), its reference; or by its words alone, in a line of progress with little more than its reference beside them."""
     ids, keys, texts = set(), {}, set()
     try:
         with open(ours_path(config), encoding="utf-8") as h:
@@ -1110,12 +1110,12 @@ def is_own(config, row, data=b""):
         if one.get("moved"):
             ids.clear()                           # an id is another task's there; words and references are the kit's anywhere
         elif "id" in one:
-            ids.add(one["id"])
+            ids.add((one["id"], one["title"]))
         else:
             keys[one["key"]] = one
             texts.add(one["text"])
     title, said = _words(row["title"] or ""), data.decode("utf-8", "replace")
-    if str(row["id"]) in ids or title in texts or said.strip() and _words(said) in texts:
+    if (str(row["id"]), title) in ids or title in texts or said.strip() and _words(said) in texts:
         return True
     words = said.split()
 

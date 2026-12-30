@@ -143,6 +143,30 @@ class TheOwners(Delivered):
         self.look(NOW + 2 * LOOK)
         self.assertTrue(self.far.tasks[0]["done"])
 
+    def test_a_strangers_task_with_the_same_text_never_takes_the_owners_after_afresh(self):
+        self.task(by="Mal Other")
+        self.task()
+        self.look()
+        self.D.forget(self.config())
+        for n in (1, 2):
+            self.look(NOW + n * LOOK)
+        got = self.D.read(self.config())["deliveries"]
+        self.assertEqual(sorted((d["ref"], d["state"]) for d in got.values() if d["ref"]), [("T-1", "held"), ("T-2", "filed")])
+        self.assertEqual(len(self.letters()), 1)
+        self.says("took", "d2", kind="vault")
+        self.look(NOW + 3 * LOOK)
+        self.assertEqual([t["done"] for t in self.far.tasks[:2]], [False, True])
+
+    def test_each_of_two_of_the_same_text_is_its_own_after_afresh(self):
+        self.task(title="One")
+        self.task(title="Two")
+        self.look()
+        self.D.forget(self.config())
+        self.far.tasks.reverse()
+        self.look(NOW + LOOK)
+        got = self.D.read(self.config())["deliveries"]
+        self.assertEqual(([(d["ref"], d["state"]) for d in (got["d1"], got["d2"])], len(self.letters())), ([("T-1", "filed"), ("T-2", "filed")], 2))
+
     def test_one_that_is_over_and_open_again_after_afresh_is_no_second_letter(self):
         self.task()
         self.look()
@@ -198,6 +222,19 @@ class TheOwners(Delivered):
             got["deliveries"]["d1"]["state"] = "filing"
         self.look(NOW + 2 * LOOK)
         self.assertEqual((len(self.letters()), self.state()), (1, "filed"))
+
+    def test_a_letter_that_is_there_takes_the_vaults_word_though_the_pass_was_stopped_before_it_wrote_so(self):
+        for word, more in (("took", ()), ("refuse", ("--why", "x"))):
+            with self.subTest(word=word):
+                self.anew()
+                self.far.tasks[:] = []
+                self.task()
+                self.look()
+                with self.D.record(self.config()) as got:
+                    got["deliveries"]["d1"].update(state="filing", filed=None)
+                self.assertTrue(self.D.owners_words(self.config(), "keeper/2027-01-15-keeper-the-door.md", "d1", "keeper"))
+                self.says(word, "d1", *more, kind="vault")
+                self.assertEqual(self.state(), "taken" if word == "took" else "refusing")
 
     def test_a_copy_whose_digest_differs_is_not_delivered_and_is_fetched_again(self):
         self.task()
@@ -1153,6 +1190,16 @@ class AnotherAgents(Delivered):
         self.look(NOW + LOOK)
         self.assertEqual((len(self.letters()), self.document()[:9]), (1, b"You wrote"))
 
+    def test_a_document_whose_task_has_the_number_of_an_old_notice_is_delivered(self):
+        self.T.want_notice(self.config(), "x1", "Which clock?", "One of two.", NOW)
+        self.look()
+        self.T.settled(self.config(), "x1", NOW + LOOK)
+        self.look(NOW + LOOK)
+        self.far.tasks[:] = []
+        self.assertEqual(self.task()["id"], "T-1", "another project, numbered from 1 as well")
+        self.look(NOW + 2 * LOOK)
+        self.assertEqual((len(self.letters()), self.state()), (1, "filed"))
+
     def test_nor_is_one_that_was_up_for_a_month_or_from_before_afresh_or_a_line_of_progress(self):
         self.desk_table, day = "", 24 * 60 * MIN
         wide = trackers.INBOX.replace('args = { label = "for-the-vault" }', "args = {}")
@@ -1317,6 +1364,10 @@ class AnotherAgents(Delivered):
         self.look(NOW + 60 * day)
         self.assertEqual(self.state(), "closed")
         self.look(NOW + 72 * day)
+        self.assertTrue(self.D.owners_words(self.config(), "keeper/2027-03-28-keeper-the-door.md", "d1", "keeper"), "an order from it may come yet")
+        with self.D.record(self.config()) as got:
+            got["deliveries"]["d1"]["order"] = "2027-03-28-keeper-the-door.md"
+        self.look(NOW + 73 * day)
         self.assertNotIn("d1", self.D.read(self.config())["deliveries"])
 
     def test_half_a_secret_in_a_long_title_stays_in(self):

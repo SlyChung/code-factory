@@ -214,6 +214,19 @@ class Answers(unittest.TestCase):
             h.write("\nnot toml")
         self.assertIn("builders", own(), "a file that does not read leaves the ones it started with")
 
+    def test_a_vault_named_anew_in_the_settings_waits_for_the_next_start(self):
+        answers = collector.Answers(self.config)
+        with open(self.config.path) as h:
+            text = h.read()
+        for key, own in (("vault_dir", self.config.vault_dir), ("correspondence", self.config.correspondence)):
+            with self.subTest(key=key):
+                name = os.path.basename(own)
+                self.assertIn('"%s"' % name, text)
+                os.makedirs(own + "2", exist_ok=True)
+                with open(self.config.path, "w") as h:
+                    h.write(text.replace('"%s"' % name, '"%s2"' % name))
+                self.assertEqual(getattr(answers._config, key), own)
+
     def test_a_monitor_on_another_vault_or_mail_folder_answers_nothing(self):
         import types
         config = types.SimpleNamespace(vault_dir="/f/vault", correspondence="/f/mail", path="/f/factory.toml")

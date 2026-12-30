@@ -1603,12 +1603,15 @@ class Answers:
 
     @property
     def _config(self):
-        """factory.toml as it is now: a tracker set since the start delivers documents he is asked about."""
+        """factory.toml as it is now: a tracker set since the start delivers documents he is asked about. One that names another vault
+        or mail folder is for the next start: his answer goes where what he reads is from."""
         import factory_config
         try:
-            return factory_config.load(self._read.path)
+            now = factory_config.load(self._read.path)
         except (factory_config.ConfigError, OSError):
             return self._read
+        same = all(os.path.realpath(getattr(now, k)) == os.path.realpath(getattr(self._read, k)) for k in ("vault_dir", "correspondence"))
+        return now if same else self._read
 
     def waiting(self):
         return self._mod.waiting(self._config)

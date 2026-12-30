@@ -388,3 +388,12 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30 K2 and K4, the thirty-eighth review: 2 findings, both real and fixed. A `[tracker.refuse]` tool that carries none of the
   vault's words is no saying of them: a notice does; a text that cannot be read again is told once, however the tracker's error reads
   each time. 2 new tests, each failing on the code before. Deliveries 120, all passed.
+- 2026-12-30 K2 and K4, the thirty-ninth review: 3 findings, all real and fixed. A letter that is in the vault's mailbox takes the
+  vault's word though the pass was stopped before it wrote so; a document the vault took is remembered until an order from it is
+  applied, however long that takes; a vault or mail folder named anew in factory.toml waits for the monitor's next start, so an
+  answer goes where the question was read. 2 new tests and 1 longer, each failing on the code before. Desk 73, deliveries 121, the
+  monitor's answer routes 16, halt clocks 16, all passed.
+- 2026-12-30 K2 and K4, the fortieth review: 2 findings, both real and fixed. What the kit posted is known in a list of deliveries by
+  its id and its title together, so a document whose task has the number of an old notice arrives; after `factory tracker afresh` a
+  task takes a delivery the vault has only when it is the owner's or was posted by the same person, its own before any other. 3 new
+  tests, each failing on the code before. Desk 73, deliveries 124, tracker 187, answers 45, halt clocks 16, all passed.
