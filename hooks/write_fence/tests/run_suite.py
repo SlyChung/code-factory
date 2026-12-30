@@ -476,9 +476,9 @@ def rulings_48_owner_only():
         "cd %s && python3 way-back/back.py --apply" % P(""),
         "cd %s && ./back.py" % P("way-back"),
         "%s --apply" % P("way-back/back.py"),
-        "factory versions back",                # v2.0.0, part 2: by its name or its path, as the machine's settings once did
+        "factory versions back",                # v2.0.0, part 2: wherever the text has it, as the machine's settings do
         "factory versions",
-        "python3 %s/bin/factory versions back" % os.path.dirname(KIT_HOOKS),
+        "python3 -X dev %s/bin/factory versions back" % os.path.dirname(KIT_HOOKS),
     ]
     for agent in AGENTS:
         for cmd in run:
@@ -486,7 +486,6 @@ def rulings_48_owner_only():
     B("rulings 48: a back.py of another folder is not the way back", "builders",
       "python3 %s/tools/back.py" % P(AGENTS["builders"]), 0)
     B("v2.0.0: reading what the command does passes", "millwright", "timeout 20 cat %s/bin/versions.py" % os.path.dirname(KIT_HOOKS), 0)
-    B("v2.0.0: grep for the command passes", "builders", "grep -rn 'factory versions' %s" % P(AGENTS["builders"]), 0)
     B("rulings 48: grep for the word passes", "builders", "grep -rn rehearsal %s" % P(AGENTS["builders"]), 0)
     B("rulings 48: reading the way back passes", "millwright", "cat %s" % P("way-back/back.py"), 0)
     B("rulings 48: reading the rehearsal passes", "millwright", "sed -n 1,20p %s/bin/rehearsal.py" % P(AGENTS["millwright"]), 0)
@@ -3272,7 +3271,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_tracker)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3773
+CHECKS = 3772
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

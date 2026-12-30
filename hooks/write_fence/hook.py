@@ -145,6 +145,7 @@ WRITERS = {"Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", 
 WRITE_OPS = ("write", "create", "modify", "delete")
 REPAIR_OWNER = ("open", "close", "undo", "scout")    # v20.5: the repair window's commands, the owner's alone
 REPAIR_READS = ("show", "status")                    # ... and those that only read
+VERSIONS_RE = re.compile(r"(?<![A-Za-z0-9_.-])factory\s+versions(?![A-Za-z0-9_-])")
 RUNNERS = re.compile(r"^(python[0-9.]*|pypy[0-9.]*|sh|bash|dash|zsh|ksh|env|exec|nohup|timeout|nice|sudo|su|xargs"
                      r"|uv|runuser|setsid|stdbuf|time)$")     # the rulings of 2026-12-05: what runs a script it is given
 READ_ONLY_FACTORY = (["board", "jobs"], ["board", "show"], ["board", "unplanned"],   # v19.3 (K5); the review of #45
@@ -1153,16 +1154,13 @@ class Fence:
                 raise Refusal("HALT", "`factory %s` is the owner's alone: it halts or resumes the whole factory; lane "
                               "missed: none, write to the owner" % c.args[0])
 
-    def judge_versions(self, scan):
-        """OWNER_ONLY: `factory versions` is refused to every session, by its name or as the file a python is given: what the
-        machine's settings refuse of the older commands. The command refuses a Claude Code caller itself, however it is run."""
-        for c in scan.commands:
-            words = [c.word or c.name] + list(c.args)
-            if re.fullmatch(r"(?:python|pypy)[0-9.]*", c.name or ""):
-                words = words[next((n for n, w in enumerate(words) if n and not w.startswith("-")), len(words)):]
-            if os.path.basename((words or [""])[0] or "") == "factory" and words[1:2] == ["versions"]:
-                raise Refusal("OWNER_ONLY", "`factory versions` is the owner's alone: it moves every room's libraries back; "
-                              "lane missed: none, another version is an order, `factory board add version`")
+    @staticmethod
+    def judge_versions(command):
+        """OWNER_ONLY: `factory versions`, wherever a command's text has it, as the machine's settings refuse the older commands of
+        the owner's. The command refuses a Claude Code caller itself, however it is run and wherever the session is."""
+        if VERSIONS_RE.search(command):
+            raise Refusal("OWNER_ONLY", "`factory versions` is the owner's alone: it moves every room's libraries back; "
+                          "lane missed: none, another version is an order, `factory board add version`")
 
     @staticmethod
     def writes_tag(verb, rest):
@@ -1534,6 +1532,7 @@ class Fence:
             raise Refusal("HOOKS_PATH", "the command names core.hooksPath, which carries the factory's merge trigger; lane "
                           "missed: none, no route to it is an agent's (git config, git -c, GIT_CONFIG_* or anything else)")
         bs = sys.modules["bash_scan"]
+        self.judge_versions(command)
         try:
             scan = bs.scan_command(command, self.cwd, self.home, self.tmp)
         except bs.Unparsable as problem:
@@ -1544,7 +1543,6 @@ class Fence:
         self.judge_halt_text(command, scan)
         self.judge_owner_commands(scan)
         self.judge_halt_commands(scan)
-        self.judge_versions(scan)
         if getattr(self, "kind", None) is not None:
             self.judge_outside_session(scan)
             self.judge_installs(scan, bool(re.search(r"\bPIP_\w", command)))
