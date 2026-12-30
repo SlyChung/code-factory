@@ -413,6 +413,20 @@ K7, the project's version:
 - **The fence refuses the commands that name a tag or take all of them;** what goes past it by a program or a setting, the watcher's pass
   puts right.
 
+### Q43 · Choices made building v2.0.0's part 5 (2026-12-29, for the owner to check)
+
+K1, the tracker:
+
+- **A tracker down sends the notices to his factory mailbox** (the brief's choice 3), half an hour after each was wanted, in
+  one letter. What was mailed is not posted as well when the tracker is back.
+- **A post whose answer was lost is never just sent again.** It is looked for if the settings say how; else he is told
+  it may be up.
+- **A changed notice is the old one taken down and a new one put up,** as every tracker can do both and few edit alike.
+- **A text the scan refuses goes to his mailbox,** which says what kind of thing was found.
+- **The read hook closes the tracker's folder to every agent,** so a command that names it, or a pattern like `_tools/*`
+  that takes it in, is refused; and the page every agent reads gained one rule: the owner's keys and records are never opened.
+- **Nothing is posted during a halt.** While only the usage gate is shut it is: it uses no tokens.
+
 Until decided: as built.
 
 ### Q44 · Choices made building v2.0.0's part 2 (2026-12-29, for the owner to check)

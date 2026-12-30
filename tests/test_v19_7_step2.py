@@ -326,6 +326,8 @@ for _f, _n in {
 # v2.0.0 (part 2, K1): a task names its space, and the space's room says who gets it
 for page, more in (("inspection", 2), ("naming", 53), ("planning", 15), ("spec-system", -1)):
     LATER_WORDS["method/%s.md" % page].append(("v2.0.0 part 2", more))
+# v2.0.0 (part 5, K1): the owner's keys and records are never opened, where the read hook cannot see it either
+LATER_WORDS["method/how-the-factory-works.md"].append(("v2.0.0", 39))
 # Files a later release changes outside the signed table's rows, with the release: v20.6 renders every hook command under
 # the factory's own interpreter ({{python}}), so every type's settings template changes.
 LATER_FILES = {"agents/%s/settings.template.json" % t: "v20.6"

@@ -258,6 +258,23 @@ anywhere else.
 - **A test is frozen once an inspector confirmed an order for a requirement it is tagged with,** and so is one the repository had before the
   factory's first order there. Until then it is anybody's to mend: a denied order's test may be in the branch by then.
 
+### The owner's tracker (part 5, K1)
+
+- **The tracker is a setting.** `factory.toml`'s `[tracker]` says where the owner's is and which of its tools does each of
+  six things: post progress, put up a notice, take one down, list the deliveries waiting, fetch one, close one. The kit
+  names none. One adapter: an MCP server over HTTP (`docs/tracker.md`). Nothing posts to it yet: the desk will (K2).
+- **Nothing waits on it, and nothing is knowingly sent twice.** A process of its own beside the watcher sends what waits. A
+  tracker that is down is tried every 5 minutes; a notice waiting past half an hour goes to the owner's mailbox instead; one
+  whose answer was lost is looked for, or he is told it may be up. Health says since when. With no tracker, all go to his
+  mailbox.
+- **`factory tracker key | check | status | afresh`,** the owner's, from his own shell.
+- **What leaves is read first** (`bin/outgoing.py`): a secret, a person's or a host's address, a path into this machine or
+  rows of data keep a notice in the factory.
+- **Limits.** The key's file is refused every agent by the read hook, in what a hook can read: agents run as the owner's
+  user, and a program one starts by a way no hook sees could open it. `method/how-the-factory-works.md` carries the
+  rule for the rest: the owner's keys and records are never opened. The scan reads shapes and the factory's own secret
+  files: a secret in plain words passes. A tracker that only takes a browser sign-in is not supported.
+
 ### Caught up with v21.11 (part 1, K1)
 
 - **`main` at v21.11 is merged in.** The two rules on carried tasks are one: a goal of a phase with no lists gives a task on
@@ -352,6 +369,9 @@ Nothing else here reaches a factory: the rest is the kit's own tests.
 | How long after its writing a file of the board is read again regardless | `bin/board.py` `SETTLED_NS` | 2 s |
 | How often the monitor's cost figures read the picked orders again when the board's log has not moved | `monitor/collector/order_costs.py` `AGAIN` | 2 s |
 | What GitHub runs | `.github/workflows/ci.yml` | quick on Python 3.12 for a pull request, with the MCP server's tests on the real server; full on both Pythons on a push to `main` or by hand; history and secrets always |
+| A tracker is tried again, and a lost post looked for | `bin/tracker.py` `RETRY`, `LOOK_AFTER` | 5 and 10 minutes |
+| The tracker's answer is waited for | `tracker.timeout_seconds` | 90 |
+| A notice waiting goes to the owner's mailbox | `tracker.mail_after_minutes` | 30 |
 
 ### Limits
 

@@ -76,6 +76,12 @@ WALL = {
     # v21.4 (K3, K5): records and freshness, no wait
     ("bin/fleetwatch.py", "keep_line", "now - (LINES_DAYS - 1) * DAY"): "the days the watcher's own lines are kept",
     ("bin/statusfile.py", "_collectors", "now - float(meta.get('beat') or 0)"): "whether the monitor's collector runs now",
+    # v2.0.0 (part 5, K1): the owner's tracker, a service outside: the spacing of calls to it; a notice's wait reads halt.elapsed
+    ("bin/tracker.py", "_next", "now - (post.get('tried') or 0)"): "the spacing of two tries of one call",
+    ("bin/tracker.py", "_next", "now - card['t']"): "how long a post whose answer was lost may still be landing",
+    ("bin/tracker.py", "due", "now - r['down']['last']"): "the spacing of two tries of a tracker that is down",
+    ("bin/tracker.py", "flush", "now - down['last']"): "the same",
+    ("bin/tracker.py", "flush", "now - p['done']"): "the days a line of progress sent is remembered",
     # v21.6 (K1): the usage check, which never runs in a halt; no order waits on any of these
     ("bin/usagecheck.py", "due", "now - came"): "how old the stored reading is: a halt makes it older too",
     ("bin/usagecheck.py", "settled", "now - t"): "the spacing of two checks, a call to Claude each: real time",

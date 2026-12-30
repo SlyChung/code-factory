@@ -609,6 +609,23 @@ started for a job, the CLI is not run, until `factory resume`. Its record is `<t
 | --- | --- | --- |
 | `window_minutes` | 60 | How long a repair window stays open when `--minutes` is not given. A whole number above 0. At the limit a repair the millwright had begun and not reported has the files it replaced put back. |
 
+## `[tracker]` (v2.0.0, the owner's tracker)
+
+Where the factory puts its line of progress and what waits on the owner, and finds what he delivers. The kit names no
+tracker: [the tracker page](../tracker.md) says how to set one up, with the operations' own tables (`[tracker.progress]`,
+`[tracker.notice]`, `[tracker.takedown]` and the rest). Its record is `<tools_dir>/tracker/`. A table that is not whole is
+refused.
+
+| Key | Default | Notes |
+| --- | --- | --- |
+| `adapter` | unset | Unset: no tracker, and the notices go to the owner's mailbox. `"mcp"`, an MCP server over HTTP, is the one there is |
+| `url` | unset | The tracker's address, `https` unless it is this machine's own; `{key}` in it is the key |
+| `key_file` | `<tools_dir>/tracker/tracker.key` | Written by `factory tracker key`, mode 0600, the owner's; a file in `<tools_dir>/tracker/`, refused elsewhere: the read hook closes that folder to every agent; its name one the MCP server never serves (`*.key`, `*.env`) |
+| `key_header` | `Authorization` | The header that carries the key; `""` for none |
+| `key_value` | `Bearer {key}` | What that header says. `{key}` is in it, or in `url`: the key itself is never written here |
+| `timeout_seconds` | 90 | How long an answer is waited for, 1 to 600 |
+| `mail_after_minutes` | 30 | A notice waiting longer goes to the owner's mailbox instead, 0 to 1440 |
+
 ## `[trade]` (v19.4)
 
 | Key | Default | Notes |

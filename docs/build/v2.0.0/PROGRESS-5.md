@@ -1,0 +1,128 @@
+# Progress of v2.0.0's part 5, the front desk
+
+One line per finished step, newest last, as in [the shared file](../PROGRESS.md).
+
+- 2026-12-29 v2.0.0 part 5, K1, the tracker: `bin/tracker.py` (the settings as used, the record, the pass, the owner's commands),
+  `bin/trackermcp.py` (the one adapter), `bin/outgoing.py` (what a text is read for before it leaves). On the code before:
+  `test_v2_0_0_tracker.py` cannot be loaded (its modules did not exist), the read hook's new test fails in all 10 of its
+  cases, Health's 4 and the red lines' 1 fail. The write fence's 60 new checks passed on the code before too: they
+  keep what already held. Decided: a pass in a process of its own beside the watcher; `sent` on the record before the call.
+- 2026-12-29 K1, the first review: 14 findings, all real, each fixed (18 tests failing on the commit before, 17 of them new). An
+  empty line in a `.env` file stopped every notice and said so nowhere; the key's file had a name the MCP server would serve
+  (now `tracker.key`, and a name it would serve is refused); one takedown that kept failing held up the rest; a way back
+  put back an old record of what is up; a caller that waits looked too soon and posted twice; a notice settled just before
+  it was sent went up; looking for one found another's (`{key}` is now a word of its own); a changed address used the old
+  tracker's ids; a busy tracker counted as one that refuses; two kinds of older server could not be read.
+- 2026-12-29 K1, the second review: 13 findings, all real. Most were in how a post's state was kept, so that part of
+  `bin/tracker.py` was written again, simpler: an entry says what is wanted, its cards what is on the tracker, and each step
+  brings the one to the other. 15 of the 72 tests failing on the commit before (12 of the 13 new ones; 3 old ones read the
+  record's new shape). The status file's new test found a fault no review did: the monitor could not have started, its
+  `Site` taking no `tracker`. Decided: a line of progress is recorded as sent before the call, and sent once or not at all.
+- 2026-12-29 K1, the third review: 11 findings, all real, each fixed (12 of 13 new tests failing on the commit before; the
+  thirteenth asks Health what the code before had to be told). The worst: a notice its caller changed came down and did
+  not go up, and one text held twice stopped every letter. Health reads from the record alone whether a tracker is set.
+- 2026-12-29 K1, the fourth review: 10 findings, all real, each fixed (10 of 10 new tests failing on the commit before). A
+  halt stops a pass under way; a changed or a new address is tried at once; when the pass cannot run at all, the watcher
+  mails what is overdue by the settings it holds; a notice of the kit's has a place of its own on the record.
+- 2026-12-29 K1, the fifth review: 11 findings, all real, each fixed (11 of 11 new tests failing on the commit before). A
+  halt that comes during a pass holds its letters back too; a new address is not called well until it has answered; a
+  takedown that worked and whose answer was lost is not asked for again and again.
+- 2026-12-29 K1, a full run of 9488ef4d (after the second review), as an ordinary user: 10,444 run, 10,434 passed, 4 failed,
+  1 error, 5 skipped (the retired verdict template; the real CLI not installed for that user; the drain's Python found by
+  its path; no python3.10; playwright). The five, each put right: the README a word too long and naming two commands
+  `factory` does not know as such; the fence's new group with no recorded time; a notice's wait counted a halt's time (it
+  reads `halt.elapsed` now, and the other clocks of the tracker's are on the list with why); the way back's record of the
+  owner's files read a stand-in's settings.
+- 2026-12-29 K1, the sixth review: 7 findings, all real, each fixed (8 tests failing on the commit before, 6 of them new). A
+  lost notice is taken only for a task that shows its own reference, so a loose search never closes one of the owner's;
+  a search refused five times is given up and he is told; a halt stops a pass between two steps; the three commands
+  refuse a caller that left its session, by `CLAUDECODE`.
+- 2026-12-29 K1, the seventh review: 6 findings, all real, each fixed (6 of 6 new tests failing on the commit before). What
+  is up goes along to a tracker newly set, its wait begun again, a caller's own included. The fifth review's reading of a
+  takedown refused after a lost answer is taken back: a no may mean "not now", so it is asked five times like any other.
+- 2026-12-29 K1, the eighth review: 10 findings, all real, each fixed (10 of 10 new tests failing on the commit before).
+  Settings that cannot be sent, or hold the key itself, are refused; what is up as the tracker is taken out of the settings is
+  mailed; a letter filed is filed once, whatever fails after it; lines of progress and notices keep their keys apart.
+- 2026-12-29 K1, the ninth review: 5 findings, all real, each fixed (5 of 5 new tests failing on the commit before). The
+  reference is asked of the very row an id is taken from, in lists within lists too; a search's refusals are not counted as
+  the takedown's; a caller's own notice is mailed when the tracker is taken out, and shows on Health when it will not come down.
+- 2026-12-29 K1, the tenth review: 8 findings, all real, each fixed (7 tests, one of them an older one that said the
+  opposite, all failing on the commit before). A takedown whose answer is lost in any way leaves its notice counted as
+  maybe down; one still to come down as the tracker is taken out is told by letter; a line of progress still asked for is
+  remembered past 14 days; what is in the kit's own place is never forgotten; no session runs `tracker.py pass`; an address
+  with the key or a password in its host is refused; the page says which `.env` values are looked for.
+- 2026-12-29 K1, the eleventh review: 6 findings, all real, each fixed (7 of 7 new tests failing on the commit before). A
+  notice whose takedown got no answer is no more counted as up, so one asked again is mailed after its wait like any other
+  (an older test asked at each hour and now asks within the wait); `.env` values are looked for with their escapes undone and
+  over several lines; one settled after the tracker was taken out is told; the same tracker put back is tried; a no to the
+  call asked again with its headers is a refusal; a path that begins with a number reads an answer that is a bare list.
+- 2026-12-29 K1, the twelfth review: 3 findings, all real, each fixed (3 of 3 new tests failing on the commit before). An
+  older 3.11 or 3.12 reads a whole answer as whole; a `.env` setting is read however it is named, and a line that reads as no
+  setting is itself looked for; the pass is refused below a session, as the other `tracker` commands are.
+- 2026-12-29 K1, the thirteenth review: 5 findings, all real, each fixed (4 of 4 new tests failing on the commit before; the
+  fifth was the tests themselves, red below a session, and 154 of 154 pass there now). A dead address of the tracker's never
+  has all of a call's time; a stream that only pings is no answer; a `.env` value is looked for as a shell reads it too; no
+  refusal of the settings repeats what may be the key, typed in the wrong place.
+- 2026-12-29 K1, the fourteenth review: 3 findings, all real, each fixed (3 of 3 new tests failing on the commit before). No
+  setting of the tracker's is repeated in a refusal, whichever it is; a record that cannot be written files no letter, so
+  none comes twice; the time left after a connection is the call's, not the address's share.
+- 2026-12-29 K1, the fifteenth review: 5 findings, all real, each fixed (6 of 6 tests, one of them the read fence's own,
+  failing on the commit before). A tool's own error counts as an answer lost, since it may come after its work: looked for or
+  told, never just sent again (five older tests now have the server refuse before the tool runs); an answer of one plain text
+  is at `result` too; a secret file is read whole and in whatever it is written; the read hook refuses a loop over the key's
+  folder, as over the watcher's. A quick run of the commit two before: 10,076 run, 10,073 passed, 3 skipped (the retired
+  verdict template, the drain's python fallback, no python3.10), 46 test files left out.
+- 2026-12-29 K1, the sixteenth review: 5 findings, all real, each fixed (4 of 4 tests, one of them the read fence's own,
+  failing on the commit before). The read hook refuses a loop whose pattern takes in one of the owner's files, from whatever
+  folder above it; the key's file has a folder of its own and is no other secret's; a blank id is none; a list that a
+  library sends as a text for each row, or as none, is read as one.
+- 2026-12-29 K1, the seventeenth review: 5 findings, all real, each fixed (3 of 3 tests, one of them the read fence's own,
+  failing on the commit before). The read hook's look at patterns is replaced by one plain refusal: a pattern in the tools
+  folder that takes in the key's folder, in a command with a word worked out as it runs, and only where there is such a
+  key; an answer in neither text nor structure is not an empty list; a found notice with no usable id is not up; the page every
+  agent reads says that the owner's keys and records are never opened (39 words, recorded in v19.7's files).
+- 2026-12-29 K1, the eighteenth review: 1 finding, real, fixed (its test failing for 4 of its 5 codes on the commit before,
+  the fifth being the one that is still tried again). A server's own error to a tool's call counts as an answer lost, but for
+  the codes that say the tool never ran.
+- 2026-12-29 K1, the nineteenth review: 5 findings, all real, each fixed (5 of 5 tests, one of them the read fence's own,
+  failing on the commit before). The tracker's folder, with its key and its record, is closed whole: no read, search or
+  command that names it, runs in it or takes it in, whatever the command is (so `ls _tools/*` is refused once there is one,
+  and `ls _tools` is not); a letter about a notice to take down names it as it was posted, with its id; a password in an
+  address is looked for as it is as well as it is spelled; what a stopped `factory tracker key` left is cleared.
+- 2026-12-29 K1, the twentieth review: 5 findings, all real, each fixed (failing on the commit before: 22 commands and calls of
+  the read fence's tests, 2 places for the key's file, and a path into the data). The key's file is in the tracker's folder
+  and nowhere else, so one folder is closed; a command that names the tools folder, or runs in it, and that folder is
+  refused however the two are joined, and so is any pattern there that takes it in; Glob too; a path into the data folder
+  is held as the project writes it.
+- 2026-12-29 K1, the twenty-first review: 4 findings, all real, each fixed (4 of 4 tests, one of them the read fence's own,
+  failing on the commit before). The read hook refuses a path part in the tools folder that is worked out as it runs; an
+  install's restore point copies nothing of the tracker's folder, and going back leaves it; `factory tracker afresh` starts
+  again for another account at the same address; a route or a folder named users is no home folder.
+- 2026-12-29 K1, the twenty-second review: 4 findings, all real, each fixed (4 of 4 tests failing on the commit before). A
+  `.env` value in backticks or `$'...'`, or with a comment close behind it, is looked for; a delivered document that reads as
+  JSON arrives as it is, and one in parts is refused; a restore point leaves the tracker's folder out whole, whatever a pass
+  writes there meanwhile; the checks on GitHub name the one class that needs the `mcp` package and run it once it is there.
+  The reviews' tests are a file of their own (137 tests, 16.5 s, beside 42 in 11.7 s): one file had come to 34 s.
+- 2026-12-29 K1, the twenty-third review: 2 findings, both real, each fixed (2 of 2 tests failing on the commit before). A
+  document in a field named `text` is that field, not the answer around it; the vault's Glob is refused the tracker's folder
+  by a pattern too, as every other agent's is.
+- 2026-12-29 K1, the twenty-fourth review: 5 findings, all real, each fixed (5 of 5 tests, one of them the read fence's own,
+  failing on the commit before; the first is a matter of the page: another account at the same address is changed to under a
+  halt). A search's sentence that says the question back is no id; a `.env` value is looked for with its characters unescaped;
+  the hook refuses the tracker's name put together with the tools folder's; going back to a release that does not close the
+  folder names the key and says to revoke it. The test against the real library waits 90 s for it to load, and says so when it
+  does not: beside a full machine it did not in 25.
+- 2026-12-29 K1, the twenty-fifth review: 2 findings, both real, each fixed (3 of 3 tests, one of them the read fence's own,
+  failing on the commit before). The hook follows a path to where it leads, and takes the bare word for the folder only
+  where the text names the tools folder itself: a product's own `src/tracker`, or the word in a search of the kit, goes on.
+  A secret file that cannot be read is named, and what it holds back is asked again; an encrypted file or an editor's holds
+  nothing. A quick run of the commit three before (8f9b7395): 10,109 run, 10,106 passed, 3 skipped (the retired verdict
+  template, the drain's python fallback, no python3.10).
+- 2026-12-29 K1, the twenty-sixth review: 1 finding, real, fixed (its three commands refused on the commit before). The tools
+  folder quoted in backticks, or before a pattern's `$`, is no path worked out as the command runs.
+- 2026-12-29 K1, the twenty-seventh review: 1 finding, real, fixed (its test failing on the commit before). Going back a release
+  names only a key as a key to revoke, and never the kit's own lock.
+- 2026-12-29 K1, the twenty-eighth review: clear, at 5aae16d9. The full run is of the commit that ticks K1's box; its counts are
+  on the pull request.
+- 2026-12-30 K1: `v2-dev` at 77436b38 (part 1 whole) merged in: conflicts in the CHANGELOG (the tracker's section now stands under v2.0.0),
+  the config's checks (both kept), the fence's count (3,358), the pages' digests and words, and the recorded times.
