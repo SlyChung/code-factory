@@ -1117,7 +1117,11 @@ def tag(config, got, commits):
 
 
 def go_back(config, now=None):
-    """The set before this one is in use again, every room's environment with its list. -> the rooms that change."""
+    """The set before this one is in use again, every room's environment with its list. -> the rooms that change. The owner's
+    alone, so it refuses an agent's session itself too, not only the command (as bin/halt.py does)."""
+    why = in_a_session()
+    if why:
+        lib().refuse("the versions go back at the owner's word alone: %s" % why)
     state = read_state(config)
     recover(config, state)
     if not state.get("before"):

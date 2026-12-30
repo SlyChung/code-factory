@@ -50,6 +50,16 @@ class ReviewNine(Made):
                 versions.versions_pass(self.config(), NOW, start=lambda c: None, running=lambda s: s == "builders", restart=begun.append)
             self.assertEqual(begun, want)
 
+    def test_a_session_that_imports_the_way_back_is_refused(self):
+        import fleetlib
+        self.start()
+        self.asked("clock==2.0", "--why", "a")
+        versions.work(self.config(), NOW)
+        before = versions.read_state(self.config())
+        with mock.patch.dict(os.environ, {"CLAUDECODE": "1"}), self.assertRaises(fleetlib.Refused):
+            versions.go_back(self.config(), NOW)
+        self.assertEqual(versions.read_state(self.config()), before)
+
     def test_a_declaration_of_the_wrong_kind(self):
         self.files("store", {"pyproject.toml": '[project]\noptional-dependencies = ["x"]\n'})
         self.assertIn("pyproject.toml, which cannot be read", " ".join(l for _, l in versions.check(self.config())))
