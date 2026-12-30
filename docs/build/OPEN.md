@@ -449,6 +449,8 @@ K1, what the millwright may do:
   looked at by its changed lines alone. On a Mac a repair's test that leaves its parents is found only by its
   own words. The second reader's
   answer rests on a note the write fence leaves in the factory's own folder: a program that forged the note would pass too.
+- **A report to kit development is refused for the project's own names for its work** (a goal's, a task's, an order's, a requirement's, a letter's
+  file). One written with no hyphen (`wo27/pelts`, `ledger_r2`) is not seen; the second reader and part 5's own scan stand behind it.
 
 Until decided: as built.
 

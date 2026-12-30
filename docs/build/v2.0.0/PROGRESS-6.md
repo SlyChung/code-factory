@@ -144,3 +144,4 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   project's versions (`bin/projectversion.py`, and what calls it), and no report names a goal, a task or a requirement of the project's.
   Four reviews after it: 7 more, all fixed, each test failing first. A report is refused for any joined word that holds a phase or an identity
   and a word beside it (`names.labelled`), and every start of a tmux session of the kit's is asked for up to three times.
+  The last of them is clear but for a nit, taken as a limit (OPEN Q45).
