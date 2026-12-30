@@ -291,3 +291,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30 part 6, K3, review 3: 13 findings, all fixed, 9 new tests. The kit's plugin is found past a `PYTHONPATH` of the project's own; code in no commit holds a suite and
   the kit's own line on a `CLAUDE.md` does not; what a suite leaves running is ended; a run that breaks off is one thing to sort; punch-list tasks, and those that
   name a built section's requirement, go to the planner; a question a provisional decision settles comes in with it; a page of the new vault is never written over.
+- 2026-12-30 part 6, K3, review 4: 15 findings, all fixed, 7 new tests and more checks in others. The older factory's own commits make no spec job; a goal signed off there keeps its state, and what its tests say here
+  counts; an unfinished goal keeps its setup steps and its prose; a requirement sent on from a done task, and one reworded by hand, go to the planner; a suite that was held is
+  run once it is mended; a list with no space at all ends; the command says what is taken in, and refuses an empty `[take_in]`.

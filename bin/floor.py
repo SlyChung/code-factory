@@ -1496,7 +1496,7 @@ def spec_jobs(config, seen, now=None):
     if not seen:
         return []
     out = _vault_git(config, "-c", "core.quotepath=off", "log", "--no-renames", "--reverse", "--format=%x1e%H%x1f%ct%x1f%B%x1f", "--name-only",
-                     "%s..HEAD" % seen, "--", SPEC_DIR)
+                     "%s..HEAD" % seen, "--not", "--glob=refs/factory/befor[e]", "--", SPEC_DIR)     # not an older factory's own (bin/takein.py)
     if not out:
         return []
     import board

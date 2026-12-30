@@ -183,6 +183,7 @@ class Plan:
                 no("%s.%s is nothing a plan says (%s)" % (name, k, ", ".join(keys)))
         for k in sorted(set(data) - set(TABLES) - set(WHOLE) - {"release"}):
             no("%s is nothing a plan says: another table of factory.toml goes in [settings.%s]" % (k, k))
+        said_take = "take_in" in data
         for name in WHOLE:
             if not isinstance(data.setdefault(name, {}), dict):
                 no("[%s] is a table" % name)
@@ -190,6 +191,8 @@ class Plan:
         if data["tracker"] and not has_tracker():
             no("[tracker]: this release of the kit has no tracker")
         take = data["take_in"]                  # v2.0.0 (part 6, K3)
+        if said_take and not take:
+            no("[take_in] names no vault: the older factory's vault folder, or take the table out")
         for k in sorted(set(take) - {"vault", "phases"}):
             no("take_in.%s is nothing a plan says (vault, phases)" % k)
         if take and (not isinstance(take.get("vault"), str) or not take["vault"].strip()):
@@ -916,6 +919,8 @@ def put_together(argv, out=print):
         out("   %s will say:\n%s" % (plan.toml, "".join("      %s\n" % ln for ln in plan.text.splitlines() if ln).rstrip("\n")))
     for name, s in config.spaces.items():
         out("   the space %s, in the room %s: %s%s" % (name, s["room"], s["dir"], " from %s" % plan.sources()[name] if name in plan.sources() else ""))
+    if plan.older():
+        out("   a project under way is taken in from %s, which is only read" % plan.older())
     for p in config.closed:
         out("   closed to every agent: %s%s" % (p, "" if os.path.lexists(p) else ", WHICH IS NOT THERE: is it spelled right?"))
     for n, (what, _) in enumerate(todo, 1):

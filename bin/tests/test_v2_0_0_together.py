@@ -328,7 +328,7 @@ class ThePlan(Base):
 
     def test_a_project_under_way(self):
         """K3: the older factory's vault, read once before anything is written, closed to every agent, and kept for the list's own step."""
-        for said, wrong in (("vault = 3", "take_in.vault is"), ("plan = 'x'", "take_in.plan is nothing"), ("vault = 'v'\nphases = {a = 2}", "[take_in.phases] is a table")):
+        for said, wrong in (("vault = 3", "take_in.vault is"), ("plan = 'x'", "take_in.plan is nothing"), ("", "names no vault"), ("vault = 'v'\nphases = {a = 2}", "[take_in.phases] is a table")):
             self.assertIn(wrong, " ".join(self.plan(more="[take_in]\n%s\n" % said).wrong))
         plan = self.plan(more="[take_in]\nvault = \"../old store/vault\"\n")
         older = os.path.join(self.closed, "vault")

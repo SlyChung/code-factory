@@ -514,6 +514,8 @@ K3, taking in a project under way:
 - **Each suite has an hour,** and runs in its room's environment once nothing in the rooms leads to a closed path. A test that is skipped, or on
   the pending list, proves nothing here. A suite that did not run is one thing for the planner, not one for each requirement. So is one whose folder is not on
   its branch as committed: it is not run, as what passes there may be in no commit.
+- **A requirement of a goal signed off there counts as met here,** unless a test of it fails or its record says otherwise.
+- **A suite that was not run, or could not be read, is run when the millwright asks for the step again** (`factory step suites`), until the list is done.
 - **A run that breaks off is one thing for the planner too,** with every requirement whose tests it did not come to.
 - **A command that sets `PYTHONPATH` where the kit's plugin cannot be found** is run once more without it. Its tests cannot be told apart then, so it proves
   nothing, and the planner's line says how to mend it.

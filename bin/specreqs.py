@@ -523,7 +523,8 @@ def taken_in(vault, rid, now=None):
     now: the spec's own, as it says it today."""
     import takein
     r = ((takein.read(vault) or {}).get("requirements") or {}).get(rid) if vault else None
-    if r is None:
+    if r is None or now is None and (not r.get("over") or r.get("why") == takein.NO_TEST):          # a goal's: signed
+        # off there, and its tests say more; else the board says how it stands
         return None
     state = r["state"] + (": " + r["why"] if r.get("why") else "")
     if r["state"] == "proven" and "says" in r and r["says"] != digest(now):
@@ -536,14 +537,15 @@ def show(rec, rid, spec, conf=None, before=(), vault=None):
     """`factory board show <requirement>`: its state, its words, its tests and what touched it, [lines]; [] for none known."""
     import board
     got, now = record(rec, rid, spec, conf, before), spec.get(rid)
+    got = got or taken_in(vault, rid, now)
     if got is None and now is None:
         return []
-    got = got or taken_in(vault, rid, now) or {"state": "on no task", "tests": [], "tasks": [], "open": [], "orders": [], "commit": None}
+    got = got or {"state": "on no task", "tests": [], "tasks": [], "open": [], "orders": [], "commit": None}
     out = ["%s · %s" % (rid, got["state"] + (": open on %s" % ", ".join(got["open"]) if got["open"] else ""))]
     if now is not None:
         out.append("spec: %s%s · %s" % (now.page, ", %s by a change that waits to be built" % now.how if now.how else "", now.text))
     else:
-        own = next((r for t in got["tasks"] for r in board.requirements(rec.tasks[t]) if r["id"] == rid), {})
-        out.append("its task's own: %s" % own["text"] if not is_spec(own) else "in no spec page")
+        own = next((r for t in [rec.tasks[t] for t in got["tasks"]] or rec.goals.values() for r in board.requirements(t) if r["id"] == rid), {})
+        out.append("its %s own: %s" % ("task's" if got["tasks"] else "goal's", own["text"]) if own and not is_spec(own) else "in no spec page")
     out += ["%s: %s" % (k, ", ".join(got[k])) for k in ("tests", "tasks", "orders") if got[k]]
     return out + (["read at: %s" % got["commit"]] if got["commit"] else [])

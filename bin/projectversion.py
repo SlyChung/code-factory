@@ -229,7 +229,8 @@ def needs(config, rec):
         owner = naming.requirement_of(rid)
         if owner and naming.kind_of(owner[0]) == "goals":         # a goal renamed since he wrote it down is found by its former name
             rid = rid.replace(owner[0], rec.known().now(owner[0]), 1)
-        got = specreqs.record(rec, rid, spec, conf, before) or (specreqs.taken_in(vault, rid, spec[rid]) if rid in spec else None)
+        got = specreqs.record(rec, rid, spec, conf, before) or (
+            specreqs.taken_in(vault, rid, spec.get(rid)) if rid in spec or rec.goals.get(goals.get(rid), {}).get("front", {}).get("state") == "accomplished" else None)
         if got is not None:
             state = got["state"]
         elif rid in spec:

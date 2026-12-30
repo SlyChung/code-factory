@@ -238,8 +238,8 @@ class WhatComesIn(Base):
 
     def test_the_pictures_its_pages_show(self):
         import fleetcheck
-        put(self.old, "Specs/The Clock.md", SPEC + "\n![[states.png]] and ![x](../Attachments/a%20b.png) and [[lost.pdf]], as [[Rules#^r-one]] says.\n")
-        for n in ("states.png", "a b.png", "other.png"):
+        put(self.old, "Specs/The Clock.md", SPEC + "\n![[states.png]] and ![x](../Attachments/a%20b.png) and ![y](<../Attachments/c (d).png>) and [[lost.pdf]], as [[Rules#^r-one]] says.\n")
+        for n in ("states.png", "a b.png", "c (d).png", "other.png"):
             put(self.old, "Attachments/" + n, n)
         put(self.old, "Rules.md", "# Rules\n\nOne. ^r-one\n")
         self.older(tasks=self.BUILT["tasks"] + [task("ledger-t1", "ledger-g1", "planned", [("It posts.", ["clock-ledger-r1"])], ["[[The Clock#^clock-ledger]]"])],
@@ -247,7 +247,7 @@ class WhatComesIn(Base):
         config = self.config()
         put(config.vault_dir, "Rules.md", "# Rules\n")
         takein.take(config, self.old)
-        self.assertEqual(sorted(os.listdir(os.path.join(config.vault_dir, "Attachments"))), ["a b.png", "states.png"])
+        self.assertEqual(sorted(os.listdir(os.path.join(config.vault_dir, "Attachments"))), ["a b.png", "c (d).png", "states.png"])
         found = [f["found"] for f in fleetcheck.check_vault(config) if f["path"].startswith("Specs/") and f["rule"].startswith("link")]
         self.assertEqual(found, ["[[lost.pdf]]: no note of that title"], "a link that was broken there is broken here")
         put(config.vault_dir, "Specs/The Clock.md", SPEC + "\n[[Rules#^r-two]]\n")
@@ -289,6 +289,49 @@ class WhatComesIn(Base):
         put(config.vault_dir, "Specs/The Bell.md", "# Our bell\n")
         with self.assertRaisesRegex(takein.Wrong, "The Bell.md is in the new vault already"):
             takein.take(config, self.old)
+
+    def test_no_spec_job_for_the_older_factory_s_own_commits(self):
+        import floor
+        self.older(**self.BUILT)
+        config = self.config()
+        seen = git(config.vault_dir, "rev-parse", "HEAD").strip()
+        takein.take(config, self.old)
+        self.assertEqual(floor.spec_jobs(config, seen), [])
+        put(config.vault_dir, "Specs/The Clock.md", SPEC + "\nMore.\n")
+        git(config.vault_dir, "commit", "-qam", "ours")
+        self.assertEqual(len(floor.spec_jobs(config, seen, now=time.time() + 1e6)), 1)
+
+    def test_a_goal_s_own_words_and_what_is_signed_off(self):
+        import closing
+        import fleetcheck
+        import projectversion
+        put(self.old, "House Rules.md", "# House Rules\n")
+        self.older(phases=(("1", "2026-01-02", None), ("2", None, None)), goals=[
+            goal("clock-g1", "1", reqs=["The system follows [[House Rules]]."], accomplished="2026-02-01"),
+            goal("ledger-g1", "2", "working", reqs=["It adds up."], more=["carried forward:: [[clock-t3]] - `r1` why · to [[bell-g1]]", "setup::", "- [ ] owner: the disk is bought", ""])], more=[
+                ("Conformance/clock-g1.md", conformance("clock-g1", [("clock-g1-r1", "t.py::x", "passing", "abc1234")]))])
+        config = self.config("[spaces.store]\nroom = \"shop\"\ntest = \"x\"\n")
+        takein.take(config, self.old)
+        rec = board.load(config.vault_dir)
+        self.assertEqual(closing.of(rec).uncovered("1"), [])
+        with open(os.path.join(config.vault_dir, "Board/Goals/p2-ledger.md")) as h:
+            text = h.read()
+        self.assertIn("setup::\n- [ ] owner: the disk is bought\n\n## Requirements\n", text)
+        self.assertNotIn("carried forward", text)
+        self.assertEqual([f for f in fleetcheck.check_vault(config) if f["path"].startswith("Board/Goals/p1")], [])
+        takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": 1, "said": "", "tests": {"t": {"tags": ["clock-g1-r1"], "how": "failed"}}})
+        config.version_one = ["p1-clock-r1", "p2-ledger-r1"]
+        self.assertEqual([x[1:] for x in projectversion.needs(config, rec)], [("not proven: a test of it fails here", False), ("its goal is not signed off", False)])
+        out = []
+        board.run(["show", "p1-clock-r1"], config, "planner", 5000.0, out=out.append)
+        self.assertIn("a test of it fails here", out[0])
+
+    def test_a_page_reworded_by_hand(self):
+        self.older(**self.BUILT)
+        put(self.old, "Specs/The Clock.md", SPEC.replace("make one commit", "make two commits"))
+        got = self.intake()
+        self.assertEqual((got.requirements["clock-store-r1"]["state"], got.requirements["clock-store-r2"]["state"]), ("not proven", "proven"))
+        self.assertIn("changed by hand", got.pile[0]["why"])
 
     def test_a_vault_of_this_release(self):
         self.older(tasks=[dict(task("clock-t2", "clock-g1"), body=[{"requirements": [{"id": "clock-store-r1", "spec": True, "lines": []}]}])])
@@ -403,6 +446,15 @@ class WhatIsSorted(Base):
         got, pile = self.pile(goals=[goal("clock-g1", "1", more=[line]), goal("ledger-g1", "2", "working")],
                               tasks=[task("clock-t3", "clock-g1", "planned", [("It posts.", ["clock-ledger-r1"])], ["[[The Clock#^clock-ledger]]"])])
         self.assertIn("carried from clock-g1", pile["clock-t3"]["why"])
+
+    def test_a_done_task_with_a_requirement_carried_on(self):
+        line = "carried forward:: [[clock-t2]] - `r1` the owner runs it · to [[ledger-g1]]"
+        for how, n in (("owner run", ["clock-t2"]), ("passing", [])):
+            self.setUp()
+            got, pile = self.pile(goals=[goal("clock-g1", "1", more=[line]), goal("ledger-g1", "2", "working")], tasks=self.BUILT["tasks"], more=[
+                ("Conformance/clock-t2.md", conformance("clock-t2", [("clock-t2-r1", "", how, "")]))])
+            self.assertEqual(list(pile), n)
+            self.assertEqual(got.requirements["clock-store-r1"].get("open", []), n)
 
     def test_a_task_merged_into_another(self):
         got, pile = self.pile(tasks=self.BUILT["tasks"] + [
@@ -601,6 +653,37 @@ class TheSuites(Base):
         self.assertEqual([p["id"] for p in got["pile"]], ["suite of store"])
         self.assertIn("ends with exit 7", got["pile"][0]["why"])
 
+    def test_no_space_at_all(self):
+        self.older(**self.BUILT)
+        config = self.config()
+        takein.take(config, self.old)
+        self.assertIn("0 of", takein.suites(config)[0])
+
+    def test_a_run_that_crashed_past_a_failure_and_a_test_that_waits_for_the_owner(self):
+        self.older(**self.BUILT)
+        config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n')
+        takein.take(config, self.old)
+        with mock.patch.object(takein, "_tags", lambda c, only=None: {"clock-t2-r1"}):
+            takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": 139, "said": "", "tests": {"t": {"tags": ["clock-t2-r1"], "how": "failed"}}})
+        self.assertIn("ends with exit 139", takein.read(config.vault_dir)["pile"][0]["why"])
+        shutil.rmtree(self.root)
+        config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n')
+        takein.take(config, self.old)
+        with mock.patch.object(takein, "_tags", lambda c, only=None: {"clock-t2-r1"}):
+            takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": 0, "said": "", "tests": {"t": {"tags": ["clock-t2-r1"], "how": "skipped"}}})
+        self.assertEqual({(p["kind"], p["why"]) for p in takein.read(config.vault_dir)["pile"]}, {("requirement", "a test of it waits for the owner's run, or is skipped")})
+
+    def test_one_held_is_run_once_it_is_mended(self):
+        self.older(**self.BUILT)
+        config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n')
+        takein.take(config, self.old)
+        said = takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": None, "said": "", "tests": {}, "held": "its folder is on wip"})
+        self.assertIn("mended, `factory step suites` runs it", said[0])
+        self.assertEqual(takein.read(config.vault_dir)["requirements"]["clock-store-r1"]["state"], "not proven")
+        takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": 0, "said": "", "tests": {"t": {"tags": ["clock-t2-r1"], "how": "passed"}}})
+        got = takein.read(config.vault_dir)
+        self.assertEqual((got["requirements"]["clock-store-r1"]["state"], got["pile"]), ("proven", []))
+
     def test_a_folder_that_is_not_its_branch_as_committed(self):
         self.older(**self.BUILT)
         config = self.config('[spaces.store]\nroom = "shop"\ntest = "touch ran"\n')
@@ -613,10 +696,17 @@ class TheSuites(Base):
         put(at, ".claude/x.py", "")
         put(at, "notes.txt", "")
         self.assertIsNone(takein.not_its_branch(store), "the kit's own line on top")
+        git(at, "mv", "CLAUDE.md", "AGENTS.md")
+        put(at, "AGENTS.md", "Our own.\n")
+        os.symlink("AGENTS.md", os.path.join(at, "CLAUDE.md"))
+        git(at, "add", "CLAUDE.md", "AGENTS.md")
+        git(at, "commit", "-qm", "a link")
+        put(at, "AGENTS.md", "@/kit/rules.md\n\nOur own.\n")
+        self.assertIsNone(takein.not_its_branch(store))
         put(at, "test_new.py", "")
         self.assertIn("code in no commit: test_new.py", takein.not_its_branch(store))
-        put(at, "CLAUDE.md", "Another's.\n")
-        self.assertIn("changes in no commit: CLAUDE.md", takein.not_its_branch(store))
+        put(at, "AGENTS.md", "Another's.\n")
+        self.assertIn("changes in no commit: AGENTS.md", takein.not_its_branch(store))
         put(at, "x", "y")
         self.assertIn("changes in no commit", takein.run_suite(config, "store", store)["held"])
         git(at, "checkout", "-qb", "wip")

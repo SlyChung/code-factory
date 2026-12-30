@@ -45,9 +45,12 @@ SPEC_LINE_RE = re.compile(r"^\s*spec::\s*(.*)$")
 SPEC_ID_RE = re.compile(r"(?<![a-z0-9-])\^?([a-z0-9]+(?:-[a-z0-9]+)*-r[0-9]+)(?![a-z0-9-])")
 MERGED_RE = re.compile(r"^\s*(?:-\s+)?(?:[0-9][0-9:T.-]*\s+)*(?:·\s*)?merged into (?:\[\[)?([a-z0-9]+(?:-[a-z0-9]+)*-t[0-9]+)", re.I)     # a line that says so of its own task
 CARRIED_RE = re.compile(r"^\s*(?:-\s+)?carried forward::\s*\[\[([^\]|#]+)(?:\|[^\]]*)?\]\]\s*-?\s*(?:`((?:[a-z0-9]+(?:-[a-z0-9]+)*-)?r[0-9]+)`)?")
+BLOCK_RE = re.compile(r"\[\[([^\[\]|#\n]+#\^[A-Za-z0-9-]+)")
 STATE_RE = re.compile(r"^state::\s*([a-z ]+?)\s*(?:·.*?)?\s\^([A-Za-z0-9-]+)\s*$")
 NOT_BUILT = ("new", "open", "withdrawn")                 # an order nobody took
 SUITE_SECONDS = 3600
+AGAIN = ("held", "blind", "none")                       # a suite that was not told: asked for once more, it is run
+NO_TEST = "no test of the older factory proves it"
 WORST = ("passed", "skipped", "pending", "failed")
 
 
@@ -103,7 +106,7 @@ def blobs(repo, wanted):
 def linked_files(text):
     """Every file or page a page links to or shows, by the name the link says."""
     return [m.split("|")[0].split("#")[0] for m in re.findall(r"\[\[([^\[\]\n]+)\]\]", text)] + [
-        os.path.basename(urllib.parse.unquote(m)) for m in re.findall(r"\]\(<?([^()\s<>]+)", text)]
+        os.path.basename(urllib.parse.unquote(a or b)) for a, b in re.findall(r"\]\((?:<([^<>\n]+)>|((?:[^()\s<>]|\([^()\s]*\))+))", text)]
 
 
 def is_record(path):
@@ -310,6 +313,11 @@ class Intake:
                     m = STATE_RE.match(line.strip())
                     if m:
                         self.sections[page, m.group(2)] = m.group(1)
+        self.reworded = set()                     # what a hand changed since the older factory proved it
+        for path in older.by_hand:
+            if path in older.pages and path.startswith("Specs/"):
+                was = specreqs.of_page(older.pages[path].decode("utf-8", "replace"), os.path.basename(path)[:-3], path)
+                self.reworded |= {r for r, x in self.spec.items() if x.path == path and r in was and specreqs.digest(was[r]) != specreqs.digest(x)}
         self._names(rec, phases or {})
         if self.wrong:                            # no name, no more to say
             return
@@ -372,7 +380,16 @@ class Intake:
                 self.fate["tasks", tid] = "stays"
                 continue
             if self.finished(tid) or t.get("left"):
-                self.fate["tasks", tid] = "stays"
+                owed = [r for r in requirements_of(t) if any(q and q.rsplit("-", 1)[-1] == r["id"].rsplit("-", 1)[-1] for _, q in self.carried.get(tid, []))
+                        and (self.rows.get(tid, {}).get(r["id"]) or {}).get("result") not in ("passing", "replaced")]
+                self.fate["tasks", tid] = "to the planner" if owed else "stays"
+                if owed:                              # done, but for what was sent on from it
+                    about = [i for i in dict.fromkeys(i for r in owed for i in spec_ids(r)) if i in self.spec]
+                    for rid in about:
+                        self.touched.setdefault(rid, []).append(tid)
+                    self.pile.append({"id": tid, "kind": "task", "title": title_of(t), "goal": self.goals.get(linked(front.get("goal"))[0]),
+                                      "space": front.get("component") or None, "requirements": about, "why": "%s of it carried from %s, and not proven" % (
+                                          ", ".join(r["id"] for r in owed), ", ".join(sorted({g for g, _ in self.carried[tid]})))})
                 continue
             brought = [t] + [rec["tasks"][x] for x in self.into if self._merged_to(x) == tid]
             ids, states, old, about = [], [], [], []
@@ -473,34 +490,37 @@ class Intake:
                         provers.setdefault(i, []).append((rid, nid, row, kind == "goals" or self.finished(self._merged_to(nid) or nid)))
                     if any(l.strip().startswith("check::") for l in r.get("lines") or []):
                         checked.add(rid)
+        over = {self.goal_ids[r["id"]] for g in rec["goals"].values() if (g.get("front") or {}).get("state") == "accomplished" for r in requirements_of(g)}
         self.requirements = {}
         for rid in list(self.spec) + sorted(goal_ids.values(), key=naming_key):
             got = provers.get(rid, [])
             good = [(o, n, row) for o, n, row, over in got if row.get("result") == "passing" and over]
             bad = ["%s was %s" % (o, {"owner run": "waiting on the owner's run"}.get(row["result"], row["result"])) for o, _, row, _ in got
                    if row.get("result") not in (None, "passing")]
-            change = rid in self.spec and self.spec[rid].how           # a pending callout's: the page reads as it is to be, and nothing has built that
+            change = rid in self.reworded or rid in self.spec and self.spec[rid].how           # a pending callout's: the page reads as it is to be, and nothing has built that
             proven = bool(good) and not bad and not change and rid not in self.touched
             entry = {"state": "proven" if proven else "not proven", "by": [o for o, _, _, _ in got],
                      "tests": sorted({row["test"] for _, _, row in good if row.get("test")}),
                      "commits": sorted({row["commit"] for _, _, row in good if row.get("commit")})}
+            if rid in over:
+                entry["over"] = True
             if rid in self.spec:
                 entry["says"] = specreqs.digest(self.spec[rid])          # as the spec says it now
             if not proven:
                 entry["why"] = "%s says otherwise" % ", ".join(self.touched[rid]) if rid in self.touched else "; ".join(bad) or (
-                    "no test of the older factory proves it")
+                    NO_TEST)
                 entry["open"] = self.touched.get(rid, [])
             if proven and all(o in checked for o, _, _ in good):
                 entry["check"] = True                                  # by the vault's own check: no test carries its tag
             if change and rid not in self.touched:
-                entry["why"], entry["waits"] = "a change of the spec waits to be built", True
+                entry["why"], entry["waits"] = "its words were changed by hand, in no commit" if rid in self.reworded else "a change of the spec waits to be built", True
                 waits.setdefault(re.sub(r"-r[0-9]+$", "", rid), []).append(rid)
             elif rid not in self.touched and any(row.get("result") == "failing" for _, _, row, _ in got):
                 self.pile.append(requirement_item(rid, entry["why"]))
             self.requirements[rid] = entry
         for block, rids in waits.items():
             self.pile.append({"id": block, "kind": "change", "title": "A change of %s" % self.spec[rids[0]].page, "goal": None, "space": None,
-                              "why": "a change of the spec waits to be built, and no unfinished task is about it", "requirements": rids})
+                              "why": "%s, and no unfinished task is about it" % self.requirements[rids[0]]["why"], "requirements": rids})
 
     def _rest(self, rec):
         for kind in ("orders", "questions", "runs", "gaps"):
@@ -556,8 +576,12 @@ class Intake:
             front.update({k: was[k] for k in ("target",) + (("started", "accomplished") if over else ()) if was.get(k)})
             front["tags"] = ["goal"]
             item = board._note_item("goals", name, front, title_of(g))
-            entries = [{"id": self.goal_ids[r["id"]], "text": r["text"], "lines": [l for l in r.get("lines") or [] if l.strip().startswith("run::")]}
+            entries = [{"id": self.goal_ids[r["id"]], "text": r["text"], "lines": [l for l in r.get("lines") or [] if l.strip().startswith("run::")] + (
+                ["  met:: signed off in the older factory"] if over else [])}
                        for r in requirements_of(g)]
+            prose = [] if over else prose_of(g)
+            if prose:                              # its setup steps, and what was said of it
+                item["body"][0]["text"] = [x for l in item["body"][0]["text"] for x in ([l] if l != "## Requirements" else prose + ["", l])]
             if entries:
                 n = next(i for i, b in enumerate(item["body"]) if "requirements" in b)
                 item["body"][n]["requirements"] = [{"raw": ""}] + entries
@@ -590,6 +614,12 @@ def requirement_item(rid, why):
 def naming_key(name):
     """What sorts names of any shape by the numbers in them: clock-t2 before clock-t10."""
     return [(1, int(p), "") if p.isdigit() else (0, 0, p) for p in re.split(r"([0-9]+)", name) if p]
+
+
+def prose_of(item):
+    """What an older goal's note says besides its title and its requirements; no line that sent a task on, as its tasks are not here."""
+    text = [l for b in item.get("body") or [] for l in b.get("text") or [] if not re.match(r"#\s|##\s+(Requirements|Log)\s*$", l) and not CARRIED_RE.match(l)]
+    return "\n".join(text).strip("\n").split("\n") if any(l.strip() for l in text) else []
 
 
 def title_of(item):
@@ -674,7 +704,8 @@ def take(config, vault, phases=None, now=None):
                     done=sorted(t for t in older.record["tasks"] if got.finished(t)), left=sorted(t for t in older.record["tasks"] if not got.finished(t)),
                     titles=sorted(os.path.basename(p)[:-3] for (kind, p), fate in got.fate.items() if kind == "pages" and fate == "stays" and p.endswith(".md")),
                     files=sorted({os.path.basename(p) for (kind, p), fate in got.fate.items() if kind == "pages" and fate == "stays" and not p.endswith(".md")}),
-                    blocks=sorted({b for p in set(older.pages) | set(older.by_hand) for b in re.findall(r"\[\[([^\[\]|#\n]+#\^[A-Za-z0-9-]+)", older.text(p))}))
+                    blocks=sorted({b for p in set(older.pages) | set(older.by_hand) for b in BLOCK_RE.findall(older.text(p))} | {
+                        b for g in older.record["goals"].values() for b in BLOCK_RE.findall("\n".join(lines_of(g) + [r.get("text", "") for r in requirements_of(g)]))}))
         files["Board/Old tags.md"] = got.old_tags()
         files[BEFORE] = _dump(told)
         rel, text = board._log_line(new, now, {"what": "take in", "kind": "board", "id": "board", "who": "kit", "fields": {
@@ -807,8 +838,9 @@ def user_base(folder):
         there = os.path.join(folder, "lib", v, "site-packages")
         os.makedirs(there)
         with open(os.path.join(there, "factory.pth"), "w", encoding="utf-8") as h:
-            h.write("\n".join([os.path.join(KIT, "testing"), os.path.join(home, ".local", "lib", v, "site-packages"),
-                               os.path.join(home, "Library", "Python", v.replace("python", ""), "lib", "python", "site-packages")]) + "\n")
+            h.write(os.path.join(KIT, "testing") + "\n" + "".join("import site; site.addsitedir(%r)\n" % p for p in (         # what is in it too
+                os.path.join(home, ".local", "lib", v, "site-packages"),
+                os.path.join(home, "Library", "Python", v.replace("python", ""), "lib", "python", "site-packages"))))
     return folder
 
 
@@ -831,10 +863,11 @@ def not_its_branch(s):
     if on != s["branch"]:
         return "its folder is on %s, not on its branch %s" % (on or "no branch", s["branch"])
     changed = [p for p in board.git(s["dir"], "diff", "--name-only", "-z", "HEAD").stdout.split("\0") if p]
-    if "CLAUDE.md" in changed:                     # where a room is its own space, the kit's line stands on top of the page that was there
-        was, now = board.git(s["dir"], "show", "HEAD:CLAUDE.md").stdout, board._read_text(os.path.join(s["dir"], "CLAUDE.md")) or ""
+    page = os.path.relpath(os.path.realpath(os.path.join(s["dir"], "CLAUDE.md")), os.path.realpath(s["dir"]))        # it may be a link to another
+    if page in changed:                            # where a room is its own space, the kit's line stands on top of the page that was there
+        was, now = board.git(s["dir"], "show", "HEAD:" + page).stdout, board._read_text(os.path.join(s["dir"], page)) or ""
         if was.strip() and now.endswith(was) and now[:-len(was)].lstrip().startswith("@"):
-            changed.remove("CLAUDE.md")
+            changed.remove(page)
     if changed:
         return "its folder has changes in no commit: %s" % ", ".join(changed[:3])
     loose = [p for p in board.git(s["dir"], "ls-files", "-o", "--exclude-standard", "-z", "--", "*.py", ":(exclude).claude").stdout.split("\0") if p]
@@ -902,7 +935,7 @@ def suites(config, now=None, run=run_suite):
         return ["nothing was taken in"]
     ran = done.setdefault("suites", {})
     for name, s in sorted(config.spaces.items()):
-        if name in ran:
+        if name in ran and not any(ran[name].get(k) for k in AGAIN):
             continue
         why = halt.door(config)
         if why:
@@ -913,10 +946,14 @@ def suites(config, now=None, run=run_suite):
             done = read(new)                         # as it is now: an hour may have gone
             ran = done.setdefault("suites", {})
             ran[name] = got
+            done["judged"] = None
             board.write_files(new, {BEFORE: _dump(done)}, "board: the suite of %s run once (kit)" % name)
     if not done.get("judged"):
         with board.locked(new):
             done = read(new)
+            done.setdefault("suites", {})
+            came = done.setdefault("came", {k: done[k] for k in ("requirements", "pile")})          # as it was before any suite: judged from there each time
+            done.update(json.loads(json.dumps(came)))
             judge(config, done)
             done["judged"] = time.time() if now is None else now
             board.write_files(new, {BEFORE: _dump(done)}, "board: what the suites prove (kit)")
@@ -953,6 +990,8 @@ def judge(config, done):
             why = "its suite was stopped at its time limit, %d tests done: %s" % (len(got["tests"]), got["said"])
         elif not got["tests"]:
             why = "its suite did not run (exit %d): %s" % (got["exit"], got["said"])
+        elif got["exit"] not in (0, 1):
+            why = "its command ends with exit %d, %d tests done: %s" % (got["exit"], len(got["tests"]), got["said"])
         elif failed:
             why = "%d tests that prove no requirement fail: %s" % (len(failed), ", ".join(failed[:3]))
         elif got["exit"] and not any(t["how"] == "failed" for t in got["tests"].values()):
@@ -993,15 +1032,15 @@ def judge(config, done):
                 at["why"] += "; " + why
                 continue
             if was == "proven" or "failed" in said:
-                there = [n for n, got in sorted(done["suites"].items()) if rid in {i for t in got.get("tagged") or [] for i in old.get(t, (t,))}]
-                if "failed" not in said and there:        # its test stands in a space whose run did not come to it: one thing for them all
+                there = [n for n, got in sorted(done["suites"].items()) if not said and rid in {i for t in got.get("tagged") or [] for i in old.get(t, (t,))}]
+                if there:        # its test stands in a space whose run did not come to it: one thing for them all
                     for n in there:
                         x = next((x for x in pile if (x["kind"], x["space"]) == ("suite", n)), None)
                         if x is None:
                             x = suite_item(n, "its run did not come to every test that proves something")
                             pile.append(x)
                         x["requirements"].append(rid)
-                elif "failed" not in said and short:         # its test may be there: that suite's own line says it, for all of them
+                elif not said and short:         # its test may be there: that suite's own line says it, for all of them
                     for x in short:
                         x["requirements"].append(rid)
                 else:
@@ -1012,7 +1051,8 @@ def suite_lines(done):
     out = []
     for name, got in sorted(done["suites"].items()):
         n = [t["how"] for t in got["tests"].values()]
-        out.append("%s: %s" % (name, "no test command" if got.get("none") else "it did not run" if not n else "%d passed, %d failed, %d skipped or pending" % (
+        out.append("%s: %s" % (name, "no test command" if got.get("none") else "not run, as %s; mended, `factory step suites` runs it" % got["held"] if got.get(
+            "held") else "it did not run" if not n else "%d passed, %d failed, %d skipped or pending" % (
             n.count("passed"), n.count("failed"), len(n) - n.count("passed") - n.count("failed"))))
     states = [r["state"] for r in done["requirements"].values()]
     return out + ["%d of %d requirements proven here" % (states.count("proven"), len(states)), "%d things for the planner to sort, %d for the vault" % (

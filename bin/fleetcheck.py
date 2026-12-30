@@ -65,6 +65,7 @@ import vaultnotes as vn  # noqa: E402
 TOP_ALWAYS = (".git", ".obsidian", ".gitignore")
 AGENT_OWN = ("CLAUDE.md", ".claude", ".factory")   # v17.8: .factory/ holds the agent's own handoff note
 RETIRED_KEYS = ("status", "version", "source")
+TAKEN_IN = ("Specs/", "Decisions/", "Questions/", "Glossary.md", "Board/Goals/")       # v2.0.0 (part 6, K3): where a page may name what stayed
 WIKILINK_RE = re.compile(r"!?\[\[([^\[\]\n]*?)\]\]")
 BLOCK_RE = re.compile(r"(?:^|\s)\^([A-Za-z0-9-]+)\s*$")
 HEADING2_RE = re.compile(r"^##\s+\S")
@@ -887,7 +888,7 @@ class Check:
             where = self.titles.get(name) or [r for r in self.notes if r[:-3] == name]
             if not where and name in self.files:
                 return                         # an attachment, by its file name
-            if not where and note.rel.startswith(("Specs/", "Decisions/", "Questions/", "Glossary.md")) and name in self.older_names():
+            if not where and note.rel.startswith(TAKEN_IN) and name in self.older_names():
                 return                         # `factory board before <name>` reads it
             if not where:
                 self.fail(note.rel, line, "link.unresolved", "[[%s]]: no note of that title" % target)
@@ -907,7 +908,7 @@ class Check:
             self.fail(note.rel, line, "link.design", "[[%s]] links into Design/, which is never binding" % target)
         if frag and not frag.startswith("^"):
             self.fail(note.rel, line, "link.heading", "[[%s]] links a heading: links point at block IDs" % target)
-        elif frag and frag[1:] not in dest.blocks and note.rel.startswith(("Specs/", "Decisions/", "Questions/", "Glossary.md")) and not dest.rel.startswith(
+        elif frag and frag[1:] not in dest.blocks and note.rel.startswith(TAKEN_IN) and not dest.rel.startswith(
                 ("Specs/", "Decisions/")) and "%s#%s" % (name, frag) in self.older_blocks():
             return                             # a block of the older page of that name
         elif frag and frag[1:] not in dest.blocks:
