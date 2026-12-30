@@ -15,6 +15,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import specpages  # noqa: E402
 import phases as P  # noqa: E402
 
 NOW, HOUR, R1, R2 = P.NOW, P.HOUR, P.R1, P.R2
@@ -254,14 +255,15 @@ class TheWaysOff(P.Phases):
         self.no("is done (dropped: nobody will use it)", "planner", "drop", self.a, "--why", "again")
 
     def test_a_requirement_of_the_spec_is_dropped_only_once_the_vault_agrees(self):
-        self.cmd("planner", "add", "requirement", self.a, "The bill is green", "--spec", "^bill-r3")
+        specpages.put(self.vault, "bill-r3")
+        self.cmd("planner", "add", "requirement", self.a, "--spec", "^bill-r3")
         self.no("nobody waits for the vault's word", "keeper", "agree", self.a)
         said = self.cmd("planner", "drop", self.a, "--why", "nobody asked for green")
         self.assertIn("dropped once the vault agrees", said)
         self.assertEqual(self.st().punch("5"), [self.a, self.b, self.c])
         q = self.rec().questions[self.t(self.a)["drop"]["question"]]
         self.assertEqual(q["to"], "keeper")
-        self.assertIn("%s of the spec" % P.rq(self.a, 2), q["asked"])
+        self.assertIn("bill-r3 of the spec", q["asked"])
         self.no("waits for the vault's word", "planner", "drop", self.a, "--why", "now")
         self.no("is not the planner's", "planner", "agree", self.a)
         self.cmd("keeper", "agree", self.a)
@@ -270,7 +272,8 @@ class TheWaysOff(P.Phases):
         self.assertEqual(self.rec().questions[q["id"]]["answered_by"], "keeper")
 
     def test_the_vault_s_no_keeps_the_task(self):
-        self.cmd("planner", "add", "requirement", self.a, "The bill is green", "--spec", "^bill-r3")
+        specpages.put(self.vault, "bill-r3")
+        self.cmd("planner", "add", "requirement", self.a, "--spec", "^bill-r3")
         self.cmd("planner", "drop", self.a, "--why", "nobody asked for green")
         q = self.t(self.a)["drop"]["question"]
         self.cmd("keeper", "answer", q, "No: the owner asked for it.")

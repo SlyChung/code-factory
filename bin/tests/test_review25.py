@@ -57,7 +57,7 @@ class PagesLetterKit(K.Kit):
     def test_apply_kit_asks_the_vault_to_commit_the_pages_it_wrote(self):
         with open(self.P("vault/_roots/builders.md"), "w") as h:
             h.write("# builders\n\n## This factory\n\n| | |\n| --- | --- |\n| **Kit** | `x`, release v0 |\n\n## Own\n\nx\n")
-        code, out = self.kit_cmd("v1", "--yes")
+        code, out = self.kit_cmd("v2.1.0", "--yes")
         self.assertEqual(code, 0, out)
         box = self.P("correspondence/keeper")
         mine = from_factory(box)
@@ -72,7 +72,7 @@ class PagesLetterKit(K.Kit):
         self.assertIn("letter to keeper", out)
 
     def test_no_page_written_no_letter(self):
-        code, out = self.kit_cmd("v1", "--yes")
+        code, out = self.kit_cmd("v2.1.0", "--yes")
         self.assertEqual(code, 0, out)
         self.assertEqual(from_factory(self.P("correspondence/keeper")), [])
 

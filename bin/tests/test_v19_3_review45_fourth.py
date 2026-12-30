@@ -217,7 +217,7 @@ import test_v19_3_planner as P  # noqa: E402
 
 class ReplacesInTheStart(P.Planner):
     """The fourth review of #45 (4): a change order's `Replaces:` goes with the spec job, and its start says a built
-    requirement's change is a new task carrying `replaces:`."""
+    requirement's change is a new task that lists it."""
     def test_replaces_goes_with_the_job_and_into_its_start(self):
         import floor
         path = os.path.join(self.vault, "Specs", "clock.md")
@@ -228,10 +228,10 @@ class ReplacesInTheStart(P.Planner):
                   "clock-store-commits-r1, clock-store-commits-r4\nReplaces: clock-store-commits-r1")
         job = self.jobs(NOW + 10 * MIN)[0]
         self.assertEqual(job["replaces"], ["clock-store-commits-r1"])
-        words = floor.moved_words(job, {"clock-store-commits-r1": ["p1-t2-builders"]})
+        words = floor.moved_words(job, {"clock-store-commits-r1": ["p1-t2-builders, done"]})
         self.assertIn("pending callout: clock-store-commits-r1, each changed by a new task", words)
         self.assertIn("a new task", words)
-        self.assertIn("`replaces:`", words)
+        self.assertIn("`add requirement <task> --spec <it>`", words)
         self.turn(NOW + 10 * MIN)
         self.assertIn("a new task", self.planner_starts()[-1][1])
 

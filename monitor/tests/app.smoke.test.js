@@ -1768,8 +1768,8 @@ test("Health from the record (screens 10): the upgrade is marked on the orders-c
   const top = cls(ids["body-health"], "hw-top")[0];
   const ups = cls(top, "hw-col").filter((c) => c.className.split(" ").includes("up"));
   assert.ok(ups.length >= 1);
-  assert.equal(text(cls(ups[0], "hw-up")[0]), "kit v19.4");
-  assert.match(ups[0].title, /^2026-11-15: 0 · kit v19\.4/);
+  assert.equal(text(cls(ups[0], "hw-up")[0]), "kit v2.0.0");
+  assert.match(ups[0].title, /^2026-11-15: 0 · kit v2\.0\.0/);
 });
 
 // ---------------------------------------------------------------- the Roadmap screen (v11)
@@ -1840,7 +1840,7 @@ test("Roadmap: with /api/roadmap at 503 and the record served, the phases are dr
   assert.doesNotMatch(t, /Roadmap unavailable/);
   assert.ok(cls(rm(ids), "rm-spine").length, "the spine is drawn");
   assert.match(t, /Phase 2/);
-  assert.match(t, /kit v19\.4/);
+  assert.match(t, /kit v2\.0\.0/);
   // the second review of #47 (screens 6): the gaps with the owner in amber, as the mock-up drew them
   const you = cls(rm(ids), "rm-gaps-you").map((n) => [n.textContent, n.className]);
   assert.deepEqual(you, [["1 with you", "rm-gaps-you tone-you"], ["1 with you", "rm-gaps-you tone-you"]], "phase 2's gap1, phase 3's gap7");

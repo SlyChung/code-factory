@@ -389,8 +389,8 @@ class TestSpecSystem(unittest.TestCase):
         self.assertIn("retired (v19.2)", row)          # a chore is an order on the vault's list (test_v19_2_lists)
 
     def test_requirements_tests_and_owner_runs(self):
-        for needle in ('@pytest.mark.req("t2-r1")', "existing=True", 'run="owner"', "run:: owner",
-                       "t2-r1", "untagged"):
+        for needle in ('@pytest.mark.req("clock-store-commits-r1")', "existing=True", 'run="owner"', "run:: owner",
+                       "`t212-r1`", "untagged"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, self.text)
 

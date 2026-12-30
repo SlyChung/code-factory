@@ -28,12 +28,12 @@ C.real_kit_path()
 import board  # noqa: E402
 import vaultnotes  # noqa: E402
 
-WALK = ["v18.%d" % n for n in range(1, 8)] + ["v19"]
+WALK = ["v2.18.%d" % n for n in range(1, 8)] + ["v2.19.0"]
 
 
 class FirstFactory(C.Running):
     POINTS = WALK
-    TARGET = "v19.1"
+    TARGET = "v2.19.1"
 
     def kit_path(self):
         C.real_kit_path()

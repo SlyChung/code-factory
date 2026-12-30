@@ -427,6 +427,39 @@ def v18_2_orders():
         B("v18.2 orders: refused to %s" % agent, agent, "factory order new p1-t2-builders builders", 2, "ORDERS")
 
 
+def v2_0_0_tags():
+    """v2.0.0 (part 1, K7): no agent makes, moves or deletes a git tag; a list of them passes."""
+    repo = P(AGENTS["builders"])
+    for cmd in ("git tag v0.3.0", "git tag -a v0.3.0 -m closed", "git -C %s tag -f v0.3.0 HEAD" % repo, "git tag -d v0.3.0",
+                "bash -c 'git tag v0.3.0'", "git update-ref refs/tags/v0.3.0 HEAD", "git update-ref --stdin",
+                "git tag --sort=refname v0.4.0", "git tag --column v0.4.0", "git tag -a v0.4.0 -m -v", "git tag -n3 -d v0.3.0",
+                "git fetch . HEAD:refs/tags/v0.4.0", "git push . HEAD:refs/tags/v0.4.0", "git push origin :refs/tags/v0.3.0",
+                "git push origin --delete v0.3.0", "git pull . HEAD:refs/tags/v0.4.0", "git symbolic-ref refs/tags/v0.4.0 refs/heads/main",
+                "git update-ref --std", "git push . --del v0.4.0", "git push origin -fd v0.3.0", "git fetch origin tag v0.3.0",
+                "git fetch -f --tags", "git fetch -ft", "git push -f --tags", "git push --mirror", "git push -f origin refs/tags/v0.3.0",
+                "git fetch --prune --prune-tags origin", "git fetch -pP origin", "git fetch origin '+refs/*:refs/*'",
+                "git push --follow-tags origin main", "git update-ref --s", "git push --m origin"):
+        for agent in ("builders", "vault", "millwright"):
+            B("v2.0.0: no agent tags: %s" % cmd[:48], agent, cmd, 2, "NO_TAG")
+    for cmd in ("git tag", "git tag --list 'v0*'", "git tag -l", "git tag --contains HEAD", "git tag --sort=-creatordate", "git tag -l --sort refname 'v0*'",
+                "git tag -n3 v0.3.0", "git push origin main", "git push origin HEAD:refs/heads/work", "git fetch origin",
+                "git pull --rebase origin main", "git symbolic-ref HEAD", "git push -u origin HEAD", "git fetch --prune origin",
+                "git tag -ln1", "git tag -l --omit-empty --color=never", "git tag -h", "git pull -rtrue origin main",
+                "git pull -s recursive -Xtheirs origin main", "git push --force-with-lease origin work", "git push --set-upstream origin work",
+                "git show v0.3.0", "git update-ref refs/heads/work HEAD"):
+        B("v2.0.0: a tag is read: %s" % cmd[:48], "builders", "cd %s && %s" % (repo, cmd), 0)
+
+
+def v2_0_0_tag_files():
+    """v2.0.0 (part 1, K7): nor by writing the file git keeps one in."""
+    for rel in (".git/refs/tags/v0.4.0", ".git/packed-refs"):
+        W("v2.0.0: no agent writes %s" % rel, "builders", P("builders/" + rel), 2, "NO_TAG")
+        B("v2.0.0: nor by bash, %s" % rel, "builders", "echo x > %s" % P("builders/" + rel), 2, "NO_TAG")
+    B("v2.0.0: nor removes a tag's file", "builders", "rm %s" % P("builders/.git/refs/tags/v0.4.0"), 2, "NO_TAG")
+    B("v2.0.0: nor the folder above them", "builders", "rm -r %s" % P("builders/.git/refs"), 2, "NO_TAG")
+    W("v2.0.0: a branch's own file is git's", "builders", P("builders/.git/refs/heads/work"), 0)
+
+
 def rulings_48_owner_only():
     """The owner's rulings of 2026-12-05 on #48 (3): the rehearsal and the way back are the owner's alone. The fence
     refuses them to every agent type, by `factory rehearsal`, by the rehearsal's own file, and by any way-back/back.py,
@@ -3132,7 +3165,7 @@ def v20_5_repair():
 # found it or makes what it needs, so run_tests.py runs each as a piece of its own, in a sandbox of its own.
 GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate,
           daemons, also_dirs, managed, git_rm, conformance, runs, hooks_path, v14, v14_upkeep, v18_1_window_upkeep,
-          v18_2_orders, rulings_48_owner_only, v18_2_task_note, v19_1_board, review_43_owner_shell,
+          v18_2_orders, v2_0_0_tags, v2_0_0_tag_files, rulings_48_owner_only, v18_2_task_note, v19_1_board, review_43_owner_shell,
           v19_2_status_letters, review_35_letter_names, v18_3_workers, review_36_followups, v18_4_standing, v15_2,
           v15_3, v16_2, v16_3, v16_4, v16_5, v16_7, v16_8, v16_8_reads, v17_3_old_names, v17_4_root_block,
           v17_4_waiting, v17_5_page_delete, v17_5_no_exception, v17_6_subagents, v17_6_skills, review_27_harmless,
@@ -3143,7 +3176,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_tracker)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3252
+CHECKS = 3378
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

@@ -199,3 +199,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K3 and K5, the twenty-fourth review: 1 finding, real, fixed (1 page test fails on the commit before). "Needs you" drops a
   question the newer read of the answers no longer lists.
 - 2026-12-29 K3 and K5, the twenty-fifth review: clear, at 13f65d67. What is left is the full run on the commit to merge.
+- 2026-12-30 K1: `v2-dev` at 77436b38 (part 1 whole) merged in: conflicts in the CHANGELOG (the tracker's section now stands under v2.0.0),
+  the config's checks (both kept), the fence's count (3,358), the pages' digests and words, and the recorded times.
+- 2026-12-30 K3 and K5: K1's branch as it is now, `v2-dev` at 77436b38 in it, merged in: the same files' records and lists, both sides kept
+  (the fence's count is 3,378), and `bin/mailclosed.py`, where each side had added to one place. `method/board.md` was 2 words over its cap with both, and lost 3.

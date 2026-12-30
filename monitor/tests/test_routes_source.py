@@ -135,13 +135,13 @@ class Routes(unittest.TestCase):
 
     # ------------------------------------------------------------------ periods
     def test_one_period_per_install_and_current_since_the_last(self):
-        self.installs(("v15", "2026-11-01T09:00:00Z", ["v15"]), ("v16", "2026-11-05T09:00:00Z", ["v15.1", "v16"]))
+        self.installs(("v2.15.0", "2026-11-01T09:00:00Z", ["v2.15.0"]), ("v2.16.0", "2026-11-05T09:00:00Z", ["v2.15.1", "v2.16.0"]))
         self.many("keeper", "2026-11-03", "conductor", 25)
         self.many("keeper", "2026-11-07", "conductor", 30)
         self.many("amelia", "2026-11-07", "keeper", 10)
         _, doc = self.doc("period=current")
-        self.assertEqual([(p["id"], p["release"]) for p in doc["periods"]], [("v15", "v15"), ("current", "v16")])
-        self.assertEqual((doc["period"], doc["release"]), ("current", "v16"))
+        self.assertEqual([(p["id"], p["release"]) for p in doc["periods"]], [("v2.15.0", "v2.15.0"), ("current", "v2.16.0")])
+        self.assertEqual((doc["period"], doc["release"]), ("current", "v2.16.0"))
         self.assertEqual(doc["start"], "2026-11-05T09:00:00+00:00")
         self.assertEqual(doc["end"], "2026-11-10T12:00:00+00:00")
         self.assertEqual(doc["hours"], 123.0)
@@ -149,24 +149,24 @@ class Routes(unittest.TestCase):
         self.assertEqual((doc["total"], doc["per_working_day"]), (40, 40.0))
         self.assertEqual(doc["owner_share"], 0.25)
         self.assertEqual(doc["busiest"], {"from": "conductor", "to": "keeper", "n": 30})
-        _, old = self.doc("period=v15")
-        self.assertEqual((old["period"], old["total"], old["working_days"]), ("v15", 25, 1))
+        _, old = self.doc("period=v2.15.0")
+        self.assertEqual((old["period"], old["total"], old["working_days"]), ("v2.15.0", 25, 1))
         self.assertEqual(old["end"], "2026-11-05T09:00:00+00:00")
-        _, same = self.doc("period=v16")
+        _, same = self.doc("period=v2.16.0")
         self.assertEqual(same["period"], "current", "the last install's release is current")
 
     def test_two_installs_on_one_day(self):
-        self.installs(("v15.2", "2026-11-05T08:00:00Z", ["v15.2"]), ("v15.3", "2026-11-05T15:00:00Z", ["v15.3"]))
+        self.installs(("v2.15.2", "2026-11-05T08:00:00Z", ["v2.15.2"]), ("v2.15.3", "2026-11-05T15:00:00Z", ["v2.15.3"]))
         self.letter("keeper", "2026-11-05", "conductor", at="10:00:00")
         self.letter("keeper", "2026-11-05", "conductor", slug="late", at="16:00:00")
-        _, first = self.doc("period=v15.2")
+        _, first = self.doc("period=v2.15.2")
         self.assertEqual((first["hours"], first["total"], first["working_days"]), (7.0, 1, 0))
         _, now = self.doc("period=current")
-        self.assertEqual((now["release"], now["total"]), ("v15.3", 1))
+        self.assertEqual((now["release"], now["total"]), ("v2.15.3", 1))
 
     def test_current_with_no_whole_working_day_gives_raw_counts_and_hours(self):
         self.now = ts("2026-11-07T15:00:00")
-        self.installs(("v16", "2026-11-07T09:00:00Z", ["v16"]))
+        self.installs(("v2.16.0", "2026-11-07T09:00:00Z", ["v2.16.0"]))
         self.many("keeper", "2026-11-07", "conductor", 30, at="11:00:00")
         _, doc = self.doc()
         self.assertEqual((doc["working_days"], doc["per_working_day"], doc["hours"]), (0, None, 6.0))
@@ -175,25 +175,25 @@ class Routes(unittest.TestCase):
         self.assertEqual(self.cells(doc), {("conductor", "keeper"): 30})
 
     def test_releases_before_the_record_come_from_the_vault_s_notes(self):
-        with open(os.path.join(self.vault, "Decisions", "D-0011 v11.md"), "w") as h:
-            h.write("2026-10-20 factory: v11 | The board | kind: not mail (monitor)\n")
-        self.installs(("v15", "2026-11-01T09:00:00Z", ["v15"]))
+        with open(os.path.join(self.vault, "Decisions", "D-0011 v2.11.0.md"), "w") as h:
+            h.write("2026-10-20 factory: v2.11.0 | The board | kind: not mail (monitor)\n")
+        self.installs(("v2.15.0", "2026-11-01T09:00:00Z", ["v2.15.0"]))
         self.many("keeper", "2026-10-25", "conductor", 21)
-        _, doc = self.doc("period=v11")
-        self.assertEqual([p["id"] for p in doc["periods"]], ["v11", "current"])
+        _, doc = self.doc("period=v2.11.0")
+        self.assertEqual([p["id"] for p in doc["periods"]], ["v2.11.0", "current"])
         self.assertEqual((doc["start"], doc["end"], doc["total"], doc["working_days"]),
                          ("2026-10-20T00:00:00+00:00", "2026-11-01T09:00:00+00:00", 21, 1))
 
     def test_the_working_day_rule_is_the_setting(self):
-        self.installs(("v16", "2026-11-01T00:00:00Z", ["v16"]))
+        self.installs(("v2.16.0", "2026-11-01T00:00:00Z", ["v2.16.0"]))
         self.many("keeper", "2026-11-03", "conductor", 5)
         self.assertEqual(self.doc(minimum=20)[1]["working_days"], 0)
         self.assertEqual(self.doc(minimum=5)[1]["working_days"], 1)
 
     def test_an_unknown_period_is_a_400(self):
-        code, doc = self.doc("period=v99")
+        code, doc = self.doc("period=v2.99.0")
         self.assertEqual(code, 400)
-        self.assertIn("v99", doc["error"])
+        self.assertIn("v2.99.0", doc["error"])
 
     def test_no_install_and_no_note_is_one_current_period(self):
         self.letter("keeper", "2026-11-09", "conductor")

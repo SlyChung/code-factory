@@ -105,6 +105,14 @@ def read_vault(vault, decisions=DECISIONS):
         if t["goal"] not in goals:
             problems.add("%s/%s.md" % (TASKS.replace(os.sep, "/"), tid), "its goal is not on the board")
             del tasks[tid]
+    try:                                          # v2.0.0 (K4): a requirement of the spec's is read where it stands
+        import specreqs
+        spec = specreqs.read(vault) if any(r.get("spec") for t in tasks.values() for r in t["requirements"]) else {}
+        for t in tasks.values():
+            for r in t["requirements"]:
+                r["text"] = specreqs.said(r, spec)
+    except (ImportError, OSError, ValueError) as e:
+        problems.add(SPECS, "the requirements' words could not be read (%s)" % type(e).__name__)
     gaps = read_gaps(vault, goals)
     import health_source
     ups, found = health_source.read_upgrades(vault, decisions)    # Health's own source, the old page too when named (W5)
@@ -564,10 +572,15 @@ class Derive:
         self.floor = floor_orders()
         self.record = floor_log()                   # v18.5 (K7): the floor's log, for a task's hours
         self.results = {}
+        gone = {(naming.short(t), r) for t, r in vault.get("unbuilt") or ()}      # a task merged or dropped before it built one: its row is no one's
         # v2.0.0 (K2): a task given away can have a note under each name: the one under the name it has now is read last
-        for nid, note in sorted(vault["conformance"].items(), key=lambda n: n[0] in vault["tasks"] or n[0] in vault["goals"]):
-            for rid, row in note["rows"].items():
-                self.results[rid] = row
+        # and of a spec requirement's, the newest task's that is done, before one still in work (v2.0.0, K4)
+        for nid, note in sorted(vault["conformance"].items(), key=lambda n: (
+                n[0] in vault["tasks"] or n[0] in vault["goals"], (vault["tasks"].get(n[0]) or {"state": "done"})["state"] == "done",
+                naming.sort_key(n[0]))):
+            self.results.update({r: row for r, row in note["rows"].items() if (naming.short(nid), r) not in gone})
+        for rid in vault.get("retired") or ():          # its tests are gone: it neither fails nor waits on a run
+            self.results.pop(rid, None)
 
     def owners(self, t):
         if t["component"] == "vault" and site.SITE.types:    # the vault's own chore (the owner's call, 2026-11-01)
@@ -610,8 +623,13 @@ class Derive:
             found.setdefault(one_reading(n), {"order": n, "stage": None, "waits_on": None})["order"] = n
         return [found[n] for n in sorted(found, key=order_key)]
 
-    def requirement(self, r):
+    def requirement(self, r, t=None):
+        """A requirement as a goal's card shows it, or a task's row (t): by its own note while it is in work."""
         row = self.results.get(r["id"])
+        if row and t and t["state"] != "done":
+            notes = self.v["conformance"]         # a task given away has a note under each name: its own now first
+            row = next((notes[n]["rows"][r["id"]] for n in sorted(notes, key=lambda n: (n != t["id"], n)) if naming.short(n) == naming.short(
+                t["id"]) and r["id"] in (notes[n].get("rows") or {})), None)
         return {"id": r["id"], "text": r["text"], "owner_run": r["owner_run"], "check": r["check"],
                 "result": row["result"] if row else None, "replaced_by": row["by"] if row else [],
                 "commit": row["commit"] if row else None}
@@ -621,10 +639,10 @@ class Derive:
 
     def built(self, t, r):
         """Whether a requirement's task is done, and not one that left a punch list before this was built (v22.3)."""
-        return t["state"] == "done" and r["id"] not in (self.v.get("unbuilt") or ())
+        return t["state"] == "done" and (t["id"], r["id"]) not in (self.v.get("unbuilt") or ())
 
     def task_row(self, t):
-        reqs = [self.requirement(r) for r in t["requirements"]]
+        reqs = [self.requirement(r, t) for r in t["requirements"]]
         broken = [r["id"] for r in reqs if self.built(t, r) and r["result"] == "failing"]
         return {"id": t["id"], "title": t["title"], "type": t["type"], "component": t["component"], "state": t["state"],
                 "rank": t["rank"], "orders": t["orders"] if t["state"] in ("claimed", "held", "proposed done") else [],
@@ -717,8 +735,8 @@ class Derive:
     def waiting(self, g, rows):
         """v17.6 (K4): the requirements, the goal's own and its tasks', waiting on the owner's run (`owner run`): counted,
         never as proven."""
-        ids = [r["id"] for r in g["requirements"]] + [r["id"] for t in rows for r in t["requirements"]]
-        return sorted(i for i in dict.fromkeys(ids) if (self.results.get(i) or {}).get("result") == "owner run")
+        shown = [self.requirement(r) for r in g["requirements"]] + [r for t in rows for r in t["requirements"]]
+        return sorted({r["id"] for r in shown if r["result"] == "owner run"})
 
     def week_change(self, gid, p):
         then = self.week.get(gid)
@@ -858,6 +876,7 @@ class BoardSource:
         import board as record
         unbuilt = record.unbuilt(self.vault)      # v22.3 (K3): merged, dropped or moved: no work done
         v["unbuilt"] = record.unbuilt_requirements(self.vault)
+        v["retired"] = record.retired_requirements(self.vault)
         self._tasks = {tid: {"state": t["state"], "orders": list(t["orders"])} for tid, t in v["tasks"].items()}
         problems = Problems()
         problems.named = list(v["problems"])

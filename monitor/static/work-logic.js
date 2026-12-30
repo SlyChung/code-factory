@@ -378,7 +378,7 @@
     var it = { type: "phase", number: p.number, state: p.state, title: "Phase " + p.number, goals: [], steps: null, gaps: null,
       you: null, lines: [], lists: listsLine(p.lists), listsNow: listsNow(p.lists), listsCosts: listsCosts(p.lists) };
     if (p.state === "finished") {
-      it.kicker = "FINISHED · CLOSED " + (p.closed || "on a day not recorded");
+      it.kicker = "FINISHED · CLOSED " + (p.closed || "on a day not recorded") + (p.version ? " · VERSION " + p.version : "");
       it.tone = "done";
       it.lines = [
         plural(c.goals, "goal") + " · " + plural(c.tasks, "task") + " · " + plural(c.orders, "work order"),
@@ -392,6 +392,7 @@
       it.goals = p.goals.map(function (gid) { return goalLine(goals, gid); });
       return it;
     }
+    if (p.will_make) it.lines = ["Its close makes version " + p.will_make];       // v2.0.0 (part 1, K7)
     it.steps = planSteps(p.steps);
     if (p.state === "open") {
       it.kicker = "OPEN SINCE " + (p.opened || "a day not recorded");
@@ -436,7 +437,7 @@
     });
     past.sort(function (a, b) { return a.day < b.day ? -1 : a.day > b.day ? 1 : 0; });
     var out = past.map(function (x) { return x.item; });
-    out.push({ type: "now", text: "Now", when: w.now || "" });
+    out.push({ type: "now", text: "Now" + (w.version ? " · version " + w.version : ""), when: w.now || "" });
     phases.filter(function (p) { return p.state === "open"; }).forEach(function (p) { out.push(phaseItem(p, goals)); });
     phases.filter(function (p) { return p.state === "planned" || p.state === "planning"; }).forEach(function (p) {
       out.push(phaseItem(p, goals));
@@ -558,8 +559,8 @@
     var from = s.since_day || (s.since ? utcDay(s.since) : null);       // #47 second (data 5a): the factory's day
     var before = s.subagents_from && s.subagents_from_t && ((s.confirmed || {}).marks || []).some(function (m) { return m.ended < s.subagents_from_t; });
     var since = s.counted ? "Order costs counted since " + (from || "a day not recorded") + "." +
-        (s.subagents === false ? " Subagent runs count from v19.4: none recorded yet, so each cost is its own session's."
-          : before ? " Subagent runs count from " + s.subagents_from + " (v19.4): the marks before it are each its own session's cost."
+        (s.subagents === false ? " No subagent run is recorded yet, so each cost is its own session's."
+          : before ? " Subagent runs count from " + s.subagents_from + ": the marks before it are each its own session's cost."
           : "")
       : "No order cost yet: the monitor counts them from " + (from ? from + ", as each order ends." : "the upgrade that records them.");
     var tail = from ? " Order costs count from " + from + "." : "";
@@ -850,7 +851,7 @@
         return { repository: r.repository, last: r.age === null || r.age === undefined ? "never" : dur(r.age) + " ago",
           tone: r.late ? "stuck" : "muted", text: (r.trade ? r.trade + " · " : "") + returnedText(r) };
       }),
-      empty: !hk.read ? "No housekeeping record yet: the housekeeper writes it from v19.4."
+      empty: !hk.read ? "No housekeeping record yet: the housekeeper writes it at its first run."
         : (hk.rows || []).length ? null : "No housekeeping run yet." };
     // v19.6 (K1): the weekly limit against its pace line, in points; none before the watcher has a reading
     // v19.6 (K2): the subagent definitions never measured, and those whose last start is over the warning

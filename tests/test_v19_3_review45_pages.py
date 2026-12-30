@@ -64,7 +64,7 @@ class SpecSystem(unittest.TestCase):
     def test_replaces_is_the_planners(self):
         text = flat("method/spec-system.md")
         self.assertNotIn("The vault writes the change as a pending callout** and gives the task `replaces:", text)
-        self.assertIn("the planner gives the task `replaces:", text)
+        self.assertIn("A task's own requirement is changed by `replaces: [t212-r1]`:", text)      # v2.0.0 (K4): the spec's are listed
 
 
 if __name__ == "__main__":

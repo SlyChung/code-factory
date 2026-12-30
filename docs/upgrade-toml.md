@@ -1,5 +1,7 @@
 # The release manifest: `upgrades/vN.toml`
 
+(`vN` and `vM` on this page stand for a release's whole name, `v2.1.0`.)
+
 A kit release that changes files in the agents' directories ships a manifest naming each change. The owner
 runs `factory apply kit vN` (`fleet-apply kit vN`, its old name, works too); it reads the manifest **from the tag**, so what is installed is what was tagged.
 If the manifest lists changes not already in place (each is read back first, as `verify` reads it; a factory made at
@@ -19,25 +21,28 @@ letter still in `issues`, at its top or in `waiting/`, the millwright replies to
 and files it; a letter the release does not name stays. The kit's own manifests carry an empty list: the kit cannot
 name a factory's letters.
 
-## Release names (v14.2)
+## Release names (v2.0.0)
 
-**A release is `vN` or `vN.M`,** each part 1 to 4 digits: `v14`, `v14.2`, `v14.10`. `v14.`, `v14.2.1` and `14.2` are
-not releases, and `factory apply kit` refuses them. **The order is numeric by part:** v9 < v14 < v14.2 < v14.10 <
-v15. Every walk, plan and check compares releases that way (`fleetkit.number`), and so do the CHANGELOG's table
-(newest first), the manifest's name (`upgrades/v14.2.toml`), the vault's `factory: v14.2 | ...` line and the
-monitor's upgrade rows (one day's releases in release order). A letter's file name has no dot, so the vault's
-letter for v14.2 is `...-factory-upgrade-v14-2.md`; its subject and its `factory:` line keep the dot.
+**A release is three numbers, always: `v2.0.0`,** each of 1 to 4 digits with no zero before it. `v2.0`, `v20` and `2.0.0` are not
+releases, and `factory apply kit` refuses them. The first says a fresh install or work of the owner's, the second that something was
+added and `factory apply kit` installs it, the third that it only fixes. **The order is numeric by part:** v2.0.0 < v2.0.1 < v2.1.0 <
+v2.10.0. Every walk, plan and check compares releases that way (`fleetkit.number`), and so do the CHANGELOG's table (newest first),
+the manifest's name (`upgrades/v2.1.0.toml`), the vault's `factory: v2.1.0 | ...` line and the monitor's upgrade rows (one day's
+releases in release order). A letter's file name has no dot, so the vault's letter for v2.1.0 is `...-factory-upgrade-v2-1-0.md`; its
+subject and its `factory:` line keep the dots.
+
+**The first generation (v1 to v21.11) is not walked.** Its tags stay in the repository and are read as no release. A factory whose
+`project.kit_release` is one of them is refused every install, in one line: this kit is installed fresh, in new folders.
 
 ## Catching up across several releases (v14)
 
 **From `project.kit_release` vM to vN, the run walks every tagged release after vM up to vN, in release order**
-(from v13 to v14.2: v14, then v14.2). The plan lists each
+(from v2.0.1 to v2.1.1: v2.1.0, then v2.1.1). The plan lists each
 with its CHANGELOG line. The root-owned parts and the pinned hooks are installed once, from vN. The releases'
 manifests, each read from its own tag, are merged into one update window: on a path two releases change, the later
-release's changes win and the earlier ones are left out of the plan, which says so. The vault gets one letter per
-release, each with its own `factory:` line, in order; `kit_release` becomes vN only after the last.
-`<tools_dir>/fleet/catch-up.json` records the letters sent, so a run that stops partway continues from there and
-never sends one twice; `<tools_dir>/fleet/applied.json` records the releases the last run walked, and `factory
+release's changes win and the earlier ones are left out of the plan, which says so. The vault gets one letter for the
+walk, with each release's own `factory:` line, in order; `kit_release` becomes vN only after it.
+`<tools_dir>/fleet/catch-up.json` records that it went, so a run that stops partway never sends it twice; `<tools_dir>/fleet/applied.json` records the releases the last run walked, and `factory
 verify` reads back their merged list, from the window while it is open and from that record after. **Going
 backwards** (vN older than `kit_release`) is refused unless `--downgrade` is given, and then only vN's own manifest
 is applied and nothing of the releases since is undone. `factory status` and the monitor's Health show
@@ -84,7 +89,7 @@ so the owner can run it on a schedule (a line in their own crontab, say `factory
 ## Format
 
 ```toml
-release = "v3"                # must equal the file's name
+release = "v2.3.0"            # must equal the file's name
 
 [[change]]
 what = "trades import the overlay first"   # one line, shown in the plan and in verify
@@ -116,12 +121,12 @@ expect = "{hooks}/drain_inbox/drain-inbox.sh {stem}"
 A whole release that rolls point releases up gives, in one file, the state each type ends in after them:
 
 ```toml
-release = "v20"
-carries = ["v19.1", "v19.2", "v19.3", "v19.4"]   # their manifests are not read in a walk that holds v20
+release = "v2.4.0"
+carries = ["v2.3.1", "v2.3.2"]                    # their manifests are not read in a walk that holds v2.4.0
 
 [[retired]]                                       # read back: no agent of the type, no session of it up
 type = "orchestrator"
-what = "the planner plans the board and writes the work orders (v19.3)"
+what = "the planner plans the board and writes the work orders"
 
 [repositories]                                    # read back on every crew repository
 hooks = ["post-commit", "post-merge", "commit-msg"]
@@ -129,8 +134,7 @@ hooks = ["post-commit", "post-merge", "commit-msg"]
 
 - **`carries`:** in a walk that holds the release, each release it names is not read from its own manifest (its
   `closes` still are). Its changes are this file's, so the window has one list, and a change is never read twice. The
-  plan says which it carries. `bin/tests/test_v20_install.py` holds v20's list equal to the series' changes, as the
-  latest of them has each.
+  plan says which it carries. Its list is the carried releases' changes, as the latest of them has each.
 - **`[[retired]]`:** `factory verify` reads back that no table of the type is read as an agent (`factory_config` reads
   it as retired) and that no session of it is up: `ok   retired    <type> (<stems>)`.
 - **`[repositories]`:** `factory verify` reads back, for each crew repository, that its `core.hooksPath` is the factory's

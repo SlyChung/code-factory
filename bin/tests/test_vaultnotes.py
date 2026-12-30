@@ -47,8 +47,8 @@ class OneParser(unittest.TestCase):
                 theirs.add(node.module.split(".")[0])
         self.assertEqual(sorted(n for n in theirs if n not in sys.stdlib_module_names and n not in (
             "vaultnotes", "fleetlib", "fleetcheck", "floor",
-            "theloop", "fleetruns", "mailnames", "unplanned", "halt",
-            "places", "score", "localtime", "inspections", "closing", "names", "fleetkit", "runnumbers", "rulings")), [])     # v19.2: inside the commands' functions
+            "theloop", "fleetruns", "mailnames", "unplanned", "halt", "projectversion",
+            "places", "score", "localtime", "inspections", "closing", "names", "fleetkit", "runnumbers", "specreqs", "rulings")), [])     # v19.2: inside the commands' functions
         # v21.2 (K1): the job list's score is read through bin/score.py and bin/places.py, inside board's functions;
         # the collector reaches both, so their tops are standard library
         for name in ("score", "places"):
@@ -70,7 +70,7 @@ class OneParser(unittest.TestCase):
         # v22.3: and the two lists, whose top is board and the note parser too
         tree = ast.parse(open(os.path.join(BIN, "closing.py")).read())
         top = {a.name.split(".")[0] for node in tree.body if isinstance(node, ast.Import) for a in node.names}
-        self.assertEqual(sorted(n for n in top if n not in sys.stdlib_module_names), ["board", "names", "vaultnotes"])
+        self.assertEqual(sorted(n for n in top if n not in sys.stdlib_module_names), ["board", "names", "specreqs", "vaultnotes"])
 
     def test_the_board_source_parses_with_it_and_defines_no_parser_of_its_own(self):
         import vaultnotes
