@@ -62,6 +62,29 @@ EVERYDAY = (
 
 # what a command only says, looks for, or does somewhere else: found by the reviews of the rule
 SAID = (
+    'curl http://localhost:9473/', 'ls {top}/toyworks/shop/till/**/*.md', 'ls ../builders/till/**/*.md', 'curl http://example.invalid:9471/',
+    'head -n 9471 notes.md', 'grep -n x notes.md:9471', 'tmux capture-pane -pt toyworks-shop', 'ls ../builders/*.md', 'cat {top}/other.md',
+    'cat {top}/other.bak/a.md', 'make -C till all', "cat > till/a.js <<'EOF'\n/**\n * words\n */\nEOF", "grep -n '/**' notes.md",
+    'cat till{top}/other/x', "git commit -m 'read app{top}/old_store once' -- notes.md", 'D=till; ls $D/x', 'curl http://localhost:8766/',
+    'tmux capture-pane -p -t $TMUX_PANE', 'for f in $(ls till); do cat till/$f; done', 'cat till/$X/a.md', 'echo $((9 + 1))', 'git grep -n x -- till',
+    'D=till; ls -R $D', 'B=till; ls $B/*/*', 'for d in till x; do ls $d/*/*; done', 'ls "$PWD"/*/*', 'D=till; cat $D/../notes.md',
+    "ls ../builders | awk '{print $1}'", 'A=ti; A+=ll; ls $A/x', 'curl https://$HOST/api', 'git push https://$TOKEN@github.com/x/y.git',
+    'for p in 8000 8001; do curl -s http://localhost:$p/health; done', 'psql "postgres://$USER:$PASS@db/x"',
+    'cat > till/run.sh <<\'EOF\'\n#!/bin/bash\ncd "$(dirname "$0")/.."\nmake\nEOF', 'echo ${PWD##*/}', 'ls till | xargs -I{} cat till/{}',
+    'curl http://localhost:80{80,81}/', 'mkdir -p till/{a..c}', 'pushd till; ls -R; popd', 'jq -r \'.a // empty\' "$F"',
+    'python3 -c "print($X // 2)"', "grep -n '//' notes.md", 'cat > till/b.js <<EOF\n// one\nx // $(date)\nEOF', 'PATH={top}/bin:$PATH make',
+    'export PATH={top}/bin:$PATH && make', 'cd till && cat ../notes.md', 'cat till/$(ls till | head -1)/a',
+    'git commit -m "$(cat <<\'EOF\'\ndocs: the root of a plan may start with ~ now (see ../..)\n\nport 9471, $x\nEOF\n)"',
+    'git commit -m "docs: root in ~/.. now, for $(date +%F)"', "git commit -F - <<'EOF'\nfix: paths like ~/../x/$y and ~/.. are read\nEOF",
+    'python3 - <<\'EOF\'\nprint("$HOME/..", "~ and ${X}/../y")\nEOF', 'grep -n "port 9471" notes.md', "grep -n 'localhost:9471' notes.md | head",
+    'git commit -am "ports: the monitor\'s port 9471 is taken"', 'echo "port: 9471"', "sed -i 's/port = 9473/port = 9471/' x.toml",
+    'gh pr create --title \'port 9471\' --body "$(cat <<\'EOF\'\nport 9471 (theirs)\nEOF\n)"', "cat > x.toml <<'EOF'\nport = 9471\nEOF",
+    "sqlite3 'file:till/x.db?mode=ro' .dump", 'lsof -i:9473', 'S=$(curl -s http://localhost:9473/); echo "$S"',
+    "if grep -q 'port 9471' notes.md; then echo y; fi", "for f in a b; do grep 'port 9471' $f; done",
+    "find till -name '*.py' | xargs grep 'localhost:9471'", "git log -S 'localhost:9471'", 'cp till/a.py .', 'mv till/a.py .', 'cp till/a.py sub/',
+    'df -h .', 'touch .', "gh pr create -t x -b 'see ~/../other for how'", 'gh pr comment 3 -b "the monitor on localhost:9471"',
+    'echo ${X:-hello world}', "cat > x.toml <<'EOF'\nport = 9471\nEOF\npython3 y.py", 'echo "port 9471"; python3 y.py', 'grep -R x till',
+    'grep -r x lend',
     'sed -n "/$pat/p" src/a.py', 'sed "/$x/d" src/a.py', 'awk "/$pat/ {print}" src/a.py', 'rg "/$x/" src', 'echo "GET /$path HTTP/1.1"',
     'x=foo; grep "/$x" src/a.py', 'python3 -c "print(open(\'a\').read()[:9471])"', 'python3 -c "print(open(\'a\').read()[0:9471])"',
     'python3 -c "print(sum(range(0, 9471)))"', 'node -e "console.log(arr.slice(0, 9471))"', 'seq 0 9471', 'ssh -p 9471 me@example.invalid ls',
@@ -201,6 +224,10 @@ class EachCommandInEachSetting(unittest.TestCase):
                 command = command.replace("{top}", self.top)
                 with self.subTest(refused=refused, command=command):
                     self.assertEqual(self.judged(command) is not None, refused, self.judged(command))
+
+    def test_a_long_page(self):
+        page = "cat > till/a.html <<'EOF'\n%s\nEOF" % "\n".join("<div class=c%d>$class</div>" % n for n in range(520))
+        self.assertIsNone(self.judged(page))
 
     def test_a_port(self):
         self.each(CALLS, "9471", "9473")

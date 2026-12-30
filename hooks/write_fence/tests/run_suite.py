@@ -3259,34 +3259,7 @@ def v2_0_0_reach():
                 "grep -R x lend", "find -L lend -name a.md", "cp -rL lend /tmp/z", "rsync -aL lend/ /tmp/z", "tar -chf /tmp/x.tar lend", "cp -r /tmp/old sub",
                 "cp notes.md sub/old"):
         B("reach: %s" % cmd, b, cmd, 2, "REACH", cwd=P(b), **at)
-    for cmd in ("cat notes.md", "cat ../../otherwise/a.md", "ls %s" % SB, "curl http://localhost:9473/", "git status",
-                "echo other", "ls %s/till/**/*.md" % P(b), "ls ../builders/till/**/*.md", "curl http://example.invalid:9471/", "head -n 9471 notes.md",
-                "grep -n x notes.md:9471", "tmux capture-pane -pt %s" % mine, "ls ../builders/*.md", "ls sub", "git commit -m x -- notes.md",
-                "cat %s/other.md" % SB, "cat %s.bak/a.md" % theirs, "rm -rf till", "make -C till all",
-                "cat > till/a.js <<'EOF'\n/**\n * words\n */\nEOF", "grep -n '/**' notes.md", "cat till%s/x" % theirs,
-                "git commit -m 'read app%s once' -- notes.md" % closed.replace(" ", "_"), "D=till; ls $D/x", "for f in till/*; do cat \"$f\"; done",
-                "curl http://localhost:8766/", "tmux capture-pane -p -t $TMUX_PANE", "for f in $(ls till); do cat till/$f; done",
-                "cat till/$X/a.md", "cat till/*", "echo $((9 + 1))", "git grep -n x -- till", "D=till; ls -R $D",
-                "B=till; ls $B/*/*", "for d in till x; do ls $d/*/*; done", "ls \"$PWD\"/*/*", "D=till; cat $D/../notes.md",
-                "ls ../builders | awk '{print $1}'", "A=ti; A+=ll; ls $A/x", "curl https://$HOST/api", "git push https://$TOKEN@github.com/x/y.git",
-                "for p in 8000 8001; do curl -s http://localhost:$p/health; done", "psql \"postgres://$USER:$PASS@db/x\"",
-                "cat > till/run.sh <<'EOF'\n#!/bin/bash\ncd \"$(dirname \"$0\")/..\"\nmake\nEOF", "echo ${PWD##*/}",
-                "ls till | xargs -I{} cat till/{}", "curl http://localhost:80{80,81}/", "mkdir -p till/{a..c}",
-                "pushd till; ls -R; popd", "jq -r '.a // empty' \"$F\"", "python3 -c \"print($X // 2)\"", "grep -n '//' notes.md",
-                "cat > till/b.js <<EOF\n// one\nx // $(date)\nEOF", "PATH=%s/bin:$PATH make" % SB, "export PATH=%s/bin:$PATH && make" % SB,
-                "cd till && cat ../notes.md", "cat till/$(ls till | head -1)/a",
-                "cat > till/a.html <<'EOF'\n%s\nEOF" % "\n".join("<div class=c%d>$class</div>" % n for n in range(520)),
-                # a message, a pattern and a printed word open nothing
-                "git commit -m \"$(cat <<'EOF'\ndocs: the root of a plan may start with ~ now (see ../..)\n\nport 9471, $x\nEOF\n)\"",
-                "git commit -m \"docs: root in ~/.. now, for $(date +%F)\"", "git commit -F - <<'EOF'\nfix: paths like ~/../x/$y and ~/.. are read\nEOF",
-                "python3 - <<'EOF'\nprint(\"$HOME/..\", \"~ and ${X}/../y\")\nEOF",
-                "grep -n \"port 9471\" notes.md", "grep -n 'localhost:9471' notes.md | head", "git commit -am \"ports: the monitor's port 9471 is taken\"",
-                "echo \"port: 9471\"", "sed -i 's/port = 9473/port = 9471/' x.toml", "gh pr create --title 'port 9471' --body \"$(cat <<'EOF'\nport 9471 (theirs)\nEOF\n)\"",
-                "cat > x.toml <<'EOF'\nport = 9471\nEOF", "sqlite3 'file:till/x.db?mode=ro' .dump", "lsof -i:9473", "S=$(curl -s http://localhost:9473/); echo \"$S\"",
-                "if grep -q 'port 9471' notes.md; then echo y; fi", "for f in a b; do grep 'port 9471' $f; done", "find till -name '*.py' | xargs grep 'localhost:9471'",
-                "git log -S 'localhost:9471'", "cp till/a.py .", "mv till/a.py .", "cp till/a.py sub/", "df -h .", "touch .", "gh pr create -t x -b 'see ~/../other for how'",
-                "gh pr comment 3 -b \"the monitor on localhost:9471\"", "echo ${X:-hello world}", "cat > x.toml <<'EOF'\nport = 9471\nEOF\npython3 y.py",
-                "echo \"port 9471\"; python3 y.py", "grep -R x till", "grep -r x lend"):
+    for cmd in ('cat notes.md', 'cat ../../otherwise/a.md', "ls %s" % SB, 'git status', 'echo other', 'ls sub', 'git commit -m x -- notes.md', 'rm -rf till', 'for f in till/*; do cat "$f"; done', 'cat till/*'):           # the rest: bin/tests/test_v2_0_0_reach.py
         B("reach: as before: %s" % cmd, b, cmd, 0, cwd=P(b), **at)
     os.makedirs(P("vault/shelf"), exist_ok=True)              # one folder up is still the factory's, two up holds a closed path
     for cmd in ("cd .. && echo \"$x\"", "cd .. && for f in shelf/*.md; do wc -l \"$f\"; done", "cd .. && git log --since=$(date +%F)",
@@ -3335,7 +3308,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_put_together)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3705
+CHECKS = 3627
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 
