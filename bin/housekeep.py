@@ -222,16 +222,22 @@ def _stopped(config, repo, now):
     picked = sorted(oid for oid, o in board.load(config.vault_dir).orders.items()
                     if o.get("agent") == trade and o.get("status") == "picked")
     run = last_runs(config).get(repo) or {}
+    outcome = "stopped"
     if run.get("copy"):
         import copies
-        said = _put_back(run["copy"])
-        left = "not put back" in said or copies.take_away(config, as_order(run))
-        said += "; " + left if isinstance(left, str) else ""
+        said, newest = _put_back(run["copy"]), copies.commit(run["copy"], "refs/heads/" + run["branch"])
+        if "not put back" not in said and newest not in (None, run["head"]):       # committed in its time (the commit-msg hook), so merged as any
+            outcome, said = "merging", said.removesuffix(", nothing committed") + "; what it committed is merged"
+            with _locked(config) as runs:
+                runs[repo] = dict(runs[repo], commit=newest)
+        elif "not put back" not in said:
+            left = copies.take_away(config, as_order(run))
+            said += "; " + left if left else ""
     elif picked:                                  # the second review of #46 (3): the tree holds an order's work too
         said = "the tree left as it is: %s is picked there, so nothing is stashed" % ", ".join(picked)
     else:
         said = _put_back(repo)
-    _close(config, repo, "stopped", now)
+    _close(config, repo, outcome, now)
     marker = os.path.join(open_dir(config), record_name(repo))    # the review of #46 (5): a late commit is refused
     with open(marker + ".tmp", "w") as h:
         h.write(STOPPED + "\n")

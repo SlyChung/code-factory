@@ -340,7 +340,7 @@ class Settings(Space):
         config, order = self.config(), []
 
         def change():
-            with versions.only_one(config, merges="wait") as mine:
+            with versions.only_one(config, wait=True, merges="wait") as mine:
                 order.append(("change", mine))
 
         def another():
@@ -437,6 +437,12 @@ class Looks(Space):
         self.assertEqual(inspections.touched(config, rec, o), ["mine-too.txt", "mine.txt"])
         with mock.patch.object(inspections, "earlier", return_value=[{"commit": first}]):
             self.assertEqual(inspections.changed_since(config, rec, o), ["mine-too.txt"])
+            for old in ("git version 2.34.1", "git version 2.35.0"):
+                inspections._by_hand.cache_clear()
+                self.addCleanup(inspections._by_hand.cache_clear)
+                with mock.patch.object(self.board, "git", return_value=mock.Mock(stdout=old)):
+                    self.assertEqual(inspections._by_hand(), {"4": "-c", "5": "--remerge-diff"}[old[-3]])
+                self.assertEqual(inspections.touched(config, rec, o), ["mine-too.txt", "mine.txt"], old)
             self.assertEqual([inspections._on_changed_line(config, rec, o, x) for x in ("mine-too.txt:1", "theirs.txt:1")], [True, False])
 
 
@@ -461,6 +467,18 @@ class Housekeeping(Space):
         self.hk.done(self.config(), "builders", NOW + 60)
         self.assertIsNone(self.start(NOW + 30 * 86400)[0])
         self.assertEqual(self.run_of()["outcome"], "merging")
+
+    def test_what_was_committed_in_time_is_merged_though_the_run_ends_late(self):
+        self.start()
+        at = self.run_of()["copy"]
+        self.write(at, {"notes.txt": "tidy\n"})
+        self.commit(at, "housekeeping: notes")
+        self.write(at, {"notes.txt": "half\n"})
+        self.hk.done(self.config(), "builders", NOW + 86400)
+        self.assertEqual(self.run_of()["outcome"], "merging")
+        self.assertIn("merged", dict(self.merge(NOW + 86401)).values())
+        self.assertEqual(git(self.repo, "show", "main:notes.txt"), "tidy")
+        self.assertIn("stash@{0}", git(self.repo, "stash", "list"))
 
     def test_edits_that_cannot_be_stashed_are_kept(self):
         self.start()
@@ -539,6 +557,19 @@ class Scan(Space):
     def test_a_secret_value_is_a_whole_word_and_no_plain_one(self):
         self.write(self.root, {"builders/.env": "DB_PASSWORD=postgres\nSHOP_SECRET=shop-clock\nREDIS_URL=localhost:6379\nAUTH_URL=https://shop.example.invalid/sign-in\n"})
         self.assertEqual(self.said({"b.py": "url = 'postgres://x'\nname = 'shop-clocks'\nr = 'localhost:6379 https://shop.example.invalid/sign-in'\n"}), "merged")
+
+    def test_a_key_file_of_one_line_that_reads_as_a_setting(self):
+        import outgoing
+        for name, line, found in (("tracker.key", "c2VjcmV0LWtleS1mb3ItdGVzdHM5MDE=", True), ("tracker.key", "123456:ABCdefghi", True),
+                                  ("tracker.key", "abc:defghijk1", True), (".env", "REDIS_URL=somewhere-far-1", False), (".env", "c2VjcmV0LWtleS10ZXN0czkwMQ==", True)):
+            with self.subTest(line=line):
+                self.write(self.root, {name: line + "\n"})
+                self.assertEqual(line in outgoing.secrets(os.path.join(self.root, name)), found)
+
+    def test_a_test_s_own_settings_are_no_secret_of_the_factory(self):
+        self.write(self.repo, {"tests/.env": "API_TOKEN=test-token-123\n"})
+        self.commit(self.repo, "the owner's own")
+        self.assertEqual(self.said({"b.py": "t = 'test-token-123'\n"}), "merged")
 
     def test_a_long_plain_value_is_one(self):
         self.write(self.root, {"builders/.env": "SHOP_SECRET=abcdefghijklmnopqrst\n"})

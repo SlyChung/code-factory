@@ -76,7 +76,7 @@ def secret_files(config):
     import order_copies                          # v2.0.0 (part 3): each order's own copy, where its room works now
     with contextlib.suppress(OSError):
         for space in os.scandir(order_copies.top(config)):
-            tops += [t for c in _and_each_in(space.path)[1:] for t in _and_each_in(c)]
+            tops += _and_each_in(space.path)[1:]
     for a in config.agents.values():
         for folder in map(config.at_root, [a["dir"]] + list(a.get("also_dirs") or ())):
             tops += _and_each_in(folder)         # a link in it is followed here, and never by the walk
@@ -153,7 +153,8 @@ def _values(path, named=False):
         if not line.strip() or line.lstrip().startswith("#"):
             continue
         m = ENV_LINE.match(line)
-        if len(lines) == 1 and len(line.strip()) >= 6 and not (named and m):
+        a_setting = m and m.group(2).strip("=") and re.match(r"[A-Za-z_]", m.group(1)) and _env_files("", [os.path.basename(path)])
+        if len(lines) == 1 and len(line.strip()) >= 6 and not (named and a_setting):
             yield line.strip()
         name, value = m.groups() if m else ("", line.strip())       # a line that reads as no setting is itself looked for
         if not value:

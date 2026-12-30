@@ -18,6 +18,7 @@ be. What only a reader can judge (whether a wrong build is one the requirement's
 The record of each ruling (K5) is <tools_dir>/floor/rulings.jsonl: {"what": "brief" | "ruling" | "found later", ...}.
 """
 import datetime
+import functools
 import json
 import os
 import re
@@ -242,12 +243,19 @@ def commits(o):
     return now, (before[0] if before else now)
 
 
+@functools.lru_cache(maxsize=None)
+def _by_hand():
+    """git's option for what was put right by hand in a merge. Before 2.35: what the result has as neither side did."""
+    said = re.search(r"([0-9]+)\.([0-9]+)", board.git(".", "--version").stdout)
+    return "--remerge-diff" if said and (int(said.group(1)), int(said.group(2))) >= (2, 35) else "-c"
+
+
 def _its_own(config, o, path, now, *seen):
     """v2.0.0 (part 3): the paths the commits of an order's own branch changed, `seen` and before left out: not what its space's branch
     brought into it, whose merge counts only for what was put right by hand."""
     s, merge = config.spaces.get(o["copy"]["space"]) or {}, o.get("merge") or {}
     theirs = merge["before"] if merge.get("commit") else "refs/heads/%s" % s.get("branch")
-    return _names(path, "log", "--format=", "--remerge-diff", now, "--not", theirs, *seen)
+    return _names(path, "log", "--format=", _by_hand(), now, "--not", theirs, *seen)
 
 
 def touched(config, rec, o):
@@ -1104,8 +1112,8 @@ def _confirmed_before(config, o):
         return []
     was, branch = m.get("result") or m["confirmed"], config.spaces[o["copy"]["space"]]["branch"]
     return ["confirmed before, at %s, and sent back by its merge: %s" % (m["confirmed"][:12], m["why"]),
-            "inspect only what changed since: `git log -p --remerge-diff %s..%s --not %s` in the repository. The rest is confirmed, and what %s "
-            "brought in was judged on its own order" % (was[:12], (o.get("report") or {}).get("commit", "")[:12], branch, branch)]
+            "inspect only what changed since: `git log -p %s %s..%s --not %s` in the repository. The rest is confirmed, and what %s "
+            "brought in was judged on its own order" % (_by_hand(), was[:12], (o.get("report") or {}).get("commit", "")[:12], branch, branch)]
 
 
 def _said(task):

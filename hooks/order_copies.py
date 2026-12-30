@@ -22,7 +22,7 @@ def past(verb, rest):
         return True
     if verb in ("checkout", "switch", "branch"):                             # a branch made anew, moved, renamed or taken away
         short = "BC" if verb != "branch" else "fmMcCdD"
-        long = ("--force-c",) if verb != "branch" else ("--force", "--move", "--copy", "--delete")
+        long = ("--force-",) if verb != "branch" else ("--forc", "--mo", "--cop", "--d")         # git takes any beginning only one of its own has
         return any(a.startswith(long) or re.fullmatch(r"-[A-Za-z]*[%s][A-Za-z]*" % short, a) for a in rest)
     if verb == "stash":                                                      # one for all the space's copies: another order's work is in it
         return rest[:1] not in (["list"], ["show"])

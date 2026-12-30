@@ -41,3 +41,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   version stands before the next merge, and says what it waits for. No session makes a merge. The merge's suite runs on a clean checkout,
   which `method/merging.md` and `spaces.<name>.test` now say; an ignored `.env` stays. An agent whose folder is the factory's root may have
   the copies in it. Tests first: 6 of 6 failed, and 3 of the fence's 4.
+- 2026-12-30, K1 and K2, review 6: five findings, fixed. A key file of one line is looked for however its key reads; a `.env` deeper in a
+  copy is a test's own. What housekeeping committed in its time is merged, though its run ends late. On a git before 2.35 a merge's own
+  changes are read with `-c`. `git branch` options cut short are read as whole ones. Tests first: 4 of 4 failed, and 2 of the fence's 3.
