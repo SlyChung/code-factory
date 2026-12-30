@@ -242,6 +242,14 @@ def commits(o):
     return now, (before[0] if before else now)
 
 
+def _its_own(config, o, path, now, *seen):
+    """v2.0.0 (part 3): the paths the commits of an order's own branch changed, `seen` and before left out: not what its space's branch
+    brought into it, whose merge counts only for what was put right by hand."""
+    s, merge = config.spaces.get(o["copy"]["space"]) or {}, o.get("merge") or {}
+    theirs = merge["before"] if merge.get("commit") else "refs/heads/%s" % s.get("branch")
+    return _names(path, "log", "--format=", "--remerge-diff", now, "--not", theirs, *seen)
+
+
 def touched(config, rec, o):
     """The paths the order's work changed, or None when it cannot be told: a code order's from the commit its tests were
     accepted at; any other's own commit (a merge by what it brought in) and every one since its pick, and on a second look
@@ -251,6 +259,8 @@ def touched(config, rec, o):
     if path is None or not now or not first:
         return None
     frozen = (o.get("frozen") or {}).get("commit") if kind_of(o) == CODE else None
+    if o.get("copy"):
+        return _its_own(config, o, path, now, *filter(None, [frozen]))
     if frozen:
         return _names(path, "diff", frozen, now)
     if not isinstance(o.get("picked_at"), (int, float)):
@@ -268,7 +278,7 @@ def changed_since(config, rec, o):
     now, last = (o.get("report") or {}).get("commit"), before[-1].get("commit") if before else None
     if path is None or not now or not last:
         return None
-    return _names(path, "diff", last, now)
+    return _its_own(config, o, path, now, last) if o.get("copy") else _names(path, "diff", last, now)
 
 
 def _on_changed_line(config, rec, o, where):

@@ -22,3 +22,9 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   for proves nothing. A run takes a block of ports no other on the machine has. An order that waits on its own account holds up no
   other. The scan reads the commits' messages. An order back from its merge is told why. Tests first: 8 of 8 new ones failed, and 9
   of the fence's 14.
+- 2026-12-30, K1 and K2, review 3: six findings, fixed. A space with nothing of its own to import (its first tests, another language)
+  counts by its suite's end; one whose modules are not found waits for the owner's `spaces.<name>.source` and never goes Back. A
+  generated file installed in a copy is recorded where the merge puts it, and it and the page's import line are kept in every copy. The
+  scan passes over what the branch holds already, and takes a secret's value as a whole word, no plain short one. An inspection counts no
+  commit the branch brought in. Tests first: 7 of 9 failed (6 of 8 in the reviews' file, the install's one) and 4 of the fence's 6. A
+  whole run beside it found two of the older tests' lists without the copies: put right.

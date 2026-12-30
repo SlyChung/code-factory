@@ -210,40 +210,44 @@ def scan(config, space, where, before, after):
     known = set()
     for path in [p for p, near in outgoing.secret_files(config).items() if near]:
         try:
-            known |= {v.encode() for v in outgoing._values(path) if len(v) >= 8}
+            known |= {v.encode() for v in outgoing._values(path) if len(v) >= 8 and not (v.isalpha() and len(v) < 16)}      # no plain word
         except FileNotFoundError:
             continue
         except (OSError, ValueError) as problem:
             raise Waits("one of the factory's own files of secrets, %s, cannot be read, so nothing shows its values are not in the work: %s" % (
                 path, type(problem).__name__))
+    shapes = re.compile(b"|".join([KEY_RE.pattern] + [rb"(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])" % re.escape(v) for v in sorted(known)]))
+    has = lambda path: copies.git(where, "rev-parse", "--verify", "--quiet", "%s:%s" % (before, path)).stdout.strip()  # noqa: E731
     out = []
     for sha in copies.git(where, "rev-list", after, "^" + before).stdout.split():
         text = _cat(where, "commit", sha, stdin=subprocess.DEVNULL)
-        if KEY_RE.search(text) or any(v in text for v in known):
+        if shapes.search(text):
             out.append(("the message of commit %s" % sha[:12], "a key, or a value of one of the factory's secret files"))
     for path, blob, size, sha in blobs:
         if _allowed(path, allows):
             continue
-        kind, name = None, os.path.basename(path).lower()
-        if never_served.secret_name(name) and not name.endswith(outgoing.NO_SECRETS):
+        had = has(path)                               # what the branch holds there already is not this order's to answer for
+        kind, place, name = None, None, os.path.basename(path).lower()
+        if had:
+            pass
+        elif never_served.secret_name(name) and not name.endswith(outgoing.NO_SECRETS):
             kind = "a file that holds secrets, by its name"
         elif any(fnmatch.fnmatchcase(name, p) for p in DATA_NAMES):
             kind = "a file of data, by its name"
         elif size > MOST_BYTES:
             kind = "a file of %d MB: data, or something built" % (size // 1024 // 1024)
-        else:
+        if not kind:
             text = _cat(where, "blob", blob, stdin=subprocess.DEVNULL)
-            line = lambda at: ":%d" % (text.count(b"\n", 0, at) + 1)  # noqa: E731, B023
-            m = KEY_RE.search(text)
-            if text.startswith(DATA_STARTS):
+            if text.startswith(DATA_STARTS) and not had:
                 kind = "a file of data"
-            elif m:
-                path, kind = path + line(m.start()), "a key, by its shape"
             else:
-                at = min((text.find(v) for v in known if v in text), default=None)
-                if at is not None:
-                    path, kind = path + line(at), "a value of one of the factory's secret files"
+                old = {m.group() for m in shapes.finditer(_cat(where, "blob", had, stdin=subprocess.DEVNULL))} if had else set()
+                m = next((m for m in shapes.finditer(text) if m.group() not in old), None)
+                if m:
+                    place = ":%d" % (text.count(b"\n", 0, m.start()) + 1)
+                    kind = "a key, by its shape" if KEY_RE.fullmatch(m.group()) else "a value of one of the factory's secret files"
         if kind:
+            path += place or ""
             out.append(("%s (commit %s)" % (path, sha[:12]), kind))
     return out
 
@@ -327,6 +331,8 @@ def _suites(config, space, o, at):
             got = copies.tests(config, c, where, config.spaces[name]["test"], _surroundings(config, name), out, minutes=minutes, others=others, of=name)
         if got.code:
             versions.filled_up(log, tempfile.gettempdir(), at)
+        if got.unset and not got.code:
+            raise Waits(got.why)
         if got.code == 124:
             return "it was stopped after %d minutes (board.merge_minutes)" % minutes
         return "it failed (exit %d): %s" % (got.code, versions.tail(log)) if got.code else got.why and "it does not count: " + got.why

@@ -623,12 +623,14 @@ class Fence:
             return
         why = ("lane missed: none by hand; a change is a letter to the vault (the table is the spec's), and the one way "
                "to replace it is `factory table install` with a newer file that verifies")
-        if real in installed or literal in installed:
+        import order_copies                         # v2.0.0 (part 3): and it in an order's copy
+        there = order_copies.in_space(self.config, real)
+        if real in installed or literal in installed or there in installed:
             if op == "write" and getattr(self, "_installing", None) in (real, literal):
                 return
             raise Refusal("GENERATED", "%s is an installed generated file (method/generated-files.md); %s" % (real, why))
         if op == "delete" and os.path.isdir(literal) and not os.path.islink(literal):
-            inside = sorted(p for p in installed if self.under(p, real))
+            inside = sorted(p for p in installed if self.under(p, real) or there and self.under(p, there))
             if inside:
                 raise Refusal("GENERATED", "%s holds the installed generated file %s; %s" % (real, inside[0], why))
 
@@ -2059,7 +2061,8 @@ class Fence:
         import line is the update window's. For the millwright (below_only) the rest is its upkeep lane; for any other
         agent the lanes still judge where it may write at all."""
         literal, real = self.resolve(raw)
-        if real not in self.crew_claude_mds():
+        import order_copies                         # v2.0.0 (part 3): an order's copy of it, which the kit merges
+        if real not in self.crew_claude_mds() and order_copies.in_space(self.config, real) not in self.crew_claude_mds():
             return
         try:
             with open(real, encoding="utf-8") as handle:

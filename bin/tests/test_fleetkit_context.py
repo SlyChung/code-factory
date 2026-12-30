@@ -30,7 +30,7 @@ class Rendered(unittest.TestCase):
                 values = {k: "x" for k in ("stem", "type", "dir", "project", "root", "kit", "release", "config", "owner",
                                            "owner_mailbox", "vault", "roots", "correspondence", "rules_page",
                                            "may_do_page", "model", "hooks", "python", "orchestrator", "component",   # v20.6: python
-                                           "test_command")}
+                                           "test_command", "copies")}
                 values.update(context="400000", allow=[], deny=[])
                 s = fleetagent.fill_json(fleetagent.template(kind, "settings.template.json"), values)
                 self.assertIs(type(s["autoCompactWindow"]), int)

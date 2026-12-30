@@ -194,6 +194,13 @@ def same_bytes(path, raw):
         return False
 
 
+def main_tree(top):
+    """The repository a work tree is of: the folder that holds its git folder, or itself."""
+    got = subprocess.run(["git", "-C", top, "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True, text=True)
+    common = os.path.realpath(got.stdout.strip()) if got.returncode == 0 else ""
+    return os.path.dirname(common) if os.path.basename(common) == ".git" and os.path.isfile(os.path.join(top, ".git")) else top
+
+
 def install(argv):
     if len(argv) != 2:
         raise Refused(USAGE)
@@ -210,17 +217,19 @@ def install(argv):
     if r is None or r.returncode != 0:
         raise Refused("%s is not in a repository: install copies into the caller's own repository" % argv[1])
     repository = os.path.realpath(r.stdout.strip())
+    its = main_tree(repository)                    # v2.0.0 (part 3): in an order's copy, recorded where it is once the kit has merged it
+    stands = os.path.join(its, os.path.relpath(dest, repository))
     try:
         installed = generated_record.current(cfg)
     except generated_record.Unreadable as e:
         raise Refused("the record of installed files cannot be read (%s): nothing is installed until the owner repairs it" % e)
-    if os.path.lexists(dest) and dest not in installed and not same_bytes(dest, raw):
+    if os.path.lexists(dest) and stands not in installed and not same_bytes(dest, raw):
         raise Refused("%s exists and is not an installed generated file: install never writes over one" % dest)
     # the review of #28: the row first, then the file, so a failed record never leaves a file install then refuses;
     # a file already holding the source's bytes (left by an earlier failure, or placed by hand) is adopted
     generated_record.append(cfg, {
-        "at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "repository": repository,
-        "path": dest, "file": os.path.basename(src), "source_page": doc["source_page"],
+        "at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "repository": its,
+        "path": stands, "file": os.path.basename(src), "source_page": doc["source_page"],
         "source_version": doc["source_version"], "source_digest": doc["source_digest"]})
     tmp = "%s.install-%d" % (dest, os.getpid())
     with open(tmp, "wb") as h:
@@ -301,7 +310,7 @@ def installed_answer(cfg, path, digest):
         return None, "not asked: the file is outside any repository"
     top = os.path.realpath(top.stdout.strip())
     inside = os.path.relpath(real, top)
-    names = {top}
+    names = {top, main_tree(top)}
     origin = subprocess.run(["git", "-C", top, "remote", "get-url", "origin"], capture_output=True, text=True)
     if origin.returncode == 0 and os.path.isdir(origin.stdout.strip()):
         names.add(os.path.realpath(origin.stdout.strip()))

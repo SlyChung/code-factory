@@ -2303,6 +2303,22 @@ def v2_0_0_copies():
     B(n + "a space with copies off is pushed by its trade as before", "builders", "git -C %s push origin main" % P("builders/bells"), 0, **kw)
     B(n + "nor from elsewhere", "builders", "git -C %s push origin main" % P("builders/clocks"), 2, "COPIES", **kw)
     B(n + "nor where it cannot be told", "builders", "git -C $D push origin main", 2, "UNRESOLVED", **kw)
+    made = P("_tools/fleet/generated-files.jsonl")          # the third review of the copies: what stands in the space stands in a copy of it
+    touch("_tools/fleet/generated-files.jsonl", json.dumps({
+        "at": "2026-11-20T10:00:00Z", "repository": P("builders/clocks"), "path": P("builders/clocks/src/names.json"), "file": "names.json",
+        "source_page": "The Tick Clock", "source_version": "a" * 40, "source_digest": "b" * 64}) + "\n")
+    touch(one + "/src/names.json", "{}\n")
+    touch(one + "/src/plain.json", "{}\n")
+    touch(one + "/CLAUDE.md", "@/kit/builders.md\n\n# Clocks\n")
+    try:
+        W(n + "a generated file in it is closed", "builders", P(one + "/src/names.json"), 2, "GENERATED", **kw)
+        B(n + "and by a shell", "builders", "rm %s" % P(one + "/src/names.json"), 2, "GENERATED", **kw)
+        B(n + "and with its folder", "builders", "rm -r %s" % P(one + "/src"), 2, "GENERATED", **kw)
+        W(n + "the one beside it is the trade's", "builders", P(one + "/src/plain.json"), 0, **kw)
+    finally:
+        os.remove(made)
+    expect(n + "its page keeps its import line", "builders", "Write", {"file_path": P(one + "/CLAUDE.md"), "content": "@/else.md\n\n# Clocks\n"}, 2, "RULES_UPKEEP", **kw)
+    expect(n + "and changes below it", "builders", "Write", {"file_path": P(one + "/CLAUDE.md"), "content": "@/kit/builders.md\n\n# Clocks, two\n"}, 0, **kw)
     touch(record_ + "/orders/p1-t1-wo1-a-piece.json", "{")
     W(n + "a record that cannot be read refuses", "builders", P(one + "/a.py"), 2, "FAIL_CLOSED", **kw)
 
@@ -3335,7 +3351,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_tracker, v2_0_0_copies)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3837
+CHECKS = 3843
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

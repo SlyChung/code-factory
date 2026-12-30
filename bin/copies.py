@@ -309,11 +309,18 @@ def modules(folder):
     return out
 
 
+def has_python(folder):
+    """Whether a space holds Python that is no test and no tool's file: a new space's first tests, and a space in another language, hold none."""
+    got = git(folder, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.py").stdout.split("\0")
+    return any(p and os.path.basename(p) not in NO_MODULE and not re.match(r"test_|.*_test\.py$", os.path.basename(p))
+               and not {"tests", "test"} & set(p.split("/")[:-1]) for p in got)
+
+
 class Run:
     """What one run of a space's tests said: its exit code, and whether it counts (why: None) as one on the copy."""
 
-    def __init__(self, code, why):
-        self.code, self.why = code, why
+    def __init__(self, code, why, unset=False):
+        self.code, self.why, self.unset = code, why, unset         # unset: the owner's setting is wanted, which no room can write
 
     @property
     def green(self):
@@ -416,7 +423,8 @@ def tests(config, c, folder, test, base, out, minutes=None, args=(), others=(), 
         finally:
             versions.end(p)
         mine = trees[0]
-        return Run(code, judged(told, [(mine[0], mine[1], mine[2] or None if mine[3] else set())] + [t[:3] for t in trees[1:]]))
+        lost = not mine[2] and bool(mine[3]) and has_python(folder)
+        return Run(code, judged(told, [(mine[0], mine[1], None if lost else mine[2])] + [t[:3] for t in trees[1:]]), unset=lost)
     finally:
         held.close()
         shutil.rmtree(scratch, ignore_errors=True)

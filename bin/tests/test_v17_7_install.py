@@ -67,6 +67,22 @@ class Install(InstallFixture):
         self.assertEqual(os.path.dirname(os.path.dirname(self.config().at_root(self.config().layout["tools_dir"]) + "/x")),
                          self.root)
 
+    def test_in_an_order_s_copy_it_is_recorded_where_the_merge_puts_it(self):
+        import factorytable
+        M.git(self.repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "begun")
+        copies = [os.path.join(self.root, "_copies", "store", name) for name in ("one", "two")]
+        for at in copies:
+            M.git(self.repo, "worktree", "add", "-q", at, "-b", os.path.basename(at))
+            os.makedirs(os.path.join(at, "src"))
+            code, out = self.install(dest=os.path.join(at, "src", "registered.json"))
+            self.assertEqual(code, 0, out)
+        self.assertEqual({(r["repository"], r["path"]) for r in self.record()}, {(self.repo, self.dest)})
+        with open(self.src, "rb") as a, open(self.dest, "wb") as b:              # merged, and the copies gone
+            b.write(a.read())
+        digest = json.load(open(self.src))["source_digest"]
+        for path in [self.dest] + [os.path.join(at, "src", "registered.json") for at in copies]:
+            self.assertEqual(factorytable.installed_answer(self.config(), path, digest), (True, "yes"))
+
     def test_refuses_a_file_that_does_not_verify(self):
         doc = json.load(open(self.src))
         doc["table"][0]["Kind"] = "edited"

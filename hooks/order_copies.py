@@ -49,6 +49,15 @@ def under(path, base):
     return path == base or path.startswith(base + os.sep)
 
 
+def in_space(config, real):
+    """Where a file of a copy is in its space's own folder, or None: it is in no copy."""
+    if getattr(config, "layout", None) is None or not under(real, top(config)):
+        return None
+    parts = os.path.relpath(real, top(config)).split(os.sep)
+    s = (getattr(config, "spaces", None) or {}).get(parts[0])
+    return os.path.join(s["dir"], *parts[2:]) if s and len(parts) > 2 else None
+
+
 def space_at(config, real):
     """The space whose own folder holds this real path, or None."""
     return next((n for n, s in (getattr(config, "spaces", None) or {}).items() if under(real, s["dir"])), None)

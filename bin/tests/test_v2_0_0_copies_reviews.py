@@ -87,6 +87,27 @@ class Copies(Space):
                 self.assertEqual((got.code, (got.why or "")[:len(counts or "")]), (0, counts or ""), got.why)
                 self.end(oid)
 
+    def test_a_suite_with_nothing_of_the_space_to_import_counts_by_its_end(self):
+        """The space's first tests, or a space in another language: no module can be loaded, so none must be."""
+        git(self.repo, "rm", "-rqf", "src")
+        self.write(self.repo, {"tests/test_first.py": "import unittest\n", "setup.py": "x = 1\n", "app.js": "1\n"})
+        self.commit(self.repo, "no code yet")
+        self.space("store", "builders", test="true")
+        oid = self.picked()
+        self.confirmed(oid, {"notes.txt": "two\n"})
+        self.assertEqual(self.merge(), [(oid, "merged")])
+
+    def test_a_space_whose_modules_are_not_found_waits_for_the_owner(self):
+        git(self.repo, "mv", "src", "backend")
+        self.commit(self.repo, "moved")
+        self.space("store", "builders", test="true")
+        oid = self.picked()
+        self.confirmed(oid, {"notes.txt": "two\n"})
+        said = self.merge()[0][1]
+        self.assertIn("waits: ", said)
+        self.assertIn("spaces.store.source", said)
+        self.assertEqual((self.o(oid)["status"], (self.o(oid).get("merge") or {}).get("back", 0)), ("confirmed", 0))
+
     def test_no_two_runs_on_the_machine_have_one_block_of_ports(self):
         one, a = self.copies.ports(3)
         two, b = self.copies.ports(3)
@@ -242,6 +263,27 @@ class Merging(Space):
             self.assertIn("close, each in its own task's note: ^t1-r1", "\n".join(inspections.after(answer, rec, oid)))
 
 
+class Looks(Space):
+    """What an inspection says an order's work changed."""
+
+    def test_what_its_branch_brought_in_is_not_its_work(self):
+        import inspections
+        oid = self.picked()
+        self.write(self.at(oid), {"mine.txt": "1\n"})
+        first = self.commit(self.at(oid))
+        self.write(self.repo, {"theirs.txt": "1\n"})
+        self.commit(self.repo, "another order's")
+        git(self.at(oid), "merge", "-q", "--no-edit", "main")
+        self.write(self.at(oid), {"mine-too.txt": "1\n"})
+        self.commit(self.at(oid))
+        now = git(self.at(oid), "rev-parse", "HEAD").strip()
+        self.do("done", oid, "--commit", now)
+        config, rec, o = self.config(), self.board.load(self.vault), self.o(oid)
+        self.assertEqual(inspections.touched(config, rec, o), ["mine-too.txt", "mine.txt"])
+        with mock.patch.object(inspections, "earlier", return_value=[{"commit": first}]):
+            self.assertEqual(inspections.changed_since(config, rec, o), ["mine-too.txt"])
+
+
 class Housekeeping(Space):
     def start(self, now=NOW):
         import housekeep
@@ -311,6 +353,25 @@ class Scan(Space):
         self.commit(self.repo, "the owner's own")
         self.confirmed(a, {"more.txt": "x\n"})
         self.assertEqual(self.merge(), [(a, "merged")], "the branch had it: the merge brings nothing")
+
+    def test_what_the_branch_holds_already_is_not_this_order_s(self):
+        key = "AK" + "IA" + "ABCDEFGHIJKLMNOP"
+        self.write(self.repo, {"sample.env": "A=1\n", "doc.md": "a sample: %s\n" % key})
+        self.commit(self.repo, "the owner's own")
+        self.assertEqual(self.said({"sample.env": "A=2\n", "doc.md": "a better sample: %s\n" % key}), "merged")
+
+    def test_a_new_key_in_a_file_the_branch_holds(self):
+        self.write(self.repo, {"sample.env": "A=1\n"})
+        self.commit(self.repo, "the owner's own")
+        self.assertIn("sample.env:2 (commit ", self.said({"sample.env": "A=1\nB=AK" + "IA" + "ABCDEFGHIJKLMNOP\n"}))
+
+    def test_a_secret_value_is_a_whole_word_and_no_plain_one(self):
+        self.write(self.root, {"builders/.env": "DB_PASSWORD=postgres\nSHOP_SECRET=shop-clock\n"})
+        self.assertEqual(self.said({"b.py": "url = 'postgres://x'\nname = 'shop-clocks'\n"}), "merged")
+
+    def test_a_long_plain_value_is_one(self):
+        self.write(self.root, {"builders/.env": "SHOP_SECRET=abcdefghijklmnopqrst\n"})
+        self.assertIn("b.py:1 (commit ", self.said({"b.py": "p = 'abcdefghijklmnopqrst'\n"}))
 
     def test_what_cannot_be_read_is_no_pass(self):
         import outgoing
