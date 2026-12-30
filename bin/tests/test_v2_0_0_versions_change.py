@@ -105,6 +105,7 @@ class Made(Wd.Board):
         super().setUp()
         was = dict(os.environ)
         self.addCleanup(lambda: (os.environ.clear(), os.environ.update(was)))
+        os.environ.pop("CLAUDECODE", None)                     # the kit's own process, or the owner's shell
         os.environ.update(PATH=os.path.join(self.kept, "bin") + os.pathsep + os.environ["PATH"], FAKE_CONDA=self.kept,
                           PIP_NO_INDEX="1", PIP_FIND_LINKS=os.path.join(self.kept, "wheels"))
         self.addCleanup(lambda: os.path.exists(self.kept + "/broken") and os.remove(self.kept + "/broken"))
