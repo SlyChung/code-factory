@@ -326,8 +326,9 @@ def make_point(config, release, kit, repos, root_files, root_dirs, hooks_path_of
         if not os.path.isdir(d):
             absent += [] if first else [d]
             continue
-        keep(os.path.join(d, "CLAUDE.md"), False)
-        keep(os.path.join(d, ".claude"), True)
+        for name, tree in (("CLAUDE.md", False), (".claude", True)):
+            if not first or os.path.lexists(os.path.join(d, name)):        # a room is not the first install's: nothing in it is taken away
+                keep(os.path.join(d, name), tree)
     vault = config.vault_dir
     head = _git(vault, "rev-parse", "HEAD") if os.path.isdir(os.path.join(vault, ".git")) else None
     if head is None or head.returncode != 0:

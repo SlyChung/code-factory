@@ -258,6 +258,28 @@ anywhere else.
 - **A test is frozen once an inspector confirmed an order for a requirement it is tagged with,** and so is one the repository had before the
   factory's first order there. Until then it is anybody's to mend: a denied order's test may be in the branch by then.
 
+### Repairs and restarts (part 6, K1)
+
+- **The millwright files a repair of the kit and the kit applies it:** one diff with a test that fails without it, read by a second reader,
+  run through the suites and put back when they fail (`factory repair`). What no repair may touch, and how often one fault may be repaired,
+  is in `docs/build/OPEN.md` Q45.
+- **It asks for a restart instead of doing one** (`factory repair restart`). The millwright and the watcher are started again unasked, by a line
+  in the owner's crontab.
+
+### Putting a factory together (part 6, K2)
+
+- **One plan file and one command, from the owner's own shell:** `factory put-together plan.toml` checks the whole plan before it writes
+  anything, does all that needs root or a key, starts the millwright and ends. `--example` prints a plan, `--dry-run` says what it would do.
+  Run again, it goes on where it stopped.
+- **The millwright does the rest by the kit's list** (`factory step`), one step at a time, each read back. The other agents start when the
+  owner types `factory up`.
+- **Closed paths:** `[reach] closed` in `factory.toml` names folders no agent reads, writes or runs in. So is every other factory on the machine, its
+  ports and its sessions, unasked. `factory check reach` looks through each room, its environment, its clones and the crontab for what leads
+  there, and lists what it cannot prove.
+- **Another factory on the machine is left as it was,** the machine-wide settings its own `factory verify` reads included.
+- **Limit: the fence reads a command's text.** A path a program works out as it runs is not seen, and a spelling the rule does not know may be judged
+  wrongly either way. `method/how-the-factory-works.md`, which every charter has its agent read, carries the rule for the rest.
+
 ### Caught up with v21.11 (part 1, K1)
 
 - **`main` at v21.11 is merged in.** The two rules on carried tasks are one: a goal of a phase with no lists gives a task on
@@ -348,6 +370,8 @@ Nothing else here reaches a factory: the rest is the kit's own tests.
 | What every quick run holds | `run_tests.py` `CORE` | 4 files |
 | What covers a folder besides the tests that name its files | `run_tests.py` `COVERS`, `RULES`, `WHOLE_FOR` | by folder |
 | A file recorded at this or more runs a class a piece | `run_tests.py` `SPLIT_AT` | 15 s |
+| The paths no agent reaches | `[reach] closed` | none, and every other factory on the machine |
+| How long a restart waits for the turns under way | `repair.settle_minutes` | 30 |
 | The number of workers | `run_tests.py --workers` | the machine's cores |
 | How long after its writing a file of the board is read again regardless | `bin/board.py` `SETTLED_NS` | 2 s |
 | How often the monitor's cost figures read the picked orders again when the board's log has not moved | `monitor/collector/order_costs.py` `AGAIN` | 2 s |

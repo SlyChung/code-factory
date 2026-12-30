@@ -94,6 +94,7 @@ def looked(config, now, later, start, sessions):
         st.pop("stuck", None)
         if ran is None and together.read_state(config) is not None and not restarts.no_start(config):      # put together, not started yet:
             later += [(kind, None) for kind in restarts.pending(config, now)]                      # what the millwright asks for is done all the same
+            together.tell_again(config)
         if down is None and st.get("told") and now - max(st.get("starts") or [0]) > HOUR:
             st.pop("told")
     elif restarts.quiet(config):

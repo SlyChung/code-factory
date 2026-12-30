@@ -126,6 +126,10 @@ The whole protocol is `mail/PROTOCOL.md` in the kit.
 
 ## The factory itself
 
+**A folder the owner closed, and another factory on the machine, are out of bounds:** never read, write, run or work out a path
+into one, nor use its ports or its sessions. The fence refuses what it can read of a command; the rest is yours to keep. What you
+need from there you ask the owner for, by letter.
+
 **Agents never edit the kit.** The hooks, the fence, the commands and these pages change only in the kit's
 own repository. **A problem with any of them is a letter to the factory's `issues` mailbox asking `a fix in the kit`**,
 not a fix and not a work order. The millwright diagnoses it.

@@ -789,7 +789,7 @@ def start_millwright(config, marks):
     if code == 3:                                # up already: its job as a letter
         path = fleetagent.file_letter(config, stem, "put-together", "Put this factory together",
                                       "a reply: once the list is done, or what stops it", JOB, next_free=True)
-        write_state(config, dict(read_state(config) or {}, untold=path))
+        owe(config, path)
         tell_again(config)                       # and the timer, each minute, where the line did not go in
     elif code:
         raise Wrong("the millwright did not start: %s" % (said or "factory-up exit %d" % code))
@@ -1175,28 +1175,52 @@ def tell_millwright(config, name, problem):
                                       next_free=True, sender="factory")
     except (lib().Refused, lib().Failed, OSError) as wrong:
         return "the millwright could not be told: %s" % wrong
-    st = read_state(config) or {}
-    st["untold"] = path
-    write_state(config, st)
+    owe(config, path)
     return tell_again(config)
+
+
+def owe(config, path):
+    """A letter the millwright is to be told of, the last one: a file of its own, since a repair writes it beside a step. None: told."""
+    at = os.path.join(folder(config), "untold")
+    if path is None:
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(at)
+        return
+    os.makedirs(folder(config), mode=0o700, exist_ok=True)
+    with open(at + ".new", "w", encoding="utf-8") as h:
+        h.write(path)
+    os.replace(at + ".new", at)
+
+
+def owed(config):
+    try:
+        with open(os.path.join(folder(config), "untold"), encoding="utf-8") as h:
+            return h.read() or None
+    except FileNotFoundError:
+        return None
+
+
+def alone(config):
+    """Whether this factory was put together, or is being, and has not run yet: no watcher tells the millwright of a letter."""
+    import restarts
+    return read_state(config) is not None and restarts.was_running(config) is None
 
 
 def tell_again(config):
     """The line that a letter lies there, typed until it went in: no watcher delivers one that is owed. -> why not yet, or None."""
     import fleetagent
     import repair
-    st = read_state(config) or {}
-    if not st.get("untold") or st.get("asked"):
+    path = owed(config)
+    if not path or (read_state(config) or {}).get("asked"):
         return None
     try:
-        said = fleetagent.poke(config, repair.millwright(config), None, st["untold"])
+        said = fleetagent.poke(config, repair.millwright(config), None, path)
     except (lib().Refused, lib().Failed, OSError) as wrong:
         said = str(wrong)
     if not said.startswith("poked"):
         return "the millwright is not told yet, and the timer tries again each minute: %s" % said
-    st = read_state(config) or {}
-    st.pop("untold", None)
-    write_state(config, st)
+    if owed(config) == path:                     # else a later one came meanwhile
+        owe(config, None)
     return None
 
 
@@ -1231,6 +1255,9 @@ def ask_step(config, name, wait=None, pause=time.sleep, clock=time.monotonic):
     why = halt.door(config)
     if why:
         refuse(why)
+    why = restarts.no_start(config)              # the kit does no step then
+    if why:
+        refuse("%s: with the same plan, `factory put-together` does it, and the list goes on" % why)
     order = [n for n, _, _ in STEPS]
     if name != "next" and name not in order:
         refuse("%r is no step (%s)" % (name, ", ".join(order)))
@@ -1242,7 +1269,7 @@ def ask_step(config, name, wait=None, pause=time.sleep, clock=time.monotonic):
         if name not in steps_done(st) and name != due:
             refuse("%s comes after %s, which has not passed: no step is skipped" % (name, due))
         st["asked"], st["asked_at"] = name, time.time()
-        st.pop("untold", None)                   # it goes on: nothing is left to tell it
+        owe(config, None)                        # it goes on, and its own turn's end shows it what lies in issues
         write_state(config, st)
         if "CLAUDECODE" not in os.environ:       # the owner's own shell may begin the kit's work; an agent's waits for the timer
             restarts.spawn(config, "together")

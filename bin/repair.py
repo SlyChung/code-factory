@@ -1091,8 +1091,13 @@ def millwright(config):
 
 def tell_millwright(config, slug, subject, text, asking="a reply: your report, by its command"):
     """One letter in `issues`, which is an order on the millwright's list at once. -> its path, or None with none."""
+    import together
     stem = millwright(config)
-    return None if stem is None else letter(config, stem, slug, subject, asking, text)
+    path = None if stem is None else letter(config, stem, slug, subject, asking, text)
+    if path and together.alone(config):          # v2.0.0 (part 6, K2)
+        together.owe(config, path)
+        together.tell_again(config)
+    return path
 
 
 # ---------------------------------------------------------------- repairs filed

@@ -242,3 +242,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   settings no longer name `put-together`, so an older factory's `factory verify` still passes beside a new one; conda's `base` is refused for a room.
 - 2026-12-30 part 6, K2, review 26: 3 findings, all fixed, each test failing first. A count to millions is refused as too large before the list of its
   numbers is made; an MCP server that answers nothing is started again by its step, not taken as up; a clone borrows no objects from where it came from.
+- 2026-12-30 part 6, K2, review 27: 4 findings, all fixed, each test failing first. While no watcher runs, the millwright is told of a letter about a repair
+  or a restart too; `factory step next` after the owner's `factory down` says what goes on with the list; `method/how-the-factory-works.md` carries the rule on
+  closed paths; the way back of a first install takes nothing out of a room. K1's and K2's CHANGELOG entries written.

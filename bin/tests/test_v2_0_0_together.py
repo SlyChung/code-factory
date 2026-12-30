@@ -451,6 +451,35 @@ class TheList(Base):
         self.assertEqual(poked.call_args.args[1], "millwright")
         self.assertIn("step-one", poked.call_args.args[3])
 
+    def test_a_letter_about_a_repair_is_told_too(self):
+        """No watcher runs before the owner's first start, and the millwright ended its turn to wait for that letter."""
+        import fleetagent
+        import lookout
+        import repair
+        import restarts
+        for state in ({"begun": 1}, {"begun": 1, "ended": 2}):
+            config, lines = self.config(), []
+            together.write_state(config, state)
+            with mock.patch.object(fleetagent, "poke", lambda *a, **k: "poke owed to millwright (busy)"):
+                path = repair.tell_millwright(config, "repair-p1-applied", "Repair p1 is applied", "x")
+            with mock.patch.object(fleetagent, "poke", lambda *a, **k: lines.append(a[3]) or "poked toyworks-millwright"):
+                for _ in range(2):
+                    lookout.look(config, spawn=lambda c, kind: None, start=lambda: None, sessions={"toyworks-millwright"})
+                self.assertEqual(lines, [path])
+                restarts.repair.write_json(restarts.running_path(config), {"agents": []})             # it has run: the watcher tells it
+                repair.tell_millwright(config, "repair-p2-applied", "Repair p2 is applied", "x")
+            self.assertEqual(lines, [path])
+            os.remove(restarts.running_path(config))
+
+    def test_a_step_asked_for_after_the_owner_s_down(self):
+        import restarts
+        config = self.config()
+        together.write_state(config, {"begun": 1})
+        with mock.patch.object(restarts, "stopped", lambda c, name=restarts.EVERYONE: name == restarts.EVERYONE), \
+                self.assertRaisesRegex(together.lib().Refused, "with the same plan, `factory put-together`"):
+            together.ask_step(config, "next", wait=0)
+        self.assertNotIn("asked", together.read_state(config))
+
     def test_the_timer_waits_while_the_millwright_is_started(self):
         import restarts
         config, got = self.config(), []
@@ -479,7 +508,7 @@ class TheList(Base):
         together.write_state(config, {"begun": 1})
         with mock.patch.object(fleetagent, "poke", lambda *a, **k: "poke owed to millwright (not running)"):
             self.assertIn("not told yet", together.tell_millwright(config, "folders", None))
-        self.assertIn("-factory-", os.path.basename(together.read_state(config)["untold"]), "the kit's letter, not the owner's")
+        self.assertIn("-factory-", os.path.basename(together.owed(config)), "the kit's letter, not the owner's")
         lines = []
         with mock.patch.object(fleetagent, "poke", lambda *a, **k: lines.append(a[3]) or "poked toyworks-millwright"):
             for _ in range(2):                           # the timer, a minute later, and the next
@@ -491,13 +520,13 @@ class TheList(Base):
         with mock.patch.object(restarts, "factory_up", lambda c, args, env=None: (3, "")), \
                 mock.patch.object(fleetagent, "poke", lambda *a, **k: "poke owed to millwright (busy)"):
             together.start_millwright(config, restarts.asked(config))
-        self.assertIn("put-together", together.read_state(config)["untold"], "the owner's command, with the millwright up and busy")
+        self.assertIn("put-together", together.owed(config), "the owner's command, with the millwright up and busy")
 
     def test_a_server_that_answers_nothing_is_not_up(self):
         import factory_up_settings
         import fleetagent
         import restarts
-        config = self.config()
+        config = self.config(more="[ports]\nmcp = 9472\n")
         with mock.patch.object(fleetagent, "tmux_sessions", lambda: {config.mcp["tmux_session"]}), \
                 mock.patch.object(factory_up_settings, "listening", lambda c: False), \
                 mock.patch.object(restarts, "restart_mcp", lambda c, marks: "nothing answers"):
@@ -697,7 +726,11 @@ class TheList(Base):
         notes = os.path.join(config.vault_dir, "Not\u00e9s.md")               # the owner's, there before
         with open(notes, "w") as h:
             h.write("x")
+        room = os.path.join(config.root, "shop")               # made with the space in it, before the install
+        os.makedirs(os.path.join(room, "store"))
         folder = wayback.make_point(config, "v2.9.0", kit, [], [], [], lambda d: None, **self.first)[0]
+        os.makedirs(os.path.join(room, ".claude"))
+        open(os.path.join(room, "CLAUDE.md"), "w").close()
         work, page = (os.path.join(config.root, *p) for p in (("dock", "pier", "a.py"), ("vault", "New.md")))
         for path in (work, page):
             os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -710,6 +743,7 @@ class TheList(Base):
         self.assertTrue(os.path.isdir(folder), "and the point is kept")
         wayback.restore(wayback.read_point(folder), folder, out=lambda *a: None)
         self.assertTrue(os.path.isfile(work), "a room is not the install's to take away")
+        self.assertEqual(sorted(os.listdir(room)), [".claude", "CLAUDE.md", "store"])
         self.assertFalse(os.path.exists(page))
         self.assertTrue(os.path.isfile(notes), "nor is what was in the vault before it")
     first = {"first": True}
