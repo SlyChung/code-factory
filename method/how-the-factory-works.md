@@ -133,6 +133,9 @@ not a fix and not a work order. The millwright diagnoses it.
 **Installing is the owner's,** through the `factory` commands. **No agent stops, starts or reconfigures
 the factory.**
 
+**The owner's keys and records under the tools folder are never opened,** by a command or by a script of yours. The read
+hook refuses what it can see in a command; for the rest, this is the rule.
+
 ## Agent rules
 
 **An agent's `CLAUDE.md` is one line importing its overlay; the overlay's first line imports its type's

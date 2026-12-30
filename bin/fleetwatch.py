@@ -1389,6 +1389,20 @@ def monitor_pass(config, now):
         return [("monitor", "the monitor's pass failed: %s" % type(problem).__name__)]
 
 
+def tracker_pass(config, now):
+    """v2.0.0 (part 5, K1): what waits for the owner's tracker, sent by a process of its own beside the watcher: a
+    tracker that takes a minute to answer holds no turn. Whatever the usage gate says, as it uses no tokens; not in a
+    halt. -> [(stem, outcome)]; a failure is one line, and the turn goes on."""
+    try:
+        import tracker
+        out = tracker.start_pass(config, now)
+        own_failure("tracker")
+        return out
+    except Exception as problem:
+        own_failure("tracker", problem)
+        return [("tracker", "the tracker's pass failed: %s" % type(problem).__name__)]
+
+
 def offers_back(config, now, why="gate"):
     """v21.5 (K1): the gate is shut, so a pick of the orders a trade was told of is refused: told again once it opens,
     and the time until then is not counted against anyone. v21.7: and at a halt's start, as the loop's first pass after
@@ -1567,6 +1581,8 @@ def main(argv):
             for stem, outcome in repair_pass(config, now):       # v20.5: halted or not
                 print("%-6s %-14s %s" % ("repair", stem, outcome))
         halted = not dry and halt.read(config) is not None    # V20, the halt (H2): no pass, the fresh pass included
+        for stem, outcome in tracker_pass(config, now) if not (dry or halted) else ():      # v2.0.0: gated or not
+            print("%-6s %-14s %s" % ("notice", stem, outcome))
         if not halted and not dry and gate_is_shut(config, now):     # as the loop: a shut gate runs no pass
             print("the usage gate is shut: no pass runs")
             offers_back(config, now)
@@ -1624,6 +1640,8 @@ def main(argv):
             said("monitor", monitor_pass(config, now))           # K1 (first-day faults): halted or not
             said("repair", repair_pass(config, now), every_line=True)     # v20.5: a repair window's limit, halted or not
             halted = halt.read(config) is not None    # V20, the halt (H2): no pass runs, the fresh pass included
+            if not halted:
+                said("notice", tracker_pass(config, now))        # v2.0.0: gated or not
             wait = False
             if not halted and not gate_is_shut(config, now):         # v21.6 (K1): a hold due to lift is checked first
                 lines, wait = check_pass(config, now)

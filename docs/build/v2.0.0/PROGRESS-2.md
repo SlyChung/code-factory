@@ -187,3 +187,14 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   so that no version leaves one out in silence.
 - 2026-12-30, K1, review 17: 1 finding, real, its test failing before the fix. A repository in an agent's folder that is no space is named to
   the owner as he signs a phase closed or 1.0.0: it is in no version. Decided: named, not refused, for it may be no part of the project.
+- 2026-12-30: PR 79, review 18 on `1dde3d3b`: clear; its full run passed, 796 pieces, 5 skipped. PR 81 (the tracker) went into `v2-dev` as it
+  ended, so `v2-dev` was taken in again: the plan, the signed pages' record and their hashes kept both sides.
+- 2026-12-30: reviews 19, 20 and 21, of that join: `outgoing.secret_files` looked for `.env` files in an agent's folder and one below it,
+  and a space may be deeper, so a secret of its own could be sent to the tracker. Two fixes that named more places each left some out
+  (a folder between, a worktree, a repository in another). Decided: every `.env` file anywhere in an agent's folder is read, but for
+  installed packages'; `docs/tracker.md` says so (1 test, failed on the code before). Review 22: 4 findings on that; one further down
+  that is no text held back every notice, and is now passed over (1 test, failed on the code before); links, folders nobody can list and
+  what a retired agent left are limits, written in `docs/tracker.md`.
+  Review 23: 2 findings, both fixed (1 test, failed on the code before): a space's own `.env`, one in a hidden folder and one in
+  capitals hold back a text too when they cannot be read. Review 24: 3 findings, all fixed (3 tests, failed on the code before): an odd
+  link hid the folders beside it, a sample named in capitals was read, and a file in a folder nobody may enter was left out.

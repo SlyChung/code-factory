@@ -350,6 +350,14 @@ DEFAULTS = {
     "halt": {                            # V20, the halt addendum (H3)
         "grace_minutes": 10,             # after `factory halt`, a turn under way has this long before the watcher names
     },                                   # each session still working (nothing interrupts it: the CLI's interrupt is not used)
+    "tracker": {                         # v2.0.0 (part 5, K1): the owner's tracker (docs/tracker.md); unset, there is none
+        "adapter": None,                 # "mcp": an MCP server over HTTP, the one adapter there is
+        "url": None,                     # its address; {key} in it is the key, for a tracker that takes it so
+        "key_header": "Authorization",   # the header that carries the key ("" for none)
+        "key_value": "Bearer {key}",
+        "timeout_seconds": 90,           # an answer is waited for this long
+        "mail_after_minutes": 30,        # a notice waiting longer goes to the owner's mailbox instead
+    },
     "repair": {                          # v20.5: the millwright's repair of the installed kit
         "window_minutes": 60,            # a repair window `factory repair open` opens without --minutes closes after this
     },
@@ -394,6 +402,7 @@ WHEN_SET = {
     ("board", "extra_places_max"): int, ("board", "inspector_rulings"): int,
     ("board", "phase_check_where"): str,
     ("runs", "notice_cmd"): list,
+    ("tracker", "adapter"): str, ("tracker", "url"): str,
 }
 ALSO = {("monitor", "device_days"): ("never",)}
 # the settings whose reader falls back to its default on a value it cannot take, by design: the usage gate keeps working
@@ -422,7 +431,42 @@ def check_kinds(data, path):
             else:
                 ok = isinstance(value, want)
             if not ok:
-                raise ConfigError("%s: %s.%s is %s, not %r" % (path, table, key, KIND_WORDS[want], value))
+                raise ConfigError("%s: %s.%s is %s%s" % (path, table, key, KIND_WORDS[want],
+                                                       "" if table == "tracker" else ", not %r" % (value,)))
+
+
+# v2.0.0 (part 5, K1): the operations of [tracker], each a table {tool, args} and what its answer or its find is read by:
+# (the {names} its args may use, the names of them it must use one of, the paths it must give, those it may)
+TRACKER_OPS = {
+    "progress": (("text", "key"), ("text",), (), ()),
+    "notice": (("key", "title", "text"), ("text",), (), ("id",)),
+    "kit": (("key", "title", "text"), ("text",), (), ("id",)),
+    "takedown": (("id", "key"), ("id", "key"), (), ()),
+    "deliveries": ((), (), ("list", "id"), ("title", "by")),
+    "fetch": (("id",), ("id",), ("document",), ()),
+    "close": (("id", "line"), ("id",), (), ()),
+    "refuse": (("id", "line"), ("id",), (), ()),
+}
+TRACKER_FINDS = ("notice", "kit")        # may say how a post whose answer was lost is looked for: [tracker.notice.find]
+TRACKER_NAME = re.compile(r"\{([a-z_]+)\}")
+
+
+def tracker_sends(value):
+    """Whether an operation's args hold only what can be sent: TOML's dates and times, and its inf and nan, cannot be."""
+    if isinstance(value, dict):
+        return all(map(tracker_sends, value.values()))
+    if isinstance(value, list):
+        return all(map(tracker_sends, value))
+    return isinstance(value, (str, int)) or isinstance(value, float) and value - value == 0
+
+
+def tracker_names(value):
+    """The {names} used anywhere in an operation's args."""
+    if isinstance(value, dict):
+        return {n for v in value.values() for n in tracker_names(v)}
+    if isinstance(value, list):
+        return {n for v in value for n in tracker_names(v)}
+    return set(TRACKER_NAME.findall(value)) if isinstance(value, str) else set()
 
 
 # v15.4 (K3): the compaction window Claude Code takes (autoCompactWindow); it ignores any other value without a word
@@ -744,6 +788,9 @@ class Config:
                 os.path.realpath(self.at_root(door)).startswith(os.path.realpath(tools) + os.sep)):
             raise ConfigError("%s: monitor.front_door_secret_file %r is a path under layout.tools_dir, where no agent's "
                               "lane reaches (the write fence keeps it as it keeps the devices record)" % (self.path, door))
+        import copy
+        self.tracker = copy.deepcopy(self.section(data, "tracker"))      # v2.0.0 (part 5, K1)
+        self.check_tracker()
         # launcher.plugin_dirs left out: the kit's mod while the monitor is on, as docs/build/factory.toml.md says (the
         # review of #4: the code gave none, and every agent read "no heartbeat"); an explicit [] still means none
         if "plugin_dirs" not in (data.get("launcher") or {}):
@@ -1040,6 +1087,95 @@ class Config:
             raise ConfigError("%s: watch.alarm_cmd is a list: the command, then its arguments (run without a shell, the "
                               "alarm's line added as the last argument)" % self.path)
         self.check_owner_mailbox("mailbox" in owner)
+
+    def check_tracker(self):
+        """v2.0.0 (part 5, K1): [tracker], whole or refused: a wrong table found here is one never found by a post."""
+        t = self.tracker
+
+        def no(what):
+            raise ConfigError("%s: tracker.%s (docs/tracker.md)" % (self.path, what))
+        tools = self.at_root(self.layout["tools_dir"])
+        # a refusal never repeats what may be the key itself, put in the wrong place
+        t.setdefault("key_file", self.layout["tools_dir"] + "/tracker/tracker.key")
+        if not (isinstance(t["key_file"], str) and os.path.dirname(os.path.realpath(self.at_root(t["key_file"]))) ==
+                os.path.join(os.path.realpath(tools), "tracker")):
+            no("key_file is a file in <layout.tools_dir>/tracker, the folder the read hook closes to every agent")
+        import never_served
+        if not never_served.secret_name(os.path.basename(t["key_file"])):
+            no("key_file is a name the factory's MCP server never serves, like tracker.key")
+        for key in t:
+            if key not in DEFAULTS["tracker"] and key != "key_file" and key not in TRACKER_OPS:
+                no("%s is no setting of the tracker's" % key)
+        for key, least, most in (("timeout_seconds", 1, 600), ("mail_after_minutes", 0, 1440)):
+            if not least <= t[key] <= most:
+                no("%s %r is a number from %d to %d" % (key, t[key], least, most))
+        if t["key_header"] and not re.fullmatch(r"[A-Za-z0-9!#$%&'*+.^_`|~-]+", t["key_header"]):
+            no("key_header is a header name, like Authorization")
+        if not (t["key_value"].isascii() and t["key_value"].isprintable()):
+            no("key_value is one line of plain characters, {key} where the key goes")
+        if t["adapter"] is None:
+            if len(t) > len(DEFAULTS["tracker"]) + 1 or t["url"] is not None:
+                no("adapter is not set, and the rest of the table is: set adapter = \"mcp\", or take the table out")
+            return
+        if not (t["key_header"] and "{key}" in t["key_value"] or "{key}" in (t["url"] or "")):
+            no("key_value has no {key}, nor has url: the key itself is in its own file, never here")
+        if t["adapter"] != "mcp":
+            no("adapter is \"mcp\", an MCP server over HTTP: the one adapter the kit has")
+        from urllib.parse import urlsplit
+        try:
+            url = urlsplit(t["url"] or "")
+            host, _ = url.hostname, url.port
+        except ValueError:
+            host = None
+        if not host or not t["url"].isascii() or not t["url"].isprintable() or " " in t["url"] or set("@{") & set(url.netloc) or url.fragment:
+            no("url is the tracker's address, like https://tracker.example.invalid/mcp")
+        if url.scheme != "https" and not (url.scheme == "http" and host in ("127.0.0.1", "::1", "localhost")):
+            no("url is https: the key goes over it (plain http only to this machine's own address)")
+        for name in ("progress", "notice", "takedown"):
+            if name not in t:
+                no("%s is required: [tracker.%s] with its tool and args" % (name, name))
+        given = [n for n in ("deliveries", "fetch", "close") if n in t]
+        if given and len(given) < 3 or "refuse" in t and not given:
+            no("deliveries, fetch and close come together or not at all (refuse only with them)")
+        for name in TRACKER_OPS:
+            if name in t:
+                self.check_tracker_op(name, t[name], *TRACKER_OPS[name], no=no)
+        if "id" in tracker_names(t["takedown"]["args"]) and "id" not in t["notice"]:
+            no("notice needs id, the path in its answer to what [tracker.takedown] calls {id}")
+        if "key" in tracker_names(t["takedown"]["args"]) and "key" not in tracker_names(t["notice"]["args"]):
+            no("notice.args must use {key} for [tracker.takedown] to name it by")
+
+    @staticmethod
+    def check_tracker_op(name, op, may, must, paths, more, no):
+        if not isinstance(op, dict):
+            no("%s is a table: [tracker.%s] with its tool and args" % (name, name))
+        finds = name in TRACKER_FINDS
+        for key in op:
+            if key not in ("tool", "args") + paths + more + (("find",) if finds else ()):
+                no("%s.%s is no setting of it" % (name, key))
+        op.setdefault("args", {})
+        if not isinstance(op.get("tool"), str) or not op["tool"]:
+            no("%s.tool is the name of one of the tracker's tools" % name)
+        if not isinstance(op["args"], dict):
+            no("%s.args is a table: what the tool is given" % name)
+        if not tracker_sends(op["args"]):
+            no("%s.args holds a date, a time or no number at all: put it in quotes" % name)
+        used = tracker_names(op["args"])
+        if used - set(may):
+            no("%s.args uses {%s}; it may use %s" % (name, "}, {".join(sorted(used - set(may))),
+                                                    ", ".join("{%s}" % n for n in may) or "none"))
+        if must and not used & set(must):
+            no("%s.args must use %s" % (name, " or ".join("{%s}" % n for n in must)))
+        for key in paths + more:
+            if key in paths and key not in op or key in op and not (isinstance(op[key], str) and op[key]):
+                no("%s.%s is the path of it in the tool's answer, like task.id" % (name, key))
+        if finds and "find" in op:
+            find = op["find"]
+            if not (isinstance(find, dict) and "find" not in find):
+                no("%s.find is a table: tool, args and id" % name)
+            Config.check_tracker_op(name + ".find", find, ("key",), ("key",), ("id",), (), no)
+            if "key" not in used:
+                no("%s.args must use {key} for find to look for it" % name)
 
     def check_version(self, project):
         """v2.0.0 (part 1, K7): the version the project arrives with, and what the owner wants of its 1.0.0."""

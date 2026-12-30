@@ -128,16 +128,33 @@ def owner_records(config):
     mcp = (getattr(config, "mcp", None) or {}).get("secret_file")     # the first review: the MCP server's secret too
     if mcp:
         out.add(os.path.realpath(config.at_root(mcp)))
+    key = (getattr(config, "tracker", None) or {}).get("key_file")     # v2.0.0 (part 5, K1): the tracker's key, and
+    if isinstance(key, str):                                           # what is up there, which no way back takes down
+        out.add(os.path.realpath(config.at_root(key)))
+    out.add(os.path.realpath(os.path.join(tools, "tracker", "posts.json")))
     return out
+
+
+def owner_folders(config):
+    """v2.0.0 (part 5, K1): the folders that are an owner record whole: the tracker's (an older key, what a stopped command
+    left, what a pass is writing now). Never copied, and never looked into on the way back."""
+    return [os.path.realpath(os.path.join(config.at_root(config.layout["tools_dir"]), "tracker"))]
+
+
+def _left_out(d, names, owners, folders):
+    """What of a folder a point does not copy."""
+    return {x for x in names if x == "__pycache__" or os.path.realpath(os.path.join(d, x)) in owners | set(folders)}
 
 
 def _kept_under(point, top):
     """v21.1: the live owner records under a folder (or the record itself): each a plain file at its own stored path,
     no link on the way (owner_problems refuses the way back before anything else)."""
     real_top = os.path.realpath(top)
-    return {p for p in point.get("owner_records") or ()
-            if (p == real_top or p.startswith(real_top + os.sep)) and os.path.isfile(p) and not os.path.islink(p)
-            and os.path.realpath(p) == p}
+    folders = {p for p in point.get("owner_folders") or () if p.startswith(real_top + os.sep) and os.path.isdir(p)
+               and os.path.realpath(p) == p}
+    return folders | {p for p in point.get("owner_records") or ()
+                      if (p == real_top or p.startswith(real_top + os.sep)) and os.path.isfile(p) and not os.path.islink(p)
+                      and os.path.realpath(p) == p and not any(p.startswith(f + os.sep) for f in folders)}
 
 
 def _under(path, top):
@@ -210,6 +227,8 @@ def _clear(path, kept):
     real = os.path.realpath(path)
     holders = _holders(path, kept)
     for d, dirs, names in os.walk(real, topdown=False):
+        if any(d == k or d.startswith(k + os.sep) for k in kept):
+            continue                              # in a folder kept whole
         for n in names:
             p = os.path.join(d, n)
             if os.path.islink(p) or p not in kept:
@@ -218,7 +237,7 @@ def _clear(path, kept):
             p = os.path.join(d, n)
             if os.path.islink(p):
                 os.remove(p)
-            elif p not in holders:
+            elif p not in holders and p not in kept:
                 shutil.rmtree(p)
 
 
@@ -281,7 +300,7 @@ def make_point(config, release, kit, repos, root_files, root_dirs, hooks_path_of
     owners = owner_records(config)               # v21.1: never copied, never rolled back
 
     def ignore(d, names):
-        return {x for x in names if x == "__pycache__" or os.path.realpath(os.path.join(d, x)) in owners}
+        return _left_out(d, names, owners, owner_folders(config))
 
     def keep(path, tree):
         nonlocal n
@@ -337,7 +356,7 @@ def make_point(config, release, kit, repos, root_files, root_dirs, hooks_path_of
         "repos": {r: hooks_path_of(r) for r, _ in repos},
         "root": [{"path": p, "mode": mode, "text": _text(p)} for p, mode in root_files],
         "root_dirs": [d for d in root_dirs if not os.path.isdir(d)],
-        "saved": saved, "absent": absent, "owner_records": sorted(owners),
+        "saved": saved, "absent": absent, "owner_records": sorted(owners), "owner_folders": owner_folders(config),
         "sessions": sorted(config.session(s) for s in config.agents),
     }
     with open(os.path.join(tmp, "point.json"), "w", encoding="utf-8") as h:
@@ -462,6 +481,17 @@ def _held(point, d):
     return held
 
 
+def left_open(point, commit):
+    """v2.0.0 (part 5, K1): the keys kept in a folder that the release gone back to does not close -> [a line]."""
+    hook = _git(point["kit"], "show", "%s:hooks/read_fence/hook.py" % commit)
+    if "tracker/tracker.key" in hook.stdout:
+        return []
+    keys = [os.path.join(d, n) for d in point.get("owner_folders") or () if os.path.isdir(d) for n in sorted(os.listdir(d))
+            if not n.startswith("posts.json") and not n.endswith(".lock")]      # what else is there is one
+    return ["%s: the release gone back to does not keep agents from it: delete it, and revoke the key at your tracker"
+            % ", ".join(keys)] if keys else []
+
+
 def plan(point, folder):
     out = ["go back from the install of %s to %s:" % (point["to"], point["from"])]
     commit, words = kit_target(point)
@@ -503,6 +533,7 @@ def plan(point, folder):
             held = _held(point, d)
             out.append("  %s kept (sudo): it holds the registry of %s" % (d, ", ".join(held)) if held
                        else "  %s taken away (sudo)" % d)
+    out += ["  " + line for line in left_open(point, commit)]
     out.append("  %s taken away, once all of that is done" % folder)
     return out
 
@@ -733,6 +764,8 @@ def restore(point, folder, out=print, lost=()):
             sudo(["rm", "-rf", "--", d])
             out("taken away (sudo): %s" % d)
     shutil.rmtree(folder)
+    for line in left_open(point, target):
+        out(line)
     out("back at %s: factory.toml says %s and the kit is at %s; factory up starts it" % (
         point["from"], point["from"], _git(kit, "rev-parse", "HEAD").stdout.strip()[:12]))   # read back again
 
