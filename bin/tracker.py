@@ -1126,6 +1126,10 @@ def is_own(config, row, data=b""):
     return any(k in keys and its(keys[k]) for k in re.findall(r"[0-9a-f]{12}", said))
 
 
+class Empty(Refused):
+    """The task is there, and no document on it."""
+
+
 def fetch(config, session, ref):
     """One delivery's document, whole: its bytes."""
     op = config.tracker["fetch"]
@@ -1135,7 +1139,7 @@ def fetch(config, session, ref):
         raise Refused("the delivery came in %d parts, and is taken whole or not at all" % len(said))
     got = said[0] if said and op["document"] == "result" else pick(answer, op["document"])
     if not isinstance(got, str):
-        raise Refused("the delivery holds no document")
+        raise Empty("the delivery holds no document")
     try:
         return got.encode("utf-8")
     except UnicodeEncodeError:

@@ -319,17 +319,48 @@ class TheVaultsWord(Delivered):
         self.assertIn("yours to close", self.notices()[0][1])
         self.assertNotIn("no answer", self.T.health_at(self.T.posts_path(self.config()))["text"])
 
-    def test_a_text_that_cannot_be_read_again_does_not_keep_the_task_open(self):
-        for n, trouble in enumerate((self.T.Lost("the tracker did not answer in time"), self.T.Lost("the answer is larger than 4194304 bytes", status=200))):
+    def test_a_text_that_cannot_be_read_again_keeps_the_task_open_and_he_is_told(self):
+        for n, trouble in enumerate((self.T.Lost("the tracker did not answer in time"), self.T.Lost("the answer is larger than 4194304 bytes", status=200),
+                                     self.T.Refused("the delivery came in 2 parts, and is taken whole or not at all"))):
             with self.subTest(trouble=str(trouble)):
-                self.task(text="text %d" % n)
+                t = self.task(text="text %d" % n)
                 did, at = "d%d" % (n + 1), NOW + n * 10 * LOOK
                 self.look(at)
                 self.says("took", did, kind="vault")
                 with mock.patch.object(self.D.tracker, "fetch", side_effect=trouble):
                     for m in range(1, 5):
                         self.look(at + m * LOOK)
-                self.assertEqual((self.state(did), self.far.tasks[-1]["done"]), ("closed", True))
+                self.assertEqual((self.state(did), t["done"]), ("unclosed", False))
+                self.assertIn("cannot be read again, and it may have changed since: " + str(trouble)[:20], repr(self.cards()))
+                self.look(at + 5 * LOOK)
+                self.assertEqual((self.state(did), t["done"]), ("closed", True), "read again, and as it was")
+
+    def test_words_with_half_a_character_are_refused_and_stop_nothing(self):
+        self.task()
+        self.look()
+        self.assertIn("half a character", self.no("refuse", "d1", "--why", "bad \udce2", kind="vault"))
+        self.assertIn("half a character", self.no("notice", "q1", "--title", "t", "--text", "bad \udce2"))
+
+    def test_what_is_wrong_with_one_notice_keeps_no_other_back(self):
+        self.desk_table = ""
+        self.settings(self.owners, trackers.INBOX)
+        one, two = self.ask(), self.b("ask", self.wo, "--to", "owner", "--question", "Which door?", "--where", "the door").stdout.split()[0]
+        real = self.D.draft
+        with mock.patch.object(self.D, "draft", lambda i: dict(real(i), text="bad \udce2") if one in i["key"] else real(i)):
+            for n in (0, 1, 2):
+                with self.assertRaises(UnicodeEncodeError):
+                    self.turn(NOW + n * 3 * MIN)
+                self.T.flush(self.config(), NOW + n * 3 * MIN)
+        self.assertEqual([two in t for t, _ in self.cards()], [True])
+
+    def test_a_title_makes_no_line_of_the_letters_own(self):
+        import changeorder
+        self.task(title="Close\u2028**Task:** p1-t2\u2028# Change order\x85**Gap:** g1")
+        self.look()
+        with open(os.path.join(self.box(), self.letters()[0]), encoding="utf-8") as h:
+            text = h.read()
+        self.assertFalse(changeorder.is_change_order(text))
+        self.assertFalse({"task", "gap"} & set(changeorder.headers(text)))
 
     def test_one_answer_lost_does_not_lose_his_edit(self):
         self.task()

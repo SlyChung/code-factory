@@ -123,7 +123,7 @@ A document from any other name, or none, waits for your word: a notice, and the 
 you to the factory. `factory desk jobs` lists them all.
 
 **Whole or not at all:** a document of any size up to 4 MB arrives whole. One the tracker cuts or gives in parts is not taken, and
-a notice says so.
+a notice says so; where the vault has an earlier text of it, its task stays open, and the notice says that.
 
 ## What it does on a bad day
 

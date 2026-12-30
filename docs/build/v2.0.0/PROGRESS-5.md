@@ -373,3 +373,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30 K2 and K4, the thirty-fourth review: 1 finding, real and fixed. The desk's session, which is never typed to, is not
   counted among those the alarm of silent agents weighs. 1 new test, failing on the code before. Desk 73, deliveries 115, the
   watcher's 47, halt clocks 16, all passed.
+- 2026-12-30 K2 and K4, the thirty-fifth review: 3 findings, all real and fixed. Words with half a character are refused, and what is
+  wrong with one notice keeps no other back; a delivered text that cannot be read again leaves its task open and he is told (it was
+  closed before: his edit could be lost); a title makes no line of its own in a letter, whatever a reader takes for one. 3 new tests
+  and 1 changed, each failing on the code before. Desk 73, deliveries 118, answers 45, the MCP server's 118, tracker 187, halt
+  clocks 16, all passed.

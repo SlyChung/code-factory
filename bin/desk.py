@@ -550,13 +550,16 @@ def keep_up(config, now, broke=None, shut=lambda: False):
             del got["items"][key]
             out.append(("desk", "%s: settled" % key))
         for key, item in here.items():
-            entry = _entry(config, got, key, item, now)
-            settled = _past(config, entry["raised"], "settle_minutes", now)
-            if not entry.get("said") and settled and (item["plain"] or late(entry["raised"])):
-                entry["said"] = dict(draft(item), by="kit")
-                out.append(("desk", "%s: said in the kit's own words" % key))
-            if entry.get("said") and (settled or entry.get("posted")):
-                _post(config, entry, item, now)
+            try:
+                entry = _entry(config, got, key, item, now)
+                settled = _past(config, entry["raised"], "settle_minutes", now)
+                if not entry.get("said") and settled and (item["plain"] or late(entry["raised"])):
+                    entry["said"] = dict(draft(item), by="kit")
+                    out.append(("desk", "%s: said in the kit's own words" % key))
+                if entry.get("said") and (settled or entry.get("posted")):
+                    _post(config, entry, item, now)
+            except Exception as problem:          # what is wrong with one keeps no other back
+                broke.append((("item",), problem))
         if board.exists(config.vault_dir) and tracker.is_set(config) and "question" not in unread:
             try:
                 out += _line(config, got, late, now)
@@ -1219,10 +1222,13 @@ def _close(config, session, did, d):
     was = d["state"]
     try:
         there = tracker.fetch(config, session, d["id"])
-    except tracker.Trouble as why:
+    except tracker.Empty:
+        there = b""                               # none there: what was delivered stands
+    except tracker.Trouble as why:                # he may have changed it, and a closed task would hide that
         if _theirs(why) or _silent(config, did, was, d, why):
             raise
-        there = b""                               # none there, or none to be read: what was delivered stands
+        why = "its text cannot be read again, and it may have changed since: %s" % why
+        return why if _now(config, did, was, state="unclosed", why=why) and was != "unclosed" else None
     else:
         if d.pop("silent", None):
             _now(config, did, was, silent=None)
@@ -1342,6 +1348,10 @@ def run(argv, config, kind, now, out=print):
     if name not in MAY.get(kind, ("jobs",)):
         whose = " or the ".join(k or "owner" for k, names in MAY.items() if name in names)
         raise Refused("`factory desk %s` is the %s's" % (name, whose))
+    try:
+        "\n".join(argv).encode("utf-8")
+    except UnicodeEncodeError:
+        raise Refused("the words hold half a character: they are not whole UTF-8 text") from None
     opts, rest = _options(argv[1:], "--title", "--text", "--order", "--why")
     want = {"jobs": 0, "progress": 0, "idle": 0, "accept": 2, "decline": 2}.get(name, 1)
     need = {"notice": ("--title", "--text"), "progress": ("--text",), "refuse": ("--why",)}.get(name, ())
