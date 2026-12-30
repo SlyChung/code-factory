@@ -184,15 +184,14 @@ class TheFirstReview(Base):
         self.settings(rest='\n[agents.potters]\ntype = "trade"\nalso_dirs = ["kiln"]\n')
         self.assertIn("secret files", outgoing.refusal(self.config, "sign in with plainwords") or "")
 
-    def test_a_secret_in_a_space_two_folders_down(self):
-        for at in ("libs/shop", "libs/shop/web"):
-            os.makedirs(os.path.join(self.tmp, "builders", at))
-        for at, value in (("libs/shop", "plainwords"), ("libs/shop/web", "otherwords")):
+    def test_a_secret_in_or_above_a_repository_further_down(self):
+        self.settings(rest='\n[spaces.shop]\nroom = "builders"\ndir = "builders/libs/web/shop"\n')
+        os.makedirs(os.path.join(self.tmp, "builders", "old", "far", "kiln", ".git"))        # one no space names
+        for n, at in enumerate(("libs/web/shop", "libs/web/shop/app", "libs/web", "old/far/kiln")):
+            os.makedirs(os.path.join(self.tmp, "builders", at), exist_ok=True)
             with open(os.path.join(self.tmp, "builders", at, ".env"), "w") as h:
-                h.write("DB_PASSWORD=%s\n" % value)
-        self.settings(rest='\n[spaces.shop]\nroom = "builders"\ndir = "builders/libs/shop"\n')
-        for value in ("plainwords", "otherwords"):
-            self.assertIn("secret files", outgoing.refusal(self.config, "sign in with " + value) or "")
+                h.write("DB_PASSWORD=plainwords%d\n" % n)
+            self.assertIn("secret files", outgoing.refusal(self.config, "sign in with plainwords%d" % n) or "", at)
 
     def test_the_line_that_closes_a_delivery_is_read_too(self):
         self.settings(rest=trackers.INBOX)

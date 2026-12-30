@@ -35,8 +35,9 @@ class Unread(str):
 
 
 def secret_files(config):
-    """The factory's own files of secrets: the owner's records, and the .env files at the top of each folder of an
-    agent's and of each space, each folder in it, and the root."""
+    """The factory's own files of secrets: the owner's records, and the .env files at the top of the root and of each folder
+    of an agent's, of each repository in one, listed as a space or not, of the folders between, and of each folder in those."""
+    import spaces
     tools = config.at_root(config.layout["tools_dir"])
     owned = [config.tracker.get("key_file"), config.monitor.get("front_door_secret_file"), config.mcp.get("secret_file")]
     out = {config.at_root(p) for p in owned if p}
@@ -44,8 +45,10 @@ def secret_files(config):
     for a in config.agents.values():
         for folder in map(config.at_root, [a["dir"]] + list(a.get("also_dirs") or ())):
             tops |= {folder, os.path.join(folder, "*")}
-    for space in config.spaces.values():         # a space may be further down in its room than the folders above
-        tops |= {space["dir"], os.path.join(space["dir"], "*")}
+    for folder in [s["dir"] for s in config.spaces.values()] + [repo for repo, _ in spaces.unlisted(config)]:
+        while config.agent_of(folder):           # up to its room's own folder: a repository may be any way down in it
+            tops |= {folder, os.path.join(folder, "*")}
+            folder = os.path.dirname(folder)
     for top in tops:
         base, star = (os.path.dirname(top), "/*") if os.path.basename(top) == "*" else (top, "")
         for name in ENV_FILES:
