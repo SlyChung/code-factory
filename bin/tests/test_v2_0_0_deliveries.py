@@ -144,7 +144,14 @@ class TheOwners(Delivered):
         self.assertTrue(self.far.tasks[0]["done"])
 
     def test_a_strangers_task_with_the_same_text_never_takes_the_owners_after_afresh(self):
-        self.task(by="Mal Other")
+        for by in ("Mal Other", " Sam Shopkeeper", "Sam  Shopkeeper"):
+            with self.subTest(by=by):
+                self.anew()
+                self.far.tasks[:] = []
+                self._a_strangers_and_his(by)
+
+    def _a_strangers_and_his(self, by):
+        self.task(by=by)
         self.task()
         self.look()
         self.D.forget(self.config())

@@ -397,3 +397,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   its id and its title together, so a document whose task has the number of an old notice arrives; after `factory tracker afresh` a
   task takes a delivery the vault has only when it is the owner's or was posted by the same person, its own before any other. 3 new
   tests, each failing on the code before. Desk 73, deliveries 124, tracker 187, answers 45, halt clocks 16, all passed.
+- 2026-12-30 K2 and K4, the forty-first review: 1 finding, real and fixed. Whether a document is the owner's is judged once, from the
+  tracker's name as it came, and kept: a name with a space more took the owner's delivery after `factory tracker afresh`. The test of
+  the round before now has three names, failing on the code before with one of them. Desk 73, deliveries 124, tracker 187, answers
+  45, MCP 118, halt clocks 16, all passed.

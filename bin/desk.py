@@ -170,7 +170,7 @@ def _held_documents(config, got, inside=False):
         elif fits(d, d["by"]):
             about += ", posted by %s" % _short(d["by"])
         else:
-            about += ", posted by you" if d["state"] != "held" and _his(config, d["by"]) else ", posted by someone (the task says who)"
+            about += ", posted by you" if d["state"] != "held" and d.get("own") else ", posted by someone (the task says who)"
         if d["state"] == "held" and d["by"]:      # a name may look like the owner's and not be it
             about += ", a name that is not in tracker.owners"
         if d["state"] == "held":
@@ -719,7 +719,7 @@ def look(config, session, clock):
                 if d["still"] >= SILENT:                     # again between two looks
                     d.update(again=True, still=None)
             if d["state"] == "new":
-                d.update(title=_one_line(row["title"]), by=_one_line(row["by"]))
+                d.update(title=_one_line(row["title"]), by=_one_line(row["by"]), own=_his(config, row["by"]))      # by the name as it came: a space more is another's
         there = {str(row["id"]): row for row in rows}
 
         def old(d):                               # from when it was over, not from when its task was last there
@@ -811,7 +811,7 @@ def _again(config, did, data, moved=True):
         if not moved:
             return False
         his = lambda d, *said: was(d) in said and (d["by"], d["title"]) == (new["by"], new["title"])  # noqa: E731    (his word was on that)
-        mine = [d for d in same if d["ref"] is None and d.get("moved") and (_his(config, new["by"]) or d["by"] == new["by"]) and (      # never the owner's for a stranger's task
+        mine = [d for d in same if d["ref"] is None and d.get("moved") and (new.get("own") or not d.get("own") and d["by"] == new["by"]) and (      # never the owner's for a stranger's task
             was(d) in WITH_VAULT + ("filing", "closed") or his(d, "accepted", "declined")) or d["state"] == "gone" and his(d, "accepted")]
         if not mine:
             return False
@@ -838,7 +838,7 @@ def _another(config, did, was, stood):
         got["n"] = got.get("n", 0) + 1
         new = "d%d" % got["n"]
         got["deliveries"][new] = {"ref": d["ref"], "id": d["id"], "state": "new", "seen": d["at"], "at": d["at"], "after": did,
-                                  "title": d.get("title"), "by": d.get("by"), "lines": list(d.get("lines") or ())}      # they are on the task yet
+                                  "title": d.get("title"), "by": d.get("by"), "own": d.get("own"), "lines": list(d.get("lines") or ())}      # they are on the task yet
         for k in ("prior", "off", "again", "why", "silent", "mute", "tries", "sent", "unheard"):
             d.pop(k, None)
         d.update(ref=None, state="replaced", stood=stood)
@@ -955,7 +955,7 @@ def _step(config, session, did, row, clock):
         yes = was == "accepted" and asked         # what he said yes to
         bare, lined = _bare(data, lines)
         _put(_doc_path(config, did), data)
-        if not _now(config, did, state, state="deliver" if mine or yes else "held", digest=hashlib.sha256(data).hexdigest(), bare=bare, lined=lined, size=len(data), by=by, title=title, why=None,
+        if not _now(config, did, state, state="deliver" if mine or yes else "held", digest=hashlib.sha256(data).hexdigest(), bare=bare, lined=lined, size=len(data), by=by, own=mine, title=title, why=None,
                     said=None, words=None, package=None, let_in=yes and not mine or None, prior=None, silent=None, mute=None, again=None, order=None, made=None, tries=None, sent=None,
                     held=None if mine or yes else clock(), mark=None if mine or yes else secrets.token_hex(4), changed=True if not mine and not yes and was in ("held", "accepted") else None):
             return None                           # he answered meanwhile: seen to at the next look
