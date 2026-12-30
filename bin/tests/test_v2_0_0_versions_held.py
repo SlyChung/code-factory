@@ -31,7 +31,7 @@ class Session(Made):
         fleetfresh.read_lanes = lambda config, now: dict(self.lanes)
 
     def on(self, stem):
-        with open(os.path.join(self.root, "_tools", "launch", stem + ".env"), "w") as h:
+        with open(os.path.join(self.root, "_tools", "launch", stem + ".runs-on"), "w") as h:
             h.write(versions.prefix(self.config(), self.config().env_name(stem)) + "\n")
 
     def turn(self):
@@ -112,7 +112,7 @@ class UnderWay(Session):
         self.asked("clock==2.0", "--why", "a")
         import closing
         versions.work(self.config(), NOW)
-        path = os.path.join(self.root, "_tools", "launch", "builders.env")
+        path = os.path.join(self.root, "_tools", "launch", "builders.runs-on")
         os.utime(path, (NOW - 600, NOW - 600))
         versions.versions_pass(self.config(), NOW, start=lambda c: None, running=lambda s: False)
         self.assertIsNone(closing.waits(self.config(), self.board.load(self.vault), self.order(self.next), NOW))

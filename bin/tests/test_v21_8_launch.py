@@ -126,7 +126,7 @@ class Long(Real):
         self.run_up("restart", "store")
         with open(path) as h:
             self.assertNotIn("section-1", h.read())
-        self.assertEqual(sorted(os.listdir(folder)), ["store.env", "store.lock", "store.sh"])
+        self.assertEqual(sorted(os.listdir(folder)), ["store.lock", "store.runs-on", "store.sh"])
 
     def test_a_launch_file_that_cannot_be_written_starts_nothing(self):
         tools = self.config().at_root(self.config().layout["tools_dir"])

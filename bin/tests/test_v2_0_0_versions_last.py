@@ -133,7 +133,7 @@ class ReviewSeven(Made):
         versions.write_state(self.config(), state)
         os.makedirs(os.path.join(self.root, "_tools", "launch"), exist_ok=True)
         for stem in ("builders", "readers"):
-            with open(os.path.join(self.root, "_tools", "launch", stem + ".env"), "w") as h:
+            with open(os.path.join(self.root, "_tools", "launch", stem + ".runs-on"), "w") as h:
                 h.write(versions.prefix(self.config(), self.config().naming["env_prefix"] + stem + "__1") + "\n")
         with mock.patch.object(fleetfresh, "read_lanes", lambda config, now: {}):
             versions.versions_pass(self.config(), NOW, start=lambda c: None, running=lambda s: True)

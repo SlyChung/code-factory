@@ -358,7 +358,7 @@ start_one() {
     tmux kill-session -t "=$s" 2>/dev/null
     printf 'x  %s: its session held only a shell; closed, and started again\n' "$name"
   fi
-  put "$LAUNCH_DIR/$name.env" "$ENV_AT"            # v2.0.0: what this session runs on (versions.py)
+  put "$LAUNCH_DIR/$name.runs-on" "$ENV_AT"        # v2.0.0: what this session runs on (versions.py); no .env, which reads as secrets
   made "$s" tmux new-session -d -s "$s" -c "$dir"; local got=$?
   if [ -e "$downed" ] || down_since "$name"; then      # v21.9: the down that came while there was no session to close
     tmux kill-session -t "=$s" 2>/dev/null       # this name alone, not one that begins with it

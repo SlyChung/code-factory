@@ -137,8 +137,10 @@ def owner_records(config):
 
 def owner_folders(config):
     """v2.0.0 (part 5, K1): the folders that are an owner record whole: the tracker's (an older key, what a stopped command
-    left, what a pass is writing now). Never copied, and never looked into on the way back."""
-    return [os.path.realpath(os.path.join(config.at_root(config.layout["tools_dir"]), "tracker"))]
+    left, what a pass is writing now). Never copied, and never looked into on the way back. And (part 2, K2) the record of the
+    versions: the list and the environments it tells of are outside, and stay as they are."""
+    tools = config.at_root(config.layout["tools_dir"])
+    return [os.path.realpath(os.path.join(tools, name)) for name in ("tracker", "versions")]
 
 
 def _left_out(d, names, owners, folders):
@@ -486,7 +488,8 @@ def left_open(point, commit):
     hook = _git(point["kit"], "show", "%s:hooks/read_fence/hook.py" % commit)
     if "tracker/tracker.key" in hook.stdout:
         return []
-    keys = [os.path.join(d, n) for d in point.get("owner_folders") or () if os.path.isdir(d) for n in sorted(os.listdir(d))
+    keys = [os.path.join(d, n) for d in point.get("owner_folders") or ()
+            if os.path.basename(d) == "tracker" and os.path.isdir(d) for n in sorted(os.listdir(d))
             if not n.startswith("posts.json") and not n.endswith(".lock")]      # what else is there is one
     return ["%s: the release gone back to does not keep agents from it: delete it, and revoke the key at your tracker"
             % ", ".join(keys)] if keys else []

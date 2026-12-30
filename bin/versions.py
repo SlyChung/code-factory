@@ -542,6 +542,12 @@ def prefix(config, env):
     return os.path.join(envs_dir(config), env)
 
 
+def numbers(config):
+    """The number of each environment of the kit's that is there: a new one never takes the place of one."""
+    own, top = re.compile(re.escape(config.naming["env_prefix"]) + r"[a-z0-9_-]+__(\d+)"), envs_dir(config)
+    return [int(m.group(1)) for m in map(own.fullmatch, os.listdir(top) if os.path.isdir(top) else ()) if m]
+
+
 def rooms(config):
     """Each agent whose environment is built from the list: a trade whose `env` is "auto"."""
     return [s for s, a in config.agents.items() if a["type"] == "trade" and a["env"] == "auto"]
@@ -994,7 +1000,7 @@ def change(config, order, what, say=lambda line: None, now=None, only=None):
         except Red:                                       # it stops the rooms that have it, and no other
             if any(name in got["rooms"].get(r, []) for r in touched):
                 raise
-    n = (state.get("last") or 0) + 1
+    n = max([state.get("last") or 0] + numbers(config)) + 1
     logs = os.path.join(folder(config), "logs")
     os.makedirs(logs, exist_ok=True)
     log = os.path.join(logs, "%d.log" % n)
@@ -1141,7 +1147,7 @@ def tidy(config, kept=()):
 def session_env(config, stem):
     """The environment an agent's session was started on (factory-up writes it), or None: none is known."""
     try:
-        with open(os.path.join(config.at_root(config.layout["tools_dir"]), "launch", stem + ".env"), encoding="utf-8") as h:
+        with open(os.path.join(config.at_root(config.layout["tools_dir"]), "launch", stem + ".runs-on"), encoding="utf-8") as h:
             return os.path.basename(h.read().strip()) or None
     except OSError:
         return None
@@ -1483,7 +1489,7 @@ def versions_pass(config, now, start=start_work, restart=None, running=None):
         begun(o) or o.get("status") == "stuck" and o.get("stuck_from") == "reported")]       # it goes back to its inspection
     for stem in rooms(config):
         env, up = session_env(config, stem), running(stem)
-        said = os.path.join(config.at_root(config.layout["tools_dir"]), "launch", stem + ".env")
+        said = os.path.join(config.at_root(config.layout["tools_dir"]), "launch", stem + ".runs-on")
         if up and not env:                                # started by hand, in the shell its session was left with
             env = seen_env(config, stem)
             if env:

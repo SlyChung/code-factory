@@ -198,3 +198,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   Review 23: 2 findings, both fixed (1 test, failed on the code before): a space's own `.env`, one in a hidden folder and one in
   capitals hold back a text too when they cannot be read. Review 24: 3 findings, all fixed (3 tests, failed on the code before): an odd
   link hid the folders beside it, a sample named in capitals was read, and a file in a folder nobody may enter was left out.
+- 2026-12-30: PR 79, review 25: clear; full run on `f3710de3`: 10,936 run, 10,931 passed, 0 failed, 5 skipped.
+- 2026-12-30, K2 and K3, PR 79 taken in twice, with part 1 and the tracker. A brief reads each requirement's words in the spec as it is now.
+  Review 28: 2 findings, both from the join, 3 tests failing before the fixes. What a session runs on was a `.env` file, which the tracker's
+  reading takes for a secret: it is `<stem>.runs-on`. The way back put the versions' record back and not their environments: it leaves the
+  record as it is, and a new environment's number is above every one that is there.
