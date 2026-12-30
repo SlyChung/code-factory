@@ -282,7 +282,7 @@ class Check:
                 elif also is None:             # a system area: plain words, no number standing for order
                     ok = not name[:1].isdigit()
                 else:
-                    ok = name in self.goals or name in also
+                    ok = name in self.goals or name in also or top in ("Decisions", "Questions") and name in self.older_goals()
                 if not ok:
                     self.fail("%s/%s/" % (top, name), 0, "layout.folder",
                               "a folder in %s/ that the layout has no place for: %s" % (top, LAYOUT_SAYS[top]))
@@ -597,6 +597,10 @@ class Check:
             self._older_names = takein.older_names(self.vault)
         return self._older_names
 
+    def older_goals(self):
+        import takein
+        return takein.older_goals(self.vault)
+
     def older_blocks(self):
         import takein
         return takein.older_blocks(self.vault)
@@ -883,7 +887,7 @@ class Check:
             where = self.titles.get(name) or [r for r in self.notes if r[:-3] == name]
             if not where and name in self.files:
                 return                         # an attachment, by its file name
-            if not where and note.rel.startswith(("Specs/", "Decisions/", "Glossary.md")) and name in self.older_names():
+            if not where and note.rel.startswith(("Specs/", "Decisions/", "Questions/", "Glossary.md")) and name in self.older_names():
                 return                         # `factory board before <name>` reads it
             if not where:
                 self.fail(note.rel, line, "link.unresolved", "[[%s]]: no note of that title" % target)
@@ -903,7 +907,7 @@ class Check:
             self.fail(note.rel, line, "link.design", "[[%s]] links into Design/, which is never binding" % target)
         if frag and not frag.startswith("^"):
             self.fail(note.rel, line, "link.heading", "[[%s]] links a heading: links point at block IDs" % target)
-        elif frag and frag[1:] not in dest.blocks and note.rel.startswith(("Specs/", "Decisions/", "Glossary.md")) and not dest.rel.startswith(
+        elif frag and frag[1:] not in dest.blocks and note.rel.startswith(("Specs/", "Decisions/", "Questions/", "Glossary.md")) and not dest.rel.startswith(
                 ("Specs/", "Decisions/")) and "%s#%s" % (name, frag) in self.older_blocks():
             return                             # a block of the older page of that name
         elif frag and frag[1:] not in dest.blocks:

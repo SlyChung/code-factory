@@ -29,7 +29,12 @@ def pytest_collection_modifyitems(items):
 @pytest.hookimpl(hookwrapper=True, tryfirst=True)
 def pytest_runtest_protocol():
     """A pytest that a test starts is the test's own: it is not told of this plugin."""
-    kept = {k: os.environ.pop(k) for k in OURS if k in os.environ}
+    kept = {k: os.environ[k] for k in OURS if k in os.environ}
+    os.environ.pop("FACTORY_OUTCOMES", None)
+    own = [p for p in kept.get("PYTEST_PLUGINS", "").split(",") if p and p != "factory_outcomes"]
+    os.environ.pop("PYTEST_PLUGINS", None)
+    if own:
+        os.environ["PYTEST_PLUGINS"] = ",".join(own)
     yield
     os.environ.update(kept)
 

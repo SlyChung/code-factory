@@ -288,3 +288,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   it, and says each test as it ends; a halt ends the suites; a waiting change of the spec, a requirement that was failing and a task that only speaks of a merge
   go to the planner; what the vault's check proved stays proven; pictures of pages changed by hand come in or are named; `before` finds a page by its title and
   shows no agent's own page.
+- 2026-12-30 part 6, K3, review 3: 13 findings, all fixed, 9 new tests. The kit's plugin is found past a `PYTHONPATH` of the project's own; code in no commit holds a suite and
+  the kit's own line on a `CLAUDE.md` does not; what a suite leaves running is ended; a run that breaks off is one thing to sort; punch-list tasks, and those that
+  name a built section's requirement, go to the planner; a question a provisional decision settles comes in with it; a page of the new vault is never written over.

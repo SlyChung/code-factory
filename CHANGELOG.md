@@ -291,7 +291,7 @@ anywhere else.
 - **Then each space's suite is run once.** What passes with a proving tag is proven; what fails is the planner's to sort. It is a starting line, not a
   gate.
 - **`factory board before [<older name>]`** reads what stayed there: tasks, orders, questions, pages.
-- **Limits.** Only a vault with a board record (v19.1 or later) and its own git repository. Tests are told one by one through pytest only. The defaults
+- **Limits.** Only a vault with a board record (v19.1 to v21) and its own git repository. Tests are told one by one through pytest only. The defaults
   are in `docs/build/OPEN.md` Q45.
 
 ### Caught up with v21.11 (part 1, K1)

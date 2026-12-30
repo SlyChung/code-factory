@@ -497,13 +497,13 @@ K2, putting a factory together:
 
 K3, taking in a project under way:
 
-- **Only a vault that kept a board record (v19.1 or later) and has a git repository of its own is taken in.** Any other stops the plan before anything
+- **Only a vault that kept a board record (v19.1 to v21) and has a git repository of its own is taken in.** Any other stops the plan before anything
   is written.
 - **It is read from the vault's last commit.** A page of the spec, a decision or the glossary that was changed by hand and is in no commit comes in as it
   reads, and is named; one deleted and not committed comes in as committed, and is named.
 - **History comes in as git's own:** the older vault's last commit becomes a parent of the new vault's, so `git log` of a page reads on. The new vault's repository
   holds the older one's objects from then on.
-- **What stays, past the brief's list:** the owner's rules page, components, design and questions. `factory board before <name>` reads any of
+- **What stays, past the brief's list:** the owner's rules page, components, design, and every question but those a provisional decision settles. `factory board before <name>` reads any of
   them from the new vault. Letters, conformance notes and old figures stay in the older factory's own folders.
 - **An unfinished task stays behind only when it clearly plans something not built,** and nothing of it had begun: its goal is planned anew. Every other goes to
   the planner. A task merged into another stays, and its requirements count under the one it went into.
@@ -514,6 +514,9 @@ K3, taking in a project under way:
 - **Each suite has an hour,** and runs in its room's environment once nothing in the rooms leads to a closed path. A test that is skipped, or on
   the pending list, proves nothing here. A suite that did not run is one thing for the planner, not one for each requirement. So is one whose folder is not on
   its branch as committed: it is not run, as what passes there may be in no commit.
+- **A run that breaks off is one thing for the planner too,** with every requirement whose tests it did not come to.
+- **A command that sets `PYTHONPATH` where the kit's plugin cannot be found** is run once more without it. Its tests cannot be told apart then, so it proves
+  nothing, and the planner's line says how to mend it.
 - **A change of the spec that waits to be built,** with no unfinished task about it, goes to the planner, and what it touches comes in not proven.
 - **`factory board before` shows the record's items and the vault's pages, never an agent's own page** (a folder whose name begins with `_`).
 - **Limit:** only what pytest runs is told test by test. A suite in another language proves nothing here, and is one thing for the planner.

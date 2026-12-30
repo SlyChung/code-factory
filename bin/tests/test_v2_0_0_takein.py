@@ -268,6 +268,33 @@ class WhatComesIn(Base):
         with open(os.path.join(config.vault_dir, "Glossary.md")) as h:
             self.assertIn("A beat.", h.read())
 
+    def test_decisions_under_their_goal_and_one_the_vault_took_by_default(self):
+        import fleetcheck
+        put(self.old, "Decisions/clock-g1/D-0002 Beats.md", "---\ntype: decision\nby: vault\nby_default: true\nprovisional: confirmed\nconfirm_by: design\n"
+            "made: 2026-01-02T10:00\nanswered: 2026-01-03T10:00\nanswered_by: design\ntags: [decision]\n---\n\n# D-0002 Beats\n")
+        put(self.old, "Questions/clock-g1/How Many Beats.md", "---\ntype: question\nkind: design\ntags: [question]\n---\n\n# How Many Beats\n\n"
+            "default:: one\nundo:: nothing\nsettled:: [[D-0002 Beats]]\nIt parked [[clock-t2]].\n")
+        put(self.old, "Questions/Another.md", "# Another\n")
+        self.older(**self.BUILT)
+        config = self.config()
+        takein.take(config, self.old)
+        self.assertTrue(os.path.exists(os.path.join(config.vault_dir, "Questions/clock-g1/How Many Beats.md")))
+        self.assertFalse(os.path.exists(os.path.join(config.vault_dir, "Questions/Another.md")))
+        self.assertEqual([f for f in fleetcheck.check_vault(config) if f["path"].startswith(("Decisions/", "Questions/")) and f["rule"] != "layout.missing"], [])
+
+    def test_a_page_in_no_commit_that_the_new_vault_has_too(self):
+        self.older()
+        put(self.old, "Specs/The Bell.md", "# The Bell\n")
+        config = self.config()
+        put(config.vault_dir, "Specs/The Bell.md", "# Our bell\n")
+        with self.assertRaisesRegex(takein.Wrong, "The Bell.md is in the new vault already"):
+            takein.take(config, self.old)
+
+    def test_a_vault_of_this_release(self):
+        self.older(tasks=[dict(task("clock-t2", "clock-g1"), body=[{"requirements": [{"id": "clock-store-r1", "spec": True, "lines": []}]}])])
+        with self.assertRaisesRegex(takein.Wrong, "v19.1 to v21"):
+            takein.Older(self.old)
+
     def test_a_vault_that_is_not_all_there(self):
         self.older(**self.BUILT)
         shallow = os.path.join(self.tmp, "shallow")
@@ -400,6 +427,18 @@ class WhatIsSorted(Base):
                 got, pile = self.pile(tasks=[t], orders=[{"id": ORDER, "task": "clock-t2", "status": "done"}], more=self.BUILT["more"])
                 self.assertIn("clock-t2", pile)
                 self.assertEqual(got.requirements["clock-store-r1"]["state"], "not proven")
+
+    def test_a_punch_list_and_a_requirement_of_a_built_section(self):
+        plan = ["[[The Clock#^clock-ledger]]"]
+        _, pile = self.pile(tasks=[dict(task("ledger-t1", "ledger-g1", "planned", [("It posts.", ["clock-ledger-r1"])], plan), list={"on": "punch"}),
+                                   task("ledger-t2", "ledger-g1", "planned", [("It is full.", ["clock-store-r3"])], plan)])
+        self.assertIn("punch list", pile["ledger-t1"]["why"])
+        self.assertIn("a requirement of a section already built", pile["ledger-t2"]["why"])
+
+    def test_what_a_merged_task_proved(self):
+        got, _ = self.pile(tasks=self.BUILT["tasks"] + [task("clock-t3", "clock-g1", "planned", [("It says.", ["clock-store-r3"])], log=["02-05 merged into [[clock-t2]]"])],
+                           more=self.BUILT["more"] + [("Conformance/clock-t3.md", conformance("clock-t3", [("clock-t3-r1", "t.py::x", "passing", "abc1234")]))])
+        self.assertEqual(got.requirements["clock-store-r3"]["state"], "proven")
 
     def test_one_that_only_speaks_of_a_merge(self):
         _, pile = self.pile(tasks=self.BUILT["tasks"] + [task("ledger-t2", "ledger-g1", "planned", [("It mends.", ["clock-store-r1"])],
@@ -566,8 +605,20 @@ class TheSuites(Base):
         self.older(**self.BUILT)
         config = self.config('[spaces.store]\nroom = "shop"\ntest = "touch ran"\n')
         at = self.repo(os.path.join(self.root, "shop", "store"), {"x": "x"})
+        put(at, "CLAUDE.md", "Our own.\n")
+        git(at, "add", "CLAUDE.md")
+        git(at, "commit", "-qm", "its page")
+        store = config.spaces["store"]
+        put(at, "CLAUDE.md", "@/kit/rules.md\n\nOur own.\n")
+        put(at, ".claude/x.py", "")
+        put(at, "notes.txt", "")
+        self.assertIsNone(takein.not_its_branch(store), "the kit's own line on top")
+        put(at, "test_new.py", "")
+        self.assertIn("code in no commit: test_new.py", takein.not_its_branch(store))
+        put(at, "CLAUDE.md", "Another's.\n")
+        self.assertIn("changes in no commit: CLAUDE.md", takein.not_its_branch(store))
         put(at, "x", "y")
-        self.assertEqual(takein.run_suite(config, "store", config.spaces["store"])["held"], "its folder has changes in no commit")
+        self.assertIn("changes in no commit", takein.run_suite(config, "store", store)["held"])
         git(at, "checkout", "-qb", "wip")
         self.assertIn("is on wip, not on its branch main", takein.run_suite(config, "store", config.spaces["store"])["held"])
         self.assertFalse(os.path.exists(os.path.join(at, "ran")))
@@ -586,6 +637,43 @@ class TheSuites(Base):
         self.repo(os.path.join(self.root, "shop", "store"), {"test_x.py": "def test_a(there): assert there\n",
                                                              "mine.py": "import pytest\n@pytest.fixture\ndef there(): return 1\n"})
         self.assertEqual(list(takein.run_suite(config, "store", config.spaces["store"])["tests"]), ["test_x.py::test_a"])
+
+    def test_a_path_set_where_the_kit_cannot_reach(self):
+        config = self.config('[spaces.store]\nroom = "shop"\ntest = "sh run.sh"\n')
+        at = self.repo(os.path.join(self.root, "shop", "store"), {"test_x.py": "def test_a(): pass\n", "run.sh": "PYTHONPATH=src %s -m pytest -q\n" % sys.executable})
+        self.assertEqual(list(takein.run_suite(config, "store", config.spaces["store"])["tests"]), ["test_x.py::test_a"])
+        put(at, "run.sh", "PYTHONNOUSERSITE=1 PYTHONPATH=src %s -m pytest -q\n" % sys.executable)
+        git(at, "commit", "-qam", "x")
+        got = takein.run_suite(config, "store", config.spaces["store"])
+        self.assertEqual((got["tests"], got["exit"], got["blind"]), ({}, 0, True))
+
+    def test_what_a_suite_leaves_running_and_the_plugins_of_its_own_tests(self):
+        config = self.config('[spaces.store]\nroom = "shop"\ntest = "sleep 600 & echo $! > pid; PYTEST_PLUGINS=mine PYTHONPATH=. %s -m pytest -q"\n' % sys.executable)
+        at = self.repo(os.path.join(self.root, "shop", "store"), {
+            "mine.py": "import pytest\n@pytest.fixture\ndef there(): return 1\n",
+            "test_x.py": "import subprocess, sys\ndef test_a(tmp_path):\n    p = tmp_path / 'test_in.py'\n    p.write_text('def test_in(there): pass')\n"
+                         "    assert subprocess.run([sys.executable, '-m', 'pytest', str(p)]).returncode == 0\n"})
+        self.assertEqual(takein.run_suite(config, "store", config.spaces["store"])["tests"]["test_x.py::test_a"]["how"], "passed")
+        with open(os.path.join(at, "pid")) as h:
+            pid = h.read().strip()
+        with contextlib.suppress(FileNotFoundError), open("/proc/%s/stat" % pid) as h:
+            self.assertEqual(h.read().split()[2], "Z", "it is over")
+
+    def test_a_suite_that_breaks_off_is_one_thing(self):
+        for code, tagged, n in ((139, [], 1), (1, ["clock-t2-r2"], 1), (1, [], 2)):
+            with self.subTest(code=code, tagged=tagged):
+                shutil.rmtree(self.root, ignore_errors=True)
+                if not os.path.exists(os.path.join(self.old, "Board/record/tasks")):
+                    self.older(tasks=[task("clock-t2", "clock-g1", reqs=[("One.", ["clock-store-r1"]), ("Two.", ["clock-store-r2"])])], more=[
+                        ("Conformance/clock-t2.md", conformance("clock-t2", [("clock-t2-r%d" % i, "t.py::x", "passing", "abc1234") for i in (1, 2)]))])
+                config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n')
+                takein.take(config, self.old)
+                with mock.patch.object(takein, "_tags", lambda c, only=None: set(tagged)):
+                    takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": code, "said": "", "tests": {
+                        "t": {"tags": ["clock-t2-r1"], "how": "passed"}, "u": {"tags": [], "how": "failed"}}})
+                pile = takein.read(config.vault_dir)["pile"]
+                self.assertEqual(len(pile), n, pile)
+                self.assertEqual(pile[-1]["requirements"], ["clock-store-r2"])
 
     def test_a_room_s_environment_is_made_its_own_as_factory_up_does(self):
         conda = os.path.join(self.tmp, "conda")
