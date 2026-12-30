@@ -531,6 +531,22 @@ class TheSession(Desk):
         self.assertNotIn("session", self.D.read(self.config()))
         self.assertEqual(self.stopped, ["desk", "desk"], "and nothing of it is left behind")
 
+    def test_its_session_changes_no_alarm_of_silent_agents(self):
+        import fleetwatch
+        self.assertIn("desk", self.config().agents)
+        config = self.config()
+        up = [s for s in config.agents if s != "desk"][:4]
+        quiet = up[:2]
+        config.watch["alarm_share"] = len(quiet) / float(len(up))
+        for alarm in (None, {"since": NOW}):
+            with self.subTest(alarm=alarm):
+                kinds = []
+                st = {"silent": {s: NOW for s in quiet}, "bare": {}, "alarm": alarm, "rollcall": {"t": NOW, "agents": []}, "asked": {}}
+                with mock.patch.object(fleetwatch, "record", lambda c, e: kinds.append(e["kind"])), \
+                        mock.patch.object(fleetwatch, "monitor_stale", lambda *a: False), mock.patch.object(fleetwatch, "write_report", lambda *a, **k: None):
+                    fleetwatch.fleet_alarm(config, st, NOW + HOUR, lambda s: s in up + ["desk"], None, None, lambda: "")
+                self.assertEqual(kinds, [] if alarm else ["alarm"])
+
     def test_a_program_of_the_owners_in_its_session_is_left_alone(self):
         for holds, ended in (("other", []), (None, []), ("idle", ["desk"])):
             with self.subTest(holds=holds):

@@ -819,7 +819,7 @@ def fleet_alarm(config, st, now, running, file_letter, alarm_run, auth_check, la
     The review of #24 (item 1): only an agent with mail is ever poked, so at two silent the rest are asked first (a roll
     call), and the share is judged once they have had watch.answer_minutes to answer. bare (v21.8): bare_sessions'
     answer, silent agents too."""
-    asked = [s for s in config.agents if running(s)]
+    asked = [s for s, a in config.agents.items() if a["type"] != "desk" and running(s)]      # the desk is never typed to, so never silent
     silent = dict(bare or {}, **{s: t for s, t in st["silent"].items() if s in asked or s in st["bare"]})
 
     def judged(silent):

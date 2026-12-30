@@ -370,3 +370,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   progress is a document; a change order the vault wrote from a delivered one is never filed unread as about a done task; a run
   request that a standing approval or an open rerun window lets run is no notice. 2 new tests and 1 longer, each failing on the code
   before. Desk 72, deliveries 115, answers 45, tracker 187, standing 39, rerun 13, closed mail 13, halt clocks 16, all passed.
+- 2026-12-30 K2 and K4, the thirty-fourth review: 1 finding, real and fixed. The desk's session, which is never typed to, is not
+  counted among those the alarm of silent agents weighs. 1 new test, failing on the code before. Desk 73, deliveries 115, the
+  watcher's 47, halt clocks 16, all passed.
