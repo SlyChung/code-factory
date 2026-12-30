@@ -314,6 +314,85 @@ class Runs(Space):
         self.board.rule(self.vault, a, "deny", "another fault", "inspector", NOW + 4)
         self.assertNotIn("came back from its merge", "\n".join(inspections.brief(self.config(), a)))
 
+    def shop(self):
+        repo = os.path.join(os.path.realpath(self.root), "builders", "shop")
+        shutil.rmtree(repo, ignore_errors=True)
+        os.makedirs(repo)
+        git(repo, "init", "-q", "-b", "main")
+        self.write(repo, {"a.txt": "x\n", ".gitignore": "cache/\n"})
+        self.commit(repo)
+
+    def test_a_read_only_folder_a_suite_left_is_no_trouble_and_does_not_stay(self):
+        import tempfile
+        cache = "d=%s; if [ ! -e $d ]; then mkdir -p $d/in && echo x > $d/in/x && chmod 555 $d/in $d; fi && "
+        self.write(self.repo, {".gitignore": "__pycache__/\ncache/\n"})
+        self.commit(self.repo, "the owner's own")
+        self.space("store", "builders", test=cache % "cache" + cache % "$TMPDIR/built" + TESTED)
+        self.space("shop", "builders", test=cache % "cache" + cache % "$TMPDIR/built" + "true", relies_on=["store"], source=[])
+        self.shop()
+        a, tmp = self.picked(risk=["contract"]), self.root + "/tmp"
+        os.makedirs(tmp)
+        with mock.patch.object(tempfile, "tempdir", tmp):
+            with open(os.devnull, "w") as out:
+                self.assertEqual(self.copies.tests(self.config(), self.o(a)["copy"], self.at(a), self.config().spaces["store"]["test"], os.environ, out).code, 0)
+            self.assertEqual(os.listdir(tmp), [])
+            self.assertTrue(os.path.exists(self.at(a) + "/cache/in/x"))
+            self.confirmed(a, {"notes.txt": "two\n"})
+            with self.copies.throwaway(self.config(), self.o(a)) as at:
+                subprocess.run(["bash", "-c", cache % (at + "/cache") + "true"], check=True)
+            self.assertEqual(os.listdir(tmp), [])
+            left = tmp + "/copy-9-kit-left"
+            subprocess.run(["bash", "-c", cache % left + "touch -d '1 hour ago' " + left], check=True)
+            self.copies.sweep(self.config())
+            self.assertEqual(os.listdir(tmp), [])
+            self.assertEqual(self.merge(NOW + 1), [(a, "merged")])
+            self.assertEqual(os.listdir(tmp), [])
+        self.assertFalse(os.path.exists(self.at(a)))
+
+    def test_the_hour_begins_when_the_suites_answered(self):
+        a, clock, ran = self.picked(), [0], []
+        self.confirmed(a, {"notes.txt": "two\n"})
+
+        def suites(*args):
+            ran.append(1)
+            clock[0] += 5000
+            raise self.merging._after_a_run(self.merging.WaitsAlone("red"))
+        with mock.patch.object(self.merging, "_suites", suites), mock.patch.object(self.merging.time, "monotonic", lambda: clock[0]):
+            for at in (NOW, NOW + 5300, NOW + 8500):
+                self.merge(at)
+                self.assertEqual(len(ran), 1)
+            self.merge(NOW + 8700)
+            self.assertEqual(len(ran), 2)
+
+    def test_the_other_suites_run_in_a_folder_the_kit_takes_away_when_the_run_was_killed(self):
+        import tempfile
+        self.space("shop", "builders", test="pwd > %s/where" % self.root, relies_on=["store"], source=[])
+        self.shop()
+        a = self.picked(risk=["contract"])
+        self.confirmed(a, {"notes.txt": "two\n"})
+        self.assertEqual(self.merge(NOW + 1), [(a, "merged")])
+        with open(self.root + "/where") as h:
+            at = os.path.relpath(h.read().strip(), os.path.realpath(tempfile.gettempdir())).split(os.sep)[0]
+        self.assertRegex(at, r"^copy-\d+-kit-")
+        self.assertIn("cleaned_up", self.merging.main.__code__.co_names)
+
+    def test_a_place_is_kept_for_no_more_orders_than_the_space_takes(self):
+        import closing
+        import places
+        from types import SimpleNamespace as N
+        self.space("gauge", "weighers", test="true")
+        self.picked()
+        self.order("a-second-thing")
+        self.order("a-third-thing")
+        rec, config = self.board.load(self.vault), self.config()
+        theirs = {"id": "x", "agent": "weighers", "kind": "code"}
+        with mock.patch.object(closing, "tier", lambda rec, o: int(o["id"] == "x")), mock.patch.object(closing, "waits", return_value=None):
+            self.assertEqual(len(places.may_pick(config, rec, "builders", NOW)), 2)
+            self.assertEqual(len(places.kept_for(config, rec, "weighers", theirs, (), NOW)), 1)
+            st = N(on=["1"], phases={"1": {"opened": 1}}, still=lambda *a: None)
+            with mock.patch.object(closing, "of", return_value=st), mock.patch.object(places, "trades", return_value=["builders"]):
+                self.assertEqual(closing.demand(config, rec), 1)
+
     def test_a_halt_keeps_what_was_begun(self):
         import halt
         import housekeep

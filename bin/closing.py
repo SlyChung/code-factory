@@ -435,7 +435,7 @@ def demand(config, rec):
     for t in places.trades(config):
         ready, left = [], [o for o in places.pickable(rec, t) if not tier(rec, o) and not waits(config, rec, o)]
         for o in left:
-            if places.clash(rec, o, ready) is None:
+            if places.clash(rec, o, places.in_work(rec, t) + ready) is None:
                 ready.append(places.begun(config, rec, o))
         total += max(0, len(places.in_work(rec, t)) + len(ready) - 1)
     for n in st.on:

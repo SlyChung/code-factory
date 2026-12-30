@@ -372,6 +372,7 @@ def _copy_at(config, o, commit):
                 raise WaitsAlone(str(problem)) from None
     _no_lock(at)                                      # of a merge that was killed: nobody else writes here now
     copies.unhide(at)
+    copies.opened(at)
     for args in (("merge", "--abort"), ("checkout", "-q", "-f", "--detach", commit), ("clean", "-qffdx", *("--exclude=" + n for n in outgoing.ENV_FILES))):
         got = copies.git(at, *args)
         if got.returncode and args[0] != "merge":
@@ -499,6 +500,7 @@ def _suites(config, space, o, at, tip):
     try:
         why, mine = one(space, at, ()), copies.commit(at)
         if why:
+            copies.opened(at)
             for clean in (("checkout", "-q", "-f", "--detach", tip), ("clean", "-qffdx", *("--exclude=" + n for n in outgoing.ENV_FILES))):
                 copies.git(at, *clean)               # in the same copy, as it was before its own run: a .env is there for both, what that run built for neither
             _clean_submodules(at, "-qffdx")
@@ -518,7 +520,7 @@ def _suites(config, space, o, at, tip):
             for name, other in config.spaces.items():
                 if space not in other["relies_on"]:
                     continue
-                with tempfile.TemporaryDirectory(prefix="merging-") as tmp:
+                with copies.scratch_folder("copy", c) as tmp:
                     there, was = os.path.join(tmp, name), os.path.join(tmp, "before", space)
                     _clone(name, other["dir"], other["branch"], there)
                     copies.bring_env(other["dir"], there)
@@ -526,6 +528,7 @@ def _suites(config, space, o, at, tip):
                     if why:                          # its trade's own, where it is red without this order too
                         _clone(space, s["dir"], s["branch"], was, tip)
                         copies.bring_env(at, was)
+                        copies.opened(there)
                         copies.git(there, "checkout", "-q", "-f")
                         copies.git(there, "clean", "-qffdx", *("--exclude=" + n for n in outgoing.ENV_FILES))
                         built = one(space, was, ()) is None      # and what its own suite builds is there, as it was the first time
@@ -537,6 +540,7 @@ def _suites(config, space, o, at, tip):
     except versions.Waits as problem:
         raise Waits(str(problem))
     finally:                                         # what a suite writes there is nobody's work
+        copies.opened(at)
         copies.git(at, "checkout", "-q", "-f")
         copies.git(at, "clean", "-qffd")
         _clean_submodules(at, "-qffd")
@@ -582,6 +586,7 @@ def _merge(config, o, now, stop):
             had = _tried(config, space).get(o["id"]) or {}
             if had.get("seen") == seen and halt.elapsed(config, had["at"], now) < RED_SECONDS:
                 raise {"Red": Red, "WaitsAlone": WaitsAlone}.get(had["kind"], Waits)(had["why"])
+            began = time.monotonic()
             try:
                 _suites(config, space, o, at, tip)
             except Back as problem:
@@ -589,7 +594,7 @@ def _merge(config, o, now, stop):
                 raise
             except Waits as problem:
                 if getattr(problem, "tried", False):
-                    _keep_tried(config, space, o["id"], {"seen": seen, "at": now, "kind": type(problem).__name__, "why": str(problem)})
+                    _keep_tried(config, space, o["id"], {"seen": seen, "at": now + time.monotonic() - began, "kind": type(problem).__name__, "why": str(problem)})
                 raise
         stop()
         if copies.commit(s["dir"], branch) != tip:
@@ -918,8 +923,9 @@ def main(argv):
         print("merging.py: refused: a merge is the kit's to make: %s" % why, file=sys.stderr)
         return 2
     config = fleetlib.config()
-    for oid, what in work(config, argv[1]):
-        print("%s: %s" % (oid, what), flush=True)
+    with copies.cleaned_up():
+        for oid, what in work(config, argv[1]):
+            print("%s: %s" % (oid, what), flush=True)
     return 0
 
 

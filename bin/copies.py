@@ -120,6 +120,22 @@ def unhide(folder):
             git(folder, "update-index", flag, "--", *marked[n:n + 500])
 
 
+def opened(folder):
+    """The read-only folders a suite left there (a module cache, a built environment) may be written again: neither git nor Python removes
+    what lies in one. It follows no link."""
+    for at, dirs, _files in os.walk(folder):
+        for name in [at] + [os.path.join(at, d) for d in dirs]:       # before the walk looks into them
+            with contextlib.suppress(OSError):
+                mode = os.lstat(name).st_mode
+                if stat.S_ISDIR(mode) and mode & 0o700 != 0o700:
+                    os.chmod(name, stat.S_IMODE(mode) | 0o700)
+
+
+def clear(folder):
+    opened(folder)
+    shutil.rmtree(folder, ignore_errors=True)
+
+
 def git(folder, *args, **more):
     """Git in a folder, the factory's hooks and the user's own settings of hooks aside: what the kit does is no agent's commit. A repository's
     settings can name programs of their own (a filter, a file monitor), and what runs in a copy can write them: with any but the plain ones in
@@ -291,6 +307,7 @@ def _add(s, folder, c):
 
 def keep(folder, name, space):
     """What a copy holds that nobody committed, into the space's stash, so that the folder may go. -> what is said of it, or None: nothing."""
+    opened(folder)
     for path in submodule_paths(folder):        # its own store goes with the copy
         lib = os.path.join(folder, path)
         if dirty(lib):
@@ -333,7 +350,7 @@ def take_away(config, o):
                 return str(problem)
             got = git(s["dir"], "worktree", "remove", "--force", "--force", folder)
             if got.returncode:
-                shutil.rmtree(folder, ignore_errors=True)
+                clear(folder)
         git(s["dir"], "worktree", "prune")
         with contextlib.suppress(OSError):
             os.remove(os.path.join(config.at_root(config.layout["tools_dir"]), "copies", c["name"] + ".lock"))
@@ -520,8 +537,11 @@ def tests(config, c, folder, test, base, out, minutes=None, args=(), others=(), 
     trees = [(n, f, set().union(*(modules(r, deep=r != f or config.spaces[n]["source"] is not None) for r in roots)) if roots else set(), roots) for n, f, roots in (
         (n, f, sources(f, config.spaces[n]["source"])) for n, f in [(of or c["space"], folder)] + list(others))]
     trees[1:] = [(n, f, names - trees[0][2], roots) for n, f, names, roots in trees[1:]]       # a name both have is the suite's own
-    scratch = tempfile.mkdtemp(prefix="copy-%d-kit-" % number(c), dir=tempfile.gettempdir())
-    lock_ = _hold(scratch)
+    with scratch_folder("copy", c) as scratch:
+        return _tests(c, scratch, folder, test, base, out, minutes, args, trees)
+
+
+def _tests(c, scratch, folder, test, base, out, minutes, args, trees):
     held, slot = ports(c["slot"])
     c = dict(c, slot=slot)
     try:
@@ -548,8 +568,19 @@ def tests(config, c, folder, test, base, out, minutes=None, args=(), others=(), 
         return Run(code, judged(told, [(mine[0], mine[1], None if lost else mine[2], mine[3])] + trees[1:]), unset=lost)
     finally:
         held.close()
-        shutil.rmtree(scratch, ignore_errors=True)
-        os.close(lock_)
+
+
+@contextlib.contextmanager
+def scratch_folder(kind, c):
+    """A folder of a run's own in the machine's temporary folder, held while the run goes on and gone after it: what one that was killed
+    leaves, sweep takes."""
+    folder = tempfile.mkdtemp(prefix="%s-%d-kit-" % (kind, number(c)), dir=tempfile.gettempdir())
+    mine = _hold(folder)
+    try:
+        yield folder
+    finally:
+        clear(folder)
+        os.close(mine)
 
 
 @contextlib.contextmanager
@@ -572,8 +603,9 @@ def throwaway(config, o):
         yield at
     finally:
         with lock(config):
+            opened(folder)
             git(s["dir"], "worktree", "remove", "--force", "--force", at)
-            shutil.rmtree(folder, ignore_errors=True)
+            clear(folder)
             git(s["dir"], "worktree", "prune")
         os.close(mine)
 
@@ -625,9 +657,9 @@ def sweep(config):
                 if is_.st_uid == os.getuid() and time.time() - is_.st_mtime > 60:        # not one just made, and not held yet
                     over = _hold(f.path)
                     if over is not None:
-                        shutil.rmtree(f.path, ignore_errors=True)
+                        clear(f.path)
                         os.close(over)
-                        gone = True
+                        gone = gone or not os.path.lexists(f.path)
     for s in config.spaces.values() if gone else ():
         with lock(config):
             git(s["dir"], "worktree", "prune")

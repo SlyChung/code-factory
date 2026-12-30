@@ -646,7 +646,7 @@ def kept_for(config, rec, stem, o, aside=(), now=None):
     def one_each(orders):
         kept = []
         for x in orders:
-            if clash(rec, x, [k for k in kept if k.get("agent") == x.get("agent")]) is None:
+            if clash(rec, x, in_work(rec, x.get("agent")) + [k for k in kept if k.get("agent") == x.get("agent")]) is None:
                 kept.append(begun(config, rec, x))
         return [rec.orders[k["id"]] for k in kept]
 

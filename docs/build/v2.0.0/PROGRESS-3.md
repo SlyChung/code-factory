@@ -116,3 +116,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30, the runner: a built version of an environment is read-only, so `run_tests.py` could not remove what a run's tests left, and each
   full run left 5 GB. Eleven of mine filled the disk, and five files failed for it (`its environment could not be built: ... has 2.3 GB free`).
   The runner opens its own scratch folders before it removes them, and follows no link. Test first: failed on the runner before.
+- 2026-12-30, K1 and K2, review 24: five findings, fixed. The hour before a suite is asked again begins when it answered, not when it was
+  asked. A read-only folder a suite left stops no merge, and goes with the copy or the run's own folder (`copies.opened`, `copies.clear`). The
+  suites of the spaces that rely on one run in a folder `copies.sweep` takes where the run was killed, and a merge told to end cleans up
+  first. An extra place is kept for no more orders than a space takes beside those it has in work, and `closing.demand` counts the same.
+  Tests first: 4 of 4 failed.
