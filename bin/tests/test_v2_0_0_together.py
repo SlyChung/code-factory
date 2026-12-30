@@ -193,6 +193,14 @@ class ThePlan(Base):
             plan = self.plan(more=more, **({"rooms": rooms} if rooms else {}))
             self.assertIn(words + " is words in quotes", " ".join(plan.wrong))
 
+    def test_a_room_in_conda_s_own_environment(self):
+        self.assertIn("rooms.shop.env is conda's own", " ".join(self.plan(rooms='[rooms.shop]\nenv = "base"\n[rooms.dock]\n').wrong))
+
+    def test_the_machine_s_settings_are_an_older_factory_s_too(self):
+        """Its `factory verify` reads the one file of the machine back word for word: a new factory beside it changes none of it."""
+        import fleetkit
+        self.assertNotIn("factory put-together", json.dumps(fleetkit.managed_settings(self.config())))
+
     def test_a_folder_with_settings_of_its_own(self):
         page = os.path.join(self.root, "shop", ".claude", "settings.json")
         os.makedirs(os.path.dirname(page))

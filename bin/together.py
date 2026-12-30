@@ -213,6 +213,8 @@ class Plan:
             for k, v in table.items():
                 if k not in NOT_WORDS and not isinstance(v, str) and (name, k) not in (("project", "name"), ("owner", "name"), ("project", "timezone")):
                     no("%s.%s is words in quotes, not %s" % (name, k, dump_value(v)))
+            if table.get("env") == "base" and name.startswith("rooms."):
+                no("%s.env is conda's own environment, base: name one made for the room, or leave it out and the kit makes one" % name)
         for name, s in data["spaces"].items():
             if isinstance(s, dict) and not isinstance(s.get("room"), str):
                 no("the space %s is in %s: a space is in one room, named in its `room`" % (

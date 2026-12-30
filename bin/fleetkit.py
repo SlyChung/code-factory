@@ -68,8 +68,9 @@ FLEET_COMMANDS = ("fleet-apply", "fleet-repo-new", "fleet-env-promote", "fleet-s
 # the same commands under `factory` (factorycli.py): the owner's alone, refused like their old names
 FACTORY_SUBCOMMANDS = ("apply", "verify", "repo-new", "env-promote", "runs", "run", "deny", "floor",   # v18.2: floor
                        "rehearsal",              # the owner's rulings of 2026-12-05 on #48 (3)
-                       "halt", "resume",         # V20, the halt addendum (H1)
-                       "put-together")           # v2.0.0 (part 6, K2)
+                       "halt", "resume")         # V20, the halt addendum (H1)
+# `put-together` is not among them: this text is the whole machine's, and an older factory on it reads it back word for word
+# (`factory verify`). The command refuses an agent itself, and so does each factory's own fence (OWNER_ONLY)
 # the dispatcher's bound and the harness's: a factory's fence.timeout_seconds must stay under the first
 DISPATCH_TIMEOUT = 25
 HARNESS_TIMEOUT = 30

@@ -1,5 +1,6 @@
 """The reach rule (v2.0.0, part 6, K2): every common command, in every common setting, on a file out of reach and on one of the
 room's own. The first is refused and the second is not, whatever stands round it: hooks/reach.py reads the whole command."""
+import itertools
 import os
 import re
 import shutil
@@ -274,6 +275,27 @@ class EachCommandInEachSetting(unittest.TestCase):
         with self.assertRaisesRegex(reach.TooWide, "too many parts"):
             list(reach.on_disk("a path", "till/" + "[b]/" * 1000))
 
+    def test_many_values(self):
+        names = " ".join("part%d" % n for n in range(40))
+        for command in ("for n in %s; do cp src/$n/$n.py docs/; done" % names, "M=start\n%secho \"$M\"" % ("M+=' more'\n" * 12),
+                        "ARGS=''\n%spython3 a.py $ARGS" % "".join('[ -n "$O%d" ] && ARGS+=" --o%d $O%d"\n' % (n, n, n) for n in range(12))):
+            with self.subTest(command=command):
+                self.assertIsNone(self.judged(command))
+        for command in ("for n in till ..; do cat $n/$n/other/shop/a.md; done", "D=..\nD+=/..\n%sD+=/shop\ncat $D/a.md" % "D+=/other\n",
+                        "D=../..\n%sD+=/other/shop\ncat $D/a.md" % ("D+=/.\n" * 40)):
+            with self.subTest(command=command):
+                self.assertIsNotNone(self.judged(command))
+
+    def test_each_place_is_where_the_system_says(self):
+        there = os.path.join(self.top, "places")
+        os.makedirs(os.path.join(there, "a", "b"))
+        for to, name in (("../a", "a/up"), (os.path.join(there, "a", "b"), "a/b/me"), ("nowhere", "a/dead"), ("loop", "a/loop"), ("../../z", "a/b/Z")):
+            os.symlink(to, os.path.join(there, name))
+        places, names = reach.Places(self.reach), ("a", "b", "up", "me", "dead", "loop", "Z", "..", ".", "", "q")
+        for word in ("/".join(w) for n in (1, 2, 3) for w in itertools.product(names, repeat=n)):
+            for folder in (there, os.path.join(there, "a", "up"), os.path.join(there, "none")):
+                self.assertEqual(places.real(folder, word), os.path.realpath(os.path.join(folder, word)), (folder, word))
+
     def test_a_long_command_is_answered_in_time(self):
         """The fence has 5 seconds; each of these took from 4 to 20 when a review found it, and takes under one."""
         files = " ".join("src/f%d.py" % n for n in range(480))
@@ -284,6 +306,13 @@ class EachCommandInEachSetting(unittest.TestCase):
             began = time.perf_counter()
             self.assertIsNone(self.judged(command))
             self.assertLess(time.perf_counter() - began, 3, command[:40])
+        os.makedirs(os.path.join(self.room, "src"))
+        for n in range(150):
+            os.mkdir(os.path.join(self.room, "src", "m%d" % n))
+        for line in ("(cd src/m%d && make test)", "mkdir -p src/m%d/x && (cd src/m%d/x && cp ../../a%d.py b.py && ln -s ../b%d y)"):
+            began = time.perf_counter()
+            self.assertIsNone(self.judged("\n".join(line.replace("%d", str(n)) for n in range(150))))
+            self.assertLess(time.perf_counter() - began, 3, line)
         self.assertIsNotNone(self.judged("for p in 1 2 9502; do\necho a\ncurl http://localhost:$p/\ndone"), "a later value, on a later line")
 
     def test_a_port(self):

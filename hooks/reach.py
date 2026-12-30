@@ -35,8 +35,9 @@ OPENS_FILES = ("cat", "head", "tail", "sort", "uniq", "wc", "sed", "awk", "gawk"
 ANYTHING = {"/*", "/**", "/**/"}          # a comment's opening: no place is named
 UNKNOWN = re.compile(r"\$\([^()]*\)|`[^`]*`|\$\{[^}]*\}|\$\w+|\$[@*]")       # what only the shell can say: any name
 FILLED = 500                              # values one word may take
+APPENDED = 32                                               # values of a variable each `X+=...` is put behind; past them, behind the last
 VARIABLE = re.compile(r"\$(?:\{(\w+)(?:\[[^\]]*\])?\}|(\w+))")
-BASES = 100                               # folders one command names, from each of which its other words are read
+BASES = 400                               # folders one command names, from each of which its other words are read
 HOST = re.compile(r"(\[?[0-9a-fA-F:]*::[0-9a-fA-F:.]*\]?|[\w.-]*)(:|,\s*|\s+)$")      # what stands before a port
 HEREDOC = re.compile(r"(?m:^)([^\n]*<<-?[ \t]*(['\"\\]?)(\w+)[^\n]*)\n(.*?)\n[ \t]*\3(?=\s|$)", re.S)
 SHELL = re.compile(r"(?<![\w.-])(?:[bdkz]a?sh|sh|ssh|eval|source|xargs|tmux|crontab)(?![\w./-])|(?:^|[;&|(])\s*['\"]?\$|(?:^|\s)\.\s")       # what may run a text as commands
@@ -687,7 +688,8 @@ def values_in(text):
     for m in re.finditer(r"(?:^|[\s;&|(])([A-Za-z_]\w*)\+?=(?:\(([^)]*)\)|([^\s;&|)]*))", text):
         some = m.group(2).split() if m.group(2) is not None else [m.group(3)]
         if "+=" in m.group(0).split(m.group(1), 1)[1][:2] and m.group(2) is None:          # put behind what it was
-            some = [old + s for old in out.get(m.group(1), [""]) + ["*"] * (m.group(1) not in out) for s in some]
+            before = out.get(m.group(1), ["", "*"])
+            some = [old + s for old in (before if len(before) < APPENDED else before[-1:]) for s in some]
         out.setdefault(m.group(1), []).extend(some)
         if len(out[m.group(1)]) > FILLED:
             raise TooWide("%s takes over %d values" % (m.group(1), FILLED))
@@ -706,7 +708,8 @@ def filled(word, given):
         now = []
         for w in out:
             m = next((m for m in VARIABLE.finditer(w) if (m.group(1) or m.group(2)) in given), None)
-            now += [w[:m.start()] + v + w[m.end():] for v in given[m.group(1) or m.group(2)]] if m else [w]
+            name = m and (m.group(1) or m.group(2))              # one value at a time, wherever the word says it
+            now += [VARIABLE.sub(lambda x: v if (x.group(1) or x.group(2)) == name else x.group(0), w) for v in given[name]] if m else [w]
         out = list(dict.fromkeys(now))
         if len(out) > FILLED:
             raise TooWide("%s takes over %d values" % (word, FILLED))
@@ -729,6 +732,48 @@ def path_refusal(reach, literal, recursive=False):
             if what:
                 return "%s holds %s, and this would go down into it" % (p, what)
     return None
+
+
+class Places:
+    """path_refusal for each of many words read from each of many folders: what is on the disk is looked at once."""
+    def __init__(self, reach):
+        self.reach, self.known, self.names, self.links, self.reals = reach, {}, {}, {}, {}
+
+    def link(self, at, name):
+        """Where a name in a real folder leads, when it is a link."""
+        if at not in self.names:
+            try:
+                self.names[at] = {n.lower() for n in os.listdir(at)}
+            except (FileNotFoundError, NotADirectoryError):
+                self.names[at] = set()
+            except OSError:                                  # it may be gone through and not listed
+                self.names[at] = None
+        if self.names[at] is not None and name.isascii() and name.lower() not in self.names[at]:
+            return None
+        if (at, name) not in self.links:
+            p = os.path.join(at, name)
+            self.links[at, name] = os.path.realpath(p) if os.path.islink(p) else None
+        return self.links[at, name]
+
+    def real(self, folder, word):
+        """os.path.realpath's answer for a word read from a whole path."""
+        if folder not in self.reals:
+            self.reals[folder] = os.path.realpath(folder)
+        at = "/" if word.startswith("/") else self.reals[folder]
+        for name in word.split("/"):
+            if name == "..":
+                at = os.path.dirname(at)
+            elif name and name != ".":
+                at = self.link(at, name) or (at if at != "/" else "") + "/" + name
+        return at
+
+    def refusal(self, folder, word):
+        for p in (os.path.normpath(os.path.join(folder, word)), self.real(folder, word)):
+            if p not in self.known:
+                self.known[p] = self.reach.holding(p)
+            if self.known[p]:
+                return "%s is in %s" % (p, self.known[p])
+        return None
 
 
 def text_refusal(reach, command, folders, home, scan=None, expand=None):
@@ -839,14 +884,14 @@ def judged(reach, command, folders, home, scan, expand):
         for a in c.args:
             for f in forms_of(a):
                 where.setdefault(f, set()).add(c.cwd)
-    all_in = {c.cwd for c in ran}
+    all_in, places = {c.cwd for c in ran}, Places(reach)
     for form in forms:
         wild = any(c in form for c in "*?[")
         there = where.get(form) or all_in
         for folder in (folders if not wild or not there or None in there or len(folders) > len(started | all_in) else sorted(there)) if not wild or form in globs else []:
-            p = os.path.join(folder, re.sub(PWDS, lambda m: folder, form))
+            said = re.sub(PWDS, lambda m: folder, form) if "$" in form else form
             try:
-                why = glob_refusal(reach, form, p) if wild else path_refusal(reach, p)
+                why = glob_refusal(reach, form, os.path.join(folder, said)) if wild else places.refusal(folder, said)
             except (OSError, ValueError, re.error):          # no path at all
                 continue
             if why:
@@ -880,6 +925,8 @@ def judged(reach, command, folders, home, scan, expand):
     for said in [bare] + in_turn(bare, given):
         why = next((r for v in ports_out(said, expand) for r in [port_refusal(reach, v)] if r), None) if reach.ports else None
         for part in re.split(r"[;&|\n()]+", said) if not why and not (filled_too and said is bare) else []:       # with its variables filled in, where it says them
+            if "tmux" not in part:
+                continue
             words = part.split()
             at = next((n for n, w in enumerate(words) if os.path.basename(w) == "tmux"), None)
             fills = set(FILLS_IN.findall(part)) | {"{}"} if at and re.search(r"\b(?:xargs|parallel)\b", part) else None
