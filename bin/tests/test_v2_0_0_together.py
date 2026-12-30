@@ -186,6 +186,17 @@ class ThePlan(Base):
             json.dump({"factories": {"other": {"root": other, "config": os.path.join(other, "factory.toml")}}}, h)
         self.assertIn("the folder, %s, is in the folder of another factory" % self.root, " ".join(self.refusals(self.plan())))
 
+    def test_a_key_that_would_close_nothing(self):
+        import tomllib
+        text = '[project]\nname = "T"\nroot = "."\n[owner]\nname = "O"\n[layout]\nvault = "vault"\ncorrespondence = "mail"\n'
+        for more, wrong in (('[reach]\npaths = ["/srv/old"]\n', True), ('[closed]\npaths = ["/srv/old"]\n', True), ('[reach]\nclosed = ["/srv/old"]\n', False)):
+            with self.subTest(more=more):
+                try:
+                    self.assertEqual(factory_config.Config(tomllib.loads(text + more), os.path.join(self.root, "factory.toml")).closed, ["/srv/old"])
+                    self.assertFalse(wrong)
+                except factory_config.ConfigError as problem:
+                    self.assertTrue(wrong and "nothing else is read" in str(problem), problem)
+
     def test_a_closed_path_is_read_from_the_plan_s_folder(self):
         path = self.plan().path
         with open(path) as h:
@@ -388,6 +399,15 @@ class TheList(Base):
                 self.assertEqual(poked.call_count, told, name)
         self.assertEqual(poked.call_args.args[1], "millwright")
         self.assertIn("step-one", poked.call_args.args[3])
+
+    def test_what_is_asked_between_the_list_and_the_first_start_is_done(self):
+        import lookout
+        import restarts
+        config, begun = self.config(), []
+        together.write_state(config, {"begun": 1, "ended": 2})
+        with mock.patch.object(restarts, "pending", lambda c, now=None: ["restarts"]):
+            lookout.look(config, spawn=lambda c, kind: begun.append(kind), start=lambda: self.fail("no watcher yet"), sessions={"toyworks-millwright"})
+        self.assertEqual(begun, ["restarts"])
 
     def test_a_line_that_did_not_go_in_is_typed_again(self):
         import fleetagent
@@ -634,6 +654,17 @@ class TheReach(Base):
         with self.subTest("the middle of a longer path"):
             self.put(os.path.join(store, "till.py"), "open('app%s/x')\n" % self.closed)
             self.assertEqual(self.found()[0], [])
+        with self.subTest("the address of another factory's monitor"), mock.patch.object(
+                reachcheck.reaching, "of", lambda c, k: reach.Reach([], {9471: "the monitor of another factory"}, [])):
+            self.put(os.path.join(store, "till.py"), "get('http://localhost:9471/api')\nget('http://e.invalid:9471/')\n")
+            self.assertEqual([ln.split(": ", 1)[1] for ln in self.found()[0]],
+                             [os.path.join(store, "till.py") + ":1 calls port 9471, the monitor of another factory"])
+        with self.subTest("a home in quotes"), mock.patch.object(
+                reachcheck.reaching, "of", lambda c, k: reach.Reach([(os.path.join(self.tmp, "theirs"), "closed")], {}, [])):
+            for text in ('D="$HOME"/theirs\n', 'D="${HOME}"/theirs\n', "D=$HOME/theirs\n"):
+                self.put(os.path.join(store, "till.sh"), text)
+                self.assertEqual(len(self.found()[0]), 1, text)
+            os.remove(os.path.join(store, "till.sh"))
         with self.subTest("a folder outside the room that nobody looks in"):
             lent = os.path.join(self.tmp, "lent")
             os.makedirs(lent)

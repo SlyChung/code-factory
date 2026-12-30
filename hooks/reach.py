@@ -53,16 +53,16 @@ LOOKERS = {"grep": "grep", "egrep": "grep", "fgrep": "grep", "zgrep": "grep", "r
 NAMES = {"-name", "-iname", "-path", "-ipath", "-wholename", "-regex", "-iregex"}       # find's
 PICKS = {"-S", "-G", "--grep", "--author"}                   # git log's
 FIRST = {"if", "elif", "while", "until", "then", "else", "do", "!", "{", "time", "sudo", "command", "env", "nohup", "exec", "builtin", "nice"}
-MESSAGE_IS = re.compile(r"""(\b(?:git|gh)\s[^\n]*\s(?:-[a-zA-Z]*m|--message|--body|--title|--notes|-[btn]|-[fF]\s+\w+)[\s=]*"?)\$\(\s*cat\s*<<-?[ \t]*(['"\\]?)(\w+)\2\s*\0(\d+)\0\3\s*\)""")
+MESSAGE_IS = re.compile(r"""(\b(?:git|gh|factory)\s[^\n]*\s(?:--(?:question|where|why|default|text|command|changes|undo|check|what|on)|-[a-zA-Z]*m|--message|--body|--title|--notes|-[btn]|-[fF]\s+\w+)[\s=]*"?)\$\(\s*cat\s*<<-?[ \t]*(['"\\]?)(\w+)\2\s*\0(\d+)\0\3\s*\)""")
 READS = {"cat", "tee", "ls", "wc", "head", "tail", "less", "rm", "mv", "cp", "chmod", "diff", "git", "sort", "uniq", "tr", "cut", "column", "fold",
-         "test", "[", "echo", "printf"} | set(LOOKERS)       # they run nothing they are given
+         "test", "[", "echo", "printf", "gh", "factory"} | set(LOOKERS)       # they run nothing they are given
 TEXTS = {"--question", "--where", "--why", "--default", "--text", "--command", "--changes", "--undo", "--check", "--what", "--on"}      # of `factory board`
 RUNS_ALL = re.compile(r"\b(?:pytest|py\.test|unittest|tox|nox|make|npm|pnpm|yarn|go|cargo|jest|vitest|rspec|node\s+--test)\b|\s-m\s")      # runs files it is not given by name
 A_TEXT = re.compile(r"\.(?:md|txt|toml|json|ya?ml|csv|tsv|html?|css|cfg|ini|log|rst)$")
 UP = re.compile(r"""\$\(\s*dirname\s+(?:--\s+)?"?((?:~|\$\{?(?:PWD|HOME)\}?)?[\w./+-]*)"?\s*\)|`\s*dirname\s+"?((?:~|\$\{?(?:PWD|HOME)\}?)?[\w./+-]*)"?\s*`""")
 SAME = re.compile(r"""\$\(\s*(?:realpath|readlink\s+-[fem])\s+(?:--\s+)?"?((?:~|\$\{?(?:PWD|HOME)\}?)?[\w./+-]*)"?\s*\)""")
 CONTAINERS = ("docker", "podman", "nerdctl", "buildah", "bwrap")
-NO_PORT = r"\b(?:ps|mkdir|cp|install|touch|head|tail|grep|kill|pgrep|pkill|top|pmap|strace|gdb|lsof|renice|taskset)\s"       # their -p is something else
+NO_PORT = r"(?:^|\s)(?:\[|\[\[|test)\s|\b(?:psql|mysql|sqlite3)\b(?!.*(?:\bhost=|\s-[pP]\s*\d|--port)).*|\b(?:ps|mkdir|cp|install|touch|head|tail|grep|kill|pgrep|pkill|top|pmap|strace|gdb|lsof|renice|taskset)\s"       # their -p is something else
 HERE = r"\$\(\s*(?:hostname(?:\s+-\w+)?|uname\s+-n)\s*\)|`\s*(?:hostname(?:\s+-\w+)?|uname\s+-n)\s*`|\$\{HOSTNAME\}|\$HOSTNAME\b"
 GOES_TO = re.compile(r"(?:\b(?:cd|pushd)\s+(?:-[LPe]+\s+|--\s+)*|(?:^|\s)-C\s*|--(?:directory|cwd|chdir|prefix|work-tree|project|rootdir)[=\s]\s*|\bchdir\(\s*|\bcwd\s*=\s*)([^\s;&|()<>,]+)")
 WALKED = re.compile(r"""\b(?:walk|fwalk|rmtree|copytree)\(\s*[rfb]*(['"])([^'"\n]+)\1|Path\(\s*[rfb]*(['"])([^'"\n]+)\3\s*\)\s*\.\s*(?:rglob|walk)\(|"""
@@ -298,7 +298,7 @@ def port_refusal(reach, said):
         if re.search(r"/dev/tcp/[^/\s]+/%d(?!\d)" % port, bare):
             return "port %d is %s" % (port, whose)
         for part in re.split(r"[;&|\n]+", bare):
-            if re.search(r"(?<![\w-])(?:-p|--port|(?:\w+_)?port)[\s=:]*%d(?!\d)|\bhttp\.server\s+%d(?!\d)" % (port, port), part, re.I) and not elsewhere(part):
+            if re.search(r"(?<![\w-])(?:(?:-p|--port)[\s=:]*|(?:\w+_)?port=)%d(?!\d)|\bhttp\.server\s+%d(?!\d)" % (port, port), part, re.I) and not elsewhere(part):
                 return "port %d is %s" % (port, whose)
         for m in re.finditer(r"(?<!\d)%d(?!\d)" % port, bare):
             host = HOST.search(bare[:m.start()][-300:])
@@ -314,7 +314,9 @@ def elsewhere(part):
     if re.search(NO_PORT, part):
         return True
     named = re.findall(r"[\w.-]+@([\w.-]+)|(?<!\S)(?:-[hH]|--host(?:name)?)[=\s]*([\w.:-]+)|\w+://([\w.-]+)|host=([\w.-]+)", part)
-    ssh = re.search(r"\b(?:ssh|sftp|nc|ncat|telnet|nmap)\b((?:\s+(?:-[pPiolLRDFJ]\s+\S+|-\S+))*)\s+([\w.-]*[A-Za-z][\w.-]*|\d+(?:\.\d+){3})", part)
+    if re.search(r"\bscp\b", part):
+        named += [tuple(re.findall(r"\s([\w.-]+):", part))]
+    ssh = re.search(r"\b(?:ssh|sftp|ssh-keyscan|ssh-copy-id|nc|ncat|telnet|nmap)\b((?:\s+(?:-[pPiolLRDFJ]\s+\S+|-\S+))*)\s+([\w.-]*[A-Za-z][\w.-]*|\d+(?:\.\d+){3})", part)
     hosts = [h for some in named for h in some if h] + ([ssh.group(2)] if ssh else [])
     return bool(hosts) and not any(is_here(h) for h in hosts)
 
@@ -348,10 +350,10 @@ def printed(text, says):
 def shifted(text):
     """A text with each separator that stands in quotes, or behind a backslash, written so that it separates nothing, and without its
     comments. `plain` turns it back."""
-    out, quote, n = [], "", 0
+    out, quote, dollar, n = [], "", False, 0
     while n < len(text):
         c = text[n]
-        if c == "\\" and quote != "'" and n + 1 < len(text):
+        if c == "\\" and (quote != "'" or dollar) and n + 1 < len(text):
             out.append(c + hidden(text[n + 1]))
             n += 2
             continue
@@ -364,6 +366,7 @@ def shifted(text):
             continue
         else:
             quote = c if c in "'\"" else ""
+            dollar = quote == "'" and n > 0 and text[n - 1] == "$"
             out.append(c)
         n += 1
     return "".join(out)
@@ -441,7 +444,7 @@ def quiet(text):
     run = []
 
     def drop(n):
-        run.extend(flat(kept[n])[1:] if plainly[n] else [])
+        run.extend(flat(kept[n], quotes=False)[1:] if plainly[n] else [])
         kept[n] = ""
     text = HEREDOC.sub(body, text)
     text = MESSAGE_IS.sub(lambda m: drop(int(m.group(4))) or m.group(1) + "x", text)
@@ -464,15 +467,65 @@ def quiet(text):
     return re.sub(r"\0(\d+)\0", lambda m: kept[int(m.group(1))], text)
 
 
-def flat(text):
-    """[a text with `$_` for each $(...) and `...` in it, and then what each of those runs, one in another the same way]."""
-    out = []
-    for _ in range(9):
-        now = re.sub(r"\$\(((?!\()[^()]*)\)|`([^`]*)`", lambda m: out.append(m.group(1) or m.group(2) or "") or "$_", text)
-        if now == text:
-            return [text] + out
-        text = now
-    raise TooWide("its $(...) are too deep")
+def flat(text, quotes=True, deep=0):
+    """[a text with `$_` for each $(...) and `...` in it, and then what each of those runs, one in another the same way]. quotes: '...'
+    keeps what is in it as it is; a heredoc's text has none."""
+    if deep > 9:
+        raise TooWide("its $(...) are too deep")
+    out, inner, n, double = [], [], 0, False
+    while n < len(text):
+        c, end = text[n], None
+        if c == "\\":
+            end = n + 2
+        elif c == '"' and quotes:
+            double = not double
+        elif c == "'" and quotes and not double:
+            end = past_quote(text, n)
+        elif c == "#" and quotes and not double and (not n or text[n - 1] in " \t\n;&|("):
+            end = text.find("\n", n) if "\n" in text[n:] else len(text)
+        elif c == "`" and text.find("`", n + 1) > 0 or text.startswith("$(", n) and not text.startswith("$((", n) and past_bracket(text, n + 2):
+            end = text.find("`", n + 1) + 1 if c == "`" else past_bracket(text, n + 2)
+            got = flat(text[n + (1 if c == "`" else 2):end - 1], True, deep + 1)
+            inner += got
+            out.append("$_")
+            n = end
+            continue
+        end = end or n + 1
+        out.append(text[n:end])
+        n = end
+    return ["".join(out)] + inner
+
+
+def past_quote(text, n):
+    """Where the '...' that opens at n is over; in $'...' a backslash keeps the next one."""
+    m = re.compile(r"'(?:[^'\\]|\\.)*'" if n and text[n - 1] == "$" else r"'[^']*'", re.S).match(text, n)
+    return m.end() if m else len(text)
+
+
+def past_bracket(text, n):
+    """Where the $( whose first word is at n is over, or None: no bracket closes it. One in quotes closes nothing."""
+    double, depth, held = False, 1, []
+    while n < len(text):
+        c = text[n]
+        if c == "\\":
+            n += 1
+        elif c == '"':
+            double = not double
+        elif text.startswith("$(", n) and double:            # what it runs has quotes of its own
+            held.append((depth, double))
+            depth, double, n = 1, False, n + 1
+        elif c == "'" and not double:
+            n = past_quote(text, n) - 1
+        elif c == "(" and not double:
+            depth += 1
+        elif c == ")" and not double:
+            depth -= 1
+            if not depth and not held:
+                return n + 1
+            if not depth:
+                depth, double = held.pop()
+        n += 1
+    return None
 
 
 def hushed(text, whole):
@@ -530,7 +583,9 @@ def after(words, options, cluster=None):
 def looked_for(words, kind):
     """A search's words without its pattern: the one each -e gives, else the first that is no option nor an option's."""
     takes, out, given, first, n = set(TAKE_ONE[kind].split()), list(words), False, None, 1
-    if kind == "awk" and re.search(r"getline|system", " ".join(words)):
+    program = plain(" ".join(words))                         # one that names files itself is judged with them
+    if kind == "awk" and re.search(r"getline|system|[>|]\s*[\"']", program) or kind == "sed" and re.search(
+            r"(?:^|[/;\d$}{!\s|#,'\"])[rwRW]\s+[^\s;}]*/", program):
         return out
     while n < len(out):
         w = re.sub(r"^['\"](?=-)", "", out[n])
@@ -648,7 +703,7 @@ def judged(reach, command, folders, home, scan, expand):
     folders = list(dict.fromkeys(f for f in folders if f))
     said_here = HEREDOC.sub(lambda m: m.group(0) if SHELL.search(m.group(1)) or not m.group(2) and re.search(r"\$\(|`", m.group(4)) else
                             m.group(1) + "\n", text)             # a heredoc's own text, but one a shell runs: no variable is set or used in it
-    commands = written_out(said_here, home)
+    commands = written_out("".join(c if re.sub(r"[*?\[]", "", plain(c)) == "" and c != plain(c) else plain(c) for c in shifted(said_here)), home)
     said_here = re.sub(r"(\b(?:g?awk|jq|sed|e?grep|rg|perl)\b[^'|;&\n]*)'[^']*'", r"\1", said_here)         # a program or a pattern: its $1 is its own
     said_here = re.sub(r"\$_(?!\w)", "*", printed(written_out(said_here, home), "*"))
     said_here = re.sub(r"\{(?:\w\.\.\w|-?\d+\.\.-?\d+\.\.-?\d+)\}", lambda m: m.group(0) if re.fullmatch(r"\{\d\.\.\d\}", m.group(0)) else "*", said_here)
@@ -704,7 +759,7 @@ def judged(reach, command, folders, home, scan, expand):
         gone = re.findall(r"\bcd\s+([^\s;&|()<>]+)", bare)                       # a cd's own folder is among `folders`: it is not gone to twice
         gone = {w for w in gone if len(re.findall(r"(?<![^\s;&|()<>])%s(?![^\s;&|()<>])" % re.escape(w), bare)) == gone.count(w) and
                 os.path.normpath(os.path.join(folders[0], w)) in folders}
-        bases = [p for p in dict.fromkeys(os.path.normpath(os.path.join(f, form)) for form in to if form not in gone and form.strip("/") and "\0" not in form for f in folders)
+        bases = [p for p in dict.fromkeys(os.path.normpath(os.path.join(f, form)) for form0 in to if form0 not in gone and form0.strip("/") and "\0" not in form0 for f in folders for form in [re.sub(PWDS, lambda m: f, form0)])
                  if os.path.isdir(p) and (climbs or reach.held_below(os.path.realpath(p)))]          # from any other nothing is reached
         if len(bases) > BASES:
             raise TooWide("it names over %d folders" % BASES)
@@ -736,7 +791,7 @@ def judged(reach, command, folders, home, scan, expand):
     walks = [c for c in getattr(scan, "commands", None) or [] if c.name in ("find", "tree")]
     shallow = bool(walks) and all(only_looks(c.name, c.args) for c in walks)
     for a in getattr(scan, "accesses", None) or []:
-        git = re.match(r"git (?!clean |rm |stash )", a.note)       # a commit in a repository that holds one goes into none
+        git = a.note.startswith("git ")       # a commit in a repository that holds one goes into none; the rest is down_refusal's
         if any(c in a.path for c in "*?[") and a.path not in ANYTHING:                  # a redirection's, that the shell opens where one name fits
             why = glob_refusal(reach, a.path, a.path)
             if why:
@@ -790,10 +845,18 @@ def down_refusal(reach, scan, bare, given, folders):
         if words and "$" in part and "=" not in words[0]:
             asked.append((os.path.basename(words[0]), [v + "/." if v in ANYTHING and v not in said else v for w in words[1:] for v in filled(w, given)],
                           folders))
+    filled_in = {name for name, _, there in asked if there is folders}
+    asked = [a for a in asked if a[2] is folders or a[0] not in PUTS or a[0] not in filled_in]       # the scanner's lacks the word with the variable
     for name, args, bases in asked:
         args, bases = from_there(args, bases)
         if name == "git" and not {"grep", "archive", "clean", "rm", "stash", "--no-index"} & set(args):       # its own files, and no others
             continue
+        if name == "git" and {"clean", "rm", "stash"} & set(args):
+            verb = next(n for n, a in enumerate(args) if a in ("clean", "rm", "stash"))
+            if args[verb] == "stash" and set(args[verb + 1:verb + 2]) & {"drop", "show", "pop", "list", "apply", "branch", "clear"}:
+                continue
+            named = [a for a in args[verb + 1:] if not a.startswith("-") and a != "push"]
+            args = named or ["."]
         if name == "git" and {"grep", "archive"} & set(args):       # the whole of where it runs, or what is named after --
             args = args[args.index("--") + 1:] if "--" in args[:-1] else args + ["."]
         elif only_looks(name, args):

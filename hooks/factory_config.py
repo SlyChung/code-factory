@@ -835,6 +835,8 @@ class Config:
                                      model=entry.get("model", model), context=context,
                                      env=env, poke=bool(entry.get("poke", True)))
         self.spaces = self.spaces_table(data.get("spaces", {}))
+        if "closed" in data or set(self.section(data, "reach")) - {"closed"}:       # a plan says [closed] paths: here that would close nothing
+            raise ConfigError('%s: what is closed to every agent is [reach] closed = ["~/old-store"], and nothing else is read' % self.path)
         self.closed = self.closed_paths(self.section(data, "reach"))
         self.vault_stem, self.planner, self.inspector = (
             next(s for s, a in self.agents.items() if a["type"] == kind) for kind in CORE)

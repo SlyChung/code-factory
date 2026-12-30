@@ -210,3 +210,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30 part 6, K2, review 15: 11 findings, all in `hooks/reach.py`, all fixed, each test failing first (32 checks of the fence, 1 test). `$(dirname a/b)` and
   `$(realpath a)` are read as the path they are; a list of paths handed on, a test runner after a file written, what xargs fills in and a range of
   ports in a loop are judged. What an agent tells the board opens nothing. In a room with a closed folder in it, a day's work passes: 97 such commands are a test now.
+- 2026-12-30 part 6, K2, review 16: 15 findings, all fixed, each test failing first (33 commands, 4 tests). $(...) with brackets or quotes in it is found
+  whole; an awk or sed program that names a file is judged; `git rm`, `clean` and `stash` go only where they say. `[reach]` takes no other key than
+  `closed`, and `[closed]` in factory.toml is refused. `factory check reach` finds the address of another factory's monitor in a room's files. The
+  scanner no longer takes grep's -E, -w and the like for options with a word (its pin moved). What the millwright asks for between the list's end and
+  the first start is done. The reviews' commands moved into `bin/tests/test_v2_0_0_reach.py`, which asks the rule itself: 4 s for 1,900.

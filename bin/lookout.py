@@ -92,6 +92,8 @@ def looked(config, now, later, start, sessions):
         later.append(("repairs", "a repair the machine stopped half way is put back"))
     elif ran is None or down is None or restarts.no_start(config) or (window is not None and window[3] > now):
         st.pop("stuck", None)
+        if ran is None and together.read_state(config) is not None and not restarts.no_start(config):      # put together, not started yet:
+            later += [(kind, None) for kind in restarts.pending(config, now)]                      # what the millwright asks for is done all the same
         if down is None and st.get("told") and now - max(st.get("starts") or [0]) > HOUR:
             st.pop("told")
     elif restarts.quiet(config):

@@ -83,9 +83,7 @@ def runs(path):
 
 def at_home(text, home):
     """A text with the home folder in it as a path."""
-    for form in ("~", "$HOME", "${HOME}"):
-        text = text.replace(form + "/", home + "/")
-    return text
+    return re.sub(r"""~/|(["']?)(?:\$HOME|\$\{HOME\})\1/""", lambda m: home + "/", text)
 
 
 class Seen:
@@ -123,6 +121,10 @@ class Seen:
         for line in text.splitlines() if path.endswith((".pth", ".egg-link")) else []:
             if line.strip() and not line.startswith(("import ", "import\t", "#")):
                 self.beyond(where, path, os.path.join(os.path.dirname(path), line.strip()))
+        for port, whose in self.found.ports.items():
+            for m in re.finditer(r"([\w.-]+|\[[0-9a-fA-F:.]+\]):%d(?!\d)" % port, text):
+                if reaching.is_here(m.group(1)):
+                    self.leads.append("%s: %s:%d calls port %d, %s" % (where, path, text.count("\n", 0, m.start()) + 1, port, whose))
         for line, closed, what in names(self.found, text):
             self.leads.append("%s: %s:%d names %s, %s" % (where, path, line, closed, what))
         bases, d = [], os.path.dirname(path)

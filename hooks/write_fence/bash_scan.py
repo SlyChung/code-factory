@@ -1657,6 +1657,9 @@ class Scanner:
     def scan_searcher(self, name, args, cwd):
         options, operands = self.split_operands(args, (
             "-e", "-f", "-m", "-A", "-B", "-C", "--include", "--exclude", "--exclude-dir", "--include-dir", "-d", "-D",
+            "--regexp", "--file", "--max-count", "--label",             # grep's -E, -w, -x, -I, -L and -H take no word
+        ) if name in ("grep", "egrep", "fgrep", "zgrep") else (
+            "-e", "-f", "-m", "-A", "-B", "-C", "--include", "--exclude", "--exclude-dir", "--include-dir", "-d", "-D",
             "--regexp", "--file", "--max-count", "--label", "-g", "--glob", "-t", "--type", "-T", "--type-not", "-E", "-x", "-X", "-L", "--max-depth", "-I", "--ignore-file", "-w", "--width", "--sort", "-H",
         ))
 

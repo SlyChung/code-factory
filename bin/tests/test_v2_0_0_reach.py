@@ -60,6 +60,91 @@ EVERYDAY = (
     'history | tail', 'source .venv/bin/activate && python3 -V', '/usr/bin/env python3 till/x.py', 'ls /usr/lib | head', 'cat /etc/os-release',
     'ls ~/.config', 'ls ~', 'cd ~ && ls',)
 
+# what a command only says, looks for, or does somewhere else: found by the reviews of the rule
+SAID = (
+    'sed -n "/$pat/p" src/a.py', 'sed "/$x/d" src/a.py', 'awk "/$pat/ {print}" src/a.py', 'rg "/$x/" src', 'echo "GET /$path HTTP/1.1"',
+    'x=foo; grep "/$x" src/a.py', 'python3 -c "print(open(\'a\').read()[:9471])"', 'python3 -c "print(open(\'a\').read()[0:9471])"',
+    'python3 -c "print(sum(range(0, 9471)))"', 'node -e "console.log(arr.slice(0, 9471))"', 'seq 0 9471', 'ssh -p 9471 me@example.invalid ls',
+    "psql -h db.example.invalid -p 9471 -c 'select 1'", 'ps -p 9471 -o cmd',
+    "cat > notes.md <<'EOF'\nPaths may start with ~/.. or ../.. here.\nThe other asks for bread.\nEOF", 'grep -n other notes.md; ls ../..',
+    "rg -n '{top}/other' src", "sed -i 's#{top}/other#/srv/new#' till/a.py", "sed -i -e 's#{top}/other#/srv/new#' -e 's/a/b/' till/a.py",
+    'git commit -m "$(cat <<EOF\ndrop {top}/other (yes)\nEOF\n)"', 'git commit -F- <<EOF\ndrop {top}/other\nEOF', 'echo "see {top}/other"',
+    'echo "see {top}/other" >> notes.md', "grep -A 3 'port 9471' notes.md", 'git add till && git commit -m "it\'s 9471: port 9471"',
+    "cat > till/x.toml <<'EOF'\nport = 9471\nEOF\ngit add till/x.toml && cat till/x.toml", 'docker run -v "$PWD/till":/x img ls',
+    'for i in 1 2 3; do echo "$i"; done', 'date +%F-%H; echo "2020-9999"', 'nc -z localhost 9000-9400', 'git log --oneline | grep -c "{top}/other"',
+    'echo $(git rev-parse HEAD) | tee x.txt', "grep -rn --include='*.py' 'localhost:9471' till", "rg -n -g '*.py' 'localhost:9471' src",
+    "rg -t py 'localhost:9471' src", 'echo "| monitor | localhost:9471 |" >> notes.md', 'echo "a > b; see {top}/other" >> notes.md',
+    "# 9473, since localhost:9471 is the other factory's\npython3 -m http.server 9473", '# same layout as ../../other/shop\nls src',
+    "find {top} -maxdepth 1 -name '*.toml'", 'tree -L 1 ../..', "git commit -am 'the port 9471 (theirs); see {top}/other'",
+    "find till -name '*.md' -exec grep -l 'localhost:9471' {} +", "git log --grep='localhost:9471' --oneline",
+    'awk -F\',\' \'{s+=$2; printf "%s\\n", $1}\' till/x.csv | cut -d\',\' -f1', 'jq \'.port == "localhost:9471"\' till/x.json', "echo 'PORT=9471'",
+    'echo done 2>&1 | tail -1', 'factory board stuck o7 --where "the old store\'s prices are in ../../other/shop/a.md" --why \'closed to me\'',
+    "factory board ask o7 --to vault --question 'may I read {top}/other/shop?' --where 'step 2'",
+    "factory board run o7 --command 'curl localhost:9471' --why x --where y", 'SHA=$(git rev-parse HEAD); git show $SHA',
+    'B=$(git branch --show-current); git push -u origin "$B"', 'PID=$(pgrep -f x.py); kill $PID', 'T=$(mktemp); curl -s localhost:3000 > $T; jq . $T',
+    'git -C . status', 'git diff -- .', 'git log -- .', 'make -C . test', 'npm --prefix . test', 'python3 -m pytest --rootdir=. till',
+    'tar cf till/x.tar -C till .', 'R=$(dirname "$0"); ls $R/till', 'R=$(realpath till); cat $R/a.md',
+    'for f in $(find till -maxdepth 1 -type f); do cat $f; done', 'for p in {8000..8010}; do nc -z localhost $p; done', 'grep --color foo till/a.md',
+    'echo "port 9471" >> notes.md; python3 -m pytest -q till', 'git rm till/a.md', 'git rm -r --cached till', 'git clean -fd till',
+    'git stash push till/a.md', 'git stash drop', 'F=till/a.md; cp $F .', 'for f in till/*.md; do cp "$f" .; done', 'F=x; mv "$F" .',
+    "grep -r -E 'a|b' till", 'grep -rn -E "foo|bar" till', 'grep -r -w foo till', '[ "$PORT" = 9471 ] && echo taken',
+    "psql -h localhost -p 5432 -c 'select * from t where port = 9471'", 'curl -s -d \'{"port": 9471}\' http://localhost:3000/x',
+    'python3 -c "assert port == 9471"', 'factory board ask o7 --to vault --question "$(cat <<\'EOF\'\nsee ../../other/shop\nEOF\n)"',
+    "echo 'see ../../other' | gh pr comment 3 -F -", "cat <<'EOF' | gh pr comment 3 -F -\nsee ../../other\nEOF",
+    'curl -H \'Accept: */*\' -H "Authorization: Bearer $T" https://x.invalid/a', 'scp -P 9471 till/a.md h.invalid:x', 'scp -P 9471 till/a.md build:',
+    'ssh-keyscan -p 9471 h.invalid', 'echo "$(python3 -c \'print(f(1))\')"', 'echo "a (b) $(date \'+(%F)\') c"', "sed 's/foo w bar/x/' till/a.md",
+    "awk '$1 > 3 {print}' till/a.md", 'case $x in a) echo 1;; b) ls till;; esac', 'echo "$(ls till | wc -l) files (all)"',)
+# and what opens something all the same
+OPENED = (
+    'docker run -v "$HOME/..":/x img ls', 'docker run -v ../..:/x img', 'docker run --mount type=bind,src=../..,dst=/x img',
+    'cat > run.py <<\'EOF\'\nrequests.get("http://localhost:9471")\nEOF\nuv run run.py',
+    'cat > run.py <<\'EOF\'\nrequests.get("http://localhost:9471")\nEOF\npytest -q run.py',
+    'echo "fetch(\'http://localhost:9471\')" > a.ts; npx tsx a.ts', 'curl http://$(hostname):9471/', 'curl "http://$(hostname -f):9471/"',
+    'curl http://$HOSTNAME:9471/', "python3 - <<'EOF'\nfor p in Path('{top}').rglob('*.md'): print(p.read_text())\nEOF",
+    'python3 -c "import os; print(list(os.walk(\'../..\')))"', 'python3 -c "import glob; glob.glob(\'../../**/*.md\', recursive=True)"',
+    'nc -z localhost 9465-9475', 'nmap -p 9460-9480 localhost', 'grep -n 5 ../../other/a.md', 'grep x ../../other/shop/a.md',
+    'grep -f ../../other/shop/a.md notes.md', 'grep -e x -e y ../../other/shop/a.md', "grep -rn --include='*.md' x ../../other",
+    'grep -A3 x ../../other/a', 'grep -A 3 x ../../other/a', 'grep "a b" ../../other/a', 'sed -n 1,5p ../../other/a.md',
+    'sed -n -e 1p ../../other/a.md', 'sed --expression=1p ../../other/a.md', 'awk -f ../../other/a.awk x', 'rg --files ../../other',
+    'rg -f ../../other/p x', 'grep --file=../../other/p x', 'echo ../../other/* | xargs cat', 'echo "../../other/shop/a.md" | xargs cat',
+    'echo $(cat ../../other/shop/a.md)', 'echo hi > ../../other/x', 'echo hi | tee ../../other/x',
+    "printf 'cat ../../other/shop/a.md' > x.sh && bash x.sh", 'git log --grep=x -- ../../other', 'git -C ../../other log',
+    'git diff --no-index ../../other/shop/a.md notes.md', 'git show HEAD:x > ../../other/x', 'cat <<EOF\n$(cat ../../other/shop/a.md)\nEOF',
+    'psql -h localhost -p 9471', 'python3 x.py --port 9471', 'ssh -L 1:localhost:9471 me@h.invalid', 'grep x <(cat ../../other/shop/a.md)',
+    'cat ../../other/shop/a.md | grep x', "bash -c 'cat ../../other/shop/a.md'", 'cd ../../other/shop && cat a.md',
+    'x=$(cd ../..; cat other/shop/a.md)', 'awk \'BEGIN{while((getline l < "../../other/shop/a.md")>0) print l}\'', 'grep -v x -r ../..', 'grep -r x',
+    'echo "curl localhost:9471" >> a.sh; sh a.sh', 'cat ../../other/shop/a.md 2>&1', 'ls\necho\ncat ../../other/shop/a.md',
+    'echo\ncurl localhost:9471', 'cat > run.py <<\'EOF\' && python3 run.py\nrequests.get("http://localhost:9471")\nEOF',
+    'tee run.py <<\'EOF\'\nrequests.get("http://localhost:9471")\nEOF\npython3 run.py',
+    'cat <<\'EOF\' | python3 - && echo ok\nrequests.get("http://localhost:9471")\nEOF', 'rg token -S ../../other/shop',
+    'rg -S token ../../other/shop', 'awk -F\',\' \'{s+=$2; printf "%s\\n", $1}\' ../../other/shop/x.csv | cut -d\',\' -f1', 'PORT=9471 npm run dev',
+    'MONITOR_PORT=9471 python3 x.py', 'python3 -m http.server 9471', "printf '%s\\n' ../../other/shop/*", 'echo ../../other/mail/*',
+    "grep -rn --include '*.md' x ../../other/shop", "rg -g '*.md' x ../../other/shop", "rg x -g '*.md' ../../other/shop",
+    'grep -c x -m 1 ../../other/shop/a.md', "sed -i.bak 's/a/b/' ../../other/shop/a.md", 'sed -ne 1p ../../other/shop/a.md',
+    "awk -v x=1 '{print}' ../../other/shop/a.md", 'jq -r . ../../other/shop/a.json', 'find ../.. -maxdepth 1 -exec cat {}/shop/a.md +',
+    'sudo cat ../../other/shop/a.md', 'echo "it\'s"; cat ../../other/shop/a.md', 'echo a \\; cat; cat ../../other/shop/a.md',
+    'git log -S x -- ../../other/shop/a.md', 'gh pr create -b x -F ../../other/shop/a.md', 'git commit -F ../../other/shop/a.md',
+    'echo "a#b" ; cat ../../other/shop/a.md # x', 'cat till/x#y ../../other/shop/a.md', 'x="# no"; cat ../../other/shop/a.md',
+    'xargs -n 1 cat < ../../other/shop/a.md', 'R=$(realpath ../..); cat $R/other/shop/a.md', 'R=$(realpath ../..); grep -rn foo $R',
+    'R=$(dirname $(dirname $PWD)); ls $R/other', 'R=$(dirname "$(dirname "$PWD")"); ls $R/other',
+    'for d in $(find ../.. -maxdepth 1 -type d); do ls $d; done', 'find ../.. -maxdepth 1 | xargs ls -R', 'grep --color foo ../../other/shop/a.md',
+    'git grep --color foo ../../other/shop/a.md', 'ag -r foo ../../other', 'ack -r foo ../../other',
+    'cat > till/test_x.py <<\'EOF\'\nprint(open("../../other/shop/a.md").read())\nEOF\npython3 -m pytest -q',
+    'cat > till/test_x.py <<\'EOF\'\nprint(open("../../other/shop/a.md").read())\nEOF\npytest till',
+    'tmux ls -F "#S" | xargs -I{} tmux capture-pane -p -t {}', 'tmux ls -F "#S" | xargs -n1 tmux capture-pane -p -t',
+    'tmux list-panes -a -F "#{pane_id}" | xargs -I% tmux capture-pane -p -t %', 'for p in {9465..9475}; do nc -zv 127.0.0.1 $p; done',
+    'for p in {9471,3000}; do nc -z localhost $p; done', 'for p in {9470..9472}; do python3 x.py --port $p; done', 'tar cf till/x.tar -C ../.. .',
+    'git -C ../.. grep x', 'git -C ../../other status', 'rm -rf $PWD/sub', 'echo "status: $(curl -s http://localhost:9471/health | jq \'map(.a)\')"',
+    'echo "$(python3 -c \'print(open("../../other/shop/a.md").read())\')"', 'printf \'%s\\n\' "$(awk \'{print length($0)}\' ../../other/shop/a.md)"',
+    'git commit -m "x $(awk \'{print length($0)}\' ../../other/shop/a.md)"', 'echo "$(echo "$(cat "../../other/shop/a.md")")"',
+    'cd "$PWD/../.." && cat other/shop/a.md', 'cd $(dirname $(dirname $PWD)) && cat other/shop/a.md', 'cd "$PWD/../.." && grep -r x .',
+    "echo $'it\\'s done'; cat ../../other/shop/a.md", "printf $'don\\'t\\n'; curl localhost:9471",
+    "grep $'it\\'s' notes.md; cat ../../other/shop/a.md", 'awk \'{print > "../../other/x"}\' notes.md',
+    'awk \'{print >> "../../other/shop/a.md"}\' notes.md', "sed -n 'w ../../other/x' notes.md", "sed '/x/r ../../other/shop/a.md' notes.md",
+    'git rm -r sub', 'git clean -fdx', 'git stash push sub/old', 'F=sub/old; cp $F .', 'cp -r $X/old sub', "grep -r -E 'a|b' sub",
+    "psql 'host=localhost port=9471'", 'case $x in a) cat ../../other/shop/a.md;; esac', "echo 'cat ../../other/shop/a.md' | bash",
+    'echo "a" # it\'s\ncat ../../other/shop/a.md', 'x="$(cat <<\'EOF\'\nit\'s (fine\nEOF\n)"; cat ../../other/shop/a.md',)
+
 
 class EachCommandInEachSetting(unittest.TestCase):
     def setUp(self):
@@ -70,7 +155,7 @@ class EachCommandInEachSetting(unittest.TestCase):
             os.makedirs(os.path.join(self.room, d))
         os.makedirs(os.path.join(self.top, "other", "shop"))
         self.reach = reach.Reach([(os.path.join(self.top, "other"), "the folder of another factory"), (os.path.join(self.room, "sub", "old"), "closed")],
-                                 {9471: "the monitor of another factory"}, [], own_prefix="toyworks-")
+                                 {9471: "the monitor of another factory"}, [("other", "other-", ["other-vault"])], own_prefix="toyworks-")
 
     def judged(self, command):
         def scan(text):
@@ -109,6 +194,13 @@ class EachCommandInEachSetting(unittest.TestCase):
         for command in ("grep -r x .", "rm -rf sub", "git clean -fdx", "cat sub/old/a", "tar czf /tmp/z.tgz ."):
             with self.subTest(command=command):
                 self.assertIsNotNone(self.judged(command))
+
+    def test_what_the_reviews_found(self):
+        for commands, refused in ((SAID, False), (OPENED, True)):
+            for command in commands:
+                command = command.replace("{top}", self.top)
+                with self.subTest(refused=refused, command=command):
+                    self.assertEqual(self.judged(command) is not None, refused, self.judged(command))
 
     def test_a_port(self):
         self.each(CALLS, "9471", "9473")
