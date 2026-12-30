@@ -959,6 +959,9 @@ def brief(config, oid, now=None, start=False):
     if o.get("env"):                                      # v2.0.0 (part 2, K2): the versions it was built and tested on
         import versions
         out.append("environment: %s (run its tests with PYTHONNOUSERSITE=1 %s)" % (o["env"], versions.python(config, o["env"])))
+    if o.get("copy") and config.spaces[o["copy"]["space"]]["test"]:
+        out.append("its tests: `factory copy test %s [arguments]`, in a throwaway copy at the commit reported: it says whether the run counts, "
+                   "which one by hand never does" % oid)
     if report.get("commit"):
         out.append("commit: %s" % report["commit"])
     else:                                                 # a check order's: the kit made it, and reported no commit

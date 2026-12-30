@@ -528,9 +528,9 @@ def winding_down(config, state):
 
 
 def merging_ahead(rec, o):
-    """v2.0.0 (part 3): the order confirmed and not merged yet that fills an open order's space, or None."""
+    """v2.0.0 (part 3): the order reported, or confirmed and not merged yet, that fills an open order's space, or None."""
     import places
-    held = places.clash(rec, o, []) if o.get("status") == "open" and places.is_work(o) and not o.get("copy") else None
+    held = places.clash(rec, o, [x for x in places.in_work(rec, o.get("agent")) if x.get("copy") and x["status"] == "reported"]) if o.get("status") == "open" and places.is_work(o) and not o.get("copy") else None
     return held["id"] if held else None
 
 
@@ -556,7 +556,7 @@ def pick_refused(config, stem, oid, now=None):
         return ONE_A_SESSION % ("%s is picked: end it on a form first" % other[0])
     held = merging_ahead(rec, rec.orders.get(oid) or {})
     if held:
-        return "%s takes no more orders until %s is merged (spaces.<name>.orders_at_once): the kit merges it by itself" % (places.repo_of(rec, rec.orders[oid]), held)
+        return "%s takes no more orders until %s is merged (spaces.<name>.orders_at_once), which the kit does once the inspector confirms it" % (places.repo_of(rec, rec.orders[oid]), held)
     if any(x.get("kind") == "phase" and x["id"] != oid for x in places.busy(rec, stem)):
         return score_refused(config, rec, stem, oid, now)      # nor is its session cleared for an ending beside the check
     state = read_state(config)

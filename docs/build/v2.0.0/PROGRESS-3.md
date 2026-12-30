@@ -48,3 +48,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   for its own people and sends nobody back. A process killed while it moved a space's branch leaves its files there: the next one takes
   back what is the kit's own, and nothing else. Tests first: 2 of 3 failed (the third keeps what somebody wrote). A whole run on
   152a22d7: 11,670 run, 11,664 passed, 1 failed (the README, a line too long: cut), 5 skipped.
+- 2026-12-30, K1 and K2, review 8: four findings, fixed. The inspector's brief gives `factory copy test <wo>`, which for the inspector runs
+  in a throwaway copy at the commit reported (out of K4's draft). A pick stopped half way begins anew. A reported order counts toward
+  `orders_at_once` where a trade has one order a session. The merge cleans a copy's submodules too. Tests first: 4 of 4 failed. The
+  reviews' tests are two files now, one for the merge's.

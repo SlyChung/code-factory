@@ -27,7 +27,7 @@ order. It ends with whether the run counts:
 
 - **A run counts only where the space's modules came from the copy.** With a room's shared environment an import can find an
   installed older version, or another order's copy, and pass on that. A run that says it does not count proves nothing:
-  read why. A space whose modules are in an unusual folder names it in `spaces.<name>.source`.
+  read why. For the inspector it makes a throwaway copy at the commit reported. A space whose modules are in an unusual folder names it in `spaces.<name>.source`.
 - **Two runs never meet.** Each has a scratch folder (`TMPDIR`), and a test that opens a port, or starts a container, takes it from
   the environment: `COPY_PORT` (the first of its block, `COPY_PORTS`) and `COPY_NAME`. **A test that writes a fixed port,
   socket, store or container name is a fault:** it fails beside another order's.

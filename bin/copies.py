@@ -156,6 +156,15 @@ def for_pick(config, rec, oid, now):
         if c is None:
             c = {"space": name, "name": oid, "base": base, "slot": _slot(rec), "at_once": s["orders_at_once"], "made": int(now)}
         folder = path(config, {"copy": c})
+        if not o.get("copy"):                     # a pick stopped half way left what stands there: it is made again
+            branch = "refs/heads/" + c["name"]
+            if os.path.lexists(folder):
+                os.rename(folder, "%s.broken-%d" % (folder, int(now)))
+                git(s["dir"], "worktree", "prune")
+            if git(s["dir"], "merge-base", "--is-ancestor", branch, base).returncode == 0:
+                git(s["dir"], "branch", "-q", "-D", c["name"])
+            elif commit(s["dir"], branch):        # with work on it, whoever's: it goes on from there
+                c["base"] = git(s["dir"], "merge-base", branch, base).stdout.strip() or base
         if os.path.lexists(folder) and not _of(folder, s["dir"]):
             aside = "%s.broken-%d" % (folder, int(now))
             os.rename(folder, aside)
@@ -437,6 +446,28 @@ def tests(config, c, folder, test, base, out, minutes=None, args=(), others=(), 
         shutil.rmtree(scratch, ignore_errors=True)
 
 
+@contextlib.contextmanager
+def throwaway(config, o):
+    """A copy of the space at the commit an order is reported at, for the inspector, whatever its room does in its own; gone afterwards."""
+    sha, s = (o.get("report") or {}).get("commit"), config.spaces[o["copy"]["space"]]
+    if not sha or commit(s["dir"], sha) is None:
+        raise Refused("%s is reported at no commit: there is nothing to inspect" % o["id"])
+    folder = tempfile.mkdtemp(prefix="ruled-%d-" % number(o["copy"]))
+    at = os.path.join(folder, os.path.basename(s["dir"]))
+    try:
+        with lock(config):
+            got = git(s["dir"], "worktree", "add", "-q", "--detach", at, sha)
+        why = (got.stderr or got.stdout).strip()[-200:] or "git worktree add failed" if got.returncode else submodules(at, s["dir"])
+        if why:
+            raise Refused("no copy of %s at %s could be made: %s" % (o["copy"]["space"], sha[:12], why))
+        yield at
+    finally:
+        with lock(config):
+            git(s["dir"], "worktree", "remove", "--force", "--force", at)
+            shutil.rmtree(folder, ignore_errors=True)
+            git(s["dir"], "worktree", "prune")
+
+
 def environment(config, o):
     """The process environment an order's tests run in: its room's, with the libraries of the factory's list, else the caller's own."""
     import versions
@@ -482,7 +513,8 @@ def body(argv, ctx):
             if not test:
                 raise Refused("%s has no test command: spaces.%s.test in factory.toml, the owner's to write" % (c["space"], c["space"]))
             sys.stdout.flush()
-            got = tests(config, c, path(config, o), test, environment(config, o), sys.stdout, args=argv[2:])
+            with throwaway(config, o) if who == config.inspector else contextlib.nullcontext(path(config, o)) as at:
+                got = tests(config, c, at, test, environment(config, o), sys.stdout, args=argv[2:])
             print("%s: exit %d; %s" % (o["id"], got.code, "it counts: its modules came from the copy" if got.why is None else
                                        "IT DOES NOT COUNT: " + got.why))
             raise SystemExit(got.code or (0 if got.why is None else 3))

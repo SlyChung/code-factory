@@ -27,6 +27,7 @@ import fnmatch
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -328,8 +329,17 @@ def _copy_at(config, o, commit):
         got = copies.git(at, *args)
         if got.returncode and args[0] != "merge":
             raise Waits("the copy of %s cannot be put at %s: %s" % (o["id"], commit[:12], got.stderr.strip()[-200:]))
+    _clean_submodules(at, "-qffdx")
     _its_submodules(c["space"], at, s["dir"])
     return at
+
+
+def _clean_submodules(at, how):
+    """git cleans a work tree and never the submodules in it."""
+    import outgoing
+    if os.path.exists(os.path.join(at, ".gitmodules")):
+        copies.git(at, "submodule", "foreach", "-q", "--recursive", "git reset -q --hard; git clean %s %s" % (
+            how, " ".join(shlex.quote("--exclude=" + n) for n in outgoing.ENV_FILES)))
 
 
 def _bring_in(config, space, o, at, tip):
@@ -426,6 +436,7 @@ def _suites(config, space, o, at, tip):
     finally:                                         # what a suite writes there is nobody's work
         copies.git(at, "checkout", "-q", "-f")
         copies.git(at, "clean", "-qffd")
+        _clean_submodules(at, "-qffd")
 
 
 def _submodules_too(there, at):
