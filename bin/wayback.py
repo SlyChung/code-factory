@@ -35,7 +35,10 @@ has passed and the owner takes it away (`factory apply kit forget`). Nothing in 
 touched by it: the ledger's repair stays a command the owner runs. The install refuses a new release while a point
 from another is kept.
 """
+import contextlib
 import datetime
+import fcntl
+import filecmp
 import hashlib
 import json
 import os
@@ -132,6 +135,7 @@ def owner_records(config):
     if isinstance(key, str):                                           # what is up there, which no way back takes down
         out.add(os.path.realpath(config.at_root(key)))
     out.add(os.path.realpath(os.path.join(tools, "tracker", "posts.json")))
+    out.add(os.path.realpath(os.path.join(tools, "versions", "lock")))      # part 2, K2: held while a change of version is made
     return out
 
 
@@ -320,8 +324,10 @@ def make_point(config, release, kit, repos, root_files, root_dirs, hooks_path_of
     # v2.0.0 (part 2, K2): the list of versions goes back with its record and the board, which are in the folders kept; an
     # environment that is gone by then is built again
     import versions
-    if not _under(versions.list_path(config), config.at_root(config.layout["tools_dir"])):
-        keep(versions.list_path(config), False)
+    listed = versions.list_path(config)
+    if os.path.lexists(listed) and not _under(listed, config.at_root(config.layout["tools_dir"])):      # none yet: one written since is the owner's
+        keep(listed, False)
+        saved[-1]["aside"] = True
     for rel in kit_changed or ():               # v20.5 (K4): a repaired or hand-changed kit file, put back after the
         keep(os.path.join(kit, rel), False)     # checkout of the old release
 
@@ -363,6 +369,7 @@ def make_point(config, release, kit, repos, root_files, root_dirs, hooks_path_of
         "root_dirs": [d for d in root_dirs if not os.path.isdir(d)],
         "saved": saved, "absent": absent, "owner_records": sorted(owners), "owner_folders": owner_folders(config),
         "sessions": sorted(config.session(s) for s in config.agents),
+        "versions_lock": os.path.join(versions.folder(config), "lock"),
     }
     with open(os.path.join(tmp, "point.json"), "w", encoding="utf-8") as h:
         json.dump(point, h, indent=1, sort_keys=True)
@@ -708,6 +715,9 @@ def restore(point, folder, out=print, lost=()):
         if s["tree"]:
             put_back_tree(point, s["path"], copy)      # v21.1: the live devices and secrets stay as they are
         else:
+            if s.get("aside") and os.path.isfile(s["path"]) and not filecmp.cmp(s["path"], copy, shallow=False):
+                shutil.copy2(s["path"], s["path"] + ".undone")
+                out("kept: %s as it was until now, in %s.undone" % (s["path"], os.path.basename(s["path"])))
             shutil.copy2(copy, s["path"])
         out("put back: %s" % s["path"])
     for p in point["absent"]:
@@ -825,6 +835,22 @@ def claude_caller(proc="/proc", ps="ps"):
     return None
 
 
+@contextlib.contextmanager
+def _no_change(point):
+    """v2.0.0 (part 2, K2): no change of version is made meanwhile. Yields whether that is so."""
+    lock = point.get("versions_lock")
+    if not lock or not os.path.isdir(os.path.dirname(lock)):
+        yield True
+        return
+    with open(lock, "a") as h:
+        try:
+            fcntl.flock(h, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+            return
+        yield True
+
+
 def main(argv):
     folder = os.path.dirname(os.path.abspath(__file__))
     argv = list(argv)
@@ -885,7 +911,12 @@ def main(argv):
                   os.path.join(folder, "back.py"), token), file=sys.stderr)
         return 2
     try:
-        restore(point, folder, lost=lost)
+        with _no_change(point) as mine:
+            if not mine:
+                print("way back: refused: a change of version is being made in the background, and would write over what is put back: "
+                      "run this again once it has ended (`factory versions` says); nothing was changed", file=sys.stderr)
+                return 2
+            restore(point, folder, lost=lost)
     except Exception as e:
         print("way back: error: %s: %s; what is done is said above, and running it again goes on" % (
             type(e).__name__, e), file=sys.stderr)

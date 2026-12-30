@@ -3,6 +3,8 @@
 
     python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_versions_joined.py'
 """
+import contextlib
+import io
 import os
 import subprocess
 import sys
@@ -18,7 +20,7 @@ import versions  # noqa: E402
 import wayback  # noqa: E402
 
 
-class ReviewTwentyEight(Made):
+class Joined(Made):
     def test_what_a_session_runs_on_is_no_secret(self):
         with open(os.path.join(os.path.dirname(HERE), "factory-up")) as h:
             name = next(line for line in h if '"$ENV_AT"' in line and "put " in line).split('$name', 1)[1].split('"')[0]
@@ -32,15 +34,62 @@ class ReviewTwentyEight(Made):
     def test_the_way_back_takes_the_list_and_its_record_back_together(self):
         self.start()
         config = self.config()
-        with mock.patch.object(wayback, "point_dir", lambda config: os.path.join(self.root, "point")):
-            folder, _ = wayback.make_point(config, "v9.9.9", self.files("store", {"a.py": ""}), [], [], [], lambda repo: None)
-            point = wayback.read_point(folder)
+        folder, point = self.point()
         was = self.now()
         versions.change(config, None, {"libraries": {"clock": "2.0"}, "rooms": None, "space": None})
         self.assertNotEqual(self.now()["list"], was["list"])
         wayback.restore(point, folder, out=lambda line: None)
         self.assertEqual(self.now(), was)
         self.assertFalse(versions.by_hand(config), "the file says what is in use")
+
+    def point(self):
+        """A way back from here: -> (its folder, what it says)."""
+        with mock.patch.object(wayback, "point_dir", lambda config: os.path.join(self.root, "point")):
+            kit = os.path.join(self.root, "builders", "store")          # any repository does for one
+            folder, _ = wayback.make_point(self.config(), "v9.9.9", kit, [], [], [], lambda repo: None)
+            return folder, wayback.read_point(folder)
+
+    def test_a_list_written_by_hand_since_is_never_lost(self):
+        listed = os.path.join(self.root, "versions.toml")
+        with open(listed) as h:
+            mine = h.read()
+        os.unlink(listed)
+        folder, point = self.point()
+        with open(listed, "w") as h:
+            h.write(mine)
+        wayback.restore(point, folder, out=lambda line: None)
+        with open(listed) as h:
+            self.assertEqual(h.read(), mine, "there was none")
+        subprocess.run(["rm", "-rf", folder], check=True)
+        folder, point = self.point()
+        with open(listed, "a") as h:
+            h.write("# mine\n")
+        wayback.restore(point, folder, out=lambda line: None)
+        with open(listed) as h, open(listed + ".undone") as was:
+            self.assertEqual((h.read(), was.read()), (mine, mine + "# mine\n"))
+
+    def test_no_way_back_while_a_change_is_made(self):
+        self.start()
+        folder, point = self.point()
+        said = io.StringIO()
+        with mock.patch.object(wayback, "claude_caller", lambda: None), mock.patch.object(wayback, "read_point", lambda folder: point), \
+                mock.patch.object(wayback, "losses", lambda point, folder: []), mock.patch.object(wayback, "restore") as restore, \
+                mock.patch.dict(os.environ), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(said):
+            os.environ.pop("CLAUDECODE", None)
+            with versions.only_one(self.config()):
+                self.assertEqual(wayback.main(["--apply"]), 2)
+            self.assertIn("a change of version is being made", said.getvalue())
+            restore.assert_not_called()
+            self.assertEqual(wayback.main(["--apply"]), 0, said.getvalue())
+        restore.assert_called_once()
+        self.assertIn(os.path.realpath(os.path.join(versions.folder(self.config()), "lock")), point["owner_records"], "it is one lock, before and after")
+
+    def test_a_space_whose_newest_commit_cannot_be_read_is_not_green(self):
+        self.start()
+        repo = self.files("store", {"a.py": ""})
+        head = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+        os.unlink(os.path.join(repo, ".git", "objects", head[:2], head[2:]))
+        self.assertIn("git cannot read its branch main", versions.suite(self.config(), "store", self.now()["rooms"]["builders"], os.path.join(self.root, "log"), 1) or "")
 
     def test_an_environment_in_use_is_no_half_of_a_stopped_change(self):
         self.start()

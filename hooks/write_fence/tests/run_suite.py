@@ -745,16 +745,20 @@ def review_43b_owner_shell():
         for name, cmd in (("conda run", "conda run -n toy_x__3 --no-capture-output rm %s"), ("uv run", "uv run --with numpy -- rm %s"),
                           ("poetry run", "poetry -C store run cp a %s"), ("pdm run of a shell", "pdm run bash -c 'echo x > %s'"),
                           ("conda run of python", "conda run -p /opt/x python -c \"open('%s', 'w')\""), ("pixi run", "pixi run -e dev touch %s"),
-                          ("uv run -n, no value", "uv run -n rm %s"), ("uv run with an option nobody listed", "uv run --link-mode copy tee %s"),
-                          ("poetry -n run, no value", "poetry -n run cp a %s"), ("uv with a folder named run", "uv --project run run rm %s")):
+                          ("uv run -n, no value", "uv run -n rm %s"), ("uv run with an option nobody listed", "uv run --some-option copy tee %s"),
+                          ("poetry -n run, no value", "poetry -n run cp a %s"), ("uv with a folder named run", "uv --project run run rm %s"),
+                          ("uv run with a plain option", "uv run --frozen rm %s"), ("conda run in another folder", "conda run -n x --cwd /srv rm %s")):
             B("v2.0.0 part 2: a write out of the lane by %s is refused [%s]" % (name, agent), agent, cmd % P("planner/notes.md"), 2, "OUT_OF_LANE")
+        B("v2.0.0 part 2: poetry -C with its folder joined on is refused [%s]" % agent, agent, "poetry -Cother run rm notes.md", 2, "UNRESOLVED")
         B("v2.0.0 part 2: flock with an option the fence does not read is refused [%s]" % agent, agent, "flock -xw 9 %s/l ls" % TMP, 2, "UNRESOLVED")
         for name, cmd in (("pip list", "pip list"), ("flock of a read", "flock -n --wait=9 %s/l ls" % TMP), ("pip show", "python -m pip show numpy"), ("conda list", "conda list -n toy_builders"),
                           ("a dry run", "pip install --dry-run numpy"),
                           ("a throwaway environment's own pip", TMP + "/try/bin/pip install numpy"),
                           ("poetry run a suite", "poetry run python -m pytest -k install tests"), ("uv run", "uv run python tool.py"),
                           ("conda run in one a variable says", "conda run -n \"$E\" --no-capture-output python -m pytest tests"),
-                          ("uv run --frozen", "uv run --frozen pytest tests"),
+                          ("uv run --frozen of a pattern", "uv run --frozen pytest tests/test_*.py"),
+                          ("conda run of a variable", "conda run -n x --no-capture-output pytest \"$T\""),
+                          ("uv run with a cache a variable says", "uv run --cache-dir \"$TMPDIR/c\" --extra \"$X\" -q pytest"),
                           ("uv venv in a folder a variable says", "uv venv \"$TMPDIR/try\""), ("conda activate one", "conda activate \"$E\""),
                           ("poetry elsewhere", "poetry -C \"$D\" run pytest"),
                           ("pip config list", "pip config --user list"), ("conda config --show", "conda config --show channels"),
@@ -3215,7 +3219,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_tracker)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3574
+CHECKS = 3584
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

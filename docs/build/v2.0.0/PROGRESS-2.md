@@ -206,3 +206,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   way back takes the list of versions, its record and the board back together, instead of leaving the record as it is, which review 28 had
   brought; an environment that something runs from is never taken for a half-made one. The fence kept a table of which options of
   `uv run` and the like take a value, which was wrong for some: it now reads the word after an option both ways.
+- 2026-12-30, K2, review 30: 6 findings, all fixed (3 tests, and 4 fence checks for each of two agents, failing before the fixes). The fence
+  reads the word after an option of `uv run` and the like one way where the option is a known one, and both ways only where it is not;
+  a folder joined on to `-C` is seen. The way back waits for no change of version to be under way, takes away no list written by hand
+  since, and keeps a changed one as `versions.toml.undone`. A space whose newest commit git cannot read is not green.

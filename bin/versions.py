@@ -872,8 +872,12 @@ def suite(config, name, env, log, minutes):
     if why:
         return why
     r = subprocess.run(["git", "-C", s["dir"], "ls-tree", "--name-only", "refs/heads/" + s["branch"]], capture_output=True, text=True)
-    if r.returncode and not spaces.has_branch(s["dir"], s["branch"]):
-        return "%s: it has no branch %s (spaces.%s.branch), so nothing shows it still works" % (name, s["branch"], name)
+    if r.returncode:
+        if not spaces.has_branch(s["dir"], s["branch"]):
+            return "%s: it has no branch %s (spaces.%s.branch), so nothing shows it still works" % (name, s["branch"], name)
+        there = subprocess.run(["git", "-C", s["dir"], "show-ref", "--verify", "--quiet", "refs/heads/" + s["branch"]], capture_output=True)
+        if there.returncode != 1:                        # 1: no commit yet. Else it has one, which git cannot read
+            return "%s: git cannot read its branch %s: %s" % (name, s["branch"], r.stderr.strip())
     if not [f for f in r.stdout.splitlines() if not re.match(r"CLAUDE\.md$|README|LICEN[CS]E|\.git", f)]:
         return None                                      # nothing in it yet but its page
     if not s["test"]:

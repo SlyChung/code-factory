@@ -730,8 +730,19 @@ ALWAYS_RECURSIVE = {"rg", "ag", "ack", "fd", "fdfind", "find", "tree", "du"}
 # v2.0.0 (part 2, K2): `<one of these> [options] run [options] <command>`; and the options whose value is where it runs
 RUNNERS = {"conda", "mamba", "micromamba", "uv", "poetry", "pdm", "pipenv", "pixi"}
 RUNNER_FOLDERS = {"-C", "--directory", "--cwd"}
-RUNNER_VALUES = RUNNER_FOLDERS | {"--python", "--with", "--project", "-p", "--prefix", "--name", "--environment", "--env-file"}    # in each that has it
-RUNNER_OWN_VALUES = {"conda": "-n", "mamba": "-n", "micromamba": "-n", "pixi": "-e"}
+RUNNER_VALUES = RUNNER_FOLDERS | {                            # take a value in each of them that has it
+    "--python", "--with", "--with-requirements", "--with-editable", "--project", "-p", "--prefix", "--name", "--environment", "--env-file",
+    "--extra", "--no-extra", "--group", "--only-group", "--no-group", "--package", "--index", "--default-index", "--index-url",
+    "--extra-index-url", "--find-links", "--cache-dir", "--config-file", "--config-setting", "--manifest-path", "--color", "--link-mode",
+    "--resolution", "--prerelease", "--exclude-newer", "--index-strategy", "--keyring-provider", "--refresh-package",
+    "--reinstall-package", "--upgrade-package", "--no-build-package", "--no-binary-package"}
+RUNNER_OWN_VALUES = {"conda": ("-n",), "mamba": ("-n",), "micromamba": ("-n",), "pixi": ("-e",), "uv": ("-i", "-f", "-w", "-P")}
+RUNNER_PLAIN = {                                              # take none in each of them that has it
+    "-q", "--quiet", "-v", "-vv", "-vvv", "--verbose", "--frozen", "--locked", "--no-sync", "--isolated", "--active", "--exact", "--offline",
+    "--dev", "--no-dev", "--only-dev", "--all-extras", "--all-groups", "--all-packages", "--no-default-groups", "--no-project",
+    "--no-editable", "--no-cache", "--no-config", "--no-env-file", "--no-progress", "--no-index", "--refresh", "--reinstall", "--upgrade",
+    "--managed-python", "--no-managed-python", "--no-python-downloads", "--no-capture-output", "--live-stream",
+    "--debug-wrapper-scripts", "--no-interaction", "--no-ansi", "--no-plugins", "--as-is", "--clean-env", "--skip-deps"}
 
 WRAPPERS_WITH_OPTIONS = {
     "sudo": {"-u", "-g", "-h", "-p", "-C", "-D", "-R", "-T", "-r", "-t", "-U"},
@@ -999,12 +1010,12 @@ class Scanner:
 
     def strip_runner(self, name, args, cwd):
         """What `conda run`, `uv run` and the like may run, [its words], and the folder it runs in (None: the text is not read for
-        it). Whether an option takes a value is each runner's own and changes with its release, so the word after any but the few
-        above is read both ways: as what is run, and as the value with what is run after it."""
+        it). Whether an option takes a value is each runner's own and changes with its release, so the word after one not
+        named above is read both ways: as what is run, and as the value with what is run after it."""
         index, begun, out = 0, False, []
         while index < len(args):
             raw = args[index].raw
-            if raw.partition("=")[0] in RUNNER_FOLDERS:
+            if raw.partition("=")[0] in RUNNER_FOLDERS or raw.startswith("-C"):
                 cwd = None
             if raw == "--" and begun:
                 return out + ([args[index + 1:]] if args[index + 1:] else []), cwd
@@ -1012,9 +1023,9 @@ class Scanner:
                 if begun and raw in ("-m", "--module"):
                     return out, cwd
                 index += 1
-                if "=" in raw or index == len(args) or args[index].raw.startswith("-") or not begun and args[index].raw == "run":
+                if "=" in raw or raw in RUNNER_PLAIN or raw.startswith("-C") and raw != "-C" or index == len(args) or args[index].raw.startswith("-") or not begun and args[index].raw == "run":
                     continue
-                if begun and raw not in RUNNER_VALUES and raw != RUNNER_OWN_VALUES.get(name):
+                if begun and raw not in RUNNER_VALUES and raw not in RUNNER_OWN_VALUES.get(name, ()):
                     out.append(args[index:])
                 index += 1
             elif raw == "run":
