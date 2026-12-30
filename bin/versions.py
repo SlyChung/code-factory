@@ -977,6 +977,7 @@ def first(config, stem=None, say=lambda line: None, now=None):
 def change(config, order, what, say=lambda line: None, now=None, only=None):
     """Make a change: the three steps. what: changed_list()'s change; {} builds what the rooms lack (only: that one) from the list as it is.
     -> the rooms whose environments are new. Raises Red (nothing changed) or Waits (nothing changed, try again)."""
+    no_session("a change of version is the kit's to make")
     state = read_state(config)
     recover(config, state)
     was = state.get("now") or {"list": read_list(list_path(config)), "rooms": {}, "commits": {}}
@@ -1118,6 +1119,7 @@ def tag(config, got, commits):
 
 def go_back(config, now=None):
     """The set before this one is in use again, every room's environment with its list. -> the rooms that change."""
+    no_session("the versions go back at the owner's word alone")
     state = read_state(config)
     recover(config, state)
     if not state.get("before"):
@@ -1339,6 +1341,7 @@ def news(config, since=None):
 
 def work(config, now=None, say=lambda line: None):
     """Make every change that waits, one after another. Nothing when another process is at it. -> [(order, what became of it)]"""
+    no_session("a change of version is the kit's to make")
     import board
     import halt
     clock = (lambda: time.time()) if now is None else (lambda: now)
@@ -1415,6 +1418,7 @@ RUNNING = []         # the process this watcher started, looked at so that it is
 
 
 def start_work(config):
+    """The watcher's: a process of its own, which looks itself who began it. All it can do is a change the board already holds."""
     env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
     os.makedirs(folder(config), exist_ok=True)
     with open(os.path.join(folder(config), "work.log"), "a", encoding="utf-8") as log:
@@ -1573,6 +1577,13 @@ def has_its_own(config, stem):
 def in_a_session():
     """Why the one who asks may have nothing built: a session's own, or a space's code. None: they may."""
     return "CLAUDECODE is set" if "CLAUDECODE" in os.environ else lib().owner_shell_refusal()
+
+
+def no_session(rule):
+    """What moves the versions refuses an agent's session itself, however it was reached (as bin/halt.py does)."""
+    why = in_a_session()
+    if why:
+        lib().refuse("%s: %s" % (rule, why))
 
 
 def env_for_start(config, stem):

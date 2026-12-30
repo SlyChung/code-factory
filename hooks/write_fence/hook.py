@@ -146,6 +146,7 @@ WRITERS = {"Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", 
 WRITE_OPS = ("write", "create", "modify", "delete")
 REPAIR_OWNER = ("open", "close", "undo", "scout")    # v20.5: the repair window's commands, the owner's alone
 REPAIR_READS = ("show", "status")                    # ... and those that only read
+VERSIONS_RE = re.compile(r"(?<![A-Za-z0-9_.-])factory\s+versions(?![A-Za-z0-9_-])")
 RUNNERS = re.compile(r"^(python[0-9.]*|pypy[0-9.]*|sh|bash|dash|zsh|ksh|env|exec|nohup|timeout|nice|sudo|su|xargs"
                      r"|uv|runuser|setsid|stdbuf|time)$")     # the rulings of 2026-12-05: what runs a script it is given
 READ_ONLY_FACTORY = (["board", "jobs"], ["board", "show"], ["board", "unplanned"],   # v19.3 (K5); the review of #45
@@ -1220,6 +1221,14 @@ class Fence:
                               "missed: none, write to the owner" % c.args[0])
 
     @staticmethod
+    def judge_versions(command):
+        """OWNER_ONLY: `factory versions`, wherever a command's text has it, as the machine's settings refuse the older commands of
+        the owner's. The command refuses a Claude Code caller itself, however it is run and wherever the session is."""
+        if VERSIONS_RE.search(command):
+            raise Refusal("OWNER_ONLY", "`factory versions` is the owner's alone: it moves every room's libraries back; "
+                          "lane missed: none, another version is an order, `factory board add version`")
+
+    @staticmethod
     def writes_tag(verb, rest):
         """Whether a git command makes, moves or deletes a tag. An option of `git tag` not known to read counts as one that writes."""
         if verb == "tag":
@@ -1268,9 +1277,6 @@ class Fence:
             if c.name == "factory" and c.args[:1] == ["rehearsal"]:
                 raise Refusal("OWNER_ONLY", "`factory rehearsal` is the owner's alone: it makes a rehearsal factory that "
                               "spends the account's usage; lane missed: none")
-            if c.name == "factory" and c.args[:1] == ["versions"]:
-                raise Refusal("OWNER_ONLY", "`factory versions` is the owner's alone: it moves every room's libraries back; "
-                              "lane missed: none, another version is an order, `factory board add version`")
             if c.name == "factory" and c.args[:1] == ["repair"] and len(c.args) > 1 and c.args[1] in REPAIR_OWNER:
                 raise Refusal("OWNER_ONLY", "`factory repair %s` is the owner's alone: no agent opens, widens, extends, "
                               "closes or undoes a repair window, or files its own scout order; lane missed: none, never "
@@ -1592,6 +1598,7 @@ class Fence:
             raise Refusal("HOOKS_PATH", "the command names core.hooksPath, which carries the factory's merge trigger; lane "
                           "missed: none, no route to it is an agent's (git config, git -c, GIT_CONFIG_* or anything else)")
         bs = sys.modules["bash_scan"]
+        self.judge_versions(command)
         try:
             scan = bs.scan_command(command, self.cwd, self.home, self.tmp)
         except bs.Unparsable as problem:

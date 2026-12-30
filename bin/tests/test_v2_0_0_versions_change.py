@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -105,6 +106,12 @@ class Made(Wd.Board):
         super().setUp()
         was = dict(os.environ)
         self.addCleanup(lambda: (os.environ.clear(), os.environ.update(was)))
+        os.environ.pop("CLAUDECODE", None)                     # the kit's own process, or the owner's shell, wherever the tests run
+        import fleetlib
+        self.real_ancestor = fleetlib.claude_ancestor
+        nobody = mock.patch.object(fleetlib, "claude_ancestor", lambda *a, **k: None)
+        nobody.start()
+        self.addCleanup(nobody.stop)
         os.environ.update(PATH=os.path.join(self.kept, "bin") + os.pathsep + os.environ["PATH"], FAKE_CONDA=self.kept,
                           PIP_NO_INDEX="1", PIP_FIND_LINKS=os.path.join(self.kept, "wheels"))
         self.addCleanup(lambda: os.path.exists(self.kept + "/broken") and os.remove(self.kept + "/broken"))

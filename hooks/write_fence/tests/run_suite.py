@@ -476,13 +476,16 @@ def rulings_48_owner_only():
         "cd %s && python3 way-back/back.py --apply" % P(""),
         "cd %s && ./back.py" % P("way-back"),
         "%s --apply" % P("way-back/back.py"),
-        "factory versions back",                # v2.0.0, part 2
+        "factory versions back",                # v2.0.0, part 2: wherever the text has it, as the machine's settings do
+        "factory versions",
+        "python3 -X dev %s/bin/factory versions back" % os.path.dirname(KIT_HOOKS),
     ]
     for agent in AGENTS:
         for cmd in run:
             B("rulings 48: the owner's alone: %s" % cmd[:48], agent, cmd, 2, "OWNER_ONLY")
     B("rulings 48: a back.py of another folder is not the way back", "builders",
       "python3 %s/tools/back.py" % P(AGENTS["builders"]), 0)
+    B("v2.0.0: reading what the command does passes", "millwright", "timeout 20 cat %s/bin/versions.py" % os.path.dirname(KIT_HOOKS), 0)
     B("rulings 48: grep for the word passes", "builders", "grep -rn rehearsal %s" % P(AGENTS["builders"]), 0)
     B("rulings 48: reading the way back passes", "millwright", "cat %s" % P("way-back/back.py"), 0)
     B("rulings 48: reading the rehearsal passes", "millwright", "sed -n 1,20p %s/bin/rehearsal.py" % P(AGENTS["millwright"]), 0)
@@ -1713,6 +1716,7 @@ def managed():
     strict("Read passes", "Read", {"file_path": P(i + "/notes.md")}, 0)
     strict("a Bash read passes", "Bash", {"command": "ls %s && cat %s" % (P(i), P(i + "/notes.md"))}, 0)
     strict("a Bash write is refused", "Bash", {"command": "echo x > %s" % P("notes.md")}, 2, "NO_AGENT")
+    strict("factory versions is refused to it too", "Bash", {"command": "factory versions back"}, 2, "OWNER_ONLY")
     strict("an Edit is refused", "Edit", {"file_path": P(i + "/notes.md")}, 2, "NO_AGENT")
     r = subprocess.run([sys.executable, os.path.join(FENCE, "hook.py"), "--agent", "indexer", "--strict", "--config", CONFIG],
                        input=json.dumps({"tool_name": "Write", "tool_input": {"file_path": P(g + "/x.md")}}),
@@ -3324,7 +3328,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_tracker, v2_0_0_copies)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3795
+CHECKS = 3817
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

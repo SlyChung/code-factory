@@ -103,7 +103,7 @@ released and is part of it.
 - **Gone:** `factory env-promote` (`fleet-env-promote`), `ops.rebuild_script`, `ops.rebuild_python`, `launcher.env_stamp`,
   `launcher.env_log_dir`, and `factory envs --repair`: an environment is built whole or not at all.
 - **The machine's managed settings do not change,** so an older factory on the same machine still passes its own `factory verify`. An
-  agent's `factory versions` is refused by the write fence.
+  agent's `factory versions` is refused by the write fence, and by the command itself however it is run.
 
 **Defaults one edit can undo**
 

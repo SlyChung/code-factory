@@ -101,7 +101,8 @@ class ReviewSeven(Made):
         self.assertEqual(versions._run(["sh", "-c", "echo toml=$FACTORY_TOML.; exit 3"], log, env=dict(os.environ, FACTORY_TOML="x")), 3)
         self.assertIn("toml=.", open(log).read())
         import fleetlib
-        with mock.patch.object(fleetlib, "_proc_entry", lambda pid, proc: (7, "python3", ["python3", "/k/bin/spacecode.py"], 0)):
+        with mock.patch.object(fleetlib, "_proc_entry", lambda pid, proc: (7, "python3", ["python3", "/k/bin/spacecode.py"], 0)), \
+                mock.patch.object(fleetlib, "claude_ancestor", self.real_ancestor):
             self.assertIn("own code", fleetlib.owner_shell_refusal())
 
     def test_what_a_stopped_change_left_and_cannot_be_cleared(self):
