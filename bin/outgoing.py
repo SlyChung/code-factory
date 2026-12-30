@@ -1,0 +1,183 @@
+"""outgoing.py -- v2.0.0 (part 5): what the kit reads in a text before it leaves the factory. Standard library only.
+
+refusal(config, text) -> None, or one line naming the kind of thing found, never the thing: a secret (by its shape, or
+one of the values in the factory's own secret and .env files), a person's address or number, a host's address, a path
+into a home or data folder, rows of data. It reads shapes and known values: a secret spelled out in words, or a person
+named in a sentence, passes. What must not leave is best not written in a task or a question at all.
+"""
+import codecs
+import glob
+import ipaddress
+import os
+import re
+import shlex
+import urllib.parse
+
+import closing
+import never_served
+
+EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+PHONE_RE = re.compile(r"(?<![\w.+-])(?:\+\d{1,3}[ .-]?(?:\(?\d{1,4}\)?[ .-]?){2,4}\d{2,4}|\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4})(?![\w-])")
+IPV4_RE = re.compile(r"(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?![\w]|\.\d)")
+IPV6_RE = re.compile(r"(?<![\w:.])[0-9A-Fa-f:]*:[0-9A-Fa-f:]*:[0-9A-Fa-f:.]*")
+HOME_RE = re.compile(r"(?<![\w.-])/(?:home|Users)/[^\s/]+|(?<![\w/.])/root(?![\w-])|(?<![\w/])~\w*/|\b[A-Za-z]:\\(?i:users)\\")
+SECRET_NAME = re.compile(r"pass|secret|token|key|credential|dsn|auth|salt|pwd", re.I)
+ENV_LINE = re.compile(r"\s*(?:export\s+)?([\w.-]+)\s*[=:]\s*(.*?)\s*$")
+ESCAPE = re.compile(r"\\(x[0-9A-Fa-f]{1,2}|u\{[0-9A-Fa-f]{1,6}\}|u[0-9A-Fa-f]{1,4}|U[0-9A-Fa-f]{1,8}|[0-7]{1,3}|.)", re.S)
+ENV_FILES = [("" if n.startswith(".") else dot) + n for n in never_served.NEVER_NAMES if "env" in n for dot in ("", ".")]
+NO_SECRETS = (".example", ".sample", ".template",       # ... none in it, or none that can be read: encrypted, or an editor's
+              ".gpg", ".age", ".enc", ".asc", ".swp", ".swo", ".swn")
+READ_MOST = 4 * 1024 * 1024              # bytes of one secret file: a longer one counts as one that cannot be read
+
+
+class Unread(str):
+    """A reason that may be over by the next time: whoever asked asks again."""
+
+
+def secret_files(config):
+    """The factory's own files of secrets: the owner's records, and the .env files at the top of each folder of an
+    agent's, each folder in it, and the root."""
+    tools = config.at_root(config.layout["tools_dir"])
+    owned = [config.tracker.get("key_file"), config.monitor.get("front_door_secret_file"), config.mcp.get("secret_file")]
+    out = {config.at_root(p) for p in owned if p}
+    tops = {config.root, tools, os.path.join(tools, "*")}
+    for a in config.agents.values():
+        for folder in map(config.at_root, [a["dir"]] + list(a.get("also_dirs") or ())):
+            tops |= {folder, os.path.join(folder, "*")}
+    for top in tops:
+        base, star = (os.path.dirname(top), "/*") if os.path.basename(top) == "*" else (top, "")
+        for name in ENV_FILES:
+            out.update(glob.glob(glob.escape(base) + star + "/" + name))
+    return sorted(p for p in out if os.path.isfile(p) and not p.endswith(NO_SECRETS))
+
+
+def _escaped(m):
+    code = m.group(1)
+    if code[0] in "xuU" and len(code) > 1 or code[0] in "01234567":
+        n = int(code[1:].strip("{}"), 16) if code[0] in "xuU" else int(code, 8)
+        return chr(n) if n < 0x110000 else m.group()
+    return {"t": "\t", "r": "\r", "n": "\n", "a": "\a", "b": "\b", "f": "\f", "v": "\v", "e": "\x1b"}.get(code, code)
+
+
+def _readings(value, rest):
+    """What a setting's value may be, as one program or another reads the file: as it stands, as a shell's word, to the
+    first quote or to the first not escaped (which may be lines below), with its escapes undone; and each line of a long
+    one. rest: the value and what follows it."""
+    if value.startswith("$'"):                    # a shell's other way to quote
+        value, rest = value[1:], rest[1:]
+    found = {re.split(r"\s+#", value)[0], value.split("#")[0]}
+    word = shlex.shlex(rest, posix=True, punctuation_chars=True)
+    word.whitespace_split, word.commenters = True, ""
+    try:
+        found.add(word.get_token() or "")
+    except ValueError:                            # a quote that never closes
+        pass
+    if value[0] in "\"'`":
+        quote = value[0]
+        found |= {value[1:value.index(quote, 1)]} if quote in value[1:] else set()
+        long = re.match(r"%s((?:\\.|[^\\%s])*)%s" % (quote, quote, quote), rest, re.S)
+        if long:
+            found.add(long.group(1))
+    found |= {re.sub(r"\\(.)", r"\1", v, flags=re.S) for v in found} | {ESCAPE.sub(_escaped, v) for v in found}
+    found |= {line for v in found for line in v.replace("\\r", "").replace("\\n", "\n").splitlines()}
+    return sorted(v.strip() for v in found)
+
+
+def _text(path):
+    """What such a file says, in whatever it is written. OSError when that cannot be told."""
+    with open(path, "rb") as h:
+        raw = h.read(READ_MOST + 1)
+    marked = raw.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE))
+    if len(raw) > READ_MOST or b"\0" in raw and not marked:
+        raise OSError("%s is too long, or no text" % path)
+    try:
+        return raw.decode("utf-16" if marked else "utf-8-sig")
+    except UnicodeDecodeError:
+        if marked:
+            raise OSError("%s is no text" % path) from None
+        return raw.decode("latin-1")
+
+
+def _values(path):
+    """The values in one such file worth looking for: each of a setting named like a secret, else a long mixed one; a
+    file of one bare line is that line. OSError when it cannot be read."""
+    whole = _text(path).splitlines()
+    lines = [s for s in whole if s.strip() and not s.lstrip().startswith("#")]
+    for at, line in enumerate(whole):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        m = ENV_LINE.match(line)
+        if len(lines) == 1 and len(line.strip()) >= 6:
+            yield line.strip()
+        name, value = m.groups() if m else ("", line.strip())       # a line that reads as no setting is itself looked for
+        if not value:
+            continue
+        more = [(m.group(1), m.group(2)) for m in re.finditer(r"[\s;&]([\w.-]+)=(?=(\S.*))", value)]     # A=1 B=2, as a shell has it
+        for name, value in [(name, value)] + more:
+            for value in _readings(value, "\n".join([value] + whole[at + 1:at + 200])):
+                if SECRET_NAME.search(name) and len(value) >= 6 or (
+                        len(value) >= 12 and re.search(r"\d", value) and re.search(r"[A-Za-z]", value)):
+                    yield value
+                inside = re.search(r"://[^\s/:@]*:([^\s/@]{6,})@", value)   # an address with its password in it
+                if inside:
+                    yield inside.group(1)
+                    yield urllib.parse.unquote(inside.group(1))
+
+
+def _rows(text):
+    """Three lines running that read as rows of data: the same three or more separators in each, and a digit."""
+    for mark in "|\t;,":
+        run, last = 0, None
+        for line in text.splitlines():
+            n = line.count(mark) if any(c.isdigit() for c in line) else 0
+            run = 0 if n < 3 else run + 1 if n == last else 1
+            last = n
+            if run >= 3:
+                return True
+    return len(re.findall(r'^\s*[\[{]\s*"', text, re.M)) >= 2
+
+
+def _ipv6(text):
+    for m in IPV6_RE.finditer(text):
+        found = m.group().rstrip(".")
+        found = found if found.endswith("::") else found.rstrip(":")
+        try:
+            ipaddress.IPv6Address(found)
+        except ValueError:
+            continue
+        if any(c.isdigit() for c in found) and len([g for g in found.split(":") if g]) >= 2 or found == "::1":
+            return True                          # not a::b, which is code
+    return False
+
+
+def refusal(config, text):
+    for path in secret_files(config):
+        try:
+            if any(value in text for value in _values(path)):
+                return "a value kept in one of the factory's secret files"
+        except FileNotFoundError:
+            continue
+        except OSError:                           # what it holds is not known, so neither is whether the text does
+            return Unread("what may be a secret, as one of the factory's secret files cannot be read (%s)"
+                          % os.path.relpath(path, config.root))
+    if EMAIL_RE.search(text):
+        return "an email address"
+    if closing.reads_as_secret(text):
+        return "something that reads as a key, a token or a password"
+    if IPV4_RE.search(text) or _ipv6(text):
+        return "a host's address"
+    for host in [config.monitor.get("public_host")] + list(config.mcp.get("public_hosts") or ()):
+        host = re.sub(r":(?:\d+|\*)$", "", host) if isinstance(host, str) else ""
+        if host and host.lower() in text.lower():
+            return "the address of one of the factory's own servers"
+    if PHONE_RE.search(text):
+        return "a phone number"
+    folders = {config.root, os.path.realpath(config.root), config.at_root(config.data_dir),
+               os.path.realpath(config.at_root(config.data_dir)), os.path.expanduser("~")}
+    data = os.path.relpath(os.path.realpath(config.at_root(config.data_dir)), os.path.realpath(config.root))
+    if HOME_RE.search(text) or any(len(f) > 3 and f in text for f in folders) or not data.startswith("..") and data != "." and (
+            re.search(r"(?:(?<![\w./-])|(?<![\w.])\./)%s/[\w.-]" % re.escape(data), text)):       # as the project's own paths go
+        return "a path into this machine's folders"
+    if _rows(text):
+        return "rows of data"
+    return None

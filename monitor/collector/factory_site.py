@@ -25,9 +25,10 @@ class Site:
                  pace_tolerance=1.0, decisions="Decisions", installs=None, changelog=None, runs="runs", outside=(),
                  waiting_stale_days=7, reads=None, pokes=None, outside_sessions=None, mail_old_hours=24, settings=None,
                  floor=None, stall_hours=24, on_demand=(), standing=None, permissions=None, mcp=None, vault_dir=None,
-                 held_limit_hours=24, halt=None, checks=None):
+                 held_limit_hours=24, halt=None, checks=None, tracker=None):
         """roster: [(stem, kind, type)] in table order; aliases: {old name: stem}."""
         self.checks = checks                  # v21.6 (K2): the usage check's state.json (bin/usagecheck.py)
+        self.tracker = tracker                # v2.0.0 (part 5, K1): the tracker's record (bin/tracker.py)
         self.halt = halt                      # V20 (H5): <tools_dir>/halt, the owner's halt record (halt_source.py)
         self.vault_dir = vault_dir            # v19.1 (K7): the vault, whose board record holds the work orders once converted
         self.held_limit_hours = held_limit_hours  # v19.1 (K2): board.held_limit_hours
@@ -123,7 +124,16 @@ def from_config(config):
                 stall_hours=float((getattr(config, "floor", None) or {}).get("stall_hours", 24)),
                 on_demand=config.on_demand() if hasattr(config, "on_demand") else (),
                 standing=standing_paths(config), permissions=permission_paths(config), mcp=mcp_paths(config),
-                halt=halt_path(config), checks=checks_path(config))
+                halt=halt_path(config), checks=checks_path(config),
+                tracker=tracker_path(config))
+
+
+def tracker_path(config):
+    """v2.0.0 (part 5, K1): the tracker's record; None for a stand-in config."""
+    try:
+        return os.path.join(config.at_root(config.layout["tools_dir"]), "tracker", "posts.json")
+    except (AttributeError, KeyError, TypeError):
+        return None
 
 
 def checks_path(config):

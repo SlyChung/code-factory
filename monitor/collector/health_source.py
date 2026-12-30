@@ -1103,6 +1103,17 @@ class HealthSource:
                 "the usage check got no answer at %s (%s): holds lift on the stored reading until one does"
                 % (since.strftime("%Y-%m-%d %H:%M"), got.get("why") or "no reason kept")}
 
+    def tracker_now(self):
+        """v2.0.0 (part 5, K1): the owner's tracker (bin/tracker.py's record): {tone, text, since}, or None."""
+        path = getattr(site.SITE, "tracker", None)
+        if not path:
+            return None
+        kit_bin = os.path.join(site.KIT, "bin")
+        if kit_bin not in sys.path:
+            sys.path.insert(0, kit_bin)
+        import tracker
+        return tracker.health_at(path, self.tz)
+
     def halt_now(self):
         """V20 (H5): the owner's halt (halt_source.block), read from its record at each request."""
         import halt_source
@@ -1434,6 +1445,7 @@ class HealthSource:
         out["owner_chores"] = self.owner_chores_now()  # v19
         out["mcp"] = self.mcp_now()                   # v18.7 (K1.5)
         out["usage_check"] = self.usage_check_now()   # v21.6 (K2)
+        out["tracker"] = self.tracker_now()           # v2.0.0 (part 5, K1)
         out["provisional"] = self.provisional_now()   # v18.5 (K1)
         out["halt"] = self.halt_now()                 # V20 (H5)
         try:                           # v15.1: the collector's parts that keep failing, read now, not at the nightly compute

@@ -27,6 +27,7 @@ WHEN_SET = {
     ("runs", "notice_cmd"): list, ("board", "extra_places_max"): int,      # v21 (K1)
     ("board", "inspector_rulings"): int,      # v22.2 (K2)
     ("board", "phase_check_where"): str,      # v22.3 (K6)
+    ("tracker", "adapter"): str, ("tracker", "url"): str,      # v2.0.0 (part 5, K1)
 }
 
 
