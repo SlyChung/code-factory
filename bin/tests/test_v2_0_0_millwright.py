@@ -75,7 +75,7 @@ class TheList(R.Base):
 
     def test_the_code_elsewhere_that_asks_the_limits_the_halt_or_the_owner(self):
         for line in ("if fleetwatch.gate_is_shut(config, now):", "why = halt.door(config)", "config.gate['x'] = 0",
-                     "if owner_shell_refusal():", "from halt import resume_factory", "import board, halt as h", "importlib.import_module('restarts')",
+                     "if owner_shell_refusal():", "from halt import resume_factory", "import board, halt as h", "version = projectversion.at_close(config, rec, p, who, now)", "importlib.import_module('restarts')",
                       "os.environ.pop('CLAUDECODE')", "import repair", "return self._signed_in()",
                      "if not self._allowed_host():", "self._unauthorized()", "given = secret(config)", "if may_act_as(config, who):",
                      "may_run(config, kind, name)", "return lib.run_script(name, argv, body)", "allowed = config.board[\"may\"].get(kind, [])", "why = None if x else theloop.pick_refused(c, s, o)",
@@ -721,10 +721,11 @@ class TheReport(R.Base):
         for said in ("the pelican's trade", "the floor pass fails on pelicandb", "for Quillon", "see /%s/someone/x" % "home", "ask a.person@mail.test", "at 10.2.3.4",
                      "https://internal.site/x", "cannot read /data/bigclient/patients.csv", "see /opt/bigclient-data/ledger.db",
                      "at ~/bigclient/x", "db1.bigclient.internal is down", "from git@bigclient:repo", "at fe80::12ab:1",
+                     "the board marks ^ledger-invoice-export-r2 met again", "p3-pelt-ledger stays open", "p3-t4-invoices is done",
                      "in '/root/bigclient/x'", "ask on box.bigclient.com.", "see ssh://db7/x"):
             with self.subTest(said=said):
                 self.assertIsNotNone(self.refusal(said))
-        for said in ("bin/toy.py:2 answers 41 where 42 is due", "at 10:20:30 and/or x[1::2], os.path.join(a, b)",
+        for said in ("t4-r2 of wo7 is met twice, p3 stays open", "bin/toy.py:2 answers 41 where 42 is due", "at 10:20:30 and/or x[1::2], os.path.join(a, b)",
                      "a turn of 3/4 and self.config.local(x), a / b"):
             with self.subTest(said=said):
                 self.assertIsNone(self.refusal(said))

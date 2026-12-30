@@ -140,3 +140,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   `in_repair_tests`, which the watcher now asks as it starts. The stand-ins have it.
 - 2026-12-29 part 6, K1: took in `v2-dev` with part 1 whole (PRs 80 and 82), ten conflicts. The fence keeps both changes (3,343 checks); this
   part's tests name their releases by three numbers; `upgrades/` holds no manifest yet, and stays on the list no repair touches.
+- 2026-12-30 part 6, K1, the review of that merge: 2 findings, both fixed, each test failing first: no repair touches the code that signs and tags the
+  project's versions (`bin/projectversion.py`, and what calls it), and no report names a goal, a task or a requirement of the project's.

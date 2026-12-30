@@ -33,6 +33,8 @@ SHAPES = (
 )
 # ... and these, but where the public kit itself writes the very same one
 UNLESS_THE_KITS = (
+    ("the project's own name for a part of its work", re.compile(              # p3-invoice-export, t4-invoices, invoice-export-r2; wo7 says nothing
+        r"(?<![\w-])(?=[\w-]*[a-z]{3})(?:p[0-9]{1,3}[a-z]?-(?:(?:t|wo)[0-9]+-)?[a-z][\w-]*|(?:t|wo)[0-9]+-[a-z][\w-]*|[a-z0-9]+(?:-[a-z0-9]+)*-r[0-9]+)(?![\w-])")),
     ("a path outside the kit", re.compile(r"(?<![\w./~$}*<>:%)-])(?:~|/[\w@+-][\w.@+-]*)(?:/[\w.@+-]+)*(?<![.])")),
     ("a machine's name", re.compile(r"[\w.+-]+@[A-Za-z][\w.-]*\w|(?<![\w./-])(?:[a-z0-9-]+\.)+(?:com|net|org|io|dev|app|cloud|ai|co|us|uk|"
                                     r"de|eu|info|biz|internal|intranet|local|localdomain|lan|corp|home|arpa)(?![\w(-]|\.\w)", re.I)),
