@@ -27,6 +27,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.parse
 
 KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 for _p in (os.path.join(KIT, "bin"), os.path.join(KIT, "hooks")):
@@ -47,6 +48,7 @@ CARRIED_RE = re.compile(r"^\s*(?:-\s+)?carried forward::\s*\[\[([^\]|#]+)(?:\|[^
 STATE_RE = re.compile(r"^state::\s*([a-z ]+?)\s*(?:·.*?)?\s\^([A-Za-z0-9-]+)\s*$")
 NOT_BUILT = ("new", "open", "withdrawn")                 # an order nobody took
 SUITE_SECONDS = 3600
+WORST = ("passed", "skipped", "pending", "failed")
 
 
 class Wrong(Exception):
@@ -67,6 +69,9 @@ def head(repo):
     """An older vault's last commit. Raises Wrong for a folder that is no vault this reads."""
     if not os.path.isdir(os.path.join(repo, ".git")):
         raise Wrong("%s is no vault with a git repository of its own: name the older factory's vault folder" % repo)
+    if git(repo, "rev-parse", "--is-shallow-repository").strip() == b"true":
+        raise Wrong("%s is a clone with part of its history alone, and the spec comes in with its history: `git fetch --unshallow` there, or name the "
+                    "vault it was cloned from" % repo)
     return git(repo, "rev-parse", "--verify", "HEAD^{commit}").decode().strip()
 
 
@@ -93,6 +98,12 @@ def blobs(repo, wanted):
         out[blob] = said[end + 1:end + 1 + size]
         at = end + 1 + size + 1
     return out
+
+
+def linked_files(text):
+    """Every file or page a page links to or shows, by the name the link says."""
+    return [m.split("|")[0].split("#")[0] for m in re.findall(r"\[\[([^\[\]\n]+)\]\]", text)] + [
+        os.path.basename(urllib.parse.unquote(m)) for m in re.findall(r"\]\(<?([^()\s<>]+)", text)]
 
 
 def is_record(path):
@@ -126,6 +137,11 @@ class Older:
                     self.wrong.append("%s is on the older board twice" % name)
                 self.record[kind][name] = item
         self.pages = {p: got[self.files[p][1]] for p in whole if self.is_page(p)}
+        said = {w.strip() for text in self.pages.values() for w in linked_files(text.decode("utf-8", "replace"))}
+        held = [p for p in self.files if self.is_page(p) and p not in self.pages and not p.endswith(".md") and not p.startswith((".", "Board/"))
+                and (os.path.basename(p) in said or p in said)]
+        got = blobs(self.vault, [self.files[p][1] for p in held])
+        self.held = {p: got[self.files[p][1]] for p in held}              # the pictures and files those pages show
         self.by_hand, self.gone = {}, []
         for p in sorted(self.pages):
             there = self.on_disk(p)
@@ -135,6 +151,11 @@ class Older:
                 self.by_hand[p] = there
         for p in self.new_pages():
             self.by_hand[p] = self.on_disk(p)
+        for p, data in self.by_hand.items():
+            try:
+                data.decode("utf-8")
+            except UnicodeDecodeError:
+                self.wrong.append("%s was changed by hand, is in no commit and is not UTF-8 text: commit it or mend it there" % p)
 
     def is_page(self, path):
         return self.files[path][0] in ("100644", "100755")               # no link, and no repository in it
@@ -164,7 +185,11 @@ class Older:
         import vaultnotes
         out = {}
         found = vaultnotes.grouped_notes(os.path.join(self.vault, "Conformance"), vault=self.vault)
-        for rel, path in found if isinstance(found, list) else []:
+        if not isinstance(found, list):
+            self.wrong.append("%s is not there, or leads out of the vault: it holds what the older factory proved, and git does not keep it. Put it back "
+                              "from the older factory's own folder; where there never was one, make it, empty" % os.path.join(self.vault, "Conformance"))
+            found = []
+        for rel, path in found:
             nid = os.path.basename(rel)[:-3]
             try:
                 out[nid] = vaultnotes.parse_conformance(vaultnotes.read_note(path), nid)["rows"]
@@ -292,8 +317,11 @@ class Intake:
 
     def finished(self, tid):
         """Whether an older task was done: as it was recorded, or by its orders."""
-        if (self.older.record["tasks"][tid].get("front") or {}).get("state") == "done":
+        t = self.older.record["tasks"][tid]
+        if (t.get("front") or {}).get("state") == "done":
             return True
+        if t.get("aside") or t.get("gained"):                  # its orders are over, and it is not: one ended for nothing, or it was given more
+            return False
         got = [o for o in self.orders_of.get(tid, []) if o.get("status") != "withdrawn"]
         return bool(got) and all(o.get("status") == "done" for o in got)
 
@@ -329,31 +357,35 @@ class Intake:
                 self.fate["tasks", tid] = "stays"
                 continue
             brought = [t] + [rec["tasks"][x] for x in self.into if self._merged_to(x) == tid]
-            ids = [i for x in brought for r in requirements_of(x) for i in spec_ids(r)]
-            builds = [linked(b) for b in front.get("builds") or []]
-            states = [self.sections.get(b) for b in builds]
-            old = [str(x).strip("\"' ") for x in front.get("replaces") or []]
-            replaced = [i for x in old for i in ([x] if x in self.spec else spec_ids(own[x]) if x in own else [])]
+            ids, states, old, about = [], [], [], []
+            for x in brought:                         # each says what it is about by itself: by the spec's names, else by the sections it builds
+                mine = [i for r in requirements_of(x) for i in spec_ids(r)]
+                builds = [linked(b) for b in (x.get("front") or {}).get("builds") or []]
+                was = [str(y).strip("\"' ") for y in (x.get("front") or {}).get("replaces") or []]
+                gone = [i for y in was for i in ([y] if y in self.spec else spec_ids(own[y]) if y in own else [])]
+                about += [i for i in mine + gone if i in self.spec] or [
+                    rid for page, block in builds if self.sections.get((page, block)) in ("built", "pending") for rid, sp in self.spec.items()
+                    if sp.page == page and re.fullmatch(re.escape(block) + r"-r[0-9]+", rid)]
+                ids, states, old = ids + mine, states + [self.sections.get(b) for b in builds], old + was
+            about = list(dict.fromkeys(about))
             why = []
-            if tid in self.carried:
-                why.append("carried from %s" % ", ".join(sorted({g for g, _ in self.carried[tid]})))
+            carried = sorted({g for x in brought for g, _ in self.carried.get(x["id"], [])})
+            if carried:
+                why.append("carried from %s" % ", ".join(carried))
             if old:
                 why.append("it changes %s" % ", ".join(old))
             if any(s in ("built", "pending") for s in states):
                 why.append("it is about a section already built")
             if set(ids) & built:
                 why.append("it asks for something proven already")
-            if any(o.get("status") not in NOT_BUILT for o in self.orders_of.get(tid, [])) or self.rows.get(tid):
+            if any(o.get("status") not in NOT_BUILT for x in brought for o in self.orders_of.get(x["id"], [])) or any(self.rows.get(x["id"]) for x in brought):
                 why.append("its work had begun")
-            if not why and (front.get("type") == "chore" or not builds or any(s is None for s in states)):
+            if not why and (any((x.get("front") or {}).get("type") == "chore" or not (x.get("front") or {}).get("builds") for x in brought) or None in states):
                 why.append("it does not say what it builds")
             if not why:
                 self.fate["tasks", tid] = "stays"         # clearly a plan of what is not built: the goal is planned anew
                 continue
             self.fate["tasks", tid] = "to the planner"
-            about = [i for i in dict.fromkeys(ids + replaced) if i in self.spec] or [
-                rid for (page, block), s in zip(builds, states) if s in ("built", "pending") for rid, x in self.spec.items()
-                if x.page == page and re.fullmatch(re.escape(block) + r"-r[0-9]+", rid)]
             for rid in about:
                 self.touched.setdefault(rid, []).append(tid)
             self.pile.append({"id": tid, "kind": "task", "title": title_of(t), "goal": self.goals.get(linked(front.get("goal"))[0]),
@@ -381,6 +413,7 @@ class Intake:
 
     def _requirements(self, rec, tagged):
         """The record of each requirement, the list of old tags, and those the vault settles."""
+        import specreqs
         self.tags, self.vault, provers = [], [], {}
         goal_ids = {r["id"]: naming.requirement(self.goals[g], n) for g, item in rec["goals"].items()
                     for n, r in enumerate(requirements_of(item), 1)}
@@ -425,6 +458,8 @@ class Intake:
             entry = {"state": "proven" if proven else "not proven", "by": [o for o, _, _, _ in got],
                      "tests": sorted({row["test"] for _, _, row in good if row.get("test")}),
                      "commits": sorted({row["commit"] for _, _, row in good if row.get("commit")})}
+            if rid in self.spec:
+                entry["says"] = specreqs.digest(self.spec[rid])          # as the spec says it now
             if not proven:
                 entry["why"] = "%s says otherwise" % ", ".join(self.touched[rid]) if rid in self.touched else "; ".join(bad) or (
                     "no test of the older factory proves it")
@@ -441,7 +476,7 @@ class Intake:
         for path in self.older.files:
             if is_record(path):
                 continue
-            whole = path in self.older.pages
+            whole = path in self.older.pages or path in self.older.held
             self.fate["pages", path] = "whole" if whole else "stays"
         for path in self.older.by_hand:
             self.fate["pages", path] = "whole"
@@ -541,7 +576,12 @@ def older_tasks(vault):
 def older_names(vault):
     """Every older task, goal and page that stayed there, by its name."""
     got = read(vault)
-    return set() if got is None else {n for k in ("done", "left", "titles") for n in got[k]} | set(got["names"])
+    return set() if got is None else {n for k in ("done", "left", "titles", "files") for n in got[k]} | set(got["names"])
+
+
+def older_blocks(vault):
+    """Every link to a block, `Rules#^r-one`, that the pages taken in had when they came."""
+    return set((read(vault) or {}).get("blocks") or [])
 
 
 def _dump(told):
@@ -563,6 +603,8 @@ def take(config, vault, phases=None, now=None):
     rec = board.load(new)
     if rec.goals or rec.tasks:
         raise Wrong("the new board has goals or tasks already: a project is taken in onto an empty one")
+    if any(p.get("opened") or p.get("closed") for p in rec.phases.values()):
+        raise Wrong("a phase of the new board is signed already: a project is taken in before the first")
     older = Older(vault, _joined(new))
     got = Intake(older, phases, _tags(config))
     if got.wrong:
@@ -571,16 +613,15 @@ def take(config, vault, phases=None, now=None):
         _history(new, older)
         rec = board.load(new)
         files = {}
-        for path, data in older.by_hand.items():
-            with contextlib.suppress(UnicodeDecodeError):
-                files[path] = data.decode("utf-8")
-        items = [i for i in got.items() if i[1]["id"] not in rec.phases]
-        for kind, item in items:
+        files.update({path: data.decode("utf-8") for path, data in older.by_hand.items()})
+        for kind, item in got.items():
             files[board.item_rel(kind, item)] = board._dump(item)
             files.update(board._notes_of(kind, item))
         told = dict(got.told(), t=now, day=time.strftime("%Y-%m-%d", time.localtime(now)),
                     done=sorted(t for t in older.record["tasks"] if got.finished(t)), left=sorted(t for t in older.record["tasks"] if not got.finished(t)),
-                    titles=sorted(os.path.basename(p)[:-3] for (kind, p), fate in got.fate.items() if kind == "pages" and fate == "stays" and p.endswith(".md")))
+                    titles=sorted(os.path.basename(p)[:-3] for (kind, p), fate in got.fate.items() if kind == "pages" and fate == "stays" and p.endswith(".md")),
+                    files=sorted({os.path.basename(p) for (kind, p), fate in got.fate.items() if kind == "pages" and fate == "stays" and not p.endswith(".md")}),
+                    blocks=sorted({b for p in set(older.pages) | set(older.by_hand) for b in re.findall(r"\[\[([^\[\]|#\n]+#\^[A-Za-z0-9-]+)", older.text(p))}))
         files["Board/Old tags.md"] = got.old_tags()
         files[BEFORE] = _dump(told)
         rel, text = board._log_line(new, now, {"what": "take in", "kind": "board", "id": "board", "who": "kit", "fields": {
@@ -618,16 +659,18 @@ def _empty_page(text):
 def _history(new, older):
     """The older vault's last commit made a parent of the new one's, with its pages in the commit that joins them, so each page's history reads
     on. The new vault's own pages stay as they are."""
-    pages = {p: older.files[p] for p in older.pages}
+    whole = dict(older.pages, **older.held)
+    pages = {p: older.files[p] for p in whole}
     if _joined(new) is None:
         for p in pages:
             there = os.path.join(new, p)
             if os.path.lexists(there):
                 with open(there, "rb") as h:
                     text = h.read()
-                if text != older.pages[p] and not (p == WHOLE[2] and _empty_page(text.decode("utf-8", "replace"))):
+                if text != whole[p] and not (p == WHOLE[2] and _empty_page(text.decode("utf-8", "replace"))):
                     raise Wrong("%s is in the new vault already, and says something else than the older one's" % p)
         git(new, "-c", "gc.auto=0", "fetch", "-q", "--no-tags", "--no-write-fetch-head", older.vault, "+%s:%s" % (older.sha, REF))
+        git(new, "rev-list", "--quiet", "--objects", REF)                 # all of it is here, or this says what is not
         at = git(new, "rev-parse", "HEAD").decode().strip()
         folder = tempfile.mkdtemp(prefix="takein-")
         try:
@@ -695,7 +738,7 @@ def run_suite(config, name, s, seconds=SUITE_SECONDS):
     folder = tempfile.mkdtemp(prefix="factory-suite-")
     out, log = os.path.join(folder, "outcomes"), os.path.join(folder, "log")
     env = dict(environment(config, s["room"]), FACTORY_OUTCOMES=out, PYTHONPATH=os.path.join(KIT, "testing"), PYTHONDONTWRITEBYTECODE="1",
-               PYTEST_ADDOPTS="-p factory_outcomes -p no:cacheprovider")
+               PYTEST_ADDOPTS="-p factory_outcomes")
     try:
         with open(log, "wb") as h:
             p = subprocess.Popen(["bash", "-c", command(s["test"])], cwd=s["dir"], env=env, stdin=subprocess.DEVNULL, stdout=h, stderr=h, start_new_session=True)
@@ -712,9 +755,12 @@ def run_suite(config, name, s, seconds=SUITE_SECONDS):
         for n in sorted(os.listdir(folder)):
             if n.startswith("outcomes."):
                 with open(os.path.join(folder, n), encoding="utf-8") as h:
-                    for t, g in json.load(h)["tests"].items():
-                        if (tests.get(t) or {}).get("how") != "failed":
-                            tests[t] = g
+                    got = json.load(h)
+                at = os.path.relpath(got["root"], os.path.realpath(s["dir"]))           # a command may run pytest in several of its folders
+                for t, g in got["tests"].items():          # a test in more files than one ran in a worker, or twice: the worst counts
+                    was = tests.setdefault(t if at == "." else "%s/%s" % (at, t), {"tags": [], "how": "passed"})
+                    was["tags"] = sorted(set(was["tags"]) | set(g["tags"]))
+                    was["how"] = max(was["how"], g["how"], key=WORST.index)
         with open(log, "rb") as h:
             said = h.read()[-4000:].decode("utf-8", "replace").strip().splitlines()[-3:]
         commit = board.git(s["dir"], "rev-parse", "--short=12", "HEAD").stdout.strip() or None
@@ -735,13 +781,16 @@ def suites(config, now=None, run=run_suite):
         if name in ran:
             continue
         got = run(config, name, s) if s["test"] else {"commit": None, "exit": None, "tests": {}, "said": "", "none": True}
-        ran[name] = got
         with board.locked(new):
+            done = read(new)                         # as it is now: an hour may have gone
+            ran = done.setdefault("suites", {})
+            ran[name] = got
             board.write_files(new, {BEFORE: _dump(done)}, "board: the suite of %s run once (kit)" % name)
     if not done.get("judged"):
-        judge(config, done)
-        done["judged"] = time.time() if now is None else now
         with board.locked(new):
+            done = read(new)
+            judge(config, done)
+            done["judged"] = time.time() if now is None else now
             board.write_files(new, {BEFORE: _dump(done)}, "board: what the suites prove (kit)")
     return suite_lines(done)
 
@@ -762,14 +811,15 @@ def judge(config, done):
                     how.setdefault(rid, set()).add(t["how"])
                     if t["how"] == "passed":
                         tests.setdefault(rid, []).append((name, node, got["commit"]))
-    whole = {n for n, got in done["suites"].items() if got["tests"]}
-    pile = done["pile"]
+    pile, short = done["pile"], []                 # short: the suites that did not run to their end
     for name, got in sorted(done["suites"].items()):
         failed = sorted(n for n, t in got["tests"].items() if t["how"] == "failed" and not any(r in known for tag in t["tags"] for r in old.get(tag, (tag,))))
         if got.get("none"):
             why = "it has no test command: nothing of it is proven here"
+        elif got["exit"] is None:
+            why = "its suite was stopped at its time limit, %d tests done: %s" % (len(got["tests"]), got["said"])
         elif not got["tests"]:
-            why = "its suite did not run (%s): %s" % ("stopped at its time limit" if got["exit"] is None else "exit %d" % got["exit"], got["said"])
+            why = "its suite did not run (exit %d): %s" % (got["exit"], got["said"])
         elif failed:
             why = "%d tests that prove no requirement fail: %s" % (len(failed), ", ".join(failed[:3]))
         elif got["exit"] and not any(t["how"] == "failed" for t in got["tests"].values()):
@@ -777,6 +827,8 @@ def judge(config, done):
         else:
             continue
         pile.append({"id": "suite of %s" % name, "kind": "suite", "title": "The suite of %s" % name, "goal": None, "space": name, "why": why, "requirements": []})
+        if got.get("none") or got["exit"] is None or not got["tests"]:
+            short.append(pile[-1])
     for rid, r in done["requirements"].items():
         was, said = r["state"], how.get(rid, set())
         if "passed" in said and not said & {"failed", "pending", "skipped"}:
@@ -801,7 +853,10 @@ def judge(config, done):
         if not r.get("open"):
             r["why"] = why
             if was == "proven" or "failed" in said:
-                if "failed" in said or whole:     # where nothing ran at all, its suite's own line says it for all
+                if "failed" not in said and short:         # its test may be there: that suite's own line says it, for all of them
+                    for x in short:
+                        x["requirements"].append(rid)
+                else:
                     pile.append({"id": rid, "kind": "requirement", "title": rid, "goal": None, "space": None, "why": why, "requirements": [rid]})
 
 

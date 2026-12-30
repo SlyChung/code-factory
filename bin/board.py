@@ -998,6 +998,10 @@ def _renaming(vault, rec, old, new, changed, who, now, fields):
     for rel, text in pages.items():
         files[rel] = None
         files[naming.renamed(rel, moves)] = naming.renamed(text, moves)
+    for rel in (specreqs.OLD_TAGS, os.path.join("Board", "record", "before.json")):       # part 6, K3: they name a goal's requirements too
+        text = _read_text(os.path.join(vault, rel))
+        if text is not None and naming.renamed(text, moves) != text:
+            files[rel] = naming.renamed(text, moves)
     rel, text = _log_line(vault, now, {"what": "rename", "kind": rec.find(old)[0][:-1], "id": new, "who": who,
                                        "fields": dict(fields, former=old)})
     files[rel] = text

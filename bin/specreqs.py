@@ -518,13 +518,17 @@ def retired(vault):
     return {r for r in ids if record(rec, r, spec, None, before)["state"] == "removed"}
 
 
-def taken_in(vault, rid):
-    """What a project taken in says of a requirement no task lists (bin/takein.py), as `record` says it; None where it says nothing."""
+def taken_in(vault, rid, now=None):
+    """What a project taken in says of a requirement no task lists (bin/takein.py), as `record` says it; None where it says nothing.
+    now: the spec's own, as it says it today."""
     import takein
     r = ((takein.read(vault) or {}).get("requirements") or {}).get(rid) if vault else None
     if r is None:
         return None
-    return {"id": rid, "state": r["state"] + (": " + r["why"] if r.get("why") else ""), "tests": r["tests"], "tasks": [], "open": [], "orders": [],
+    state = r["state"] + (": " + r["why"] if r.get("why") else "")
+    if r["state"] == "proven" and "says" in r and r["says"] != digest(now):
+        state = "not proven since the spec changed it" if digest(now) else "dropped by the spec, its tests not retired yet"
+    return {"id": rid, "state": state, "tests": r["tests"], "tasks": [], "open": [], "orders": [],
             "commit": ", ".join(r["commits"]) or None}
 
 
@@ -534,7 +538,7 @@ def show(rec, rid, spec, conf=None, before=(), vault=None):
     got, now = record(rec, rid, spec, conf, before), spec.get(rid)
     if got is None and now is None:
         return []
-    got = got or taken_in(vault, rid) or {"state": "on no task", "tests": [], "tasks": [], "open": [], "orders": [], "commit": None}
+    got = got or taken_in(vault, rid, now) or {"state": "on no task", "tests": [], "tasks": [], "open": [], "orders": [], "commit": None}
     out = ["%s · %s" % (rid, got["state"] + (": open on %s" % ", ".join(got["open"]) if got["open"] else ""))]
     if now is not None:
         out.append("spec: %s%s · %s" % (now.page, ", %s by a change that waits to be built" % now.how if now.how else "", now.text))

@@ -597,6 +597,10 @@ class Check:
             self._older_names = takein.older_names(self.vault)
         return self._older_names
 
+    def older_blocks(self):
+        import takein
+        return takein.older_blocks(self.vault)
+
     def older_tasks(self):
         if self._older is None:
             import takein
@@ -899,6 +903,9 @@ class Check:
             self.fail(note.rel, line, "link.design", "[[%s]] links into Design/, which is never binding" % target)
         if frag and not frag.startswith("^"):
             self.fail(note.rel, line, "link.heading", "[[%s]] links a heading: links point at block IDs" % target)
+        elif frag and frag[1:] not in dest.blocks and note.rel.startswith(("Specs/", "Decisions/", "Glossary.md")) and not dest.rel.startswith(
+                ("Specs/", "Decisions/")) and "%s#%s" % (name, frag) in self.older_blocks():
+            return                             # a block of the older page of that name
         elif frag and frag[1:] not in dest.blocks:
             self.fail(note.rel, line, "link.unresolved", "[[%s]]: no block %s on %s" % (target, frag, dest.rel))
 

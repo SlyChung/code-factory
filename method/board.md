@@ -24,7 +24,7 @@ holds the highest number given of each kind. Every name: `method/naming.md`.
 ## The notes are rendered
 
 The kit renders every goal and task note from the record at every change, at its path and with its block IDs, so
-every link in the vault still resolves. Each note says it is generated, after its front matter. **A
+every vault link still resolves. Each note says it is generated, after its front matter. **A
 rendered note is never read back as the source:** the kit, the check, the monitor and the data tools read the record.
 **The fence refuses a hand edit** of a note or the record, by any tool (`BOARD`).
 
@@ -99,7 +99,7 @@ change alone; reading is a command too.
 
 | Command | What it does | Whose (`board.may`, by agent type) |
 | --- | --- | --- |
-| `jobs <agent>`, `show <id>`, `brief <wo>`, `unplanned [--phase <n>] [--closed]` | read | anyone's |
+| `jobs <agent>`, `show <id>`, `brief <wo>`, `unplanned [--phase <n>] [--closed]`, `before <name>` | read | anyone's |
 | `add goal p<phase>-<words> "<title>"`, `rename <goal> <new name>` | a goal | the planner |
 | `add task <goal> "<title>" [--component <space>] [--owner <stem>] [--rank <n>] [--chore]` | a task, numbered by the kit | the planner |
 | `add requirement <task> --spec <id>`, or `<task or goal> "<sentence>"` `[--run-owner]` | the spec's, by its ID; or its own, `t212-r1` | the planner |

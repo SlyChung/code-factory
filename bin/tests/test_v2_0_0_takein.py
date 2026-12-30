@@ -92,6 +92,7 @@ class Base(unittest.TestCase):
         put(self.old, "Decisions/D-0001 Ticks Are UTC.md", "---\ntype: decision\ntags: [decision]\n---\n\n# D-0001 Ticks Are UTC\n")
         put(self.old, "Glossary.md", "---\ntype: glossary\ntags: [glossary]\n---\n\n# Glossary\n\n| Term | Means |\n| --- | --- |\n| tick | a beat |\n")
         put(self.old, "Home.md", "# Home\n")
+        os.makedirs(os.path.join(self.old, "Conformance"))
 
     def older(self, phases=(("1", "2026-01-02", "2026-02-03"), ("2", "2026-02-04", None)), goals=None, tasks=(), orders=(), more=()):
         goals = [goal("clock-g1", "1", reqs=["The system runs off one clock."], started="2026-01-02", accomplished="2026-02-01"),
@@ -229,6 +230,63 @@ class WhatComesIn(Base):
         self.assertIn("nearly full", specreqs.read(config.vault_dir)["clock-store-r3"].text)
         self.assertTrue(os.path.exists(os.path.join(config.vault_dir, "Specs/The Bell.md")))
 
+    def test_a_page_by_hand_that_is_no_text(self):
+        self.older()
+        with open(os.path.join(self.old, "Specs", "The Bell.md"), "wb") as h:
+            h.write(b"# The Bell \xe9\n")
+        self.assertIn("Specs/The Bell.md was changed by hand, is in no commit and is not UTF-8", " ".join(self.intake().wrong))
+
+    def test_the_pictures_its_pages_show(self):
+        import fleetcheck
+        put(self.old, "Specs/The Clock.md", SPEC + "\n![[states.png]] and ![x](../Attachments/a%20b.png) and [[lost.pdf]], as [[Rules#^r-one]] says.\n")
+        for n in ("states.png", "a b.png", "other.png"):
+            put(self.old, "Attachments/" + n, n)
+        put(self.old, "Rules.md", "# Rules\n\nOne. ^r-one\n")
+        self.older(tasks=self.BUILT["tasks"] + [task("ledger-t1", "ledger-g1", "planned", [("It posts.", ["clock-ledger-r1"])], ["[[The Clock#^clock-ledger]]"])],
+                   more=self.BUILT["more"])
+        config = self.config()
+        put(config.vault_dir, "Rules.md", "# Rules\n")
+        takein.take(config, self.old)
+        self.assertEqual(sorted(os.listdir(os.path.join(config.vault_dir, "Attachments"))), ["a b.png", "states.png"])
+        found = [f["found"] for f in fleetcheck.check_vault(config) if f["path"].startswith("Specs/") and f["rule"].startswith("link")]
+        self.assertEqual(found, ["[[lost.pdf]]: no note of that title"], "a link that was broken there is broken here")
+        put(config.vault_dir, "Specs/The Clock.md", SPEC + "\n[[Rules#^r-two]]\n")
+        self.assertIn("[[Rules#^r-two]]: no block ^r-two on Rules.md", [f["found"] for f in fleetcheck.check_vault(config)])
+
+    def test_a_vault_that_is_not_all_there(self):
+        self.older(**self.BUILT)
+        shallow = os.path.join(self.tmp, "shallow")
+        subprocess.run(["git", "clone", "-q", "--depth", "1", "file://" + self.old, shallow], check=True, capture_output=True)
+        with self.assertRaisesRegex(takein.Wrong, "part of its history"):
+            takein.Older(shallow)
+        shutil.rmtree(os.path.join(self.old, "Conformance"))
+        self.assertIn("Conformance is not there", " ".join(self.intake().wrong))
+
+    def test_a_board_that_has_begun(self):
+        self.older()
+        config = self.config()
+        board.run(["add", "phase", "1"], config, "owner", 1000.0, out=lambda line: None)
+        takein.take(config, self.old)
+        self.assertEqual(board.load(config.vault_dir).phases["p1"]["closed"], "2026-02-03")
+        shutil.rmtree(self.root)
+        config = self.config()
+        rel, item = "Board/record/phases/p7.json", {"id": "p7", "number": "7", "opened": "2026-01-01", "closed": None}
+        put(config.vault_dir, rel, item)
+        with self.assertRaisesRegex(takein.Wrong, "signed already"):
+            takein.take(config, self.old)
+
+    def test_a_goal_renamed_after(self):
+        self.older(goals=[goal("clock-g1", "1", reqs=["The system runs off one clock."], accomplished="2026-02-01"), goal("ledger-g1", "2", "working", reqs=["It adds up."])],
+                   more=[("Conformance/ledger-g1.md", conformance("ledger-g1", [("ledger-g1-r1", "t.py::adds", "passing", "abc1234")]))])
+        config = self.config()
+        takein.take(config, self.old)
+        board.run(["rename", "p2-ledger", "p2-books"], config, "vault", 2000.0, out=lambda line: None)
+        known = specreqs.known(board.load(config.vault_dir), specreqs.read(config.vault_dir))
+        self.assertEqual(specreqs.old_tags(config.vault_dir, known), {"ledger-g1-r1": {"p2-books-r1"}})
+        got = takein.read(config.vault_dir)
+        self.assertEqual((got["names"]["ledger-g1"], got["requirements"]["p2-books-r1"]["state"]), ("p2-books", "proven"))
+        self.assertEqual(git(config.vault_dir, "status", "--porcelain"), "")
+
     def test_a_page_of_the_new_vault_s_own_is_not_written_over(self):
         self.older()
         config = self.config()
@@ -312,6 +370,22 @@ class WhatIsSorted(Base):
         self.assertEqual(sorted(pile["ledger-t3"]["requirements"]), ["clock-store-r1", "clock-store-r2"])
         self.assertEqual(got.fate["tasks", "ledger-t2"], "stays")
 
+    def test_what_a_merged_task_builds_comes_with_it(self):
+        got, pile = self.pile(tasks=self.BUILT["tasks"] + [
+            task("ledger-t2", "ledger-g1", "planned", [("It mends.", [])], log=["02-05 merged into [[ledger-t3]]"]),
+            task("ledger-t3", "ledger-g1", "planned", [("It posts.", ["clock-ledger-r1"])], ["[[The Clock#^clock-ledger]]"])], more=self.BUILT["more"])
+        self.assertIn("a section already built", pile["ledger-t3"]["why"])
+        self.assertEqual(got.requirements["clock-store-r1"]["state"], "not proven")
+
+    def test_one_whose_orders_are_over_and_it_is_not(self):
+        for more in ({"aside": {"by": "clock-t9"}}, {"gained": ["clock-t2-r2"]}):
+            with self.subTest(more=more):
+                t = dict(self.BUILT["tasks"][0], **more)
+                t["front"] = dict(t["front"], state="open")
+                got, pile = self.pile(tasks=[t], orders=[{"id": ORDER, "task": "clock-t2", "status": "done"}], more=self.BUILT["more"])
+                self.assertIn("clock-t2", pile)
+                self.assertEqual(got.requirements["clock-store-r1"]["state"], "not proven")
+
     def test_a_replaced_requirement_and_one_dropped(self):
         got, _ = self.pile(tasks=[task("clock-t2", "clock-g1", reqs=[("One.", ["clock-store-r1"])]), task("clock-t5", "clock-g1", reqs=[("Two.", ["clock-store-r1"]), ("Three.", ["clock-gone-r1"])]),
                                   task("clock-t6", "clock-g1", reqs=[("The page reads.", [], ["  check:: vault"])], builds=(), kind="chore")],
@@ -393,6 +467,37 @@ class TheSuites(Base):
         with mock.patch.object(takein, "run_suite", side_effect=AssertionError("once")):
             self.assertEqual(takein.suites(config), said)
 
+    def test_two_spaces_one_of_which_does_not_run(self):
+        self.older(tasks=[task("clock-t2", "clock-g1", reqs=[("One.", ["clock-store-r1"]), ("Two.", ["clock-store-r2"])])], more=[
+            ("Conformance/clock-t2.md", conformance("clock-t2", [("clock-t2-r%d" % n, "t.py::x", "passing", "abc1234") for n in (1, 2)]))])
+        config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n[spaces.ledger]\nroom = "shop"\ntest = "x"\n')
+        takein.take(config, self.old)
+        ran = {"store": {"commit": "a", "exit": 0, "said": "", "tests": {"t": {"tags": ["clock-t2-r1"], "how": "passed"}}},
+               "ledger": {"commit": "b", "exit": 2, "said": "no", "tests": {}}}
+        takein.suites(config, run=lambda c, name, s: ran[name])
+        self.assertEqual([(p["id"], p["requirements"]) for p in takein.read(config.vault_dir)["pile"]], [("suite of ledger", ["clock-store-r2"])])
+
+    def test_one_stopped_at_its_limit_with_some_done(self):
+        self.older(**self.BUILT)
+        config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n')
+        takein.take(config, self.old)
+        takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": None, "said": "", "tests": {"t": {"tags": ["clock-t2-r1"], "how": "passed"}}})
+        self.assertIn("stopped at its time limit, 1 tests done", takein.read(config.vault_dir)["pile"][0]["why"])
+
+    def test_a_test_in_two_files_and_a_test_that_starts_pytest(self):
+        """A worker's file has the tags, the controller's none; a pytest that a test starts is no part of the suite."""
+        self.older()
+        config = self.config("""[spaces.store]\nroom = "shop"\ntest = "echo '{\\"root\\": \\"'$PWD'\\", \\"tests\\": {\\"t.py::a\\": {\\"tags\\": [], \\"how\\": \\"failed\\"}}}' > $FACTORY_OUTCOMES.1; echo '{\\"root\\": \\"'$PWD'/x\\", \\"tests\\": {\\"t.py::a\\": {\\"tags\\": [\\"b\\"], \\"how\\": \\"passed\\"}}}' > $FACTORY_OUTCOMES.2; echo '{\\"root\\": \\"'$PWD'\\", \\"tests\\": {\\"t.py::a\\": {\\"tags\\": [\\"a\\"], \\"how\\": \\"failed\\"}}}' > $FACTORY_OUTCOMES.3"\n""")
+        os.makedirs(os.path.join(self.root, "shop", "store"))
+        got = takein.run_suite(config, "store", config.spaces["store"])
+        self.assertEqual(got["tests"], {"t.py::a": {"tags": ["a"], "how": "failed"}, "x/t.py::a": {"tags": ["b"], "how": "passed"}})
+        inner = os.path.join(self.root, "shop", "inner")
+        put(inner, "test_outer.py", "import subprocess, sys\ndef test_outer(tmp_path):\n    p = tmp_path / 'test_in.py'\n    p.write_text('def test_bad(): assert False')\n"
+            "    r = subprocess.run([sys.executable, '-m', 'pytest', str(p)], env={k: v for k, v in __import__('os').environ.items() if k != 'PYTHONPATH'})\n"
+            "    assert r.returncode == 1\n")
+        got = takein.run_suite(config, "store", dict(config.spaces["store"], dir=inner, test="%s -m pytest -q test_outer.py" % sys.executable))
+        self.assertEqual(got["tests"], {"test_outer.py::test_outer": {"tags": [], "how": "passed"}})
+
     def test_what_fails_joins_the_planner_s_list(self):
         _, said, got = self.ran("False", "False")
         self.assertEqual(got["requirements"]["clock-store-r3"]["why"], "a test of it fails here")
@@ -459,6 +564,14 @@ class ReadFromTheNewBoard(Base):
         self.assertIn("clock-store-r1 · proven", got)
         self.assertIn("tests: tests/test_store.py::test_one", got)
         self.assertIn("clock-ledger-r1 · not proven: no test", self.said(config, "show", "clock-ledger-r1"))
+
+    def test_one_whose_words_the_spec_changed_since(self):
+        self.older(**self.BUILT)
+        config = self.config()
+        takein.take(config, self.old)
+        put(config.vault_dir, "Specs/The Clock.md", SPEC.replace("make one commit", "make two commits"))
+        self.assertIn("clock-store-r1 · not proven since the spec changed it", self.said(config, "show", "clock-store-r1"))
+        self.assertIn("clock-store-r2", self.said(config, "show", "clock-store-r2"))
 
     def test_a_factory_with_nothing_taken_in(self):
         self.assertEqual(self.said(self.config(), "before"), "no project was taken in")

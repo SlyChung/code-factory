@@ -134,6 +134,7 @@ REPAIR_READS = ("show", "status")                    # ... and those that only r
 RUNNERS = re.compile(r"^(python[0-9.]*|pypy[0-9.]*|sh|bash|dash|zsh|ksh|env|exec|nohup|timeout|nice|sudo|su|xargs"
                      r"|uv|runuser|setsid|stdbuf|time)$")     # the rulings of 2026-12-05: what runs a script it is given
 READ_ONLY_FACTORY = (["board", "jobs"], ["board", "show"], ["board", "unplanned"],   # v19.3 (K5); the review of #45
+                     ["board", "before"],                                             # v2.0.0 (part 6, K3): an older factory's
                      ["board", "brief"], ["table", "check"],                          # v22.2 (K1): the order-inspector's
                      ["check", "vault"], ["repair", "show"], ["repair", "status"])      # v2.0.0: the repair-reader's
 REPAIR_READER = "repair-reader"      # v2.0.0 (part 6, K1): the second reader of a repair, which alone runs `factory repair read`
@@ -1466,7 +1467,7 @@ class Fence:
                     continue
                 name = ("add " + words[1]) if words[:1] == ["add"] and len(words) > 1 else (words[0] if words else "")
                 allowed = list((getattr(self.config, "board", None) or {}).get("may", {}).get(self.kind, []))
-                if name not in ("", "jobs", "show", "unplanned", "brief") and name not in allowed and not (
+                if name not in ("", "jobs", "show", "unplanned", "brief", "before") and name not in allowed and not (
                         name == "lists" and len(words) <= 2):       # v19.3 (K3), v22.2 (K1); v22.3: `lists <phase>` only reads
                     raise Refusal("BOARD", "`factory board %s` is not the %s's (board.may); lane missed: %s" % (
                         name, self.kind, ", ".join("factory board " + a for a in allowed) or "factory board jobs and show"))

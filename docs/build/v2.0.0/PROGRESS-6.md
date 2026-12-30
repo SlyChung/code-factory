@@ -280,3 +280,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30 part 6, K3 built: `bin/takein.py` reads an older factory's vault from its last commit, takes in its spec with its history, renames phases and goals, records
   every requirement and old tag, counts everything there by what became of it, and runs each space's suite once (`testing/factory_outcomes.py`).
   `factory board before` reads what stayed. The plan's `[take_in]` and two steps of the list, `intake` and `suites`. 29 new tests, a module that was not there before.
+- 2026-12-30 part 6, K3, review 1: 15 findings, all fixed, 13 new tests, 5 new fence checks. `factory board before` is anyone's to read through the fence too; a task whose orders
+  are over and which is not done goes to the planner; a shallow clone, a vault with no Conformance folder and a page that is no text stop the plan; what a merged
+  task builds counts; the pictures the pages show come in; a goal renamed later takes its old tags along; suites are read right under
+  pytest-xdist, in several folders, past a limit, and where a test starts pytest itself.
