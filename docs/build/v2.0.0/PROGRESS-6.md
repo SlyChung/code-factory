@@ -266,3 +266,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   `~/part-$i.csv` beside another factory passes and `~/$X.csv` does not; a script of 200 lines with a variable each is judged in two seconds.
 - 2026-12-30 part 6, K2, review 38: 2 findings, both fixed, each test failing first. A room whose folder brings a subagent or a skill of one of the kit's names, or
   a `settings.local.json`, is refused before anything is written, and stops the step `agents` when it came with a clone.
+- 2026-12-30 part 6, K2, review 39: 2 findings, both fixed, the test failing first. A space's `from` changed after its repository was made is refused, not
+  passed over, and the branch asked for on a run again is the one in `factory.toml`. Every suite was run once on db3a060b: 3 old tests failed, all on the wording of
+  a page (the charter's line, one page's word count, `step` in the README's table), mended.

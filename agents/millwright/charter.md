@@ -71,7 +71,7 @@ import line is added or removed. **The import line stays the update window's.**
 - reading back the root-owned parts after an install: read-only commands, `sudo` only where a file is root's;
 - a fix the owner approved that needs root, such as a hook path.
 
-Never through the owner what the foundations refuse you: a charter, a foundation, the kit, your own rules.
+Never to do through the owner what the foundations refuse you: a charter, a foundation, the kit, your own rules.
 
 ## 3. Diagnose
 
@@ -93,7 +93,7 @@ session files it; **the factory never touches GitHub:** no agent holds a token f
 
 **Each morning, read `issues`:** every letter in `issues/waiting/` older than 2 days goes to the owner's mailbox
 in one summary letter for the kit's maintainer (name, age, cause), never as a fix, only when that list
-changed since your last; a repair's report in the next one, whatever its age. A crew-rules issue, the kind
+changed since your last; a repair's report in the next, whatever its age. A crew-rules issue, the kind
 you act on yourself (section 2), you keep and act on.
 
 ## 5. Mend it, and start again what is down
@@ -114,7 +114,7 @@ you act on yourself (section 2), you keep and act on.
 - **Edit the kit by hand, or push to its repository.**
 - **Write the vault's content.** A new layout is the vault's own work.
 - **Read the owner's data, session transcripts, letter bodies addressed to others, or any secret.** A
-  fault that seems to need one is reported as needing it. Those in `issues` are yours to read.
+  fault that seems to need one is reported as such. Those in `issues` are yours to read.
 - **Start, stop, poke, order or direct a project's agent.** A reply by letter to an agent that wrote to `issues` is
   your only contact, and a letter to the vault is how anything else reaches the project.
 - **Touch a running service, the crontab, systemd units, or anything root-owned.** Those are the owner's.

@@ -159,7 +159,7 @@ class ThePlan(Base):
         for spaces in ('[spaces.store]\nroom = "shop"\ntest = "true"\n', '[spaces.store]\nroom = "shop"\ntest = "true"\nfrom = "https://git.example.invalid/x"\n'):
             plan, asked = self.plan(spaces=spaces), []
             with mock.patch.object(together, "release_refusals", lambda release: asked.append(release) or []), \
-                    mock.patch.object(together, "source_refusals", lambda plan: []), mock.patch.dict(os.environ):
+                    mock.patch.object(together, "source_refusals", lambda *a: []), mock.patch.dict(os.environ):
                 together.put_together([os.path.join(self.root, "plan.toml"), "--dry-run"], out=lambda *a: None)
             self.assertEqual(asked, ["v2.9.1"] if "from" in spaces else [], plan.wrong)
 
@@ -397,6 +397,37 @@ class ThePlan(Base):
         together.make_spaces(plan.config, plan.sources())
         self.assertEqual(T(["git", "-C", os.path.join(self.root, "shop", "store"), "remote"], capture_output=True, text=True).stdout, "",
                          "no way back to a closed path")
+
+    def test_where_a_space_is_cloned_from_mended_on_a_run_again(self):
+        def again(text):
+            """The plan as `text` has it, begun before with the first one."""
+            path = self.plan(spaces='[spaces.store]\nroom = "shop"\n%s' % text).path
+            with mock.patch.object(together.lib(), "refuse", side_effect=SystemExit) as refused, \
+                    mock.patch.object(together, "release_refusals", lambda r: []), mock.patch.dict(os.environ):
+                try:
+                    together.put_together([path, "--dry-run"], out=lambda *a: None)
+                except SystemExit:
+                    return refused.call_args.args[0]
+            return ""
+        first = self.plan(spaces='[spaces.store]\nroom = "shop"\nfrom = "../nowhere"\n')
+        os.makedirs(together.folder(first.config))
+        with open(os.path.join(together.folder(first.config), "plan.toml"), "wb") as h:
+            h.write(first.raw)
+        together.write_toml(first)
+        there = os.path.join(self.tmp, "elsewhere")
+        together.subprocess.run(["git", "init", "-q", "-b", "older", there], check=True)
+        together.git_as(first.config, there, "commit", "-q", "--allow-empty", "-m", "x")
+        self.assertIn("has no branch main", again('from = "%s"\n' % there))
+        with open(first.toml) as h:
+            text = h.read()
+        with open(first.toml, "w") as h:                    # what the refusal says to do: the settings are factory.toml's now
+            h.write(text.replace("[spaces.store]", '[spaces.store]\nbranch = "older"'))
+        self.assertEqual(again('from = "%s"\n' % there), "")
+        config = factory_config.load(first.toml)
+        together.make_spaces(config, {})                    # made without it: a `from` that comes now does nothing
+        self.assertIn("its repository is made already", again('from = "%s"\n' % there))
+        self.assertEqual(again('from = "../nowhere"\n'), "")
+        self.assertEqual(again(""), "")
 
     def test_a_tracker_brings_the_desk_where_the_kit_has_one(self):
         with mock.patch.object(factory_config, "TYPES", factory_config.TYPES + ("desk",)), mock.patch.object(together, "has_tracker", lambda: True):

@@ -68,7 +68,7 @@ asks seven questions and writes `factory/factory.toml` and the core agents. The 
 
 | `factory ...` | What it does |
 | --- | --- |
-| `put-together <plan.toml>` | make a whole factory from one plan |
+| `put-together <plan.toml>`, `step` | make a whole factory from one plan |
 | `init` | set one up by hand |
 | `new trade` | add a trade for the folder you're in |
 | `retire <name>` | retire one, deleting nothing |

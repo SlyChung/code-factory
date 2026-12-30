@@ -559,12 +559,18 @@ def folder_refusals(plan):
     return out
 
 
-def source_refusals(plan):
-    """Each repository a space is cloned from, asked for its branch: the owner's keys answer for him, in his terminal."""
+def source_refusals(plan, config=None, was=None):
+    """Each repository a space is cloned from, asked for its branch: the owner's keys answer for him, in his terminal.
+    `config`: the settings in use, once there are any; `was`: the plan as it was, for a `from` that came too late."""
     out = []
     for name, source in plan.sources().items():
-        s = plan.config.spaces[name]
+        s = (config or plan.config).spaces.get(name)
+        if s is None:                            # taken out of the settings since
+            continue
         if os.path.exists(os.path.join(s["dir"], ".git")):
+            if was and was.sources().get(name) != source:
+                out.append("the space %s: its repository is made already, at %s, and not from %s: move that folder away to have it "
+                           "cloned, or put its `from` back as it was" % (name, s["dir"], source))
             continue
         r = subprocess.run(["git", "ls-remote", "--heads", "--", source, "refs/heads/" + s["branch"]], stdout=subprocess.PIPE, text=True)
         if r.returncode:
@@ -856,11 +862,12 @@ def put_together(argv, out=print):
             same = h.read() == plan.raw
         if not same:                             # where a space is cloned from may be mended: the settings do not hold it
             was = Plan(kept, plan.path)
-            begun = factory_config.load(plan.toml).kit_release if os.path.exists(plan.toml) else None
+            used = factory_config.load(plan.toml) if os.path.exists(plan.toml) else None
+            begun = used.kit_release if used else None
             if was.text != plan.text or was.release != plan.release and begun:
                 refuse("this factory is being put together from another plan, kept at %s: what is in %s is its settings now. Change that "
                        "file for anything but a space's `from` (or the release, before one is installed), and run this with the plan as it was" % (kept, plan.toml))
-            wrong = release_refusals(begun or plan.release) + source_refusals(plan)        # begun: a newer one may be installed since
+            wrong = release_refusals(begun or plan.release) + source_refusals(plan, used, was)        # begun: a newer one may be installed since
             if wrong:
                 refuse("the plan cannot be used:\n   " + "\n   ".join(wrong))
         st = read_state(plan.config) or {}
