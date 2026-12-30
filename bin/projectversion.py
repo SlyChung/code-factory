@@ -98,9 +98,17 @@ def at_close(config, rec, p, who, now):
     return _new(config, naming.version_after(newest(rec, config.version), p["number"]), str(p["number"]), who, now)
 
 
-def said(v):
+def said(config, v):
     """What the owner reads of a version before he signs it."""
-    return "the project's version will be %s, tagged in %s" % (v["id"], _count(sum(1 for r in v["repositories"] if r["commit"])))
+    return "the project's version will be %s, tagged in %s" % (v["id"], _count(sum(1 for r in v["repositories"] if r["commit"])) + "".join(
+        "; " + line for line in _left_out(config)))
+
+
+def _left_out(config):
+    """v2.0.0 (part 2, K1): the repositories in the agents' folders that are no space, so in no version, named to the owner. -> [line]"""
+    import spaces
+    there = [os.path.relpath(repo, os.path.realpath(config.root)) for repo, _ in spaces.unlisted(config)]
+    return ["not in it: %s, which no [spaces.<name>] of factory.toml names" % ", ".join(there)] if there else []
 
 
 def _count(n):
@@ -179,7 +187,7 @@ def tag(config, now):
             out.append("version %s: tagged in %s" % (version, _count(len(done[version]))))
         out += ["version %s: not tagged in %s: %s; the watcher tries again at each pass" % (version, path, why)
                 for path, why in failed.get(version, [])]
-    return out
+    return out + _left_out(config)
 
 
 def tag_pass(config, now):
@@ -266,6 +274,6 @@ def sign_one(config, version, who, now, confirm):
             out.append("still open: phase %s" % ", ".join(sorted(going, key=naming.phase_key)))
         item = dict(_new(config, ONE, None, who, now), not_proven=["%s (%s)" % x for x in short])
         if not confirm:
-            return out + [said(item), "nothing is signed yet: factory board sign 1.0.0 --confirm"]
+            return out + [said(config, item), "nothing is signed yet: factory board sign 1.0.0 --confirm"]
         board._save_many(vault, rec, [("versions", item)], who, now, "sign", {"version": ONE, "not proven": len(short)})
     return out + ["1.0.0: signed by %s" % who] + tag(config, now)

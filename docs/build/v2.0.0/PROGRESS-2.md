@@ -61,3 +61,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   the names above) and review 16: 2 findings, both real, 2 tests failing before the fixes. An order whose commit no space's repository can
   show is not accepted, whatever became of the folder; and a phase's close, or 1.0.0, is refused while a space's folder cannot be read,
   so that no version leaves one out in silence.
+- 2026-12-30, K1, review 17: 1 finding, real, its test failing before the fix. A repository in an agent's folder that is no space is named to
+  the owner as he signs a phase closed or 1.0.0: it is in no version. Decided: named, not refused, for it may be no part of the project.

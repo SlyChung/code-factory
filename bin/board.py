@@ -2681,7 +2681,7 @@ def sign(vault, number, what, who, now, limit=10, confirm=False, today=None, con
                     raise Refused("sign: phase %s does not close yet: %s" % (p["number"], "; ".join(left)))
                 if not confirm:
                     version = projectversion.at_close(config, rec, p, who, now)
-                    return closing.shown(rec, p) + ([projectversion.said(version)] if version else []) + [
+                    return closing.shown(rec, p) + ([projectversion.said(config, version)] if version else []) + [
                         "nothing is signed yet: factory board sign %s close --confirm" % p["number"]]
                 p = json.loads(json.dumps(p))
                 more = closing.closing_items(rec, p, who, now, today or day)
