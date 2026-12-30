@@ -336,6 +336,26 @@ class TheVaultsWord(Delivered):
                 self.look(at + 5 * LOOK)
                 self.assertEqual((self.state(did), t["done"]), ("closed", True), "read again, and as it was")
 
+    def test_he_is_told_once_however_the_trackers_error_reads(self):
+        self.task()
+        self.look()
+        self.says("took", "d1", kind="vault")
+        seen = set()
+        for n in range(1, 8):
+            with mock.patch.object(self.D.tracker, "fetch", side_effect=self.T.Refused("no: request %d" % n)):
+                self.look(NOW + n * LOOK)
+            seen |= {t["id"] for t in self.far.tasks if "d1" in t["title"]}
+        self.assertEqual(len(seen), 1)
+
+    def test_a_tool_that_sets_a_mark_alone_says_no_words(self):
+        self.settings(self.owners, trackers.INBOX + REFUSE.replace("{id}: {line}", "{id}: blocked"))
+        self.task()
+        self.look()
+        self.says("refuse", "d1", "--why", "it names no page", kind="vault")
+        for n in (1, 2):
+            self.look(NOW + n * LOOK)
+        self.assertIn("it names no page", self.notices()[0][1])
+
     def test_words_with_half_a_character_are_refused_and_stop_nothing(self):
         self.task()
         self.look()

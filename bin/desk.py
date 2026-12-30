@@ -1228,7 +1228,7 @@ def _close(config, session, did, d):
         if _theirs(why) or _silent(config, did, was, d, why):
             raise
         why = "its text cannot be read again, and it may have changed since: %s" % why
-        return why if _now(config, did, was, state="unclosed", why=why) and was != "unclosed" else None
+        return why if was != "unclosed" and _now(config, did, was, state="unclosed", why=why) else None        # told once, in one wording
     else:
         if d.pop("silent", None):
             _now(config, did, was, silent=None)
@@ -1267,7 +1267,7 @@ def _send_back(config, session, did, d):
     if op and not outgoing.refusal(config, line) and _saying(config, did, "refusing", line):
         try:
             tracker.ask(config, session, op, {"id": d["id"], "line": line})
-            said = True
+            said = "line" in tracker.places(op["args"])       # one that sets a mark alone says none of the words
         except tracker.Trouble as why:
             if _theirs(why) or not isinstance(why, tracker.Lost) and _silent(config, did, "refusing", d, why, "mute"):
                 raise

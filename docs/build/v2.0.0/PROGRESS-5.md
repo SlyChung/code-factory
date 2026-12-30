@@ -383,5 +383,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30 K2 and K4: a second quick run of everything that changed, on the thirty-fourth review's commit: passed.
 - 2026-12-30 K2 and K4, the thirty-seventh review: 1 finding, real and fixed. A run request with his approval that is held behind one
   denied, withdrawn or failed is told to him: nothing else moves it. 1 test longer, failing on the code before. Desk 73, the run
-  requests' own files (alike to unblock) 65, fleetruns 70 of which one, the interrupt's, fails when started by hand with signals
+  requests' own files 65, fleetruns 70 of which one, the interrupt's, fails when started by hand with signals
   ignored and passes in `run_tests.py`.
+- 2026-12-30 K2 and K4, the thirty-eighth review: 2 findings, both real and fixed. A `[tracker.refuse]` tool that carries none of the
+  vault's words is no saying of them: a notice does; a text that cannot be read again is told once, however the tracker's error reads
+  each time. 2 new tests, each failing on the code before. Deliveries 120, all passed.
