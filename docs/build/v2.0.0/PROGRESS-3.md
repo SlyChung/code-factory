@@ -82,3 +82,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   the order's copy. A room with an environment of its own (`agents.<room>.env`) has its space's suites run there. The done form's lines and the
   charter say what holds where an order has no copy. Tests first: 2 of 2 failed. The whole run on e0b9dbc6: 11,712 run, 11,707 passed, 0
   failed, 5 skipped.
+- 2026-12-30, K1 and K2, review 16: three findings, fixed. `scan_allows` is matched as `strict` is, folders at any depth too. Each order that
+  waits for its merge is on Health, not the last alone. With copies switched off while an order is in one, its trade is told of the next only
+  once that is merged. Tests first: 3 of 3 failed.

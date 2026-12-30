@@ -176,7 +176,8 @@ KEY_RE = re.compile(rb"-----BEGIN (?:[A-Z]+ )*PRIVATE KEY(?: BLOCK)?-----|\bAKIA
 
 
 def _allowed(path, allows):
-    return any(path == a.rstrip("/") or path.startswith(a.rstrip("/") + "/") or fnmatch.fnmatchcase(path, a) for a in allows)
+    import inspections
+    return any(inspections._under(path, a) for a in allows)          # written as `strict` writes them
 
 
 def _brought(where, before, after):
@@ -639,7 +640,7 @@ class Halted(Exception):
     pass
 
 
-def _housekeeping(config, space, state, clock, stop):
+def _housekeeping(config, space, state, clock, stop, alone=None):
     """Merge what a trade's housekeeping committed in its copy (bin/housekeep.py), as an order is. Nobody has ruled on it, so the inspector gets
     a merge order for it. One that does not go in is left on its branch, and Health says why. -> (its branch, what became of it), or None."""
     import housekeep
@@ -659,14 +660,18 @@ def _housekeeping(config, space, state, clock, stop):
         except (Back, Found) as problem:
             why = "; ".join("%s: %s" % f for f in problem.args[0]) if isinstance(problem, Found) else str(problem)
         except Exception as problem:
-            return _wait(config, space, o["id"], problem, clock())
+            return _wait(config, space, o["id"], problem, clock(), alone)
         try:
             housekeep.merged(config, repo, clock(), why)
         except Exception as problem:
-            return _wait(config, space, o["id"], problem, clock())
+            return _wait(config, space, o["id"], problem, clock(), alone)
         write_state(config, space, {})
         return o["id"], "not merged: " + why if why else "merged"
     return None
+
+
+def _why(problem):
+    return str(problem) if isinstance(problem, (Waits, copies.Refused)) else "%s: %s" % (type(problem).__name__, problem)
 
 
 def _record(config, repo, commit):
@@ -680,8 +685,15 @@ def _record(config, repo, commit):
     os.replace(at + ".tmp", at)
 
 
-def _wait(config, space, oid, problem, now):
-    why = str(problem) if isinstance(problem, (Waits, copies.Refused)) else "%s: %s" % (type(problem).__name__, problem)
+def _wait(config, space, oid, problem, now, alone=None):
+    """What stopped the merges of a space, for Health; alone: {order: the problem} of those that waited on their own account before it."""
+    if alone:
+        _wait(config, space, oid, problem, now)
+        also = [{"order": x, "why": _why(p)} for x, p in alone.items() if x != oid]
+        state = read_state(config, space)
+        write_state(config, space, dict(state, waits=dict(state["waits"], also=also)))
+        return oid, "waits: " + _why(problem)
+    why = _why(problem)
     write_state(config, space, dict({k: v for k, v in read_state(config, space).items() if k != "waits"}, waits={"order": oid, "why": why, "at": now}))
     return oid, "waits: " + why
 
@@ -707,13 +719,13 @@ def work(config, space, now=None):
                 try:
                     _done(config, o, state["before"], state["result"], clock())   # moved, and the kit stopped before it said so
                 except Exception as problem:
-                    return out + [_wait(config, space, o["id"], problem, clock())]
+                    return out + [_wait(config, space, o["id"], problem, clock(), alone)]
                 write_state(config, space, {})
                 out.append((o["id"], "merged"))
                 continue
             todo = [o for o in waiting(rec, space) if o["id"] not in alone]
             if not todo and not halt.door(config):
-                tidied = _housekeeping(config, space, state, clock, stop)
+                tidied = _housekeeping(config, space, state, clock, stop, alone)
                 if tidied:
                     out.append(tidied)
                     if tidied[1].startswith("waits: "):
@@ -722,7 +734,9 @@ def work(config, space, now=None):
             if not todo or halt.door(config):
                 if not todo and state and not halt.door(config) and not housekeep.to_merge(config, space):
                     write_state(config, space, {})
-                return out + [_wait(config, space, oid, problem, clock()) for oid, problem in alone.items()]
+                if alone:
+                    _wait(config, space, *list(alone.items())[0], clock(), alone)
+                return out + [(oid, "waits: " + _why(problem)) for oid, problem in alone.items()]
             o = todo[0]
             try:
                 try:
@@ -742,7 +756,7 @@ def work(config, space, now=None):
                         board._order_change(config.vault_dir, o["id"], "kit", clock(), "merge waits", _is_red)
                     continue
             except Exception as problem:                       # Waits, or what nobody expected, the board not written too: told, and tried again
-                return out + [_wait(config, space, o["id"], problem, clock())]
+                return out + [_wait(config, space, o["id"], problem, clock(), alone)]
             write_state(config, space, {})
             out.append((o["id"], said))
 
@@ -760,6 +774,12 @@ def start_work(config, space):
                                         stderr=subprocess.STDOUT, start_new_session=True, env=dict(env, FACTORY_TOML=config.path)))
 
 
+def _takes_one(rec, x):
+    """Copies are switched off while this one is in its copy: its space takes one order at a time from now on, as copies.for_pick refuses more."""
+    if x.get("copy"):
+        x["copy"] = dict(x["copy"], at_once=1)
+
+
 def merging_pass(config, now, start=start_work):
     """The watcher's: each space with a confirmed order has it merged, by a process of its own; the copies of orders that are over go.
     -> [(name, what)]"""
@@ -775,6 +795,9 @@ def merging_pass(config, now, start=start_work):
     if any(copies.on(config, space) for space in config.spaces):
         os.makedirs(copies.top(config), exist_ok=True)            # there when a session starts: its settings name it
     for o in rec.orders.values():
+        c = o.get("copy") or {}
+        if o.get("status") in ("picked", "reported", "confirmed") and c.get("at_once", 1) != 1 and c.get("space") in config.spaces and not copies.on(config, c["space"]):
+            board._order_change(config.vault_dir, o["id"], "kit", now, "copies off", _takes_one)
         if o.get("status") == "confirmed" and (o.get("copy") or {}).get("space", next(iter(config.spaces), None)) not in config.spaces:
             floor.find(config, "merging", "%s waits to be merged into %s, which is no space of factory.toml now: put its entry back" % (
                 o["id"], o["copy"]["space"]), now, cause={"kind": "merging", "space": o["copy"]["space"], "order": o["id"]})
@@ -784,8 +807,9 @@ def merging_pass(config, now, start=start_work):
         if not todo:
             continue
         if stopped:
-            floor.find(config, "merging", "%s waits to be merged into %s: %s" % (stopped["order"], space, stopped["why"]), now,
-                       cause={"kind": "merging", "space": space})
+            for w in [stopped] + (stopped.get("also") or []):
+                floor.find(config, "merging", "%s waits to be merged into %s: %s" % (w["order"], space, w["why"]), now,
+                           cause={"kind": "merging", "space": space, "order": w["order"]})
             if halt.elapsed(config, stopped["at"], now) < RETRY_SECONDS:
                 continue
         with only_one(config, space) as mine:

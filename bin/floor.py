@@ -549,7 +549,8 @@ def cause_stands(config, f, now=None):
             import board
             o = board.load(config.vault_dir).orders.get(c.get("order") or "") or {}
             return o.get("status") == "confirmed" and (o.get("copy") or {}).get("space") == c.get("space")
-        return bool(merging.read_state(config, c["space"]).get("waits"))
+        waits = merging.read_state(config, c["space"]).get("waits") or {}
+        return bool(waits) and (not c.get("order") or c["order"] in [w["order"] for w in [waits] + (waits.get("also") or [])])
     if kind == "behind":                                       # a session on the environment of before
         import versions
         return c.get("agent") in config.agents and versions.behind(config, c["agent"])

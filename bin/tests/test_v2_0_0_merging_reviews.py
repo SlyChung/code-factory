@@ -196,8 +196,15 @@ class RedAlready(Space):
         self.confirmed(c, {"notes.txt": "three\n"}, now=NOW + 1)
         self.board._order_change(self.vault, c, "kit", NOW + 1, "test", lambda rec, o: o["report"].update(commit="b" * 40))
         self.confirmed(b, {"more.txt": "x\n"}, now=NOW + 2)
+        d = self.picked("a-fourth-thing", risk=["contract"])
+        self.confirmed(d, {"notes.txt": "four\n"}, now=NOW + 2)
+        self.space("shop", "builders", relies_on=["store"])
         said = dict(self.merge(NOW + 3))
         self.assertIn("sent back: its branch shares no commit with main", said[a])
+        self.merging.merging_pass(self.config(), NOW + 4, start=lambda *w: None)
+        import floor
+        found = [f for f in floor.findings(self.config()) if f["letter"] == "merging"]
+        self.assertEqual(({f["cause"]["order"] for f in found}, all(floor.cause_stands(self.config(), f) for f in found)), ({c, d}, True), "each is on Health")
         self.assertEqual(said[b], "merged")
         self.assertIn("waits: ", said[c])
 
@@ -525,6 +532,9 @@ class Scan(Space):
         self.assertIn("the message of commit " + sha[:12], self.merge()[0][1])
 
     def test_one_file_s_contents_under_two_names(self):
+        for allows in ("*/fixtures/", "**/fixtures/", "./tests/"):
+            self.assertTrue(self.merging._allowed("tests/fixtures/keys.txt", [allows]), allows)
+        self.assertFalse(self.merging._allowed("src/keys.txt", ["*/fixtures/", "tests/"]))
         self.space("store", "builders", test=TESTED, scan_allows=["fixtures/"])
         self.assertIn("prod.env (commit ", self.said({"fixtures/fake.env": "A=1\n", "prod.env": "A=1\n"}))
 

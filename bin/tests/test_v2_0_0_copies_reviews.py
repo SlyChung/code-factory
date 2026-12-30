@@ -210,6 +210,11 @@ class Copies(Space):
         a, b = self.picked("one-thing"), self.order("another-thing")
         self.space("store", "builders", test=TESTED, own_copies=False)
         self.refused("%s is in a copy of it until it is merged" % a, "pick", b)
+        import theloop
+        self.merging.merging_pass(self.config(), NOW, start=lambda *w: None)
+        self.do("done", a, "--commit", git(self.at(a), "rev-parse", "HEAD"))
+        self.assertEqual(theloop.merging_ahead(self.board.load(self.vault), self.o(b)), a, "its trade is not told of it yet")
+        self.assertEqual(self.o(a)["copy"]["at_once"], 1)
         self.end(a)
         self.do("pick", b)
 
