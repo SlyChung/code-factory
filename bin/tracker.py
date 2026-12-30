@@ -250,9 +250,14 @@ def want_notice(config, key, title, text, now=None, same=False, uncut=None):
     it goes out and never sent: half a secret is known by the whole."""
     with record(config) as r:
         _want(r, key, title, text, time.time() if now is None else now, same=same)
-        r["posts"][key].pop("uncut", None)
+        post = r["posts"][key]
+        if post.get("held") and post.get("uncut") != uncut:      # what kept it in may be out of it: it is another text
+            for name in ("mailed", "had", "held", "tried", "why", "refusals"):
+                post.pop(name, None)
+            post["since"] = time.time() if now is None else now
+        post.pop("uncut", None)
         if uncut:
-            r["posts"][key]["uncut"] = uncut
+            post["uncut"] = uncut
 
 
 def has(config, key):

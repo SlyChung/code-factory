@@ -419,11 +419,12 @@ def progress(config, words, now):
 
 def _post(config, entry, item, now):
     title, text = whole(item, entry["said"])
-    said = tracker.digest({"title": title, "text": text})
+    uncut = item["uncut"] if entry["said"].get("by") == "kit" else None      # the desk's words are read as they stand
+    said = tracker.digest({"title": title, "text": "%s\n%s" % (text, uncut) if uncut else text})
     if entry.get("posted") != said or not tracker.has(config, item["key"]):       # its record may have been begun anew
         asks = tracker.digest({"title": digest(item), "text": json.dumps(entry["said"], sort_keys=True)})
         tracker.want_notice(config, item["key"], title, text, now, same=entry.get("asks") == asks,              # same: the kit's own lines alone
-                            uncut=item["uncut"] if entry["said"].get("by") == "kit" else None)      # the desk's words are read as they stand
+                            uncut=uncut)
         entry.update(posted=said, asks=asks)
 
 
@@ -1068,17 +1069,27 @@ def took(config, did, order, now):
     import changeorder
     with record(config) as got:
         d = _his_word(got, did)
-        made = None
-        if order:
+        made, known = None, d.get("order")        # the one the spec was changed by, where one was
+        if known == DOCUMENT:
+            known = "%s/%s/%s" % (config.mailbox(config.vault_stem), d["package"], DOCUMENT)
+        if order or known:
             try:
-                at, rel = changeorder.resolve(config, order)
-            except changeorder.Refused as why:
-                raise Refused(str(why))
-            with open(at, encoding="utf-8", errors="replace") as h:
-                text = h.read()
-            if not changeorder.is_change_order(text):
-                raise Refused("%s is no change order (method/change-orders.md)" % order)
-            made = changeorder.headers(text).get("subject") or changeorder.called(rel)
+                at, rel = changeorder.resolve(config, order or known)
+                with open(at, encoding="utf-8", errors="replace") as h:
+                    text = h.read()
+            except (changeorder.Refused, OSError) as why:
+                if order:
+                    raise Refused(str(why))
+                text = None                       # filed away since: said without its name
+            if text is not None:
+                if not changeorder.is_change_order(text):
+                    raise Refused("%s is no change order (method/change-orders.md)" % (order or known))
+                own = rel.split("/")[-2:] == [d["package"], DOCUMENT]
+                if not own and _plain(changeorder.headers(text).get("delivery")) != did:
+                    raise Refused("%s is not written from %s: its header **Delivery:** names %s" % (order, did, _plain(changeorder.headers(text).get("delivery")) or "none"))
+                if d.get("order") and rel.split("/")[-1] != d["order"]:
+                    raise Refused("the spec was changed from %s by %s, not by %s" % (did, d["order"], order))
+                made = changeorder.headers(text).get("subject") or changeorder.called(rel)
         d.update(state="taken", made=made, taken=now)
         d.pop("unsaid", None)
 
@@ -1086,6 +1097,9 @@ def took(config, did, order, now):
 def refuse(config, did, words, now):
     with record(config) as got:
         d = _his_word(got, did)
+        if d.get("order"):
+            raise Refused("the spec was changed from %s already, by %s: say factory desk took %s, and ask the owner what is left open" % (
+                did, d["order"] if d["order"] != DOCUMENT else "the document itself", did))
         if not words.strip():
             raise Refused("say what is wrong with its form: --why \"<words>\"")
         if len(words.strip()) > WHY_MAX:

@@ -340,3 +340,11 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   a document taken out of the vault's mailbox unread is sent again though its task is gone, or the owner is told where the kit's
   copy is gone too. 2 new tests and 1 longer, each failing on the code before. Desk 66, deliveries 109, the MCP server's 118,
   tracker 187, halt clocks 16, all passed.
+- 2026-12-30 K2 and K4: a quick run of everything that changed, on the twenty-sixth review's commit c9f6f395: passed, 533 test files,
+  5 skipped by name (the retired template, the real CLI, the drain's python, python 3.10, playwright).
+- 2026-12-30 K2 and K4, the twenty-eighth review: 4 findings, all real and fixed. A document the spec was changed from is not sent
+  back; `took` takes only an order written from that document, and the one applied where one was, and names that one by itself; a
+  long question held for a secret past its cut goes up once that is out; the watcher reads the clock and the halt again after the
+  desk's start. Decided: an order not applied yet may be named, for the vault's word is that it has the document. 3 new tests, each
+  failing on the code before. Desk 67, deliveries 110, the MCP server's 118, tracker 187, the watcher's 24 and the usage check's 62,
+  halt clocks 16, all passed.

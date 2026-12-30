@@ -1593,6 +1593,8 @@ def main(argv):
         halted = not dry and halt.read(config) is not None    # V20, the halt (H2): no pass, the fresh pass included
         for stem, outcome in desk_pass(config, now) + tracker_pass(config, now) if not (dry or halted) else ():      # v2.0.0: gated or not
             print("%-6s %-14s %s" % ("notice", stem, outcome))
+        if not (dry or halted):           # a desk's start, and the tracker, are waited for
+            now, halted = time.time(), halt.read(config) is not None
         if not halted and not dry and gate_is_shut(config, now):     # as the loop: a shut gate runs no pass
             print("the usage gate is shut: no pass runs")
             offers_back(config, now)
@@ -1652,6 +1654,7 @@ def main(argv):
             halted = halt.read(config) is not None    # V20, the halt (H2): no pass runs, the fresh pass included
             if not halted:
                 said("notice", desk_pass(config, now) + tracker_pass(config, now))        # v2.0.0: gated or not
+                now, halted = time.time(), halt.read(config) is not None      # a desk's start, and the tracker, are waited for
             wait = False
             if not halted and not gate_is_shut(config, now):         # v21.6 (K1): a hold due to lift is checked first
                 lines, wait = check_pass(config, now)

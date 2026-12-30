@@ -250,6 +250,20 @@ class OneNoticeAThing(Desk):
         self.assertEqual(self.cards(), [])
         self.assertIn("'held'", repr(self.T.read(self.T.posts_path(self.config()))["posts"]))
 
+    def test_a_question_goes_up_once_the_secret_past_its_cut_is_out(self):
+        with open(os.path.join(self.root, ".env"), "w") as h:
+            h.write("SHOP_PASSWORD=velvetmarmaladeharbour\n")
+        self.desk_table = ""
+        self.settings()
+        note = os.path.join(self.vault, "Questions", "p1-clock", "Which zone.md")
+        os.makedirs(os.path.dirname(note), exist_ok=True)
+        head, _, tail = A.NOTE.split("default::")[0].partition("\n---\n")
+        for m, end, up in ((0, "velvetmarmaladeharbour", 0), (3, "velvetmarmaladeharbour", 0), (6, "the usual one", 1), (9, "the usual one", 1)):
+            with open(note, "w") as h:
+                h.write(head + "\n---\n" + "aaaaaaaaaaaaaaaaaaaaa " * 80 + end + "\n" + tail)
+            self.turn(NOW + m * MIN)
+            self.assertEqual(len(self.cards()), up, (m, self.D.read(self.config())["items"]))
+
     def test_one_line_of_data_in_a_long_text_is_no_rows_of_it(self):
         self.desk_table = ""
         self.settings()

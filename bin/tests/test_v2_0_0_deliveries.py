@@ -676,6 +676,22 @@ class Applied(Delivered):
         changeorder.apply(config, name, now=NOW)
         self.assertEqual(self.rec().gaps[gid]["settled_by"], "owner")
 
+    def test_one_the_spec_was_changed_from_is_not_sent_back_and_is_closed_by_that_order_alone(self):
+        self.task()
+        self.look()
+        self.far.tasks.append(dict(self.far.tasks[0], id=77, notes=DOC + "It opens at ten."))
+        self.look(NOW + LOOK)
+        mine, other = self.from_it("**Delivery:** d1"), self.from_it("**Delivery:** d2", added=CO.ADDED.replace("last commit", "newest commit"))
+        self.apply("keeper/" + self.order(mine))
+        two = "keeper/" + self.order(other, "2027-01-15-keeper-the-shop-opens.md")
+        self.assertIn("was changed from d1 already, by 2027-01-15-keeper-the-door", self.no("refuse", "d1", "--why", "a part is left", kind="vault"))
+        self.assertIn("is not written from d1: its header **Delivery:** names d2", self.no("took", "d1", "--order", two, kind="vault"))
+        again = "keeper/" + self.order(mine, "2027-01-15-keeper-another.md")
+        self.assertIn("by 2027-01-15-keeper-the-door-locks-at-nine.md, not by", self.no("took", "d1", "--order", again, kind="vault"))
+        self.says("took", "d1", kind="vault")
+        self.look(NOW + 2 * LOOK)
+        self.assertIn("It became the change order", self.far.tasks[0]["said"])
+
     def test_a_document_applied_itself_leaves_no_second_order(self):
         import changeorder
         self.task(text=CO.letter(CO.section(added=[CO.ADDED]), sender="someone"))
