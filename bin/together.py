@@ -421,10 +421,12 @@ def refusals(plan, sessions=None, free=None, envs=None, kit=KIT):
     out += release_refusals(plan.release, kit)
     import own_factory
     for stem, a in config.agents.items():
-        page = os.path.join(config.at_root(a["dir"]), ".claude", "settings.json")
-        if os.path.lexists(page):
-            out.append("%s has settings of its own, %s, and the kit writes that file whole, from factory.toml: move it away first" % (
-                stem, page))
+        own = os.path.join(config.at_root(a["dir"]), ".claude")
+        there = [p for p in [os.path.join(own, n) for n in ("settings.json", "settings.local.json")] + [
+            p for p, _ in fleetagent.definitions(config, stem)] if os.path.lexists(p)]
+        if there:
+            out.append("%s's folder has Claude Code files of its own where the kit writes or reads its own, %s: move them away first" % (
+                stem, ", ".join(there)))
     theirs = own_factory.problem(os.path.join(kit, "bin"))       # else no agent starts, once all is made
     if theirs:
         out.append(theirs)
@@ -965,7 +967,14 @@ def step_agents(config):
                 h.write(first + "\n\n" + text)
             os.replace(page + ".new", page)
             kept.append(page)
-    for stem in config.agents:
+    for stem, a in config.agents.items():
+        local = os.path.join(config.at_root(a["dir"]), ".claude", "settings.local.json")
+        others = [local] if os.path.lexists(local) else []       # it came with a space cloned into the room's own folder
+        for path, text in fleetagent.definitions(config, stem):
+            with open(path, encoding="utf-8") as h:
+                others += [] if h.read() == text else [path]
+        if others:
+            raise Wrong("%s has files that are not the kit's, where the kit's are read: %s. The owner moves them away" % (stem, ", ".join(others)))
         got = fleetsettings.status(config, stem)
         if got["state"] != "in line":
             raise Wrong("the settings of %s are not what factory.toml gives (%s): the owner runs `factory apply settings`" % (

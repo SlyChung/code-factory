@@ -323,7 +323,7 @@ class TwoFactories(unittest.TestCase):
                                  ("Bash", {"command": "cd %s && touch notes.md" % theirs})):
             r = self.fence(shop, tool, tool_input, cwd=theirs)
             self.assertEqual(r.returncode, 2, tool)
-            self.assertIn("OUT_OF_LANE", r.stderr)
+            self.assertIn("[REACH]", r.stderr)              # v2.0.0 (part 6, K2): another factory, whatever the lane
             self.assertIn("Agent: shop", r.stderr)
 
     def test_each_factory_runs_its_own_releases_fence(self):

@@ -846,6 +846,14 @@ The vault keeps it.
 """
 
 
+def definitions(config, stem):
+    """[(path, text)] of an agent's subagents (v17.6: every type's named ones) and its type's skills, as the kit writes them."""
+    kind, folder = config.agents[stem]["type"], os.path.join(config.at_root(config.agents[stem]["dir"]), ".claude")
+    return [(os.path.join(folder, "agents", name + ".md"), _definition(config, kind, name, template(*_fc().subagent_source(kind, name).split("/"))))
+            for name in _fc().subagents_of(kind)] + [
+                (os.path.join(folder, "skills", name, "SKILL.md"), template(kind, "skills", name, "SKILL.md")) for name in _fc().skills_of(kind)]
+
+
 def plan_init(config, stems=None):
     """stems: only these agents (none: []), beside what is the factory's; left out, all of them. Every file a factory's agents need, for each one that is missing. -> (steps, kept): steps as plan_new's; kept lists
     what exists and is left alone. Nothing is ever overwritten."""
@@ -942,12 +950,8 @@ def plan_init(config, stems=None):
                 write(p, t)
                 fleetsettings.write_record(config, s, json.loads(t))
             steps.append(("%s: .claude/settings.json" % stem, write_settings, lambda p=settings_file: exists(p)))
-        for name in _fc().subagents_of(kind):    # v17.6: every type's named subagents
-            file_step("%s: .claude/agents/%s.md" % (stem, name), os.path.join(directory, ".claude", "agents", name + ".md"),
-                      _definition(config, kind, name, template(*_fc().subagent_source(kind, name).split("/"))))
-        for name in _fc().skills_of(kind):        # v17.6 (K3): the type's skills
-            file_step("%s: .claude/skills/%s/SKILL.md" % (stem, name),
-                      os.path.join(directory, ".claude", "skills", name, "SKILL.md"), template(kind, "skills", name, "SKILL.md"))
+        for path, text in definitions(config, stem):
+            file_step("%s: %s" % (stem, os.path.relpath(path, directory)), path, text)
         folder_step("%s: mailbox %s with %s/" % (stem, config.mailbox(stem), config.layout["handled"]),
                     os.path.join(config.correspondence, config.mailbox(stem), config.layout["handled"]))
         file_step("%s: overlay" % stem, os.path.join(config.roots, stem + ".md"), fill_text(overlay_template(kind), values))

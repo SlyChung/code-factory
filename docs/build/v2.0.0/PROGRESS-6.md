@@ -264,3 +264,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   `factory check reach` follows each `@path` a room's pages load; a `deny` rule that names a closed path is no way into it.
 - 2026-12-30 part 6, K2, review 37: 2 findings, both fixed, each test failing first. A name that is partly a variable is judged by how it begins, so
   `~/part-$i.csv` beside another factory passes and `~/$X.csv` does not; a script of 200 lines with a variable each is judged in two seconds.
+- 2026-12-30 part 6, K2, review 38: 2 findings, both fixed, each test failing first. A room whose folder brings a subagent or a skill of one of the kit's names, or
+  a `settings.local.json`, is refused before anything is written, and stops the step `agents` when it came with a clone.

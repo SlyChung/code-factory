@@ -231,10 +231,27 @@ class ThePlan(Base):
             os.remove(path)
 
     def test_a_folder_with_settings_of_its_own(self):
-        page = os.path.join(self.root, "shop", ".claude", "settings.json")
-        os.makedirs(os.path.dirname(page))
+        for name in ("settings.json", "settings.local.json", "agents/review.md", "skills/send-mail/SKILL.md"):
+            page = os.path.join(self.root, "shop", ".claude", name)
+            os.makedirs(os.path.dirname(page), exist_ok=True)
+            open(page, "w").close()
+            self.assertIn("files of its own where the kit writes or reads its own, %s: move" % page, " ".join(self.refusals(self.plan())))
+            os.remove(page)
+        page = os.path.join(self.root, "shop", ".claude", "agents", "mine.md")
         open(page, "w").close()
-        self.assertIn("shop has settings of its own, %s" % page, " ".join(self.refusals(self.plan())))
+        self.assertNotIn("of its own where", " ".join(self.refusals(self.plan())), "one of another name is theirs")
+
+    def test_what_came_with_a_clone_in_the_room_s_folder(self):
+        config = self.config()
+        together.step_folders(config)
+        for name in ("agents/review.md", "settings.local.json"):
+            page = os.path.join(self.root, "shop", ".claude", name)
+            os.makedirs(os.path.dirname(page), exist_ok=True)
+            open(page, "w").close()
+            with self.assertRaisesRegex(together.Wrong, "not the kit's.*" + os.path.basename(name)):
+                together.step_agents(config)
+            os.remove(page)
+        together.step_agents(config)
 
     def test_the_factory_folder_is_one_in_the_root(self):
         for given, wrong in (("ops/factory", True), ("../fac", True), (".", True), ("ops", False)):
