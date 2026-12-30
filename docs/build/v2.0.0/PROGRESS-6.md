@@ -277,3 +277,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   the list lies still is counted from the millwright's last start, whoever started it.
 - 2026-12-30 part 6, K2, review 43: 2 findings, both fixed, each test failing first. The owner hears of a list that lies still also where the millwright's session
   takes no line, and whether the MCP server's Python has its package is asked away from the folder the owner is in.
+- 2026-12-30 part 6, K3 built: `bin/takein.py` reads an older factory's vault from its last commit, takes in its spec with its history, renames phases and goals, records
+  every requirement and old tag, counts everything there by what became of it, and runs each space's suite once (`testing/factory_outcomes.py`).
+  `factory board before` reads what stayed. The plan's `[take_in]` and two steps of the list, `intake` and `suites`. 29 new tests, a module that was not there before.

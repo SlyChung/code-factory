@@ -84,6 +84,9 @@ mcp = 8791
 [closed]                               # paths no agent reads, writes or runs in; other factories here are closed already
 paths = []
 
+# [take_in]                            # a project already under way: the older factory's vault, only ever read
+# vault = "~/old/vault"
+
 # [settings.watch]                     # any other table of factory.toml, as it is written there
 '''
 
@@ -186,8 +189,13 @@ class Plan:
                 data[name] = {}
         if data["tracker"] and not has_tracker():
             no("[tracker]: this release of the kit has no tracker")
-        if data["take_in"]:
-            no("[take_in]: no release takes a project's work in yet")
+        take = data["take_in"]                  # v2.0.0 (part 6, K3)
+        for k in sorted(set(take) - {"vault", "phases"}):
+            no("take_in.%s is nothing a plan says (vault, phases)" % k)
+        if take and (not isinstance(take.get("vault"), str) or not take["vault"].strip()):
+            no("take_in.vault is the older factory's vault folder")
+        if not isinstance(take.get("phases", {}), dict) or not all(isinstance(v, str) for v in take.get("phases", {}).values()):
+            no("[take_in.phases] is a table: an older goal that says no phase, and the phase it is of, like clock-g3 = \"2\"")
         self.data = data
         self.release = data.get("release")
         if not isinstance(self.release, str) or not re.fullmatch(r"v\d+(\.\d+)*", self.release):
@@ -281,10 +289,19 @@ class Plan:
             paths = d["closed"]["paths"]                  # from the plan's own folder, as a space's `from` is
             out["reach"] = {"closed": [os.path.normpath(os.path.join(os.path.dirname(self.path), os.path.expanduser(os.path.expandvars(p))))
                                        if isinstance(p, str) and p.strip() else p for p in paths] if isinstance(paths, list) else paths}
+        if d["take_in"]:                         # no agent reads there: the kit takes in what is taken in
+            closed = out.setdefault("reach", {}).setdefault("closed", [])
+            if isinstance(closed, list) and self.older() not in closed:
+                closed.append(self.older())
         merge(out, d["settings"], (), self.wrong)
         if "kit_release" in out["project"]:
             self.wrong.append("[settings] says project.kit_release: it is written once the release is installed, and the plan's own release says which")
         return {k: v for k, v in out.items() if v != {}}
+
+    def older(self):
+        """The older factory's vault, whole, or None."""
+        said = self.data["take_in"].get("vault")
+        return os.path.normpath(os.path.join(os.path.dirname(self.path), os.path.expanduser(said))) if said else None
 
     def sources(self):
         """{space: where it is cloned from}, for those that are: a folder of this machine as its whole path, from the plan's own."""
@@ -490,6 +507,7 @@ def refusals(plan, sessions=None, free=None, envs=None, kit=KIT):
     for name, s in config.spaces.items():
         out += space_refusals(name, s, plan.sources().get(name))
     out += source_refusals(plan)
+    out += older_refusals(plan)
     if config.mcp["enabled"]:
         python = os.path.expanduser(config.mcp["python"])
         try:
@@ -558,6 +576,17 @@ def folder_refusals(plan):
             if why:
                 out.append("the room %s: %s" % (stem, why))
     return out
+
+
+def older_refusals(plan):
+    """What of the older factory could not be taken in, found by reading it all once: nothing is written, there or here."""
+    import takein
+    if not plan.older():
+        return []
+    try:
+        return ["[take_in]: %s" % w for w in takein.Intake(takein.Older(plan.older()), plan.data["take_in"].get("phases")).wrong]
+    except (takein.Wrong, OSError) as problem:
+        return ["[take_in]: %s" % problem]
 
 
 def source_refusals(plan, config=None, was=None):
@@ -827,7 +856,8 @@ def parts(plan, config, yes, out):
     def begin():
         now = time.time()
         env = {k: os.environ[k] for k in restarts.ENV_KEPT if os.environ.get(k)}
-        write_state(config, dict(read_state(config) or {}, begun=st.get("begun") or now, env=env, release=plan.release))
+        write_state(config, dict(read_state(config) or {}, begun=st.get("begun") or now, env=env, release=plan.release,
+                                 take_in={"vault": plan.older(), "phases": plan.data["take_in"].get("phases") or {}} if plan.older() else None))
 
     def the_spaces():
         for line in make_spaces(config, plan.sources()):
@@ -1119,6 +1149,22 @@ def step_desk(config):
     return [said.getvalue().splitlines()[0]]
 
 
+def step_intake(config):
+    import takein
+    take = (read_state(config) or {}).get("take_in")
+    if not take:
+        return ["a new project: nothing to take in"]
+    try:
+        return takein.take(config, take["vault"], take["phases"])
+    except takein.Wrong as problem:
+        raise Wrong(str(problem)) from None
+
+
+def step_suites(config):
+    import takein
+    return takein.suites(config)
+
+
 def step_reach(config):
     import reachcheck
     led, blind = reachcheck.look(config)
@@ -1150,7 +1196,9 @@ STEPS = (
     ("monitor", "the monitor up and beating", step_monitor),
     ("mcp", "the factory's MCP server up", step_mcp),
     ("desk", "the owner's tracker answers", step_desk),
+    ("intake", "an older factory's project taken in, and counted", step_intake),
     ("reach", "nothing of a room's leads to a closed path or another factory", step_reach),
+    ("suites", "each space's suite run once: the starting line, not a gate", step_suites),         # after reach: their tests lead to nothing closed
     ("release", "every part of the release reads back", step_release),
 )
 TWICE = 2                                # a step that fails this often is a letter to the owner

@@ -280,6 +280,20 @@ anywhere else.
 - **Limit: the fence reads a command's text.** A path a program works out as it runs is not seen, and a spelling the rule does not know may be judged
   wrongly either way. `method/how-the-factory-works.md`, which every charter has its agent read, carries the rule for the rest.
 
+### Taking in a project under way (part 6, K3)
+
+- **`[take_in] vault` in the plan names an older factory's vault,** and the millwright's list takes it in. It is only ever read, and closed to every
+  agent. The spec, its decisions and its glossary come in whole, with their history. Phases and goals get today's names. Finished ones
+  stay finished, with their dates; the rest come in with no tasks.
+- **Every requirement comes in with its state:** proven or not, by which tests, at which commit. What an unfinished task tells of something
+  built is not proven, whatever the older record says. Each old test tag is listed beside the requirement it proves (`Board/Old tags.md`).
+- **Everything is counted by what became of it.** One thing with no fate stops the plan before anything is written.
+- **Then each space's suite is run once.** What passes with a proving tag is proven; what fails is the planner's to sort. It is a starting line, not a
+  gate.
+- **`factory board before [<older name>]`** reads what stayed there: tasks, orders, questions, pages.
+- **Limits.** Only a vault with a board record (v19.1 or later) and its own git repository. Tests are told one by one through pytest only. The defaults
+  are in `docs/build/OPEN.md` Q45.
+
 ### Caught up with v21.11 (part 1, K1)
 
 - **`main` at v21.11 is merged in.** The two rules on carried tasks are one: a goal of a phase with no lists gives a task on

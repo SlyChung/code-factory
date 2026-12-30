@@ -2730,7 +2730,8 @@ def idle(vault, agent, who, now):
 
 USAGE = """usage: factory board <command> ...      (method/board.md). A name is said short (t212, wo27) or in full (method/naming.md).
   read      jobs <agent> | show <id> | unplanned [--phase <n>] [--closed] | brief <wo> [--check <the answer's file>] |
-            brief <wo> --item <item> [--check <the answer's file>] | lists <phase>
+            brief <wo> --item <item> [--check <the answer's file>] | lists <phase> |
+            before [<an older name>]
   vault     add goal p<phase>-<words> "<title>" | rename <goal> <new name> | add task <goal> "<title>" [--component <space>] [--owner <agent>] [--rank <n>]
             [--chore] [--for <goal requirement>,... | --because "<exception>"] | add requirement <task> --spec <the spec's ID> [--run-owner] | add requirement <task|goal> "<sentence>" [--run-owner] | set <id> <field>=<value> ... |
             edit <id> "<line>" "<new line>" | priority <task> <n> | gap add <phase> scope|goal|task|order "<what is missing>"
@@ -2754,7 +2755,7 @@ USAGE = """usage: factory board <command> ...      (method/board.md). A name is 
   owner     add phase <n> | sign <phase> open|close [--confirm] | sign 1.0.0 [--confirm] | lists <phase> propose|approve | points <phase> <n> |
             free <wo> | rule <wo> confirm |
             rule <wo> deny --failed <requirement>[,...] "<notes>\""""
-READS = ("jobs", "show", "unplanned", "brief", "lists")         # v19.3 (K3): the unplanned board is anyone's to read
+READS = ("jobs", "show", "unplanned", "brief", "lists", "before")         # v19.3 (K3): the unplanned board is anyone's to read
 
 
 def _option(args, name, flag=False):
@@ -3122,11 +3123,21 @@ def run(argv, config, who, now, out=print):
     refuse_options(a)
     check_text(a, config.board["text_words"])
     import runnumbers
+    if name == "before":                           # v2.0.0 (part 6, K3): what an older factory had, by its own names
+        import takein
+        if len(a) > 2:
+            raise Refused(USAGE)
+        lines = takein.show(vault, *a[1:])
+        if not lines:
+            raise Refused("before: the older factory had no %s" % a[1])
+        for line in lines:
+            out(line)
+        return
     a = named_now(load(vault), a, runnumbers.ids_by_number(config))
     if name == "show" and len(a) == 2:
         rec, rid = load(vault), a[1].lstrip("^")
         if vaultnotes.REQ_ID_RE.fullmatch(rid) and rec.find(a[1])[1] is None:        # v2.0.0 (K4): a requirement's own record
-            lines = specreqs.show(rec, rid, specreqs.read(vault), specreqs.conformance(vault, rec), specreqs.proved_before(vault))
+            lines = specreqs.show(rec, rid, specreqs.read(vault), specreqs.conformance(vault, rec), specreqs.proved_before(vault), vault)
             if not lines:
                 raise Refused("%s is no requirement of the spec, nor of a task" % rid)
         else:

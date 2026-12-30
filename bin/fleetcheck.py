@@ -171,7 +171,7 @@ class Check:
         self.goals, self.tasks = {}, {}        # id -> parsed, as the monitor parses them
         self.marks, self.generated = {}, {}     # v17.7: page title -> {block: mark}; a generated name -> (rel, line)
         self.requirement_ids = set()
-        self._spec_reqs = None
+        self._spec_reqs, self._older, self._older_names = None, None, None
 
     def fail(self, path, line, rule, found):
         self.failures.append({"path": path, "line": line, "rule": rule, "found": shown(found)})
@@ -590,6 +590,19 @@ class Check:
             self._spec_reqs = {rid for n in self.under("Specs") if not n.error for rid in specreqs.of_page(n.text, n.title)}
         return self._spec_reqs
 
+    def older_names(self):
+        """v2.0.0 (part 6, K3): every name an older factory had that did not come in as a page: a page that did may link to it."""
+        if self._older_names is None:
+            import takein
+            self._older_names = takein.older_names(self.vault)
+        return self._older_names
+
+    def older_tasks(self):
+        if self._older is None:
+            import takein
+            self._older = takein.older_tasks(self.vault)
+        return self._older
+
     def after_loops(self):
         seen, done = [], set()
 
@@ -739,13 +752,16 @@ class Check:
                 task = re.findall(r"\[\[([^\]|#]+)", note.plain[j])
                 if not task:
                     self.fail(note.rel, j + 1, "spec.pending", "a pending callout that names no change order and no task")
-                elif task[0].strip() not in self.tasks:
+                elif task[0].strip() not in self.tasks and not any(task[0].strip() in x for x in self.older_tasks()):
                     self.fail(note.rel, j + 1, "spec.pending", "the callout's task %s is not on the board" % task[0].strip())
             import specreqs
             if state in ("built", "pending"):
+                was_done, was_left = self.older_tasks()
                 if not named:
                     self.fail(note.rel, h + 2, "spec.built", "a %s section that names no task (`tasks::`)" % state)
                 for t in (x.strip() for x in named):
+                    if t in was_done or state == "pending" and t in was_left:            # v2.0.0 (part 6, K3): a page taken in names the older tasks
+                        continue
                     if t not in self.tasks:
                         self.fail(note.rel, h + 2, "spec.built", "its task %s is not on the board" % t)
                     elif self.tasks[t]["state"] != "done" and not any(        # v2.0.0 (K4): or open again to retire what the spec dropped
@@ -863,6 +879,8 @@ class Check:
             where = self.titles.get(name) or [r for r in self.notes if r[:-3] == name]
             if not where and name in self.files:
                 return                         # an attachment, by its file name
+            if not where and note.rel.startswith(("Specs/", "Decisions/", "Glossary.md")) and name in self.older_names():
+                return                         # `factory board before <name>` reads it
             if not where:
                 self.fail(note.rel, line, "link.unresolved", "[[%s]]: no note of that title" % target)
                 return

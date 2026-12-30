@@ -113,8 +113,6 @@ class ThePlan(Base):
                 self.assertTrue(plan.wrong or any(words in w for w in self.refusals(plan)), (plan.wrong, plan.config and self.refusals(plan)))
 
     def test_what_no_release_does_and_no_zone(self):
-        self.assertIn("[take_in]", " ".join(self.plan(more="[take_in]\nplan = 'x'\n").wrong))
-        self.assertNotIn("take_in", together.EXAMPLE)
         with open(self.plan().path) as h:
             text = h.read()
         path = os.path.join(self.root, "plan.toml")
@@ -327,6 +325,26 @@ class ThePlan(Base):
         old = lambda *a: mock.Mock(returncode=1 if "cat-file" in a else 0, stdout="")       # noqa: E731
         with mock.patch.object(fleetkit, "git_ok", old):
             self.assertIn("from before", " ".join(together.release_refusals("v2.21.10")))
+
+    def test_a_project_under_way(self):
+        """K3: the older factory's vault, read once before anything is written, closed to every agent, and kept for the list's own step."""
+        for said, wrong in (("vault = 3", "take_in.vault is"), ("plan = 'x'", "take_in.plan is nothing"), ("vault = 'v'\nphases = {a = 2}", "[take_in.phases] is a table")):
+            self.assertIn(wrong, " ".join(self.plan(more="[take_in]\n%s\n" % said).wrong))
+        plan = self.plan(more="[take_in]\nvault = \"../old store/vault\"\n")
+        older = os.path.join(self.closed, "vault")
+        self.assertEqual((plan.wrong, plan.older()), ([], older))
+        self.assertIn(older, plan.config.closed)
+        self.assertIn("[take_in]: %s is no vault" % older, " ".join(self.refusals(plan)))
+        together.write_toml(plan)
+        do = dict(together.parts(plan, plan.config, True, print))
+        begin = next(f for what, f in do.items() if f.__name__ == "begin")
+        begin()
+        self.assertEqual(together.read_state(plan.config)["take_in"], {"vault": older, "phases": {}})
+        with self.assertRaisesRegex(together.Wrong, "no board record yet"):
+            together.step_intake(plan.config)
+        names = [n for n, _, _ in together.STEPS]
+        self.assertLess(names.index("intake"), names.index("suites"))
+        self.assertLess(names.index("reach"), names.index("suites"), "no suite runs before its files are looked at")
 
     def test_the_tools_folder_in_a_room_and_a_space_behind_a_link(self):
         for rooms in ('[rooms.shop]\n[rooms.dock]\n[folders]\ntools = "shop/_tools"\n', '[rooms.shop]\n[rooms.dock]\ndir = "_tools"\n'):

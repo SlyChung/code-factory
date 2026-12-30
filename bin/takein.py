@@ -1,0 +1,854 @@
+#!/usr/bin/env python3
+"""takein.py -- v2.0.0 (part 6, K3): a project under way taken in from an older factory's vault and board. Standard library only.
+
+**It only reads there.** The older board and vault are read from the vault's last commit, by git's commands that write nothing, and its
+conformance notes from the disk; no lock is taken and no file opened to write. Then, in the new vault:
+
+  whole       the spec, its decisions and its glossary, with their history: the older vault's last commit becomes a parent of the new one's
+  renamed     phases and goals, by today's names (hooks/names.py). A finished one stays finished, with its dates; the rest have no tasks
+  a record    Board/record/before.json: every requirement of the spec, whether it is proven, by which tests and at which commit; and
+              Board/Old tags.md, each older test's tag beside the requirement it proves (bin/specreqs.py)
+  to sort     before.json's `pile`: each unfinished task that may be about something already built, for the planner (K4)
+  the vault's before.json's `vault`: each older requirement that names none of the spec's
+  stays       every other task, the orders, questions, requests, gaps and pages: `factory board before <name>` reads them from the commit
+              taken in. The letters and the old figures stay in the older factory's folders
+
+Everything there is counted by what became of it; one thing with no fate stops the intake before a line is written. Then each space's
+suite is run once (`suites`), and what it says goes into the same record: a starting line, not a gate.
+"""
+import contextlib
+import json
+import os
+import re
+import shlex
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+for _p in (os.path.join(KIT, "bin"), os.path.join(KIT, "hooks")):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+import names as naming  # noqa: E402
+
+REF = "refs/factory/before"                              # the older vault's commit, in the new vault's repository
+BEFORE = os.path.join("Board", "record", "before.json")
+WHOLE = ("Specs/", "Decisions/", "Glossary.md")
+OLD_RECORD = "Board/record/"
+KINDS = {"phases": "phases", "goals": "goals", "tasks": "tasks", "orders": "orders", "questions": "questions", "runs": "run requests",
+         "gaps": "gaps"}
+SPEC_LINE_RE = re.compile(r"^\s*spec::\s*(.*)$")
+SPEC_ID_RE = re.compile(r"(?<![a-z0-9-])\^?([a-z0-9]+(?:-[a-z0-9]+)*-r[0-9]+)(?![a-z0-9-])")
+MERGED_RE = re.compile(r"\bmerged into (?:\[\[)?([a-z0-9]+(?:-[a-z0-9]+)*-t[0-9]+)", re.I)
+CARRIED_RE = re.compile(r"^\s*(?:-\s+)?carried forward::\s*\[\[([^\]|#]+)(?:\|[^\]]*)?\]\]\s*-?\s*(?:`((?:[a-z0-9]+(?:-[a-z0-9]+)*-)?r[0-9]+)`)?")
+STATE_RE = re.compile(r"^state::\s*([a-z ]+?)\s*(?:·.*?)?\s\^([A-Za-z0-9-]+)\s*$")
+NOT_BUILT = ("new", "open", "withdrawn")                 # an order nobody took
+SUITE_SECONDS = 3600
+
+
+class Wrong(Exception):
+    """What stops the intake, a line each. Nothing was written."""
+
+
+# ---------------------------------------------------------------- the older vault, read
+
+def git(repo, *args, data=None, env=None):
+    r = subprocess.run(["git", "-C", repo, "-c", "core.fsmonitor=false", "-c", "core.quotepath=off"] + list(args), input=data, capture_output=True,
+                       env=dict(os.environ, GIT_OPTIONAL_LOCKS="0", **(env or {})))
+    if r.returncode:
+        raise Wrong("git %s in %s: %s" % (args[0], repo, r.stderr.decode("utf-8", "replace").strip()[:200]))
+    return r.stdout
+
+
+def head(repo):
+    """An older vault's last commit. Raises Wrong for a folder that is no vault this reads."""
+    if not os.path.isdir(os.path.join(repo, ".git")):
+        raise Wrong("%s is no vault with a git repository of its own: name the older factory's vault folder" % repo)
+    return git(repo, "rev-parse", "--verify", "HEAD^{commit}").decode().strip()
+
+
+def files_of(repo, sha):
+    """{path: (mode, blob)} of a commit."""
+    out = {}
+    for line in git(repo, "ls-tree", "-r", "-z", sha).decode("utf-8", "surrogateescape").split("\0"):
+        if line:
+            meta, path = line.split("\t", 1)
+            mode, _, blob = meta.split()
+            out[path] = (mode, blob)
+    return out
+
+
+def blobs(repo, wanted):
+    """{blob: its bytes}, asked of git at once."""
+    wanted = list(dict.fromkeys(wanted))
+    if not wanted:
+        return {}
+    said, at, out = git(repo, "cat-file", "--batch", data=("\n".join(wanted) + "\n").encode()), 0, {}
+    for blob in wanted:
+        end = said.index(b"\n", at)
+        size = int(said[at:end].split()[2])
+        out[blob] = said[end + 1:end + 1 + size]
+        at = end + 1 + size + 1
+    return out
+
+
+def is_record(path):
+    parts = path.split("/")
+    return path.startswith(OLD_RECORD) and parts[2] in KINDS and path.endswith(".json") and len(parts) == (5 if parts[2] == "tasks" else 4)
+
+
+class Older:
+    """An older vault as its last commit has it. record: {kind: {name: item}}; pages: {path: bytes} of what comes in whole; by_hand:
+    {path: bytes} of those whose file on the disk says otherwise, or is in no commit; gone: those whose file is gone."""
+
+    def __init__(self, vault, sha=None):
+        self.vault, self.sha, self.wrong = os.path.realpath(vault), sha or head(vault), []
+        self.files = files_of(self.vault, self.sha)
+        if OLD_RECORD + "board.json" not in self.files:
+            raise Wrong("%s has no board record (Board/record/board.json): only a factory that kept one, v19.1 or later, is taken in" % self.vault)
+        whole = [p for p in self.files if p.startswith(WHOLE[:2]) or p == WHOLE[2]]
+        got = blobs(self.vault, [self.files[p][1] for p in self.files if is_record(p)] + [self.files[p][1] for p in whole if self.is_page(p)])
+        self.record = {k: {} for k in KINDS}
+        for path in self.files:
+            if is_record(path):
+                kind, name = path.split("/")[2], os.path.basename(path)[:-5]
+                try:
+                    item = json.loads(got[self.files[path][1]].decode("utf-8"))
+                    if not isinstance(item, dict) or item.get("id", name) != name:
+                        raise ValueError
+                except ValueError:
+                    self.wrong.append("%s cannot be read as an item of the older board" % path)
+                    continue
+                if name in self.record[kind]:
+                    self.wrong.append("%s is on the older board twice" % name)
+                self.record[kind][name] = item
+        self.pages = {p: got[self.files[p][1]] for p in whole if self.is_page(p)}
+        self.by_hand, self.gone = {}, []
+        for p in sorted(self.pages):
+            there = self.on_disk(p)
+            if there is None:
+                self.gone.append(p)
+            elif there != self.pages[p] and there.replace(b"\r\n", b"\n") != self.pages[p]:
+                self.by_hand[p] = there
+        for p in self.new_pages():
+            self.by_hand[p] = self.on_disk(p)
+
+    def is_page(self, path):
+        return self.files[path][0] in ("100644", "100755")               # no link, and no repository in it
+
+    def on_disk(self, path):
+        whole = os.path.join(self.vault, path)
+        if os.path.islink(whole) or not os.path.isfile(whole) or not os.path.realpath(whole).startswith(self.vault + os.sep):
+            return None
+        with open(whole, "rb") as h:
+            return h.read()
+
+    def new_pages(self):
+        """The spec's and the decisions' pages on the disk that no commit has."""
+        out = []
+        for top in WHOLE[:2]:
+            for base, folders, names in os.walk(os.path.join(self.vault, top)):
+                folders[:] = [f for f in folders if not f.startswith(".")]
+                rels = [os.path.relpath(os.path.join(base, n), self.vault) for n in names if n.endswith(".md") and not n.startswith(".")]
+                out += [r for r in rels if r not in self.files and self.on_disk(r) is not None]
+        return sorted(out)
+
+    def text(self, path):
+        return self.by_hand.get(path, self.pages.get(path, b"")).decode("utf-8", "replace")
+
+    def conformance(self):
+        """{task or goal: {requirement: its row}}: the inspector's own notes, which the vault's repository leaves out."""
+        import vaultnotes
+        out = {}
+        found = vaultnotes.grouped_notes(os.path.join(self.vault, "Conformance"), vault=self.vault)
+        for rel, path in found if isinstance(found, list) else []:
+            nid = os.path.basename(rel)[:-3]
+            try:
+                out[nid] = vaultnotes.parse_conformance(vaultnotes.read_note(path), nid)["rows"]
+            except vaultnotes.Malformed as problem:
+                self.wrong.append("Conformance/%s cannot be read (%s): what it proves would be lost" % (rel, problem))
+        return out
+
+
+# ---------------------------------------------------------------- the older board's names, as today's
+
+def phase_names(numbers, wrong):
+    """{an older phase's number: today's}: 8.5, between 8 and 9, is 8b."""
+    out, between = {}, {}
+    for n in numbers:
+        m = re.fullmatch(r"0*([0-9]{1,3})\.([0-9]+)", n)
+        if m and int(m.group(2)):
+            between.setdefault(int(m.group(1)), []).append(n)
+        elif naming.phase_number(m.group(1) if m else n):
+            out[n] = naming.phase_number(m.group(1) if m else n)
+        else:
+            wrong.append("the older phase %r is no number" % n)
+    for whole, found in between.items():
+        for letter, n in zip("bcdefghijklmnopqrstuvwxyz", sorted(found, key=float)):
+            out[n] = "%d%s" % (whole, letter)
+    for name in {v for v in out.values() if list(out.values()).count(v) > 1}:
+        wrong.append("the older phases %s would both be %s" % (" and ".join(sorted(k for k, v in out.items() if v == name)), name))
+    return out
+
+
+def goal_names(phase_of, wrong):
+    """{an older goal: today's name}: clock-g1 of phase 3 is p3-clock; where two would begin alike, its number too."""
+    def words(gid, more=()):
+        m = re.fullmatch(r"(.*?)-?g([0-9]+)", gid)
+        base = re.sub(r"[^a-z0-9]+", "-", (m.group(1) if m else gid).lower()).strip("-")
+        said = [w for w in [naming.split_identities(base)] if w] or ["goal"]
+        return "-".join(said + [{"n": m.group(2) if m else "0", "goal": "goal"}[w] for w in more])
+    step = {g: 0 for g in phase_of}
+    forms = ((), ("n",), ("goal", "n"))
+    while True:
+        out = {g: "p%s-%s" % (phase_of[g], words(g, forms[step[g]])) for g in phase_of}
+        alike = set()
+        for a, b in zip(*(lambda s: (s, s[1:]))(sorted(out, key=lambda g: out[g] + "-"))):
+            if (out[b] + "-").startswith(out[a] + "-"):
+                alike |= {a, b}
+        # one that begins several stands apart from the next in order only: go on from each until none is left
+        more = {g for g in alike if step[g] < len(forms) - 1}
+        if not alike:
+            break
+        if not more:
+            wrong.append("the older goals %s would have names that begin alike" % ", ".join(sorted(alike)))
+            break
+        low = min(step[g] for g in more)
+        for g in more:
+            step[g] += step[g] == low
+    for g, name in out.items():
+        if not naming.GOAL_RE.fullmatch(name):
+            wrong.append("the older goal %s gives no name (%s)" % (g, name))
+    return out
+
+
+# ---------------------------------------------------------------- what becomes of each thing
+
+def lines_of(item):
+    """Every line of an older note's body, its log too."""
+    return [l for b in item.get("body") or [] for l in b.get("text") or []] + [r["raw"] for b in item.get("body") or []
+                                                                             for r in b.get("requirements") or [] if "raw" in r] + list(item.get("log") or [])
+
+
+def requirements_of(item):
+    return [r for b in item.get("body") or [] for r in b.get("requirements") or [] if "id" in r]
+
+
+def spec_ids(r):
+    return list(dict.fromkeys(i for l in r.get("lines") or [] for m in [SPEC_LINE_RE.match(l)] if m for i in SPEC_ID_RE.findall(m.group(1))))
+
+
+def linked(text):
+    m = re.match(r"\s*\"?\[\[([^\]|#]+)(?:#\^?([^\]|]+))?", str(text or ""))
+    return (m.group(1).strip(), (m.group(2) or "").strip() or None) if m else (str(text or "").strip(), None)
+
+
+class Intake:
+    """What of an older vault comes in as what. wrong: what stops it. Nothing is written by this."""
+
+    def __init__(self, older, phases=None, tagged=()):
+        """phases: {an older goal that says no phase: the phase it is of}, the plan's. tagged: tags seen on the tests of the new spaces."""
+        import specreqs
+        self.older, self.wrong, rec = older, list(older.wrong), older.record
+        self.rows = older.conformance()
+        self.wrong = list(older.wrong)
+        self.fate = {}                            # {(kind, name): what became of it}
+        self.spec = {}
+        self.sections = {}                        # {(page, block): state}
+        for path in sorted(set(older.pages) | set(older.by_hand)):
+            if path.startswith("Specs/") and path.endswith(".md"):
+                page, text = os.path.basename(path)[:-3], older.text(path)
+                for rid, s in specreqs.of_page(text, page, path).items():
+                    self.spec.setdefault(rid, s)
+                for line in text.split("\n"):
+                    m = STATE_RE.match(line.strip())
+                    if m:
+                        self.sections[page, m.group(2)] = m.group(1)
+        self._names(rec, phases or {})
+        if self.wrong:                            # no name, no more to say
+            return
+        self._tasks(rec)
+        self._requirements(rec, set(tagged))
+        self._rest(rec)
+        self._count()
+
+    def _names(self, rec, said):
+        numbers, phase_of = [], {}
+        for pid, p in rec["phases"].items():
+            numbers.append(str(p.get("number") if p.get("number") is not None else re.sub(r"^p(hase-)?", "", pid)))
+        for gid, g in rec["goals"].items():
+            n = str(said.get(gid) or (g.get("front") or {}).get("phase") or "")
+            if not n:
+                self.wrong.append("the older goal %s says no phase: the plan does, `%s = \"<phase>\"` under [take_in.phases]" % (gid, gid))
+                continue
+            phase_of[gid] = n
+        self.phases = phase_names(list(dict.fromkeys(numbers + list(phase_of.values()))), self.wrong)
+        if self.wrong:
+            return
+        self.goals = goal_names({g: self.phases[n] for g, n in phase_of.items()}, self.wrong)
+
+    def finished(self, tid):
+        """Whether an older task was done: as it was recorded, or by its orders."""
+        if (self.older.record["tasks"][tid].get("front") or {}).get("state") == "done":
+            return True
+        got = [o for o in self.orders_of.get(tid, []) if o.get("status") != "withdrawn"]
+        return bool(got) and all(o.get("status") == "done" for o in got)
+
+    def _tasks(self, rec):
+        self.orders_of, self.pile, self.touched = {}, [], {}
+        for o in rec["orders"].values():
+            self.orders_of.setdefault(o.get("task"), []).append(o)
+        self.carried, own = {}, {}
+        for gid, g in rec["goals"].items():
+            for l in lines_of(g):
+                m = CARRIED_RE.match(l)
+                if m:
+                    self.carried.setdefault(m.group(1).strip(), []).append((gid, m.group(2)))
+        for tid, t in rec["tasks"].items():
+            for r in requirements_of(t):
+                own[r["id"]] = r
+        self.into = {}
+        for tid, t in rec["tasks"].items():
+            left = t.get("left") or {}
+            to = left.get("to") or left.get("into") if isinstance(left, dict) else None
+            to = to or next((m.group(1) for l in lines_of(t) for m in [MERGED_RE.search(l)] if m), None)
+            if to and to != tid and to in rec["tasks"]:
+                self.into[tid] = to
+        built = {rid for tid, rows in self.rows.items() for old, row in rows.items() if row["result"] == "passing" and old in own for rid in spec_ids(own[old])}
+        for tid in sorted(rec["tasks"], key=naming_key):
+            t = rec["tasks"][tid]
+            front = t.get("front") or {}
+            merged = self._merged_to(tid)
+            if merged:
+                self.fate["tasks", tid] = "stays"
+                continue
+            if self.finished(tid) or t.get("left"):
+                self.fate["tasks", tid] = "stays"
+                continue
+            brought = [t] + [rec["tasks"][x] for x in self.into if self._merged_to(x) == tid]
+            ids = [i for x in brought for r in requirements_of(x) for i in spec_ids(r)]
+            builds = [linked(b) for b in front.get("builds") or []]
+            states = [self.sections.get(b) for b in builds]
+            old = [str(x).strip("\"' ") for x in front.get("replaces") or []]
+            replaced = [i for x in old for i in ([x] if x in self.spec else spec_ids(own[x]) if x in own else [])]
+            why = []
+            if tid in self.carried:
+                why.append("carried from %s" % ", ".join(sorted({g for g, _ in self.carried[tid]})))
+            if old:
+                why.append("it changes %s" % ", ".join(old))
+            if any(s in ("built", "pending") for s in states):
+                why.append("it is about a section already built")
+            if set(ids) & built:
+                why.append("it asks for something proven already")
+            if any(o.get("status") not in NOT_BUILT for o in self.orders_of.get(tid, [])) or self.rows.get(tid):
+                why.append("its work had begun")
+            if not why and (front.get("type") == "chore" or not builds or any(s is None for s in states)):
+                why.append("it does not say what it builds")
+            if not why:
+                self.fate["tasks", tid] = "stays"         # clearly a plan of what is not built: the goal is planned anew
+                continue
+            self.fate["tasks", tid] = "to the planner"
+            about = [i for i in dict.fromkeys(ids + replaced) if i in self.spec] or [
+                rid for (page, block), s in zip(builds, states) if s in ("built", "pending") for rid, x in self.spec.items()
+                if x.page == page and re.fullmatch(re.escape(block) + r"-r[0-9]+", rid)]
+            for rid in about:
+                self.touched.setdefault(rid, []).append(tid)
+            self.pile.append({"id": tid, "kind": "task", "title": title_of(t), "goal": self.goals.get(linked(front.get("goal"))[0]),
+                              "space": front.get("component") or None, "why": "; ".join(why), "requirements": about})
+        for gid, g in rec["goals"].items():
+            state, n = (g.get("front") or {}).get("state"), self._phase(g, gid)
+            if state != "accomplished" and self._closed(rec, n):
+                self.pile.append({"id": gid, "kind": "goal", "title": title_of(g), "goal": self.goals[gid], "space": None, "requirements": [],
+                                  "why": "its phase was closed and it was not signed off"})
+
+    def _merged_to(self, tid):
+        seen = {tid}
+        while tid in self.into:
+            tid = self.into[tid]
+            if tid in seen:
+                return None
+            seen.add(tid)
+        return tid if len(seen) > 1 else None
+
+    def _phase(self, g, gid):
+        return naming.filed_in(self.goals[gid])
+
+    def _closed(self, rec, number):
+        return any(p.get("closed") and self.phases.get(str(p.get("number"))) == number for p in rec["phases"].values())
+
+    def _requirements(self, rec, tagged):
+        """The record of each requirement, the list of old tags, and those the vault settles."""
+        self.tags, self.vault, provers = [], [], {}
+        goal_ids = {r["id"]: naming.requirement(self.goals[g], n) for g, item in rec["goals"].items()
+                    for n, r in enumerate(requirements_of(item), 1)}
+        self.goal_ids = goal_ids
+        known = set(self.spec) | set(goal_ids.values())
+        self.old = 0
+        for kind in ("tasks", "goals"):
+            for nid in sorted(rec[kind], key=naming_key):
+                rows = self.rows.get(nid, {})
+                for r in requirements_of(rec[kind][nid]):
+                    rid, row = r["id"], rows.get(r["id"]) or {}
+                    self.old += 1
+                    if ("requirements", rid) in self.fate:
+                        self.wrong.append("the requirement %s is on the older board twice" % rid)
+                        continue
+                    if row.get("result") == "replaced":
+                        self.fate["requirements", rid] = "stays"
+                        continue
+                    said = [goal_ids[rid]] if kind == "goals" else spec_ids(r)
+                    proves = [i for i in said if i in known]
+                    if not proves and any(l.strip().startswith("check::") for l in r.get("lines") or []):
+                        self.fate["requirements", rid] = "stays"          # the vault's own check proved it: there is no test
+                        continue
+                    if not proves or rid in known and set(proves) != {rid}:
+                        self.fate["requirements", rid] = "to the vault"
+                        self.vault.append({"id": rid, "text": r.get("text", ""), "task": nid, "title": title_of(rec[kind][nid]), "test": row.get("test"),
+                                           "why": "its tag is a requirement's own name now, for something else" if proves else
+                                           "it names %s, which is on no page of the spec" % ", ".join(said) if said else "it names none of the spec's"})
+                        continue
+                    self.fate["requirements", rid] = "as a record"
+                    if rid not in known and (row.get("test") or rid in tagged):
+                        self.tags += [(rid, i) for i in proves]
+                    for i in proves:
+                        provers.setdefault(i, []).append((rid, nid, row, kind == "goals" or self.finished(nid)))
+        self.requirements = {}
+        for rid in list(self.spec) + sorted(goal_ids.values(), key=naming_key):
+            got = provers.get(rid, [])
+            good = [(o, n, row) for o, n, row, over in got if row.get("result") == "passing" and over]
+            bad = ["%s was %s" % (o, {"owner run": "waiting on the owner's run"}.get(row["result"], row["result"])) for o, _, row, _ in got
+                   if row.get("result") not in (None, "passing")]
+            proven = bool(good) and not bad and rid not in self.touched
+            entry = {"state": "proven" if proven else "not proven", "by": [o for o, _, _, _ in got],
+                     "tests": sorted({row["test"] for _, _, row in good if row.get("test")}),
+                     "commits": sorted({row["commit"] for _, _, row in good if row.get("commit")})}
+            if not proven:
+                entry["why"] = "%s says otherwise" % ", ".join(self.touched[rid]) if rid in self.touched else "; ".join(bad) or (
+                    "no test of the older factory proves it")
+                entry["open"] = self.touched.get(rid, [])
+            self.requirements[rid] = entry
+
+    def _rest(self, rec):
+        for kind in ("orders", "questions", "runs", "gaps"):
+            for name in rec[kind]:
+                self.fate[kind, name] = "stays"
+        for kind in ("phases", "goals"):
+            for name in rec[kind]:
+                self.fate[kind, name] = "renamed"
+        for path in self.older.files:
+            if is_record(path):
+                continue
+            whole = path in self.older.pages
+            self.fate["pages", path] = "whole" if whole else "stays"
+        for path in self.older.by_hand:
+            self.fate["pages", path] = "whole"
+
+    def _count(self):
+        """What was there, by its own count of the commit's files, beside what became of it."""
+        there = {k: 0 for k in list(KINDS) + ["requirements", "pages"]}
+        for path in self.older.files:
+            there[path.split("/")[2] if is_record(path) else "pages"] += 1
+        there["pages"] += len([p for p in self.older.by_hand if p not in self.older.files])
+        there["requirements"] = self.old
+        self.counts = {}
+        for kind, n in there.items():
+            fates = [f for (k, _), f in self.fate.items() if k == kind]
+            self.counts[kind] = {"there": n, **{f: fates.count(f) for f in dict.fromkeys(fates)}}
+            if len(fates) != n:
+                self.wrong.append("%d of the %d older %s would become nothing: the intake stops" % (n - len(fates), n, KINDS.get(kind, kind)))
+
+    # ---- what is written
+
+    def items(self):
+        """[(kind, item)] of the new board: the phases and the goals."""
+        import board
+        out, rec = [], self.older.record
+        phases = {n: {"id": "p" + n, "number": n, "opened": None, "closed": None} for n in self.phases.values()}
+        for pid, p in rec["phases"].items():
+            old = str(p.get("number") if p.get("number") is not None else re.sub(r"^p(hase-)?", "", pid))
+            now = phases[self.phases[old]]
+            now["before"] = {"id": pid, "opened": p.get("opened"), "closed": p.get("closed")}
+            if p.get("closed"):
+                now.update(opened=p.get("opened"), closed=p["closed"], signed_by=p.get("signed_by"))
+        out += [("phases", phases[n]) for n in sorted(phases, key=naming.phase_key)]
+        for gid in sorted(self.goals, key=lambda g: naming.sort_key(self.goals[g])):
+            g, name = rec["goals"][gid], self.goals[gid]
+            was = g.get("front") or {}
+            over = was.get("state") == "accomplished"
+            front = {"type": "goal", "id": name, "phase": naming.filed_in(name)}
+            front["after"] = ["[[%s]]" % self.goals[a] for a in (linked(x)[0] for x in was.get("after") or []) if a in self.goals]
+            front["spec"] = list(was.get("spec") or [])
+            front["state"] = "accomplished" if over else "planned"
+            front.update({k: was[k] for k in ("target",) + (("started", "accomplished") if over else ()) if was.get(k)})
+            front["tags"] = ["goal"]
+            item = board._note_item("goals", name, front, title_of(g))
+            entries = [{"id": self.goal_ids[r["id"]], "text": r["text"], "lines": [l for l in r.get("lines") or [] if l.strip().startswith("run::")]}
+                       for r in requirements_of(g)]
+            if entries:
+                n = next(i for i, b in enumerate(item["body"]) if "requirements" in b)
+                item["body"][n]["requirements"] = [{"raw": ""}] + entries
+            item["former"] = [gid]
+            out.append(("goals", item))
+        return out
+
+    def old_tags(self):
+        rows = ["| `%s` | `%s` |" % pair for pair in sorted(set(self.tags))]
+        return "\n".join(["---", "type: old-tags", "tags: [tests]", "---", "", "# Old tags", "",
+                          "The tags of the tests written before this factory, each beside the requirement it proves. A test keeps its tag.", "",
+                          "| Old tag | Requirement |", "| --- | --- |"] + rows) + "\n"
+
+    def told(self):
+        """before.json."""
+        return {"schema": 1, "from": {"vault": self.older.vault, "commit": self.older.sha}, "counts": self.counts,
+                "names": dict({"phase %s" % k: "p" + v for k, v in self.phases.items()}, **self.goals),
+                "requirements": self.requirements, "pile": self.pile, "vault": self.vault,
+                "by_hand": sorted(self.older.by_hand), "gone": self.older.gone}
+
+
+def naming_key(name):
+    """What sorts names of any shape by the numbers in them: clock-t2 before clock-t10."""
+    return [(1, int(p), "") if p.isdigit() else (0, 0, p) for p in re.split(r"([0-9]+)", name) if p]
+
+
+def title_of(item):
+    for l in lines_of(item):
+        m = re.match(r"^#\s+\S+\s+·\s+(.+?)\s*$", l)
+        if m:
+            return m.group(1)
+    return item.get("id") or ""
+
+
+# ---------------------------------------------------------------- written into the new vault
+
+def read(vault):
+    """before.json of a vault, or None: no project was taken in."""
+    try:
+        with open(os.path.join(vault, BEFORE), encoding="utf-8") as h:
+            return json.load(h)
+    except FileNotFoundError:
+        return None
+
+
+def older_tasks(vault):
+    """{an older task that was done} and {one that was not}, by its older name: a page of the spec names either."""
+    got = read(vault)
+    return set() if got is None else set(got.get("done") or []), set() if got is None else set(got.get("left") or [])
+
+
+def older_names(vault):
+    """Every older task, goal and page that stayed there, by its name."""
+    got = read(vault)
+    return set() if got is None else {n for k in ("done", "left", "titles") for n in got[k]} | set(got["names"])
+
+
+def _dump(told):
+    return json.dumps(told, indent=1, sort_keys=True, ensure_ascii=False) + "\n"
+
+
+def take(config, vault, phases=None, now=None):
+    """The intake, into config's vault, once. Raises Wrong with nothing of the board written. -> what it says, a line each."""
+    import board
+    now = time.time() if now is None else now
+    new = config.vault_dir
+    done = read(new)
+    if done is not None:
+        if done["from"]["vault"] != os.path.realpath(vault):
+            raise Wrong("%s was taken in already, on %s: a second project is not" % (done["from"]["vault"], done["day"]))
+        return lines(done) + _since(done)
+    if not board.exists(new):
+        raise Wrong("the vault has no board record yet: `factory apply kit` makes it")
+    rec = board.load(new)
+    if rec.goals or rec.tasks:
+        raise Wrong("the new board has goals or tasks already: a project is taken in onto an empty one")
+    older = Older(vault, _joined(new))
+    got = Intake(older, phases, _tags(config))
+    if got.wrong:
+        raise Wrong("; ".join(got.wrong[:8]) + ("; and %d more" % (len(got.wrong) - 8) if got.wrong[8:] else ""))
+    with board.locked(new):
+        _history(new, older)
+        rec = board.load(new)
+        files = {}
+        for path, data in older.by_hand.items():
+            with contextlib.suppress(UnicodeDecodeError):
+                files[path] = data.decode("utf-8")
+        items = [i for i in got.items() if i[1]["id"] not in rec.phases]
+        for kind, item in items:
+            files[board.item_rel(kind, item)] = board._dump(item)
+            files.update(board._notes_of(kind, item))
+        told = dict(got.told(), t=now, day=time.strftime("%Y-%m-%d", time.localtime(now)),
+                    done=sorted(t for t in older.record["tasks"] if got.finished(t)), left=sorted(t for t in older.record["tasks"] if not got.finished(t)),
+                    titles=sorted(os.path.basename(p)[:-3] for (kind, p), fate in got.fate.items() if kind == "pages" and fate == "stays" and p.endswith(".md")))
+        files["Board/Old tags.md"] = got.old_tags()
+        files[BEFORE] = _dump(told)
+        rel, text = board._log_line(new, now, {"what": "take in", "kind": "board", "id": "board", "who": "kit", "fields": {
+            "goals": len(got.goals), "to sort": len(got.pile), "requirements": len(got.requirements)}})
+        files[rel] = text
+        board.write_files(new, files, "board: a project under way taken in (%d goals, %d requirements, %d tasks to sort)" % (
+            len(got.goals), len(got.requirements), len(got.pile)))
+    return lines(told)
+
+
+def _joined(new):
+    """The older commit whose pages are in the new vault already, where an intake stopped between its two halves: it goes on with that one."""
+    r = subprocess.run(["git", "-C", new, "rev-parse", "--verify", "--quiet", REF], capture_output=True, text=True)
+    sha = r.stdout.strip()
+    joined = sha and subprocess.run(["git", "-C", new, "merge-base", "--is-ancestor", sha, "HEAD"], capture_output=True).returncode == 0
+    return sha if joined else None
+
+
+def _tags(config):
+    """Every tag on a test of the spaces."""
+    import spaces
+    import testtags
+    out = set()
+    for _, s in spaces.found(config):
+        found = testtags.tagged(s["dir"], "refs/heads/" + s["branch"])
+        out |= {t[0] for x in (found or ([],))[0] for t in x.tags}
+    return out
+
+
+def _empty_page(text):
+    """Whether a page is the kit's own, with no row or line written in it yet."""
+    return text.rstrip().endswith("| --- | --- |")
+
+
+def _history(new, older):
+    """The older vault's last commit made a parent of the new one's, with its pages in the commit that joins them, so each page's history reads
+    on. The new vault's own pages stay as they are."""
+    pages = {p: older.files[p] for p in older.pages}
+    if _joined(new) is None:
+        for p in pages:
+            there = os.path.join(new, p)
+            if os.path.lexists(there):
+                with open(there, "rb") as h:
+                    text = h.read()
+                if text != older.pages[p] and not (p == WHOLE[2] and _empty_page(text.decode("utf-8", "replace"))):
+                    raise Wrong("%s is in the new vault already, and says something else than the older one's" % p)
+        git(new, "-c", "gc.auto=0", "fetch", "-q", "--no-tags", "--no-write-fetch-head", older.vault, "+%s:%s" % (older.sha, REF))
+        at = git(new, "rev-parse", "HEAD").decode().strip()
+        folder = tempfile.mkdtemp(prefix="takein-")
+        try:
+            env = {"GIT_INDEX_FILE": os.path.join(folder, "index")}
+            git(new, "read-tree", at, env=env)
+            git(new, "update-index", "-z", "--index-info", env=env, data=b"".join(
+                b"%s %s\t%s\0" % (mode.encode(), blob.encode(), p.encode("utf-8", "surrogateescape")) for p, (mode, blob) in pages.items()))
+            tree = git(new, "write-tree", env=env).decode().strip()
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+        sha = git(new, "-c", "user.name=factory", "-c", "user.email=factory@localhost", "commit-tree", tree, "-p", at, "-p", older.sha, "-m",
+                  "vault: the spec, its decisions and its glossary, with their history").decode().strip()
+        git(new, "update-ref", "HEAD", sha, at)
+    missing = [p for p in pages if not os.path.exists(os.path.join(new, p)) or p == WHOLE[2]]
+    if missing:                                  # the files, and git's own list of them, as the commit has them
+        git(new, "checkout", "-q", "HEAD", "--pathspec-from-file=-", "--pathspec-file-nul", data=b"\0".join(
+            (":(literal)" + p).encode("utf-8", "surrogateescape") for p in missing))
+
+
+def _since(done):
+    """What changed over there since."""
+    try:
+        now = head(done["from"]["vault"])
+    except (Wrong, OSError):
+        return ["the older vault is not there any more"]
+    return [] if now == done["from"]["commit"] else ["the older vault has changed since: what came later is not here"]
+
+
+def lines(done):
+    """What was taken in, in the order the brief counts it."""
+    out = []
+    for kind, c in sorted(done["counts"].items(), key=lambda k: (list(KINDS) + ["requirements", "pages"]).index(k[0])):
+        rest = ", ".join("%d %s" % (n, f) for f, n in c.items() if f != "there")
+        out.append("%s: %d there%s" % (KINDS.get(kind, kind), c["there"], ": " + rest if rest else ""))
+    states = [r["state"] for r in done["requirements"].values()]
+    out.append("requirements now: %d, %d proven, %d not" % (len(states), states.count("proven"), len(states) - states.count("proven")))
+    if done["by_hand"]:
+        out.append("changed by hand there and in no commit, taken as they read: %s" % ", ".join(done["by_hand"]))
+    if done["gone"]:
+        out.append("deleted there and the deletion in no commit, taken as committed: %s" % ", ".join(done["gone"]))
+    return out
+
+
+# ---------------------------------------------------------------- the starting line: every space's suite, once
+
+def environment(config, stem):
+    """What a room's own commands run with: its environment first on the path, and nothing of the factory's."""
+    import fleetagent
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "FACTORY", "PYTHON", "PYTEST", "CONDA"))}
+    name = config.env_name(stem)
+    if name:
+        prefix = fleetagent.conda_folders().get(name) or os.path.join(config.at_root(config.ops["conda_envs_dir"]), name)
+        env.update(CONDA_PREFIX=prefix, CONDA_DEFAULT_ENV=name, PATH=os.path.join(prefix, "bin") + os.pathsep + env.get("PATH", ""))
+    return env
+
+
+def command(said):
+    """A space's test command, with the kit's plugin found also where the command names a PYTHONPATH of its own."""
+    return re.sub(r"(?<![\w$])PYTHONPATH=(?=[^\s;|&])", lambda m: m.group(0) + shlex.quote(os.path.join(KIT, "testing")) + ":", said)
+
+
+def run_suite(config, name, s, seconds=SUITE_SECONDS):
+    """One space's whole suite. -> {"commit", "exit" (None: stopped at the limit), "tests": {node: {"tags", "how"}}, "said": its last lines}"""
+    import board
+    folder = tempfile.mkdtemp(prefix="factory-suite-")
+    out, log = os.path.join(folder, "outcomes"), os.path.join(folder, "log")
+    env = dict(environment(config, s["room"]), FACTORY_OUTCOMES=out, PYTHONPATH=os.path.join(KIT, "testing"), PYTHONDONTWRITEBYTECODE="1",
+               PYTEST_ADDOPTS="-p factory_outcomes -p no:cacheprovider")
+    try:
+        with open(log, "wb") as h:
+            p = subprocess.Popen(["bash", "-c", command(s["test"])], cwd=s["dir"], env=env, stdin=subprocess.DEVNULL, stdout=h, stderr=h, start_new_session=True)
+            try:
+                code = p.wait(timeout=seconds)
+            except BaseException as stop:
+                with contextlib.suppress(ProcessLookupError):
+                    os.killpg(p.pid, signal.SIGKILL)
+                p.wait()
+                if not isinstance(stop, subprocess.TimeoutExpired):
+                    raise
+                code = None
+        tests = {}
+        for n in sorted(os.listdir(folder)):
+            if n.startswith("outcomes."):
+                with open(os.path.join(folder, n), encoding="utf-8") as h:
+                    for t, g in json.load(h)["tests"].items():
+                        if (tests.get(t) or {}).get("how") != "failed":
+                            tests[t] = g
+        with open(log, "rb") as h:
+            said = h.read()[-4000:].decode("utf-8", "replace").strip().splitlines()[-3:]
+        commit = board.git(s["dir"], "rev-parse", "--short=12", "HEAD").stdout.strip() or None
+        return {"commit": commit, "exit": code, "tests": tests, "said": " / ".join(said)[:300]}
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def suites(config, now=None, run=run_suite):
+    """Each space's suite, run once and written down as it ends; then what they say of each requirement. -> lines"""
+    import board
+    new = config.vault_dir
+    done = read(new)
+    if done is None:
+        return ["nothing was taken in"]
+    ran = done.setdefault("suites", {})
+    for name, s in sorted(config.spaces.items()):
+        if name in ran:
+            continue
+        got = run(config, name, s) if s["test"] else {"commit": None, "exit": None, "tests": {}, "said": "", "none": True}
+        ran[name] = got
+        with board.locked(new):
+            board.write_files(new, {BEFORE: _dump(done)}, "board: the suite of %s run once (kit)" % name)
+    if not done.get("judged"):
+        judge(config, done)
+        done["judged"] = time.time() if now is None else now
+        with board.locked(new):
+            board.write_files(new, {BEFORE: _dump(done)}, "board: what the suites prove (kit)")
+    return suite_lines(done)
+
+
+def judge(config, done):
+    """What the suites say of each requirement the older record called proven, or not: proven here, by a test that passed; else not, and the
+    planner's to sort. One an unfinished older task names stays not proven, whatever passes."""
+    import board
+    import specreqs
+    new = config.vault_dir
+    known = set(done["requirements"])
+    old = specreqs.old_tags(new, known)
+    how, tests = {}, {}
+    for name, got in done["suites"].items():
+        for node, t in got["tests"].items():
+            for tag in t["tags"]:
+                for rid in old.get(tag, (tag,)):
+                    how.setdefault(rid, set()).add(t["how"])
+                    if t["how"] == "passed":
+                        tests.setdefault(rid, []).append((name, node, got["commit"]))
+    whole = {n for n, got in done["suites"].items() if got["tests"]}
+    pile = done["pile"]
+    for name, got in sorted(done["suites"].items()):
+        failed = sorted(n for n, t in got["tests"].items() if t["how"] == "failed" and not any(r in known for tag in t["tags"] for r in old.get(tag, (tag,))))
+        if got.get("none"):
+            why = "it has no test command: nothing of it is proven here"
+        elif not got["tests"]:
+            why = "its suite did not run (%s): %s" % ("stopped at its time limit" if got["exit"] is None else "exit %d" % got["exit"], got["said"])
+        elif failed:
+            why = "%d tests that prove no requirement fail: %s" % (len(failed), ", ".join(failed[:3]))
+        elif got["exit"] and not any(t["how"] == "failed" for t in got["tests"].values()):
+            why = "no test of it fails, and its command ends with exit %d: %s" % (got["exit"], got["said"])
+        else:
+            continue
+        pile.append({"id": "suite of %s" % name, "kind": "suite", "title": "The suite of %s" % name, "goal": None, "space": name, "why": why, "requirements": []})
+    for rid, r in done["requirements"].items():
+        was, said = r["state"], how.get(rid, set())
+        if "passed" in said and not said & {"failed", "pending", "skipped"}:
+            r["here"] = sorted({"%s: %s" % (n, t) for n, t, _ in tests[rid]})
+            r["commits"] = sorted({c for _, _, c in tests[rid] if c})
+            if r.get("open"):
+                continue                          # its tests pass, and an older task says something is wrong all the same
+            r.update(state="proven", tests=sorted({t for _, t, _ in tests[rid]}))
+            r.pop("why", None)
+            continue
+        r["state"] = "not proven"
+        if "failed" in said:
+            why = "a test of it fails here"
+        elif "skipped" in said:
+            why = "a test of it waits for the owner's run, or is skipped"
+        elif "pending" in said:
+            why = "a test of it is on the pending list"
+        elif was == "proven":
+            why = "no test that ran here carries its tag"
+        else:
+            continue
+        if not r.get("open"):
+            r["why"] = why
+            if was == "proven" or "failed" in said:
+                if "failed" in said or whole:     # where nothing ran at all, its suite's own line says it for all
+                    pile.append({"id": rid, "kind": "requirement", "title": rid, "goal": None, "space": None, "why": why, "requirements": [rid]})
+
+
+def suite_lines(done):
+    out = []
+    for name, got in sorted(done["suites"].items()):
+        n = [t["how"] for t in got["tests"].values()]
+        out.append("%s: %s" % (name, "no test command" if got.get("none") else "it did not run" if not n else "%d passed, %d failed, %d skipped or pending" % (
+            n.count("passed"), n.count("failed"), len(n) - n.count("passed") - n.count("failed"))))
+    states = [r["state"] for r in done["requirements"].values()]
+    return out + ["%d of %d requirements proven here" % (states.count("proven"), len(states)), "%d things for the planner to sort, %d for the vault" % (
+        len(done["pile"]), len(done["vault"]))]
+
+
+# ---------------------------------------------------------------- `factory board before`
+
+def show(vault, name=None):
+    """What the older factory had by that name, read from the commit taken in; with no name, what was taken in. -> lines, [] for no such name."""
+    done = read(vault)
+    if done is None:
+        return ["no project was taken in"]
+    if name is None:
+        return ["taken in on %s from %s, at %s" % (done["day"], done["from"]["vault"], done["from"]["commit"][:12])] + lines(done) + [
+            "the letters and the old figures are in the older factory's own folders: the owner reads them there",
+            "one older item: factory board before <its older name>, or a page's path"]
+    files = files_of(vault, done["from"]["commit"])
+    paths = [p for p in files if is_record(p) and os.path.basename(p)[:-5] == name] or [p for p in files if p == name or p == name + ".md"]
+    if not paths:
+        return []
+    data = blobs(vault, [files[paths[0]][1]])[files[paths[0]][1]].decode("utf-8", "replace")
+    if not is_record(paths[0]):
+        return data.rstrip("\n").split("\n")
+    item, kind = json.loads(data), paths[0].split("/")[2]
+    out = ["%s, one of the older factory's %s" % (name, KINDS[kind])]
+    if name in done["names"]:
+        out.append("here it is %s" % done["names"][name])
+    if item.get("body") is not None:
+        out += ["%s: %s" % (k, v if isinstance(v, str) else ", ".join(map(str, v))) for k, v in (item.get("front") or {}).items() if v]
+        for b in item["body"]:
+            out += b.get("text") or []
+            for r in b.get("requirements") or []:
+                out += [r["raw"]] if "raw" in r else ["- %s ^%s" % (r["text"], r["id"])] + list(r.get("lines") or [])
+        out += ["- " + l for l in item.get("log") or []]
+        if kind == "tasks":
+            recs = [p for p in files if p.startswith(OLD_RECORD + "orders/") and is_record(p)]
+            got = blobs(vault, [files[p][1] for p in recs])
+            mine = [o for o in (json.loads(got[files[p][1]]) for p in recs) if o.get("task") == name]
+            out += ["order %s: %s, %s" % (o.get("id"), o.get("agent") or "-", o.get("status")) for o in sorted(mine, key=lambda o: naming_key(o.get("id") or ""))]
+        return out
+    return out + json.dumps(item, indent=1, ensure_ascii=False).split("\n")
