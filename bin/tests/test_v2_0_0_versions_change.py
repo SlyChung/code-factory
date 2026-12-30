@@ -5,7 +5,7 @@ kit works.
 The environments are real ones, made by a stand-in `conda` that copies one virtual environment, and pip installs invented wheels from a
 folder: nothing is fetched.
 
-    python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_versions.py'
+    python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_versions_change.py'
 """
 import errno
 import json

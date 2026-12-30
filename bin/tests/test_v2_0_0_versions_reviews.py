@@ -12,7 +12,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import test_v2_0_0_versions as V  # noqa: E402
+import test_v2_0_0_versions_change as V  # noqa: E402
 
 versions, NOW, git, Made = V.versions, V.NOW, V.git, V.Made
 
