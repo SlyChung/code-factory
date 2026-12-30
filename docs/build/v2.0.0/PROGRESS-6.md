@@ -233,3 +233,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30 part 6, K2, review 22: 6 findings, all fixed, each test failing first. Each room's environment has its own half hour, and its time-out is said;
   a room with a `.claude/settings.json` of its own, and a value that is not words, are refused before anything is made; the owner's git settings
   (a template with hooks, another name for `origin`) change nothing in a space made here; a newer release installed during the list stays.
+- 2026-12-30 part 6, K2, review 23: 1 finding, fixed, its test failing first: the plan given again with a space's `from` mended is checked against the
+  release that is installed, where a newer one than the plan's is.

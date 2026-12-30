@@ -141,6 +141,20 @@ class ThePlan(Base):
             with mock.patch.object(fleetkit, "git_ok", lambda *a: mock.Mock(returncode=0, stdout=at)):
                 self.assertEqual("is not at v2.3.0" in " ".join(together.release_refusals("v2.3.0")), said)
 
+    def test_the_plan_again_with_a_newer_release_installed_since(self):
+        first = self.plan()
+        kept = os.path.join(together.folder(first.config), "plan.toml")
+        for path, text in ((kept, first.raw.decode()), (first.toml, first.text.replace('[project]\n', '[project]\nkit_release = "v2.9.1"\n'))):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as h:
+                h.write(text)
+        for spaces in ('[spaces.store]\nroom = "shop"\ntest = "true"\n', '[spaces.store]\nroom = "shop"\ntest = "true"\nfrom = "https://git.example.invalid/x"\n'):
+            plan, asked = self.plan(spaces=spaces), []
+            with mock.patch.object(together, "release_refusals", lambda release: asked.append(release) or []), \
+                    mock.patch.object(together, "source_refusals", lambda plan: []), mock.patch.dict(os.environ):
+                together.put_together([os.path.join(self.root, "plan.toml"), "--dry-run"], out=lambda *a: None)
+            self.assertEqual(asked, ["v2.9.1"] if "from" in spaces else [], plan.wrong)
+
     def test_what_the_installer_refuses_is_said_first(self):
         import fleetkit
         settings = os.path.join(self.tmp, "managed.json")

@@ -838,7 +838,7 @@ def put_together(argv, out=print):
             if was.text != plan.text or was.release != plan.release and begun:
                 refuse("this factory is being put together from another plan, kept at %s: what is in %s is its settings now. Change that "
                        "file for anything but a space's `from` (or the release, before one is installed), and run this with the plan as it was" % (kept, plan.toml))
-            wrong = release_refusals(plan.release) + source_refusals(plan)
+            wrong = release_refusals(begun or plan.release) + source_refusals(plan)        # begun: a newer one may be installed since
             if wrong:
                 refuse("the plan cannot be used:\n   " + "\n   ".join(wrong))
         st = read_state(plan.config) or {}
