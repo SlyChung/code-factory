@@ -210,3 +210,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   reads the word after an option of `uv run` and the like one way where the option is a known one, and both ways only where it is not;
   a folder joined on to `-C` is seen. The way back waits for no change of version to be under way, takes away no list written by hand
   since, and keeps a changed one as `versions.toml.undone`. A space whose newest commit git cannot read is not green.
+- 2026-12-30, K2, review 31: 9 findings, all fixed (2 tests, and 15 fence checks for each of two agents, failing before the fixes). Decided:
+  the fence no longer guesses which options of `uv run` and the like take a value. It reads what they run where it knows every option
+  before it, and refuses the command where it does not; pixi's short names, a program on `uv run -`'s input and `xargs` of any of them
+  are read. A point to go back to is made, and gone back to, with no change of version under way.

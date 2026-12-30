@@ -736,7 +736,10 @@ RUNNER_VALUES = RUNNER_FOLDERS | {                            # take a value in 
     "--extra-index-url", "--find-links", "--cache-dir", "--config-file", "--config-setting", "--manifest-path", "--color", "--link-mode",
     "--resolution", "--prerelease", "--exclude-newer", "--index-strategy", "--keyring-provider", "--refresh-package",
     "--reinstall-package", "--upgrade-package", "--no-build-package", "--no-binary-package"}
-RUNNER_OWN_VALUES = {"conda": ("-n",), "mamba": ("-n",), "micromamba": ("-n",), "pixi": ("-e",), "uv": ("-i", "-f", "-w", "-P")}
+RUNNER_OWN_VALUES = {"conda": ("-n",), "mamba": ("-n",), "micromamba": ("-n",), "pixi": ("-e", "-m"), "uv": ("-i", "-f", "-w", "-P"),
+                     "poetry": ("-P",)}
+RUNNER_OWN_PLAIN = {"uv": ("-n", "-s", "--script"), "poetry": ("-n",)}
+RUNNER_MOVES = re.compile(r"\b(?:UV_WORKING_DIR(?:ECTORY)?|PDM_PROJECT)\b")           # a variable that says where it runs, wherever it is set
 RUNNER_PLAIN = {                                              # take none in each of them that has it
     "-q", "--quiet", "-v", "-vv", "-vvv", "--verbose", "--frozen", "--locked", "--no-sync", "--isolated", "--active", "--exact", "--offline",
     "--dev", "--no-dev", "--only-dev", "--all-extras", "--all-groups", "--all-packages", "--no-default-groups", "--no-project",
@@ -785,6 +788,7 @@ class Scanner:
         self.home = home
         self.tmpdir = tmpdir
         self.result = Scan()
+        self.moved = False
 
     # -- entry points --------------------------------------------------------
 
@@ -795,6 +799,7 @@ class Scanner:
         if len(text) > MAX_COMMAND_LENGTH:
             raise Unparsable("command text is too long to read")
 
+        self.moved = self.moved or RUNNER_MOVES.search(text) is not None
         commands = split_commands(text, self.home)
         for command in commands:
             cwd = self.scan_command_object(command, cwd, depth)
@@ -908,9 +913,13 @@ class Scanner:
             return cwd
         if name in RUNNERS:
             inner, inside = self.strip_runner(name, args, cwd)
-            for words in inner:
-                self.scan_words(words, command, inside, depth)
             if inner:
+                if name == "pixi" and len(inner) == 1 and not inner[0].expanded:       # its task shell reads one word whole
+                    self.scan_script(inner[0].text, inside, depth + 1)
+                elif name == "uv" and inner[0].raw == "-":                             # a program of Python's on its input
+                    self.scan_interpreter("python", inner, command, inside, depth)
+                else:
+                    self.scan_words(inner, command, inside, depth)
                 return cwd
         if name in WRAPPERS_WITH_OPTIONS:
             inner = self.strip_wrapper(name, args)
@@ -1009,32 +1018,37 @@ class Scanner:
         return args[index:]
 
     def strip_runner(self, name, args, cwd):
-        """What `conda run`, `uv run` and the like may run, [its words], and the folder it runs in (None: the text is not read for
-        it). Whether an option takes a value is each runner's own and changes with its release, so the word after one not
-        named above is read both ways: as what is run, and as the value with what is run after it."""
-        index, begun, out = 0, False, []
+        """What `conda run`, `uv run` and the like run, and the folder it runs in (None: the text is not read for it). An option
+        the tables above do not name may take the next word or not, so what is run is not known: it is unresolved."""
+        runs = ("run", "r") if name == "pixi" else ("run",)
+        index, begun = 0, False
+        if self.moved:
+            cwd = None
         while index < len(args):
             raw = args[index].raw
-            if raw.partition("=")[0] in RUNNER_FOLDERS or raw.startswith("-C"):
+            option = raw.partition("=")[0] if raw.startswith("--") else raw
+            if option in RUNNER_FOLDERS or name == "pdm" and option in ("-p", "--project"):
                 cwd = None
             if raw == "--" and begun:
-                return out + ([args[index + 1:]] if args[index + 1:] else []), cwd
+                return args[index + 1:], cwd
             if raw.startswith("-") and len(raw) > 1:
-                if begun and raw in ("-m", "--module"):
-                    return out, cwd
-                index += 1
-                if "=" in raw or raw in RUNNER_PLAIN or raw.startswith("-C") and raw != "-C" or index == len(args) or args[index].raw.startswith("-") or not begun and args[index].raw == "run":
-                    continue
-                if begun and raw not in RUNNER_VALUES and raw not in RUNNER_OWN_VALUES.get(name, ()):
-                    out.append(args[index:])
-                index += 1
-            elif raw == "run":
-                begun, index = True, index + 1
+                if begun and name == "uv" and raw in ("-m", "--module"):
+                    return [], cwd                       # a module of Python's, which no lane rule reads (INSTALLS does)
+                if option in RUNNER_VALUES or option in RUNNER_OWN_VALUES.get(name, ()):
+                    index += 1 if option != raw else 2
+                elif raw in RUNNER_PLAIN or raw in RUNNER_OWN_PLAIN.get(name, ()) or raw == "--":
+                    index += 1
+                else:
+                    if begun or any(word.raw in runs for word in args[index:]):
+                        self.unresolve("exec", "`%s run` with `%s`, which the fence does not read" % (name, raw))
+                    return [], cwd
             elif begun:
-                return out + [args[index:]], cwd
+                return args[index:], cwd
+            elif raw in runs:
+                begun, index = True, index + 1
             else:
                 break
-        return out, cwd
+        return [], cwd
 
     def scan_cd(self, name, args, cwd):
         operands = [word for word in args if not word.raw.startswith("-")]
@@ -1195,7 +1209,18 @@ class Scanner:
         if not inner:
             return cwd
 
-        inner_name = os.path.basename(inner[0].text)
+        last = inner                                         # what is run in the end, behind `env`, `uv run` and the like
+        while last:
+            inner_name = os.path.basename(last[0].text)
+            if inner_name in WRAPPERS_WITH_OPTIONS:
+                last = self.strip_wrapper(inner_name, last[1:])
+            elif inner_name in RUNNERS:
+                last = self.strip_runner(inner_name, last[1:], cwd)[0]
+            elif inner_name == "flock":
+                self.unresolve("exec", "xargs of `flock`: what it runs is not read")
+                break
+            else:
+                break
         supplies_targets = (
             inner_name in DELETERS or inner_name in CREATORS or inner_name in MODIFIERS or inner_name in COPIERS
             or inner_name in IN_PLACE_COMPRESSORS or inner_name in EDITORS or inner_name in ("tee", "sed", "perl", "truncate", "git", "dd")

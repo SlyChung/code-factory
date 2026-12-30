@@ -67,13 +67,27 @@ class Joined(Made):
         wayback.restore(point, folder, out=lambda line: None)
         with open(listed) as h, open(listed + ".undone") as was:
             self.assertEqual((h.read(), was.read()), (mine, mine + "# mine\n"))
+        subprocess.run(["rm", "-rf", folder], check=True)
+        folder, point = self.point()
+        with open(listed, "a") as h:
+            h.write("# another\n")
+        wayback.restore(point, folder, out=lambda line: None)
+        with open(listed + ".undone") as first, open(listed + ".undone-2") as second:
+            self.assertEqual((first.read(), second.read()), (mine + "# mine\n", mine + "# another\n"), "one set aside is never written over")
 
     def test_no_way_back_while_a_change_is_made(self):
         self.start()
+        with versions.only_one(self.config()), self.assertRaisesRegex(RuntimeError, "a change of version is being made"):
+            self.point()
         folder, point = self.point()
         said = io.StringIO()
+
+        def losses(point, folder):
+            with versions.only_one(self.config()) as mine:
+                self.assertFalse(mine, "no change ends once what is lost is read")
+            return []
         with mock.patch.object(wayback, "claude_caller", lambda: None), mock.patch.object(wayback, "read_point", lambda folder: point), \
-                mock.patch.object(wayback, "losses", lambda point, folder: []), mock.patch.object(wayback, "restore") as restore, \
+                mock.patch.object(wayback, "losses", side_effect=losses), mock.patch.object(wayback, "restore") as restore, \
                 mock.patch.dict(os.environ), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(said):
             os.environ.pop("CLAUDECODE", None)
             with versions.only_one(self.config()):

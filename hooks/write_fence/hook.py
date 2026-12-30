@@ -49,7 +49,7 @@ NO_EXEMPTION_RE = re.compile(r"\b(?:eval|source|hash|enable|alias)\b"
                              r"|[^\s(){};&|<>$\"']+\s*\(\s*\)", re.M)
 
 # The kit's pin for bash_scan.py; fence.bash_scan_sha256_prefix overrides it.
-BASH_SCAN_PIN = "3904dd041c390b52"
+BASH_SCAN_PIN = "2c4f5b6a6afd90a5"
 
 # The rule ids. Every refusal's first line carries one of these in square brackets.
 # the review of #43 (item 1, and the second review's findings 3 and 7): a `factory` command reads CLAUDECODE to tell an
@@ -74,6 +74,7 @@ INSTALLERS = ("pip", "conda", "mamba", "micromamba", "conda-env", "uv", "uvx", "
 INSTALLER_WRITES = {"install", "uninstall", "sync", "add", "remove", "create", "update", "upgrade", "rename", "inject", "runpip", "self", "develop"}
 INSTALLER_READS = {"list", "show", "info", "search", "freeze", "check", "help", "tree", "download", "wheel", "run", "activate", "deactivate",
                    "venv", "config", "index", "lock", "shell", "export", "build", "cache", "inspect", "hash", "debug", "tool"}
+PIXI_VERBS = {"r": "run", "a": "add", "i": "install", "rm": "remove"}
 CONFIG_READS = ("--show", "--show-sources", "--get", "--describe", "--list", "--validate")       # what the kit's own pip and conda read too
 INSTALLER_VALUES = ("-C", "--directory", "-p", "--project", "-n", "--name", "--prefix", "--cache-dir", "--config-file", "--cwd", "--log", "--proxy")
 # the options a throwaway environment's own pip is called with: those with a value, and those without
@@ -1424,6 +1425,10 @@ class Fence:
                 name = "pip"
             if name not in INSTALLERS:
                 return
+            if name == "pixi":                               # its short names for its own verbs
+                verb = next((i for i, a in enumerate(args) if not a.startswith("-") and (not i or args[i - 1] not in INSTALLER_VALUES + ("-m",))), None)
+                if verb is not None:
+                    args = args[:verb] + [PIXI_VERBS.get(args[verb], args[verb])] + args[verb + 1:]
             if name != "pip" and ("run" in args or name == "uvx"):       # what it runs: each word on that may begin it
                 at = 0 if name == "uvx" else next((i for i, a in enumerate(args) if a == "run" and (
                     not i or args[i - 1] not in INSTALLER_VALUES)), len(args) - 1) + 1
