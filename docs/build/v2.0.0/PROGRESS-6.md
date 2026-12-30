@@ -249,3 +249,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   shut; in a factory with no watcher the timer goes on telling it of a letter after the list has ended.
 - 2026-12-30 part 6, K2, review 29: 3 findings, all fixed, each test failing first. A room's `CLAUDE.md` that is a link stays one (one that leads out of the
   room stops the step); a repository with commits is left as it is, whatever branch it is on; `factory check reach` follows a short path in git's alternates.
+- 2026-12-30 part 6, K2, review 30: 2 findings, both fixed, each test failing first. A plan whose folder is another registered factory's own is refused before
+  anything is written; a first install is put on the record once, when it is read back.

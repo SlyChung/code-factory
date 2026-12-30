@@ -437,9 +437,12 @@ def refusals(plan, sessions=None, free=None, envs=None, kit=KIT):
                            "run that clone's bin/factory" % (slug, kit))
         try:
             with open(os.path.join(os.path.expanduser(config.ops["dispatch_dir"]), "factories.json"), encoding="utf-8") as h:
-                taken = json.load(h)["factories"].get(config.slug)
+                table = json.load(h)["factories"]
         except FileNotFoundError:
-            taken = None
+            table = {}
+        taken = table.get(config.slug)
+        out += ["%s is the folder of another factory, %s: give the plan a folder of its own" % (plan.root, slug) for slug, e in sorted(table.items())
+                if slug != config.slug and os.path.realpath(e["root"]) == plan.root]       # reach.others takes it for this one
         if taken:
             out.append("a factory is registered as %s already, at %s: give the plan another project.slug" % (config.slug, taken.get("root")))
         out += session_clash(config, rehearsal.tmux_sessions() if sessions is None else sessions)

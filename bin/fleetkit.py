@@ -769,6 +769,8 @@ def backfill(config):
     if not RELEASE.match(release or ""):
         return None
     applied = read_json(applied_path(config), {})
+    if applied.get("pending") and applied.get("release") == release:       # not read back yet: record_install writes its line
+        return None
     releases = applied.get("releases") if applied.get("release") == release and isinstance(applied.get("releases"), list) \
         else [release]
     at, day = local_now(config)

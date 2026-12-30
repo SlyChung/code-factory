@@ -1,5 +1,7 @@
 """v2.0.0 (part 6, K2): the plan read, the timer's line, the list's order, and what `factory check reach` finds. The whole of it,
 run as the owner and the millwright run it: tests/test_v2_0_0_put_together.py."""
+import contextlib
+import io
 import json
 import os
 import re
@@ -95,6 +97,12 @@ class ThePlan(Base):
             h.write('[project]\nname = "Other"\nroot = "."\n')
         with open(os.path.join(self.lib, "factories.json"), "w") as h:
             json.dump({"factories": {"other": {"root": other, "config": os.path.join(other, "factory.toml")}}}, h)
+        self.assertNotIn("the folder of another factory, other: give", " ".join(self.refusals(self.plan())))
+        with open(os.path.join(self.lib, "factories.json"), "w") as h:
+            json.dump({"factories": {"other": {"root": self.root, "config": os.path.join(self.root, "ops", "factory.toml")}}}, h)
+        self.assertIn("the folder of another factory, other: give", " ".join(self.refusals(self.plan())))
+        with open(os.path.join(self.lib, "factories.json"), "w") as h:
+            json.dump({"factories": {"other": {"root": other, "config": os.path.join(other, "factory.toml")}}}, h)
         two = "[rooms.shop]\n[rooms.dock]\n"
         for rooms, words in ((two + '[folders]\nvault = "../other/vault"\n', "the vault, "), (two + '[folders]\nmail = "../other/mail"\n', "the mail, "),
                              (two + '[folders]\ntools = "../other/tools"\n', "the tools folder, "),
@@ -156,7 +164,6 @@ class ThePlan(Base):
             self.assertEqual(asked, ["v2.9.1"] if "from" in spaces else [], plan.wrong)
 
     def test_what_the_installer_refuses_is_said_first(self):
-        import fleetkit
         settings = os.path.join(self.tmp, "managed.json")
         with open(settings, "w") as h:
             h.write(json.dumps({"hooks": {"PreToolUse": [{"hooks": [{"command": "python3 /elsewhere/dispatch.py"}]}]}}))
@@ -200,6 +207,20 @@ class ThePlan(Base):
         """Its `factory verify` reads the one file of the machine back word for word: a new factory beside it changes none of it."""
         import fleetkit
         self.assertNotIn("factory put-together", json.dumps(fleetkit.managed_settings(self.config())))
+
+    def test_a_first_install_is_recorded_once_and_when_it_is_read_back(self):
+        import fleetkit
+        config = self.config()
+        config.kit_release = "v2.9.0"
+        os.makedirs(os.path.dirname(fleetkit.applied_path(config)), exist_ok=True)
+        fleetkit.write_json(fleetkit.applied_path(config), {"release": "v2.9.0", "pending": True, "releases": ["v2.9.0"]})
+        fleetkit.backfill(config)
+        self.assertFalse(os.path.exists(fleetkit.installs_path(config)))
+        with contextlib.redirect_stdout(io.StringIO()):
+            fleetkit.record_install(config)
+        fleetkit.backfill(config)
+        with open(fleetkit.installs_path(config)) as h:
+            self.assertEqual(len(h.read().splitlines()), 1)
 
     def test_a_folder_with_settings_of_its_own(self):
         page = os.path.join(self.root, "shop", ".claude", "settings.json")
