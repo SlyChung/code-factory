@@ -44,3 +44,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30, K1 and K2, review 6: five findings, fixed. A key file of one line is looked for however its key reads; a `.env` deeper in a
   copy is a test's own. What housekeeping committed in its time is merged, though its run ends late. On a git before 2.35 a merge's own
   changes are read with `-c`. `git branch` options cut short are read as whole ones. Tests first: 4 of 4 failed, and 2 of the fence's 3.
+- 2026-12-30, K1 and K2, review 7: three findings, fixed. A relying space's suite that loads nothing, or is red without the order too, waits
+  for its own people and sends nobody back. A process killed while it moved a space's branch leaves its files there: the next one takes
+  back what is the kit's own, and nothing else. Tests first: 2 of 3 failed (the third keeps what somebody wrote). A whole run on
+  152a22d7: 11,670 run, 11,664 passed, 1 failed (the README, a line too long: cut), 5 skipped.

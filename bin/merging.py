@@ -162,6 +162,7 @@ def _say_merged(config, line):
 DATA_NAMES = ("*.db", "*.sqlite", "*.sqlite3", "*.db3", "*.mdb", "*.accdb", "*.parquet", "*.feather", "*.pkl", "*.pickle", "*.dump", "*.sql.gz",
               "*.bak", "*.pcap", "*.p12", "*.pfx", "*.jks", "*.keystore", "*.kdbx")
 DATA_STARTS = (b"SQLite format 3\0", b"PAR1", b"PGDMP")
+HALF_SECONDS = 60                         # a git lock younger than this may be somebody's at work
 MOST_BYTES = 5 * 1024 * 1024
 KEY_RE = re.compile(rb"-----BEGIN (?:[A-Z]+ )*PRIVATE KEY(?: BLOCK)?-----|\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{40,}|"
                     rb"\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{32,}|\bxox[abprs]-[A-Za-z0-9-]{20,}|\bAIza[0-9A-Za-z_-]{35}\b|\bglpat-[A-Za-z0-9_-]{20,}")
@@ -278,6 +279,40 @@ def _ready(config, space):
     return s
 
 
+def _undo_half(config, space):
+    """A process killed while it moved the branch on leaves some of the result's files in the space's folder, and maybe git's lock: they are
+    taken back where all that is there is the kit's own. Anything else stays, and _ready says it."""
+    s, state = config.spaces[space], read_state(config, space)
+    before, result, at = state.get("before"), state.get("result"), s["dir"]
+    if not before or not result or before == result or copies.commit(at, "refs/heads/" + s["branch"]) != before:
+        return
+    lock = os.path.join(at, ".git", "index.lock")
+    if os.path.exists(lock):
+        if time.time() - os.path.getmtime(lock) < HALF_SECONDS:
+            return
+        os.remove(lock)
+    names = [n for n in copies.git(at, "diff", "--name-only", "--no-renames", "--ignore-submodules=all", "-z", before, result).stdout.split("\0") if n]
+    dirty = copies.git(at, "diff", "--name-only", "--no-renames", "--ignore-submodules=all", "-z", "HEAD").stdout.split("\0")
+    if copies.commit(at) != before or not {n for n in dirty if n} <= set(names):
+        return
+    new = []
+    for name in names:
+        path = os.path.join(at, name)
+        if not os.path.lexists(path):
+            continue
+        if os.path.isdir(path) and not os.path.islink(path):
+            return
+        held = os.readlink(path).encode() if os.path.islink(path) else open(path, "rb").read()
+        was, now = (subprocess.run(["git", "-C", at, "cat-file", "blob", "%s:%s" % (c, name)], capture_output=True) for c in (before, result))
+        if not (was.returncode == 0 and held == was.stdout or now.returncode == 0 and now.stdout.startswith(held)):
+            return
+        if was.returncode:
+            new.append(path)
+    for path in new:                                  # git moves over no file it does not know
+        os.remove(path)
+    copies.git(at, "reset", "-q", "--hard", before)
+
+
 def _copy_at(config, o, commit):
     """The order's copy at that commit, on no branch, and as a fresh one would be: what git ignores is gone too, or the space's branch could
     lack what only this copy has. A file of secrets stays: the scan looks for what it holds."""
@@ -330,6 +365,15 @@ def _surroundings(config, space):
     return dict({k: v for k, v in os.environ.items() if k != "PYTHONPATH"}, PYTHONNOUSERSITE="1")
 
 
+def _clone(space, source, branch, there, commit=None):
+    got = subprocess.run(["git", "clone", "-q", "--shared", "--branch", branch, source, there], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    if not got.returncode and commit:
+        got = copies.git(there, "checkout", "-q", "--detach", commit)
+    if got.returncode:
+        raise WaitsAlone("no copy of %s could be made: %s" % (space, got.stderr.strip()[-200:]))
+    _its_submodules(space, there, source, WaitsAlone)
+
+
 def _suites(config, space, o, at, tip):
     """3. The space's suite on what would be merged, and that of each space that relies on it. Raises Back, or Waits."""
     changed = copies.git(at, "diff", "--name-only", "--no-renames", "-z", tip, "HEAD").stdout.split("\0")
@@ -344,7 +388,7 @@ def _suites(config, space, o, at, tip):
         if got.code:
             versions.filled_up(log, tempfile.gettempdir(), at)
         none = copies.NONE_LOADED in (got.why or "")
-        if got.unset and not got.code and not (none and rooms):
+        if got.unset and not got.code and not (none and rooms and name == space):
             raise (WaitsAlone if none or name != space else Waits)(got.why)       # where nothing was found, each order would wait as this one
         if got.code == 124:
             return "it was stopped after %d minutes (board.merge_minutes)" % minutes
@@ -365,13 +409,16 @@ def _suites(config, space, o, at, tip):
                 if space not in other["relies_on"]:
                     continue
                 with tempfile.TemporaryDirectory(prefix="merging-") as tmp:
-                    there = os.path.join(tmp, name)
-                    got = subprocess.run(["git", "clone", "-q", "--shared", "--branch", other["branch"], other["dir"], there],
-                                         capture_output=True, text=True, stdin=subprocess.DEVNULL)
-                    if got.returncode:
-                        raise WaitsAlone("no copy of %s, which relies on it, could be made: %s" % (name, got.stderr.strip()[-200:]))
-                    _its_submodules(name, there, other["dir"], WaitsAlone)
+                    there, was = os.path.join(tmp, name), os.path.join(tmp, "before", space)
+                    _clone(name, other["dir"], other["branch"], there)
                     why = one(name, there, [(space, at)])
+                    if why:                          # its trade's own, where it is red without this order too
+                        _clone(space, s["dir"], s["branch"], was, tip)
+                        copies.git(there, "checkout", "-q", "-f")
+                        copies.git(there, "clean", "-qffdx")
+                        before = one(name, there, [(space, was)])
+                        if before:
+                            raise WaitsAlone("the suite of %s, which relies on it, does not pass without this order either: %s" % (name, before))
                 if why:
                     raise Back("suite", "the suite of %s, which relies on %s: %s" % (name, space, why))
     except versions.Waits as problem:
@@ -393,6 +440,7 @@ def _submodules_too(there, at):
 def merge(config, o, now, stop=lambda: None):
     """Merge a confirmed order. -> (the branch's commit before, and after). Raises Back, Found or Waits; stop() raises where a halt began."""
     space = o["copy"]["space"]
+    _undo_half(config, space)
     s = _ready(config, space)
     confirmed = copies.commit(s["dir"], (o.get("report") or {}).get("commit") or "-")
     if confirmed is None:

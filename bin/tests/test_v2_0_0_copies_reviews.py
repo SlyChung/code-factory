@@ -300,6 +300,48 @@ class Relied(Space):
                 self.assertEqual(self.o(b)["status"], "done", said)
 
 
+    def test_a_suite_red_without_the_order_too_is_the_other_space_s(self):
+        shop = os.path.join(self.root, "builders", "shop")
+        os.makedirs(shop, exist_ok=True)
+        git(shop, "init", "-q", "-b", "main")
+        self.write(shop, {"shop.py": "x = 1\n"})
+        self.commit(shop)
+        reads = "python3 -c 'import clock, shop, sys; sys.exit(%s)'"
+        for n, (test, said_is) in enumerate(((reads % "1", "does not pass without this order either"), (reads % "clock.hour() != 1", "sent back: the suite of shop"),
+                                             ("true", "waits: it loaded none of shop's modules"))):
+            with self.subTest(test=test):
+                self.space("shop", "builders", test=test, relies_on=["store"])
+                a = self.picked("a-thing-%s" % "abc"[n], risk=["contract"])
+                self.confirmed(a, {"src/clock/__init__.py": "def hour():\n    return %d\n" % (n + 2),
+                                   "tests/test_clock.py": "import unittest\nimport clock\n\n\nclass T(unittest.TestCase):\n    def test_t(self):\n        pass\n"})
+                self.assertIn(said_is, dict(self.merge(NOW + 2 + n))[a])
+                self.board._order_change(self.vault, a, "kit", NOW, "withdraw", lambda rec, o: o.update(status="withdrawn"))
+
+
+class Killed(Space):
+    def test_a_move_stopped_half_way_is_taken_back(self):
+        """git writes the files before it moves the branch: what it had written stands in the space's folder."""
+        oid = self.picked()
+        self.confirmed(oid, {"notes.txt": "two\nthree\n", "new/more.txt": "x\n"})
+        before, result = self.main(), self.o(oid)["report"]["commit"]
+        self.merging.write_state(self.config(), "store", {"order": oid, "before": before, "result": result, "at": NOW})
+        self.write(self.repo, {"notes.txt": "two\n", "new/more.txt": "x\n", "mine.txt": "untracked\n"})
+        lock = os.path.join(self.repo, ".git", "index.lock")
+        open(lock, "w").close()
+        os.utime(lock, (NOW - 9e7, NOW - 9e7))
+        self.assertEqual(self.merge(), [(oid, "merged")])
+        self.assertEqual(open(self.repo + "/notes.txt").read(), "two\nthree\n")
+        self.assertTrue(os.path.exists(self.repo + "/mine.txt"))
+
+    def test_what_somebody_wrote_there_stays(self):
+        oid = self.picked()
+        self.confirmed(oid, {"notes.txt": "two\n"})
+        self.merging.write_state(self.config(), "store", {"order": oid, "before": self.main(), "result": self.o(oid)["report"]["commit"], "at": NOW})
+        self.write(self.repo, {"notes.txt": "the owner's\n"})
+        self.assertIn("has changes nobody committed", self.merge()[0][1])
+        self.assertEqual(open(self.repo + "/notes.txt").read(), "the owner's\n")
+
+
 class Settings(Space):
     """What only the owner's settings, or his files, can put right."""
 
