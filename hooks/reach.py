@@ -12,6 +12,7 @@ somebody who sets out to get round it, and the charters carry the rule. What it 
 bin/tests/test_v2_0_0_reach.py; one that is judged wrongly goes on that list, with its fix.
 """
 import fnmatch
+import functools
 import glob
 import ipaddress
 import json
@@ -37,7 +38,7 @@ FILLED = 500                              # values one word may take
 VARIABLE = re.compile(r"\$(?:\{(\w+)(?:\[[^\]]*\])?\}|(\w+))")
 BASES = 100                               # folders one command names, from each of which its other words are read
 HOST = re.compile(r"(\[?[0-9a-fA-F:]*::[0-9a-fA-F:.]*\]?|[\w.-]*)(:|,\s*|\s+)$")      # what stands before a port
-HEREDOC = re.compile(r"([^\n]*<<-?[ \t]*(['\"\\]?)(\w+)[^\n]*)\n(.*?)\n[ \t]*\3(?=\s|$)", re.S)
+HEREDOC = re.compile(r"(?m:^)([^\n]*<<-?[ \t]*(['\"\\]?)(\w+)[^\n]*)\n(.*?)\n[ \t]*\3(?=\s|$)", re.S)
 SHELL = re.compile(r"(?<![\w.-])(?:[bdkz]a?sh|sh|ssh|eval|source|xargs|tmux|crontab)(?![\w./-])|(?:^|[;&|(])\s*['\"]?\$|(?:^|\s)\.\s")       # what may run a text as commands
 PWDS = r"\$\{(?:OLD)?PWD\}|\$(?:OLD)?PWD\b"            # the folder a command runs in, whole
 CUT = re.compile(r"\$\{(?:(?:OLD)?PWD|HOME)[%/:][^}]*\}")       # and a part of it: a folder above it
@@ -393,9 +394,10 @@ def plain(text):
     return re.sub("[%s-%s]" % (chr(SHIFT), chr(SHIFT + 127)), lambda m: chr(ord(m.group(0)) - SHIFT), text)
 
 
+@functools.lru_cache(maxsize=8)                  # one text is asked of once for each line that prints
 def pieces(text):
     """[a command's words, what separates it from the next, the next's words ...] of a shifted text; 2>&1 is no separator."""
-    return re.split(r"([;&|()\n]+|[<>]+)", re.sub(r"\d*>&(?:\d|-)", " ", text).replace("&>", ">").replace("|&", "|"))
+    return tuple(re.split(r"([;&|()\n]+|[<>]+)", re.sub(r"\d*>&(?:\d|-)", " ", text).replace("&>", ">").replace("|&", "|")))
 
 
 def runs_it(text, words, after):
@@ -415,17 +417,25 @@ def runs_it(text, words, after):
         else:
             break
     files = {os.path.basename(plain(re.sub(r"['\"\\]", "", f))) for f in files} - {"", "null"}
+    if not files:
+        return False
+    runners, handed = what_runs(text)
+    if any(f in p for f in files for p in runners) or any(f in p and p != words for f in files for p in handed):      # sh r.sh; cat r.sh | bash
+        return True
+    if any(re.search(r"\bimport\b[^\n]*\b%s\b" % re.escape(f[:-3]), plain(p)) for f in files if f.endswith(".py") for p in runners):
+        return True
+    return any(SETS_UP.search(f) or not A_TEXT.search(f) for f in files) and any(RUNS_ALL.search(p) for p in runners)
+
+
+@functools.lru_cache(maxsize=8)
+def what_runs(text):
+    """-> (each command of a shifted text that may run a file it is given, each that only reads one but is piped to such a command)."""
     parts = pieces(text)
-    others = [p for sep, p in zip([""] + parts[1::2], parts[::2]) if ">" not in sep and p != words]
-    for n in range(0, len(parts), 2):                        # cat r.sh | bash
-        if any(f in parts[n] for f in files) and parts[n] != words and any(
-                sep == "|" and (name_of(p.split()) not in READS or re.search(r"\b(?:xargs|parallel)\b", p)) for sep, p in piped(parts[n + 1:])):
-            return True
-    if any(f.endswith(".py") and re.search(r"\bimport\b[^\n]*\b%s\b" % re.escape(f[:-3]), plain(p)) for f in files for p in others):
-        return True
-    if any(SETS_UP.search(f) or not A_TEXT.search(f) for f in files) and any(RUNS_ALL.search(p) and name_of(p.split()) not in READS for p in others):
-        return True
-    return any(f in p and name_of(p.split()) not in READS for f in files for p in others)
+    seps = ("",) + parts[1::2]
+    runners = [p for sep, p in zip(seps, parts[::2]) if ">" not in sep and p.strip() and name_of(p.split()) not in READS]
+    handed = [parts[n] for n in range(0, len(parts), 2) if any(
+        sep == "|" and (name_of(p.split()) not in READS or re.search(r"\b(?:xargs|parallel)\b", p)) for sep, p in piped(parts[n + 1:n + 21]))]
+    return runners, handed
 
 
 def piped(after):
@@ -485,14 +495,14 @@ def quiet(text):
     parts = [shifted(p) for p in flat(text)]
     whole = "\n".join(parts)
     for at, part in enumerate(parts):
-        for m in re.finditer(r"([^\n]*)\n\0(\d+)\0", part):
-            some = pieces(m.group(1))
+        for m in re.finditer(r"\n\0(\d+)\0", part):
+            some = pieces(part[part.rfind("\n", 0, m.start()) + 1:m.start()])
             owner = next((n for n in range(0, len(some) - 1, 2) if some[n + 1].startswith("<<") and some[n + 1] != "<<<"), 0)
             while owner and re.search("[<>]", some[owner - 1]):       # cat > a <<EOF
                 owner -= 2
             name = name_of(some[owner].split())
             if name in ("git", "gh") or name in ("cat", "tee") and not at and not re.search(r"\b(?:xargs|parallel)\b", some[owner]) and not runs_it(whole, some[owner], some[owner + 1:]):
-                drop(int(m.group(2)))
+                drop(int(m.group(1)))
     parts = [hushed(p, whole, bool(at)) for at, p in enumerate(parts)] + run
     text = plain("\n".join([parts[0]] + ["(%s)" % p.strip() for p in parts[1:] if p.strip()]))
     return re.sub(r"\0(\d+)\0", lambda m: kept[int(m.group(1))], text)
@@ -562,7 +572,7 @@ def past_bracket(text, n):
 def hushed(text, whole, handed=False):
     """A shifted text without its messages, its patterns and its printed words. handed: it stands in a $(...), which hands what it
     prints to the command round it."""
-    parts = pieces(text)
+    parts = list(pieces(text))
     for n in range(0, len(parts), 2):
         if n and re.search("[<>]", parts[n - 1]):            # a redirection's file, and what little stands behind it
             continue

@@ -52,7 +52,7 @@ class Suites(I.Release2):
         self.assertIn("starting something again", out)
         with restarts.worker(self.config(), "together") as got:
             self.assertTrue(got)
-            code, out = self.kit_cmd("v2", "--yes")
+            code, out = self.kit_cmd("v2.2.0", "--yes")
         self.assertEqual(code, 2, out)
         self.assertIn("a step of putting the factory together", out)
 

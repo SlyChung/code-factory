@@ -123,8 +123,9 @@ class Seen:
             if line.strip() and not line.startswith(("import ", "import\t", "#")):
                 self.beyond(where, path, os.path.join(os.path.dirname(path), line.strip()))
         for port, whose in self.found.ports.items():
-            for m in re.finditer(r"([\w.-]+|\[[0-9a-fA-F:.]+\]):%d(?!\d)" % port, text):
-                if reaching.is_here(m.group(1)):
+            for m in re.finditer(r":%d(?!\d)" % port, text):
+                host = re.search(r"(?:[\w.-]{1,200}|\[[0-9a-fA-F:.]{1,60}\])$", text[max(0, m.start() - 200):m.start()])
+                if host and reaching.is_here(host.group(0)):
                     self.leads.append("%s: %s:%d calls port %d, %s" % (where, path, text.count("\n", 0, m.start()) + 1, port, whose))
         for line, closed, what in names(self.found, text):
             self.leads.append("%s: %s:%d names %s, %s" % (where, path, line, closed, what))

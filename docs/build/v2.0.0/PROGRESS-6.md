@@ -222,3 +222,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   crashes the rule; what `$(echo ...)` hands on, a search that follows links with no folder named, and a server on another factory's port are judged. A
   command in a container or on another machine is not this machine's. `put-together` run again with the millwright busy has it told later; a monitor port
   out of range is said. Decided: the rule on commands is held to the list in `bin/tests/test_v2_0_0_reach.py` (OPEN Q45).
+- 2026-12-30 part 6, K2, review 19: 4 findings, all fixed, each test failing first. The way back of a first install that stopped before the vault's first
+  commit no longer fails; three searches that took time by the square of a long line's length (two in the fence's rule, one in `factory check reach`)
+  take it by the length: 60 KB in quotes is answered in a fifth of a second, it was 15; the refusal of an install beside a step is tested with a real release.

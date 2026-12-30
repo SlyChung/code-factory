@@ -6,6 +6,7 @@ import re
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -584,6 +585,19 @@ class TheList(Base):
         self.assertTrue(os.path.isfile(notes), "nor is what was in the vault before it")
     first = {"first": True}
 
+    def test_the_way_back_of_a_first_install_that_stopped_before_its_first_commit(self):
+        import wayback
+        config, kit = self.config(), os.path.join(self.tmp, "kit")
+        together.first_folders(config)
+        os.makedirs(kit)
+        for words in (["init", "-q"], ["-c", "user.name=o", "-c", "user.email=o@example.invalid", "commit", "-qm", "a", "--allow-empty"]):
+            together.run(["git", "-C", kit] + words)
+        with open(os.path.join(config.vault_dir, "Notes.md"), "w") as h:                  # nothing of the vault is under git yet
+            h.write("x")
+        folder = wayback.make_point(config, "v2.9.0", kit, [], [], [], lambda d: None, **self.first)[0]
+        wayback.restore(wayback.read_point(folder), folder, out=lambda *a: None)
+        self.assertTrue(os.path.isfile(os.path.join(config.vault_dir, "Notes.md")))
+
     def test_the_way_back_waits_for_a_step(self):
         import restarts
         import wayback
@@ -647,6 +661,15 @@ class TheReach(Base):
         self.assertEqual(led, [])
         for words in ("1 compiled files", "is not there: nothing in it is looked at", "works out as it runs"):
             self.assertTrue([b for b in blind if words in b], (words, blind))
+
+    def test_a_long_run_of_letters_is_read_in_time(self):
+        with open(os.path.join(self.shop, "store", "build.json"), "w") as h:
+            h.write('{"code": "%s", "at": "localhost:9471"}' % ("0f" * 100000))
+        with mock.patch.object(reachcheck.reaching, "of", lambda c, k: reach.Reach([], {9471: "the monitor of another factory"}, [])):
+            began = time.perf_counter()
+            said = " ".join(self.found()[0])
+        self.assertIn("calls port 9471", said)
+        self.assertLess(time.perf_counter() - began, 20)          # it took minutes, by the square of the run's length
 
     def test_each_thing_that_leads_there(self):
         store, site = os.path.join(self.shop, "store"), os.path.join(self.env, "lib", "site-packages")

@@ -802,7 +802,7 @@ def restore(point, folder, out=print, lost=()):
         for rel in _untracked(vault):             # a page the install wrote and did not commit
             if rel not in had:
                 os.remove(os.path.join(vault, rel))
-        if _git(vault, "status", "--porcelain").stdout.strip():
+        if _git(vault, "status", "--porcelain", "--untracked-files=no").stdout.strip():       # what was never committed is no change to commit
             r = _git(vault, "-c", "user.name=factory", "-c", "user.email=factory@localhost", "commit", "-q", "-a",
                      "-m", "way back: the vault as it was before the install of %s" % point["to"])
             if r.returncode != 0:
