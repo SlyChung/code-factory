@@ -271,3 +271,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   a page (the charter's line, one page's word count, `step` in the README's table), mended.
 - 2026-12-30 part 6, K2, review 40: 2 findings, both fixed, each test failing first. The millwright's own `settings.local.json` (an owner's "don't ask again") no
   longer stops the step `agents`, and a list that lies still while its session is up is gone on with by the timer (`together.go_on`).
+- 2026-12-30 part 6, K2, review 41: 2 findings, both fixed, each test failing first. A list that lies still is gone on with after an early `factory up` too, and the
+  scanner knows which options of `rg`, `ag`, `ack` and `fd` take a word, also in letters that stand together (`rg -nA 3 x`), so it finds the folder searched.

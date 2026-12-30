@@ -65,6 +65,7 @@ EVERYDAY = (
 
 # what a command only says, looks for, or does somewhere else: found by the reviews of the rule
 SAID = (
+    'rg -d 5 foo till', 'rg -nA 3 foo till', 'grep -rnA 3 foo till', 'grep -rne foo till', 'rg --color never foo till', 'fd --min-depth 2 foo till',
     'python3 -c "import glob; print(glob.glob(\'till/**/*.py\', recursive=True))"', 'rg -w foo till', 'rg -H foo till', 'rg -I foo till',
     'ag -w foo till', 'ack -w foo till', 'fd -e py . till', 'S=toyworks-shop; tmux capture-pane -p -t $S',
     'for s in toyworks-shop toyworks-vault; do tmux capture-pane -p -t $s | tail -3; done', 'cd till && ls */*', 'cd till && cat **/*.md',
@@ -136,7 +137,12 @@ SAID = (
     'ssh-keyscan -p 9471 h.invalid', 'echo "$(python3 -c \'print(f(1))\')"', 'echo "a (b) $(date \'+(%F)\') c"', "sed 's/foo w bar/x/' till/a.md",
     "awk '$1 > 3 {print}' till/a.md", 'case $x in a) echo 1;; b) ls till;; esac', 'echo "$(ls till | wc -l) files (all)"',)
 # and what opens something all the same
-OPENED = (
+SEARCHES = (                              # all of the room
+    # the 41st: an option's word taken for the pattern, and the pattern for the folder
+    'rg -d 5 foo', 'rg --threads 2 foo', 'rg --color never foo', 'rg --after-context 3 foo', 'rg -nA 3 foo', 'rg -r bar foo', 'grep -rnA 3 foo',
+    'grep -rne foo', 'ag --depth 5 foo', 'fd --min-depth 2 foo', 'rg -d 5 foo sub', 'rg --regexp=foo sub',
+)
+OPENED = SEARCHES + (
     'python3 -c "import glob; print(glob.glob(\'**/*.py\', recursive=True))"', 'node -e "glob(\'**/*.ts\')"', 'D=$(echo ../../other); ls $D',
     'F=$(echo ../../other/shop/a.md); cat $F', 'cat $(echo ../../other/shop/a.md)',
     "for f in $(printf '%s\\n' ../../other/shop/a.md); do cat $f; done", 'python3 manage.py runserver 9471', 'npx serve -l 9471 till',
@@ -207,7 +213,7 @@ INSIDE = {                                  # those of them that lead to what is
     'for f in */*; do cat $f; done', 'cp -t sub/old till/a.md', 'find sub -exec cp {} /tmp/x \\;', 'chmod -R 755 sub', 'grep -r foo *',
     'diff -r sub till', 'grep -r x', 'rm -rf $PWD/sub', 'git rm -r sub', 'git clean -fdx', 'git stash push sub/old', 'F=sub/old; cp $F .',
     'cp -r $X/old sub', "grep -r -E 'a|b' sub",
-}
+    *SEARCHES}
 
 
 class EachCommandInEachSetting(unittest.TestCase):

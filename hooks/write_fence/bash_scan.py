@@ -1203,8 +1203,9 @@ class Scanner:
 
     # -- individual commands -------------------------------------------------
 
-    def split_operands(self, args, options_with_value=()):
-        """Split words into (options, operands). `--` ends the options."""
+    def split_operands(self, args, options_with_value=(), together=False):
+        """Split words into (options, operands). `--` ends the options. `together`: letters may stand together, and the last take
+        the next word (`rg -nA 3 x`), where none before it takes the rest of its own."""
         options = []
         operands = []
         index = 0
@@ -1218,7 +1219,9 @@ class Scanner:
                 finished = True
             elif raw.startswith("-") and len(raw) > 1:
                 options.append(word)
-                if raw in options_with_value and index + 1 < len(args):
+                takes = raw in options_with_value or together and raw[1:].isalpha() and "-" + raw[-1] in options_with_value and not any(
+                    "-" + letter in options_with_value for letter in raw[1:-1])
+                if takes and index + 1 < len(args):
                     options.append(args[index + 1])
                     index += 1
             else:
@@ -1659,14 +1662,21 @@ class Scanner:
             "-e", "-f", "-m", "-A", "-B", "-C", "--include", "--exclude", "--exclude-dir", "--include-dir", "-d", "-D",
             "--regexp", "--file", "--max-count", "--label",             # grep's -E, -w, -x, -I, -L and -H take no word
         ) if name in ("grep", "egrep", "fgrep", "zgrep") else (
-            "-e", "-f", "-m", "-A", "-B", "-C", "-g", "--glob", "--iglob", "-t", "--type", "-T", "--type-not", "-E", "--max-depth", "--ignore-file",
-            "--sort", "--regexp", "--file", "--max-count", "-j", "-M", "--ignore", "--ignore-dir",
-        ) if name in ("rg", "ag", "ack") else (
+            "-e", "-f", "-m", "-A", "-B", "-C", "-g", "--glob", "--iglob", "-t", "--type", "-T", "--type-not", "-E", "--encoding", "-d", "--max-depth",
+            "--maxdepth", "--ignore-file", "--sort", "--sortr", "--regexp", "--file", "--max-count", "-j", "--threads", "-M", "--max-columns", "-r",
+            "--replace", "--after-context", "--before-context", "--context", "--color", "--colors", "--engine", "--max-filesize", "--pre",
+            "--pre-glob", "--type-add", "--type-clear", "--path-separator", "--context-separator", "--field-match-separator",
+            "--field-context-separator", "--dfa-size-limit", "--regex-size-limit", "--hyperlink-format", "--hostname-bin",
+        ) if name == "rg" else (
+            "-e", "-f", "-m", "-A", "-B", "-C", "-g", "-t", "--type", "-T", "--max-count", "--ignore", "--ignore-dir", "--ignore-file", "-G", "-W",
+            "--width", "--depth", "--workers", "-p", "--path-to-ignore", "--pager",
+        ) if name in ("ag", "ack") else (
             "-e", "--extension", "-t", "--type", "-E", "--exclude", "-d", "--max-depth", "-S", "--size", "-c", "--color", "-j", "-x", "-X", "--ignore-file",
+            "--threads", "--min-depth", "--exact-depth", "--changed-within", "--changed-before", "-o", "--owner", "--max-results", "--format",
         ) if name in ("fd", "fdfind") else (
             "-e", "-f", "-m", "-A", "-B", "-C", "--include", "--exclude", "--exclude-dir", "--include-dir", "-d", "-D",
             "--regexp", "--file", "--max-count", "--label", "-g", "--glob", "-t", "--type", "-T", "--type-not", "-E", "-x", "-X", "-L", "--max-depth", "-I", "--ignore-file", "-w", "--width", "--sort", "-H",
-        ))
+        ), together=name in ("grep", "egrep", "fgrep", "zgrep", "rg", "ag", "ack", "fd", "fdfind"))
 
         if name in ("ls", "dir", "vdir"):
             recursive = any(re.fullmatch(r"-[a-zA-Z]*R[a-zA-Z]*", word.raw) or word.raw == "--recursive" for word in options)
@@ -1685,7 +1695,8 @@ class Scanner:
                 if word.raw == "-d" and index + 1 < len(options) and options[index + 1].raw == "recurse":
                     recursive = True
             has_pattern_option = any(
-                word.raw in ("-e", "-f", "--regexp", "--file") or word.raw.startswith(("--regexp=", "--file=")) for word in options
+                word.raw in ("--regexp", "--file") or re.fullmatch(r"-[a-zA-Z]*[ef]", word.raw) or word.raw.startswith(("--regexp=", "--file="))
+                for word in options
             )
             paths = operands if has_pattern_option else operands[1:]
             if recursive and not paths and cwd is not None:
@@ -1695,7 +1706,8 @@ class Scanner:
             return
 
         if name in ("rg", "ag", "ack"):
-            has_pattern_option = any(word.raw in ("-e", "-f", "--regexp", "--file", "--files") for word in options)
+            has_pattern_option = any(word.raw in ("--regexp", "--file", "--files") or re.fullmatch(r"-[a-zA-Z]*[ef]", word.raw)
+                                     or word.raw.startswith(("--regexp=", "--file=")) for word in options)
             paths = operands if has_pattern_option else operands[1:]
             if not paths and cwd is not None:
                 paths = [Word(cwd, cwd, cwd, False, False, False)]

@@ -51,7 +51,8 @@ PATTERNS = {"-e", "--regexp", "--expression"}                # a pattern given b
 PROGRAMS = {"-f", "--file", "--from-file", "--files"}        # none stands among the words
 TAKE_ONE = {"grep": "-A -B -C -m -d -D --include --exclude --exclude-dir --max-count --context --after-context --before-context",
             "ag": "-A -B -C -m -G -p --ignore --ignore-dir --depth --max-count", "ack": "-A -B -C -m --type --ignore-dir --max-count",
-            "rg": "-A -B -C -m -g -t -T -j -M -r -E --glob --iglob --type --type-not --max-count --context --sort --max-depth --color --replace",
+            "rg": "-A -B -C -m -g -t -T -j -M -r -E --glob --iglob --type --type-not --max-count --context --sort --max-depth --color --replace -d --threads --max-columns --after-context --before-context "
+                  "--sortr --colors --engine --encoding --max-filesize --type-add --pre-glob",
             "sed": "-l", "awk": "-F -v", "jq": "--indent --arg --argjson", "find": ""}       # and those whose word is no pattern
 LOOKERS = {"grep": "grep", "egrep": "grep", "fgrep": "grep", "zgrep": "grep", "rg": "rg", "ag": "ag", "ack": "ack", "sed": "sed", "gsed": "sed",
            "awk": "awk", "gawk": "awk", "mawk": "awk", "nawk": "awk", "jq": "jq"}

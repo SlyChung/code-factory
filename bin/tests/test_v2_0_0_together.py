@@ -573,6 +573,9 @@ class TheList(Base):
         self.assertEqual([look(t) for t in (90060.0, 90960.0)], [together.REMINDERS, together.REMINDERS + 1], "it moved: a new spell")
         together.write_state(config, {"begun": 1000.0, "asked": "fences", "steps": {"folders": {"t": 2000.0}}})
         self.assertEqual(look(200000.0), together.REMINDERS + 1, "the kit's turn, not the millwright's")
+        together.write_state(config, {"begun": 200000.0, "steps": {}})
+        with mock.patch.object(restarts, "was_running", lambda c: {"agents": ["millwright"]}), mock.patch.object(restarts, "watcher_down", lambda *a: None):
+            self.assertEqual(look(201000.0), together.REMINDERS + 2, "the owner typed factory up before the list was done")
 
     def test_a_letter_about_a_repair_is_told_too(self):
         """No watcher runs before the owner's first start, and the millwright ended its turn to wait for that letter."""
