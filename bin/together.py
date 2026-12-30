@@ -1006,10 +1006,11 @@ def step_environments(config):
     rooms = [s for s in config.agents if config.env_name(s)]
     if not rooms:
         return ["no room has one"]
-    failed = []                                    # one at a time: each has the time of one agent's start
+    failed, mended = {}, set()                     # one at a time: each has the time of one agent's start
     for stem in rooms:
         code, said = restarts.factory_up(config, ["envs", "--create", stem])
-        failed += ["%s: %s" % (stem, said)] if code else []
+        if code:
+            failed[stem] = said
     import factory_up_settings
     logs = factory_up_settings.log_dir(config.launcher["env_log_dir"])
     half = [s for s in rooms if config.agents[s]["env"] == "auto" or os.path.exists(os.path.join(logs, config.env_name(s) + ".log"))]
@@ -1017,14 +1018,19 @@ def step_environments(config):
     if half:
         for stem in half:
             code, said = restarts.factory_up(config, ["envs", "--repair", stem])
-            failed = [f for f in failed if not f.startswith(stem + ": ")] + (["%s: %s" % (stem, said)] if code else [])
+            if code:
+                failed[stem] = said
+            else:
+                mended.add(stem)
     there = fleetagent.conda_envs()
     r = subprocess.run([os.path.join(BIN, "factory-up"), "envs"], capture_output=True, text=True, stdin=subprocess.DEVNULL,
                        env=dict(os.environ, FACTORY_TOML=config.path))
     bad = [ln.split()[0] for ln in r.stdout.splitlines() if ln.split() and ln.split()[-1] in ("missing", "INCOMPLETE")]
     bad += [s for s in rooms if config.env_name(s) not in there and s not in bad]
+    failed = {s: said for s, said in failed.items() if s in bad or s not in mended}       # `--repair` says nothing of one that is not there
     if failed or r.returncode or bad:
-        raise Wrong("the environment of %s is not whole: %s" % (", ".join(sorted(set(bad))) or "a room", "; ".join(failed) or "factory envs shows it"))
+        raise Wrong("the environment of %s is not whole: %s" % (", ".join(sorted(set(bad) | set(failed))) or "a room", "; ".join(
+            "%s: %s" % one for one in failed.items()) or "factory envs shows it"))
     return [", ".join("%s (%s)" % (config.env_name(s), s) for s in rooms)]
 
 

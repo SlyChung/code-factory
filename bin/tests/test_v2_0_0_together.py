@@ -644,7 +644,7 @@ class TheList(Base):
         with mock.patch.object(restarts, "factory_up", lambda c, args, env=None: (0, "") if "--repair" in args or "dock" in args else (124, "did not end")), \
                 mock.patch.object(fleetagent, "conda_envs", lambda: {config.env_name("dock")}), \
                 mock.patch.object(together.subprocess, "run", lambda *a, **k: mock.Mock(returncode=0, stdout="shop x missing\ndock y complete\n")):
-            with self.assertRaisesRegex(together.Wrong, "environment of shop is not whole"):
+            with self.assertRaisesRegex(together.Wrong, "environment of shop is not whole: shop: did not end"):
                 together.step_environments(config)
         with mock.patch.object(restarts, "factory_up", lambda c, args, env=None: (124, "did not end") if "shop" in args else (0, "")), \
                 mock.patch.object(fleetagent, "conda_envs", lambda: {config.env_name(s) for s in config.agents}), \
@@ -970,6 +970,12 @@ class TheReach(Base):
             self.put(os.path.join(objects, "info", "alternates"), os.path.relpath(self.closed + "/shop/.git/objects", objects) + "\n")
             self.assertIn("reads the objects of a repository in", " ".join(self.found()[0]))
             os.remove(os.path.join(store, ".git", "objects", "info", "alternates"))
+        with self.subTest("a submodule's own settings, and whose objects it reads"):
+            own = os.path.join(store, ".git", "modules", "lib", "x")
+            self.put(os.path.join(own, "config"), "[remote]\n\turl = %s/shop\n" % self.closed)
+            self.put(os.path.join(own, "objects", "info", "alternates"), self.closed + "/shop/.git/objects\n")
+            self.assertEqual(len(self.found()[0]), 2)
+            shutil.rmtree(os.path.join(store, ".git", "modules"))
         with self.subTest("a worktree"):
             self.put(os.path.join(self.shop, "tree", ".git"), "gitdir: %s/shop/.git/worktrees/tree\n" % self.closed)
             self.assertEqual(len(self.found()[0]), 1)

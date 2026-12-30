@@ -256,3 +256,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30 part 6, K2, review 32: 1 finding, fixed, its test failing first (6 commands). What a command in a container or on another machine names is not
   this machine's; what is mounted or copied into it is.
 - 2026-12-30 part 6, K2, review 33: 1 finding, fixed, its test failing first. A step that passed is not asked for again while one before it fails.
+- 2026-12-30 part 6, K2, review 34: 2 findings, both fixed, each test failing first. `factory check reach` reads each submodule's own settings and alternates;
+  why a room's environment was not made is kept in the step's line.

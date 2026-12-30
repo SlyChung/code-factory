@@ -36,6 +36,8 @@ NAMED = ("makefile", "gnumakefile", "dockerfile", "justfile", "procfile", "rakef
          "deploy_crontab.txt", ".envrc", ".npmrc", ".gitmodules", ".mcp.json")
 COMPILED = (".so", ".dylib", ".dll", ".pyc", ".a", ".o", ".jar", ".class", ".wasm", ".exe")
 
+GIT_CONFIG = re.compile(r"/\.git/(?:modules/.+/)?config$")             # a repository's own, and each of its submodules'
+
 
 def walk(top, skip=()):
     """Every file and link below a folder, never through a link, git's objects and `skip` left out. -> (paths, folders nobody
@@ -44,7 +46,7 @@ def walk(top, skip=()):
     for d, dirs, files in os.walk(top, onerror=lambda e: blind.append(e.filename or top)):
         links = [n for n in dirs if os.path.islink(os.path.join(d, n))]
         dirs[:] = sorted(n for n in dirs if n not in links and n != "__pycache__" and os.path.join(d, n) not in skip and not (
-            os.path.basename(d) == ".git" and n in ("objects", "lfs", "logs")))
+            "/.git/" in d + "/" and n in ("objects", "lfs", "logs")))
         out += [p for p in (os.path.join(d, n) for n in links + files) if p not in skip or os.path.islink(p)]
         if len(out) > WALK:
             return out[:WALK], blind, True
@@ -76,8 +78,8 @@ def runs(path):
     if name.endswith(RUNS) or name in NAMED or name.startswith(("dockerfile", "makefile", "requirements", "constraints")):
         return True
     try:
-        return bool(os.stat(path).st_mode & 0o111) or "/.git/hooks/" in path or path.endswith(
-            ("/.git", "/.git/config"))            # a worktree's .git is a file
+        return bool(os.stat(path).st_mode & 0o111) or "/.git/hooks/" in path or path.endswith("/.git") or bool(
+            GIT_CONFIG.search(path))              # a worktree's .git is a file
     except OSError:
         return False
 
@@ -170,7 +172,7 @@ class Seen:
         paths, blind, more = walk(top, {p for p, _ in self.found.paths if reaching.under(p, top)})
         self.compiled = unread = 0
         for path in paths:
-            if path.endswith("/.git/config"):        # git's objects are not walked: whose others it reads is
+            if GIT_CONFIG.search(path):              # git's objects are not walked: whose others it reads is
                 borrowed = os.path.join(os.path.dirname(path), "objects", "info", "alternates")
                 self.borrows(where, borrowed)
             if os.path.islink(path):
