@@ -125,6 +125,34 @@ class TheOwners(Delivered):
         self.look(NOW + 2 * LOOK)
         self.assertTrue(self.far.tasks[0]["done"])
 
+    def test_one_that_is_over_and_open_again_after_afresh_is_no_second_letter(self):
+        self.task()
+        self.look()
+        self.says("took", "d1", kind="vault")
+        self.look(NOW + LOOK)
+        self.assertEqual(self.state(), "closed")
+        self.D.forget(self.config())
+        self.far.tasks[0]["done"] = False
+        for n in (2, 3):
+            self.look(NOW + n * LOOK)
+        self.assertEqual((len(self.letters()), self.state()), (1, "closed"))
+        self.far.tasks[0]["notes"] = "another text"
+        self.look(NOW + 4 * LOOK)
+        self.assertEqual((len(self.letters()), self.state()), (2, "filed"))
+
+    def test_a_halt_that_comes_during_the_pass_stops_what_is_left(self):
+        import halt
+        for n in range(3):
+            self.task(text="document %d" % n)
+        halted = []
+        self.far.before = lambda name: halted.append(name)
+        with mock.patch.object(halt, "read", lambda config: {"t": NOW} if len(halted) > 1 else None):
+            self.look()
+        self.assertEqual(self.letters(), [], halted)
+        self.far.before = None
+        self.look(NOW + LOOK)
+        self.assertEqual(len(self.letters()), 3)
+
     def test_the_same_delivery_seen_twice_is_one_letter(self):
         self.task()
         for n in range(4):
@@ -503,7 +531,29 @@ class AnotherAgents(Delivered):
         self.look(NOW + LOOK + MIN)
         self.assertEqual((self.document(), self.notices()), (DOC.encode(), []))
         self.assertIn("posted by A Stranger, and let in by the owner", open(os.path.join(self.box(), self.letters()[0])).read())
-        self.assertIn("let in", self.refused("delivery", "d1", self.D.NO) + "let in")
+        self.refused("delivery", "d1", self.D.NO)
+
+    def test_a_name_or_a_title_that_may_not_go_out_is_left_out_and_the_rest_goes(self):
+        self.task(by="someone@example.invalid", title="Ask sam@example.invalid")
+        self.look()
+        self.look(NOW + MIN)
+        (_, notes), = self.notices()
+        self.assertNotIn("@", notes)
+        self.assertIn("factory desk accept d1 %s" % self.mark(), notes)
+        (row,) = self.A.waiting(self.config())
+        self.assertIn("someone@example.invalid", repr(row), "his own dashboard says who")
+
+    def test_after_afresh_one_he_declined_is_not_asked_about_again(self):
+        self.task(by="A Stranger")
+        self.look()
+        self.says("decline", "d1", self.mark(), kind=None)
+        self.D.forget(self.config())
+        for n in (1, 2, 3):
+            self.look(NOW + n * LOOK)
+        self.assertEqual((self.state(), len(self.D.read(self.config())["deliveries"]), self.notices()), ("declined", 1, []))
+        self.far.tasks[0]["notes"] = "another text"
+        self.look(NOW + 4 * LOOK)
+        self.assertEqual(self.state(), "held")
 
     def test_a_copy_damaged_after_his_yes_does_not_ask_him_again(self):
         self.task(by="A Stranger")

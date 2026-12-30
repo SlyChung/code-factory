@@ -22,7 +22,8 @@ class Desk(T.ReadFence):
     def test_its_four_commands_run(self):
         for command in ("factory desk jobs", "factory desk idle", "factory desk progress --text 'The clock is done.'",
                         "factory desk notice q4 --title 'Which clock?' --text 'It reads one of two; the shop needs one.'",
-                        "factory desk notice q4 --title 'a' --text 'b' && factory desk jobs"):
+                        "factory desk notice q4 --title 'a' --text 'b' && factory desk jobs",
+                        "factory desk progress --text 'the owner'\\''s clock isn'\\''t slow; it'\\''s done'"):
             with self.subTest(command=command):
                 self.allowed("desk", "Bash", {"command": command})
 
@@ -38,7 +39,8 @@ class Desk(T.ReadFence):
                         "factory desk", "python3 -c 'print(1)'", "factory desk jobs > %s" % self.P("desk/x"), "X=1 factory desk jobs",
                         "factory desk notice q4 --title 't' --text \"$(cat /etc/hostname)\"", "factory desk progress --text \"$HOME\"",
                         "factory desk jobs | tee x", "factory desk jobs < /etc/hostname",
-                        "factory desk progress --text /etc/*", "factory desk progress --text it\\'s$HOME'", "factory desk progress --text \"$(<x)\"", "./factory desk jobs", "echo 'unclosed", "sudo factory desk jobs"):
+                        "factory desk progress --text /etc/*", "factory desk progress --text it\\'s$HOME'", "factory desk progress --text 'it'\\''s '$HOME",
+                        "factory desk progress --text 'it'\\\\''s $HOME'", "factory desk progress --text 'it'\\''s'; ls", "factory desk progress --text \"$(<x)\"", "./factory desk jobs", "echo 'unclosed", "sudo factory desk jobs"):
             with self.subTest(command=command):
                 self.refused("desk", "Bash", {"command": command}, "DESK")
 

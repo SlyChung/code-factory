@@ -86,6 +86,15 @@ class OneNoticeAThing(Desk):
                      "Choices: the tick clock (the asker's default); the wall clock.", "Answer: on the factory's dashboard: Board, under To answer."):
             self.assertIn(line, notes)
 
+    def test_with_the_dashboard_off_it_names_the_command(self):
+        q, text = self.ask(), open(self.toml).read()
+        for off in ("enabled", "handled"):
+            with self.subTest(off=off):
+                with open(self.toml, "w") as h:
+                    h.write(text.replace("[monitor]\n", "[monitor]\n%s = false\n" % off))
+                item = self.D.items(self.config(), self.D.read(self.config()))["question " + q]
+                self.assertEqual(item["where"], 'in your own terminal: factory board answer %s "<your answer>"' % q)
+
     def test_ten_questions_in_a_minute_are_one_session_and_ten_notices(self):
         for n in range(10):
             self.b("ask", self.wo, "--to", "owner", "--question", "Question number %d?" % n, "--where", "the first read") if n == 0 else \
@@ -281,6 +290,25 @@ class TheSession(Desk):
         self.turn(NOW + 60 * MIN, shut=True)
         self.assertEqual(len(self.cards()), 1)
 
+    def test_one_look_that_does_not_find_it_loses_no_session(self):
+        self.ask()
+        self.turn()
+        self.turn(NOW + 2 * MIN)
+        self.running.clear()
+        self.turn(NOW + 7 * MIN)
+        self.running.add("desk")
+        self.turn(NOW + 8 * MIN)
+        self.assertEqual(self.stopped, [])
+        self.turn(NOW + 18 * MIN)
+        self.assertEqual(self.stopped, ["desk"], "its time was over")
+        self.turn(NOW + 34 * MIN)
+        self.assertEqual(len(self.started), 2)
+        self.running.clear()
+        self.turn(NOW + 40 * MIN)
+        self.turn(NOW + 41 * MIN)
+        self.assertNotIn("session", self.D.read(self.config()))
+        self.assertEqual(self.stopped, ["desk", "desk"], "and nothing of it is left behind")
+
     def test_a_session_of_the_owners_own_is_left_alone(self):
         self.running.add("desk")
         self.ask()
@@ -400,6 +428,21 @@ class Progress(Desk):
         self.turn(NOW + HOUR + 10 * MIN)
         self.assertEqual(len(self.far.lines), 1)
         self.turn(NOW + 25 * HOUR)
+        self.assertIn("goals finished: none", self.says("jobs"))
+
+    def test_words_for_what_the_line_before_told_meanwhile_are_not_taken(self):
+        self.turn()
+        self.far.stop()
+        self.goal("ready for review")
+        self.turn(NOW + MIN)
+        self.says("jobs")
+        self.says("progress", "--text", "The clock is finished.", now=NOW + MIN)
+        self.turn(NOW + 25 * HOUR)
+        self.assertRegex(self.says("jobs"), r"goals finished: .*p1-clock1")
+        self.far.start()
+        self.turn(NOW + 25 * HOUR + 10 * MIN)
+        self.assertEqual(len(self.far.lines), 1)
+        self.assertIn("is out now", self.no("progress", "--text", "The clock is finished.", now=NOW + 25 * HOUR + 11 * MIN))
         self.assertIn("goals finished: none", self.says("jobs"))
 
     def test_a_task_dropped_is_not_told_as_finished(self):

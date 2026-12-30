@@ -227,3 +227,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 K2 and K4, read again before the fifth review: 3 more, fixed, 3 of 60 tests fail on the commit before. A delivery stopped before its
   letter was there keeps its one package; a copy damaged after the owner's yes does not ask him again; a letter the vault filed with no word
   counts as "it has it", so its task is not left open. Now 35 desk, 60 deliveries, 15 answer routes, 86 of the pages' count: 0 failed.
+- 2026-12-29 K2 and K4, a quick run of c401c9ae: 10,738 run, 10,733 passed, 0 failed, 5 skipped (the same five).
+- 2026-12-30 K2 and K4, the fifth review: 7 findings, all real, fixed; 8 tests fail on the commit before (3 of 38, 4 of 64, 1 of 5). The desk's
+  session is not lost by one look; a halt stops a pass between two documents; an apostrophe can be written; a document over or declined is
+  known after a change of tracker; a name or a title that may not go out is left out; a line's news is not told twice; no dashboard named
+  where none is served.

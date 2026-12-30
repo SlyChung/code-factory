@@ -634,9 +634,10 @@ class Reader:
         if self.kind == "desk":
             for seen in scan.commands:
                 self.judge_desk_command(seen)
-            plain = re.sub(r"'[^']*'|\"((?:\\.|[^\"\\])*)\"", lambda m: re.sub(r"[^$`]", "", m.group(1) or ""), command, flags=re.S)
+            # an apostrophe between two quoted parts, \', is that one character: nothing is worked out
+            plain = re.sub(r"\\'|'[^']*'|\"((?:\\.|[^\"\\])*)\"", lambda m: re.sub(r"[^$`]", "", m.group(1) or ""), command, flags=re.S)
             if re.search(r"[*?\[{~$`\\]", plain):         # what the shell would work out: a variable, a file name pattern
-                raise Refusal("DESK", "the shell would work part of this out: write the text in single quotes, with no $, ` or \\")
+                raise Refusal("DESK", "the shell would work part of this out: write the text in single quotes, with no $, ` or \\, and an apostrophe as '\\''")
             # an unknown command's operands are "maybe_read": they are the words above, never opened
             if scan.unresolved or any(a.operation != "maybe_read" for a in scan.accesses) or not scan.commands:
                 raise Refusal("DESK", "the desk runs `factory desk` alone: no redirection, no pipe to a file, nothing worked out")
@@ -778,7 +779,7 @@ class Reader:
         if seen.args[:1] != ["desk"] or len(seen.args) < 2 or seen.args[1] not in DESK_COMMANDS:
             raise Refusal("DESK", "`factory %s`: the desk runs `factory desk %s`" % (" ".join(seen.args[:2]), "`, `factory desk ".join(DESK_COMMANDS)))
         if seen.assigned or seen.expanded:
-            raise Refusal("DESK", "a word of the command is worked out as it runs: write the text in single quotes, with no $, ` or \\")
+            raise Refusal("DESK", "a word of the command is worked out as it runs: write the text in single quotes, with no $, ` or \\, and an apostrophe as '\\''")
 
     def judge_vault_command(self, seen):
         name, args = seen.name, seen.args

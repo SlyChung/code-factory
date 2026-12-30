@@ -21,7 +21,8 @@ often on a telephone. **You plan nothing, decide nothing and never answer for th
 **A refusal names its reason: put that right and send it again.** After two refusals of one thing, leave it: the kit says it
 in its own words.
 
-**These four forms are all you can run, and you open no file.** Put the text in single quotes, with no `$` or backquote in it.
+**These four forms are all you can run, and you open no file.** Put the text in single quotes, with no `$`,
+backquote or backslash in it. An apostrophe is written `'\''`: `'the owner'\''s clock'`.
 
 ## A notice
 

@@ -108,12 +108,17 @@ def _item(key, kind, name, what, plain=False, **more):
     return out
 
 
+def _dashboard(config):
+    """Whether he can answer on the factory's dashboard: it is served, and its answers are on."""
+    return bool(config.monitor.get("enabled", True) and config.monitor.get("handled", True))
+
+
 def _asked(config):
     import owneranswers
-    out = []
+    out, dash = [], _dashboard(config)
     for r in owneranswers.on_board(config, letters=True) + owneranswers.in_vault(config, his=True):
-        at = "in Mail on the factory's dashboard" if r.get("letter") else (
-            "on the factory's dashboard: Board, under To answer" if config.monitor.get("handled", True) else
+        at = ("in Mail on the factory's dashboard" if dash else "with a reply to its letter in your factory mailbox") if r.get("letter") else (
+            "on the factory's dashboard: Board, under To answer" if dash else
             "in your own terminal: factory board %s %s \"<your answer>\"" % (
                 "gap answer" if r["kind"] == "gap" else "answer", r["id"]) if r["kind"] != "vault" else "with a letter to the vault")
         out.append(_item("%s %s" % (r["kind"], r["id"]), r["kind"], r["id"], r["text"], why=r["why"], holds=r["holds"],
@@ -134,15 +139,24 @@ def _runs(config):
     return out
 
 
-def _held_documents(config, got):
+def _held_documents(config, got, inside=False):
+    """inside: for the factory's own dashboard. Else a title or a name that may not go out is left out, and the rest goes."""
+    import outgoing
+    fits = lambda text: inside or not outgoing.refusal(config, text)  # noqa: E731
     out = []
     for did, d in got["deliveries"].items() if tracker._delivers(config) else ():
-        about = "\"%s\"%s" % (d["title"] or "no title", ", posted by %s" % d["by"] if d["by"] else ", from someone your tracker does not name")
+        about = "\"%s\"" % (d["title"] or "no title") if fits(d["title"] or "") else "A document whose title stays in the factory"
+        if not d["by"]:
+            about += ", from someone your tracker does not name"
+        elif fits(d["by"]):
+            about += ", posted by %s" % d["by"]
+        else:
+            about += ", posted by you" if _his(config, d["by"]) else ", posted by someone not in tracker.owners (the task says who)"
         if d["state"] == "held":
             out.append(_item("delivery " + did, "delivery", did, "%s, waits%s. It goes to the vault as a request of yours for the spec "
                              "only if you say so." % (about, ", changed since you were asked" if d.get("changed") else ""), plain=True,
-                             choices=[YES, NO], where="on the factory's dashboard, or in your own terminal: factory desk accept %s "
-                                                      "%s (or decline)" % (did, d["digest"][:MARK]), title="A document for the vault waits for your word"))
+                             choices=[YES, NO], where="%sin your own terminal: factory desk accept %s %s (or decline)" % (
+                                 "on the factory's dashboard, or " if _dashboard(config) else "", did, d["digest"][:MARK]), title="A document for the vault waits for your word"))
         elif d["state"] == "unread":
             out.append(_item("delivery " + did, "delivery", did, "%s, could not be taken whole: %s. It was not delivered; the kit "
                              "looks at it again." % (about, d.get("why")), plain=True, where="on the task itself",
@@ -344,6 +358,8 @@ def progress(config, words, now):
         now_ = line.get("shown")                  # what it read: more may have finished since, for the next line to tell
         if not now_:
             raise Refused("more has moved, or it was not shown to you: factory desk jobs shows the board as it is now")
+        if line.get("base") != _base(config, got):      # what it told of again has gone out meanwhile
+            raise Refused("the line before this one is out now: factory desk jobs shows what is left to tell")
         why = fault(config, words, progress_facts(now_), most=LINE_MAX)
         if why:
             raise Refused("not taken: " + why)
@@ -441,9 +457,11 @@ def desk_pass(config, now, running=None, start=None, stop=None, gate_shut=None):
     out, stem = keep_up(config, now), getattr(config, "desk_stem", None)
     if stem is None or stem not in config.on_demand():
         return out
+    import agentup
     import fleetwatch
     import floor
-    running = running or (lambda s: fleetwatch.fresh().is_running(config, s))
+    running = running or (lambda s: fleetwatch.fresh().is_running(config, s) or floor.session_holds(config, s) in (
+        agentup.CLAUDE, agentup.STOPPED))
     start = start or (lambda s, first: floor.session_start(config, s, first))
     stop = stop or (lambda s: floor.session_stop(config, s))
     gate_shut = gate_shut or (lambda: fleetwatch.starts_held(config, now))
@@ -453,12 +471,14 @@ def desk_pass(config, now, running=None, start=None, stop=None, gate_shut=None):
         up, since = running(stem), cur["since"]
         idle = (got.get("idle") or 0) >= since
         over = halt.elapsed(config, since, now) >= config.desk["session_minutes"] * 60
-        if up and not idle and not over:
+        young = not idle and halt.elapsed(config, since, now) < 120
+        if not idle and not over if up else young or not cur.get("missed"):
+            missed = not up and not young         # one look that did not find it is no end of it: the next one says
+            if missed != bool(cur.get("missed")):
+                with record(config) as r:
+                    r["session"] = dict(cur, missed=missed)
             return out
-        if up:
-            stop(stem)
-        elif not idle and halt.elapsed(config, since, now) < 120:      # one look that did not find it is no end of it
-            return out
+        stop(stem)                                # one that was not found too: nothing of it is left behind
         with record(config) as r:
             r.pop("session", None)
             r["left"] = now if waits else 0
@@ -548,6 +568,8 @@ def look(config, session, clock):
                     os.unlink(_doc_path(config, did))
         todo.sort(key=lambda did: got["deliveries"][did].get("lost") or 0)      # one that never answers goes last
     for did in todo:
+        if tracker._halted(config):               # the owner's halt, while this pass was under way
+            break
         try:
             line = _step(config, session, did, there.get(read(config)["deliveries"][did]["ref"]), clock)
         except tracker.Lost as why:
@@ -572,11 +594,18 @@ WITH_VAULT = ("filed", "taken", "unclosed", "refusing", "refused")
 
 
 def _again(config, did, sha):
-    """After a change of tracker, a task whose text the vault was sent already is that delivery, under its new id."""
+    """After a change of tracker, a task whose text the vault was sent, or he declined, is that delivery, under its new id."""
+    was = lambda d: d["prior"] if d["state"] in ("closed", "gone") and d.get("prior") else d["state"]  # noqa: E731
     with record(config) as got:
-        old = next((d for d in got["deliveries"].values() if d["ref"] is None and d["state"] in WITH_VAULT and d.get("digest") == sha), None)
-        if old is None:
+        mine = [d for d in got["deliveries"].values() if d["ref"] is None and d.get("digest") == sha and was(d) in WITH_VAULT + ("closed", "declined")]
+        if not mine:
             return False
+        old = min(mine, key=lambda d: was(d) not in WITH_VAULT)      # one still under way before one that is over
+        old["state"] = was(old)
+        for k in ("prior", "off"):
+            old.pop(k, None)
+        if old["state"] == "closed":
+            old["again"] = True                   # its task is open: another text there is another delivery
         new = got["deliveries"].pop(did)
         old.update(ref=new["ref"], id=new["id"], at=new["at"], silent=0, tries=0)
         if old["state"] == "unclosed":
@@ -627,7 +656,7 @@ def _step(config, session, did, row, clock):
             return "not taken: %s" % why if _now(config, did, state, state="unread", prior=was, why=str(why)) and state != "unread" else None
         sha = hashlib.sha256(data).hexdigest()
         if was == "new" and _again(config, did, sha):
-            return "with the vault already"
+            return "known already, by its text"
         by, title = _one_line(row["by"]), _one_line(row["title"])      # who it is now: a task may have changed hands
         mine = _his(config, by)
         if sha == d.get("digest") and (was in ("refused", "closed", "declined") or was == "held" and not mine):       # read again, and no other text
@@ -642,6 +671,8 @@ def _step(config, session, did, row, clock):
         if not (mine or yes):
             return "held: posted by %s" % (by or "no one the tracker names")
         state = "deliver"
+    if tracker._halted(config):                   # a halt that came while it was fetched
+        return None
     if state in ("deliver", "filing"):
         return _file(config, did, clock())
     if state == "filed" and os.path.lexists(os.path.join(config.correspondence, config.mailbox(config.vault_stem), config.layout["handled"],
@@ -835,7 +866,7 @@ def held(config):
     except (OSError, ValueError):
         return []
     return [dict(i, since=got["deliveries"][i["name"]].get("held"), mark=got["deliveries"][i["name"]]["digest"][:MARK])
-            for i in _held_documents(config, got) if i["choices"]]
+            for i in _held_documents(config, got, inside=True) if i["choices"]]
 
 
 def _silent(config, did, was, d, why):
@@ -858,6 +889,8 @@ def _close(config, session, did, d):
     if there.strip() and hashlib.sha256(there).hexdigest() != d["digest"]:      # what the vault has is not what is there now
         _now(config, did, "taken", state="new", package=None)
         return "changed since it was delivered: it is taken up again"
+    if tracker._halted(config):
+        return None
     line = "Delivered to the vault on %s." % tracker._when(config, d.get("filed") or d["taken"])
     more = line + (" It became the change order \"%s\"." % d["made"] if d.get("made") else " The vault has it.")
     try:
@@ -906,7 +939,8 @@ def show(config):
             if entry is not None and not item["plain"]:
                 entry["shown"] = digest(item)
         if got.get("line"):
-            got["line"]["shown"] = standing(board.load(config.vault_dir), _base(config, got))
+            base = _base(config, got)
+            got["line"].update(shown=standing(board.load(config.vault_dir), base), base=base)
         return shown(config, got)
 
 
