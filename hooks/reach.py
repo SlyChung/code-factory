@@ -23,13 +23,17 @@ TOOL_PATHS = {"Read": "file_path", "Write": "file_path", "Edit": "file_path", "M
 WORDS = re.compile(r"[\s=:;|&<>(),`@]+")
 END = r"(?![\w-]|\.[\w-])"                # where a path's name ends: /srv/old is no part of /srv/old.bak
 GOES_DOWN_NOT = ("cd", "pushd", "popd", "ls", "dir", "echo", "printf", "pwd", "stat", "test", "[", "[[", "mkdir", "dirname", "basename",
-                 "realpath", "readlink", "file", "which")       # given a folder, these leave what is in it alone
+                 "realpath", "readlink", "file", "which", "for", "select",
+                 "case", "export", "local", "declare", "unset", "read", "return", "exit")       # given a folder, these leave what is in it alone
 ANYTHING = {"/*", "/**", "/**/"}          # a comment's opening: no place is named
 UNKNOWN = re.compile(r"\$\([^()]*\)|`[^`]*`|\$\{[^}]*\}|\$\w+")       # what only the shell can say: any name
 FILLED = 500                              # values one word may take
 VARIABLE = re.compile(r"\$(?:\{(\w+)(?:\[[^\]]*\])?\}|(\w+))")
 BASES = 100                               # folders one command names, from each of which its other words are read
 HOST = re.compile(r"(\[?[0-9a-fA-F:]*::[0-9a-fA-F:.]*\]?|[\w.-]*)(:|,\s*|\s+)$")      # what stands before a port
+HEREDOC = re.compile(r"([^\n]*<<-?[ \t]*(['\"\\]?)(\w+)[^\n]*)\n(.*?)\n[ \t]*\3(?=\s|$)", re.S)
+SHELL = re.compile(r"\b(?:[bdkz]a?sh|sh|ssh|eval|source|xargs|tmux|crontab)\b|(?:^|[;&|(])\s*['\"]?\$|(?:^|\s)\.\s")       # what may run a text as commands
+CLOSED = "closed in factory.toml ([reach] closed)"
 
 
 class TooWide(Exception):
@@ -43,14 +47,18 @@ def under(path, base):
 class Reach:
     """paths: [(path, what it is)]; ports: {port: whose}; sessions: [(whose, its prefix, its sessions' names)]."""
 
-    def __init__(self, paths, ports, sessions, mine=(), own_prefix=""):
+    def __init__(self, paths, ports, sessions, mine=(), own_prefix="", theirs=(), ours=()):
+        """mine: what is always this factory's; ours: its own folders, which no path of `theirs` (another factory's) closes."""
         self.paths, self.ports, self.sessions, self.mine, self.own_prefix = paths, ports, sessions, list(mine), own_prefix
+        self.theirs, self.ours = set(theirs), list(ours)
+
+    def free(self, path, closed):
+        """Whether a path in `closed` is this factory's own all the same."""
+        return any(under(path, m) for m in self.mine) or closed in self.theirs and any(under(path, o) for o in self.ours)
 
     def holding(self, path):
         """What a path is in, or None."""
-        if any(under(path, m) for m in self.mine):
-            return None
-        return next((what for closed, what in self.paths if under(path, closed)), None)
+        return next((what for closed, what in self.paths if under(path, closed) and not self.free(path, closed)), None)
 
     def held_below(self, path):
         """What a folder holds, or None: a search of it would descend into that."""
@@ -141,7 +149,7 @@ def own_folders(config):
 def of(config, kit=None, planned=False):
     """-> this factory's Reach. One of its own folders that another factory names too (data they share) is not closed by that, unless
     it is only planned (planned: bin/together.py asks before there is a factory)."""
-    paths, ports, sessions = [(p, "closed in factory.toml ([reach] closed)") for p in config.closed], {}, []
+    paths, ports, sessions = [(p, CLOSED) for p in config.closed], {}, []
     for slug, entry in others(config):
         data = settings_of(entry)
         paths += places(slug, entry, data)
@@ -152,14 +160,15 @@ def of(config, kit=None, planned=False):
     ours = [] if planned else [p for d in own_folders(config) for p in (os.path.normpath(d), os.path.realpath(d))]
     paths = [(p, what) for n, (p, what) in enumerate(paths) if n < len(config.closed) or not any(under(q, o) for o in ours
                                                                                                      for q in (p, os.path.realpath(p)))]
-    seen, whole = set(), []
+    seen, whole, theirs = set(), [], set()
     for path, what in paths:                       # as it is written, and where it leads
         for p in (os.path.normpath(path), os.path.realpath(path)):
             if p not in seen and not under(config.root, p):      # a layout that names this factory's own folder closes nothing
                 seen.add(p)
                 whole.append((p, what))
+                theirs |= set() if what is CLOSED else {p}
     mine = [os.path.realpath(kit)] if kit else []            # a kit in another factory's folder is still this one's rules
-    return Reach(whole, ports, sessions, [m for m in mine if m not in seen], config.launcher["session_prefix"])
+    return Reach(whole, ports, sessions, [m for m in mine if m not in seen], config.launcher["session_prefix"], theirs, ours)
 
 
 def mentions(text, closed):
@@ -186,7 +195,7 @@ def glob_reaches(word, closed):
 def glob_refusal(reach, form, p):
     """Why a word with wildcards leads there: by its text, or by a link one of its names on the disk is."""
     for closed, what in reach.paths:
-        if glob_reaches(p, closed):
+        if glob_reaches(p, closed) and not reach.free(re.split(r"[*?\[]", os.path.normpath(p))[0].rstrip("/"), closed):
             return "%s may name %s, %s" % (form, closed, what)
     for n, got in enumerate(glob.iglob(p)):
         if n >= GLOBS:
@@ -281,17 +290,20 @@ def judged(reach, command, folders, home, scan, expand):
     bare = re.sub(r"(?<![\w$])~(?=/|\s|$)|\$\{HOME\}|\$HOME\b", lambda m: home, bare)
     bare = re.sub(r"(?<![\w$/.~])~[A-Za-z_][\w.-]*(?=/|\s|$)", lambda m: os.path.expanduser(m.group(0)), bare)      # ~somebody/
     folders = list(dict.fromkeys(f for f in folders if f))
-    given = values_in(bare)
-    open_ = re.sub(r"\$\([^()]*\)|`[^`]*`", "*", bare)            # what a command inside it prints: any name
+    said_here = HEREDOC.sub(lambda m: m.group(0) if SHELL.search(m.group(1)) or not m.group(2) and re.search(r"\$\(|`", m.group(4)) else
+                            m.group(1) + "\n", text)             # a heredoc's own text, but one a shell runs: no variable is set or used in it
+    said_here = re.sub(r"['\"\\]", "", said_here)
+    given = {k: v for k, v in values_in(said_here).items() if re.search(r"\$\{?%s\b" % k, said_here)}
+    open_ = re.sub(r"\$\([^()]*\)|`[^`]*`", "*", said_here)       # what a command inside it prints: any name
     whole = [v for w in dict.fromkeys(bare.split()) for v in filled(w, given)]
-    unknown = {UNKNOWN.sub("*", w) for w in whole if UNKNOWN.search(re.sub(r"\$\{?(?:OLD)?PWD\b\}?", "", w))}
-    unknown |= {v for w in set(open_.split()) - set(bare.split()) for v in filled(w, given)}
+    unknown = {UNKNOWN.sub("*", w) for w in (v for w in dict.fromkeys(said_here.split()) for v in filled(w, given)) if UNKNOWN.search(re.sub(r"\$\{?(?:OLD)?PWD\b\}?", "", w))}
+    unknown |= {v for w in set(open_.split()) - set(said_here.split()) for v in filled(w, given)}
     unknown = {w for w in unknown if "/" in w}               # one with nothing round it says nothing of where it leads
     whole += sorted(unknown)
     for closed, what in reach.paths:                                          # one with a space in it too
         for said in [bare] + [w for w in whole if "$" not in w]:
             for at in mentions(said, closed):
-                if not any(under(said[at:].split()[0], own) for own in reach.mine):
+                if not reach.free(said[at:].split()[0], closed):
                     return "it names %s, %s" % (closed, what)
     for folder in folders:
         why = path_refusal(reach, folder)
@@ -335,15 +347,9 @@ def judged(reach, command, folders, home, scan, expand):
         why = path_refusal(reach, a.path, not git and (a.recursive or a.operation in ("search", "delete", "modify")))
         if why:
             return why
-    for c in getattr(scan, "commands", None) or []:          # a folder that holds one, given to what goes down into it
-        looks = c.name in GOES_DOWN_NOT and not (c.name in ("ls", "dir") and any(re.fullmatch(r"-\w*R\w*|--recursive", a) for a in c.args))
-        for a in c.args if not looks and c.cwd else []:
-            for form in forms_of(a):
-                p = os.path.join(c.cwd, form)
-                if form not in ("", "/") and "\0" not in p and os.path.isdir(p):
-                    why = path_refusal(reach, p, True)
-                    if why:
-                        return why
+    why = down_refusal(reach, scan, bare, given, folders)
+    if why:
+        return why
     for said in [bare] + [" ".join(filled(w, {k: [v] for k, v in chosen.items()})[0] for w in bare.split()) for chosen in one_each(given)]:
         why = port_refusal(reach, said)
         for part in re.split(r"[;&|\n()]+", said) if not why else []:
@@ -352,6 +358,32 @@ def judged(reach, command, folders, home, scan, expand):
             why = why or at is not None and session_refusal(reach, words[at + 1:])
         if why:
             return why
+    return None
+
+
+def down_refusal(reach, scan, bare, given, folders):
+    """Why a folder that holds a closed path is given to a command that goes down into it, or None."""
+    asked = [(c.name, c.args, [c.cwd]) for c in getattr(scan, "commands", None) or [] if c.cwd]
+    for part in re.split(r"[;&|\n()]+", bare):              # with a variable in it, as its values: the scanner leaves those out
+        words = [re.sub(r"\$\{?(?:OLD)?PWD\b\}?", ".", w) for w in part.split()]
+        while words and words[0] in ("do", "then", "else", "!", "{", "time", "sudo", "exec", "command", "env", "nohup"):
+            words = words[1:]
+        if words and any("$" in w for w in words[1:]) and "=" not in words[0]:
+            asked.append((os.path.basename(words[0]), [v for w in words[1:] for v in filled(w, given)], folders))
+    for name, args, bases in asked:
+        if name == "git" and {"grep", "archive"} & set(args):       # the whole of where it runs, or what is named after --
+            args = args[args.index("--") + 1:] if "--" in args[:-1] else args + ["."]
+        elif name in GOES_DOWN_NOT and not (name in ("ls", "dir") and any(re.fullmatch(r"-\w*R\w*|--recursive", a) for a in args)):
+            continue
+        for form in (f for a in args for f in forms_of(a) if f not in ("", "/") and f not in ANYTHING and "\0" not in f):
+            for base in bases:
+                p = os.path.join(base, form)
+                for n, got in enumerate(glob.iglob(p) if any(c in form for c in "*?[") else [p]):
+                    if n >= GLOBS:
+                        raise TooWide("%s names over %d files" % (form, GLOBS))
+                    why = os.path.isdir(got) and path_refusal(reach, got, True)
+                    if why:
+                        return why
     return None
 
 

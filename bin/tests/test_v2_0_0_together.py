@@ -26,12 +26,13 @@ class Base(unittest.TestCase):
         for d in (self.root, self.closed, self.lib):
             os.makedirs(d)
 
-    def plan(self, more="", spaces='[spaces.store]\nroom = "shop"\ntest = "true"\n', rooms="[rooms.shop]\n[rooms.dock]\n", release="v2.0.0"):
+    def plan(self, more="", spaces='[spaces.store]\nroom = "shop"\ntest = "true"\n', rooms="[rooms.shop]\n[rooms.dock]\n", release="v2.0.0",
+             also_closed=()):
         path = os.path.join(self.root, "plan.toml")
         with open(path, "w") as h:
-            h.write('release = "%s"\n[project]\nname = "Toyworks"\n[owner]\nname = "Owner"\n%s%s[closed]\npaths = ["%s"]\n'
+            h.write('release = "%s"\n[project]\nname = "Toyworks"\n[owner]\nname = "Owner"\n%s%s[closed]\npaths = %s\n'
                     '[settings.ops]\ndispatch_dir = "%s"\nconda_envs_dir = "%s"\n%s' % (
-                        release, rooms, spaces, self.closed, self.lib, os.path.join(self.tmp, "envs"), more))
+                        release, rooms, spaces, json.dumps([self.closed] + list(also_closed)), self.lib, os.path.join(self.tmp, "envs"), more))
         return together.Plan(path)
 
     def config(self, **kw):
@@ -130,6 +131,27 @@ class ThePlan(Base):
             said = " ".join(self.refusals(self.plan(rooms="[rooms.shop]\n[rooms.dock]\n[folders]\n%s\n" % folders)))
             self.assertRegex(said, "are one inside the other|the kit's own records", folders)
         self.assertNotRegex(" ".join(self.refusals(self.plan())), "one inside the other|own records")
+
+    def test_the_kit_is_at_the_release(self):
+        import fleetkit
+        for at, said in (("a\nb\n", True), ("a\na\n", False)):
+            with mock.patch.object(fleetkit, "git_ok", lambda *a: mock.Mock(returncode=0, stdout=at)):
+                self.assertEqual("is not at v3" in " ".join(together.release_refusals("v3")), said)
+
+    def test_another_kit_s_factory_found_first(self):
+        import own_factory
+        with mock.patch.object(own_factory, "problem", lambda kit_bin: "it finds another"):
+            self.assertIn("it finds another", self.refusals(self.plan()))
+
+    def test_a_folder_that_has_another_factory_s_in_it(self):
+        other = os.path.join(self.tmp, "other")
+        os.makedirs(other)
+        with open(os.path.join(other, "factory.toml"), "w") as h:
+            h.write('[project]\nname = "Other"\nroot = "."\ndata_dir = "%s/data/b"\n' % self.tmp)
+        with open(os.path.join(self.lib, "factories.json"), "w") as h:
+            json.dump({"factories": {"other": {"root": other, "config": os.path.join(other, "factory.toml")}}}, h)
+        plan = self.plan(more="[settings.project]\ndata_dir = '%s/data'\n" % self.tmp)
+        self.assertIn("the data folder, %s/data, has the folder of another factory, other in it" % self.tmp, self.refusals(plan))
 
     def test_a_release_from_before_this(self):
         import fleetkit
@@ -517,6 +539,18 @@ class TheReach(Base):
             both = self.config(more="[settings.project]\ndata_dir = '%s'\n" % shared)
             self.assertIsNone(reach.of(both, KIT).holding(shared + "/x"))
             self.assertIsNotNone(reach.of(both, KIT, planned=True).holding(shared + "/x"))
+            inside = self.config(more="[settings.project]\ndata_dir = '%s/ours'\n" % shared)
+            found = reach.of(inside, KIT)
+            self.assertEqual((found.holding(shared + "/ours/x"), found.holding(shared + "/x") is None), (None, False))
+            self.assertIsNone(reach.text_refusal(found, "cat %s/ours/a %s/ours/*.csv" % (shared, shared), [self.shop], self.tmp))
+            self.assertIsNotNone(reach.text_refusal(found, "cat %s/a" % shared, [self.shop], self.tmp))
+
+    def test_what_is_closed_in_a_room_is_not_opened(self):
+        old = os.path.join(self.shop, "old")
+        self.put(os.path.join(old, "sub", "run.sh"), "cd %s\n. ../x.sh\n" % old)
+        self.put(os.path.join(self.shop, "goods.py"), "open('%s')\n" % old)
+        self.made = self.config(also_closed=[old, os.path.join(self.shop, "goods.py")])
+        self.assertEqual(self.found()[0], [])
 
     def test_another_factory_of_the_machine_is_closed_whole(self):
         other = os.path.join(self.tmp, "other")

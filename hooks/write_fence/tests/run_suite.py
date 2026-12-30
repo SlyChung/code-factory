@@ -3183,7 +3183,11 @@ def v2_0_0_reach():
                 "cat < ../../oth*/shop/a.md", "wc -l < ../../oth*/shop/a.md", "cat ../../$(echo other)/shop/a.md", "cat ../../`echo other`/shop/a.md",
                 "cat ../../$X/shop/a.md", "for d in %s other; do cat ../../$d/shop/a.md; done" % " ".join("a%d" % n for n in range(600)),
                 "python3 -c \"import http.client as h; h.HTTPConnection('localhost', port=9471)\"", "psql -h localhost -p 9471",
-                "cat %s/two-mail/x" % SB):
+                "cat %s/two-mail/x" % SB,
+                # the sixth: a folder that holds one, by a variable; git's own search
+                "D=sub; grep -r x $D", "D=sub; rm -rf \"$D\"", "for d in su*; do grep -r x $d; done", "D=%s && find $D -name '*.md' -exec cat {} +" % SB,
+                "git grep -n x", "cd %s && git grep --no-index x" % SB,
+                "bash <<'EOF'\nX=../../other\ncat $X/shop/a.md\nEOF", "$SHELL <<'EOF'\nX=../../other\ncat $X/shop/a.md\nEOF"):
         B("reach: %s" % cmd, b, cmd, 2, "REACH", cwd=P(b), **at)
     for cmd in ("cat notes.md", "cat ../../otherwise/a.md", "ls %s" % SB, "curl http://localhost:9473/", "git status",
                 "echo other", "ls %s/till/**/*.md" % P(b), "ls ../builders/till/**/*.md", "curl http://example.invalid:9471/", "head -n 9471 notes.md",
@@ -3192,7 +3196,8 @@ def v2_0_0_reach():
                 "cat > till/a.js <<'EOF'\n/**\n * words\n */\nEOF", "grep -n '/**' notes.md", "cat till%s/x" % theirs,
                 "git commit -m 'read app%s once' -- notes.md" % closed.replace(" ", "_"), "D=till; ls $D/x", "for f in till/*; do cat \"$f\"; done",
                 "curl http://localhost:8766/", "tmux capture-pane -p -t $TMUX_PANE", "for f in $(ls till); do cat till/$f; done",
-                "cat till/$X/a.md", "cat till/*", "echo $((9 + 1))"):
+                "cat till/$X/a.md", "cat till/*", "echo $((9 + 1))", "git grep -n x -- till", "D=till; ls -R $D",
+                "cat > till/a.html <<'EOF'\n%s\nEOF" % "\n".join("<div class=c%d>$class</div>" % n for n in range(520))):
         B("reach: as before: %s" % cmd, b, cmd, 0, cwd=P(b), **at)
     B("reach: with neither, nothing is closed", b, "cat %s/shop/a.md" % theirs, 0, cwd=P(b))
     set_window({"release": "v99", "agent": "millwright", "paths": [os.path.join(theirs, "a.md")], "expires_at": time.time() + 3600})
@@ -3234,7 +3239,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_put_together)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3430
+CHECKS = 3441
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

@@ -383,6 +383,10 @@ def release_refusals(release, kit=KIT):
         out.append("the kit at %s has no release %s (git -C %s fetch --tags)" % (kit, release, kit))
     elif fleetkit.git_ok("cat-file", "-e", "refs/tags/%s:bin/together.py" % release).returncode:
         out.append("the release %s is from before `factory put-together`, and cannot be installed by it" % release)
+    else:
+        at = fleetkit.git_ok("rev-parse", "HEAD^{commit}", "refs/tags/%s^{commit}" % release).stdout.split()
+        if len(at) != 2 or at[0] != at[1]:        # the first folders are made from what is checked out
+            out.append("the kit at %s is not at %s: git -C %s checkout %s, and run this again" % (kit, release, kit, release))
     return out
 
 
@@ -400,6 +404,10 @@ def refusals(plan, sessions=None, free=None, envs=None, kit=KIT):
     if not PLAIN.match(kit):
         out.append("the kit is in %s, which a timer's line cannot carry (letters, digits and _ . / - only)" % kit)
     out += release_refusals(plan.release, kit)
+    import own_factory
+    theirs = own_factory.problem(os.path.join(kit, "bin"))       # else no agent starts, once all is made
+    if theirs:
+        out.append(theirs)
     try:
         for slug, entry in reach.others(config):
             if rehearsal.nested(entry["root"], plan.root):
@@ -425,6 +433,7 @@ def refusals(plan, sessions=None, free=None, envs=None, kit=KIT):
                 held = closed.holding(p)
                 if held:
                     out.append("%s, %s, is in %s" % (what, p, held))
+                out += ["%s, %s, has %s in it" % (what, p, w) for q, w in closed.paths if q in closed.theirs and q != p and reach.under(q, p)]
         theirs = others_names(config)
         there = set(fleetagent.conda_envs() if envs is None else envs)
     except (OSError, ValueError) as problem:

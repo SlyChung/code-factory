@@ -44,7 +44,7 @@ def walk(top, skip=()):
         links = [n for n in dirs if os.path.islink(os.path.join(d, n))]
         dirs[:] = sorted(n for n in dirs if n not in links and n != "__pycache__" and os.path.join(d, n) not in skip and not (
             os.path.basename(d) == ".git" and n in ("objects", "lfs", "logs")))
-        out += [os.path.join(d, n) for n in links + files]
+        out += [p for p in (os.path.join(d, n) for n in links + files) if p not in skip or os.path.islink(p)]
         if len(out) > WALK:
             return out[:WALK], blind, True
     return out, blind, False
@@ -61,7 +61,7 @@ def names(found, text):
     for closed, what in found.paths:
         for at in reaching.mentions(text, closed):
             end = re.match(r"[^\s'\":;,)]*", text[at:]).group(0)
-            if not any(reaching.under(end, own) for own in found.mine):
+            if not found.free(end, closed):
                 out.append((text.count("\n", 0, at) + 1, closed, what))
     return sorted(set(out))
 
@@ -126,9 +126,9 @@ class Seen:
                 else:                                  # an import of its own room's, as often as not
                     self.blind.append("%s would lead to %s, by %s, were it run from %s" % (at, what, word, b))
 
-    def folder(self, where, top, wanted, skip=()):
-        """A folder's links, and the files `wanted` picks."""
-        paths, blind, more = walk(top, skip)
+    def folder(self, where, top, wanted):
+        """A folder's links, and the files `wanted` picks; what is closed in it is not opened."""
+        paths, blind, more = walk(top, {p for p, _ in self.found.paths if reaching.under(p, top)})
         self.compiled = unread = 0
         for path in paths:
             if path.endswith("/.git/config"):        # git's objects are not walked: whose others it reads is

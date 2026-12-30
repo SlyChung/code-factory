@@ -163,3 +163,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   what only the shell can tell counts as any name, and what is too wide to judge is refused, so the rule no longer waits for the next
   spelling. The timer starts a dead millwright also before there is a usage meter; a long step ends with a letter to him; the
   vault, the mail, the tools and the data folder are apart; a folder two factories share is closed to neither.
+- 2026-12-30 part 6, K2, review 6: 7 findings, all fixed, each test failing first (6 checks of the fence, 5 tests). What is closed inside a
+  room is not opened by `factory check reach`; a folder given by a variable is judged like one written out, and so is git's own
+  search; a heredoc's own text sets no variable; a factory keeps its own folders where another names one above them; the kit must
+  be at the plan's release, and the owner's shell must find this kit's `factory`, before anything is made. Fence suite 3,441.
