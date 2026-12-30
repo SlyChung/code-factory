@@ -295,3 +295,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   after "factory" the managed refusal takes for the owner's command; going back to a release from before the tracker names the
   delivery record as no key, and the documents on a line of their own. 5 new tests and 1 longer. Desk 59, deliveries 95, tracker
   reviews 144, read hook's desk 6, the fence's desk group 22, all passed.
+- 2026-12-30 K2 and K4, the eighteenth review: 4 findings, all real and fixed. A fault while the line of progress is worked out no
+  longer keeps the notices back; the MCP server serves nothing of a factory's tracker folder, by any file root; the vault's word on
+  a document is taken after its letter was filed too, until the task is closed; a refused `factory desk` command leaves none of its
+  words in the run log (the test that looked there read the wrong files, and reads the right ones now). 3 new tests and 1 longer, each
+  failing on the code before. Desk 60, deliveries 96, the MCP server's 117, all passed.

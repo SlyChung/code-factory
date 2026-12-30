@@ -850,6 +850,27 @@ class AnotherAgents(Delivered):
                 self.assertEqual((self.state(did), len(self.letters())), ("refused", 1))
                 self.assertEqual(len([l for l in self.far.lines if l.startswith(t["id"] + ":") and "it is a picture" in l]), 1)
 
+    def test_its_word_after_the_letter_is_filed_is_taken_until_the_task_is_closed(self):
+        for word in ("refuse", "took"):
+            with self.subTest(word=word):
+                self.settings(self.owners, trackers.INBOX + REFUSE)
+                self.anew()
+                self.far.tasks[:] = []
+                self.task()
+                self.look()
+                (letter,) = self.letters()
+                os.makedirs(os.path.join(self.box(), "handled"), exist_ok=True)
+                os.rename(os.path.join(self.box(), letter), os.path.join(self.box(), "handled", letter))
+                self.look(NOW + LOOK)
+                self.assertEqual((self.state(), self.far.tasks[0]["done"]), ("taken", False))
+                if word == "refuse":
+                    self.says("refuse", "d1", "--why", "it is a picture", kind="vault")
+                else:
+                    self.says("took", "d1", "--order", self.order(), kind="vault")
+                self.look(NOW + 2 * LOOK)
+                self.assertEqual((self.state(), self.far.tasks[0]["done"]), ("refused", False) if word == "refuse" else ("closed", True))
+                self.no(word, "d1", *(("--why", "x") if word == "refuse" else ()), kind="vault")
+
     def test_a_letter_a_way_back_took_out_is_delivered_again(self):
         self.task()
         self.look()

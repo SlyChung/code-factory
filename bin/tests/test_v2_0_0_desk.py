@@ -471,6 +471,16 @@ class TheSession(Desk):
         self.turn(NOW + 7 * MIN)
         self.assertEqual((self.stopped, len(self.started)), (["desk"], 2))
 
+    def test_a_fault_with_the_line_of_progress_silences_no_notice(self):
+        q = self.ask()
+        with mock.patch.object(self.D, "standing", side_effect=KeyError("a part of the record")):
+            for m in range(0, 70, 5):
+                with self.assertRaises(KeyError):
+                    self.turn(NOW + m * MIN)
+                self.T.flush(self.config(), NOW + m * MIN)
+            self.assertIn("nothing waits", self.says("jobs", now=NOW + 71 * MIN).replace("not read just now (KeyError): the line of progress", "nothing waits"))
+        self.assertEqual([t.split(" ")[0] for t, _ in self.cards()], [q])
+
     def test_no_session_is_started_for_what_cannot_be_read(self):
         q = self.ask()
         self.turn()
@@ -765,13 +775,17 @@ class ByItsSession(Desk):
         self.assertIn("factory desk notice %s" % q, r.stdout, r.stderr)
         r = run("desk", "notice", q, "--title", "Which clock?", "--text", "It reads one of two.")
         self.assertEqual(r.returncode, 0, r.stderr)
+        r = run("desk", "notice", "under the mat", "--title", "t", "--text", "w")
+        self.assertEqual((r.returncode, "under the mat" in r.stderr), (2, True), r.stderr)
         r = run("builders", "jobs")
         self.assertEqual((r.returncode, r.stdout), (2, ""))
         r = run("vault", "idle")
         self.assertEqual(r.returncode, 2)
         self.assertIn("is the desk's", r.stderr)
-        log = "".join(open(os.path.join(d, f)).read() for d, _, fs in os.walk(os.path.join(self.root)) for f in fs if f.endswith(".jsonl"))
+        log = "".join(open(os.path.join(d, f)).read() for d, _, fs in os.walk(os.path.join(self.root)) for f in fs if f.endswith((".log", ".jsonl")))
         self.assertNotIn("It reads one of two", log, "no free text in the run log")
+        self.assertNotIn("under the mat", log, "nor from a refusal")
+        self.assertIn("the desk's command was not taken", log)
 
 
 class WhoMay(Desk):

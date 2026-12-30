@@ -440,7 +440,7 @@ def outstanding(config, got, unread=()):
     """What waits for the desk's words, so no document: [(key, since)]; unread: kinds that cannot be read just now, so not
     worded either."""
     out = [(k, e["raised"]) for k, e in got["items"].items() if not e.get("said") and k.split(" ")[0] not in unread + ("delivery",)]
-    return out + ([("progress", got["line"]["raised"])] if got.get("line") and "question" not in unread else [])
+    return out + ([("progress", got["line"]["raised"])] if got.get("line") and not {"question", "progress"} & set(unread) else [])
 
 
 def _past(config, since, name, now):
@@ -485,19 +485,29 @@ def keep_up(config, now, broke=None):
             if entry.get("said") and (settled or entry.get("posted")):
                 _post(config, entry, item, now)
         if board.exists(config.vault_dir) and tracker.is_set(config) and "question" not in unread:
-            rec = board.load(config.vault_dir)
-            _undone(rec, got)
-            now_ = standing(rec, got.get("told") or {})
-            key = _line_due(config, got, now_, now)
-            if key is None:
-                got.pop("line", None)
-            elif (got.get("line") or {}).get("key") != key:
-                got["line"] = {"key": key, "raised": (got.get("line") or {}).get("raised", now)}
-            if got.get("line") and late(got["line"]["raised"]):
-                now_ = standing(board.load(config.vault_dir), _base(config, got))
-                _say(config, got, now_, progress_draft(now_), now)
-                out.append(("desk", "the line of progress said in the kit's own words"))
+            try:
+                out += _line(config, got, late, now)
+            except Exception as problem:          # the notices above are kept whatever is wrong with the line
+                broke.append((("progress",), problem))
     return out
+
+
+def _line(config, got, late, now):
+    """The line of progress brought up to now, and said when the desk has not for too long."""
+    import board
+    rec = board.load(config.vault_dir)
+    _undone(rec, got)
+    now_ = standing(rec, got.get("told") or {})
+    key = _line_due(config, got, now_, now)
+    if key is None:
+        got.pop("line", None)
+    elif (got.get("line") or {}).get("key") != key:
+        got["line"] = {"key": key, "raised": (got.get("line") or {}).get("raised", now)}
+    if not got.get("line") or not late(got["line"]["raised"]):
+        return []
+    now_ = standing(board.load(config.vault_dir), _base(config, got))
+    _say(config, got, now_, progress_draft(now_), now)
+    return [("desk", "the line of progress said in the kit's own words")]
 
 
 def prompt(config):
@@ -822,7 +832,7 @@ def _step(config, session, did, row, clock):
         box = os.path.join(config.correspondence, config.mailbox(config.vault_stem))
         here, done = [os.path.lexists(os.path.join(f, d["package"] + ".md")) for f in (box, os.path.join(box, config.layout["handled"]))]
         if done:
-            _now(config, did, "filed", state="taken", taken=clock(), away=None)
+            _now(config, did, "filed", state="taken", taken=clock(), away=None, unsaid=True)
             return "taken: the vault filed its letter"
         if here or not d.get("away"):             # in neither place at two looks: a way back took it out, or a hand
             _now(config, did, "filed", away=None if here else True)
@@ -970,11 +980,18 @@ WORDS = {"new": "not read yet", "held": "held for the owner's word", "accepted":
 HAS = ("filed", "taken", "unclosed", "closed", "refusing", "refused", "replaced")      # the states of one the vault was sent
 
 
+def _his_word(got, did):
+    """A delivery the vault may say something of: one it has, or one whose letter it filed first with no word, until its
+    task is closed."""
+    unsaid = (got["deliveries"].get(did) or {}).get("unsaid")
+    return _delivery(got, did, "filed", *(("taken", "unclosed") if unsaid else ()))
+
+
 def took(config, did, order, now):
     """The vault has it. order: the change order it wrote from it, unless the document is one itself."""
     import changeorder
     with record(config) as got:
-        d = _delivery(got, did, "filed")
+        d = _his_word(got, did)
         made = None
         if order:
             try:
@@ -987,16 +1004,19 @@ def took(config, did, order, now):
                 raise Refused("%s is no change order (method/change-orders.md)" % order)
             made = changeorder.headers(text).get("subject") or changeorder.called(rel)
         d.update(state="taken", made=made, taken=now)
+        d.pop("unsaid", None)
 
 
 def refuse(config, did, words, now):
     with record(config) as got:
-        d = _delivery(got, did, "filed")
+        d = _his_word(got, did)
         if not words.strip():
             raise Refused("say what is wrong with its form: --why \"<words>\"")
         if len(words.strip()) > WHY_MAX:
             raise Refused("%d characters, and the owner is shown at most %d: say each thing to put right in fewer" % (len(words.strip()), WHY_MAX))
         d.update(state="refusing", words=words.strip())
+        for k in ("unsaid", "tries", "why"):
+            d.pop(k, None)
 
 
 def answer(config, did, yes, now, since=None, mark=None):
@@ -1110,7 +1130,8 @@ def show(config, now):
                 _entry(got, key, item, now)["shown"] = digest(item)
         if got.get("line") and not any("question" in kinds for kinds, _ in broke):
             base = _base(config, got)
-            got["line"].update(shown=standing(board.load(config.vault_dir), base), base=base)
+            with contextlib.suppress(Exception):          # said below, and the watcher's to report
+                got["line"].update(shown=standing(board.load(config.vault_dir), base), base=base)
         return shown(config, got)
 
 
@@ -1132,8 +1153,11 @@ def shown(config, got):
         out += ["%s, %s" % (item["name"], KINDS[item["kind"]])] + ["  " + l.replace("\n", "\n    ") for l in facts(item)] + [
             "  say it: factory desk notice %s --title \"...\" --text \"...\"" % _word(item["name"]), ""]
     if got.get("line") and not any("question" in kinds for kinds, _ in broke):
-        now_ = got["line"].get("shown") or standing(board.load(config.vault_dir), got["told"])
-        out += ["the line of progress"] + ["  " + l for l in progress_facts(now_)] + ["  say it: factory desk progress --text \"...\"", ""]
+        try:
+            now_ = got["line"].get("shown") or standing(board.load(config.vault_dir), got["told"])
+            out += ["the line of progress"] + ["  " + l for l in progress_facts(now_)] + ["  say it: factory desk progress --text \"...\"", ""]
+        except Exception as problem:
+            out += ["not read just now (%s): the line of progress" % type(problem).__name__, ""]
     return out or ["nothing waits for words"]
 
 
@@ -1201,7 +1225,7 @@ def desk_body(argv, ctx):
         _, kind = board.caller(config)
         run(list(argv), config, kind, time.time())
     except (Refused, board.Refused) as why:
-        fleetlib.refuse(str(why))
+        fleetlib.refuse(str(why), log_reason="the desk's command was not taken")      # a refusal may say the words again
 
 
 def log_args(argv):
