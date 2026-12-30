@@ -68,4 +68,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30: reviews 19, 20 and 21, of that join: `outgoing.secret_files` looked for `.env` files in an agent's folder and one below it,
   and a space may be deeper, so a secret of its own could be sent to the tracker. Two fixes that named more places each left some out
   (a folder between, a worktree, a repository in another). Decided: every `.env` file anywhere in an agent's folder is read, but for
-  installed packages'; `docs/tracker.md` says so (1 test, failed on the code before).
+  installed packages'; `docs/tracker.md` says so (1 test, failed on the code before). Review 22: 4 findings on that; one further down
+  that is no text held back every notice, and is now passed over (1 test, failed on the code before); links, folders nobody can list and
+  what a retired agent left are limits, written in `docs/tracker.md`.

@@ -8,6 +8,7 @@ import http.client
 import io
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -197,6 +198,15 @@ class TheFirstReview(Base):
             with open(os.path.join(folder, ".env"), "w") as h:
                 h.write("DB_PASSWORD=plainwords%d\n" % n)
             self.assertIn("secret files", outgoing.refusal(self.config, "sign in with plainwords%d" % n) or "", at)
+
+    def test_an_odd_file_further_down_stops_nothing(self):
+        folder = os.path.join(self.tmp, "builders", "shop", "tests", "fixtures")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "bad.env"), "wb") as h:
+            h.write(b"A=\0\1")
+        self.assertIsNone(outgoing.refusal(self.config, "The shelf is up"))
+        shutil.copy(os.path.join(folder, "bad.env"), os.path.join(self.tmp, "builders", "shop", ".env"))
+        self.assertIsInstance(outgoing.refusal(self.config, "The shelf is up"), outgoing.Unread)
 
     def test_a_package_s_own_files_are_not_the_factory_s(self):
         folder = os.path.join(self.tmp, "builders", "shop", "node_modules", "kiln")

@@ -92,7 +92,11 @@ factory's own secret files or from a `.env` file (one whose name says it is a se
 an email address, a phone number, a host's address, a path into a home or data folder, or rows of data is not posted: it goes to your mailbox, which says what kind of thing was found.
 
 **Which `.env` files:** those at the top of the project's root and in the factory's tools folder, and every one in an agent's
-folder, however far down, except in `node_modules`, `site-packages`, `.git` and `__pycache__`.
+folder, however far down, except in `node_modules`, `site-packages`, `.git` and `__pycache__`, and past a link below its first
+level. Where one of those at the top of these folders, or one folder down, cannot be read, nothing is posted until it can;
+further down, one that cannot be opened, is no text or is over 4 MB is passed over: it is some test's own. A folder nobody
+can list is passed over too, and so is what a retired agent left behind: change its passwords, or move its `.env` files to
+an agent's folder.
 
 **The scan reads shapes and known values.** A secret spelled out in a sentence, or a person named in one, passes it.
 
