@@ -203,6 +203,27 @@ class OneNoticeAThing(Desk):
             T.flush(c, NOW + 2 * HOUR + n * 40 * MIN)
         self.assertEqual([n.split("\n")[0] for _, n in self.cards()], ["Holds up: a, b, c."])
 
+    def test_one_source_that_cannot_be_read_silences_no_other_and_keeps_no_session_up(self):
+        import fleetruns
+        q = self.ask()
+        self.turn()
+        self.word(q)
+        self.turn(NOW + 2 * MIN)
+        self.turn(NOW + 4 * MIN)
+        self.running.add("desk")
+        with self.D.record(self.config()) as got:
+            got["session"] = {"since": NOW, "name": "x"}
+        row = {"id": "2027-01-01-builders-t2-soak", "running": None, "problem": None, "number": 5, "purpose": "soak the store", "from": "builders",
+               "task": "p1-t2-builders", "held": None}
+        with mock.patch.object(fleetruns, "entries", lambda config, owner=None: [row]), \
+                mock.patch.object(self.A, "on_board", side_effect=OSError("cannot be read")):
+            for m in (90, 160, 161):
+                with self.assertRaises(OSError):
+                    self.turn(NOW + m * MIN)
+                self.T.flush(self.config(), NOW + m * MIN)
+        self.assertEqual(sorted(t.split(" ")[0] for t, _ in self.cards()), [q, "run5"])
+        self.assertIn("desk", self.stopped)
+
     def test_a_long_text_says_that_it_is_cut(self):
         self.assertTrue(self.D._item("k", "gap", "gap1", "x" * 1501)["what"].endswith("(cut here: the rest is where you answer it)"))
         self.assertEqual(self.D._item("k", "gap", "gap1", "x" * 1500)["what"], "x" * 1500)

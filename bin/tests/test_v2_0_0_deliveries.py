@@ -147,6 +147,15 @@ class TheOwners(Delivered):
         self.look(NOW + 4 * LOOK)
         self.assertEqual((len(self.letters()), self.state("d3")), (2, "filed"))
 
+    def test_stopped_half_way_and_then_afresh_it_is_one_letter(self):
+        self.task()
+        with mock.patch.object(self.D.os, "link", side_effect=OSError("stopped")):
+            self.look()
+        self.D.forget(self.config())
+        for n in (1, 2):
+            self.look(NOW + n * LOOK)
+        self.assertEqual((len(self.letters()), self.state()), (1, "filed"))
+
     def test_a_halt_that_comes_during_the_pass_stops_what_is_left(self):
         import halt
         for n in range(3):
@@ -272,9 +281,9 @@ class TheVaultsWord(Delivered):
         def close(*a):
             raise self.T.Lost("the tracker did not answer in time")
         with mock.patch.object(self.D.tracker, "close", close):
-            for n in range(1, 5):
+            for n in range(1, 8):
                 self.look(NOW + n * LOOK)
-            self.look(NOW + 4 * LOOK + MIN)
+            self.look(NOW + 7 * LOOK + MIN)
         self.assertEqual(self.state(), "unclosed")
         self.assertIn("yours to close", self.notices()[0][1])
         self.assertNotIn("no answer", self.T.health_at(self.T.posts_path(self.config()))["text"])
@@ -442,7 +451,8 @@ class TheVaultsWord(Delivered):
             self.look(NOW + n * LOOK)
         self.assertEqual(self.state(), "unclosed")
         self.far.tasks[0]["notes"] = "at ten, then"
-        self.look(NOW + 8 * LOOK)
+        for n in (8, 9):
+            self.look(NOW + n * LOOK)
         self.assertEqual((self.state("d2"), len(self.letters())), ("filed", 2))
 
     def test_one_the_tracker_will_not_hand_over_holds_up_no_other(self):
@@ -490,6 +500,47 @@ class TheVaultsWord(Delivered):
             for n in range(6):
                 self.look(NOW + n * LOOK)
         self.assertEqual((self.state(), self.state("d2")), ("unread", "filed"))
+
+    def test_a_text_sent_back_once_and_posted_on_another_task_is_sent_back_there(self):
+        self.settings(self.owners, trackers.INBOX + REFUSE)
+        self.task()
+        self.look()
+        self.says("refuse", "d1", "--why", "it is a picture", kind="vault")
+        self.look(NOW + LOOK)
+        self.far.tasks[0]["notes"] = "in words"
+        self.look(NOW + 2 * LOOK)
+        t = self.task()
+        for n in (3, 4, 5):
+            self.look(NOW + n * LOOK)
+        self.assertEqual([l.split(":")[0] for l in self.far.lines if "it is a picture" in l], ["T-1", t["id"]])
+        self.assertEqual((self.D.read(self.config())["deliveries"]["d1"]["ref"], self.state(), len(self.letters())), (t["id"], "refused", 2))
+
+    def test_one_notice_the_tracker_is_too_busy_for_holds_up_no_document(self):
+        self.T.want_notice(self.config(), "question q1", "q1", "A question.", NOW)
+        self.task()
+        real = self.T.ask
+
+        def ask(config, session, op, given):
+            if op["tool"] == "add_task":
+                raise self.T.Down("it answered HTTP 429", status=429)
+            return real(config, session, op, given)
+        with mock.patch.object(self.T, "ask", ask):
+            for n in (0, 1, 2):
+                self.look(NOW + n * LOOK)
+        self.assertEqual(self.state(), "filed")
+
+    def test_a_close_that_was_too_busy_for_an_hour_is_done_in_the_end(self):
+        self.task()
+        self.look()
+        self.says("took", "d1", kind="vault")
+        self.far.fails["finish_task"] = (503, -32000)
+        for n in range(1, 13):
+            self.look(NOW + n * LOOK)
+        self.assertEqual((self.state(), len(self.notices())), ("unclosed", 1))
+        self.far.fails.clear()
+        for n in (13, 14):
+            self.look(NOW + n * LOOK)
+        self.assertEqual((self.state(), self.far.tasks[0]["done"], self.notices()), ("closed", True, []))
 
     def test_one_the_key_may_not_close_is_his_and_holds_up_no_other(self):
         self.task()
@@ -689,7 +740,7 @@ class AnotherAgents(Delivered):
     def test_let_in_it_is_delivered_and_says_by_whom(self):
         self.task(by="A Stranger")
         self.look()
-        self.give("delivery", "d1", self.D.YES)
+        self.A.give(self.config(), "delivery", "d1", self.D.YES, NOW + 5, self.A.waiting(self.config())[0]["since"])
         self.look(NOW + LOOK)
         self.look(NOW + LOOK + MIN)
         self.assertEqual((self.document(), self.notices()), (DOC.encode(), []))
@@ -765,6 +816,18 @@ class AnotherAgents(Delivered):
             self.assertNotEqual(self.D.digest(before), self.D.digest(after))
             self.assertIn("its mark is " + self.mark(), self.says("jobs", kind=None))
 
+    def test_a_name_like_his_is_not_his(self):
+        for n, by in enumerate(("sam shopkeeper", "Sam\tShopkeeper", " Sam Shopkeeper", "Sam Shopkeeper" + " " * 160 + "x")):
+            self.task(text="text %d" % n, by=by)
+        self.look()
+        self.assertEqual((self.letters(), [self.state("d%d" % n) for n in (1, 2, 3, 4)]), ([], ["held"] * 4))
+
+    def test_a_yes_that_names_no_text_is_refused(self):
+        self.task(by="A Stranger")
+        self.look()
+        self.assertIn("which text", self.refused("delivery", "d1", self.D.YES))
+        self.assertEqual(self.state(), "held")
+
     def test_the_mark_is_not_to_be_worked_out_from_the_text(self):
         self.task(by="A Stranger")
         self.look()
@@ -791,7 +854,7 @@ class AnotherAgents(Delivered):
     def test_declined_it_stays_out_and_is_not_asked_again(self):
         self.task(by="A Stranger")
         self.look()
-        self.give("delivery", "d1", self.D.NO)
+        self.A.give(self.config(), "delivery", "d1", self.D.NO, NOW + 5, self.A.waiting(self.config())[0]["since"])
         for n in (1, 2):
             self.look(NOW + n * LOOK)
         self.assertEqual((self.letters(), self.notices(), self.state()), ([], [], "declined"))
@@ -804,7 +867,7 @@ class AnotherAgents(Delivered):
     def test_declined_and_then_changed_it_is_asked_about_again(self):
         self.task(by="A Stranger")
         self.look()
-        self.give("delivery", "d1", self.D.NO)
+        self.A.give(self.config(), "delivery", "d1", self.D.NO, NOW + 5, self.A.waiting(self.config())[0]["since"])
         self.look(NOW + LOOK)
         self.far.fails["get_task"] = (400, -32602)
         self.look(NOW + 2 * LOOK)

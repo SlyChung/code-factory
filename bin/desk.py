@@ -118,10 +118,8 @@ def _dashboard(config):
     return bool(config.monitor.get("enabled", True) and config.monitor.get("handled", True))
 
 
-def _asked(config):
-    import owneranswers
+def _asked(config, rows):
     out, dash = [], _dashboard(config)
-    rows = owneranswers.on_board(config, letters=True) + owneranswers.in_vault(config, his=True)
     for r in rows:
         at = ("in Mail on the factory's dashboard" if dash else "with a reply to its letter in your factory mailbox") if r.get("letter") else (
             "on the factory's dashboard: Board, under To answer" if dash else
@@ -181,9 +179,21 @@ def _held_documents(config, got, inside=False):
     return out
 
 
-def items(config, got):
-    """What waits on the owner now: {key: item}."""
-    return {i["key"]: i for i in _asked(config) + _runs(config) + _held_documents(config, got)}
+def items(config, got, broke=None):
+    """What waits on the owner now: {key: item}. broke: a list that takes (the kinds, the failure) of each source that could
+    not be read, so that the others are still said; without one, a failure is raised."""
+    import owneranswers
+    out = {}
+    for kinds, read_ in ((("question", "gap"), lambda: _asked(config, owneranswers.on_board(config, letters=True))),
+                         (("vault",), lambda: _asked(config, owneranswers.in_vault(config, his=True))),
+                         (("run",), lambda: _runs(config)), (("delivery",), lambda: _held_documents(config, got))):
+        try:
+            out.update({i["key"]: i for i in read_()})
+        except Exception as problem:
+            if broke is None:
+                raise
+            broke.append((kinds, problem))
+    return out
 
 
 def digest(item):
@@ -443,15 +453,16 @@ def _entry(got, key, item, now):
     return entry
 
 
-def keep_up(config, now):
+def keep_up(config, now, broke=None):
     """What is said of each item brought up to what waits now; what has waited too long for the desk said by the kit."""
     import board
     mine = not staffed(config)
     late = lambda t: mine or _past(config, t, "wait_minutes", now)  # noqa: E731
-    out = []
+    out, broke = [], [] if broke is None else broke
     with record(config) as got:
-        here = items(config, got)
-        for key in [k for k in got["items"] if k not in here]:
+        here = items(config, got, broke)
+        unread = {kind for kinds, _ in broke for kind in kinds}       # what was up of these stays as it is
+        for key in [k for k in got["items"] if k not in here and k.split(" ")[0] not in unread]:
             tracker.settled(config, key, now)     # before it is forgotten here: said again, it changes nothing
             del got["items"][key]
             out.append(("desk", "%s: settled" % key))
@@ -463,7 +474,7 @@ def keep_up(config, now):
                 out.append(("desk", "%s: said in the kit's own words" % key))
             if entry.get("said") and (settled or entry.get("posted")):
                 _post(config, entry, item, now)
-        if board.exists(config.vault_dir) and tracker.is_set(config):
+        if board.exists(config.vault_dir) and tracker.is_set(config) and "question" not in unread:
             rec = board.load(config.vault_dir)
             _undone(rec, got)
             now_ = standing(rec, got.get("told") or {})
@@ -489,9 +500,18 @@ def _end(name):
     subprocess.run(["tmux", "kill-session", "-t", "=" + name], capture_output=True, timeout=20)
 
 
-def desk_pass(config, now, running=None, start=None, stop=None, gate_shut=None, end=_end):
+def desk_pass(config, now, **with_):
+    """The watcher's, every turn: one source that cannot be read is Health's, once the rest is seen to."""
+    broke = []
+    out = _pass(config, now, broke, **with_)
+    if broke:
+        raise broke[0][1]
+    return out
+
+
+def _pass(config, now, broke, running=None, start=None, stop=None, gate_shut=None, end=_end):
     """The watcher's, every turn, gated or not (the gate holds the desk's session, never a notice). -> [(who, a line)]"""
-    out, stem = keep_up(config, now), getattr(config, "desk_stem", None)
+    out, stem = keep_up(config, now, broke), getattr(config, "desk_stem", None)
     mine = (read(config).get("session") or {}).get("name") if stem is None or stem not in config.on_demand() else None
     if mine:                                      # the table was taken out, or the floor turned off, while it was up: by its name
         end(mine)
@@ -545,7 +565,8 @@ def desk_pass(config, now, running=None, start=None, stop=None, gate_shut=None, 
 # ---------------------------------------------------------------- K4: the documents delivered
 
 def _his(config, by):
-    return bool(by) and by.strip().casefold() in {o.strip().casefold() for o in config.tracker["owners"]}
+    """Whether the tracker's name for who posted is one of the owner's, letter for letter."""
+    return bool(by) and by in config.tracker["owners"]
 
 
 def _doc_path(config, did):
@@ -569,7 +590,7 @@ def look(config, session, clock):
         if got.setdefault("place", here) != here:       # another tracker: none of the old one's ids means anything
             got["place"] = here
             for d in got["deliveries"].values():
-                d["ref"] = None
+                d.update(ref=None, moved=True)
         for row in rows:
             ref = str(row["id"])
             did = next((k for k, d in got["deliveries"].items() if d["ref"] == ref), None)
@@ -654,15 +675,17 @@ WITH_VAULT = ("filed", "taken", "unclosed", "refusing", "refused")
 
 def _again(config, did, sha):
     """After a change of tracker, a task whose text the vault was sent, or he declined, is that delivery, under its new id."""
+    # a text sent back before another took its place is sent back again, with the vault's words on this task
     was = lambda d: d["prior"] if d["state"] in ("closed", "gone") and d.get("prior") else (  # noqa: E731
-        "refused" if d["state"] == "replaced" and d["stood"] == "refused" else d["state"])
+        "refusing" if d["state"] == "replaced" and d["stood"] == "refused" else d["state"])
     with record(config) as got:
-        mine = [d for d in got["deliveries"].values() if d["ref"] is None and d.get("digest") == sha and was(d) in WITH_VAULT + ("closed", "declined")]
+        mine = [d for d in got["deliveries"].values() if d["ref"] is None and d.get("digest") == sha and (
+            d.get("moved") and was(d) in WITH_VAULT + ("filing", "closed", "declined") or d["state"] == "replaced" and was(d) == "refusing")]
         if not mine:
             return False
         old = min(mine, key=lambda d: was(d) not in WITH_VAULT)      # one still under way before one that is over
         old["state"] = was(old)
-        for k in ("prior", "off", "stood"):
+        for k in ("prior", "off", "stood", "moved") + (("said",) if old["state"] == "refusing" else ()):
             old.pop(k, None)
         if old["state"] == "closed":
             old["again"] = True                   # its task is open: another text there is another delivery
@@ -740,7 +763,7 @@ def _step(config, session, did, row, clock):
         if was == "new" and _again(config, did, sha):
             return "known already, by its text"
         by, title = _one_line(row["by"]), _one_line(row["title"])      # who it is now: a task may have changed hands
-        mine = _his(config, by)
+        mine = _his(config, row["by"])
         if sha == d.get("digest") and (was in ("refused", "closed", "declined") or was == "held" and not mine):       # read again, and no other text
             _now(config, did, state, state=was, prior=None, why=None, silent=None)
             return None
@@ -764,18 +787,7 @@ def _step(config, session, did, row, clock):
                                                         d["package"] + ".md")):
         _now(config, did, "filed", state="taken", taken=clock())
         return "taken: the vault filed its letter"
-    if state == "unclosed":                       # its task is his to close, and still open: another text there is seen
-        try:
-            there = tracker.fetch(config, session, d["id"])
-        except tracker.Trouble as why:
-            if _theirs(why):
-                raise
-            return None
-        if not there.strip() or hashlib.sha256(there).hexdigest() == d["digest"]:
-            return None
-        new = _another(config, did, "unclosed", "taken")
-        return new and _step(config, session, new, row, clock)
-    if state == "taken":
+    if state in ("taken", "unclosed"):            # he was told of the second, and it is still tried: a tracker comes back
         return _close(config, session, did, d)
     if state == "refusing":
         return _send_back(config, session, did, d)
@@ -952,6 +964,8 @@ def answer(config, did, yes, now, since=None, mark=None):
         raise Refused("factory.toml names no tracker that delivers documents now: put its tables back first")
     with record(config) as got:
         d = _delivery(got, did, "held")
+        if since is None and mark is None:
+            raise Refused("say which text of %s you read: its mark, or when it was held" % did)
         if since not in (None, d.get("held")) or mark is not None and mark != d["mark"]:
             raise Refused("%s is not the document you were asked about: it was changed since. Read it again, then answer" % did)
         d.update(state="accepted" if yes else "declined", answered=now)
@@ -986,14 +1000,15 @@ def _silent(config, did, was, d, why):
 
 def _close(config, session, did, d):
     import outgoing
+    was = d["state"]
     try:
         there = tracker.fetch(config, session, d["id"])
     except tracker.Trouble as why:
-        if _theirs(why) or _silent(config, did, "taken", d, why):
+        if _theirs(why) or _silent(config, did, was, d, why):
             raise
         there = b""                               # none there, or none to be read: what was delivered stands
     if there.strip() and hashlib.sha256(there).hexdigest() != d["digest"]:      # what the vault has is not what is there now
-        new = _another(config, did, "taken", "taken")
+        new = _another(config, did, was, "taken")
         return new and "changed since it was delivered: its new text is %s" % new
     if tracker._halted(config):
         return None
@@ -1005,13 +1020,15 @@ def _close(config, session, did, d):
         if _theirs(why):
             raise
         if isinstance(why, tracker.Lost):
-            _now(config, did, "taken", sent=True)      # it may be closed: the next list says
-        if _silent(config, did, "taken", d, why):
+            _now(config, did, was, sent=True)      # it may be closed: the next list says
+        if _silent(config, did, was, d, why):
             raise
+        if was == "unclosed":
+            return None
         n = (d.get("tries") or 0) + 1
-        _now(config, did, "taken", tries=n, why=str(why), state="unclosed" if n >= CLOSES or tracker._is_down(why) else "taken")
+        _now(config, did, was, tries=n, why=str(why), state="unclosed" if n >= CLOSES else was)
         return "its task was not closed: %s" % why
-    _now(config, did, "taken", state="closed", why=None)
+    _now(config, did, was, state="closed", why=None)
     return "its task is closed"
 
 

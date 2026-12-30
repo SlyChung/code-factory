@@ -259,3 +259,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   progress: what was sent back and finished again is told again, a task begun and held is under way, one set aside is not next. A text cut
   says so, and the vault's words on a document it sends back are taken only whole (1,000 characters). A desk's session whose table was taken
   out is stopped.
+- 2026-12-30 K2 and K4, the twelfth review: 7 findings, all real, fixed; 7 tests fail on the commit before (1 of 50, 6 of 88). A name like the
+  owner's is not his; a text sent back once is sent back wherever it is posted; a busy notice holds up no document; a close goes on being
+  tried; a delivery stopped half way and a change of tracker make one letter; one source that cannot be read silences no other; a yes names
+  its text. 180 more random orders of events: none.

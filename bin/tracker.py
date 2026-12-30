@@ -756,7 +756,7 @@ def flush(config, now=None, open_client=client):
 
 
 def _send(config, keys, clock, open_client, look=False):
-    out, session, problem = [], None, None
+    out, session, problem, busy = [], None, None, None
     try:
         session = open_client(config)
         session.open()
@@ -771,12 +771,17 @@ def _send(config, keys, clock, open_client, look=False):
                 _failed(config, key, clock(), failure, refused=not _is_down(failure))
                 out.append(("tracker", "%s: not: %s" % (key, failure)))
                 if _is_down(failure):
-                    raise
+                    busy = failure
+                    if failure.status not in trackermcp.BUSY:
+                        raise
+                    break                         # one tool's limit, maybe: the deliveries are looked at yet
             except Exception as failure:          # the kit's own fault with this one: said, and no other waits on it
                 _failed(config, key, clock(), "the kit failed on it (%s)" % type(failure).__name__)
                 out.append(("tracker", "%s: failed: %s" % (key, type(failure).__name__)))
         if look and not _halted(config):
             out += _deliveries(config, session, clock)
+        if busy:
+            raise busy
     except Trouble as failure:
         problem = failure
         if not out:
