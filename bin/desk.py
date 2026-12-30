@@ -108,7 +108,7 @@ def _item(key, kind, name, what, plain=False, **more):
     """plain: said in the kit's own words at once, never shown to the desk."""
     what = (what or "").strip()
     out = {"key": key, "kind": kind, "name": name, "what": what if len(what) <= SHOWN else what[:SHOWN] + CUT, "why": None, "holds": [], "default": None,
-           "choices": [], "by": None, "where": None, "note": None, "mark": None, "plain": plain}
+           "choices": [], "by": None, "where": None, "note": None, "mark": None, "plain": plain, "uncut": what if len(what) > SHOWN else None}
     out.update(more)
     return out
 
@@ -155,11 +155,11 @@ def _held_documents(config, got, inside=False):
         return not why or isinstance(why, outgoing.Unread)
     out = []
     for did, d in got["deliveries"].items() if tracker._delivers(config) else ():
-        about = "\"%s\"" % (d["title"] or "no title") if fits(d["title"] or "") else "A document whose title stays in the factory"
+        about = "\"%s\"" % (_short(d["title"]) or "no title") if fits(d["title"] or "") else "A document whose title stays in the factory"
         if not d["by"]:
             about += ", from someone your tracker does not name"
         elif fits(d["by"]):
-            about += ", posted by %s" % d["by"]
+            about += ", posted by %s" % _short(d["by"])
         else:
             about += ", posted by you" if _his(config, d["by"]) else ", posted by someone not in tracker.owners (the task says who)"
         if d["state"] == "held":
@@ -407,7 +407,7 @@ def _post(config, entry, item, now):
     said = tracker.digest({"title": title, "text": text})
     if entry.get("posted") != said:
         asks = tracker.digest({"title": digest(item), "text": json.dumps(entry["said"], sort_keys=True)})
-        tracker.want_notice(config, item["key"], title, text, now, same=entry.get("asks") == asks)      # the kit's own lines alone
+        tracker.want_notice(config, item["key"], title, text, now, same=entry.get("asks") == asks, uncut=item["uncut"])      # same: the kit's own lines alone
         entry.update(posted=said, asks=asks)
 
 
@@ -465,6 +465,12 @@ def keep_up(config, now, broke=None):
     with record(config) as got:
         here = items(config, got, broke)
         unread = {kind for kinds, _ in broke for kind in kinds}       # what was up of these stays as it is
+        for key in [k for k in got["items"] if k not in here and k.startswith("vault ")]:       # its goal has another name: the same note
+            new = next((k for k, i in here.items() if k not in got["items"] and i["kind"] == "vault" and k.split("/", 1)[-1] == key.split("/", 1)[-1]
+                        and digest(i) == got["items"][key].get("digest")), None)
+            if new:
+                got["items"][new] = got["items"].pop(key)
+                tracker.renamed(config, key, new)
         for key in [k for k in got["items"] if k not in here and k.split(" ")[0] not in unread]:
             tracker.settled(config, key, now)     # before it is forgotten here: said again, it changes nothing
             del got["items"][key]
@@ -679,22 +685,34 @@ WITH_VAULT = ("filed", "taken", "unclosed", "refusing", "refused")
 
 
 def _again(config, did, sha):
-    """After a change of tracker, a task whose text the vault was sent, or he declined, is that delivery, under its new id."""
-    # a text sent back before another took its place is sent back again, with the vault's words on this task
-    was = lambda d: d["prior"] if d["state"] in ("closed", "gone") and d.get("prior") else (  # noqa: E731
-        "refusing" if d["state"] == "replaced" and d["stood"] == "refused" else d["state"])
+    """Whether what is on a new task is a text the kit knows. One the vault sent back is sent back again, on whatever task, with
+    the same words. After a change of tracker, one the vault was sent, or he declined or let in, is that delivery, under its
+    new id."""
+    was = lambda d: d["prior"] if d["state"] in ("closed", "gone", "unread") and d.get("prior") else (  # noqa: E731
+        "refused" if d["state"] == "replaced" and d["stood"] == "refused" else d["state"])
     with record(config) as got:
-        mine = [d for d in got["deliveries"].values() if d["ref"] is None and d.get("digest") == sha and (
-            d.get("moved") and was(d) in WITH_VAULT + ("filing", "closed", "declined") or d["state"] == "replaced" and was(d) == "refusing")]
+        new = got["deliveries"][did]
+        same = [d for d in got["deliveries"].values() if d is not new and d.get("digest") == sha]
+        back = [d for d in same if was(d) in ("refused", "refusing") and d.get("words")]
+        if back:
+            new.update(state="refusing", digest=sha, words=back[0]["words"])
+            for d in back:
+                if d["ref"] is None or d["state"] in ("closed", "gone") or d.get("unheard"):      # its own task is no more: told here
+                    d.pop("unheard", None)
+                    d["said"] = True
+            return True
+        his = lambda d: was(d) == "accepted" and (d["by"], d["title"]) == (new["by"], new["title"])  # noqa: E731
+        mine = [d for d in same if d["ref"] is None and d.get("moved") and (was(d) in WITH_VAULT + ("filing", "closed", "declined") or his(d))
+                or d["state"] == "gone" and his(d)]
         if not mine:
             return False
         old = min(mine, key=lambda d: was(d) not in WITH_VAULT)      # one still under way before one that is over
         old["state"] = was(old)
-        for k in ("prior", "off", "stood", "moved") + (("said",) if old["state"] == "refusing" else ()):
+        for k in ("prior", "off", "stood", "moved"):
             old.pop(k, None)
         if old["state"] == "closed":
             old["again"] = True                   # its task is open: another text there is another delivery
-        new = got["deliveries"].pop(did)
+        got["deliveries"].pop(did)
         old.update(ref=new["ref"], id=new["id"], at=new["at"], silent=0, tries=0)
         if old["state"] == "unclosed":
             old["state"] = "taken"
@@ -732,7 +750,12 @@ def forget(config):
 
 def _one_line(text):
     import letterfile
-    return letterfile.one_line(text, 160) if text else None
+    return letterfile.one_line(text, len(text)) if text else None
+
+
+def _short(text):
+    """A title or a name as it is shown; it is kept, and read for secrets, whole."""
+    return text[:160] if text else None
 
 
 def _now(config, did, was, **new):
@@ -769,13 +792,14 @@ def _step(config, session, did, row, clock):
             return "known already, by its text"
         by, title = _one_line(row["by"]), _one_line(row["title"])      # who it is now: a task may have changed hands
         mine = _his(config, row["by"])
-        if sha == d.get("digest") and (was in ("refused", "closed", "declined") or was == "held" and not mine):       # read again, and no other text
+        asked = sha == d.get("digest") and (by, title) == (d.get("by"), d.get("title"))      # what he was asked about, and nothing else
+        if sha == d.get("digest") and was in ("refused", "closed", "declined") or asked and was == "held" and not mine:       # read again, and no other text
             _now(config, did, state, state=was, prior=None, why=None, silent=None)
             return None
         if d.get("package"):
             new = _another(config, did, state, was)
             return new and _step(config, session, new, row, clock)
-        yes = was == "accepted" and sha == d.get("digest")            # what he said yes to, and no other text
+        yes = was == "accepted" and asked         # what he said yes to
         _put(_doc_path(config, did), data)
         if not _now(config, did, state, state="deliver" if mine or yes else "held", digest=sha, size=len(data), by=by, title=title, why=None,
                     said=None, words=None, package=None, let_in=yes and not mine or None, prior=None, silent=None, again=None, order=None, made=None, tries=None, sent=None,
@@ -835,13 +859,14 @@ def _file(config, did, now):
             _now(config, did, "filing", state="deliver")
             return "not delivered: the document did not read back whole"
     rel = "%s/%s/%s" % (os.path.basename(box), name, DOCUMENT)
-    who = "posted by the owner (%s)" % d["by"] if not d.get("let_in") else "posted by %s, and let in by the owner" % (d["by"] or "someone the tracker does not name")
+    who = "posted by the owner (%s)" % _short(d["by"]) if not d.get("let_in") else "posted by %s, and let in by the owner" % (
+        _short(d["by"]) or "someone the tracker does not name")
     zone = at.strftime("%z")
     text = "\n".join([
         "**From:** %s" % name_of(config), "**To:** %s" % config.vault_stem, "**Date:** %s" % (at.strftime("%Y-%m-%d %H:%M ") + zone[:3] + ":" + zone[3:]),
         "**Subject:** Document %s for the spec" % did, "**Asking for:** a vault update: the document in this package, made a change order",
         "**Delivery:** %s" % did, "",
-        "What it is, by its title on the tracker: \"%s\"; %s." % (d["title"] or "no title", who) + (
+        "What it is, by its title on the tracker: \"%s\"; %s." % (_short(d["title"]) or "no title", who) + (
             " It is %s, changed since that was delivered to you." % d["after"] if d.get("after") else ""), "",
         "The document: `%s`, %d bytes, sha256 `%s`. It is as it was posted: read it whole." % (rel, len(data), d["digest"]), "",
         "It is what the owner asks of the spec. Do with it what `method/change-orders.md` says under \"A delivered document\", then say "
@@ -1127,7 +1152,7 @@ def run(argv, config, kind, now, out=print):
             out(line)
         for did, d in got["deliveries"].items() if kind != "desk" else ():
             if kind is None or d.get("package") and d["state"] in HAS:      # the vault: what it was sent, and no stranger's title
-                out("%s, \"%s\": %s%s" % (did, d.get("title") or "no title", WORDS[d["state"]],
+                out("%s, \"%s\": %s%s" % (did, _short(d.get("title")) or "no title", WORDS[d["state"]],
                                          "; its mark is %s" % d["mark"] if d["state"] == "held" else ""))
     elif name == "notice":
         notice(config, rest[0], opts["--title"], opts["--text"], now)

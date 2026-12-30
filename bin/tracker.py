@@ -244,11 +244,22 @@ def _want(r, key, title, text, now, own=False, to="owner", same=False):
     return dict(post)
 
 
-def want_notice(config, key, title, text, now=None, same=False):
+def want_notice(config, key, title, text, now=None, same=False, uncut=None):
     """A notice wanted on the owner's tracker: put up at the next pass, or changed there when the key's is up already. same:
-    only a line beside the question changed, which is no second letter."""
+    only a line beside the question changed, which is no second letter. uncut: what a text was cut from, read with it before
+    it goes out and never sent: half a secret is known by the whole."""
     with record(config) as r:
         _want(r, key, title, text, time.time() if now is None else now, same=same)
+        r["posts"][key].pop("uncut", None)
+        if uncut:
+            r["posts"][key]["uncut"] = uncut
+
+
+def renamed(config, old, new):
+    """What a notice is about has another name: the notice up is that one's."""
+    with record(config) as r:
+        if old in r["posts"] and new not in r["posts"]:
+            r["posts"][new] = r["posts"].pop(old)
 
 
 def want_progress(config, key, text, now=None):
@@ -450,7 +461,7 @@ def _say(config, session, key, post, now):
 def _put_up(config, session, key, post, clock):
     import outgoing
     want = digest(post)
-    why = outgoing.refusal(config, "%s\n%s" % (post["title"], post["text"]))
+    why = outgoing.refusal(config, "\n".join([post["title"], post["text"], post.get("uncut") or ""]))
     if isinstance(why, outgoing.Unread):
         raise Refused("not sent: it may hold %s" % why)
     with record(config) as r:

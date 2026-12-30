@@ -280,3 +280,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30 K3 and K5: `v2-dev` with PR 81 in it taken in; the review of the merge before it found nothing important. GitHub's
   quick check was red on a skip it did not know: the one test that asks the real `mcp` package for the server's name. CI now runs
   it in the step that has the package, and a kit test holds that for every such test (2 of its 2 cases failed before).
+- 2026-12-30 K2 and K4, the fifteenth review: 7 findings, all real and fixed. A text the vault sent back goes back with the same
+  words on every task that brings it, one still open, one closed or one of a tracker started afresh (3 of the 7, one rule now); the
+  owner's yes outlives a tracker started afresh; a held document whose title or poster changed is asked about again; a long text or
+  title is read for secrets whole before it is cut; a goal named anew keeps its notice; `desk.settle_minutes` is 0 to 60 on its page.
+  6 new tests and 2 changed, each failing on the code before. Desk 56, deliveries 93, answer routes 15, all passed.

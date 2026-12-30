@@ -238,6 +238,30 @@ class OneNoticeAThing(Desk):
                 self.assertIn("not read just now", self.says("jobs", kind=None))
                 self.says("notice", q, "--title", "Which clock?", "--text", "The store reads one of two clocks.")
 
+    def test_half_a_secret_at_the_cut_of_a_long_text_stays_in(self):
+        with open(os.path.join(self.root, ".env"), "w") as h:
+            h.write("SHOP_PASSWORD=velvetmarmaladeharbour\n")
+        self.desk_table = ""
+        self.settings()
+        self.b("ask", self.wo, "--to", "owner", "--question", "aaaaaaaaaaaaaaaaaaaaa " * 67 + "aaaaa velvetmarmaladeharbour and more", "--where", "the login")
+        for m in (0, 3, 6):
+            self.turn(NOW + m * MIN)
+        self.assertEqual(self.cards(), [])
+        self.assertIn("'held'", repr(self.T.read(self.T.posts_path(self.config()))["posts"]))
+
+    def test_a_goal_named_anew_takes_no_notice_down(self):
+        note = os.path.join(self.vault, "Questions", "p1-clock", "Which zone.md")
+        os.makedirs(os.path.dirname(note), exist_ok=True)
+        with open(note, "w") as h:
+            h.write(A.NOTE.split("default::")[0])
+        self.turn()
+        self.turn(NOW + 90 * MIN)
+        before = self.cards()
+        self.assertEqual(len(before), 1, before)
+        os.rename(os.path.dirname(note), os.path.join(self.vault, "Questions", "p1-clock1"))
+        self.turn(NOW + 92 * MIN)
+        self.assertEqual(len(self.cards()), 1)
+
     def test_a_long_text_says_that_it_is_cut(self):
         self.assertTrue(self.D._item("k", "gap", "gap1", "x" * 1501)["what"].endswith("(cut here: the rest is where you answer it)"))
         self.assertEqual(self.D._item("k", "gap", "gap1", "x" * 1500)["what"], "x" * 1500)

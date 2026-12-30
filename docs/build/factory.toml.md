@@ -613,7 +613,7 @@ What goes to the tracker, and when. It holds with or without an agent of type `d
 | Key | Default | Notes |
 | --- | --- | --- |
 | `day_line` | `"18:00"` | When the day's line of progress goes out, in the project's time zone (HH:MM). `""`: only when a goal or a phase finishes |
-| `settle_minutes` | 2 | A thing that waits on the owner this long is told; one settled sooner never is. 0 to 1440 |
+| `settle_minutes` | 2 | A thing that waits on the owner this long is told; one settled sooner never is. 0 to 60 |
 | `wait_minutes` | 60 | How long a notice waits for the desk's words before the kit's own go out, 0 to 1440 |
 | `session_minutes` | 15 | How long one of its sessions runs at most, 1 to 240 |
 

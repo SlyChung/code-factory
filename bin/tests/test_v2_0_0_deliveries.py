@@ -59,6 +59,15 @@ class Delivered(K.Desk):
     def look(self, now=NOW):
         self.turn(now)
 
+    def anew(self):
+        """Nothing delivered yet, and the next look is at once: for the next of a test's cases."""
+        for n in self.letters():
+            os.unlink(os.path.join(self.box(), n))
+        with self.D.record(self.config()) as got:
+            got.update(deliveries={}, items={}, n=0)
+        with self.T.record(self.config()) as got:
+            got.update(looked=0, posts={})
+
     def box(self):
         return os.path.join(self.root, "mail", "keeper")
 
@@ -379,7 +388,7 @@ class TheVaultsWord(Delivered):
         self.says("took", "d2", kind="vault")
         for n in (5, 6, 7):
             self.look(NOW + n * LOOK)
-        self.assertEqual((len(self.letters()), self.state()), (2, "refused"), "the text it could not use, again")
+        self.assertEqual((len(self.letters()), self.state("d3")), (2, "refused"), "the text it could not use, again")
         self.assertIn((DOC + "On the page The Shop.\n").encode(), [self.document(n) for n in self.letters()])
 
     def test_each_text_has_the_one_order_written_from_it(self):
@@ -513,7 +522,34 @@ class TheVaultsWord(Delivered):
         for n in (3, 4, 5):
             self.look(NOW + n * LOOK)
         self.assertEqual([l.split(":")[0] for l in self.far.lines if "it is a picture" in l], ["T-1", t["id"]])
-        self.assertEqual((self.D.read(self.config())["deliveries"]["d1"]["ref"], self.state(), len(self.letters())), (t["id"], "refused", 2))
+        self.assertEqual((self.D.read(self.config())["deliveries"]["d3"]["ref"], self.state("d3"), len(self.letters())), (t["id"], "refused", 2))
+
+    def test_what_was_sent_back_goes_back_on_every_task_that_brings_it(self):
+        for how in ("closed", "open too", "afresh", "afresh before a look"):
+            with self.subTest(how=how):
+                self.settings(self.owners, trackers.INBOX + REFUSE)
+                self.anew()
+                self.far.tasks[:], self.far.lines[:] = [], []
+                self.task()
+                self.look()
+                n = len(self.letters())
+                self.says("refuse", "d1", "--why", "it is a picture", kind="vault")
+                if how != "afresh before a look":
+                    self.look(NOW + LOOK)
+                if how == "closed":
+                    self.far.tasks[0]["done"] = True
+                    self.look(NOW + 2 * LOOK)
+                if how.startswith("afresh"):
+                    self.D.forget(self.config())
+                    self.far.tasks[:] = []
+                    self.far.tasks.append({"id": "T-9", "title": "It", "notes": DOC, "done": False, "labels": ["for-the-vault"], "by": "Sam Shopkeeper", "said": None})
+                else:
+                    self.task()
+                for m in range(3, 10):
+                    self.look(NOW + m * LOOK)
+                told = [l.split(":")[0] for l in self.far.lines if "it is a picture" in l]
+                self.assertEqual(told, {"afresh": ["T-1", "T-9"], "afresh before a look": ["T-9"]}.get(how, ["T-1", "T-2"]))
+                self.assertEqual((len(self.letters()), self.notices()), (n, []))
 
     def test_one_notice_the_tracker_is_too_busy_for_holds_up_no_document(self):
         self.T.want_notice(self.config(), "question q1", "q1", "A question.", NOW)
@@ -767,6 +803,42 @@ class AnotherAgents(Delivered):
         for n in (1, 2, 3):
             self.look(NOW + n * LOOK)
         self.assertEqual((len(before), self.notices()), (1, before))
+
+    def test_the_same_text_under_another_name_or_title_is_asked_about_again(self):
+        for key, value in (("by", "Zed Third"), ("title", "Close it at ten")):
+            for said in (False, True):
+                with self.subTest(key=key, said=said):
+                    self.anew()
+                    self.far.tasks[:] = []
+                    self.task(by="Al Other")
+                    self.look()
+                    self.look(NOW + MIN)
+                    first = self.mark()
+                    if said:
+                        self.says("accept", "d1", first, kind=None)
+                    self.far.tasks[0][key] = value
+                    self.look(NOW + LOOK)
+                    self.look(NOW + LOOK + MIN)
+                    self.assertEqual((self.state(), self.letters(), self.mark() != first), ("held", [], True))
+                    self.assertIn(value, self.notices()[0][1])
+
+    def test_his_yes_outlives_a_tracker_started_afresh(self):
+        self.task(by="Al Other")
+        self.look()
+        self.says("accept", "d1", self.mark(), kind=None)
+        self.D.forget(self.config())
+        for n in (1, 2):
+            self.look(NOW + n * LOOK)
+        self.assertEqual((self.document(), self.state(), len(self.letters())), (DOC.encode(), "filed", 1))
+
+    def test_half_a_secret_in_a_long_title_stays_in(self):
+        with open(os.path.join(self.root, ".env"), "w") as h:
+            h.write("SHOP_PASSWORD=velvetmarmaladeharbour\n")
+        self.task(by="Al Other", title="a" * 144 + " velvetmarmaladeharbour")
+        self.look()
+        self.look(NOW + MIN)
+        self.assertNotIn("velvet", repr(self.notices()))
+        self.assertEqual(len(self.notices()), 1)
 
     def test_after_afresh_one_he_declined_is_not_asked_about_again(self):
         self.task(by="A Stranger")
