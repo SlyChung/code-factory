@@ -162,6 +162,29 @@ class ThePlan(Base):
                     together.install(config, "v2.9.0", True)
                 self.assertEqual(len(ran), times)
 
+    def test_a_newer_release_installed_since_stays(self):
+        import fleetkit
+        config, ran = self.config(), []
+        config.kit_release = "v2.9.1"
+        with mock.patch.object(together, "run", lambda *a, **k: ran.append(a[0])), \
+                mock.patch.object(fleetkit, "hooks_path_of", lambda d: fleetkit.trigger_dir(config)):
+            for wrong, times in ((None, 0), ("a hook is not", 1)):
+                with mock.patch.object(together, "not_installed", lambda c, release: self.assertEqual(release, "v2.9.1") or wrong):
+                    together.install(config, "v2.9.0", True)
+                self.assertEqual([r[4] for r in ran], ["v2.9.1"] * times)
+
+    def test_a_kind_that_is_not_words(self):
+        for more, rooms, words in (("[folders]\nfactory = 5\n", None, "folders.factory"), ("[models]\nrooms = 5\n", None, "models.rooms"),
+                                   ("", '[rooms.shop]\nenv = ["a"]\n[rooms.dock]\n', "rooms.shop.env"), ("[sessions]\nprefix = 1\n", None, "sessions.prefix")):
+            plan = self.plan(more=more, **({"rooms": rooms} if rooms else {}))
+            self.assertIn(words + " is words in quotes", " ".join(plan.wrong))
+
+    def test_a_folder_with_settings_of_its_own(self):
+        page = os.path.join(self.root, "shop", ".claude", "settings.json")
+        os.makedirs(os.path.dirname(page))
+        open(page, "w").close()
+        self.assertIn("shop has settings of its own, %s" % page, " ".join(self.refusals(self.plan())))
+
     def test_the_factory_folder_is_one_in_the_root(self):
         for given, wrong in (("ops/factory", True), ("../fac", True), (".", True), ("ops", False)):
             plan = self.plan(more="[folders]\nfactory = '%s'\n" % given)
@@ -435,6 +458,23 @@ class TheList(Base):
             together.start_millwright(config, restarts.asked(config))
         self.assertIn("put-together", together.read_state(config)["untold"], "the owner's command, with the millwright up and busy")
 
+    def test_an_owner_whose_git_is_set_otherwise(self):
+        """A template with hooks in it (pre-commit init-templatedir), and another name for the remote a clone has."""
+        there, home = os.path.join(self.closed, "there"), os.path.join(self.tmp, "gitconfig")
+        os.makedirs(os.path.join(self.tmp, "template", "hooks"))
+        open(os.path.join(self.tmp, "template", "hooks", "pre-commit"), "w").close()
+        with open(home, "w") as h:
+            h.write("[init]\n\ttemplateDir = %s\n[clone]\n\tdefaultRemoteName = upstream\n" % os.path.join(self.tmp, "template"))
+        together.subprocess.run(["git", "init", "-q", "-b", "main", there], check=True)
+        config = self.config(spaces='[spaces.store]\nroom = "shop"\n[spaces.pier]\nroom = "shop"\n')
+        together.empty_commit(config, there, "x")
+        with mock.patch.dict(os.environ, GIT_CONFIG_GLOBAL=home):
+            together.make_spaces(config, {"store": there})
+        for name in ("store", "pier"):
+            folder = config.spaces[name]["dir"]
+            self.assertFalse(os.path.exists(os.path.join(folder, ".git", "hooks", "pre-commit")), name)
+            self.assertEqual(together.subprocess.run(["git", "-C", folder, "remote"], capture_output=True, text=True).stdout, "")
+
     def test_a_folder_of_the_owner_s_beside_a_clone_stays(self):
         theirs = os.path.join(self.root, "shop", "store.part")
         os.makedirs(theirs)
@@ -470,10 +510,23 @@ class TheList(Base):
                 mock.patch.object(fleetagent, "conda_envs", lambda: {config.env_name(s) for s in config.agents}), \
                 mock.patch.object(together.subprocess, "run", lambda *a, **k: mock.Mock(returncode=0, stdout="")):
             together.step_environments(config)
-        self.assertEqual(ran[0], ["envs", "--create"])
-        self.assertEqual(ran[1][:2], ["envs", "--repair"])
-        self.assertIn("shop", ran[1])
-        self.assertNotIn("dock", ran[1], "an environment the owner named is theirs")
+        self.assertEqual(ran, [["envs", "--create", "shop"], ["envs", "--create", "dock"], ["envs", "--repair", "shop"]],
+                         "each has the time of one agent's start, and an environment the owner named is theirs")
+
+    def test_what_a_room_s_environment_failed_on_is_said(self):
+        import fleetagent
+        import restarts
+        config = self.config()
+        with mock.patch.object(restarts, "factory_up", lambda c, args, env=None: (0, "") if "--repair" in args or "dock" in args else (124, "did not end")), \
+                mock.patch.object(fleetagent, "conda_envs", lambda: {config.env_name("dock")}), \
+                mock.patch.object(together.subprocess, "run", lambda *a, **k: mock.Mock(returncode=0, stdout="shop x missing\ndock y complete\n")):
+            with self.assertRaisesRegex(together.Wrong, "environment of shop is not whole"):
+                together.step_environments(config)
+        with mock.patch.object(restarts, "factory_up", lambda c, args, env=None: (124, "did not end") if "shop" in args else (0, "")), \
+                mock.patch.object(fleetagent, "conda_envs", lambda: {config.env_name(s) for s in config.agents}), \
+                mock.patch.object(together.subprocess, "run", lambda *a, **k: mock.Mock(returncode=0, stdout="")):
+            with self.assertRaisesRegex(together.Wrong, "shop: did not end"):
+                together.step_environments(config)
 
     def test_a_page_that_came_with_a_folder_loads_the_rules(self):
         import fleetagent

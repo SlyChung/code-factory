@@ -230,3 +230,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   letter about a step is signed `factory`; a clone is in its room whole or not at all, on another disk too.
 - 2026-12-30 part 6, K2, review 21: 2 findings, both fixed, each test failing first. A test command the rule cannot judge is not proved to lead out, though
   its line names what is closed; a plan whose settings carry `project.kit_release` is refused before anything is made.
+- 2026-12-30 part 6, K2, review 22: 6 findings, all fixed, each test failing first. Each room's environment has its own half hour, and its time-out is said;
+  a room with a `.claude/settings.json` of its own, and a value that is not words, are refused before anything is made; the owner's git settings
+  (a template with hooks, another name for `origin`) change nothing in a space made here; a newer release installed during the list stays.

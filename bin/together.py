@@ -103,6 +103,7 @@ TABLES = {"project": ("name", "root", "timezone", "slug", "data_dir"), "owner": 
           "ports": ("monitor", "mcp"), "sessions": ("prefix",), "closed": ("paths",)}
 ROOM = ("dir", "also_dirs", "model", "context", "env")
 SPACE = ("room", "dir", "branch", "test", "orders_at_once", "strict", "from")
+NOT_WORDS = ("room", "from", "also_dirs", "context", "orders_at_once", "strict", "paths", "monitor", "mcp")       # judged below, or by factory.toml's reader
 WHOLE = ("tracker", "take_in", "settings", "rooms", "spaces")
 
 
@@ -207,6 +208,11 @@ class Plan:
             else:
                 for k in sorted(set(table) - set(keys)):
                     no("%s.%s is nothing a plan says (%s)" % (name, k, ", ".join(keys)))
+        for name, table in [(n, data[n]) for n in TABLES if n != "ports"] + [
+                ("%s.%s" % (kind, n), t) for kind in ("rooms", "spaces") for n, t in data[kind].items() if isinstance(t, dict)]:
+            for k, v in table.items():
+                if k not in NOT_WORDS and not isinstance(v, str) and (name, k) not in (("project", "name"), ("owner", "name"), ("project", "timezone")):
+                    no("%s.%s is words in quotes, not %s" % (name, k, dump_value(v)))
         for name, s in data["spaces"].items():
             if isinstance(s, dict) and not isinstance(s.get("room"), str):
                 no("the space %s is in %s: a space is in one room, named in its `room`" % (
@@ -412,6 +418,11 @@ def refusals(plan, sessions=None, free=None, envs=None, kit=KIT):
         out.append("the kit is in %s, which a timer's line cannot carry (letters, digits and _ . / - only)" % kit)
     out += release_refusals(plan.release, kit)
     import own_factory
+    for stem, a in config.agents.items():
+        page = os.path.join(config.at_root(a["dir"]), ".claude", "settings.json")
+        if os.path.lexists(page):
+            out.append("%s has settings of its own, %s, and the kit writes that file whole, from factory.toml: move it away first" % (
+                stem, page))
     theirs = own_factory.problem(os.path.join(kit, "bin"))       # else no agent starts, once all is made
     if theirs:
         out.append(theirs)
@@ -628,7 +639,7 @@ def first_folders(config):
 def vault_repository(config):
     vault = config.vault_dir
     if not os.path.exists(os.path.join(vault, ".git")):
-        run(["git", "init", "-q", "-b", "main", vault])
+        run(["git", "init", "-q", "--template=", "-b", "main", vault])
     if subprocess.run(["git", "-C", vault, "rev-parse", "--verify", "--quiet", "HEAD"], capture_output=True).returncode:
         empty_commit(config, vault, "the vault, begun by `factory put-together`")
 
@@ -648,7 +659,7 @@ def make_spaces(config, sources, kit=KIT):
             part = os.path.join(folder(config), "clone")         # the kit's own place: one stopped half way is no repository of the room's
             os.makedirs(folder(config), mode=0o700, exist_ok=True)
             shutil.rmtree(part, ignore_errors=True)
-            run(["git", "clone", "-q", "--no-hardlinks", "-b", s["branch"], "--", source, part], quiet=False)
+            run(["git", "clone", "-q", "--template=", "--origin", "origin", "--no-hardlinks", "-b", s["branch"], "--", source, part], quiet=False)
             if os.path.isabs(source) and any(reach.of(config, kit).holding(p) for p in (source, os.path.realpath(source))):
                 run(["git", "-C", part, "remote", "remove", "origin"])        # nothing leads back to a closed path
             if os.path.isdir(path):
@@ -661,7 +672,7 @@ def make_spaces(config, sources, kit=KIT):
             out.append("the space %s: cloned into %s" % (name, path))
         else:
             os.makedirs(path, exist_ok=True)
-            run(["git", "init", "-q", "-b", s["branch"], path])
+            run(["git", "init", "-q", "--template=", "-b", s["branch"], path])        # no hooks of the owner's template: a space has the merge trigger
             empty_commit(config, path, "%s: empty first commit" % name)
             out.append("the space %s: a new repository at %s" % (name, path))
     return out
@@ -680,7 +691,8 @@ def not_installed(config, release):
 def install(config, release, yes):
     """The release and its root parts, by the installer itself, in the owner's terminal: sudo may ask them for a password."""
     import fleetkit
-    if config.kit_release == release and not os.path.exists(os.path.join(folder(config), "installing")) and not not_installed(
+    release = config.kit_release or release        # the owner may have installed a newer one since
+    if config.kit_release and not os.path.exists(os.path.join(folder(config), "installing")) and not not_installed(
             config, release) and all(
             fleetkit.hooks_path_of(s["dir"]) == fleetkit.trigger_dir(config) for s in config.spaces.values()):
         return                                    # else a repository made since then has no merge trigger yet
@@ -977,20 +989,25 @@ def step_environments(config):
     rooms = [s for s in config.agents if config.env_name(s)]
     if not rooms:
         return ["no room has one"]
-    code, said = restarts.factory_up(config, ["envs", "--create"])
+    failed = []                                    # one at a time: each has the time of one agent's start
+    for stem in rooms:
+        code, said = restarts.factory_up(config, ["envs", "--create", stem])
+        failed += ["%s: %s" % (stem, said)] if code else []
     import factory_up_settings
     logs = factory_up_settings.log_dir(config.launcher["env_log_dir"])
     half = [s for s in rooms if config.agents[s]["env"] == "auto" or os.path.exists(os.path.join(logs, config.env_name(s) + ".log"))]
     # none was there half built before (refusals): one that is now, and that factory-up has a log of building, is this list's own
     if half:
-        code, said = restarts.factory_up(config, ["envs", "--repair"] + half)
+        for stem in half:
+            code, said = restarts.factory_up(config, ["envs", "--repair", stem])
+            failed = [f for f in failed if not f.startswith(stem + ": ")] + (["%s: %s" % (stem, said)] if code else [])
     there = fleetagent.conda_envs()
     r = subprocess.run([os.path.join(BIN, "factory-up"), "envs"], capture_output=True, text=True, stdin=subprocess.DEVNULL,
                        env=dict(os.environ, FACTORY_TOML=config.path))
     bad = [ln.split()[0] for ln in r.stdout.splitlines() if ln.split() and ln.split()[-1] in ("missing", "INCOMPLETE")]
     bad += [s for s in rooms if config.env_name(s) not in there and s not in bad]
-    if code or r.returncode or bad:
-        raise Wrong("the environment of %s is not whole: %s" % (", ".join(sorted(set(bad))) or "a room", said or "factory envs shows it"))
+    if failed or r.returncode or bad:
+        raise Wrong("the environment of %s is not whole: %s" % (", ".join(sorted(set(bad))) or "a room", "; ".join(failed) or "factory envs shows it"))
     return [", ".join("%s (%s)" % (config.env_name(s), s) for s in rooms)]
 
 
