@@ -22,6 +22,7 @@ import os
 import re
 import shlex
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -34,6 +35,8 @@ import spaces  # noqa: E402
 
 LIVE = ("held", "open", "picked", "reported", "confirmed", "stuck")       # an order that is not over may need its copy
 FIRST_PORT, PORTS = 21000, 20             # an order's block: FIRST_PORT + its slot * PORTS, and the PORTS after it
+PORTS_FOLDER = "/tmp/code-factory-ports-%d"          # one for the machine, whatever a factory's TMPDIR
+BLOCKS = 2000                             # as many as there are ports for
 TIDYING = 500                             # the housekeeping's blocks of ports begin with this one
 KEEP_PINS = 7 * 86400
 ME = ("-c", "user.name=factory", "-c", "user.email=factory@localhost", "-c", "commit.gpgsign=false")
@@ -92,6 +95,14 @@ def lock(config):
 
 
 # ---------------------------------------------------------------- made, taken up again, and taken away
+
+def submodule_paths(at):
+    """The submodules checked out in a work tree, by their paths in it."""
+    if not os.path.exists(os.path.join(at, ".gitmodules")):
+        return []
+    said = git(at, "config", "--file", ".gitmodules", "--get-regexp", r"^submodule\..*\.path$").stdout
+    return [path for path in (line.partition(" ")[2] for line in said.splitlines()) if os.path.exists(os.path.join(at, path, ".git"))]
+
 
 def submodules(at, source):
     """The submodules of a work tree as its commit has them, from the folder `source` where it has them, so that no network is asked. The
@@ -190,8 +201,17 @@ def _add(s, folder, c):
         raise Refused("no copy of %s could be made for %s: %s" % (c["space"], c["name"], why))
 
 
-def keep(folder, name):
+def keep(folder, name, space):
     """What a copy holds that nobody committed, into the space's stash, so that the folder may go. -> what is said of it, or None: nothing."""
+    for path in submodule_paths(folder):        # its own store goes with the copy
+        lib = os.path.join(folder, path)
+        if git(lib, "status", "--porcelain").stdout.strip():
+            raise Refused("%s, a submodule in the copy of %s, holds what is not committed, so the folder stays" % (lib, name))
+        if commit(lib) and not git(lib, "for-each-ref", "--contains", "HEAD", "refs/remotes").stdout.strip():
+            there = os.path.join(space, path)
+            if not os.path.exists(os.path.join(there, ".git")) or git(there, "-c", "protocol.file.allow=always", "fetch", "-q", lib,
+                                                                      "HEAD:refs/copies/" + name).returncode:
+                raise Refused("%s, a submodule in the copy of %s, holds a commit that is nowhere else, so the folder stays" % (lib, name))
     dirty = lambda: git(folder, "status", "--porcelain", "--ignore-submodules=all").stdout.strip()  # noqa: E731
     if not dirty():
         return None
@@ -215,7 +235,7 @@ def take_away(config, o):
             os.rename(folder, "%s.broken-%d" % (folder, int(time.time())))
         if os.path.lexists(folder):
             try:
-                kept = keep(folder, c["name"])
+                kept = keep(folder, c["name"], s["dir"])
             except Refused as problem:
                 return str(problem)
             got = git(s["dir"], "worktree", "remove", "--force", "--force", folder)
@@ -304,6 +324,35 @@ def number(c):
     return naming.number_in("orders", c["name"]) or 0
 
 
+def ports(slot):
+    """A block of ports for one run: the order's own, or the next that no other run on this machine has, another factory's too, and nothing
+    listens on. -> (what holds it, closed at the run's end; its number)"""
+    folder = PORTS_FOLDER % os.getuid()
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    for n in [slot + k for k in range(BLOCKS)]:
+        h = open(os.path.join(folder, str(n % BLOCKS)), "a")
+        try:
+            fcntl.flock(h, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            h.close()
+            continue
+        if free(FIRST_PORT + (n % BLOCKS) * PORTS):
+            return h, n % BLOCKS
+        h.close()
+    raise Refused("no block of %d ports is free on this machine" % PORTS)
+
+
+def free(first):
+    for port in range(first, first + PORTS):
+        with socket.socket() as s:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                s.bind(("127.0.0.1", port))
+            except OSError:
+                return False
+    return True
+
+
 def surroundings(c, scratch, base):
     """The process environment of a run in a copy: a scratch folder, a block of ports and a name for its containers no other run has."""
     port, tag = FIRST_PORT + c["slot"] * PORTS, os.path.basename(scratch)
@@ -315,6 +364,9 @@ def surroundings(c, scratch, base):
 
 def judged(told, trees, must=True):
     """Why a run does not count, or None: trees: [(the space's name, its folder, the names of its modules)]."""
+    if must and trees[0][2] is None:
+        return "no module of %s was found, so nothing shows what it tested: spaces.%s.source says which folders they are in, and [] that it has none" % (
+            trees[0][0], trees[0][0])
     seen, asked = set(), {}
     with contextlib.suppress(OSError), open(told, encoding="utf-8", errors="replace") as h:
         for line in h:
@@ -323,7 +375,7 @@ def judged(told, trees, must=True):
                 asked.setdefault(module, set()).add(at)
     for space, folder, names in trees:
         real = os.path.realpath(folder) + os.sep
-        for module in sorted(names & set(asked)):
+        for module in sorted((names or set()) & set(asked)):
             out = sorted(at for at in asked[module] if not (os.path.realpath(at) + os.sep).startswith(real))
             if out:
                 return "it loaded %s's module %s from %s, not from the copy at %s" % (space, module, out[0], folder)
@@ -342,6 +394,8 @@ def tests(config, c, folder, test, base, out, minutes=None, args=(), others=(), 
         (n, f, sources(f, config.spaces[n]["source"])) for n, f in [(of or c["space"], folder)] + list(others))]
     trees[1:] = [(n, f, names - trees[0][2], roots) for n, f, names, roots in trees[1:]]       # a name both have is the suite's own
     scratch = tempfile.mkdtemp(prefix="wo%d-" % number(c), dir=tempfile.gettempdir())
+    held, slot = ports(c["slot"])
+    c = dict(c, slot=slot)
     try:
         told = os.path.join(scratch, "loaded-from")
         env = surroundings(c, scratch, base)
@@ -361,8 +415,10 @@ def tests(config, c, folder, test, base, out, minutes=None, args=(), others=(), 
             code = 124
         finally:
             versions.end(p)
-        return Run(code, judged(told, [t[:3] for t in trees]))
+        mine = trees[0]
+        return Run(code, judged(told, [(mine[0], mine[1], mine[2] or None if mine[3] else set())] + [t[:3] for t in trees[1:]]))
     finally:
+        held.close()
         shutil.rmtree(scratch, ignore_errors=True)
 
 
@@ -416,7 +472,7 @@ def body(argv, ctx):
             raise SystemExit(got.code or (0 if got.why is None else 3))
         if len(argv) == 1 and argv[0] not in ("-h", "--help"):
             o = _order(config, argv[0])
-            print("%s\nbranch %s, from %s of %s; ports %d to %d" % (
+            print("%s\nbranch %s, from %s of %s; its tests' ports from %d to %d, or the next free ones" % (
                 path(config, o), o["copy"]["name"], o["copy"]["base"][:12], o["copy"]["space"],
                 FIRST_PORT + o["copy"]["slot"] * PORTS, FIRST_PORT + (o["copy"]["slot"] + 1) * PORTS - 1))
             return

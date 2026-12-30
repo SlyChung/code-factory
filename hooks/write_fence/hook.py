@@ -728,6 +728,25 @@ class Fence:
         run = housekeeping_runs.open_run(self.config, self.agent) if self.kind == "trade" else None
         return run is not None and self.under(path, run[0])
 
+    def in_a_copy(self, oc, args, cwd):
+        """Whether git with these arguments runs in an order's copy, or in a space whose orders have them. Where cannot be told: yes."""
+        at, i = cwd, 0
+        while i < len(args) and args[i].startswith("-"):
+            if args[i].startswith(("--git-dir", "--work-tree")):
+                return True
+            if args[i] == "-C" and at is not None:
+                at = None if i + 1 == len(args) or re.search(r"[$`*?]", args[i + 1]) else os.path.join(at, os.path.expanduser(args[i + 1]))
+            i += 2 if args[i] in GIT_OPTIONS_WITH_VALUES else 1
+        if at is None:
+            return True
+        real = os.path.realpath(at)
+        space = oc.space_at(self.config, real)
+        try:
+            return oc.under(real, oc.top(self.config)) or space is not None and oc.on(self.config, space) and not oc.works_in_place(
+                self.config, space, self.agent)
+        except ValueError:
+            return True
+
     def judge_git_past(self, scan):
         """COPIES: git from a trade that reaches past the copy it runs in, where its spaces' orders have copies."""
         import order_copies as oc
@@ -736,7 +755,7 @@ class Fence:
         for c in scan.commands:
             verb = self.git_verb(list(c.args)) if c.name == "git" else None
             rest = list(c.args)[list(c.args).index(verb) + 1:] if verb else []
-            if verb and oc.past(verb, rest):
+            if verb and oc.past(verb, rest) and self.in_a_copy(oc, list(c.args), c.cwd):
                 raise Refusal("COPIES", "`git %s` reaches past an order's copy into its space's repository, or out of it; lane missed: none, the kit "
                               "makes the copies, merges each order once it is confirmed, and pushes" % " ".join([verb] + rest[:1]))
 

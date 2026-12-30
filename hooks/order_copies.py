@@ -20,6 +20,12 @@ def past(verb, rest):
     """Whether a git command reaches past the copy it runs in."""
     if any(a.startswith("--ignore-o") for a in rest):                        # --ignore-other-worktrees: another copy's branch, or the space's
         return True
+    if verb in ("checkout", "switch", "branch"):                             # a branch made anew, moved, renamed or taken away
+        short = "BC" if verb != "branch" else "fmMcCdD"
+        long = ("--force-c",) if verb != "branch" else ("--force", "--move", "--copy", "--delete")
+        return any(a.startswith(long) or re.fullmatch(r"-[A-Za-z]*[%s][A-Za-z]*" % short, a) for a in rest)
+    if verb == "stash":                                                      # one for all the space's copies: another order's work is in it
+        return rest[:1] not in (["list"], ["show"])
     if verb in ("fetch", "pull"):                                            # into a branch, the space's own too with -u
         words = [a for a in rest if not a.startswith("-")]
         return any(a.startswith("--update-h") or re.fullmatch(r"-[A-Za-z]*u[A-Za-z]*", a) for a in rest) or any(":" in w for w in words[1:])

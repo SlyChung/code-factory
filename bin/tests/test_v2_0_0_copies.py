@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.dirname(os.path.dirname(HERE))
@@ -314,6 +315,7 @@ class Proof(Space):
         self.assertEqual((got.code, got.why), (0, None), self.said)
 
     def test_two_runs_meet_nowhere(self):
+        self.enterContext(mock.patch.object(self.copies, "PORTS_FOLDER", os.path.join(self.root, "ports-%d")))      # no other test's runs are in it
         a, b = self.picked("one-thing"), self.picked("another-thing")
         said = {}
         for oid in (a, b):

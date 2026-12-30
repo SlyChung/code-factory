@@ -48,6 +48,10 @@ class Waits(Exception):
     """The merge cannot go on now, and it is nothing of the order's: tried again by itself."""
 
 
+class WaitsAlone(Waits):
+    """Something is in this order's own way: the next may go."""
+
+
 class Back(Exception):
     """The order goes back to its room. kind: conflict or suite."""
 
@@ -213,6 +217,10 @@ def scan(config, space, where, before, after):
             raise Waits("one of the factory's own files of secrets, %s, cannot be read, so nothing shows its values are not in the work: %s" % (
                 path, type(problem).__name__))
     out = []
+    for sha in copies.git(where, "rev-list", after, "^" + before).stdout.split():
+        text = _cat(where, "commit", sha, stdin=subprocess.DEVNULL)
+        if KEY_RE.search(text) or any(v in text for v in known):
+            out.append(("the message of commit %s" % sha[:12], "a key, or a value of one of the factory's secret files"))
     for path, blob, size, sha in blobs:
         if _allowed(path, allows):
             continue
@@ -325,16 +333,18 @@ def _suites(config, space, o, at):
 
     if not s["test"]:
         raise Waits("it has no test command (spaces.%s.test), so nothing shows a merge leaves it working: the owner writes one" % space)
+    contract = "contract" in set(o.get("risk") or []) | set(o.get("raised") or [])
+    for name, other in config.spaces.items():
+        if contract and space in other["relies_on"] and not other["test"]:
+            raise WaitsAlone("%s relies on it and has no test command (spaces.%s.test)" % (name, name))
     try:
         why = one(space, at, ())
         if why:
             raise Back("suite", "the suite of %s, with the newest %s in it: %s" % (space, s["branch"], why))
-        if "contract" in set(o.get("risk") or []) | set(o.get("raised") or []):
+        if contract:
             for name, other in config.spaces.items():
                 if space not in other["relies_on"]:
                     continue
-                if not other["test"]:
-                    raise Waits("%s relies on it and has no test command (spaces.%s.test)" % (name, name))
                 with tempfile.TemporaryDirectory(prefix="merging-") as tmp:
                     there = os.path.join(tmp, name)
                     got = subprocess.run(["git", "clone", "-q", "--shared", "--branch", other["branch"], other["dir"], there],
@@ -347,16 +357,17 @@ def _suites(config, space, o, at):
                     raise Back("suite", "the suite of %s, which relies on %s: %s" % (name, space, why))
     except versions.Waits as problem:
         raise Waits(str(problem))
+    finally:                                         # what a suite writes there is nobody's work
+        copies.git(at, "checkout", "-q", "-f")
+        copies.git(at, "clean", "-qffd")
 
 
 def _submodules_too(there, at):
     """The space's own folder has its submodules at what was merged, from the copy's: the next copy is made from them."""
     if not os.path.exists(os.path.join(there, ".gitmodules")):
         return
-    for line in copies.git(there, "config", "--file", ".gitmodules", "--get-regexp", r"^submodule\..*\.path$").stdout.splitlines():
-        path = line.partition(" ")[2]
-        if all(os.path.exists(os.path.join(x, path, ".git")) for x in (there, at)):
-            copies.git(os.path.join(there, path), "-c", "protocol.file.allow=always", "fetch", "-q", os.path.join(at, path), "HEAD")
+    for path in copies.submodule_paths(there):
+        copies.git(os.path.join(there, path), "-c", "protocol.file.allow=always", "fetch", "-q", os.path.join(at, path), "HEAD")
     copies.submodules(there, at)
 
 
@@ -514,7 +525,7 @@ def work(config, space, now=None):
     import board
     import halt
     clock = time.time if now is None else lambda: now
-    out = []
+    out, alone = [], {}
 
     def stop():
         if halt.door(config):
@@ -530,7 +541,7 @@ def work(config, space, now=None):
                 write_state(config, space, {})
                 out.append((o["id"], "merged"))
                 continue
-            todo = waiting(rec, space)
+            todo = [o for o in waiting(rec, space) if o["id"] not in alone]
             if not todo and not halt.door(config):
                 tidied = _housekeeping(config, space, state, clock, stop)
                 if tidied:
@@ -541,7 +552,7 @@ def work(config, space, now=None):
             if not todo or halt.door(config):
                 if not todo and state:
                     write_state(config, space, {})
-                return out
+                return out + [_wait(config, space, oid, problem, clock()) for oid, problem in alone.items()]
             o = todo[0]
             try:
                 with same_versions(config):
@@ -554,6 +565,9 @@ def work(config, space, now=None):
                 said = _found(config, o, problem.args[0], clock())
             except Back as problem:
                 said = _back(config, o, problem, clock())
+            except WaitsAlone as problem:
+                alone[o["id"]] = problem
+                continue
             except Exception as problem:                       # Waits, or what nobody expected: told, and tried again
                 return out + [_wait(config, space, o["id"], problem, clock())]
             write_state(config, space, {})

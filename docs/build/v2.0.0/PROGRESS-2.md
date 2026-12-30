@@ -255,3 +255,4 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30, K2 and K3, reviews 43 to 49, seven findings, fixed (an eighth, the watcher's own start, was tried and taken out: it can only begin a
   change the board holds): the functions that move the versions, on or back, refuse an agent's
   session themselves, as the halt's do, so importing them is no way round the command; the tests drop CLAUDECODE. Test first: 1 of 1 failed.
+- 2026-12-30, K2 and K3, review 50: clear. The full run after it, on `515c9f34`: 11,508 run, 11,503 passed, 0 failed, 5 skipped. PR 85.

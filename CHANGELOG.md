@@ -145,7 +145,7 @@ and work that was denied was already on the branch.
 - **`factory copy test <wo>` proves what a run tested:** each of the space's modules has to have come from the order's copy. A run on an
   installed older version, or on another copy, says that it does not count. It is Python's imports that are seen; for a space in
   another language `source = []` leaves the exit code alone.
-- **Two runs do not meet:** a scratch folder, twenty ports and a container name for each.
+- **Two runs do not meet:** a scratch folder, twenty ports no other run on the machine has, and a container name for each.
 - **An order is finished when it is merged.** Once it is confirmed the kit brings the space's branch into the copy, scans what would be
   merged, runs the whole suite there, and moves the branch on. So the branch is never red. An order that waits on another waits for its
   merge.

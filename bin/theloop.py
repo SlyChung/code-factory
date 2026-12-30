@@ -527,6 +527,13 @@ def winding_down(config, state):
             if s in config.agents and set(t or ()) - waited}
 
 
+def merging_ahead(rec, o):
+    """v2.0.0 (part 3): the order confirmed and not merged yet that fills an open order's space, or None."""
+    import places
+    held = places.clash(rec, o, []) if o.get("status") == "open" and places.is_work(o) and not o.get("copy") else None
+    return held["id"] if held else None
+
+
 def pick_refused(config, stem, oid, now=None):
     """The second review of #44 (F4): why `factory board pick` is refused to an agent's session, or None. One order a
     session: not while another order of its own is picked; not once its session has ended an order (a form, or a
@@ -547,6 +554,9 @@ def pick_refused(config, stem, oid, now=None):
                    and o["id"] != oid and (o.get("kind") != "phase" or (rec.orders.get(oid) or {}).get("kind") == "phase"))
     if other:                                     # v22.3 (K6): a phase's check is hours long: beside it the rest goes on
         return ONE_A_SESSION % ("%s is picked: end it on a form first" % other[0])
+    held = merging_ahead(rec, rec.orders.get(oid) or {})
+    if held:
+        return "%s takes no more orders until %s is merged (spaces.<name>.orders_at_once): the kit merges it by itself" % (places.repo_of(rec, rec.orders[oid]), held)
     if any(x.get("kind") == "phase" and x["id"] != oid for x in places.busy(rec, stem)):
         return score_refused(config, rec, stem, oid, now)      # nor is its session cleared for an ending beside the check
     state = read_state(config)
@@ -635,6 +645,8 @@ OPEN_INSPECTOR_LINE = ("%s is open on your job list (%s). factory board jobs %s:
                        "it first; otherwise pick the top open order (method/the-loop.md).")
 REOPENED_LINE = ("%s was denied after your session was cleared: %s It is open on your job list again. "
                  "factory board jobs %s")
+BACK_LINE = ("%s was confirmed, and could not be merged: %s It is no denial: make it fit, change no more than that, and report it again "
+             "(method/merging.md); %s")
 CODE_OPEN_LINE = ("%s is open on your job list again (%s), its tests accepted and frozen: write its code. factory board show "
                   "%s names the commit; factory board jobs %s")
 RULE_LINE = "%s is reported, on your job list to rule on (%s). factory board jobs %s"
@@ -662,7 +674,7 @@ def work_on_list(config, rec, stem, now=None):
     for o in sorted(rec.orders.values(), key=lambda o: (place.get(o["id"], len(place)), naming.sort_key(o["id"]))):
         mine = o.get("agent") == stem and o["status"] in ("open", "picked")
         to_rule = rules and o["status"] == "reported" and (o.get("agent") != stem or o.get("kind") == "met")
-        if (mine or to_rule) and not closing(config, rec, o) and not lists.waits(config, rec, o, now):     # v22.3 (K2, K6)
+        if (mine or to_rule) and not merging_ahead(rec, o) and not closing(config, rec, o) and not lists.waits(config, rec, o, now):     # v22.3 (K2, K6)
             out.append(o)
     return out
 
@@ -674,9 +686,12 @@ def told_key(o):
 
 def tell_line(rec, o, stem, freed=False, rules=False):
     import board
+    import score
     task = board.subject(o)
     last = ((o.get("rulings") or [{}])[-1]).get("verdict")
     note = board.failed_words(o)                        # v19.4 (K3): led by the requirements that failed
+    if score.came_back(o) and o["status"] in ("open", "picked"):      # v2.0.0 (part 3): confirmed, and its merge sent it back
+        return BACK_LINE % (o["id"], o["merge"]["why"].rstrip(".") + ".", "work it on" if o["status"] == "picked" else "`factory board jobs %s`" % stem)
     if o["status"] == "reported":
         return RULE_LINE % (o["id"], task, stem)
     if o["status"] == "picked" and last == "confirm":

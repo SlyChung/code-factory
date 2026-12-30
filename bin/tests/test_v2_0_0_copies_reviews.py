@@ -5,6 +5,7 @@
 """
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -73,6 +74,42 @@ class Copies(Space):
         self.assertEqual(self.at(oid), os.path.join(far, "store", oid))
         self.assertTrue(os.path.isfile(self.at(oid) + "/notes.txt"))
 
+    def test_a_space_whose_modules_are_not_found_proves_nothing(self):
+        git(self.repo, "mv", "src", "backend")
+        self.commit(self.repo, "moved")
+        test = "PYTHONPATH=$PYTHONPATH:backend " + TESTED
+        for source, counts in ((None, "no module of store was found"), ([], None), (["backend"], None)):
+            with self.subTest(source=source):
+                self.space("store", "builders", test=test, **({} if source is None else {"source": source}))
+                oid = self.picked()
+                with open(os.devnull, "w") as out:
+                    got = self.copies.tests(self.config(), self.o(oid)["copy"], self.at(oid), test, dict(os.environ), out)
+                self.assertEqual((got.code, (got.why or "")[:len(counts or "")]), (0, counts or ""), got.why)
+                self.end(oid)
+
+    def test_no_two_runs_on_the_machine_have_one_block_of_ports(self):
+        one, a = self.copies.ports(3)
+        two, b = self.copies.ports(3)
+        self.addCleanup(two.close)
+        self.assertNotEqual(a, b)
+        with socket.socket() as s:                      # what another user's run has open
+            one.close()
+            s.bind(("127.0.0.1", self.copies.FIRST_PORT + a * self.copies.PORTS + 7))
+            s.listen()
+            three, c = self.copies.ports(a)
+            self.addCleanup(three.close)
+            self.assertNotIn(c, (a, b))
+
+    def test_a_confirmed_order_fills_its_space_where_a_trade_has_one_order_at_a_time(self):
+        import theloop
+        self.space("store", "builders", test=TESTED, orders_at_once=1)
+        a = self.picked("one-thing")
+        self.confirmed(a, {"notes.txt": "two\n"})
+        b = self.order("another-thing")
+        self.assertIn("until %s is merged" % a, theloop.pick_refused(self.config(), "builders", b) or "")
+        self.merge()
+        self.assertIsNone(theloop.pick_refused(self.config(), "builders", b))
+
     def test_a_task_with_work_in_a_copy_stays_in_its_space(self):
         self.space("parts", "builders")
         oid = self.picked()
@@ -113,6 +150,19 @@ class Submodules(Space):
         c = self.picked("a-third-thing")
         self.assertTrue(os.path.isfile(self.at(c) + "/lib/two.txt"))
 
+    def test_work_in_it_that_was_never_merged_is_kept(self):
+        oid = self.picked()
+        two = self.bump(oid)
+        self.write(self.at(oid) + "/lib", {"three.txt": "3\n"})
+        self.commit(self.at(oid))
+        at = self.at(oid)
+        self.board._order_change(self.vault, oid, "kit", NOW, "withdraw", lambda rec, o: o.update(status="withdrawn"))
+        self.assertIn("holds what is not committed, so the folder stays", self.copies.tidy(self.config(), self.board.load(self.vault))[0][1])
+        os.remove(at + "/lib/three.txt")
+        self.copies.tidy(self.config(), self.board.load(self.vault))
+        self.assertFalse(os.path.exists(at))
+        self.assertEqual(git(self.repo + "/lib", "rev-parse", "refs/copies/" + oid), two)
+
     def test_a_room_that_merges_the_branch_is_told_how_to_have_it(self):
         a, b = self.picked("one-thing"), self.picked("another-thing")
         self.bump(a)
@@ -143,6 +193,42 @@ class Merging(Space):
             self.do("pick", oid, now=NOW + 10 * n + 2)
             said = "\n".join(inspections.brief(self.config(), oid))
             self.assertIn({3: "came back from its merge, and was stuck there: the suite", 4: "its merge (1 of 3)"}.get(n, "(%d of 3)" % n), said)
+
+    def test_what_a_suite_writes_is_nobody_s_work(self):
+        for ends in ("false", "true"):
+            with self.subTest(ends=ends):
+                self.space("store", "builders", test="%s && echo x > report.xml && echo y > notes.txt; %s" % (TESTED, ends))
+                oid = self.picked()
+                self.confirmed(oid, {"more-%s.txt" % ends: "x\n"})
+                self.merge()
+                if ends == "false":
+                    self.assertEqual((self.o(oid)["status"], git(self.at(oid), "status", "--porcelain")), ("open", ""))
+                    self.board._order_change(self.vault, oid, "kit", NOW, "withdraw", lambda rec, o: o.update(status="withdrawn"))
+                    self.copies.tidy(self.config(), self.board.load(self.vault))
+        self.assertEqual(git(self.repo, "stash", "list"), "")
+
+    def test_an_order_waiting_on_its_own_account_holds_up_no_other(self):
+        self.space("store", "builders", test="echo ran >> %s/ran; %s" % (self.root, TESTED))
+        self.space("shop", "builders", relies_on=["store"])
+        a, b = self.picked("one-thing", risk=["contract"]), self.picked("another-thing")
+        self.confirmed(a, {"notes.txt": "two\n"})
+        self.confirmed(b, {"more.txt": "x\n"}, now=NOW + 1)
+        got = self.merge(NOW + 2)
+        self.assertEqual(got[0], (b, "merged"))
+        self.assertEqual((got[1][0], "shop relies on it and has no test command" in got[1][1]), (a, True))
+        with open(self.root + "/ran") as h:
+            self.assertEqual(h.read(), "ran\n", "its own suite is not run for nothing")
+
+    def test_the_room_is_told_why_it_came_back(self):
+        import theloop
+        oid = self.picked()
+        for status in ("open", "picked"):
+            self.board._order_change(self.vault, oid, "kit", NOW, "test", lambda rec, o, status=status: o.update(
+                status=status, rulings=[{"verdict": "confirm", "at": NOW}], merge={"back": 1, "kind": "conflict", "why": "it conflicts in a.py", "at": NOW}))
+            rec = self.board.load(self.vault)
+            said = theloop.tell_line(rec, rec.orders[oid], "builders")
+            self.assertIn("it conflicts in a.py", said)
+            self.assertNotIn("tests accepted", said)
 
     def test_the_last_order_s_confirm_says_what_the_task_replaces(self):
         import inspections
@@ -203,6 +289,14 @@ class Scan(Space):
         self.do("done", oid, "--commit", sha)
         self.board.rule(self.vault, oid, "confirm", "", "inspector", NOW)
         return self.merge()[0][1]
+
+    def test_a_key_in_a_commit_s_message(self):
+        oid = self.picked("one-thing")
+        self.write(self.at(oid), {"b.py": "x = 1\n"})
+        sha = self.commit(self.at(oid), "it failed with AK" + "IA" + "ABCDEFGHIJKLMNOP")
+        self.do("done", oid, "--commit", sha)
+        self.board.rule(self.vault, oid, "confirm", "", "inspector", NOW)
+        self.assertIn("the message of commit " + sha[:12], self.merge()[0][1])
 
     def test_one_file_s_contents_under_two_names(self):
         self.space("store", "builders", test=TESTED, scan_allows=["fixtures/"])

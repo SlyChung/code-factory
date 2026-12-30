@@ -2293,10 +2293,16 @@ def v2_0_0_copies():
         W(n + "a subagent's one copy", "builders", P(path + "/a.py"), code, "COPIES", agent_id=sub, agent_type="implementation", **kw)
     for cmd in ("worktree add ../x", "worktree remove x", "push origin HEAD", "push . HEAD:main", "update-ref refs/heads/main HEAD",
                 "remote add x /tmp/x", "symbolic-ref HEAD refs/heads/main", "gc", "fetch -u . HEAD:main", "fetch . HEAD:main",
-                "pull -q --update-head-ok . main", "switch --ignore-other-worktrees main", "submodule add /tmp/x"):
+                "pull -q --update-head-ok . main", "switch --ignore-other-worktrees main", "submodule add /tmp/x",
+                "checkout -B main HEAD", "switch -C main", "branch -m main old", "branch -qD p1-t2-wo2-a-piece", "branch --force main HEAD",
+                "stash", "stash pop", "stash clear"):
         B(n + "git past the copy", "builders", "cd %s && git %s" % (P(one), cmd), 2, "COPIES", **kw)
-    for cmd in ("worktree list", "remote -v", "status", "diff main", "log --oneline main..HEAD", "submodule update"):
+    for cmd in ("worktree list", "remote -v", "status", "diff main", "log --oneline main..HEAD", "submodule update", "branch -vv", "stash list",
+                "checkout main -- a.py"):
         B(n + "git that reads", "builders", "cd %s && git %s" % (P(one), cmd), 0, **kw)
+    B(n + "a space with copies off is pushed by its trade as before", "builders", "git -C %s push origin main" % P("builders/bells"), 0, **kw)
+    B(n + "nor from elsewhere", "builders", "git -C %s push origin main" % P("builders/clocks"), 2, "COPIES", **kw)
+    B(n + "nor where it cannot be told", "builders", "git -C $D push origin main", 2, "UNRESOLVED", **kw)
     touch(record_ + "/orders/p1-t1-wo1-a-piece.json", "{")
     W(n + "a record that cannot be read refuses", "builders", P(one + "/a.py"), 2, "FAIL_CLOSED", **kw)
 
@@ -3329,7 +3335,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_tracker, v2_0_0_copies)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3823
+CHECKS = 3837
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

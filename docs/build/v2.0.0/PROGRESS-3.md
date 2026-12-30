@@ -17,3 +17,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   space's branch is refused. A session is free once its order is confirmed; two picks at once have two blocks of ports; a space
   with submodules merges. Tests first: 17 of the 18 in `test_v2_0_0_copies_reviews.py` failed, and 5 of the fence's 6. The rehearsal's
   sample day now merges as a factory does.
+- 2026-12-30, K1 and K2, review 2: eleven findings, all fixed. In a copy the fence also refuses to make, move or take away a branch and to
+  touch the stash, which all of a space's copies share, and refuses none of it where a space has no copies. A suite no module was found
+  for proves nothing. A run takes a block of ports no other on the machine has. An order that waits on its own account holds up no
+  other. The scan reads the commits' messages. An order back from its merge is told why. Tests first: 8 of 8 new ones failed, and 9
+  of the fence's 14.
