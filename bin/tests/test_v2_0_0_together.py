@@ -499,6 +499,15 @@ class TheList(Base):
             self.assertEqual(lines, [path])
             os.remove(restarts.running_path(config))
 
+    def test_a_step_that_passed_waits_for_one_before_it_that_fails_now(self):
+        config, names = self.config(), [n for n, _, _ in together.STEPS]
+        together.write_state(config, {"begun": 1, "steps": dict({n: {"t": 1, "said": ["x"]} for n in names[:4]}, **{names[0]: {"wrong": "y", "failed": 1}})})
+        with self.assertRaisesRegex(together.lib().Refused, "%s comes after %s, which has not passed" % (names[2], names[0])):
+            together.ask_step(config, names[2], wait=0)
+        self.assertNotIn("asked", together.read_state(config))
+        together.ask_step(config, names[0], wait=0)
+        self.assertEqual(together.read_state(config)["asked"], names[0])
+
     def test_a_step_asked_for_after_the_owner_s_down(self):
         import restarts
         config = self.config()

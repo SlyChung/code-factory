@@ -1278,7 +1278,7 @@ def ask_step(config, name, wait=None, pause=time.sleep, clock=time.monotonic):
     else:
         due = next_step(st)
         name = due if name == "next" else name
-        if name not in steps_done(st) and name != due:
+        if due and order.index(name) > order.index(due):          # one that passed before too: the kit would not do it now
             refuse("%s comes after %s, which has not passed: no step is skipped" % (name, due))
         st["asked"], st["asked_at"] = name, time.time()
         owe(config, None)                        # it goes on, and its own turn's end shows it what lies in issues
