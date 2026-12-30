@@ -723,12 +723,13 @@ class TheReport(R.Base):
                      "at ~/bigclient/x", "db1.bigclient.internal is down", "from git@bigclient:repo", "at fe80::12ab:1",
                      "the board marks ^ledger-invoice-export-r2 met again", "p3-pelt-ledger stays open", "p3-t4-invoices is done", "it drops p3-2fa-login", "wo27-2fa-login waits",
                      "see p3-ui", "p12-t3-qa is held", "p3-qa-r2 is unmet", "t41-qa",
-                     "it drops p3-t4-invoices-r2", "p3-invoices-wo27", "p3-invoice_export", "t07-invoices", "p03-invoices", "p3-invoice-pelt-R2",
+                     "it drops p3-t4-invoices-r2", "p3-invoices-wo27", "p3-invoice_export", "wo27\u2011pelts waits", "p3_t4-invoices", "def test_p3_pelt_ledger",
+                     "t07-invoices", "p03-invoices", "p3-invoice-pelt-R2",
                      "ledger-t2-rows-r1", "the drain skips 2026-12-30-vault-p3-pelt-ledger.md",
                      "in '/root/bigclient/x'", "ask on box.bigclient.com.", "see ssh://db7/x"):
             with self.subTest(said=said):
                 self.assertIsNotNone(self.refusal(said))
-        for said in ("t4-r2 of wo7 is met twice, p3 stays open", "bin/toy.py:2 answers 41 where 42 is due", "at 10:20:30 and/or x[1::2], os.path.join(a, b)",
+        for said in ("t4-r2 of wo7 is met twice, p3 stays open", "took = t1_end - t1_start", "bin/toy.py:2 answers 41 where 42 is due", "at 10:20:30 and/or x[1::2], os.path.join(a, b)",
                      "a turn of 3/4 and self.config.local(x), a / b"):
             with self.subTest(said=said):
                 self.assertIsNone(self.refusal(said))

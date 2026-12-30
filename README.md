@@ -26,7 +26,7 @@ your own Claude Code account, with no hosted service.
   ([agents/planner/charter.md](agents/planner/charter.md), [method/planning.md](method/planning.md)).
 - **trades** build, one per crew of repositories, through their own subagents.
 - an **inspector** accepts the tests before any code, reruns them on every merge, and alone calls a task done.
-- a **millwright**, idle until needed, installs releases, mends faults and restarts what is down.
+- a **millwright**, idle until needed, installs releases, mends faults, restarts what stopped.
 
 **The kit holds the floor.** It moves each order through its statuses on the agents' board commands, sets each
 task's state, and clears each agent for the next job on its list
@@ -71,7 +71,7 @@ A factory lives in your project, never in the kit. `factory init` asks seven que
 | `retire <name>` | retire one, deleting nothing |
 | `up`, `down`, `restart`, `status`, `envs`, `attach <agent>` | the agents' tmux sessions |
 | `apply kit vN`, `verify`, `window check` | install a kit release and the fence; read it back |
-| `repair` | the millwright's fixes and restarts |
+| `repair` | millwright fixes, restarts |
 | `runs`, `run <id>`, `deny <id> "<reason>"` | commands agents asked you to run: read one as it will run, then run it or say no |
 | `run <number> --chain`, `run --batch <name>` | a request and what follows it, or a batch, in one go |
 | `watch`, `fresh` | the loop `factory up` starts: the floor, each agent's list, mail |
