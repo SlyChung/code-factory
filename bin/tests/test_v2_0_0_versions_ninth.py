@@ -64,16 +64,6 @@ class ReviewNine(Made):
                     way()
         self.assertEqual(versions.read_state(self.config()), before)
 
-    def test_the_watcher_s_start_asks_who_its_parents_are_and_no_more(self):
-        import fleetlib
-        begun = []
-        with mock.patch.dict(os.environ, {"CLAUDECODE": "1"}), mock.patch.object(versions.subprocess, "Popen", lambda argv, env, **k: begun.append(env)):
-            versions.start_work(self.config())
-            with mock.patch.object(fleetlib, "claude_ancestor", lambda *a, **k: "claude"), self.assertRaises(fleetlib.Refused):
-                versions.start_work(self.config())
-        versions.RUNNING.clear()
-        self.assertEqual(["CLAUDECODE" in env for env in begun], [False])
-
     def test_a_declaration_of_the_wrong_kind(self):
         self.files("store", {"pyproject.toml": '[project]\noptional-dependencies = ["x"]\n'})
         self.assertIn("pyproject.toml, which cannot be read", " ".join(l for _, l in versions.check(self.config())))
