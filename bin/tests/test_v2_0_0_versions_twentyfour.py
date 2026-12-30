@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""v2.0.0 (part 2, K2): what the twenty-fourth review of the versions found.
+"""v2.0.0 (part 2, K2): what the twenty-fourth and twenty-fifth reviews of the versions found.
 
     python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_versions_twentyfour.py'
 """
 import os
 import sys
+import time
 import unittest
 from unittest import mock
 
@@ -53,6 +54,19 @@ class ReviewTwentyFour(Made):
         with mock.patch.object(versions, "ANSWER_SECONDS", 1), mock.patch.object(versions, "HOLDS", "import time; time.sleep(60)"):
             with self.assertRaisesRegex(versions.Red, "hangs as it starts"):
                 versions.installed(self.config(), self.now()["rooms"]["builders"])
+
+    def test_one_that_hangs_where_no_process_is_adopted(self):
+        # macOS: what spacecode.py leaves is ended with its session
+        self.start()
+        env, was = self.now()["rooms"]["builders"], versions.SPACECODE
+        there = os.path.join(self.root, "spacecode.py")
+        with open(was) as h, open(there, "w") as to:
+            to.write(h.read().replace('proc="/proc"', 'proc="/nowhere"').replace("    adopt()\n", ""))
+        begun = time.monotonic()
+        with mock.patch.object(versions, "ANSWER_SECONDS", 1), mock.patch.object(versions, "HOLDS", "import time; time.sleep(30)"), mock.patch.object(
+                versions, "SPACECODE", there), self.assertRaisesRegex(versions.Red, "hangs as it starts"):
+            versions.installed(self.config(), env)
+        self.assertLess(time.monotonic() - begun, 20)
 
 
 if __name__ == "__main__":

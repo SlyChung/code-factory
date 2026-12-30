@@ -310,10 +310,8 @@ class Change(Made):
     def test_a_working_folder_is_refused(self):
         self.start()
         env = self.config().env_name("builders")
-        run = subprocess.run
-        self.addCleanup(setattr, subprocess, "run", run)
-        subprocess.run = lambda *a, **k: subprocess.CompletedProcess(a, 0, json.dumps(
-            [["dials", "1", {"url": "file:///work/dials", "dir_info": {"editable": True}}]]), "")
+        self.addCleanup(setattr, versions, "what_is_in", versions.what_is_in)
+        versions.what_is_in = lambda *a: (json.dumps([["dials", "1", {"url": "file:///work/dials", "dir_info": {"editable": True}}]]), "")
         with self.assertRaisesRegex(versions.Red, "from a working folder"):
             versions.installed(self.config(), env)
 

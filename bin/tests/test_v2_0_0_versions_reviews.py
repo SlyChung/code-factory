@@ -153,9 +153,8 @@ class ReviewTwo(Made):
         self.start()
         said = json.dumps([["setuptools", "70", {"url": "file:///croot/setuptools", "dir_info": {}}],
                            ["packaging", "24", {"url": "file:///croot/packaging", "dir_info": {}}]])
-        run = subprocess.run
-        self.addCleanup(setattr, subprocess, "run", run)
-        subprocess.run = lambda *a, **k: subprocess.CompletedProcess(a, 0, said, "")
+        self.addCleanup(setattr, versions, "what_is_in", versions.what_is_in)
+        versions.what_is_in = lambda *a: (said, "")
         self.assertEqual(versions.installed(self.config(), self.config().env_name("builders")), {"packaging": "24"})
 
     def test_a_stuck_change_of_more_is_not_replaced(self):

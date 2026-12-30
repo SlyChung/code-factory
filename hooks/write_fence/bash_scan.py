@@ -735,6 +735,7 @@ WRAPPERS_WITH_OPTIONS = {
     "timeout": {"-s", "-k", "--signal", "--kill-after"},
     "stdbuf": {"-i", "-o", "-e"},
     "nohup": set(),
+    "flock": {"-w", "--timeout", "-E", "--conflict-exit-code"},
     "setsid": set(),
     "time": set(),
     "command": set(),
@@ -868,6 +869,18 @@ class Scanner:
             list(assigned), head.text, [bool(word.expanded) for word in args]))
         self.assigned = None
 
+        if name == "flock":                                  # its options, its lock file, then what it runs
+            args = self.strip_wrapper(name, args)
+            if args:
+                self.record("create", args[0], cwd, "flock lock file")
+            if len(args) > 2 and args[1].raw in ("-c", "--command"):
+                if args[2].expanded:
+                    self.unresolve("exec", "a flock -c string computed at run time")
+                else:
+                    self.scan_script(args[2].text, cwd, depth + 1)
+            elif len(args) > 1:
+                self.scan_words(args[1:], command, cwd, depth)
+            return cwd
         if name in WRAPPERS_WITH_OPTIONS:
             inner = self.strip_wrapper(name, args)
             if name == "command" and args and args[0].raw in ("-v", "-V"):
@@ -875,9 +888,6 @@ class Scanner:
             if inner:
                 return self.scan_words(inner, command, cwd, depth)
             return cwd
-        if name == "flock" and args:
-            self.record("create", args[0], cwd, "flock lock file")
-            return self.scan_words(args[2:], command, cwd, depth) if len(args) > 2 and args[1].raw not in ("-c",) else cwd
         if name in ("cd", "pushd", "popd"):
             return self.scan_cd(name, args, cwd)
         if name == "eval":

@@ -326,6 +326,7 @@ for page, more in (("spec-system", 7), ("working-with-the-owner", 22)):
 for page, more in (("how-the-factory-works", 28), ("the-loop", 27)):          # a library is no run request
     LATER_WORDS.setdefault("method/%s.md" % page, []).append(("v2.0.0 part 2, K2", more))
 LATER_WORDS["agents/inspector/charter.md"].append(("v2.0.0 part 2, K2", 8))
+LATER_WORDS["method/inspection.md"].append(("v2.0.0 part 2, K3", 18))
 # Files a later release changes outside the signed table's rows, with the release: v20.6 renders every hook command under
 # the factory's own interpreter ({{python}}), so every type's settings template changes.
 LATER_FILES = {"agents/%s/settings.template.json" % t: "v20.6"

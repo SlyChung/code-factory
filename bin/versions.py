@@ -554,6 +554,17 @@ BUILD_SECONDS = 3600         # a build that takes longer hangs
 ANSWER_SECONDS = 300         # an environment that takes longer to say what it holds does too
 
 
+def end(p):
+    """End a spacecode.py begun in a session of its own, with all it started."""
+    if p.poll() is None:
+        p.terminate()                                       # it ends what is in another session too
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            p.wait(10)
+    with contextlib.suppress(OSError):
+        os.killpg(p.pid, signal.SIGKILL)
+    p.wait()
+
+
 def _run(argv, log, cwd=None, env=None, timeout=None):
     """Run it with everything it says in the log, as a space's own code (spacecode.py): it may be. -> its exit code; 124: it took longer than it may, and was stopped with all it
     started."""
@@ -567,13 +578,7 @@ def _run(argv, log, cwd=None, env=None, timeout=None):
             h.write("stopped after %d s\n" % timeout)
             return 124
         finally:
-            if p.poll() is None:
-                p.terminate()                               # spacecode.py ends all it started, in whatever session
-                with contextlib.suppress(subprocess.TimeoutExpired):
-                    p.wait(10)
-            with contextlib.suppress(OSError):
-                os.killpg(p.pid, signal.SIGKILL)
-            p.wait()
+            end(p)
 
 
 def tail(log, lines=3):
@@ -642,17 +647,24 @@ HOLDS = """import importlib.metadata as m, json
 print(json.dumps([[d.metadata["Name"], d.version, json.loads(d.read_text("direct_url.json") or "{}")] for d in m.distributions()]))"""
 
 
+def what_is_in(config, env):
+    """What an environment's Python prints when it is asked what is installed. -> (that, its stderr)"""
+    p = subprocess.Popen([sys.executable, SPACECODE, python(config, env), "-c", HOLDS], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                         env=surroundings(config, env), cwd="/", start_new_session=True)
+    try:
+        return p.communicate(timeout=ANSWER_SECONDS)
+    except subprocess.TimeoutExpired:                        # what a library does as Python starts hangs
+        end(p)
+        raise Red("the Python of the environment %s did not say in %d s what it holds: a library hangs as it starts" % (env, ANSWER_SECONDS))
+    finally:
+        p.stdout.close()
+        p.stderr.close()
+
+
 def installed(config, env):
     """{library: version} an environment holds, those it is made with aside; raises Red when it cannot say, or one is installed
     from a working folder."""
-    p = subprocess.Popen([sys.executable, SPACECODE, python(config, env), "-c", HOLDS], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                         env=surroundings(config, env), cwd="/")
-    try:
-        said, wrong = p.communicate(timeout=ANSWER_SECONDS)
-    except subprocess.TimeoutExpired:                        # what a library does as Python starts hangs
-        p.terminate()
-        p.communicate()
-        raise Red("the Python of the environment %s did not say in %d s what it holds: a library hangs as it starts" % (env, ANSWER_SECONDS))
+    said, wrong = what_is_in(config, env)
     try:
         got = json.loads(said)
     except ValueError:

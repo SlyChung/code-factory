@@ -52,7 +52,7 @@ QUESTIONS = {
     "passes": ((CODE,), False, "a test that fails, or that did not run"),
     "matches": ((CODE,), False, "code that does not do what the requirement says"),
     "generated file": ((TESTS, CODE), False, "a generated file `factory table check` refuses"),
-    "page false": ((TESTS, CODE), False, "the space's page says what this commit made untrue; one that could say more is no fault"),
+    "page false": ((TESTS, CODE), False, "the space's page says what this commit made untrue; one that could say more is no fault, nor is a change that waits on a filed `a rules edit`"),
     "met": ((MET,), False, "the place named does not meet the requirement"),
     "failed write": ((TESTS, CODE), True, "a write that fails half way"),
     "two at once": ((TESTS, CODE), True, "two of them at once"),
