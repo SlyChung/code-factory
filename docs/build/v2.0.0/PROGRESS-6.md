@@ -245,3 +245,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30 part 6, K2, review 27: 4 findings, all fixed, each test failing first. While no watcher runs, the millwright is told of a letter about a repair
   or a restart too; `factory step next` after the owner's `factory down` says what goes on with the list; `method/how-the-factory-works.md` carries the rule on
   closed paths; the way back of a first install takes nothing out of a room. K1's and K2's CHANGELOG entries written.
+- 2026-12-30 part 6, K2, review 28: 2 findings, both fixed, each test failing first. Nothing is typed into the millwright's session while the usage gate is
+  shut; in a factory with no watcher the timer goes on telling it of a letter after the list has ended.

@@ -88,6 +88,8 @@ def looked(config, now, later, start, sessions):
     elif not restarts.watcher_on(config):         # nobody else begins the kit's work here
         if not restarts.no_start(config) or half:
             later += [(kind, None) for kind in restarts.pending(config, now)]
+        if together.alone(config) and not restarts.no_start(config):
+            together.tell_again(config)
     elif half and down is not None:               # first of all: nothing is started on a kit half written
         later.append(("repairs", "a repair the machine stopped half way is put back"))
     elif ran is None or down is None or restarts.no_start(config) or (window is not None and window[3] > now):

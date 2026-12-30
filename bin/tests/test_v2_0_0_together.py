@@ -457,14 +457,21 @@ class TheList(Base):
         import lookout
         import repair
         import restarts
-        for state in ({"begun": 1}, {"begun": 1, "ended": 2}):
+        for state, watched in (({"begun": 1}, True), ({"begun": 1, "ended": 2}, True), ({"begun": 1, "ended": 2}, False)):
             config, lines = self.config(), []
+            on = mock.patch.object(restarts, "watcher_on", lambda c: watched)
+            on.start()
+            self.addCleanup(on.stop)
             together.write_state(config, state)
             with mock.patch.object(fleetagent, "poke", lambda *a, **k: "poke owed to millwright (busy)"):
                 path = repair.tell_millwright(config, "repair-p1-applied", "Repair p1 is applied", "x")
+            look = lambda: lookout.look(config, spawn=lambda c, kind: None, start=lambda: None, sessions={"toyworks-millwright"})        # noqa: E731
             with mock.patch.object(fleetagent, "poke", lambda *a, **k: lines.append(a[3]) or "poked toyworks-millwright"):
+                with mock.patch.object(together, "held_by_usage", lambda c, now: True):
+                    look()
+                    self.assertEqual(lines, [], "the usage gate is shut")
                 for _ in range(2):
-                    lookout.look(config, spawn=lambda c, kind: None, start=lambda: None, sessions={"toyworks-millwright"})
+                    look()
                 self.assertEqual(lines, [path])
                 restarts.repair.write_json(restarts.running_path(config), {"agents": []})             # it has run: the watcher tells it
                 repair.tell_millwright(config, "repair-p2-applied", "Repair p2 is applied", "x")

@@ -1213,6 +1213,8 @@ def tell_again(config):
     path = owed(config)
     if not path or (read_state(config) or {}).get("asked"):
         return None
+    if held_by_usage(config, time.time()):       # as everybody else's: nothing is typed while the gate is shut
+        return "the millwright is not told yet: the usage gate is shut, and the timer tells it once it opens"
     try:
         said = fleetagent.poke(config, repair.millwright(config), None, path)
     except (lib().Refused, lib().Failed, OSError) as wrong:
