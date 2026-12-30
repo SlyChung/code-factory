@@ -269,3 +269,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30 part 6, K2, review 39: 2 findings, both fixed, the test failing first. A space's `from` changed after its repository was made is refused, not
   passed over, and the branch asked for on a run again is the one in `factory.toml`. Every suite was run once on db3a060b: 3 old tests failed, all on the wording of
   a page (the charter's line, one page's word count, `step` in the README's table), mended.
+- 2026-12-30 part 6, K2, review 40: 2 findings, both fixed, each test failing first. The millwright's own `settings.local.json` (an owner's "don't ask again") no
+  longer stops the step `agents`, and a list that lies still while its session is up is gone on with by the timer (`together.go_on`).

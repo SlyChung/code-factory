@@ -252,6 +252,9 @@ class ThePlan(Base):
                 together.step_agents(config)
             os.remove(page)
         together.step_agents(config)
+        mine = os.path.join(config.at_root(config.agents["millwright"]["dir"]), ".claude", "settings.local.json")
+        open(mine, "w").close()                  # what Claude Code keeps of the owner's "don't ask again" while the list goes on
+        together.step_agents(config)
 
     def test_the_factory_folder_is_one_in_the_root(self):
         for given, wrong in (("ops/factory", True), ("../fac", True), (".", True), ("ops", False)):
@@ -541,6 +544,35 @@ class TheList(Base):
         self.assertIn("a letter that could not be written is there now", " ".join(look()))
         self.assertIn("-step-environments", together.owed(config), "and the millwright is told of its own")
         self.assertEqual(len([n for n in os.listdir(os.path.join(config.correspondence, config.owner_mailbox)) if "put-together" in n]), 1)
+
+    def test_a_list_that_lies_still_is_gone_on_with(self):
+        """The millwright's session is up, and its turn ended between two steps: a limit, a fault, or it simply stopped."""
+        import fleetagent
+        import lookout
+        import restarts
+        config, lines = self.config(), []
+        together.first_folders(config)
+        together.write_state(config, {"begun": 1000.0, "steps": {"folders": {"t": 2000.0}}})
+        self.addCleanup(mock.patch.stopall)
+        mock.patch.object(restarts, "keep_millwright", lambda *a: []).start()
+        mock.patch.object(fleetagent, "poke", lambda *a, **k: lines.append(a[3]) or "poked toyworks-millwright").start()
+
+        def look(t):
+            lookout.look(config, now=t, spawn=lambda c, kind: None, start=lambda: None, sessions={"toyworks-millwright"})
+            return len(lines)
+        owner = lambda: [n for n in os.listdir(os.path.join(config.correspondence, config.owner_mailbox)) if "still" in n]  # noqa: E731
+        self.assertEqual([look(t) for t in (2060.0, 2800.0, 2960.0, 3020.0)], [0, 0, 1, 1])
+        self.assertIn("go-on-agents", lines[0])
+        self.assertEqual(owner(), [])
+        self.assertEqual([look(t) for t in (6500.0, 6600.0, 6660.0)], [1, 2, 2])
+        self.assertEqual(lines[0], lines[1], "one letter, its line typed again")
+        self.assertEqual(len(owner()), 1)
+        self.assertEqual([look(6600.0 + 3601 * n) for n in range(1, 12)][-1], together.REMINDERS)
+        self.assertEqual(len(owner()), 1)
+        together.write_state(config, {"begun": 1000.0, "steps": {"folders": {"t": 2000.0}, "agents": {"t": 90000.0}}})
+        self.assertEqual([look(t) for t in (90060.0, 90960.0)], [together.REMINDERS, together.REMINDERS + 1], "it moved: a new spell")
+        together.write_state(config, {"begun": 1000.0, "asked": "fences", "steps": {"folders": {"t": 2000.0}}})
+        self.assertEqual(look(200000.0), together.REMINDERS + 1, "the kit's turn, not the millwright's")
 
     def test_a_letter_about_a_repair_is_told_too(self):
         """No watcher runs before the owner's first start, and the millwright ended its turn to wait for that letter."""

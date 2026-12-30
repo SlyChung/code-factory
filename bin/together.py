@@ -37,6 +37,7 @@ for _p in (BIN, os.path.join(KIT, "hooks")):
 
 FOLDER = "together"                      # under <tools_dir>
 WAIT = 110                               # seconds `factory step` waits for the kit's answer
+QUIET, AGAIN, REMINDERS = 900, 3600, 8    # a list that lies still: seconds to the first reminder and between two; past a five-hour limit
 PLAIN = re.compile(r"^/[A-Za-z0-9_./-]+$")
 USAGE = "usage: factory put-together <plan.toml> [--yes] [--dry-run]  |  factory put-together --example"
 STEP_USAGE = "usage: factory step  |  factory step next  |  factory step <name>"
@@ -949,6 +950,7 @@ def step_agents(config):
     import fleetagent
     import fleetsettings
     import importline
+    import repair
     steps, _ = fleetagent.plan_init(config)
     do_steps(steps)
     for name, s in config.spaces.items():
@@ -976,7 +978,8 @@ def step_agents(config):
             kept.append(page)
     for stem, a in config.agents.items():
         local = os.path.join(config.at_root(a["dir"]), ".claude", "settings.local.json")
-        others = [local] if os.path.lexists(local) else []       # it came with a space cloned into the room's own folder
+        # it came with a space cloned into the room's own folder; the millwright's, which runs, holds what the owner answered it
+        others = [local] if stem != repair.millwright(config) and os.path.lexists(local) else []
         for path, text in fleetagent.definitions(config, stem):
             with open(path, encoding="utf-8") as h:
                 others += [] if h.read() == text else [path]
@@ -1241,7 +1244,7 @@ def alone(config):
     return read_state(config) is not None and restarts.was_running(config) is None
 
 
-def tell_again(config):
+def tell_again(config, now=None):
     """The line that a letter lies there, typed until it went in: no watcher delivers one that is owed. -> why not yet, or None."""
     import fleetagent
     import repair
@@ -1258,7 +1261,40 @@ def tell_again(config):
         return "the millwright is not told yet, and the timer tries again each minute: %s" % said
     if owed(config) == path:                     # else a later one came meanwhile
         owe(config, None)
+    repair.write_json(still_path(config), dict(repair.read_json(still_path(config), None) or {}, told=time.time() if now is None else now))
     return None
+
+
+def still_path(config):
+    return os.path.join(folder(config), "still.json")
+
+
+def go_on(config, now):
+    """The timer's: a list that lies still while the millwright's session is up. An ended turn, or a limit it ran into, wakes by
+    itself no more than that: a letter after QUIET, its line typed again each AGAIN, REMINDERS in all, the owner told at the second."""
+    import repair
+    st = read_state(config) or {}
+    if not going(config) or st.get("asked") or st.get("doing") or owed(config):
+        return
+    name = next_step(st)
+    since = max([st["begun"]] + [t for s in (st.get("steps") or {}).values() for t in (s.get("t"), s.get("at")) if t])
+    was = repair.read_json(still_path(config), None) or {}
+    if was.get("since") != since:                # something moved: a new spell
+        was = {"since": since, "n": 0, "t": since, "told": was.get("told")}
+    if was["n"] >= REMINDERS or now < max(was["t"], was.get("told") or 0) + (AGAIN if was["n"] else QUIET):
+        return
+    if not was.get("path") or not os.path.exists(was["path"]):         # it may have filed the first
+        was["path"] = repair.letter(config, repair.millwright(config), "go-on-%s" % name, "The list waits at the step %s" % name,
+                                    "a reply: once the list is done, or what stops it", "Nothing of the list has moved for a while. Once what "
+                                    "stopped it is mended, or if nothing did: `factory step next`.")
+    was.update(n=was["n"] + 1, t=now)
+    repair.write_json(still_path(config), was)
+    if was["path"]:
+        owe(config, was["path"])
+    if was["n"] == 2:
+        tell(config, "put-together-still", "Putting the factory together lies still at: %s" % name, "The step `%s` is next, and the millwright has "
+             "not gone on, though it was told to. Its session is up: look at it (`factory attach %s`). The list goes on from there with "
+             "`factory step next`." % (name, repair.millwright(config)))
 
 
 def tell(config, slug, subject, text):

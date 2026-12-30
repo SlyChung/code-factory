@@ -475,6 +475,8 @@ K2, putting a factory together:
 - **Every other factory on the machine is closed,** unlisted: its folder, mail, ports and sessions. One whose settings cannot be
   read refuses a new factory beside it, and, once there, closes its folder whole.
 - **A step that does not pass twice is one letter to the owner.** The list waits; `factory step` shows it.
+- **A list that lies still 15 minutes is a letter to the millwright,** its line typed again each hour, eight times in all, so one that ran into
+  a usage limit goes on after it. The second time the owner is told too.
 - **A clone of a closed path keeps no way back to it:** its `origin` is taken out.
 - **The plan is fixed once its command has begun,** except where a space is cloned from; `factory.toml` is what is edited then.
 - **The first install opens no update window** (`factory apply kit <release> --first`): there is nothing yet to change over.

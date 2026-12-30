@@ -85,20 +85,21 @@ def looked(config, now, later, start, sessions):
         import halt
         if not halt.door(config) and not repair.installing(config, now) and not together.held_by_usage(config, now):
             out += restarts.keep_millwright(config, now, [repair.millwright(config)], fleetagent.agents_up(sessions))       # nobody else goes on with it
-            together.tell_again(config)
+            together.go_on(config, now)
+            together.tell_again(config, now)
         later += [(kind, None) for kind in restarts.pending(config, now)]
     elif not restarts.watcher_on(config):         # nobody else begins the kit's work here
         if not restarts.no_start(config) or half:
             later += [(kind, None) for kind in restarts.pending(config, now)]
         if together.alone(config) and not restarts.no_start(config):
-            together.tell_again(config)
+            together.tell_again(config, now)
     elif half and down is not None:               # first of all: nothing is started on a kit half written
         later.append(("repairs", "a repair the machine stopped half way is put back"))
     elif ran is None or down is None or restarts.no_start(config) or (window is not None and window[3] > now):
         st.pop("stuck", None)
         if ran is None and together.read_state(config) is not None and not restarts.no_start(config):      # put together, not started yet:
             later += [(kind, None) for kind in restarts.pending(config, now)]                      # what the millwright asks for is done all the same
-            together.tell_again(config)
+            together.tell_again(config, now)
         if down is None and st.get("told") and now - max(st.get("starts") or [0]) > HOUR:
             st.pop("told")
     elif restarts.quiet(config):
