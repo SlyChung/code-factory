@@ -228,3 +228,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   are closed to writing (`versions.close`); the CHANGELOG says what the fence does not see.
 - 2026-12-30, K2, review 34: 5 findings, all fixed (1 test, and 8 fence checks for each of two agents, failing before the fixes): four
   ordinary commands the last round's rules refused, and the libraries taken off the list go back with their list.
+- 2026-12-30, K2, review 35: 7 findings, all ordinary commands that the fence refused, all fixed (10 fence checks for each of two agents
+  failing before the fixes). `xargs` of an installer is refused only where nothing says what it runs; a string in inline code that starts
+  no process is text, and no install; an installer's help is no install.

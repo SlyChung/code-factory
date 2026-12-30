@@ -90,7 +90,7 @@ released and is part of it.
   each library new today, with who asked and why (`<tools_dir>/versions/news.jsonl`, for the front desk's day).
 - **No agent installs into an environment** (the fence's INSTALLS): pip, conda, `uv`, poetry and the like are refused, with the order
   to ask for instead, and so is one whose verb the text does not say. The scanner reads the command after `time -p` too (it took `-p`
-  for its name), the one `flock` runs, and what `conda run`, `uv run`, `poetry run`, `pdm run`, `pipenv run` and `pixi run` run, which every lane rule now judges (one with an option the fence does not know is refused, as what it runs is not known); its pin moves with it, to `026ef6e55283d365`.
+  for its name), the one `flock` runs, and what `conda run`, `uv run`, `poetry run`, `pdm run`, `pipenv run` and `pixi run` run, which every lane rule now judges (one with an option the fence does not know is refused, as what it runs is not known); its pin moves with it, to `3bc606554f30fe6a`.
   A suite or a library's build the kit runs is nobody in the factory (`bin/spacecode.py`): a `factory` command in it is refused, and nothing it starts outlives it.
   **What the fence does not see:** it reads the usual ways to write these commands, not every one, and a script or a tool may install by
   a way its text does not show. So each environment is closed as it is made: nothing in it can be written until the kit takes it away.

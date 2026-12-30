@@ -49,7 +49,7 @@ NO_EXEMPTION_RE = re.compile(r"\b(?:eval|source|hash|enable|alias)\b"
                              r"|[^\s(){};&|<>$\"']+\s*\(\s*\)", re.M)
 
 # The kit's pin for bash_scan.py; fence.bash_scan_sha256_prefix overrides it.
-BASH_SCAN_PIN = "026ef6e55283d365"
+BASH_SCAN_PIN = "3bc606554f30fe6a"
 
 # The rule ids. Every refusal's first line carries one of these in square brackets.
 # the review of #43 (item 1, and the second review's findings 3 and 7): a `factory` command reads CLAUDECODE to tell an
@@ -1440,6 +1440,8 @@ class Fence:
                             raise Refusal("UNRESOLVED", "what `%s run` runs could not be read" % name)
                     judge(args[i:], "", cwd)
                 args = args[:at]
+            if {"--help", "-h"} & set(args) or next((a for a in args if not a.startswith("-")), "") == "help":
+                return
             if name == "pip" and "install" in args and plain(args) and (
                     "--dry-run" in plain(args)[1] or not told and throwaway(word, args, cwd)):
                 return
@@ -1458,7 +1460,7 @@ class Fence:
                     name == "pipenv" and {"--rm", "--two", "--three", "--python"} & {a.partition("=")[0] for a in args}):
                 refuse(name, args)
         for c in scan.commands:
-            if c.name:                                       # `$`: a word the text does not say
+            if c.name and not c.text:                        # `$`: a word the text does not say
                 judge([c.name] + [a + "$" if i < len(c.worked_out) and c.worked_out[i] else a for i, a in enumerate(c.args)],
                       c.word or "", c.cwd)
 

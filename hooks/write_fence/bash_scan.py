@@ -94,6 +94,7 @@ class Seen:
     assignments: list = field(default_factory=list)  # the VAR=value words before the name, after quote removal
     word: str = ""          # the command word as written, after quote removal: `name` is its base name (v12)
     worked_out: list = field(default_factory=list)   # for each of args, whether it holds a run-time value (v21.4)
+    text: bool = False      # a string in inline code that starts no process (v2.0.0)
 
 
 @dataclass
@@ -731,7 +732,7 @@ ALWAYS_RECURSIVE = {"rg", "ag", "ack", "fd", "fdfind", "find", "tree", "du"}
 RUNNERS = {"conda", "mamba", "micromamba", "uv", "uvx", "poetry", "pdm", "pipenv", "pipx", "pixi"}
 BRACE_LIST = re.compile(r"\{[^{}'\"\s]*(?:,|\.\.)[^{}'\"\s]*\}")          # a word that bash makes several of
 XARGS_INSTALLERS = re.compile(r"(pip[0-9.]*|conda-env)$")          # and the runners
-XARGS_GROUPS = ("tool", "env", "global", "g", "self", "python")      # the word before its verb
+STARTS_NOTHING = re.compile(r"^(?!.*(?:subprocess|popen|\bsystem\b|spawn|\bexec|\bpty\b|`|%x)).*$", re.S | re.I)       # of inline code: its text is text
 RUNNER_FOLDERS = {"-C", "--directory", "--cwd"}
 RUNNER_VALUES = RUNNER_FOLDERS | {                            # take a value in each of them that has it
     "--python", "--with", "--with-requirements", "--with-editable", "--project", "-p", "--prefix", "--name", "--environment", "--env-file",
@@ -793,6 +794,7 @@ class Scanner:
         self.tmpdir = tmpdir
         self.result = Scan()
         self.moved = False
+        self.inline = self.text = False          # reading a string of inline code; of one that starts no process
 
     # -- entry points --------------------------------------------------------
 
@@ -885,7 +887,7 @@ class Scanner:
         head = words[0]
         if head.raw in ("[", "[["):
             return cwd      # a test expression; it names files but changes nothing
-        if head.expanded or head.has_glob or BRACE_LIST.search(head.raw):
+        if head.expanded or head.has_glob or not self.inline and BRACE_LIST.search(head.raw):
             self.unresolve("exec", "the command name `%s` is computed at run time, so what runs is not visible" % head.raw)
             return cwd
 
@@ -895,13 +897,16 @@ class Scanner:
         self.result.commands.append(Seen(
             name, cwd, [word.text for word in args], bool(assigned),
             any(word.expanded for word in args) or any(r.target is not None and r.target.expanded for r in command.redirects),
-            list(assigned), head.text, [bool(word.expanded) for word in args]))
+            list(assigned), head.text, [bool(word.expanded) for word in args], self.text))
         self.assigned = None
 
+        if self.text and (name == "flock" or name in RUNNERS):
+            return cwd
         if name == "flock":                                  # its options, its lock file, then what it runs
             while args and args[0].raw.startswith("-"):
                 raw = args[0].raw
-                if raw not in FLOCK_VALUED and raw not in FLOCK_PLAIN and raw.partition("=")[0] not in FLOCK_VALUED:
+                if raw not in FLOCK_VALUED and raw not in FLOCK_PLAIN and raw.partition("=")[0] not in FLOCK_VALUED and not re.fullmatch(
+                        r"-[wE][0-9.]+", raw):
                     self.unresolve("exec", "flock with `%s`, which the fence does not read" % raw)
                     return cwd
                 args = args[2 if raw in FLOCK_VALUED else 1:]
@@ -1180,10 +1185,14 @@ class Scanner:
                 continue
             if writes_something and re.search(r"\s", literal) and depth < MAX_DEPTH:
                 # a literal with spaces in code that shells out may itself be a command line
+                was = self.inline, self.text
+                self.inline, self.text = True, self.text or STARTS_NOTHING.match(code) is not None
                 try:
                     self.scan_script(literal, cwd, depth + 1)
                 except Unparsable:
                     pass
+                finally:
+                    self.inline, self.text = was
             if not is_pathlike(literal) or re.search(r"[\s]", literal) and not literal.startswith(("/", "~")):
                 continue
             absolute = self.absolute_literal(literal, cwd)
@@ -1203,13 +1212,6 @@ class Scanner:
         return os.path.join(cwd, literal)
 
     # -- xargs and find ------------------------------------------------------
-
-    @staticmethod
-    def verb_unsaid(args, holder):
-        """Whether an installer that xargs runs takes its verb from standard input: none is written, or xargs puts it in."""
-        verb = next((word for word in args if not word.text.startswith("-") and word.text not in XARGS_GROUPS), None)
-        return verb is None and not any(word.text in ("--version", "-V", "--help", "-h") for word in args) or \
-            verb is not None and (verb.expanded or bool(holder) and holder in verb.text)
 
     def scan_xargs(self, args, command, cwd, depth):
         with_value = {"-n", "-P", "-I", "-d", "-L", "-s", "-a", "-E", "--max-args", "--max-procs", "--delimiter", "--arg-file", "--max-lines", "--max-chars", "--eof"}
@@ -1231,28 +1233,23 @@ class Scanner:
             return cwd
 
         last = inner                                         # what is run in the end, behind `env`, `uv run` and the like
-        while last:
-            inner_name = os.path.basename(last[0].text)
+        while last and not self.text:
+            inner_name, rest = os.path.basename(last[0].text), last[1:]
             if holder and holder in last[0].text:
                 self.unresolve("exec", "xargs puts in what it runs from standard input")
-            if inner_name in WRAPPERS_WITH_OPTIONS:
-                last = self.strip_wrapper(inner_name, last[1:])
-                if not last:
-                    self.unresolve("exec", "xargs of `%s`: what it runs comes from standard input" % inner_name)
-            elif inner_name in RUNNERS:
-                rest = last[1:]
-                last = self.strip_runner(inner_name, rest, cwd)[0]
-                if not last and any(word.text in ("run", "r") for word in rest):
-                    self.unresolve("exec", "xargs of `%s run`: what it runs comes from standard input" % inner_name)
-                elif not last and self.verb_unsaid(rest, holder):
-                    self.unresolve("exec", "xargs of `%s`: what it does comes from standard input" % inner_name)
-            elif inner_name == "flock":
+            wraps, runs = inner_name in WRAPPERS_WITH_OPTIONS, inner_name in RUNNERS
+            if inner_name == "command" and rest and rest[0].text in ("-v", "-V") or any(
+                    word.text in ("--help", "-h", "--version") for word in rest):
+                break
+            if runs and rest and rest[-1].text == "run" or (wraps or runs or XARGS_INSTALLERS.match(inner_name)) and all(
+                    word.text.startswith("-") for word in rest):
+                self.unresolve("exec", "xargs of `%s`: what it runs comes from standard input" % inner_name)
+            if inner_name == "flock":
                 self.unresolve("exec", "xargs of `flock`: what it runs is not read")
+            if not wraps and not runs:
                 break
-            else:
-                break
-        if last and XARGS_INSTALLERS.match(inner_name) and self.verb_unsaid(last[1:], holder):
-            self.unresolve("exec", "xargs of `%s`: what it does comes from standard input" % inner_name)
+            last = self.strip_wrapper(inner_name, rest) if wraps else self.strip_runner(inner_name, rest, cwd)[0]
+        inner_name = os.path.basename((last or inner)[0].text)
         supplies_targets = (
             inner_name in DELETERS or inner_name in CREATORS or inner_name in MODIFIERS or inner_name in COPIERS
             or inner_name in IN_PLACE_COMPRESSORS or inner_name in EDITORS or inner_name in ("tee", "sed", "perl", "truncate", "git", "dd")

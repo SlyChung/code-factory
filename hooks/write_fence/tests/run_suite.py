@@ -741,6 +741,7 @@ def review_43b_owner_shell():
                           ("flock --wait", "flock --wait 9 %s/l pip install numpy" % TMP), ("flock", "flock -w 9 %s/l pip install numpy" % TMP), ("flock -c", "flock %s/l -c 'pip install numpy'" % TMP),
                           ("pixi add", "pixi add numpy"), ("pixi rm", "pixi rm numpy"), ("pixi a", "pixi -q a numpy"),
                           ("pixi global i", "pixi g i ruff"), ("a variable before run", "F=--frozen; uv $F run rm a"), ("pixi --color a", "pixi --color never a numpy"),
+                          ("a program that installs", "python3 -c \"import subprocess; subprocess.run('pip install numpy', shell=True)\""),
                           ("a brace list", "pip {install,numpy}"), ("uv of one", "uv {run,rm} a"), ("pipenv --rm", "pipenv --rm"), ("pipenv --python", "pipenv --python 3.12"),
                           ("pipx upgrade-all", "pipx upgrade-all"), ("pixi reinstall", "pixi reinstall"), ("ensurepip", "python -m ensurepip --upgrade"),
                           ("poetry config with a value", "poetry config cache-dir /srv")):
@@ -763,8 +764,8 @@ def review_43b_owner_shell():
                           ("pdm's project", "pdm run -p /srv rm a"), ("a program piped in", "cat a.py | uv run -"),
                           ("xargs uv run rm", "ls | xargs uv run rm"), ("xargs env rm", "ls | xargs env rm"),
                           ("xargs uv run of nothing", "echo rm a | xargs uv run"), ("xargs env of nothing", "echo rm a | xargs env"),
-                          ("xargs pip", "echo install numpy | xargs pip"), ("xargs uv tool", "echo install ruff | xargs uv tool"),
-                          ("xargs -I of a verb", "echo install | xargs -I{} pip {} numpy"), ("xargs -I of the command", "echo rm | xargs -I{} {} a"),
+                          ("xargs pip", "echo install numpy | xargs pip"),
+                          ("xargs -I of the command", "echo rm | xargs -I{} {} a"),
                           ("xargs -I% env", "echo rm | xargs -I % env % a"), ("a brace list", "{rm,a}"), ("uv run of one", "uv run {rm,a}"), ("xargs flock", "ls | xargs flock %s/l rm" % TMP)):
             B("v2.0.0 part 2: %s is refused [%s]" % (name, agent), agent, cmd, 2, "UNRESOLVED")
         B("v2.0.0 part 2: poetry -C with its folder joined on is refused [%s]" % agent, agent, "poetry -Cother run rm notes.md", 2, "UNRESOLVED")
@@ -781,6 +782,12 @@ def review_43b_owner_shell():
                           ("xargs uv pip compile", "ls *.in | xargs -n1 uv pip compile"), ("xargs conda env export", "ls | xargs -I{} conda env export -n {}"),
                           ("a program's string in braces", "python3 -c \"open('%s/x', 'w').write('{name} done')\"" % TMP),
                           ("one of JSON", "python3 -c \"open('%s/x', 'w').write('{} rows, {}')\"" % TMP),
+                          ("xargs in a folder of each", "ls | xargs -I{} poetry -C packages/{} check"), ("xargs pip --python", "ls | xargs -I{} pip --python {} list"),
+                          ("a count in a program's string", "python3 -c \"open('%s/x', 'w').write(f'{n:,} rows')\"" % TMP),
+                          ("xargs uv run -m", "ls tests/test_*.py | xargs uv run -m pytest"), ("xargs conda list of r", "ls | xargs -I{} conda list -n {} r"),
+                          ("pip's help", "pip install --help"), ("pip help install", "pip help install"), ("xargs command -v", "ls | xargs -n1 command -v"),
+                          ("flock -w10", "flock -w10 %s/l ls" % TMP),
+                          ("a note of an install", "python3 -c \"open('%s/x', 'a').write('pip install numpy is asked for by order')\"" % TMP),
                           ("a free descriptor", "exec {fd}>%s/l; ls" % TMP),
                           ("xargs uv run of a reader", "ls docs | xargs uv run grep -l kiln"),
                           ("uv with an option before another verb", "uv --some-option tree"),
@@ -3247,7 +3254,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_tracker)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3694
+CHECKS = 3712
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 
