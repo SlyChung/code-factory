@@ -417,12 +417,16 @@ def progress(config, words, now):
             raise Refused("the line before this one is being posted: send it again in a minute")
 
 
+def _asks(is_, said):
+    return tracker.digest({"title": is_, "text": json.dumps(said, sort_keys=True)})
+
+
 def _post(config, entry, item, now):
     title, text = whole(item, entry["said"])
     uncut = item["uncut"] if entry["said"].get("by") == "kit" else None      # the desk's words are read as they stand
     said = tracker.digest({"title": title, "text": "%s\n%s" % (text, uncut) if uncut else text})
     if entry.get("posted") != said or not tracker.has(config, item["key"]):       # its record may have been begun anew
-        asks = tracker.digest({"title": digest(item), "text": json.dumps(entry["said"], sort_keys=True)})
+        asks = _asks(digest(item), entry["said"])
         tracker.want_notice(config, item["key"], title, text, now, same=entry.get("asks") == asks,              # same: the kit's own lines alone
                             uncut=uncut)
         entry.update(posted=said, asks=asks)
@@ -481,29 +485,60 @@ def _past(config, since, name, now):
     return halt.elapsed(config, since, now) >= config.desk[name] * 60
 
 
-def _entry(got, key, item, now):
-    """What is kept of one item, begun again when it asks something else."""
-    entry = got["items"].setdefault(key, {"raised": now})
-    if entry.get("digest") != digest(item):
-        entry.pop("shown", None)
-        entry.pop("said", None)                   # the notice up stays until the new words are there
-        entry.update(digest=digest(item), raised=now)
+def _of(item):
+    return [item["uncut"] or item["what"], item["why"], item["default"], item["choices"], item["by"], item["mark"]]
+
+
+def _moves(config, entry, item):
+    """{a goal's or a task's former name: the one it has}, where these alone tell an item from what is kept of it; else None."""
+    import board
+    import names as naming
+    was = entry.get("of")
+    if not was:
+        return None
+    known, said = board.names_now(config.vault_dir), json.dumps(was, ensure_ascii=False)
+    moves = {f: g for f, g in known.goals.items() if f != g}
+    moves.update((n, known.get("tasks", n)) for n in naming.in_text(said) if naming.TASK_RE.fullmatch(n) and known.get("tasks", n) not in (None, n))
+    return moves if moves and board._renamed_in(was, moves) == _of(item) else None
+
+
+def _entry(config, got, key, item, now):
+    """What is kept of one item, begun again when it asks something else; a goal or a task named anew in it is no such thing."""
+    import board
+    entry, is_ = got["items"].setdefault(key, {"raised": now}), digest(item)
+    if entry.get("digest") != is_:
+        moves = _moves(config, entry, item) if entry.get("digest") else None
+        if moves:
+            if entry.get("shown") == entry["digest"]:
+                entry["shown"] = is_
+            if entry.get("said"):
+                entry["said"] = dict(draft(item), by="kit") if entry["said"].get("by") == "kit" else board._renamed_in(entry["said"], moves)
+            if entry.get("asks"):
+                entry["asks"] = _asks(is_, entry["said"]) if entry.get("said") else None
+            entry["digest"] = is_
+        else:
+            entry.pop("shown", None)
+            entry.pop("said", None)               # the notice up stays until the new words are there
+            entry.update(digest=is_, raised=now)
+    entry["of"] = _of(item)
     return entry
 
 
-def keep_up(config, now, broke=None):
-    """What is said of each item brought up to what waits now; what has waited too long for the desk said by the kit."""
+def keep_up(config, now, broke=None, shut=lambda: False):
+    """What is said of each item brought up to what waits now; what has waited too long for the desk said by the kit, and at once
+    while the gate (shut) lets none start and none is up."""
     import board
     mine = not staffed(config)
-    late = lambda t: mine or _past(config, t, "wait_minutes", now)  # noqa: E731
+    late = lambda t: mine or _past(config, t, "wait_minutes", now) or alone  # noqa: E731
     out, broke = [], [] if broke is None else broke
+    alone = not mine and not read(config).get("session") and shut()
     with record(config) as got:
         out += _by_letter(config, got)
         here = items(config, got, broke)
         unread = {kind for kinds, _ in broke for kind in kinds}       # what was up of these stays as it is
         for key in [k for k in got["items"] if k not in here and k.startswith("vault ")]:       # its goal has another name, or a goal took it: the same note
             new = next((k for k, i in here.items() if k not in got["items"] and i["kind"] == "vault" and k[6:].split("/", 1)[-1] == key[6:].split("/", 1)[-1]
-                        and digest(i) == got["items"][key].get("digest")), None)
+                        and (digest(i) == got["items"][key].get("digest") or _moves(config, got["items"][key], i))), None)
             if new:
                 moved = tracker.renamed(config, key, new, now)
                 got["items"][new] = got["items"].pop(key)
@@ -514,7 +549,7 @@ def keep_up(config, now, broke=None):
             del got["items"][key]
             out.append(("desk", "%s: settled" % key))
         for key, item in here.items():
-            entry = _entry(got, key, item, now)
+            entry = _entry(config, got, key, item, now)
             settled = _past(config, entry["raised"], "settle_minutes", now)
             if not entry.get("said") and settled and (item["plain"] or late(entry["raised"])):
                 entry["said"] = dict(draft(item), by="kit")
@@ -572,7 +607,9 @@ def desk_pass(config, now, **with_):
 
 def _pass(config, now, broke, running=None, start=None, stop=None, gate_shut=None, end=_end, holds=None):
     """The watcher's, every turn, gated or not (the gate holds the desk's session, never a notice). -> [(who, a line)]"""
-    out, stem = keep_up(config, now, broke), getattr(config, "desk_stem", None)
+    import fleetwatch
+    gate_shut = gate_shut or (lambda: fleetwatch.starts_held(config, now))
+    out, stem = keep_up(config, now, broke, gate_shut), getattr(config, "desk_stem", None)
     none = stem is None or stem not in config.on_demand()
     mine = (read(config).get("session") or {}).get("name")
     if mine and (none or mine != config.session(stem)):           # taken out, named anew or off the floor while it was up: by its name
@@ -584,13 +621,11 @@ def _pass(config, now, broke, running=None, start=None, stop=None, gate_shut=Non
     if none:
         return out
     import agentup
-    import fleetwatch
     import floor
     holds = holds or (lambda s: floor.session_holds(config, s))
     running = running or (lambda s: fleetwatch.fresh().is_running(config, s) or holds(s) in (agentup.CLAUDE, agentup.STOPPED))
     start = start or (lambda s, first: floor.session_start(config, s, first))
     stop = stop or (lambda s: floor.session_stop(config, s))
-    gate_shut = gate_shut or (lambda: fleetwatch.starts_held(config, now))
     got = read(config)
     cur, waits = got.get("session"), outstanding(config, got, tuple(kind for kinds, _ in broke for kind in kinds))
     if cur:
@@ -649,7 +684,7 @@ def _put(at, data):
 def look(config, session, clock):
     """The tracker's pass: the deliveries as they are now, each brought one step on. -> [(who, a line)]. Raises tracker.Trouble
     when the tracker does not answer; what one delivery alone is refused is kept on it."""
-    rows = tracker.deliveries(config, session)
+    rows = [row for row in tracker.deliveries(config, session) if not tracker.is_own(config, row)]       # a wide list has the kit's notices too
     now, out, here, broke = clock(), [], tracker.place(config), None
     with record(config) as got:
         if got.setdefault("place", here) != here:       # another tracker: none of the old one's ids means anything
@@ -885,6 +920,9 @@ def _step(config, session, did, row, clock):
     if state in ("new", "held", "accepted", "unread", "refused", "declined") or d.get("again"):
         try:
             data = tracker.fetch(config, session, d["id"])
+            if state == "new" and tracker.is_own(config, row, data):
+                _now(config, did, state, state="gone")
+                return None
             if _blank(data, _lines(read(config))):
                 raise tracker.Refused("it holds no document")
         except tracker.Trouble as why:
@@ -1247,7 +1285,7 @@ def show(config, now):
         broke = []
         for key, item in items(config, got, broke).items():
             if not item["plain"]:                 # one the watcher has not seen yet too: its words are taken as well
-                _entry(got, key, item, now)["shown"] = digest(item)
+                _entry(config, got, key, item, now)["shown"] = digest(item)
         if got.get("line") and not any("question" in kinds for kinds, _ in broke):
             base = _base(config, got)
             with contextlib.suppress(Exception):          # said below, and the watcher's to report

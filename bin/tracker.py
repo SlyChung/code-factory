@@ -423,6 +423,8 @@ def _card(config, key, token, gone=False, **fields):
             return
         for card in [c for c in post["cards"] if c["token"] == token]:
             card.update(fields)
+            if fields.get("id") is not None and token in r.get("own", {}):
+                r["own"][token]["id"] = fields["id"]
             if gone:
                 post["cards"].remove(card)
         for name in ("tried", "why", "refusals"):
@@ -506,6 +508,10 @@ def _put_up(config, session, key, post, clock):
             return "%s: not posted: %s" % (key, live["why"])
         card = {"token": secrets.token_hex(6), "digest": want, "t": clock(), "title": post["title"]}
         live["cards"].append(card)
+        own = r.setdefault("own", {})
+        for token in [t for t, c in own.items() if card["t"] - c["t"] > KEPT]:
+            del own[token]
+        own[card["token"]] = {"t": card["t"], "title": card["title"]}
     op = _op(config, post)
     try:
         answer = ask(config, session, op, {"key": card["token"], "title": post["title"], "text": post["text"]})
@@ -744,7 +750,7 @@ def _moved(config, r, now):
                 p["cards"] = []
                 _tidy(r, key)
         r.pop("down", None)
-    r.update(place=here, untried=True)
+    r.update(place=here, untried=True, own={})
 
 
 def broke(config, problem, now=None):
@@ -1068,6 +1074,16 @@ def deliveries(config, session):
             got[name] = None if said is NOTHING else str(said).encode("utf-8", "replace").decode("utf-8")
         out.append(got)
     return out
+
+
+def is_own(config, row, data=b""):
+    """Whether a row of the deliveries is a notice the kit put up: by its id, or by its title and, in its text, its reference. One
+    taken down a while ago is known too, for a list may lag."""
+    r = read(posts_path(config))
+    for token, card in list((r.get("own") or {}).items()) + [(c["token"], c) for p in r["posts"].values() for c in p.get("cards") or ()]:
+        if card.get("id") is not None and str(card["id"]) == str(row["id"]) or card.get("title") == row["title"] and token.encode() in data:
+            return True
+    return False
 
 
 def fetch(config, session, ref):

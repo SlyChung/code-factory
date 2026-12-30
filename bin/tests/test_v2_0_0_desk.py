@@ -457,10 +457,42 @@ class TheSession(Desk):
     def test_none_is_started_while_the_gate_is_shut_and_the_notice_still_goes(self):
         self.ask()
         self.turn(shut=True)
-        self.turn(NOW + 5 * MIN, shut=True)
-        self.assertEqual(self.started, [])
-        self.turn(NOW + 60 * MIN, shut=True)
-        self.assertEqual(len(self.cards()), 1)
+        self.assertEqual(self.cards(), [], "not settled yet")
+        self.turn(NOW + 3 * MIN, shut=True)
+        self.assertEqual((self.started, len(self.cards())), ([], 1), "in the kit's words, with no hour's wait for a desk that cannot start")
+
+    def test_while_a_desk_is_up_a_shut_gate_takes_no_words_from_it(self):
+        self.ask()
+        self.turn()
+        self.turn(NOW + 2 * MIN)
+        self.turn(NOW + 3 * MIN, shut=True)
+        self.assertEqual((len(self.started), self.cards()), (1, []))
+
+    def test_a_goal_or_a_task_named_anew_in_a_question_makes_no_new_one(self):
+        q = self.b("ask", self.wo, "--to", "owner", "--question", "Should p1-clock1 wait for p1-t2-builders?", "--where", "the clock").stdout.split()[0]
+        self.turn()
+        self.word(q, "May p1-clock1 wait?", "The builders ask of p1-t2-builders.")
+        self.turn(NOW + 3 * MIN)
+        self.board.rename(self.vault, "p1-clock1", "p1-bells", "owner", NOW + 4 * MIN)
+        self.turn(NOW + 5 * MIN)
+        self.assertEqual(self.says("jobs"), "nothing waits for words")
+        self.turn(NOW + 6 * MIN)
+        ((title, text),) = self.cards()
+        self.assertIn("May p1-bells wait?", title)
+
+    def test_nor_a_second_letter_with_no_tracker(self):
+        self.tables, self.desk_table = False, ""
+        self.settings()
+        self.b("ask", self.wo, "--to", "owner", "--question", "Should p1-clock1 wait?", "--where", "the clock")
+        for m in (0, 3, 6):
+            self.turn(NOW + m * MIN)
+        box = os.path.join(self.root, "mail", "owner")
+        had = sorted(os.listdir(box))
+        self.board.rename(self.vault, "p1-clock1", "p1-bells", "owner", NOW + 7 * MIN)
+        for m in (8, 11, 80):
+            self.turn(NOW + m * MIN)
+        self.assertTrue(had)
+        self.assertEqual(sorted(os.listdir(box)), had)
 
     def test_one_look_that_does_not_find_it_loses_no_session(self):
         self.ask()

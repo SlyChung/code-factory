@@ -356,3 +356,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   task is, so a document sent back is not delivered again after a month; a task whose text holds the kit's lines alone holds no
   document. 1 new test and 1 longer, each failing on the code before. Desk 68, deliveries 112, the MCP server's 118, tracker 187,
   the watcher's 24, the usage check's 62, halt clocks 16, all passed.
+- 2026-12-30 K2 and K4, the thirty-first review: 3 findings, all real and fixed. The kit's own notices in a wide list of deliveries
+  are no documents; a goal or a task named anew in a question makes no new question, and no second letter; while the gate is shut the
+  kit's words go out once a thing has settled, as the pages say. 4 new tests and 1 changed, each failing on the code before but the
+  one that keeps a desk that is up its words. Desk 71, deliveries 113, the MCP server's 118, tracker 187, the watcher's 24, the usage
+  check's 62, halt clocks 16, all passed.

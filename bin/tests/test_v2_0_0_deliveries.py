@@ -1065,6 +1065,29 @@ class AnotherAgents(Delivered):
                 self.look(NOW + 33 * 24 * 60 * MIN + n * LOOK)
             self.assertEqual(len(self.letters()), 2)
 
+    def test_the_kits_own_notices_in_a_wide_list_are_no_documents(self):
+        self.desk_table = ""
+        for by, answer in (("Sam Shopkeeper", True), ("kit", True), ("Sam Shopkeeper", False)):
+            with self.subTest(by=by, answer=answer):
+                self.settings(self.owners, trackers.INBOX.replace('args = { label = "for-the-vault" }', "args = {}"))
+                self.anew()
+                self.far.tasks[:] = []
+                real = self.far.run
+
+                def run(name, args):
+                    got = real(name, args)
+                    for t in self.far.tasks:
+                        t["by"] = by
+                    return got
+                self.asked = getattr(self, "asked", 0) + bool(self.ask())
+                real_card = self.T._card
+                with mock.patch.object(self.far, "run", run), mock.patch.object(self.T, "_card", lambda c, k, t, gone=False, **f: real_card(
+                        c, k, t, gone, **{n: v for n, v in f.items() if answer or n != "id"})):
+                    for n in range(6):
+                        self.look(NOW + n * LOOK)
+                    self.assertEqual((self.letters(), len(self.far.open_tasks())), ([], self.asked))
+                    self.assertEqual([d["state"] for d in self.D.read(self.config())["deliveries"].values() if d["state"] != "gone"], [])
+
     def test_a_text_with_nothing_but_the_kits_line_left_is_no_document(self):
         for word in ("refuse", "took"):
             with self.subTest(word=word):
