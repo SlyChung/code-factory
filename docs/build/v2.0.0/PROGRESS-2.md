@@ -252,5 +252,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   before this release, and each of those commands refuses an agent itself.
 - 2026-12-30, K2 and K3, review 42, three findings of the same kind on the form before that one: the text pattern answers them. A session outside
   every factory meets no fence; there the command's own refusal stands.
-- 2026-12-30, K2 and K3, reviews 43 to 47, seven findings, fixed: the functions that move the versions, on or back, refuse an agent's
+- 2026-12-30, K2 and K3, reviews 43 to 48, eight findings, fixed: the functions that move the versions, on or back, refuse an agent's
   session themselves, as the halt's do, so importing them is no way round the command; the tests drop CLAUDECODE. Test first: 1 of 1 failed.

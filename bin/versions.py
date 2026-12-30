@@ -1418,7 +1418,9 @@ RUNNING = []         # the process this watcher started, looked at so that it is
 
 
 def start_work(config):
-    no_session("a change of version is the kit's to make")
+    why = lib().owner_shell_refusal()        # the parents alone: the watcher may have CLAUDECODE from the shell its tmux server began in
+    if why:
+        lib().refuse("a change of version is the kit's to make: %s" % why)
     env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
     os.makedirs(folder(config), exist_ok=True)
     with open(os.path.join(folder(config), "work.log"), "a", encoding="utf-8") as log:
