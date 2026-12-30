@@ -12,7 +12,7 @@
 | task | `p3-t212-work_room` | `t212` |
 | work order | `p3-t212-wo27-keep-old-store`; with no task, `wo28-mail` | `wo27`, `wo28` |
 | question, run request, gap | `p3-t212-q44`, `p3-t212-run12`, `p3-t212-gap115` | `q44`, `run12`, `gap115` |
-| requirement | a task's `t212-r1`, a goal's `p3-clock-r1` | the same |
+| requirement | the spec's `clock-store-commits-r1`, a task's own `t212-r1`, a goal's `p3-clock-r1` | the same |
 
 - **The number is the identity, the words are a label.** The kit gives the numbers, one counter for each kind for the whole
   project, and never one twice. You give the words.

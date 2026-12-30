@@ -147,7 +147,8 @@ def release_pass(config, now):
                 oid = board.add_order(config.vault_dir, tid, inspector, now, who="kit",
                                       number=floor.reserve_number(config, "met", tid), covers=[r["id"] for r in reqs],
                                       extra={"kind": "met", "status": "reported",
-                                             "report": {"met": {r["id"]: place for r in reqs}, "ran": runs}})
+                                             "report": {"met": {r["id"]: place for r in reqs}, "ran": runs,
+                                                        "said": board.said_now(config.vault_dir, reqs)}})
             except (board.Refused, OSError) as problem:      # this task only: the others are still released
                 try:
                     floor.find(config, "holds", "%s: %s %s ran with exit 0, but its check order for %s could not be "

@@ -447,7 +447,10 @@ def vault_orders(config, rec, now, first):
     keeper, out, st = stems[0], [], lists.of(rec)
     live = [o for o in rec.orders.values() if o.get("status") != "withdrawn"]
     have = {o.get("task") for o in live}
-    built = {o.get("task") for o in live if o.get("kind") == "built"}
+    built = {}                                    # {task: its newest one's number}: work done after it is marked by another (v2.0.0, K4)
+    for o in live:
+        if o.get("kind") == "built":
+            built[o.get("task")] = max(built.get(o.get("task"), 0), board.order_number(o["id"]))
     for tid, t in sorted(rec.tasks.items(), key=naming.first_filed):
         f = t.get("front") or {}
         if f.get("type") == "chore" and f.get("component") == "vault":
@@ -463,7 +466,7 @@ def vault_orders(config, rec, now, first):
         if t.get("left") and not (                # v22.3 (K3): merged, dropped or moved: nothing of it was built, but what an
                 t["left"].get("how") != "merged" and any(lists.finished(rec, tid, r) for r in board.requirements(t))):
             continue                              # order had ended before; one merged gave its sections to the other
-        if tid in built or not mine or board.task_state(rec, tid) != "done":
+        if not mine or built.get(tid, -1) > max(board.order_number(o["id"]) for o in mine) or board.task_state(rec, tid) != "done":
             continue
         if max(o.get("since") or 0 for o in mine) < first:
             continue                              # done before the loop began: marked by the letters of its day
@@ -1554,6 +1557,11 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         board.unpick_reported(vault, now)         # took is reported again, where a ruling reaches it
         state0["v20_3_unpicked"] = now
         write_state(config, state0)
+    spec_said = None
+    try:
+        board.unmeet(vault, now)                  # v2.0.0 (K4): what the spec says otherwise now is met no more
+    except (OSError, ValueError) as problem:      # a page of the spec that cannot be read stops no pass: met stays as it is
+        spec_said = "not: the spec could not be read for what it says of a met requirement (%s: %s)" % (type(problem).__name__, problem)
     freed = [oid for oid, frm, to in board.settle(vault, now) if (frm, to) == ("held", "open")]
     resolve_runs(config, vault, now)              # an order it frees is freed on the pass after
     resolve_kit_links(config, vault, now)
@@ -1564,7 +1572,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         o = rec.orders[oid]
         tells.append({"agent": o.get("agent"), "order": oid, "task": o.get("task")})
     agents = state.setdefault("agents", {})
-    settled, sent_at_start, boxes = [], {}, {}
+    settled, sent_at_start, boxes = [("*", spec_said)] if spec_said else [], {}, {}
     if settle:                                    # v20.3 (K1): a box holding the kit's own unsent text, put right
         import fleetwatch
         import typist

@@ -21,6 +21,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import specpages  # noqa: E402
 import watched as Wd  # noqa: E402
 
 NOW, MIN = Wd.NOW, Wd.MIN
@@ -131,10 +132,10 @@ class SpecJobs(Planner):
 
     def test_a_changed_requirement_reaches_exactly_the_tasks_that_carry_it(self):
         """K2: the start names, for each requirement that moved, the tasks whose requirement carries its spec ID."""
+        specpages.put(self.vault, "clock-store-commits-r1", "clock-store-commits-r3")
         for tid, sid in (("p1-t5-builders", "clock-store-commits-r1"), ("p1-t6-builders", "clock-store-commits-r3")):
             self.task(tid)
-            r = self.run_board("add", "requirement", tid, "When a tick has observations, the store shall commit once.",
-                               "--spec", sid, where="planner")
+            r = self.run_board("add", "requirement", tid, "--spec", sid, where="planner")
             self.assertEqual(r.returncode, 0, r.stderr)
         self.moved_commit("clock-store-commits-r1, clock-chime-r1")
         self.turn(NOW + 10 * MIN)
@@ -147,15 +148,15 @@ class SpecJobs(Planner):
 class Requirements(Planner):
     def test_the_planner_writes_a_tasks_requirement_with_its_spec_id(self):
         self.task("p1-t5-builders")
-        r = self.run_board("add", "requirement", "p1-t5-builders", "When a tick has observations, the store shall commit "
-                           "once.", "--spec", "^clock-store-commits-r1", where="planner")
+        specpages.put(self.vault, "clock-store-commits-r1")
+        r = self.run_board("add", "requirement", "p1-t5-builders", "--spec", "^clock-store-commits-r1", where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
         req = self.board.requirements(self.board.load(self.vault).tasks["p1-t5-builders"])[-1]
-        self.assertEqual([l.strip() for l in req["lines"]], ["spec:: ^clock-store-commits-r1"])
+        self.assertEqual((req["id"], req["text"]), ("clock-store-commits-r1", ""))
 
     def test_a_spec_id_is_a_requirement_id(self):
         self.task("p1-t5-builders")
-        r = self.run_board("add", "requirement", "p1-t5-builders", "When x, the y shall z.", "--spec", "clock store",
+        r = self.run_board("add", "requirement", "p1-t5-builders", "--spec", "clock store",
                            where="planner")
         self.assertEqual(r.returncode, 2)
 

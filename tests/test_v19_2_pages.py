@@ -24,9 +24,12 @@ LIST_TYPES = ("trade", "inspector", "vault", "millwright")
 # changed: its jobs are five, and it authors a kit change inside the owner's window (bin/tests/test_v20_5_repair.py
 # holds the new words).
 WHY = ("the loop", "the forms", "two orders", "clean starts", "mail without status", "the job list", "the board",
-       "to code (v19.7)", "dropped (v19.7)", "corrected (v19.7)", "the repair window (v20.5)", "the names (v2.0.0)")
+       "to code (v19.7)", "dropped (v19.7)", "corrected (v19.7)", "the repair window (v20.5)", "the names (v2.0.0)",
+       "the spec's requirements (v2.0.0)")
 REMOVED = {
     "agents/trade/charter.md": {
+        "For an order with `replaces:`, the replaced IDs and the frozen tests tagged with them.": "the spec's requirements (v2.0.0)",
+        "An order that carries `replaces:` changes built behaviour.": "the spec's requirements (v2.0.0)",
         "Your work arrives as work orders from the orchestrator, each carrying the requirements it must satisfy, word "
         "for word;": "the job list",
         "The orchestrator releases the tests stage; the kit releases the code stage once the inspector accepts your "
@@ -144,6 +147,8 @@ REMOVED = {
         "Edit the kit, or push to its repository.": "the repair window (v20.5)",
     },
     "agents/inspector/charter.md": {
+        "A changed or deleted frozen test is accepted only if every requirement tagged on it is in the task's `replaces:`;":
+            "the spec's requirements (v2.0.0)",
         "Accept a task's tests commit only if": "two orders",
         "Tell the orchestrator accepted or rejected, with your reasons.": "the board",
         "Every ruling letter, by `mail/templates/verdict.md`, carries `": "mail without status",

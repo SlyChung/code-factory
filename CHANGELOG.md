@@ -198,6 +198,31 @@ anywhere else.
   files asked git about each in turn, so a goal of 200 tasks took 17 seconds to rename, now half a second.
 - The setting `wo_prefix` is gone: an order is `wo<n>` in every factory. `[owner] mailbox` is a stem, like every agent's.
 
+### Tests and the spec (v2.0.0's part 1, K4 and K5)
+
+- **A test is tagged with the spec's own requirement,** `@pytest.mark.req("clock-store-commits-r2")`. A task lists the spec's
+  requirements by their IDs (`factory board add requirement <task> --spec clock-store-commits-r2`), a bare line of its note, and
+  copies no word: `show`, its orders and the screens give the spec's words as they are now. Work with nothing in the spec
+  behind it keeps requirements of its own, `t212-r1`.
+- **`factory board show <requirement>`** gives its state, its tests, and every task and order that touched it. It is proven only
+  when every open task that lists it is confirmed. Nothing is stored for it: it is read from the board and the spec.
+- **When the spec changes or drops a requirement,** the task that lists it may change its frozen tests and no others. The kit
+  itself refuses a confirm where another frozen Python test changed, where a new test is untagged or its tag names nothing, and
+  where a dropped requirement's test is left. A requirement met before is owed again once its words change.
+- `replaces:` is for requirements of tasks' own only. `spec::` lines under a task's requirement are gone.
+- **`met` takes `--task <task>`** where several list the requirement. `factory board edit <task> "- <ID>" ""` takes
+  one of the spec's off a task until an order covers it.
+- **Tests from before: `Board/Old tags.md` in the vault** (`| Old tag | Requirement |`, a row a pair) says which requirement each old tag
+  proves, and no test is edited. `factory check` names an old tag that is not listed. It refuses the whole list where a tag on it is
+  also a requirement's name now, naming the pair, and where a row is malformed. A later part writes the file.
+- **Limits.** The kit reads tags and changed tests in Python only. In other languages, and for a helper or a fixture a test uses, the
+  inspector's reading holds the rule. A goal's own requirements keep their sentences: a goal lists none of the spec's. What stands
+  around a frozen test (a mark on its file, a condition, a `pytest.skip(...)` of the module) counts as part of it, so a new test that needs
+  one goes in a file of its own. A frozen test found faulty changes only once the spec's words do, or by the owner's own commit,
+  taken when the owner confirms the next order on it by hand; a checked merge accepts no test.
+- **A test is frozen once an inspector confirmed an order for a requirement it is tagged with,** and so is one the repository had before the
+  factory's first order there. Until then it is anybody's to mend: a denied order's test may be in the branch by then.
+
 ### Defaults one edit can undo
 
 | Default | Where | Value |

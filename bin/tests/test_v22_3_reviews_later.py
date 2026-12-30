@@ -9,6 +9,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import specpages  # noqa: E402
 import phases as P  # noqa: E402
 import test_v22_3_closing as K  # noqa: E402
 import test_v22_3_phase_check as C  # noqa: E402
@@ -22,10 +23,7 @@ class Leaving(P.Phases):
         self.a, self.b, self.c = self.punch(3)
 
     def spec(self, tid):
-        with self.board.locked(self.vault):
-            rec = self.rec()
-            self.board.requirements(rec.tasks[tid])[0]["lines"] = ["  spec:: ^bills-%s" % tid]
-            self.board._save(self.vault, rec, "tasks", rec.tasks[tid], "test", NOW, "set", {})
+        self.of_spec(tid, "bills-r%d" % (1 + [self.a, self.b, self.c].index(tid)))
 
     def later(self, times=0):
         """p6-t1009-smiths on phase 6's punch list, the phase open; self.a carried this many times."""
@@ -60,10 +58,7 @@ class Leaving(P.Phases):
         self.cmd("planner", "drop", self.a, "--why", "nobody needs it")
         self.no("not until it has answered", "planner", "merge", self.b, "--into", self.a, "--why", "one cause")
         self.cmd("planner", "add", "requirement", self.a, "And a third thing.")
-        with self.board.locked(self.vault):
-            rec = self.rec()
-            self.board.requirements(rec.tasks[self.a])[-1]["lines"] = ["  spec:: ^bills-9"]
-            self.board._save(self.vault, rec, "tasks", rec.tasks[self.a], "test", NOW, "set", {})
+        self.of_spec(self.a, "bills-r9", -1)
         self.no("too since it was asked", "keeper", "agree", self.a)
 
     def test_what_was_carried_twice_is_not_put_off_by_a_move(self):
@@ -77,7 +72,8 @@ class Leaving(P.Phases):
         self.goals_met()
         self.assertEqual(self.jobs("list"), ["twice@5"])
         self.assertIn(self.a + " was carried twice", self.cmd("planner", "jobs", "planner"))
-        self.board.add_requirement(self.vault, self.a, "It is green", "planner", NOW, spec="bill-r3")
+        specpages.put(self.vault, "bill-r3")
+        self.board.add_requirement(self.vault, self.a, "", "planner", NOW, spec="bill-r3")
         self.cmd("planner", "drop", self.a, "--why", "nobody needs it")
         self.assertEqual(self.jobs("list"), [], "nor while the vault is asked")
         self.cmd("keeper", "agree", self.a)

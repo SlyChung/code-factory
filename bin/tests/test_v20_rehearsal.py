@@ -353,12 +353,18 @@ class Read(unittest.TestCase):
             return subprocess.run(["git", "-C", os.path.join(c.root, trade, repo), "rev-parse", "HEAD"],
                                   capture_output=True, text=True).stdout.strip()
 
+        def commit(repo):                           # v2.0.0 (K4): an order's commit stands on the repository as it was given
+            subprocess.run(["git", "-C", os.path.join(c.root, trade, repo), "-c", "user.name=x", "-c", "user.email=x@example.invalid",
+                            "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "the order's work"], check=True,
+                           capture_output=True)
+            return head(repo)
+
         # p1-t1-workshop: its tests, accepted; its code in the same session, confirmed; the session cleared; the next order
         for n, oid in enumerate(first):
             at = t + n * 300
             board.settle(c.vault_dir, at)
             as_(trade, "pick", oid, at=at + 10)
-            as_(trade, "done", oid, "--commit", head("widgets"), "--test", "t1-r1=test_widgets.py", at=at + 60)
+            as_(trade, "done", oid, "--commit", commit("widgets"), "--test", "t1-r1=test_widgets.py", at=at + 60)
             as_(inspector, "rule", oid, "confirm", at=at + 120)
         theloop.record_clear(c, trade, "cleared", "%s confirmed" % first[1], t + 480)
         # p1-t2-workshop's tests: denied, and denied again past board.denials_before_stuck

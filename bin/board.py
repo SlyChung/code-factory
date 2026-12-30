@@ -30,6 +30,7 @@ import threading
 import time
 
 import vaultnotes
+import specreqs
 import names as naming  # noqa: E402  (hooks/, on the path from vaultnotes)
 
 SCHEMA = 1
@@ -197,6 +198,8 @@ def _blocks(body):
             m = vaultnotes.REQ_LINE_RE.match(line)
             if m and vaultnotes.REQ_ID_RE.fullmatch(m.group(2)) and line == "- %s ^%s" % (m.group(1), m.group(2)):
                 reqs.append({"id": m.group(2), "text": m.group(1), "lines": []})
+            elif vaultnotes.spec_line(line):
+                reqs.append({"id": vaultnotes.spec_line(line), "text": "", "spec": True, "lines": []})
             elif reqs and "id" in reqs[-1] and line[:1].isspace() and line.strip():
                 reqs[-1]["lines"].append(line)
             else:
@@ -289,7 +292,7 @@ def render(item):
         elif "requirements" in b:
             for r in b["requirements"]:
                 if "id" in r:
-                    lines.append("- %s ^%s" % (r["text"], r["id"]))
+                    lines.append("- %s" % r["id"] if r.get("spec") else "- %s ^%s" % (r["text"], r["id"]))
                     lines.extend(r.get("lines") or [])
                 else:
                     lines.append(r["raw"])
@@ -768,6 +771,12 @@ def check_fields(rec, kind, item, fields):
             states = vaultnotes.TASK_STATES if kind == "tasks" else vaultnotes.GOAL_STATES
             if value not in states:
                 raise Refused("state: one of %s, not %r" % (", ".join(states), value))
+        if key == "replaces":
+            value = fields[key] = [r.lstrip("^") for r in value]          # copied as the kit prints one
+            for r in value:
+                if not naming.requirement_of(r):
+                    raise Refused("replaces: %s is the spec's: a task lists it (`add requirement <task> --spec %s`), and may change "
+                                  "its tests once the spec changed it" % (r, r))
         if key == "waits_for":
             for w in value:
                 try:
@@ -1119,7 +1128,7 @@ def round_trip(item, text):
     (a, abody), (b, bbody) = vaultnotes.front_matter(old), vaultnotes.front_matter(rendered)
     if a != b:
         out.append("front matter: %s" % ", ".join(sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))))
-    reqs = lambda body: [l for l in body if vaultnotes.REQ_LINE_RE.match(l)]
+    reqs = lambda body: [l for l in body if vaultnotes.REQ_LINE_RE.match(l) or vaultnotes.spec_line(l)]
     if reqs(abody) != reqs(bbody):
         out.append("requirement lines")
     if abody != bbody and not out:
@@ -1650,13 +1659,17 @@ def report_done(vault, oid, commit, tests, who, now):
         if moved:
             raise Refused("done: %s's tests are frozen (%s); the code order names the commit they pass at, never other "
                           "tests: %s" % (oid, ", ".join("%s=%s" % kv for kv in sorted(frozen.items())), ", ".join(moved)))
-        missing = [] if code_stage else [r for r in o.get("covers") or [] if not (tests or {}).get(r)]
+        gone = {r["id"] for r in requirements(rec.tasks.get(o.get("task") or "") or {}) if specreqs.is_removed(r)}
+        missing = [] if code_stage else [r for r in o.get("covers") or [] if not (tests or {}).get(r) and r not in gone]
         if missing:
             raise Refused("done: a test for each requirement %s covers: %s missing" % (
                 oid, ", ".join("--test %s=<test>" % r for r in missing)))
         # v19.2 (K9): a `built` order (the vault marks a done task's sections built) is done on its form: no ruling
         _move(o, "done" if o.get("kind") == "built" else "reported", "done", now)
         o["report"] = {"commit": commit, "tests": dict(tests or {}), "at": now, "by": who}
+        said = _digests(vault, rec, o)             # v2.0.0 (K4): the words its tests were written on
+        if said:
+            o["report"]["said"] = said
     _order_change(vault, oid, who, now, "done", apply)
 
 
@@ -1670,6 +1683,12 @@ def coverable(rec, o):
         named = set((o.get("report") or {}).get("tests") or {}) | set((o.get("frozen") or {}).get("tests") or {})
         return list(o["covers"]) + [r for r in of_task if r in named and r not in o["covers"]]
     return of_task
+
+
+def written_for(item, o):
+    """v2.0.0 (K4): the requirements of its task (item) an order was written for: those it covers; where it names none, each that asked
+    for a new order before this one was written."""
+    return list(o.get("covers") or []) or [r["id"] for r in requirements(item or {}) if "past" in r and order_number(o["id"]) > r["past"]]
 
 
 def failed_words(o):
@@ -1697,6 +1716,8 @@ def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reo
             failed, notes = more["failed"], more["notes"]
         if verdict not in ("confirm", "deny"):
             raise Refused("rule: confirm or deny, not %r" % verdict)
+        if verdict == "confirm" and more.get("repo"):          # v2.0.0 (K4): where it was read, for a task that names no repository
+            o["repo"] = more["repo"]
         if o["status"] != "reported":
             raise Refused("%s is %s: only a reported order is ruled on" % (oid, o["status"]))
         freed = o.pop("freed", False)           # v22.2 (K1): back to its agent's list, not to a session that moved on
@@ -1739,20 +1760,89 @@ def rule(vault, oid, verdict, notes, who, now, note_words=DENIAL_NOTE_WORDS, reo
                                                "tests": report.get("tests", {})}
         else:
             _move(o, "done", "rule", now)
-        o.setdefault("rulings", []).append(dict({"verdict": verdict, "by": who, "at": now},
-                                                **dict({"failed": failed} if verdict == "deny" else {},
-                                                       **more.get("ruling", {}))))
+        sha = (o.get("report") or {}).get("commit")          # v2.0.0 (K4): the owner's own ruling says which report it is on, too
+        ruling = {"verdict": verdict, "by": who, "at": now, **({"commit": sha} if sha else {}), **({"failed": failed} if verdict == "deny" else {})}
+        o.setdefault("rulings", []).append({**ruling, **more.get("ruling", {})})
         extra = list(more.get("extra", []))
+        if verdict == "confirm" and not o.get("covers") and o.get("kind") in ("tests", "code", "one"):
+            o["covers"] = coverable(rec, o)       # v2.0.0 (K4): what it was judged by, whatever its task lists later
+        if verdict == "confirm":                  # v2.0.0 (K4): what the spec said when these tests were accepted
+            _says(vault, rec, o, now)
+            if o["status"] == "done":
+                extra = _behind(vault, rec, o, extra)
         if verdict == "confirm" and o.get("kind") == "tests":                  # the tests freeze onto the code order
             for c in rec.orders.values():
                 if c.get("kind") == "code" and any(_stands_for(rec, a) == oid for a in c.get("after") or []):
                     c = json.loads(json.dumps(c))
                     c["frozen"] = {"commit": o["report"]["commit"], "tests": o["report"].get("tests", {})}
+                    if o.get("repo"):           # v2.0.0 (K4): and where they are
+                        c["repo"] = o["repo"]
+                    if o.get("says"):           # and what the spec said when they were accepted
+                        c.update(says=dict(o["says"]), said_at=o["said_at"])
                     _hold_strict(o, c)          # v22.2 (K3): what the tests were judged strict for holds for the code
                     extra.append(("orders", c))
         return extra
     _order_change(vault, oid, who, now, "rule " + str(verdict), apply)
     return warnings
+
+
+def _behind(vault, rec, o, extra):
+    """The parts a confirm writes, extra, with the task owing each requirement whose words the spec changed after the tests this order was
+    built to were accepted: the task would be done with the old words."""
+    item = next((x for k, x in extra if k == "tasks" and x["id"] == o.get("task")), None) or json.loads(json.dumps(rec.tasks.get(o.get("task") or "") or {}))
+    if not any(specreqs.is_spec(r) for r in requirements(item)):
+        return extra
+    spec = specreqs.read(vault)
+    late = [r for r in requirements(item) if specreqs.behind([x for x in task_orders(rec, item["id"]) if x["id"] != o["id"]] + [o], r, spec)
+            or specreqs.met_before(r, spec)]
+    for r in late:
+        if specreqs.met_before(r, spec):
+            specreqs.unmet(r, changed=True)
+        r["past"] = specreqs.newest(rec, item["id"])
+    if late:
+        item["gained"] = sorted(set(item.get("gained") or []) | {r["id"] for r in late})
+        extra = [(k, x) for k, x in extra if (k, x["id"]) != ("tasks", item["id"])] + [("tasks", item)]
+    return extra
+
+
+def _says(vault, rec, o, now):
+    """Keeps on an order whose tests or whose met requirements were confirmed what the spec said of each then (`says`, short):
+    a frozen test changes only once the spec says otherwise (specreqs.may_change). A code order's came with its tests, where it had a tests order."""
+    if o.get("kind") not in ("tests", "code", "one", "met", None) or o.get("says") or o.get("retired"):
+        return
+    import places
+    now_said, repo = _digests(vault, rec, o), places.repo_of(rec, o)
+    if o.get("kind") == "met":                    # it accepts no test: only what `board show` compares with the spec, as the claim was made on
+        claims = {r: d for r, d in ((o.get("report") or {}).get("said") or {}).items() if r in now_said}          # the owner's run (heldtasks)
+        claims.update((r["id"], r["says"]) for r in requirements(rec.tasks.get(o.get("task") or "") or {}) if r["id"] in now_said and r.get("says"))
+        if claims:
+            o.update(checked_on=claims, said_at=now)
+        return
+    covers = set(coverable(rec, o))
+    gone = [r["id"] for r in requirements(rec.tasks.get(o.get("task") or "") or {}) if r["id"] in covers and specreqs.is_removed(r)]
+    if gone and o.get("kind") != "code":          # its confirm found no test that names them
+        o.update(retired=gone, said_at=now)
+    if now_said:                                  # as it stood at the report: the spec may have changed while it was judged
+        o["says"] = dict(now_said, **{r: d for r, d in ((o.get("report") or {}).get("said") or {}).items() if r in now_said})
+        if o.get("kind") == "code":               # it changes no frozen test: they prove what they were accepted on
+            for r in o["says"]:
+                last = specreqs.accepted(rec, r, repo, o["id"])
+                if last:
+                    o["says"][r] = last["says"][r]
+        o["said_at"] = now
+
+
+def said_now(vault, reqs):
+    """{each of these that is the spec's and stands in it: what it says now, short}."""
+    mine = [r for r in reqs if specreqs.is_spec(r) and not specreqs.is_removed(r)]
+    spec = specreqs.read(vault) if mine else {}
+    return {r["id"]: specreqs.words(spec.get(r["id"])) for r in mine}
+
+
+def _digests(vault, rec, o):
+    """{requirement of the spec's an order is judged by: what the spec says of it now, short}; none for one whose tests it retires."""
+    may, task = coverable(rec, o), rec.tasks.get(o.get("task") or "") or {}
+    return said_now(vault, [r for r in requirements(task) if r["id"] in may])
 
 
 def stuck(vault, oid, why, who, now, where=None, unruled=False):
@@ -1886,14 +1976,29 @@ def withdraw(vault, oid, replaced_by, who, now):
     return warnings
 
 
-def met(vault, rid, where, who, now):
-    """v19.3 (K4): a requirement the code already meets: no order; `met:: <where>` under it on its task."""
+def _lists_it(rec, rid, task=None):
+    """v2.0.0 (K4): the task a spec requirement is said met on: the one named, else the one still to be done that lists it."""
+    here = [t for t in sorted(rec.tasks, key=naming.sort_key) if any(r["id"] == rid for r in requirements(rec.tasks[t]))]
+    if task:
+        if task not in here:
+            raise Refused("met: %s does not list %s (%s)" % (task, rid, ", ".join(here) or "no task does"))
+        return task
+    left = [t for t in here if not rec.tasks[t].get("left") and task_state(rec, t) != "done"
+            and rec.tasks[t]["front"].get("state") != "done"]
+    if len(left) > 1:
+        raise Refused("met: %s is on %s: say which, --task <task>" % (rid, ", ".join(left)))
+    return left[0] if left else None
+
+
+def met(vault, rid, where, who, now, task=None):
+    """v19.3 (K4): a requirement the code already meets: no order; `met:: <where>` under it on its task. task: which, for
+    one of the spec's that more than one lists."""
     where = " ".join((where or "").split())
     if not where:
         raise Refused("met: --where says where the code meets it (a path, a line, a test)")
     with locked(vault):
         rec = load(vault)
-        owner = (naming.requirement_of(rid) or (None,))[0]
+        owner = (naming.requirement_of(rid) or (_lists_it(rec, rid, task),))[0]
         kind, item = rec.find(owner) if owner else (None, None)
         if kind not in ("tasks", "goals") or rid not in {r["id"] for r in requirements(item)}:
             raise Refused("met: %s is no requirement of the board" % rid)
@@ -1901,8 +2006,18 @@ def met(vault, rid, where, who, now):
         for b in item["body"]:
             for r in b.get("requirements") or []:
                 if r.get("id") == rid:
+                    now_is = specreqs.read(vault).get(rid) if specreqs.is_spec(r) else None       # v2.0.0 (K4)
+                    if specreqs.is_removed(r) or specreqs.is_spec(r) and (now_is is None or now_is.how == "removed"):
+                        raise Refused("met: the spec drops %s, and no code meets it: list it again, `factory board add requirement %s --spec %s`; "
+                                      "a tests order retires its tests" % (rid, owner, rid))
+                    tested = max((o for o in task_orders(rec, owner) if (o.get("says") or {}).get(rid)), key=lambda o: o.get("said_at") or 0, default=None)
+                    if now_is is not None and tested and tested["says"][rid] != specreqs.digest(now_is):          # nobody would read it against the code
+                        raise Refused("met: the tests of %s were accepted (%s) on other words than the spec's now: a tests order rewrites them, "
+                                      "marked `existing=True` where the code does it already" % (rid, tested["id"]))
                     r["lines"] = [l for l in r.get("lines") or [] if not l.strip().startswith("met::")] + [
                         "  met:: " + where]
+                    if specreqs.is_spec(r):         # what it says now: said otherwise later, it is met no more (unmeet)
+                        r.update(says=specreqs.digest(now_is), said_at=now)
         _save(vault, rec, kind, item, who, now, "met", {"requirement": rid})
 
 
@@ -1939,6 +2054,41 @@ def result(vault, run, text, who, now, ended=None):
             raise Refused("%s is no run request the board links" % run)
         r = dict(rec.runs[run], result=(text or "").strip() or "run", result_at=now, **({"ended_at": ended} if ended else {}))
         _save_many(vault, rec, [("runs", r)], who, now, "result", {"result": r["result"]})
+
+
+def unmeet(vault, now, who="kit"):
+    """v2.0.0 (K4): a spec requirement said met on a task still to be done, or whose tests were accepted there, and the spec says
+    otherwise since: the task owes it. -> [(task, requirement)]"""
+    import unplanned
+    out = []
+    with locked(vault):
+        rec, spec = load(vault), None
+        for tid in sorted(rec.tasks, key=naming.sort_key):
+            t = rec.tasks[tid]
+            if t.get("left") or t["front"].get("state") == "done" or task_state(rec, tid) == "done" or not any(
+                    "says" in r or specreqs.is_removed(r) or any(r["id"] in specreqs.judged_on(o) for o in task_orders(rec, tid))
+                    for r in requirements(t)):
+                continue
+            spec = specreqs.read(vault) if spec is None else spec
+            item, ids = json.loads(json.dumps(t)), []
+            for r in requirements(item):
+                if specreqs.is_removed(r) and specreqs.is_spec(r) and specreqs.digest(spec.get(r["id"])):          # the drop was taken back
+                    r["lines"] = [l for l in r.get("lines") or [] if not l.strip().startswith("removed::")]
+                    r["past"] = specreqs.newest(rec, tid)
+                    ids.append(r["id"])
+                elif specreqs.met_before(r, spec):
+                    specreqs.unmet(r, changed=True)
+                    r["past"] = specreqs.newest(rec, tid)          # no order of before was written for what it says now
+                    ids.append(r["id"])
+                elif not unplanned._met(r) and specreqs.behind(task_orders(rec, tid), r, spec):          # its tests were accepted on other words
+                    r["past"] = specreqs.newest(rec, tid)
+                    ids.append(r["id"])
+            if ids:
+                item["gained"] = sorted(set(item.get("gained") or []) | set(ids))
+                _save_many(vault, rec, [("tasks", item)], who, now, "spec changed", {"requirement": ", ".join(ids)})
+                rec.tasks[tid] = item
+                out += [(tid, i) for i in ids]
+    return out
 
 
 def settle(vault, now, who="kit"):
@@ -1981,14 +2131,23 @@ def unbuilt(vault):
 
 
 def unbuilt_requirements(vault):
-    """v22.3 (K3): the requirements of those tasks that no confirmed order had built before they left."""
+    """v22.3 (K3): the requirements of those tasks that no confirmed order had built before they left, {(task, requirement)}: one of the
+    spec's may be on another task too, which builds it (v2.0.0, K4)."""
     import closing
     try:
         rec = load(vault) if exists(vault) else None
     except Exception:
         return set()
-    return set() if rec is None else {r["id"] for t, item in rec.tasks.items() if item.get("left") for r in requirements(item)
-                                      if not closing.finished(rec, t, r)}
+    return {(t, r["id"]) for t, item in rec.tasks.items() if item.get("left") for r in requirements(item)
+            if not closing.finished(rec, t, r)} if rec else set()
+
+
+def retired_requirements(vault):
+    """v2.0.0 (K4): those the spec dropped whose tests are gone (specreqs.retired); none for a record that cannot be read."""
+    try:
+        return specreqs.retired(vault)
+    except Exception:
+        return set()
 
 
 def aside(rec, task):
@@ -2003,11 +2162,26 @@ def owed(rec, task):
     """v22.3 (K3): the requirements a merge gave this task, or `edit` said otherwise once met, that no order of it covers
     and the code does not meet yet. While there are any it is not done, whatever its orders of before say."""
     item = rec.tasks.get(task) or {}
-    if not item.get("gained") or item.get("left"):
+    if item.get("left"):
         return []
+    retire = [r["id"] for r in requirements(item) if specreqs.is_removed(r) and not specreqs.settled(r) and not specreqs.retiring(rec, task, r)]   # v2.0.0 (K4)
+    if not item.get("gained"):
+        return retire
     import unplanned
-    covered = {c for o in task_orders(rec, task) for c in o.get("covers") or []}
-    return [r["id"] for r in requirements(item) if r["id"] in item["gained"] and r["id"] not in covered and not unplanned._met(r)]
+    covered = {}                              # {requirement: the newest order that covers it}
+    for o in task_orders(rec, task):
+        covered.update({c: max(covered.get(c, 0), order_number(o["id"])) for c in written_for(item, o)})
+    return [r["id"] for r in requirements(item) if r["id"] in item["gained"] and covered.get(r["id"], -1) <= r.get("past", -1)
+            and not unplanned._met(r) and not specreqs.is_removed(r)] + retire
+
+
+def owed_why(rec, task):
+    """{each requirement a task with orders owes: why} (v2.0.0, K4)."""
+    rows = {r["id"]: r for r in requirements(rec.tasks.get(task) or {})}
+    covered = {c for o in task_orders(rec, task) for c in written_for(rec.tasks[task], o)}
+    return {i: "the spec dropped it: a tests order retires its tests" if specreqs.is_removed(rows[i]) else
+            "it changed since its last order was written: it needs one written now" if i in covered else "no order covers it"
+            for i in (owed(rec, task) if task_orders(rec, task) else [])}
 
 
 def rollup(rec, task):
@@ -2323,28 +2497,66 @@ def add_task(vault, tid, goal, title, who, now, component=None, rank=None, kind=
         return _save(vault, rec, "tasks", item, who, now, "add", sorted(k for k in item if k != "id"))
 
 
-SPEC_ID_RE = re.compile(r"^\^?([a-z0-9][a-z0-9-]*-r[0-9]+)$")      # a spec page's own block ID, which the vault gives
+def _listed(vault, rec, item, rid):
+    """v2.0.0 (K4): the entry of a spec requirement a task lists: its ID, and `removed::` for one the spec drops, which leaves its
+    tests to retire. One the task lists already is written again only to say so."""
+    if naming.requirement_of(rid):
+        raise Refused("add requirement: %s is a task's or a goal's own, not the spec's: --spec names one of a spec page" % rid)
+    now, had = specreqs.read(vault).get(rid), next((r for r in requirements(item) if r["id"] == rid), None)
+    gone = now is None or now.how == "removed"
+    if now is None and had is None and specreqs.accepted(rec, rid) is None and rid not in specreqs.proved_before(vault):
+        raise Refused("add requirement: %s is on no spec page: --spec names a requirement as the spec has it, <section>-r<n>" % rid)
+    if had is not None and (not gone or specreqs.is_removed(had)):
+        raise Refused("add requirement: %s lists %s already" % (item["id"], rid))
+    if had is not None:
+        import closing
+        st = closing.of(rec)
+        if st.phases.get(st.phase(item["id"]), {}).get("closed") or (
+                (rec.goals.get(st.homes.get(item["id"])) or {}).get("front") or {}).get("state") == "accomplished":
+            raise Refused("add requirement: %s is done, and its goal or its phase with it: a new task lists %s to retire its tests "
+                          "(`factory board add task`)" % (item["id"], rid))
+        specreqs.drop(rec, item, had, tests=specreqs.to_retire(vault, rec, rid, item))
+        return None
+    entry = {"id": rid, "text": "", "spec": True, "lines": []}
+    if gone:                                      # an order written before it was listed was not written to retire its tests
+        specreqs.drop(rec, item, entry, tests=specreqs.to_retire(vault, rec, rid, item))
+    return entry
 
 
 def add_requirement(vault, owner_id, sentence, who, now, run_owner=False, spec=None):
-    """A requirement of a task or goal: one testable sentence, `<owner>-r<n>`. v19.3 (K2): spec, the spec requirement it
-    is word for word, `spec:: ^<id>` under it. -> its ID."""
+    """A requirement of a task or goal. v2.0.0 (K4): spec, the spec's own, which a task lists by its ID and copies nowhere; with
+    none in the spec behind it (a chore, a goal), one testable sentence of its own, `<owner>-r<n>`. -> its ID."""
     sentence = " ".join((sentence or "").split())
-    if not sentence or "^" in sentence:
-        raise Refused("add requirement: one testable sentence, without ^")
-    if spec is not None and not SPEC_ID_RE.match(spec.strip()):
-        raise Refused("add requirement: --spec names the spec requirement's block ID, ^<section>-r<n>, not %r" % spec)
+    if spec is not None and sentence:
+        raise Refused("add requirement: --spec %s takes no sentence: the words are the spec's, read where they stand" % spec)
+    if spec is None and (not sentence or "^" in sentence):
+        raise Refused("add requirement: one testable sentence, without ^, or --spec <the spec requirement's ID>")
+    if spec is not None and not vaultnotes.REQ_ID_RE.fullmatch(spec.strip().lstrip("^")):
+        raise Refused("add requirement: --spec names the spec requirement's block ID, <section>-r<n>, not %r" % spec)
     with locked(vault):
         rec = load(vault)
         kind, item = rec.find(owner_id)
         if kind not in ("tasks", "goals"):
             raise Refused("add requirement: %s is no task or goal of the board" % owner_id)
         item = json.loads(json.dumps(item))
+        if spec is not None and kind != "tasks":
+            raise Refused("add requirement: a task lists the spec's requirements; %s is a goal, whose own are what its tasks add up "
+                          "to, each in its own sentence" % item["id"])
         used = [(naming.requirement_of(r["id"]) or (None, 0))[1] for r in requirements(item)]
-        rid = naming.requirement(item["id"], max([0, item.get("last") or 0] + used) + 1)
-        item["last"] = naming.requirement_of(rid)[1]        # none is given twice, not even once it is edited out
-        entry = {"id": rid, "text": sentence, "lines": (["  run:: owner"] if run_owner else []) + (
-            ["  spec:: ^" + SPEC_ID_RE.match(spec.strip()).group(1)] if spec is not None else [])}
+        if spec is not None:
+            rid = spec.strip().lstrip("^")
+            entry = _listed(vault, rec, item, rid)
+            if entry is None:
+                _save(vault, rec, kind, item, who, now, "add requirement", {"requirement": rid})
+                return rid
+        else:
+            n, old = max([0, item.get("last") or 0] + used) + 1, specreqs.listed_old(vault)
+            while naming.requirement(item["id"], n) in old:          # K5: an old test's tag is no new requirement's name
+                n += 1
+            rid = naming.requirement(item["id"], n)
+            item["last"] = naming.requirement_of(rid)[1]        # none is given twice, not even once it is edited out
+            entry = {"id": rid, "text": sentence, "lines": []}
+        entry["lines"] = (["  run:: owner"] if run_owner else []) + entry["lines"]
         block = next((b for b in item["body"] if "requirements" in b), None)
         if block is None:
             item["body"].insert(len(item["body"]) - 1 if item["body"] and "text" in item["body"][-1] else len(item["body"]),
@@ -2418,14 +2630,28 @@ def edit_line(vault, nid, old, new, who, now):
         hits = [i for i, l in enumerate(lines) if l == old]
         if len(hits) != 1:
             raise Refused("edit: %r is %s in %s's note" % (old, "not found" if not hits else "found %d times" % len(hits), nid))
-        before = vaultnotes.REQ_LINE_RE.match(old)
-        lines[hits[0]:hits[0] + 1] = new.split("\n") if new else []
+        before, listed = vaultnotes.REQ_LINE_RE.match(old), vaultnotes.spec_line(old)
+        end = hits[0] + 1
+        while listed and not new and end < len(lines) and lines[end][:1].isspace() and lines[end].strip():
+            end += 1                               # v2.0.0 (K4): what is said under a requirement goes with it
+        lines[hits[0]:end] = new.split("\n") if new else []
         after = [vaultnotes.REQ_LINE_RE.match(l) for l in (new.split("\n") if new else [])]
         if before and vaultnotes.REQ_ID_RE.fullmatch(before.group(2)):
             ids = [m.group(2) for m in after if m]
             if before.group(2) not in ids:
                 raise Refused("edit: a requirement keeps its block ID (^%s), so every link to it resolves; a new one is "
                               "`add requirement`" % before.group(2))
+        if listed:                                 # v2.0.0 (K4): its words are the spec's: only taken off, and only untouched
+            under = new.split("\n") if new else []
+            if under and (under[0] != old or not all(re.match(r"^\s+run::\s*\S", l) for l in under[1:])):
+                raise Refused("edit: %s is the spec's: its words change in the spec, by a change order; only a `run::` line goes "
+                              "under it" % listed)
+            by = [o["id"] for o in task_orders(rec, nid) if listed in coverable(rec, o)] if kind == "tasks" and not new else []
+            if by:
+                raise Refused("edit: %s covers %s, so it stays on %s; one the spec dropped is said so by `add requirement %s --spec "
+                              "%s`" % (", ".join(by), listed, nid, nid, listed))
+        elif any(vaultnotes.spec_line(l) for l in (new or "").split("\n")):
+            raise Refused("edit: a requirement of the spec is listed with `add requirement %s --spec <its ID>`" % nid)
         try:
             new_item = _from_note(head + "\n" + "\n".join(lines), item["note"], kind)
         except (vaultnotes.Malformed, StopIteration) as problem:
@@ -2435,6 +2661,13 @@ def edit_line(vault, nid, old, new, who, now):
         if new_item["front"] != item["front"]:
             raise Refused("edit: the front matter is `set`'s")
         new_item = dict(item, body=new_item["body"])
+        held = {r["id"]: {k: r[k] for k in specreqs.KEPT if k in r} for r in requirements(item)}
+        for r in requirements(new_item):
+            if any(l.strip().startswith(("met::", "removed::")) for l in r.get("lines") or []):
+                r.update(held.get(r["id"]) or {})          # the note does not hold it
+            else:
+                r.update(held.get(r["id"]) or {})
+                specreqs.unmet(r)                          # `past`, and what it was said met on, stay
         said, given = {r["id"]: r["text"] for r in requirements(item)}, [l.strip() for l in new.split("\n")]
         for r in requirements(new_item):        # v22.3: what the code was said to meet is what it said before
             if r["text"] != said.get(r["id"], r["text"]):
@@ -2447,6 +2680,8 @@ def edit_line(vault, nid, old, new, who, now):
                         raise Refused("edit: %s is met and %s is done with it: what the spec says now is a new task's "
                                       "(`factory board add task`), under an open goal, if none carries it yet" % (r["id"], nid))
                     r["lines"] = kept               # and it is owed (K3), or the task would be done without it
+                    if kind == "tasks":
+                        r["past"] = specreqs.newest(rec, nid)
                     new_item["gained"] = sorted(set(new_item.get("gained") or []) | {r["id"]})
         if kind == "tasks":
             stands(rec, new_item, "edit")
@@ -2548,7 +2783,7 @@ USAGE = """usage: factory board <command> ...      (method/board.md). A name is 
   read      jobs <agent> | show <id> | unplanned [--phase <n>] [--closed] | brief <wo> [--check <the answer's file>] |
             brief <wo> --item <item> [--check <the answer's file>] | lists <phase>
   vault     add goal p<phase>-<words> "<title>" | rename <goal> <new name> | add task <goal> "<title>" [--component <repo>] [--owner <agent>] [--rank <n>]
-            [--chore] [--for <goal requirement>,... | --because "<exception>"] | add requirement <task|goal> "<sentence>" [--run-owner] [--spec <id>] | set <id> <field>=<value> ... |
+            [--chore] [--for <goal requirement>,... | --because "<exception>"] | add requirement <task> --spec <the spec's ID> [--run-owner] | add requirement <task|goal> "<sentence>" [--run-owner] | set <id> <field>=<value> ... |
             edit <id> "<line>" "<new line>" | priority <task> <n> | gap add <phase> scope|goal|task|order "<what is missing>"
             [--kind <kind>] [--holds <id>,...] | gap close <gap> --by <what filled it> |
             gap escalate <gap> --why <why>
@@ -2558,7 +2793,7 @@ USAGE = """usage: factory board <command> ...      (method/board.md). A name is 
             (method/closing-a-phase.md)
   orders    add order <task> <what-it-does, 2 to 5 words> [--agent <stem>] [--after <wo>,...] [--covers <requirement>,...] [--risk data,access,contract|none]
             [--text "<the order's text>"] |
-            withdraw <wo> --replaced-by <wo> | met <requirement> --where "<where the code meets it>"
+            withdraw <wo> --replaced-by <wo> | met <requirement> [--task <task>] --where "<where the code meets it>"
   status    pick <wo> | done <wo> --commit <commit> [--test <requirement>=<test> ...] |
             stuck <wo> --where "<where it stopped>" --why "<what was tried>" |
             ask <wo> --to <agent> --question "<question>" --where "<where it stopped>" [--default "<answer>"] |
@@ -2599,7 +2834,7 @@ def command_name(argv):
 # the second review of #43 (finding 8): where each command's free text starts, and the options that take a value
 FREE_FROM = {"add goal": 3, "add task": 3, "add requirement": 3, "edit": 2, "rule": 3, "answer": 2, "result": 2,
              "gap": 4}
-VALUE_OPTIONS = ("--phase", "--component", "--owner", "--rank", "--holds", "--after", "--covers", "--kind", "--by", "--for", "--because")
+VALUE_OPTIONS = ("--phase", "--component", "--owner", "--rank", "--holds", "--after", "--covers", "--kind", "--by", "--for", "--because", "--task", "--spec")
 FLAG_OPTIONS = ("--chore", "--run-owner")
 # v19.2's forms (ask, stuck, wait, run, done) and `add order --text`: the fields that are free text, each counted in
 # place; every other field (an id, a path, a user, a yes or no) is kept
@@ -2772,6 +3007,8 @@ def show(rec, nid, config=None):
             parts.append("requirements " + ", ".join(r["id"] for r in reqs))
         if kind == "tasks" and rollup(rec, nid):
             parts.append("worked out: " + rollup(rec, nid))
+        if kind == "tasks":
+            parts += ["owes ^%s: %s" % x for x in sorted(owed_why(rec, nid).items())]
         return " · ".join(parts)
     if kind == "orders":
         left = unresolved(rec, item)
@@ -2836,7 +3073,11 @@ def _its_own(config, what, component, stem):
     """The vault's own work and the owner's go by the component: the task is named for no other. A trade's task is in a repository it
     keeps: the fence lets it write nowhere else."""
     import fleetkit
-    keep = {s for repo, _, s in fleetkit.crew(config) if os.path.basename(repo) == component}
+    crew = fleetkit.crew(config)
+    keep = {s for repo, _, s in crew if os.path.basename(repo) == component}
+    if component and crew and not keep and component not in ("vault", "owner"):          # v2.0.0 (K4): its frozen tests are read there
+        raise Refused("%s: %s is no crew's repository: a task's component is the one it works in (%s), vault or owner" % (
+            what, component, ", ".join(sorted({os.path.basename(repo) for repo, _, _ in crew}))))
     if keep and stem not in keep:
         raise Refused("%s: %s keeps %s, and %s cannot write there: name its component in the same command (%s)" % (
             what, " and ".join(sorted(keep)), component, stem, "--component" if what == "add task" else "component=<repo>"))
@@ -2934,7 +3175,17 @@ def run(argv, config, who, now, out=print):
     import runnumbers
     a = named_now(load(vault), a, runnumbers.ids_by_number(config))
     if name == "show" and len(a) == 2:
-        out(show(load(vault), a[1], config))
+        rec, rid = load(vault), a[1].lstrip("^")
+        if vaultnotes.REQ_ID_RE.fullmatch(rid) and rec.find(a[1])[1] is None:        # v2.0.0 (K4): a requirement's own record
+            lines = specreqs.show(rec, rid, specreqs.read(vault), specreqs.conformance(vault, rec), specreqs.proved_before(vault))
+            if not lines:
+                raise Refused("%s is no requirement of the spec, nor of a task" % rid)
+        else:
+            lines = [show(rec, a[1], config)]
+            if a[1] in rec.orders:
+                lines += specreqs.of_order(rec, rec.orders[a[1]], specreqs.read(vault))
+        for line in lines:
+            out(line)
     elif name == "jobs" and len(a) == 2 and (config.agents.get(a[1]) or {}).get("type") == "planner":
         import floor                               # v19.3 (K1): spec changes, stuck orders, tasks nearing opening
         found = floor.planner_jobs(config)
@@ -2948,7 +3199,7 @@ def run(argv, config, who, now, out=print):
                     j["order"], j["task"], " (failed %s)" % ", ".join(j["failed"]) if j.get("failed") else ""),
                 "list": lambda: j["what"],                        # v22.3: what the two lists ask of it
                 "question": lambda: "%s, asked by %s, holds %s: answer it" % (j["question"], j["by"], j["orders"]),
-                "orders": lambda: "%s nears opening with no work orders%s" % (j["task"], floor.ran_words(j))}[j["kind"]]()))
+                "orders": lambda: "%s %s%s" % (j["task"], floor.asks_words(j), floor.ran_words(j))}[j["kind"]]()))
         if not found:
             out("%s: no jobs" % a[1])
     elif name == "jobs" and len(a) == 2:
@@ -3008,7 +3259,7 @@ def run(argv, config, who, now, out=print):
                          kind="chore" if chore else "task", needed=[n.lstrip("^") for n in _names(needed)], because=because,
                          owner=whose(config, component, owner))
         out("%s added by %s" % (added["id"], who))
-    elif name == "add requirement" and len(a) >= 4:
+    elif name == "add requirement" and len(a) >= 3:
         a, run_owner = _option(a, "--run-owner", flag=True)
         a, spec = _option(a, "--spec")
         out("%s added by %s" % (add_requirement(vault, a[2], " ".join(a[3:]), who, now, run_owner=run_owner,
@@ -3165,9 +3416,10 @@ def run(argv, config, who, now, out=print):
         out("%s withdrawn, replaced by %s (%s)" % (a[1], by, who))
     elif name == "met" and len(a) >= 2:
         a, where = _option(a, "--where")
+        a, task = _option(a, "--task")
         if len(a) != 2:
-            raise Refused('usage: factory board met <requirement> --where "<where the code meets it>"')
-        met(vault, a[1], where, who, now)
+            raise Refused('usage: factory board met <requirement> [--task <task>] --where "<where the code meets it>"')
+        met(vault, a[1], where, who, now, task=task)
         out("%s met: %s (%s)" % (a[1], where, who))
     elif name == "free" and len(a) == 2:
         free(vault, a[1], who, now)

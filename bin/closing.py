@@ -27,6 +27,7 @@ import re
 import time
 
 import board
+import specreqs
 import vaultnotes
 import names as naming  # noqa: E402
 
@@ -694,13 +695,18 @@ def _reaches(waits, start, end):
 
 def _built(rec, tid, requirement):
     """The order that built a requirement, once it and every other order covering it are done; its tests alone build nothing."""
-    covering = [o for o in board.task_orders(rec, tid) if requirement in (o.get("covers") or [])]
+    past = next((r.get("past", -1) for r in board.requirements(rec.tasks.get(tid) or {}) if r["id"] == requirement), -1)
+    covering = [o for o in board.task_orders(rec, tid) if requirement in (o.get("covers") or []) and board.order_number(o["id"]) > past]
     done = [o["id"] for o in covering if o.get("kind") != "tests"]
     return done[-1] if done and all(o["status"] == "done" for o in covering) else None
 
 
 def finished(rec, tid, r):
-    """Whether a requirement of a task is in the code: an order that ended built it, or it was met already."""
+    """Whether a requirement of a task is in the code: an order that ended built it, or it was met already. One the spec dropped
+    (v2.0.0, K4) is finished once its tests are retired, which a tests order does alone."""
+    if specreqs.is_removed(r):
+        covering = [o for o in board.task_orders(rec, tid) if r["id"] in board.coverable(rec, o)]
+        return specreqs.settled(r) or bool(specreqs.retiring(rec, tid, r)) and all(o["status"] == "done" for o in covering)
     return bool(_built(rec, tid, r["id"])) or any(re.match(r"^\s*met::", l) for l in r.get("lines") or [])
 
 
@@ -716,7 +722,7 @@ def not_met(rec, o, failed, extra):
         extra = extra + [("tasks", item)]
     for r in board.requirements(item):
         if r["id"] in (failed or o.get("covers") or []):
-            r["lines"] = [l for l in r.get("lines") or [] if not l.strip().startswith("met::")]
+            specreqs.unmet(r)
     return extra
 
 
@@ -758,6 +764,12 @@ def _said_as_one(item, rid):
             "lines": []}
 
 
+def _said_by(rec, oid, r):
+    """What the spec said of a requirement (r, as its task has it) when that order proved it, for the task it is met on (board.unmeet)."""
+    says = specreqs.judged_on(rec.orders[oid]).get(r["id"])
+    return {k: r[k] for k in ("says", "said_at") if k in r} if says is None else {"says": says, "said_at": rec.orders[oid].get("said_at") or 0}
+
+
 def merge(vault, tid, into, why, who, now, ticked=()):
     """Two tasks with one cause become one: `into` carries both tasks' requirements, and its orders cover them. ticked: the
     owner's steps that are done."""
@@ -796,20 +808,44 @@ def merge(vault, tid, into, why, who, now, ticked=()):
         if block is None:
             block = {"requirements": []}
             target["body"] += [{"text": ["", "## Requirements", ""]}, block]
+        old = specreqs.listed_old(vault)          # no new requirement takes an old tag's name (v2.0.0, K5)
         if not board.requirements(target):        # its own fault first
             n += 1
+            while naming.requirement(into, n) in old:
+                n += 1
             block["requirements"].insert(0, _said_as_one(target, naming.requirement(into, n)))
         own = [r["id"] for r in board.requirements(target)]       # what an order that covers none was written for, and is judged by
         orders = [("orders", dict(o, covers=own)) for o in board.task_orders(rec, into) if o["status"] != "withdrawn" and not o.get("covers")]
+        listed = {r["id"]: r for r in board.requirements(target)}
         for r in moved:
-            n += 1
+            tests = specreqs.is_removed(r) and specreqs.to_retire(vault, rec, r["id"], target)          # whichever task they were accepted on
+            if specreqs.is_removed(r) and finished(rec, tid, r) and r["id"] not in listed and not tests:          # nothing to bring
+                continue
+            if r["id"] in listed:                 # v2.0.0 (K4): one of the spec's, on both: it stands once
+                had = listed[r["id"]]
+                had["lines"] += [l for l in r.get("lines") or [] if l.strip().startswith("run::") and l not in had["lines"]]
+                if specreqs.is_removed(r) and (not specreqs.is_removed(had) or tests and specreqs.settled(had)):
+                    specreqs.drop(rec, target, had, tests=tests)          # the spec dropped it: its tests are to retire
+                by = _built(rec, tid, r["id"])
+                if by and not finished(rec, into, had) and not specreqs.is_removed(had):
+                    had.update(lines=had["lines"] + ["  met:: built by %s, before the merge" % by], **_said_by(rec, by, r))
+                elif not finished(rec, into, had) and not specreqs.is_removed(had):          # what the planner said met there is met here
+                    had["lines"] += [l for l in r.get("lines") or [] if l.strip().startswith("met::")]
+                    had.update({k: r[k] for k in specreqs.KEPT if k in r and k != "past"})
+                continue
+            n += not r.get("spec")
+            while not r.get("spec") and naming.requirement(into, n) in old:
+                n += 1
             at = max([i + 1 for i, x in enumerate(block["requirements"]) if "id" in x] or [0])
             by = _built(rec, tid, r["id"])
-            r = dict(_copy(r), id=naming.requirement(into, n))
-            if by:
-                r["lines"] = list(r.get("lines") or []) + ["  met:: built by %s, before the merge" % by]
+            r = dict(_copy(r), id=r["id"] if r.get("spec") else naming.requirement(into, n))
+            r.pop("past", None)                   # it counted the other task's orders
+            if specreqs.is_removed(r):
+                specreqs.drop(rec, target, r, tests=tests)
+            if by and not specreqs.is_removed(r):
+                r.update(lines=list(r.get("lines") or []) + ["  met:: built by %s, before the merge" % by], **_said_by(rec, by, r))
             block["requirements"].insert(at, r)
-            target.setdefault("gained", []).append(naming.requirement(into, n))
+            target.setdefault("gained", []).append(r["id"])
         if len(rec.tasks[tid].get("carried") or []) > len(target.get("carried") or []):
             had = {c.get("phase"): c.get("requirements") or 0 for c in target.get("carried") or []}         # merging starts no count again
             target["carried"] = [dict(c, requirements=had.pop(c.get("phase"), 0)) for c in rec.tasks[tid]["carried"]]
@@ -829,8 +865,7 @@ def merge(vault, tid, into, why, who, now, ticked=()):
 
 def _spec_requirements(rec, tid):
     """The spec's requirements a task still answers for, those built or met aside: its own, and those of each task moved to it, or to one merged into it."""
-    own = [r["id"] for r in board.requirements(rec.tasks[tid]) if any(re.match(r"^\s*spec::", l) for l in r.get("lines") or [])
-           and not finished(rec, tid, r)]
+    own = [r["id"] for r in board.requirements(rec.tasks[tid]) if r.get("spec") and not finished(rec, tid, r)]
     came = {t: x["left"]["how"] for t, x in sorted(rec.tasks.items(), key=naming.first_filed) if (x.get("left") or {}).get("to") == tid}
     out = own + [r for t in came for r in _spec_requirements(rec, t) if came[t] == "moved" or r not in {
         q["id"] for q in board.requirements(rec.tasks[t])}]          # a merged one's own are copied to the task already
