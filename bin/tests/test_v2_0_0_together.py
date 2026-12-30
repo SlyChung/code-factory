@@ -488,8 +488,10 @@ class TheList(Base):
         together.write_state(config, {"begun": 1})
         with mock.patch.object(fleetagent, "file_letter", mock.Mock(side_effect=OSError(28, "full"))), contextlib.redirect_stderr(io.StringIO()):
             together.tell(config, "put-together-done", "The factory is put together", "x")
+            self.assertIn("could not be told yet", together.tell_millwright(config, "environments", None))
         look = lambda: lookout.look(config, spawn=lambda c, kind: None, start=lambda: None, sessions={"toyworks-millwright"})        # noqa: E731
         self.assertIn("a letter that could not be written is there now", " ".join(look()))
+        self.assertIn("-step-environments", together.owed(config), "and the millwright is told of its own")
         self.assertEqual(len([n for n in os.listdir(os.path.join(config.correspondence, config.owner_mailbox)) if "put-together" in n]), 1)
 
     def test_a_letter_about_a_repair_is_told_too(self):
@@ -996,6 +998,22 @@ class TheReach(Base):
             self.put(os.path.join(own, "objects", "info", "alternates"), self.closed + "/shop/.git/objects\n")
             self.assertEqual(len(self.found()[0]), 2)
             shutil.rmtree(os.path.join(store, ".git", "modules"))
+        with self.subTest("a page loaded with no tool asked for"):
+            for path in (os.path.join(self.shop, "CLAUDE.md"), os.path.join(store, "CLAUDE.md"), os.path.join(self.shop, ".claude", "rules", "x.md")):
+                self.put(path, "# rules\n\nnot `%s/a.md`, see @more.md\n" % self.closed)
+                self.assertEqual(self.found()[0], [])
+                self.put(os.path.join(os.path.dirname(path), "more.md"), "@%s/a.md\n@CLAUDE.md\n" % self.closed.replace(" ", "\\ "))
+                self.assertEqual(len(self.found()[0]), 1, path)
+                self.assertIn("more.md loads %s/a.md, in " % self.closed, self.found()[0][0])
+                os.remove(path)
+                os.remove(os.path.join(os.path.dirname(path), "more.md"))
+        with self.subTest("a rule that keeps an agent out"):
+            page = os.path.join(self.shop, ".claude", "settings.json")
+            self.put(page, json.dumps({"permissions": {"deny": ["Read(/%s/**)" % self.closed]}}, indent=2))
+            self.assertEqual(self.found()[0], [])
+            self.put(page, json.dumps({"permissions": {"deny": ["Read(/%s/**)" % self.closed], "additionalDirectories": [self.closed]}}, indent=2))
+            self.assertEqual(len(self.found()[0]), 1)
+            os.remove(page)
         with self.subTest("a worktree"):
             self.put(os.path.join(self.shop, "tree", ".git"), "gitdir: %s/shop/.git/worktrees/tree\n" % self.closed)
             self.assertEqual(len(self.found()[0]), 1)

@@ -11,6 +11,7 @@ The fence holds what an agent types. What a room's own files do when they run it
 
 -> (what leads there, what cannot be proved). The second list is never empty: a program can work a path out as it runs.
 """
+import json
 import os
 import re
 import subprocess
@@ -89,6 +90,17 @@ def at_home(text, home):
     return re.sub(r"""~/|(["']?)(?:\$HOME|\$\{HOME\})\1/""", lambda m: home + "/", text)
 
 
+def without_denied(text):
+    """A settings file of Claude Code's without the paths its permissions.deny keeps an agent out of; its lines stay where they are."""
+    try:
+        denied = json.loads(text)["permissions"]["deny"]
+    except (ValueError, KeyError, TypeError):
+        return text
+    for said in denied if isinstance(denied, list) else []:
+        text = text.replace(json.dumps(said), '""').replace(json.dumps(said, ensure_ascii=False), '""')
+    return text
+
+
 class Seen:
     def __init__(self, found, home):
         self.found, self.home, self.leads, self.blind, self.compiled = found, home, [], [], 0
@@ -118,6 +130,22 @@ class Seen:
             elif line.strip() and not line.startswith("#"):
                 self.beyond(where, path, to)
 
+    def page(self, where, path, seen=()):
+        """What a page of an agent's loads into its session with no tool asked for: each @path in it, and in those pages, five deep."""
+        import importline
+        try:
+            with open(path, encoding="utf-8", errors="replace") as h:
+                lines = h.read(BIG).splitlines()
+        except OSError:                                  # it loads nothing then, or `text` says so
+            return
+        for said in importline.imports(lines):
+            to = importline.target("@" + said.replace(" ", "\\ "), path)
+            what = self.found.holding(to)
+            if what:
+                self.leads.append("%s: %s loads %s, in %s" % (where, path, to, what))
+            elif to not in seen and len(seen) < 5 and os.path.isfile(to):
+                self.page(where, to, seen + (to,))
+
     def text(self, where, path, top=None):
         """One file read for a closed path."""
         import never_served
@@ -138,7 +166,10 @@ class Seen:
         if b"\0" in raw:
             self.compiled += 1
             return
-        text = at_home(raw.decode("utf-8", "replace"), self.home)
+        text = raw.decode("utf-8", "replace")
+        if re.search(r"/\.claude/settings[\w.-]*\.json$", path):
+            text = without_denied(text)
+        text = at_home(text, self.home)
         for line in text.splitlines() if path.endswith((".pth", ".egg-link")) else []:
             if line.strip() and not line.startswith(("import ", "import\t", "#")):
                 self.beyond(where, path, os.path.join(os.path.dirname(path), line.strip()))
@@ -182,6 +213,8 @@ class Seen:
                         where, path, os.path.realpath(path), "in" if self.found.holding(os.path.realpath(path)) else "which holds", what))
                     continue
                 self.beyond(where, path, path)
+            if os.path.basename(path) in ("CLAUDE.md", "CLAUDE.local.md") or "/.claude/" in path and path.endswith(".md"):
+                self.page(where, path)
             if path.lower().endswith(COMPILED):
                 self.compiled += 1
             elif wanted(path):

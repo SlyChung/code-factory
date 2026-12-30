@@ -1189,15 +1189,11 @@ def work(config, now=None):
 
 def tell_millwright(config, name, problem):
     """A letter to the millwright, and the line in its session that says so: no watcher is there to tell it. -> why not, or None."""
-    import fleetagent
     import repair
-    stem = repair.millwright(config)
-    try:
-        path = fleetagent.file_letter(config, stem, "step-%s" % name, "The step %s has ended" % name, "a reply: once the list is done, or what stops it",
-                                      "The step `%s` %s.\n\nGo on: `factory step next`." % (name, "did not pass: " + problem if problem else "has passed"),
-                                      next_free=True, sender="factory")
-    except (lib().Refused, lib().Failed, OSError) as wrong:
-        return "the millwright could not be told: %s" % wrong
+    path = repair.letter(config, repair.millwright(config), "step-%s" % name, "The step %s has ended" % name, "a reply: once the list is done, or what stops it",
+                         "The step `%s` %s.\n\nGo on: `factory step next`." % (name, "did not pass: " + problem if problem else "has passed"))
+    if path is None:                             # it is kept, and the timer writes it and tells of it (repair.send_unsent)
+        return "the millwright could not be told yet: its letter could not be written"
     owe(config, path)
     return tell_again(config)
 
