@@ -186,6 +186,10 @@ class ThePlan(Base):
             json.dump({"factories": {"other": {"root": other, "config": os.path.join(other, "factory.toml")}}}, h)
         self.assertIn("the folder, %s, is in the folder of another factory" % self.root, " ".join(self.refusals(self.plan())))
 
+    def test_a_port_there_is_not(self):
+        for port in (0, 70000):
+            self.assertIn("from 1 to 65535", " ".join(self.plan(more="[ports]\nmonitor = %s\n" % port).wrong), port)
+
     def test_a_key_that_would_close_nothing(self):
         import tomllib
         text = '[project]\nname = "T"\nroot = "."\n[owner]\nname = "O"\n[layout]\nvault = "vault"\ncorrespondence = "mail"\n'
@@ -422,6 +426,11 @@ class TheList(Base):
                 lookout.look(config, spawn=lambda c, kind: None, start=lambda: None, sessions={"toyworks-millwright"})
         self.assertEqual(len(lines), 1)
         self.assertIn("step-folders", lines[0])
+        import restarts
+        with mock.patch.object(restarts, "factory_up", lambda c, args, env=None: (3, "")), \
+                mock.patch.object(fleetagent, "poke", lambda *a, **k: "poke owed to millwright (busy)"):
+            together.start_millwright(config, restarts.asked(config))
+        self.assertIn("put-together", together.read_state(config)["untold"], "the owner's command, with the millwright up and busy")
 
     def test_a_folder_of_the_owner_s_beside_a_clone_stays(self):
         theirs = os.path.join(self.root, "shop", "store.part")

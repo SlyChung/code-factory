@@ -706,6 +706,8 @@ class Config:
                 r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+", host)):
             raise ConfigError("%s: monitor.public_host %r is a host name, like monitor.example-tailnet.invalid: no scheme, "
                               "port or path" % (self.path, host))
+        if type(self.monitor["port"]) is not int or not 1 <= self.monitor["port"] <= 65535:
+            raise ConfigError("%s: monitor.port is a whole number from 1 to 65535" % self.path)
         pport = self.monitor["public_port"]
         if not (type(pport) is int and 1 <= pport <= 65535):
             raise ConfigError("%s: monitor.public_port %r is a whole number from 1 to 65535: the HTTPS port Tailscale "

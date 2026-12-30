@@ -218,3 +218,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30 part 6, K2, review 17: 7 findings, all fixed, each test failing first (16 commands, 2 tests). The way back leaves in the vault what was there
   before the first install, committed since or not. `factory check reach` reads a space's test command as the fence does. A script handed on through
   `cat | bash`, more test runners and a `seq` of ports are judged; a chmod or a grep that goes down nowhere is let through.
+- 2026-12-30 part 6, K2, review 18: 13 findings, all fixed, each test failing first (38 commands, 3 tests). A program that globs where it runs no longer
+  crashes the rule; what `$(echo ...)` hands on, a search that follows links with no folder named, and a server on another factory's port are judged. A
+  command in a container or on another machine is not this machine's. `put-together` run again with the millwright busy has it told later; a monitor port
+  out of range is said. Decided: the rule on commands is held to the list in `bin/tests/test_v2_0_0_reach.py` (OPEN Q45).

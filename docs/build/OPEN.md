@@ -487,6 +487,9 @@ K2, putting a factory together:
 - **The MCP server's secret is made by the owner's command,** in a file only they read (`[mcp] secret_file`), where there is none.
 - **A `CLAUDE.md` that came with a room's folder is kept,** with the line that loads the agent's rules put on top, unasked: without it the
   agent would work with no rules. The step says so.
+- **What the fence's rule on a command is held to:** the commands in `bin/tests/test_v2_0_0_reach.py`, some 2,000 of them (common commands in common
+  settings, and each one a review found). One it does not know may be judged wrongly either way: a refused one says why and how to write it, and one let
+  through is the charter's rule to stop. A wrong one goes on that list with its fix, rather than the rule growing by guesses.
 - **Limits:** the fence reads command text, and `factory check reach` reads files: a path a program works out as it runs, or a variable set
   elsewhere holds, is seen by neither, and compiled files are counted, not read. The check says so in its list.
 

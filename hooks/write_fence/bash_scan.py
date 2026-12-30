@@ -1659,6 +1659,11 @@ class Scanner:
             "-e", "-f", "-m", "-A", "-B", "-C", "--include", "--exclude", "--exclude-dir", "--include-dir", "-d", "-D",
             "--regexp", "--file", "--max-count", "--label",             # grep's -E, -w, -x, -I, -L and -H take no word
         ) if name in ("grep", "egrep", "fgrep", "zgrep") else (
+            "-e", "-f", "-m", "-A", "-B", "-C", "-g", "--glob", "--iglob", "-t", "--type", "-T", "--type-not", "-E", "--max-depth", "--ignore-file",
+            "--sort", "--regexp", "--file", "--max-count", "-j", "-M", "--ignore", "--ignore-dir",
+        ) if name in ("rg", "ag", "ack") else (
+            "-e", "--extension", "-t", "--type", "-E", "--exclude", "-d", "--max-depth", "-S", "--size", "-c", "--color", "-j", "-x", "-X", "--ignore-file",
+        ) if name in ("fd", "fdfind") else (
             "-e", "-f", "-m", "-A", "-B", "-C", "--include", "--exclude", "--exclude-dir", "--include-dir", "-d", "-D",
             "--regexp", "--file", "--max-count", "--label", "-g", "--glob", "-t", "--type", "-T", "--type-not", "-E", "-x", "-X", "-L", "--max-depth", "-I", "--ignore-file", "-w", "--width", "--sort", "-H",
         ))

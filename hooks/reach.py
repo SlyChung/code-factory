@@ -8,7 +8,8 @@ fence asks this of every call before anything else it judges, for reading as muc
 A path is held as it is written and as where its links lead. A command is held by its text. First `quiet` leaves out what it only
 says or looks for (a message, a pattern, a printed word, a text written to a file that nothing in it runs), and puts what each $(...)
 runs on a line of its own. Then every word left that is a path is judged, from each folder the command runs in or goes to. What a program works out as it runs is past what a hook reads: this stops a mistake, not
-somebody who sets out to get round it, and the charters carry the rule.
+somebody who sets out to get round it, and the charters carry the rule. What it is held to is the list of commands in
+bin/tests/test_v2_0_0_reach.py; one that is judged wrongly goes on that list, with its fix.
 """
 import fnmatch
 import glob
@@ -53,6 +54,7 @@ TAKE_ONE = {"grep": "-A -B -C -m -d -D --include --exclude --exclude-dir --max-c
 LOOKERS = {"grep": "grep", "egrep": "grep", "fgrep": "grep", "zgrep": "grep", "rg": "rg", "ag": "ag", "ack": "ack", "sed": "sed", "gsed": "sed",
            "awk": "awk", "gawk": "awk", "mawk": "awk", "nawk": "awk", "jq": "jq"}
 NAMES = {"-name", "-iname", "-path", "-ipath", "-wholename", "-regex", "-iregex"}       # find's
+SKIPS = {"--exclude", "--include", "--exclude-dir", "--glob", "--iglob", "--ignore", "--ignore-pattern", "--ignore-dir"}      # what is left out, or taken, below a folder named
 PICKS = {"-S", "-G", "--grep", "--author"}                   # git log's
 FIRST = {"if", "elif", "while", "until", "then", "else", "do", "!", "{", "time", "sudo", "command", "env", "nohup", "exec", "builtin", "nice"}
 MESSAGE_IS = re.compile(r"""(\b(?:git|gh|factory)\s[^\n]*\s(?:--(?:question|where|why|default|text|command|changes|undo|check|what|on)|-[a-zA-Z]*m|--message|--body|--title|--notes|-[btn]|-[fF]\s+\w+)[\s=]*"?)\$\(\s*cat\s*<<-?[ \t]*(['"\\]?)(\w+)\2\s*\0(\d+)\0\3\s*\)""")
@@ -278,7 +280,7 @@ def glob_refusal(reach, form, p):
 def is_here(host):
     """Whether a host is this machine, however it is written."""
     h = host.lower().strip("[]").rstrip(".")
-    names = {"", "localhost", "ip6-localhost", "ip6-loopback", socket.gethostname().lower()}
+    names = {"", "localhost", "host.docker.internal", "ip6-localhost", "ip6-loopback", socket.gethostname().lower()}
     if h in names | {n.split(".")[0] for n in names} or h.endswith(".localhost"):
         return True
     try:
@@ -301,15 +303,23 @@ def port_refusal(reach, said):
         if re.search(r"/dev/tcp/[^/\s]+/%d(?!\d)" % port, bare):
             return "port %d is %s" % (port, whose)
         for part in re.split(r"[;&|\n]+", bare):
-            if re.search(r"(?<![\w-])(?:(?:-p|--port)[\s=:]*|(?:\w+_)?port=)%d(?!\d)|\bhttp\.server\s+%d(?!\d)" % (port, port), part, re.I) and not elsewhere(part):
+            if re.search(r"(?<![\w-])(?:(?:-p|--port)[\s=:]*|(?:\w+_)?port=)%d(?!\d)|\b(?:http\.server|runserver|serve|nc|ncat)\b(?:\s+\S+)*?\s+(?:tcp://)?%d(?!\d)" % (port, port), part, re.I) and not elsewhere(part):
                 return "port %d is %s" % (port, whose)
-        for m in re.finditer(r"(?<!\d)%d(?!\d)" % port, bare):
-            host = HOST.search(bare[:m.start()][-300:])
-            if not host or re.search(r"[\[{]$", bare[max(0, m.start() - 300):m.start()][:-len(host.group(0))]):       # a slice: x[0:9000]
+        here = "\n".join(part for part in re.split(r"[;&|\n]+", bare) if not run_elsewhere(part, port))
+        for m in re.finditer(r"(?<!\d)%d(?!\d)" % port, here):
+            host = HOST.search(here[:m.start()][-300:])
+            if not host or re.search(r"[\[{]$", here[max(0, m.start() - 300):m.start()][:-len(host.group(0))]):       # a slice: x[0:9000]
                 continue
             if is_here(host.group(1)) and (host.group(2) == ":" or host.group(1) and not host.group(1).isdigit()):
                 return "port %d is %s" % (port, whose)
     return None
+
+
+def run_elsewhere(part, port):
+    """Whether a command runs in a container or on another machine, whose localhost is not this one."""
+    if re.search(r"\b(?:docker|podman|docker-compose|kubectl)\s(?:.*\s)?exec\s|\b(?:docker|podman)\s(?:.*\s)?run\s(?!.*--net(?:work)?[= ]host)", part):
+        return not re.search(r"\s(?:-p|--publish)[=\s]*\S*%d|host\.docker\.internal" % port, part)
+    return bool(re.search(r"\bssh\s", part)) and not re.search(r"\s-[LRDW]", part) and elsewhere(part)
 
 
 def elsewhere(part):
@@ -319,7 +329,7 @@ def elsewhere(part):
     named = re.findall(r"[\w.-]+@([\w.-]+)|(?<!\S)(?:-[hH]|--host(?:name)?)[=\s]*([\w.:-]+)|\w+://([\w.-]+)|host=([\w.-]+)", part)
     if re.search(r"\bscp\b", part):
         named += [tuple(re.findall(r"\s([\w.-]+):", part))]
-    ssh = re.search(r"\b(?:ssh|sftp|ssh-keyscan|ssh-copy-id|nc|ncat|telnet|nmap)\b((?:\s+(?:-[pPiolLRDFJ]\s+\S+|-\S+))*)\s+([\w.-]*[A-Za-z][\w.-]*|\d+(?:\.\d+){3})", part)
+    ssh = re.search(r"\b(?:ssh|sftp|ssh-keyscan|ssh-copy-id|nc|ncat|telnet|nmap)\b((?:\s+(?:-[pPiolLRDFJ]\s+\S+|-\S+))*)\s+(\w*[A-Za-z][\w.-]*|\d+(?:\.\d+){3})", part)
     hosts = [h for some in named for h in some if h] + ([ssh.group(2)] if ssh else [])
     return bool(hosts) and not any(is_here(h) for h in hosts)
 
@@ -481,9 +491,9 @@ def quiet(text):
             while owner and re.search("[<>]", some[owner - 1]):       # cat > a <<EOF
                 owner -= 2
             name = name_of(some[owner].split())
-            if name in ("git", "gh") or name in ("cat", "tee") and not at and not runs_it(whole, some[owner], some[owner + 1:]):
+            if name in ("git", "gh") or name in ("cat", "tee") and not at and not re.search(r"\b(?:xargs|parallel)\b", some[owner]) and not runs_it(whole, some[owner], some[owner + 1:]):
                 drop(int(m.group(2)))
-    parts = [hushed(p, whole) for p in parts] + run
+    parts = [hushed(p, whole, bool(at)) for at, p in enumerate(parts)] + run
     text = plain("\n".join([parts[0]] + ["(%s)" % p.strip() for p in parts[1:] if p.strip()]))
     return re.sub(r"\0(\d+)\0", lambda m: kept[int(m.group(1))], text)
 
@@ -549,8 +559,9 @@ def past_bracket(text, n):
     return None
 
 
-def hushed(text, whole):
-    """A shifted text without its messages, its patterns and its printed words."""
+def hushed(text, whole, handed=False):
+    """A shifted text without its messages, its patterns and its printed words. handed: it stands in a $(...), which hands what it
+    prints to the command round it."""
     parts = pieces(text)
     for n in range(0, len(parts), 2):
         if n and re.search("[<>]", parts[n - 1]):            # a redirection's file, and what little stands behind it
@@ -560,7 +571,7 @@ def hushed(text, whole):
         if at >= len(words):
             continue
         ends = parts[n][:len(parts[n]) - len(parts[n].lstrip())], parts[n][len(parts[n].rstrip()):]
-        words = words[:at] + said(words[at:], lambda: runs_it(whole, parts[n], parts[n + 1:]))
+        words = words[:at] + said(words[at:], lambda: handed or runs_it(whole, parts[n], parts[n + 1:]))
         parts[n] = ends[0] + " ".join(words) + ends[1]
     return "".join(parts)
 
@@ -568,6 +579,7 @@ def hushed(text, whole):
 def said(words, runs):
     """One command's words, `_` for each that it only says or looks for."""
     name, out = name_of(words), list(words)
+    after(out, SKIPS | ({"-x"} if name == "zip" else {"-g"} if name == "rg" else set()))
     if name in ("echo", "printf"):                           # a pattern the shell fills in is no word: it lists a folder
         return out if runs() else [out[0]] + [w for w in out[1:] if "/" in w and re.search(r"[*?\[]", w)]
     if name == "factory":                                    # what an agent tells the board, the owner or another
@@ -657,7 +669,7 @@ def values_in(text):
         out.setdefault(m.group(1), []).extend(some)
         if len(out[m.group(1)]) > FILLED:
             raise TooWide("%s takes over %d values" % (m.group(1), FILLED))
-    for m in re.finditer(r"\b(?:for|select)\s+([A-Za-z_]\w*)\s+in\s+([^;\n]*)", text):
+    for m in re.finditer(r"\b(?:for|select)\s+([A-Za-z_]\w*)\s+in\s+([^;\n]*)(?=\s*[;\n]\s*do\b)", text):
         out.setdefault(m.group(1), []).extend(m.group(2).split())
     for m in re.finditer(r"\b(?:read|mapfile|readarray|getopts|printf\s+-v)\b([^;&|\n<>]*)", text):         # set to what is not written here
         for name in re.findall(r"(?<![\w$-])[A-Za-z_]\w*", m.group(1)):
@@ -772,6 +784,7 @@ def judged(reach, command, folders, home, scan, expand):
     anything = re.search(r"(?:=|\sin\s(?:[^;\n]*\s)?)\*(?=[\s;&|)]|$)", bare)
     if not anything:
         globs.discard("*")                                   # what a $(...) gave a variable, and no pattern anybody wrote
+    started = set(folders)
     words = dict.fromkeys(args + [part for w in whole for x in [w] + WORDS.split(w) for part in (x, x.strip("[]{}")) if part])
     forms = list(dict.fromkeys(f for w in words for f in forms_of(w)))
     if any(form.strip("/.") for form in forms):          # a folder it goes to: tar -C there, git -C there, pushd there: the rest is read from there too
@@ -799,9 +812,16 @@ def judged(reach, command, folders, home, scan, expand):
             if what:
                 return "%s runs in a folder this command does not say, which may be %s, and that holds %s" % (lost.name, p, what)
         folders = list(dict.fromkeys(folders + bases))
+    ran, where = [c for c in getattr(scan, "commands", None) or [] if c.name not in ("cd", "pushd")], {}
+    for c in ran:                                            # a pattern is filled in where its own command runs
+        for a in c.args:
+            for f in forms_of(a):
+                where.setdefault(f, set()).add(c.cwd)
+    all_in = {c.cwd for c in ran}
     for form in forms:
         wild = any(c in form for c in "*?[")
-        for folder in folders if not wild or form in globs else []:
+        there = where.get(form) or all_in
+        for folder in (folders if not wild or not there or None in there or len(folders) > len(started | all_in) else sorted(there)) if not wild or form in globs else []:
             p = os.path.join(folder, re.sub(PWDS, lambda m: folder, form))
             try:
                 why = glob_refusal(reach, form, p) if wild else path_refusal(reach, p)
@@ -812,6 +832,9 @@ def judged(reach, command, folders, home, scan, expand):
     walks = [c for c in getattr(scan, "commands", None) or [] if c.name in ("find", "tree")]
     shallow = bool(walks) and all(only_looks(c.name, c.args) for c in walks)
     for a in getattr(scan, "accesses", None) or []:
+        if "*" in a.path and a.note.startswith("inline code") and re.search(
+                r"Path\([^()]*\)\s*\.\s*r?glob\(\s*[rfb]*['\"]" + re.escape(os.path.relpath(a.path, folders[0])), text):
+            continue                                         # read from that Path, below
         git = a.note.startswith("git ")       # a commit in a repository that holds one goes into none; the rest is down_refusal's
         if any(c in a.path for c in "*?[") and a.path not in ANYTHING:                  # a redirection's, that the shell opens where one name fits
             why = glob_refusal(reach, a.path, a.path)
@@ -825,16 +848,17 @@ def judged(reach, command, folders, home, scan, expand):
     if why:
         return why
     for m in WALKED.finditer(re.sub(r"(['\"])~(?=/|['\"])", lambda m: m.group(1) + home, text)):
-        top = next(g for g in m.groups()[1::2] if g)
+        top = next((g for g in m.groups()[1::2] if g), ".")
         for folder in folders:
             why = path_refusal(reach, os.path.join(folder, top), True)
             if why:
                 return why
     bare = printed(bare, "$_")
+    filled_too = any(given.values())
     for said in [bare] + ["\n".join(" ".join(filled(w, {k: [v] for k, v in chosen.items()})[0] for w in line.split()) for line in bare.split("\n"))
                           for chosen in one_each(given)]:
         why = next((r for v in ports_out(said, expand) for r in [port_refusal(reach, v)] if r), None) if reach.ports else None
-        for part in re.split(r"[;&|\n()]+", said) if not why else []:
+        for part in re.split(r"[;&|\n()]+", said) if not why and not (filled_too and said is bare) else []:       # with its variables filled in, where it says them
             words = part.split()
             at = next((n for n, w in enumerate(words) if os.path.basename(w) == "tmux"), None)
             fills = set(FILLS_IN.findall(part)) | {"{}"} if at and re.search(r"\b(?:xargs|parallel)\b", part) else None
@@ -872,7 +896,13 @@ def down_refusal(reach, scan, bare, given, folders):
     filled_in = {name for name, _, there in asked if there is folders}
     asked = [a for a in asked if a[2] is folders or a[0] not in PUTS or a[0] not in filled_in]       # the scanner's lacks the word with the variable
     for name, args, bases in asked:
+        if name in FIRST or name in ("xargs", "timeout"):        # what it begins is a command of its own here
+            continue
+        ends = next((n for n, a in enumerate(args) if name == "find" and a in ("-exec", "-execdir", "-ok", "-okdir")), len(args))
+        args = [a for a in args[:ends] if name not in PUTS or a not in (";", "+")]
         args, bases = from_there(args, bases)
+        if name in ("fd", "fdfind") and "." in args and len([a for a in args if not a.startswith("-")]) > 1:
+            args = [a for a in args if a != "."]             # its pattern, when a folder is named too
         if name == "git" and not {"grep", "archive", "clean", "rm", "stash", "--no-index"} & set(args):       # its own files, and no others
             continue
         if name == "git" and {"clean", "rm", "stash"} & set(args):
@@ -885,12 +915,16 @@ def down_refusal(reach, scan, bare, given, folders):
             args = args[args.index("--") + 1:] if "--" in args[:-1] else args + ["."]
         elif only_looks(name, args):
             continue
+        elif name in PUTS and args[:-1] and args[0] == "-t":         # cp -t there a b
+            args = args[2:] + [os.path.join(args[1], os.path.basename(a) or ".") for a in args[2:] if not a.startswith("-")]
         elif name in PUTS and len([a for a in args if not a.startswith("-")]) > 1 and not any(re.match(r"-\w*t|--target|--delete", a) for a in args):
             *some, to = [a for a in args if not a.startswith("-")]        # what lands on something closed goes into it
             args = [a for a in args if a != to] + [os.path.join(to, os.path.basename(a) or ".") for a in some]
         elif name in CONTAINERS:                             # -v folder:there, --mount type=bind,src=folder
             args = args + [x for a in args for x in re.split(r"[:,=]", a) if x.startswith(("/", ".", "~"))]
         follows = name in FOLLOWS and any(re.fullmatch(FOLLOWS[name], a) for a in args[:1 if name == "tar" else None])
+        if follows and name in ("grep", "rg") and not any(os.path.exists(os.path.join(b, a)) for a in args for b in bases):
+            args = args + ["."]                              # none named: where it runs
         for form in (f for a in args for f in forms_of(a) if f.strip("/") and f not in ANYTHING and "\0" not in f):
             for base in bases:
                 p = os.path.join(base, form)

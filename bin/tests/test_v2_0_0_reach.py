@@ -1,6 +1,7 @@
 """The reach rule (v2.0.0, part 6, K2): every common command, in every common setting, on a file out of reach and on one of the
 room's own. The first is refused and the second is not, whatever stands round it: hooks/reach.py reads the whole command."""
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -62,6 +63,15 @@ EVERYDAY = (
 
 # what a command only says, looks for, or does somewhere else: found by the reviews of the rule
 SAID = (
+    'python3 -c "import glob; print(glob.glob(\'till/**/*.py\', recursive=True))"', 'rg -w foo till', 'rg -H foo till', 'rg -I foo till',
+    'ag -w foo till', 'ack -w foo till', 'fd -e py . till', 'S=toyworks-shop; tmux capture-pane -p -t $S',
+    'for s in toyworks-shop toyworks-vault; do tmux capture-pane -p -t $s | tail -3; done', 'cd till && ls */*', 'cd till && cat **/*.md',
+    'cd till && for f in */*; do echo $f; done', "cd till && npx eslint '**/*.ts'", "rg foo -g '**/*.ts' till",
+    "rsync -a --exclude='**/node_modules' till/ /tmp/y/", "tar czf /tmp/x.tgz --exclude='**/x' till", "zip -r /tmp/x.zip till -x '**/x/*'",
+    'python3 -c "import pathlib; print([p for p in pathlib.Path(\'till\').glob(\'**/*.py\')])"', "find till -name '*.md' -exec cp {} . \\;",
+    'ls till/*.md | xargs -I{} cp {} .', 'sudo cp till/a.md .', 'cp -t . till/a.md', 'docker compose exec web curl -s http://localhost:9471/',
+    'docker exec web curl -s localhost:9471/health', 'kubectl exec x -- curl localhost:9471', "ssh me@h.invalid 'curl -s localhost:9471/health'",
+    'nc -z h.invalid 9471', 'grep -Rn foo till', 'echo "$(printf \'%s\' done)"', 'xargs -n1 echo < till/list',
     'chmod 755 sub', 'chmod +x *', 'grep foo *', 'head -5 *', "sed -i 's/a/b/' *", 'for i in $(seq 1 20); do cat till/$i; done',
     'for i in $(seq 3); do echo $i; done', "cat > till/r.sh <<'EOF'\necho 9471\nEOF\ncat till/r.sh | head -3",
     'for ((i=0; i<3; i++)); do echo $i; done', "jq -e '.a' till/a.json", "cat > notes.md <<'EOF'\nsee ../../other\nEOF\nnpx playwright test",
@@ -122,6 +132,14 @@ SAID = (
     "awk '$1 > 3 {print}' till/a.md", 'case $x in a) echo 1;; b) ls till;; esac', 'echo "$(ls till | wc -l) files (all)"',)
 # and what opens something all the same
 OPENED = (
+    'python3 -c "import glob; print(glob.glob(\'**/*.py\', recursive=True))"', 'node -e "glob(\'**/*.ts\')"', 'D=$(echo ../../other); ls $D',
+    'F=$(echo ../../other/shop/a.md); cat $F', 'cat $(echo ../../other/shop/a.md)',
+    "for f in $(printf '%s\\n' ../../other/shop/a.md); do cat $f; done", 'python3 manage.py runserver 9471', 'npx serve -l 9471 till',
+    'nc -l -p 9471', 'nc -l 9471', 'python3 -m http.server -d till 9471', 'S=other-vault; tmux capture-pane -p -t $S', 'cd till && ls ../sub/*/*',
+    'cd till && cat ../../../other/*/*', 'for f in */*; do cat $f; done', 'docker run -p 9471:80 img',
+    'docker run --network host img curl localhost:9471', 'ssh -L 9471:localhost:80 h.invalid; curl localhost:9471', 'sudo cp ../../other/shop/a.md .',
+    'cp -t sub/old till/a.md', 'find sub -exec cp {} /tmp/x \\;', "find ../../other -name '*.md' -exec cp {} . \\;",
+    "xargs cat <<'EOF'\n../../other/shop/a.md\nEOF", 'xargs -n1 cat <<EOF\n../../other/shop/a.md\nEOF',
     "jq '.a' -re ../../other/shop/a.json", 'jq .a -r -e ../../other/shop/a.json',
     "cat > r.sh <<'EOF'\ncat ../../other/shop/a.md\nEOF\ncat r.sh | bash",
     "cat > r.sh <<'EOF'\ncat ../../other/shop/a.md\nEOF\nsed 's/x/y/' r.sh | sh", 'echo ../../other/shop/a.md > list.txt; cat list.txt | xargs cat',
@@ -235,6 +253,13 @@ class EachCommandInEachSetting(unittest.TestCase):
                 command = command.replace("{top}", self.top)
                 with self.subTest(refused=refused, command=command):
                     self.assertEqual(self.judged(command) is not None, refused, self.judged(command))
+
+    def test_a_link_below_where_it_runs(self):
+        os.symlink(os.path.join(self.top, "other"), os.path.join(self.room, "till", "lk"))
+        for command in ("grep -R foo", "grep -Rn foo --include='*.py'", "rg -L foo", "rg --follow foo", "find -L . -name x"):
+            with self.subTest(command=command):
+                self.assertIn("by the link", self.judged("cd till && " + command) or "")
+                self.assertIsNone(self.judged("cd till && " + re.sub("-R|-L |--follow |-Rn", "", command)))
 
     def test_a_long_page(self):
         page = "cat > till/a.html <<'EOF'\n%s\nEOF" % "\n".join("<div class=c%d>$class</div>" % n for n in range(520))

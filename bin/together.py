@@ -763,7 +763,8 @@ def start_millwright(config, marks):
     if code == 3:                                # up already: its job as a letter
         path = fleetagent.file_letter(config, stem, "put-together", "Put this factory together",
                                       "a reply: once the list is done, or what stops it", JOB, next_free=True)
-        fleetagent.poke(config, stem, None, path)
+        write_state(config, dict(read_state(config) or {}, untold=path))
+        tell_again(config)                       # and the timer, each minute, where the line did not go in
     elif code:
         raise Wrong("the millwright did not start: %s" % (said or "factory-up exit %d" % code))
     restarts.undo_down_of_all(config, marks)
