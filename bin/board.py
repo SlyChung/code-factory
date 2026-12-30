@@ -1900,6 +1900,8 @@ def withdraw(vault, oid, replaced_by, who, now):
             if closing.in_question(rec, o):            # v22.3 (K4): replaced twice already: the requirement is in question
                 raise Refused("withdraw: %s is not replaced again: its requirement is a question to the vault%s, and its "
                               "replacement comes after the answer" % (oid, " (%s)" % o["asked"] if o.get("asked") else ""))
+            if o.get("stuck_by") in ("scan", "merge"):           # v2.0.0 (part 3): what its branch holds, or why it does not fit, is his to judge
+                raise Refused("withdraw: %s was stuck by its merge, which stays the owner's (`factory board free`)" % oid)
             if o.get("stuck_by") == "form" or ("stuck_by" not in o and not str(o.get("stuck") or "").startswith("denied ")):
                 raise Refused("withdraw: %s was stuck by the stuck form, which stays the owner's (`factory board free`)"
                               % oid)

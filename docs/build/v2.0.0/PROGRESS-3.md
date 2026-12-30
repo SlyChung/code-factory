@@ -52,3 +52,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   in a throwaway copy at the commit reported (out of K4's draft). A pick stopped half way begins anew. A reported order counts toward
   `orders_at_once` where a trade has one order a session. The merge cleans a copy's submodules too. Tests first: 4 of 4 failed. The
   reviews' tests are two files now, one for the merge's.
+- 2026-12-30, K1 and K2, review 9: five findings, fixed. The fence lets the inspector's subagents run `factory copy test`. A relying
+  space's comparison run has what the space's own suite builds. A lock a killed merge left in a copy goes, and trouble in one copy holds up
+  that order alone. The planner does not withdraw what a merge or the scan made stuck. `factory table check` in a clone of the space knows
+  what stands in its copies. Tests first: 4 of 4 failed, and 2 of the fence's 4. A whole run on fa0870c1: 11,679 run, 11,673 passed, 1
+  failed (a new clock in no list: listed), 5 skipped.

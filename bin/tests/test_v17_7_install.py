@@ -85,7 +85,11 @@ class Install(InstallFixture):
         shutil.copy(self.src, os.path.join(look, "src", "registered.json"))
         for at in copies + [look]:
             self.assertEqual(factorytable.installed_answer(self.config(), os.path.join(at, "src", "registered.json"), digest), (True, "yes"))
-        self.assertIs(factorytable.installed_answer(self.config(), self.dest, digest)[0], False, "nothing is merged")
+        whole = os.path.join(self.root, "whole")                                # and as its page says: a clone of the space, at the commit reported
+        M.git(self.root, "clone", "-q", self.repo, whole)
+        os.makedirs(os.path.join(whole, "src"))
+        self.assertEqual(factorytable.installed_answer(self.config(), os.path.join(whole, "src", "registered.json"), digest), (True, "yes"))
+        self.assertIs(factorytable.installed_answer(self.config(), os.path.join(whole, "src", "registered.json"), "x" * 64)[0], False)
         import generated_record
         self.assertEqual(generated_record.current(self.config(), copies=False), {})
         shutil.rmtree(copies[0])

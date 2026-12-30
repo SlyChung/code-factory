@@ -280,6 +280,16 @@ def _ready(config, space):
     return s
 
 
+def _no_lock(at):
+    """git's lock in a work tree goes, where no git can still hold it. -> whether there is none."""
+    lock = os.path.join(at, copies.git(at, "rev-parse", "--git-path", "index.lock").stdout.strip() or ".git/index.lock")
+    with contextlib.suppress(FileNotFoundError):
+        if time.time() - os.path.getmtime(lock) < HALF_SECONDS:
+            return False
+        os.remove(lock)
+    return True
+
+
 def _undo_half(config, space):
     """A process killed while it moved the branch on leaves some of the result's files in the space's folder, and maybe git's lock: they are
     taken back where all that is there is the kit's own. Anything else stays, and _ready says it."""
@@ -287,11 +297,8 @@ def _undo_half(config, space):
     before, result, at = state.get("before"), state.get("result"), s["dir"]
     if not before or not result or before == result or copies.commit(at, "refs/heads/" + s["branch"]) != before:
         return
-    lock = os.path.join(at, ".git", "index.lock")
-    if os.path.exists(lock):
-        if time.time() - os.path.getmtime(lock) < HALF_SECONDS:
-            return
-        os.remove(lock)
+    if not _no_lock(at):
+        return
     names = [n for n in copies.git(at, "diff", "--name-only", "--no-renames", "--ignore-submodules=all", "-z", before, result).stdout.split("\0") if n]
     dirty = copies.git(at, "diff", "--name-only", "--no-renames", "--ignore-submodules=all", "-z", "HEAD").stdout.split("\0")
     if copies.commit(at) != before or not {n for n in dirty if n} <= set(names):
@@ -324,13 +331,17 @@ def _copy_at(config, o, commit):
         if not copies._of(at, s["dir"]):
             if os.path.lexists(at):
                 os.rename(at, "%s.broken-%d" % (at, time.time()))
-            copies._add(s, at, c)
+            try:
+                copies._add(s, at, c)
+            except copies.Refused as problem:
+                raise WaitsAlone(str(problem)) from None
+    _no_lock(at)                                      # of a merge that was killed: nobody else writes here now
     for args in (("merge", "--abort"), ("checkout", "-q", "-f", "--detach", commit), ("clean", "-qffdx", *("--exclude=" + n for n in outgoing.ENV_FILES))):
         got = copies.git(at, *args)
         if got.returncode and args[0] != "merge":
-            raise Waits("the copy of %s cannot be put at %s: %s" % (o["id"], commit[:12], got.stderr.strip()[-200:]))
+            raise WaitsAlone("the copy of %s cannot be put at %s: %s" % (o["id"], commit[:12], " ".join(got.stderr.split())[:200]))
     _clean_submodules(at, "-qffdx")
-    _its_submodules(c["space"], at, s["dir"])
+    _its_submodules(c["space"], at, s["dir"], WaitsAlone)
     return at
 
 
@@ -426,8 +437,9 @@ def _suites(config, space, o, at, tip):
                         _clone(space, s["dir"], s["branch"], was, tip)
                         copies.git(there, "checkout", "-q", "-f")
                         copies.git(there, "clean", "-qffdx")
+                        built = one(space, was, ()) is None      # and what its own suite builds is there, as it was the first time
                         before = one(name, there, [(space, was)])
-                        if before:
+                        if before and built:
                             raise WaitsAlone("the suite of %s, which relies on it, does not pass without this order either: %s" % (name, before))
                 if why:
                     raise Back("suite", "the suite of %s, which relies on %s: %s" % (name, space, why))

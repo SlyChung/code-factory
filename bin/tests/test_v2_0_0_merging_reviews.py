@@ -58,7 +58,36 @@ class Relied(Space):
                 self.board._order_change(self.vault, a, "kit", NOW, "withdraw", lambda rec, o: o.update(status="withdrawn"))
 
 
+    def test_what_its_own_suite_builds_is_there_for_the_other_s(self):
+        shop = os.path.join(self.root, "builders", "shop")
+        os.makedirs(shop, exist_ok=True)
+        git(shop, "init", "-q", "-b", "main")
+        self.write(shop, {"shop.py": "x = 1\n"})
+        self.commit(shop)
+        self.write(self.repo, {".gitignore": "__pycache__/\nbuilt\n"})
+        self.commit(self.repo, "what is ignored")
+        self.space("store", "builders", test="python3 -c 'import clock' && touch built")
+        self.space("shop", "builders", relies_on=["store"], test="python3 -c '%s'" % "; ".join((
+            "import clock, shop, os, sys", "at = os.path.dirname(os.path.dirname(os.path.dirname(clock.__file__)))",
+            'sys.exit(clock.hour() != 1 or not os.path.exists(at + "/built"))')))
+        oid = self.picked(risk=["contract"])
+        self.confirmed(oid, {"src/clock/__init__.py": "def hour():\n    return 2\n"})
+        self.assertIn("sent back: the suite of shop", self.merge()[0][1])
+
+
 class Killed(Space):
+    def test_a_lock_left_in_a_copy_goes_and_a_new_one_holds_up_that_order_alone(self):
+        a, b = self.picked("one-thing"), self.picked("another-thing")
+        self.confirmed(a, {"notes.txt": "two\n"})
+        self.confirmed(b, {"more.txt": "x\n"}, now=NOW + 1)
+        lock = os.path.join(self.at(a), git(self.at(a), "rev-parse", "--git-path", "index.lock"))
+        open(lock, "w").close()
+        said = dict(self.merge(NOW + 2))
+        self.assertIn("index.lock", said[a])
+        self.assertEqual(said[b], "merged")
+        os.utime(lock, (NOW - 9e7, NOW - 9e7))
+        self.assertEqual(self.merge(NOW + 3), [(a, "merged")])
+
     def test_a_move_stopped_half_way_is_taken_back(self):
         """git writes the files before it moves the branch: what it had written stands in the space's folder."""
         oid = self.picked()
@@ -168,6 +197,13 @@ class TestsOrders(Space):
         rec = self.board.load(self.vault)
         self.assertNotIn(first, inspections.accepted_at(rec, rec.orders[a], "store"))
         self.assertIn(first, inspections.accepted_at(rec, rec.orders[b], "store"))
+
+    def test_what_its_merge_made_stuck_is_not_the_planner_s_to_withdraw(self):
+        oid = self.picked("one-thing")
+        self.confirmed(oid, {"conf/.env": "A=1\n"})
+        self.merge()
+        self.refused("stays the owner's", "withdraw", oid, "--replaced-by", self.order("another-thing"))
+        self.assertEqual(self.o(oid)["status"], "stuck")
 
     def test_what_the_scan_stopped_has_its_tests_accepted_anew(self):
         oid = self.picked("one-thing")

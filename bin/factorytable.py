@@ -317,7 +317,7 @@ def installed_answer(cfg, path, digest):
         current = generated_record.current(cfg)
     except generated_record.Unreadable as e:
         return False, "no: the record cannot be read (%s)" % e
-    rows = [r for r in current.values() if os.path.realpath(r["repository"]) in names
+    rows = [r for r in current.values() if {os.path.realpath(r["repository"]), main_tree(os.path.realpath(r["repository"]))} & names      # or in a copy of it
             and os.path.relpath(os.path.realpath(r["path"]), os.path.realpath(r["repository"])) == inside]
     install = "install it with `factory table install <file in the package> <destination>`"
     if not rows:
