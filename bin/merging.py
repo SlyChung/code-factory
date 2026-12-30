@@ -39,6 +39,7 @@ sys.path[:0] = [p for p in (HERE, os.path.join(os.path.dirname(HERE), "hooks")) 
 import copies  # noqa: E402
 import names as naming  # noqa: E402
 
+RED_SECONDS = 3600           # one whose branch is red is not tried again sooner where nothing has changed
 RETRY_SECONDS = 300          # after a merge that could not go on
 MOST_LOOKS = 5               # the times the branch may move during a merge's suite before it waits for the next pass
 ME = ("-c", "user.name=factory", "-c", "user.email=factory@localhost", "-c", "commit.gpgsign=false", "-c", "rerere.enabled=false",
@@ -125,9 +126,9 @@ def same_versions(config):
 # ---------------------------------------------------------------- what waits, and what was merged
 
 def waiting(rec, space):
-    """The orders to merge there, the one confirmed first ahead."""
+    """The orders to merge there, the one confirmed first ahead; those that wait on a red branch come last: another may put it right."""
     return sorted((o for o in rec.orders.values() if o.get("status") == "confirmed" and (o.get("copy") or {}).get("space") == space),
-                  key=lambda o: (o.get("since") or 0, naming.sort_key(o["id"])))
+                  key=lambda o: (bool((o.get("merge") or {}).get("red")), o.get("since") or 0, naming.sort_key(o["id"])))
 
 
 def merged(config):
@@ -248,6 +249,20 @@ def scan(config, space, where, before, after):
         said = copies.git(where, "ls-tree", "-lz", before, "--", ":(literal)" + path).stdout.split("\t")[0].split()
         return (said[2], int(said[3])) if len(said) == 4 and said[1] == "blob" else (None, 0)
 
+    moved = {}                                        # {a file the order moved or copied: where the branch holds it}
+    there = {}
+    for line in filter(None, copies.git(where, "ls-tree", "-rz", before).stdout.split("\0")):
+        there.setdefault(line.split("\t")[0].split()[-1], line.split("\t", 1)[1])
+    renames = copies.git(where, "diff", "-M", "--diff-filter=R", "--name-status", "-z", before, after).stdout.split("\0")
+    for n in range(0, len(renames) - 2, 3):
+        moved[renames[n + 2]] = renames[n + 1]
+
+    def by_name(path):
+        name = os.path.basename(path).lower()
+        if never_served.secret_name(name) and not name.endswith(outgoing.NO_SECRETS):
+            return "a file that holds secrets, by its name"
+        return "a file of data, by its name" if any(fnmatch.fnmatchcase(name, p) for p in DATA_NAMES) else None
+
     out = []
     for sha in copies.git(where, "rev-list", after, "^" + before).stdout.split():
         text = _cat(where, "commit", sha, stdin=subprocess.DEVNULL)
@@ -257,13 +272,12 @@ def scan(config, space, where, before, after):
         if _allowed(path, allows):
             continue
         had, was = held(path)                         # what the branch holds there already is not this order's to answer for
-        kind, place, name = None, None, os.path.basename(path).lower()
-        if had:
-            pass
-        elif never_served.secret_name(name) and not name.endswith(outgoing.NO_SECRETS):
-            kind = "a file that holds secrets, by its name"
-        elif any(fnmatch.fnmatchcase(name, p) for p in DATA_NAMES):
-            kind = "a file of data, by its name"
+        kind = place = None
+        if not had:
+            kind, was_at = by_name(path), there.get(blob) or moved.get(path)
+            if was_at:                                # moved: nothing new enters git, but under a name that says what it is not said to be
+                had, was = held(was_at)
+                kind = None if kind == by_name(was_at) else kind
         if not kind and size > MOST_BYTES >= was:
             kind = "a file of %d MB: data, or something built" % (size // 1024 // 1024)
         if not kind:
@@ -472,11 +486,13 @@ def _suites(config, space, o, at, tip):
                 with tempfile.TemporaryDirectory(prefix="merging-") as tmp:
                     there, was = os.path.join(tmp, name), os.path.join(tmp, "before", space)
                     _clone(name, other["dir"], other["branch"], there)
+                    copies.bring_env(other["dir"], there)
                     why = one(name, there, [(space, at)])
                     if why:                          # its trade's own, where it is red without this order too
                         _clone(space, s["dir"], s["branch"], was, tip)
+                        copies.bring_env(at, was)
                         copies.git(there, "checkout", "-q", "-f")
-                        copies.git(there, "clean", "-qffdx")
+                        copies.git(there, "clean", "-qffdx", *("--exclude=" + n for n in outgoing.ENV_FILES))
                         built = one(space, was, ()) is None      # and what its own suite builds is there, as it was the first time
                         before = one(name, there, [(space, was)])
                         if before and built:
@@ -511,8 +527,9 @@ def merge(config, o, now, stop=lambda: None):
 def _merge(config, o, now, stop):
     """Merge a confirmed order. -> (the branch's commit before, and after). Raises Back, Found or Waits; stop() raises where a halt began."""
     space = o["copy"]["space"]
+    import halt
     _undo_half(config, space)
-    s = _ready(config, space)
+    s, red = _ready(config, space), (o.get("merge") or {}).get("red") or {}
     confirmed = copies.commit(s["dir"], (o.get("report") or {}).get("commit") or "-")
     if confirmed is None:
         raise WaitsAlone("the commit %s was confirmed at is not in %s" % (o["id"], space))
@@ -526,10 +543,16 @@ def _merge(config, o, now, stop):
             raise Found(found)
         if result != tip:
             _in_the_way(s["dir"], tip, result)
+            seen = {"tip": tip, "commit": confirmed, "test": s["test"]}
+            if red and seen == {k: red.get(k) for k in seen} and halt.elapsed(config, red["at"], now) < RED_SECONDS:
+                raise Red(red["why"])
             try:
                 _suites(config, space, o, at, tip)
             except Back as problem:
                 problem.result = result
+                raise
+            except Red as problem:
+                problem.seen = dict(seen, at=now, why=str(problem))
                 raise
         stop()
         if copies.commit(s["dir"], branch) != tip:
@@ -603,9 +626,9 @@ def _done(config, o, before, after, now):
     copies.take_away(config, o)
 
 
-def _is_red(rec, x):
+def _is_red(x, seen):
     if x.get("status") == "confirmed":               # it takes no place meanwhile (places.clash): the one that puts the branch right may be picked
-        x["merge"] = dict(x.get("merge") or {}, red=True)
+        x["merge"] = dict(x.get("merge") or {}, red=seen)
 
 
 def _back(config, o, problem, now):
@@ -639,6 +662,7 @@ def _found(config, o, found, now):
     """What the scan found stops the order: its place and its kind, to the vault and the owner."""
     import board
     import floor
+    found = [("".join(c if c.isprintable() else "?" for c in place), kind) for place, kind in found]        # typed into a session: a file's name may hold any key
     what = "; ".join("%s: %s" % f for f in found[:10]) + (" and %d more" % (len(found) - 10) if len(found) > 10 else "")
 
     def apply(rec, x):
@@ -769,8 +793,8 @@ def work(config, space, now=None):
                     said = _back(config, o, problem, clock())
                 except WaitsAlone as problem:
                     alone[o["id"]] = problem
-                    if isinstance(problem, Red) and not (o.get("merge") or {}).get("red"):
-                        board._order_change(config.vault_dir, o["id"], "kit", clock(), "merge waits", _is_red)
+                    if getattr(problem, "seen", None):
+                        board._order_change(config.vault_dir, o["id"], "kit", clock(), "merge waits", lambda rec, x: _is_red(x, problem.seen))
                     continue
             except Exception as problem:                       # Waits, or what nobody expected, the board not written too: told, and tried again
                 return out + [_wait(config, space, o["id"], problem, clock(), alone)]

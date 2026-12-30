@@ -22,6 +22,7 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import socket
 import stat
 import subprocess
@@ -293,6 +294,7 @@ def tidy(config, rec):
     for oid, o in rec.orders.items():
         if o.get("copy") and o["copy"]["space"] in config.spaces and o.get("status") in ("done", "withdrawn") and os.path.lexists(path(config, o)):
             out.append((oid, take_away(config, o) or "its copy is taken away"))
+    sweep(config)
     old = time.time() - KEEP_PINS
     with contextlib.suppress(OSError):
         for pin in os.scandir(order_copies.pins(config)):          # which copy a subagent wrote to: it is long over
@@ -460,7 +462,7 @@ def tests(config, c, folder, test, base, out, minutes=None, args=(), others=(), 
     trees = [(n, f, set().union(*(modules(r, deep=r != f or config.spaces[n]["source"] is not None) for r in roots)) if roots else set(), roots) for n, f, roots in (
         (n, f, sources(f, config.spaces[n]["source"])) for n, f in [(of or c["space"], folder)] + list(others))]
     trees[1:] = [(n, f, names - trees[0][2], roots) for n, f, names, roots in trees[1:]]       # a name both have is the suite's own
-    scratch = tempfile.mkdtemp(prefix="copy-%d-" % number(c), dir=tempfile.gettempdir())
+    scratch = tempfile.mkdtemp(prefix="copy-%d-p%d-" % (number(c), os.getpid()), dir=tempfile.gettempdir())
     held, slot = ports(c["slot"])
     c = dict(c, slot=slot)
     try:
@@ -496,7 +498,7 @@ def throwaway(config, o):
     sha, s = (o.get("report") or {}).get("commit"), config.spaces[o["copy"]["space"]]
     if not sha or commit(s["dir"], sha) is None:
         raise Refused("%s is reported at no commit: there is nothing to inspect" % o["id"])
-    folder = tempfile.mkdtemp(prefix="ruled-%d-" % number(o["copy"]))
+    folder = tempfile.mkdtemp(prefix="ruled-%d-p%d-" % (number(o["copy"]), os.getpid()))
     at = os.path.join(folder, os.path.basename(s["dir"]))
     try:
         with lock(config):
@@ -504,11 +506,51 @@ def throwaway(config, o):
         why = (got.stderr or got.stdout).strip()[-200:] or "git worktree add failed" if got.returncode else submodules(at, s["dir"])
         if why:
             raise Refused("no copy of %s at %s could be made: %s" % (o["copy"]["space"], sha[:12], why))
+        if os.path.isdir(path(config, o)):
+            bring_env(path(config, o), at)
         yield at
     finally:
         with lock(config):
             git(s["dir"], "worktree", "remove", "--force", "--force", at)
             shutil.rmtree(folder, ignore_errors=True)
+            git(s["dir"], "worktree", "prune")
+
+
+def bring_env(source, there):
+    """The settings files git does not hold (a .env), brought into another checkout: a suite may need them, and passes in the copy with them."""
+    import outgoing
+    held = git(source, "ls-files", "--others", "-z", "--", *(":(glob,icase)**/" + n for n in outgoing.ENV_FILES)).stdout.split("\0")
+    for name in filter(None, held):
+        to = os.path.join(there, name)
+        if not set(outgoing.NOT_OURS) & set(name.split("/")) and os.path.isdir(os.path.dirname(to)) and not os.path.lexists(to):
+            with contextlib.suppress(OSError):
+                shutil.copy2(os.path.join(source, name), to)
+
+
+@contextlib.contextmanager
+def cleaned_up():
+    """A program told to end takes its folders away first: by itself Python leaves at once."""
+    def leave(number, frame):
+        raise SystemExit(128 + number)
+    was = [(s, signal.signal(s, leave)) for s in (signal.SIGTERM, signal.SIGHUP)]
+    try:
+        yield
+    finally:
+        for s, before in was:
+            signal.signal(s, before)
+
+
+def sweep(config):
+    """What a run that was killed outright left in the machine's temporary folder goes: its program is named in the folder's name."""
+    gone = False
+    with contextlib.suppress(OSError):
+        for f in os.scandir(tempfile.gettempdir()):
+            m = re.fullmatch(r"(?:ruled|copy)-\d+-p(\d+)-\w+", f.name)
+            if m and f.is_dir(follow_symlinks=False) and f.stat(follow_symlinks=False).st_uid == os.getuid() and not os.path.exists("/proc/" + m.group(1)):
+                shutil.rmtree(f.path, ignore_errors=True)
+                gone = True
+    for s in config.spaces.values() if gone else ():
+        with lock(config):
             git(s["dir"], "worktree", "prune")
 
 
@@ -562,7 +604,7 @@ def body(argv, ctx):
             if not test:
                 raise Refused("%s has no test command: spaces.%s.test in factory.toml, the owner's to write" % (c["space"], c["space"]))
             sys.stdout.flush()
-            with throwaway(config, o) if who == config.inspector else contextlib.nullcontext(path(config, o)) as at, \
+            with cleaned_up(), throwaway(config, o) if who == config.inspector else contextlib.nullcontext(path(config, o)) as at, \
                     contextlib.nullcontext(True) if who == config.inspector else used(config, c["name"]) as mine:
                 if not mine or who == o["agent"] and o["status"] == "confirmed":
                     raise Refused(MERGED_NOW % o["id"])

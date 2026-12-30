@@ -98,3 +98,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   space; one of packages alone is, and one with parts elsewhere counts where the copy's part is searched first. What an order's failed run
   built is not there for the branch's. The kit names as many orders of a space at once as it takes. Housekeeping whose space's entry is gone
   is on Health. Tests first: 4 of 4 failed. The whole run on 2de8a82a (review 17): 11,722 run, 11,717 passed, 0 failed, 5 skipped.
+- 2026-12-30, K1 and K2, review 20: five findings, fixed. A file only moved is nothing new to the scan, unless its new name says otherwise. A
+  run told to end takes its folders away, and the watcher takes away what a killed one left. What waits on a red branch comes after the
+  others, and its suites run again only once something changed, or after an hour. A `.env` goes along wherever a space's suite runs. A place
+  the scan names holds nothing a terminal acts on. Tests first: 5 of 5 failed.

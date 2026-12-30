@@ -373,6 +373,63 @@ class RedAlready(Space):
         rec = places.with_picked(self.config(), self.board.load(self.vault), ids[:1])
         self.assertIsNotNone(places.clash(rec, rec.orders[ids[1]], places.in_work(rec, "builders")))
 
+    def test_a_red_branch_is_not_tried_again_while_nothing_changed_and_the_newest_goes_first(self):
+        self.write(self.repo, {"broken.txt": "x\n"})
+        self.commit(self.repo, "the owner's own")
+        self.space("store", "builders", test="echo ran >> %s/ran; test ! -e broken.txt && %s" % (self.root, TESTED))
+
+        def ran():
+            with open(self.root + "/ran") as h:
+                return len(h.readlines())
+        a, b = self.picked("one-thing"), self.picked("another-thing")
+        self.confirmed(a, {"notes.txt": "two\n"})
+        first = self.merge(NOW + 1)
+        self.assertEqual(ran(), 2)
+        self.assertEqual(self.merge(NOW + 400), first)
+        self.assertEqual(ran(), 2, "neither suite again")
+        self.merge(NOW + 4000)
+        self.assertEqual(ran(), 4, "once an hour: what it stands on may have changed")
+        os.remove(self.at(b) + "/broken.txt")
+        self.confirmed(b, {"more.txt": "x\n"}, now=NOW + 4001)
+        self.assertEqual(self.merge(NOW + 4002), [(b, "merged"), (a, "merged")])
+        self.assertEqual(ran(), 6)
+
+    def test_a_suite_that_needs_the_env_file_has_it_wherever_it_runs(self):
+        self.write(self.repo, {".gitignore": ".env\n"})
+        self.commit(self.repo, "the owner's own")
+        shop = os.path.join(self.root, "builders", "shop")
+        self.space("shop", "builders", relies_on=["store"], test="test -e .env && %s" % TESTED)
+        self.space("store", "builders", test="test -e .env && %s" % TESTED)
+        self.write(shop, {".gitignore": ".env\n", "tests/__init__.py": "", "src/shop/__init__.py": "N = 1\n",
+                          "tests/test_shop.py": "import unittest\nimport shop\n\n\nclass T(unittest.TestCase):\n    def test_t(self):\n        self.assertEqual(shop.N, 1)\n"})
+        if not os.path.exists(shop + "/.git"):
+            git(shop, "init", "-q", "-b", "main")
+        self.commit(shop, "it")
+        self.write(shop, {".env": "A=1\n"})
+        a = self.picked(risk=["contract"])
+        self.write(self.at(a), {".env": "A=1\n"})
+        self.confirmed(a, {"notes.txt": "two\n"})
+        with self.copies.throwaway(self.config(), self.o(a)) as at:
+            self.assertTrue(os.path.isfile(at + "/.env"))
+        self.assertEqual(self.merge(), [(a, "merged")])
+
+    def test_what_a_killed_run_left_goes(self):
+        import subprocess
+        import tempfile
+        over = subprocess.Popen(["true"])
+        over.wait()
+        a = self.picked()
+        with mock.patch.object(tempfile, "gettempdir", return_value=self.root):
+            left = [self.root + "/%s-1-p%d-abc" % (n, over.pid) for n in ("ruled", "copy")]
+            mine = self.root + "/copy-1-p%d-abc" % os.getpid()
+            for at in left + [mine]:
+                os.makedirs(at)
+            self.copies.tidy(self.config(), self.board.load(self.vault))
+        self.assertEqual([os.path.exists(at) for at in left + [mine]], [False, False, True])
+        with self.assertRaises(SystemExit), self.copies.cleaned_up(), self.copies.throwaway(self.config(), dict(self.o(a), report={"commit": self.main()})) as at:
+            os.kill(os.getpid(), 15)
+        self.assertFalse(os.path.exists(at))
+
     def test_what_is_over_waits_no_more(self):
         import floor
         a = self.picked()
@@ -711,6 +768,23 @@ class Scan(Space):
         self.write(self.repo, {"tests/.env": "API_TOKEN=test-token-123\n"})
         self.commit(self.repo, "the owner's own")
         self.assertEqual(self.said({"b.py": "t = 'test-token-123'\n"}), "merged")
+
+    def test_a_file_only_moved_is_nothing_new(self):
+        key = "AKIA" + "ABCDEFGHIJKLMNOP"
+        self.write(self.repo, {"data/sample.sqlite": "SQLite format 3\0", "data/keys.py": "k = '%s'\n# more\n# and more\n" % key, "data/plain.txt": "x = 1\n"})
+        self.commit(self.repo, "the owner's own")
+        oid = self.picked("moving")
+        git(self.at(oid), "mv", "data", "fixtures")
+        self.write(self.at(oid), {"fixtures/keys.py": "k = '%s'\n# more\n# and more\nn = 1\n" % key})
+        self.confirmed(oid, {})
+        self.assertEqual(self.merge(), [(oid, "merged")])
+        oid = self.picked("renaming")
+        git(self.at(oid), "mv", "fixtures/plain.txt", "fixtures/prod.env")
+        self.confirmed(oid, {})
+        self.assertIn("a file that holds secrets, by its name", self.merge()[0][1])
+
+    def test_a_place_holds_nothing_a_terminal_acts_on(self):
+        self.assertIn("stuck: a?[31m?b.db", self.said({"a\x1b[31m\nb.db": "x\n"}))
 
     def test_a_secret_no_encoding_takes_stops_nothing(self):
         self.write(self.root, {".env": 'API_TOKEN="ab\\ud83dcdefgh123"\n'})
