@@ -181,7 +181,7 @@ OPENED = (
     'echo "a#b" ; cat ../../other/shop/a.md # x', 'cat till/x#y ../../other/shop/a.md', 'x="# no"; cat ../../other/shop/a.md',
     'xargs -n 1 cat < ../../other/shop/a.md', 'R=$(realpath ../..); cat $R/other/shop/a.md', 'R=$(realpath ../..); grep -rn foo $R',
     'R=$(dirname $(dirname $PWD)); ls $R/other', 'R=$(dirname "$(dirname "$PWD")"); ls $R/other',
-    'for d in $(find ../.. -maxdepth 1 -type d); do ls $d; done', 'find ../.. -maxdepth 1 | xargs ls -R', 'grep --color foo ../../other/shop/a.md',
+    'for d in $(find ../.. -maxdepth 1 -type d); do ls $d; done', 'find ../.. -maxdepth 1 | xargs ls -R', 'find ../.. -maxdepth 1 -type d -print0 | xargs -0 rm -rf', 'grep --color foo ../../other/shop/a.md',
     'git grep --color foo ../../other/shop/a.md', 'ag -r foo ../../other', 'ack -r foo ../../other',
     'cat > till/test_x.py <<\'EOF\'\nprint(open("../../other/shop/a.md").read())\nEOF\npython3 -m pytest -q',
     'cat > till/test_x.py <<\'EOF\'\nprint(open("../../other/shop/a.md").read())\nEOF\npytest till',
@@ -198,6 +198,13 @@ OPENED = (
     'git rm -r sub', 'git clean -fdx', 'git stash push sub/old', 'F=sub/old; cp $F .', 'cp -r $X/old sub', "grep -r -E 'a|b' sub",
     "psql 'host=localhost port=9471'", 'case $x in a) cat ../../other/shop/a.md;; esac', "echo 'cat ../../other/shop/a.md' | bash",
     'echo "a" # it\'s\ncat ../../other/shop/a.md', 'x="$(cat <<\'EOF\'\nit\'s (fine\nEOF\n)"; cat ../../other/shop/a.md',)
+
+INSIDE = {                                  # those of them that lead to what is closed in the room itself, and nowhere else
+    'python3 -c "import glob; print(glob.glob(\'**/*.py\', recursive=True))"', 'node -e "glob(\'**/*.ts\')"', 'cd till && ls ../sub/*/*',
+    'for f in */*; do cat $f; done', 'cp -t sub/old till/a.md', 'find sub -exec cp {} /tmp/x \\;', 'chmod -R 755 sub', 'grep -r foo *',
+    'diff -r sub till', 'grep -r x', 'rm -rf $PWD/sub', 'git rm -r sub', 'git clean -fdx', 'git stash push sub/old', 'F=sub/old; cp $F .',
+    'cp -r $X/old sub', "grep -r -E 'a|b' sub",
+}
 
 
 class EachCommandInEachSetting(unittest.TestCase):
@@ -255,6 +262,13 @@ class EachCommandInEachSetting(unittest.TestCase):
                 command = command.replace("{top}", self.top)
                 with self.subTest(refused=refused, command=command):
                     self.assertEqual(self.judged(command) is not None, refused, self.judged(command))
+
+    def test_what_the_reviews_found_in_a_room_with_nothing_closed_in_it(self):
+        self.reach.paths = self.reach.paths[:1]
+        shutil.rmtree(os.path.join(self.room, "sub", "old"))
+        for command in OPENED:
+            with self.subTest(command=command):
+                self.assertEqual(self.judged(command.replace("{top}", self.top)) is None, command in INSIDE)
 
     def test_a_link_below_where_it_runs(self):
         os.symlink(os.path.join(self.top, "other"), os.path.join(self.room, "till", "lk"))

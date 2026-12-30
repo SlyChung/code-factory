@@ -913,7 +913,7 @@ class TheReach(Base):
             self.assertEqual(self.found()[0], [])
         with self.subTest("the address of another factory's monitor"), mock.patch.object(
                 reachcheck.reaching, "of", lambda c, k: reach.Reach([], {9471: "the monitor of another factory"}, [])):
-            self.put(os.path.join(store, "till.py"), "get('http://localhost:9471/api')\nget('http://e.invalid:9471/')\n")
+            self.put(os.path.join(store, "till.py"), "get('http://localhost:9471/api')\nget('http://e.invalid:9471/')\ns[0:9471]\nx = {0:9471}\n")
             self.assertEqual([ln.split(": ", 1)[1] for ln in self.found()[0]],
                              [os.path.join(store, "till.py") + ":1 calls port 9471, the monitor of another factory"])
         with self.subTest("a test command that goes down into it"):

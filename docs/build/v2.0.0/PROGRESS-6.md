@@ -251,3 +251,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   room stops the step); a repository with commits is left as it is, whatever branch it is on; `factory check reach` follows a short path in git's alternates.
 - 2026-12-30 part 6, K2, review 30: 2 findings, both fixed, each test failing first. A plan whose folder is another registered factory's own is refused before
   anything is written; a first install is put on the record once, when it is read back.
+- 2026-12-30 part 6, K2, review 31: 2 findings, both fixed, each test failing first. Folders that `find` prints for `xargs` are judged in a room with nothing
+  closed in it too (the whole list of refused commands is now run in both kinds of room); a slice, `s[0:9471]`, is no call to a port in `factory check reach`.

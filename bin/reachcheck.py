@@ -143,7 +143,7 @@ class Seen:
         for port, whose in self.found.ports.items():
             for m in re.finditer(r":%d(?!\d)" % port, text):
                 host = re.search(r"(?:[\w.-]{1,200}|\[[0-9a-fA-F:.]{1,60}\])$", text[max(0, m.start() - 200):m.start()])
-                if host and reaching.is_here(host.group(0)):
+                if host and not host.group(0).isdigit() and reaching.is_here(host.group(0)):        # s[0:9000] calls nobody
                     self.leads.append("%s: %s:%d calls port %d, %s" % (where, path, text.count("\n", 0, m.start()) + 1, port, whose))
         for line, closed, what in names(self.found, text):
             self.leads.append("%s: %s:%d names %s, %s" % (where, path, line, closed, what))

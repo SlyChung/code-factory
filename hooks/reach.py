@@ -866,13 +866,13 @@ def judged(reach, command, folders, home, scan, expand):
             raise TooWide("it names over %d folders" % BASES)
         named = [os.path.join(f, w) for w in (re.split(r"[$*?\[{]", part)[0].rpartition("/")[0] or "/" for whole_ in loose for part in
                                               re.split(r"[=:,@]", ADDRESS.sub("", whole_)) if re.search(r"[$*?\[{]", part) and "/" in re.split(r"[$*?\[{]", part)[0]) for f in folders]
-        named += [os.path.join(f, w) for m in re.finditer(r"(?:^|\n)\((?:find|fd|realpath|readlink|dirname)\s([^\n]*)\)|\b(?:find|fd|realpath|readlink)\s([^;&\n|]*)\|[^;&\n]*?\b(?:xargs|while|parallel)\b", bare)
+        printed_out = [os.path.join(f, w) for m in re.finditer(r"(?:^|\n)\((?:find|fd|realpath|readlink|dirname)\s([^\n]*)\)|\b(?:find|fd|realpath|readlink)\s([^;&\n|]*)\|[^;&\n]*?\b(?:xargs|while|parallel)\b", bare)
                   for w in (m.group(1) or m.group(2) or "").split() if not w.startswith("-") for f in folders]          # a list of paths, for something else to open
-        for p in bases + folders[1:] + named if loose else []:           # a variable's value, or a part of it, may be all that is missing
+        for p in printed_out + (bases + folders[1:] + named if loose else []):           # a variable's value, or a part of it, may be all that is missing
             what = not under(os.path.normpath(p), folders[0]) and os.path.isdir(p) and reach.held_below(os.path.realpath(p))
             if what:
                 return ("%s holds %s, and this command also names what only the shell can tell (%s), which may lead there: write each path "
-                        "out, or start from a folder that holds nothing of the kind" % (os.path.normpath(p), what, loose[0]))
+                        "out, or start from a folder that holds nothing of the kind" % (os.path.normpath(p), what, loose[0] if loose else "what it prints"))
         lost = next((c for c in getattr(scan, "commands", None) or [] if not c.cwd and not only_looks(c.name, c.args)), None)
         for p in bases if lost else []:                          # after a bare cd, a pushd: where it runs, the scanner cannot say
             what = not under(p, folders[0]) and reach.held_below(os.path.realpath(p))
