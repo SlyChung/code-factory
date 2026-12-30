@@ -63,9 +63,12 @@ def look(config, now=None, spawn=None, start=None, sessions=None):
     return out
 
 
-def going_on(config, now, ours=False):
+def going_on(config, now, up, ours=False):
     """The millwright's list, where it lies still. `ours`: only the kit's own reminder, where a watcher tells of every other letter."""
-    together.go_on(config, now)
+    if config.session(repair.millwright(config)) in up:
+        together.go_on(config, now)
+    else:
+        together.woken(config, now)
     if not ours or "-go-on-" in os.path.basename(together.owed(config) or ""):
         together.tell_again(config, now)
 
@@ -91,8 +94,9 @@ def looked(config, now, later, start, sessions):
     if building and (ran is None and not (half and down is not None) or not restarts.watcher_on(config)):
         import halt
         if not halt.door(config) and not repair.installing(config, now) and not together.held_by_usage(config, now):
-            out += restarts.keep_millwright(config, now, [repair.millwright(config)], fleetagent.agents_up(sessions))       # nobody else goes on with it
-            going_on(config, now)
+            up = fleetagent.agents_up(sessions)
+            out += restarts.keep_millwright(config, now, [repair.millwright(config)], up)       # nobody else goes on with it
+            going_on(config, now, up)
         later += [(kind, None) for kind in restarts.pending(config, now)]
     elif not restarts.watcher_on(config):         # nobody else begins the kit's work here
         if not restarts.no_start(config) or half:
@@ -134,7 +138,7 @@ def looked(config, now, later, start, sessions):
     if building and ran is not None and restarts.watcher_on(config) and not half and not (window is not None and window[3] > now):
         import halt                               # the owner started the factory before its list was done
         if not halt.door(config) and not repair.installing(config, now) and not together.held_by_usage(config, now):
-            going_on(config, now, ours=True)
+            going_on(config, now, fleetagent.agents_up(sessions), ours=True)
     repair.write_json(state_path(config), st)
     return out
 

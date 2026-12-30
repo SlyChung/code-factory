@@ -557,8 +557,8 @@ class TheList(Base):
         mock.patch.object(restarts, "keep_millwright", lambda *a: []).start()
         mock.patch.object(fleetagent, "poke", lambda *a, **k: lines.append(a[3]) or "poked toyworks-millwright").start()
 
-        def look(t):
-            lookout.look(config, now=t, spawn=lambda c, kind: None, start=lambda: None, sessions={"toyworks-millwright"})
+        def look(t, up=("toyworks-millwright",)):
+            lookout.look(config, now=t, spawn=lambda c, kind: None, start=lambda: None, sessions=set(up))
             return len(lines)
         owner = lambda: [n for n in os.listdir(os.path.join(config.correspondence, config.owner_mailbox)) if "still" in n]  # noqa: E731
         self.assertEqual([look(t) for t in (2060.0, 2800.0, 2960.0, 3020.0)], [0, 0, 1, 1])
@@ -576,6 +576,22 @@ class TheList(Base):
         together.write_state(config, {"begun": 200000.0, "steps": {}})
         with mock.patch.object(restarts, "was_running", lambda c: {"agents": ["millwright"]}), mock.patch.object(restarts, "watcher_down", lambda *a: None):
             self.assertEqual(look(201000.0), together.REMINDERS + 2, "the owner typed factory up before the list was done")
+        for wake in (lambda: look(300000.0, up=()), lambda: together.woken(config, 300000.0)):       # gone and back, or started by the owner's command
+            together.write_state(config, {"begun": 200000.0, "steps": {}})
+            wake()
+            n, told = len(lines), len(owner())
+            self.assertEqual([look(t) - n for t in (300060.0, 300960.0)], [0, 1], "counted from there")
+            self.assertEqual(len(owner()), told, "and the owner is not told of a millwright who just came")
+
+    def test_the_owner_s_command_counts_a_list_that_lay_still_anew(self):
+        import repair
+        import restarts
+        config = self.config()
+        together.write_state(config, {"begun": 1000.0})
+        repair.write_json(together.still_path(config), {"since": 1000.0, "n": together.REMINDERS, "t": 1000.0})
+        with mock.patch.object(restarts, "factory_up", lambda *a, **k: (0, "")), mock.patch.object(restarts, "undo_down_of_all", lambda *a: None):
+            together.start_millwright(config, "")
+        self.assertNotIn("n", repair.read_json(together.still_path(config), None))
 
     def test_a_letter_about_a_repair_is_told_too(self):
         """No watcher runs before the owner's first start, and the millwright ended its turn to wait for that letter."""

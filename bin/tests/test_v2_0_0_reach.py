@@ -141,6 +141,7 @@ SEARCHES = (                              # all of the room
     # the 41st: an option's word taken for the pattern, and the pattern for the folder
     'rg -d 5 foo', 'rg --threads 2 foo', 'rg --color never foo', 'rg --after-context 3 foo', 'rg -nA 3 foo', 'rg -r bar foo', 'grep -rnA 3 foo',
     'grep -rne foo', 'ag --depth 5 foo', 'fd --min-depth 2 foo', 'rg -d 5 foo sub', 'rg --regexp=foo sub',
+    'rg -tvue foo', 'rg -ttf foo', 'ack -tmake foo',                              # the 42nd: a type's last letter is no option
 )
 OPENED = SEARCHES + (
     'python3 -c "import glob; print(glob.glob(\'**/*.py\', recursive=True))"', 'node -e "glob(\'**/*.ts\')"', 'D=$(echo ../../other); ls $D',

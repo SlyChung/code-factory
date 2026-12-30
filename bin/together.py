@@ -815,6 +815,7 @@ def start_millwright(config, marks):
         tell_again(config)                       # and the timer, each minute, where the line did not go in
     elif code:
         raise Wrong("the millwright did not start: %s" % (said or "factory-up exit %d" % code))
+    woken(config, time.time())
     restarts.undo_down_of_all(config, marks)
 
 
@@ -1269,18 +1270,25 @@ def still_path(config):
     return os.path.join(folder(config), "still.json")
 
 
+def woken(config, now):
+    """The millwright's session starts now, or is not there: how long the list lies still is counted from here."""
+    import repair
+    os.makedirs(folder(config), mode=0o700, exist_ok=True)
+    repair.write_json(still_path(config), {"from": now})
+
+
 def go_on(config, now):
-    """The timer's: a list that lies still while the millwright's session is up. An ended turn, or a limit it ran into, wakes by
+    """The timer's: a list that lies still while the millwright's session is up (else: woken). An ended turn, or a limit it ran into, wakes by
     itself no more than that: a letter after QUIET, its line typed again each AGAIN, REMINDERS in all, the owner told at the second."""
     import repair
     st = read_state(config) or {}
     if not going(config) or st.get("asked") or st.get("doing") or owed(config):
         return
     name = next_step(st)
-    since = max([st["begun"]] + [t for s in (st.get("steps") or {}).values() for t in (s.get("t"), s.get("at")) if t])
     was = repair.read_json(still_path(config), None) or {}
+    since = max([st["begun"]] + [t for s in (st.get("steps") or {}).values() for t in (s.get("t"), s.get("at")) if t] + [was.get("from") or 0])
     if was.get("since") != since:                # something moved: a new spell
-        was = {"since": since, "n": 0, "t": since, "told": was.get("told")}
+        was = {"since": since, "from": was.get("from"), "n": 0, "t": since, "told": was.get("told")}
     if was["n"] >= REMINDERS or now < max(was["t"], was.get("told") or 0) + (AGAIN if was["n"] else QUIET):
         return
     if not was.get("path") or not os.path.exists(was["path"]):         # it may have filed the first

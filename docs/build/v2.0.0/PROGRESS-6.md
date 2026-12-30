@@ -273,3 +273,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   longer stops the step `agents`, and a list that lies still while its session is up is gone on with by the timer (`together.go_on`).
 - 2026-12-30 part 6, K2, review 41: 2 findings, both fixed, each test failing first. A list that lies still is gone on with after an early `factory up` too, and the
   scanner knows which options of `rg`, `ag`, `ack` and `fd` take a word, also in letters that stand together (`rg -nA 3 x`), so it finds the folder searched.
+- 2026-12-30 part 6, K2, review 42: 3 findings, all fixed, each test failing first. A type written on to its option (`rg -tvue x`) is no pattern option, and how long
+  the list lies still is counted from the millwright's last start, whoever started it.
