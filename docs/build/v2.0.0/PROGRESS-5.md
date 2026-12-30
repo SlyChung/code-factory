@@ -277,3 +277,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   No session is started for what cannot be read just now; a desk whose table gets a new name has its old session ended; the run log
   keeps of a `factory desk` command only its name, options and what reads as an ID, with no free text even from a refused one.
   Desk 54, deliveries 89, answer routes 15, all passed.
+- 2026-12-30 K3 and K5: `v2-dev` with PR 81 in it taken in; the review of the merge before it found nothing important. GitHub's
+  quick check was red on a skip it did not know: the one test that asks the real `mcp` package for the server's name. CI now runs
+  it in the step that has the package, and a kit test holds that for every such test (2 of its 2 cases failed before).

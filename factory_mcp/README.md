@@ -61,8 +61,8 @@ root and path. Health shows it: up or down and since when, the last call, calls 
 ## Tests
 
 `python3 -m unittest discover -s tests -p 'test_factory_mcp*.py'` from the kit root (also in the kit's one test
-command). The `mcp` package is replaced by a stand-in, so the tests need only the standard library. The one
-exception, `tests/test_v20_mcp_log.py`, starts the real server and sends it requests: it needs the `mcp` package for
-the interpreter that runs it, and is skipped, by name, without it. The version it is held against is pinned:
-`mcp==2.3.0`. CI installs that version on one Python (3.12) and runs `tests/test_v20_mcp_log.py` there, red if
-it skips.
+command). The `mcp` package is replaced by a stand-in, so the tests need only the standard library. Two
+exceptions need the `mcp` package for the interpreter that runs them, and are skipped, by name, without it:
+`tests/test_v20_mcp_log.py` starts the real server and sends it requests, and one test of
+`tests/test_v2_0_0_mcp_reads.py` asks the real package for the server's name and tools. The version they are held
+against is pinned: `mcp==2.3.0`. CI installs that version on one Python (3.12) and runs them there, red if one skips.
