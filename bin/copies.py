@@ -332,11 +332,19 @@ def sources(folder, said=None):
     return ([src] if modules(src) else []) + [folder]
 
 
-NO_PACKAGE = ("docs", "doc", "examples", "scripts", "tools", "benchmarks")          # with no __init__.py: folders of files, whose names others have too
+NO_PACKAGE = ("src", "docs", "doc", "examples", "scripts", "tools", "benchmarks")          # with no __init__.py: folders of files, whose names others have too
 
 
-def modules(folder):
-    """The names a folder on the path gives an import: its packages, and its single modules."""
+def _holds_python(at, deep=3):
+    """Whether a folder, or one in it, holds a module: a package may hold packages alone."""
+    names = os.listdir(at)
+    return any(n.endswith(".py") for n in names) or deep > 0 and any(
+        n.isidentifier() and n not in ("tests", "test") and os.path.isdir(os.path.join(at, n)) and _holds_python(os.path.join(at, n), deep - 1) for n in names)
+
+
+def modules(folder, deep=True):
+    """The names a folder on the path gives an import: its packages, and its single modules. deep: a folder of packages alone is one too, which
+    at a repository's top, where nobody has said its modules are, is as often no package."""
     out = set()
     with contextlib.suppress(OSError):
         for name in os.listdir(folder):
@@ -344,7 +352,7 @@ def modules(folder):
             if name.endswith(".py") and name[:-3].isidentifier() and name not in NO_MODULE and not re.match(r"test_|.*_test\.py$", name):
                 out.add(name[:-3])
             elif name.isidentifier() and name not in ("tests", "test") and (os.path.isfile(os.path.join(at, "__init__.py")) or (
-                    name not in NO_PACKAGE and os.path.isdir(at) and any(n.endswith(".py") for n in os.listdir(at)))):       # one with no __init__.py is a package too
+                    name not in NO_PACKAGE and os.path.isdir(at) and _holds_python(at, 3 if deep else 0))):       # one with no __init__.py is a package too
                 out.add(name)
     return out
 
@@ -415,7 +423,8 @@ def surroundings(c, scratch, base):
 
 
 def judged(told, trees, must=True):
-    """Why a run does not count, or None: trees: [(the space's name, its folder, the names of its modules)]."""
+    """Why a run does not count, or None: trees: [(the space's name, its folder, the names of its modules, the
+    folders they are in)]."""
     if must and trees[0][2] is None:
         return "no module of %s was found, so nothing shows what it tested: spaces.%s.source says which folders they are in, and [] that it has none" % (
             trees[0][0], trees[0][0])
@@ -424,11 +433,17 @@ def judged(told, trees, must=True):
         for line in h:
             module, _, at = line.rstrip("\n").partition("\t")
             if at:
-                asked.setdefault(module, set()).add(at)
-    for space, folder, names in trees:
+                asked.setdefault(module, set()).add(tuple(at.split("\t")))
+    for space, folder, names, roots in trees:
         real = os.path.realpath(folder) + os.sep
         for module in sorted((names or set()) & set(asked)):
-            out = sorted(at for at in asked[module] if not (os.path.realpath(at) + os.sep).startswith(real))
+            from_ = asked[module]
+            if not any(os.path.isfile(os.path.join(r, module, "__init__.py")) or os.path.isfile(os.path.join(r, module + ".py")) for r in roots):
+                from_ = [at for at in from_ if len(at) > 1 or os.path.isdir(at[0])]         # a folder with no __init__.py: Python takes an installed library of its name before it
+                if not from_:
+                    continue
+            # a package may have parts in more places than one: the first is searched first
+            out = sorted(at[0] for at in from_ if not (os.path.realpath(at[0]) + os.sep).startswith(real))
             if out:
                 return "it loaded %s's module %s from %s, not from the copy at %s" % (space, module, out[0], folder)
             seen.add(module)
@@ -442,7 +457,7 @@ def tests(config, c, folder, test, base, out, minutes=None, args=(), others=(), 
     """Run a space's tests in a copy, and prove what they ran on. test: the command; base: the process environment; out: an open file for
     what it says; others: [(space, folder)] whose modules must come from these folders too; of: the space whose suite it is, where it is
     not the copy's own. -> Run"""
-    trees = [(n, f, set().union(*map(modules, roots)) if roots else set(), roots) for n, f, roots in (
+    trees = [(n, f, set().union(*(modules(r, deep=r != f or config.spaces[n]["source"] is not None) for r in roots)) if roots else set(), roots) for n, f, roots in (
         (n, f, sources(f, config.spaces[n]["source"])) for n, f in [(of or c["space"], folder)] + list(others))]
     trees[1:] = [(n, f, names - trees[0][2], roots) for n, f, names, roots in trees[1:]]       # a name both have is the suite's own
     scratch = tempfile.mkdtemp(prefix="copy-%d-" % number(c), dir=tempfile.gettempdir())
@@ -469,7 +484,7 @@ def tests(config, c, folder, test, base, out, minutes=None, args=(), others=(), 
             versions.end(p)
         mine = trees[0]
         lost = not mine[2] and bool(mine[3]) and has_python(folder)
-        return Run(code, judged(told, [(mine[0], mine[1], None if lost else mine[2])] + [t[:3] for t in trees[1:]]), unset=lost)
+        return Run(code, judged(told, [(mine[0], mine[1], None if lost else mine[2], mine[3])] + trees[1:]), unset=lost)
     finally:
         held.close()
         shutil.rmtree(scratch, ignore_errors=True)

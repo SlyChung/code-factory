@@ -1,5 +1,6 @@
 """v2.0.0 (part 3, K1): the witness of a run in an order's copy (bin/copies.py). First on such a run's path, so each Python of it loads this
-as it starts. It writes down where each module of the space was loaded from: a line of COPY_WITNESS, "<module><tab><file or folder>".
+as it starts. It writes down where each module of the space was loaded from: a line of COPY_WITNESS, "<module><tab><file>", or, for a package
+with no __init__.py, "<module><tab><folder>" and a tab and a folder more for each further one it is made of, in the order they are searched.
 
 It looks twice: as a module is found, which a process that is killed or leaves by os._exit has told by then too; and at the end, in what is
 loaded, for a module that came in by a finder set before this one. It changes nothing of what is loaded, and never raises. Standard library
@@ -14,13 +15,13 @@ def _start():
         return
     said = set()
 
-    def say(name, at):
-        if not at or (name, at) in said:
+    def say(name, *at):
+        if not all(at) or not at or (name, at) in said:
             return
         said.add((name, at))
         try:
             with open(told, "a") as h:
-                h.write("%s\t%s\n" % (name, os.path.abspath(at)))
+                h.write("%s\t%s\n" % (name, "\t".join(map(os.path.abspath, at))))
         except Exception:
             pass
 
@@ -41,8 +42,7 @@ def _start():
                         continue
                     spec = look(name, path, target)
                     if spec is not None:
-                        for at in place(spec):
-                            say(name, at)
+                        say(name, *place(spec))
                         return spec
             return None
 
@@ -52,8 +52,7 @@ def _start():
             if m is None:
                 continue
             try:
-                for at in [m.__file__] if getattr(m, "__file__", None) else list(getattr(m, "__path__", ())):
-                    say(name, at)
+                say(name, *([m.__file__] if getattr(m, "__file__", None) else getattr(m, "__path__", ())))
             except Exception:
                 pass
 

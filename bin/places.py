@@ -647,8 +647,8 @@ def kept_for(config, rec, stem, o, aside=(), now=None):
         kept = []
         for x in orders:
             if clash(rec, x, [k for k in kept if k.get("agent") == x.get("agent")]) is None:
-                kept.append(x)
-        return kept
+                kept.append(begun(config, rec, x))
+        return [rec.orders[k["id"]] for k in kept]
 
     goals = sorted((x for x in others if closing.tier(rec, x) < tier), key=lambda x: pick_key(config, rec, scores, x))
     others = [x for x in others if closing.tier(rec, x) == tier]
@@ -670,11 +670,21 @@ def ahead_words(config, rec, x):
 
 # ---------------------------------------------------------------- every order a trade may take now (v21.5, K1)
 
-def _with_picked(rec, oid):
+def begun(config, rec, o):
+    """An open order as its pick leaves it, the copy it would have too: clash counts by those (v2.0.0, part 3)."""
+    import order_copies
+    name = repo_of(rec, o)
+    out = dict(o, status="picked")
+    if is_work(o) and not o.get("copy") and not o.get("picked_at") and order_copies.on(config, name):
+        out["copy"] = {"space": name, "name": o["id"], "at_once": config.spaces[name]["orders_at_once"]}
+    return out
+
+
+def _with_picked(config, rec, oid):
     """The record as it would read with oid picked: a copy, the caller's left as it is."""
     new = copy.copy(rec)
     new.orders = dict(rec.orders)
-    new.orders[oid] = dict(rec.orders[oid], status="picked")
+    new.orders[oid] = begun(config, rec, rec.orders[oid])
     new._score_table = None                       # worked out again: an order picked is scored no more
     return new
 
@@ -708,12 +718,12 @@ def fill(config, rec, now=None, places=None, skip=(), later=()):
         """The first order of each trade that is refused once the others in `out` have picked theirs."""
         found = []
         for stem, ids in out.items() if len(out) > 1 else ():
-            read = with_picked(rec, [i for t in out if t != stem for i in out[t]])
+            read = with_picked(config, rec, [i for t in out if t != stem for i in out[t]])
             for oid in ids:
                 if refusal(config, read, stem, oid, places, now, skip) is not None:
                     found.append(oid)
                     break
-                read = _with_picked(read, oid)
+                read = _with_picked(config, read, oid)
         return found
 
     while True:
@@ -750,7 +760,7 @@ def _fill(config, rec, now, places, skip, later, barred):
             if oid is None:
                 break
             got.append(oid)
-            alone, read = _with_picked(alone, oid), _with_picked(read, oid)
+            alone, read = _with_picked(config, alone, oid), _with_picked(config, read, oid)
         if got:
             out[stem] = got
     return out
@@ -777,10 +787,10 @@ def unpicked(o):
     return o.get("status") in ("open", "new", "withdrawn") or (o.get("status") == "held" and not o.get("picked_at"))
 
 
-def with_picked(rec, ids):
+def with_picked(config, rec, ids):
     """The record as it would read with each of these picked."""
     for oid in ids:
-        rec = _with_picked(rec, oid)
+        rec = _with_picked(config, rec, oid)
     return rec
 
 

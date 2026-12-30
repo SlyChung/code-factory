@@ -421,6 +421,7 @@ def _clone(space, source, branch, there, commit=None):
 
 def _suites(config, space, o, at, tip):
     """3. The space's suite on what would be merged, and that of each space that relies on it. Raises Back, or Waits."""
+    import outgoing
     changed = copies.git(at, "diff", "--name-only", "--no-renames", "-z", tip, "HEAD").stdout.split("\0")
     rooms = any(re.search(r"(^|/)(tests?/.*|test_[^/]*|[^/]*_test)\.py$", p) for p in changed)      # its own change of a test may be what is wrong
     import versions
@@ -449,9 +450,9 @@ def _suites(config, space, o, at, tip):
     try:
         why, mine = one(space, at, ()), copies.commit(at)
         if why:
-            for clean in (("checkout", "-q", "-f", "--detach", tip), ("clean", "-qffd"), ("clean", "-qffdX", "--", "*.pyc")):
-                copies.git(at, *clean)               # in the same copy: what git ignores there, a .env say, is there for both
-            _clean_submodules(at, "-qffd")
+            for clean in (("checkout", "-q", "-f", "--detach", tip), ("clean", "-qffdx", *("--exclude=" + n for n in outgoing.ENV_FILES))):
+                copies.git(at, *clean)               # in the same copy, as it was before its own run: a .env is there for both, what that run built for neither
+            _clean_submodules(at, "-qffdx")
             _its_submodules(space, at, s["dir"], WaitsAlone)
             try:
                 before = one(space, at, ())
@@ -818,6 +819,10 @@ def merging_pass(config, now, start=start_work):
             floor.find(config, "merging", "%s waits to be merged into %s, which is no space of factory.toml now: put its entry back" % (
                 o["id"], o["copy"]["space"]), now, cause={"kind": "merging", "space": o["copy"]["space"], "order": o["id"]})
     housekeep.tell_not_merged(config, now)
+    for repo, run in housekeep.last_runs(config).items():
+        if run.get("outcome") == "merging" and run.get("space") not in config.spaces:
+            floor.find(config, "merging", "what housekeeping committed in %s (%s) waits to be merged into %s, which is no space of factory.toml now: put its entry back" % (
+                repo, run["branch"], run["space"]), now, cause={"kind": "merging", "space": run["space"], "order": run["branch"]})
     for space in config.spaces:
         todo, stopped = waiting(rec, space), read_state(config, space).get("waits") or {}
         todo = todo or [housekeep.as_order(run) for _, run in housekeep.to_merge(config, space)]

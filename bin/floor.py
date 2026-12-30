@@ -547,6 +547,9 @@ def cause_stands(config, f, now=None):
         import merging
         if c.get("space") not in config.spaces:                # its entry is gone from factory.toml, and an order of it is confirmed
             import board
+            import housekeep
+            if any(r.get("branch") == c.get("order") and r.get("outcome") == "merging" for r in housekeep.last_runs(config).values()):
+                return True
             o = board.load(config.vault_dir).orders.get(c.get("order") or "") or {}
             return o.get("status") == "confirmed" and (o.get("copy") or {}).get("space") == c.get("space")
         waits = merging.read_state(config, c["space"]).get("waits") or {}

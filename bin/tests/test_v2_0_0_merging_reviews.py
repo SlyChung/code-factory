@@ -319,6 +319,60 @@ class RedAlready(Space):
                 self.assertEqual(self.merge(), [(a, "merged")])
         self.assertNotIn("docs", self.copies.modules(self.repo))
 
+    def test_a_folder_with_an_installed_library_s_name_and_one_of_many_parts(self):
+        import copies
+        site, folder, told = self.root + "/site", self.repo, self.root + "/told"
+        self.write(site, {"alembic/__init__.py": "", "acme/common.py": "", "old/x.py": ""})
+        self.write(folder, {"alembic/env.py": "", "acme/store.py": "", "old/x.py": "", "src/deep/er/__init__.py": "", "src/none/data.txt": ""})
+        self.assertEqual({"deep"}, copies.modules(folder + "/src") - {"clock"})
+        roots, clock = [folder + "/src", folder], folder + "/src/clock/__init__.py"
+        for lines, why in (({"clock": clock, "alembic": site + "/alembic/__init__.py"}, None),
+                           ({"acme": folder + "/acme\t" + site + "/acme"}, None),
+                           ({"old": site + "/old\t" + folder + "/old"}, "it loaded store's module old from %s/old" % site),
+                           ({"alembic": site + "/alembic/__init__.py"}, copies.NONE_LOADED),
+                           ({"clock": site + "/clock/__init__.py"}, "it loaded store's module clock from")):
+            with self.subTest(lines=lines):
+                self.write(self.root, {"told": "".join("%s\t%s\n" % x for x in lines.items())})
+                got = copies.judged(told, [("store", folder, {"clock", "alembic", "acme", "old"}, roots)])
+                self.assertEqual(got, None) if why is None else self.assertIn(why, got)
+
+    def test_what_its_own_run_built_is_not_there_for_the_branch(self):
+        self.write(self.repo, {".gitignore": "built.db\n.env\n"})
+        self.commit(self.repo, "the owner's own")
+        self.space("store", "builders", test="test ! -e built.db && test -e .env && { grep -qx one notes.txt || { echo x > built.db; false; }; } && %s" % TESTED)
+        a = self.picked()
+        self.write(self.at(a), {".env": "PORT=1\n"})
+        self.confirmed(a, {"notes.txt": "two\n"})
+        self.assertIn("sent back: ", self.merge()[0][1])
+
+    def test_a_run_of_housekeeping_whose_space_s_entry_is_gone_is_said(self):
+        import floor
+        import housekeep
+        with housekeep._locked(self.config()) as runs:
+            runs["/gone"] = {"branch": "housekeeping-1", "trade": "builders", "space": "gone", "head": self.main(), "slot": 1, "started": NOW,
+                             "outcome": "merging", "commit": self.main()}
+        self.merging.merging_pass(self.config(), NOW + 1, start=lambda *w: None)
+        [f] = floor.findings(self.config())
+        self.assertIn("(housekeeping-1) waits to be merged into gone, which is no space", f["what"])
+        self.assertTrue(floor.cause_stands(self.config(), f))
+        with housekeep._locked(self.config()) as runs:
+            runs["/gone"]["outcome"] = "returned"
+        self.assertFalse(floor.cause_stands(self.config(), f))
+
+    def test_two_of_a_space_are_named_at_once(self):
+        import places
+        self.space("store", "builders", test=TESTED, orders_at_once=2)
+        ids = [self.order(w + "-thing") for w in ("one", "another", "a-third")]
+        rec, got = self.board.load(self.vault), []
+        for oid in ids:
+            if places.clash(rec, rec.orders[oid], places.in_work(rec, "builders")) is None:
+                got.append(oid)
+                rec = places.with_picked(self.config(), rec, [oid])
+        self.assertEqual(got, ids[:2])
+        self.space("store", "builders", test=TESTED, own_copies=False)
+        rec = places.with_picked(self.config(), self.board.load(self.vault), ids[:1])
+        self.assertIsNotNone(places.clash(rec, rec.orders[ids[1]], places.in_work(rec, "builders")))
+
     def test_what_is_over_waits_no_more(self):
         import floor
         a = self.picked()

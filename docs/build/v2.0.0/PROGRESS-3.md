@@ -94,3 +94,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   where an order adds a folder is seen before the suite. `git reflog expire` and `delete` are refused in a copy: the stash is one of them. A
   package with no `__init__.py` counts as a module. A secret no encoding takes stops no merge. What housekeeping left unmerged is said though
   its copy cannot go. Tests first: 4 of 4 failed, and the fence's one line (3,860 checks).
+- 2026-12-30, K1 and K2, review 19: six findings, fixed. A folder with no `__init__.py` whose name an installed library has is no module of the
+  space; one of packages alone is, and one with parts elsewhere counts where the copy's part is searched first. What an order's failed run
+  built is not there for the branch's. The kit names as many orders of a space at once as it takes. Housekeeping whose space's entry is gone
+  is on Health. Tests first: 4 of 4 failed. The whole run on 2de8a82a (review 17): 11,722 run, 11,717 passed, 0 failed, 5 skipped.
