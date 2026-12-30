@@ -275,11 +275,16 @@ class EachCommandInEachSetting(unittest.TestCase):
             list(reach.on_disk("a path", "till/" + "[b]/" * 1000))
 
     def test_a_long_command_is_answered_in_time(self):
-        """The fence has 20 seconds; each of these took over 10 before v2.0.0 K2's nineteenth review, and takes about one."""
-        for command in ("echo %s | base64 -d > till/x.png" % ("QUJD" * 15000), "python3 -c '%s'" % ("x = 1; print(2)\n" * 3700), "echo a; ls till\n" * 3500):
+        """The fence has 5 seconds; each of these took from 4 to 20 when a review found it, and takes under one."""
+        files = " ".join("src/f%d.py" % n for n in range(480))
+        self.reach.ports.update({9500 + n: "a port of another factory's" for n in range(5)})
+        for command in ("for f in %s; do python3 - \"$f\" <<'EOF'\n%sEOF\ndone" % (files, "import sys; print(sys.argv)\n" * 60),
+                        "for f in %s; do\n%sdone" % (files, "echo $f 1; cp $f till/$f\n" * 30),
+                        "echo %s | base64 -d > till/x.png" % ("QUJD" * 15000), "python3 -c '%s'" % ("x = 1; print(2)\n" * 3700), "echo a; ls till\n" * 3500):
             began = time.perf_counter()
             self.assertIsNone(self.judged(command))
-            self.assertLess(time.perf_counter() - began, 10, command[:40])
+            self.assertLess(time.perf_counter() - began, 3, command[:40])
+        self.assertIsNotNone(self.judged("for p in 1 2 9502; do\necho a\ncurl http://localhost:$p/\ndone"), "a later value, on a later line")
 
     def test_a_port(self):
         self.each(CALLS, "9471", "9473")

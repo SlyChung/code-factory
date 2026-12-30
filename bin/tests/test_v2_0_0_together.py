@@ -443,6 +443,19 @@ class TheList(Base):
         self.assertEqual(poked.call_args.args[1], "millwright")
         self.assertIn("step-one", poked.call_args.args[3])
 
+    def test_the_timer_waits_while_the_millwright_is_started(self):
+        import restarts
+        config, got = self.config(), []
+
+        def up(c, args, env=None):
+            for kind in ("lookout", "restarts"):
+                with restarts.worker(c, kind) as free:
+                    got.append(free)
+            return 0, ""
+        with mock.patch.object(restarts, "factory_up", up):
+            together.start_millwright(config, restarts.asked(config))
+        self.assertEqual(got, [False, False])
+
     def test_what_is_asked_between_the_list_and_the_first_start_is_done(self):
         import lookout
         import restarts

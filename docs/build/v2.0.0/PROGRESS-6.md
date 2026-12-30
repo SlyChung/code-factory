@@ -235,3 +235,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   (a template with hooks, another name for `origin`) change nothing in a space made here; a newer release installed during the list stays.
 - 2026-12-30 part 6, K2, review 23: 1 finding, fixed, its test failing first: the plan given again with a space's `from` mended is checked against the
   release that is installed, where a newer one than the plan's is.
+- 2026-12-30 part 6, K2, review 24: 2 findings, both fixed, each test failing first. A loop over hundreds of files is judged in under a second (only the
+  lines a value changes are looked at again; the fence has 5 seconds); the timer keeps off while `put-together` starts the millwright.

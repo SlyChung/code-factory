@@ -308,6 +308,8 @@ def is_here(host):
 def port_refusal(reach, said):
     for port, whose in reach.ports.items():
         bare = re.sub(r"(?<![\w.-])(\d{1,5})-(\d{1,5})(?![\w.-])", lambda m: str(port) if int(m.group(1)) <= port <= int(m.group(2)) else m.group(0), said)
+        if str(port) not in bare:
+            continue
         if re.search(r"\blsof\b[^;&|\n]*?\s-\w*?i\s*[46]?(?:tcp|udp)?:[\d,-]*(?<!\d)%d(?!\d)|\b(?:fuser|kill-port)\b[^;&|\n]*?(?<![\w.])%d(?!\d)" % (
                 port, port), bare, re.I):                    # what frees a port ends who answers on it
             return "port %d is %s" % (port, whose)
@@ -875,8 +877,7 @@ def judged(reach, command, folders, home, scan, expand):
                 return why
     bare = printed(bare, "$_")
     filled_too = any(given.values())
-    for said in [bare] + ["\n".join(" ".join(filled(w, {k: [v] for k, v in chosen.items()})[0] for w in line.split()) for line in bare.split("\n"))
-                          for chosen in one_each(given)]:
+    for said in [bare] + in_turn(bare, given):
         why = next((r for v in ports_out(said, expand) for r in [port_refusal(reach, v)] if r), None) if reach.ports else None
         for part in re.split(r"[;&|\n()]+", said) if not why and not (filled_too and said is bare) else []:       # with its variables filled in, where it says them
             words = part.split()
@@ -977,6 +978,17 @@ def one_each(given):
     if most > FILLED:
         raise TooWide("a variable takes over %d values" % FILLED)
     return [{k: v[min(n, len(v) - 1)] for k, v in given.items() if v} for n in range(most)]
+
+
+def in_turn(text, given):
+    """A text with its variables filled in, once for each value: whole the first time, then the lines that a value changes."""
+    out, lines = [], text.split("\n")
+    for chosen in one_each(given):
+        now = [" ".join(filled(w, {k: [v] for k, v in chosen.items()})[0] for w in line.split()) for line in lines]
+        out.append("\n".join(now))
+        if len(out) == 1:
+            lines = [line for line, said in zip(lines, now) if " ".join(line.split()) != said]
+    return list(dict.fromkeys(out))
 
 
 def session_refusal(reach, args, fills=None):

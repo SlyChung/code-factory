@@ -771,6 +771,9 @@ JOB = ("Put this factory together. The kit has a list for it, one step at a time
        "stop there. Start no other agent: that is the owner's, once the list is done.")
 
 
+LOCKED = 120                                     # seconds the kit's own work is waited for; after them the start goes on as it is
+
+
 def start_millwright(config, marks):
     """marks: which of the owner's downs came before this command (restarts.asked). A whole one is undone by it, as by `factory up`,
     or the kit does no step; each other agent keeps its own."""
@@ -778,7 +781,9 @@ def start_millwright(config, marks):
     import repair
     import restarts
     stem = repair.millwright(config)
-    code, said = restarts.factory_up(config, ["up", "--job", stem], {"CLAUDE_ARGS": shlex.quote(JOB), "FACTORY_ASKED": marks})
+    # the timer is in by now: a look at a session with no claude in it yet would close it as one that stopped
+    with restarts.worker(config, "lookout", wait=LOCKED), restarts.worker(config, "restarts", wait=LOCKED):
+        code, said = restarts.factory_up(config, ["up", "--job", stem], {"CLAUDE_ARGS": shlex.quote(JOB), "FACTORY_ASKED": marks})
     if code == 3:                                # up already: its job as a letter
         path = fleetagent.file_letter(config, stem, "put-together", "Put this factory together",
                                       "a reply: once the list is done, or what stops it", JOB, next_free=True)
