@@ -332,6 +332,9 @@ def sources(folder, said=None):
     return ([src] if modules(src) else []) + [folder]
 
 
+NO_PACKAGE = ("docs", "doc", "examples", "scripts", "tools", "benchmarks")          # with no __init__.py: folders of files, whose names others have too
+
+
 def modules(folder):
     """The names a folder on the path gives an import: its packages, and its single modules."""
     out = set()
@@ -340,7 +343,8 @@ def modules(folder):
             at = os.path.join(folder, name)
             if name.endswith(".py") and name[:-3].isidentifier() and name not in NO_MODULE and not re.match(r"test_|.*_test\.py$", name):
                 out.add(name[:-3])
-            elif name.isidentifier() and name not in ("tests", "test") and os.path.isfile(os.path.join(at, "__init__.py")):
+            elif name.isidentifier() and name not in ("tests", "test") and (os.path.isfile(os.path.join(at, "__init__.py")) or (
+                    name not in NO_PACKAGE and os.path.isdir(at) and any(n.endswith(".py") for n in os.listdir(at)))):       # one with no __init__.py is a package too
                 out.add(name)
     return out
 

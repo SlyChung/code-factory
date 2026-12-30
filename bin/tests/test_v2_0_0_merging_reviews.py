@@ -283,6 +283,42 @@ class RedAlready(Space):
         os.remove(self.repo + "/more.txt")
         self.assertEqual(self.merge(NOW + 3), [(a, "merged")])
 
+    def test_nor_is_one_git_ignores_or_one_where_a_folder_goes_written_over(self):
+        self.space("store", "builders", test="echo ran >> %s/ran; %s" % (self.root, TESTED))
+        self.write(self.repo, {".gitignore": "local.json\n"})
+        self.commit(self.repo, "the owner's own")
+        a, b = self.picked("one-thing"), self.picked("another-thing")
+        self.write(self.repo, {"local.json": "mine\n", "reports": "mine\n"})
+        self.confirmed(a, {".gitignore": "x\n", "local.json": "theirs\n"})
+        self.confirmed(b, {"reports/daily.txt": "x\n"}, now=NOW + 1)
+        said = dict(self.merge(NOW + 2))
+        self.assertIn("holds local.json, which nobody committed", said[a])
+        self.assertIn("holds reports, which nobody committed", said[b])
+        self.assertFalse(os.path.exists(self.root + "/ran"))
+        with open(self.repo + "/local.json") as h:
+            self.assertEqual(h.read(), "mine\n")
+
+    def test_what_housekeeping_left_is_said_though_the_copy_cannot_go(self):
+        import floor
+        import housekeep
+        with housekeep._locked(self.config()) as runs:
+            runs[self.repo] = {"branch": "housekeeping-1", "trade": "builders", "space": "store", "head": self.main(), "slot": 1, "started": NOW,
+                               "outcome": "merging", "commit": self.main()}
+        with mock.patch.object(self.copies, "take_away", side_effect=OSError("no room")), self.assertRaises(OSError):
+            housekeep.merged(self.config(), self.repo, NOW, "it is red")
+        self.merging.merging_pass(self.config(), NOW + 1, start=lambda *w: None)
+        self.assertIn("is not merged: it is red", floor.findings(self.config())[0]["what"])
+
+    def test_a_package_with_no_init_counts(self):
+        for folder, name in (("", "shelf"), ("src/", "rack")):
+            with self.subTest(folder=folder):
+                a = self.picked("%s-thing" % name)
+                self.confirmed(a, {"%s%s/tick.py" % (folder, name): "N = 1\n", "docs/conf.py": "x = 1\n",
+                                   "tests/test_clock.py": "import unittest\nfrom %s import tick\n\n\nclass T(unittest.TestCase):\n    def test_t(self):\n"
+                                                          "        self.assertEqual(tick.N, 1)\n" % name})
+                self.assertEqual(self.merge(), [(a, "merged")])
+        self.assertNotIn("docs", self.copies.modules(self.repo))
+
     def test_what_is_over_waits_no_more(self):
         import floor
         a = self.picked()
@@ -621,6 +657,10 @@ class Scan(Space):
         self.write(self.repo, {"tests/.env": "API_TOKEN=test-token-123\n"})
         self.commit(self.repo, "the owner's own")
         self.assertEqual(self.said({"b.py": "t = 'test-token-123'\n"}), "merged")
+
+    def test_a_secret_no_encoding_takes_stops_nothing(self):
+        self.write(self.root, {".env": 'API_TOKEN="ab\\ud83dcdefgh123"\n'})
+        self.assertEqual(self.said({"b.py": "t = 1\n"}), "merged")
 
     def test_a_file_of_settings_the_branch_holds_is_no_secret(self):
         self.write(self.repo, {".env.test": "API_TOKEN=test-token-123\n"})

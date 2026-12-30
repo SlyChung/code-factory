@@ -90,3 +90,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   name, holds up that order alone and no suite runs for it. Health says nothing waits once nothing does, and the watcher alone writes there of
   housekeeping not merged. The owner's run follows an order's replacement. Tests first: 6 of 6 failed. The whole run on feaca465: 11,718 run, 1
   failed (test_vaultnotes' list of imports, put right).
+- 2026-12-30, K1 and K2, review 18: six findings, fixed. A merge writes over no file git ignores in the space's folder, and one that stands
+  where an order adds a folder is seen before the suite. `git reflog expire` and `delete` are refused in a copy: the stash is one of them. A
+  package with no `__init__.py` counts as a module. A secret no encoding takes stops no merge. What housekeeping left unmerged is said though
+  its copy cannot go. Tests first: 4 of 4 failed, and the fence's one line (3,860 checks).

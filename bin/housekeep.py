@@ -189,11 +189,11 @@ def merged(config, repo, now, why=None):
     """The kit has merged a run's commit, or will not: why."""
     import copies
     with _locked(config) as runs:
-        run = runs[repo] = dict(runs[repo], outcome="returned", **({"not_merged": why} if why else {}))
+        run = runs[repo] = dict(runs[repo], outcome="returned", **({"not_merged": why, "untold": why} if why else {}))
     said = copies.take_away(config, as_order(run))
-    if why:
+    if why and said:
         with _locked(config) as runs:
-            runs[repo] = dict(runs[repo], untold="%s%s" % (why, "; " + said if said else ""))
+            runs[repo] = dict(runs[repo], untold="%s; %s" % (why, said))
 
 
 def tell_not_merged(config, now):

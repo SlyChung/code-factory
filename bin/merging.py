@@ -235,7 +235,7 @@ def scan(config, space, where, before, after):
     for path in [p for p, near in outgoing.secret_files(config).items() if near]:
         try:
             public = _committed(config, path, space, before)          # what git holds already is no secret of the factory's
-            known |= {v for v in map(str.encode, outgoing.secrets(path)) if v not in public}
+            known |= {v for v in (x.encode(errors="surrogatepass") for x in outgoing.secrets(path)) if v not in public}
         except FileNotFoundError:
             continue
         except (OSError, ValueError) as problem:
@@ -536,7 +536,7 @@ def _merge(config, o, now, stop):
         _ready(config, space)
         write_state(config, space, {"order": o["id"], "before": tip, "result": result, "at": now})
         if result != tip:
-            got = copies.git(s["dir"], "merge", "-q", "--ff-only", "--no-verify", result)
+            got = copies.git(s["dir"], "merge", "-q", "--ff-only", "--no-verify", "--no-overwrite-ignore", result)
             if copies.commit(s["dir"], branch) != result:
                 raise WaitsAlone("%s could not be moved on to %s: %s" % (s["branch"], result[:12], (got.stderr or got.stdout).strip()[-200:]))
             _submodules_too(s["dir"], at)
@@ -556,10 +556,13 @@ def _was_moved(config, space, state, o):
 
 
 def _in_the_way(folder, tip, result):
-    """A file nobody committed in the space's own folder where the result adds one: git would refuse to write over it, once the suite has run."""
+    """A file nobody committed in the space's own folder where the result adds one: git would refuse to write over it, once the suite has run,
+    and writes over one it ignores with no word."""
     new = [p for p in copies.git(folder, "diff", "--name-only", "--no-renames", "--diff-filter=A", "-z", tip, result).stdout.split("\0") if p]
+    above = {p[:m.start()] for p in new for m in re.finditer("/", p)}                 # nor a file where it adds a folder
+    new += sorted(p for p in above if os.path.lexists(os.path.join(folder, p)) and (os.path.islink(os.path.join(folder, p)) or not os.path.isdir(os.path.join(folder, p))))
     for n in range(0, len(new), 500):
-        got = copies.git(folder, "--literal-pathspecs", "ls-files", "--others", "--exclude-standard", "-z", "--", *new[n:n + 500]).stdout
+        got = copies.git(folder, "--literal-pathspecs", "ls-files", "--others", "-z", "--", *new[n:n + 500]).stdout
         if got:
             raise WaitsAlone("%s holds %s, which nobody committed, where the order adds a file of that name: move it away" % (folder, got.split("\0")[0]))
 
