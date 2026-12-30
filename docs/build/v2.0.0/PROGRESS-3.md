@@ -70,3 +70,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   it right; a suite that never ends there blames no order either; the comparison is made in the order's own copy, so what git ignores is
   there for both. `--remerge-diff` is asked of git 2.36 on. The merge log holds the last merge tried. A copy is on its branch before the
   board says what the scan found. The record of tables takes a copy's row over only where the merged file is that one. Tests first: 8 of 8 failed.
+- 2026-12-30, K1 and K2, review 13: four findings, fixed. On a red branch a tests order is merged all the same, so the code order that puts
+  the branch right can begin. An order git cannot merge holds up no other, and one whose branch shares no commit with the space's goes back
+  to its room. `git switch -Cname` and `checkout -Bname`, glued, are refused in a copy. `board.own_copies = false` is enough where the copies
+  would lie in a space's folder. Tests first: 3 of 3 failed, and 2 of the fence's 3 (3,857 checks).

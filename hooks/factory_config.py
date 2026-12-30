@@ -905,7 +905,7 @@ class Config:
                                      all_correspondence=bool(entry.get("all_correspondence", kind == "vault")),
                                      model=entry.get("model", model), context=context,
                                      env=env, poke=bool(entry.get("poke", True)))
-        self.spaces = self.spaces_table(data.get("spaces", {}))
+        self.spaces = self.spaces_table(data.get("spaces", {}), data)
         self.vault_stem, self.planner, self.inspector = (
             next(s for s, a in self.agents.items() if a["type"] == kind) for kind in CORE)
         # v19.3 (K10): the gate's letter goes to the owner unless the file names an agent (it went to the orchestrator)
@@ -1307,7 +1307,7 @@ class Config:
                                             or p.strip().startswith("/") or ".." in p.split("/")]:
             raise ConfigError('%s: %s is a list of paths inside that repository, like ["store/", "*.sql"], not %r' % (self.path, key, strict))
 
-    def spaces_table(self, table):
+    def spaces_table(self, table, data):
         """v2.0.0 (part 2, K1): [spaces.<name>], one for each repository, each in the folder of one room. -> {name: its settings,
         `dir` as an absolute path}. Whether its folder is there is asked where it matters (bin/spaces.py)."""
         if not isinstance(table, dict):
@@ -1373,9 +1373,12 @@ class Config:
                     self.path, name, ", ".join(n for n in out if n != name) or "this factory has none", on))
             space["relies_on"] = list(on)
         top = os.path.normpath(self.at_root(self.layout["copies_dir"]))
-        held = next((n for n, s in out.items() if s["own_copies"] is not False and (top + os.sep).startswith(s["dir"] + os.sep)), None)
+        said = data.get("board")
+        every = said.get("own_copies") is not False if isinstance(said, dict) else True       # the board's table is read later
+        held = next((n for n, s in out.items() if (every if s["own_copies"] is None else s["own_copies"]) and (top + os.sep).startswith(s["dir"] + os.sep)), None)
         if held:
-            raise ConfigError("%s: layout.copies_dir %s is in the folder of %s, a space: the copies are the kit's, in a folder of their own" % (
+            raise ConfigError("%s: layout.copies_dir %s is in the folder of %s, a space: the copies are the kit's, in a folder of their own (or own_copies = false, "
+                              "for that space or in [board]: its orders then work in its own folder, one at a time)" % (
                 self.path, top, held))
         return out
 

@@ -2294,11 +2294,11 @@ def v2_0_0_copies():
     for cmd in ("worktree add ../x", "worktree remove x", "push origin HEAD", "push . HEAD:main", "update-ref refs/heads/main HEAD",
                 "remote add x /tmp/x", "symbolic-ref HEAD refs/heads/main", "gc", "fetch -u . HEAD:main", "fetch . HEAD:main",
                 "pull -q --update-head-ok . main", "switch --ignore-other-worktrees main", "submodule add /tmp/x",
-                "checkout -B main HEAD", "switch -C main", "branch -m main old", "branch -qD p1-t2-wo2-a-piece", "branch --force main HEAD", "branch --delet --forc p1-t2-wo2-a-piece", "branch --mov main old", "switch --force-cr main",
+                "checkout -B main HEAD", "switch -C main", "switch -Crelease-2 HEAD", "checkout -qBp1-t2-wo2-a-piece", "branch -m main old", "branch -qD p1-t2-wo2-a-piece", "branch --force main HEAD", "branch --delet --forc p1-t2-wo2-a-piece", "branch --mov main old", "switch --force-cr main",
                 "stash", "stash pop", "stash clear"):
         B(n + "git past the copy", "builders", "cd %s && git %s" % (P(one), cmd), 2, "COPIES", **kw)
     for cmd in ("worktree list", "remote -v", "status", "diff main", "log --oneline main..HEAD", "submodule update", "branch -vv", "stash list",
-                "checkout main -- a.py"):
+                "checkout main -- a.py", "checkout -bBC-2"):
         B(n + "git that reads", "builders", "cd %s && git %s" % (P(one), cmd), 0, **kw)
     B(n + "a space with copies off is pushed by its trade as before", "builders", "git -C %s push origin main" % P("builders/bells"), 0, **kw)
     for sub in ("test-runner", "general-purpose"):
@@ -3358,7 +3358,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_tracker, v2_0_0_copies)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3854
+CHECKS = 3857
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

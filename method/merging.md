@@ -53,7 +53,7 @@ IDs on the pending list, so the code order starts from it.
 committed, a halt. Nothing is lost, and the kit tries again by itself.
 
 **A suite that fails on the space's branch without the order too** (a commit made by hand broke it) sends nothing back: what is
-confirmed waits, and one more order may be picked, to put the branch right. That one merges, and the rest after it.
+confirmed waits, and one more order may be picked, to put the branch right. That one merges, its tests order before it, and the rest after them.
 
 ## An order that comes back
 

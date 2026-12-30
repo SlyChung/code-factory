@@ -192,6 +192,20 @@ class Copies(Space):
         self.assertNotEqual(seen[0][0], self.at(oid))
         self.assertEqual(len(git(self.repo, "worktree", "list").splitlines()), 2)
 
+    def test_where_the_copies_would_go_is_nothing_with_them_off(self):
+        import factory_config
+        path = os.path.join(self.root, "factory.toml")
+        for off in ("", "\n[board]\nown_copies = false\n"):
+            self.write_config(off)
+            with open(path) as h:
+                text = h.read()
+            self.write(self.root, {"factory.toml": text.replace("[layout]\n", '[layout]\ncopies_dir = "%s/_copies"\n' % self.repo, 1)})
+            if off:
+                self.assertFalse(self.config().board["own_copies"])
+                continue
+            with self.assertRaisesRegex(factory_config.ConfigError, "own_copies = false"):
+                self.config()
+
     def test_copies_switched_off_while_an_order_is_in_one(self):
         a, b = self.picked("one-thing"), self.order("another-thing")
         self.space("store", "builders", test=TESTED, own_copies=False)

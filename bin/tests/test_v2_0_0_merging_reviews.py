@@ -177,6 +177,30 @@ class RedAlready(Space):
         self.assertIn("sent back: ", self.merge()[0][1])
         self.assertEqual(git(self.at(a), "rev-parse", "--abbrev-ref", "HEAD"), self.o(a)["copy"]["name"])
 
+    def test_the_tests_of_the_repair_go_in_first(self):
+        self.write(self.repo, {"broken.txt": "x\n"})
+        self.commit(self.repo, "the owner's own")
+        self.space("store", "builders", test="test ! -e broken.txt && %s" % TESTED)
+        a = self.picked("test-the-mending", kind="tests")
+        self.confirmed(a, {"notes.txt": "two\n"})
+        self.assertEqual(self.merge(), [(a, "merged")])
+        self.assertEqual(self.main(), self.o(a)["report"]["commit"])
+
+    def test_one_git_cannot_merge_holds_up_no_other(self):
+        a, b, c = self.picked("one-thing"), self.picked("another-thing"), self.picked("a-third-thing")
+        name = self.o(a)["copy"]["name"]
+        git(self.at(a), "checkout", "-q", "--orphan", "new")
+        git(self.at(a), "commit", "-q", "-m", "from nothing")
+        git(self.at(a), "branch", "-q", "-M", "new", name)
+        self.confirmed(a, {"notes.txt": "two\n"})
+        self.confirmed(c, {"notes.txt": "three\n"}, now=NOW + 1)
+        self.board._order_change(self.vault, c, "kit", NOW + 1, "test", lambda rec, o: o["report"].update(commit="b" * 40))
+        self.confirmed(b, {"more.txt": "x\n"}, now=NOW + 2)
+        said = dict(self.merge(NOW + 3))
+        self.assertIn("sent back: its branch shares no commit with main", said[a])
+        self.assertEqual(said[b], "merged")
+        self.assertIn("waits: ", said[c])
+
     def test_the_log_is_of_the_last_merge(self):
         self.write(os.path.dirname(self.merging._file(self.config(), "store", ".log")), {"store.log": "old\n" * 99})
         self.confirmed(self.picked(), {"more.txt": "x\n"})

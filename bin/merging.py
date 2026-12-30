@@ -381,11 +381,13 @@ def _bring_in(config, space, o, at, tip):
     if got.returncode:
         both = copies.git(at, "diff", "--name-only", "--diff-filter=U").stdout.split()
         copies.git(at, "merge", "--abort")
+        if copies.git(at, "merge-base", tip, here).returncode == 1:
+            raise Back("conflict", "its branch shares no commit with %s, so git merges neither into the other: make it again from the newest %s" % (s["branch"], s["branch"]))
         if not both:
-            raise Waits("git could not merge %s: %s" % (s["branch"], (got.stderr or got.stdout).strip()[-200:]))
+            raise WaitsAlone("git could not merge %s: %s" % (s["branch"], (got.stderr or got.stdout).strip()[-200:]))
         raise Back("conflict", "it conflicts with what %s holds now, in %s" % (s["branch"], ", ".join(both[:6]) + (
             " and %d more" % (len(both) - 6) if len(both) > 6 else "")))
-    _its_submodules(space, at, s["dir"])
+    _its_submodules(space, at, s["dir"], WaitsAlone)
     return copies.commit(at)
 
 
@@ -441,7 +443,7 @@ def _suites(config, space, o, at, tip):
         if contract and space in other["relies_on"] and not other["test"]:
             raise WaitsAlone("%s relies on it and has no test command (spaces.%s.test)" % (name, name))
     try:
-        why = one(space, at, ())
+        why, mine = one(space, at, ()), copies.commit(at)
         if why:
             for clean in (("checkout", "-q", "-f", "--detach", tip), ("clean", "-qffd"), ("clean", "-qffdX", "--", "*.pyc")):
                 copies.git(at, *clean)               # in the same copy: what git ignores there, a .env say, is there for both
@@ -452,6 +454,10 @@ def _suites(config, space, o, at, tip):
             except Waits:                            # nothing it says can be told
                 before = None
             if before and not any(w.startswith("it does not count") for w in (before, why)):        # no order to blame: one that puts it right is merged, as its suite is green
+                if o.get("kind") == "tests":         # nor does one of tests alone put it right: the code order that does begins from it
+                    copies.git(at, "checkout", "-q", "-f", "--detach", mine)
+                    _its_submodules(space, at, s["dir"], WaitsAlone)
+                    return
                 raise Red("the suite of %s does not pass on its branch %s without this order either: %s" % (space, s["branch"], before))
             raise Back("suite", "the suite of %s, with the newest %s in it: %s" % (space, s["branch"], why))
         if contract:
@@ -504,7 +510,7 @@ def _merge(config, o, now, stop):
     s = _ready(config, space)
     confirmed = copies.commit(s["dir"], (o.get("report") or {}).get("commit") or "-")
     if confirmed is None:
-        raise Waits("the commit %s was confirmed at is not in %s" % (o["id"], space))
+        raise WaitsAlone("the commit %s was confirmed at is not in %s" % (o["id"], space))
     branch = "refs/heads/" + s["branch"]
     for _ in range(MOST_LOOKS):
         tip = copies.commit(s["dir"], branch)

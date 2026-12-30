@@ -21,9 +21,9 @@ def past(verb, rest):
     if any(a.startswith("--ignore-o") for a in rest):                        # --ignore-other-worktrees: another copy's branch, or the space's
         return True
     if verb in ("checkout", "switch", "branch"):                             # a branch made anew, moved, renamed or taken away
-        short = "BC" if verb != "branch" else "fmMcCdD"
+        short = r"-[ad-zAD-Z0-9]*[BC].*" if verb != "branch" else r"-[A-Za-z]*[fmMcCdD][A-Za-z]*"      # -B and -C take a name, glued on too
         long = ("--force-",) if verb != "branch" else ("--forc", "--mo", "--cop", "--d")         # git takes any beginning only one of its own has
-        return any(a.startswith(long) or re.fullmatch(r"-[A-Za-z]*[%s][A-Za-z]*" % short, a) for a in rest)
+        return any(a.startswith(long) or re.fullmatch(short, a) for a in rest)
     if verb == "stash":                                                      # one for all the space's copies: another order's work is in it
         return rest[:1] not in (["list"], ["show"])
     if verb in ("fetch", "pull"):                                            # into a branch, the space's own too with -u
