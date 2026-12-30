@@ -1163,9 +1163,12 @@ class AnotherAgents(Delivered):
 
     def test_the_kits_own_notices_in_a_wide_list_are_no_documents(self):
         self.desk_table = ""
-        for by, answer in (("Sam Shopkeeper", True), ("kit", True), ("Sam Shopkeeper", False)):
-            with self.subTest(by=by, answer=answer):
-                self.settings(self.owners, trackers.INBOX.replace('args = { label = "for-the-vault" }', "args = {}"))
+        for by, answer, title in (("Sam Shopkeeper", True, "{{title}}"), ("kit", True, "{{title}}"), ("Sam Shopkeeper", False, "{{title}}"),
+                                  ("Sam Shopkeeper", True, "[shop] {{title}}"), ("kit", False, "[shop] {{title}}"), ("kit", True, "For the owner")):
+            with self.subTest(by=by, answer=answer, title=title):
+                tables = trackers.SETTINGS.replace('title = "{{title}}"', 'title = "%s"' % title)
+                with mock.patch.object(trackers, "SETTINGS", tables):
+                    self.settings(self.owners, trackers.INBOX.replace('args = { label = "for-the-vault" }', "args = {}"))
                 self.anew()
                 self.far.tasks[:] = []
                 real = self.far.run
@@ -1210,9 +1213,9 @@ class AnotherAgents(Delivered):
     def test_nor_is_one_that_was_up_for_a_month_or_from_before_afresh_or_a_line_of_progress(self):
         self.desk_table, day = "", 24 * 60 * MIN
         wide = trackers.INBOX.replace('args = { label = "for-the-vault" }', "args = {}")
-        for case in ("a month", "afresh", "progress", "progress as a title", "progress not read at first"):
+        for case in ("a month", "afresh", "progress", "progress as a title", "progress in a title", "progress not read at first"):
             with self.subTest(case=case):
-                line = '"Progress", notes = "{{text}}"' if case != "progress as a title" else '"{{text}}"'
+                line = {"progress as a title": '"{{text}}"', "progress in a title": '"[shop] {{text}}"'}.get(case, '"Progress", notes = "{{text}}"')
                 tables = trackers.SETTINGS if not case.startswith("progress") else trackers.SETTINGS.replace(
                     'tool = "log"\nargs = {{ text = "{{text}}" }}', 'tool = "add_task"\nargs = {{ title = %s }}' % line)
                 with mock.patch.object(trackers, "SETTINGS", tables):

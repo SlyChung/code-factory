@@ -401,3 +401,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   tracker's name as it came, and kept: a name with a space more took the owner's delivery after `factory tracker afresh`. The test of
   the round before now has three names, failing on the code before with one of them. Desk 73, deliveries 124, tracker 187, answers
   45, MCP 118, halt clocks 16, all passed.
+- 2026-12-30 K2 and K4, the forty-second review: 2 findings, both real and fixed. What the kit posted is known by every text the
+  settings had it fill in, so a notice whose title has words of its own round it is no document; and what was posted is written down
+  before a post counts as sent, so a disk that is full loses no line of progress. 1 new test and 4 new cases in two others, each
+  failing on the code before. Desk 73, deliveries 124, tracker 188, answers 45, MCP 118, halt clocks 16, all passed.

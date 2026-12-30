@@ -277,6 +277,20 @@ def _ours(config, **line):
         h.write("\n" + json.dumps(line, sort_keys=True))
 
 
+def _as_shown(op, given):
+    """Digests of every text a call of the kit's fills in, for a list may show any of them as a title -> {"shown": all,
+    "text": those with the whole text in them}."""
+    said = []
+
+    def walk(at):
+        for v in at.values() if isinstance(at, dict) else at if isinstance(at, list) else ():
+            walk(v)
+        if isinstance(at, str) and at.strip():
+            said.append(at)
+    walk(fill(op["args"], given))
+    return {"shown": sorted({_words(s) for s in said}), "text": sorted({_words(s) for s in said + [given["text"]] if given["text"] in s})}
+
+
 def tell(config, text):
     """Something for the owner's next letter alone."""
     with record(config) as r:
@@ -434,6 +448,7 @@ def _tidy(r, key, own=False):
 def _card(config, key, token, gone=False, **fields):
     """One card changed or taken off, whatever else of its entry changed meanwhile. The step went well: the entry's
     failures are over."""
+    ours = []
     with record(config) as r:
         post = r["posts"].get(key)
         if post is None:
@@ -441,12 +456,14 @@ def _card(config, key, token, gone=False, **fields):
         for card in [c for c in post["cards"] if c["token"] == token]:
             card.update(fields)
             if fields.get("id") is not None:
-                _ours(config, id=str(fields["id"]), title=_words(card.get("title") or ""))
+                ours.append({"id": str(fields["id"]), "shown": card.get("shown") or []})
             if gone:
                 post["cards"].remove(card)
         for name in ("tried", "why", "refusals"):
             post.pop(name, None)
         _tidy(r, key)
+    for one in ours:
+        _ours(config, **one)
 
 
 def _failed(config, key, now, problem, refused=True):
@@ -484,6 +501,9 @@ def _say(config, session, key, post, now):
     why = outgoing.refusal(config, post["text"])
     if isinstance(why, outgoing.Unread):
         raise Refused("not sent: it may hold %s" % why)
+    op, given = _op(config, post), {"key": secrets.token_hex(6), "text": post["text"]}
+    if not why:                                   # before it counts as said: where this cannot be written, nothing was
+        _ours(config, key=given["key"], n=len(post["text"].split()), words=_words(post["text"]), **_as_shown(op, given))
     with record(config) as r:
         live = r["posts"].get(key)
         if live is None or live.get("done"):
@@ -495,10 +515,8 @@ def _say(config, session, key, post, now):
                 post["text"], live["why"]))
             return "%s: not posted: %s" % (key, live["why"])
         live["sending"] = now
-    token = secrets.token_hex(6)
-    _ours(config, key=token, text=_words(post["text"]), n=len(post["text"].split()))
     try:
-        ask(config, session, _op(config, post), {"key": token, "text": post["text"]})
+        ask(config, session, op, given)
     except (Down, Refused) as problem:            # it was not taken
         if problem.ran:                           # or was, and the tool failed after: nothing is posted twice
             raise Lost(str(problem), status=200) from None
@@ -518,6 +536,10 @@ def _put_up(config, session, key, post, clock):
     why = outgoing.refusal(config, "%s\n%s" % (post["title"], post["text"])) or outgoing.refusal(config, post.get("uncut") or "")     # each as it stands
     if isinstance(why, outgoing.Unread):
         raise Refused("not sent: it may hold %s" % why)
+    op, given = _op(config, post), {"key": secrets.token_hex(6), "title": post["title"], "text": post["text"]}
+    seen = _as_shown(op, given)
+    if not why:                                   # before the card: where this cannot be written, nothing was sent
+        _ours(config, key=given["key"], **seen)
     with record(config) as r:
         live = r["posts"].get(key)
         if live is None or live.get("down") or live["cards"] or digest(live) != want:
@@ -525,12 +547,10 @@ def _put_up(config, session, key, post, clock):
         if why:
             live.update(held=want, why="it holds %s, and stays in the factory" % why)
             return "%s: not posted: %s" % (key, live["why"])
-        card = {"token": secrets.token_hex(6), "digest": want, "t": clock(), "title": post["title"]}
+        card = {"token": given["key"], "digest": want, "t": clock(), "title": post["title"], "shown": seen["shown"]}
         live["cards"].append(card)
-    _ours(config, key=card["token"], title=_words(post["title"]), text=_words(post["text"]))
-    op = _op(config, post)
     try:
-        answer = ask(config, session, op, {"key": card["token"], "title": post["title"], "text": post["text"]})
+        answer = ask(config, session, op, given)
     except (Down, Refused) as problem:            # it was not taken
         if problem.ran:                           # or was, and the tool failed after: nothing is posted twice
             raise Lost(str(problem), status=200) from None
@@ -1095,7 +1115,7 @@ def deliveries(config, session):
 
 def is_own(config, row, data=b""):
     """Whether a row of the deliveries is something the kit posted, whenever that was: by its id and title (another list may number its tasks
-    from 1 too); by its title and, in its text (data), its reference; or by its words alone, in a line of progress with little more than its reference beside them."""
+    from 1 too), the title as the settings had it filled in; by its title and, in its text (data), its reference; or by its words alone, in a line of progress with little more than its reference beside them."""
     ids, keys, texts = set(), {}, set()
     try:
         with open(ours_path(config), encoding="utf-8") as h:
@@ -1110,19 +1130,19 @@ def is_own(config, row, data=b""):
         if one.get("moved"):
             ids.clear()                           # an id is another task's there; words and references are the kit's anywhere
         elif "id" in one:
-            ids.add((one["id"], one["title"]))
+            ids.update((one["id"], s) for s in one["shown"])
         else:
             keys[one["key"]] = one
-            texts.add(one["text"])
+            texts.update(one["text"])
     title, said = _words(row["title"] or ""), data.decode("utf-8", "replace")
     if (str(row["id"]), title) in ids or title in texts or said.strip() and _words(said) in texts:
         return True
     words = said.split()
 
     def its(one):
-        if "title" in one:
-            return one["title"] == title
-        return len(words) <= one["n"] + BESIDE and any(_words(" ".join(words[i:i + one["n"]])) == one["text"] for i in range(len(words) - one["n"] + 1))
+        if "n" not in one:
+            return title in one["shown"]
+        return len(words) <= one["n"] + BESIDE and any(_words(" ".join(words[i:i + one["n"]])) == one["words"] for i in range(len(words) - one["n"] + 1))
     return any(k in keys and its(keys[k]) for k in re.findall(r"[0-9a-f]{12}", said))
 
 
