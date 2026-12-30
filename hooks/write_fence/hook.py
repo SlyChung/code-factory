@@ -1154,14 +1154,15 @@ class Fence:
                               "missed: none, write to the owner" % c.args[0])
 
     def judge_versions(self, scan):
-        """OWNER_ONLY: `factory versions`, by its name, by the command's path or as the kit's file, is refused to every session."""
+        """OWNER_ONLY: `factory versions` is refused to every session, by its name or as the file a python is given: what the
+        machine's settings refuse of the older commands. The command refuses a Claude Code caller itself, however it is run."""
         for c in scan.commands:
-            words = [c.word or c.name] + (list(c.args) if RUNNERS.match(c.name) or c.name == "factory" else [])
-            for w, then in zip(words, words[1:] + [""]):
-                if os.path.basename(w or "") == "factory" and then == "versions" or os.path.basename(w or "") == "versions.py" and (
-                        os.path.exists(os.path.join(c.cwd or self.cwd or "/", os.path.dirname(w), "factorycli.py"))):      # a kit's own
-                    raise Refusal("OWNER_ONLY", "`factory versions` is the owner's alone: it moves every room's libraries back; "
-                                  "lane missed: none, another version is an order, `factory board add version`")
+            words = [c.word or c.name] + list(c.args)
+            if re.fullmatch(r"(?:python|pypy)[0-9.]*", c.name or ""):
+                words = words[next((n for n, w in enumerate(words) if n and not w.startswith("-")), len(words)):]
+            if os.path.basename((words or [""])[0] or "") == "factory" and words[1:2] == ["versions"]:
+                raise Refusal("OWNER_ONLY", "`factory versions` is the owner's alone: it moves every room's libraries back; "
+                              "lane missed: none, another version is an order, `factory board add version`")
 
     @staticmethod
     def writes_tag(verb, rest):

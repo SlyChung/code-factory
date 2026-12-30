@@ -245,3 +245,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   fence's OWNER_ONLY instead. Tests first: 1 of 1 and 10 of 10 checks failed on the code before.
 - 2026-12-30, K2 and K3, review 40, two findings, both fixed: the fence let `factory versions` pass when it was run by its path or as the kit's
   file, and in a session that is no agent's. Tests first: 21 of the 33 new checks failed.
+- 2026-12-30, K2 and K3, review 41, three findings, one cure: the fence had begun to chase the forms of a command that refuses an agent
+  itself in every one of them. It refuses `factory versions` by its name and by its path, what the machine's settings covered, and no
+  more, so reading the file passes again. That `python3 <kit>/bin/factory` gets past the fence's older rules on `factory` commands is
+  from before this release, and each of those commands refuses an agent itself.
