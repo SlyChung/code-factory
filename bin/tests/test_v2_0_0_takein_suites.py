@@ -1,0 +1,368 @@
+"""v2.0.0 (part 6, K3): each space's suite, run once after a project is taken in, and what it says of each requirement (bin/takein.py,
+testing/factory_outcomes.py)."""
+import contextlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import test_v2_0_0_takein as K  # noqa: E402
+import takein  # noqa: E402
+from test_v2_0_0_takein import git, put, task, conformance  # noqa: E402
+
+
+class TheSuites(K.Base):
+    TESTS = ("import pytest\n@pytest.mark.req('clock-t2-r1')\ndef test_one():\n    pass\n@pytest.mark.req('clock-store-r3')\ndef test_full():\n    assert %s\n"
+             "def test_untagged():\n    assert %s\n")
+
+    def repo(self, at, files):
+        os.makedirs(at)
+        git(at, "init", "-q", "-b", "main")
+        for rel, text in files.items():
+            put(at, rel, text)
+        git(at, "add", ".")
+        git(at, "commit", "-qm", "x")
+        return at
+
+    def ran(self, full="True", untagged="True", command="%s -m pytest -q" % sys.executable, tasks=(), body=None):
+        self.older(tasks=self.BUILT["tasks"] + list(tasks), more=self.BUILT["more"])
+        repo = os.path.join(self.root, "shop", "store")
+        os.makedirs(repo)
+        git(repo, "init", "-q", "-b", "main")
+        put(repo, "test_store.py", body or self.TESTS % (full, untagged))
+        put(repo, "pytest.ini", "[pytest]\nmarkers =\n    req: x\n")
+        git(repo, "add", ".")
+        git(repo, "commit", "-qm", "x")
+        config = self.config('[spaces.store]\nroom = "shop"\n' + ("test = '%s'\n" % command if command else ""))
+        takein.take(config, self.old)
+        said = takein.suites(config)
+        got = takein.read(config.vault_dir)
+        self.assertEqual(git(config.vault_dir, "status", "--porcelain"), "")
+        return config, said, got
+
+    @classmethod
+    def setUpClass(cls):
+        try:
+            import pytest  # noqa: F401
+        except ImportError:
+            raise unittest.SkipTest("pytest is not importable")
+
+    def test_what_passes_with_a_proving_tag_is_proven_here(self):
+        config, said, got = self.ran()
+        self.assertEqual({r: x["state"] for r, x in got["requirements"].items()}, {
+            "clock-store-r1": "proven", "clock-store-r2": "proven", "clock-store-r3": "proven", "clock-ledger-r1": "not proven", "p1-clock-r1": "not proven"})
+        self.assertEqual(got["requirements"]["clock-store-r3"]["here"], ["store: test_store.py::test_full"])
+        self.assertIn("store: 3 passed, 0 failed", said[0])
+        self.assertEqual(got["pile"], [])
+        with mock.patch.object(takein, "run_suite", side_effect=AssertionError("once")):
+            self.assertEqual(takein.suites(config), said)
+
+    def test_two_spaces_one_of_which_does_not_run(self):
+        self.older(tasks=[task("clock-t2", "clock-g1", reqs=[("One.", ["clock-store-r1"]), ("Two.", ["clock-store-r2"])])], more=[
+            ("Conformance/clock-t2.md", conformance("clock-t2", [("clock-t2-r%d" % n, "t.py::x", "passing", "abc1234") for n in (1, 2)]))])
+        config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n[spaces.ledger]\nroom = "shop"\ntest = "x"\n')
+        takein.take(config, self.old)
+        ran = {"store": {"commit": "a", "exit": 0, "said": "", "tests": {"t": {"tags": ["clock-t2-r1"], "how": "passed"}}},
+               "ledger": {"commit": "b", "exit": 2, "said": "no", "tests": {}}}
+        takein.suites(config, run=lambda c, name, s: ran[name])
+        self.assertEqual([(p["id"], p["requirements"]) for p in takein.read(config.vault_dir)["pile"]], [("suite of ledger", ["clock-store-r2"])])
+
+    def test_one_of_its_tests_passed_and_the_run_broke_off(self):
+        self.older(**self.BUILT)
+        config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n')
+        takein.take(config, self.old)
+        with mock.patch.object(takein, "_tags", lambda c, only=None: {"clock-t2-r1": ["t.py::a", "t.py::b"]}):
+            takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": None, "said": "", "tests": {"t": {"tags": ["clock-t2-r1"], "how": "passed"}}})
+        got = takein.read(config.vault_dir)
+        self.assertEqual(got["requirements"]["clock-store-r1"]["why"], "not every test of it was run")
+        self.assertEqual([p["requirements"] for p in got["pile"]], [["clock-store-r1", "clock-store-r2"]])
+
+    def test_a_test_the_command_leaves_out_and_a_command_with_an_exit_of_its_own(self):
+        body = ("import pytest\n@pytest.mark.req('clock-t2-r1')\n@pytest.mark.parametrize('n', [1, 2])\ndef test_one(n): pass\ndef test_untagged(): assert 0\n%s"
+                "class TestTwo:\n    @pytest.mark.slow\n    @pytest.mark.req('clock-t2-r1')\n    def test_two(self): pass\n")
+        py = "%s -m pytest -q" % sys.executable
+        for command, proven in (("%s; exit 2" % py, True), ("%s -x" % py, False), ("%s -m 'not slow'" % py, False)):
+            with self.subTest(command=command):
+                self.setUp()
+                _, _, got = self.ran(command=command.replace("'", '"'), body=body % "")
+                self.assertEqual(got["requirements"]["clock-store-r1"]["state"], "proven" if proven else "not proven")
+                self.assertEqual("clock-store-r1" in [r for p in got["pile"] if p["kind"] == "suite" for r in p["requirements"]], not proven)
+                self.assertTrue(takein.told(got["suites"]["store"]))
+
+    def test_a_root_above_the_space_and_a_test_written_in_another_file(self):
+        self.older(**self.BUILT)
+        config = self.config('[spaces.store]\nroom = "shop"\ntest = "%s -m pytest -q tests"\n' % sys.executable)
+        at = self.repo(os.path.join(self.root, "shop", "store"), {
+            "tests/test_a.py": "import pytest\n@pytest.mark.req('clock-t2-r1')\ndef test_x(): pass\n",
+            "tests/cases.py": "import pytest\nclass StoreCases:\n    @pytest.mark.req('clock-t2-r1')\n    def test_y(self): pass\n",
+            "tests/test_disk.py": "from cases import StoreCases\nclass TestDisk(StoreCases): pass\n"})
+        put(os.path.dirname(at), "pytest.ini", "[pytest]\nmarkers =\n    req: x\n")
+        takein.take(config, self.old)
+        takein.suites(config)
+        got = takein.read(config.vault_dir)
+        self.assertEqual(sorted(got["suites"]["store"]["tests"]), ["tests/test_a.py::test_x", "tests/test_disk.py::TestDisk::test_y"])
+        self.assertEqual((got["requirements"]["clock-store-r1"]["state"], got["pile"]), ("proven", []))
+
+    def test_whatever_leaves_a_tagged_test_out(self):
+        req = "import pytest\n"
+        cases = "import pytest\nclass Cases:\n    @pytest.mark.req('clock-t2-r1')\n    def test_y(self): assert self.ok\n"
+        for files in ({"test_a.py": req + "class TestFast:\n    @pytest.mark.req('clock-t2-r1')\n    def test_e(self): pass\n"
+                                    "@pytest.mark.slow\nclass TestDisk:\n    @pytest.mark.req('clock-t2-r1')\n    def test_e(self): assert 0\n"},
+                      {"cases.py": cases, "test_a.py": "from cases import Cases\nclass TestA(Cases): ok = 1\n",
+                       "test_b.py": req + "from cases import Cases\n@pytest.mark.slow\nclass TestB(Cases): ok = 0\n"},
+                      {"test_a.py": req + "ID = 'clock-t2-r1'\n@pytest.mark.req('clock-t2-r1')\ndef test_a(): pass\n@pytest.mark.slow\n@pytest.mark.req(ID)\ndef test_b(): assert 0\n"}):
+            with self.subTest(files=sorted(files)):
+                self.setUp()
+                self.older(**self.BUILT)
+                config = self.config("[spaces.store]\nroom = \"shop\"\ntest = \"%s -m pytest -q -p no:legacypath -m 'not slow'\"\n" % sys.executable)
+                self.repo(os.path.join(self.root, "shop", "store"), files)
+                takein.take(config, self.old)
+                takein.suites(config)
+                got = takein.read(config.vault_dir)
+                self.assertEqual(got["suites"]["store"]["exit"], 0, got["suites"])
+                self.assertEqual(got["requirements"]["clock-store-r1"]["state"], "not proven")
+                self.assertEqual([(p["kind"], p["requirements"]) for p in got["pile"]], [("suite", ["clock-store-r1", "clock-store-r2"])])
+
+    def test_a_tag_that_is_no_text_in_a_file_never_run_and_one_not_proven_before(self):
+        self.older(tasks=self.BUILT["tasks"])
+        config = self.config('[spaces.store]\nroom = "shop"\ntest = "%s -m pytest -q test_a.py -k one"\n' % sys.executable)
+        self.repo(os.path.join(self.root, "shop", "store"), {
+            "test_a.py": "import pytest\ndef test_one(): pass\n@pytest.mark.req('clock-t2-r1')\ndef test_two(): pass\n",
+            "test_b.py": "import pytest\nID = 'clock-t2-r1'\n@pytest.mark.req(ID)\ndef test_b(): pass\n"})
+        takein.take(config, self.old)
+        takein.suites(config)
+        pile = takein.read(config.vault_dir)["pile"]
+        self.assertEqual([p["requirements"] for p in pile], [["clock-store-r1", "clock-store-r2"]])
+        self.assertIn("what they prove is not known: test_b.py", pile[0]["why"])
+
+    def test_one_stopped_at_its_limit_with_some_done(self):
+        self.older(**self.BUILT)
+        config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n')
+        takein.take(config, self.old)
+        takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": None, "said": "", "tests": {"t": {"tags": ["clock-t2-r1"], "how": "passed"}}})
+        self.assertIn("stopped at its time limit, 1 tests done", takein.read(config.vault_dir)["pile"][0]["why"])
+
+    def test_a_test_in_two_files_and_a_test_that_starts_pytest(self):
+        """A worker's file has the tags, the controller's none; a pytest that a test starts is no part of the suite."""
+        self.older()
+        config, store = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n'), os.path.join(self.root, "shop", "store")
+        rows = [(1, "", "a", [], "failed"), (2, "/x", "a", ["b"], "passed"), (3, "", "a", ["a"], "failed"), (3, "", "c", [], "passed")]
+        lines = "".join("echo '%s' >> $FACTORY_OUTCOMES.%d; " % (json.dumps({"root": store + at, "test": "t.py::" + t, "tags": tags, "how": how}), n)
+                        for n, at, t, tags, how in rows) + "echo '{\"root\": ' >> $FACTORY_OUTCOMES.3"
+        self.repo(store, {"x": "x"})
+        config.spaces["store"]["test"] = lines
+        got = takein.run_suite(config, "store", config.spaces["store"])
+        self.assertEqual(got["tests"], {"t.py::a": {"tags": ["a"], "how": "failed"}, "t.py::c": {"tags": [], "how": "passed"}, "x/t.py::a": {"tags": ["b"], "how": "passed"}})
+        inner = os.path.join(self.root, "shop", "inner")
+        self.repo(inner, {"test_outer.py": "import os, subprocess, sys\nENV = dict(os.environ)\ndef test_outer(tmp_path):\n    p = tmp_path / 'test_in.py'\n    p.write_text('def test_bad(): assert False')\n"
+            "    r = subprocess.run([sys.executable, '-m', 'pytest', str(p)], env=ENV)\n"
+            "    assert r.returncode == 1\n"})
+        got = takein.run_suite(config, "store", dict(config.spaces["store"], dir=inner, test="%s -m pytest -q test_outer.py" % sys.executable))
+        self.assertEqual(got["tests"], {"test_outer.py::test_outer": {"tags": [], "how": "passed"}})
+
+    def test_what_fails_joins_the_planner_s_list(self):
+        _, said, got = self.ran("False", "False")
+        self.assertEqual(got["requirements"]["clock-store-r3"]["why"], "a test of it fails here")
+        self.assertEqual([(p["id"], p["kind"]) for p in got["pile"]], [("suite of store", "suite"), ("clock-store-r3", "requirement")])
+
+    def test_a_task_that_says_otherwise_keeps_it_not_proven(self):
+        _, _, got = self.ran(tasks=[task("ledger-t2", "ledger-g1", "planned", [("It mends.", ["clock-store-r1"])])])
+        self.assertEqual((got["requirements"]["clock-store-r1"]["state"], got["requirements"]["clock-store-r1"]["open"]), ("not proven", ["ledger-t2"]))
+        self.assertTrue(got["requirements"]["clock-store-r1"]["here"])
+
+    def test_a_suite_that_does_not_run_is_one_thing_to_sort(self):
+        _, said, got = self.ran(body="import nothing_of_that_name\n")
+        self.assertEqual([p["id"] for p in got["pile"]], ["suite of store"])
+        self.assertIn("did not run", got["pile"][0]["why"])
+        self.assertEqual(got["requirements"]["clock-store-r1"]["state"], "not proven")
+
+    def test_a_command_with_a_path_of_its_own_and_one_that_fails_past_its_tests(self):
+        _, said, got = self.ran(command="PYTHONPATH=src:lib %s -m pytest -q; exit 7" % sys.executable)
+        self.assertIn("store: 3 passed, 0 failed", said[0])
+        self.assertEqual([p["id"] for p in got["pile"]], ["suite of store"])
+        self.assertIn("ends with exit 7", got["pile"][0]["why"])
+
+    def test_no_space_at_all(self):
+        self.older(**self.BUILT)
+        config = self.config()
+        takein.take(config, self.old)
+        self.assertIn("0 of", takein.suites(config)[0])
+
+    def test_a_run_that_crashed_past_a_failure_and_a_test_that_waits_for_the_owner(self):
+        self.older(**self.BUILT)
+        config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n')
+        takein.take(config, self.old)
+        with mock.patch.object(takein, "_tags", lambda c, only=None: {"clock-t2-r1": ["t.py::a", "t.py::b"]}):
+            takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": 139, "said": "", "tests": {"t": {"tags": ["clock-t2-r1"], "how": "failed"}}})
+        self.assertIn("ends with exit 139", takein.read(config.vault_dir)["pile"][0]["why"])
+        shutil.rmtree(self.root)
+        config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n')
+        takein.take(config, self.old)
+        with mock.patch.object(takein, "_tags", lambda c, only=None: {"clock-t2-r1": ["t"]}):
+            takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": 0, "said": "", "tests": {"t": {"tags": ["clock-t2-r1"], "how": "skipped"}}})
+        self.assertEqual({(p["kind"], p["why"]) for p in takein.read(config.vault_dir)["pile"]}, {("requirement", "a test of it waits for the owner's run, or is skipped")})
+
+    def test_one_held_is_run_once_it_is_mended(self):
+        self.older(**self.BUILT)
+        config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n')
+        takein.take(config, self.old)
+        said = takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": None, "said": "", "tests": {}, "held": "its folder is on wip"})
+        self.assertIn("mended, `factory step suites` runs it", said[0])
+        self.assertEqual(takein.read(config.vault_dir)["requirements"]["clock-store-r1"]["state"], "not proven")
+        takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": 0, "said": "", "tests": {"t": {"tags": ["clock-t2-r1"], "how": "passed"}}})
+        got = takein.read(config.vault_dir)
+        self.assertEqual((got["requirements"]["clock-store-r1"]["state"], got["pile"]), ("proven", []))
+
+    def test_a_folder_that_is_not_its_branch_as_committed(self):
+        self.older(**self.BUILT)
+        config = self.config('[spaces.store]\nroom = "shop"\ntest = "touch ran"\n')
+        at = self.repo(os.path.join(self.root, "shop", "store"), {"x": "x"})
+        put(at, "CLAUDE.md", "Our own.\n")
+        git(at, "add", "CLAUDE.md")
+        git(at, "commit", "-qm", "its page")
+        store = config.spaces["store"]
+        put(at, "CLAUDE.md", "@/kit/rules.md\n\nOur own.\n")
+        put(at, ".claude/x.py", "")
+        put(at, ".claude/settings.json", "{}")
+        git(at, "add", "-f", ".claude/settings.json")
+        git(at, "commit", "-qm", "its settings", "--", ".claude/settings.json")
+        put(at, ".claude/settings.json", "{1}")
+        put(at, "notes.txt", "")
+        self.assertIsNone(takein.not_its_branch(store), "the kit's own line on top")
+        git(at, "mv", "CLAUDE.md", "AGENTS.md")
+        put(at, "AGENTS.md", "Our own.\n")
+        os.symlink("AGENTS.md", os.path.join(at, "CLAUDE.md"))
+        git(at, "add", "CLAUDE.md", "AGENTS.md")
+        git(at, "commit", "-qm", "a link")
+        put(at, "AGENTS.md", "@/kit/rules.md\n\nOur own.\n")
+        self.assertIsNone(takein.not_its_branch(store))
+        put(at, "test_new.py", "")
+        self.assertIn("code in no commit: test_new.py", takein.not_its_branch(store))
+        put(at, "AGENTS.md", "Another's.\n")
+        self.assertIn("changes in no commit: AGENTS.md", takein.not_its_branch(store))
+        put(at, "x", "y")
+        self.assertIn("changes in no commit", takein.run_suite(config, "store", store)["held"])
+        git(at, "checkout", "-qb", "wip")
+        self.assertIn("is on wip, not on its branch main", takein.run_suite(config, "store", config.spaces["store"])["held"])
+        self.assertFalse(os.path.exists(os.path.join(at, "ran")))
+        takein.take(config, self.old)
+        takein.suites(config)
+        self.assertIn("was not run: its folder is on wip", takein.read(config.vault_dir)["pile"][0]["why"])
+
+    def test_what_a_stopped_run_had_done(self):
+        config = self.config('[spaces.store]\nroom = "shop"\ntest = "%s -m pytest -q"\n' % sys.executable)
+        self.repo(os.path.join(self.root, "shop", "store"), {"test_x.py": "import time\ndef test_a(): pass\ndef test_b(): time.sleep(600)\n"})
+        got = takein.run_suite(config, "store", config.spaces["store"], seconds=5)
+        self.assertEqual((got["exit"], got["tests"]), (None, {"test_x.py::test_a": {"tags": [], "how": "passed"}}))
+
+    def test_a_command_with_options_and_plugins_of_its_own(self):
+        config = self.config('[spaces.store]\nroom = "shop"\ntest = "PYTEST_ADDOPTS=-q PYTEST_PLUGINS=mine PYTHONPATH=. %s -m pytest"\n' % sys.executable)
+        self.repo(os.path.join(self.root, "shop", "store"), {"test_x.py": "def test_a(there): assert there\n",
+                                                             "mine.py": "import pytest\n@pytest.fixture\ndef there(): return 1\n"})
+        self.assertEqual(list(takein.run_suite(config, "store", config.spaces["store"])["tests"]), ["test_x.py::test_a"])
+
+    def test_a_path_set_where_the_kit_cannot_reach(self):
+        config = self.config('[spaces.store]\nroom = "shop"\ntest = "sh run.sh"\n')
+        at = self.repo(os.path.join(self.root, "shop", "store"), {"test_x.py": "def test_a(): pass\n", "run.sh": "PYTHONPATH=src %s -m pytest -q\n" % sys.executable})
+        self.assertEqual(list(takein.run_suite(config, "store", config.spaces["store"])["tests"]), ["test_x.py::test_a"])
+        put(at, "run.sh", "PYTHONNOUSERSITE=1 PYTHONPATH=src %s -m pytest -q\n" % sys.executable)
+        git(at, "commit", "-qam", "x")
+        got = takein.run_suite(config, "store", config.spaces["store"])
+        self.assertEqual((got["tests"], got["exit"], got["blind"]), ({}, 0, True))
+
+    def test_what_a_suite_leaves_running_and_the_plugins_of_its_own_tests(self):
+        config = self.config('[spaces.store]\nroom = "shop"\ntest = "sleep 600 & echo $! > pid; PYTEST_PLUGINS=mine PYTHONPATH=. %s -m pytest -q"\n' % sys.executable)
+        at = self.repo(os.path.join(self.root, "shop", "store"), {
+            "mine.py": "import pytest\n@pytest.fixture\ndef there(): return 1\n",
+            "test_x.py": "import subprocess, sys\ndef test_a(tmp_path):\n    p = tmp_path / 'test_in.py'\n    p.write_text('def test_in(there): pass')\n"
+                         "    assert subprocess.run([sys.executable, '-m', 'pytest', str(p)]).returncode == 0\n"})
+        self.assertEqual(takein.run_suite(config, "store", config.spaces["store"])["tests"]["test_x.py::test_a"]["how"], "passed")
+        with open(os.path.join(at, "pid")) as h:
+            pid = h.read().strip()
+        with contextlib.suppress(FileNotFoundError), open("/proc/%s/stat" % pid) as h:
+            self.assertEqual(h.read().split()[2], "Z", "it is over")
+
+    def test_a_suite_that_breaks_off_is_one_thing(self):
+        for code, tagged, n in ((139, [], 1), (1, ["clock-t2-r2"], 1), (1, [], 2)):
+            with self.subTest(code=code, tagged=tagged):
+                shutil.rmtree(self.root, ignore_errors=True)
+                if not os.path.exists(os.path.join(self.old, "Board/record/tasks")):
+                    self.older(tasks=[task("clock-t2", "clock-g1", reqs=[("One.", ["clock-store-r1"]), ("Two.", ["clock-store-r2"])])], more=[
+                        ("Conformance/clock-t2.md", conformance("clock-t2", [("clock-t2-r%d" % i, "t.py::x", "passing", "abc1234") for i in (1, 2)]))])
+                config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n')
+                takein.take(config, self.old)
+                with mock.patch.object(takein, "_tags", lambda c, only=None: {t: ["t.py::a"] for t in tagged}):
+                    takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": code, "said": "", "tests": {
+                        "t": {"tags": ["clock-t2-r1"], "how": "passed"}, "u": {"tags": [], "how": "failed"}}})
+                pile = takein.read(config.vault_dir)["pile"]
+                self.assertEqual(len(pile), n, pile)
+                self.assertEqual(pile[-1]["requirements"], ["clock-store-r2"])
+
+    def test_a_room_s_environment_is_made_its_own_as_factory_up_does(self):
+        conda = os.path.join(self.tmp, "conda")
+        put(conda, "etc/profile.d/conda.sh", 'conda() { [ "$1" = activate ] && export ROOM_ENV="$2"; }\n')
+        put(conda, "bin/conda", "#!/bin/sh\necho %s\n" % conda)
+        os.chmod(os.path.join(conda, "bin", "conda"), 0o755)
+        with mock.patch.dict(os.environ, PATH=os.path.join(conda, "bin") + os.pathsep + os.environ["PATH"]):
+            said = takein.activation("shop-env")
+        self.assertEqual(subprocess.run(["bash", "-c", takein.command("echo $ROOM_ENV", said)], capture_output=True, text=True).stdout, "shop-env\n")
+        self.assertEqual(takein.activation(None), "")
+
+    def test_a_halt_ends_the_one_that_runs(self):
+        import restarts
+        config = self.config('[spaces.store]\nroom = "shop"\ntest = "sleep 600"\n')
+        self.repo(os.path.join(self.root, "shop", "store"), {"x": "x"})
+        began = time.monotonic()
+        with mock.patch.object(takein, "LOOK", 0.2), mock.patch.object(restarts, "no_start", lambda c: "the factory is halted"):
+            with self.assertRaisesRegex(takein.Wrong, "store was stopped"):
+                takein.run_suite(config, "store", config.spaces["store"])
+        self.assertLess(time.monotonic() - began, 20)
+
+    def test_a_halt_ends_them(self):
+        import restarts
+        self.older(**self.BUILT)
+        config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n[spaces.ledger]\nroom = "shop"\ntest = "x"\n')
+        takein.take(config, self.old)
+        ran = []
+        with mock.patch.object(restarts, "no_start", lambda c: "the factory is halted" if ran else None), self.assertRaisesRegex(takein.Wrong, "halted.*from store"):
+            takein.suites(config, run=lambda c, name, s: ran.append(name) or {"commit": "a", "exit": 0, "said": "", "tests": {}})
+        self.assertEqual((ran, list(takein.read(config.vault_dir)["suites"])), (["ledger"], ["ledger"]))
+
+    def test_what_the_vault_s_check_proved_and_what_was_failing(self):
+        for passes in (False, True):
+            with self.subTest(passes=passes):
+                shutil.rmtree(self.root, ignore_errors=True)
+                if not passes:
+                    self.older(tasks=[task("clock-t2", "clock-g1", reqs=[("One.", ["clock-store-r1"]), ("Two.", ["clock-store-r2"], ["  check:: vault"])])], more=[
+                        ("Conformance/clock-t2.md", conformance("clock-t2", [("clock-t2-r1", "t.py::x", "failing", "abc1234"), ("clock-t2-r2", "", "passing", "abc1234")]))])
+                config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n')
+                takein.take(config, self.old)
+                self.assertEqual([p["id"] for p in takein.read(config.vault_dir)["pile"]], ["clock-store-r1"])
+                takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": 0, "said": "", "tests": {
+                    "t": {"tags": ["clock-t2-r1"] if passes else [], "how": "passed"}}})
+                got = takein.read(config.vault_dir)
+                self.assertEqual(got["requirements"]["clock-store-r2"]["state"], "proven")
+                self.assertEqual([p["id"] for p in got["pile"]], [] if passes else ["clock-store-r1"])
+
+    def test_no_test_command(self):
+        _, said, got = self.ran(command=None)
+        self.assertIn("no test command", said[0])
+        self.assertEqual([p["id"] for p in got["pile"]], ["suite of store"])
+
+    def test_one_that_does_not_end(self):
+        self.older()
+        config = self.config('[spaces.store]\nroom = "shop"\ntest = "sleep 600 & sleep 600"\n')
+        self.repo(os.path.join(self.root, "shop", "store"), {"x": "x"})
+        began = time.monotonic()
+        got = takein.run_suite(config, "store", config.spaces["store"], seconds=1)
+        self.assertLess(time.monotonic() - began, 20)
+        self.assertIsNone(got["exit"])
+
+
+if __name__ == "__main__":
+    unittest.main()

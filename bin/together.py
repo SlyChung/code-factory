@@ -853,6 +853,11 @@ def start_millwright(config, marks):
     restarts.undo_down_of_all(config, marks)
 
 
+def to_take(plan):
+    """What the step `intake` takes in, or None."""
+    return {"vault": plan.older(), "phases": plan.data["take_in"].get("phases") or {}} if plan.older() else None
+
+
 def parts(plan, config, yes, out):
     """What the owner's command does, in order: (what it says, do)."""
     import restarts
@@ -862,7 +867,7 @@ def parts(plan, config, yes, out):
         now = time.time()
         env = {k: os.environ[k] for k in restarts.ENV_KEPT if os.environ.get(k)}
         write_state(config, dict(read_state(config) or {}, begun=st.get("begun") or now, env=env, release=plan.release,
-                                 take_in={"vault": plan.older(), "phases": plan.data["take_in"].get("phases") or {}} if plan.older() else None))
+                                 take_in=to_take(plan)))
 
     def the_spaces():
         for line in make_spaces(config, plan.sources()):
@@ -952,6 +957,8 @@ def put_together(argv, out=print):
         if not again or not same:
             with open(kept + ".new", "wb") as h:
                 h.write(plan.raw)
+            if again and plan.older():             # before the plan is kept: whatever stops this run, the list knows of it
+                write_state(config, dict(read_state(config) or {}, take_in=to_take(plan)))
             os.replace(kept + ".new", kept)
         for n, (what, do) in enumerate([("factory.toml", lambda: write_toml(plan))] + todo):
             try:

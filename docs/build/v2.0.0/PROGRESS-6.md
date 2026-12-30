@@ -313,3 +313,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   spec's, one of them gone, is the vault's too; a goal's own requirement proves the spec's it names; setup steps below a goal's requirements come in.
 - 2026-12-30 part 6, K3, review 11: 3 findings, all fixed, each with its test. A test is named by its file from the space's folder, whatever pytest takes for its root, and by where it is
   written, a base class's file too; a section is said to be built only once every task its line names is done.
+- 2026-12-30 part 6, K3, review 12: 8 findings, all fixed, each with its test. The run itself says which tagged tests it found and left out, so no class, no inherited test and no computed
+  tag is taken for one that ran; every requirement with a test left out is named under its suite; a task about two sections touches both; `[take_in]` reaches the list
+  before the plan is kept; an unfinished goal comes in unreviewed. The suites' tests stand in a file of their own.

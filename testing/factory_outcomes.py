@@ -2,9 +2,9 @@
 
 Taking in a project under way (bin/takein.py) runs every space's suite once. The kit loads this beside whatever the space's own
 command loads (PYTEST_PLUGINS) and reads what it wrote at $FACTORY_OUTCOMES.<process>, a line as each test ends, so a run that is stopped
-has said what it did: {"root": <pytest's own folder>, "test": <node ID>, "tags": [...], "how": "passed" | "failed" | "skipped" | "pending",
+has said what it did: {"root": <pytest's own folder>, "test": <node ID>, "tags": [...], "how": "left" | "passed" | "failed" | "skipped" | "pending",
 "file": <its file>, "at": <the file and the name it is written under, a base class's perhaps>},
-a test's last line the one that counts; and last {"root", "ended": <pytest's own exit>}. Under pytest-xdist each worker writes a file, and the process that leads them its end alone. It changes nothing of the run. Python 3.10, pytest alone.
+a test's last line the one that counts ("left": it has a tag, and pytest found it and has not run it, for whatever reason); and last {"root", "ended": <pytest's own exit>}. Under pytest-xdist each worker writes a file, and the process that leads them its end alone. It changes nothing of the run. Python 3.10, pytest alone.
 """
 import inspect
 import json
@@ -22,11 +22,24 @@ def pytest_configure(config):
     ROOT[0] = os.path.realpath(str(config.rootpath))
 
 
+@pytest.hookimpl(tryfirst=True)
+def pytest_collection_modifyitems(items):
+    """Every test with a tag that pytest found, before anything leaves one out."""
+    for item in items:
+        got = about(item)
+        if got["tags"]:
+            write(dict(got, test=item.nodeid, how="left"))
+
+
+def about(item):
+    return {"tags": sorted({m.args[0] for m in item.iter_markers("req") if m.args and isinstance(m.args[0], str)}), "how": None,
+            "file": os.path.realpath(str(getattr(item, "path", None) or item.fspath)), "at": written(item)}
+
+
 @pytest.hookimpl(hookwrapper=True, tryfirst=True)
 def pytest_runtest_protocol(item):
     """The test's tags, by the name its reports have. A pytest that a test starts is the test's own: it is not told of this plugin."""
-    FOUND[item.nodeid] = {"tags": sorted({m.args[0] for m in item.iter_markers("req") if m.args and isinstance(m.args[0], str)}), "how": None,
-                          "file": os.path.realpath(str(item.fspath)), "at": written(item)}
+    FOUND[item.nodeid] = about(item)
     kept = {k: os.environ[k] for k in OURS if k in os.environ}
     os.environ.pop("FACTORY_OUTCOMES", None)
     own = [p for p in kept.get("PYTEST_PLUGINS", "").split(",") if p and p != "factory_outcomes"]
