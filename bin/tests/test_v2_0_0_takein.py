@@ -291,12 +291,18 @@ class WhatComesIn(Base):
             takein.take(config, self.old)
 
     def test_no_spec_job_for_the_older_factory_s_own_commits(self):
+        import changeorder
         import floor
+        sys.path[:0] = [os.path.join(KIT, "monitor", "collector")]
+        import work_source
+        git(self.old, "commit", "-q", "--allow-empty", "-m", "spec\n\nChange-order: vault/two-a-day.md")
         self.older(**self.BUILT)
         config = self.config()
         seen = git(config.vault_dir, "rev-parse", "HEAD").strip()
         takein.take(config, self.old)
-        self.assertEqual(floor.spec_jobs(config, seen), [])
+        self.assertEqual((floor.spec_jobs(config, seen), work_source.applied_change_orders(config.vault_dir)), ([], []))
+        self.assertIsNone(changeorder.applied(config.vault_dir, "vault/two-a-day.md"))
+        self.assertTrue(changeorder.applied(self.old, "vault/two-a-day.md"), "a vault with nothing taken in reads as before")
         put(config.vault_dir, "Specs/The Clock.md", SPEC + "\nMore.\n")
         git(config.vault_dir, "commit", "-qam", "ours")
         self.assertEqual(len(floor.spec_jobs(config, seen, now=time.time() + 1e6)), 1)
@@ -329,6 +335,11 @@ class WhatComesIn(Base):
     def test_a_page_reworded_by_hand(self):
         self.older(**self.BUILT)
         put(self.old, "Specs/The Clock.md", SPEC.replace("make one commit", "make two commits"))
+        config = self.config()
+        takein.take(config, self.old)
+        spec = specreqs.read(config.vault_dir)
+        self.assertNotEqual(spec.before("clock-store-r1"), specreqs.digest(spec["clock-store-r1"]), "its test proved the older words")
+        self.assertEqual(spec.before("clock-store-r2"), specreqs.digest(spec["clock-store-r2"]))
         got = self.intake()
         self.assertEqual((got.requirements["clock-store-r1"]["state"], got.requirements["clock-store-r2"]["state"]), ("not proven", "proven"))
         self.assertIn("changed by hand", got.pile[0]["why"])
@@ -426,7 +437,7 @@ class WhatIsSorted(Base):
             task("ledger-t4", "ledger-g1", "claimed", [("It posts.", ["clock-ledger-r1"])], plan),
             task("ledger-t5", "ledger-g1", "planned", [("Otherwise.", [])], plan, replaces=["clock-t2-r1"]),
             task("ledger-t6", "ledger-g1", "planned", [("Lost.", [])], ["[[No Page#^nowhere]]"])],
-            orders=[{"id": ORDER, "task": "ledger-t4", "status": "picked"}, {"id": ORDER[:-1] + "1", "task": "ledger-t1", "status": "new"}], more=self.BUILT["more"])
+            orders=[{"id": ORDER, "task": "ledger-t4", "status": "open", "picked_at": 1}, {"id": ORDER[:-1] + "1", "task": "ledger-t1", "status": "new"}], more=self.BUILT["more"])
         self.assertEqual(sorted(pile), ["ledger-t2", "ledger-t3", "ledger-t4", "ledger-t5", "ledger-t6"])
         self.assertIn("already built", pile["ledger-t2"]["why"])
         self.assertIn("had begun", pile["ledger-t4"]["why"])
@@ -448,13 +459,22 @@ class WhatIsSorted(Base):
         self.assertIn("carried from clock-g1", pile["clock-t3"]["why"])
 
     def test_a_done_task_with_a_requirement_carried_on(self):
-        line = "carried forward:: [[clock-t2]] - `r1` the owner runs it · to [[ledger-g1]]"
-        for how, n in (("owner run", ["clock-t2"]), ("passing", [])):
+        for how, which, n in (("owner run", "`r1` ", ["clock-t2"]), ("passing", "`r1` ", []), ("owner run", "", ["clock-t2"])):
+            line = "carried forward:: [[clock-t2]] - %sthe owner runs it · to [[ledger-g1]]" % which
             self.setUp()
             got, pile = self.pile(goals=[goal("clock-g1", "1", more=[line]), goal("ledger-g1", "2", "working")], tasks=self.BUILT["tasks"], more=[
                 ("Conformance/clock-t2.md", conformance("clock-t2", [("clock-t2-r1", "", how, "")]))])
             self.assertEqual(list(pile), n)
             self.assertEqual(got.requirements["clock-store-r1"].get("open", []), n)
+
+    def test_work_that_had_begun(self):
+        plan, two = ["[[The Clock#^clock-ledger]]"], [{"id": "wo-%d" % 2, "task": "clock-t2", "status": "done", "picked_at": 1}]
+        for order, n in (({"status": "open"}, []), ({"status": "open", "rulings": [{"verdict": "deny"}]}, ["ledger-t1"]), ({"status": "withdrawn"}, ["ledger-t1"])):
+            with self.subTest(order=order):
+                self.setUp()
+                _, pile = self.pile(tasks=self.BUILT["tasks"] + [task("ledger-t1", "ledger-g1", "planned", [("It posts.", ["clock-ledger-r1"])], plan)],
+                                    orders=two + [dict(order, id=ORDER, task="ledger-t1")], more=self.BUILT["more"])
+                self.assertEqual(list(pile), n)
 
     def test_a_task_merged_into_another(self):
         got, pile = self.pile(tasks=self.BUILT["tasks"] + [
@@ -510,11 +530,13 @@ class WhatIsSorted(Base):
         got, _ = self.pile(tasks=[task("clock-t2", "clock-g1", reqs=[("One.", ["clock-store-r1"])]), task("clock-t5", "clock-g1", reqs=[("Two.", ["clock-store-r1"]), ("Three.", ["clock-gone-r1"])]),
                                   task("clock-t6", "clock-g1", reqs=[("The page reads.", [], ["  check:: vault"])], builds=(), kind="chore")],
                            more=[("Conformance/clock-t2.md", conformance("clock-t2", [("clock-t2-r1", "", "replaced by clock-t5-r1", "")])),
+                                 ("Conformance/clock-t6.md", conformance("clock-t6", [("clock-t6-r1", "", "failing", "")])),
                                  ("Conformance/clock-t5.md", conformance("clock-t5", [("clock-t5-r1", "t.py::two", "passing", "abc1234")]))])
         self.assertEqual(got.tags, [("clock-t5-r1", "clock-store-r1")])
         self.assertEqual(got.requirements["clock-store-r1"]["state"], "proven")
-        self.assertEqual([(v["id"], v["why"]) for v in got.vault], [("clock-t5-r2", "it names clock-gone-r1, which is on no page of the spec")])
-        self.assertEqual(got.counts["requirements"], {"there": 5, "stays": 2, "as a record": 2, "to the vault": 1})
+        self.assertEqual([(v["id"], v["why"]) for v in got.vault], [("clock-t5-r2", "it names clock-gone-r1, which is on no page of the spec"),
+                                                                  ("clock-t6-r1", "the vault's own check proves it, and it was failing")])
+        self.assertEqual(got.counts["requirements"], {"there": 5, "stays": 1, "as a record": 2, "to the vault": 2})
 
     def test_a_goal_left_open_in_a_closed_phase(self):
         _, pile = self.pile(goals=[goal("clock-g1", "1", "working")])
@@ -625,8 +647,8 @@ class TheSuites(Base):
         got = takein.run_suite(config, "store", config.spaces["store"])
         self.assertEqual(got["tests"], {"t.py::a": {"tags": ["a"], "how": "failed"}, "t.py::c": {"tags": [], "how": "passed"}, "x/t.py::a": {"tags": ["b"], "how": "passed"}})
         inner = os.path.join(self.root, "shop", "inner")
-        self.repo(inner, {"test_outer.py": "import subprocess, sys\ndef test_outer(tmp_path):\n    p = tmp_path / 'test_in.py'\n    p.write_text('def test_bad(): assert False')\n"
-            "    r = subprocess.run([sys.executable, '-m', 'pytest', str(p)], env={k: v for k, v in __import__('os').environ.items() if k != 'PYTHONPATH'})\n"
+        self.repo(inner, {"test_outer.py": "import os, subprocess, sys\nENV = dict(os.environ)\ndef test_outer(tmp_path):\n    p = tmp_path / 'test_in.py'\n    p.write_text('def test_bad(): assert False')\n"
+            "    r = subprocess.run([sys.executable, '-m', 'pytest', str(p)], env=ENV)\n"
             "    assert r.returncode == 1\n"})
         got = takein.run_suite(config, "store", dict(config.spaces["store"], dir=inner, test="%s -m pytest -q test_outer.py" % sys.executable))
         self.assertEqual(got["tests"], {"test_outer.py::test_outer": {"tags": [], "how": "passed"}})

@@ -294,3 +294,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30 part 6, K3, review 4: 15 findings, all fixed, 7 new tests and more checks in others. The older factory's own commits make no spec job; a goal signed off there keeps its state, and what its tests say here
   counts; an unfinished goal keeps its setup steps and its prose; a requirement sent on from a done task, and one reworded by hand, go to the planner; a suite that was held is
   run once it is mended; a list with no space at all ends; the command says what is taken in, and refuses an empty `[take_in]`.
+- 2026-12-30 part 6, K3, review 5: 7 findings, all fixed, each with its test. An order that went back to open or ended withdrawn counts as begun; a task carried on with no requirement
+  named goes to the planner; the vault's own check that was failing is the vault's to settle; tags are read as each test runs; the older factory's change orders
+  are not this one's; the older tests keep what they proved where a hand reworded it; a pytest that a test starts on files of its own counts for nothing.

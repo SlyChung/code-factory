@@ -745,7 +745,8 @@ def applied(vault, rel, digested=None):
     the change order says (the third review of #45: the same name may be another's); an older one by the file name,
     wherever the letter has been moved since."""
     name = os.path.basename(rel)
-    r = _git(vault, "log", "--format=%H%x00%B%x01", "-F", "--grep", "Change-order: ")
+    r = _git(vault, "log", "--format=%H%x00%B%x01", "-F", "--grep", "Change-order: ",
+             "HEAD", "--not", "--glob=refs/factory/befor[e]")                   # not an older factory's own (bin/takein.py)
     for entry in r.stdout.split("\x01") if r.returncode == 0 else []:
         sha, _, body = entry.strip().partition("\x00")
         fields = {}

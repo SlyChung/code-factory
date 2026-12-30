@@ -20,15 +20,10 @@ def pytest_configure(config):
     ROOT[0] = os.path.realpath(str(config.rootpath))
 
 
-@pytest.hookimpl(trylast=True)
-def pytest_collection_modifyitems(items):
-    for item in items:
-        FOUND[item.nodeid] = {"tags": sorted({m.args[0] for m in item.iter_markers("req") if m.args and isinstance(m.args[0], str)}), "how": None}
-
-
 @pytest.hookimpl(hookwrapper=True, tryfirst=True)
-def pytest_runtest_protocol():
-    """A pytest that a test starts is the test's own: it is not told of this plugin."""
+def pytest_runtest_protocol(item):
+    """The test's tags, by the name its reports have. A pytest that a test starts is the test's own: it is not told of this plugin."""
+    FOUND[item.nodeid] = {"tags": sorted({m.args[0] for m in item.iter_markers("req") if m.args and isinstance(m.args[0], str)}), "how": None}
     kept = {k: os.environ[k] for k in OURS if k in os.environ}
     os.environ.pop("FACTORY_OUTCOMES", None)
     own = [p for p in kept.get("PYTEST_PLUGINS", "").split(",") if p and p != "factory_outcomes"]

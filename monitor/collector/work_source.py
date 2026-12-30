@@ -971,7 +971,7 @@ def change_order_rows(applied, gaps):
 def applied_change_orders(vault):
     """[{name, commit, t, from}] from the vault's git log, oldest first, the last CHANGE_ORDERS_MAX."""
     r = subprocess.run(["git", "-C", vault, "log", "-n", str(CHANGE_ORDERS_MAX), "--format=%x1e%H%x1f%ct%x1f%B",
-                        "-F", "--grep", "Change-order: "], capture_output=True, text=True)
+                        "-F", "--grep", "Change-order: ", "HEAD", "--not", "--glob=refs/factory/befor[e]"], capture_output=True, text=True)
     if r.returncode != 0:
         return []
     out = []

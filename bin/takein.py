@@ -47,7 +47,7 @@ MERGED_RE = re.compile(r"^\s*(?:-\s+)?(?:[0-9][0-9:T.-]*\s+)*(?:·\s*)?merged in
 CARRIED_RE = re.compile(r"^\s*(?:-\s+)?carried forward::\s*\[\[([^\]|#]+)(?:\|[^\]]*)?\]\]\s*-?\s*(?:`((?:[a-z0-9]+(?:-[a-z0-9]+)*-)?r[0-9]+)`)?")
 BLOCK_RE = re.compile(r"\[\[([^\[\]|#\n]+#\^[A-Za-z0-9-]+)")
 STATE_RE = re.compile(r"^state::\s*([a-z ]+?)\s*(?:·.*?)?\s\^([A-Za-z0-9-]+)\s*$")
-NOT_BUILT = ("new", "open", "withdrawn")                 # an order nobody took
+NOT_PICKED = ("new", "open")                             # an order nobody has, and nobody had unless it says so (Intake.begun)
 SUITE_SECONDS = 3600
 AGAIN = ("held", "blind", "none")                       # a suite that was not told: asked for once more, it is run
 NO_TEST = "no test of the older factory proves it"
@@ -351,10 +351,16 @@ class Intake:
         got = [o for o in self.orders_of.get(tid, []) if o.get("status") != "withdrawn"]
         return bool(got) and all(o.get("status") == "done" for o in got)
 
+    def begun(self, o):
+        """Whether an older order was ever taken up: one goes back to open with its question answered, and ends withdrawn once replaced. A board
+        that wrote down no pick at all (v19.1, v19.2) cannot say, and a withdrawn one may have been: both count as begun."""
+        return o.get("status") not in NOT_PICKED or any(o.get(k) for k in ("picked_at", "rulings", "report", "stuck", "stuck_by")) or self.unsaid
+
     def _tasks(self, rec):
         self.orders_of, self.pile, self.touched = {}, [], {}
         for o in rec["orders"].values():
             self.orders_of.setdefault(o.get("task"), []).append(o)
+        self.unsaid = any(o.get("status") == "done" for o in rec["orders"].values()) and not any(o.get("picked_at") for o in rec["orders"].values())
         self.carried, own = {}, {}
         for gid, g in rec["goals"].items():
             for l in lines_of(g):
@@ -380,7 +386,7 @@ class Intake:
                 self.fate["tasks", tid] = "stays"
                 continue
             if self.finished(tid) or t.get("left"):
-                owed = [r for r in requirements_of(t) if any(q and q.rsplit("-", 1)[-1] == r["id"].rsplit("-", 1)[-1] for _, q in self.carried.get(tid, []))
+                owed = [r for r in requirements_of(t) if any(q is None or q.rsplit("-", 1)[-1] == r["id"].rsplit("-", 1)[-1] for _, q in self.carried.get(tid, []))
                         and (self.rows.get(tid, {}).get(r["id"]) or {}).get("result") not in ("passing", "replaced")]
                 self.fate["tasks", tid] = "to the planner" if owed else "stays"
                 if owed:                              # done, but for what was sent on from it
@@ -418,7 +424,7 @@ class Intake:
                 why.append("it is on a punch list")
             if set(ids) & built:
                 why.append("it asks for something proven already")
-            if any(o.get("status") not in NOT_BUILT for x in brought for o in self.orders_of.get(x["id"], [])) or any(self.rows.get(x["id"]) for x in brought):
+            if any(self.begun(o) for x in brought for o in self.orders_of.get(x["id"], [])) or any(self.rows.get(x["id"]) for x in brought):
                 why.append("its work had begun")
             if not why and (any((x.get("front") or {}).get("type") == "chore" or not (x.get("front") or {}).get("builds") for x in brought) or None in states):
                 why.append("it does not say what it builds")
@@ -475,7 +481,12 @@ class Intake:
                     said = [goal_ids[rid]] if kind == "goals" else spec_ids(r)
                     proves = [i for i in said if i in known]
                     if not proves and any(l.strip().startswith("check::") for l in r.get("lines") or []):
-                        self.fate["requirements", rid] = "stays"          # the vault's own check proved it: there is no test
+                        if row.get("result") == "passing" or not self.finished(self._merged_to(nid) or nid):
+                            self.fate["requirements", rid] = "stays"          # the vault's own check proved it, or it was never done
+                            continue
+                        self.fate["requirements", rid] = "to the vault"
+                        self.vault.append({"id": rid, "text": r.get("text", ""), "task": nid, "title": title_of(rec[kind][nid]), "test": None,
+                                           "why": "the vault's own check proves it, and it %s" % ("was %s" % row["result"] if row.get("result") else "has no result")})
                         continue
                     if not proves or rid in known and set(proves) != {rid}:
                         self.fate["requirements", rid] = "to the vault"
@@ -707,6 +718,8 @@ def take(config, vault, phases=None, now=None):
                     blocks=sorted({b for p in set(older.pages) | set(older.by_hand) for b in BLOCK_RE.findall(older.text(p))} | {
                         b for g in older.record["goals"].values() for b in BLOCK_RE.findall("\n".join(lines_of(g) + [r.get("text", "") for r in requirements_of(g)]))}))
         files["Board/Old tags.md"] = got.old_tags()
+        if older.by_hand:                             # first, beside the words those tests proved (specreqs.Pages.before)
+            board.write_files(new, {"Board/Old tags.md": files["Board/Old tags.md"]}, "board: the older tests, and what each proves")
         files[BEFORE] = _dump(told)
         rel, text = board._log_line(new, now, {"what": "take in", "kind": "board", "id": "board", "who": "kit", "fields": {
             "goals": len(got.goals), "to sort": len(got.pile), "requirements": len(got.requirements)}})
@@ -910,7 +923,9 @@ def run_suite(config, name, s, seconds=SUITE_SECONDS, plugin=True):
                             t = json.loads(line)
                             last[t["root"], t["test"]] = t
                 for (root, node), t in last.items():      # a test in more files than one ran in a worker, or twice: the worst counts
-                    at = os.path.relpath(root, os.path.realpath(s["dir"]))           # a command may run pytest in several of its folders
+                    at = os.path.relpath(root, os.path.realpath(s["dir"]))
+                    if not os.path.normpath(os.path.join(root, node.split("::")[0])).startswith(os.path.realpath(s["dir"]) + os.sep):
+                        continue                      # a pytest that a test started, on files of its own
                     was = tests.setdefault(node if at == "." else "%s/%s" % (at, node), {"tags": [], "how": "passed"})
                     was["tags"] = sorted(set(was["tags"]) | set(t["tags"]))
                     was["how"] = max(was["how"], t["how"], key=WORST.index)
