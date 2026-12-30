@@ -1095,11 +1095,12 @@ def work_brief(config, rec, o):
 
 def _came_back(config, o):
     """What its merge sent an order back for, for the one who puts it right, [line]."""
+    import score
     m = o.get("merge") or {}
-    if m.get("kind") == "scan" and "commit" not in m:
+    if m.get("kind") == "scan" and score.came_back(o):
         return ["the scan before its merge found what must not enter git: %s. Unless the owner allows it, take it out of every commit of its "
                 "branch, not only the last" % m["why"]]
-    if not m.get("back"):
+    if not score.came_back(o):                    # nor once it is reported again: a denial since is what counts
         return []
     times = m["back"] - (m.get("from") or 0)
     branch = (config.spaces.get(o["copy"]["space"]) or {}).get("branch")

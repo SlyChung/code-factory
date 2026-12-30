@@ -155,6 +155,10 @@ def for_pick(config, rec, oid, now):
     o = rec.orders.get(oid) or {}
     import places
     name = places.repo_of(rec, o)
+    beside = next((x["id"] for x in rec.orders.values() if x["id"] != oid and x.get("status") in ("picked", "reported", "confirmed")
+                   and (x.get("copy") or {}).get("space") == name), None) if name in config.spaces and not on(config, name) else None
+    if beside and o.get("status") == "open" and places.is_work(o) and not o.get("copy"):
+        raise Refused("%s takes one order at a time in its own folder (own_copies is off), and %s is in a copy of it until it is merged" % (name, beside))
     if o.get("status") != "open" or not places.is_work(o) or (config.spaces.get(name) is None) or not on(config, name) and not o.get("copy"):
         return o.get("copy"), None                # the board refuses what it refuses, in its own words
     if not o.get("copy") and o.get("picked_at"):  # begun before copies were on: it ends where it began

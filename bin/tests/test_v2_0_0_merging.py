@@ -84,7 +84,7 @@ class Merged(Space):
         self.assertEqual(git(self.at(b), "log", "-1", "--format=%s"), "Merge main into %s" % b, "its room goes on from the merge")
 
     def test_three_times_back_is_stuck_and_the_owner_frees_it(self):
-        self.space("store", "builders", test="false")
+        self.space("store", "builders", test="grep -qx one notes.txt")
         oid = self.picked()
         self.write(self.at(oid), {"notes.txt": "two\n"})
         sha = self.commit(self.at(oid))

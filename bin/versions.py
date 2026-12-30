@@ -608,10 +608,14 @@ def _run(argv, log, cwd=None, env=None, timeout=None):
             end(p)
 
 
+# a terminal's colours and commands, and what else prints nothing: a reason is typed into a session, where Escape is a key
+PAINT = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|[ -/]*[0-~])|[^\S\r\n\t ]|[\x00-\x08\x0e-\x1f\x7f-\x9f]")
+
+
 def tail(log, lines=3):
     try:
         with open(log, encoding="utf-8", errors="replace") as h:
-            got = [l.strip() for l in h.read().splitlines() if l.strip()]
+            got = [l.strip() for l in PAINT.sub("", h.read()).splitlines() if l.strip()]
     except OSError:
         return ""
     return " / ".join(got[-lines:])[-400:]

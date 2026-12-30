@@ -61,3 +61,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   committed is merged though the rest cannot be stashed. A confirmed order's copy is the kit's alone: no test runs there, and the merge waits
   for one that does. An order back from its merge between two passes is told so. A space whose entry is gone is on Health. Tests first: 4 of
   4 failed.
+- 2026-12-30, K1 and K2, review 11: eight findings, fixed. A suite that fails on the space's branch without the order blames no order: it
+  waits, and one that puts the branch right is merged. A denial since the merge is what the brief says. With `own_copies` switched off, no
+  order starts in a space's folder while another is in a copy of it. A housekeeping run begins at the branch, not at what the folder is on.
+  A reason holds none of a terminal's commands. What the branch holds already is no secret of the factory's. A halt keeps the record of a
+  merge that was cut off. Tests first: 9 of 9 failed.

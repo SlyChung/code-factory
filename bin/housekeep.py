@@ -141,6 +141,7 @@ def start(config, stem, now):
         return None, "no housekeeper: %s is not clean; housekeeping starts from a clean tree" % repo
     head = _git(repo, "rev-parse", "HEAD").stdout.strip()
     own = _own_copy(config, repo, now)             # v2.0.0 (part 3, K1): the space's folder is the kit's alone
+    head = own.get("head", head)
     deadline = now + minutes * 60
     with _locked(config) as runs:
         runs[repo] = {"trade": stem, "started": now, "head": head, "deadline": deadline, "outcome": "open",
@@ -170,7 +171,7 @@ def _own_copy(config, repo, now):
             copies._add(s, copies.path(config, {"copy": c}), c)
         except copies.Refused as problem:
             raise Refused("housekeep start: %s" % problem)
-    return {"copy": copies.path(config, {"copy": c}), "space": name, "branch": branch, "slot": c["slot"]}
+    return {"copy": copies.path(config, {"copy": c}), "space": name, "branch": branch, "slot": c["slot"], "head": base}
 
 
 def as_order(run):

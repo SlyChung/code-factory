@@ -91,6 +91,11 @@ class Gone(Space):
             self.merging.merging_pass(config, NOW + 1, start=lambda *x: None)
         self.assertEqual(found, ["%s waits to be merged into store, which is no space of factory.toml now: put its entry back" % a])
         self.assertIn("its copy stays", self.copies.take_away(config, self.o(a)))
+        import floor
+        f = {"cause": {"kind": "merging", "space": "store", "order": a}}
+        self.assertTrue(floor.cause_stands(config, f))
+        self.board._order_change(self.vault, a, "kit", NOW, "test", lambda rec, o: o.update(status="open"))
+        self.assertFalse(floor.cause_stands(config, f))
 
 
 class InUse(Space):
@@ -109,6 +114,53 @@ class InUse(Space):
                     self.assertRaisesRegex(Exception, "its copy is the kit's until it is merged"):
                 self.copies.body([verb, a], None)
         self.assertEqual(self.merge(NOW + 3), [(a, "merged")])
+
+
+class RedAlready(Space):
+    def test_a_branch_that_is_red_blames_no_order_and_takes_the_one_that_puts_it_right(self):
+        self.write(self.repo, {"broken.txt": "x\n"})
+        self.commit(self.repo, "the owner's own")
+        self.space("store", "builders", test="test ! -e broken.txt && %s" % TESTED)
+        a, b = self.picked("one-thing"), self.picked("another-thing")
+        self.confirmed(a, {"notes.txt": "two\n"})
+        os.remove(self.at(b) + "/broken.txt")
+        self.confirmed(b, {"more.txt": "x\n"}, now=NOW + 1)
+        said = self.merge(NOW + 2)
+        self.assertIn((b, "merged"), said)
+        self.assertIn("does not pass on its branch main without this order either", dict(said)[a])
+        self.assertEqual(self.merge(NOW + 3), [(a, "merged")])
+
+    def test_a_reason_holds_nothing_a_terminal_acts_on(self):
+        self.space("store", "builders", test="printf '\\033[31mred\\033[0m \\033]0;t\\007end\\b\\n'; grep -qx one notes.txt")
+        a = self.picked()
+        self.confirmed(a, {"notes.txt": "two\n"})
+        self.merge()
+        why = self.o(a)["merge"]["why"]
+        self.assertIn("red end", why)
+        self.assertTrue(why.isprintable(), repr(why))
+
+    def test_a_denial_since_is_what_the_brief_says(self):
+        import inspections
+        self.space("store", "builders", test="grep -qx one notes.txt")
+        a = self.picked()
+        self.confirmed(a, {"notes.txt": "two\n"})
+        self.merge(NOW + 1)
+        self.do("pick", a, now=NOW + 2)
+        self.assertIn("came back from its merge", "\n".join(inspections.brief(self.config(), a)))
+        self.do("done", a, "--commit", self.o(a)["report"]["commit"], now=NOW + 3)
+        self.board.rule(self.vault, a, "deny", "another fault", "inspector", NOW + 4)
+        self.assertNotIn("came back from its merge", "\n".join(inspections.brief(self.config(), a)))
+
+    def test_a_halt_keeps_what_was_begun(self):
+        import halt
+        import housekeep
+        state = {"order": "housekeeping-1", "before": "a" * 40, "result": "b" * 40}
+        for door, runs, kept in ((True, [], state), (False, [("x", {})], state), (False, [], {})):
+            with self.subTest(door=door, runs=runs), mock.patch.object(halt, "door", return_value=door), \
+                    mock.patch.object(housekeep, "to_merge", return_value=runs), mock.patch.object(self.merging, "_housekeeping", return_value=None):
+                self.merging.write_state(self.config(), "store", state)
+                self.merge()
+                self.assertEqual(self.merging.read_state(self.config(), "store"), kept)
 
 
 class Killed(Space):
@@ -164,7 +216,7 @@ class Settings(Space):
     def test_a_copy_is_as_a_fresh_one_before_its_suite_and_keeps_its_secrets(self):
         self.write(self.repo, {".gitignore": "__pycache__/\nbuilt/\n.env\n"})
         self.commit(self.repo, "what is ignored")
-        self.space("store", "builders", test="test ! -e built && false")
+        self.space("store", "builders", test="test ! -e built && grep -qx one notes.txt")
         oid = self.picked("one-thing")
         self.write(self.at(oid), {"built/x": "1\n", ".env": "SHOP_PASSWORD=kettle-and-lamp\n"})
         self.confirmed(oid, {"notes.txt": "two\n"})
@@ -222,7 +274,7 @@ class TestsOrders(Space):
 
     def test_its_own_accepted_tests_do_not_stop_it_put_them_right(self):
         import inspections
-        self.space("store", "builders", test="false")
+        self.space("store", "builders", test="grep -qx one notes.txt")
         a = self.picked("one-thing")
         self.confirmed(a, {"tests/test_more.py": "x = 1\n"})
         first = self.o(a)["report"]["commit"]
@@ -372,6 +424,11 @@ class Scan(Space):
 
     def test_a_test_s_own_settings_are_no_secret_of_the_factory(self):
         self.write(self.repo, {"tests/.env": "API_TOKEN=test-token-123\n"})
+        self.commit(self.repo, "the owner's own")
+        self.assertEqual(self.said({"b.py": "t = 'test-token-123'\n"}), "merged")
+
+    def test_a_file_of_settings_the_branch_holds_is_no_secret(self):
+        self.write(self.repo, {".env.test": "API_TOKEN=test-token-123\n"})
         self.commit(self.repo, "the owner's own")
         self.assertEqual(self.said({"b.py": "t = 'test-token-123'\n"}), "merged")
 

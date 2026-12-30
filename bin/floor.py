@@ -545,7 +545,11 @@ def cause_stands(config, f, now=None):
         return bool(versions.read_state(config).get("waits"))
     if kind == "merging":                                      # v2.0.0 (part 3, K2): a merge that cannot go on
         import merging
-        return c.get("space") in config.spaces and bool(merging.read_state(config, c["space"]).get("waits"))
+        if c.get("space") not in config.spaces:                # its entry is gone from factory.toml, and an order of it is confirmed
+            import board
+            o = board.load(config.vault_dir).orders.get(c.get("order") or "") or {}
+            return o.get("status") == "confirmed" and (o.get("copy") or {}).get("space") == c.get("space")
+        return bool(merging.read_state(config, c["space"]).get("waits"))
     if kind == "behind":                                       # a session on the environment of before
         import versions
         return c.get("agent") in config.agents and versions.behind(config, c["agent"])

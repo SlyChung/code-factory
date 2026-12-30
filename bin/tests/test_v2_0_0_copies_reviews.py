@@ -192,6 +192,13 @@ class Copies(Space):
         self.assertNotEqual(seen[0][0], self.at(oid))
         self.assertEqual(len(git(self.repo, "worktree", "list").splitlines()), 2)
 
+    def test_copies_switched_off_while_an_order_is_in_one(self):
+        a, b = self.picked("one-thing"), self.order("another-thing")
+        self.space("store", "builders", test=TESTED, own_copies=False)
+        self.refused("%s is in a copy of it until it is merged" % a, "pick", b)
+        self.end(a)
+        self.do("pick", b)
+
     def test_a_task_with_work_in_a_copy_stays_in_its_space(self):
         self.space("parts", "builders")
         oid = self.picked()
@@ -246,7 +253,7 @@ class Submodules(Space):
         self.assertEqual(git(self.repo + "/lib", "rev-parse", "refs/copies/" + oid), two)
 
     def test_it_is_clean_too_before_the_suite_and_after(self):
-        self.space("store", "builders", test="test ! -e lib/built && echo x > lib/left && false")
+        self.space("store", "builders", test="test ! -e lib/built && echo x > lib/left && grep -qx one notes.txt")
         self.write(self.lib, {".gitignore": "built\n"})
         self.commit(self.lib)
         git(self.repo + "/lib", "-c", "protocol.file.allow=always", "pull", "-q", self.lib, "main")
@@ -276,7 +283,7 @@ class Merging(Space):
     def test_freed_it_still_says_what_its_merge_was_for(self):
         import inspections
         import score
-        self.space("store", "builders", test="false")
+        self.space("store", "builders", test="grep -qx one notes.txt")
         oid = self.picked()
         self.write(self.at(oid), {"notes.txt": "two\n"})
         sha = self.commit(self.at(oid))
@@ -294,13 +301,13 @@ class Merging(Space):
             self.assertIn({3: "came back from its merge, and was stuck there: the suite", 4: "its merge (1 of 3)"}.get(n, "(%d of 3)" % n), said)
 
     def test_what_a_suite_writes_is_nobody_s_work(self):
-        for ends in ("false", "true"):
+        for ends in ("test ! -e more.txt", "true"):
             with self.subTest(ends=ends):
                 self.space("store", "builders", test="%s && echo x > report.xml && echo y > notes.txt; %s" % (TESTED, ends))
                 oid = self.picked()
-                self.confirmed(oid, {"more-%s.txt" % ends: "x\n"})
+                self.confirmed(oid, {"more.txt" if ends != "true" else "other.txt": "x\n"})
                 self.merge()
-                if ends == "false":
+                if ends != "true":
                     self.assertEqual((self.o(oid)["status"], git(self.at(oid), "status", "--porcelain")), ("open", ""))
                     self.board._order_change(self.vault, oid, "kit", NOW, "withdraw", lambda rec, o: o.update(status="withdrawn"))
                     self.copies.tidy(self.config(), self.board.load(self.vault))
@@ -387,6 +394,15 @@ class Housekeeping(Space):
         self.assertEqual(git(self.repo, "show", "main:notes.txt"), "tidy")
         with open("%s.broken-%d/notes.txt" % (at, NOW + 86400)) as h:
             self.assertEqual(h.read(), "half\n")
+
+    def test_a_run_begins_at_the_branch_whatever_the_folder_is_on(self):
+        self.write(self.repo, {"more.txt": "x\n"})
+        tip = self.commit(self.repo)
+        git(self.repo, "checkout", "-q", "--detach", "HEAD~1")
+        self.start()
+        self.assertEqual(self.run_of()["head"], tip)
+        self.hk.done(self.config(), "builders", NOW + 60)
+        self.assertEqual(self.run_of()["outcome"], "returned")
 
     def test_edits_that_cannot_be_stashed_are_kept(self):
         self.start()

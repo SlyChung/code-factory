@@ -199,6 +199,19 @@ def _cat(where, *args, **more):
     return got.stdout
 
 
+def _committed(config, path, space, before):
+    """What a space's branch holds of a file in its folder, or in a copy of it: b"" where it holds none."""
+    import order_copies
+    real = os.path.realpath(path)
+    real = order_copies.in_space(config, real) or real
+    for name, s in config.spaces.items():
+        if order_copies.under(real, s["dir"]):
+            got = subprocess.run(["git", "-C", s["dir"], "cat-file", "blob", "%s:%s" % (before if name == space else "refs/heads/" + s["branch"],
+                                                                                        os.path.relpath(real, s["dir"]))], capture_output=True)
+            return got.stdout if got.returncode == 0 else b""
+    return b""
+
+
 def scan(config, space, where, before, after):
     """[(place, kind)]: what the commits after `before`, to `after`, would bring into git that must not be there. What cannot be read is no
     pass: raises Waits."""
@@ -214,7 +227,8 @@ def scan(config, space, where, before, after):
     known = set()
     for path in [p for p, near in outgoing.secret_files(config).items() if near]:
         try:
-            known |= {v.encode() for v in outgoing.secrets(path)}
+            public = _committed(config, path, space, before)          # what git holds already is no secret of the factory's
+            known |= {v for v in map(str.encode, outgoing.secrets(path)) if v not in public}
         except FileNotFoundError:
             continue
         except (OSError, ValueError) as problem:
@@ -424,6 +438,15 @@ def _suites(config, space, o, at, tip):
     try:
         why = one(space, at, ())
         if why:
+            with tempfile.TemporaryDirectory(prefix="merging-") as tmp:
+                was = os.path.join(tmp, space)
+                _clone(space, s["dir"], s["branch"], was, tip)
+                try:
+                    before = one(space, was, ())
+                except Waits:                        # nothing it says can be told
+                    before = None
+            if before and all(w.startswith("it failed") for w in (before, why)):         # no order to blame: one that puts it right is merged, as its suite is green
+                raise WaitsAlone("the suite of %s does not pass on its branch %s without this order either: %s" % (space, s["branch"], before))
             raise Back("suite", "the suite of %s, with the newest %s in it: %s" % (space, s["branch"], why))
         if contract:
             for name, other in config.spaces.items():
@@ -639,6 +662,7 @@ def work(config, space, now=None):
     """Merge what waits in a space, one order after another. -> [(order, what became of it)]; nothing when another process is at it."""
     import board
     import halt
+    import housekeep
     clock = time.time if now is None else lambda: now
     out, alone = [], {}
 
@@ -665,7 +689,7 @@ def work(config, space, now=None):
                         return out
                     continue
             if not todo or halt.door(config):
-                if not todo and state:
+                if not todo and state and not halt.door(config) and not housekeep.to_merge(config, space):
                     write_state(config, space, {})
                 return out + [_wait(config, space, oid, problem, clock()) for oid, problem in alone.items()]
             o = todo[0]
@@ -719,7 +743,7 @@ def merging_pass(config, now, start=start_work):
     for o in rec.orders.values():
         if o.get("status") == "confirmed" and (o.get("copy") or {}).get("space", next(iter(config.spaces), None)) not in config.spaces:
             floor.find(config, "merging", "%s waits to be merged into %s, which is no space of factory.toml now: put its entry back" % (
-                o["id"], o["copy"]["space"]), now, cause={"kind": "merging", "space": o["copy"]["space"]})
+                o["id"], o["copy"]["space"]), now, cause={"kind": "merging", "space": o["copy"]["space"], "order": o["id"]})
     for space in config.spaces:
         todo, stopped = waiting(rec, space), read_state(config, space).get("waits") or {}
         todo = todo or [housekeep.as_order(run) for _, run in housekeep.to_merge(config, space)]
