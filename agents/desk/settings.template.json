@@ -96,7 +96,7 @@
       }
     ]
   },
-  "crossSessionInbound": "accept",
+  "crossSessionInbound": "refuse",
   "statusLine": {
     "type": "command",
     "command": "{{python}} {{hooks}}/usage_gate/statusline_meter.py --config {{config}}",

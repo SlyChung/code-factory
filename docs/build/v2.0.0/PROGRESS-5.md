@@ -313,3 +313,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   its task, and one taken out is delivered again at once; a held document's notice never says "posted by you" and says the name
   is none of the owner's; every line the kit put on a task counts as its own, not the last alone. 3 new tests, each failing on
   the code before. Desk 61, deliveries 101, all passed; 135 more invented orders of events found nothing.
+- 2026-12-30 K2 and K4, the twenty-second review: 2 findings, both real and fixed. A question that takes the name of one just settled
+  no longer leaves a card behind on the tracker; the desk's session refuses messages of other sessions. 1 new test and 1 longer,
+  each failing on the code before. Desk 62, deliveries 101, the signed pages' 84, the agents' 66 (1 skipped), all passed.

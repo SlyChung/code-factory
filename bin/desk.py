@@ -474,8 +474,10 @@ def keep_up(config, now, broke=None):
             new = next((k for k, i in here.items() if k not in got["items"] and i["kind"] == "vault" and k[6:].split("/", 1)[-1] == key[6:].split("/", 1)[-1]
                         and digest(i) == got["items"][key].get("digest")), None)
             if new:
+                moved = tracker.renamed(config, key, new, now)
                 got["items"][new] = got["items"].pop(key)
-                tracker.renamed(config, key, new)
+                if not moved:
+                    got["items"][new].pop("posted", None)      # put up again, in the same words
         for key in [k for k in got["items"] if k not in here and k.split(" ")[0] not in unread]:
             tracker.settled(config, key, now)     # before it is forgotten here: said again, it changes nothing
             del got["items"][key]

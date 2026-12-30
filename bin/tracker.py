@@ -255,11 +255,16 @@ def want_notice(config, key, title, text, now=None, same=False, uncut=None):
             r["posts"][key]["uncut"] = uncut
 
 
-def renamed(config, old, new):
-    """What a notice is about has another name: the notice up is that one's."""
+def renamed(config, old, new, now=None):
+    """What a notice is about has another name: the notice up is that one's. Where the name still has a notice of what was
+    settled under it, that one and this both come down as any settled one does, and the next is new."""
     with record(config) as r:
-        if old in r["posts"] and new not in r["posts"]:
-            r["posts"][new] = r["posts"].pop(old)
+        if new not in r["posts"]:
+            if old in r["posts"]:
+                r["posts"][new] = r["posts"].pop(old)
+            return True
+    settled(config, old, now)
+    return False
 
 
 def want_progress(config, key, text, now=None):

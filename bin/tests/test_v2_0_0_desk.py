@@ -264,6 +264,29 @@ class OneNoticeAThing(Desk):
             self.turn(NOW + (92 + n) * MIN)
             self.assertEqual(len(self.cards()), 1, now_)
 
+    def test_a_goal_that_takes_a_settled_ones_name_leaves_no_card_behind(self):
+        at = lambda goal: os.path.join(self.vault, "Questions", goal, "Which zone.md")  # noqa: E731
+        for goal, more in (("p1-clock1", ""), ("p1-clock2", " in winter")):
+            os.makedirs(os.path.dirname(at(goal)), exist_ok=True)
+            with open(at(goal), "w") as h:
+                h.write(A.NOTE.split("default::")[0] + more)
+        self.turn()
+        self.turn(NOW + 90 * MIN)
+        self.assertEqual(len(self.cards()), 2)
+        self.far.fails["finish_task"] = (500, -32603)
+        os.unlink(at("p1-clock1"))
+        self.turn(NOW + 91 * MIN)
+        os.rename(at("p1-clock2"), at("p1-clock1"))
+        self.turn(NOW + 92 * MIN)
+        self.far.fails.clear()
+        for m in range(100, 800, 50):
+            self.turn(NOW + m * MIN)
+        self.assertEqual(len(self.cards()), 1)
+        os.unlink(at("p1-clock1"))
+        for m in range(800, 1200, 50):
+            self.turn(NOW + m * MIN)
+        self.assertEqual(self.cards(), [])
+
     def test_a_long_text_says_that_it_is_cut(self):
         self.assertTrue(self.D._item("k", "gap", "gap1", "x" * 1501)["what"].endswith("(cut here: the rest is where you answer it)"))
         self.assertEqual(self.D._item("k", "gap", "gap1", "x" * 1500)["what"], "x" * 1500)
@@ -272,7 +295,7 @@ class OneNoticeAThing(Desk):
             self.assertEqual(self.D._item("k", "gap", "gap1", text + " y" * 20)["what"], kept.rstrip() + self.D.CUT, text[-20:])
 
     def test_the_desks_clean_words_of_a_long_text_go_up_whatever_the_text_holds(self):
-        q = self.b("ask", self.wo, "--to", "owner", "--question", "Which? " + "aaaaaaaaaaaaaaaaaaaaa " * 70 + "| a | b |\n|---|---|\n| 1 | 2 | in /home/shop/x",
+        q = self.b("ask", self.wo, "--to", "owner", "--question", "Which? " + "aaaaaaaaaaaaaaaaaaaaa " * 70 + "| a | b |\n|---|---|\n| 1 | 2 |",
                    "--where", "the login").stdout.split()[0]
         self.turn()
         self.word(q, "Which figures?", "The builders have two sets.")
@@ -766,6 +789,7 @@ class Made(Desk):
         at = os.path.join(self.root, "desk")
         with open(os.path.join(at, ".claude", "settings.json")) as h:
             made = json.load(h)
+        self.assertEqual(made["crossSessionInbound"], "refuse", "no other session's words reach it")
         self.assertEqual((made["model"], "drain_inbox" in json.dumps(made), "PreCompact" in made["hooks"]), ("haiku", False, False))
         self.assertIn("Bash(factory desk:*)", made["permissions"]["allow"])
         with open(os.path.join(at, "CLAUDE.md")) as h:
