@@ -345,16 +345,16 @@ LATER_WORDS["method/inspection.md"].append(("v2.0.0 part 2, K3", 18))
 for page, more in (("agents/planner/order-writer", 12),
                    ("agents/inspector/test-runner", 23),
                    ("method/board", -3),
-                   ("agents/trade/charter", -10),
+                   ("agents/trade/charter", -4),
                    ("agents/trade/implementation", 22),
                    ("agents/trade/test-maker", 22),
                    ("method/how-the-factory-works", 11),
                    ("method/README", 25),
                    ("method/housekeeping", 29),
-                   ("method/inspection", 64),
+                   ("method/inspection", 67),
                    ("method/planning", 10),
                    ("method/testing", 18),
-                   ("method/the-loop", 27)):
+                   ("method/the-loop", 34)):
     LATER_WORDS.setdefault(page + ".md", []).append(("v2.0.0 part 3", more))
 ADDED_FILES["method/merging.md"] = "v2.0.0"
 # v2.0.0 (part 5, K1): the owner's keys and records are never opened, where the read hook cannot see it either

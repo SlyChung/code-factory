@@ -1563,6 +1563,11 @@ def request_run(config, f, who, now):
         raise Refused("%s is no work order of the board" % oid)
     last = (o.get("rulings") or [{}])[-1]     # v22.2: a row it has just ruled the owner's to run; the order is ruled on, and
     ruled = last.get("by") == who and last.get("verdict") == "confirm" and bool(last.get("runs")) and o["status"] != "held"       # waits for nothing
+    unmerged = ruled and o["status"] != "done"      # v2.0.0 (part 3): confirmed, or back since: it runs once the work is in the space's folder
+    if ruled and o.get("copy"):
+        import order_copies
+        if order_copies.under(os.path.realpath(config.at_root(f["--cwd"])), order_copies.top(config)):
+            raise Refused("run: %s's own copy goes once it is merged: --cwd is the space's own folder, %s" % (oid, (config.spaces.get(o["copy"]["space"]) or {}).get("dir")))
     old = _replaced(config, f, who) if ruled or o.get("agent") == who else None
     if not ruled and (o.get("agent") != who or not (
             o["status"] == "picked" or o["status"] == "held" and old and ("run", old) in _waits(o))):
@@ -1612,7 +1617,7 @@ def request_run(config, f, who, now):
     rid = name[:-3]
 
     def make(rec, rid):
-        return ("runs", {"id": rid, "by": who, "request": name, "result": None, "orders": [oid], "at": now, "task": task})
+        return ("runs", {"id": rid, "by": who, "request": name, "result": None, "orders": [oid], "at": now, "task": task, **({"merged_first": True} if unmerged else {})})
     os.makedirs(queue, exist_ok=True)
     path = os.path.join(queue, name)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)

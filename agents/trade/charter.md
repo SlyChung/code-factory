@@ -93,7 +93,7 @@ itself, not a summary.** It also states:
 - Green first: real exit code, counts, every skip named. Red means you do not commit; park it and say
   where it stopped.
 - **Name the paths.** Never `commit -a`. **You commit; a subagent never does.**
-- **Commit on the order's branch, in its copy; the kit merges what is confirmed.** If it looks wrong, say so rather than switching.
+- **Commit on the order's branch, in its copy; the kit merges what is confirmed.** With no copy, on the repository's. If it looks wrong, say so rather than switching.
 - **Report by the done form, never by a letter:** the board takes nothing else. No subagent re-checks what you wrote or
   ruled this order.
 

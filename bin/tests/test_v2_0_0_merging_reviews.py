@@ -237,6 +237,31 @@ class RedAlready(Space):
         done = {("r", "a"): "b", ("s", "x"): "y", ("r", "b"): "c"}
         self.assertEqual([self.merging.past(done, r, c) for r, c in (("r", None), ("r", "b"), ("t", None), ("t", "z"))], ["c", "c", None, "z"])
 
+    def test_the_owner_s_run_of_a_requirement_waits_for_the_merge(self):
+        import fleetruns
+        a = self.picked()
+        self.confirmed(a, {"notes.txt": "two\n"})
+        self.board._order_change(self.vault, a, "kit", NOW, "test", lambda rec, o: o["rulings"][-1].update(runs=["t1302-r1"]))
+
+        def ask(cwd):
+            f = {"order": a, "--command": "true", "--why": "the root test", "--where": "its row", "--cwd": cwd, "--user": "root", "--changes": "nothing",
+                 "--undo": "nothing", "--batch": "p1-clock1-close"}
+            return self.board.request_run(self.config(), f, "inspector", NOW)
+        with self.assertRaisesRegex(self.board.Refused, "own copy goes once it is merged"):
+            ask(self.at(a))
+        rid = ask(self.repo)
+        held = lambda: fleetruns.held_by(self.config(), {"fields": {}, "id": rid})
+        self.assertEqual(held(), [(a, "which is not merged yet")])
+        self.merge()
+        self.assertEqual((self.o(a)["status"], held()), ("done", []))
+
+    def test_a_room_with_an_environment_of_its_own_has_its_suites_run_there(self):
+        import versions
+        config = self.config()
+        with mock.patch.dict(config.agents["builders"], env="store-tools"), mock.patch.object(versions, "prefix", lambda c, env: os.path.join(self.root, env)):
+            os.makedirs(self.root + "/store-tools", exist_ok=True)
+            self.assertEqual(self.merging._surroundings(config, "store")["CONDA_PREFIX"], self.root + "/store-tools")
+
     def test_the_log_is_of_the_last_merge(self):
         self.write(os.path.dirname(self.merging._file(self.config(), "store", ".log")), {"store.log": "old\n" * 99})
         self.confirmed(self.picked(), {"more.txt": "x\n"})

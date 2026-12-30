@@ -899,10 +899,10 @@ def held_by(config, req):
     """v17.10 (K2): what a request waits for: [(label, why)] for each request it is after that has not run with exit 0
     (a replaced one followed to its replacement). [] when it is free, or names nothing."""
     value = req["fields"].get("after")
+    out = _unmerged(config, req.get("id"))
     if not value:
-        return []
+        return out
     ids = record_ids(config)
-    out = []
     for ref in after_refs(value):
         try:
             rid = ref_id(config, ref, ids)
@@ -915,6 +915,20 @@ def held_by(config, req):
         if why is not None:
             out.append((label_of(config, now), why))
     return out
+
+
+def _unmerged(config, rid):
+    """v2.0.0 (part 3): the order a request proves a requirement of, confirmed and not merged yet: the space's folder does not hold its work."""
+    import board
+    if not rid or not board.exists(config.vault_dir):
+        return []
+    try:
+        rec = board.load(config.vault_dir)
+    except (board.Unreadable, OSError) as problem:
+        return [("its order", "which cannot be read: %s" % problem)]
+    of = rec.runs.get(rid) or {}
+    orders = [rec.orders.get(oid) or {} for oid in of.get("orders") or ()] if of.get("merged_first") else []
+    return [(o["id"], "which is %s" % ("not merged yet" if o["status"] == "confirmed" else o["status"])) for o in orders if o and o["status"] != "done"]
 
 
 def held_refusal(config, req, rid):

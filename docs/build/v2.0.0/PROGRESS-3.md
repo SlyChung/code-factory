@@ -78,3 +78,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   an order in its own copy goes by. A board or a run's record that cannot be written makes a merge wait, on Health, and is tried again after
   the pause. A suite that does not count on the space's branch either blames no order. A space the inspector never checked is checked from the
   kit's first merge there. `git remote -v add` is refused in a copy. Tests first: 3 of 3 failed, and the fence's one (3,858 checks).
+- 2026-12-30, K1 and K2, review 15: three findings, fixed. The owner's run of a requirement waits until its order is merged, and is refused in
+  the order's copy. A room with an environment of its own (`agents.<room>.env`) has its space's suites run there. The done form's lines and the
+  charter say what holds where an order has no copy. Tests first: 2 of 2 failed. The whole run on e0b9dbc6: 11,712 run, 11,707 passed, 0
+  failed, 5 skipped.
