@@ -68,6 +68,7 @@ class ThePlan(Base):
         self.assertIn("[settings] says ops.dispatch_dir", " ".join(self.plan(more="[settings.agents.shop]\ndir = 'x'\n").wrong).replace(
             "agents.shop.dir", "ops.dispatch_dir"))
         self.assertIn("nothing a plan says", " ".join(self.plan(more="[watch]\nx = 1\n").wrong))
+        self.assertIn("project.kit_release", " ".join(self.plan(more='[settings.project]\nkit_release = "v2.0.0"\n').wrong))
 
     def refusals(self, plan):
         return together.refusals(plan, sessions=set(), free=lambda port: True, envs=set())
@@ -718,6 +719,9 @@ class TheReach(Base):
             self.made.spaces["store"]["test"] = "true"
         with self.subTest("a test command only the shell can place"):
             self.made.spaces["store"]["test"] = 'bash "$(git rev-parse --show-toplevel)/../tools/test.sh"'
+            led, blind = self.found()
+            self.assertEqual((led, "its test command" in " ".join(blind)), ([], True))
+            self.made.spaces["store"]["test"] = "cd %s && make test OUT=$(mktemp -d)" % os.path.dirname(self.closed)      # it names what is closed, and proves nothing
             led, blind = self.found()
             self.assertEqual((led, "its test command" in " ".join(blind)), ([], True))
             with mock.patch.object(reachcheck.reaching, "of", lambda c, k: reach.Reach([], {}, [])):

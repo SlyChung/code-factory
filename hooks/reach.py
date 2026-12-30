@@ -83,6 +83,7 @@ DATABASE = re.compile(r"(\b(?:file|sqlite\d?(?:\+\w+)?):[^\s'\"?]*)\?(?=\w+=)[^\
 ADDRESS = re.compile(r"(?!file:)\b\w+://\S*")
 CLOSED = "closed in factory.toml ([reach] closed)"
 
+UNSURE = re.compile(r"only the shell can tell|cannot all be judged|does not say, which may be|may be another factory's")     # a refusal that proves nothing
 LONGEST = 4096                                              # characters of a path: Linux takes no longer one
 
 

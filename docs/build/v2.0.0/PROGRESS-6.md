@@ -228,3 +228,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30 part 6, K2, review 20: 4 findings, all fixed, each test failing first. A test command only the shell can place is listed as not proved, and
   does not stop the list (with nothing closed it is not looked at); a long text in quotes with paths and stars no longer crashes the fence's rule; the kit's
   letter about a step is signed `factory`; a clone is in its room whole or not at all, on another disk too.
+- 2026-12-30 part 6, K2, review 21: 2 findings, both fixed, each test failing first. A test command the rule cannot judge is not proved to lead out, though
+  its line names what is closed; a plan whose settings carry `project.kit_release` is refused before anything is made.

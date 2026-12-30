@@ -273,6 +273,8 @@ class Plan:
             out["reach"] = {"closed": [os.path.normpath(os.path.join(os.path.dirname(self.path), os.path.expanduser(os.path.expandvars(p))))
                                        if isinstance(p, str) and p.strip() else p for p in paths] if isinstance(paths, list) else paths}
         merge(out, d["settings"], (), self.wrong)
+        if "kit_release" in out["project"]:
+            self.wrong.append("[settings] says project.kit_release: it is written once the release is installed, and the plan's own release says which")
         return {k: v for k, v in out.items() if v != {}}
 
     def sources(self):
