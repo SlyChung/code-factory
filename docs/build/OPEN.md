@@ -415,6 +415,20 @@ K7, the project's version:
 
 Until decided: as built.
 
+### Q44 · Choices made building v2.0.0's part 2 (2026-12-29, for the owner to check)
+
+K1, a space's settings:
+
+- **A task still calls its space `component`,** the field it has had since the first board, so no page or record changes its form.
+- **`--owner` stays on `factory board add task`,** for the vault's own work and the owner's, which are in no space. For a trade's
+  task it is not needed, and one that is not the space's room is refused.
+- **A space moved to another room does not move its tasks.** `factory check` names each open task of it, with the command that gives it
+  to the new room, and its orders wait until then.
+- **`orders_at_once` is read and checked, but a space takes one order at a time** until part 3's K1 gives each order a copy of
+  its own.
+- **A space's folder may be the room's own folder,** for a room that is one repository. Part 4 may end that.
+- **No upgrade writes the entries:** v2.0.0 is a fresh install.
+
 ### Q45 · Choices made building v2.0.0's part 6 (2026-12-29, for the owner to check)
 
 K1, what the millwright may do:

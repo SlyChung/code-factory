@@ -115,6 +115,7 @@ class Phases(V.Several):
 
     def task(self, tid, repo, goal="p5-shop1", needed=None, because=None, reqs=1):
         """A task with a requirement of its own, on the list the words put it on."""
+        self.space(repo, "smiths")
         args = ["add", "task", goal, "a piece in " + repo, "--component", repo, "--owner", "smiths"]
         args += ["--for", needed] if needed else []
         args += ["--because", because] if because else []

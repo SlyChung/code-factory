@@ -1190,6 +1190,20 @@ def check_start_sizes(config, now=None):
              % (w, n, what, "" if n == 1 else "s", START_DAYS, warn, top)) for w, n, top, what in found]
 
 
+def check_spaces(config):
+    """v2.0.0 (part 2, K1): each repository no space names, each space that takes no order, and each task whose space and agent do
+    not go together. -> [(rule, line)]"""
+    import board
+    import spaces
+    out = spaces.check(config)
+    try:
+        if board.exists(config.vault_dir):
+            out += spaces.tasks_astray(config, board.load(config.vault_dir))
+    except Exception:                               # check_tasks says of a board that cannot be read
+        pass
+    return out
+
+
 def check_tasks(config):
     """The first-day faults brief (K4): each task of the board's record that no command of an agent or the kit can
     move (bin/heldtasks.py). A vault not converted, or a record that cannot be read, says nothing here."""
@@ -1212,7 +1226,7 @@ def check_tags(config):
     """v2.0.0 (K4): each test of the crew's repositories, at its crew's branch, tagged with a requirement neither the spec, nor a
     task, nor the list of old tags (K5) has; and what is wrong with that list. A vault not converted says nothing here."""
     import board
-    import fleetkit
+    import spaces
     import specreqs
     import testtags
     if not board.exists(config.vault_dir):
@@ -1226,21 +1240,22 @@ def check_tags(config):
         out += [("tests.old", "%s:%d: %s" % (specreqs.OLD_TAGS, n, why)) for n, why in wrong]
     except Exception as problem:
         return [("tests.unread", "the requirements could not be read: %s" % type(problem).__name__)]
-    for repo, branch in fleetkit.crew_repositories(config):
+    for name, s in spaces.found(config):
+        repo, branch = s["dir"], s["branch"]
         found = testtags.tagged(repo, "refs/heads/" + branch)
         if found is None and testtags.empty(repo):               # a new one: no test yet
             continue
         if found is None:
-            out.append(("tests.unread", "%s: its branch %s could not be read" % (os.path.basename(repo), branch)))
+            out.append(("tests.unread", "%s: its branch %s could not be read" % (name, branch)))
             continue
-        out += [("tests.unread", "%s: the tags of %s could not be read" % (os.path.basename(repo), f)) for f in found[1]]
+        out += [("tests.unread", "%s: the tags of %s could not be read" % (name, f)) for f in found[1]]
         wrong = {}
         for t in found[0]:
             for rid in {x[0] for x in specreqs.meant(t.tags, old)} - known - retiring:
                 wrong.setdefault(rid, []).append(t.where)
         for rid, where in sorted(wrong.items()):
             out.append(("tests.tag", "%s: %s is tagged %s, which %s%s" % (
-                os.path.basename(repo), where[0], shown(rid), "the spec dropped: a task lists it to retire its tests" if rid in listed
+                name, where[0], shown(rid), "the spec dropped: a task lists it to retire its tests" if rid in listed
                 else "is in neither the spec, nor a task, nor the old tags", "" if len(where) == 1 else " (and %d more)" % (len(where) - 1))))
     return out
 
@@ -1253,7 +1268,7 @@ def main_mail(out, err, pages=False):
         print("factory check mail: cannot read the factory's settings: %s" % problem, file=err)
         return 2
     found = check_mail(config) + (check_pages(config) + check_ignored(config) + check_start_sizes(config)
-                                  + check_resume() + check_tasks(config) + check_tags(config) if pages else [])
+                                  + check_resume() + check_spaces(config) + check_tasks(config) + check_tags(config) if pages else [])
     for rule, line in found:
         out.write("%s: %s\n" % (rule, line))
     where = "in the mail folder and the agents' pages" if pages else "in the mail folder"

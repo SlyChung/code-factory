@@ -46,9 +46,10 @@ missing and where you looked; stop at the first "no" for that part of the phase.
    If there is, write each: `factory board add goal p<n>-<words> "<title>"`, linked to the goals it comes after.
    If not, a `goal` gap.
 3. **Is there enough to write each goal's tasks?** Have `task-drafter` draft them from the passages `spec-reader`
-   returned. Write each task (`factory board add task <goal> "<title>"`), one owner each, linked to the tasks it comes after, and the
-   spec's requirements it is to meet, by their IDs: `factory board add requirement <task> --spec <section>-r<n>`. The words
-   stay the spec's, and its orders give them. A requirement you cannot test as written is a
+   returned. Write each task (`factory board add task <goal> "<title>" --component <space>`): **name its one space, never
+   an agent; the space's room says who gets it.** Link it to the tasks it comes after, and list the spec's requirements it
+   is to meet, by their IDs: `factory board add requirement <task> --spec <section>-r<n>`. The words stay the spec's, and
+   its orders give them. A requirement you cannot test as written is a
    `task` gap; the goal's other tasks are still written. **Put each task on a list:** must finish, naming the goal's
    requirement it proves, or the punch list (`method/closing-a-phase.md`).
 4. **Work orders wait** for the task's orders job.

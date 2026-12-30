@@ -409,6 +409,7 @@ class TheInspector(Several):
         self.turn(NOW)
         a, b = self.reported("alpha"), self.reported("beta")
         self.turn(NOW + MIN)
+        self.holding("abc1234", "abc1235", "def5678")
         told = [l for l in self.typed_to("inspector") if "rule these 2 at once" in l]      # v21.2 (K2): its words
         self.assertEqual(len(told), 1, self.typed_to("inspector"))
         r = self.run_board("rule", a, "confirm", where="inspector")

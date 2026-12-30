@@ -39,6 +39,12 @@
   its slug with the goal's name.
 - **No other word of a slug looks like a number,** `t3` or `wo7`: write `t-3`. The fence refuses a letter of another shape.
 
+## A space
+
+**A space is one repository, named once in the factory:** `[spaces.<name>]` in `factory.toml`, a lowercase letter, then
+letters, digits, `-` and `_`. `clock-store` and `clock_store` are one name. A task names its space, never the agent: the
+space's room says who gets the order.
+
 ## The kit's version
 
 **A release of the kit is three numbers, always: `v2.0.0`.** `v2.0` is refused. The first number says a fresh install or work of
@@ -66,7 +72,7 @@ and nothing is installed over a factory that runs one.
 
 | Namespace | Form |
 | --- | --- |
-| repository directory | `<stem>`, under a trade's folder where one exists (`daemons/<stem>`) |
+| the agent's directory, its room | `<stem>`; its spaces, one repository each, are at any depth inside it |
 | tmux session · `claude -n` name (the `SendMessage` address) | `<launcher.session_prefix><stem>`; its mailbox `<stem>` |
 | conda environment | `<prefix><stem>`, the factory's `naming.env_prefix`, so every environment says which project it belongs to. **An agent with no code has no environment,** and gets one only when it has code and a declaration |
 | fence lane | the agent's directory. **A lane never covers another agent's repository:** the fence matches by prefix, so a shared parent folder takes one lane per repository |

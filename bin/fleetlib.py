@@ -183,11 +183,6 @@ def envs_dir(home_dir=None):
     return os.path.normpath(expand_home(config().ops["conda_envs_dir"], home_dir))
 
 
-def trades():
-    """The trade folders new repositories may go in (ops.trades_dirs), relative to the root."""
-    return list(config().ops["trades_dirs"])
-
-
 def stem_pattern():
     return re.compile(config().naming["stem_pattern"])
 

@@ -5,8 +5,8 @@ tags: [components]
 
 # Components
 
-**Which repository belongs to which trade.** The kit routes every work order by this page; a task
-names the component, never the trade.
+**What each space is for.** A space is one repository; its room, its folder and its settings are
+`[spaces.<name>]` in `factory.toml`, which the kit routes every work order by. A task names the space, never the agent.
 
-| Repository | Trade | Path | What it does |
-| --- | --- | --- | --- |
+| Space | What it does |
+| --- | --- |

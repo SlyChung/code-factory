@@ -114,7 +114,7 @@ class TheEighthReview(S.Spec):
 class TheNinthReview(S.Spec):
     def test_an_order_no_repository_can_be_found_for_is_not_accepted(self):
         r = self.run_board("add", "task", "p1-clock1", "The clock again", "--component", "alhpa", "--owner", "smiths", where="planner")
-        self.assertIn("alhpa is no crew's repository: a task's component is the one it works in (alpha), vault or owner", r.stderr)
+        self.assertIn("alhpa is no space of this factory", r.stderr)
         oid = self.order(one=page(test(R1)))
         with self.board.locked(self.vault):
             rec = self.rec()
@@ -125,10 +125,17 @@ class TheNinthReview(S.Spec):
         self.not_ruled(oid, self.answer(oid), "no one repository of the crews' that holds that commit")
         self.assertIn("refused as it stands: the kit finds no one repository", "\n".join(self.ins.brief(self.config(), oid)))
 
+    def test_an_order_whose_space_is_no_repository_any_more_is_not_accepted(self):
+        import shutil
+        oid = self.order(one=page(test(R1)))
+        for name in self.spaces:                                  # the last one in the factory
+            shutil.rmtree(os.path.join(self.root, self.spaces[name]["room"], name, ".git"), ignore_errors=True)
+        self.not_ruled(oid, self.answer(oid), "no one repository of the crews' that holds that commit")
+
     def test_one_dropped_is_removed_only_once_every_repository_retired_its_tests(self):
         import specreqs
         self.confirmed(one=page(test(R1)))
-        os.makedirs(os.path.join(self.root, "smiths", "beta", ".git"))
+        self.space("beta", "smiths")
         r = self.run_board("add", "task", "p1-clock1", "The page", "--component", "beta", "--owner", "smiths", where="planner")
         beta = r.stdout.split()[0]
         self.spec(R2)

@@ -186,6 +186,7 @@ class OneLineAPass(Fourth):
 
     def test_tests_accepted_is_the_one_line_at_its_pass(self):
         wo = self.reported(mode="one")
+        self.holding("abc1234", "abc1235", "def5678")
         before = len(self.typed_to("readers"))
         r = self.run_board("rule", wo, "confirm", where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)

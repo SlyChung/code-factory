@@ -1290,6 +1290,13 @@ file under `docs/build/v2.0.0/`.
 - [ ] K7, the project's version.
 - [ ] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request into `v2-dev`.
 
+### Part 2, spaces, and one set of versions ([V2.0.0-2-SPACES.md](v2.0.0/V2.0.0-2-SPACES.md))
+
+- [x] K1, a space's settings (`hooks/factory_config.py` `spaces_table`, `bin/spaces.py`, `bin/fleet-repo-new`,
+  `bin/tests/test_v2_0_0_spaces.py`).
+- [ ] K2, one set of versions, one environment for each room.
+- [ ] K3, a space's page.
+
 ### Part 6, start-up ([V2.0.0-6-START-UP.md](v2.0.0/V2.0.0-6-START-UP.md)); its log is [PROGRESS-6.md](v2.0.0/PROGRESS-6.md)
 
 - [x] K1, what the millwright may do: it asks and the kit does (`bin/repair.py`, `bin/restarts.py`, `bin/kitreport.py`,

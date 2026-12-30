@@ -576,7 +576,9 @@ def cause_stands(config, f, now=None):
     if kind == "met wait":                                     # the fourth review of #45 (1): still unruled
         return c.get("order") in (own(config).get("met_waits") or {})
     if kind == "planner wait":                                 # v19.3: a task still waiting on the planner
-        return c.get("task") in (own(config).get("planner_waits") or {})
+        mine = own(config)                                     # v2.0.0: for the reason it was named for
+        return c.get("task") in (mine.get("planner_waits") or {}) and c.get("why") == (mine.get("planner_waits_why") or {}).get(
+            c.get("task"))
     if kind == "retired letters":                              # first-day faults (K8): letters still waiting there
         import fleetmail
         return any(stem == c.get("agent") and n for stem, _, _, n in fleetmail.retired_waiting(config))
@@ -1453,7 +1455,7 @@ PLANNER_PROMPTS = {
              "method/closing-a-phase.md says; factory board lists %(phase)s shows both lists. When your work is filed, "
              "`factory board idle %(stem)s`: you are stopped, and started fresh for the next job."),
     "stuck": ("The kit started you for one job on your list (factory board jobs %(stem)s): %(id)s, order %(order)s of "
-              "task %(task)s is stuck by denials%(failed)s. Read the inspector's notes (factory board show %(order)s) and write "
+              "task %(task)s is stuck by denials%(failed)s%(ran)s. Read the inspector's notes (factory board show %(order)s) and write "
               "its replacement as method/planning.md says. When your work is filed, `factory board idle %(stem)s`: you "
               "are stopped, and started fresh for the next job."),
     "question": ("The kit started you for one job on your list (factory board jobs %(stem)s): %(id)s, a question %(by)s put to "
@@ -1585,11 +1587,12 @@ def phase_open(rec, goal):
     return bool(p.get("opened")) and not p.get("closed")
 
 
-def order_jobs(rec):
+def order_jobs(rec, config=None):
     """The tasks nearing opening with no work orders: in an open phase, not done, not a chore of the vault's or the
     owner's (no_orders_for), with no order and no open gap holding it, and every task it waits for with its last order picked (each of
     its last orders: none comes after them); none waiting: near once its phase opens. By rank. v21.11 (K2): a carried task's
-    phase is its receiving goal's, as opens_pass has it: its own is over once that goal is accomplished."""
+    phase is its receiving goal's, as opens_pass has it: its own is over once that goal is accomplished. config (v2.0.0, part 2):
+    a task whose space takes no order is left out, since the board would refuse it; `factory check` names it."""
     import board
     by_task = {}
     for o in rec.orders.values():
@@ -1622,6 +1625,8 @@ def order_jobs(rec):
             continue
         if not phase_open(rec, st.homes[tid]):
             continue
+        if held_on_others(config, rec, tid):
+            continue
         waits = [w.strip("[]") for w in front.get("waits_for") or [] if not str(w).startswith("setup:")]
         if all(w in rec.tasks and passed(w) for w in waits):
             out.append((0 if st.goal_work(tid) else 1, board._rank(rec, tid), tid))
@@ -1634,7 +1639,28 @@ def order_jobs(rec):
         ran = [r["id"] for r in board.runs_ended_well(rec, j["task"])]
         if ran and not board.task_orders(rec, j["task"]):
             j["ran"] = ran
+        j.update(first_fix(config, rec, j["task"]))
     return jobs
+
+
+def held_on_others(config, rec, tid):
+    """v2.0.0 (part 2, K1): why a task's space takes no order where the planner cannot put that right (spaces.to_put_right), or while
+    an order of the task is in hand, as a task is given away only then; or None. Its job waits, and planner_waits names it. No
+    config: None."""
+    import spaces
+    if config is None:
+        return None
+    front, who = (rec.tasks.get(tid) or {}).get("front"), naming.owner(tid or "")
+    held = spaces.holds(config, front, who, tid)
+    in_hand = any(o.get("task") == tid and o.get("status") in ("picked", "reported") for o in rec.orders.values())
+    return held if held and (in_hand or not spaces.to_put_right(config, front, who, tid)) else None
+
+
+def first_fix(config, rec, tid):
+    """{"fix": what the planner puts right about a task's space before its job}, or {}."""
+    import spaces
+    fix = config is not None and spaces.to_put_right(config, (rec.tasks.get(tid) or {}).get("front"), naming.owner(tid or ""), tid)
+    return {"fix": fix} if fix else {}
 
 
 def asks_words(job):
@@ -1643,8 +1669,8 @@ def asks_words(job):
 
 
 def ran_words(job):
-    return "; the owner ran %s for it with exit 0: record what that proves met, and order only what is left" % ", ".join(
-        job["ran"]) if job.get("ran") else ""
+    return ("; " + job["fix"] if job.get("fix") else "") + ("; the owner ran %s for it with exit 0: record what that proves met, and order only what is left" % ", ".join(
+        job["ran"]) if job.get("ran") else "")
 
 
 def half_planned(task, orders):
@@ -1704,24 +1730,39 @@ def all_met(task):
 def planner_waits(config, now):
     """v19.3 (the brief's "nobody answers"): with the planner down, a task nearing opening with no work orders waits on
     its list; once it has waited floor.stall_hours, it is named on Health, once, until its orders land or it leaves the
-    list. The kit writes nothing for it: the planner, or the owner, writes its orders."""
+    list. The kit writes nothing for it: the planner, or the owner, writes its orders. v2.0.0: so is one whose space takes no
+    order, with why."""
     b = _board(config)
     rec = b.load(config.vault_dir) if b else None
     if rec is None:
         return []
-    asks = {j["task"]: asks_words(j) for j in order_jobs(rec)}
-    near = list(asks)
+    asks = {j["task"]: asks_words(j) for j in order_jobs(rec, config)}
+    near = dict.fromkeys(asks)
+    for j in order_jobs(rec) + stuck_jobs(rec):                    # v2.0.0 (part 2, K1): those its space holds, listed for nobody
+        why = held_on_others(config, rec, j["task"])
+        if why:
+            near[j["task"]] = why
+    import places
+    import spaces
+    for o in rec.orders.values():                                  # and those with an order written that nobody may pick for it
+        if o.get("status") == "open" and o.get("task") in rec.tasks and places.is_work(o):
+            why = spaces.holds(config, rec.tasks[o["task"]].get("front"), naming.owner(o["task"]), o["task"])
+            if why:
+                near[o["task"]] = why
     with Locked(config, orders=False) as data:
-        seen = {t: s for t, s in (data.get("planner_waits") or {}).items() if t in near}
+        was = data.get("planner_waits_why") or {}
+        seen = {t: s for t, s in (data.get("planner_waits") or {}).items() if t in near and was.get(t) == near[t]}      # what it
         for t in near:
             seen.setdefault(t, now)
-        data["planner_waits"] = seen
+        data["planner_waits"] = seen                                # waits for changed: counted from here
+        data["planner_waits_why"] = {t: why for t, why in near.items() if why}
     out = []
     for t in near:
         hours = int(halt.elapsed(config, seen[t], now) // 3600)
         if halt.elapsed(config, seen[t], now) >= config.floor["stall_hours"] * 3600:
-            find(config, t, "%s %s and has waited %d h for the planner" % (t, asks[t], hours),
-                 now, cause={"kind": "planner wait", "task": t})
+            find(config, t, "%s, and has for %d h; no order of it is written or picked until then" % (near[t], hours) if near[t] else
+                 "%s %s and has waited %d h for the planner" % (t, asks[t], hours),
+                 now, cause=dict({"kind": "planner wait", "task": t}, **({"why": near[t]} if near[t] else {})))
             out.append((t, "waited on the planner"))
     return out
 
@@ -1832,14 +1873,17 @@ def _by_number(oid):
     return (0, n, "") if n else (1, 0, str(oid))
 
 
-def stuck_jobs(rec):
+def stuck_jobs(rec, config=None):
     """The orders made stuck by denials (K4), not yet replaced; one the stuck form made stays the owner's. v22.3 (K4): one
-    replaced as often as it may be is a question to the vault, not the planner's, until it is answered."""
+    replaced as often as it may be is a question to the vault, not the planner's, until it is answered. v2.0.0: with the factory's
+    config, one whose space takes no order waits for it, as its replacement would be refused, unless the planner can put it right."""
     import closing
     return [{"id": "stuck@" + o["id"], "kind": "stuck", "order": o["id"], "task": o.get("task"),
-             "failed": list(((o.get("rulings") or [{}])[-1]).get("failed") or [])}       # v19.4 (K3)
+             "failed": list(((o.get("rulings") or [{}])[-1]).get("failed") or []),       # v19.4 (K3)
+             **first_fix(config, rec, o.get("task"))}
             for o in sorted(rec.orders.values(), key=lambda o: _by_number(o["id"]))
-            if closing.denied_out(o) and not closing.in_question(rec, o) and not closing.drop_asked(rec, o.get("task"))]
+            if closing.denied_out(o) and not closing.in_question(rec, o) and not closing.drop_asked(rec, o.get("task"))
+            and not held_on_others(config, rec, o.get("task"))]
 
 
 def question_jobs(rec, planner):
@@ -1890,8 +1934,8 @@ def planner_jobs(config, now=None, state=None):
                 j["carried"] = carriers(rec, j["moved"])
                 j["dropped"] = dropped(config, rec, j["moved"], j["carried"])
         import closing                          # v22.3: what the two lists ask of the planner
-        rest = phase_jobs(rec, st.get("first") or []) + closing.planner_jobs(rec) + order_jobs(rec)
-        stuck, behind = stuck_jobs(rec), moving(config, rec, waiting)
+        rest = phase_jobs(rec, st.get("first") or []) + closing.planner_jobs(rec) + order_jobs(rec, config)
+        stuck, behind = stuck_jobs(rec, config), moving(config, rec, waiting)
         for j in stuck + rest:
             if j.get("task") in behind:
                 j["behind"] = True              # listed, and not started while that spec job waits (planner_pass)
@@ -1900,11 +1944,12 @@ def planner_jobs(config, now=None, state=None):
     return jobs
 
 
-def record_jobs(rec, planner, first=()):
+def record_jobs(rec, planner, first=(), config=None):
     """The planner's jobs that the record alone holds, in the order planner_jobs gives them with no spec job waiting: for the
-    install's plan and the monitor."""
+    install's plan and the monitor. config: the factory's, for the tasks whose space takes no order."""
     import closing                              # v22.3: what the two lists ask of the planner
-    return question_jobs(rec, planner) + stuck_jobs(rec) + phase_jobs(rec, first) + closing.planner_jobs(rec) + order_jobs(rec)
+    return question_jobs(rec, planner) + stuck_jobs(rec, config) + phase_jobs(rec, first) + closing.planner_jobs(rec) + order_jobs(
+        rec, config)
 
 
 def in_turn(spec, rest, last):

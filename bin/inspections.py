@@ -146,25 +146,23 @@ def look(o):
 
 def repository(config, rec, o):
     """-> (the repository's name, its path or None)."""
-    import fleetkit
     import places
+    import spaces
     name = places.repo_of(rec, o)
     if name == "vault":
         return name, config.vault_dir
-    crews = [p for p, _ in fleetkit.crew_repositories(config)]
-    paths = [p for p in crews if name is None or os.path.basename(p) == name]
+    got = [(n, s["dir"]) for n, s in spaces.found(config) if name is None or n == name]
     sha = (o.get("report") or {}).get("commit")
-    by_name = bool(paths) and name is not None
-    if sha and (not by_name or len(paths) > 1):           # its task names none of them, or two share its name: the commit tells
-        paths = [p for p in paths or crews if _holds(p, sha)]
-    return (os.path.basename(paths[0]), paths[0]) if len(paths) == 1 else (name, None)
+    if sha and (name is None or not got):                 # its task names none of them: the commit tells
+        got = [(n, s["dir"]) for n, s in spaces.found(config) if _holds(s["dir"], sha)]
+    return got[0] if len(got) == 1 else (name, None)
 
 
 def _no_repository(config, rec, o):
     """[why nothing of an order can be accepted]: what it did to the tests is read in a repository, and none is known (v2.0.0, K4). []
-    for a check, which has no commit, and in a factory whose crews have no repository yet."""
-    import fleetkit
-    if kind_of(o) == MET or not fleetkit.crew_repositories(config):
+    for a check, which has no commit, and in a factory that names no space and has no repository in any room."""
+    import spaces
+    if kind_of(o) == MET or not config.spaces and not spaces.unlisted(config):
         return []
     return ["the kit finds no one repository of the crews' that holds that commit: the order is reported again at the commit its work is in"]
 
@@ -310,25 +308,20 @@ def strict_why(config, rec, o):
     out = [(r, "the planner marked %s" % RISKS.get(r, r)) for r in o.get("risk") or []]
     out += [(r, "an earlier inspection found it touches %s" % RISKS.get(r, r)) for r in o.get("raised") or []]
     name, _ = repository(config, rec, o)
-    given = config.board.get("strict_paths") or {}
-    paths = given.get(name or "") or []
-    if given and kind_of(o) != MET:                  # a setting that cannot be gone by counts, never passes in silence
-        import fleetkit
-        known = {os.path.basename(p) for p, _ in fleetkit.crew_repositories(config)} | {"vault"} | {
-            (t.get("front") or {}).get("component") for t in rec.tasks.values()}
-        lost = sorted(set(given) - known)
-        if lost:
-            out.append((None, "board.strict_paths names %s, which is no repository of the factory's" % ", ".join(lost)))
-        if not name:
-            out.append((None, "board.strict_paths is set, and the order's repository is not known"))
+    known = name == "vault" or name in config.spaces
+    paths = config.board["vault_strict"] if name == "vault" else config.spaces[name]["strict"] if known else []
+    where = "board.vault_strict" if name == "vault" else "spaces.%s.strict" % name
+    if not known and kind_of(o) != MET and (name or config.board["vault_strict"] or any(s["strict"] for s in config.spaces.values())):       # never in silence
+        out.append((None, "%s is no space of this factory, so its `strict` cannot be told" % name if name else
+                    "a `strict` or `board.vault_strict` is set, and the order's space is not known"))
     if paths and kind_of(o) != MET:
         changed = touched(config, rec, o)
         if changed is None:
-            out.append((None, "board.strict_paths names paths of %s, and what the order changed cannot be told" % name))
+            out.append((None, "%s names paths, and what the order changed cannot be told" % where))
         else:
             hit = [p for p in changed if any(_under(p, s) for s in paths)]
             if hit:
-                out.append((None, "it changes %s, which board.strict_paths always counts" % ", ".join(hit[:3])))
+                out.append((None, "it changes %s, which %s always counts" % (", ".join(hit[:3]), where)))
     return out
 
 
@@ -616,11 +609,10 @@ def _never_taken(rec, here, path, was, of):
 
 def tests_wrong(config, rec, o, asked, commit, path):
     """v2.0.0 (K4): what the kit reads itself of the tests a report changed. -> ([what the brief says], [what no confirm passes])."""
-    import fleetkit
     import testtags
     spec = specreqs.read(config.vault_dir)
     may, name = may_change(rec, spec, o, asked), repository(config, rec, o)[0]
-    crews = {os.path.basename(p) for p, _ in fleetkit.crew_repositories(config)} | {"vault"}
+    crews = set(config.spaces) | {"vault"}
     said = may_lines(rec, spec, o, asked)
     stand, here = accepted_at(rec, o, name, crews), _here(rec, name, crews)
     # its first tests or code order: a task that names no repository counts (_here), another's chore of the owner's does not

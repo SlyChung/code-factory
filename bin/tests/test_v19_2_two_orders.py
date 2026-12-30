@@ -71,6 +71,7 @@ class TwoOrders(Two):
         self.b("pick", code, code=2)
         self.b("pick", tests)
         self.b("done", tests, "--commit", "abc1234", "--test", "t2-r1=tests/test_store.py::test_one")
+        self.holding("abc1234", "abc1235", "def5678")
         self.b("rule", tests, "confirm", where="inspector")
         self.assertEqual(self.o(tests)["status"], "done")
         self.assertEqual(self.o(code)["frozen"], {"commit": "abc1234",
@@ -87,6 +88,7 @@ class TwoOrders(Two):
         self.settle()
         self.b("pick", tests)
         self.b("done", tests, "--commit", "abc1234", "--test", "t2-r1=tests/test_store.py::test_one")
+        self.holding("abc1234", "abc1235", "def5678")
         self.b("rule", tests, "confirm", where="inspector")
         self.settle()
         self.b("pick", code)
@@ -105,6 +107,7 @@ class OneOrder(Two):
         self.assertEqual((self.o(wo)["kind"], self.o(wo)["phase"]), ("one", "tests"))
         self.b("pick", wo)
         self.b("done", wo, "--commit", "abc1234", "--test", "t2-r1=tests/test_store.py::test_one")
+        self.holding("abc1234", "abc1235", "def5678")
         self.b("rule", wo, "confirm", where="inspector")
         self.assertEqual((self.o(wo)["status"], self.o(wo)["phase"]), ("picked", "code"), "tests accepted: the code next")
         self.b("done", wo, "--commit", "def5678")

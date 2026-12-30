@@ -71,11 +71,16 @@ def _crews(config):
 def _new(config, version, phase, who, now):
     """A version's item: each repository of the crews with the commit its branch is at (None: no commit there yet). Refused, before
     anything is written, where a repository has the tag at another commit: the kit never moves one."""
+    import spaces
     tag, repositories, taken = naming.version_tag(version), [], []
+    for name in config.spaces:                    # v2.0.0 (part 2, K1): none is left out of a version in silence
+        why = spaces.why_not(config, name)
+        if why:
+            raise board.Refused("sign: %s: put that right, or take its entry out of factory.toml, then sign again" % why)
     for path, (repo, branch) in sorted(_crews(config).items()):
         commit, there = _commit(repo, "refs/heads/" + branch), _commit(repo, "refs/tags/" + tag)
         if commit is None and not _empty(repo):
-            raise board.Refused("sign: %s has work, but the kit finds no commit on its branch %s: set the branch its trade has in "
+            raise board.Refused("sign: %s has work, but the kit finds no commit on its branch %s: set its space's `branch` in "
                                 "factory.toml, or make it there, then sign again" % (path, branch))
         if there and there != commit:
             taken.append(path)
