@@ -49,7 +49,7 @@ NO_EXEMPTION_RE = re.compile(r"\b(?:eval|source|hash|enable|alias)\b"
                              r"|[^\s(){};&|<>$\"']+\s*\(\s*\)", re.M)
 
 # The kit's pin for bash_scan.py; fence.bash_scan_sha256_prefix overrides it.
-BASH_SCAN_PIN = "8cd9807ed9c09b3c"
+BASH_SCAN_PIN = "76bcc2e4ce46b6f4"
 
 # The rule ids. Every refusal's first line carries one of these in square brackets.
 # the review of #43 (item 1, and the second review's findings 3 and 7): a `factory` command reads CLAUDECODE to tell an
@@ -82,7 +82,7 @@ INSTALLER_VALUES = ("-C", "--directory", "-p", "--project", "-n", "--name", "--p
 PIP_VALUES = ("-r", "--requirement", "-c", "--constraint", "-e", "--editable", "-i", "--index-url", "--extra-index-url", "-f", "--find-links",
               "--no-binary", "--only-binary", "--progress-bar", "-t", "--target", "--python", "--proxy", "--timeout", "--retries", "--cache-dir")
 PIP_PLAIN = ("-U", "--upgrade", "-q", "--quiet", "-v", "--verbose", "--pre", "--no-deps", "--no-cache-dir", "--no-input", "--no-index",
-             "--no-build-isolation", "--force-reinstall", "--disable-pip-version-check", "--ignore-installed", "-I", "--dry-run")
+             "--no-build-isolation", "--force-reinstall", "--disable-pip-version-check", "--ignore-installed", "-I", "--dry-run", "-y", "--yes")
 GIT_OPTIONS_WITH_VALUES = ("-C", "--git-dir", "--work-tree", "--namespace", "-c", "--config-env")
 ENV_SWITCHERS = ("sudo", "su", "runuser", "doas")    # each starts its command in an environment of its own
 # what starts a process outside the agent's session, so its parents are not the agent's (the second review of #43)
@@ -1392,8 +1392,8 @@ class Fence:
                     if not eq:
                         i += 1
                         value = args[i] if i < len(args) else ""
-                    if name in ("-t", "--target", "--python"):
-                        into.append(value)
+                    if name in ("-t", "--target", "--python"):       # an environment's python is a link out of it: its folder says where
+                        into.append(os.path.dirname(value) if name == "--python" and "/" in value else value)
                 elif name.startswith("-") and name not in PIP_PLAIN:
                     return None                              # --prefix, -Ut, an option cut short, a value that looks like one
                 else:
@@ -1419,8 +1419,8 @@ class Fence:
                     refuse(name, args)
                 file = next((i for i, a in enumerate(args) if not a.startswith("-")), None)
                 args = module_run(args) or (args[file:] if file is not None else [])       # pip's own file, or a module
-                if args:
-                    judge(args, "", cwd)
+                if args:                                     # `-m pip` is the pip beside the python it is said to
+                    judge(args, os.path.join(os.path.dirname(word), "pip") if "/" in word and args[0] == "pip" else "", cwd)
                 return
             if re.fullmatch(r"pip[0-9.]*", name):
                 name = "pip"
@@ -1442,7 +1442,9 @@ class Fence:
                 args = args[:at]
             if {"--help", "-h"} & set(args) or next((a for a in args if not a.startswith("-")), "") == "help":
                 return
-            if name == "pip" and "install" in args and plain(args) and (
+            if name == "uv" and args[:1] == ["pip"] and plain(args) and plain(args)[0]:       # `uv pip` that says where
+                name, args = "pip", args[1:]
+            if name == "pip" and {"install", "uninstall"} & set(args) and plain(args) and (
                     "--dry-run" in plain(args)[1] or not told and throwaway(word, args, cwd)):
                 return
             if "config" in args:

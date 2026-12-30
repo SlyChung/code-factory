@@ -732,9 +732,10 @@ ALWAYS_RECURSIVE = {"rg", "ag", "ack", "fd", "fdfind", "find", "tree", "du"}
 RUNNERS = {"conda", "mamba", "micromamba", "uv", "uvx", "poetry", "pdm", "pipenv", "pipx", "pixi"}
 BRACE_LIST = re.compile(r"\{[^{}'\"\s]*(?:,|\.\.)[^{}'\"\s]*\}")          # a word that bash makes several of
 XARGS_INSTALLERS = re.compile(r"(pip[0-9.]*|conda-env)$")          # and the runners
-# inline code that may start a process, by its calls (Python) or its words (the others, whose backticks run too)
-STARTS_PYTHON = re.compile(r"\bsubprocess\b(?=\s*[.,;\n]|\s+import\b|\s+as\b|\s*$)|popen\w*\s*\(|\b(?:system|exec\w*|posix_spawn\w*|spawn\w*)\s*\(|\bpty\s*\.", re.I)
-STARTS_OTHER = re.compile(r"child_process|popen|\bsystem\b|spawn|\bexec|`|%x|\bqx\b", re.I)
+# inline code whose calls start a process, for the rule on installs alone: a string of any other is text, never an install
+STARTS = {"python": re.compile(r"subprocess|popen|\bsystem\s*\(|\bexec[lv]\w*\s*\(|spawn|\bpty\b|__import__|import_module", re.I),
+          "node": re.compile(r"child_process|\bexecSync|\bexecFile|\bspawn", re.I),
+          None: re.compile(r"open3|popen|proc_open|passthru|\bsystem\b|exec\b|spawn|`|%x|\bqx\b", re.I)}
 RUNNER_FOLDERS = {"-C", "--directory", "--cwd"}
 RUNNER_VALUES = RUNNER_FOLDERS | {                            # take a value in each of them that has it
     "--python", "--with", "--with-requirements", "--with-editable", "--project", "-p", "--prefix", "--name", "--environment", "--env-file",
@@ -902,7 +903,7 @@ class Scanner:
             list(assigned), head.text, [bool(word.expanded) for word in args], self.text))
         self.assigned = None
 
-        if self.text and (name == "flock" or name in RUNNERS):
+        if self.text and name in RUNNERS:
             return cwd
         if name == "flock":                                  # its options, its lock file, then what it runs
             while args and args[0].raw.startswith("-"):
@@ -1181,6 +1182,8 @@ class Scanner:
                            "the code to a file and run it by name" % built.group(0).rstrip("( \t"))
         literals = [first or second for first, second in STRING_LITERAL.findall(code)]
         writes_something = bool(WRITE_TOKENS.search(code))
+        python = family in ("python", "ipython", "pypy")
+        starts = bool(STARTS["python" if python else family if family in STARTS else None].search(STRING_LITERAL.sub("''", code) if python else code))
 
         for literal in literals:
             if not literal or "\n" in literal:
@@ -1188,8 +1191,7 @@ class Scanner:
             if writes_something and re.search(r"\s", literal) and depth < MAX_DEPTH:
                 # a literal with spaces in code that shells out may itself be a command line
                 was = self.inline, self.text
-                self.inline, self.text = True, self.text or not (
-                    STARTS_PYTHON if family in ("python", "ipython", "pypy") else STARTS_OTHER).search(code)
+                self.inline, self.text = True, self.text or not starts
                 try:
                     self.scan_script(literal, cwd, depth + 1)
                 except Unparsable:

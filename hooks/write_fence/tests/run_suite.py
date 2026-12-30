@@ -743,6 +743,8 @@ def review_43b_owner_shell():
                           ("pixi global i", "pixi g i ruff"), ("a variable before run", "F=--frozen; uv $F run rm a"), ("pixi --color a", "pixi --color never a numpy"),
                           ("a program that installs", "python3 -c \"import subprocess; subprocess.run('pip install numpy', shell=True)\""),
                           ("one by os.system", "python3 -c \"import os; os.system('pip install numpy')\""), ("one of perl's", "perl -e 'system \"pip install numpy\"; unlink \"a\"'"),
+                          ("one by asyncio", "python3 -c \"import asyncio; asyncio.create_subprocess_shell('pip install numpy'); open('a', 'w')\""),
+                          ("uv pip into another", "uv pip install --python /srv/e/bin/python numpy"), ("another's python -m pip", "/srv/e/bin/python -m pip install numpy"),
                           ("a brace list", "pip {install,numpy}"), ("uv of one", "uv {run,rm} a"), ("pipenv --rm", "pipenv --rm"), ("pipenv --python", "pipenv --python 3.12"),
                           ("pipx upgrade-all", "pipx upgrade-all"), ("pixi reinstall", "pixi reinstall"), ("ensurepip", "python -m ensurepip --upgrade"),
                           ("poetry config with a value", "poetry config cache-dir /srv")):
@@ -758,6 +760,8 @@ def review_43b_owner_shell():
                           ("uv run on two lines", "uv run\\\n rm %s"),
                           ("uvx python", "uvx python -c \"open('%s', 'w')\""), ("uv tool run", "uv tool run --from x cp a %s"),
                           ("pipx run", "pipx run python -c \"open('%s', 'w')\""),
+                          ("flock in asyncio's", "python3 -c \"import asyncio; asyncio.create_subprocess_shell('flock -n l rm %s')\""),
+                          ("flock in ruby's", "ruby -e \"Open3.capture2('flock -n l rm %s'); File.write('a', 'b')\""),
                           ("uv run with a plain option", "uv run --frozen rm %s"), ("conda run in another folder", "conda run -n x --cwd /srv rm %s")):
             B("v2.0.0 part 2: a write out of the lane by %s is refused [%s]" % (name, agent), agent, cmd % P("planner/notes.md"), 2, "OUT_OF_LANE")
         for name, cmd in (("uv run with an option nobody listed", "uv run --some-option copy ls"), ("one joined to -C", "poetry -nC /srv run rm a"),
@@ -790,6 +794,12 @@ def review_43b_owner_shell():
                           ("flock -w10", "flock -w10 %s/l ls" % TMP),
                           ("a note of an install", "python3 -c \"open('%s/x', 'a').write('pip install numpy is asked for by order')\"" % TMP),
                           ("a page's edit that names one", "python3 - <<'E'\nopen('%s/x', 'w').write('the system: `pip install numpy` first'.replace('execute it', 'ask'))\nE" % TMP),
+                          ("a page's edit that says subprocess", "python3 - <<'E'\nopen('%s/x', 'w').write('a subprocess. '.replace('x y', 'pip install numpy is refused'))\nE" % TMP),
+                          ("a note beside a database", "python3 -c \"c.execute('select 1'); open('%s/x', 'w').write('pip install numpy is asked for')\"" % TMP),
+                          ("a note of node's", "node -e \"fs.writeFileSync('%s/x', 'pip install numpy is by order'); /x/.exec(s)\"" % TMP),
+                          ("a throwaway python -m pip", TMP + "/try/bin/python -m pip install numpy"),
+                          ("a throwaway pip uninstall", TMP + "/try/bin/pip uninstall -y numpy"),
+                          ("uv pip into a throwaway", "uv pip install --python " + TMP + "/try/bin/python numpy"),
                           ("a free descriptor", "exec {fd}>%s/l; ls" % TMP),
                           ("xargs uv run of a reader", "ls docs | xargs uv run grep -l kiln"),
                           ("uv with an option before another verb", "uv --some-option tree"),
@@ -3256,7 +3266,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_tracker)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3718
+CHECKS = 3740
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

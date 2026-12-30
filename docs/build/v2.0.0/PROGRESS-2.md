@@ -233,3 +233,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   no process is text, and no install; an installer's help is no install.
 - 2026-12-30, K2, review 36: 1 finding, fixed (1 fence check for each of two agents, failing before the fix): whether Python starts a process
   is read from its calls, not from any word in its text.
+- 2026-12-30, K2, review 37: 5 findings, all fixed (9 fence checks for each of two agents, failing before the fixes). Whether inline code
+  starts a process decides only whether an install in one of its strings is one, never what the lane rules read. A throwaway environment's
+  own `python -m pip`, its uninstall, and `uv pip` that names its python pass as its pip does.
