@@ -364,6 +364,13 @@ class ThePlan(Base):
             os.chmod(python, 0o755)
             got = self.refusals(self.plan(more='[ports]\nmcp = 9472\n[settings.mcp]\npython = "%s"\n' % python))
             self.assertEqual(any("needs the Python package mcp" in w for w in got), said, got)
+        os.makedirs(os.path.join(self.tmp, "mcp"))              # a folder of that name where the owner types it is not the package
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.tmp)
+        with open(python, "w") as h:
+            h.write("#!/bin/sh\n[ -d mcp ]\n")
+        got = self.refusals(self.plan(more='[ports]\nmcp = 9472\n[settings.mcp]\npython = "%s"\n' % python))
+        self.assertIn("needs the Python package mcp", " ".join(got))
 
     def test_a_release_this_kit_installs(self):
         self.assertIn("this kit installs no release named v2.0.0.1", self.refusals(self.plan(release="v2.0.0.1")))
@@ -582,6 +589,30 @@ class TheList(Base):
             n, told = len(lines), len(owner())
             self.assertEqual([look(t) - n for t in (300060.0, 300960.0)], [0, 1], "counted from there")
             self.assertEqual(len(owner()), told, "and the owner is not told of a millwright who just came")
+
+    def test_a_list_that_lies_still_while_nothing_can_be_typed(self):
+        """A permission prompt, or half a line in the millwright's input box: the reminder stays owed, and the owner hears of it all the same."""
+        import fleetagent
+        import lookout
+        import restarts
+        for watched in (None, {"agents": ["millwright"]}):
+            config = self.config()
+            together.first_folders(config)
+            together.write_state(config, {"begun": 1000.0})
+            for n in os.listdir(os.path.join(config.correspondence, config.owner_mailbox)):
+                os.remove(os.path.join(config.correspondence, config.owner_mailbox, n))
+            with open(os.path.join(together.folder(config), "step-one.md"), "w") as h:
+                h.write("x")
+            together.owe(config, h.name)          # an earlier letter that did not go in
+            with mock.patch.object(restarts, "keep_millwright", lambda *a: []), mock.patch.object(restarts, "was_running", lambda c: watched), \
+                    mock.patch.object(restarts, "watcher_down", lambda *a: None), \
+                    mock.patch.object(fleetagent, "poke", lambda *a, **k: "poke owed to millwright (busy)"):
+                for t in range(1060, 8000, 300):
+                    lookout.look(config, now=float(t), spawn=lambda c, kind: None, start=lambda: None, sessions={"toyworks-millwright"})
+            told = [n for n in os.listdir(os.path.join(config.correspondence, config.owner_mailbox)) if "still" in n]
+            self.assertEqual(len(told), 1, watched)
+            self.assertEqual("-go-on-" in together.owed(config), watched is not None, "the watcher tells of the others")
+            os.remove(together.still_path(config))
 
     def test_the_owner_s_command_counts_a_list_that_lay_still_anew(self):
         import repair

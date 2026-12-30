@@ -65,12 +65,13 @@ def look(config, now=None, spawn=None, start=None, sessions=None):
 
 def going_on(config, now, up, ours=False):
     """The millwright's list, where it lies still. `ours`: only the kit's own reminder, where a watcher tells of every other letter."""
+    if ours and "-go-on-" not in os.path.basename(together.owed(config) or "-go-on-"):
+        together.owe(config, None)                # an older one: the watcher tells of it
     if config.session(repair.millwright(config)) in up:
         together.go_on(config, now)
     else:
         together.woken(config, now)
-    if not ours or "-go-on-" in os.path.basename(together.owed(config) or ""):
-        together.tell_again(config, now)
+    together.tell_again(config, now)
 
 
 def looked(config, now, later, start, sessions):

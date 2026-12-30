@@ -275,3 +275,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   scanner knows which options of `rg`, `ag`, `ack` and `fd` take a word, also in letters that stand together (`rg -nA 3 x`), so it finds the folder searched.
 - 2026-12-30 part 6, K2, review 42: 3 findings, all fixed, each test failing first. A type written on to its option (`rg -tvue x`) is no pattern option, and how long
   the list lies still is counted from the millwright's last start, whoever started it.
+- 2026-12-30 part 6, K2, review 43: 2 findings, both fixed, each test failing first. The owner hears of a list that lies still also where the millwright's session
+  takes no line, and whether the MCP server's Python has its package is asked away from the folder the owner is in.

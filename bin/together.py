@@ -493,7 +493,7 @@ def refusals(plan, sessions=None, free=None, envs=None, kit=KIT):
     if config.mcp["enabled"]:
         python = os.path.expanduser(config.mcp["python"])
         try:
-            there = subprocess.run([python, "-c", "import mcp"], capture_output=True, timeout=60).returncode == 0
+            there = subprocess.run([python, "-c", "import mcp"], capture_output=True, timeout=60, cwd="/").returncode == 0
         except (OSError, subprocess.SubprocessError):
             there = False
         if not there:
@@ -1282,7 +1282,7 @@ def go_on(config, now):
     itself no more than that: a letter after QUIET, its line typed again each AGAIN, REMINDERS in all, the owner told at the second."""
     import repair
     st = read_state(config) or {}
-    if not going(config) or st.get("asked") or st.get("doing") or owed(config):
+    if not going(config) or st.get("asked") or st.get("doing"):
         return
     name = next_step(st)
     was = repair.read_json(still_path(config), None) or {}
@@ -1291,13 +1291,14 @@ def go_on(config, now):
         was = {"since": since, "from": was.get("from"), "n": 0, "t": since, "told": was.get("told")}
     if was["n"] >= REMINDERS or now < max(was["t"], was.get("told") or 0) + (AGAIN if was["n"] else QUIET):
         return
-    if not was.get("path") or not os.path.exists(was["path"]):         # it may have filed the first
+    other = owed(config) if "-go-on-" not in os.path.basename(owed(config) or "") else None       # one that did not go in yet says it too
+    if not other and (not was.get("path") or not os.path.exists(was["path"])):         # it may have filed the first
         was["path"] = repair.letter(config, repair.millwright(config), "go-on-%s" % name, "The list waits at the step %s" % name,
                                     "a reply: once the list is done, or what stops it", "Nothing of the list has moved for a while. Once what "
                                     "stopped it is mended, or if nothing did: `factory step next`.")
     was.update(n=was["n"] + 1, t=now)
     repair.write_json(still_path(config), was)
-    if was["path"]:
+    if was.get("path") and not other:
         owe(config, was["path"])
     if was["n"] == 2:
         tell(config, "put-together-still", "Putting the factory together lies still at: %s" % name, "The step `%s` is next, and the millwright has "
