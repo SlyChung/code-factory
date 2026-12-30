@@ -150,12 +150,12 @@ KIT_PAGES = ("tests/test_agents.py", "tests/test_method_mail.py", "tests/test_v1
 EVERY_DOOR = ("bin/tests/test_v20_halt_door.py",)
 TEST_FILES = ("tests/test_test_names.py", "tests/test_v22_1_fast_tests.py")
 COVERS = {
-    "agents": KIT_PAGES + ("tests/test_upgrades.py", "bin/tests/test_v19_6_probe.py"),
+    "agents": KIT_PAGES + ("bin/tests/test_v19_6_probe.py",),
     "method": KIT_PAGES,
     "mail": KIT_PAGES,
     "examples": ("tests/test_v20_names.py", "tests/test_toy_factory.py"),
     "docs": ("tests/test_agents.py", "tests/test_public_docs.py"),
-    "upgrades": ("tests/test_upgrades.py", "bin/tests/test_v20_install.py"),
+    "upgrades": ("bin/tests/test_v2_0_0_versions.py", "bin/tests/test_v20_install.py"),
     "run_tests.py": ("tests/test_run_tests.py", "tests/test_v20_2_test_command.py", "tests/test_v22_1_fast_tests.py"),
     ".github": ("tests/test_v22_1_fast_tests.py",),
 }

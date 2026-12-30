@@ -1,76 +1,14 @@
-"""Checks on upgrades/: each release's manifest, what the millwright installs inside the update window (V8).
-
-A manifest is generic: it names agents by type and paths by placeholder, never a project. The test that matters is the
-round trip: a factory made fresh at this release, by `factory init` and `factory new trade`, already holds everything
-the manifest asks for, so `factory verify` would pass on it, and an older factory that gets those files is the same.
+"""Checks on the first generation's part of the CHANGELOG, which stays as it stood: each release's entry and its table row, and
+two of the kit's own rules (every setting documented, one loop and one folder). Its `upgrades/` files are gone (v2.0.0, K6).
 """
 import os
-import shutil
-import subprocess
 import re
 import sys
-import tempfile
-import tomllib
 import unittest
 
 from test_agents import REPO
 
-UPGRADES = REPO / "upgrades"
 BIN = REPO / "bin"
-
-
-class TestManifests(unittest.TestCase):
-    def test_v10_exists_and_names_itself(self):
-        with open(UPGRADES / "v10.toml", "rb") as h:
-            manifest = tomllib.load(h)
-        self.assertEqual(manifest["release"], "v10")
-        self.assertTrue(manifest["change"])
-
-    def test_kit_files_are_checked_by_content_not_a_string_in_them(self):
-        with open(UPGRADES / "v10.toml", "rb") as h:
-            manifest = tomllib.load(h)
-        for change in manifest["change"]:
-            if "/.claude/agents/" in change["path"]:
-                with self.subTest(path=change["path"]):
-                    self.assertEqual(change["check"], "same_as")
-                    self.assertTrue((REPO / change["expect"]).is_file())
-
-    def test_every_manifest_names_agents_by_type_only(self):
-        for path in sorted(UPGRADES.glob("*.toml")):
-            with open(path, "rb") as h:
-                manifest = tomllib.load(h)
-            self.assertEqual(manifest["release"], path.stem)
-            for n, change in enumerate(manifest["change"], 1):
-                with self.subTest(manifest=path.name, change=n):
-                    picks = change.get("agents", "*")
-                    for pick in picks if isinstance(picks, list) else [picks]:
-                        self.assertTrue(pick == "*" or pick.startswith("type:"), "a manifest never names a stem: %r" % pick)
-
-
-class TestReleaseNames(unittest.TestCase):
-    """v14.2, K1: a release is vN or vN.M; the CHANGELOG's table and the manifests use those names, in release order."""
-
-    def fleetkit(self):
-        sys.path.insert(0, str(BIN))
-        import fleetkit
-        return fleetkit
-
-    def test_the_changelog_table_is_newest_first_by_release(self):
-        fleetkit = self.fleetkit()
-        rows = [l.strip().strip("|").split("|")[0].strip() for l in (REPO / "CHANGELOG.md").read_text().splitlines()
-                if l.startswith("| v")]
-        self.assertTrue(rows)
-        for name in rows:
-            with self.subTest(row=name):
-                self.assertTrue(fleetkit.RELEASE.match(name))
-        self.assertEqual(rows, sorted(rows, key=fleetkit.number, reverse=True))
-        self.assertEqual(len(rows), len(set(rows)))
-
-    def test_every_manifest_is_named_for_a_release(self):
-        fleetkit = self.fleetkit()
-        for path in sorted(UPGRADES.glob("*.toml")):
-            with self.subTest(manifest=path.name):
-                self.assertTrue(fleetkit.RELEASE.match(path.name[:-len(".toml")]))
 
 
 class TestChangelogV11(unittest.TestCase):
@@ -105,10 +43,6 @@ class TestChangelogV11(unittest.TestCase):
             with self.subTest(needle=needle):
                 self.assertIn(needle, self.entry)
 
-    def test_no_manifest_for_v11(self):
-        # the brief: no upgrades/v11.toml unless agents' files change; the charters are kit pages the agents import
-        self.assertFalse((REPO / "upgrades" / "v11.toml").exists())
-
 
 class TestChangelogV12(unittest.TestCase):
     """K5: the v12 release's CHANGELOG entry: `factory check vault`."""
@@ -142,10 +76,6 @@ class TestChangelogV12(unittest.TestCase):
                        "component: vault", "the owner's call of 2026-11-01", "never claims", "FIFO"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, self.entry)
-
-    def test_no_manifest_for_v12(self):
-        # the brief: upgrades/v12.toml only if agents' files change; the charters are kit pages the agents import
-        self.assertFalse((REPO / "upgrades" / "v12.toml").exists())
 
 
 class TestChangelogV13(unittest.TestCase):
@@ -184,9 +114,6 @@ class TestChangelogV13(unittest.TestCase):
                        "supersedes"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, self.entry)
-
-    def test_no_manifest_for_v13(self):
-        self.assertFalse((REPO / "upgrades" / "v13.toml").exists())
 
 
 class TestChangelogV14(unittest.TestCase):
@@ -263,9 +190,6 @@ class TestChangelogV14_2(unittest.TestCase):
             with self.subTest(needle=needle):
                 self.assertIn(needle.lower(), self.flat.lower())
 
-    def test_no_manifest_for_v14_2(self):
-        self.assertFalse((REPO / "upgrades" / "v14.2.toml").exists())
-
 
 class TestChangelogV15(unittest.TestCase):
     """The v15 release's CHANGELOG entry: token efficiency. No agent's files change; agents restart for protocol v1.4."""
@@ -300,9 +224,6 @@ class TestChangelogV15(unittest.TestCase):
             with self.subTest(needle=needle):
                 self.assertIn(needle.lower(), self.flat.lower())
 
-    def test_no_manifest_for_v15(self):
-        self.assertFalse((UPGRADES / "v15.toml").exists())
-
 
 class TestChangelogV15_1(unittest.TestCase):
     """The v15.1 point release's CHANGELOG entry: the Efficiency source crashed on a real board. A fix, no new
@@ -335,9 +256,6 @@ class TestChangelogV15_1(unittest.TestCase):
                        "no `upgrades/v15.1.toml`", "`factory apply kit v15.1`"):
             with self.subTest(needle=needle):
                 self.assertIn(needle.lower(), self.flat.lower())
-
-    def test_no_manifest_for_v15_1(self):
-        self.assertFalse((UPGRADES / "v15.1.toml").exists())
 
 
 class TestChangelogV15_2(unittest.TestCase):
@@ -374,9 +292,6 @@ class TestChangelogV15_2(unittest.TestCase):
             with self.subTest(needle=needle):
                 self.assertIn(needle.lower(), self.flat.lower())
 
-    def test_no_manifest_for_v15_2(self):
-        self.assertFalse((UPGRADES / "v15.2.toml").exists())
-
 
 class TestChangelogV15_3(unittest.TestCase):
     """The v15.3 point release's CHANGELOG entry: the dashboard shows the release installed, from the record of installs.
@@ -409,9 +324,6 @@ class TestChangelogV15_3(unittest.TestCase):
                        "`factory apply kit v15.3`", "restart the monitor's collector"):
             with self.subTest(needle=needle):
                 self.assertIn(needle.lower(), self.flat.lower())
-
-    def test_no_manifest_for_v15_3(self):
-        self.assertFalse((UPGRADES / "v15.3.toml").exists())
 
 
 class TestChangelogV15_4(unittest.TestCase):
@@ -484,9 +396,6 @@ class TestChangelogV16(unittest.TestCase):
         steps = [l for l in self.entry.split("### Upgrading from v15", 1)[1].splitlines() if l[:3].rstrip(". ").isdigit()]
         self.assertEqual([int(l.split(".", 1)[0]) for l in steps], [1, 2, 3, 4, 5, 6, 7], "one list, in order")
 
-    def test_no_manifest_for_v16(self):
-        self.assertFalse((UPGRADES / "v16.toml").exists())
-
 
 class TestChangelogV16_1(unittest.TestCase):
     """v16.1: the waiting graph you can read, and token bars that show how much. No agent's files change: no manifest."""
@@ -518,9 +427,6 @@ class TestChangelogV16_1(unittest.TestCase):
                        "`factory apply kit v16.1`", "`factory verify`", "restart the monitor", "no `upgrades/v16.1.toml`"):
             with self.subTest(needle=needle):
                 self.assertIn(needle.lower(), self.flat.lower())
-
-    def test_no_manifest_for_v16_1(self):
-        self.assertFalse((UPGRADES / "v16.1.toml").exists())
 
 
 class TestChangelogV17_5(unittest.TestCase):
@@ -612,18 +518,6 @@ class TestChangelogV18_7(unittest.TestCase):
         self.assertEqual(at, sorted(at))
 
 
-class TestManifestV18_7(unittest.TestCase):
-    def test_by_type_for_every_page_whose_words_change(self):
-        data = tomllib.loads((UPGRADES / "v18.7.toml").read_text())
-        self.assertEqual(data["closes"], [])
-        got = [(c["agents"], c["check"], c["path"], c["expect"]) for c in data["change"]]
-        for kind in ("vault", "orchestrator", "inspector", "trade", "millwright"):
-            with self.subTest(kind=kind):
-                self.assertIn(("type:%s" % kind, "first_line", "{dir}/CLAUDE.md", "@{roots}/{stem}.md"), got)
-        for c in data["change"]:
-            self.assertTrue(c["agents"].startswith("type:"), "agents by type only")
-
-
 class TestChangelogV18_6(unittest.TestCase):
     """v18.6: ready to be read by strangers (claude_code_dev's V18.6 brief, its release section). From main after v18.3,
     beside v18.4 and v18.5, which are not merged yet: whichever merges second places its entry by number."""
@@ -643,7 +537,6 @@ class TestChangelogV18_6(unittest.TestCase):
     def test_nothing_an_agent_or_a_factory_does_changes(self):
         self.assertIn("Nothing an agent or a factory does changes", self.flat)
         self.assertIn("no `upgrades/v18.6.toml`", self.flat)
-        self.assertFalse((UPGRADES / "v18.6.toml").exists())
 
     def test_the_defaults_section_says_there_are_none(self):
         part = " ".join(self.entry.split("### Defaults one edit can undo", 1)[-1].split("###", 1)[0].split())
@@ -699,22 +592,6 @@ class TestChangelogV18_5(unittest.TestCase):
         self.assertIn("does not say whether either fires for a session nobody is attached to", self.flat)
 
 
-class TestManifestV18_5(unittest.TestCase):
-    def test_by_type_pages_charters_and_every_type_s_settings(self):
-        data = tomllib.loads((UPGRADES / "v18.5.toml").read_text())
-        self.assertEqual(data["closes"], [])
-        got = [(c["agents"], c["check"], c["path"], c.get("event"), c["expect"]) for c in data["change"]]
-        for kind in ("vault", "trade", "inspector"):
-            self.assertIn(("type:%s" % kind, "first_line", "{dir}/CLAUDE.md", None, "@{roots}/{stem}.md"), got)
-        hook = "python3 {hooks}/permission_record/record.py --config {config} {stem}"
-        for kind in ("vault", "orchestrator", "inspector", "trade", "millwright"):
-            for event in ("PermissionDenied", "Notification", "SessionStart", "SessionEnd"):    # the review of #39
-                with self.subTest(kind=kind, event=event):
-                    self.assertIn(("type:%s" % kind, "settings_hook", "{dir}/.claude/settings.json", event, hook), got)
-        for c in data["change"]:
-            self.assertTrue(c["agents"].startswith("type:"), "agents by type only")
-
-
 class TestChangelogV18_4(unittest.TestCase):
     """v18.4: fewer trips to the owner, and more done in each one (claude_code_dev's V18.4 brief and its addendum,
     their release sections), with the review of #36's follow-ups."""
@@ -759,18 +636,6 @@ class TestChangelogV18_4(unittest.TestCase):
     def test_the_table_row(self):
         self.assertRegex(self.text, r"(?m)^\| v18\.4 \| at the tag \| Fewer trips to the owner, and more done in each "
                                     r"one \| console \| proposed \|$")
-
-
-class TestManifestV18_4(unittest.TestCase):
-    def test_the_trade_s_and_the_vault_s_pages_by_type(self):
-        data = tomllib.loads((UPGRADES / "v18.4.toml").read_text())
-        self.assertEqual(data["closes"], [])
-        self.assertEqual([(c["agents"], c["check"], c["path"], c["expect"]) for c in data["change"]], [
-            ("type:trade", "first_line", "{dir}/CLAUDE.md", "@{roots}/{stem}.md"),
-            ("type:trade", "same_as", "{dir}/.claude/agents/implementation.md", "agents/trade/implementation.md"),
-            ("type:vault", "first_line", "{dir}/CLAUDE.md", "@{roots}/{stem}.md"),
-            ("type:vault", "same_as", "{dir}/.claude/skills/gap-hunt/SKILL.md", "agents/vault/skills/gap-hunt/SKILL.md"),
-            ("type:vault", "same_as", "{dir}/.claude/agents/mail-clerk.md", "agents/vault/mail-clerk.md")])
 
 
 class TestChangelogV18_3(unittest.TestCase):
@@ -820,19 +685,6 @@ class TestChangelogV18_3(unittest.TestCase):
             self.assertIn(name, row)
 
 
-class TestManifestV18_3(unittest.TestCase):
-    def test_the_charter_the_two_definitions_and_the_two_allow_lines_by_type(self):
-        data = tomllib.loads((UPGRADES / "v18.3.toml").read_text())
-        self.assertEqual(data["closes"], [])
-        self.assertEqual([(c["agents"], c["check"], c["path"]) for c in data["change"]], [
-            ("type:vault", "first_line", "{dir}/CLAUDE.md"),
-            ("type:vault", "same_as", "{dir}/.claude/agents/scribe.md"),
-            ("type:vault", "same_as", "{dir}/.claude/agents/mail-clerk.md"),
-            ("type:vault", "contains", "{dir}/.claude/settings.json"),
-            ("type:vault", "contains", "{dir}/.claude/settings.json")])
-        self.assertEqual([c["expect"] for c in data["change"][3:]], ['"Agent(scribe)"', '"Agent(mail-clerk)"'])
-
-
 class TestChangelogV18_2(unittest.TestCase):
     """v18.2: the kit holds the stages and the board's task states, and the orchestrator runs per task
     (claude_code_dev's V18.2 brief, its release section)."""
@@ -871,14 +723,6 @@ class TestChangelogV18_2(unittest.TestCase):
                                     r"states, and the orchestrator runs per task \| kit \| proposed \|$")
 
 
-class TestManifestV18_2(unittest.TestCase):
-    def test_the_four_charters_by_type_and_closes_nothing(self):
-        data = tomllib.loads((UPGRADES / "v18.2.toml").read_text())
-        self.assertEqual(data["closes"], [])
-        self.assertEqual([(c["agents"], c["check"]) for c in data["change"]],
-                         [("type:%s" % t, "first_line") for t in ("orchestrator", "vault", "inspector", "trade")])
-
-
 class TestChangelogV18_1(unittest.TestCase):
     """v18.1: an install the millwright can finish, and the owner never fixes by hand (claude_code_dev's V18.1 brief)."""
 
@@ -901,13 +745,6 @@ class TestChangelogV18_1(unittest.TestCase):
     def test_the_table_row(self):
         self.assertRegex(self.text, r"(?m)^\| v18\.1 \| at the tag \| An install the millwright can finish, and the "
                                     r"owner never fixes by hand \| kit \| proposed \|$")
-
-
-class TestManifestV18_1(unittest.TestCase):
-    def test_the_millwright_s_charter_by_type_and_closes_nothing(self):
-        data = tomllib.loads((UPGRADES / "v18.1.toml").read_text())
-        self.assertEqual(data["closes"], [])
-        self.assertEqual([(c["agents"], c["check"]) for c in data["change"]], [("type:millwright", "first_line")])
 
 
 class TestChangelogV18(unittest.TestCase):
@@ -958,9 +795,6 @@ class TestChangelogV18(unittest.TestCase):
         self.assertRegex(line, r"^2026-11-23 factory: v18 \| The release the first factory installs, carrying v17\.1 to "
                                r"v17\.11 \| kind: not mail \(kit\) \| status: in force$")
 
-    def test_no_manifest(self):
-        self.assertFalse((UPGRADES / "v18.toml").exists(), "the walk's manifests hold every change")
-
 
 class TestChangelogV17_11(unittest.TestCase):
     """v17.11: the dashboard reads top to bottom again. The monitor only: no agent's file changes, so no manifest."""
@@ -995,9 +829,6 @@ class TestChangelogV17_11(unittest.TestCase):
                        "#31's follow-ups", "Q26"):
             with self.subTest(needle=needle):
                 self.assertIn(needle.lower(), self.flat.lower())
-
-    def test_no_manifest(self):
-        self.assertFalse((UPGRADES / "v17.11.toml").exists(), "no agent's file changes")
 
 
 class TestChangelogV17_10(unittest.TestCase):
@@ -1037,20 +868,6 @@ class TestChangelogV17_10(unittest.TestCase):
                 self.assertIn(needle.lower(), self.flat.lower())
 
 
-class TestManifestV17_10(unittest.TestCase):
-    def manifest(self):
-        with open(UPGRADES / "v17.10.toml", "rb") as h:
-            return tomllib.load(h)
-
-    def test_three_charters_by_type_and_closes_empty(self):
-        m = self.manifest()
-        self.assertEqual(m["release"], "v17.10")
-        self.assertEqual(m["closes"], [])
-        changes = {(c["agents"], c["path"], c["check"], c["expect"]) for c in m["change"]}
-        self.assertEqual(changes, {("type:" + kind, "{dir}/CLAUDE.md", "first_line", "@{roots}/{stem}.md")
-                                   for kind in ("trade", "inspector", "millwright")})
-
-
 class TestChangelogV17_9(unittest.TestCase):
     """v17.9: the dashboard counts compactions and idle wake-ups, and a run request can replace a waiting one. Every
     type's settings gain the PostCompact hook; the trade's, the inspector's and the millwright's charters change."""
@@ -1085,58 +902,6 @@ class TestChangelogV17_9(unittest.TestCase):
                        "`factory apply settings`", "restart", "`upgrades/v17.9.toml`", "nothing is backfilled"):
             with self.subTest(needle=needle):
                 self.assertIn(needle.lower(), self.flat.lower())
-
-
-class TestManifestV17_9(unittest.TestCase):
-    TYPES = ("vault", "orchestrator", "inspector", "trade", "millwright")
-
-    def manifest(self):
-        with open(UPGRADES / "v17.9.toml", "rb") as h:
-            return tomllib.load(h)
-
-    def test_the_hook_for_every_type_three_charters_and_closes(self):
-        m = self.manifest()
-        self.assertEqual(m["release"], "v17.9")
-        self.assertEqual(m["closes"], [], "the kit cannot name a factory's letter: OPEN.md, Q25")
-        changes = {(c["agents"], c["path"], c["check"], c.get("event"), c["expect"]) for c in m["change"]}
-        for kind in self.TYPES:
-            self.assertIn(("type:" + kind, "{dir}/.claude/settings.json", "settings_hook", "PostCompact",
-                           "python3 {hooks}/compact_record/record.py --config {config} {stem}"), changes)
-        for kind in ("trade", "inspector", "millwright"):
-            self.assertIn(("type:" + kind, "{dir}/CLAUDE.md", "first_line", None, "@{roots}/{stem}.md"), changes)
-        self.assertEqual(len(changes), 8)
-
-    def test_a_fresh_factory_already_holds_what_v17_9_installs(self):
-        tmp = os.path.realpath(tempfile.mkdtemp(prefix="upgrades-v17-9-"))
-        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
-        root = os.path.join(tmp, "Toyworks")
-        os.makedirs(os.path.join(root, "shop"))
-        env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "FACTORY_TOML")}
-        env.update(HOME=tmp, TZ="UTC")
-
-        def run(*args, cwd=root):
-            r = subprocess.run([str(BIN / "factory")] + list(args), cwd=cwd, env=env, capture_output=True, text=True,
-                               timeout=120, stdin=subprocess.DEVNULL)
-            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        run("init", "--yes")
-        toml = os.path.join(root, "factory", "factory.toml")
-        with open(toml, "a") as h:
-            h.write('\n[agents.wright]\ntype = "millwright"\ndir = "wright"\n')
-        run("init", "--yes")
-        env["FACTORY_TOML"] = toml
-        run("new", "trade", "shop", "--dir", "shop", "--apply")
-        sys.path.insert(0, str(BIN))
-        sys.path.insert(0, str(REPO / "hooks"))
-        import factory_config
-        import fleetkit
-        config = factory_config.load(toml)
-        changes = fleetkit.expand(config, self.manifest())
-        self.assertEqual({config.agents[c["agent"]]["type"] for c in changes},
-                         set(self.TYPES) - {"orchestrator"})  # v19.3 (K10): a fresh factory has no orchestrator
-        for change in changes:
-            with self.subTest(agent=change["agent"], what=change["what"]):
-                self.assertIsNone(fleetkit.read_back(change))
-        self.assertTrue(os.path.isdir(os.path.join(config.correspondence, config.layout["runs"], "withdrawn")))
 
 
 class TestChangelogV17_8(unittest.TestCase):
@@ -1182,57 +947,6 @@ class TestChangelogV17_8(unittest.TestCase):
                 "`factory apply kit v17.8`", "`factory apply settings`", "restart", "`upgrades/v17.8.toml`"):
             with self.subTest(needle=needle):
                 self.assertIn(needle.lower(), self.flat.lower())
-
-
-class TestManifestV17_8(unittest.TestCase):
-    TYPES = ("vault", "orchestrator", "inspector", "trade")
-
-    def manifest(self):
-        with open(UPGRADES / "v17.8.toml", "rb") as h:
-            return tomllib.load(h)
-
-    def test_four_charters_two_windows_four_hooks_by_type_and_closes_nothing(self):
-        m = self.manifest()
-        self.assertEqual((m["release"], m["closes"]), ("v17.8", []))
-        changes = {(c["agents"], c["path"], c["check"], c.get("event") or c.get("key"), c["expect"]) for c in m["change"]}
-        for kind in self.TYPES:
-            self.assertIn(("type:" + kind, "{dir}/CLAUDE.md", "first_line", None, "@{roots}/{stem}.md"), changes)
-            self.assertIn(("type:" + kind, "{dir}/.claude/settings.json", "settings_hook", "PreCompact",
-                           "python3 {hooks}/compact_keep/keep.py " + kind), changes)
-        for kind in ("orchestrator", "inspector"):
-            self.assertIn(("type:" + kind, "{dir}/.claude/settings.json", "settings_value", "autoCompactWindow", "{context}"),
-                          changes)
-        self.assertEqual(len(changes), 10)
-
-    def test_a_fresh_factory_already_holds_what_v17_8_installs(self):
-        tmp = os.path.realpath(tempfile.mkdtemp(prefix="upgrades-v17-8-"))
-        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
-        root = os.path.join(tmp, "Toyworks")
-        os.makedirs(os.path.join(root, "shop"))
-        env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "FACTORY_TOML")}
-        env.update(HOME=tmp, TZ="UTC")
-
-        def run(*args, cwd=root):
-            r = subprocess.run([str(BIN / "factory")] + list(args), cwd=cwd, env=env, capture_output=True, text=True,
-                               timeout=120, stdin=subprocess.DEVNULL)
-            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        run("init", "--yes")
-        toml = os.path.join(root, "factory", "factory.toml")
-        env["FACTORY_TOML"] = toml
-        run("new", "trade", "shop", "--dir", "shop", "--apply")
-        sys.path.insert(0, str(BIN))
-        sys.path.insert(0, str(REPO / "hooks"))
-        import factory_config
-        import fleetkit
-        config = factory_config.load(toml)
-        changes = fleetkit.expand(config, self.manifest())
-        self.assertEqual({config.agents[c["agent"]]["type"] for c in changes},
-                         set(self.TYPES) - {"orchestrator"})  # v19.3 (K10): a fresh factory has no orchestrator
-        for change in changes:
-            with self.subTest(agent=change["agent"], what=change["what"]):
-                self.assertIsNone(fleetkit.read_back(change))
-        windows = {config.agents[c["agent"]]["type"]: c["want"] for c in changes if c["check"] == "settings_value"}
-        self.assertEqual(windows, {"inspector": 200000})
 
 
 class TestChangelogV17_7(unittest.TestCase):
@@ -1281,25 +995,6 @@ class TestChangelogV17_7(unittest.TestCase):
                 "`factory apply kit v17.7`", "restart", "`upgrades/v17.7.toml`"):
             with self.subTest(needle=needle):
                 self.assertIn(needle.lower(), self.flat.lower())
-
-
-class TestManifestV17_7(unittest.TestCase):
-    def test_four_charters_by_type_and_closes_nothing(self):
-        with open(UPGRADES / "v17.7.toml", "rb") as h:
-            manifest = tomllib.load(h)
-        self.assertEqual(manifest["release"], "v17.7")
-        self.assertEqual(manifest["closes"], [])
-        self.assertEqual({c["agents"] for c in manifest["change"]},
-                         {"type:orchestrator", "type:trade", "type:inspector", "type:vault"})
-        changes = {(c["agents"], c["path"], c["check"], c["expect"]) for c in manifest["change"]}
-        for kind in ("orchestrator", "trade", "inspector", "vault"):
-            self.assertIn(("type:" + kind, "{dir}/CLAUDE.md", "first_line", "@{roots}/{stem}.md"), changes)
-        # the review of #27: the vault's readers read its pages only; the vault names no model at the spawn
-        for name in ("reader", "second-reader"):
-            self.assertIn(("type:vault", "{dir}/.claude/agents/%s.md" % name, "same_as", "agents/vault/%s.md" % name),
-                          changes)
-        self.assertIn(("type:vault", "{dir}/.claude/settings.json", "contains", '"Agent(model:*)"'), changes)
-        self.assertEqual(len(changes), 7)
 
 
 class TestChangelogV17_6(unittest.TestCase):
@@ -1352,61 +1047,6 @@ class TestChangelogV17_6(unittest.TestCase):
                 self.assertIn(needle.lower(), self.flat.lower())
 
 
-class TestManifestV17_6(unittest.TestCase):
-    """v17.6: the vault's two readers and the trade's and the inspector's scout, their definitions and skills, the
-    settings that allow them, and the three charters, by type; closes nothing."""
-
-    def setUp(self):
-        with open(UPGRADES / "v17.6.toml", "rb") as h:
-            self.manifest = tomllib.load(h)
-        self.changes = {(c["agents"], c["path"], c["check"], c["expect"]) for c in self.manifest["change"]}
-
-    def test_by_type_and_closes_nothing(self):
-        self.assertEqual(self.manifest["release"], "v17.6")
-        self.assertEqual(self.manifest["closes"], [])
-        self.assertEqual({c["agents"] for c in self.manifest["change"]}, {"type:vault", "type:trade", "type:inspector"})
-
-    def test_each_definition_and_skill_is_the_kit_s_file(self):
-        for kind, name, source in (("vault", "reader", "agents/vault/reader.md"),
-                                   ("vault", "second-reader", "agents/vault/second-reader.md"),
-                                   ("trade", "scout", "agents/trade/scout.md"),
-                                   ("trade", "test-maker", "agents/trade/test-maker.md"),
-                                   ("inspector", "scout", "agents/trade/scout.md")):
-            with self.subTest(kind=kind, name=name):
-                self.assertIn(("type:" + kind, "{dir}/.claude/agents/%s.md" % name, "same_as", source), self.changes)
-                if source != "agents/vault/second-reader.md":     # v19.3 (K5): the planner's now, its own file
-                    self.assertTrue((REPO / source).is_file())
-        for kind, skill in (("vault", "gap-hunt"), ("trade", "tests-stage")):
-            source = "agents/%s/skills/%s/SKILL.md" % (kind, skill)
-            with self.subTest(skill=skill):
-                self.assertIn(("type:" + kind, "{dir}/.claude/skills/%s/SKILL.md" % skill, "same_as", source), self.changes)
-                self.assertTrue((REPO / source).is_file())
-
-    def test_the_settings_that_allow_them(self):
-        for kind, text in (("vault", '"Agent(second-reader)"'), ("vault", '"Agent(fork)"'),
-                           ("vault", '"CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"'),
-                           ("trade", '"Agent(scout)"'), ("inspector", '"Agent(scout)"')):
-            with self.subTest(kind=kind, text=text):
-                self.assertIn(("type:" + kind, "{dir}/.claude/settings.json", "contains", text), self.changes)
-                if text != '"Agent(second-reader)"':       # v19.3 (K5): the vault's no longer; the planner's allows it
-                    self.assertIn(text, (REPO / "agents" / kind / "settings.template.json").read_text())
-
-    def test_the_three_charters_through_their_import(self):
-        for kind in ("vault", "trade", "inspector"):
-            self.assertIn(("type:" + kind, "{dir}/CLAUDE.md", "first_line", "@{roots}/{stem}.md"), self.changes)
-
-
-class TestManifestV17_5(unittest.TestCase):
-    def test_the_orchestrator_by_type_and_closes_nothing(self):
-        with open(UPGRADES / "v17.5.toml", "rb") as h:
-            manifest = tomllib.load(h)
-        self.assertEqual(manifest["release"], "v17.5")
-        self.assertEqual(manifest["closes"], [])
-        self.assertEqual({c["agents"] for c in manifest["change"]}, {"type:orchestrator"})
-        self.assertEqual({(c["path"], c["check"], c["expect"]) for c in manifest["change"]},
-                         {("{dir}/CLAUDE.md", "first_line", "@{roots}/{stem}.md")})
-
-
 class TestChangelogV17_4(unittest.TestCase):
     """v17.4: the millwright's rules are the kit's to write, it wakes for its mail, and issues has a middle state. The
     millwright's and the vault's charters change: upgrades/v17.4.toml, by type, with an empty `closes`."""
@@ -1454,17 +1094,6 @@ class TestChangelogV17_4(unittest.TestCase):
                 "`factory up`", "restart the monitor", "`factory check`", "`upgrades/v17.4.toml`"):
             with self.subTest(needle=needle):
                 self.assertIn(needle.lower(), self.flat.lower())
-
-
-class TestManifestV17_4(unittest.TestCase):
-    def test_the_millwright_and_the_vault_by_type_and_closes_nothing(self):
-        with open(UPGRADES / "v17.4.toml", "rb") as h:
-            manifest = tomllib.load(h)
-        self.assertEqual(manifest["release"], "v17.4")
-        self.assertEqual(manifest["closes"], [])
-        self.assertEqual({c["agents"] for c in manifest["change"]}, {"type:millwright", "type:vault"})
-        self.assertEqual({(c["path"], c["check"], c["expect"]) for c in manifest["change"]},
-                         {("{dir}/CLAUDE.md", "first_line", "@{roots}/{stem}.md")})
 
 
 class TestChangelogV17_3(unittest.TestCase):
@@ -1521,24 +1150,6 @@ class TestChangelogV17_3(unittest.TestCase):
                 self.assertIn(needle.lower(), self.flat.lower())
 
 
-class TestManifestV17_3(unittest.TestCase):
-    def test_the_millwright_and_the_inspector_by_type_and_closes_nothing(self):
-        with open(UPGRADES / "v17.3.toml", "rb") as h:
-            manifest = tomllib.load(h)
-        self.assertEqual(manifest["release"], "v17.3")
-        self.assertEqual(manifest["closes"], [], "the kit can't name a factory's letters")
-        self.assertEqual({c["agents"] for c in manifest["change"]}, {"type:millwright", "type:inspector"})
-        self.assertEqual({(c["path"], c["check"], c["expect"]) for c in manifest["change"]},
-                         {("{dir}/CLAUDE.md", "first_line", "@{roots}/{stem}.md")})
-        sys.path.insert(0, str(REPO / "bin"))
-        import fleetkit
-        real = fleetkit.lib
-        try:
-            self.assertEqual(fleetkit.closes_list(manifest["closes"], "v17.3"), [])
-        finally:
-            fleetkit.lib = real
-
-
 class TestChangelogV17_2(unittest.TestCase):
     """v17.2: the Efficiency screen by activity, a table per release, and a Design screen. Monitor only: no agent's
     files change, so there is no upgrades/v17.2.toml."""
@@ -1573,9 +1184,6 @@ class TestChangelogV17_2(unittest.TestCase):
                        "`factory verify`", "restart the monitor"):
             with self.subTest(needle=needle):
                 self.assertIn(needle.lower(), self.flat.lower())
-
-    def test_no_manifest(self):
-        self.assertFalse((UPGRADES / "v17.2.toml").exists())
 
 
 class TestChangelogV17_1(unittest.TestCase):
@@ -1636,49 +1244,6 @@ class TestChangelogV17_1(unittest.TestCase):
         self.assertEqual(at, sorted(at), "in order")
 
 
-class TestManifestV17_1(unittest.TestCase):
-    def test_it_names_every_type_and_reads_the_import_back(self):
-        with open(UPGRADES / "v17.1.toml", "rb") as h:
-            manifest = tomllib.load(h)
-        self.assertEqual(manifest["release"], "v17.1")
-        self.assertEqual({c["agents"] for c in manifest["change"]},
-                         {"type:vault", "type:orchestrator", "type:inspector", "type:trade", "type:millwright"})
-        self.assertEqual({(c["path"], c["check"], c["expect"]) for c in manifest["change"]},
-                         {("{dir}/CLAUDE.md", "first_line", "@{roots}/{stem}.md")})
-
-    def test_a_fresh_factory_already_holds_it(self):
-        tmp = os.path.realpath(tempfile.mkdtemp(prefix="upgrades-v17-1-"))
-        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
-        root = os.path.join(tmp, "Toyworks")
-        os.makedirs(os.path.join(root, "shop"))
-        env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "FACTORY_TOML")}
-        env.update(HOME=tmp, TZ="UTC")
-
-        def run(*args, cwd=root):
-            r = subprocess.run([str(BIN / "factory")] + list(args), cwd=cwd, env=env, capture_output=True, text=True,
-                               timeout=120, stdin=subprocess.DEVNULL)
-            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        run("init", "--yes")
-        toml = os.path.join(root, "factory", "factory.toml")
-        with open(toml, "a") as h:
-            h.write('\n[agents.wright]\ntype = "millwright"\ndir = "wright"\n')
-        run("init", "--yes")
-        env["FACTORY_TOML"] = toml
-        run("new", "trade", "shop", "--dir", "shop", "--apply")
-        sys.path.insert(0, str(BIN))
-        sys.path.insert(0, str(REPO / "hooks"))
-        import factory_config
-        import fleetkit
-        config = factory_config.load(toml)
-        with open(UPGRADES / "v17.1.toml", "rb") as h:
-            changes = fleetkit.expand(config, tomllib.load(h))
-        self.assertEqual({config.agents[c["agent"]]["type"] for c in changes},
-                         {"vault", "inspector", "trade", "millwright"})  # v19.3 (K10): a fresh factory has no orchestrator
-        for change in changes:
-            with self.subTest(agent=change["agent"]):
-                self.assertIsNone(fleetkit.read_back(change))
-
-
 class TestChangelogV17(unittest.TestCase):
     """v17: the release the first factory installs, carrying v16.1 to v16.8. No agent's settings change beyond v16.7's
     manifest, which the catch-up finds in place, so there is no upgrades/v17.toml."""
@@ -1722,9 +1287,6 @@ class TestChangelogV17(unittest.TestCase):
                        "<tools_dir>/watch/", "the history check"):
             with self.subTest(needle=needle):
                 self.assertIn(needle.lower(), self.flat.lower())
-
-    def test_no_manifest(self):
-        self.assertFalse((UPGRADES / "v17.toml").exists())
 
 
 class TestSettingsDocumented(unittest.TestCase):
@@ -1799,9 +1361,6 @@ class TestChangelogV16_8(unittest.TestCase):
             with self.subTest(needle=needle):
                 self.assertIn(needle.lower(), self.flat.lower())
 
-    def test_no_manifest(self):
-        self.assertFalse((UPGRADES / "v16.8.toml").exists())
-
 
 class TestChangelogV16_7(unittest.TestCase):
     """v16.7: smaller windows for the trades, a ledger that counts every call, a fresh session per task. The trades'
@@ -1836,10 +1395,6 @@ class TestChangelogV16_7(unittest.TestCase):
                        "restart the trades and the monitor", "`factory fresh --watch`"):
             with self.subTest(needle=needle):
                 self.assertIn(needle.lower(), self.flat.lower())
-
-    def test_the_manifest_names_the_trades_by_type(self):
-        text = (UPGRADES / "v16.7.toml").read_text()
-        self.assertIn('agents = "type:trade"', text)
 
 
 class TestChangelogV16_6(unittest.TestCase):
@@ -1876,9 +1431,6 @@ class TestChangelogV16_6(unittest.TestCase):
             with self.subTest(needle=needle):
                 self.assertIn(needle.lower(), self.flat.lower())
 
-    def test_no_manifest_for_v16_6(self):
-        self.assertFalse((UPGRADES / "v16.6.toml").exists())
-
 
 class TestChangelogV16_5(unittest.TestCase):
     """v16.5: every run request has a number. A charter line arrives with the kit checkout; no agent's settings change:
@@ -1912,9 +1464,6 @@ class TestChangelogV16_5(unittest.TestCase):
                        "open `factory runs` once", "restart the trades", "no `upgrades/v16.5.toml`"):
             with self.subTest(needle=needle):
                 self.assertIn(needle.lower(), self.flat.lower())
-
-    def test_no_manifest_for_v16_5(self):
-        self.assertFalse((UPGRADES / "v16.5.toml").exists())
 
 
 class TestChangelogV16_4(unittest.TestCase):
@@ -1951,12 +1500,6 @@ class TestChangelogV16_4(unittest.TestCase):
             with self.subTest(needle=needle):
                 self.assertIn(needle.lower(), self.flat.lower())
 
-    def test_no_manifest_for_v16_4_and_q6_is_closed(self):
-        self.assertFalse((UPGRADES / "v16.4.toml").exists())
-        open_md = (REPO / "docs" / "build" / "OPEN.md").read_text()
-        self.assertNotIn("### Q6 ", open_md.split("## Closed", 1)[0])
-        self.assertIn("Q6 · Serving the monitor over Tailscale", open_md.split("## Closed", 1)[1])
-
 
 class TestChangelogV16_3(unittest.TestCase):
     """v16.3: the run console you can look at, and invalid requests that deny themselves. A charter line arrives with
@@ -1990,9 +1533,6 @@ class TestChangelogV16_3(unittest.TestCase):
                        "no `upgrades/v16.3.toml`", "dispatcher"):
             with self.subTest(needle=needle):
                 self.assertIn(needle.lower(), self.flat.lower())
-
-    def test_no_manifest_for_v16_3(self):
-        self.assertFalse((UPGRADES / "v16.3.toml").exists())
 
 
 class TestChangelogV16_2(unittest.TestCase):
@@ -2028,130 +1568,6 @@ class TestChangelogV16_2(unittest.TestCase):
                        "backfill", "no `upgrades/v16.2.toml`", "cause 2"):
             with self.subTest(needle=needle):
                 self.assertIn(needle.lower(), self.flat.lower())
-
-    def test_no_manifest_for_v16_2(self):
-        self.assertFalse((UPGRADES / "v16.2.toml").exists())
-
-
-class TestManifestV14(unittest.TestCase):
-    """v14 changes the millwright's settings: a standing session that drains its issues mailbox (K2)."""
-
-    def test_v14_names_itself_and_the_millwright_by_type(self):
-        with open(UPGRADES / "v14.toml", "rb") as h:
-            manifest = tomllib.load(h)
-        self.assertEqual(manifest["release"], "v14")
-        self.assertEqual({c["agents"] for c in manifest["change"]}, {"type:millwright"})
-        self.assertIn("settings_hook", {c["check"] for c in manifest["change"]})
-
-    def test_a_fresh_factory_with_a_millwright_already_holds_what_v14_installs(self):
-        tmp = os.path.realpath(tempfile.mkdtemp(prefix="upgrades-v14-"))
-        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
-        root = os.path.join(tmp, "Toyworks")
-        os.makedirs(root)
-        env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "FACTORY_TOML")}
-        env.update(HOME=tmp, TZ="UTC")
-
-        def run(*args):
-            r = subprocess.run([str(BIN / "factory")] + list(args), cwd=root, env=env, capture_output=True, text=True,
-                               timeout=120, stdin=subprocess.DEVNULL)
-            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        run("init", "--yes")
-        toml = os.path.join(root, "factory", "factory.toml")
-        with open(toml, "a") as h:
-            h.write('\n[agents.wright]\ntype = "millwright"\ndir = "wright"\n')
-        run("init", "--yes")
-        sys.path.insert(0, str(BIN))
-        sys.path.insert(0, str(REPO / "hooks"))
-        import factory_config
-        import fleetkit
-        config = factory_config.load(toml)
-        with open(UPGRADES / "v14.toml", "rb") as h:
-            changes = fleetkit.expand(config, tomllib.load(h))
-        self.assertEqual({c["agent"] for c in changes}, {"wright"})
-        for change in changes:
-            with self.subTest(what=change["what"]):
-                self.assertIsNone(fleetkit.read_back(change))
-
-
-class TestManifestV15_4(unittest.TestCase):
-    """v15.4 (K3): every agent's autoCompactWindow, a number. A factory made fresh at this release already holds it, for
-    every type; the manifest names agents by type."""
-
-    def test_v15_4_names_every_type_and_checks_the_value(self):
-        with open(UPGRADES / "v15.4.toml", "rb") as h:
-            manifest = tomllib.load(h)
-        self.assertEqual(manifest["release"], "v15.4")
-        self.assertEqual({c["agents"] for c in manifest["change"]},
-                         {"type:vault", "type:orchestrator", "type:inspector", "type:trade", "type:millwright"})
-        self.assertEqual({(c["check"], c["key"], c["expect"]) for c in manifest["change"]},
-                         {("settings_value", "autoCompactWindow", "{context}")})
-
-    def test_a_fresh_factory_already_holds_what_v15_4_installs(self):
-        tmp = os.path.realpath(tempfile.mkdtemp(prefix="upgrades-v15-4-"))
-        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
-        root = os.path.join(tmp, "Toyworks")
-        os.makedirs(os.path.join(root, "shop"))
-        env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "FACTORY_TOML")}
-        env.update(HOME=tmp, TZ="UTC")
-
-        def run(*args, cwd=root):
-            r = subprocess.run([str(BIN / "factory")] + list(args), cwd=cwd, env=env, capture_output=True, text=True,
-                               timeout=120, stdin=subprocess.DEVNULL)
-            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        run("init", "--yes")
-        toml = os.path.join(root, "factory", "factory.toml")
-        with open(toml, "a") as h:
-            h.write('\n[agents.wright]\ntype = "millwright"\ndir = "wright"\n')
-        run("init", "--yes")
-        env["FACTORY_TOML"] = toml
-        run("new", "trade", "shop", "--dir", "shop", "--apply")
-        sys.path.insert(0, str(BIN))
-        sys.path.insert(0, str(REPO / "hooks"))
-        import factory_config
-        import fleetkit
-        config = factory_config.load(toml)
-        with open(UPGRADES / "v15.4.toml", "rb") as h:
-            changes = fleetkit.expand(config, tomllib.load(h))
-        self.assertEqual({config.agents[c["agent"]]["type"] for c in changes},
-                         {"vault", "inspector", "trade", "millwright"})  # v19.3 (K10): a fresh factory has no orchestrator
-        for change in changes:
-            with self.subTest(agent=change["agent"]):
-                self.assertIsNone(fleetkit.read_back(change))
-                self.assertEqual(change["want"], config.agents[change["agent"]]["context"])
-
-
-class TestRoundTrip(unittest.TestCase):
-    """A factory made fresh at this release passes every check v10's manifest makes."""
-
-    def setUp(self):
-        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="upgrades-test-"))
-        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
-        self.root = os.path.join(self.tmp, "Toyworks")
-        os.makedirs(os.path.join(self.root, "shop"))
-        self.env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "FACTORY_TOML")}
-        self.env.update(HOME=self.tmp, TZ="UTC")
-
-    def run_factory(self, *args, cwd=None):
-        r = subprocess.run([str(BIN / "factory")] + list(args), cwd=cwd or self.root, env=self.env, capture_output=True,
-                           text=True, timeout=120, stdin=subprocess.DEVNULL)
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-
-    def test_a_fresh_factory_already_holds_what_v10_installs(self):
-        self.run_factory("init", "--yes")
-        self.run_factory("new", "trade", "--yes", "--apply", cwd=os.path.join(self.root, "shop"))
-        sys.path.insert(0, str(BIN))
-        sys.path.insert(0, str(REPO / "hooks"))
-        import factory_config
-        import fleetkit
-        config = factory_config.load(os.path.join(self.root, "factory", "factory.toml"))
-        with open(UPGRADES / "v10.toml", "rb") as h:
-            changes = fleetkit.expand(config, tomllib.load(h))
-        self.assertTrue(changes)
-        self.assertEqual({c["agent"] for c in changes}, {"shop"})
-        for change in changes:
-            with self.subTest(what=change["what"], path=change["path"]):
-                self.assertIsNone(fleetkit.read_back(change))
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -13,6 +13,7 @@ def make(board, rec, oid, verdict, failed=(), notes="", **more):
     o = rec.orders.get(oid) or {"id": oid}
     may = board.coverable(rec, o)
     asked = inspections.kind_of(o)
+    gone = {r["id"] for r in board.requirements(rec.tasks.get(o.get("task") or "") or {}) if inspections.specreqs.is_removed(r)}
     ask = {inspections.TESTS: "exercises", inspections.CODE: "matches", inspections.MET: "met"}[asked]
     risks = sorted(set(o.get("risk") or []) | set(o.get("raised") or []))
     before, faults = inspections.earlier(o), []
@@ -25,7 +26,7 @@ def make(board, rec, oid, verdict, failed=(), notes="", **more):
            "risk": "strict" if risks else "light", "touches": risks, "why": "it reads one value",
            "faults": faults, "later": [],
            "rows": [{"requirement": r, "test": "test_one",
-                     "result": "pending" if asked == inspections.TESTS else "passing"} for r in may], "vault": []}
+                     "result": "pending" if asked == inspections.TESTS else "passing"} for r in may if r not in gone], "vault": []}
     doc.update(more)
     denied = {f.get("requirement") for f in doc["faults"] if isinstance(f, dict)} if isinstance(doc["faults"], list) else ()
     if "rows" not in more:

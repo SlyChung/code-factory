@@ -31,7 +31,9 @@ draft: M4-M6 settle the final names as each part is made to read it.
 | `root` | required | `"~/Projects/ELIOT"` | every part (today: `ELIOT_ROOT`, `FLEET_ROOT`, script-relative guesses) |
 | `timezone` | `"UTC"` (M6; drafted as required) | `"Europe/Paris"` | mailroom dates, monitor reset times, capcheck cutoff |
 | `data_dir` | `"data"` | `"data"` | never read by agents; fleet-seal's scope; the fence's no-go |
-| `kit_release` | required | `"v9"` | pinned release; written by `fleet-apply kit vN` |
+| `version` | `"0.0.0"` | `"0.3.0"` | the project's version when it came to the factory, for one that arrives part way (`method/naming.md`): `factory board sign`, the Roadmap |
+| `version_one` | `[]` | `["clock-store-commits-r1", "a stranger can set it up"]` | what the owner wants of 1.0.0, each a requirement's ID or a sentence: `factory board sign 1.0.0` shows which are not proven |
+| `kit_release` | required | `"v2.0.0"` | pinned release; written by `fleet-apply kit vN` |
 
 ## `[owner]`
 
@@ -86,8 +88,7 @@ one of those types only overrides those defaults (its `type` may be left out whe
 taken by another type. Agents the file leaves out come first in the roster.
 
 **v19.3 (K10): a table of type `orchestrator` is read as retired,** with a line: the kit never starts it, sends it
-nothing and writes nothing for it, and its folder and mailbox stay. `factory apply kit v19.3` makes the planner's
-folder as `factory new` makes an agent, and writes its `[agents.planner]` table.
+nothing and writes nothing for it, and its folder and mailbox stay.
 
 | Key | Default | Meaning |
 | --- | --- | --- |

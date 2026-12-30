@@ -11,7 +11,7 @@ day.py). What holds at the end of the day, each a test:
   - no agent sat with work on its list and its session up, idle and waiting for no verdict, for longer than
     board.stopped_minutes twice over with no line typed and no finding on Health naming it;
   - nothing was typed into a session working an order, and nothing into a session that is no agent's;
-  - the orchestrator was never started, and its waiting letters are listed for the owner;
+  - the orchestrator was never started, and its waiting letters are counted for the owner;
   - every finding on Health names what to do, and goes when its cause goes;
   - V20, the halt addendum: halted at noon for an hour, from the end of the grace to the resume no line is typed, no
     session started and no turn worked.
@@ -74,14 +74,15 @@ class MidFlight(unittest.TestCase):
     def test_every_tmux_call_is_of_a_form_the_stand_in_is_compared_on(self):
         with open(self.day.tmux_log) as h:
             forms = {D.form(json.loads(line)) for line in h}
-        self.assertEqual(forms - D.DAYS_CALLS, set(), "v22.1 (K2): add it to day.py's DAYS_CALLS and to test_v22_1_standins")
+        self.assertEqual(forms - D.DAYS_CALLS, set(), "v2.22.1 (K2): add it to day.py's DAYS_CALLS and to test_v22_1_standins")
 
-    def test_the_orchestrator_was_never_started_and_its_letters_are_listed(self):
+    def test_the_orchestrator_was_never_started_and_its_letters_are_counted(self):
         self.assertNotIn("conductor", self.day.started_by_up)
         self.assertEqual([e for e in self.day.events if e[2] == "conductor"], [])
-        letters = sorted(n for n in os.listdir(self.day.P("correspondence/conductor")) if n.endswith(".md"))
+        import fleetmail
+        letters = [n for n in os.listdir(self.day.P("correspondence/conductor")) if n.endswith(".md")]
         self.assertTrue(letters)
-        self.assertEqual([n for n in letters if n not in self.day.install_out], [])
+        self.assertIn(("conductor", len(letters)), [(stem, n) for stem, _, _, n in fleetmail.retired_waiting(self.day.config())])
 
     def test_halted_at_noon_nothing_is_typed_started_or_worked_from_the_grace_to_the_resume(self):
         import halt

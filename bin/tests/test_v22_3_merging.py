@@ -54,6 +54,85 @@ class WhatLeaves(C.Checking):
         front = self.t(self.b)["front"]
         self.assertEqual((front["type"], front["builds"]), ("task", ["[[Shop#^a]]"]))
 
+    def test_one_the_spec_dropped_stays_said_so(self):
+        """v2.0.0 (K4)."""
+        import specreqs
+        for t in (self.a, self.b):
+            self.of_spec(t, "bills-r1")
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            self.board.requirements(rec.tasks[self.a])[0].update(lines=[specreqs.REMOVED], past=0)
+            self.board._save_many(self.vault, rec, [("tasks", rec.tasks[self.a])], "test", P.NOW, "set", {})
+        self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
+        r, = [r for r in self.board.requirements(self.t(self.b)) if r["id"] == "bills-r1"]
+        self.assertTrue(specreqs.is_removed(r))
+
+    def test_one_said_met_on_both_or_on_the_one_that_goes_stays_met(self):
+        """v2.0.0 (K4)."""
+        for t in (self.a, self.b):
+            self.of_spec(t, "bills-r1")
+        __import__("specpages").put(self.vault, "bills-r1")
+        self.board.met(self.vault, "bills-r1", "x:1", "planner", P.NOW, task=self.a)
+        self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
+        r, = [r for r in self.board.requirements(self.t(self.b)) if r["id"] == "bills-r1"]
+        self.assertEqual((r["lines"], "says" in r), (["  met:: x:1"], True))
+
+    def test_one_dropped_with_no_test_is_said_so_on_the_task_that_takes_it(self):
+        """v2.0.0 (K4)."""
+        import specreqs
+        for t in (self.a, self.b):
+            self.of_spec(t, "bills-r1")
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            self.board.requirements(rec.tasks[self.a])[0].update(lines=[specreqs.SETTLED])
+            self.board._save_many(self.vault, rec, [("tasks", rec.tasks[self.a])], "test", P.NOW, "set", {})
+        self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
+        r, = [r for r in self.board.requirements(self.t(self.b)) if r["id"] == "bills-r1"]
+        self.assertTrue(specreqs.settled(r))
+        self.assertNotIn("bills-r1", self.board.owed(self.rec(), self.b))
+
+    def test_the_tests_accepted_on_the_task_that_takes_it_are_owed(self):
+        """v2.0.0 (K4): the one that goes says the spec dropped it, and never had a test of it."""
+        import specreqs
+        for t in (self.a, self.b):
+            self.of_spec(t, "bills-r1")
+        self.board.add_order(self.vault, self.b, "smiths", P.NOW, who="planner", covers=["bills-r1"], extra={
+            "kind": "tests", "status": "done", "says": {"bills-r1": "abc"}, "said_at": 1})
+        self.board.add_order(self.vault, self.b, "smiths", P.NOW, who="planner", covers=["bills-r1"], extra={"kind": "code"})
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            self.board.requirements(rec.tasks[self.a])[0].update(lines=[specreqs.SETTLED])
+            self.board._save_many(self.vault, rec, [("tasks", rec.tasks[self.a])], "test", P.NOW, "set", {})
+        self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
+        self.assertIn("bills-r1", self.board.owed(self.rec(), self.b))
+
+    def test_one_whose_tests_are_retired_goes_nowhere(self):
+        """v2.0.0 (K4)."""
+        import closing
+        import specreqs
+        self.of_spec(self.a, "bills-r1")
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            self.board.requirements(rec.tasks[self.a])[0].update(lines=[specreqs.REMOVED], past=0)
+            self.board._save_many(self.vault, rec, [("tasks", rec.tasks[self.a])], "test", P.NOW, "set", {})
+        with mock.patch.object(closing, "finished", lambda rec, tid, r: tid == self.a):
+            self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
+        self.assertNotIn("bills-r1", [r["id"] for r in self.board.requirements(self.t(self.b))])
+
+    def test_no_requirement_a_merge_makes_takes_an_old_tag_s_name(self):
+        """v2.0.0 (K5)."""
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            for b in rec.tasks[self.b]["body"]:
+                b.pop("requirements", None) and b.update(text=[""])
+            rec.tasks[self.b].pop("last", None)
+            self.board._save_many(self.vault, rec, [("tasks", rec.tasks[self.b])], "test", P.NOW, "set", {})
+        whose = self.b.split("-")[1]
+        with open(os.path.join(self.vault, "Board", "Old tags.md"), "w") as h:
+            h.write("# Old tags\n\n| Old tag | Requirement |\n| --- | --- |\n| %s-r1 | bills-r1 |\n" % whose)
+        self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
+        self.assertNotIn(whose + "-r1", [r["id"] for r in self.board.requirements(self.t(self.b))])
+
     def test_a_fault_with_no_requirement_yet_is_not_lost_in_a_merge(self):
         with self.board.locked(self.vault):
             rec = self.rec()
@@ -165,6 +244,20 @@ class WhatLeaves(C.Checking):
             self.board._save(self.vault, rec, "orders", dict(o, status="withdrawn", rulings=[{"verdict": "deny", "at": P.NOW + 290}]), "test", P.NOW, "set", {})
         self.assertEqual(mistakes(), [self.b], "a report refused is one as before")
 
+    def test_one_the_task_it_went_to_built_again_counts_for_that_one(self):
+        """v2.0.0 (K4): the spec changed it since the merged task built it."""
+        import efficiency_records
+        for t in (self.a, self.b):
+            self.of_spec(t, "bills-r1")
+        self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
+        self.assertIn((self.a, "bills-r1"), self.board.unbuilt_requirements(self.vault))
+        rows = {"bills-r1": {"result": "passing", "by": [], "commit": "abc1234"}}
+        with mock.patch.object(efficiency_records, "board_history", return_value={
+                self.a: [(P.NOW, "open"), (P.NOW + 300, "done")], self.b: [(P.NOW, "open"), (P.NOW + 600, "done")]}), mock.patch.object(
+                    efficiency_records, "read_conformance", return_value={self.a: rows, self.b: rows}):
+            got = efficiency_records.read(self.vault, os.path.join(self.root, "mail"), os.path.join(self.root, "runs"), {}, "owner", {})
+        self.assertEqual([(p["task"], p["n"]) for p in got["proven"]], [(self.b, 1)])
+
     def test_what_left_the_list_unbuilt_breaks_nothing(self):
         import board_source
         self.confirmed("p5-t1002-smiths")
@@ -175,7 +268,7 @@ class WhatLeaves(C.Checking):
             rec = self.rec()
             rec.tasks[self.b]["left"] = {"how": "dropped", "to": None, "why": "x", "by": "planner", "at": P.NOW}
             self.board._save(self.vault, rec, "tasks", rec.tasks[self.b], "test", P.NOW, "set", {})
-        self.assertEqual({r for r in self.board.unbuilt_requirements(self.vault)}, {P.rq(self.b, 2)})
+        self.assertEqual(self.board.unbuilt_requirements(self.vault), {(self.b, P.rq(self.b, 2))})
         self.board.derive(self.vault, P.NOW)
         self.cmd("planner", "drop", self.a, "--why", "nobody will use it")
         kept = board_source.read_vault

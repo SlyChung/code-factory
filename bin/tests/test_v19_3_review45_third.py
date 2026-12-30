@@ -39,7 +39,7 @@ class AllMet(R.Review):
                 self.board.change(self.vault, "p1-clock7", {"state": "working"}, "owner", NOW - 3600)
         self.board.add_task(self.vault, tid, "p1-clock7", "a task " + tid, "planner", NOW - 3600, component="store")
         for text in list(met) + list(unmet):
-            r = self.run_board("add", "requirement", tid, text, "--spec", "clock-a-r1", where="planner")
+            r = self.run_board("add", "requirement", tid, text, where="planner")
             self.assertEqual(r.returncode, 0, r.stderr)
         reqs = [q["id"] for q in self.board.requirements(self.board.load(self.vault).tasks[tid])]
         for rid in reqs[:len(met)]:
@@ -207,7 +207,7 @@ class HalfFiled(R.Review):
         self.phase_open()
         self.task("p1-t5-builders")
         for text in ("When x, the y shall z.", "When a, the b shall c."):
-            r = self.run_board("add", "requirement", "p1-t5-builders", text, "--spec", "clock-a-r1", where="planner")
+            r = self.run_board("add", "requirement", "p1-t5-builders", text, where="planner")
             self.assertEqual(r.returncode, 0, r.stderr)
         return [q["id"] for q in self.board.requirements(self.board.load(self.vault).tasks["p1-t5-builders"])]
 

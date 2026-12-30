@@ -195,17 +195,17 @@ class Upgrades(unittest.TestCase):
         return collector.work_of(types.SimpleNamespace(agents={}), None, app).upgrades()
 
     def test_the_page_s_names(self):
-        got = self.work_of([{"d": "2026-12-18", "short": "v20.6", "name": "kit v20.6", "carried": []}])
-        self.assertEqual(got, [{"version": "v20.6", "day": "2026-12-18", "carried": []}])
+        got = self.work_of([{"d": "2026-12-18", "short": "v2.20.6", "name": "kit v2.20.6", "carried": []}])
+        self.assertEqual(got, [{"version": "v2.20.6", "day": "2026-12-18", "carried": []}])
 
     def test_oldest_first_and_a_day_s_in_release_order_with_what_each_carried(self):
-        ups = [{"d": "2026-12-14", "short": "v20.3", "carried": []},
-               {"d": "2026-12-14", "short": "v20.2", "carried": [{"release": "v20.1", "title": "x"}]},
-               {"d": "2026-12-10", "short": "v20", "carried": []}]
+        ups = [{"d": "2026-12-14", "short": "v2.20.3", "carried": []},
+               {"d": "2026-12-14", "short": "v2.20.2", "carried": [{"release": "v2.20.1", "title": "x"}]},
+               {"d": "2026-12-10", "short": "v2.20.0", "carried": []}]
         self.assertEqual(self.work_of(ups), [
-            {"version": "v20", "day": "2026-12-10", "carried": []},
-            {"version": "v20.2", "day": "2026-12-14", "carried": ["v20.1"]},
-            {"version": "v20.3", "day": "2026-12-14", "carried": []}])
+            {"version": "v2.20.0", "day": "2026-12-10", "carried": []},
+            {"version": "v2.20.2", "day": "2026-12-14", "carried": ["v2.20.1"]},
+            {"version": "v2.20.3", "day": "2026-12-14", "carried": []}])
 
     def test_no_roadmap_no_upgrades(self):
         board = types.SimpleNamespace(roadmap_doc=lambda: (503, {"error": "no vault folder"}))
@@ -244,11 +244,11 @@ class Ledger(unittest.TestCase):
 
 CHANGELOG = """| Release | Tagged | Upgrade | Kind | Status |
 |---|---|---|---|---|
-| v20.4 | at the tag | Hooks under one python | monitor | proposed |
-| v20.3 | at the tag | One sender | not mail | proposed |
-| v20.2 | at the tag | The collector keeps running | monitor | proposed |
-| v20.1 | at the tag | Board numbers | not mail | proposed |
-| v20 | at the tag | The halt | not mail | proposed |
+| v2.20.4 | at the tag | Hooks under one python | monitor | proposed |
+| v2.20.3 | at the tag | One sender | not mail | proposed |
+| v2.20.2 | at the tag | The collector keeps running | monitor | proposed |
+| v2.20.1 | at the tag | Board numbers | not mail | proposed |
+| v2.20.0 | at the tag | The halt | not mail | proposed |
 """
 
 
@@ -257,14 +257,14 @@ class History(unittest.TestCase):
     point release the same day, and an install whose verify ran the next day (its line carries the install's day)."""
 
     LINES = [
-        {"at": "2026-12-10T09:00:00Z", "day": "2026-12-10", "from": None, "release": "v20", "releases": ["v20"],
+        {"at": "2026-12-10T09:00:00Z", "day": "2026-12-10", "from": None, "release": "v2.20.0", "releases": ["v2.20.0"],
          "commit": None, "downgrade": False, "backfilled": True, "dated": "note"},
-        {"at": "2026-12-14T10:00:00Z", "day": "2026-12-14", "from": "v20", "release": "v20.2",
-         "releases": ["v20.1", "v20.2"], "commit": "aaa", "downgrade": False},
-        {"at": "2026-12-14T16:00:00Z", "day": "2026-12-14", "from": "v20.2", "release": "v20.3", "releases": ["v20.3"],
+        {"at": "2026-12-14T10:00:00Z", "day": "2026-12-14", "from": "v2.20.0", "release": "v2.20.2",
+         "releases": ["v2.20.1", "v2.20.2"], "commit": "aaa", "downgrade": False},
+        {"at": "2026-12-14T16:00:00Z", "day": "2026-12-14", "from": "v2.20.2", "release": "v2.20.3", "releases": ["v2.20.3"],
          "commit": "bbb", "downgrade": False},
-        {"at": "2026-12-15T22:30:00Z", "day": "2026-12-15", "verified_day": "2026-12-16", "from": "v20.3",
-         "release": "v20.4", "releases": ["v20.4"], "commit": "ccc", "downgrade": False},
+        {"at": "2026-12-15T22:30:00Z", "day": "2026-12-15", "verified_day": "2026-12-16", "from": "v2.20.3",
+         "release": "v2.20.4", "releases": ["v2.20.4"], "commit": "ccc", "downgrade": False},
     ]
 
     def setUp(self):
@@ -290,10 +290,10 @@ class History(unittest.TestCase):
         app = types.SimpleNamespace(board=board, snapshot=lambda: {}, usage_src=None)
         got = collector.work_of(types.SimpleNamespace(agents={}), None, app).upgrades()
         self.assertEqual(got, [
-            {"version": "v20", "day": "2026-12-10", "carried": []},
-            {"version": "v20.2", "day": "2026-12-14", "carried": ["v20.1"]},
-            {"version": "v20.3", "day": "2026-12-14", "carried": []},
-            {"version": "v20.4", "day": "2026-12-15", "carried": []}])
+            {"version": "v2.20.0", "day": "2026-12-10", "carried": []},
+            {"version": "v2.20.2", "day": "2026-12-14", "carried": ["v2.20.1"]},
+            {"version": "v2.20.3", "day": "2026-12-14", "carried": []},
+            {"version": "v2.20.4", "day": "2026-12-15", "carried": []}])
 
 
 if __name__ == "__main__":

@@ -26,7 +26,7 @@ class InstallKeepsDevices(T.Kit):
         b, _ = store.add("Safari on iPhone", "never")
         with open(self.P(RECORD), "rb") as h:
             before = h.read()
-        code, out = self.kit_cmd("v1", "--yes")
+        code, out = self.kit_cmd("v2.1.0", "--yes")
         self.assertEqual(code, 0, out)
         self.do_the_changes()
         code, out = self.kit_cmd("verify")

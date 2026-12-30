@@ -561,6 +561,7 @@ class Config:
         project = self.table(data, "project")
         self.name = self.text(project, "name", "project")
         self.slug = project.get("slug") or self.name.lower()
+        self.check_version(project)
         # a relative root is read from the folder holding this file, so a factory can move as one tree
         root = os.path.expanduser(self.text(project, "root", "project"))
         self.root = os.path.realpath(os.path.join(os.path.dirname(self.path), root))
@@ -1019,6 +1020,17 @@ class Config:
             raise ConfigError("%s: watch.alarm_cmd is a list: the command, then its arguments (run without a shell, the "
                               "alarm's line added as the last argument)" % self.path)
         self.check_owner_mailbox("mailbox" in owner)
+
+    def check_version(self, project):
+        """v2.0.0 (part 1, K7): the version the project arrives with, and what the owner wants of its 1.0.0."""
+        self.version, self.version_one = project.get("version", "0.0.0"), project.get("version_one", [])
+        if naming.version_key(self.version) is None:
+            raise ConfigError('%s: project.version is three numbers, like "0.3.0": the version the project arrives with, not %r' % (
+                self.path, self.version))
+        if not isinstance(self.version_one, list) or [w for w in self.version_one if not isinstance(w, str) or not w.strip()
+                                                      or "\n" in w]:
+            raise ConfigError("%s: project.version_one is a list of what 1.0.0 needs, each a requirement's ID or a sentence, not %r" % (
+                self.path, self.version_one))
 
     def check_owner_mailbox(self, given):
         """Review 1 of v20.1 (finding 7): the owner's mailbox is no box another reader takes, and, when unset, the

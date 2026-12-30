@@ -18,14 +18,17 @@ missing and where you looked; stop at the first "no" for that part of the phase.
    If not, a `goal` gap.
 3. **Is there enough to write each goal's tasks?** Have `task-drafter` draft them from the passages `spec-reader`
    returned. Write each task (`factory board add task <goal> "<title>" --component <space>`): **name its one space, never
-   an agent; the space's room says who gets it.** Link it to the tasks it comes after, and write its requirements
-   **word for word from the spec**, so the inspector checks the words the spec holds, each with its spec ID: `factory
-   board add requirement <task> "<sentence>" --spec <section>-r<n>`. A requirement you cannot test as written is a
+   an agent; the space's room says who gets it.** Link it to the tasks it comes after, and list the spec's requirements it
+   is to meet, by their IDs: `factory board add requirement <task> --spec <section>-r<n>`. The words stay the spec's, and
+   its orders give them. A requirement you cannot test as written is a
    `task` gap; the goal's other tasks are still written. **Put each task on a list:** must finish, naming the goal's
    requirement it proves, or the punch list (`method/closing-a-phase.md`).
 4. **Work orders wait** for the task's orders job.
 
 - **Never reword the spec, decide a gap, set a phase or change a phase's order.** Those are the vault's and the owner's.
 - **A goal or task that exists is changed only where the spec changed under it:** a spec job names each requirement
-  that moved and the tasks that carry it; change exactly those (`factory board edit`), naming the requirement.
+  that moved and the tasks that list it. One not built reads its new words by itself: see that its orders still fit. **One
+  whose tests were accepted needs an order written after the change,** which the kit asks for by name. A
+  built one takes a new task that lists it. **One dropped is listed again by the same command,** on its task, or on a new one
+  where that is done: a tests order retires its tests, if it has any.
 - A spec commit that carries no list of changes: brief `diff-reader` with it; it returns the changed sections.

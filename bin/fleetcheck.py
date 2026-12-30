@@ -47,6 +47,7 @@ Exit 0 when everything passes, 1 when anything fails, 2 when the settings cannot
 vault. Standard library only.
 """
 import datetime
+import itertools
 import json
 import os
 import re
@@ -66,7 +67,6 @@ AGENT_OWN = ("CLAUDE.md", ".claude", ".factory")   # v17.8: .factory/ holds the 
 RETIRED_KEYS = ("status", "version", "source")
 WIKILINK_RE = re.compile(r"!?\[\[([^\[\]\n]*?)\]\]")
 BLOCK_RE = re.compile(r"(?:^|\s)\^([A-Za-z0-9-]+)\s*$")
-SPEC_REF_RE = re.compile(r"^\s*spec::")   # a requirement's reference to a spec ID, not a block ID of its own
 HEADING2_RE = re.compile(r"^##\s+\S")
 HEADING_RE = re.compile(r"^#{1,2}\s+\S")
 CALLOUT_RE = re.compile(r"^>\s*\[!pending\]")
@@ -109,7 +109,7 @@ class Note:
             self.fm_end = next((i for i in range(1, len(self.lines)) if self.lines[i].strip() == "---"), None)
         self.blocks = {}                       # block id -> line number
         for i, line in enumerate(self.plain):
-            if self.in_front_matter(i) or SPEC_REF_RE.match(line):
+            if self.in_front_matter(i):
                 continue
             m = BLOCK_RE.search(line)
             if m:
@@ -171,6 +171,7 @@ class Check:
         self.goals, self.tasks = {}, {}        # id -> parsed, as the monitor parses them
         self.marks, self.generated = {}, {}     # v17.7: page title -> {block: mark}; a generated name -> (rel, line)
         self.requirement_ids = set()
+        self._spec_reqs = None
 
     def fail(self, path, line, rule, found):
         self.failures.append({"path": path, "line": line, "rule": rule, "found": shown(found)})
@@ -374,6 +375,9 @@ class Check:
             for r in t["replaces"]:
                 if r not in self.requirement_ids:
                     self.fail(note.rel, note.key_line("replaces"), "board.resolve", "replaces %s: no such requirement" % r)
+                elif not naming.requirement_of(r):
+                    self.fail(note.rel, note.key_line("replaces"), "board.resolve", "replaces %s: the spec's own, whose tests "
+                              "change when the spec does; the task lists it" % r)
             if t["type"] == "chore" and t["builds"]:
                 self.fail(note.rel, note.key_line("builds"), "board.builds", "a chore builds no section")
             elif t["type"] == "task" and not t["builds"]:
@@ -397,6 +401,7 @@ class Check:
             for s in g["spec"]:
                 if s not in specs:
                     self.fail(note.rel, note.key_line("spec"), "board.resolve", "spec %s: no such spec page" % s)
+        self.old_tags()
         self.after_loops()
         self.carried_lines()
         self.owner_runs()
@@ -519,11 +524,18 @@ class Check:
             except vn.Malformed:
                 continue                                # its own failure is the conformance check's
             rows.setdefault(now(note.title), {}).update(conf["rows"])
+        import board
+        for t, r in board.unbuilt_requirements(self.vault):          # merged or dropped before it built one: its row is no one's
+            rows.get(t, {}).pop(r, None)
+        newest = {}                             # v2.0.0 (K4): one of the spec's on several tasks: the newest one's row counts
+        for i in sorted(rows, key=naming.sort_key):
+            newest.update({r: i for r in rows[i]})
+        retired = board.retired_requirements(self.vault)
         for gid, g in sorted(self.goals.items()):
             if g["state"] != "accomplished":
                 continue
             ids = [gid] + sorted(set(tid for tid, t in self.tasks.items() if t["goal"] == gid) | set(self.received_by(gid)))
-            waiting = sorted(r for i in ids for r, row in (rows.get(i) or {}).items() if row.get("result") == "owner run"
+            waiting = sorted(r for i in ids for r, row in (rows.get(i) or {}).items() if row.get("result") == "owner run" and newest[r] == i and r not in retired
                              and not self.carried_from(gid, i, r))          # v18.5 (K6): a carried row waits elsewhere
             if waiting:
                 note = self.notes[self.board_rel[gid]]
@@ -547,6 +559,12 @@ class Check:
                 continue
             if not inside or not ITEM_RE.match(line):
                 continue
+            if note.title in self.tasks and vn.spec_line(line):           # v2.0.0 (K4): one of the spec's, by its ID
+                rid, under = vn.spec_line(line), list(itertools.takewhile(lambda l: l[:1].isspace() and l.strip(), note.plain[i + 1:]))
+                if self.tasks[note.title]["state"] != "done" and rid not in self.spec_requirements() and not any(
+                        l.strip().startswith("removed::") for l in under):
+                    self.fail(note.rel, i + 1, "board.requirement", "%s is on no spec page: the spec dropped it (the planner lists it again: `factory board add requirement`), or never had it" % rid)
+                continue
             m = vn.REQ_LINE_RE.match(line)
             if not m or not vn.REQ_ID_RE.fullmatch(m.group(2)):
                 self.fail(note.rel, i + 1, "board.requirement", "a requirement with no `^%s<n>` ID" % whose)
@@ -556,6 +574,21 @@ class Check:
                 self.fail(note.rel, i + 1, "board.requirement", "%s is not %s<n>" % (rid, whose))
             if not text.rstrip().endswith((".", "?", "!")) or SENTENCE_BREAK_RE.search(text.rstrip()[:-1]):
                 self.fail(note.rel, i + 1, "board.requirement", "%s is not one sentence" % rid)
+
+    def old_tags(self):
+        """v2.0.0 (K5): the list of the tags older tests carry: its shape, and no tag on it that is a requirement's own name now."""
+        import specreqs
+        note = self.notes.get(specreqs.OLD_TAGS)
+        if note is not None and not note.error:
+            for line, why in specreqs.parse_old_tags(note.text, self.requirement_ids | self.spec_requirements())[1]:
+                self.fail(note.rel, line, "board.old-tags", why)
+
+    def spec_requirements(self):
+        """Every requirement on a spec page, those a pending callout adds or changes too."""
+        if self._spec_reqs is None:
+            import specreqs
+            self._spec_reqs = {rid for n in self.under("Specs") if not n.error for rid in specreqs.of_page(n.text, n.title)}
+        return self._spec_reqs
 
     def after_loops(self):
         seen, done = [], set()
@@ -690,6 +723,9 @@ class Check:
                 self.fail(note.rel, h + 2, "spec.state-line", "not `state:: planned|built|pending ... ^block-id`: %s" % nxt.strip())
                 continue
             state = m.group(1)
+            if naming.requirement_of(m.group(2) + "-r1"):
+                self.fail(note.rel, h + 2, "spec.state-line", "^%s reads as a goal's or a task's name: no task could list its requirements"
+                          % m.group(2))
             named = [t.split("#")[0] for t in field_links(nxt, "tasks")]
             callouts = [j for j in range(h + 2, end) if CALLOUT_RE.match(note.plain[j])]
             if state == "pending" and not callouts:
@@ -705,13 +741,15 @@ class Check:
                     self.fail(note.rel, j + 1, "spec.pending", "a pending callout that names no change order and no task")
                 elif task[0].strip() not in self.tasks:
                     self.fail(note.rel, j + 1, "spec.pending", "the callout's task %s is not on the board" % task[0].strip())
+            import specreqs
             if state in ("built", "pending"):
                 if not named:
                     self.fail(note.rel, h + 2, "spec.built", "a %s section that names no task (`tasks::`)" % state)
                 for t in (x.strip() for x in named):
                     if t not in self.tasks:
                         self.fail(note.rel, h + 2, "spec.built", "its task %s is not on the board" % t)
-                    elif self.tasks[t]["state"] != "done":
+                    elif self.tasks[t]["state"] != "done" and not any(        # v2.0.0 (K4): or open again to retire what the spec dropped
+                            specreqs.is_removed(r) and not specreqs.settled(r) for r in self.tasks[t]["requirements"]):
                         self.fail(note.rel, h + 2, "spec.built", "its task %s is %s, not done" % (t, self.tasks[t]["state"]))
 
     # ------------------------------------------------------------------ block IDs, unique in the vault
@@ -1184,6 +1222,43 @@ def check_tasks(config):
         return [("task.unread", "the board's tasks could not be read: %s" % type(problem).__name__)]
 
 
+def check_tags(config):
+    """v2.0.0 (K4): each test of the crew's repositories, at its crew's branch, tagged with a requirement neither the spec, nor a
+    task, nor the list of old tags (K5) has; and what is wrong with that list. A vault not converted says nothing here."""
+    import board
+    import fleetkit
+    import specreqs
+    import testtags
+    if not board.exists(config.vault_dir):
+        return []
+    try:
+        rec = board.load(config.vault_dir)
+        known, out = specreqs.known(rec, specreqs.read(config.vault_dir)), []
+        listed, retiring = specreqs.dropped(rec), specreqs.retiring_now(rec)
+        text = board._read_text(os.path.join(config.vault_dir, specreqs.OLD_TAGS))
+        old, wrong, _ = ({}, [], False) if text is None else specreqs.parse_old_tags(text, known, listed)
+        out += [("tests.old", "%s:%d: %s" % (specreqs.OLD_TAGS, n, why)) for n, why in wrong]
+    except Exception as problem:
+        return [("tests.unread", "the requirements could not be read: %s" % type(problem).__name__)]
+    for repo, branch in fleetkit.crew_repositories(config):
+        found = testtags.tagged(repo, "refs/heads/" + branch)
+        if found is None and testtags.empty(repo):               # a new one: no test yet
+            continue
+        if found is None:
+            out.append(("tests.unread", "%s: its branch %s could not be read" % (os.path.basename(repo), branch)))
+            continue
+        out += [("tests.unread", "%s: the tags of %s could not be read" % (os.path.basename(repo), f)) for f in found[1]]
+        wrong = {}
+        for t in found[0]:
+            for rid in {x[0] for x in specreqs.meant(t.tags, old)} - known - retiring:
+                wrong.setdefault(rid, []).append(t.where)
+        for rid, where in sorted(wrong.items()):
+            out.append(("tests.tag", "%s: %s is tagged %s, which %s%s" % (
+                os.path.basename(repo), where[0], shown(rid), "the spec dropped: a task lists it to retire its tests" if rid in listed
+                else "is in neither the spec, nor a task, nor the old tags", "" if len(where) == 1 else " (and %d more)" % (len(where) - 1))))
+    return out
+
+
 def main_mail(out, err, pages=False):
     import factory_config
     try:
@@ -1192,7 +1267,7 @@ def main_mail(out, err, pages=False):
         print("factory check mail: cannot read the factory's settings: %s" % problem, file=err)
         return 2
     found = check_mail(config) + (check_pages(config) + check_ignored(config) + check_start_sizes(config)
-                                  + check_resume() + check_spaces(config) + check_tasks(config) if pages else [])
+                                  + check_resume() + check_spaces(config) + check_tasks(config) + check_tags(config) if pages else [])
     for rule, line in found:
         out.write("%s: %s\n" % (rule, line))
     where = "in the mail folder and the agents' pages" if pages else "in the mail folder"
