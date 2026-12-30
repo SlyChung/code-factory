@@ -175,3 +175,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   a heredoc and a project's own `together.py` are no longer refused; a part of `$PWD`, what xargs fills in and a range of ports are
   judged. The millwright is started also where the watcher is off; the way back waits for a step; an environment is where conda says.
   Decided and said in `hooks/reach.py`: the text rule stops a mistake, not somebody set on getting round it; the charters carry the rule.
+- 2026-12-30 part 6, K2, review 9: 6 findings, all fixed, each test failing first (6 checks of the fence, 3 tests). `cd ..` is no longer read as two
+  folders up; a `~` in a variable, a bare `cd` and a `pushd` are followed. `put-together` undoes the owner's whole `factory down`, and no
+  repair starts another agent while the list goes on. `factory check reach` follows a `..` inside a longer path.

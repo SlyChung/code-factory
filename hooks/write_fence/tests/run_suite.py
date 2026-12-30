@@ -3198,7 +3198,10 @@ def v2_0_0_reach():
                 # the eighth: a part of the folder, xargs' own name, a range of letters or of ports
                 "cat ${PWD%/*/*}/other/shop/a.md", "cat ~+/../../other/shop/a.md", "ls ../.. | xargs -I{} cat ../../{}/shop/a.md",
                 "printf other | xargs -I % cat ../../%/shop/a.md", "cat ../../othe{q..s}/shop/a.md", "curl localhost:947{1,2}",
-                "curl http://localhost:947[1-2]/", "curl http://localhost:[1-65535]/"):
+                "curl http://localhost:947[1-2]/", "curl http://localhost:[1-65535]/",
+                # the ninth: a ~ in a variable, and a folder the command goes to without saying
+                "D=~; cat $D/../other/shop/a.md", "D=~/x; cat $D/../../other/shop/a.md", "for d in ~/../*; do ls $d; done",
+                "pushd ../..; rg foo", "pushd ../.. && cat other/shop/a.md"):
         B("reach: %s" % cmd, b, cmd, 2, "REACH", cwd=P(b), **at)
     for cmd in ("cat notes.md", "cat ../../otherwise/a.md", "ls %s" % SB, "curl http://localhost:9473/", "git status",
                 "echo other", "ls %s/till/**/*.md" % P(b), "ls ../builders/till/**/*.md", "curl http://example.invalid:9471/", "head -n 9471 notes.md",
@@ -3212,9 +3215,15 @@ def v2_0_0_reach():
                 "ls ../builders | awk '{print $1}'", "A=ti; A+=ll; ls $A/x", "curl https://$HOST/api", "git push https://$TOKEN@github.com/x/y.git",
                 "for p in 8000 8001; do curl -s http://localhost:$p/health; done", "psql \"postgres://$USER:$PASS@db/x\"",
                 "cat > till/run.sh <<'EOF'\n#!/bin/bash\ncd \"$(dirname \"$0\")/..\"\nmake\nEOF", "echo ${PWD##*/}",
-                "ls till | xargs -I{} cat till/{}", "curl http://localhost:80{80,81}/", "mkdir -p till/{a..c}", "cat till/$(ls till | head -1)/a",
+                "ls till | xargs -I{} cat till/{}", "curl http://localhost:80{80,81}/", "mkdir -p till/{a..c}",
+                "pushd till; ls -R; popd", "cd till && cat ../notes.md", "cat till/$(ls till | head -1)/a",
                 "cat > till/a.html <<'EOF'\n%s\nEOF" % "\n".join("<div class=c%d>$class</div>" % n for n in range(520))):
         B("reach: as before: %s" % cmd, b, cmd, 0, cwd=P(b), **at)
+    os.makedirs(P("vault/shelf"), exist_ok=True)              # one folder up is still the factory's, two up holds a closed path
+    for cmd in ("cd .. && echo \"$x\"", "cd .. && for f in shelf/*.md; do wc -l \"$f\"; done", "cd .. && git log --since=$(date +%F)",
+                "cd .. && ls *"):
+        B("reach: one up: %s" % cmd, b, cmd, 0, cwd=P("vault/shelf"), **at)
+    B("reach: two up", b, "cd ../.. && ls $x", 2, "REACH", cwd=P("vault/shelf"), **at)
     B("reach: with neither, nothing is closed", b, "cat %s/shop/a.md" % theirs, 0, cwd=P(b))
     set_window({"release": "v99", "agent": "millwright", "paths": [os.path.join(theirs, "a.md")], "expires_at": time.time() + 3600})
     W("reach: a window opens nothing there", "millwright", os.path.join(theirs, "a.md"), 2, "REACH", **at)
@@ -3256,7 +3265,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_put_together)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3482
+CHECKS = 3494
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

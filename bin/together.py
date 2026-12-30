@@ -750,24 +750,27 @@ JOB = ("Put this factory together. The kit has a list for it, one step at a time
        "stop there. Start no other agent: that is the owner's, once the list is done.")
 
 
-def start_millwright(config):
+def start_millwright(config, marks):
+    """marks: which of the owner's downs came before this command (restarts.asked). A whole one is undone by it, as by `factory up`,
+    or the kit does no step; each other agent keeps its own."""
     import fleetagent
     import repair
     import restarts
     stem = repair.millwright(config)
-    code, said = restarts.factory_up(config, ["up", "--job", stem], {"CLAUDE_ARGS": shlex.quote(JOB)})
+    code, said = restarts.factory_up(config, ["up", "--job", stem], {"CLAUDE_ARGS": shlex.quote(JOB), "FACTORY_ASKED": marks})
     if code == 3:                                # up already: its job as a letter
         path = fleetagent.file_letter(config, stem, "put-together", "Put this factory together",
                                       "a reply: once the list is done, or what stops it", JOB, next_free=True)
         fleetagent.poke(config, stem, None, path)
     elif code:
         raise Wrong("the millwright did not start: %s" % (said or "factory-up exit %d" % code))
+    restarts.undo_down_of_all(config, marks)
 
 
 def parts(plan, config, yes, out):
     """What the owner's command does, in order: (what it says, do)."""
     import restarts
-    st = read_state(config) or {}
+    st, marks = read_state(config) or {}, restarts.asked(config)
 
     def begin():
         now = time.time()
@@ -784,7 +787,7 @@ def parts(plan, config, yes, out):
             ("the MCP server's secret, in a file only you read", lambda: mcp_secret(config)),
             ("the timer that looks at the watcher each minute, a line of your crontab", lambda: set_timer(config)),
             ("the record of what is left to do", begin),
-            ("the millwright", lambda: start_millwright(config))]
+            ("the millwright", lambda: start_millwright(config, marks))]
 
 
 def put_together(argv, out=print):

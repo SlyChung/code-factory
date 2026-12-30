@@ -118,6 +118,10 @@ class Seen:
             d = os.path.dirname(d)
         for m in re.finditer(r"(?:\.\.?/)*\.\.(?:/[\w.\- ]+)*", text) if bases else []:
             words = dict.fromkeys((m.group(0), m.group(0).split(" ")[0]))
+            said = text[max(0, m.start() - 300):m.start()]              # what stands before it, written out too: /srv/toys/../old, a/../../old
+            whole = [f.group(1) for f in (re.search(r"(?:^|[^\w.$})~/-])(/?(?:[\w-][\w.-]*/)+)$", said), re.search(r"(?:^|[^\w.$})~/-])(/[\w./ -]*/)$", said)) if f]
+            if whole:
+                words = dict.fromkeys([p + w for p in whole for w in words] + (list(words) if " " in whole[-1] else []))
             got = [(b, w, g) for b in bases for w in words for g in [self.found.holding(os.path.normpath(os.path.join(b, w)))] if g][:1]
             for b, word, what in got:
                 at = "%s: %s:%d" % (where, path, text.count("\n", 0, m.start()) + 1)

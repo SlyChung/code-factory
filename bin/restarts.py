@@ -120,6 +120,16 @@ def asked(config):
     return "\n".join("%s\t%s" % (n, _mark(config, n, ".owner")) for n in list(config.agents) + [EVERYONE])
 
 
+def undo_down_of_all(config, marks):
+    """factory-up's undo_down of a bare `factory down` that is among marks (`asked`), never of a newer one."""
+    mark = _mark(config, EVERYONE, ".owner")
+    if mark and not down_since(config, marks, EVERYONE):
+        path = os.path.join(config.at_root(config.layout["tools_dir"]), "launch", EVERYONE + ".undone")
+        with open(path + ".new", "w", encoding="utf-8") as h:
+            h.write(mark + "\n")
+        os.replace(path + ".new", path)
+
+
 def boot_id():
     try:
         with open("/proc/sys/kernel/random/boot_id", encoding="utf-8") as h:
@@ -271,6 +281,10 @@ def judge(config, r, now):
         raise repair.Refused("%r is neither an agent of factory.toml nor monitor, watcher or factory" % target)
     if target in config.on_demand():
         raise repair.Refused("%s has no session of its own to start: the kit starts it for each job" % target)
+    import together
+    if together.going(config) and was_running(config) is None and target not in ("monitor", repair.millwright(config)):
+        raise repair.Refused("this factory is still being put together (factory step): only the owner starts %s, once the list is done" % (
+            "it" if target == "factory" else target))
     why = no_start(config, target if target in config.agents else None) or repair.installing(config, now)
     if why:
         raise repair.Refused(why)

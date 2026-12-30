@@ -451,6 +451,41 @@ class TheList(Base):
             lookout.look(config, spawn=lambda c, kind: None, start=lambda: self.fail("no watcher"), sessions=set())
         self.assertEqual([r["target"] for r in restarts.requests(config)], ["millwright"])
 
+    def test_a_whole_down_is_undone_by_the_owner_s_command_alone(self):
+        import restarts
+        config = self.config()
+        launch = os.path.join(config.at_root(config.layout["tools_dir"]), "launch")
+        os.makedirs(launch)
+
+        def down(mark):
+            for name in ("+all", "shop"):
+                with open(os.path.join(launch, name + ".owner"), "w") as h:
+                    h.write(mark + "\n")
+        down("m1")
+        marks = restarts.asked(config)
+        with mock.patch.object(restarts, "factory_up", lambda c, args, env: (0, "")):
+            together.start_millwright(config, marks)
+            self.assertIsNone(restarts.no_start(config))
+            self.assertIn("stopped shop", restarts.no_start(config, "shop"))
+            down("m2")
+            together.start_millwright(config, marks)
+        self.assertIn("the owner stopped the factory", restarts.no_start(config), "one typed since stands")
+
+    def test_nobody_else_is_started_while_the_list_goes_on(self):
+        import repair
+        import restarts
+        config = self.config()
+        with mock.patch.object(restarts, "agent_down", lambda c, s, now: ("its session is gone", False)), \
+                mock.patch.object(restarts, "watcher_down", lambda *a: "it is down"):
+            for target in ("shop", "vault", "watcher", "factory", "millwright"):
+                together.write_state(config, {"begun": 1})
+                r = {"id": "r1", "target": target, "why": "x", "by": "kit"}
+                if target == "millwright":
+                    self.assertEqual(restarts.judge(config, r, 1.0), "its session is gone")
+                else:
+                    with self.assertRaisesRegex(repair.Refused, "still being put together"):
+                        restarts.judge(config, r, 1.0)
+
     def test_the_way_back_waits_for_a_step(self):
         import restarts
         import wayback
@@ -600,6 +635,14 @@ class TheReach(Base):
             self.assertEqual((found.holding(shared + "/ours/x"), found.holding(shared + "/x") is None), (None, False))
             self.assertIsNone(reach.text_refusal(found, "cat %s/ours/a %s/ours/*.csv" % (shared, shared), [self.shop], self.tmp))
             self.assertIsNotNone(reach.text_refusal(found, "cat %s/a" % shared, [self.shop], self.tmp))
+
+    def test_a_step_up_inside_a_longer_path(self):
+        path, up = os.path.join(self.shop, "a.py"), os.path.basename(self.root)
+        for text, n in (("open('%s/../old store/g')\n" % self.root, 1), ("open('~/%s/../old store/g')\n" % up, 1),
+                        ("open('b/../../../old store/g')\n", 1), ("open('b/../notes')\nopen('%s/../other')\n" % self.root, 0)):
+            self.put(path, text)
+            self.assertEqual(len(self.found()[0]), n, (text, self.found()[0]))
+        os.remove(path)
 
     def test_an_environment_is_where_conda_says(self):
         import fleetagent

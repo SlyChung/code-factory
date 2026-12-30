@@ -322,20 +322,26 @@ def text_refusal(reach, command, folders, home, scan=None, expand=None):
         return "what it names cannot all be judged: %s. Name less in one command" % problem
 
 
+def written_out(text, home):
+    """A command's text without its quotes, each ~ and $HOME as the folder it is, and a bare cd as the one home it is."""
+    text = re.sub(r"['\"\\]", "", text)
+    text = re.sub(r"(?:(?<=^)|(?<=[;&|(\n])|(?<=\bdo )|(?<=\bthen ))(\s*)cd(?=\s*(?:$|[;&|)\n]))", lambda m: "%scd %s" % (m.group(1), home), text)
+    text = re.sub(r"(?<![\w$])~(?=/|\s|$|[;&|)])|\$\{HOME\}|\$HOME\b", lambda m: home, text)
+    text = re.sub(r"(?<![\w$/.~])~([+-])(?=/|\s|$|[;&|)])", lambda m: "$PWD" if m.group(1) == "+" else "$OLDPWD", text)
+    return re.sub(r"(?<![\w$/.~])~[A-Za-z_][\w.-]*(?=/|\s|$|[;&|)])", lambda m: os.path.expanduser(m.group(0)), text)      # ~somebody/
+
+
 def judged(reach, command, folders, home, scan, expand):
     """Why a command's text leads out of reach, or None. folders: where it runs."""
     text = re.sub(r"\\\n", "", command)
-    bare = re.sub(r"['\"\\]", "", text)
-    bare = re.sub(r"(?<![\w$])~(?=/|\s|$)|\$\{HOME\}|\$HOME\b", lambda m: home, bare)
-    bare = re.sub(r"(?<![\w$/.~])~([+-])(?=/|\s|$)", lambda m: "$PWD" if m.group(1) == "+" else "$OLDPWD", bare)
+    bare = written_out(text, home)
     if CUT.search(bare):
         return "%s is a folder above only the shell can tell: write it out" % CUT.search(bare).group(0)
-    bare = re.sub(r"(?<![\w$/.~])~[A-Za-z_][\w.-]*(?=/|\s|$)", lambda m: os.path.expanduser(m.group(0)), bare)      # ~somebody/
     folders = list(dict.fromkeys(f for f in folders if f))
     said_here = HEREDOC.sub(lambda m: m.group(0) if SHELL.search(m.group(1)) or not m.group(2) and re.search(r"\$\(|`", m.group(4)) else
                             m.group(1) + "\n", text)             # a heredoc's own text, but one a shell runs: no variable is set or used in it
     said_here = re.sub(r"(\b(?:g?awk|jq|sed|e?grep|rg|perl)\b[^'|;&\n]*)'[^']*'", r"\1", said_here)         # a program or a pattern: its $1 is its own
-    said_here = printed(re.sub(r"['\"\\]", "", said_here), "*")
+    said_here = printed(written_out(said_here, home), "*")
     said_here = re.sub(r"\{(?:\w\.\.\w|-?\d+\.\.-?\d+\.\.-?\d+)\}", lambda m: m.group(0) if re.fullmatch(r"\{\d\.\.\d\}", m.group(0)) else "*", said_here)
     for name in set(FILLS_IN.findall(said_here)) | ({"{}"} if re.search(r"\b(?:xargs|parallel)\b", said_here) else set()):
         said_here = said_here.replace(name, "*")
@@ -376,7 +382,10 @@ def judged(reach, command, folders, home, scan, expand):
     forms = list(dict.fromkeys(f for w in words for f in forms_of(w)))
     if any(form.strip("/.") for form in forms):          # tar -C there, git -C there, pushd there: the rest is read from there too
         climbs = any(".." in form for form in forms)
-        bases = [p for p in dict.fromkeys(os.path.normpath(os.path.join(f, form)) for form in forms if form != "/" and "\0" not in form for f in folders)
+        gone = re.findall(r"\bcd\s+([^\s;&|()<>]+)", bare)                       # a cd's own folder is among `folders`: it is not gone to twice
+        gone = {w for w in gone if len(re.findall(r"(?<![^\s;&|()<>])%s(?![^\s;&|()<>])" % re.escape(w), bare)) == gone.count(w) and
+                os.path.normpath(os.path.join(folders[0], w)) in folders}
+        bases = [p for p in dict.fromkeys(os.path.normpath(os.path.join(f, form)) for form in forms if form not in gone and form != "/" and "\0" not in form for f in folders)
                  if os.path.isdir(p) and (climbs or reach.held_below(os.path.realpath(p)))]          # from any other nothing is reached
         if len(bases) > BASES:
             raise TooWide("it names over %d folders" % BASES)
@@ -387,6 +396,11 @@ def judged(reach, command, folders, home, scan, expand):
             if what:
                 return ("%s holds %s, and this command also names what only the shell can tell (%s), which may lead there: write each path "
                         "out, or start from a folder that holds nothing of the kind" % (os.path.normpath(p), what, loose[0]))
+        lost = next((c for c in getattr(scan, "commands", None) or [] if not c.cwd and not only_looks(c.name, c.args)), None)
+        for p in bases if lost else []:                          # after a bare cd, a pushd: where it runs, the scanner cannot say
+            what = not under(p, folders[0]) and reach.held_below(os.path.realpath(p))
+            if what:
+                return "%s runs in a folder this command does not say, which may be %s, and that holds %s" % (lost.name, p, what)
         folders = list(dict.fromkeys(folders + bases))
     for form in forms:
         wild = any(c in form for c in "*?[")
@@ -422,6 +436,11 @@ def judged(reach, command, folders, home, scan, expand):
     return None
 
 
+def only_looks(name, args):
+    """Whether a command, given a folder, leaves what is in it alone."""
+    return name in GOES_DOWN_NOT and not (name in ("ls", "dir") and any(re.fullmatch(r"-\w*R\w*|--recursive", a) for a in args))
+
+
 def down_refusal(reach, scan, bare, given, folders):
     """Why a folder that holds a closed path is given to a command that goes down into it, or None."""
     asked = [(c.name, c.args, [c.cwd]) for c in getattr(scan, "commands", None) or [] if c.cwd]
@@ -434,7 +453,7 @@ def down_refusal(reach, scan, bare, given, folders):
     for name, args, bases in asked:
         if name == "git" and {"grep", "archive"} & set(args):       # the whole of where it runs, or what is named after --
             args = args[args.index("--") + 1:] if "--" in args[:-1] else args + ["."]
-        elif name in GOES_DOWN_NOT and not (name in ("ls", "dir") and any(re.fullmatch(r"-\w*R\w*|--recursive", a) for a in args)):
+        elif only_looks(name, args):
             continue
         for form in (f for a in args for f in forms_of(a) if f not in ("", "/") and f not in ANYTHING and "\0" not in f):
             for base in bases:
