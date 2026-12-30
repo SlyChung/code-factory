@@ -121,3 +121,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   suites of the spaces that rely on one run in a folder `copies.sweep` takes where the run was killed, and a merge told to end cleans up
   first. An extra place is kept for no more orders than a space takes beside those it has in work, and `closing.demand` counts the same.
   Tests first: 4 of 4 failed.
+- 2026-12-30, K1 and K2, review 25: one finding, fixed. An order whose commit is in the space's branch already is done as it is, with no
+  empty merge commit and no suite run. Test first: 1 of 1 failed.

@@ -393,6 +393,18 @@ class Runs(Space):
             with mock.patch.object(closing, "of", return_value=st), mock.patch.object(places, "trades", return_value=["builders"]):
                 self.assertEqual(closing.demand(config, rec), 1)
 
+    def test_work_the_branch_holds_already_is_done_with_no_merge_and_no_suite(self):
+        a, b = self.picked(), self.picked("another-thing")
+        self.confirmed(a, {"notes.txt": "two\n"})
+        git(self.repo, "merge", "-q", "--no-ff", "-m", "by hand", self.o(a)["report"]["commit"])
+        by_hand = self.main()
+        self.space("store", "builders", test="false")
+        self.assertEqual(self.merge(NOW + 1), [(a, "merged")])
+        self.assertEqual((self.main(), self.o(a)["status"]), (by_hand, "done"))
+        self.space("store", "builders", test=TESTED)
+        self.confirmed(b, {"more.txt": "x\n"}, now=NOW + 2)
+        self.assertEqual(self.merge(NOW + 3), [(b, "merged")])
+
     def test_a_halt_keeps_what_was_begun(self):
         import halt
         import housekeep

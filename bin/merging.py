@@ -397,6 +397,8 @@ def _bring_in(config, space, o, at, tip):
     here = copies.commit(at)
     if copies.git(at, "merge-base", "--is-ancestor", tip, here).returncode == 0:
         return here
+    if copies.git(at, "merge-base", "--is-ancestor", here, tip).returncode == 0:
+        return tip                                   # all of it is there already: nothing to merge, and nothing a suite could say of it
     got = copies.git(at, *ME, "merge", "-q", "--no-edit", "--no-ff", "--no-verify", "-m", "Merge %s into %s" % (s["branch"], o["copy"]["name"]), tip)
     if got.returncode:
         both = copies.git(at, "diff", "--name-only", "--diff-filter=U").stdout.split()
