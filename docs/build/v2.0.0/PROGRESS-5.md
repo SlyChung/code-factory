@@ -335,3 +335,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   a line on its way is waited for as long as the tracker's own timeout and five minutes; a document delivered again has a name not
   used before, so the loop makes an order for it. 1 new test and 2 longer, each failing on the code before, and the list's own.
   Desk 65, deliveries 108, the MCP server's 118, tracker 187, halt clocks 16, all passed.
+- 2026-12-30 K2 and K4, the twenty-seventh review: 3 findings, all real and fixed. A document sent back settles no gap once its task
+  has left the tracker either; a long question's cut text and its whole text are each read for secrets and data alone, not joined;
+  a document taken out of the vault's mailbox unread is sent again though its task is gone, or the owner is told where the kit's
+  copy is gone too. 2 new tests and 1 longer, each failing on the code before. Desk 66, deliveries 109, the MCP server's 118,
+  tracker 187, halt clocks 16, all passed.

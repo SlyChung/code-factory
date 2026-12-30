@@ -483,7 +483,7 @@ def _say(config, session, key, post, now):
 def _put_up(config, session, key, post, clock):
     import outgoing
     want = digest(post)
-    why = outgoing.refusal(config, "\n".join([post["title"], post["text"], post.get("uncut") or ""]))
+    why = outgoing.refusal(config, "%s\n%s" % (post["title"], post["text"])) or outgoing.refusal(config, post.get("uncut") or "")     # each as it stands
     if isinstance(why, outgoing.Unread):
         raise Refused("not sent: it may hold %s" % why)
     with record(config) as r:

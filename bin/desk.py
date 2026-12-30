@@ -177,6 +177,10 @@ def _held_documents(config, got, inside=False):
                              "only if you say so." % (about, ", changed since you were asked" if d.get("changed") else ""), plain=True,
                              mark=d["mark"], choices=[YES, NO], where="%sin your own terminal: factory desk accept %s %s (or decline)" % (
                                  "on the factory's dashboard, or " if _dashboard(config) else "", did, d["mark"]), title="A document for the vault waits for your word"))
+        elif d["state"] == "unread" and d.get("unheard"):
+            out.append(_item("delivery " + did, "delivery", did, "%s, was delivered, but its letter was taken out of the vault's mailbox unread, "
+                             "and the kit's own copy is gone too. Post it again, and it is delivered." % about, plain=True,
+                             where="on a task of its own: the one it came on is off the tracker's list", title="A document did not reach the vault"))
         elif d["state"] == "unread":
             out.append(_item("delivery " + did, "delivery", did, "%s, could not be taken whole: %s. It was not delivered; the kit "
                              "looks at it again." % (about, d.get("why")), plain=True, where="on the task itself",
@@ -643,8 +647,8 @@ def look(config, session, clock):
             d = got["deliveries"][did]
             d["at"] = now
             d.pop("over", None)
-            if d.pop("unheard", None):            # its task is back: the vault's words go on it
-                d["state"] = "refusing"
+            if d.pop("unheard", None):            # its task is back: the vault's words go on it, or it is fetched again
+                d["state"] = "refusing" if d["state"] == "refused" else "new"
             if d["state"] == "gone":              # it is back: what was decided of that text stands
                 d["state"] = d.pop("prior", None) or "new"
             elif d["state"] == "closed" and d.pop("off", None):
@@ -665,6 +669,11 @@ def look(config, session, clock):
                 continue
             if d["state"] == "refusing" or d["state"] == "refused" and not d.get("said") and not d.get("unheard"):
                 d.update(state="refused", unheard=now)      # no task to put the vault's words on: a notice brings them
+            if d.get("redo") and d["state"] == "deliver":
+                continue                          # sent once, unread, and here whole: it is sent again
+            if d.get("redo") and d["state"] in ("new", "accepted", "unread") and not d.get("unheard"):
+                d.update(state="unread", unheard=now)       # and it is nowhere to be had: a notice says so
+                d.pop("prior", None)
             if d.get("unheard"):                  # it stands till he posts another document, or a week
                 later = any(o.get("filed") and not o.get("let_in") and o["seen"] > d["unheard"] + READ for o in got["deliveries"].values())
                 if not later and now - d["unheard"] <= UNHEARD:
@@ -687,7 +696,7 @@ def look(config, session, clock):
                          "accepted" if d.get("let_in") else None)
             if d["state"] in ("closed", "gone", "declined") and old(d):
                 del got["deliveries"][did]
-        todo = [did for did, d in got["deliveries"].items() if d["ref"] in there or d["state"] in ("filing", "filed")]       # its letter is the vault's, whatever became of its task
+        todo = [did for did, d in got["deliveries"].items() if d["ref"] in there or d["state"] in ("filing", "filed") or d["state"] == "deliver" and d.get("redo")]       # its letter is the vault's, whatever became of its task
         for did, d in got["deliveries"].items():
             if d["state"] in ("closed", "gone", "declined", "replaced"):
                 with contextlib.suppress(FileNotFoundError):
@@ -776,7 +785,7 @@ def _another(config, did, was, stood):
 
 def _stood(d):
     """Where a delivery stood with the vault, whatever has become of its task since."""
-    return d["stood"] if d["state"] == "replaced" else d.get("prior") or "new" if d["state"] == "unread" else d["state"]
+    return d["stood"] if d["state"] == "replaced" else d.get("prior") or "new" if d["state"] in ("unread", "gone") else d["state"]
 
 
 def _lines(got):
@@ -896,7 +905,7 @@ def _step(config, session, did, row, clock):
         if here or not d.get("away"):             # in neither place at two looks: a way back took it out, or a hand
             _now(config, did, "filed", away=None if here else True)
             return None
-        if not _now(config, did, "filed", state="deliver", away=None):
+        if not _now(config, did, "filed", state="deliver", away=None, redo=True):
             return None
         again = _file(config, did, clock())
         return again and "its letter was in the vault's mailbox no more, unread: %s" % again
@@ -914,7 +923,7 @@ def _file(config, did, now):
     box = os.path.join(config.correspondence, config.mailbox(config.vault_stem))
     done = os.path.join(box, config.layout["handled"])
     if d["state"] == "filing" and any(os.path.lexists(os.path.join(f, d["package"] + ".md")) for f in (box, done)):
-        _now(config, did, "filing", state="filed")
+        _now(config, did, "filing", state="filed", redo=None)
         return "delivered to the vault"
     try:
         with open(_doc_path(config, did), "rb") as h:
@@ -961,7 +970,7 @@ def _file(config, did, now):
         h.write(text)
     os.link(tmp, os.path.join(box, name + ".md"))                  # whole, and never over another
     os.unlink(tmp)
-    _now(config, did, "filing", state="filed", filed=now)
+    _now(config, did, "filing", state="filed", filed=now, redo=None)
     return "delivered to the vault"
 
 

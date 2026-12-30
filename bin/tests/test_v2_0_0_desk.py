@@ -250,6 +250,14 @@ class OneNoticeAThing(Desk):
         self.assertEqual(self.cards(), [])
         self.assertIn("'held'", repr(self.T.read(self.T.posts_path(self.config()))["posts"]))
 
+    def test_one_line_of_data_in_a_long_text_is_no_rows_of_it(self):
+        self.desk_table = ""
+        self.settings()
+        self.b("ask", self.wo, "--to", "owner", "--question", "Which of these?\n{\"clock\": \"tick\"}\n" + "aaaaaaaaaaaaaaaaaaaaa " * 80, "--where", "the login")
+        for m in (0, 3, 6):
+            self.turn(NOW + m * MIN)
+        self.assertEqual(len(self.cards()), 1)
+
     def test_a_goal_named_anew_takes_no_notice_down(self):
         note = os.path.join(self.vault, "Questions", "p1-clock", "Which zone.md")
         os.makedirs(os.path.dirname(note), exist_ok=True)

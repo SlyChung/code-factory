@@ -7,6 +7,7 @@ wrong with its form, and the task is closed or goes back. Nothing in it reaches 
 """
 import hashlib
 import os
+import shutil
 import subprocess
 import sys
 import unittest
@@ -730,6 +731,12 @@ class Applied(Delivered):
         self.look()
         self.says("refuse", "d1", "--why", "bad", kind="vault")
         self.assertIn(gid, [r["id"] for r in self.A.waiting(self.config())])
+        self.look(NOW + LOOK)
+        self.far.tasks[:] = []
+        for at in (NOW + 2 * LOOK, NOW + 8 * 24 * 60 * MIN):
+            self.look(at)
+        self.assertEqual(self.state(), "gone")
+        self.assertIn(gid, [r["id"] for r in self.A.waiting(self.config())], "its task is off the tracker, and it is as it was")
 
     def test_nor_one_the_vaults_order_from_it_settles(self):
         gid = self.raise_gap()
@@ -1067,6 +1074,33 @@ class AnotherAgents(Delivered):
             self.look(NOW + n * LOOK)
         self.assertEqual((self.document(), self.state(), len(self.letters())), (DOC.encode(), "filed", 1))
         self.assertNotEqual(self.letters(), [first], "the loop makes no order for a letter it had one for")
+
+    def test_one_taken_out_unread_whose_task_and_copy_are_gone_is_told(self):
+        for how in ("copy gone", "stopped"):
+            with self.subTest(how=how):
+                self.anew()
+                self.far.tasks[:] = []
+                self.task()
+                self.look()
+                self.far.tasks[0]["done"] = True
+                (first,) = self.letters()
+                os.rename(os.path.join(self.box(), first), os.path.join(self.root, first))
+                shutil.rmtree(os.path.join(self.box(), first[:-3]))
+                if how == "copy gone":
+                    os.unlink(self.D._doc_path(self.config(), "d1"))
+                self.look(NOW + LOOK)
+                with mock.patch.object(self.D, "_file", **({} if how == "stopped" else {"side_effect": self.D._file})):
+                    self.look(NOW + 2 * LOOK)
+                for n in (3, 4):
+                    self.look(NOW + n * LOOK)
+                if how == "stopped":
+                    self.assertEqual((self.state(), len(self.letters())), ("filed", 1))
+                    continue
+                self.assertEqual((self.letters(), [t for t, _ in self.notices()]), ([], ["d1 \u00b7 A document did not reach the vault"]))
+                self.far.tasks[0]["done"] = False
+                for n in (5, 6):
+                    self.look(NOW + n * LOOK)
+                self.assertEqual((self.state(), len(self.letters()), self.notices()), ("filed", 1, []))
 
     def test_his_no_to_anothers_is_none_to_the_same_text_of_his_own(self):
         self.task(by="Eve Else")
