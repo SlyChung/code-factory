@@ -1162,7 +1162,10 @@ def step_intake(config):
 
 def step_suites(config):
     import takein
-    return takein.suites(config)
+    try:
+        return takein.suites(config)
+    except takein.Wrong as problem:
+        raise Wrong(str(problem)) from None
 
 
 def step_reach(config):

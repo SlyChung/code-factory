@@ -284,3 +284,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   are over and which is not done goes to the planner; a shallow clone, a vault with no Conformance folder and a page that is no text stop the plan; what a merged
   task builds counts; the pictures the pages show come in; a goal renamed later takes its old tags along; suites are read right under
   pytest-xdist, in several folders, past a limit, and where a test starts pytest itself.
+- 2026-12-30 part 6, K3, review 2: 13 findings, all fixed, 13 new tests. A suite is run only on its branch as committed, in the room's environment as `factory-up` makes
+  it, and says each test as it ends; a halt ends the suites; a waiting change of the spec, a requirement that was failing and a task that only speaks of a merge
+  go to the planner; what the vault's check proved stays proven; pictures of pages changed by hand come in or are named; `before` finds a page by its title and
+  shows no agent's own page.

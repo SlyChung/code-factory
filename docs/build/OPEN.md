@@ -512,7 +512,10 @@ K3, taking in a project under way:
 - **A goal that says no phase stops the plan** until `[take_in.phases]` says it. 8.5 becomes 8b, 0.5 becomes 0b.
 - **A requirement with no spec requirement goes to the vault's list,** except one the vault's own check proved, or one that was replaced.
 - **Each suite has an hour,** and runs in its room's environment once nothing in the rooms leads to a closed path. A test that is skipped, or on
-  the pending list, proves nothing here. A suite that did not run is one thing for the planner, not one for each requirement.
+  the pending list, proves nothing here. A suite that did not run is one thing for the planner, not one for each requirement. So is one whose folder is not on
+  its branch as committed: it is not run, as what passes there may be in no commit.
+- **A change of the spec that waits to be built,** with no unfinished task about it, goes to the planner, and what it touches comes in not proven.
+- **`factory board before` shows the record's items and the vault's pages, never an agent's own page** (a folder whose name begins with `_`).
 - **Limit:** only what pytest runs is told test by test. A suite in another language proves nothing here, and is one thing for the planner.
 
 Until decided: as built.

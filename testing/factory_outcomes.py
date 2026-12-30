@@ -1,9 +1,9 @@
 """factory_outcomes -- the kit's pytest plugin that writes down how each test of a run ended, with the tags it carries.
 
 Taking in a project under way (bin/takein.py) runs every space's suite once. The kit loads this beside whatever the space's own
-command loads (PYTEST_ADDOPTS) and reads what it wrote: {"root": <pytest's own folder>, "tests": {<node ID>: {"tags": [...], "how":
-"passed" | "failed" | "skipped" | "pending"}}} at $FACTORY_OUTCOMES.<process>. Under pytest-xdist each worker writes a file too, which has
-the tags. It changes nothing of the run. Python 3.10, pytest alone.
+command loads (PYTEST_PLUGINS) and reads what it wrote at $FACTORY_OUTCOMES.<process>, a line as each test ends, so a run that is stopped
+has said what it did: {"root": <pytest's own folder>, "test": <node ID>, "tags": [...], "how": "passed" | "failed" | "skipped" | "pending"},
+a test's last line the one that counts. Under pytest-xdist each worker writes a file too, which has the tags. It changes nothing of the run. Python 3.10, pytest alone.
 """
 import json
 import os
@@ -11,8 +11,13 @@ import os
 import pytest
 
 FOUND = {}
+ROOT = [""]
 PATH = os.environ.get("FACTORY_OUTCOMES")
-OURS = ("FACTORY_OUTCOMES", "PYTEST_ADDOPTS")
+OURS = ("FACTORY_OUTCOMES", "PYTEST_PLUGINS")
+
+
+def pytest_configure(config):
+    ROOT[0] = os.path.realpath(str(config.rootpath))
 
 
 @pytest.hookimpl(trylast=True)
@@ -41,9 +46,6 @@ def pytest_runtest_logreport(report):
         how = "passed" if report.passed and report.when == "call" else None
     if how and got["how"] != "failed":
         got["how"] = how
-
-
-def pytest_sessionfinish(session):
-    if PATH:
-        with open("%s.%d" % (PATH, os.getpid()), "w", encoding="utf-8") as h:       # a command may run pytest more than once
-            json.dump({"root": os.path.realpath(session.config.rootpath), "tests": {t: g for t, g in FOUND.items() if g["how"]}}, h)
+        if PATH:
+            with open("%s.%d" % (PATH, os.getpid()), "a", encoding="utf-8") as h:       # a command may run pytest more than once
+                h.write(json.dumps(dict(got, root=ROOT[0], test=report.nodeid)) + "\n")
