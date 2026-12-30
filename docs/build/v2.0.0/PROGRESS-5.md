@@ -361,3 +361,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   kit's words go out once a thing has settled, as the pages say. 4 new tests and 1 changed, each failing on the code before but the
   one that keeps a desk that is up its words. Desk 71, deliveries 113, the MCP server's 118, tracker 187, the watcher's 24, the usage
   check's 62, halt clocks 16, all passed.
+- 2026-12-30 K2 and K4, the thirty-second review: 3 findings, all real, all in the spot the last round added, so one simpler rule took
+  its place: every post of the kit's leaves a line in `tracker/ours.jsonl` before it is sent (its reference, digests of its title and
+  its words, then its id), kept for good, and whatever in a list of deliveries is one of these is no document: however old, after
+  `afresh`, and a line of progress too. 1 new test of four cases, each failing on the code before. Desk 71, deliveries 114, the MCP
+  server's 118, tracker 187, the way back's 20, halt clocks 16, all passed.

@@ -1088,6 +1088,46 @@ class AnotherAgents(Delivered):
                     self.assertEqual((self.letters(), len(self.far.open_tasks())), ([], self.asked))
                     self.assertEqual([d["state"] for d in self.D.read(self.config())["deliveries"].values() if d["state"] != "gone"], [])
 
+    def test_nor_is_one_that_was_up_for_a_month_or_from_before_afresh_or_a_line_of_progress(self):
+        self.desk_table, day = "", 24 * 60 * MIN
+        wide = trackers.INBOX.replace('args = { label = "for-the-vault" }', "args = {}")
+        for case in ("a month", "afresh", "progress", "progress as a title"):
+            with self.subTest(case=case):
+                line = '"Progress", notes = "{{text}}"' if case == "progress" else '"{{text}}"'
+                tables = trackers.SETTINGS if not case.startswith("progress") else trackers.SETTINGS.replace(
+                    'tool = "log"\nargs = {{ text = "{{text}}" }}', 'tool = "add_task"\nargs = {{ title = %s }}' % line)
+                with mock.patch.object(trackers, "SETTINGS", tables):
+                    self.settings(self.owners, wide)
+                self.anew()
+                self.far.tasks[:] = []
+                real = self.far.run
+
+                def run(name, args):
+                    got = real(name, args)
+                    for t in self.far.tasks:
+                        t["by"] = "Sam Shopkeeper"
+                    return got
+                with mock.patch.object(self.far, "run", run):
+                    if case.startswith("progress"):
+                        self.T.want_progress(self.config(), case, "The store is under way.", NOW)
+                    else:
+                        self.T.want_notice(self.config(), "x1", "Which clock?", "One of two.", NOW)
+                    self.look()
+                    self.assertEqual(len(self.far.tasks), 1)
+                    for n in (1, 40, 41):
+                        if case == "a month" and n == 40:
+                            self.T.want_notice(self.config(), "x2", "Which door?", "One of three.", NOW + 39 * day)
+                            self.look(NOW + 39 * day)
+                            self.T.settled(self.config(), "x1", NOW + 40 * day)
+                            self.T._take_down, held = lambda c, s, k, card: self.T._card(c, k, card["token"], gone=True), self.T._take_down
+                            self.addCleanup(setattr, self.T, "_take_down", held)
+                        if case == "afresh" and n == 40:
+                            with self.T.record(self.config()) as r:
+                                r["place"] = "another"
+                            self.D.forget(self.config())
+                        self.look(NOW + n * day)
+                    self.assertEqual((self.letters(), [d for d in self.D.read(self.config())["deliveries"].values() if d["state"] != "gone"]), ([], []))
+
     def test_a_text_with_nothing_but_the_kits_line_left_is_no_document(self):
         for word in ("refuse", "took"):
             with self.subTest(word=word):

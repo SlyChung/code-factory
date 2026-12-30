@@ -488,7 +488,7 @@ def left_open(point, commit):
     if "tracker/tracker.key" in hook.stdout:
         return []
     keys = [os.path.join(d, n) for d in point.get("owner_folders") or () if os.path.isdir(d) for n in sorted(os.listdir(d))
-            if not n.startswith(("posts.json", "desk.json")) and n != "documents" and not n.endswith(".lock")]      # what else is there is one
+            if not n.startswith(("posts.json", "desk.json", "ours.jsonl")) and n != "documents" and not n.endswith(".lock")]      # what else is there is one
     docs = [os.path.join(d, "documents") for d in point.get("owner_folders") or () if os.path.isdir(os.path.join(d, "documents"))
             and os.listdir(os.path.join(d, "documents"))]
     return (["%s: the release gone back to does not keep agents from it: delete it, and revoke the key at your tracker"

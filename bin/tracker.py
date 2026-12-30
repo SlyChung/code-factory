@@ -260,6 +260,22 @@ def want_notice(config, key, title, text, now=None, same=False, uncut=None):
             post["uncut"] = uncut
 
 
+def ours_path(config):
+    return os.path.join(folder(config), "ours.jsonl")
+
+
+def _words(text):
+    return hashlib.sha256(" ".join(text.split()).encode("utf-8", "replace")).hexdigest()[:16]
+
+
+def _ours(config, **line):
+    """One line more on what the kit posted, written before it is sent, digests alone, and kept for good: a list of deliveries may
+    show any of it, however old."""
+    fd = os.open(ours_path(config), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    with os.fdopen(fd, "a", encoding="utf-8") as h:
+        h.write("\n" + json.dumps(line, sort_keys=True))
+
+
 def tell(config, text):
     """Something for the owner's next letter alone."""
     with record(config) as r:
@@ -423,8 +439,8 @@ def _card(config, key, token, gone=False, **fields):
             return
         for card in [c for c in post["cards"] if c["token"] == token]:
             card.update(fields)
-            if fields.get("id") is not None and token in r.get("own", {}):
-                r["own"][token]["id"] = fields["id"]
+            if fields.get("id") is not None:
+                _ours(config, id=str(fields["id"]))
             if gone:
                 post["cards"].remove(card)
         for name in ("tried", "why", "refusals"):
@@ -478,8 +494,10 @@ def _say(config, session, key, post, now):
                 post["text"], live["why"]))
             return "%s: not posted: %s" % (key, live["why"])
         live["sending"] = now
+    token = secrets.token_hex(6)
+    _ours(config, key=token, text=_words(post["text"]))
     try:
-        ask(config, session, _op(config, post), {"key": secrets.token_hex(6), "text": post["text"]})
+        ask(config, session, _op(config, post), {"key": token, "text": post["text"]})
     except (Down, Refused) as problem:            # it was not taken
         if problem.ran:                           # or was, and the tool failed after: nothing is posted twice
             raise Lost(str(problem), status=200) from None
@@ -508,10 +526,7 @@ def _put_up(config, session, key, post, clock):
             return "%s: not posted: %s" % (key, live["why"])
         card = {"token": secrets.token_hex(6), "digest": want, "t": clock(), "title": post["title"]}
         live["cards"].append(card)
-        own = r.setdefault("own", {})
-        for token in [t for t, c in own.items() if card["t"] - c["t"] > KEPT]:
-            del own[token]
-        own[card["token"]] = {"t": card["t"], "title": card["title"]}
+    _ours(config, key=card["token"], title=_words(post["title"]), text=_words(post["text"]))
     op = _op(config, post)
     try:
         answer = ask(config, session, op, {"key": card["token"], "title": post["title"], "text": post["text"]})
@@ -750,7 +765,8 @@ def _moved(config, r, now):
                 p["cards"] = []
                 _tidy(r, key)
         r.pop("down", None)
-    r.update(place=here, untried=True, own={})
+    _ours(config, moved=True)
+    r.update(place=here, untried=True)
 
 
 def broke(config, problem, now=None):
@@ -1077,13 +1093,29 @@ def deliveries(config, session):
 
 
 def is_own(config, row, data=b""):
-    """Whether a row of the deliveries is a notice the kit put up: by its id, or by its title and, in its text, its reference. One
-    taken down a while ago is known too, for a list may lag."""
-    r = read(posts_path(config))
-    for token, card in list((r.get("own") or {}).items()) + [(c["token"], c) for p in r["posts"].values() for c in p.get("cards") or ()]:
-        if card.get("id") is not None and str(card["id"]) == str(row["id"]) or card.get("title") == row["title"] and token.encode() in data:
-            return True
-    return False
+    """Whether a row of the deliveries is something the kit posted, whenever that was: by its id; by its title and, in its text (data),
+    its reference; or by its words alone."""
+    ids, keys, texts = set(), {}, set()
+    try:
+        with open(ours_path(config), encoding="utf-8") as h:
+            lines = h.read().splitlines()
+    except FileNotFoundError:
+        return False
+    for line in lines:
+        try:
+            one = json.loads(line)
+        except ValueError:
+            continue                              # cut off as it was written: that post was never sent
+        if one.get("moved"):
+            ids.clear()                           # an id is another task's there; words and references are the kit's anywhere
+        elif "id" in one:
+            ids.add(one["id"])
+        else:
+            keys[one["key"]] = one.get("title")
+            texts.add(one["text"])
+    title = _words(row["title"] or "")
+    return str(row["id"]) in ids or title in texts or bool(data.strip()) and _words(data.decode("utf-8", "replace")) in texts or any(
+        k in keys and keys[k] in (None, title) for k in re.findall(r"[0-9a-f]{12}", data.decode("utf-8", "replace")))
 
 
 def fetch(config, session, ref):
