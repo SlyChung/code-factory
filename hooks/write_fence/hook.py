@@ -754,6 +754,14 @@ class Fence:
         import order_copies as oc
         if self.kind != "trade" or not any(s["room"] == self.agent and oc.on(self.config, n) for n, s in self.config.spaces.items()):
             return
+        for a in scan.accesses:                       # an agent's notes stand in the space's own folder: a file of them it writes, git from there it does not
+            if a.operation in ("modify", "delete") and a.note.startswith("git "):
+                real = os.path.realpath(a.path)
+                space = oc.space_at(self.config, real)
+                if space is not None and oc.on(self.config, space) and oc.under(real, os.path.join(self.config.spaces[space]["dir"], ".factory")) \
+                        and not oc.works_in_place(self.config, space, self.agent):
+                    raise Refusal("COPIES", "git at %s writes in the space %s's own repository, which only the kit writes; lane missed: the order's "
+                                  "own copy, which its pick names (`factory copy <order>`)" % (real, space))
         for c in scan.commands:
             verb = self.git_verb(list(c.args)) if c.name == "git" else None
             rest = list(c.args)[list(c.args).index(verb) + 1:] if verb else []

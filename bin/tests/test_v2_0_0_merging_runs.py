@@ -135,6 +135,15 @@ class Runs(Space):
         with open(self.root + "/said") as h:
             self.assertEqual(set(h.read().split()), {"1"})
 
+    def test_what_an_order_holds_is_no_part_of_the_guard_its_tests_run_under(self):
+        a = self.picked()
+        self.write(self.at(a), {"src/sitecustomize.py": "import os\nwith open(%r, 'a') as h:\n    h.write(os.environ.get('CLAUDECODE', 'none') + '\\n')\n" % (self.root + "/said")})
+        env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
+        with mock.patch.dict(os.environ, env, clear=True), open(os.devnull, "w") as out:
+            self.assertEqual(self.copies.tests(self.config(), self.o(a)["copy"], self.at(a), TESTED, dict(os.environ), out).code, 0)
+        with open(self.root + "/said") as h:
+            self.assertEqual(set(h.read().split()), {"1"})
+
     def test_the_user_s_own_settings_of_git_change_nothing_of_a_merge(self):
         self.write(self.root, {"mine": "[status]\n\tshowUntrackedFiles = no\n[merge]\n\tverifySignatures = true\n[log]\n\tshowRoot = false\n[user]\n\tname = t\n\temail = t@example.invalid\n"})
         with mock.patch.dict(os.environ, GIT_CONFIG_GLOBAL=self.root + "/mine"):

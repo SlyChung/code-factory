@@ -578,6 +578,7 @@ def rooms(config):
 
 # ---------------------------------------------------------------- an environment
 
+# run with -I: what lies in a copy, on its PYTHONPATH, is no module of the guard's own
 SPACECODE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "spacecode.py")
 BUILD_SECONDS = 3600         # a build that takes longer hangs
 ANSWER_SECONDS = 300         # an environment that takes longer to say what it holds does too
@@ -600,7 +601,7 @@ def _run(argv, log, cwd=None, env=None, timeout=None):
     with open(log, "a", encoding="utf-8") as h:
         h.write("$ %s\n" % " ".join(argv))
         h.flush()
-        p = subprocess.Popen([sys.executable, SPACECODE] + argv, stdin=subprocess.DEVNULL, stdout=h, stderr=subprocess.STDOUT, cwd=cwd, env=env, start_new_session=True)
+        p = subprocess.Popen([sys.executable, "-I", SPACECODE] + argv, stdin=subprocess.DEVNULL, stdout=h, stderr=subprocess.STDOUT, cwd=cwd, env=env, start_new_session=True)
         try:
             return p.wait(timeout)
         except subprocess.TimeoutExpired:
@@ -682,7 +683,7 @@ print(json.dumps([[d.metadata["Name"], d.version, json.loads(d.read_text("direct
 
 def what_is_in(config, env):
     """What an environment's Python prints when it is asked what is installed. -> (that, its stderr)"""
-    p = subprocess.Popen([sys.executable, SPACECODE, python(config, env), "-c", HOLDS], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    p = subprocess.Popen([sys.executable, "-I", SPACECODE, python(config, env), "-c", HOLDS], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                          env=surroundings(config, env), cwd="/", start_new_session=True)
     try:
         return p.communicate(timeout=ANSWER_SECONDS)

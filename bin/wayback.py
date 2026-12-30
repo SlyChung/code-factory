@@ -844,8 +844,8 @@ def claude_caller(proc="/proc", ps="ps"):
             return None
         ppid, comm, argv = e
         names = {os.path.basename(comm or "")} | {os.path.basename(a) for a in argv[:2] if a}
-        if "spacecode.py" in {os.path.basename(a) for a in argv[:2]}:              # v2.0.0: a space's own code, which the kit runs
-            return "%s, process %d" % (" ".join(argv[:2]), current)
+        if "spacecode.py" in {os.path.basename(a) for a in argv[:3]}:              # v2.0.0: a space's own code, which the kit runs
+            return "%s, process %d" % (" ".join(argv[:3]), current)
         if "claude" in names or any("@anthropic-ai/claude-code" in a for a in argv[:2]):
             return "%s, process %d" % (" ".join(argv[:2]) or comm, current)
         current = ppid

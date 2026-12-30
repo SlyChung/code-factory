@@ -2054,6 +2054,9 @@ def free(vault, oid, who, now):
         if stopped == "scan" and phase_of(o) is not None and o.get("frozen"):       # its branch is written anew, its tests with it: they are accepted again
             o["phase"] = "tests"
             del o["frozen"]
+        if stopped == "scan" and o.get("kind") in ("tests", "one"):
+            for key in ("says", "said_at", "retired"):                              # and on what the spec says then
+                o.pop(key, None)
         if o.get("merge"):                      # v2.0.0 (part 3, K2): its comings back counted again, and what the last was for is still said
             o["merge"]["from"] = o["merge"].get("back") or 0
         o["denials_from"] = len(o.get("rulings") or [])     # the second review of #44 (F12): denials counted again

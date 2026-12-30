@@ -11,8 +11,8 @@ or `own_copies` of one space, set to false turns this off: the space then takes 
 - **The order's subagents work there and nowhere else.** The fence refuses an agent's write in a space's own folder, which
   only the kit writes, and one order's work in another's copy where it can tell them apart: a subagent is held to the first
   copy it writes in, so it never works for two orders. **A script's own writes it cannot see: this rule holds there too.**
-- **Never switch, merge or rebase another branch into it, and never remove it,** except where a merge sent the order back
-  (below). **Never `git stash` there:** a space's copies share one stash. Commit on the order's branch.
+- **Never switch, merge or rebase another branch into it, and never remove it,** except the space's own branch, where a merge sent the order back
+  (below) or the order was picked again and needs what has been merged since (its pick gives the command). **Never `git stash` there:** a space's copies share one stash. Commit on the order's branch.
 - It stays while the order is held, stuck or denied, and for the session that takes the order up after yours. The kit
   takes it away once the order is merged or withdrawn; what was not committed is kept in the space's stash. `factory
   check` names a copy nothing owns.

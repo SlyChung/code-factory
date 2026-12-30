@@ -132,3 +132,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30, K1 and K2, review 27: two findings, fixed. What an inspection, a version's tag and `factory citations` read of a space goes
   through the check of its settings too. An order is not reported while its copy has a merge, a cherry-pick, a revert or a rebase begun and
   not ended: git's status says nothing of a conflict put right as the order had it. Tests first: 2 of 2 failed.
+- 2026-12-30, K1 and K2, review 28: four findings, fixed. The process a space's code runs under starts Python with `-I`, so no module a copy
+  holds is loaded into it. A trade's git from its note's folder, `<space>/.factory`, is refused as from the space's own. An order the scan
+  stopped, once freed, keeps nothing of the wording its tests were accepted on. A pick of an order that has a copy says where the space's
+  branch has moved on since, with the command that brings it in. Tests first: 4 of 4 failed, and three words of the fence (3,867 checks).

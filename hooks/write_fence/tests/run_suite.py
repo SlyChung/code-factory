@@ -2277,6 +2277,10 @@ def v2_0_0_copies():
     B(n + "nor with git's own files", "builders", "rm -f %s" % P("builders/clocks/.git/HEAD"), 2, "COPIES", **kw)
     B(n + "it reads there", "builders", "git -C %s log -3 && cat %s" % (P("builders/clocks"), P("builders/clocks/a.py")), 0, **kw)
     W(n + "its note for its next session", "builders", P("builders/clocks/.factory/handoff.md"), 0, **kw)
+    os.makedirs(P("builders/clocks/.factory"), exist_ok=True)
+    for cmd in ("git -C %s merge x", "git -C %s reset --hard HEAD~3", "cd %s && git commit -m x"):
+        B(n + "and no git from beside the note", "builders", cmd % P("builders/clocks/.factory"), 2, "COPIES", **kw)
+    B(n + "but what reads", "builders", "git -C %s log -3" % P("builders/clocks/.factory"), 0, **kw)
     W(n + "a space with copies off is written as before", "builders", P("builders/bells/a.py"), 0, **kw)
     W(n + "beside the spaces, as before", "builders", P("builders/notes.txt"), 0, **kw)
     W(n + "not in the copy of an order that is reported", "builders", P(three + "/a.py"), 2, "COPIES", **kw)
@@ -3359,7 +3363,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_tracker, v2_0_0_copies)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3863
+CHECKS = 3867
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

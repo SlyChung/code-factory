@@ -251,10 +251,11 @@ class TestsOrders(Space):
         oid = self.picked("one-thing")
         self.confirmed(oid, {"conf/.env": "A=1\n"})
         sha = self.o(oid)["report"]["commit"]
-        self.board._order_change(self.vault, oid, "kit", NOW, "test", lambda rec, o: o.update(kind="one", phase="code", frozen={"commit": sha}))
+        self.board._order_change(self.vault, oid, "kit", NOW, "test", lambda rec, o: o.update(kind="one", phase="code", frozen={"commit": sha}, says={"r1": "x"}, said_at=NOW, retired=["r2"]))
         self.assertIn("stuck", self.merge()[0][1])
         self.do("free", oid)
         self.assertEqual((self.board.phase_of(self.o(oid)), self.o(oid).get("frozen")), ("tests", None))
+        self.assertEqual([k for k in ("says", "said_at", "retired") if k in self.o(oid)], [])       # accepted on what the spec says then
 
 
 class Tables(Space):

@@ -166,6 +166,15 @@ class Copies(Space):
         with open(os.path.join(self.at(oid), "notes.txt")) as h:
             self.assertEqual(h.read(), "half way\n")
 
+    def test_one_picked_again_is_told_that_the_branch_has_moved(self):
+        oid = self.picked()
+        self.assertNotIn("moved on", self.again(oid))
+        self.write(self.repo, {"other.txt": "x\n"})
+        self.commit(self.repo)
+        self.assertIn("main has moved on since: where the order needs what is new there, `git merge main` in its copy", self.again(oid))
+        git(self.at(oid), "merge", "-q", "main")
+        self.assertNotIn("moved on", self.again(oid))
+
     def again(self, oid):
         self.do("stuck", oid, "--why", "it fell over", "--where", "half way")
         self.do("free", oid)

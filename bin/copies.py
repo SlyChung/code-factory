@@ -150,7 +150,7 @@ def git(folder, *args, **more):
 
 def raw(folder, *args, **more):
     """The same, and what it says as bytes."""
-    first = [] if _plain(folder) else [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "spacecode.py")]
+    first = [] if _plain(folder) else [sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "spacecode.py")]
     if "input" not in more:
         more["stdin"] = subprocess.DEVNULL
     return subprocess.run(first + ["git", *OWN, "-C", folder, "-c", "core.hooksPath=/dev/null", *args], capture_output=True, **more)
@@ -273,7 +273,11 @@ def for_pick(config, rec, oid, now):
             said = "its copy was no sound work tree any more and is set aside, at %s" % aside
         if os.path.lexists(folder):
             left = dirty(folder)
-            return c, "its copy was kept, with work in it that is not committed (git status there)" if left else None
+            moved = git(folder, "merge-base", "--is-ancestor", base, "refs/heads/" + c["name"]).returncode == 1
+            return c, "; ".join(filter(None, [
+                "its copy was kept, with work in it that is not committed (git status there)" if left else None,
+                "%s has moved on since: where the order needs what is new there, `git merge %s` in its copy%s" % (
+                    s["branch"], s["branch"], ", once its work is committed" if left else "") if moved else None])) or None
         if o.get("copy") and said is None:
             said = "its copy was missing, and is made again from its branch"
         _add(s, folder, c)
@@ -570,7 +574,7 @@ def _tests(c, scratch, folder, test, base, out, minutes, args, trees):
         out.write("$ %s   (in %s)\n" % (line, folder))
         out.flush()
         import versions
-        p = subprocess.Popen([sys.executable, versions.SPACECODE, "bash", "-c", line], stdin=subprocess.DEVNULL, stdout=out,
+        p = subprocess.Popen([sys.executable, "-I", versions.SPACECODE, "bash", "-c", line], stdin=subprocess.DEVNULL, stdout=out,
                              stderr=subprocess.STDOUT, cwd=folder, env=env, start_new_session=True)
         try:
             code = p.wait(None if minutes is None else minutes * 60)
