@@ -914,7 +914,8 @@ def recover(config, state):
     half = state.pop("making", None)
     if half:
         for env in half["envs"]:
-            remove(config, env)
+            if not used_by(config, env):         # one something runs from is no half: this record is of before (the way back)
+                remove(config, env)
         write_state(config, state)
     if state.get("writing"):
         settled(config, state)

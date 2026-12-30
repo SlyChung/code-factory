@@ -201,5 +201,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30: PR 79, review 25: clear; full run on `f3710de3`: 10,936 run, 10,931 passed, 0 failed, 5 skipped.
 - 2026-12-30, K2 and K3, PR 79 taken in twice, with part 1 and the tracker. A brief reads each requirement's words in the spec as it is now.
   Review 28: 2 findings, both from the join, 3 tests failing before the fixes. What a session runs on was a `.env` file, which the tracker's
-  reading takes for a secret: it is `<stem>.runs-on`. The way back put the versions' record back and not their environments: it leaves the
-  record as it is, and a new environment's number is above every one that is there.
+  reading takes for a secret: it is `<stem>.runs-on`. A new environment's number is above every one that is there.
+- 2026-12-30, K2, review 29: 4 findings, all fixed (2 tests, and 6 fence checks of which 3 failed, for two agents, before the fixes). The
+  way back takes the list of versions, its record and the board back together, instead of leaving the record as it is, which review 28 had
+  brought; an environment that something runs from is never taken for a half-made one. The fence kept a table of which options of
+  `uv run` and the like take a value, which was wrong for some: it now reads the word after an option both ways.
