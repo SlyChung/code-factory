@@ -162,8 +162,8 @@ class Plan:
     """The plan file read. wrong: every fault that needs nothing but the file; text: the factory.toml it gives; config: that
     text read by factory.toml's own reader (None when it refuses it)."""
 
-    def __init__(self, path, written=None):
-        """written: where a kept copy was first read, which its folders are from."""
+    def __init__(self, path, written=None, take_in=True):
+        """written: where a kept copy was first read, which its folders are from. take_in: False reads it as if it took nothing in."""
         import factory_config
         self.path, self.wrong, self.config, self.text = os.path.realpath(path), [], None, None
         try:
@@ -188,6 +188,8 @@ class Plan:
             if not isinstance(data.setdefault(name, {}), dict):
                 no("[%s] is a table" % name)
                 data[name] = {}
+        if not take_in:
+            data["take_in"], said_take = {}, False
         if data["tracker"] and not has_tracker():
             no("[tracker]: this release of the kit has no tracker")
         take = data["take_in"]                  # v2.0.0 (part 6, K3)
@@ -899,13 +901,17 @@ def put_together(argv, out=print):
             was = Plan(kept, plan.path)
             used = factory_config.load(plan.toml) if os.path.exists(plan.toml) else None
             begun = used.kit_release if used else None
-            if was.text != plan.text or was.release != plan.release and begun:
-                refuse("this factory is being put together from another plan, kept at %s: what is in %s is its settings now. Change that "
-                       "file for anything but a space's `from` (or the release, before one is installed), and run this with the plan as it was" % (kept, plan.toml))
             taken = plan.data["take_in"] != was.data["take_in"]
             if taken and "intake" in steps_done(read_state(plan.config) or {}):
                 refuse("the plan's [take_in] is another now, and the list is past the step that takes a project in (intake): one is taken in at the start alone")
-            wrong = (older_refusals(plan) if taken else []) + release_refusals(begun or plan.release) + source_refusals(plan, used, was)        # begun: a newer one may be installed since
+            named = plan.older() and not was.older() and Plan(kept, plan.path, False).text == Plan(args[0], None, False).text       # and nothing else
+            if was.text != plan.text and not named or was.release != plan.release and begun:
+                refuse("this factory is being put together from another plan, kept at %s: what is in %s is its settings now. Change that "
+                       "file for anything but a space's `from` (or the release, before one is installed), and run this with the plan as it was" % (kept, plan.toml))
+            if named and used and plan.older() not in used.closed:       # the settings are the file's now: this is the one line of it that goes with it
+                refuse("the plan takes a project in now: add \"%s\" to [reach] closed in %s first, so that no agent reads it, and run this again" % (
+                    plan.older(), plan.toml))
+            wrong = (older_refusals(plan) if taken else []) + release_refusals(begun or plan.release) + source_refusals(plan, used, was)
             if wrong:
                 refuse("the plan cannot be used:\n   " + "\n   ".join(wrong))
         st = read_state(plan.config) or {}

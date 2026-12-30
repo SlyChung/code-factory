@@ -568,6 +568,20 @@ class WhatIsSorted(Base):
         self.assertEqual((got.requirements["clock-store-r1"]["state"], got.tags), ("proven", [("clock-t2-r1", "clock-store-r1")]))
         self.assertEqual([v["id"] for v in got.vault], ["clock-t2-r2", "clock-t2-r9"])
 
+    def test_a_requirement_that_names_two(self):
+        g = goal("clock-g1", "1", reqs=["One clock."])
+        g["body"][1]["requirements"][0]["lines"] = ["  spec:: ^clock-store-r3"]
+        got, _ = self.pile(goals=[g, goal("ledger-g1", "2", "working")], tasks=[task("clock-t2", "clock-g1", reqs=[("One.", ["clock-store-r1", "clock-gone-r1"])])], more=[
+            ("Conformance/clock-g1.md", conformance("clock-g1", [("clock-g1-r1", "t.py::x", "passing", "abc1234")]))])
+        self.assertEqual([(v["id"], v["why"]) for v in got.vault], [("clock-t2-r1", "it names clock-gone-r1 too, which is on no page of the spec")])
+        self.assertEqual({got.requirements[r]["state"] for r in ("clock-store-r3", "p1-clock-r1")}, {"proven"})
+        self.assertEqual(got.tags, [("clock-g1-r1", "p1-clock-r1"), ("clock-g1-r1", "clock-store-r3")])
+
+    def test_a_goal_s_steps_below_its_requirements(self):
+        g = goal("ledger-g1", "2", "working", reqs=["It adds up."])
+        g["body"][1]["requirements"] += [{"raw": ""}, {"raw": "setup::"}, {"raw": "- owner: the key is made"}, {"raw": "Some prose."}]
+        self.assertEqual(takein.prose_of(g), ["setup::", "- owner: the key is made", "Some prose."])
+
     def test_what_a_done_task_left(self):
         got, pile = self.pile(tasks=[task("clock-t2", "clock-g1", reqs=[("One.", ["clock-store-r1"]), ("Two.", [])])], more=[
             ("Conformance/clock-t2.md", conformance("clock-t2", [("clock-t2-r1", "", "owner run", ""), ("clock-t2-r2", "t.py::x", "failing", "")]))])
@@ -746,11 +760,23 @@ class TheSuites(Base):
         self.older(**self.BUILT)
         config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n')
         takein.take(config, self.old)
-        with mock.patch.object(takein, "_tags", lambda c, only=None: {"clock-t2-r1"}):
+        with mock.patch.object(takein, "_tags", lambda c, only=None: {"clock-t2-r1": ["t.py::a", "t.py::b"]}):
             takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": None, "said": "", "tests": {"t": {"tags": ["clock-t2-r1"], "how": "passed"}}})
         got = takein.read(config.vault_dir)
         self.assertEqual(got["requirements"]["clock-store-r1"]["why"], "not every test of it was run")
         self.assertEqual([p["requirements"] for p in got["pile"]], [["clock-store-r1", "clock-store-r2"]])
+
+    def test_a_test_the_command_leaves_out_and_a_command_with_an_exit_of_its_own(self):
+        body = ("import pytest\n@pytest.mark.req('clock-t2-r1')\n@pytest.mark.parametrize('n', [1, 2])\ndef test_one(n): pass\ndef test_untagged(): assert 0\n%s"
+                "class TestTwo:\n    @pytest.mark.slow\n    @pytest.mark.req('clock-t2-r1')\n    def test_two(self): pass\n")
+        py = "%s -m pytest -q" % sys.executable
+        for command, proven in (("%s; exit 2" % py, True), ("%s -x" % py, False), ("%s -m 'not slow'" % py, False)):
+            with self.subTest(command=command):
+                self.setUp()
+                _, _, got = self.ran(command=command.replace("'", '"'), body=body % "")
+                self.assertEqual(got["requirements"]["clock-store-r1"]["state"], "proven" if proven else "not proven")
+                self.assertEqual("clock-store-r1" in [r for p in got["pile"] if p["kind"] == "suite" for r in p["requirements"]], not proven)
+                self.assertTrue(takein.told(got["suites"]["store"]))
 
     def test_one_stopped_at_its_limit_with_some_done(self):
         self.older(**self.BUILT)
@@ -809,13 +835,13 @@ class TheSuites(Base):
         self.older(**self.BUILT)
         config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n')
         takein.take(config, self.old)
-        with mock.patch.object(takein, "_tags", lambda c, only=None: {"clock-t2-r1"}):
+        with mock.patch.object(takein, "_tags", lambda c, only=None: {"clock-t2-r1": ["t.py::a", "t.py::b"]}):
             takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": 139, "said": "", "tests": {"t": {"tags": ["clock-t2-r1"], "how": "failed"}}})
         self.assertIn("ends with exit 139", takein.read(config.vault_dir)["pile"][0]["why"])
         shutil.rmtree(self.root)
         config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n')
         takein.take(config, self.old)
-        with mock.patch.object(takein, "_tags", lambda c, only=None: {"clock-t2-r1"}):
+        with mock.patch.object(takein, "_tags", lambda c, only=None: {"clock-t2-r1": ["t"]}):
             takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": 0, "said": "", "tests": {"t": {"tags": ["clock-t2-r1"], "how": "skipped"}}})
         self.assertEqual({(p["kind"], p["why"]) for p in takein.read(config.vault_dir)["pile"]}, {("requirement", "a test of it waits for the owner's run, or is skipped")})
 
@@ -908,7 +934,7 @@ class TheSuites(Base):
                         ("Conformance/clock-t2.md", conformance("clock-t2", [("clock-t2-r%d" % i, "t.py::x", "passing", "abc1234") for i in (1, 2)]))])
                 config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n')
                 takein.take(config, self.old)
-                with mock.patch.object(takein, "_tags", lambda c, only=None: set(tagged)):
+                with mock.patch.object(takein, "_tags", lambda c, only=None: {t: ["t.py::a"] for t in tagged}):
                     takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": code, "said": "", "tests": {
                         "t": {"tags": ["clock-t2-r1"], "how": "passed"}, "u": {"tags": [], "how": "failed"}}})
                 pile = takein.read(config.vault_dir)["pile"]

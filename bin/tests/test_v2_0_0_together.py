@@ -175,6 +175,18 @@ class ThePlan(Base):
                     mock.patch.dict(os.environ), self.assertRaises(SystemExit):
                 together.put_together([plan.path, "--dry-run"], out=lambda *a: None)
             self.assertIn(words, refused.call_args.args[0])
+        with open(kept, "wb") as h:                      # one that did not name it closed either
+            h.write(self.plan().raw)
+        plan = self.plan(more="[take_in]\nvault = \"../old store/vault\"\n")
+        os.makedirs(os.path.dirname(plan.toml), exist_ok=True)
+        for text, words in ((self.plan().text, "add \"%s\" to [reach] closed" % plan.older()), (plan.text, "is no vault")):
+            with open(plan.toml, "w") as h:
+                h.write(text)
+            plan = self.plan(more="[take_in]\nvault = \"../old store/vault\"\n")
+            with mock.patch.object(together.lib(), "refuse", side_effect=SystemExit) as refused, mock.patch.object(together, "release_refusals", lambda r: []), \
+                    mock.patch.dict(os.environ), self.assertRaises(SystemExit):
+                together.put_together([plan.path, "--dry-run"], out=lambda *a: None)
+            self.assertIn(words, refused.call_args.args[0])
 
     def test_what_the_installer_refuses_is_said_first(self):
         settings = os.path.join(self.tmp, "managed.json")

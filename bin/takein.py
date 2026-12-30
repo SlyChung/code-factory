@@ -536,7 +536,7 @@ class Intake:
                     if row.get("result") == "replaced":
                         self.fate["requirements", rid] = "stays"
                         continue
-                    said = [goal_ids[rid]] if kind == "goals" else spec_ids(r)
+                    said = ([goal_ids[rid]] if kind == "goals" else []) + spec_ids(r)
                     proves = [i for i in said if i in known]
                     if not proves and any(l.strip().startswith("check::") for l in r.get("lines") or []):
                         if row.get("result") == "passing" or not self.finished(self._merged_to(nid) or nid):
@@ -555,6 +555,10 @@ class Intake:
                             self.vault[-1]["why"] += "; it was %s" % OWED[row["result"]]
                             self.pile.append(dict(requirement_item(rid, "it was %s, and it names no requirement of the spec" % OWED[row["result"]]), requirements=[]))
                         continue
+                    lost = [i for i in said if i not in known]
+                    if lost:
+                        self.vault.append({"id": rid, "text": r.get("text", ""), "task": nid, "title": title_of(rec[kind][nid]), "test": row.get("test"),
+                                           "why": "it names %s too, which is on no page of the spec" % ", ".join(lost)})
                     self.fate["requirements", rid] = "as a record"
                     if rid not in known and (row.get("test") or rid in tagged):
                         self.tags += [(rid, i) for i in proves]
@@ -703,7 +707,8 @@ def naming_key(name):
 
 def prose_of(item):
     """What an older goal's note says besides its title and its requirements; no line that sent a task on, as its tasks are not here."""
-    text = [l for b in item.get("body") or [] for l in b.get("text") or [] if not re.match(r"#\s|##\s+(Requirements|Log)\s*$", l) and not CARRIED_RE.match(l)]
+    text = [l for b in item.get("body") or [] for l in (b.get("text") or []) + [""] * ("requirements" in b) + [
+        r["raw"] for r in b.get("requirements") or [] if "raw" in r] if not re.match(r"#\s|##\s+(Requirements|Log)\s*$", l) and not CARRIED_RE.match(l)]
     return "\n".join(text).strip("\n").split("\n") if any(l.strip() for l in text) else []
 
 
@@ -814,16 +819,18 @@ def _joined(new):
 
 
 def _tags(config, only=None):
-    """Every tag on a test of the spaces, or of one."""
+    """{a tag: [each test that has it, file::name]} of the spaces, or of one."""
     import spaces
     import testtags
-    out = set()
+    out = {}
     for name, s in spaces.found(config):
         if only not in (None, name):
             continue
         found = testtags.tagged(s["dir"], "refs/heads/" + s["branch"])
-        out |= {t[0] for x in (found or ([],))[0] for t in x.tags}
-    return out
+        for x in (found or ([],))[0]:
+            for t in x.tags:
+                out.setdefault(t[0], []).append(x.where)
+    return {t: sorted(set(where)) for t, where in sorted(out.items())}
 
 
 def _read(path):
@@ -999,15 +1006,18 @@ def run_suite(config, name, s, seconds=SUITE_SECONDS, plugin=True):
                 with contextlib.suppress(ProcessLookupError):
                     os.killpg(p.pid, signal.SIGKILL)
                 p.wait()
-        tests = {}
+        tests, ends = {}, []
         for n in sorted(os.listdir(folder)):
             if n.startswith("outcomes."):
-                last = {}
+                last, end = {}, False
                 with open(os.path.join(folder, n), encoding="utf-8") as h:
                     for line in h:
                         with contextlib.suppress(ValueError):               # the last one of a run that was stopped
                             t = json.loads(line)
-                            last[t["root"], t["test"]] = t
+                            if "test" in t:
+                                last[t["root"], t["test"]] = t
+                            end = t.get("ended") in (0, 1, 5)        # to its own end, whatever the command around it says
+                ends.append(end)
                 for (root, node), t in last.items():      # a test in more files than one ran in a worker, or twice: the worst counts
                     at = os.path.relpath(root, os.path.realpath(s["dir"]))
                     if not os.path.normpath(os.path.join(root, node.split("::")[0])).startswith(os.path.realpath(s["dir"]) + os.sep):
@@ -1021,7 +1031,7 @@ def run_suite(config, name, s, seconds=SUITE_SECONDS, plugin=True):
         if plugin and code and not tests and "No module named 'factory_outcomes'" in text:
             got = run_suite(config, name, s, seconds, plugin=False)           # its own PYTHONPATH, set where the kit cannot reach
             return dict(got, blind=True)
-        return {"commit": commit, "exit": code, "tests": tests, "said": " / ".join(said)[:300]}
+        return {"commit": commit, "exit": code, "tests": tests, "ended": code is not None and bool(ends) and all(ends), "said": " / ".join(said)[:300]}
     finally:
         shutil.rmtree(folder, ignore_errors=True)
 
@@ -1042,7 +1052,7 @@ def suites(config, now=None, run=run_suite):
         if why:
             raise Wrong("%s: the suites go on after it, from %s" % (why, name))
         got = run(config, name, s) if s["test"] else {"commit": None, "exit": None, "tests": {}, "said": "", "none": True}
-        got["tagged"] = sorted(_tags(config, name))
+        got["tagged"] = _tags(config, name)
         with board.locked(new):
             done = read(new)                         # as it is now: an hour may have gone
             ran = done.setdefault("suites", {})
@@ -1061,9 +1071,15 @@ def suites(config, now=None, run=run_suite):
     return suite_lines(done)
 
 
+def _plain(test):
+    """A test's file and its own name: no class, no parameters, no group."""
+    path, _, name = test.partition("::")
+    return path, re.split(r"[\[@]", name.split("[")[0].rsplit("::", 1)[-1])[0]
+
+
 def told(got):
     """Whether a suite ran to its end, and each of its tests said how it went."""
-    return bool(got["tests"]) and got["exit"] in (0, 1) and not any(got.get(k) for k in ("held", "blind", "none"))
+    return bool(got["tests"]) and got.get("ended", got["exit"] in (0, 1)) and not any(got.get(k) for k in ("held", "blind", "none"))
 
 
 def judge(config, done):
@@ -1082,6 +1098,7 @@ def judge(config, done):
                     how.setdefault(rid, set()).add(t["how"])
                     if t["how"] == "passed":
                         tests.setdefault(rid, []).append((name, node, got["commit"]))
+    ran = {name: {_plain(t) for t in got["tests"]} for name, got in done["suites"].items()}
     pile, short = done["pile"], []                 # short: the suites that did not run to their end
     for name, got in sorted(done["suites"].items()):
         failed = sorted(n for n, t in got["tests"].items() if t["how"] == "failed" and not any(r in known for tag in t["tags"] for r in old.get(tag, (tag,))))
@@ -1096,7 +1113,7 @@ def judge(config, done):
             why = "its suite was stopped at its time limit, %d tests done: %s" % (len(got["tests"]), got["said"])
         elif not got["tests"]:
             why = "its suite did not run (exit %d): %s" % (got["exit"], got["said"])
-        elif got["exit"] not in (0, 1):
+        elif not told(got):
             why = "its command ends with exit %d, %d tests done: %s" % (got["exit"], len(got["tests"]), got["said"])
         elif failed:
             why = "%d tests that prove no requirement fail: %s" % (len(failed), ", ".join(failed[:3]))
@@ -1109,7 +1126,10 @@ def judge(config, done):
             short.append(pile[-1])
     for rid, r in done["requirements"].items():
         was, said = r["state"], how.get(rid, set())
-        halfway = said and [n for n, got in sorted(done["suites"].items()) if not told(got) and rid in {i for t in got.get("tagged") or [] for i in old.get(t, (t,))}]
+        # the spaces with a test of it that was not run: past the end of a run that broke off, left out by the command, or in a run never begun
+        there = [n for n, got in sorted(done["suites"].items()) if any(
+            _plain(x) not in ran[n] for t, where in (got.get("tagged") or {}).items() if rid in old.get(t, (t,)) for x in where)]
+        halfway = said and there
         if "passed" in said and not halfway and not said & {"failed", "pending", "skipped"}:
             r["here"] = sorted({"%s: %s" % (n, t) for n, t, _ in tests[rid]})
             r["commits"] = sorted({c for _, _, c in tests[rid] if c})
@@ -1141,7 +1161,6 @@ def judge(config, done):
                 at["why"] += "; " + why
                 continue
             if was == "proven" or "failed" in said:
-                there = [n for n, got in sorted(done["suites"].items()) if (not said or n in halfway) and rid in {i for t in got.get("tagged") or [] for i in old.get(t, (t,))}]
                 if there:        # its test stands in a space whose run did not come to it: one thing for them all
                     for n in there:
                         x = next((x for x in pile if (x["kind"], x["space"]) == ("suite", n)), None)

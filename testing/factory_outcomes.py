@@ -3,7 +3,7 @@
 Taking in a project under way (bin/takein.py) runs every space's suite once. The kit loads this beside whatever the space's own
 command loads (PYTEST_PLUGINS) and reads what it wrote at $FACTORY_OUTCOMES.<process>, a line as each test ends, so a run that is stopped
 has said what it did: {"root": <pytest's own folder>, "test": <node ID>, "tags": [...], "how": "passed" | "failed" | "skipped" | "pending"},
-a test's last line the one that counts. Under pytest-xdist each worker writes a file too, which has the tags. It changes nothing of the run. Python 3.10, pytest alone.
+a test's last line the one that counts; and last {"root", "ended": <pytest's own exit>}. Under pytest-xdist each worker writes a file too, which has the tags. It changes nothing of the run. Python 3.10, pytest alone.
 """
 import json
 import os
@@ -46,6 +46,14 @@ def pytest_runtest_logreport(report):
         how = "passed" if report.passed and report.when == "call" else None
     if how and got["how"] != "failed":
         got["how"] = how
-        if PATH:
-            with open("%s.%d" % (PATH, os.getpid()), "a", encoding="utf-8") as h:       # a command may run pytest more than once
-                h.write(json.dumps(dict(got, root=ROOT[0], test=report.nodeid)) + "\n")
+        write(dict(got, test=report.nodeid))
+
+
+def pytest_sessionfinish(exitstatus):
+    write({"ended": int(exitstatus)})
+
+
+def write(line):
+    if PATH:
+        with open("%s.%d" % (PATH, os.getpid()), "a", encoding="utf-8") as h:       # a command may run pytest more than once
+            h.write(json.dumps(dict(line, root=ROOT[0])) + "\n")

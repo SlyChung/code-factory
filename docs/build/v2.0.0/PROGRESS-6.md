@@ -308,3 +308,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30 part 6, K3, review 9: 6 findings, all fixed, each with its test. A requirement is proven only once every test of it was run; a requirement's line written by hand is read,
   and a result of nothing on the board goes to the vault's list; `[take_in]` added past its step is refused; files a page links to at a page, and ignored ones, are found
   or named; a page moved and reworded by hand keeps what its tests proved.
+- 2026-12-30 part 6, K3, review 10: 6 findings, all fixed, each with its test. Whether a run came to its end is what pytest says, not the command around it (`make` ends with 2); a tagged
+  test that was not run, for whatever reason, keeps its requirement not proven; `[take_in]` may be added until its step; a requirement that names two of the
+  spec's, one of them gone, is the vault's too; a goal's own requirement proves the spec's it names; setup steps below a goal's requirements come in.
