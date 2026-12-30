@@ -171,3 +171,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30 v2.0.0 part 2, K2 and K3, the twenty-sixth review (2 findings, both real, 1 test and 4 fence checks failing before the fixes):
   a line that did not go in keeps no session on the versions of before; the fence reads every option of `flock` that it knows, and
   refuses one it does not (the count is 3,358).
+- 2026-12-30 v2.0.0 part 2, K2 and K3, the twenty-seventh review (4 findings, all real, 2 tests and 18 fence checks failing before the
+  fixes): a throwaway pip's words that a variable or a command says are refused; a library new to the list with a space's name is asked
+  for with `--space`, never of an index; one whose rooms are gone is asked for with a room; what `conda run`, `uv run` and the like run is
+  judged by every lane rule (the count is 3,376).

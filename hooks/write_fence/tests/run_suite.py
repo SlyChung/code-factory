@@ -693,6 +693,9 @@ def review_43b_owner_shell():
                           ("a variable set before it", "export PIP_TARGET=~/miniconda3/lib; " + TMP + "/try/bin/pip install numpy"),
                           ("a throwaway pip with --prefix cut short", TMP + "/try/bin/pip install --prefi ~/miniconda3 numpy"),
                           ("a throwaway pip with --target cut short", TMP + "/try/bin/pip install --targ=/srv numpy"),
+                          ("a throwaway pip with an option in a variable", "O='--target /srv'; " + TMP + "/try/bin/pip install $O numpy"),
+                          ("a throwaway pip with one a command says", TMP + "/try/bin/pip install $(cat opts) numpy"),
+                          ("a throwaway pip with one in a version", TMP + "/try/bin/pip install numpy==$V"),
                           ("a throwaway pip with --user", TMP + "/try/bin/pip install --user numpy"),
                           ("pip config set", "pip config set global.index-url http://127.0.0.1/simple"),
                           ("pip config edit, past an option", "python -m pip config --user edit"),
@@ -706,6 +709,10 @@ def review_43b_owner_shell():
                           ("pixi add", "pixi add numpy"), ("ensurepip", "python -m ensurepip --upgrade"),
                           ("poetry config with a value", "poetry config cache-dir /srv")):
             B("v2.0.0 part 2: %s is refused [%s]" % (name, agent), agent, cmd, 2, "INSTALLS")
+        for name, cmd in (("conda run", "conda run -n toy_x__3 --no-capture-output rm %s"), ("uv run", "uv run --with numpy -- rm %s"),
+                          ("poetry run", "poetry -C store run cp a %s"), ("pdm run of a shell", "pdm run bash -c 'echo x > %s'"),
+                          ("conda run of python", "conda run -p /opt/x python -c \"open('%s', 'w')\""), ("pixi run", "pixi run -e dev touch %s")):
+            B("v2.0.0 part 2: a write out of the lane by %s is refused [%s]" % (name, agent), agent, cmd % P("planner/notes.md"), 2, "OUT_OF_LANE")
         B("v2.0.0 part 2: flock with an option the fence does not read is refused [%s]" % agent, agent, "flock -xw 9 %s/l ls" % TMP, 2, "UNRESOLVED")
         for name, cmd in (("pip list", "pip list"), ("flock of a read", "flock -n --wait=9 %s/l ls" % TMP), ("pip show", "python -m pip show numpy"), ("conda list", "conda list -n toy_builders"),
                           ("a dry run", "pip install --dry-run numpy"),
@@ -3160,7 +3167,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           review_48b_disguised, review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3358
+CHECKS = 3376
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

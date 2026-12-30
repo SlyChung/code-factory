@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v2.0.0 (part 2, K2): what the twenty-fourth to twenty-sixth reviews of the versions found.
+"""v2.0.0 (part 2, K2): what the twenty-fourth to twenty-seventh reviews of the versions found.
 
     python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_versions_twentyfour.py'
 """
@@ -78,6 +78,20 @@ class ReviewTwentyFour(Made):
                 versions, "SPACECODE", there), self.assertRaisesRegex(versions.Red, "hangs as it starts"):
             versions.installed(self.config(), env)
         self.assertLess(time.monotonic() - begun, 20)
+
+
+class ReviewTwentySeven(Made):
+    def test_a_library_with_a_spaces_name_is_not_asked_of_an_index(self):
+        r = self.ask("gauge==1.0", "--why", "a", "--room", "builders")
+        self.assertIn("gauge is new to the list and has the name of the space gauge", r.stderr)
+        self.asked("gauge==1.0", "--why", "a", "--room", "builders", "--space", "gauge")
+
+    def test_a_library_whose_rooms_are_gone_is_asked_for_with_a_room(self):
+        got = {"libraries": {"clock": "1.0", "cogs": "1.0"}, "own": {}, "rooms": {"masons": ["clock"], "builders": ["cogs"]}, "brought": {}}
+        with open(os.path.join(self.root, "versions.toml"), "w") as h:
+            h.write(versions.list_text(got))
+        self.assertIn("clock is in no room there is any more (masons)", self.ask("clock==2.0", "--why", "a").stderr)
+        self.asked("clock==2.0", "--why", "a", "--room", "readers")
 
 
 if __name__ == "__main__":

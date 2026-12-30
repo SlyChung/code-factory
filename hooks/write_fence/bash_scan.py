@@ -727,6 +727,14 @@ GIT_READ_ONLY = {
 SEARCHERS = {"grep", "egrep", "fgrep", "zgrep", "rg", "ag", "ack", "fd", "fdfind", "find", "tree", "du", "ls", "dir", "vdir", "locate", "plocate"}
 ALWAYS_RECURSIVE = {"rg", "ag", "ack", "fd", "fdfind", "find", "tree", "du"}
 
+# v2.0.0 (part 2, K2): `<one of these> [options] run [options] <command>`, and the options that take a value
+RUNNERS = {"conda", "mamba", "micromamba", "uv", "poetry", "pdm", "pipenv", "pixi"}
+RUNNER_FOLDERS = {"-C", "--directory", "--cwd"}              # what it runs, it runs there
+RUNNER_VALUES = RUNNER_FOLDERS | {
+    "-n", "--name", "-p", "--prefix", "--project", "--python", "--with", "--with-requirements", "--with-editable", "--env-file", "--extra",
+    "--group", "--only-group", "--no-group", "--package", "--index", "--default-index", "--index-url", "--extra-index-url", "-i",
+    "-f", "--find-links", "--cache-dir", "--config-file", "--manifest-path", "-e", "--environment", "-w", "--color", "--log", "--no-extra"}
+
 WRAPPERS_WITH_OPTIONS = {
     "sudo": {"-u", "-g", "-h", "-p", "-C", "-D", "-R", "-T", "-r", "-t", "-U"},
     "env": {"-u", "-C", "-S", "--unset", "--chdir"},
@@ -889,6 +897,11 @@ class Scanner:
             elif len(args) > 1:
                 self.scan_words(args[1:], command, cwd, depth)
             return cwd
+        if name in RUNNERS:
+            inner, inside = self.strip_runner(args, cwd)
+            if inner:
+                self.scan_words(inner, command, inside, depth)
+                return cwd
         if name in WRAPPERS_WITH_OPTIONS:
             inner = self.strip_wrapper(name, args)
             if name == "command" and args and args[0].raw in ("-v", "-V"):
@@ -984,6 +997,27 @@ class Scanner:
         if name == "nice" and index < len(args) and re.fullmatch(r"-?[0-9]+", args[index].raw):
             index += 1
         return args[index:]
+
+    def strip_runner(self, args, cwd):
+        """What `conda run`, `uv run` and the like run, and the folder it runs in (None: the text is not read for it)."""
+        index, begun = 0, False
+        while index < len(args):
+            raw = args[index].raw
+            if raw.partition("=")[0] in RUNNER_FOLDERS:
+                cwd = None
+            if raw.startswith("-") and len(raw) > 1:
+                if raw == "--" and begun:
+                    return args[index + 1:], cwd
+                if begun and raw in ("-m", "--module"):
+                    return [], cwd
+                index += 2 if raw in RUNNER_VALUES else 1
+            elif begun:
+                return args[index:], cwd
+            elif raw == "run":
+                begun, index = True, index + 1
+            else:
+                break
+        return [], cwd
 
     def scan_cd(self, name, args, cwd):
         operands = [word for word in args if not word.raw.startswith("-")]

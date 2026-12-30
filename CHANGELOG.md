@@ -135,7 +135,7 @@ Built on `v2-dev`, part by part (`docs/build/v2.0.0/`). Its row in the table abo
   each library new today, with who asked and why (`<tools_dir>/versions/news.jsonl`, for the front desk's day).
 - **No agent installs into an environment** (the fence's INSTALLS): pip, conda, `uv`, poetry and the like are refused, with the order
   to ask for instead, and so is one whose verb the text does not say. The scanner reads the command after `time -p` too (it took `-p`
-  for its name) and the one `flock` runs, and its pin moves with it, to `410fcf9d7cbfc67e`.
+  for its name), the one `flock` runs, and what `conda run`, `uv run`, `poetry run`, `pdm run`, `pipenv run` and `pixi run` run, which every lane rule now judges; its pin moves with it, to `1c90035423d22540`.
   A suite or a library's build the kit runs is nobody in the factory (`bin/spacecode.py`): a `factory` command in it is refused, and nothing it starts outlives it.
   **What it does not stop:** a suite is the owner's user, so one written to break out (it kills the kit's process above it, say) can; on
   macOS one that detaches itself is not seen. The fence reads command text, so a script that installs is not seen; an environment in use is

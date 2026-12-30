@@ -744,9 +744,10 @@ def words_of(asked):
     return plain(name), None if version == "none" else version
 
 
-def changed_list(got, change):
+def changed_list(got, change, there=None):
     """The list as a change leaves it, and the rooms whose environments it changes. change: {libraries: {name: version or None},
-    rooms: [room] or None, space: the space the library is built from, or None}."""
+    rooms: [room] or None, space: the space the library is built from, or None}. there: the factory's rooms, for the list may still
+    name one that is gone."""
     new = json.loads(json.dumps(got))
     touched = set()
     for name, version in change["libraries"].items():
@@ -770,8 +771,9 @@ def changed_list(got, change):
         if change.get("space"):
             new["own"][name] = change["space"]
         want = has | set(change.get("rooms") or ())
-        if not want:
-            raise Red("%s is new to the list: say the rooms that have it, --room <room>,..." % name)
+        if not want or there is not None and not want & set(there):
+            raise Red("%s is %s: say the rooms that have it, --room <room>,..." % (
+                name, "in no room there is any more (%s)" % ", ".join(sorted(want)) if want else "new to the list"))
         for r in want - has:
             new["rooms"][r] = sorted(new["rooms"].get(r, []) + [name])
         touched |= want
@@ -965,8 +967,8 @@ def change(config, order, what, say=lambda line: None, now=None, only=None):
     state = read_state(config)
     recover(config, state)
     was = state.get("now") or {"list": read_list(list_path(config)), "rooms": {}, "commits": {}}
-    got, touched = changed_list(was["list"], what) if what else (was["list"], set())
     mine = rooms(config)
+    got, touched = changed_list(was["list"], what, mine) if what else (was["list"], set())
     touched &= set(mine)                                  # the list may still name a room that is gone
     python_ = config.naming["python"]
     if not what:
@@ -1221,7 +1223,7 @@ def ask(config, who, words, why, now, room=None, space=None, after=()):
         raise board.Refused("add version: %s is what every environment is made with, and on no list" % made_with[0])
     change_ = {"libraries": libraries, "rooms": asked or None, "space": space}
     try:
-        changed_list(in_use(config), change_)
+        changed_list(in_use(config), change_, rooms(config))
     except (Red, ValueError) as problem:
         raise board.Refused("add version: %s" % problem)
     vault = config.vault_dir
@@ -1236,6 +1238,12 @@ def ask(config, who, words, why, now, room=None, space=None, after=()):
                         o["id"], ", ".join(o["change"]["libraries"]), o["change"]["space"], o["change"]["space"]))
                 change_["space"] = space or o["change"]["space"]
         board._check_orders(rec, after, "after")
+        if change_["space"] is None:                         # else an index is asked for one of the project's own, and may have another's
+            known, own = in_use(config)["libraries"], {plain(s): s for s in config.spaces}
+            for n in sorted(libraries):
+                if libraries[n] is not None and n not in known and n in own:
+                    raise board.Refused("add version: %s is new to the list and has the name of the space %s: ask for it alone, with "
+                                        "--space <the space it is built from>" % (n, own[n]))
         listed = in_use(config)["rooms"]
 
         def replaces(o):                                     # all it asked, in every room it asked it for

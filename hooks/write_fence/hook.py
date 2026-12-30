@@ -49,7 +49,7 @@ NO_EXEMPTION_RE = re.compile(r"\b(?:eval|source|hash|enable|alias)\b"
                              r"|[^\s(){};&|<>$\"']+\s*\(\s*\)", re.M)
 
 # The kit's pin for bash_scan.py; fence.bash_scan_sha256_prefix overrides it.
-BASH_SCAN_PIN = "410fcf9d7cbfc67e"
+BASH_SCAN_PIN = "1c90035423d22540"
 
 # The rule ids. Every refusal's first line carries one of these in square brackets.
 # the review of #43 (item 1, and the second review's findings 3 and 7): a `factory` command reads CLAUDECODE to tell an
@@ -1327,6 +1327,8 @@ class Fence:
 
         def plain(args):                             # (where it says it installs, its options), or None: one of them may say more
             into, flags, i = [], set(), 0
+            if any("$" in a or "`" in a for a in args):
+                return None                                  # what a word becomes may be an option, or hold one
             while i < len(args):
                 name, eq, value = args[i].partition("=")
                 if name in PIP_VALUES:

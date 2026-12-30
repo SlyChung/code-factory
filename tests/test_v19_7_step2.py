@@ -313,8 +313,8 @@ LATER_WORDS["method/planning.md"].append(("v2.0.0", 89))
 for page, more in (("inspection", 2), ("naming", 53), ("planning", 15), ("spec-system", -1)):
     LATER_WORDS["method/%s.md" % page].append(("v2.0.0 part 2", more))
 # v2.0.0 (part 2, K2): a change of version is an order the kit works, and no agent installs into an environment
-for page, more in (("agents/planner/charter", 2), ("method/board", 3), ("method/may-do-without-asking", 32),
-                   ("method/naming", 62), ("method/planning", 54)):
+for page, more in (("agents/planner/charter", 2), ("method/board", 4), ("method/may-do-without-asking", 32),
+                   ("method/naming", 62), ("method/planning", 63)):
     LATER_WORDS.setdefault(page + ".md", []).append(("v2.0.0 part 2, K2", more))
 # v2.0.0 (part 2, K3): a space's page, read by every subagent sent there and kept true by the order that changes what it says
 for page, more in (("agents/component/CLAUDE", -49), ("agents/trade/implementation", 59), ("agents/trade/review", 7), ("agents/trade/scout", 37),
