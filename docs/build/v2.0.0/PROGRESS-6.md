@@ -194,3 +194,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   first (25 checks of the fence, 2 tests). What a $(...) runs is judged for a port and a session, and so is what frees a port; a database's
   address with `?mode=ro` is a path. A commit's message, a pattern and a printed word open nothing and are no longer refused. A link to a folder
   above a closed one fails `factory check reach`. The way back never takes a vault commit that is gone for an empty one.
+- 2026-12-30 part 6, K2, review 12: 10 findings, all fixed, each test failing first (22 checks of the fence, 3 tests). `${X:-word}` is read as its word; a
+  program written and run in one command is judged; a search that follows links is refused where a link below leads out. Copying into a folder that
+  holds a closed path, looking for a port's number and a `*.md` there are no longer refused. A plan's closed paths are read from the plan's own folder,
+  and one that is not there is said. No request starts another agent before the owner's first `factory up`, also once the list has ended.
+  `factory check reach` names each folder outside a room that something in it leads to.

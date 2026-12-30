@@ -268,7 +268,9 @@ class Plan:
         if d["tracker"]:
             out["tracker"] = d["tracker"]
         if d["closed"].get("paths"):
-            out["reach"] = {"closed": d["closed"]["paths"]}
+            paths = d["closed"]["paths"]                  # from the plan's own folder, as a space's `from` is
+            out["reach"] = {"closed": [os.path.normpath(os.path.join(os.path.dirname(self.path), os.path.expanduser(os.path.expandvars(p))))
+                                       if isinstance(p, str) and p.strip() else p for p in paths] if isinstance(paths, list) else paths}
         merge(out, d["settings"], (), self.wrong)
         return {k: v for k, v in out.items() if v != {}}
 
@@ -833,6 +835,8 @@ def put_together(argv, out=print):
         out("   %s will say:\n%s" % (plan.toml, "".join("      %s\n" % ln for ln in plan.text.splitlines() if ln).rstrip("\n")))
     for name, s in config.spaces.items():
         out("   the space %s, in the room %s: %s%s" % (name, s["room"], s["dir"], " from %s" % plan.sources()[name] if name in plan.sources() else ""))
+    for p in config.closed:
+        out("   closed to every agent: %s%s" % (p, "" if os.path.lexists(p) else ", WHICH IS NOT THERE: is it spelled right?"))
     for n, (what, _) in enumerate(todo, 1):
         out("   %d  %s" % (n, what))
     out("   then the millwright does the rest, step by step: %s" % ", ".join(n for n, _, _ in STEPS))

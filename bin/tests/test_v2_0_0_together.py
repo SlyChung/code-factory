@@ -2,6 +2,7 @@
 run as the owner and the millwright run it: tests/test_v2_0_0_put_together.py."""
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -175,6 +176,16 @@ class ThePlan(Base):
                 self.assertFalse(wrong, closed)
             except factory_config.ConfigError as problem:
                 self.assertTrue(wrong and "nothing could work" in str(problem), problem)
+
+    def test_a_closed_path_is_read_from_the_plan_s_folder(self):
+        path = self.plan().path
+        with open(path) as h:
+            text = h.read().replace('name = "Toyworks"', 'name = "Toyworks"\nroot = "work/toyworks"').replace('test = "true"', 'test = "true"\nfrom = "../old-store"')
+        with open(path, "w") as h:
+            h.write(re.sub(r"(?m)^paths = .*", 'paths = ["../old-store", "~/older"]', text))
+        plan = together.Plan(path)
+        self.assertEqual(plan.wrong, [])
+        self.assertEqual(plan.config.closed, [plan.sources()["store"], os.path.expanduser("~/older")])
 
     def test_another_kit_s_factory_found_first(self):
         import own_factory
@@ -483,7 +494,10 @@ class TheList(Base):
                 if target == "millwright":
                     self.assertEqual(restarts.judge(config, r, 1.0), "its session is gone")
                 else:
-                    with self.assertRaisesRegex(repair.Refused, "still being put together"):
+                    with self.assertRaisesRegex(repair.Refused, "never started since it was put together"):
+                        restarts.judge(config, r, 1.0)
+                    together.write_state(config, {"begun": 1, "ended": 2})             # the list's end is no start of the owner's
+                    with self.assertRaisesRegex(repair.Refused, "never started since it was put together"):
                         restarts.judge(config, r, 1.0)
 
     def test_the_way_back_of_the_first_install(self):
@@ -594,6 +608,15 @@ class TheReach(Base):
         with self.subTest("the middle of a longer path"):
             self.put(os.path.join(store, "till.py"), "open('app%s/x')\n" % self.closed)
             self.assertEqual(self.found()[0], [])
+        with self.subTest("a folder outside the room that nobody looks in"):
+            lent = os.path.join(self.tmp, "lent")
+            os.makedirs(lent)
+            os.symlink(lent, os.path.join(store, "lent"))
+            self.put(os.path.join(site, "lent.pth"), lent + "\n%s\n" % store)
+            led, blind = self.found()
+            os.remove(os.path.join(store, "lent"))
+            os.remove(os.path.join(site, "lent.pth"))
+            self.assertEqual((led, len([b for b in blind if "nothing in there is looked at" in b])), ([], 2), blind)
         with self.subTest("a link to a folder that holds one"):
             up, own = os.path.join(store, "up"), os.path.join(store, "own")
             os.symlink(os.path.dirname(self.closed), up)

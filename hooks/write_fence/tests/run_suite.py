@@ -3170,6 +3170,8 @@ def v2_0_0_reach():
     link, deep = P("builders/link_out"), P("builders/link_deep")
     os.symlink(theirs, link)
     os.symlink(link, deep)
+    os.makedirs(P("builders/lend"))
+    os.symlink(theirs, P("builders/lend/out"))
     at = dict(config=config)
     for a in ("vault", "planner", "inspector", "builders", "millwright"):
         for where in (closed, theirs, mail):
@@ -3182,6 +3184,10 @@ def v2_0_0_reach():
                       ("Glob", {"pattern": "**/*.md", "path": theirs}), ("Read", {"file_path": deep + "/shop/a.md"}),
                       ("Edit", {"file_path": link + "/new.md"}), ("Read", {"file_path": "../../other/shop/a.md"})):
         expect("reach: %s %s" % (tool, inp), b, tool, inp, 2, "REACH", cwd=P(b), **at)
+    for pattern in ("*.md", "till/*.txt"):
+        expect("reach: as before: Glob %s" % pattern, b, "Glob", {"pattern": pattern}, 0, cwd=P(b), **at)
+    for pattern in ("sub/*/*.md", "link_*/*/*.md", "*.db"):
+        expect("reach: Glob %s" % pattern, b, "Glob", {"pattern": pattern}, 2, "REACH", cwd=P(b), **at)
     for cmd in ("cat %s/shop/a.md" % theirs, "cat '%s/a.md'" % closed, "cat ../../other/shop/a.md", "cat link_deep/shop/a.md",
                 "cd ../../other && ls", "ls link_out", "grep -r x %s" % SB, "PYTHONPATH=%s python3 -c 'import x'" % theirs,
                 "python3 -m pytest --rootdir=%s/shop" % theirs, "cc -I%s/include x.c" % theirs, "cat ../../oth*/shop/a.md",
@@ -3246,7 +3252,12 @@ def v2_0_0_reach():
                 "python3 - <<'EOF'\nimport sqlite3\nsqlite3.connect('file:../../other/x.db?mode=ro', uri=True)\nEOF",
                 "echo 'curl localhost:9471' | sh", "echo hi > /dev/tcp/localhost/9471", "git commit -m x && python3 - <<'EOF'\nopen('../../other/a')\nEOF",
                 "python3 -c \"import shutil; shutil.rmtree('..')\"", "S=*; cat $S", "for f in *; do cat $f; done",
-                "git commit -m \"a\" && cat ../../other/shop/a.md", "D=$(cat <<'EOF'\nother\nEOF\n); cat ../../$D/shop/a.md"):
+                "git commit -m \"a\" && cat ../../other/shop/a.md", "D=$(cat <<'EOF'\nother\nEOF\n); cat ../../$D/shop/a.md",
+                # the twelfth: a default, a program written and run, a link below a folder that is followed
+                "curl -s http://localhost:${PORT:-9471}/health", "PORT=${PORT:-9471} && curl -s http://localhost:$PORT/health", "cat ${D:-../../other}/shop/a.md",
+                "cat > t.py <<'EOF'\nrequests.get('http://127.0.0.1:9471/x')\nEOF\npython3 t.py", "echo \"u.urlopen('http://localhost:9471')\" | python3",
+                "grep -R x lend", "find -L lend -name a.md", "cp -rL lend /tmp/z", "rsync -aL lend/ /tmp/z", "tar -chf /tmp/x.tar lend", "cp -r /tmp/old sub",
+                "cp notes.md sub/old"):
         B("reach: %s" % cmd, b, cmd, 2, "REACH", cwd=P(b), **at)
     for cmd in ("cat notes.md", "cat ../../otherwise/a.md", "ls %s" % SB, "curl http://localhost:9473/", "git status",
                 "echo other", "ls %s/till/**/*.md" % P(b), "ls ../builders/till/**/*.md", "curl http://example.invalid:9471/", "head -n 9471 notes.md",
@@ -3271,7 +3282,11 @@ def v2_0_0_reach():
                 "python3 - <<'EOF'\nprint(\"$HOME/..\", \"~ and ${X}/../y\")\nEOF",
                 "grep -n \"port 9471\" notes.md", "grep -n 'localhost:9471' notes.md | head", "git commit -am \"ports: the monitor's port 9471 is taken\"",
                 "echo \"port: 9471\"", "sed -i 's/port = 9473/port = 9471/' x.toml", "gh pr create --title 'port 9471' --body \"$(cat <<'EOF'\nport 9471 (theirs)\nEOF\n)\"",
-                "cat > x.toml <<'EOF'\nport = 9471\nEOF", "sqlite3 'file:till/x.db?mode=ro' .dump", "lsof -i:9473", "S=$(curl -s http://localhost:9473/); echo \"$S\""):
+                "cat > x.toml <<'EOF'\nport = 9471\nEOF", "sqlite3 'file:till/x.db?mode=ro' .dump", "lsof -i:9473", "S=$(curl -s http://localhost:9473/); echo \"$S\"",
+                "if grep -q 'port 9471' notes.md; then echo y; fi", "for f in a b; do grep 'port 9471' $f; done", "find till -name '*.py' | xargs grep 'localhost:9471'",
+                "git log -S 'localhost:9471'", "cp till/a.py .", "mv till/a.py .", "cp till/a.py sub/", "df -h .", "touch .", "gh pr create -t x -b 'see ~/../other for how'",
+                "gh pr comment 3 -b \"the monitor on localhost:9471\"", "echo ${X:-hello world}", "cat > x.toml <<'EOF'\nport = 9471\nEOF\npython3 y.py",
+                "echo \"port 9471\"; python3 y.py", "grep -R x till", "grep -r x lend"):
         B("reach: as before: %s" % cmd, b, cmd, 0, cwd=P(b), **at)
     os.makedirs(P("vault/shelf"), exist_ok=True)              # one folder up is still the factory's, two up holds a closed path
     for cmd in ("cd .. && echo \"$x\"", "cd .. && for f in shelf/*.md; do wc -l \"$f\"; done", "cd .. && git log --since=$(date +%F)",
@@ -3288,6 +3303,7 @@ def v2_0_0_reach():
     for p in (link, deep, config, beside):
         os.remove(p)
     shutil.rmtree(os.path.dirname(inside))
+    shutil.rmtree(P("builders/lend"))
     shutil.rmtree(P("builders/till"), ignore_errors=True)
 
 
@@ -3319,7 +3335,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_put_together)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3668
+CHECKS = 3701
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

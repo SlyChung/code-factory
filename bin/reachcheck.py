@@ -91,6 +91,13 @@ def at_home(text, home):
 class Seen:
     def __init__(self, found, home):
         self.found, self.home, self.leads, self.blind, self.compiled = found, home, [], [], 0
+        self.own = []                                 # the folders that are looked at
+
+    def beyond(self, where, path, to):
+        """A folder outside those looked at that something of a room's leads to: nobody has looked there."""
+        to = os.path.realpath(to)
+        if os.path.isdir(to) and not any(reaching.under(to, o) for o in self.own):
+            self.blind.append("%s: %s leads to %s, which is outside it: nothing in there is looked at" % (where, path, to))
 
     def text(self, where, path, top=None):
         """One file read for a closed path."""
@@ -113,6 +120,9 @@ class Seen:
             self.compiled += 1
             return
         text = at_home(raw.decode("utf-8", "replace"), self.home)
+        for line in text.splitlines() if path.endswith((".pth", ".egg-link")) else []:
+            if line.strip() and not line.startswith(("import ", "import\t", "#")):
+                self.beyond(where, path, os.path.join(os.path.dirname(path), line.strip()))
         for line, closed, what in names(self.found, text):
             self.leads.append("%s: %s:%d names %s, %s" % (where, path, line, closed, what))
         bases, d = [], os.path.dirname(path)
@@ -148,6 +158,7 @@ class Seen:
                     self.leads.append("%s: the link %s leads to %s, %s %s" % (
                         where, path, os.path.realpath(path), "in" if self.found.holding(os.path.realpath(path)) else "which holds", what))
                     continue
+                self.beyond(where, path, path)
             if path.lower().endswith(COMPILED):
                 self.compiled += 1
             elif wanted(path):
@@ -195,6 +206,7 @@ def look(config, kit=None, home=None, cron=cron_lines):
     lines = cron()
     if lines is None:
         seen.blind.append("the owner's cron lines cannot be read")
+    seen.own = [os.path.realpath(config.at_root(d)) for s in rooms for d in [config.agents[s]["dir"]] + config.agents[s]["also_dirs"]]
     done = set()
     for stem in rooms:
         a = config.agents[stem]
@@ -212,6 +224,7 @@ def look(config, kit=None, home=None, cron=cron_lines):
                 what = seen.found.holding(os.path.realpath(prefix))
                 if what:
                     seen.leads.append("%s is in %s" % (where, what))
+                seen.own.append(os.path.realpath(prefix))
                 seen.folder(where, prefix, of_environment(prefix))
         for n, line in enumerate(lines or [], 1):
             whole = at_home(re.sub(r"['\"\\]", "", line), home)

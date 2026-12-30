@@ -24,7 +24,7 @@ TOOL_PATHS = {"Read": "file_path", "Write": "file_path", "Edit": "file_path", "M
 WORDS = re.compile(r"[\s=:;|&<>(),`@]+")
 END = r"(?![\w-]|\.[\w-])"                # where a path's name ends: /srv/old is no part of /srv/old.bak
 GOES_DOWN_NOT = ("cd", "pushd", "popd", "ls", "dir", "echo", "printf", "pwd", "stat", "test", "[", "[[", "mkdir", "dirname", "basename",
-                 "realpath", "readlink", "file", "which", "for", "select",
+                 "realpath", "readlink", "file", "touch", "df", "which", "for", "select",
                  "case", "export", "local", "declare", "unset", "read", "return", "exit")       # given a folder, these leave what is in it alone
 ANYTHING = {"/*", "/**", "/**/"}          # a comment's opening: no place is named
 UNKNOWN = re.compile(r"\$\([^()]*\)|`[^`]*`|\$\{[^}]*\}|\$\w+|\$[@*]")       # what only the shell can say: any name
@@ -37,10 +37,19 @@ SHELL = re.compile(r"(?<![\w.-])(?:[bdkz]a?sh|sh|ssh|eval|source|xargs|tmux|cron
 PWDS = r"\$\{(?:OLD)?PWD\}|\$(?:OLD)?PWD\b"            # the folder a command runs in, whole
 CUT = re.compile(r"\$\{(?:(?:OLD)?PWD|HOME)[%/:][^}]*\}")       # and a part of it: a folder above it
 FILLS_IN = re.compile(r"\b(?:xargs|parallel)\b[^|;&\n]*?\s(?:-I\s*|--replace[= ]|-i(?=\S))(\S+)")        # the name xargs puts its words for
-MESSAGE = re.compile(r"""(\s(?:-[a-zA-Z]*m|--message|--body|--title|--notes)(?:\s+|=))("(?:[^"\\]|\\.)*"|'[^']*')""")       # git's and gh's
-MESSAGE_OPENS = re.compile(r"""\s(?:-[a-zA-Z]*m|--message|--body|--title|--notes)[\s=]*"?\$\(\s*cat\s*$""")
+MESSAGE = re.compile(r"""(\s(?:-[a-zA-Z]*m|--message|--body|--title|--notes|-[btn]|-[fF]\s+\w+=(?!["']?@))(?:\s+|=)?)("(?:[^"\\]|\\.)*"|'[^']*')""")       # git's and gh's
+MESSAGE_OPENS = re.compile(r"""\s(?:-[a-zA-Z]*m|--message|--body|--title|--notes|-[btn]|-[fF]\s+\w+)[\s=]*"?\$\(\s*cat\s*$""")
 OF_GIT = re.compile(r"\s*(?:\w+=\S*\s+)*(?:git|gh)\s")
-SAYS = re.compile(r"""((?:^|[;&|(\n])\s*(?:echo|printf|[ef]?grep|rg|sed|git\s+grep)\b)(?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^;&|\n()<>'"\\])*""")
+RUNNER = re.compile(r"(?<![\w.-])(?:python[\d.]*|node|deno|bun|perl|ruby|php|lua|Rscript|julia)(?![\w-])|(?:^|[;&|(\n])\s*\./")       # what may run a text as a program
+SAYS = re.compile(r"""((?:^|[;&|(\n]|\s-exec\s)\s*(?:(?:if|elif|while|until|then|else|do|!|time|sudo|command|env|nohup|xargs(?:\s+-\S+)*)\s+)*
+                      (?:(echo|printf)|[ef]?grep|rg|ag|ack|sed|[gm]?awk|git\s+(?:-C\s+\S+\s+)?(?:grep|log|show|diff))\b)
+                      (?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^;&|\n()<>'"\\])*(?=\s*([|>])?)""", re.X)
+DEFAULT = re.compile(r"\$\{(\w+):?[-=+]([^{}]*)\}")
+FOLLOWS = {"grep": r"-\w*R\w*|--dereference-recursive", "find": r"-L|-follow", "rg": r"-\w*L\w*|--follow", "cp": r"-\w*L\w*|--dereference",
+           "rsync": r"-\w*[Lk]\w*|--copy-links|--copy-dirlinks", "tar": r"-?\w*h\w*|--dereference", "ls": r"-\w*L\w*|--dereference",
+           "scp": r"-\w*r\w*", "zip": r"-\w*r\w*", "tree": r"-\w*l\w*", "du": r"-\w*L\w*|--dereference"}      # what makes each go through a link
+PUTS = ("cp", "mv", "install", "ln", "scp", "rsync")           # their last word is where they put things
+WALK = 100000                             # names below a folder looked at for a link
 DATABASE = re.compile(r"(\b(?:file|sqlite\d?(?:\+\w+)?):[^\s'\"?]*)\?(?=\w+=)[^\s'\"]*")       # an address's ?mode=ro is no wildcard
 ADDRESS = re.compile(r"(?!file:)\b\w+://\S*")
 CLOSED = "closed in factory.toml ([reach] closed)"
@@ -73,6 +82,27 @@ class Reach:
     def held_below(self, path):
         """What a folder holds, or None: a search of it would descend into that."""
         return next((what for closed, what in self.paths if under(closed, path) and os.path.lexists(closed)), None)
+
+
+def link_below(reach, top):
+    """Why a walk of a folder that follows links comes out of reach, or None."""
+    todo, done, n = [os.path.realpath(top)], set(), 0
+    while todo:
+        folder = todo.pop()
+        if folder in done:
+            continue
+        done.add(folder)
+        for d, dirs, files in os.walk(folder):
+            n += len(dirs) + len(files)
+            if n > WALK:
+                raise TooWide("%s holds over %d files, and this follows each link in it" % (top, WALK))
+            for p in (os.path.join(d, x) for x in dirs + files):
+                if os.path.islink(p):
+                    why = path_refusal(reach, p, os.path.isdir(p))
+                    if why:
+                        return "%s, by the link %s" % (why, p)
+                    todo += [os.path.realpath(p)] if os.path.isdir(p) else []
+    return None
 
 
 def others(config):
@@ -289,13 +319,14 @@ def without_messages(text):
     """A command without what it gives git or gh to write down, which opens nothing. What a $(...) in one runs stands at the end."""
     def body(m):
         before = m.group(1)[:m.group(1).index("<<")]
-        said = m.group(2) and (MESSAGE_OPENS.search(before) or OF_GIT.match(re.split(r"[;&|(]", before)[-1]))
+        said = m.group(2) and (re.search(r"\b(?:git|gh)\s", before) and MESSAGE_OPENS.search(before) or OF_GIT.match(re.split(r"[;&|(]", before)[-1]))
         return m.group(1) + "\n" + m.group(3) if said else m.group(0)
     text = re.sub(r"\$\(\s*cat\s*<<-?[ \t]*(['\"\\]?)(\w+)\1\s*\2\s*\)", "x", HEREDOC.sub(body, text))
     at, run = 0, []
     while m := MESSAGE.search(text, at):
         at = m.end()
-        if OF_GIT.match(re.split(r"[;&|(\n]", text[:m.start()])[-1] + " "):
+        says = OF_GIT.match(re.split(r"[;&|(\n]", text[:m.start()])[-1] + " ")
+        if says and (says.group(0).split()[-1] == "gh" or not re.match(r"\s-(?:[btn]\b|[fF])", m.group(1))):       # git's -b is a branch
             run += insides(m.group(2)) if m.group(2)[0] == '"' else []
             text, at = text[:m.start()] + m.group(1) + "x" + text[at:], m.end(1) + 1
     return "\n".join([text] + run)
@@ -305,10 +336,33 @@ def opens(text):
     """The parts of a command that may open a port or a session: itself and what each $(...) runs, without what is only printed or
     looked for, unless a shell may run that."""
     out = [text] + insides(text)
-    if SHELL.search(re.sub(r"\btmux\b", "", text)):
-        return out
-    drop = lambda m: m.group(1) + "\n" if re.match(r"\s*cat\b", re.split(r"[;&|(]", m.group(1))[-1]) else m.group(0)       # noqa: E731
-    return [SAYS.sub(r"\1 ", HEREDOC.sub(drop, t)) for t in out]
+    runs = SHELL.search(re.sub(r"\btmux\b", "", text)) or RUNNER.search(text)
+
+    def file_of(m):
+        """A heredoc for a file is dropped, but one that the same command runs: `cat > t.py <<EOF`, then `python3 t.py`."""
+        head = m.group(1)
+        if not re.search(r"(?:^|[;&|(])\s*cat\b[^;&|(]*<<", head):
+            return m.group(0)
+        to = re.search(r">\s*['\"]?([^\s'\"<>;&|]+)", head)
+        rest = text.replace(m.group(0), "", 1)
+        return m.group(0) if runs and (not to or os.path.basename(to.group(1)) in rest) else head + "\n"
+    # what is looked for opens nothing; what is printed, where nothing may run it: no pipe and no file it goes to
+    return [SAYS.sub(lambda m: m.group(0) if m.group(2) and m.group(3) and runs else m.group(1) + " ", HEREDOC.sub(file_of, t)) for t in out]
+
+
+def defaults(text):
+    """A text with each ${X:-word} as ${X}, and {X: [each word]}: X is any name, or that."""
+    out = {}
+    for _ in range(9):
+        def one(m):
+            name = m.group(1) if not m.group(1)[0].isdigit() else "_" + m.group(1)
+            out.setdefault(name, ["*"]).append(re.sub(r"['\"\\]", "", m.group(2)))
+            return "${%s}" % name
+        now = DEFAULT.sub(one, text)
+        if now == text:
+            return text, out
+        text = now
+    raise TooWide("its ${...:-...} are too deep")
 
 
 def values_in(text):
@@ -380,6 +434,7 @@ def written_out(text, home):
 def judged(reach, command, folders, home, scan, expand):
     """Why a command's text leads out of reach, or None. folders: where it runs."""
     text = without_messages(DATABASE.sub(r"\1", re.sub(r"\\\n", "", command)))
+    text, given_so = defaults(text)
     bare = written_out(text, home)
     if CUT.search(bare):
         return "%s is a folder above only the shell can tell: write it out" % CUT.search(bare).group(0)
@@ -392,7 +447,10 @@ def judged(reach, command, folders, home, scan, expand):
     said_here = re.sub(r"\{(?:\w\.\.\w|-?\d+\.\.-?\d+\.\.-?\d+)\}", lambda m: m.group(0) if re.fullmatch(r"\{\d\.\.\d\}", m.group(0)) else "*", said_here)
     for name in set(FILLS_IN.findall(said_here)) | ({"{}"} if re.search(r"\b(?:xargs|parallel)\b", said_here) else set()):
         said_here = said_here.replace(name, "*")
-    given = {k: v for k, v in values_in(said_here).items() if re.search(r"\$\{?%s\b" % k, said_here)}
+    given = values_in(said_here)
+    for name, some in given_so.items():
+        given[name] = given.get(name, []) + [printed(written_out(v, home), "*") for v in some]
+    given = {k: v for k, v in given.items() if re.search(r"\$\{?%s\b" % k, said_here)}
     whole = [v for w in dict.fromkeys(bare.split()) for v in filled(w, given)]
     as_written = set(bare.split())
     unknown = {re.sub("(" + PWDS + ")|" + UNKNOWN.pattern, lambda m: m.group(0) if m.group(1) else "*", v)
@@ -488,6 +546,8 @@ def judged(reach, command, folders, home, scan, expand):
 
 def only_looks(name, args):
     """Whether a command, given a folder, leaves what is in it alone."""
+    if name in ("chmod", "chown", "chgrp"):
+        return not any(re.fullmatch(r"-\w*R\w*|--recursive", a) for a in args)
     return name in GOES_DOWN_NOT and not (name in ("ls", "dir") and any(re.fullmatch(r"-\w*R\w*|--recursive", a) for a in args))
 
 
@@ -507,13 +567,17 @@ def down_refusal(reach, scan, bare, given, folders):
             args = args[args.index("--") + 1:] if "--" in args[:-1] else args + ["."]
         elif only_looks(name, args):
             continue
+        elif name in PUTS and len([a for a in args if not a.startswith("-")]) > 1 and not any(re.match(r"-\w*t|--target|--delete", a) for a in args):
+            *some, to = [a for a in args if not a.startswith("-")]        # what lands on something closed goes into it
+            args = [a for a in args if a != to] + [os.path.join(to, os.path.basename(a) or ".") for a in some]
+        follows = name in FOLLOWS and any(re.fullmatch(FOLLOWS[name], a) for a in args[:1 if name == "tar" else None])
         for form in (f for a in args for f in forms_of(a) if f.strip("/") and f not in ANYTHING and "\0" not in f):
             for base in bases:
                 p = os.path.join(base, form)
                 for n, got in enumerate(glob.iglob(p) if any(c in form for c in "*?[") else [p]):
                     if n >= GLOBS:
                         raise TooWide("%s names over %d files" % (form, GLOBS))
-                    why = os.path.isdir(got) and path_refusal(reach, got, True)
+                    why = os.path.isdir(got) and (path_refusal(reach, got, True) or follows and link_below(reach, got))
                     if why:
                         return why
     return None
@@ -578,4 +642,9 @@ def refusal(config, payload, cwd, home, kit=None, scan=None, expand=None):
             break
         fixed.append(part)
     start = os.path.join(base, "/".join(fixed) or ("/" if pattern.startswith("/") else ""))
+    if "**" not in pattern and "{" not in pattern:           # it goes no further down than it says
+        try:
+            return path_refusal(reach, start) or glob_refusal(reach, pattern, os.path.join(base, pattern))
+        except TooWide as problem:
+            return "what it names cannot all be judged: %s" % problem
     return path_refusal(reach, start, recursive=True)
