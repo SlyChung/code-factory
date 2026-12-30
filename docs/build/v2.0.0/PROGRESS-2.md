@@ -70,5 +70,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   (a folder between, a worktree, a repository in another). Decided: every `.env` file anywhere in an agent's folder is read, but for
   installed packages'; `docs/tracker.md` says so (1 test, failed on the code before). Review 22: 4 findings on that; one further down
   that is no text held back every notice, and is now passed over (1 test, failed on the code before); links, folders nobody can list and
-  what a retired agent left are limits, written in `docs/tracker.md`. Review 23: 2 findings, both fixed (1 test, failed on the code before): a space's
-  own `.env`, one in a hidden folder and one in capitals hold back a text too when they cannot be read.
+  what a retired agent left are limits, written in `docs/tracker.md`.
+  Review 23: 2 findings, both fixed (1 test, failed on the code before): a space's own `.env`, one in a hidden folder and one in
+  capitals hold back a text too when they cannot be read. Review 24: 3 findings, all fixed (3 tests, failed on the code before): an odd
+  link hid the folders beside it, a sample named in capitals was read, and a file in a folder nobody may enter was left out.

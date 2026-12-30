@@ -219,6 +219,31 @@ class TheFirstReview(Base):
             self.assertIsInstance(outgoing.refusal(self.config, "The shelf is up"), outgoing.Unread, at)
             os.unlink(path)
 
+    def test_an_odd_link_hides_no_folder_beside_it(self):
+        tools = self.config.at_root(self.config.layout["tools_dir"])
+        os.makedirs(os.path.join(tools, "ok"), exist_ok=True)
+        os.symlink("self", os.path.join(tools, "self"))
+        with open(os.path.join(tools, "ok", ".env"), "w") as h:
+            h.write("DB_PASSWORD=plainwords\n")
+        self.assertIn("secret files", outgoing.refusal(self.config, "sign in with plainwords") or "")
+
+    def test_a_sample_named_in_capitals_is_a_sample(self):
+        os.makedirs(os.path.join(self.tmp, "builders"), exist_ok=True)
+        for name, holds in ((".ENV.EXAMPLE", b"API_KEY=changeme"), (".ENV.GPG", b"\0\1")):
+            with open(os.path.join(self.tmp, "builders", name), "wb") as h:
+                h.write(holds)
+        self.assertIsNone(outgoing.refusal(self.config, "changeme"))
+
+    @unittest.skipIf(os.geteuid() == 0, "root may enter every folder")
+    def test_a_file_in_a_folder_that_may_only_be_listed_must_be_read(self):
+        folder = os.path.join(self.tmp, "builders", "shop")
+        os.makedirs(folder)
+        with open(os.path.join(folder, ".env"), "w") as h:
+            h.write("DB_PASSWORD=plainwords\n")
+        os.chmod(folder, 0o400)
+        self.addCleanup(os.chmod, folder, 0o700)
+        self.assertIsInstance(outgoing.refusal(self.config, "The shelf is up"), outgoing.Unread)
+
     def test_a_package_s_own_files_are_not_the_factory_s(self):
         folder = os.path.join(self.tmp, "builders", "shop", "node_modules", "kiln")
         os.makedirs(folder)

@@ -11,6 +11,7 @@ import ipaddress
 import os
 import re
 import shlex
+import stat
 import urllib.parse
 
 import closing
@@ -45,11 +46,23 @@ def _env_files(folder, names=None):
 
 
 def _and_each_in(folder):
-    """A folder and each folder in it, a hidden one or a link too."""
+    """A folder and each folder in it, a hidden one or a link too; os.path.isdir says no of an odd link, and never raises."""
     try:
-        return [folder] + [e.path for e in os.scandir(folder) if e.is_dir()]
+        return [folder] + [p for p in (os.path.join(folder, n) for n in os.listdir(folder)) if os.path.isdir(p)]
     except OSError:
         return [folder]
+
+
+def _may_hold(path):
+    """Whether a file so named may hold a secret: not a sample, not a folder or a link to nothing; one that cannot be looked at may."""
+    if path.lower().endswith(NO_SECRETS):
+        return False
+    try:
+        return stat.S_ISREG(os.stat(path).st_mode)
+    except PermissionError:
+        return True
+    except OSError:
+        return False
 
 
 def secret_files(config):
@@ -67,7 +80,7 @@ def secret_files(config):
                 down |= _env_files(at, files)
     for top in tops:
         near |= _env_files(top)
-    return {p: p in near for p in sorted(near | down) if os.path.isfile(p) and not p.endswith(NO_SECRETS)}
+    return {p: p in near for p in sorted(near | down) if _may_hold(p)}
 
 
 def _escaped(m):
