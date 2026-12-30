@@ -959,7 +959,7 @@ def brief(config, oid, now=None, start=False):
     if o.get("env"):                                      # v2.0.0 (part 2, K2): the versions it was built and tested on
         import versions
         out.append("environment: %s (run its tests with PYTHONNOUSERSITE=1 %s)" % (o["env"], versions.python(config, o["env"])))
-    if o.get("copy") and config.spaces[o["copy"]["space"]]["test"]:
+    if o.get("copy") and (config.spaces.get(o["copy"]["space"]) or {}).get("test"):
         out.append("its tests: `factory copy test %s [arguments]`, in a throwaway copy at the commit reported: it says whether the run counts, "
                    "which one by hand never does" % oid)
     if report.get("commit"):
@@ -1113,7 +1113,7 @@ def _confirmed_before(config, o):
     m = o.get("merge") or {}
     if not m.get("back") or not m.get("confirmed"):
         return []
-    was, branch = m.get("result") or m["confirmed"], config.spaces[o["copy"]["space"]]["branch"]
+    was, branch = m.get("result") or m["confirmed"], (config.spaces.get(o["copy"]["space"]) or {}).get("branch")
     return ["confirmed before, at %s, and sent back by its merge: %s" % (m["confirmed"][:12], m["why"]),
             "inspect only what changed since: `git log -p %s %s..%s --not %s` in the repository. The rest is confirmed, and what %s "
             "brought in was judged on its own order" % (_by_hand(), was[:12], (o.get("report") or {}).get("commit", "")[:12], branch, branch)]

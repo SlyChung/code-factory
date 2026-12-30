@@ -296,11 +296,14 @@ class Housekeeping(Space):
                     runs.clear()
                 at, was = self.begun(), self.main()
                 self.write(at, {"notes.txt": "half\n"})
+                if not late:                       # nothing lost with no word: it commits it, or puts it back
+                    with self.assertRaisesRegex(self.hk.Refused, "holds what is not committed"):
+                        self.hk.done(self.config(), "builders", NOW + 60)
+                    git(at, "checkout", "notes.txt")
                 self.hk.done(self.config(), "builders", NOW + (86400 if late else 60))
                 self.assertEqual(self.hk.last_runs(self.config())[self.repo]["outcome"], "stopped" if late else "returned")
-                self.assertIn("housekeeping past its time", git(self.repo, "stash", "list"), "nothing is lost")
+                self.assertEqual("housekeeping past its time" in git(self.repo, "stash", "list"), late, "nothing is lost")
                 self.assertEqual((os.path.exists(at), self.main(), self.merge()), (False, was, []))
-                git(self.repo, "stash", "drop")
 
 
 class Scan(Space):

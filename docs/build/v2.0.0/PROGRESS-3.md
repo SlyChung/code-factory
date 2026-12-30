@@ -57,3 +57,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   that order alone. The planner does not withdraw what a merge or the scan made stuck. `factory table check` in a clone of the space knows
   what stands in its copies. Tests first: 4 of 4 failed, and 2 of the fence's 4. A whole run on fa0870c1: 11,679 run, 11,673 passed, 1
   failed (a new clock in no list: listed), 5 skipped.
+- 2026-12-30, K1 and K2, review 10: five findings, fixed. `housekeep done` is refused over what is not committed in its copy, and what was
+  committed is merged though the rest cannot be stashed. A confirmed order's copy is the kit's alone: no test runs there, and the merge waits
+  for one that does. An order back from its merge between two passes is told so. A space whose entry is gone is on Health. Tests first: 4 of
+  4 failed.

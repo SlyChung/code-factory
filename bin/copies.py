@@ -96,6 +96,20 @@ def lock(config):
         yield
 
 
+@contextlib.contextmanager
+def used(config, name, merge=False):
+    """A copy's folder is in use: any number of runs of its tests at once, or its merge, alone. Yields whether it is ours."""
+    folder = os.path.join(config.at_root(config.layout["tools_dir"]), "copies")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, name + ".lock"), "a") as h:
+        try:
+            fcntl.flock(h, (fcntl.LOCK_EX if merge else fcntl.LOCK_SH) | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+            return
+        yield True
+
+
 # ---------------------------------------------------------------- made, taken up again, and taken away
 
 def submodule_paths(at):
@@ -239,7 +253,7 @@ def take_away(config, o):
     c = o.get("copy")
     s = config.spaces.get(c["space"]) if c else None
     if s is None:
-        return None
+        return c and "its copy stays: %s is no space of factory.toml" % c["space"]
     folder, kept = path(config, o), None
     with lock(config):
         if os.path.lexists(folder) and not _of(folder, s["dir"]):
@@ -253,6 +267,8 @@ def take_away(config, o):
             if got.returncode:
                 shutil.rmtree(folder, ignore_errors=True)
         git(s["dir"], "worktree", "prune")
+        with contextlib.suppress(OSError):
+            os.remove(os.path.join(config.at_root(config.layout["tools_dir"]), "copies", c["name"] + ".lock"))
         branch = "refs/heads/" + c["name"]
         if commit(s["dir"], branch) is None:
             return kept
@@ -266,7 +282,7 @@ def tidy(config, rec):
     """The copies of orders that are over go. -> [(order, what is said of it)]"""
     out = []
     for oid, o in rec.orders.items():
-        if o.get("copy") and o.get("status") in ("done", "withdrawn") and os.path.lexists(path(config, o)):
+        if o.get("copy") and o["copy"]["space"] in config.spaces and o.get("status") in ("done", "withdrawn") and os.path.lexists(path(config, o)):
             out.append((oid, take_away(config, o) or "its copy is taken away"))
     old = time.time() - KEEP_PINS
     with contextlib.suppress(OSError):
@@ -483,6 +499,9 @@ USAGE = """usage: factory copy <order>                       the folder of the o
        factory copy submodules <order>            its submodules at the commits its branch has them at"""
 
 
+MERGED_NOW = "%s is confirmed: its copy is the kit's until it is merged, or sent back"
+
+
 def _order(config, oid):
     import board
     orders = board.load(config.vault_dir).orders
@@ -492,6 +511,8 @@ def _order(config, oid):
     if not o.get("copy"):
         raise Refused("%s has no copy of its own: %s" % (oid, "it is made when the order is picked" if not o.get("picked_at") else
                                                        "it works in its space's folder"))
+    if o["copy"]["space"] not in config.spaces:
+        raise Refused("%s has a copy of %s, which is no space of factory.toml now: the owner puts its entry back" % (oid, o["copy"]["space"]))
     if not os.path.isdir(path(config, o)):
         raise Refused("the copy of %s is not there: %s; it is made again when the order is picked" % (oid, path(config, o)))
     return o
@@ -513,7 +534,10 @@ def body(argv, ctx):
             if not test:
                 raise Refused("%s has no test command: spaces.%s.test in factory.toml, the owner's to write" % (c["space"], c["space"]))
             sys.stdout.flush()
-            with throwaway(config, o) if who == config.inspector else contextlib.nullcontext(path(config, o)) as at:
+            with throwaway(config, o) if who == config.inspector else contextlib.nullcontext(path(config, o)) as at, \
+                    contextlib.nullcontext(True) if who == config.inspector else used(config, c["name"]) as mine:
+                if not mine or who == o["agent"] and o["status"] == "confirmed":
+                    raise Refused(MERGED_NOW % o["id"])
                 got = tests(config, c, at, test, environment(config, o), sys.stdout, args=argv[2:])
             print("%s: exit %d; %s" % (o["id"], got.code, "it counts: its modules came from the copy" if got.why is None else
                                        "IT DOES NOT COUNT: " + got.why))
@@ -522,7 +546,10 @@ def body(argv, ctx):
             o = _order(config, argv[1])
             if board.caller(config)[0] not in ("owner", o["agent"]):
                 raise Refused("%s is %s's order: its copy is its agent's to work in" % (o["id"], o["agent"]))
-            why = submodules(path(config, o), config.spaces[o["copy"]["space"]]["dir"])
+            with used(config, o["copy"]["name"]) as mine:
+                if not mine or o["status"] == "confirmed":
+                    raise Refused(MERGED_NOW % o["id"])
+                why = submodules(path(config, o), config.spaces[o["copy"]["space"]]["dir"])
             if why:
                 raise Refused("its submodules cannot be had: " + why)
             print("%s: its submodules are at the commits its branch has them at" % o["id"])

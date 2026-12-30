@@ -75,6 +75,42 @@ class Relied(Space):
         self.assertIn("sent back: the suite of shop", self.merge()[0][1])
 
 
+class Gone(Space):
+    """A space whose entry in factory.toml is gone while its orders are in work."""
+
+    def test_what_waits_there_is_said(self):
+        import inspections
+        a, b = self.picked("one-thing"), self.picked("another-thing")
+        self.confirmed(a, {"notes.txt": "two\n"})
+        self.write(self.at(b), {"more.txt": "x\n"})
+        self.do("done", b, "--commit", self.commit(self.at(b)))
+        config, found = self.config(), []
+        config.spaces = {}
+        self.assertTrue(inspections.brief(config, b))
+        with mock.patch("floor.find", side_effect=lambda c, letter, what, now, cause: found.append(what)):
+            self.merging.merging_pass(config, NOW + 1, start=lambda *x: None)
+        self.assertEqual(found, ["%s waits to be merged into store, which is no space of factory.toml now: put its entry back" % a])
+        self.assertIn("its copy stays", self.copies.take_away(config, self.o(a)))
+
+
+class InUse(Space):
+    """The copy of a confirmed order is the kit's alone."""
+
+    def test_the_merge_waits_for_its_room_s_tests_and_none_begin(self):
+        a, b = self.picked("one-thing"), self.picked("another-thing")
+        self.confirmed(a, {"notes.txt": "two\n"})
+        self.confirmed(b, {"more.txt": "x\n"}, now=NOW + 1)
+        with self.copies.used(self.config(), a) as mine:
+            self.assertTrue(mine)
+            said = dict(self.merge(NOW + 2))
+        self.assertEqual((said[a], said[b]), ("waits: its tests are still being run in its copy, by its room", "merged"))
+        for verb in ("test", "submodules"):
+            with mock.patch.dict(os.environ, FACTORY_TOML=self.config().path), mock.patch.object(self.board, "caller", return_value=("builders", None)), \
+                    self.assertRaisesRegex(Exception, "its copy is the kit's until it is merged"):
+                self.copies.body([verb, a], None)
+        self.assertEqual(self.merge(NOW + 3), [(a, "merged")])
+
+
 class Killed(Space):
     def test_a_lock_left_in_a_copy_goes_and_a_new_one_holds_up_that_order_alone(self):
         a, b = self.picked("one-thing"), self.picked("another-thing")

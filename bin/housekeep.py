@@ -226,7 +226,11 @@ def _stopped(config, repo, now):
     if run.get("copy"):
         import copies
         said, newest = _put_back(run["copy"]), copies.commit(run["copy"], "refs/heads/" + run["branch"])
-        if "not put back" not in said and newest not in (None, run["head"]):       # committed in its time (the commit-msg hook), so merged as any
+        if newest not in (None, run["head"]):         # committed in its time (the commit-msg hook), so merged as any
+            if "not put back" in said:                # its merge cleans the copy: what is left there is kept beside it
+                aside = "%s.broken-%d" % (run["copy"], int(now))
+                os.rename(run["copy"], aside)
+                said = "what it changed since its commit could not be stashed, and is in %s" % aside
             outcome, said = "merging", said.removesuffix(", nothing committed") + "; what it committed is merged"
             with _locked(config) as runs:
                 runs[repo] = dict(runs[repo], commit=newest)
@@ -264,9 +268,10 @@ def done(config, stem, now, fixed=(), behaviour=(), security=()):
         _stopped(config, repo, now)
         return []
     if r.get("copy"):                              # v2.0.0 (part 3): what it did not commit is no part of it, and is not lost either
-        said = _put_back(r["copy"])
-        if "not put back" in said:
-            raise Refused("housekeep done: %s: put it right there, then record the run again" % said)
+        left = _git(r["copy"], "status", "--porcelain").stdout.strip().split("\n")[0]
+        if left:
+            raise Refused("housekeep done: %s holds what is not committed (%s): only what is committed there is merged. Commit it, or put it "
+                          "back, then record the run again" % (r["copy"], left))
     filed = []
     for words, security_finding in [(w, False) for w in behaviour] + [(w, True) for w in security]:
         words = " ".join(str(words).split())

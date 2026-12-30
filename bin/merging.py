@@ -461,6 +461,14 @@ def _submodules_too(there, at):
 
 
 def merge(config, o, now, stop=lambda: None):
+    """As _merge, with the order's copy the kit's alone meanwhile."""
+    with copies.used(config, o["copy"]["name"], merge=True) as mine:
+        if not mine:
+            raise WaitsAlone("its tests are still being run in its copy, by its room")
+        return _merge(config, o, now, stop)
+
+
+def _merge(config, o, now, stop):
     """Merge a confirmed order. -> (the branch's commit before, and after). Raises Back, Found or Waits; stop() raises where a halt began."""
     space = o["copy"]["space"]
     _undo_half(config, space)
@@ -708,6 +716,10 @@ def merging_pass(config, now, start=start_work):
     rec = board.load(config.vault_dir)
     if any(copies.on(config, space) for space in config.spaces):
         os.makedirs(copies.top(config), exist_ok=True)            # there when a session starts: its settings name it
+    for o in rec.orders.values():
+        if o.get("status") == "confirmed" and (o.get("copy") or {}).get("space", next(iter(config.spaces), None)) not in config.spaces:
+            floor.find(config, "merging", "%s waits to be merged into %s, which is no space of factory.toml now: put its entry back" % (
+                o["id"], o["copy"]["space"]), now, cause={"kind": "merging", "space": o["copy"]["space"]})
     for space in config.spaces:
         todo, stopped = waiting(rec, space), read_state(config, space).get("waits") or {}
         todo = todo or [housekeep.as_order(run) for _, run in housekeep.to_merge(config, space)]

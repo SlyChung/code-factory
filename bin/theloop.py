@@ -684,6 +684,15 @@ def told_key(o):
     return "%s@%s" % (o["id"], o.get("since"))
 
 
+def _came_back(o):
+    import score
+    return score.came_back(o)
+
+
+def _back_line(o, how=None):
+    return BACK_LINE % (o["id"], o["merge"]["why"].rstrip(".") + ".", how or "work it on")
+
+
 def tell_line(rec, o, stem, freed=False, rules=False):
     import board
     import score
@@ -691,7 +700,7 @@ def tell_line(rec, o, stem, freed=False, rules=False):
     last = ((o.get("rulings") or [{}])[-1]).get("verdict")
     note = board.failed_words(o)                        # v19.4 (K3): led by the requirements that failed
     if score.came_back(o) and o["status"] in ("open", "picked"):      # v2.0.0 (part 3): confirmed, and its merge sent it back
-        return BACK_LINE % (o["id"], o["merge"]["why"].rstrip(".") + ".", "work it on" if o["status"] == "picked" else "`factory board jobs %s`" % stem)
+        return _back_line(o, None if o["status"] == "picked" else "`factory board jobs %s`" % stem)
     if o["status"] == "reported":
         return RULE_LINE % (o["id"], task, stem)
     if o["status"] == "picked" and last == "confirm":
@@ -1974,7 +1983,9 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                 t = dict(t, status=None)          # reported again since the last pass: its wait starts afresh
             if s == "picked" and t.get("status") == "reported" and n > t.get("rulings", 0):
                 last = ((o.get("rulings") or [{}])[-1]).get("verdict")
-                if last == "confirm":
+                if _came_back(o):                 # v2.0.0 (part 3): confirmed, and back from its merge since the last pass
+                    line, what = _back_line(o), "back from its merge: told"
+                elif last == "confirm":
                     line, what = TESTS_ACCEPTED_LINE % oid, "tests accepted, code next: told"
                 else:
                     line, what = DENIED_LINE % (oid, board.failed_words(o)), "denied: told"
@@ -2083,7 +2094,9 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                     st = {}
             elif status == "picked" and st.get("phase") == "verdict":
                 last = ((order.get("rulings") or [{}])[-1]).get("verdict")
-                if last == "confirm":                 # the review of #44 (2): one order, its tests accepted
+                if _came_back(order):
+                    line, what = _back_line(order), "back from its merge: told"
+                elif last == "confirm":               # the review of #44 (2): one order, its tests accepted
                     line, what = TESTS_ACCEPTED_LINE % st["order"], "tests accepted, code next: told"
                 else:
                     line, what = DENIED_LINE % (st["order"], board.failed_words(order)), "denied: told"

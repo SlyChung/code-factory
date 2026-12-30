@@ -19,6 +19,21 @@ import test_v19_2_loop as L  # noqa: E402
 
 
 class Session(L.Loop):
+    def test_back_from_its_merge_between_two_passes_it_is_told_so(self):
+        for several in (False, True):
+            with self.subTest(several=several), mock.patch.object(self.loop.places if hasattr(self.loop, "places") else __import__("places"), "multi", return_value=several):
+                self.to("picked", rulings=[], merge=None)
+                self.run_pass()
+                self.to("reported")
+                self.run_pass(NOW + 60)
+                self.to("picked", rulings=[{"verdict": "confirm", "by": "inspector", "at": NOW + 70}],
+                        merge={"back": 1, "from": 0, "kind": "suite", "why": "the suite is red", "at": NOW + 80})
+                self.typed.clear()
+                self.run_pass(NOW + 120)
+                said = "\n".join(str(t) for t in self.typed)
+                self.assertIn("could not be merged: the suite is red", said)
+                self.assertNotIn("tests accepted", said)
+
     def to(self, status, **more):
         self.board._order_change(self.vault, self.wo, "kit", NOW, "test", lambda rec, o: o.update(dict(more, status=status)))
 
@@ -360,6 +375,19 @@ class Housekeeping(Space):
         self.assertEqual(git(self.repo, "show", "main:notes.txt"), "tidy")
         self.assertIn("stash@{0}", git(self.repo, "stash", "list"))
 
+    def test_nor_when_what_came_after_cannot_be_stashed(self):
+        self.start()
+        at = self.run_of()["copy"]
+        self.write(at, {"notes.txt": "tidy\n"})
+        self.commit(at, "housekeeping: notes")
+        self.write(at, {"notes.txt": "half\n"})
+        open(os.path.join(at, git(at, "rev-parse", "--git-path", "index.lock")), "w").close()
+        self.hk.done(self.config(), "builders", NOW + 86400)
+        self.assertIn("merged", dict(self.merge(NOW + 86401)).values())
+        self.assertEqual(git(self.repo, "show", "main:notes.txt"), "tidy")
+        with open("%s.broken-%d/notes.txt" % (at, NOW + 86400)) as h:
+            self.assertEqual(h.read(), "half\n")
+
     def test_edits_that_cannot_be_stashed_are_kept(self):
         self.start()
         at = self.run_of()["copy"]
@@ -368,10 +396,11 @@ class Housekeeping(Space):
         open(os.path.join(at, lock), "w").close()
         with self.assertRaises(self.hk.Refused) as e:
             self.hk.done(self.config(), "builders", NOW + 60)
-        self.assertIn("not put back", str(e.exception))
+        self.assertIn("holds what is not committed (M notes.txt)", str(e.exception))
         with open(at + "/notes.txt") as h:
             self.assertEqual(h.read(), "half\n")
         os.remove(os.path.join(at, lock))
+        git(at, "checkout", "notes.txt")
         self.hk.done(self.config(), "builders", NOW + 61)
         self.assertFalse(os.path.exists(at))
 
