@@ -98,6 +98,24 @@ class Seen:
         if os.path.isdir(to) and not any(reaching.under(to, o) for o in self.own):
             self.blind.append("%s: %s leads to %s, which is outside it: nothing in there is looked at" % (where, path, to))
 
+    def borrows(self, where, path):
+        """The folders a repository reads another's objects in, each from its own objects folder where it is written short."""
+        try:
+            with open(path, encoding="utf-8", errors="surrogateescape") as h:
+                lines = h.read().splitlines()
+        except FileNotFoundError:
+            return
+        except OSError as problem:
+            self.blind.append("%s: %s cannot be read (%s)" % (where, path, problem.strerror))
+            return
+        for line in lines:
+            to = os.path.join(os.path.dirname(os.path.dirname(path)), line.strip().strip('"'))
+            what = line.strip() and not line.startswith("#") and (self.found.holding(os.path.normpath(to)) or self.found.holding(os.path.realpath(to)))
+            if what:
+                self.leads.append("%s: %s reads the objects of a repository in %s" % (where, path, what))
+            elif line.strip() and not line.startswith("#"):
+                self.beyond(where, path, to)
+
     def text(self, where, path, top=None):
         """One file read for a closed path."""
         import never_served
@@ -154,8 +172,7 @@ class Seen:
         for path in paths:
             if path.endswith("/.git/config"):        # git's objects are not walked: whose others it reads is
                 borrowed = os.path.join(os.path.dirname(path), "objects", "info", "alternates")
-                if os.path.isfile(borrowed):
-                    self.text(where, borrowed)
+                self.borrows(where, borrowed)
             if os.path.islink(path):
                 what = leads(self.found, path, top)
                 if what:

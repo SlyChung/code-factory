@@ -653,9 +653,12 @@ def make_spaces(config, sources, kit=KIT):
     out = []
     for name, s in config.spaces.items():
         path, source = s["dir"], sources.get(name)
-        if spaces.is_repository(path) and subprocess.run(["git", "-C", path, "rev-parse", "--verify", "--quiet", "HEAD^{commit}"],
-                                                         capture_output=True).returncode == 0:
-            continue
+        if spaces.is_repository(path):
+            has = subprocess.run(["git", "-C", path, "rev-list", "-n", "1", "--all"], capture_output=True, text=True)
+            if has.returncode:
+                raise Wrong("the repository of the space %s, %s, cannot be read: %s" % (name, path, has.stderr.strip()[:200]))
+            if has.stdout.strip():               # with commits, whatever branch it is on now: the owner's as it is
+                continue
         os.makedirs(os.path.dirname(path), exist_ok=True)
         if source:
             part = os.path.join(folder(config), "clone")         # the kit's own place: one stopped half way is no repository of the room's
@@ -940,6 +943,10 @@ def step_agents(config):
     kept = []
     for stem, a in config.agents.items():         # a page that came with the folder loads no rules without the import on top
         page = os.path.join(config.at_root(a["dir"]), "CLAUDE.md")
+        to = os.path.realpath(page)
+        if os.path.islink(page) and not to.startswith(os.path.realpath(config.at_root(a["dir"])) + os.sep):
+            raise Wrong("%s is a link out of the room, to %s, which this step does not write in: put a page there instead" % (page, to))
+        page = to if os.path.islink(page) else page         # a link to another page of the room's stays one
         first = fleetagent.import_line(config, stem)
         with open(page, encoding="utf-8") as h:
             text = h.read()

@@ -636,6 +636,36 @@ class TheList(Base):
         self.assertIn(page, " ".join(said))
         self.assertNotIn("put on top", " ".join(together.step_agents(config)))
 
+    def test_a_page_that_is_a_link(self):
+        import fleetagent
+        config = self.config(spaces='[spaces.store]\nroom = "shop"\ndir = "shop"\ntest = "true"\n')
+        room, line = os.path.join(self.root, "shop"), fleetagent.import_line(self.config(), "shop")
+        page, own = os.path.join(room, "CLAUDE.md"), os.path.join(room, "AGENTS.md")
+        os.makedirs(room)
+        with open(own, "w") as h:
+            h.write("# the shop\n")
+        os.symlink("AGENTS.md", page)
+        together.step_folders(config)
+        together.step_agents(config)
+        self.assertTrue(os.path.islink(page))
+        with open(own) as h:
+            self.assertEqual(h.read(), line + "\n\n# the shop\n")
+        os.remove(page)
+        with open(os.path.join(self.tmp, "mine.md"), "w") as h:
+            h.write("# mine\n")
+        os.symlink(os.path.join(self.tmp, "mine.md"), page)
+        with self.assertRaisesRegex(together.Wrong, "a link out of the room"):
+            together.step_agents(config)
+
+    def test_a_repository_on_a_branch_with_no_commit_yet(self):
+        config, run = self.config(), together.subprocess.run
+        store = os.path.join(self.root, "shop", "store")
+        run(["git", "init", "-q", "-b", "main", store], check=True)
+        together.empty_commit(config, store, "x")
+        run(["git", "-C", store, "checkout", "-q", "--orphan", "pages"], check=True)
+        self.assertEqual(together.make_spaces(config, {}), [])
+        self.assertNotEqual(run(["git", "-C", store, "rev-parse", "--verify", "--quiet", "HEAD"], capture_output=True).returncode, 0)
+
     def test_what_the_owner_staged_is_theirs_to_commit(self):
         config, run = self.config(), together.subprocess.run
         store = os.path.join(self.root, "shop", "store")
@@ -906,6 +936,9 @@ class TheReach(Base):
             self.put(os.path.join(store, ".git", "config"), "")
             self.put(os.path.join(store, ".git", "objects", "info", "alternates"), self.closed + "/shop/.git/objects\n")
             self.assertEqual(len(self.found()[0]), 1)
+            objects = os.path.join(store, ".git", "objects")
+            self.put(os.path.join(objects, "info", "alternates"), os.path.relpath(self.closed + "/shop/.git/objects", objects) + "\n")
+            self.assertIn("reads the objects of a repository in", " ".join(self.found()[0]))
             os.remove(os.path.join(store, ".git", "objects", "info", "alternates"))
         with self.subTest("a worktree"):
             self.put(os.path.join(self.shop, "tree", ".git"), "gitdir: %s/shop/.git/worktrees/tree\n" % self.closed)
