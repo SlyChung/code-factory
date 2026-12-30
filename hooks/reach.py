@@ -701,6 +701,20 @@ def values_in(text):
     return out
 
 
+def may_be(reach, begun):
+    """Whether a path that begins so, ~/part- of ~/part-$i.csv, may go on to something closed, by its name or by a link."""
+    folder, _, name = begun.rpartition("/")
+    folder = os.path.realpath(folder or "/")
+    if not name:
+        return True
+    try:
+        links = [p for n in os.listdir(folder) if n.startswith(name) for p in [os.path.join(folder, n)] if os.path.islink(p)]
+    except OSError:
+        links = []
+    return any(p.startswith(os.path.join(folder, name)) for p, _ in reach.paths) or any(
+        reach.holding(p) or reach.held_below(p) for p in map(os.path.realpath, links))
+
+
 def filled(word, given):
     """A word with its variables put in, one for each value the command gives them (FILLED at most)."""
     out = [word]
@@ -864,8 +878,9 @@ def judged(reach, command, folders, home, scan, expand):
                  if os.path.isdir(p) and (climbs or reach.held_below(os.path.realpath(p)))]          # from any other nothing is reached
         if len(bases) > BASES:
             raise TooWide("it names over %d folders" % BASES)
-        named = [os.path.join(f, w) for w in (re.split(r"[$*?\[{]", part)[0].rpartition("/")[0] or "/" for whole_ in loose for part in
-                                              re.split(r"[=:,@]", ADDRESS.sub("", whole_)) if re.search(r"[$*?\[{]", part) and "/" in re.split(r"[$*?\[{]", part)[0]) for f in folders]
+        begun = dict.fromkeys(re.split(r"[$*?\[{]", part)[0] for whole_ in loose for part in re.split(r"[=:,@]", ADDRESS.sub("", whole_))
+                              if re.search(r"[$*?\[{]", part) and "/" in re.split(r"[$*?\[{]", part)[0])
+        named = [os.path.join(f, w.rpartition("/")[0] or "/") for w in begun for f in folders if may_be(reach, os.path.join(f, w))]
         printed_out = [os.path.join(f, w) for m in re.finditer(r"(?:^|\n)\((?:find|fd|realpath|readlink|dirname)\s([^\n]*)\)|\b(?:find|fd|realpath|readlink)\s([^;&\n|]*)\|[^;&\n]*?\b(?:xargs|while|parallel)\b", bare)
                   for w in (m.group(1) or m.group(2) or "").split() if not w.startswith("-") for f in folders]          # a list of paths, for something else to open
         for p in printed_out + (bases + folders[1:] + named if loose else []):           # a variable's value, or a part of it, may be all that is missing
@@ -1043,14 +1058,20 @@ def one_each(given):
 
 
 def in_turn(text, given):
-    """A text with its variables filled in, once for each value: whole the first time, then the lines that a value changes."""
-    out, lines = [], text.split("\n")
-    for chosen in one_each(given):
-        now = [" ".join(filled(w, {k: [v] for k, v in chosen.items()})[0] for w in line.split()) for line in lines]
-        out.append("\n".join(now))
-        if len(out) == 1:
-            lines = [line for line, said in zip(lines, now) if " ".join(line.split()) != said]
-    return list(dict.fromkeys(out))
+    """A text with its variables filled in, once for each value: whole the first time, then each line for the values it says itself."""
+    out = [[]]
+    for line in text.split("\n"):
+        used, more = {}, line
+        while more:                                          # a value may say another variable
+            more = [n for n in dict.fromkeys(a or b for a, b in VARIABLE.findall(more)) if n in given and n not in used]
+            used.update((n, given[n]) for n in more)
+            more = " ".join(v for n in more for v in given[n])
+        said = [" ".join(filled(w, {k: [v] for k, v in chosen.items()})[0] for w in line.split()) for chosen in one_each(used)] or [" ".join(line.split())]
+        for n, one in enumerate(dict.fromkeys(said)):
+            if n == len(out):
+                out.append([])
+            out[n].append(one)
+    return ["\n".join(lines) for lines in out]
 
 
 def session_refusal(reach, args, fills=None):

@@ -111,6 +111,7 @@ SAID = (
     "cat > till/x.toml <<'EOF'\nport = 9471\nEOF\ngit add till/x.toml && cat till/x.toml", 'docker run -v "$PWD/till":/x img ls',
     'docker exec web ls {top}', 'kubectl exec p -- ls {top}', 'docker run --rm x ls {top}', 'docker cp till/a.md x:{top}/', 'ssh h.invalid ls {top}',
     'docker compose exec -T web find {top}', 'docker cp x:{top} till',
+    'for i in 1 2; do cat {top}/part-$i.csv; done', 'tar czf {top}/backup-$(date +%F).tgz till', 'cat {top}/notes-$X.md', 'cat {top}/x/notes-$X.md',
     'for i in 1 2 3; do echo "$i"; done', 'date +%F-%H; echo "2020-9999"', 'nc -z localhost 9000-9400', 'git log --oneline | grep -c "{top}/other"',
     'echo $(git rev-parse HEAD) | tee x.txt', "grep -rn --include='*.py' 'localhost:9471' till", "rg -n -g '*.py' 'localhost:9471' src",
     "rg -t py 'localhost:9471' src", 'echo "| monitor | localhost:9471 |" >> notes.md', 'echo "a > b; see {top}/other" >> notes.md',
@@ -152,7 +153,7 @@ OPENED = (
     "cat > h.py <<'EOF'\nopen('../../other/shop/a.md')\nEOF\npython3 -c 'import h'", 'for p in $(seq 9465 9475); do curl localhost:$p; done',
     'nc -zv localhost $(seq 9465 9475)', 'for ((p=9465;p<9475;p++)); do nc -z localhost $p; done', 'chmod -R 755 sub', 'grep -r foo *',
     'diff -r sub till',
-    'docker run -v "$HOME/..":/x img ls', 'docker run -v ../..:/x img', 'docker run --rm -v ../..:/x img ls {top}', 'docker cp {top} x:/srv', 'ssh localhost ls -R {top}', 'docker run --mount type=bind,src=../..,dst=/x img',
+    'docker run -v "$HOME/..":/x img ls', 'docker run -v ../..:/x img', 'docker run --rm -v ../..:/x img ls {top}', 'docker cp {top} x:/srv', 'cat {top}/oth$X/a.md', 'cat {top}/$X.md', 'for i in er x; do cat {top}/oth$i/shop/a.md; done', 'ssh localhost ls -R {top}', 'docker run --mount type=bind,src=../..,dst=/x img',
     'cat > run.py <<\'EOF\'\nrequests.get("http://localhost:9471")\nEOF\nuv run run.py',
     'cat > run.py <<\'EOF\'\nrequests.get("http://localhost:9471")\nEOF\npytest -q run.py',
     'echo "fetch(\'http://localhost:9471\')" > a.ts; npx tsx a.ts', 'curl http://$(hostname):9471/', 'curl "http://$(hostname -f):9471/"',
@@ -322,6 +323,10 @@ class EachCommandInEachSetting(unittest.TestCase):
             began = time.perf_counter()
             self.assertIsNone(self.judged(command))
             self.assertLess(time.perf_counter() - began, 3, command[:40])
+        many = "\n".join('V%d=till/m%d; for i in a b; do cp $V%d/$i docs/$i; done; echo "$V%d" >> docs/x' % (n, n, n, n) for n in range(200))
+        began = time.perf_counter()
+        self.assertIsNone(self.judged(many))
+        self.assertLess(time.perf_counter() - began, 4)
         for command in ("time (for ((i=0;i<9000000;i++)); do :; done)", "for n in $(seq 1 9000000); do echo $n; done"):
             began = time.perf_counter()
             self.assertIsNone(self.judged(command))

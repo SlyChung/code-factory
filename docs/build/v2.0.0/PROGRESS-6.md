@@ -262,3 +262,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   is written; a letter that could not be written is written by the timer while no watcher runs.
 - 2026-12-30 part 6, K2, review 36: 3 findings, all fixed, each test failing first. The letter that a step has ended is kept when it cannot be written;
   `factory check reach` follows each `@path` a room's pages load; a `deny` rule that names a closed path is no way into it.
+- 2026-12-30 part 6, K2, review 37: 2 findings, both fixed, each test failing first. A name that is partly a variable is judged by how it begins, so
+  `~/part-$i.csv` beside another factory passes and `~/$X.csv` does not; a script of 200 lines with a variable each is judged in two seconds.
