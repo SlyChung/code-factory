@@ -935,6 +935,77 @@ class AnotherAgents(Delivered):
                 self.assertNotIn("posted by you", self.notices()[0][1])
                 self.assertIn("not in tracker.owners", self.notices()[0][1])
 
+    def test_an_edit_is_seen_after_two_busy_closes_and_one_busy_read(self):
+        self.task()
+        self.look()
+        self.says("took", "d1", kind="vault")
+        self.far.fails["finish_task"] = (503, -32000)
+        for n in (1, 2, 3, 4):
+            self.look(NOW + n * LOOK)
+        self.far.tasks[0]["notes"] = "at ten, then"
+        self.far.fails.clear()
+        self.far.fails["get_task"] = (503, -32000)
+        self.look(NOW + 5 * LOOK)
+        self.far.fails.clear()
+        for n in (6, 7):
+            self.look(NOW + n * LOOK)
+        self.assertEqual((self.far.tasks[0]["done"], len(self.letters())), (False, 2))
+
+    def test_a_notice_that_never_comes_down_keeps_no_document_back(self):
+        self.T.want_notice(self.config(), "question q1", "q1", "A question.", NOW)
+        self.look()
+        for code in (500, 503, 504):
+            with self.subTest(code=code):
+                self.far.fails["finish_task"] = (code, -32000)
+                self.T.settled(self.config(), "question q1", NOW)
+                self.task(text="document %d" % code)
+                n = len(self.letters())
+                for m in range(12):
+                    self.look(NOW + (20 * code + m) * 60 * MIN)
+                self.assertEqual(len(self.letters()), n + 1)
+
+    def test_a_refusal_written_into_the_text_twice_is_no_edit_nor_a_new_document_after_afresh(self):
+        self.settings(self.owners, trackers.INBOX + REFUSE)
+        real = self.T.ask
+
+        def ask(config, session, op, given):
+            got = real(config, session, op, given)
+            if op == config.tracker.get("refuse"):
+                self.far.tasks[0]["notes"] += "\n\n" + given["line"] + "\n"
+            return got
+        with mock.patch.object(self.T, "ask", ask):
+            self.task()
+            self.look()
+            self.says("refuse", "d1", "--why", "it names no page", kind="vault")
+            self.look(NOW + LOOK)
+            self.far.tasks[0]["notes"] = self.far.tasks[0]["notes"].replace("nine", "ten")
+            for n in (2, 3):
+                self.look(NOW + n * LOOK)
+            self.says("refuse", "d2", "--why", "it names no page", kind="vault")
+            for n in (4, 5, 6):
+                self.look(NOW + n * LOOK)
+            self.assertEqual((len(self.letters()), self.far.tasks[0]["notes"].count("it names no page")), (2, 2))
+            self.D.forget(self.config())
+            for n in (7, 8, 9):
+                self.look(NOW + n * LOOK)
+            self.assertEqual(len(self.letters()), 2)
+
+    def test_a_title_left_out_stays_out_while_a_secret_file_cannot_be_read(self):
+        with open(os.path.join(self.root, ".env"), "w") as h:
+            h.write("SHOP_PASSWORD=velvetmarmaladeharbour\n")
+        self.task(by="Al Other", title="Is it velvetmarmaladeharbour")
+        self.look()
+        self.look(NOW + MIN)
+        before = self.notices()
+        self.assertEqual(len(before), 1)
+        with open(os.path.join(self.root, ".env"), "a") as h:
+            h.write("x" * (5 << 20))
+        for n in range(1, 15):
+            self.look(NOW + n * LOOK)
+        self.assertEqual(self.notices(), before)
+        kept = "".join(open(os.path.join(d, n)).read() for d, _, names in os.walk(os.path.join(self.root, "mail")) for n in names)
+        self.assertNotIn("velvet", kept)
+
     def test_an_earlier_line_of_the_kits_in_the_text_is_no_edit_either(self):
         self.task()
         self.look()

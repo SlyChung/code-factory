@@ -788,9 +788,9 @@ def _send(config, keys, clock, open_client, look=False):
                 out.append(("tracker", "%s: not: %s" % (key, failure)))
                 if _is_down(failure):
                     busy = failure
-                    if failure.status not in trackermcp.BUSY:
+                    if failure.status == 401:
                         raise
-                    break                         # one tool's limit, maybe: the deliveries are looked at yet
+                    break                         # one tool's trouble, maybe: the deliveries are looked at yet
             except Exception as failure:          # the kit's own fault with this one: said, and no other waits on it
                 _failed(config, key, clock(), "the kit failed on it (%s)" % type(failure).__name__)
                 out.append(("tracker", "%s: failed: %s" % (key, type(failure).__name__)))

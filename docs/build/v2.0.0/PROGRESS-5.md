@@ -316,3 +316,9 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30 K2 and K4, the twenty-second review: 2 findings, both real and fixed. A question that takes the name of one just settled
   no longer leaves a card behind on the tracker; the desk's session refuses messages of other sessions. 1 new test and 1 longer,
   each failing on the code before. Desk 62, deliveries 101, the signed pages' 84, the agents' 66 (1 skipped), all passed.
+- 2026-12-30 K2 and K4, the twenty-third review: 5 findings, all real and fixed. A text is known by what it says without any line of the
+  kit's in it, so a refusal written into it twice is no edit, nor a new document after `factory tracker afresh`; the tries to read a
+  text and to close its task are counted apart, so an edit is seen; a notice that never comes down keeps no document back,
+  whatever the tracker answers; a title left out of a notice stays out while a secret file cannot be read. 4 new tests, each
+  failing on the code before. Desk 62, deliveries 105, tracker 186, answers 45, all passed; 360 more invented orders of events,
+  a tracker that writes into the text among them, found nothing.

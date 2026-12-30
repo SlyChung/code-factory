@@ -151,15 +151,22 @@ def _held_documents(config, got, inside=False):
     """inside: for the factory's own dashboard. Else a title or a name that may not go out is left out, and the rest goes."""
     import outgoing
 
-    def fits(text):                               # not known just now changes no words: the post itself waits for that
-        why = None if inside else outgoing.refusal(config, text)
-        return not why or isinstance(why, outgoing.Unread)
+    def fits(d, text):
+        """Not known just now changes no words: as it was the last time it was known, and left out where it never was."""
+        if inside:
+            return True
+        why, was = outgoing.refusal(config, text), d.get("fits") or {}
+        if isinstance(why, outgoing.Unread):
+            return was.get(text, False)
+        d["fits"] = {k: v for k, v in was.items() if k in (d["title"], d["by"], "")}
+        d["fits"][text] = not why
+        return not why
     out = []
     for did, d in got["deliveries"].items() if tracker._delivers(config) else ():
-        about = "\"%s\"" % (_short(d["title"]) or "no title") if fits(d["title"] or "") else "A document whose title stays in the factory"
+        about = "\"%s\"" % (_short(d["title"]) or "no title") if fits(d, d["title"] or "") else "A document whose title stays in the factory"
         if not d["by"]:
             about += ", from someone your tracker does not name"
-        elif fits(d["by"]):
+        elif fits(d, d["by"]):
             about += ", posted by %s" % _short(d["by"])
         else:
             about += ", posted by you" if d["state"] != "held" and _his(config, d["by"]) else ", posted by someone (the task says who)"
@@ -702,20 +709,21 @@ def look(config, session, clock):
 WITH_VAULT = ("filed", "taken", "unclosed", "refusing", "refused")
 
 
-def _again(config, did, sha, moved=True):
+def _again(config, did, data, moved=True):
     """Whether what is on a new task is a text the kit knows. One the vault sent back is sent back again, on whatever task, with
-    the same words; moved=False: that alone, for another text on a task. After a change of tracker, one the vault was sent, or he declined or let in, is that delivery, under its
-    new id."""
+    the same words; moved=False: that alone, for another text on a task. After a change of tracker, one the vault was sent, or
+    he declined or let in, is that delivery, under its new id."""
     was = lambda d: d["prior"] if d["state"] in ("closed", "gone", "unread") and d.get("prior") else (  # noqa: E731
         "refused" if d["state"] == "replaced" and d["stood"] == "refused" else d["state"])
     with record(config) as got:
-        new = got["deliveries"][did]
-        same = [d for d in got["deliveries"].values() if d is not new and d.get("digest") == sha]
+        new, lines = got["deliveries"][did], _lines(got)
+        same = [d for d in got["deliveries"].values() if d is not new and _same_text(d, data, lines)]
         back = [d for d in same if was(d) in ("refused", "refusing") and d.get("words")]
         if back:
-            for k in ("prior", "why", "silent", "tries", "sent", "again", "said", "let_in", "mark", "held", "changed", "order"):
+            for k in ("prior", "why", "silent", "mute", "tries", "sent", "again", "said", "let_in", "mark", "held", "changed", "order"):
                 new.pop(k, None)
-            new.update(state="refusing", digest=sha, bare=back[0].get("bare"), words=back[0]["words"])
+            new.update(state="refusing", digest=hashlib.sha256(data).hexdigest(), words=back[0]["words"])
+            new["bare"], new["lined"] = _bare(data, lines)
             for d in back:
                 if d["ref"] is None or d["state"] in ("closed", "gone") or d.get("unheard"):      # its own task is no more: told here
                     d.pop("unheard", None)
@@ -735,7 +743,7 @@ def _again(config, did, sha, moved=True):
         if old["state"] == "closed":
             old["again"] = True                   # its task is open: another text there is another delivery
         got["deliveries"].pop(did)
-        old.update(ref=new["ref"], id=new["id"], at=new["at"], silent=0, tries=0)
+        old.update(ref=new["ref"], id=new["id"], at=new["at"], silent=0, mute=0, tries=0)
         if old["state"] == "unclosed":
             old["state"] = "taken"
         return True
@@ -752,7 +760,7 @@ def _another(config, did, was, stood):
         new = "d%d" % got["n"]
         got["deliveries"][new] = {"ref": d["ref"], "id": d["id"], "state": "new", "seen": d["at"], "at": d["at"], "after": did,
                                   "title": d.get("title"), "by": d.get("by")}
-        for k in ("prior", "off", "again", "why", "silent", "tries", "sent", "unheard"):
+        for k in ("prior", "off", "again", "why", "silent", "mute", "tries", "sent", "unheard"):
             d.pop(k, None)
         d.update(ref=None, state="replaced", stood=stood)
         return new
@@ -763,15 +771,20 @@ def _stood(d):
     return d["stood"] if d["state"] == "replaced" else d.get("prior") or "new" if d["state"] == "unread" else d["state"]
 
 
-def _bare(data, lines=()):
-    """What a text says, whatever its spaces, without the kit's own lines: a tracker may write a comment into the text it is
-    about, and that is no edit. None: lines were given, and none of them is there."""
-    words, found = b" ".join(data.split()), not lines
+def _lines(got):
+    """Every line the kit put on a task."""
+    return {line for d in got["deliveries"].values() for line in d.get("lines") or ()}
+
+
+def _bare(data, lines):
+    """What a text says, whatever its spaces, without the kit's own lines, and whether one is there: a tracker may write a
+    comment into the text it is about, and that is no edit. -> (its digest, whether)"""
+    words, found = b" ".join(data.split()), False
     for line in sorted(lines, key=len, reverse=True):              # one may begin as another does
         said = b" ".join(line.encode("utf-8").split())
         if said in words:
             words, found = b" ".join(words.replace(said, b" ").split()), True
-    return hashlib.sha256(words).hexdigest() if found else None
+    return hashlib.sha256(words).hexdigest(), found
 
 
 def _saying(config, did, was, line):
@@ -785,10 +798,12 @@ def _saying(config, did, was, line):
         return True
 
 
-def _same_text(d, data):
-    """Whether what is fetched is still the text of a delivery."""
-    return hashlib.sha256(data).hexdigest() == d.get("digest") or bool(
-        d.get("lines") and d.get("bare")) and _bare(data, d["lines"]) == d["bare"]
+def _same_text(d, data, lines):
+    """Whether what is fetched is the text of a delivery; spaces count, unless a line of the kit's is or was in it."""
+    if hashlib.sha256(data).hexdigest() == d.get("digest"):
+        return True
+    bare, found = _bare(data, lines)
+    return bool(d.get("bare")) and (found or d["lined"]) and bare == d["bare"]
 
 
 def forget(config):
@@ -837,8 +852,9 @@ def _step(config, session, did, row, clock):
             if was in ("refused", "closed", "declined"):       # it is over, until another text is there
                 return None
             return "not taken: %s" % why if _now(config, did, state, state="unread", prior=was, why=d.get("why") if state == "unread" else str(why)) and state != "unread" else None
-        sha = d["digest"] if _same_text(d, data) else hashlib.sha256(data).hexdigest()
-        if (was == "new" or not d.get("package") and sha != d.get("digest")) and _again(config, did, sha, was == "new"):
+        lines = _lines(read(config))
+        sha = d["digest"] if _same_text(d, data, lines) else hashlib.sha256(data).hexdigest()
+        if (was == "new" or not d.get("package") and sha != d.get("digest")) and _again(config, did, data, was == "new"):
             return "known already, by its text"
         by, title = _one_line(row["by"]), _one_line(row["title"])      # who it is now: a task may have changed hands
         mine = _his(config, row["by"])
@@ -850,9 +866,10 @@ def _step(config, session, did, row, clock):
             new = _another(config, did, state, was)
             return new and _step(config, session, new, row, clock)
         yes = was == "accepted" and asked         # what he said yes to
+        bare, lined = _bare(data, lines)
         _put(_doc_path(config, did), data)
-        if not _now(config, did, state, state="deliver" if mine or yes else "held", digest=sha, bare=_bare(data), lines=None, size=len(data), by=by, title=title, why=None,
-                    said=None, words=None, package=None, let_in=yes and not mine or None, prior=None, silent=None, again=None, order=None, made=None, tries=None, sent=None,
+        if not _now(config, did, state, state="deliver" if mine or yes else "held", digest=hashlib.sha256(data).hexdigest(), bare=bare, lined=lined, size=len(data), by=by, title=title, why=None,
+                    said=None, words=None, package=None, let_in=yes and not mine or None, prior=None, silent=None, mute=None, again=None, order=None, made=None, tries=None, sent=None,
                     held=None if mine or yes else clock(), mark=None if mine or yes else secrets.token_hex(4), changed=True if not mine and not yes and was in ("held", "accepted") else None):
             return None                           # he answered meanwhile: seen to at the next look
         if not (mine or yes):
@@ -1051,7 +1068,7 @@ def refuse(config, did, words, now):
         if len(words.strip()) > WHY_MAX:
             raise Refused("%d characters, and the owner is shown at most %d: say each thing to put right in fewer" % (len(words.strip()), WHY_MAX))
         d.update(state="refusing", words=words.strip())
-        for k in ("unsaid", "tries", "why"):
+        for k in ("unsaid", "tries", "why", "silent", "mute"):
             d.pop(k, None)
 
 
@@ -1088,12 +1105,13 @@ def _theirs(why):
     return not isinstance(why, (tracker.Refused, tracker.Lost)) and tracker._is_down(why) and why.status in (None, 401)
 
 
-def _silent(config, did, was, d, why):
-    """No answer about this one, and not yet often enough to be this one's fault and not the tracker's: counted."""
-    if not (isinstance(why, tracker.Lost) or tracker._is_down(why)) or (d.get("silent") or 0) >= SILENT - 1:
+def _silent(config, did, was, d, why, on="silent"):
+    """No answer about this one, and not yet often enough in a row to be this one's fault and not the tracker's: counted,
+    the reading of its text (silent) and what is said on its task (mute) each by itself."""
+    if not (isinstance(why, tracker.Lost) or tracker._is_down(why)) or (d.get(on) or 0) >= SILENT - 1:
         return False
-    d["silent"] = (d.get("silent") or 0) + 1
-    _now(config, did, was, silent=d["silent"])
+    d[on] = (d.get(on) or 0) + 1
+    _now(config, did, was, **{on: d[on]})
     return True
 
 
@@ -1106,7 +1124,10 @@ def _close(config, session, did, d):
         if _theirs(why) or _silent(config, did, was, d, why):
             raise
         there = b""                               # none there, or none to be read: what was delivered stands
-    if there.strip() and not _same_text(d, there):      # what the vault has is not what is there now
+    else:
+        if d.pop("silent", None):
+            _now(config, did, was, silent=None)
+    if there.strip() and not _same_text(d, there, _lines(read(config))):      # what the vault has is not what is there now
         new = _another(config, did, was, "taken")
         return new and "changed since it was delivered: its new text is %s" % new
     if tracker._halted(config):
@@ -1123,7 +1144,7 @@ def _close(config, session, did, d):
             raise
         if isinstance(why, tracker.Lost):
             _now(config, did, was, sent=True)      # it may be closed: the next list says
-        if _silent(config, did, was, d, why):
+        if _silent(config, did, was, d, why, "mute"):
             raise
         if was == "unclosed":
             return None
@@ -1143,7 +1164,7 @@ def _send_back(config, session, did, d):
             tracker.ask(config, session, op, {"id": d["id"], "line": line})
             said = True
         except tracker.Trouble as why:
-            if _theirs(why) or not isinstance(why, tracker.Lost) and _silent(config, did, "refusing", d, why):
+            if _theirs(why) or not isinstance(why, tracker.Lost) and _silent(config, did, "refusing", d, why, "mute"):
                 raise
             # he is told by a notice instead; a comment that may be there is not sent twice
     _now(config, did, "refusing", state="refused", said=said or None)
