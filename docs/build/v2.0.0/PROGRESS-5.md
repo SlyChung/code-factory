@@ -326,3 +326,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   again; a desk's pass that fails is on Health, red, until one runs through; the vault's name and the document's in code marks are
   read as the kit's other readers take them; the MCP server serves a project's own folder named `tracker`. 3 new tests and 1
   longer, each failing on the code before. Desk 64, deliveries 105, the MCP server's 118, tracker 186, all passed.
+- 2026-12-30 K2 and K4, the twenty-fifth review: 3 findings, all real and fixed. A line of progress is not replaced while it is
+  being posted, so what it told is in the next one if it fails; the owner's no to another's document is none to the same text
+  of his own; a delivery is forgotten 30 days after it was over, not after its task was last listed. 4 new tests and 1 changed,
+  each failing on the code before. Desk 65, deliveries 107, the MCP server's 118, tracker 187, all passed.

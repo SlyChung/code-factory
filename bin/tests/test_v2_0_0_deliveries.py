@@ -1041,6 +1041,32 @@ class AnotherAgents(Delivered):
             self.look(NOW + n * LOOK)
         self.assertEqual((self.document(), self.state(), len(self.letters())), (DOC.encode(), "filed", 1))
 
+    def test_his_no_to_anothers_is_none_to_the_same_text_of_his_own(self):
+        self.task(by="Eve Else")
+        self.look()
+        self.says("decline", "d1", self.mark(), kind=None)
+        self.D.forget(self.config())
+        self.far.tasks[:] = []
+        self.task()
+        for n in (1, 2, 3):
+            self.look(NOW + n * LOOK)
+        self.assertEqual((self.document(), len(self.letters())), (DOC.encode(), 1))
+
+    def test_one_the_vault_comes_to_after_a_month_is_not_forgotten_as_it_ends(self):
+        day = 24 * 60 * MIN
+        self.task()
+        self.look()
+        self.far.tasks[0]["done"] = True
+        for n in (1, 20, 40):
+            self.look(NOW + n * day)
+        self.says("took", "d1", kind="vault")
+        self.look(NOW + 41 * day)
+        self.assertEqual(self.state(), "closed")
+        self.look(NOW + 60 * day)
+        self.assertEqual(self.state(), "closed")
+        self.look(NOW + 72 * day)
+        self.assertNotIn("d1", self.D.read(self.config())["deliveries"])
+
     def test_half_a_secret_in_a_long_title_stays_in(self):
         with open(os.path.join(self.root, ".env"), "w") as h:
             h.write("SHOP_PASSWORD=velvetmarmaladeharbour\n")

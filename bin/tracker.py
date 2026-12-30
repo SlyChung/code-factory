@@ -276,17 +276,21 @@ def renamed(config, old, new, now=None):
 
 
 def want_progress(config, key, text, now=None):
-    """A line of progress: once a key, ever; one still waiting gives way to it."""
+    """A line of progress: once a key, ever; one still waiting gives way to it. -> whether it was taken: not while another is
+    being posted, for whether that one was told is not known yet."""
     now, key = time.time() if now is None else now, _named(key, "progress")
     with record(config) as r:
+        if any(now - p["sending"] < RETRY for k, p in r["posts"].items() if p.get("sending") and k != key):
+            return False                          # one from before that has no end was stopped half way: it counts as told
         if key in r["posts"]:
             if r["posts"][key].get("done"):
                 r["posts"][key]["done"] = now     # still asked for: remembered from now on
-            return
+            return True
         for p in r["posts"].values():
             if p["op"] == "progress" and not p.get("done"):
                 p["done"] = now                   # never sent, and out of date
         r["posts"][key] = {"op": "progress", "since": now, "text": text}
+        return True
 
 
 def progress_sent(config, key):
@@ -459,6 +463,7 @@ def _say(config, session, key, post, now):
             r.setdefault("tell", []).append("## A line of progress\n\n%s\n\nIt was not posted to the tracker: %s." % (
                 post["text"], live["why"]))
             return "%s: not posted: %s" % (key, live["why"])
+        live["sending"] = now
     try:
         ask(config, session, _op(config, post), {"key": secrets.token_hex(6), "text": post["text"]})
     except (Down, Refused) as problem:            # it was not taken
@@ -468,6 +473,9 @@ def _say(config, session, key, post, now):
             if not any(p["op"] == "progress" and p["since"] > post["since"] for p in r["posts"].values()):
                 r["posts"][key].pop("done", None)       # and no newer one has come since
         raise
+    finally:
+        with record(config) as r:
+            r["posts"].get(key, {}).pop("sending", None)
     return "%s: posted" % key
 
 

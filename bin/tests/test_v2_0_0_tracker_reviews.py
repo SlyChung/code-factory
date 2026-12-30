@@ -399,14 +399,29 @@ class TheThirdReview(Base):
         self.assertIsNone(tracker._entry(self.config, "q1"))
 
     def test_an_older_line_never_follows_a_newer_one(self):
-        self.far.before = lambda name: tracker.want_progress(self.config, "day-2", "New.", NOW + 1)
-        self.far.refuse = "no"
+        taken = []
+        self.far.before = lambda name: taken.append(tracker.want_progress(self.config, "day-2", "New.", NOW + 1))
+        self.far.refuse, self.far.unrun = "no", True
         tracker.want_progress(self.config, "day-1", "Old.", NOW)
         self.pass_()
         self.far.refuse = self.far.before = None
         for h in range(1, 4):
             self.pass_(NOW + h * HOUR)
-        self.assertEqual(self.far.lines, ["New."])
+        self.assertEqual((taken[0], self.far.lines), (False, ["Old."]), "one is not taken while another is on its way")
+        self.assertTrue(tracker.want_progress(self.config, "day-2", "New.", NOW + 4 * HOUR))
+        self.pass_(NOW + 5 * HOUR)
+        self.assertEqual(self.far.lines, ["Old.", "New."])
+
+    def test_a_line_whose_sending_was_cut_off_holds_no_other_for_long(self):
+        class Killed(BaseException):
+            pass
+        tracker.want_progress(self.config, "day-1", "Old.", NOW)
+        with mock.patch.object(tracker, "ask", side_effect=Killed()), self.assertRaises(Killed):
+            self.pass_()
+        with tracker.record(self.config) as r:
+            r["posts"]["progress day-1"]["sending"] = NOW      # as a kill leaves it
+        self.assertFalse(tracker.want_progress(self.config, "day-2", "New.", NOW + 60))
+        self.assertTrue(tracker.want_progress(self.config, "day-2", "New.", NOW + HOUR))
 
     def test_only_the_tracker_s_own_no_lets_one_go(self):
         self.ask()

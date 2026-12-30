@@ -409,7 +409,8 @@ def progress(config, words, now):
         why = fault(config, words, progress_facts(now_), most=LINE_MAX)
         if why:
             raise Refused("not taken: " + why)
-        _say(config, got, now_, words, now)
+        if not _say(config, got, now_, words, now):
+            raise Refused("the line before this one is being posted: send it again in a minute")
 
 
 def _post(config, entry, item, now):
@@ -430,14 +431,18 @@ def _base(config, got):
 
 
 def _say(config, got, now_, words, now):
-    got["before"] = {"key": got["line"]["key"], "told": {k: _base(config, got).get(k) or [] for k in ("goals", "phases", "tasks")}}
-    tracker.want_progress(config, got["line"]["key"], progress_line(now_, words), now)
+    """-> whether the line is taken: not while the last one is being posted."""
+    before = {"key": got["line"]["key"], "told": {k: _base(config, got).get(k) or [] for k in ("goals", "phases", "tasks")}}
+    if not tracker.want_progress(config, got["line"]["key"], progress_line(now_, words), now):
+        return False
+    got["before"] = before
     day = got["told"].get("day")
     at = _local(config, now)
     if config.desk["day_line"] and at.strftime("%H:%M") >= config.desk["day_line"]:
         day = at.strftime("%Y-%m-%d")            # it is the day's too
     got["told"] = dict(now_["ids"], day=day, n=(got["told"].get("n") or 0) + 1)
     got.pop("line")
+    return True
 
 
 # ---------------------------------------------------------------- the watcher's pass
@@ -519,7 +524,8 @@ def _line(config, got, late, now):
     if not got.get("line") or not late(got["line"]["raised"]):
         return []
     now_ = standing(board.load(config.vault_dir), _base(config, got))
-    _say(config, got, now_, progress_draft(now_), now)
+    if not _say(config, got, now_, progress_draft(now_), now):
+        return []
     return [("desk", "the line of progress said in the kit's own words")]
 
 
@@ -636,6 +642,7 @@ def look(config, session, clock):
                 got["deliveries"][did] = {"ref": ref, "id": row["id"], "state": "new", "seen": now}
             d = got["deliveries"][did]
             d["at"] = now
+            d.pop("over", None)
             if d.pop("unheard", None):            # its task is back: the vault's words go on it
                 d["state"] = "refusing"
             if d["state"] == "gone":              # it is back: what was decided of that text stands
@@ -652,6 +659,7 @@ def look(config, session, clock):
             if d["state"] == "new":
                 d.update(title=_one_line(row["title"]), by=_one_line(row["by"]))
         there = {str(row["id"]): row for row in rows}
+        old = lambda d: now - d.setdefault("over", now) > KEPT       # from when it was over, not from when its task was last there  # noqa: E731
         for did, d in list(got["deliveries"].items()):
             if d["ref"] in there:
                 continue
@@ -666,7 +674,7 @@ def look(config, session, clock):
             if d["ref"] is None and d["state"] == "unclosed":       # the task he would close is not on this tracker
                 d["state"] = "taken"
             if d["ref"] is None and d["state"] in WITH_VAULT + ("replaced",):       # of another tracker's: kept, for the task may be here too
-                if now - d["at"] > KEPT and d["state"] != "filed":
+                if d["state"] != "filed" and old(d):
                     del got["deliveries"][did]
                 continue
             if d["state"] in ("taken", "unclosed"):       # its close landed, or he closed it
@@ -677,7 +685,7 @@ def look(config, session, clock):
             elif d["state"] not in ("filed", "filing", "gone"):       # he took it off the tracker before it was delivered
                 d.update(state="gone", prior=d.get("prior") if d["state"] == "unread" else d["state"] if d["state"] != "deliver" else
                          "accepted" if d.get("let_in") else None)
-            if d["state"] in ("closed", "gone", "declined") and now - d["at"] > KEPT:
+            if d["state"] in ("closed", "gone", "declined") and old(d):
                 del got["deliveries"][did]
         todo = [did for did, d in got["deliveries"].items() if d["ref"] in there or d["state"] in ("filing", "filed")]       # its letter is the vault's, whatever became of its task
         for did, d in got["deliveries"].items():
@@ -731,9 +739,9 @@ def _again(config, did, data, moved=True):
             return True
         if not moved:
             return False
-        his = lambda d: was(d) == "accepted" and (d["by"], d["title"]) == (new["by"], new["title"])  # noqa: E731
-        mine = [d for d in same if d["ref"] is None and d.get("moved") and (was(d) in WITH_VAULT + ("filing", "closed", "declined") or his(d))
-                or d["state"] == "gone" and his(d)]
+        his = lambda d, *said: was(d) in said and (d["by"], d["title"]) == (new["by"], new["title"])  # noqa: E731    (his word was on that)
+        mine = [d for d in same if d["ref"] is None and d.get("moved") and (
+            was(d) in WITH_VAULT + ("filing", "closed") or his(d, "accepted", "declined")) or d["state"] == "gone" and his(d, "accepted")]
         if not mine:
             return False
         old = min(mine, key=lambda d: was(d) not in WITH_VAULT)      # one still under way before one that is over

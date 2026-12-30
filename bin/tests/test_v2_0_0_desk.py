@@ -706,6 +706,21 @@ class Progress(Desk):
         self.turn(NOW + 25 * HOUR)
         self.assertIn("goals finished: none", self.says("jobs"))
 
+    def test_what_a_line_on_its_way_tells_is_not_lost_when_it_fails(self):
+        self.desk_table = ""
+        self.settings(rest='\n[desk]\nday_line = "08:03"\n')
+        self.turn()
+        self.goal("ready for review")
+        self.far.refuse, self.far.unrun = "no", True
+        between = []
+        self.far.before = lambda name: between.append((name, self.turn(NOW + 3 * MIN, post=False)))        # the day's
+        self.turn(NOW + MIN)
+        self.assertTrue(between)
+        self.far.refuse = self.far.before = None
+        for h in (2, 3, 4):
+            self.turn(NOW + h * HOUR)
+        self.assertIn("The system runs off one clock", " ".join(self.far.lines))
+
     def test_words_for_what_the_line_before_told_meanwhile_are_not_taken(self):
         self.turn()
         self.far.stop()
