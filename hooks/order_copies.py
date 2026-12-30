@@ -12,7 +12,7 @@ import re
 import names as naming
 
 # git's verbs that reach past the copy a command runs in: into the space's other branches, its settings, or another machine
-GIT_PAST = ("worktree", "update-ref", "symbolic-ref", "push", "send-pack", "remote", "submodule", "gc", "prune", "pack-refs", "filter-branch",
+GIT_PAST = ("worktree", "update-ref", "symbolic-ref", "push", "send-pack", "http-push", "svn", "p4", "remote", "submodule", "gc", "prune", "pack-refs", "filter-branch",
             "replace", "fast-import", "maintenance")
 
 
@@ -36,6 +36,8 @@ def past(verb, rest):
     if verb in ("worktree", "remote", "submodule") and (not rest or rest[0] in ("list", "show", "get-url", "status", "summary")
                                                         or verb == "submodule" and rest[0] == "update"):      # its own checkout of one
         return False
+    if verb in ("subtree", "lfs"):
+        return "push" in rest
     return verb in GIT_PAST
 
 

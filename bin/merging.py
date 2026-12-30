@@ -201,7 +201,7 @@ def _brought(where, before, after):
 
 
 def _cat(where, *args, **more):
-    got = subprocess.run(["git", "-C", where, "cat-file", *args], capture_output=True, **more)
+    got = copies.raw(where, "cat-file", *args, **more)
     if got.returncode:
         raise Waits("git cannot read what would be merged: %s" % got.stderr.decode(errors="replace").strip()[-200:])
     return got.stdout
@@ -214,8 +214,7 @@ def _committed(config, path, space, before):
     real = order_copies.in_space(config, real) or real
     for name, s in config.spaces.items():
         if order_copies.under(real, s["dir"]):
-            got = subprocess.run(["git", "-C", s["dir"], "cat-file", "blob", "%s:%s" % (before if name == space else "refs/heads/" + s["branch"],
-                                                                                        os.path.relpath(real, s["dir"]))], capture_output=True)
+            got = copies.raw(s["dir"], "cat-file", "blob", "%s:%s" % (before if name == space else "refs/heads/" + s["branch"], os.path.relpath(real, s["dir"])))
             return got.stdout if got.returncode == 0 else b""
     return b""
 
@@ -346,7 +345,7 @@ def _undo_half(config, space):
         if os.path.isdir(path) and not os.path.islink(path):
             return
         held = os.readlink(path).encode() if os.path.islink(path) else open(path, "rb").read()
-        was, now = (subprocess.run(["git", "-C", at, "cat-file", "blob", "%s:%s" % (c, name)], capture_output=True) for c in (before, result))
+        was, now = (copies.raw(at, "cat-file", "blob", "%s:%s" % (c, name)) for c in (before, result))
         if not (was.returncode == 0 and held == was.stdout or now.returncode == 0 and now.stdout.startswith(held)):
             return
         if was.returncode:

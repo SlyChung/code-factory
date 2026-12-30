@@ -67,25 +67,30 @@ def where(config, o, otherwise=None):
     return path(config, o) or otherwise
 
 
-LOOKS_UP = ("rev-parse", "merge-base", "ls-tree", "rev-list", "for-each-ref", "symbolic-ref", "show-ref", "update-ref", "check-ignore")
-
-
 # the settings git itself writes into a repository, none of which names a program
 PLAIN = {"core": ("repositoryformatversion", "filemode", "bare", "logallrefupdates", "hookspath", "ignorecase", "precomposeunicode", "symlinks"),
          "remote": ("url", "fetch"), "branch": ("remote", "merge", "rebase"), "user": ("name", "email")}
+REPOSITORY = b"\0\0\xe0\0"          # the mode git's index gives an entry that is a repository (where it is some other figure, only a moment is lost)
 
 
 def _plain(folder):
-    """Whether a repository's own settings are all plain ones. One with submodules, which have settings of their own, or that cannot be read, is not."""
+    """Whether a repository's own settings are all plain ones. One that holds another, with settings of its own (a submodule, or a folder with a
+    .git that was added), or that cannot be read, is not."""
     try:
         at = os.path.join(folder, ".git")
+        own = at
         if not os.path.isdir(at):                      # a work tree's: "gitdir: <the repository's>/worktrees/<its name>"
             with open(at, encoding="utf-8") as h:
-                at = os.path.join(folder, h.read().partition("gitdir: ")[2].strip())
+                own = at = os.path.join(folder, h.read().partition("gitdir: ")[2].strip())
             with open(os.path.join(at, "commondir"), encoding="utf-8") as h:
                 at = os.path.join(at, h.read().strip())
         if os.path.lexists(os.path.join(at, "modules")):
             return False
+        if any(f.startswith("sharedindex.") for f in os.listdir(own)):
+            return False
+        with contextlib.suppress(FileNotFoundError), open(os.path.join(own, "index"), "rb") as h:
+            if REPOSITORY in h.read():
+                return False
         section = None
         with open(os.path.join(at, "config"), encoding="utf-8") as h:
             for line in h:
@@ -138,11 +143,17 @@ def clear(folder):
 
 def git(folder, *args, **more):
     """Git in a folder, the factory's hooks and the user's own settings of hooks aside: what the kit does is no agent's commit. A repository's
-    settings can name programs of their own (a filter, a file monitor), and what runs in a copy can write them: with any but the plain ones in
-    them, all but what only looks a name up runs as a space's own code does, with nobody's rights in the factory."""
-    first = [] if args[0] in LOOKS_UP or _plain(folder) else [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "spacecode.py")]
-    return subprocess.run(first + ["git", *OWN, "-C", folder, "-c", "core.hooksPath=/dev/null"] + list(args), capture_output=True, text=True,
-                          stdin=subprocess.DEVNULL, errors="replace", **more)
+    settings can name programs of their own (a filter, a file monitor, what fetches an object it lacks), and what runs in a copy can write them:
+    with any but the plain ones in them it runs as a space's own code does, with nobody's rights in the factory."""
+    return raw(folder, *args, text=True, errors="replace", **more)
+
+
+def raw(folder, *args, **more):
+    """The same, and what it says as bytes."""
+    first = [] if _plain(folder) else [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "spacecode.py")]
+    if "input" not in more:
+        more["stdin"] = subprocess.DEVNULL
+    return subprocess.run(first + ["git", *OWN, "-C", folder, "-c", "core.hooksPath=/dev/null", *args], capture_output=True, **more)
 
 
 def commit(folder, name="HEAD"):

@@ -215,6 +215,45 @@ class Runs(Space):
                     h.write("[core]\n" + more if more.startswith("bare") else was + more)
                 self.assertEqual([self.copies._plain(self.repo), self.copies._plain(self.at(a))], [plain, plain])
         self.assertFalse(self.copies._plain(self.root))
+        self.write(self.repo, {".git/config": "[core]\n\tbare = false\n"})
+        lib = self.at(a) + "/lib"
+        os.makedirs(lib)
+        git(lib, "init", "-q")
+        self.write(lib, {"x": "x\n"})
+        self.commit(lib)
+        self.assertTrue(self.copies._plain(self.at(a)))
+        git(self.at(a), "add", "lib")
+        self.assertEqual([self.copies._plain(self.repo), self.copies._plain(self.at(a))], [True, False])
+        git(self.at(a), "rm", "-qf", "--cached", "lib")
+        self.assertTrue(self.copies._plain(self.at(a)))
+        git(self.at(a), "update-index", "--split-index")
+        self.assertFalse(self.copies._plain(self.at(a)))
+
+    def test_no_git_of_the_kit_s_runs_beside_the_check_of_a_repository_s_settings(self):
+        """A lookup too: git fetches an object it lacks, with the program the settings name."""
+        a, ran = self.picked(), []
+        self.confirmed(a, {"notes.txt": "two\n"})
+        run = subprocess.run
+
+        def seen(args, *more, **kw):
+            if args[0] == "git" and args[1] != "clone" and vault not in args:
+                ran.append(args)
+            return run(args, *more, **kw)
+        import projectversion
+        import spaces
+        import testtags
+        import versions
+        vault = self.vault
+        with mock.patch.object(self.copies, "_plain", return_value=False), mock.patch.object(subprocess, "run", seen):
+            self.copies.commit(self.repo)
+            self.merging._cat(self.repo, "blob", "HEAD:notes.txt")
+            spaces.has_branch(self.repo, "main")
+            spaces.page(self.config(), "store", "HEAD")
+            projectversion._tags(self.repo)
+            testtags.at(self.repo, "HEAD", "tests/test_clock.py")
+            versions.at_branch(self.repo, "main")("notes.txt")
+            self.assertEqual(self.merge(NOW + 1), [(a, "merged")])
+        self.assertEqual(ran, [])
 
     def test_a_new_copy_has_the_space_s_env_file(self):
         self.write(self.repo, {".gitignore": ".env\n"})

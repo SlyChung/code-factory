@@ -308,8 +308,10 @@ def _poetry(library, asked):
 
 def at_branch(repo, branch):
     """A reader of a repository's files as its branch's newest commit has them: path -> its text, or None."""
+    import copies
+
     def read(rel):
-        r = subprocess.run(["git", "-C", repo, "show", "refs/heads/%s:%s" % (branch, rel)], capture_output=True)
+        r = copies.raw(repo, "show", "refs/heads/%s:%s" % (branch, rel))
         return r.stdout.decode("utf-8", "replace") if r.returncode == 0 else None
     return read
 
@@ -840,10 +842,11 @@ def commit_of(config, got, name, before=None):
     s = config.spaces.get(space)
     if s is None:
         raise Red("%s is built from %s, which is no space of this factory" % (name, space))
+    import copies
     for ref in ("refs/tags/%s-%s" % (name, version), "refs/heads/%s" % s["branch"]):
-        r = subprocess.run(["git", "-C", s["dir"], "rev-parse", "--verify", "--quiet", ref + "^{commit}"], capture_output=True, text=True)
-        if r.returncode == 0:
-            return r.stdout.strip()
+        commit = copies.commit(s["dir"], ref)
+        if commit:
+            return commit
     raise Red("%s has no commit on its branch %s to build %s from" % (space, s["branch"], name))
 
 
@@ -898,11 +901,12 @@ def suite(config, name, env, log, minutes):
     why = spaces.why_not(config, name)
     if why:
         return why
-    r = subprocess.run(["git", "-C", s["dir"], "ls-tree", "--name-only", "refs/heads/" + s["branch"]], capture_output=True, text=True)
+    import copies
+    r = copies.git(s["dir"], "ls-tree", "--name-only", "refs/heads/" + s["branch"])
     if r.returncode:
         if not spaces.has_branch(s["dir"], s["branch"]):
             return "%s: it has no branch %s (spaces.%s.branch), so nothing shows it still works" % (name, s["branch"], name)
-        there = subprocess.run(["git", "-C", s["dir"], "show-ref", "--verify", "--quiet", "refs/heads/" + s["branch"]], capture_output=True)
+        there = copies.git(s["dir"], "show-ref", "--verify", "--quiet", "refs/heads/" + s["branch"])
         if there.returncode != 1:                        # 1: no commit yet. Else it has one, which git cannot read
             return "%s: git cannot read its branch %s: %s" % (name, s["branch"], r.stderr.strip())
     if not [f for f in r.stdout.splitlines() if not re.match(r"CLAUDE\.md$|README|LICEN[CS]E|\.git", f)]:
@@ -1131,13 +1135,13 @@ def change(config, order, what, say=lambda line: None, now=None, only=None):
 
 def tag(config, got, commits):
     """Each version of the project's own libraries is a tag in its space: the kit's, once the change is made."""
+    import copies
     for name, commit in commits.items():
         if got["own"].get(name) not in config.spaces:
             continue
         repo, ref = config.spaces[got["own"][name]]["dir"], "%s-%s" % (name, got["libraries"][name])
-        if subprocess.run(["git", "-C", repo, "rev-parse", "--verify", "--quiet", "refs/tags/" + ref], capture_output=True).returncode:
-            r = subprocess.run(["git", "-C", repo, "-c", "core.hooksPath=/dev/null", "-c", "tag.gpgSign=false", "-c", "tag.forceSignAnnotated=false", "tag", ref, commit],
-                               capture_output=True, text=True)
+        if copies.git(repo, "rev-parse", "--verify", "--quiet", "refs/tags/" + ref).returncode:
+            r = copies.git(repo, "-c", "tag.gpgSign=false", "-c", "tag.forceSignAnnotated=false", "tag", ref, commit)
             if r.returncode:
                 print("!! %s is not tagged %s: %s" % (repo, ref, r.stderr.strip()[-200:]), file=sys.stderr, flush=True)
 

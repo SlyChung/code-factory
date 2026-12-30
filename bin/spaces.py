@@ -22,10 +22,9 @@ def linked(path):
 
 def has_branch(path, branch):
     """Whether a repository has that branch, or is new and will: it is on it, with no commit yet."""
-    import subprocess
-    git = lambda *args: subprocess.run(["git", "-C", path, *args], capture_output=True, text=True)  # noqa: E731
-    return git("show-ref", "--verify", "--quiet", "refs/heads/" + branch).returncode == 0 or \
-        git("symbolic-ref", "--quiet", "HEAD").stdout.strip() == "refs/heads/" + branch
+    import copies
+    return copies.git(path, "show-ref", "--verify", "--quiet", "refs/heads/" + branch).returncode == 0 or \
+        copies.git(path, "symbolic-ref", "--quiet", "HEAD").stdout.strip() == "refs/heads/" + branch
 
 
 def found(config):
@@ -141,11 +140,11 @@ PAGE = "CLAUDE.md"
 def page(config, name, commit=None):
     """v2.0.0 (part 2, K3): a space's page, its repository's CLAUDE.md, as it stands or as a commit has it, or None: there is none.
     Without the import line of an agent whose folder the repository is: that is the agent's own."""
-    import subprocess
+    import copies
     import importline
     folder = config.spaces[name]["dir"]
     if commit:
-        r = subprocess.run(["git", "-C", folder, "show", "%s:%s" % (commit, PAGE)], capture_output=True)
+        r = copies.raw(folder, "cat-file", "blob", "%s:%s" % (commit, PAGE))
         text = r.stdout.decode("utf-8", "replace") if r.returncode == 0 else None
     else:
         try:

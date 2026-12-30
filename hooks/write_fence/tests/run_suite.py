@@ -2295,7 +2295,8 @@ def v2_0_0_copies():
                 "remote add x /tmp/x", "remote -v add x /tmp/x", "symbolic-ref HEAD refs/heads/main", "gc", "fetch -u . HEAD:main", "fetch . HEAD:main",
                 "pull -q --update-head-ok . main", "switch --ignore-other-worktrees main", "submodule add /tmp/x",
                 "checkout -B main HEAD", "switch -C main", "switch -Crelease-2 HEAD", "checkout -qBp1-t2-wo2-a-piece", "branch -m main old", "branch -qD p1-t2-wo2-a-piece", "branch --force main HEAD", "branch --delet --forc p1-t2-wo2-a-piece", "branch --mov main old", "switch --force-cr main",
-                "stash", "stash pop", "stash clear", "reflog expire --expire=now --all", "reflog delete stash@{0}", "reflog drop refs/stash"):
+                "stash", "stash pop", "stash clear", "reflog expire --expire=now --all", "reflog delete stash@{0}", "reflog drop refs/stash",
+                "subtree push --prefix=lib origin main", "lfs push origin main"):
         B(n + "git past the copy", "builders", "cd %s && git %s" % (P(one), cmd), 2, "COPIES", **kw)
     for cmd in ("worktree list", "remote -v", "status", "diff main", "log --oneline main..HEAD", "submodule update", "branch -vv", "stash list",
                 "checkout main -- a.py", "checkout -bBC-2"):
@@ -3358,7 +3359,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_tracker, v2_0_0_copies)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3861
+CHECKS = 3863
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

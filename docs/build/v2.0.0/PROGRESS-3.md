@@ -123,3 +123,9 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   Tests first: 4 of 4 failed.
 - 2026-12-30, K1 and K2, review 25: one finding, fixed. An order whose commit is in the space's branch already is done as it is, with no
   empty merge commit and no suite run. Test first: 1 of 1 failed.
+- 2026-12-30, K1 and K2, the whole suite on `ba9f2a09`: one failure, `test_v20_halt_clocks`, which wants each new clock named: that of `copies.sweep` is.
+- 2026-12-30, K1 and K2, review 26: three findings, fixed. git fetches an object it lacks by itself, with the program a repository's settings
+  name: no git of the kit's is spared the check of those settings now, a lookup neither (`copies.raw`). A repository added in a copy with no
+  `.gitmodules` counts as one with settings of its own. `git subtree push`, `git lfs push`, `http-push`, `svn` and `p4` are refused in a copy.
+  The older reads of a space in `versions.py`, `testtags.py` and `projectversion.py` go the same way. Tests first: 2 of 2 failed, and the
+  fence's two words (3,863 checks).

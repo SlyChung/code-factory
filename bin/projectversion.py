@@ -11,7 +11,6 @@ of that is not proven, and he decides.
 Standard library only.
 """
 import os
-import subprocess
 
 import board
 import names as naming
@@ -120,8 +119,8 @@ def _count(n):
 def _tags(repo):
     """{tag: the commit it is at} as the repository has them, whatever bytes a name is in; none where git cannot read it."""
     try:
-        got = subprocess.run(["git", "-C", repo, "for-each-ref", "--format=%(refname:strip=2) %(objectname) %(*objectname)", "refs/tags"],
-                             capture_output=True, text=True, encoding="utf-8", errors="replace")
+        import copies
+        got = copies.git(repo, "for-each-ref", "--format=%(refname:strip=2) %(objectname) %(*objectname)", "refs/tags")
     except OSError:
         return {}
     return {words[0]: words[-1] for words in (line.split() for line in got.stdout.splitlines()) if words}
