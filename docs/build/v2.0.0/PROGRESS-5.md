@@ -203,3 +203,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   the config's checks (both kept), the fence's count (3,358), the pages' digests and words, and the recorded times.
 - 2026-12-30 K3 and K5: K1's branch as it is now, `v2-dev` at 77436b38 in it, merged in: the same files' records and lists, both sides kept
   (the fence's count is 3,378), and `bin/mailclosed.py`, where each side had added to one place. `method/board.md` was 2 words over its cap with both, and lost 3.
+- 2026-12-30 K3 and K5: `v2-dev` with PR 81 in it taken in; the review of the merge before it found nothing important. GitHub's
+  quick check was red on a skip it did not know: the one test that asks the real `mcp` package for the server's name. CI now runs
+  it in the step that has the package, and a kit test holds that for every such test (2 of its 2 cases failed before).
