@@ -437,8 +437,9 @@ def staffed(config):
 
 
 def outstanding(config, got, unread=()):
-    """What waits for the desk's words: [(key, since)]; unread: kinds that cannot be read just now, so not worded either."""
-    out = [(k, e["raised"]) for k, e in got["items"].items() if not e.get("said") and k.split(" ")[0] not in unread]
+    """What waits for the desk's words, so no document: [(key, since)]; unread: kinds that cannot be read just now, so not
+    worded either."""
+    out = [(k, e["raised"]) for k, e in got["items"].items() if not e.get("said") and k.split(" ")[0] not in unread + ("delivery",)]
     return out + ([("progress", got["line"]["raised"])] if got.get("line") and "question" not in unread else [])
 
 
@@ -540,7 +541,7 @@ def _pass(config, now, broke, running=None, start=None, stop=None, gate_shut=Non
     stop = stop or (lambda s: floor.session_stop(config, s))
     gate_shut = gate_shut or (lambda: fleetwatch.starts_held(config, now))
     got = read(config)
-    cur, waits = got.get("session"), outstanding(config, got, {kind for kinds, _ in broke for kind in kinds})
+    cur, waits = got.get("session"), outstanding(config, got, tuple(kind for kinds, _ in broke for kind in kinds))
     if cur:
         up, since = running(stem), cur["since"]
         idle = (got.get("idle") or 0) >= since
@@ -555,7 +556,8 @@ def _pass(config, now, broke, running=None, start=None, stop=None, gate_shut=Non
         stop(stem)                                # one that was not found too: nothing of it is left behind
         with record(config) as r:
             r.pop("session", None)
-            r["left"] = now if waits else 0
+            # it left something that was there when it began, or that it was shown; what came as it ended is the next one's
+            r["left"] = now if any(t <= since or (got["line"] if k == "progress" else got["items"][k]).get("shown") for k, t in waits) else 0
         return out + [(stem, "stopped: %s" % ("done" if idle else "its time was over" if up else "its session went down"))]
     if not waits or not tracker.is_set(config):
         return out
@@ -1112,6 +1114,11 @@ def show(config, now):
         return shown(config, got)
 
 
+def _word(name):
+    """A name as one word of a command, the way the charter has the desk quote."""
+    return name if re.fullmatch(r"[\w.-]+", name, re.A) else "'%s'" % name.replace("'", "'\\''")
+
+
 def shown(config, got):
     """What waits for words, with the facts and the command for each."""
     import board
@@ -1123,7 +1130,7 @@ def shown(config, got):
         if item["plain"] or (got["items"].get(key) or {}).get("said") and got["items"][key].get("digest") == digest(item):
             continue
         out += ["%s, %s" % (item["name"], KINDS[item["kind"]])] + ["  " + l.replace("\n", "\n    ") for l in facts(item)] + [
-            "  say it: factory desk notice %s --title \"...\" --text \"...\"" % (item["name"] if " " not in item["name"] else "\"%s\"" % item["name"]), ""]
+            "  say it: factory desk notice %s --title \"...\" --text \"...\"" % _word(item["name"]), ""]
     if got.get("line") and not any("question" in kinds for kinds, _ in broke):
         now_ = got["line"].get("shown") or standing(board.load(config.vault_dir), got["told"])
         out += ["the line of progress"] + ["  " + l for l in progress_facts(now_)] + ["  say it: factory desk progress --text \"...\"", ""]

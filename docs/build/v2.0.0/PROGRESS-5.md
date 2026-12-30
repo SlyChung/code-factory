@@ -290,3 +290,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   whatever servers its session has; a letter that a way back took out of the vault's mailbox unread is delivered again. 2 new tests
   and 1 longer, each failing on the code before, and 5 checks of the fence (3,400). Desk 56, deliveries 95, all passed, and 270
   invented orders of events outside the kit, with a text posted twice and a letter taken out among them, found nothing.
+- 2026-12-30 K2 and K4, the seventeenth review: 4 findings, all real and fixed. A question's name is quoted in the command the desk is
+  given, whatever its title; what is raised as a session ends does not wait 15 minutes for the next; the charter says which words
+  after "factory" the managed refusal takes for the owner's command; going back to a release from before the tracker names the
+  delivery record as no key, and the documents on a line of their own. 5 new tests and 1 longer. Desk 59, deliveries 95, tracker
+  reviews 144, read hook's desk 6, the fence's desk group 22, all passed.

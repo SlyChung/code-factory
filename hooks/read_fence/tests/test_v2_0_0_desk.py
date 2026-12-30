@@ -27,6 +27,12 @@ class Desk(T.ReadFence):
             with self.subTest(command=command):
                 self.allowed("desk", "Bash", {"command": command})
 
+    def test_a_name_with_any_character_is_quoted_as_the_kit_gives_it(self):
+        for name in ('Does "now" mean UTC', "Sam's $clock `x`", "zones?", "a*b"):
+            word = "'%s'" % name.replace("'", "'\\''")
+            with self.subTest(name=name):
+                self.allowed("desk", "Bash", {"command": "factory desk notice %s --title 'Which?' --text 'One of two.'" % word})
+
     def test_it_opens_no_file_and_searches_none(self):
         for tool, given in (("Read", {"file_path": self.P("vault/Home.md")}), ("Read", {"file_path": self.P("desk/x.md")}),
                             ("Read", {"file_path": self.P("mail/vault/2027-01-15-desk-document-d1/document.md")}),

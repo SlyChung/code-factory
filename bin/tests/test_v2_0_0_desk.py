@@ -8,6 +8,7 @@ outgoing.refusal names, and no figure that is not the board's.
 """
 import json
 import os
+import re
 import sys
 import unittest
 from unittest import mock
@@ -443,6 +444,32 @@ class TheSession(Desk):
             self.D.desk_pass(self.config(), NOW + m * MIN, end=ended.append, running=lambda s: s in started,
                              start=lambda s, first: started.append(s), stop=started.remove, gate_shut=lambda: False)
         self.assertEqual((ended, started), ([name], ["front"]))
+
+    def test_its_charter_names_the_words_the_managed_refusal_takes_for_a_command(self):
+        import fleetkit
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "agents", "desk", "charter.md")) as h:
+            said = h.read().split("Never write the word factory straight")[1].split(":**")[0]
+        self.assertEqual([w for w in fleetkit.FACTORY_SUBCOMMANDS if "-" not in w and not re.search(r"\b%s\b" % w, said)], [])
+
+    def test_the_command_it_is_given_names_the_thing_whatever_its_title(self):
+        import shlex
+        for name in ('Does "now" mean UTC', "Sam's $clock `x`", "zones?", "a b", "p1-t2-q1"):
+            self.assertEqual(shlex.split(self.D._word(name)), [name])
+        os.makedirs(os.path.join(self.vault, "Questions", "p1-clock1"), exist_ok=True)
+        with open(os.path.join(self.vault, "Questions", "p1-clock1", "Does \"now\" mean UTC.md"), "w") as h:
+            h.write(A.NOTE.split("default::")[0])
+        self.assertIn("factory desk notice 'Does \"now\" mean UTC' --title", self.says("jobs"))
+
+    def test_what_came_as_a_session_ended_does_not_wait_for_the_next_ones_turn(self):
+        q = self.ask()
+        self.turn()
+        self.turn(NOW + 2 * MIN)
+        self.word(q, now=NOW + 3 * MIN)
+        self.says("idle", now=NOW + 4 * MIN)
+        self.raise_gap()
+        self.turn(NOW + 4 * MIN + 30)
+        self.turn(NOW + 7 * MIN)
+        self.assertEqual((self.stopped, len(self.started)), (["desk"], 2))
 
     def test_no_session_is_started_for_what_cannot_be_read(self):
         q = self.ask()

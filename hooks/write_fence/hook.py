@@ -690,7 +690,7 @@ class Fence:
                 raise Refusal("FAIL_CLOSED", "a Bash call carries no command text")
             self.judge_bash(inp["command"])
         elif getattr(self, "kind", None) == "desk":          # v2.0.0 (part 5, K2): whatever tools a server or a setting gives it
-            raise Refusal("DESK", "the desk has one tool, Bash, for its command `factory desk`")
+            raise Refusal("DESK", "the desk has one tool, Bash, for its command; lane missed: `factory desk`")
 
     def scan_writes(self, inp):
         """(scan, the accesses that write, whether any unresolved access writes) for a Bash call's command text."""

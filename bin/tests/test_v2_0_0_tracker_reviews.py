@@ -1535,6 +1535,14 @@ class TheTwentyFourthReview(Base):
         self.assertTrue(os.listdir(point["owner_folders"][0]))
         with mock.patch.object(wayback, "_git", lambda *a: subprocess.CompletedProcess(a, 0, "", "")):
             self.assertEqual(wayback.left_open(point, "abc"), [])
+            top = point["owner_folders"][0]
+            os.makedirs(os.path.join(top, "documents"))
+            for n in ("desk.json", "desk.json.lock"):
+                open(os.path.join(top, n), "w").close()
+            self.assertEqual(wayback.left_open(point, "abc"), [], "the record of what was delivered is no key")
+            open(os.path.join(top, "documents", "d1"), "w").close()
+            (line,) = wayback.left_open(point, "abc")
+            self.assertNotIn("revoke", line)
 
 
 class TheTwentyFifthReview(Base):
