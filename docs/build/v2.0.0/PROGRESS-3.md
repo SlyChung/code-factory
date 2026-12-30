@@ -138,3 +138,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   branch has moved on since, with the command that brings it in. Tests first: 4 of 4 failed, and three words of the fence (3,867 checks).
 - 2026-12-30, K1 and K2, review 29: one finding, fixed. The brief of an order with a copy shows the space's page as that copy has it, not
   as the space's own folder does. Test first: 1 of 1 failed.
+- 2026-12-30, held by the owner until 2026-12-31, 05:00 New York. Open: review 30's one finding, not fixed yet. `inspections._on_changed_line`
+  takes its hunks from a plain diff, so on a second look a line the space's branch brought into a file the order also touched counts as the
+  order's own, and the inspector's `later` fault there is refused. To do: for an order with a copy, only the lines of its own commits count
+  (as `_its_own` does for files). Then a clear review, the whole suite on that commit, and the pull request.
