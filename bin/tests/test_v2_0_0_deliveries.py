@@ -919,11 +919,50 @@ class AnotherAgents(Delivered):
                         self.look(NOW + n * LOOK)
                     self.assertEqual((len(self.letters()), self.state("d2")), (2, "filed"))
 
-    def test_a_letter_a_way_back_took_out_is_delivered_again(self):
+    def test_a_letter_taken_out_is_delivered_again_though_its_task_is_closed(self):
+        self.test_a_letter_a_way_back_took_out_is_delivered_again(closed=True)
+
+    def test_a_name_that_looks_like_his_is_told_as_no_name_of_his(self):
+        self.settings('owners = ["sam@example.invalid", "Sam Shopkeeper"]\n', trackers.INBOX)
+        for by in ("sam@example.invalid ", "Sam Shopkeeper\t"):
+            with self.subTest(by=by):
+                self.anew()
+                self.far.tasks[:] = []
+                self.task(by=by)
+                self.look()
+                self.look(NOW + MIN)
+                self.assertEqual(self.state(), "held")
+                self.assertNotIn("posted by you", self.notices()[0][1])
+                self.assertIn("not in tracker.owners", self.notices()[0][1])
+
+    def test_an_earlier_line_of_the_kits_in_the_text_is_no_edit_either(self):
+        self.task()
+        self.look()
+        (letter,) = self.letters()
+        os.makedirs(os.path.join(self.box(), "handled"), exist_ok=True)
+        os.rename(os.path.join(self.box(), letter), os.path.join(self.box(), "handled", letter))
+        self.look(NOW + LOOK)
+
+        def close(config, session, tid, line):
+            if line not in self.far.tasks[0]["notes"]:
+                self.far.tasks[0]["notes"] += "\n" + line
+            raise self.T.Refused("not closed")
+        with mock.patch.object(self.T, "close", close):
+            self.look(NOW + 2 * LOOK)
+            self.says("took", "d1", "--order", self.order(), kind="vault")
+            for n in (3, 4, 5):
+                self.look(NOW + n * LOOK)
+        self.assertEqual(self.far.tasks[0]["notes"].count("Delivered to the vault on"), 2)
+        self.assertEqual(len(self.D.read(self.config())["deliveries"]), 1)
+
+    def test_a_letter_a_way_back_took_out_is_delivered_again(self, closed=False):
         self.task()
         self.look()
         (first,) = self.letters()
         self.look(NOW + LOOK)
+        if closed:
+            self.far.tasks[0]["done"] = True
+            self.look(NOW + LOOK + 5 * MIN)
         os.rename(os.path.join(self.box(), first), os.path.join(self.root, first))
         os.rename(os.path.join(self.box(), first[:-3]), os.path.join(self.root, first[:-3]))
         for n in (2, 3, 4, 5):

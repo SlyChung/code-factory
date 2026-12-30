@@ -309,3 +309,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   the task it is about, is no edit of the document, so nothing is delivered again for it; a long text is read whole for secrets
   only where the kit's own cut of it goes out, the desk's words stand for themselves, and no word is cut in two. 2 new tests and 1
   longer, each failing on the code before. Desk 61, deliveries 98, all passed; 135 invented orders of events found nothing.
+- 2026-12-30 K2 and K4, the twenty-first review: 3 findings, all real and fixed. A letter with the vault is followed whatever became of
+  its task, and one taken out is delivered again at once; a held document's notice never says "posted by you" and says the name
+  is none of the owner's; every line the kit put on a task counts as its own, not the last alone. 3 new tests, each failing on
+  the code before. Desk 61, deliveries 101, all passed; 135 more invented orders of events found nothing.

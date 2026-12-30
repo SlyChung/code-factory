@@ -162,7 +162,9 @@ def _held_documents(config, got, inside=False):
         elif fits(d["by"]):
             about += ", posted by %s" % _short(d["by"])
         else:
-            about += ", posted by you" if _his(config, d["by"]) else ", posted by someone not in tracker.owners (the task says who)"
+            about += ", posted by you" if d["state"] != "held" and _his(config, d["by"]) else ", posted by someone (the task says who)"
+        if d["state"] == "held" and d["by"]:      # a name may look like the owner's and not be it
+            about += ", a name that is not in tracker.owners"
         if d["state"] == "held":
             out.append(_item("delivery " + did, "delivery", did, "%s, waits%s. It goes to the vault as a request of yours for the spec "
                              "only if you say so." % (about, ", changed since you were asked" if d.get("changed") else ""), plain=True,
@@ -668,7 +670,7 @@ def look(config, session, clock):
                          "accepted" if d.get("let_in") else None)
             if d["state"] in ("closed", "gone", "declined") and now - d["at"] > KEPT:
                 del got["deliveries"][did]
-        todo = [did for did, d in got["deliveries"].items() if d["ref"] in there or d["state"] in ("filing",)]
+        todo = [did for did, d in got["deliveries"].items() if d["ref"] in there or d["state"] in ("filing", "filed")]       # its letter is the vault's, whatever became of its task
         for did, d in got["deliveries"].items():
             if d["state"] in ("closed", "gone", "declined", "replaced"):
                 with contextlib.suppress(FileNotFoundError):
@@ -759,22 +761,32 @@ def _stood(d):
     return d["stood"] if d["state"] == "replaced" else d.get("prior") or "new" if d["state"] == "unread" else d["state"]
 
 
-def _bare(data, line=None):
-    """What a text says, whatever its spaces, without a line of the kit's own in it: a tracker may write a comment into the
-    text it is about, and that is no edit. None: the line is not there."""
-    words = b" ".join(data.split())
-    if line is not None:
+def _bare(data, lines=()):
+    """What a text says, whatever its spaces, without the kit's own lines: a tracker may write a comment into the text it is
+    about, and that is no edit. None: lines were given, and none of them is there."""
+    words, found = b" ".join(data.split()), not lines
+    for line in sorted(lines, key=len, reverse=True):              # one may begin as another does
         said = b" ".join(line.encode("utf-8").split())
-        if not said or said not in words:
-            return None
-        words = b" ".join(words.replace(said, b" ").split())
-    return hashlib.sha256(words).hexdigest()
+        if said in words:
+            words, found = b" ".join(words.replace(said, b" ").split()), True
+    return hashlib.sha256(words).hexdigest() if found else None
+
+
+def _saying(config, did, was, line):
+    """A line about to be put on a delivery's task: kept first, for it may be there though no answer comes. -> whether to."""
+    with record(config) as got:
+        d = got["deliveries"].get(did)
+        if d is None or d["state"] != was:
+            return False
+        if line not in d.setdefault("lines", []):
+            d["lines"].append(line)
+        return True
 
 
 def _same_text(d, data):
     """Whether what is fetched is still the text of a delivery."""
     return hashlib.sha256(data).hexdigest() == d.get("digest") or bool(
-        d.get("line") and d.get("bare")) and _bare(data, d["line"]) == d["bare"]
+        d.get("lines") and d.get("bare")) and _bare(data, d["lines"]) == d["bare"]
 
 
 def forget(config):
@@ -837,7 +849,7 @@ def _step(config, session, did, row, clock):
             return new and _step(config, session, new, row, clock)
         yes = was == "accepted" and asked         # what he said yes to
         _put(_doc_path(config, did), data)
-        if not _now(config, did, state, state="deliver" if mine or yes else "held", digest=sha, bare=_bare(data), line=None, size=len(data), by=by, title=title, why=None,
+        if not _now(config, did, state, state="deliver" if mine or yes else "held", digest=sha, bare=_bare(data), lines=None, size=len(data), by=by, title=title, why=None,
                     said=None, words=None, package=None, let_in=yes and not mine or None, prior=None, silent=None, again=None, order=None, made=None, tries=None, sent=None,
                     held=None if mine or yes else clock(), mark=None if mine or yes else secrets.token_hex(4), changed=True if not mine and not yes and was in ("held", "accepted") else None):
             return None                           # he answered meanwhile: seen to at the next look
@@ -857,8 +869,10 @@ def _step(config, session, did, row, clock):
         if here or not d.get("away"):             # in neither place at two looks: a way back took it out, or a hand
             _now(config, did, "filed", away=None if here else True)
             return None
-        _now(config, did, "filed", state="deliver", away=None)
-        return "its letter is in the vault's mailbox no more, unread: delivered again at the next look"
+        if not _now(config, did, "filed", state="deliver", away=None):
+            return None
+        again = _file(config, did, clock())
+        return again and "its letter was in the vault's mailbox no more, unread: %s" % again
     if state in ("taken", "unclosed"):            # he was told of the second, and it is still tried: a tracker comes back
         return _close(config, session, did, d)
     if state == "refusing":
@@ -1098,7 +1112,7 @@ def _close(config, session, did, d):
     line = "Delivered to the vault on %s." % tracker._when(config, d.get("filed") or d["taken"])
     more = line + (" It became the change order \"%s\"." % d["made"] if d.get("made") else " The vault has it.")
     line = line if outgoing.refusal(config, more) else more
-    if not _now(config, did, was, line=line):     # kept first: it may be there though no answer comes
+    if not _saying(config, did, was, line):
         return None
     try:
         tracker.close(config, session, d["id"], line)
@@ -1122,7 +1136,7 @@ def _send_back(config, session, did, d):
     import outgoing
     op, said = config.tracker.get("refuse"), False
     line = "The vault cannot use this document's form: %s" % d["words"]
-    if op and not outgoing.refusal(config, line) and _now(config, did, "refusing", line=line):
+    if op and not outgoing.refusal(config, line) and _saying(config, did, "refusing", line):
         try:
             tracker.ask(config, session, op, {"id": d["id"], "line": line})
             said = True
