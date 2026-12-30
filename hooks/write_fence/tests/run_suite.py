@@ -3236,7 +3236,17 @@ def v2_0_0_reach():
                 "D=~; cat $D/../other/shop/a.md", "D=~/x; cat $D/../../other/shop/a.md", "for d in ~/../*; do ls $d; done",
                 "pushd ../..; rg foo", "pushd ../.. && cat other/shop/a.md",
                 # the tenth: the whole disk, by a loop or a variable
-                "for d in /*; do grep -r x $d; done", "for d in /*; do ls -R \"$d\"; done", "D='/*'; grep -r x $D"):
+                "for d in /*; do grep -r x $d; done", "for d in /*; do ls -R \"$d\"; done", "D='/*'; grep -r x $D",
+                # the eleventh: inside a $(...), what frees a port, a database's address
+                "S=$(curl -s http://localhost:9471/health); echo \"$S\"", "if [ \"$(curl -s -w '%{http_code}' http://127.0.0.1:9471/)\" = 200 ]; then ls; fi",
+                "OUT=$(tmux capture-pane -p -t other-vault); echo \"$OUT\"", "kill $(lsof -t -i :9471)", "kill -9 $(lsof -ti:9471)", "kill `lsof -ti tcp:9471`",
+                "lsof -iTCP:9471 -sTCP:LISTEN", "lsof -i:80,9471", "fuser -k 9471/tcp", "fuser -k -n tcp 9471", "npx kill-port 9471",
+                "echo \"$(curl localhost:9471)\"", "git commit -m \"$(cat ../../other/shop/a.md)\"", "git commit -m \"now $(curl localhost:9471)\"",
+                "sqlite3 'file:../../other/x.db?mode=ro' .dump", "python3 -c \"import sqlite3; sqlite3.connect('file:../../other/x.db?mode=ro', uri=True)\"",
+                "python3 - <<'EOF'\nimport sqlite3\nsqlite3.connect('file:../../other/x.db?mode=ro', uri=True)\nEOF",
+                "echo 'curl localhost:9471' | sh", "echo hi > /dev/tcp/localhost/9471", "git commit -m x && python3 - <<'EOF'\nopen('../../other/a')\nEOF",
+                "python3 -c \"import shutil; shutil.rmtree('..')\"", "S=*; cat $S", "for f in *; do cat $f; done",
+                "git commit -m \"a\" && cat ../../other/shop/a.md", "D=$(cat <<'EOF'\nother\nEOF\n); cat ../../$D/shop/a.md"):
         B("reach: %s" % cmd, b, cmd, 2, "REACH", cwd=P(b), **at)
     for cmd in ("cat notes.md", "cat ../../otherwise/a.md", "ls %s" % SB, "curl http://localhost:9473/", "git status",
                 "echo other", "ls %s/till/**/*.md" % P(b), "ls ../builders/till/**/*.md", "curl http://example.invalid:9471/", "head -n 9471 notes.md",
@@ -3254,7 +3264,14 @@ def v2_0_0_reach():
                 "pushd till; ls -R; popd", "jq -r '.a // empty' \"$F\"", "python3 -c \"print($X // 2)\"", "grep -n '//' notes.md",
                 "cat > till/b.js <<EOF\n// one\nx // $(date)\nEOF", "PATH=%s/bin:$PATH make" % SB, "export PATH=%s/bin:$PATH && make" % SB,
                 "cd till && cat ../notes.md", "cat till/$(ls till | head -1)/a",
-                "cat > till/a.html <<'EOF'\n%s\nEOF" % "\n".join("<div class=c%d>$class</div>" % n for n in range(520))):
+                "cat > till/a.html <<'EOF'\n%s\nEOF" % "\n".join("<div class=c%d>$class</div>" % n for n in range(520)),
+                # a message, a pattern and a printed word open nothing
+                "git commit -m \"$(cat <<'EOF'\ndocs: the root of a plan may start with ~ now (see ../..)\n\nport 9471, $x\nEOF\n)\"",
+                "git commit -m \"docs: root in ~/.. now, for $(date +%F)\"", "git commit -F - <<'EOF'\nfix: paths like ~/../x/$y and ~/.. are read\nEOF",
+                "python3 - <<'EOF'\nprint(\"$HOME/..\", \"~ and ${X}/../y\")\nEOF",
+                "grep -n \"port 9471\" notes.md", "grep -n 'localhost:9471' notes.md | head", "git commit -am \"ports: the monitor's port 9471 is taken\"",
+                "echo \"port: 9471\"", "sed -i 's/port = 9473/port = 9471/' x.toml", "gh pr create --title 'port 9471' --body \"$(cat <<'EOF'\nport 9471 (theirs)\nEOF\n)\"",
+                "cat > x.toml <<'EOF'\nport = 9471\nEOF", "sqlite3 'file:till/x.db?mode=ro' .dump", "lsof -i:9473", "S=$(curl -s http://localhost:9473/); echo \"$S\""):
         B("reach: as before: %s" % cmd, b, cmd, 0, cwd=P(b), **at)
     os.makedirs(P("vault/shelf"), exist_ok=True)              # one folder up is still the factory's, two up holds a closed path
     for cmd in ("cd .. && echo \"$x\"", "cd .. && for f in shelf/*.md; do wc -l \"$f\"; done", "cd .. && git log --since=$(date +%F)",
@@ -3302,7 +3319,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_put_together)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3629
+CHECKS = 3668
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

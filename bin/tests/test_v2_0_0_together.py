@@ -503,6 +503,9 @@ class TheList(Base):
                 h.write("x")
         together.git_as(config, config.vault_dir, "add", "Home.md")
         together.git_as(config, config.vault_dir, "commit", "-qm", "a page")
+        with self.assertRaisesRegex(RuntimeError, "the vault's files at 0000"):          # a commit that is gone is not an empty one
+            wayback.restore(dict(wayback.read_point(folder), vault_head="0" * 40), folder, out=lambda *a: None)
+        self.assertTrue(os.path.isdir(folder), "and the point is kept")
         wayback.restore(wayback.read_point(folder), folder, out=lambda *a: None)
         self.assertTrue(os.path.isfile(work), "a room is not the install's to take away")
         self.assertFalse(os.path.exists(page))
@@ -591,6 +594,14 @@ class TheReach(Base):
         with self.subTest("the middle of a longer path"):
             self.put(os.path.join(store, "till.py"), "open('app%s/x')\n" % self.closed)
             self.assertEqual(self.found()[0], [])
+        with self.subTest("a link to a folder that holds one"):
+            up, own = os.path.join(store, "up"), os.path.join(store, "own")
+            os.symlink(os.path.dirname(self.closed), up)
+            os.symlink("..", own)                                # its own folder: no new way out
+            led = self.found()[0]
+            os.remove(up)
+            os.remove(own)
+            self.assertTrue(len(led) == 1 and "the link %s " % up in led[0] and "which holds" in led[0], led)
         with self.subTest("whose objects a clone reads"):
             self.put(os.path.join(store, ".git", "config"), "")
             self.put(os.path.join(store, ".git", "objects", "info", "alternates"), self.closed + "/shop/.git/objects\n")

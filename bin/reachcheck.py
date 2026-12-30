@@ -50,9 +50,12 @@ def walk(top, skip=()):
     return out, blind, False
 
 
-def leads(found, path):
-    """What a link leads to, or None."""
-    return found.holding(os.path.realpath(path)) if os.path.islink(path) else None
+def leads(found, path, top):
+    """What a link in the folder `top` leads to, or None: what holds its end, or what lies below that, where it is no part of `top`."""
+    if not os.path.islink(path):
+        return None
+    at = os.path.realpath(path)
+    return found.holding(at) or (None if reaching.under(at, os.path.realpath(top)) else found.held_below(at))
 
 
 def names(found, text):
@@ -140,9 +143,10 @@ class Seen:
                 if os.path.isfile(borrowed):
                     self.text(where, borrowed)
             if os.path.islink(path):
-                what = leads(self.found, path)
+                what = leads(self.found, path, top)
                 if what:
-                    self.leads.append("%s: the link %s leads to %s, in %s" % (where, path, os.path.realpath(path), what))
+                    self.leads.append("%s: the link %s leads to %s, %s %s" % (
+                        where, path, os.path.realpath(path), "in" if self.found.holding(os.path.realpath(path)) else "which holds", what))
                     continue
             if path.lower().endswith(COMPILED):
                 self.compiled += 1

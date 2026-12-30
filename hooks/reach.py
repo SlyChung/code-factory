@@ -37,6 +37,11 @@ SHELL = re.compile(r"(?<![\w.-])(?:[bdkz]a?sh|sh|ssh|eval|source|xargs|tmux|cron
 PWDS = r"\$\{(?:OLD)?PWD\}|\$(?:OLD)?PWD\b"            # the folder a command runs in, whole
 CUT = re.compile(r"\$\{(?:(?:OLD)?PWD|HOME)[%/:][^}]*\}")       # and a part of it: a folder above it
 FILLS_IN = re.compile(r"\b(?:xargs|parallel)\b[^|;&\n]*?\s(?:-I\s*|--replace[= ]|-i(?=\S))(\S+)")        # the name xargs puts its words for
+MESSAGE = re.compile(r"""(\s(?:-[a-zA-Z]*m|--message|--body|--title|--notes)(?:\s+|=))("(?:[^"\\]|\\.)*"|'[^']*')""")       # git's and gh's
+MESSAGE_OPENS = re.compile(r"""\s(?:-[a-zA-Z]*m|--message|--body|--title|--notes)[\s=]*"?\$\(\s*cat\s*$""")
+OF_GIT = re.compile(r"\s*(?:\w+=\S*\s+)*(?:git|gh)\s")
+SAYS = re.compile(r"""((?:^|[;&|(\n])\s*(?:echo|printf|[ef]?grep|rg|sed|git\s+grep)\b)(?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^;&|\n()<>'"\\])*""")
+DATABASE = re.compile(r"(\b(?:file|sqlite\d?(?:\+\w+)?):[^\s'\"?]*)\?(?=\w+=)[^\s'\"]*")       # an address's ?mode=ro is no wildcard
 ADDRESS = re.compile(r"(?!file:)\b\w+://\S*")
 CLOSED = "closed in factory.toml ([reach] closed)"
 
@@ -230,6 +235,9 @@ def is_here(host):
 
 def port_refusal(reach, bare):
     for port, whose in reach.ports.items():
+        if re.search(r"\blsof\b[^;&|\n]*?\s-\w*?i\s*[46]?(?:tcp|udp)?:[\d,-]*(?<!\d)%d(?!\d)|\b(?:fuser|kill-port)\b[^;&|\n]*?(?<![\w.])%d(?!\d)" % (
+                port, port), bare, re.I):                    # what frees a port ends who answers on it
+            return "port %d is %s" % (port, whose)
         if re.search(r"/dev/tcp/[^/\s]+/%d(?!\d)|(?<![\w-])(?:-[pP]|--port|port)[\s=:]*%d(?!\d)" % (port, port), bare):
             return "port %d is %s" % (port, whose)
         for m in re.finditer(r"(?<!\d)%d(?!\d)" % port, bare):
@@ -263,6 +271,44 @@ def printed(text, says):
             return text
         text = now
     raise TooWide("its $(...) are too deep")
+
+
+def insides(text):
+    """What each $(...) and `...` of a text runs, one in another as `$_`."""
+    out = []
+    for _ in range(9):
+        got = re.findall(r"\$\(([^()]*)\)|`([^`]*)`", text)
+        if not got:
+            return out
+        out += [a or b for a, b in got]
+        text = re.sub(r"\$\([^()]*\)|`[^`]*`", "$_", text)
+    raise TooWide("its $(...) are too deep")
+
+
+def without_messages(text):
+    """A command without what it gives git or gh to write down, which opens nothing. What a $(...) in one runs stands at the end."""
+    def body(m):
+        before = m.group(1)[:m.group(1).index("<<")]
+        said = m.group(2) and (MESSAGE_OPENS.search(before) or OF_GIT.match(re.split(r"[;&|(]", before)[-1]))
+        return m.group(1) + "\n" + m.group(3) if said else m.group(0)
+    text = re.sub(r"\$\(\s*cat\s*<<-?[ \t]*(['\"\\]?)(\w+)\1\s*\2\s*\)", "x", HEREDOC.sub(body, text))
+    at, run = 0, []
+    while m := MESSAGE.search(text, at):
+        at = m.end()
+        if OF_GIT.match(re.split(r"[;&|(\n]", text[:m.start()])[-1] + " "):
+            run += insides(m.group(2)) if m.group(2)[0] == '"' else []
+            text, at = text[:m.start()] + m.group(1) + "x" + text[at:], m.end(1) + 1
+    return "\n".join([text] + run)
+
+
+def opens(text):
+    """The parts of a command that may open a port or a session: itself and what each $(...) runs, without what is only printed or
+    looked for, unless a shell may run that."""
+    out = [text] + insides(text)
+    if SHELL.search(re.sub(r"\btmux\b", "", text)):
+        return out
+    drop = lambda m: m.group(1) + "\n" if re.match(r"\s*cat\b", re.split(r"[;&|(]", m.group(1))[-1]) else m.group(0)       # noqa: E731
+    return [SAYS.sub(r"\1 ", HEREDOC.sub(drop, t)) for t in out]
 
 
 def values_in(text):
@@ -333,13 +379,14 @@ def written_out(text, home):
 
 def judged(reach, command, folders, home, scan, expand):
     """Why a command's text leads out of reach, or None. folders: where it runs."""
-    text = re.sub(r"\\\n", "", command)
+    text = without_messages(DATABASE.sub(r"\1", re.sub(r"\\\n", "", command)))
     bare = written_out(text, home)
     if CUT.search(bare):
         return "%s is a folder above only the shell can tell: write it out" % CUT.search(bare).group(0)
     folders = list(dict.fromkeys(f for f in folders if f))
     said_here = HEREDOC.sub(lambda m: m.group(0) if SHELL.search(m.group(1)) or not m.group(2) and re.search(r"\$\(|`", m.group(4)) else
                             m.group(1) + "\n", text)             # a heredoc's own text, but one a shell runs: no variable is set or used in it
+    commands = written_out(said_here, home)
     said_here = re.sub(r"(\b(?:g?awk|jq|sed|e?grep|rg|perl)\b[^'|;&\n]*)'[^']*'", r"\1", said_here)         # a program or a pattern: its $1 is its own
     said_here = printed(written_out(said_here, home), "*")
     said_here = re.sub(r"\{(?:\w\.\.\w|-?\d+\.\.-?\d+\.\.-?\d+)\}", lambda m: m.group(0) if re.fullmatch(r"\{\d\.\.\d\}", m.group(0)) else "*", said_here)
@@ -379,6 +426,8 @@ def judged(reach, command, folders, home, scan, expand):
     globs = {f for a in args + [p for w in unknown for p in [w] + [x for x in WORDS.split(ADDRESS.sub("", w)) if "/" in x]] if not re.search(r"\s", a)
              for f in forms_of(a)} - ANYTHING     # a pattern of a command's, no prose
     globs |= {f for vs in given.values() for g in vs for v in filled(g, given) if not re.search(r"\s", v) for f in forms_of(v)}       # a loop's, a variable's
+    if not re.search(r"(?:=|\sin\s(?:[^;\n]*\s)?)\*(?=[\s;&|)]|$)", bare):
+        globs.discard("*")                                   # what a $(...) gave a variable, and no pattern anybody wrote
     words = dict.fromkeys(args + [part for w in whole for part in [w] + WORDS.split(w) if part])
     forms = list(dict.fromkeys(f for w in words for f in forms_of(w)))
     if any(form.strip("/.") for form in forms):          # tar -C there, git -C there, pushd there: the rest is read from there too
@@ -422,11 +471,11 @@ def judged(reach, command, folders, home, scan, expand):
         why = path_refusal(reach, a.path, not git and (a.recursive or a.operation in ("search", "delete", "modify")))
         if why:
             return why
-    why = down_refusal(reach, scan, bare, given, folders)
+    why = down_refusal(reach, scan, commands, given, folders)
     if why:
         return why
-    bare = printed(bare, "$_")
-    for said in [bare] + [" ".join(filled(w, {k: [v] for k, v in chosen.items()})[0] for w in bare.split()) for chosen in one_each(given)]:
+    asked = [printed(written_out(t, home), "$_") for t in opens(text)]
+    for said in asked + [" ".join(filled(w, {k: [v] for k, v in chosen.items()})[0] for w in t.split()) for t in asked for chosen in one_each(given)]:
         why = next((r for v in ports_out(said, expand) for r in [port_refusal(reach, v)] if r), None) if reach.ports else None
         for part in re.split(r"[;&|\n()]+", said) if not why else []:
             words = part.split()

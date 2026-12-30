@@ -787,9 +787,10 @@ def restore(point, folder, out=print, lost=()):
     if point.get("vault_head"):
         vault, head = point["vault"], point["vault_head"]
         added = _git(vault, "diff", "--name-only", "--diff-filter=A", head, "HEAD").stdout.split("\n")
-        some = _git(vault, "ls-tree", head).stdout.strip()        # the vault's first commit holds nothing: nothing to put back
+        tree = _git(vault, "ls-tree", head)
+        nothing = tree.returncode == 0 and not tree.stdout.strip()        # the vault's first commit: nothing to put back
         r = _git(vault, "checkout", head, "--", ".")
-        if r.returncode != 0 and some:
+        if r.returncode != 0 and not nothing:
             raise RuntimeError("the vault's files at %s: %s" % (head[:12], r.stderr.strip()))
         added = [a for a in added if a]
         if added:

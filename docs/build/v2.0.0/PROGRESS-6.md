@@ -190,3 +190,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30 part 6, K2, review 10: 7 findings, all fixed, each test failing first (9 checks of the fence, 1 test and 1 longer). The way back from a
   first install goes to its end, and leaves the rooms and what is in them; `//` and a PATH are no longer refused, a loop over the whole
   disk is; a repair an install wrote over leaves the record; no repair may change what asks `together`, `reachcheck` or `reach`.
+- 2026-12-30 part 6, K2: K1 with part 1 whole, and part 2's K1, taken in; nine files conflicted. Review 11: 8 findings, all fixed, each test failing
+  first (25 checks of the fence, 2 tests). What a $(...) runs is judged for a port and a session, and so is what frees a port; a database's
+  address with `?mode=ro` is a path. A commit's message, a pattern and a printed word open nothing and are no longer refused. A link to a folder
+  above a closed one fails `factory check reach`. The way back never takes a vault commit that is gone for an empty one.
