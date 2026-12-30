@@ -239,3 +239,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30, K2 and K3, review 38: clear.
 - 2026-12-30, K2 and K3, the full run after it: 11,474 run, 11,468 passed, 1 failed, 5 skipped. `method/spec-system.md` had lost the command
   a library is asked for with, when it was cut to its cap; it is back, in four words.
+- 2026-12-30, K2 and K3, review 39: clear. The full run after it: 11,474 run, 11,469 passed, 0 failed, 5 skipped.
+- 2026-12-30, K2 and K3, the machine's one settings file: `factory verify` of an older factory reads it back against its own release's text, and
+  this release had changed two names in it. It is v21.11's text again, held by its hash, and `factory versions` is refused by the
+  fence's OWNER_ONLY instead. Tests first: 1 of 1 and 10 of 10 checks failed on the code before.
