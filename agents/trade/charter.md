@@ -81,7 +81,7 @@ triage for a notice:** one repository per spawn, asking whether the notice affec
 sections they prove (read where they are, in the vault), and the contract the order touches: the artifact
 itself, not a summary.** It also states:
 
-- The repository, its branch and whether its tree should be clean. Read the branch and set the
+- The repository, its branch and whether its tree should be clean. Read the branch; set the
   worktree base explicitly. **If the tree is dirty, report it and stop.**
 - **The repository's prohibitions, verbatim.**
 - **What not to run, as a command exclusion, not as prose.**
@@ -103,9 +103,9 @@ itself, not a summary.** It also states:
 
 **When a step needs a command you are not allowed to run (CI, an install, anything as root), file a run
 request by its form, `factory board run`; never a script.** **One request is one related set of lines with one
-purpose;** two jobs are two requests. **To change a waiting request, file the new one with `--refiles` naming it;
+purpose;** a library: `factory board add version`. **To change a waiting request, file the new one with `--refiles` naming it;
 the kit withdraws the old one.** **Steps that must run in order are separate requests, each naming the one before
-it in `--after`;** a library: `factory board add version`. **Several requests of one shape: file the first alone and the
+it in `--after`;** two purposes are never one request. **Several requests of one shape: file the first alone and the
 rest `--after` it.** One you no longer need at all: `mv` it into the queue's `withdrawn/`, then append
 `withdrawn: <reason>` with the Edit tool.
 

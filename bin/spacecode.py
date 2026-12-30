@@ -56,12 +56,20 @@ def main(argv):
 
 
 def run(argv):
+    kit = os.getppid()
     env = {k: v for k, v in os.environ.items() if not k.startswith("FACTORY_")}
     try:
-        code = subprocess.call(argv, env=dict(env, CLAUDECODE="1"))
+        p = subprocess.Popen(argv, env=dict(env, CLAUDECODE="1"))
     except OSError as problem:
         print("spacecode: %s" % problem, file=sys.stderr)
         return 127
+    code = None
+    while code is None:
+        try:
+            code = p.wait(0.5)
+        except subprocess.TimeoutExpired:
+            if os.getppid() != kit:                        # the kit was stopped: nobody waits for this, and another may begin it anew
+                return 143
     return code if code >= 0 else 128 - code
 
 

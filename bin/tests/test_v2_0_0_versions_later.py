@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""v2.0.0 (part 2, K2): what the twentieth to twenty-second reviews of the versions found.
+"""v2.0.0 (part 2, K2): what the twentieth to twenty-third reviews of the versions found.
 
     python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_versions_later.py'
 """
 import os
 import subprocess
 import sys
+import time
 import unittest
 from unittest import mock
 
@@ -98,6 +99,34 @@ class ReviewTwentyTwo(Made):
         commit = V.git(repo, "rev-parse", "HEAD")
         versions.tag(self.config(), {"own": {"partslib": "parts"}, "libraries": {"partslib": "1.0"}}, {"partslib": commit})
         self.assertEqual(V.git(repo, "rev-parse", "refs/tags/partslib-1.0"), commit)
+
+
+class ReviewTwentyThree(Made):
+    """The twenty-third review of K2."""
+
+    def test_what_the_kit_ran_ends_when_the_kit_is_stopped(self):
+        at, log = os.path.join(self.root, "pid"), os.path.join(self.root, "log")
+        kit = subprocess.Popen([sys.executable, "-c", "import sys; sys.path.insert(0, %r); import versions; versions._run(['sh', '-c', "
+                                "'echo $$ > %s; sleep 60'], %r)" % (os.path.join(HERE, ".."), at, log)])
+        end = time.monotonic() + 20
+        while not (os.path.exists(at) and os.path.getsize(at)) and time.monotonic() < end:
+            time.sleep(0.1)
+        kit.kill()
+        kit.wait()
+        with open(at) as h:
+            pid = int(h.read())
+        while os.path.exists("/proc/%d" % pid) and time.monotonic() < end:
+            time.sleep(0.1)
+        with self.assertRaises(ProcessLookupError):
+            os.kill(pid, 0)
+
+    def test_what_the_owner_told_pip_for_themselves(self):
+        with open(os.path.join(self.root, "pip.conf"), "w") as h:
+            h.write("[global]\nrequire-virtualenv = true\n")
+        with mock.patch.dict(os.environ, PIP_REQUIRE_VIRTUALENV="1", PIP_TARGET=os.path.join(self.root, "elsewhere"),
+                             PIP_CONFIG_FILE=os.path.join(self.root, "pip.conf")):
+            self.start()
+        self.assertEqual(self.has("builders")["clock"], "1.0")
 
 
 if __name__ == "__main__":

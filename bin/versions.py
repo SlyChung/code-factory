@@ -611,10 +611,16 @@ def no_answer(log, since, code):
         raise Waits("the network, or the package index, did not answer (%s): it goes on by itself" % tail(log, 1)[-160:])
 
 
+PIP_KEEPS = {"PIP_" + k for k in ("INDEX_URL", "EXTRA_INDEX_URL", "NO_INDEX", "FIND_LINKS", "TRUSTED_HOST", "PROXY", "CERT", "CLIENT_CERT",
+                                  "CONFIG_FILE", "KEYRING_PROVIDER", "CACHE_DIR", "NO_CACHE_DIR", "TIMEOUT", "DEFAULT_TIMEOUT", "RETRIES")}
+
+
 def surroundings(config, env):
-    """The process environment in which the room's programs are the environment's, and nothing of the user's own is found."""
+    """The process environment in which the room's programs are the environment's, and nothing of the user's own is found: of what pip is
+    told, only where the packages come from."""
     at = prefix(config, env)
-    out = {k: v for k, v in os.environ.items() if not k.startswith(("CONDA_", "PYTHON", "VIRTUAL_ENV", "PIP_USER"))}
+    out = {k: v for k, v in os.environ.items() if not k.startswith(("CONDA_", "PYTHON", "VIRTUAL_ENV", "PIP_")) or k in PIP_KEEPS}
+    out.update(PIP_REQUIRE_VIRTUALENV="0", PIP_USER="0")             # said here, a pip.conf of the user's does not say it
     out.update(PATH=os.path.join(at, "bin") + os.pathsep + os.environ.get("PATH", os.defpath), CONDA_PREFIX=at, PYTHONNOUSERSITE="1")
     return out
 

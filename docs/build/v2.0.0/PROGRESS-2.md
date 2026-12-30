@@ -136,7 +136,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 v2.0.0 part 2, K2 and K3, the sixteenth review (4 findings, all real, 3 tests failing before the fixes): a space's own code,
   run by the kit, is refused every agent's command whatever folder it says it stands in, and is not taken for the owner at the way back;
   a library of a space that is gone stops only the rooms that have it; the trade's charter, the loop's page and the shared rules say a
-  library is `factory board add version`, no run request (the charter's repeated "two purposes are never one request" made the room).
+  library is `factory board add version`, no run request (the charter's "two jobs are two requests", said twice there, made the room).
 - 2026-12-29 v2.0.0 part 2, K2 and K3, the seventeenth review (5 findings, all real, 5 tests failing before the fixes): a room built while
   it waited starts though another cannot be; a build named with a version (`2.1.0+cu121`) is that build in every room; `factory check` names
   a folder that stands where a room's link belongs; `factory repo-new` for an owner whose git ignores CLAUDE.md; `versions.py env` is
@@ -157,3 +157,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   fence checks failing before the fixes): a suite that fills the disk waits, and so does a submodule whose host does not answer; a version
   of the project's own is tagged where the owner signs every tag, and a tag that fails is said; `pip-sync` and `piptools` are refused; the
   fence reads the command after `time -p` (the count is 3,344, and the scanner's pin moved).
+- 2026-12-29 v2.0.0 part 2, K2 and K3: full run on `e6e14909`: 1 failed (`test_v17_10_rule`: a sentence of the trade's charter it holds to,
+  cut in the sixteenth review's fixes; put back, and another repeated one cut instead).
+- 2026-12-30 v2.0.0 part 2, K2 and K3, the twenty-third review (2 findings, both real, 2 tests failing before the fixes): what the kit runs
+  ends when the kit is stopped; of what the owner told pip in their shell only where packages come from reaches a build.
