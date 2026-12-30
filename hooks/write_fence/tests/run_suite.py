@@ -2166,6 +2166,8 @@ def v2_0_0_desk():
             B("v2.0.0 ... nor by Bash: %s" % path, "desk", "echo x > %s" % P(path), 2, "DESK")
         W("v2.0.0 ... nor edits its own page", "desk", P("desk/CLAUDE.md"), 2, "DESK", tool="Edit")
         B("v2.0.0 the desk's words go by its command", "desk", "factory desk notice q4 --title 'Which clock?' --text 'It reads one of two.'", 0)
+        for tool in ("Read", "WebFetch", "Agent", "Skill", "mcp__factory__spec_read"):
+            expect("v2.0.0 ... and has no other tool [%s]" % tool, "desk", tool, {"file_path": P("builders/x.py")}, 2, "DESK")
         for agent in ("builders", "vault", "inspector"):
             W("v2.0.0 a letter to the desk reaches nobody [%s]" % agent, agent, P("correspondence/desk/2027-01-15-%s-q.md" % agent), 2,
               "MAILBOX_NOBODYS")
@@ -3201,7 +3203,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_tracker, v2_0_0_desk)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3395
+CHECKS = 3400
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

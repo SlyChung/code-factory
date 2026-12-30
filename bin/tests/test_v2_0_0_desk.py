@@ -258,9 +258,10 @@ class OneNoticeAThing(Desk):
         self.turn(NOW + 90 * MIN)
         before = self.cards()
         self.assertEqual(len(before), 1, before)
-        os.rename(os.path.dirname(note), os.path.join(self.vault, "Questions", "p1-clock1"))
-        self.turn(NOW + 92 * MIN)
-        self.assertEqual(len(self.cards()), 1)
+        for n, (was, now_) in enumerate((("p1-clock", "p1-clock1"), ("p1-clock1", "Later"), ("Later", "p1-door"))):
+            os.rename(os.path.join(self.vault, "Questions", was), os.path.join(self.vault, "Questions", now_))
+            self.turn(NOW + (92 + n) * MIN)
+            self.assertEqual(len(self.cards()), 1, now_)
 
     def test_a_long_text_says_that_it_is_cut(self):
         self.assertTrue(self.D._item("k", "gap", "gap1", "x" * 1501)["what"].endswith("(cut here: the rest is where you answer it)"))

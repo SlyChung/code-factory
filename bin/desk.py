@@ -465,8 +465,8 @@ def keep_up(config, now, broke=None):
     with record(config) as got:
         here = items(config, got, broke)
         unread = {kind for kinds, _ in broke for kind in kinds}       # what was up of these stays as it is
-        for key in [k for k in got["items"] if k not in here and k.startswith("vault ")]:       # its goal has another name: the same note
-            new = next((k for k, i in here.items() if k not in got["items"] and i["kind"] == "vault" and k.split("/", 1)[-1] == key.split("/", 1)[-1]
+        for key in [k for k in got["items"] if k not in here and k.startswith("vault ")]:       # its goal has another name, or a goal took it: the same note
+            new = next((k for k, i in here.items() if k not in got["items"] and i["kind"] == "vault" and k[6:].split("/", 1)[-1] == key[6:].split("/", 1)[-1]
                         and digest(i) == got["items"][key].get("digest")), None)
             if new:
                 got["items"][new] = got["items"].pop(key)
@@ -684,9 +684,9 @@ def look(config, session, clock):
 WITH_VAULT = ("filed", "taken", "unclosed", "refusing", "refused")
 
 
-def _again(config, did, sha):
+def _again(config, did, sha, moved=True):
     """Whether what is on a new task is a text the kit knows. One the vault sent back is sent back again, on whatever task, with
-    the same words. After a change of tracker, one the vault was sent, or he declined or let in, is that delivery, under its
+    the same words; moved=False: that alone, for another text on a task. After a change of tracker, one the vault was sent, or he declined or let in, is that delivery, under its
     new id."""
     was = lambda d: d["prior"] if d["state"] in ("closed", "gone", "unread") and d.get("prior") else (  # noqa: E731
         "refused" if d["state"] == "replaced" and d["stood"] == "refused" else d["state"])
@@ -695,12 +695,16 @@ def _again(config, did, sha):
         same = [d for d in got["deliveries"].values() if d is not new and d.get("digest") == sha]
         back = [d for d in same if was(d) in ("refused", "refusing") and d.get("words")]
         if back:
+            for k in ("prior", "why", "silent", "tries", "sent", "again", "said", "let_in", "mark", "held", "changed", "order"):
+                new.pop(k, None)
             new.update(state="refusing", digest=sha, words=back[0]["words"])
             for d in back:
                 if d["ref"] is None or d["state"] in ("closed", "gone") or d.get("unheard"):      # its own task is no more: told here
                     d.pop("unheard", None)
                     d["said"] = True
             return True
+        if not moved:
+            return False
         his = lambda d: was(d) == "accepted" and (d["by"], d["title"]) == (new["by"], new["title"])  # noqa: E731
         mine = [d for d in same if d["ref"] is None and d.get("moved") and (was(d) in WITH_VAULT + ("filing", "closed", "declined") or his(d))
                 or d["state"] == "gone" and his(d)]
@@ -788,7 +792,7 @@ def _step(config, session, did, row, clock):
                 return None
             return "not taken: %s" % why if _now(config, did, state, state="unread", prior=was, why=d.get("why") if state == "unread" else str(why)) and state != "unread" else None
         sha = hashlib.sha256(data).hexdigest()
-        if was == "new" and _again(config, did, sha):
+        if (was == "new" or not d.get("package") and sha != d.get("digest")) and _again(config, did, sha, was == "new"):
             return "known already, by its text"
         by, title = _one_line(row["by"]), _one_line(row["title"])      # who it is now: a task may have changed hands
         mine = _his(config, row["by"])
@@ -812,10 +816,17 @@ def _step(config, session, did, row, clock):
         return None
     if state in ("deliver", "filing"):
         return _file(config, did, clock())
-    if state == "filed" and os.path.lexists(os.path.join(config.correspondence, config.mailbox(config.vault_stem), config.layout["handled"],
-                                                        d["package"] + ".md")):
-        _now(config, did, "filed", state="taken", taken=clock())
-        return "taken: the vault filed its letter"
+    if state == "filed":
+        box = os.path.join(config.correspondence, config.mailbox(config.vault_stem))
+        here, done = [os.path.lexists(os.path.join(f, d["package"] + ".md")) for f in (box, os.path.join(box, config.layout["handled"]))]
+        if done:
+            _now(config, did, "filed", state="taken", taken=clock(), away=None)
+            return "taken: the vault filed its letter"
+        if here or not d.get("away"):             # in neither place at two looks: a way back took it out, or a hand
+            _now(config, did, "filed", away=None if here else True)
+            return None
+        _now(config, did, "filed", state="deliver", away=None)
+        return "its letter is in the vault's mailbox no more, unread: delivered again at the next look"
     if state in ("taken", "unclosed"):            # he was told of the second, and it is still tried: a tracker comes back
         return _close(config, session, did, d)
     if state == "refusing":

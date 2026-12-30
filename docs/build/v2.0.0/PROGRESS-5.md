@@ -285,3 +285,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   owner's yes outlives a tracker started afresh; a held document whose title or poster changed is asked about again; a long text or
   title is read for secrets whole before it is cut; a goal named anew keeps its notice; `desk.settle_minutes` is 0 to 60 on its page.
   6 new tests and 2 changed, each failing on the code before. Desk 56, deliveries 93, answer routes 15, all passed.
+- 2026-12-30 K2 and K4, the sixteenth review: 4 findings, all real and fixed. A question of the vault's keeps its notice when a goal
+  takes it from `Later/`; a text sent back once goes back when it comes as an edit too; the fence gives the desk no tool but Bash,
+  whatever servers its session has; a letter that a way back took out of the vault's mailbox unread is delivered again. 2 new tests
+  and 1 longer, each failing on the code before, and 5 checks of the fence (3,400). Desk 56, deliveries 95, all passed, and 270
+  invented orders of events outside the kit, with a text posted twice and a letter taken out among them, found nothing.

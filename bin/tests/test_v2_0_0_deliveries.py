@@ -831,6 +831,36 @@ class AnotherAgents(Delivered):
             self.look(NOW + n * LOOK)
         self.assertEqual((self.document(), self.state(), len(self.letters())), (DOC.encode(), "filed", 1))
 
+    def test_a_text_sent_back_once_that_comes_as_an_edit_is_sent_back_too(self):
+        self.settings(self.owners, trackers.INBOX + REFUSE)
+        self.task()
+        self.look()
+        self.says("refuse", "d1", "--why", "it is a picture", kind="vault")
+        self.look(NOW + LOOK)
+        for n, said in enumerate((None, "accept", "decline")):
+            with self.subTest(said=said):
+                did, at = "d%d" % (n + 2), NOW + (3 + 4 * n) * LOOK
+                t = self.task(text="another text", by="A Stranger")
+                self.look(at)
+                if said:
+                    self.says(said, did, self.mark(did), kind=None)
+                t["notes"] = DOC
+                for m in (1, 2, 3):
+                    self.look(at + m * LOOK)
+                self.assertEqual((self.state(did), len(self.letters())), ("refused", 1))
+                self.assertEqual(len([l for l in self.far.lines if l.startswith(t["id"] + ":") and "it is a picture" in l]), 1)
+
+    def test_a_letter_a_way_back_took_out_is_delivered_again(self):
+        self.task()
+        self.look()
+        (first,) = self.letters()
+        self.look(NOW + LOOK)
+        os.rename(os.path.join(self.box(), first), os.path.join(self.root, first))
+        os.rename(os.path.join(self.box(), first[:-3]), os.path.join(self.root, first[:-3]))
+        for n in (2, 3, 4, 5):
+            self.look(NOW + n * LOOK)
+        self.assertEqual((self.document(), self.state(), len(self.letters())), (DOC.encode(), "filed", 1))
+
     def test_half_a_secret_in_a_long_title_stays_in(self):
         with open(os.path.join(self.root, ".env"), "w") as h:
             h.write("SHOP_PASSWORD=velvetmarmaladeharbour\n")

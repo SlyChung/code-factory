@@ -289,7 +289,7 @@ anywhere else.
   millwright. The kit starts it when there is something to word, on the cheapest model, and stops it after; it has no mail
   and no standing session. It sees the board's facts and nothing else (`factory desk jobs`).
 - **The kit holds it to that.** The read hook lets it open no file and run only `factory desk jobs | notice | progress | idle`; the
-  fence lets it write none. Its words are refused when they hold a number the board does not, or anything `bin/outgoing.py`
+  fence lets it write none, and gives it no tool but Bash, whatever servers its session has. Its words are refused when they hold a number the board does not, or anything `bin/outgoing.py`
   keeps in. What a notice holds up, its choices, where to answer and the phase's figures are the kit's lines, never its.
 - **Without a desk the kit's own words go out,** and so they do when it has none within the hour or the usage gate is shut.
 - **Limits.** Whether its sentence is a fair account of the facts is its charter's to keep: the kit checks numbers and secrets, not
