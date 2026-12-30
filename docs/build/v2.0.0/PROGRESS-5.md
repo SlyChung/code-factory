@@ -232,3 +232,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   session is not lost by one look; a halt stops a pass between two documents; an apostrophe can be written; a document over or declined is
   known after a change of tracker; a name or a title that may not go out is left out; a line's news is not told twice; no dashboard named
   where none is served.
+- 2026-12-30 K2 and K4, the sixth review: 5 findings, all real, fixed; 10 tests fail on the commit before (2 of 40, 7 of 66, 1 of 79). Decided:
+  each text delivered has a name of its own, so a change order names the text it was written from. The vault's refusal reaches the owner with
+  the task gone; the desk's words are taken for a thing the watcher has not seen; its session is recorded before it starts; two documents are
+  two rows on the dashboard's list of change orders.

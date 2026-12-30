@@ -567,10 +567,18 @@ def digest(text):
     return hashlib.sha256("\n".join(l.rstrip() for l in body.strip().split("\n")).encode("utf-8")).hexdigest()[:16]
 
 
+def called(rel):
+    """A change order's name: its letter's, or for a document delivered (part 5, K4), all named alike, its package's."""
+    import desk
+    if rel.endswith("/" + desk.DOCUMENT) and rel.count("/") > 1:
+        rel = os.path.dirname(rel)
+    return os.path.basename(rel[:-3] if rel.endswith(".md") else rel)
+
+
 def message(order, rel, result, digested=None):
     def line(key, ids):
         return "%s: %s" % (key, ", ".join(ids) if ids else "none")
-    subject = " ".join((order["subject"] or os.path.basename(rel)).split())[:60]
+    subject = " ".join((order["subject"] or called(rel)).split())[:60]
     return "\n".join(["spec: change order, %s" % subject, "",
                       "From %s; applied whole by `factory spec apply` (method/change-orders.md)." % (
                           order["from"] or "its sender"), "",
@@ -655,8 +663,7 @@ def apply(config, name, now=None, dry=False):
                                         for p in dirty]))
         try:
             texts, result, warnings = plan(vault, order, config.spec["requirement_form"],
-                                           os.path.basename(os.path.dirname(rel) if rel.endswith("/" + desk.DOCUMENT) and rel.count("/") > 1
-                                                            else rel[:-3] if rel.endswith(".md") else rel))
+                                           called(rel))
             result["gaps"] = gap_check(config, board.load(vault), order, result)        # v19.3 (K8)
         except Refused as why:
             raise Refused(refusal(rel, why.args[0]))

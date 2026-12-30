@@ -401,6 +401,13 @@ class Design(unittest.TestCase):
         import work_source
         self.d = build(change_orders=work_source.change_order_rows(WS.CHANGE_ORDERS, WS.record().gaps))["design"]
 
+    def test_two_documents_delivered_are_two_change_orders(self):
+        import work_source
+        rel = "keeper/2027-01-15-desk-document-d%d/document.md"      # v2.0.0 (part 5, K4)
+        gaps = {"gap%d" % n: {"closed_by": "change order " + rel % (1 if n == 1 else 2), "opened": 0} for n in (1, 2, 3)}
+        rows = work_source.change_order_rows([{"name": rel % n, "commit": "c%d" % n, "t": n * 10, "from": "owner"} for n in (1, 2)], gaps)
+        self.assertEqual([(r["name"], r["closed"]) for r in rows], [("2027-01-15-desk-document-d1.md", 1), ("2027-01-15-desk-document-d2.md", 2)])
+
     def test_open_gaps_over_fourteen_days_each_day_s_end_today_at_now(self):
         s = self.d["open_series"]
         self.assertEqual([r["day"] for r in s][0], "2026-11-07")

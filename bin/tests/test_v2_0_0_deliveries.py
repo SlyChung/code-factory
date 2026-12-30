@@ -112,7 +112,14 @@ class TheOwners(Delivered):
         self.says("took", "d1", kind="vault")
         self.look(NOW + LOOK)
         self.look(NOW + 2 * LOOK)
-        self.assertEqual((self.far.tasks[0]["done"], self.state(), len(self.letters())), (False, "filed", 2))
+        self.assertEqual((self.far.tasks[0]["done"], self.state("d2"), len(self.letters())), (False, "filed", 2))
+        self.assertIn("It is d1, changed since", "".join(open(os.path.join(self.box(), n)).read() for n in self.letters()))
+        self.far.tasks[0]["notes"] = DOC              # and back again: what he asks for now
+        self.says("took", "d2", kind="vault")
+        self.look(NOW + 3 * LOOK)
+        self.look(NOW + 4 * LOOK)
+        self.assertEqual((self.state("d3"), len(self.letters())), ("filed", 3))
+        self.far.tasks[0]["notes"] = "at ten, then"
         self.assertIn(b"at ten, then", [self.document(n) for n in self.letters()])
 
     def test_the_same_document_after_afresh_is_no_second_letter(self):
@@ -138,7 +145,7 @@ class TheOwners(Delivered):
         self.assertEqual((len(self.letters()), self.state()), (1, "closed"))
         self.far.tasks[0]["notes"] = "another text"
         self.look(NOW + 4 * LOOK)
-        self.assertEqual((len(self.letters()), self.state()), (2, "filed"))
+        self.assertEqual((len(self.letters()), self.state("d3")), (2, "filed"))
 
     def test_a_halt_that_comes_during_the_pass_stops_what_is_left(self):
         import halt
@@ -337,8 +344,43 @@ class TheVaultsWord(Delivered):
         self.far.tasks[0]["notes"] = DOC + "On the page The Shop.\n"
         self.look(NOW + 4 * LOOK)
         self.look(NOW + 4 * LOOK + MIN)
-        self.assertEqual((len(self.letters()), self.state(), self.notices()), (2, "filed", []))
+        self.assertEqual((len(self.letters()), self.state("d2"), self.notices()), (2, "filed", []))
+        with self.assertRaises(self.D.Refused):
+            self.says("took", "d1", kind="vault")
+        self.assertFalse(self.D.owners_words(self.config(), "keeper/2027-01-15-keeper-x.md", "d1", "keeper"), "the vault sent it back")
+        self.far.tasks[0]["notes"] = DOC
+        self.says("took", "d2", kind="vault")
+        for n in (5, 6, 7):
+            self.look(NOW + n * LOOK)
+        self.assertEqual((len(self.letters()), self.state()), (2, "refused"), "the text it could not use, again")
         self.assertIn((DOC + "On the page The Shop.\n").encode(), [self.document(n) for n in self.letters()])
+
+    def test_each_text_has_the_one_order_written_from_it(self):
+        self.task()
+        self.look()
+        self.says("took", "d1", kind="vault")
+        self.far.tasks[0]["notes"] = "at ten, then"
+        name = "keeper/2027-01-15-keeper-the-%s.md"
+        may = lambda order, did: self.D.owners_words(self.config(), name % order, did, "keeper")  # noqa: E731
+        for n in (1, 2):
+            self.look(NOW + n * LOOK)
+            self.assertTrue(may("a", "d1"), "written from the text before")
+        self.D.applied(self.config(), name % "a", "d1")
+        self.assertEqual((may("b", "d1"), may("b", "d2")), (False, True))
+
+    def test_sent_back_with_its_task_gone_he_is_told_by_a_notice(self):
+        self.task()
+        self.look()
+        self.says("refuse", "d1", "--why", "it is a picture", kind="vault")
+        self.far.tasks[0]["done"] = True
+        for n in (1, 2, 3):
+            self.look(NOW + n * LOOK)
+        (_, notes), = self.notices()
+        self.assertIn("it is a picture", notes)
+        self.assertIn("off the tracker's list", notes)
+        self.look(NOW + 40 * 24 * HOUR)
+        self.look(NOW + 40 * 24 * HOUR + LOOK)
+        self.assertEqual(self.notices(), [])
 
     def test_a_change_order_from_one_is_the_owners(self):
         self.task()
@@ -377,6 +419,8 @@ class Applied(Delivered):
         self.look()
         got = self.apply("keeper/%s/document.md" % self.letters()[0][:-3])
         self.assertEqual(got["added"], ["clock-store-commits-r4"])
+        import changeorder
+        self.assertEqual(changeorder.called("keeper/%s/document.md" % self.letters()[0][:-3]), self.letters()[0][:-3])
         self.assertEqual(self.rec().gaps[gid]["settled_by"], "owner")
 
     def test_one_the_vault_writes_from_it_is_the_owners_too(self):
@@ -751,7 +795,7 @@ class TheTrackerFails(Delivered):
         self.assertEqual((self.state(), len(self.letters())), ("closed", 1))
         self.far.tasks[0]["notes"] = "at ten, then"
         self.look(NOW + 4 * LOOK)
-        self.assertEqual((self.state(), len(self.letters())), ("filed", 2))
+        self.assertEqual((self.state("d2"), len(self.letters())), ("filed", 2))
 
     def test_another_tracker_s_task_of_the_same_id_is_another_document(self):
         for afresh in (False, True):

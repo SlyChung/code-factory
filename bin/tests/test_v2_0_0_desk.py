@@ -309,6 +309,30 @@ class TheSession(Desk):
         self.assertNotIn("session", self.D.read(self.config()))
         self.assertEqual(self.stopped, ["desk", "desk"], "and nothing of it is left behind")
 
+    def test_a_watcher_that_ends_while_it_starts_one_leaves_none_behind(self):
+        class Killed(BaseException):
+            pass
+
+        def start(stem, first):
+            self.running.add(stem)
+            raise Killed()
+        q = self.ask()
+        self.turn()
+        with self.assertRaises(Killed):
+            self.D.desk_pass(self.config(), NOW + 2 * MIN, running=lambda s: s in self.running, start=start, stop=None, gate_shut=lambda: False)
+        self.word(q, now=NOW + 3 * MIN)
+        self.says("idle", now=NOW + 4 * MIN)
+        self.turn(NOW + 5 * MIN)
+        self.assertEqual(self.stopped, ["desk"])
+
+    def test_what_is_raised_while_it_is_up_is_worded_at_once(self):
+        q = self.ask()
+        self.word(q)                              # the watcher has not looked yet
+        self.turn(NOW + MIN)
+        self.assertEqual(self.cards(), [])
+        self.turn(NOW + 3 * MIN)
+        self.assertEqual(self.cards()[0][0], q + " · Which clock should the store read?")
+
     def test_a_session_of_the_owners_own_is_left_alone(self):
         self.running.add("desk")
         self.ask()

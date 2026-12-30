@@ -271,7 +271,8 @@ anywhere else.
 - **Who posted it decides.** A name in `tracker.owners` is his; any other, or none, waits for his word on the Board or by `factory
   desk accept | decline`. With no names listed every document waits. One changed after he was asked is asked about again.
 - **The vault says it has it** (`factory desk took`, or it files the letter), and the kit closes the task with the day and the change order; or it says what
-  is wrong with its form (`refuse`), and its words go back on the task, which stays open. The same text is not delivered twice.
+  is wrong with its form (`refuse`), and its words go back on the task, which stays open. The same text is not delivered twice;
+  a text he changed after that is a delivery of its own (`d2`), and its letter names the one before.
 - **A change order the vault writes from it counts as the owner's** (`**Delivery:** d1`, `method/change-orders.md`): no limit of
   sections, and it settles what was escalated to him. One already in the form is applied as it came.
 - **Whole or not at all.** A document the tracker gives in parts, or over 4 MB, is not taken, and he is told.
