@@ -330,3 +330,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   being posted, so what it told is in the next one if it fails; the owner's no to another's document is none to the same text
   of his own; a delivery is forgotten 30 days after it was over, not after its task was last listed. 4 new tests and 1 changed,
   each failing on the code before. Desk 65, deliveries 107, the MCP server's 118, tracker 187, all passed.
+- 2026-12-30 K2 and K4, the twenty-sixth review: 4 findings, all real and fixed. A document whose kept copy is gone is fetched again
+  though a line of the kit's is in it; the list of wall-clock readings names the two new ones (its test was red at the last commit);
+  a line on its way is waited for as long as the tracker's own timeout and five minutes; a document delivered again has a name not
+  used before, so the loop makes an order for it. 1 new test and 2 longer, each failing on the code before, and the list's own.
+  Desk 65, deliveries 108, the MCP server's 118, tracker 187, halt clocks 16, all passed.

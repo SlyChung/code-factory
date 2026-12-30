@@ -280,7 +280,8 @@ def want_progress(config, key, text, now=None):
     being posted, for whether that one was told is not known yet."""
     now, key = time.time() if now is None else now, _named(key, "progress")
     with record(config) as r:
-        if any(now - p["sending"] < RETRY for k, p in r["posts"].items() if p.get("sending") and k != key):
+        most = config.tracker["timeout_seconds"] + RETRY          # no call of it takes longer
+        if any(now - p["sending"] < most for k, p in r["posts"].items() if p.get("sending") and k != key):
             return False                          # one from before that has no end was stopped half way: it counts as told
         if key in r["posts"]:
             if r["posts"][key].get("done"):

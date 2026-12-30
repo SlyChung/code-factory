@@ -925,16 +925,17 @@ def _file(config, did, now):
         if d.get("let_in"):                       # his yes was to that text, and holds for it
             _now(config, did, d["state"], state="accepted", package=None)
         else:
-            _now(config, did, d["state"], state="new", digest=None, package=None)
+            _now(config, did, d["state"], state="new", digest=None, bare=None, lined=None, package=None)
         return "not delivered: the copy kept is not the document that was fetched; it is fetched again"
     at = _local(config, now)
     base = mailnames.build(at.strftime("%Y-%m-%d"), name_of(config), "document-%s" % did)[:-3]
     name, n = base, 2
     if d["state"] == "filing":                    # stopped before the letter was there: the same package, made whole
         name = d["package"]
-    while d["state"] != "filing" and any(os.path.lexists(os.path.join(f, name + end)) for f in (box, done) for end in ("", ".md")):
+    used = d.get("used") or []                    # a letter taken out had its order: the loop makes none for that name again
+    while d["state"] != "filing" and (name in used or any(os.path.lexists(os.path.join(f, name + end)) for f in (box, done) for end in ("", ".md"))):
         name, n = "%s-%d" % (base, n), n + 1
-    if not _now(config, did, d["state"], state="filing", package=name):
+    if not _now(config, did, d["state"], state="filing", package=name, used=used if name in used else used + [name]):
         return None
     inside = os.path.join(box, name, DOCUMENT)
     _put(inside, data)

@@ -920,6 +920,32 @@ class AnotherAgents(Delivered):
                         self.look(NOW + n * LOOK)
                     self.assertEqual((len(self.letters()), self.state("d2")), (2, "filed"))
 
+    def test_one_with_the_kits_line_in_it_whose_kept_copy_is_gone_is_fetched_again(self):
+        self.settings(self.owners, trackers.INBOX + REFUSE)
+        real = self.T.ask
+
+        def ask(config, session, op, given):
+            got = real(config, session, op, given)
+            if op == config.tracker.get("refuse"):
+                self.far.tasks[0]["notes"] += "\n\n" + given["line"] + "\n"
+            return got
+        with mock.patch.object(self.T, "ask", ask):
+            self.task()
+            self.look()
+            self.says("refuse", "d1", "--why", "it names no page", kind="vault")
+            self.look(NOW + LOOK)
+            self.far.tasks[0]["notes"] = self.far.tasks[0]["notes"].replace("nine", "ten")
+            for n in (2, 3):
+                self.look(NOW + n * LOOK)
+            self.assertEqual(self.state("d2"), "filed")
+            for name in [n for n in self.letters() if n[:-3] == self.D.read(self.config())["deliveries"]["d2"]["package"]]:
+                os.rename(os.path.join(self.box(), name), os.path.join(self.root, name))
+                os.rename(os.path.join(self.box(), name[:-3]), os.path.join(self.root, name[:-3]))
+            os.unlink(self.D._doc_path(self.config(), "d2"))
+            for n in range(4, 9):
+                self.look(NOW + n * LOOK)
+            self.assertEqual((len(self.letters()), self.state("d2")), (2, "filed"))
+
     def test_a_letter_taken_out_is_delivered_again_though_its_task_is_closed(self):
         self.test_a_letter_a_way_back_took_out_is_delivered_again(closed=True)
 
@@ -1040,6 +1066,7 @@ class AnotherAgents(Delivered):
         for n in (2, 3, 4, 5):
             self.look(NOW + n * LOOK)
         self.assertEqual((self.document(), self.state(), len(self.letters())), (DOC.encode(), "filed", 1))
+        self.assertNotEqual(self.letters(), [first], "the loop makes no order for a letter it had one for")
 
     def test_his_no_to_anothers_is_none_to_the_same_text_of_his_own(self):
         self.task(by="Eve Else")

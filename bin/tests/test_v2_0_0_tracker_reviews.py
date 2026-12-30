@@ -421,6 +421,8 @@ class TheThirdReview(Base):
         with tracker.record(self.config) as r:
             r["posts"]["progress day-1"]["sending"] = NOW      # as a kill leaves it
         self.assertFalse(tracker.want_progress(self.config, "day-2", "New.", NOW + 60))
+        self.config.tracker["timeout_seconds"] = 600
+        self.assertFalse(tracker.want_progress(self.config, "day-2", "New.", NOW + 599), "the call may take this long")
         self.assertTrue(tracker.want_progress(self.config, "day-2", "New.", NOW + HOUR))
 
     def test_only_the_tracker_s_own_no_lets_one_go(self):
