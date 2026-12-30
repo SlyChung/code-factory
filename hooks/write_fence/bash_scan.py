@@ -735,7 +735,6 @@ WRAPPERS_WITH_OPTIONS = {
     "timeout": {"-s", "-k", "--signal", "--kill-after"},
     "stdbuf": {"-i", "-o", "-e"},
     "nohup": set(),
-    "flock": {"-w", "--timeout", "-E", "--conflict-exit-code"},
     "setsid": set(),
     "time": set(),
     "command": set(),
@@ -744,6 +743,10 @@ WRAPPERS_WITH_OPTIONS = {
     "unbuffer": set(),
     "watch": {"-n", "-d", "--interval"},
 }
+
+FLOCK_VALUED = {"-w", "--timeout", "--wait", "-E", "--conflict-exit-code"}
+FLOCK_PLAIN = {"-s", "--shared", "-x", "-e", "--exclusive", "-u", "--unlock", "-n", "--nb", "--nonblock", "-o", "--close", "-F", "--no-fork",
+               "--verbose", "-xn", "-nx", "-sn", "-en", "-h", "--help", "-V", "--version", "--"}
 
 WRITE_TOKENS = re.compile(
     r"(\.write|writelines|write_text|write_bytes|\bunlink\b|\bremove\b|rmtree|\brename\b|\breplace\(|\bmove\b|"
@@ -870,7 +873,12 @@ class Scanner:
         self.assigned = None
 
         if name == "flock":                                  # its options, its lock file, then what it runs
-            args = self.strip_wrapper(name, args)
+            while args and args[0].raw.startswith("-"):
+                raw = args[0].raw
+                if raw not in FLOCK_VALUED and raw not in FLOCK_PLAIN and raw.partition("=")[0] not in FLOCK_VALUED:
+                    self.unresolve("exec", "flock with `%s`, which the fence does not read" % raw)
+                    return cwd
+                args = args[2 if raw in FLOCK_VALUED else 1:]
             if args:
                 self.record("create", args[0], cwd, "flock lock file")
             if len(args) > 2 and args[1].raw in ("-c", "--command"):

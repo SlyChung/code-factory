@@ -168,3 +168,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30 v2.0.0 part 2, K2 and K3, the twenty-fifth review (3 findings, all real, 1 test and 4 fence checks failing before the fixes):
   an environment whose Python hangs is ended on macOS too; a page whose change the permission classifier refused is no `page false` fault
   once its letter is filed; the fence reads what `flock` runs (the count is 3,352).
+- 2026-12-30 v2.0.0 part 2, K2 and K3, the twenty-sixth review (2 findings, both real, 1 test and 4 fence checks failing before the fixes):
+  a line that did not go in keeps no session on the versions of before; the fence reads every option of `flock` that it knows, and
+  refuses one it does not (the count is 3,358).

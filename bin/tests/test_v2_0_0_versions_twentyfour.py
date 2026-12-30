@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v2.0.0 (part 2, K2): what the twenty-fourth and twenty-fifth reviews of the versions found.
+"""v2.0.0 (part 2, K2): what the twenty-fourth to twenty-sixth reviews of the versions found.
 
     python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_versions_twentyfour.py'
 """
@@ -35,6 +35,17 @@ class ASession(Held.Session):
         self.asked("clock==2.0", "--why", "a")
         with mock.patch.object(versions, "tidy", lambda *a: self.fail("it holds the lock")):
             versions.versions_pass(self.config(), NOW, start=lambda c: None, running=lambda s: False)
+
+    def test_a_line_that_did_not_go_in_keeps_no_session_on_the_versions_of_before(self):
+        import typist
+        self.asked("clock==2.0", "--why", "a")
+        for got, want in ((typist.SUBMITTED, []), (typist.UNREAD, ["builders"])):
+            with mock.patch.multiple(typist, running=lambda s: True, has_claude=lambda s: True, gate_open=lambda *a: True,
+                                     line=lambda *a, **k: (got, "")):
+                typist.write_ledger(self.config(), "builders", {})
+                self.assertEqual(typist.send(self.config(), "builders", "a line", now=NOW)[0], got)
+            self.turn()
+            self.assertEqual(self.restarted, want)
 
 
 class ReviewTwentyFour(Made):

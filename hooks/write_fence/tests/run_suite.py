@@ -702,11 +702,12 @@ def review_43b_owner_shell():
                           ("pip-sync", "pip-sync requirements.txt"), ("piptools sync", "python -m piptools sync"),
                           ("time -p", "time -p pip install numpy"), ("time -p of a group", "time -p -- { pip install numpy; }"),
                           ("an option's value that is run", "conda -n run install numpy"), ("poetry's too", "poetry -C run add numpy"),
-                          ("flock", "flock -w 9 %s/l pip install numpy" % TMP), ("flock -c", "flock %s/l -c 'pip install numpy'" % TMP),
+                          ("flock --wait", "flock --wait 9 %s/l pip install numpy" % TMP), ("flock", "flock -w 9 %s/l pip install numpy" % TMP), ("flock -c", "flock %s/l -c 'pip install numpy'" % TMP),
                           ("pixi add", "pixi add numpy"), ("ensurepip", "python -m ensurepip --upgrade"),
                           ("poetry config with a value", "poetry config cache-dir /srv")):
             B("v2.0.0 part 2: %s is refused [%s]" % (name, agent), agent, cmd, 2, "INSTALLS")
-        for name, cmd in (("pip list", "pip list"), ("pip show", "python -m pip show numpy"), ("conda list", "conda list -n toy_builders"),
+        B("v2.0.0 part 2: flock with an option the fence does not read is refused [%s]" % agent, agent, "flock -xw 9 %s/l ls" % TMP, 2, "UNRESOLVED")
+        for name, cmd in (("pip list", "pip list"), ("flock of a read", "flock -n --wait=9 %s/l ls" % TMP), ("pip show", "python -m pip show numpy"), ("conda list", "conda list -n toy_builders"),
                           ("a dry run", "pip install --dry-run numpy"),
                           ("a throwaway environment's own pip", TMP + "/try/bin/pip install numpy"),
                           ("poetry run a suite", "poetry run python -m pytest -k install tests"), ("uv run", "uv run python tool.py"),
@@ -3159,7 +3160,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           review_48b_disguised, review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3352
+CHECKS = 3358
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

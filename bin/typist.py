@@ -420,7 +420,6 @@ def send(config, stem, text, kind="line", now=None, enter_left=None, follow=Fals
     if enter_left is None:                        # the third round on #53: every caller, the gate's and the pace's
         enter_left = gate_open(config, now)
     led = read_ledger(config, stem)
-    led["typed"] = now                            # v2.0.0 (part 2, K2): no session is started again on a line that has just gone in
     left = led.get("unsent") or None
     if left and left.get("named"):
         found = box(capture("tmux", session + ":"))
@@ -440,6 +439,7 @@ def send(config, stem, text, kind="line", now=None, enter_left=None, follow=Fals
             if got != SUBMITTED:
                 return got, "its last line is still unsent (on Health): nothing more is typed into it"
             led.pop("unsent", None)
+            led["typed"] = now
             write_ledger(config, stem, led)
             if not follow:                        # the review of #53: never typed into the turn that line began
                 WENT_IN[session] = left.get("hash") if pasted(found) else digest(found)
@@ -452,6 +452,8 @@ def send(config, stem, text, kind="line", now=None, enter_left=None, follow=Fals
                            enter_left=enter_left, follow=follow)
     if outcome == UNREAD and detail == NO_BOX and s["blind"]:     # v20.4 (K2): judged by more than the drawing
         outcome, detail = blind(config, stem, session, text, lane, left, s, now)
+    if outcome in (SUBMITTED, WAITS, DISPUTED):
+        led["typed"] = now                        # v2.0.0 (part 2, K2): no session is started again on a line that has just gone in
     if outcome in (SUBMITTED, WAITS):
         led.pop("unsent", None)
     elif outcome == BUSY and left:                # the fifth round on #53: turned away by what is left there, the
