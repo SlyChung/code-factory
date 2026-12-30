@@ -35,7 +35,7 @@ class Desk(A.Answers):
         self.far = trackers.Tracker().start()
         self.addCleanup(self.far.stop)
         self.settings()
-        self.running, self.started, self.stopped = set(), [], []
+        self.running, self.started, self.stopped, self.holds = set(), [], [], "idle"
 
     def settings(self, more="", rest=""):
         text = '\n[agents.inspector]\ntype = "inspector"\ndir = "inspector"\n' + self.desk_table + rest
@@ -51,7 +51,8 @@ class Desk(A.Answers):
             self.started.append((stem, first))
             self.running.add(stem)
         got = self.D.desk_pass(self.config(), now, running=lambda s: s in self.running, start=start,
-                               stop=lambda s: (self.stopped.append(s), self.running.discard(s)), gate_shut=lambda: shut)
+                               stop=lambda s: (self.stopped.append(s), self.running.discard(s)), gate_shut=lambda: shut,
+                               holds=lambda s: self.holds)
         if post:
             self.T.flush(self.config(), now)
         return got
@@ -479,6 +480,24 @@ class TheSession(Desk):
         self.turn(NOW + 41 * MIN)
         self.assertNotIn("session", self.D.read(self.config()))
         self.assertEqual(self.stopped, ["desk", "desk"], "and nothing of it is left behind")
+
+    def test_a_program_of_the_owners_in_its_session_is_left_alone(self):
+        for holds, ended in (("other", []), (None, []), ("idle", ["desk"])):
+            with self.subTest(holds=holds):
+                self.running, self.started, self.stopped, self.holds = set(), [], [], holds
+                with self.D.record(self.config()) as r:
+                    r.clear()
+                    r.update(session={"since": NOW, "name": self.config().session("desk")}, deliveries={}, items={})
+                for m in (5, 6):
+                    self.turn(NOW + m * MIN)
+                self.assertNotIn("session", self.D.read(self.config()))
+                self.assertEqual(self.stopped, ended)
+        import agentup
+        with mock.patch.object(agentup, "states", lambda: {"shop-desk": agentup.OTHER}), mock.patch("subprocess.run") as run:
+            self.D._end("shop-desk")
+            run.assert_not_called()
+            self.D._end("shop-old")
+            run.assert_called_once()
 
     def test_a_watcher_that_ends_while_it_starts_one_leaves_none_behind(self):
         class Killed(BaseException):

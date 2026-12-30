@@ -260,6 +260,12 @@ def want_notice(config, key, title, text, now=None, same=False, uncut=None):
             post["uncut"] = uncut
 
 
+def tell(config, text):
+    """Something for the owner's next letter alone."""
+    with record(config) as r:
+        r.setdefault("tell", []).append(text)
+
+
 def has(config, key):
     """Whether a notice of this key is on the record; one that cannot be read is Health's, and is taken to hold it."""
     try:

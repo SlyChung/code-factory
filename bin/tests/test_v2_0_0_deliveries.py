@@ -250,6 +250,27 @@ class TheOwners(Delivered):
 
 
 class TheVaultsWord(Delivered):
+    def test_its_words_reach_him_by_letter_where_the_tracker_brings_no_documents_now(self):
+        box = os.path.join(self.root, "mail", "owner")
+        for tracker in (True, False):
+            with self.subTest(tracker=tracker):
+                self.settings(self.owners, trackers.INBOX)
+                self.anew()
+                self.far.tasks[:] = []
+                self.task()
+                self.look()
+                had = set(os.listdir(box))
+                self.tables = tracker
+                K.Desk.settings(self, self.owners if tracker else "")
+                self.assertEqual((self.T.is_set(self.config()), self.T._delivers(self.config())), (tracker, False))
+                self.says("refuse", "d1", "--why", "it names no page", kind="vault")
+                for n in (1, 2, 3):
+                    self.look(NOW + n * LOOK)
+                new = [n for n in os.listdir(box) if n not in had]
+                self.assertEqual((len(new), self.state()), (1, "refused"))
+                with open(os.path.join(box, new[0])) as h:
+                    self.assertIn("cannot use its form: it names no page", h.read())
+
     def test_it_has_it_and_the_task_closes_with_one_line(self):
         self.task()
         self.look()

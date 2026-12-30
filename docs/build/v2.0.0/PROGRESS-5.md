@@ -348,3 +348,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   desk's start. Decided: an order not applied yet may be named, for the vault's word is that it has the document. 3 new tests, each
   failing on the code before. Desk 67, deliveries 110, the MCP server's 118, tracker 187, the watcher's 24 and the usage check's 62,
   halt clocks 16, all passed.
+- 2026-12-30 K2 and K4, the twenty-ninth review: 2 findings, both real and fixed. The vault's words on a document it sent back reach
+  the owner by letter where the tracker brings no documents any more; a program of the owner's in the desk's session is left alone.
+  2 new tests, each failing on the code before. Desk 68, deliveries 111, the MCP server's 118, tracker 187, the watcher's 24, the
+  usage check's 62, halt clocks 16, all passed.

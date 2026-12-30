@@ -452,6 +452,19 @@ def _say(config, got, now_, words, now):
 
 # ---------------------------------------------------------------- the watcher's pass
 
+def _by_letter(config, got):
+    """The vault's words on a document it sent back, where the tracker brings no documents any more: in his next letter."""
+    out = []
+    for did, d in got["deliveries"].items() if not tracker._delivers(config) else ():
+        if d["state"] == "refusing" or d["state"] == "refused" and not d.get("said"):
+            tracker.tell(config, "## The vault sent a document back\n\n%s: \"%s\" went to the vault, which cannot use its form: %s\n\nThe tracker brings no "
+                         "documents now, so this is not on its task." % (did, _short(d["title"]) or "no title", d["words"]))
+            d.pop("unheard", None)
+            d.update(state="refused", said=True)
+            out.append(("desk", "%s: sent back, by letter" % did))
+    return out
+
+
 def staffed(config):
     """Whether a desk words what goes out: there is one, the kit starts agents, and a tracker is there to post it on."""
     return bool(getattr(config, "desk_stem", None) in config.on_demand() and tracker.is_set(config))
@@ -485,6 +498,7 @@ def keep_up(config, now, broke=None):
     late = lambda t: mine or _past(config, t, "wait_minutes", now)  # noqa: E731
     out, broke = [], [] if broke is None else broke
     with record(config) as got:
+        out += _by_letter(config, got)
         here = items(config, got, broke)
         unread = {kind for kinds, _ in broke for kind in kinds}       # what was up of these stays as it is
         for key in [k for k in got["items"] if k not in here and k.startswith("vault ")]:       # its goal has another name, or a goal took it: the same note
@@ -540,7 +554,10 @@ def prompt(config):
 
 
 def _end(name):
+    import agentup
     import subprocess
+    if agentup.states().get(name) == agentup.OTHER:
+        return                                    # a program of the owner's there now
     subprocess.run(["tmux", "kill-session", "-t", "=" + name], capture_output=True, timeout=20)
 
 
@@ -553,7 +570,7 @@ def desk_pass(config, now, **with_):
     return out
 
 
-def _pass(config, now, broke, running=None, start=None, stop=None, gate_shut=None, end=_end):
+def _pass(config, now, broke, running=None, start=None, stop=None, gate_shut=None, end=_end, holds=None):
     """The watcher's, every turn, gated or not (the gate holds the desk's session, never a notice). -> [(who, a line)]"""
     out, stem = keep_up(config, now, broke), getattr(config, "desk_stem", None)
     none = stem is None or stem not in config.on_demand()
@@ -569,8 +586,8 @@ def _pass(config, now, broke, running=None, start=None, stop=None, gate_shut=Non
     import agentup
     import fleetwatch
     import floor
-    running = running or (lambda s: fleetwatch.fresh().is_running(config, s) or floor.session_holds(config, s) in (
-        agentup.CLAUDE, agentup.STOPPED))
+    holds = holds or (lambda s: floor.session_holds(config, s))
+    running = running or (lambda s: fleetwatch.fresh().is_running(config, s) or holds(s) in (agentup.CLAUDE, agentup.STOPPED))
     start = start or (lambda s, first: floor.session_start(config, s, first))
     stop = stop or (lambda s: floor.session_stop(config, s))
     gate_shut = gate_shut or (lambda: fleetwatch.starts_held(config, now))
@@ -587,7 +604,8 @@ def _pass(config, now, broke, running=None, start=None, stop=None, gate_shut=Non
                 with record(config) as r:
                     r["session"] = dict(cur, missed=missed)
             return out
-        stop(stem)                                # one that was not found too: nothing of it is left behind
+        if up or holds(stem) == agentup.IDLE:     # the empty shell of one that went down too; never a program of the owner's
+            stop(stem)
         with record(config) as r:
             r.pop("session", None)
             # it left something that was there when it began, or that it was shown; what came as it ended is the next one's
