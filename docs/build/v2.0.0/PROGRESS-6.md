@@ -159,3 +159,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   MCP server's secret, and a plan whose Python lacks `mcp` is refused; loops, arrays and variables with several values are followed;
   another factory's data folder, sessions of its own naming and only the ports it serves are closed; a room named as the watcher, a
   tools folder in a room, a space behind a link and a `[tracker]` this kit cannot serve are refused.
+- 2026-12-30 part 6, K2, review 5: 13 findings, all fixed, each test failing first (20 checks of the fence, 6 tests and 1 longer). In a command,
+  what only the shell can tell counts as any name, and what is too wide to judge is refused, so the rule no longer waits for the next
+  spelling. The timer starts a dead millwright also before there is a usage meter; a long step ends with a letter to him; the
+  vault, the mail, the tools and the data folder are apart; a folder two factories share is closed to neither.

@@ -3108,7 +3108,7 @@ def v2_0_0_reach():
                 '[monitor]\nenabled = false\ntmux_session = "fleet-monitor"\n')
     os.makedirs(os.path.join(SB, "two"), exist_ok=True)
     with open(os.path.join(SB, "two", "factory.toml"), "w") as h:           # its MCP server on the usual port
-        h.write('[project]\nname = "Two"\nroot = "."\ndata_dir = "%s"\n[mcp]\nenabled = true\n[monitor]\nenabled = false\n' % bigdata)
+        h.write('[project]\nname = "Two"\nroot = "."\ndata_dir = "%s"\n[layout]\ncorrespondence = "$HOME/../two-mail"\n[mcp]\nenabled = true\n[monitor]\nenabled = false\n' % bigdata)
     shared = os.path.join(SB, "shared")                 # a second folder of a room of theirs
     os.makedirs(shared)
     toml = os.path.join(theirs, "factory.toml")
@@ -3176,7 +3176,14 @@ def v2_0_0_reach():
                 "for f in ../../oth*/shop/*; do cat \"$f\"; done", "for f in ../../*/shop/*; do cat \"$f\"; done",
                 "X=../../oth*/shop/a.md; cat $X", "for d in other; do cat ../../$d/shop/a.md; done", "A=(till other); cat ../../${A[1]}/shop/a.md",
                 "for a in till x; do for b in shop other; do cat ../../$b/shop/a.md; done; done", "cat ../../{oth*,none}/shop/a.md",
-                "tmux capture-pane -p -t fleet-monitor", "cat %s/x" % bigdata):
+                "tmux capture-pane -p -t fleet-monitor", "cat %s/x" % bigdata,
+                # the fifth: what only the shell can tell is any name; past a limit it is refused
+                "S=other-vault; tmux capture-pane -p -t $S", "S=other-vault; tmux capture-pane -p -t \"$S\"", "tmux capture-pane -p -t $S",
+                "P=9471; curl http://localhost:$P/", "for p in 9471 9472; do curl localhost:$p; done", "cd ../..; for d in *; do cat $d/shop/a.md; done",
+                "cat < ../../oth*/shop/a.md", "wc -l < ../../oth*/shop/a.md", "cat ../../$(echo other)/shop/a.md", "cat ../../`echo other`/shop/a.md",
+                "cat ../../$X/shop/a.md", "for d in %s other; do cat ../../$d/shop/a.md; done" % " ".join("a%d" % n for n in range(600)),
+                "python3 -c \"import http.client as h; h.HTTPConnection('localhost', port=9471)\"", "psql -h localhost -p 9471",
+                "cat %s/two-mail/x" % SB):
         B("reach: %s" % cmd, b, cmd, 2, "REACH", cwd=P(b), **at)
     for cmd in ("cat notes.md", "cat ../../otherwise/a.md", "ls %s" % SB, "curl http://localhost:9473/", "git status",
                 "echo other", "ls %s/till/**/*.md" % P(b), "ls ../builders/till/**/*.md", "curl http://example.invalid:9471/", "head -n 9471 notes.md",
@@ -3184,7 +3191,8 @@ def v2_0_0_reach():
                 "cat %s/other.md" % SB, "cat %s.bak/a.md" % theirs, "rm -rf till", "make -C till all",
                 "cat > till/a.js <<'EOF'\n/**\n * words\n */\nEOF", "grep -n '/**' notes.md", "cat till%s/x" % theirs,
                 "git commit -m 'read app%s once' -- notes.md" % closed.replace(" ", "_"), "D=till; ls $D/x", "for f in till/*; do cat \"$f\"; done",
-                "curl http://localhost:8766/"):
+                "curl http://localhost:8766/", "tmux capture-pane -p -t $TMUX_PANE", "for f in $(ls till); do cat till/$f; done",
+                "cat till/$X/a.md", "cat till/*", "echo $((9 + 1))"):
         B("reach: as before: %s" % cmd, b, cmd, 0, cwd=P(b), **at)
     B("reach: with neither, nothing is closed", b, "cat %s/shop/a.md" % theirs, 0, cwd=P(b))
     set_window({"release": "v99", "agent": "millwright", "paths": [os.path.join(theirs, "a.md")], "expires_at": time.time() + 3600})
@@ -3226,7 +3234,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_put_together)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3410
+CHECKS = 3430
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

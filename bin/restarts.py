@@ -386,10 +386,10 @@ def go_on_prompt(config, stem):
         import board
         import fleetwatch
         import together
+        if stem == repair.millwright(config) and together.going(config) and not together.held_by_usage(config, time.time()):
+            return together.JOB                   # v2.0.0 (part 6, K2): the list it is at
         if fleetwatch.gate_is_shut(config, time.time()):
             return None
-        if stem == repair.millwright(config) and together.going(config):       # v2.0.0 (part 6, K2): the list it is at
-            return together.JOB
         if not board.exists(config.vault_dir):
             return None
         rec = board.load(config.vault_dir)

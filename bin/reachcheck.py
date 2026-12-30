@@ -27,7 +27,10 @@ WALK = 400000                            # files looked at in one folder
 BIG = 1024 * 1024                        # bytes of a file read
 RUNS = (".py", ".pyi", ".pyx", ".sh", ".bash", ".zsh", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".rb", ".pl", ".go", ".rs",
         ".c", ".h", ".cc", ".cpp", ".hpp", ".java", ".kt", ".sql", ".toml", ".cfg", ".ini", ".conf", ".json", ".yml", ".yaml",
-        ".xml", ".mk", ".cmake", ".gradle", ".service", ".timer", ".cron", ".properties", ".pth", ".egg-link", ".lua", ".r", ".jl")
+        ".xml", ".mk", ".cmake", ".gradle", ".service", ".timer", ".cron", ".properties", ".pth", ".egg-link", ".lua", ".r", ".jl",
+        ".ipynb", ".php", ".tf", ".html", ".htm", ".vue", ".svelte", ".css", ".csh", ".fish", ".ksh", ".ps1", ".bat", ".cmd", ".scala",
+        ".swift", ".cs", ".fs", ".m", ".mm", ".dart", ".ex", ".exs", ".erl", ".hs", ".clj", ".groovy", ".nix", ".awk", ".sed", ".proto",
+        ".graphql", ".hcl", ".j2", ".tmpl", ".in")
 NAMED = ("makefile", "gnumakefile", "dockerfile", "justfile", "procfile", "rakefile", "gemfile", "crontab", "tox.ini",
          "deploy_crontab.txt", ".envrc", ".npmrc", ".gitmodules", ".mcp.json")
 COMPILED = (".so", ".dylib", ".dll", ".pyc", ".a", ".o", ".jar", ".class", ".wasm", ".exe")
@@ -66,7 +69,7 @@ def names(found, text):
 def runs(path):
     """Whether a file is one a program is, or is set up by."""
     name = os.path.basename(path).lower()
-    if name.endswith(RUNS) or name in NAMED or name.startswith(("dockerfile", "makefile")):
+    if name.endswith(RUNS) or name in NAMED or name.startswith(("dockerfile", "makefile", "requirements", "constraints")):
         return True
     try:
         return bool(os.stat(path).st_mode & 0o111) or "/.git/hooks/" in path or path.endswith(
@@ -126,7 +129,7 @@ class Seen:
     def folder(self, where, top, wanted, skip=()):
         """A folder's links, and the files `wanted` picks."""
         paths, blind, more = walk(top, skip)
-        self.compiled = 0
+        self.compiled = unread = 0
         for path in paths:
             if path.endswith("/.git/config"):        # git's objects are not walked: whose others it reads is
                 borrowed = os.path.join(os.path.dirname(path), "objects", "info", "alternates")
@@ -141,9 +144,13 @@ class Seen:
                 self.compiled += 1
             elif wanted(path):
                 self.text(where, path, top)
+            elif not os.path.islink(path) and "/.git/" not in path:
+                unread += 1
         self.blind += ["%s: the folder %s cannot be read" % (where, b) for b in blind]
         if more:
             self.blind.append("%s: %s holds over %d files: the rest are not looked at" % (where, top, WALK))
+        if unread:
+            self.blind.append("%s: %d other files in %s (text, tables, pictures, libraries) are not read" % (where, unread, top))
         if self.compiled:
             self.blind.append("%s: %d compiled files in %s are not read" % (where, self.compiled, top))
 

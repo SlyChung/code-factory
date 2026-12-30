@@ -11,25 +11,29 @@ each folder the command runs in. What a program works out as it runs is past wha
 import fnmatch
 import glob
 import ipaddress
-import itertools
 import json
 import os
 import re
 import socket
 import tomllib
 
-GLOBS = 2000                              # names on the disk a wildcard is followed to
+GLOBS = 20000                             # names on the disk a wildcard is followed to
 TOOL_PATHS = {"Read": "file_path", "Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", "LS": "path",
               "NotebookEdit": "notebook_path", "NotebookRead": "notebook_path", "Grep": "path", "Glob": "path"}
 WORDS = re.compile(r"[\s=:;|&<>(),`@]+")
 END = r"(?![\w-]|\.[\w-])"                # where a path's name ends: /srv/old is no part of /srv/old.bak
 GOES_DOWN_NOT = ("cd", "pushd", "popd", "ls", "dir", "echo", "printf", "pwd", "stat", "test", "[", "[[", "mkdir", "dirname", "basename",
                  "realpath", "readlink", "file", "which")       # given a folder, these leave what is in it alone
-ANYTHING = {"/*", "/**", "/**/", "**", "*"}      # a comment's opening, a pattern for all: no place is named
-FILLED = 200
+ANYTHING = {"/*", "/**", "/**/"}          # a comment's opening: no place is named
+UNKNOWN = re.compile(r"\$\([^()]*\)|`[^`]*`|\$\{[^}]*\}|\$\w+")       # what only the shell can say: any name
+FILLED = 500                              # values one word may take
 VARIABLE = re.compile(r"\$(?:\{(\w+)(?:\[[^\]]*\])?\}|(\w+))")
-BASES = 40                                # folders one command names, from each of which its other words are read
+BASES = 100                               # folders one command names, from each of which its other words are read
 HOST = re.compile(r"(\[?[0-9a-fA-F:]*::[0-9a-fA-F:.]*\]?|[\w.-]*)(:|,\s*|\s+)$")      # what stands before a port
+
+
+class TooWide(Exception):
+    """More than can be judged here: refused, not let through."""
 
 
 def under(path, base):
@@ -113,8 +117,8 @@ def session_names(slug, data):
 
 
 def places(slug, entry, data):
-    """[(path, what)] of one other factory."""
-    root, what = entry["root"], "the folder of another factory, %s" % slug
+    """[(path, what)] of one other factory: its folder, and each its settings name outside it, read as its own reader does."""
+    root, what = os.path.normpath(entry["root"]), "the folder of another factory, %s" % slug
     out = [(root, what)]
     if isinstance(entry.get("config"), str):
         out.append((os.path.dirname(entry["config"]), what))
@@ -123,13 +127,20 @@ def places(slug, entry, data):
         for a in (a for a in table(data, name).values() if isinstance(a, dict)):
             also = a.get("also_dirs") if isinstance(a.get("also_dirs"), list) else []
             folders += [d for d in [a.get("dir")] + also if isinstance(d, str)]
-    out += [(os.path.join(root, os.path.expanduser(f)), what) for f in folders if os.path.isabs(os.path.expanduser(f))
-            or f.startswith("..")]
-    return out
+    whole = [os.path.normpath(os.path.join(root, os.path.expanduser(os.path.expandvars(f)))) for f in folders]
+    return out + [(p, what) for p in whole if not under(p, root)]
 
 
-def of(config, kit=None):
-    """-> this factory's Reach."""
+def own_folders(config):
+    """Every folder this factory's own settings name."""
+    out = [config.vault_dir, config.correspondence, config.at_root(config.data_dir), config.at_root(config.layout["tools_dir"])]
+    return out + [config.at_root(d) for a in config.agents.values() for d in [a["dir"]] + a["also_dirs"]] + [
+        s["dir"] for s in config.spaces.values()]
+
+
+def of(config, kit=None, planned=False):
+    """-> this factory's Reach. One of its own folders that another factory names too (data they share) is not closed by that, unless
+    it is only planned (planned: bin/together.py asks before there is a factory)."""
     paths, ports, sessions = [(p, "closed in factory.toml ([reach] closed)") for p in config.closed], {}, []
     for slug, entry in others(config):
         data = settings_of(entry)
@@ -138,6 +149,9 @@ def of(config, kit=None):
             if type(port) is int and port not in [s["port"] for s in (config.monitor, config.mcp) if s.get("enabled")]:
                 ports[port] = "%s of another factory, %s" % ("the monitor" if service == "monitor" else "the MCP server", slug)
         sessions.append((slug,) + session_names(slug, data))
+    ours = [] if planned else [p for d in own_folders(config) for p in (os.path.normpath(d), os.path.realpath(d))]
+    paths = [(p, what) for n, (p, what) in enumerate(paths) if n < len(config.closed) or not any(under(q, o) for o in ours
+                                                                                                     for q in (p, os.path.realpath(p)))]
     seen, whole = set(), []
     for path, what in paths:                       # as it is written, and where it leads
         for p in (os.path.normpath(path), os.path.realpath(path)):
@@ -174,7 +188,9 @@ def glob_refusal(reach, form, p):
     for closed, what in reach.paths:
         if glob_reaches(p, closed):
             return "%s may name %s, %s" % (form, closed, what)
-    for got in itertools.islice(glob.iglob(p), GLOBS):
+    for n, got in enumerate(glob.iglob(p)):
+        if n >= GLOBS:
+            raise TooWide("%s names over %d files" % (form, GLOBS))
         why = path_refusal(reach, got)
         if why:
             return why
@@ -200,7 +216,7 @@ def is_here(host):
 
 def port_refusal(reach, bare):
     for port, whose in reach.ports.items():
-        if re.search(r"/dev/tcp/[^/\s]+/%d(?!\d)" % port, bare):
+        if re.search(r"/dev/tcp/[^/\s]+/%d(?!\d)|(?<![\w-])(?:-[pP]|--port|port)[\s=:]*%d(?!\d)" % (port, port), bare):
             return "port %d is %s" % (port, whose)
         for m in re.finditer(r"(?<!\d)%d(?!\d)" % port, bare):
             host = HOST.search(bare[:m.start()][-300:])
@@ -227,7 +243,9 @@ def filled(word, given):
         for w in out:
             m = next((m for m in VARIABLE.finditer(w) if (m.group(1) or m.group(2)) in given), None)
             now += [w[:m.start()] + v + w[m.end():] for v in given[m.group(1) or m.group(2)]] if m else [w]
-        out = list(dict.fromkeys(now))[:FILLED]
+        out = list(dict.fromkeys(now))
+        if len(out) > FILLED:
+            raise TooWide("%s takes over %d values" % (word, FILLED))
     return out
 
 
@@ -250,6 +268,13 @@ def path_refusal(reach, literal, recursive=False):
 
 
 def text_refusal(reach, command, folders, home, scan=None, expand=None):
+    try:
+        return judged(reach, command, folders, home, scan, expand)
+    except TooWide as problem:
+        return "what it names cannot all be judged: %s. Name less in one command" % problem
+
+
+def judged(reach, command, folders, home, scan, expand):
     """Why a command's text leads out of reach, or None. folders: where it runs."""
     text = re.sub(r"\\\n", "", command)
     bare = re.sub(r"['\"\\]", "", text)
@@ -257,7 +282,12 @@ def text_refusal(reach, command, folders, home, scan=None, expand=None):
     bare = re.sub(r"(?<![\w$/.~])~[A-Za-z_][\w.-]*(?=/|\s|$)", lambda m: os.path.expanduser(m.group(0)), bare)      # ~somebody/
     folders = list(dict.fromkeys(f for f in folders if f))
     given = values_in(bare)
-    whole = [v for w in bare.split() for v in filled(w, given)]
+    open_ = re.sub(r"\$\([^()]*\)|`[^`]*`", "*", bare)            # what a command inside it prints: any name
+    whole = [v for w in dict.fromkeys(bare.split()) for v in filled(w, given)]
+    unknown = {UNKNOWN.sub("*", w) for w in whole if UNKNOWN.search(re.sub(r"\$\{?(?:OLD)?PWD\b\}?", "", w))}
+    unknown |= {v for w in set(open_.split()) - set(bare.split()) for v in filled(w, given)}
+    unknown = {w for w in unknown if "/" in w}               # one with nothing round it says nothing of where it leads
+    whole += sorted(unknown)
     for closed, what in reach.paths:                                          # one with a space in it too
         for said in [bare] + [w for w in whole if "$" not in w]:
             for at in mentions(said, closed):
@@ -275,13 +305,17 @@ def text_refusal(reach, command, folders, home, scan=None, expand=None):
                 some += expand(w)
             except Exception:                                # too many to work out: it is judged as it is written
                 pass
-    globs = {f for a in args + [v for vs in given.values() for g in vs for v in filled(g, given)] if not re.search(r"\s", a)
+    globs = {f for a in args + [p for w in unknown for p in [w] + WORDS.split(w)] + [v for vs in given.values() for g in vs for v in filled(g, given)] if not re.search(r"\s", a)
              for f in forms_of(a)} - ANYTHING     # a pattern of a command's, a loop's or a variable's, no prose
     words = dict.fromkeys(args + [part for w in whole for part in [w] + WORDS.split(w) if part])
     forms = list(dict.fromkeys(f for w in words for f in forms_of(w)))
     if any(form.strip("/.") for form in forms):          # tar -C there, git -C there, pushd there: the rest is read from there too
-        folders = list(dict.fromkeys(folders + [p for form in forms for f in folders for p in [os.path.normpath(os.path.join(f, form))]
-                                                if form != "/" and "\0" not in p and os.path.isdir(p)]))[:len(folders) + BASES]
+        climbs = any(".." in form for form in forms)
+        bases = [p for p in dict.fromkeys(os.path.normpath(os.path.join(f, form)) for form in forms if form != "/" and "\0" not in form for f in folders)
+                 if os.path.isdir(p) and (climbs or reach.held_below(os.path.realpath(p)))]          # from any other nothing is reached
+        if len(bases) > BASES:
+            raise TooWide("it names over %d folders" % BASES)
+        folders = list(dict.fromkeys(folders + bases))
     for form in forms:
         wild = any(c in form for c in "*?[")
         for folder in folders if not wild or form in globs else []:
@@ -294,6 +328,10 @@ def text_refusal(reach, command, folders, home, scan=None, expand=None):
                 return why
     for a in getattr(scan, "accesses", None) or []:
         git = re.match(r"git (?!clean |rm |stash )", a.note)       # a commit in a repository that holds one goes into none
+        if any(c in a.path for c in "*?[") and a.path not in ANYTHING:                  # a redirection's, that the shell opens where one name fits
+            why = glob_refusal(reach, a.path, a.path)
+            if why:
+                return why
         why = path_refusal(reach, a.path, not git and (a.recursive or a.operation in ("search", "delete", "modify")))
         if why:
             return why
@@ -306,15 +344,23 @@ def text_refusal(reach, command, folders, home, scan=None, expand=None):
                     why = path_refusal(reach, p, True)
                     if why:
                         return why
-    why = port_refusal(reach, bare)
-    if why:
-        return why
-    for c in getattr(scan, "commands", None) or []:
-        if c.name == "tmux":
-            why = session_refusal(reach, c.args)
-            if why:
-                return why
+    for said in [bare] + [" ".join(filled(w, {k: [v] for k, v in chosen.items()})[0] for w in bare.split()) for chosen in one_each(given)]:
+        why = port_refusal(reach, said)
+        for part in re.split(r"[;&|\n()]+", said) if not why else []:
+            words = part.split()
+            at = next((n for n, w in enumerate(words) if os.path.basename(w) == "tmux"), None)
+            why = why or at is not None and session_refusal(reach, words[at + 1:])
+        if why:
+            return why
     return None
+
+
+def one_each(given):
+    """The variables with one value each, every value in turn: for what is judged by a whole command, a port or a session."""
+    most = max([len(v) for v in given.values()] or [0])
+    if most > FILLED:
+        raise TooWide("a variable takes over %d values" % FILLED)
+    return [{k: v[min(n, len(v) - 1)] for k, v in given.items() if v} for n in range(most)]
 
 
 def session_refusal(reach, args):
@@ -325,8 +371,10 @@ def session_refusal(reach, args):
             continue
         for i in (i for i, c in enumerate(a) if c in "ts" and re.fullmatch(r"-[A-Za-z]*", a[:i])):
             name = (a[i + 1:] or (args[n + 1] if n + 1 < len(args) else "")).lstrip("=").split(":")[0]
-            if not name:
+            if not name or name in ("$TMUX_PANE", "${TMUX_PANE}"):       # its own
                 continue
+            if UNKNOWN.search(name) and reach.sessions and not (reach.own_prefix and name.startswith(reach.own_prefix)):
+                return "%s is a session only the shell can tell, which may be another factory's: name it" % name
             longer = [p for _, p, _ in reach.sessions if p.startswith(reach.own_prefix)]      # toyworks-two- beside toyworks-
             if reach.own_prefix and name.startswith(reach.own_prefix) and not any(name.startswith(p) for p in longer):
                 continue

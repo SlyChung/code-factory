@@ -323,6 +323,12 @@ def going(config):
     return bool(st and st.get("begun") and not st.get("ended"))
 
 
+def held_by_usage(config, now):
+    """Whether the usage gate holds the millwright: not while no session has written a meter yet, as in a factory just begun."""
+    import fleetwatch
+    return os.path.exists(config.at_root(config.gate["meter_file"])) and fleetwatch.gate_is_shut(config, now)
+
+
 def waiting(config):
     """Whether a step is asked for that the kit has not done."""
     st = read_state(config)
@@ -368,10 +374,21 @@ def session_clash(config, sessions):
     return out
 
 
+def release_refusals(release, kit=KIT):
+    import fleetkit
+    out = []
+    if not fleetkit.RELEASE.match(release):
+        out.append("this kit installs no release named %s" % release)
+    elif fleetkit.git_ok("rev-parse", "--verify", "--quiet", "refs/tags/%s^{commit}" % release).returncode:
+        out.append("the kit at %s has no release %s (git -C %s fetch --tags)" % (kit, release, kit))
+    elif fleetkit.git_ok("cat-file", "-e", "refs/tags/%s:bin/together.py" % release).returncode:
+        out.append("the release %s is from before `factory put-together`, and cannot be installed by it" % release)
+    return out
+
+
 def refusals(plan, sessions=None, free=None, envs=None, kit=KIT):
     """Everything that stands against a plan nothing has been done of yet. -> [why]."""
     import fleetagent
-    import fleetkit
     import reach
     import rehearsal
     config, out = plan.config, []
@@ -382,10 +399,7 @@ def refusals(plan, sessions=None, free=None, envs=None, kit=KIT):
     out += folder_refusals(plan)
     if not PLAIN.match(kit):
         out.append("the kit is in %s, which a timer's line cannot carry (letters, digits and _ . / - only)" % kit)
-    if not fleetkit.RELEASE.match(plan.release):
-        out.append("this kit installs no release named %s" % plan.release)
-    elif fleetkit.git_ok("rev-parse", "--verify", "--quiet", "refs/tags/%s^{commit}" % plan.release).returncode:
-        out.append("the kit at %s has no release %s (git -C %s fetch --tags)" % (kit, plan.release, kit))
+    out += release_refusals(plan.release, kit)
     try:
         for slug, entry in reach.others(config):
             if rehearsal.nested(entry["root"], plan.root):
@@ -401,7 +415,7 @@ def refusals(plan, sessions=None, free=None, envs=None, kit=KIT):
         if taken:
             out.append("a factory is registered as %s already, at %s: give the plan another project.slug" % (config.slug, taken.get("root")))
         out += session_clash(config, rehearsal.tmux_sessions() if sessions is None else sessions)
-        closed = reach.of(config, kit)
+        closed = reach.of(config, kit, planned=True)
         for what, path in [("the folder", plan.root), ("the kit", kit), ("the vault", config.vault_dir), ("the mail", config.correspondence),
                            ("factory.toml", plan.toml), ("the tools folder", config.at_root(config.layout["tools_dir"])),
                            ("the data folder", config.at_root(config.data_dir))] + [
@@ -475,7 +489,16 @@ def folder_refusals(plan):
         if not PLAIN.match(path):
             out.append("%s, %s, has a character a hook, an import or a timer's line cannot carry (letters, digits and _ . / - only)" % (
                 what, path))
+    apart = [("the vault", config.vault_dir), ("the mail", config.correspondence), ("the tools folder", tools),
+             ("the data folder", config.at_root(config.data_dir))]
+    factory = ("the factory folder", os.path.dirname(plan.toml))
+    for n, (what, path) in enumerate(apart):
+        for other, p in apart[n + 1:] + ([factory] if n < 2 else []):
+            if fleetagent.overlaps(os.path.realpath(path), os.path.realpath(p)):
+                out.append("%s, %s, and %s, %s, are one inside the other" % (what, path, other, p))
     for stem, a in config.agents.items():
+        if any(fleetagent.overlaps(os.path.realpath(config.at_root(d)), os.path.realpath(tools)) for d in [a["dir"]] + a["also_dirs"]):
+            out.append("the tools folder, %s, is in %s's, or the other way round: the kit's own records are no agent's" % (tools, stem))
         why = a["type"] == "trade" and fleetagent.name_refusal(config, stem)
         if why:
             out.append("the room %s: %s" % (stem, why))
@@ -597,14 +620,15 @@ def make_spaces(config, sources, kit=KIT):
             continue
         os.makedirs(os.path.dirname(path), exist_ok=True)
         if source:
-            part = path + ".part"                    # one stopped half way is no repository of the room's
+            part = os.path.join(folder(config), "clone")         # the kit's own place: one stopped half way is no repository of the room's
+            os.makedirs(folder(config), mode=0o700, exist_ok=True)
             shutil.rmtree(part, ignore_errors=True)
             run(["git", "clone", "-q", "--no-hardlinks", "-b", s["branch"], "--", source, part], quiet=False)
             if os.path.isabs(source) and any(reach.of(config, kit).holding(p) for p in (source, os.path.realpath(source))):
                 run(["git", "-C", part, "remote", "remove", "origin"])        # nothing leads back to a closed path
             if os.path.isdir(path):
                 os.rmdir(path)
-            os.rename(part, path)
+            shutil.move(part, path)
             out.append("the space %s: cloned into %s" % (name, path))
         else:
             os.makedirs(path, exist_ok=True)
@@ -754,10 +778,11 @@ def put_together(argv, out=print):
             same = h.read() == plan.raw
         if not same:                             # where a space is cloned from may be mended: the settings do not hold it
             was = Plan(kept, plan.path)
-            if (was.text, was.release) != (plan.text, plan.release):
+            begun = factory_config.load(plan.toml).kit_release if os.path.exists(plan.toml) else None
+            if was.text != plan.text or was.release != plan.release and begun:
                 refuse("this factory is being put together from another plan, kept at %s: what is in %s is its settings now. Change that "
-                       "file for anything but a space's `from`, and run this with the plan as it was" % (kept, plan.toml))
-            wrong = source_refusals(plan)
+                       "file for anything but a space's `from` (or the release, before one is installed), and run this with the plan as it was" % (kept, plan.toml))
+            wrong = release_refusals(plan.release) + source_refusals(plan)
             if wrong:
                 refuse("the plan cannot be used:\n   " + "\n   ".join(wrong))
         st = read_state(plan.config) or {}
@@ -1056,6 +1081,10 @@ def work(config, now=None):
     if over:
         st["ended"] = done
     write_state(config, st)
+    if not over and done - (st.get("asked_at") or done) > WAIT - 10:           # nobody may be waiting for it any more
+        said_so = tell_millwright(config, name, problem)
+        if said_so:
+            said = said + [said_so]
     if problem is not None and st["steps"][name]["failed"] == TWICE:
         tell(config, "put-together-%s" % name, "Putting the factory together stops at: %s" % name, "The step `%s` has not passed twice: %s\n\n"
              "The millwright has it. Nothing after it is done until it passes; `factory step` shows the list." % (name, problem))
@@ -1064,6 +1093,21 @@ def work(config, now=None):
              "Only the millwright runs. `factory up`, from your own shell, starts the rest. `factory check reach` lists what "
              "could not be proved about the paths that are closed." % "\n".join(lines_of(st)))
     return ["%s: %s" % (name, problem or "; ".join(said) or "ok")]
+
+
+def tell_millwright(config, name, problem):
+    """A letter to the millwright, and the line in its session that says so: no watcher is there to tell it. -> why not, or None."""
+    import fleetagent
+    import repair
+    stem = repair.millwright(config)
+    try:
+        path = fleetagent.file_letter(config, stem, "step-%s" % name, "The step %s has ended" % name, "a reply: once the list is done, or what stops it",
+                                      "The step `%s` %s.\n\nGo on: `factory step next`." % (name, "did not pass: " + problem if problem else "has passed"),
+                                      next_free=True)
+        fleetagent.poke(config, stem, None, path)
+    except (lib().Refused, lib().Failed, OSError) as wrong:
+        return "the millwright could not be told: %s" % wrong
+    return None
 
 
 def tell(config, slug, subject, text):
@@ -1107,7 +1151,7 @@ def ask_step(config, name, wait=None, pause=time.sleep, clock=time.monotonic):
         name = due if name == "next" else name
         if name not in steps_done(st) and name != due:
             refuse("%s comes after %s, which has not passed: no step is skipped" % (name, due))
-        st["asked"] = name
+        st["asked"], st["asked_at"] = name, time.time()
         write_state(config, st)
         if "CLAUDECODE" not in os.environ:       # the owner's own shell may begin the kit's work; an agent's waits for the timer
             restarts.spawn(config, "together")
@@ -1124,7 +1168,7 @@ def ask_step(config, name, wait=None, pause=time.sleep, clock=time.monotonic):
             return ["FAIL %s: %s" % (name, s.get("wrong") or "it was not done"),
                     "mend the cause, then: factory step next. Nothing after it is done until it passes"], True
         if clock() >= end:
-            return ["%s is %s: `factory step` shows it; the kit begins one within a minute" % (
+            return ["%s is %s; the kit begins one within a minute. You have a letter when it ends; or wait for it again: factory step next" % (
                 name, "under way" if st.get("doing") else "asked for and not begun yet")], False
         pause(2)
 

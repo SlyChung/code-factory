@@ -125,6 +125,18 @@ class ThePlan(Base):
             plan = self.plan(rooms="[rooms.shop]\n[rooms.%s]\n" % name)
             self.assertIn(words, " ".join(plan.wrong or self.refusals(plan)))
 
+    def test_the_factory_s_own_folders_are_apart(self):
+        for folders in ('tools = "vault"', 'tools = "vault/_tools"', 'mail = "vault"', 'factory = "vault"', 'vault = "mail/v"', 'tools = "factory/millwright/t"'):
+            said = " ".join(self.refusals(self.plan(rooms="[rooms.shop]\n[rooms.dock]\n[folders]\n%s\n" % folders)))
+            self.assertRegex(said, "are one inside the other|the kit's own records", folders)
+        self.assertNotRegex(" ".join(self.refusals(self.plan())), "one inside the other|own records")
+
+    def test_a_release_from_before_this(self):
+        import fleetkit
+        old = lambda *a: mock.Mock(returncode=1 if "cat-file" in a else 0, stdout="")       # noqa: E731
+        with mock.patch.object(fleetkit, "git_ok", old):
+            self.assertIn("from before", " ".join(together.release_refusals("v21.10")))
+
     def test_the_tools_folder_in_a_room_and_a_space_behind_a_link(self):
         for rooms in ('[rooms.shop]\n[rooms.dock]\n[folders]\ntools = "shop/_tools"\n', '[rooms.shop]\n[rooms.dock]\ndir = "_tools"\n'):
             self.assertIn("overlaps", " ".join(self.refusals(self.plan(rooms=rooms))))
@@ -284,6 +296,29 @@ class TheList(Base):
             self.assertIn("not done", together.work(config)[0])
         self.assertEqual(did, [])
 
+    def test_a_step_nobody_waits_for_any_more_is_told(self):
+        import fleetagent
+        config = self.config()
+        os.makedirs(os.path.join(config.correspondence, "issues"))
+        with mock.patch.object(together, "STEPS", (("one", "", lambda c: ["ok"]), ("two", "", lambda c: ["ok"]))), \
+                mock.patch.object(fleetagent, "poke") as poked:
+            for name, asked_at, told in (("one", 1000.0, 0), ("two", 1000.0, 0), ("one", 100.0, 1)):
+                together.write_state(config, {"begun": 1, "asked": name, "asked_at": asked_at, "steps": {"one": {"t": 1}} if name == "two" else {}})
+                together.work(config, now=1001.0)
+                self.assertEqual(poked.call_count, told, name)
+        self.assertEqual(poked.call_args.args[1], "millwright")
+        self.assertIn("step-one", poked.call_args.args[3])
+
+    def test_a_folder_of_the_owner_s_beside_a_clone_stays(self):
+        theirs = os.path.join(self.root, "shop", "store.part")
+        os.makedirs(theirs)
+        there = os.path.join(self.tmp, "there")
+        config = self.config()
+        together.subprocess.run(["git", "init", "-q", "-b", "main", there], check=True)
+        together.empty_commit(config, there, "x")
+        together.make_spaces(config, {"store": there})
+        self.assertTrue(os.path.isdir(theirs) and os.path.isdir(os.path.join(self.root, "shop", "store", ".git")))
+
     def test_a_half_built_environment_is_built_again(self):
         import fleetagent
         import restarts
@@ -325,14 +360,12 @@ class TheList(Base):
         self.assertEqual(said("rev-list", "--count", "HEAD"), "1\n")
 
     def test_a_millwright_that_is_down_is_started_with_the_list(self):
-        import fleetwatch
         import lookout
         import restarts
         config = self.config()
         together.write_state(config, {"begun": 1})
         begun = []
-        with mock.patch.object(restarts, "agent_down", lambda c, s, now: ("its session is gone", False)), \
-                mock.patch.object(fleetwatch, "gate_is_shut", lambda c, now: False):
+        with mock.patch.object(restarts, "agent_down", lambda c, s, now: ("its session is gone", False)):
             lookout.look(config, spawn=lambda c, kind: begun.append(kind), start=lambda: self.fail("no watcher"), sessions=set())
             self.assertEqual(begun, ["restarts"])
             os.remove(restarts.at(config, "millwright.json"))
@@ -342,6 +375,11 @@ class TheList(Base):
             self.assertEqual([r["target"] for r in restarts.requests(config)], ["millwright"])
             self.assertEqual(restarts.go_on_prompt(config, "millwright"), together.JOB)
             self.assertNotEqual(restarts.go_on_prompt(config, "shop"), together.JOB)
+            meter = config.at_root(config.gate["meter_file"])
+            os.makedirs(os.path.dirname(meter), exist_ok=True)
+            open(meter, "w").close()
+            self.assertTrue(together.held_by_usage(config, 1.0), "a meter that is there is asked")
+            os.remove(meter)
 
     def test_a_fault_of_the_kit_s_is_said_and_the_owner_told_at_the_second(self):
         config = self.config()
@@ -455,6 +493,30 @@ class TheReach(Base):
     def test_a_test_command_that_leads_there(self):
         self.made = self.config(spaces='[spaces.store]\nroom = "shop"\ntest = "pytest --rootdir=\'%s\'"\n' % self.closed)
         self.assertIn("its test command", self.found()[0][0])
+
+    def test_a_kind_of_file_that_runs_and_the_ones_not_read(self):
+        store = os.path.join(self.shop, "store")
+        for name in ("a.ipynb", "a.php", "requirements-dev.txt"):
+            self.put(os.path.join(store, name), "%s/goods.db\n" % self.closed)
+            self.assertEqual(len(self.found()[0]), 1, name)
+            os.remove(os.path.join(store, name))
+        self.put(os.path.join(store, "notes.txt"), "%s/goods.db\n" % self.closed)
+        led, blind = self.found()
+        self.assertEqual(led, [])
+        self.assertTrue([b for b in blind if "1 other files" in b], blind)
+
+    def test_a_folder_two_factories_share_is_closed_to_neither(self):
+        other, shared = os.path.join(self.tmp, "other"), os.path.join(self.tmp, "shared")
+        self.put(os.path.join(other, "factory.toml"), '[project]\nname = "Other"\nroot = "."\ndata_dir = "%s"\n[layout]\nvault = "$TOYS/v"\n' % shared)
+        self.put(os.path.join(self.lib, "factories.json"), json.dumps({"factories": {"other": {
+            "root": other, "config": os.path.join(other, "factory.toml")}}}))
+        with mock.patch.dict(os.environ, TOYS=os.path.join(self.tmp, "toys")):
+            alone = reach.of(self.made, KIT)
+            self.assertIsNotNone(alone.holding(shared + "/x"))
+            self.assertIsNotNone(alone.holding(os.path.join(self.tmp, "toys", "v", "x")), "as its own reader reads it")
+            both = self.config(more="[settings.project]\ndata_dir = '%s'\n" % shared)
+            self.assertIsNone(reach.of(both, KIT).holding(shared + "/x"))
+            self.assertIsNotNone(reach.of(both, KIT, planned=True).holding(shared + "/x"))
 
     def test_another_factory_of_the_machine_is_closed_whole(self):
         other = os.path.join(self.tmp, "other")
