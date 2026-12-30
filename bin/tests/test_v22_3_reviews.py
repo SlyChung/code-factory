@@ -414,10 +414,6 @@ class Carried(K.Closing):
         item = inspections._task_for(self.rec(), {"id": "x", "task": self.a}, fault, [])
         self.assertEqual(item["front"]["goal"], "[[p7-shop3]]")
 
-    def test_the_install_reads_it_where_it_is_worked(self):
-        import plannerinstall
-        self.assertEqual(plannerinstall.phase_of(self.rec(), self.a), "7")
-        self.assertNotIn(self.a, plannerinstall.tasks_to_gap(self.rec()))
 
 
 class TheVaultsCheck(P.Phases):

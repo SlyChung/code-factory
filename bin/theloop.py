@@ -267,12 +267,12 @@ def merge_records(config):
 
 
 def baseline_path(config):
-    """v19.4 (K4): {repository: the commit the inspector last checked there before the install} (mergeinstall)."""
+    """v19.4 (K4): {repository: the commit the inspector last checked there before the factory took it on}, where one is given."""
     return os.path.join(merges_dir(config), ".baseline.json")
 
 
 def baselines(config):
-    """The install's baselines; {} with none, or one that cannot be read (a merge order then starts from nothing)."""
+    """The baselines given; {} with none, or one that cannot be read (a merge order then starts from nothing)."""
     try:
         with open(baseline_path(config), encoding="utf-8") as h:
             got = json.load(h)
@@ -299,7 +299,7 @@ def merge_orders(config, rec, now):
     if not stem or stem not in config.agents:
         return []
     out = []
-    base = baselines(config)            # the install's: what the inspector checked before merge orders
+    base = baselines(config)            # what the inspector checked before this factory
     for repo, commit in sorted(merge_records(config).items()):
         mine = sorted((o for o in rec.orders.values() if o.get("kind") == "merge" and o.get("repo") == repo),
                       key=lambda o: floor.number_of(o["id"]) or 0)

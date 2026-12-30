@@ -48,8 +48,8 @@ class Base(F.Kit):
             h.write(TOY_TEST)
         self.git("add", ".")
         self.git("commit", "-q", "-m", "the toy's fault")
-        self.git("tag", "-f", "v1")
-        self.git("checkout", "-q", "--detach", "v1")
+        self.git("tag", "-f", "v2.1.0")
+        self.git("checkout", "-q", "--detach", "v2.1.0")
         self.diff = os.path.join(self.tmp, "fix.diff")
         with open(self.diff, "w") as h:
             h.write(DIFF)
@@ -119,7 +119,7 @@ class Window(Base):
         for rel in ("hooks/write_fence/hook.py", "hooks/read_fence/hook.py", "hooks/write_fence/bash_scan.py",
                     "hooks/drain_inbox/drain-inbox.sh", "agents/millwright/charter.md", "method/foundations.md",
                     "method/the-loop.md", "mail/PROTOCOL.md", "bin/repair.py", "bin/fleetkit.py", "bin/fleet-apply",
-                    "install.sh", "bin/wayback.py", "bin/halt.py", "upgrades/v20.5.toml", "factory.toml",
+                    "install.sh", "bin/wayback.py", "bin/halt.py", "upgrades/v2.20.5.toml", "factory.toml",
                     "bin/factorycli.py"):
             with self.subTest(rel=rel):
                 data = repair.read_json(repair.proposal_path(self.config(), p["id"]), {})
@@ -223,20 +223,20 @@ class Command(Base):
 
 class Seen(Base):
     def test_a_repair_shows_in_status_health_and_verify(self):
-        self.assertEqual(self.kit_cmd("v1", "--yes")[0], 0)
+        self.assertEqual(self.kit_cmd("v2.1.0", "--yes")[0], 0)
         self.do_the_changes()
         self.assertEqual(self.kit_cmd("verify")[0], 0)
         p, _ = self.opened()
         repair.apply(self.config(), p["id"], kit=self.kit)
         lines = repair.status_lines(self.config(), kit=self.kit)
-        self.assertTrue(any(l.startswith("repair %s on v1: bin/toy.py" % p["id"]) and p["digest"] in l for l in lines),
+        self.assertTrue(any(l.startswith("repair %s on v2.1.0: bin/toy.py" % p["id"]) and p["digest"] in l for l in lines),
                         lines)
         repair.health(self.config(), kit=self.kit)
         import floor
         found = [f["what"] for f in floor.findings(self.config()) if (f.get("cause") or {}).get("kind") == "repair"]
         self.assertTrue(any("repair %s" % p["id"] in f for f in found), found)
         code, out = self.kit_cmd("verify")
-        self.assertIn("repair %s on v1: bin/toy.py" % p["id"], out)
+        self.assertIn("repair %s on v2.1.0: bin/toy.py" % p["id"], out)
 
     def test_a_hand_changed_file_with_no_record_is_named(self):
         with open(os.path.join(self.kit, "bin", "toy.py"), "a") as h:
@@ -252,11 +252,11 @@ class Install(Base):
     def setUp(self):
         super().setUp()
         self.git("checkout", "-q", "-b", "next")
-        self.commit("v2")
-        self.git("checkout", "-q", "--detach", "v1")
+        self.commit("v2.2.0")
+        self.git("checkout", "-q", "--detach", "v2.1.0")
 
     def test_over_a_repaired_and_a_hand_changed_copy_the_release_lands_clean_both_named_and_kept(self):
-        self.assertEqual(self.kit_cmd("v1", "--yes")[0], 0)
+        self.assertEqual(self.kit_cmd("v2.1.0", "--yes")[0], 0)
         self.do_the_changes()
         self.assertEqual(self.kit_cmd("verify")[0], 0)
         self.kit_cmd("forget")
@@ -265,10 +265,10 @@ class Install(Base):
         repair.report(self.config(), p["id"], "it reads 42", "wright")
         with open(os.path.join(self.kit, "bin", "tests", "test_toy.py"), "a") as h:
             h.write("# by hand\n")
-        code, out = self.kit_cmd("v2", "--yes")
+        code, out = self.kit_cmd("v2.2.0", "--yes")
         self.assertIn("this install replaces repair %s" % p["id"], out)
         self.assertIn("this install replaces bin/tests/test_toy.py, changed with no repair on record", out)
-        self.assertIn("repair %s (the toy answers 41) is not carried by v2" % p["id"], out)
+        self.assertIn("repair %s (the toy answers 41) is not carried by v2.2.0" % p["id"], out)
         self.assertEqual(self.git("status", "--porcelain", "--untracked-files=no"), "", out)
         self.assertEqual(self.toy(), TOY)
         with open(self.P("way-back/point.json")) as h:
@@ -277,12 +277,12 @@ class Install(Base):
         self.assertIn(os.path.join(self.kit, "bin", "tests", "test_toy.py"), saved)
 
     def test_an_install_refuses_while_a_repair_window_is_open(self):
-        self.assertEqual(self.kit_cmd("v1", "--yes")[0], 0)
+        self.assertEqual(self.kit_cmd("v2.1.0", "--yes")[0], 0)
         self.do_the_changes()
         self.kit_cmd("verify")
         self.kit_cmd("forget")
         self.opened()
-        code, out = self.kit_cmd("v2", "--yes")
+        code, out = self.kit_cmd("v2.2.0", "--yes")
         self.assertEqual(code, 2, out)
         self.assertIn("a repair window is open", out)
 

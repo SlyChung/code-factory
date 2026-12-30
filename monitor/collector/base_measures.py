@@ -96,8 +96,8 @@ def _end_of_days(runs_by_id, tz, prefix, out, last_day=None):
 
 def _release_key(name):
     import re
-    m = re.match(r"^v([0-9]{1,4})(?:\.([0-9]{1,4}))?\Z", name or "")
-    return tuple(int(p) for p in m.groups() if p is not None) if m else (-1,)
+    m = re.match(r"^v(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\Z", name or "")
+    return tuple(int(p) for p in m.groups()) if m else (-1,)
 
 
 LINE_ONLY = ("tests accepted", "done accepted", "done not accepted")   # v17.3 (K5): what only the line gives

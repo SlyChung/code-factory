@@ -138,24 +138,24 @@ class AnotherFactorysCheckout(FK.Kit):
                 "kit": kit}
 
     def test_another_factory_on_this_checkout_at_another_release_is_refused(self):
-        self.write_registry({"dispatcher": "v0", "factories": {"other": self.other(os.path.realpath(self.kit), "v0")}})
-        code, out = self.kit_cmd("v1", "--yes")
+        self.write_registry({"dispatcher": "v2.0.0", "factories": {"other": self.other(os.path.realpath(self.kit), "v2.0.0")}})
+        code, out = self.kit_cmd("v2.1.0", "--yes")
         self.assertEqual(code, 2, out)
         self.assertIn("factory other runs on this kit's checkout", out)
-        self.assertEqual(self.release(), "v0")
+        self.assertEqual(self.release(), "v2.0.0")
 
     def test_another_factory_on_its_own_checkout_is_let_through(self):
-        self.write_registry({"dispatcher": "v0",
-                             "factories": {"other": self.other(os.path.join(self.tmp, "own"), "v0")}})
-        code, out = self.kit_cmd("v1", "--yes")
+        self.write_registry({"dispatcher": "v2.0.0",
+                             "factories": {"other": self.other(os.path.join(self.tmp, "own"), "v2.0.0")}})
+        code, out = self.kit_cmd("v2.1.0", "--yes")
         self.assertEqual(code, 0, out[-2000:])
-        self.assertEqual(self.release(), "v1")
+        self.assertEqual(self.release(), "v2.1.0")
 
     def test_another_factory_on_this_checkout_at_this_release_is_let_through(self):
-        self.write_registry({"dispatcher": "v0", "factories": {"other": self.other(os.path.realpath(self.kit), "v1")}})
-        code, out = self.kit_cmd("v1", "--yes")
+        self.write_registry({"dispatcher": "v2.0.0", "factories": {"other": self.other(os.path.realpath(self.kit), "v2.1.0")}})
+        code, out = self.kit_cmd("v2.1.0", "--yes")
         self.assertEqual(code, 0, out[-2000:])
-        self.assertEqual(self.release(), "v1")
+        self.assertEqual(self.release(), "v2.1.0")
 
 class MainChecksItsCaller(unittest.TestCase):
     """7. main() called from an import refuses a Claude Code caller, as the file run by its name does."""
@@ -216,22 +216,22 @@ class MailNeverDeleted(WayBackBase):
         self.assertEqual(len(self.kept()), 1, said[-3000:])
 
     def test_a_letter_filed_after_a_stopped_install_is_kept_and_named(self):
-        code, out = self.kit_cmd("v20", "--yes", env_extra={"FACTORY_TEST_KILL_AFTER": "pages"})
+        code, out = self.kit_cmd("v2.20.0", "--yes", env_extra={"FACTORY_TEST_KILL_AFTER": "pages"})
         self.assertNotEqual(code, 0, out[-2000:])
         self.file_letter()
         self.go_back()
 
     def test_a_letter_filed_before_a_run_again_to_the_end_is_kept(self):
-        code, out = self.kit_cmd("v20", "--yes", env_extra={"FACTORY_TEST_KILL_AFTER": "pages"})
+        code, out = self.kit_cmd("v2.20.0", "--yes", env_extra={"FACTORY_TEST_KILL_AFTER": "pages"})
         self.assertNotEqual(code, 0, out[-2000:])
         self.file_letter()
-        code, out = self.kit_cmd("v20", "--yes")
+        code, out = self.kit_cmd("v2.20.0", "--yes")
         self.assertEqual(code, 0, out[-3000:])
         self.go_back()
 
     def test_the_install_s_own_letter_is_moved_not_deleted(self):
         before = set(self.state()[0])
-        code, out = self.kit_cmd("v20", "--yes")
+        code, out = self.kit_cmd("v2.20.0", "--yes")
         self.assertEqual(code, 0, out[-3000:])
         letters = [r for r in set(self.state()[0]) - before if r.startswith("correspondence" + os.sep)]
         self.assertTrue(letters, "the install filed no letter")
@@ -251,18 +251,18 @@ class KitBackToItsTag(WayBackBase):
                               check=True).stdout.strip()
 
     def test_the_kit_goes_back_to_the_old_release_s_tag_wherever_its_branch_went(self):
-        subprocess.run(["git", "-C", self.kit, "checkout", "-q", "-B", "owner-main", "v18"], check=True)
-        code, out = self.kit_cmd("v20", "--yes", env_extra={"FACTORY_TEST_KILL_AFTER": "convert"})
+        subprocess.run(["git", "-C", self.kit, "checkout", "-q", "-B", "owner-main", "v2.18.0"], check=True)
+        code, out = self.kit_cmd("v2.20.0", "--yes", env_extra={"FACTORY_TEST_KILL_AFTER": "convert"})
         self.assertNotEqual(code, 0, out[-2000:])
-        subprocess.run(["git", "-C", self.kit, "branch", "-f", "owner-main", "v20"], check=True)
+        subprocess.run(["git", "-C", self.kit, "branch", "-f", "owner-main", "v2.20.0"], check=True)
         code, dry = self.back()
-        self.assertIn("v18", dry)
+        self.assertIn("v2.18.0", dry)
         code, said = self.back("--apply")
         self.assertEqual(code, 0, said[-3000:])
-        v18 = self.rev("v18^{commit}")
+        v18 = self.rev("v2.18.0^{commit}")
         self.assertEqual(self.rev("HEAD"), v18)
         self.assertIn(v18[:12], said.strip().splitlines()[-1])
-        self.assertEqual(self.rev("owner-main"), self.rev("v20^{commit}"), "the owner's branch is left where it is")
+        self.assertEqual(self.rev("owner-main"), self.rev("v2.20.0^{commit}"), "the owner's branch is left where it is")
 
 
 class LossList(WayBackBase):
@@ -270,7 +270,7 @@ class LossList(WayBackBase):
 
     def setUp(self):
         super().setUp()
-        code, out = self.kit_cmd("v20", "--yes")
+        code, out = self.kit_cmd("v2.20.0", "--yes")
         self.assertEqual(code, 0, out[-3000:])
 
     def listed(self, said):
@@ -278,11 +278,11 @@ class LossList(WayBackBase):
 
     def test_a_commit_in_a_crew_repository_since_is_named_by_repository(self):
         repo = self.repos[0]
-        with open(os.path.join(repo, "v20-work.txt"), "w") as h:
+        with open(os.path.join(repo, "v2.20.0-work.txt"), "w") as h:
             h.write("an order's code\n")
         g = ["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c",
              "core.hooksPath=/dev/null"]
-        subprocess.run(g + ["add", "v20-work.txt"], check=True)
+        subprocess.run(g + ["add", "v2.20.0-work.txt"], check=True)
         subprocess.run(g + ["commit", "-q", "--no-verify", "-m", "an order's code"], check=True)
         sha = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], capture_output=True, text=True).stdout
         code, dry = self.back()
@@ -321,7 +321,7 @@ class LossList(WayBackBase):
         code, said = self.back("--apply", *(["--accept-loss", re.search(r"--accept-loss ([0-9a-f]{10})", again)
                                              .group(1)] if "--accept-loss" in again else []))
         self.assertEqual(code, 0, said[-3000:])
-        self.assertEqual(self.release_now(), "v18")
+        self.assertEqual(self.release_now(), "v2.18.0")
 
 
 import re  # noqa: E402
@@ -332,14 +332,14 @@ import factory_config  # noqa: E402
 class MakesPlanSaysMachineWide(unittest.TestCase):
     """6/N11."""
     def test_the_machine_s_dispatch_folder_is_said(self):
-        steps = "\n".join(rehearsal.plan("/x/rh", "rehearsal-", 8776, "v20", True,
+        steps = "\n".join(rehearsal.plan("/x/rh", "rehearsal-", 8776, "v2.20.0", True,
                                          factory_config.DEFAULTS["ops"]["dispatch_dir"]))
         self.assertIn("every factory on this machine", steps)
         self.assertIn("remove does not put them back", steps)
 
     def test_a_dispatch_folder_of_its_own_and_no_start_say_nothing_of_it(self):
         for start, dispatch in ((True, "/x/its-own-dispatch"), (False, factory_config.DEFAULTS["ops"]["dispatch_dir"])):
-            steps = "\n".join(rehearsal.plan("/x/rh", "rehearsal-", 8776, "v20", start, dispatch))
+            steps = "\n".join(rehearsal.plan("/x/rh", "rehearsal-", 8776, "v2.20.0", start, dispatch))
             self.assertNotIn("every factory on this machine", steps, (start, dispatch))
 
 
@@ -406,7 +406,7 @@ class RegistryKeepsOthers(WayBackBase):
         return c.slug, os.path.join(os.path.expanduser(c.ops["dispatch_dir"]), "factories.json")
 
     def register_since(self):
-        code, out = self.kit_cmd("v20", "--yes")
+        code, out = self.kit_cmd("v2.20.0", "--yes")
         self.assertEqual(code, 0, out[-3000:])
         slug, reg = self.registry()
         with open(reg) as h:
@@ -427,7 +427,7 @@ class RegistryKeepsOthers(WayBackBase):
         slug, reg = self.registry()
         os.makedirs(os.path.dirname(reg), exist_ok=True)
         with open(reg, "w") as h:
-            json.dump({"dispatcher": "v18", "factories": {"earlier": {"root": "/x/earlier",
+            json.dump({"dispatcher": "v2.18.0", "factories": {"earlier": {"root": "/x/earlier",
                                                                       "config": "/x/earlier/factory.toml"}}}, h)
         slug, reg, dry = self.register_since()
         with open(reg) as h:
@@ -447,7 +447,7 @@ class RegistryKeepsOthers(WayBackBase):
         self.assertRegex(dry, r"%s kept \(sudo\): it holds" % re.escape(os.path.dirname(reg)))
 
     def test_a_folder_the_install_made_goes_when_nobody_registered_since(self):
-        code, out = self.kit_cmd("v20", "--yes")
+        code, out = self.kit_cmd("v2.20.0", "--yes")
         self.assertEqual(code, 0, out[-3000:])
         slug, reg = self.registry()
         code, dry = self.back()
@@ -465,17 +465,17 @@ NOW = Wd.NOW
 
 
 class InstallAnchor(Wd.Watched):
-    """Install 2. From v19.5 to v20, the week a tenth gone with 60 used: far over the week's usual line."""
+    """Install 2. A factory's first install, the week a tenth gone with 60 used: far over the week's usual line."""
 
     def install(self, reading):
         import fleetkit
         config = self.config()
         if reading is not None:
             P.write_meter(config, 60, reading, share=0.1, resets=NOW + 0.9 * P.WEEK)
-        config.kit_release = "v19.5"
+        config.kit_release = "unreleased"
         said = io.StringIO()
         with contextlib.redirect_stdout(said):
-            fleetkit.pace_install(config, "v20", NOW)
+            fleetkit.pace_install(config, "v2.20.0", NOW)
         return said.getvalue(), self.fleetwatch._pace_record(config).get("anchor")
 
     def test_a_fresh_reading_is_the_anchor_and_the_line_is_said(self):

@@ -620,10 +620,8 @@ def _under_way(rec, tid):
 
 
 def _gaps(rec, tid):
-    """The open gaps that hold a task; the install's own (it has no work orders, plannerinstall) ask nobody anything."""
-    import plannerinstall
-    return [g for _, g in sorted(rec.gaps.items(), key=naming.first_filed) if not g.get("closed") and tid in (g.get("holds") or []) and not
-            plannerinstall.kit_gap(g)]
+    """The open gaps that hold a task."""
+    return [g for _, g in sorted(rec.gaps.items(), key=naming.first_filed) if not g.get("closed") and tid in (g.get("holds") or [])]
 
 
 def _gaps_follow(rec, tid, to):
@@ -669,9 +667,7 @@ def _leaves(rec, tid, how, why, who, now, to=None):
     _said(item, now, left_words(item))
     if _steps(item):                          # nobody needs them for it now, and a task done waits on no step of the owner's
         item["front"]["waits_for"] = [w for w in item["front"]["waits_for"] if w not in _steps(item)]
-    import plannerinstall
-    out = [("tasks", item)] + [("gaps", dict(g, closed=now, closed_by=tid)) for _, g in sorted(rec.gaps.items(), key=naming.first_filed)
-                               if plannerinstall.kit_gap(g) and g.get("holds") == [tid]]
+    out = [("tasks", item)]
     for x in rec.orders.values():
         if x.get("task") == tid and x.get("status") in ("new", "held", "open", "stuck"):
             x = _copy(x)

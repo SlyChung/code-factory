@@ -35,6 +35,7 @@ class ToyFactory(unittest.TestCase):
         home = os.path.join(self.tmp, "home")
         os.makedirs(home)
         env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "FACTORY_TOML", "FACTORY_BIN_DIR")}
+        env.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="init.defaultBranch", GIT_CONFIG_VALUE_0="elsewhere")
         env.update(KIT=REPO, HOME=home, USER="owner", TZ="UTC", GIT_CONFIG_NOSYSTEM="1",
                    GIT_CONFIG_GLOBAL=os.path.join(home, "gitconfig"), XDG_CONFIG_HOME=os.path.join(home, ".config"),
                    PATH=fakes + os.pathsep + env.get("PATH", "/usr/bin:/bin"))
@@ -73,6 +74,8 @@ class ToyFactory(unittest.TestCase):
             self.assertTrue(os.path.isfile(os.path.join(self.root, "workshop", ".claude", "agents", name + ".md")), name)
         self.assertFalse(os.path.exists(os.path.join(self.root, "workshop", ".claude", "agents", "crew.md")))
         for repo in ("widgets", "gadgets"):
+            with open(os.path.join(self.root, "workshop", repo, ".git", "HEAD")) as h:
+                self.assertEqual(h.read().strip(), "ref: refs/heads/main", "v2.0.0 (K7): the branch a close's version is taken from")
             with open(os.path.join(self.root, "workshop", repo, "CLAUDE.md")) as h:
                 self.assertEqual(h.readline().strip(), "# " + repo)
         self.assertEqual(len(os.listdir(os.path.join(self.root, "mail", "vault"))), 2)  # handled/ and the letter

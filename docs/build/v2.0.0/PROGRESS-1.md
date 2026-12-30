@@ -313,3 +313,28 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   the spec's words through a merge.
 - 2026-12-29 K4 and K5, the fifty-ninth review: clear. The full run on 305cead3 then failed one test of 10,000-odd: a name's pattern
   stood in `bin/mailclosed.py`, from an earlier round's fix. It is asked of `hooks/names.py` now (`names.begins_with_a_task`).
+- 2026-12-29 K6: the kit's version is three numbers. One pattern in `bin/fleetkit.py`, the same in the three readers of the monitor's
+  collector and its three screens. A first-generation factory is refused every install in one line, before anything is written; old
+  tags are never listed or walked. The 34 `upgrades/` files are gone, and the installer's one-time steps for v19.2 to v19.4; an install
+  sends one letter. The CHANGELOG is in two parts, with one entry for v2.0.0. 7 of 7 new tests failing on the code before.
+- 2026-12-29 K7: the project's version, `bin/projectversion.py`, a new kind of the board's record (`versions`). `sign <phase> close` writes it
+  with the phase, `sign 1.0.0` is the owner's own; tags still owed are the watcher's; NO_TAG in the fence (25 checks, 3,197 in all);
+  the Roadmap's version now and to come. 20 new tests, each failing on the code before, which has none of it.
+- 2026-12-29 K6 and K7, the first review: 7 findings, all real and fixed. Three in the code: a tag made past NO_TAG by a list's options or by
+  `fetch`, `push` or `update-ref --stdin`; a vault that takes no write stopped every pass after the tags'; a repository whose work is on
+  another branch was left out of a version unsaid (it refuses the close now). Four in the installer's tests, which still asked for steps
+  that are gone; the way back's test of what crossing v19.6 leaves went, as no install crosses it. The fence: 57 checks for it, 3,229 in all.
+- 2026-12-29 K6 and K7, the second review: 4 findings, all real and fixed (the new checks and test fail on the code before): more ways past
+  NO_TAG (`pull`, `symbolic-ref`, shortened and bundled options, `--tags`, `--mirror`, and git's own files for tags), so the rule is now one:
+  a command of those that names a tag, or takes all of them, is refused; and a goal renamed since the owner wrote it down for 1.0.0. The
+  fence: 100 checks for it, 3,272 in all. The first full run found the simulated days and one installer test still asking for what the
+  installer no longer does (the orchestrator's letters listed, the order gaps, an anchor at a later install): put right.
+- 2026-12-29 K6 and K7, the third review: 6 findings, all real and fixed (each failing on the code before): four more ways past NO_TAG, one
+  refusal of an ordinary pull (`-Xtheirs`), and a task's own requirement asked for of 1.0.0. Decided: reading a command cannot see every way
+  a tag is made or lost, so the watcher's pass compares the tags with the record and puts a lost one back. The fence: 122 checks for it,
+  3,294 in all. The first full run's other failures were tests that still used first-generation names: put right.
+- 2026-12-29 K6 and K7, the fourth review: 3 findings, all real and fixed, 5 checks failing on the code before: an old tag named in other
+  bytes stopped the watcher's pass; `git tag -ln1` and an ordinary `git pull -rtrue` were refused; a rehearsal's repositories started on
+  whatever branch git defaults to, so its close was refused. The fence: 126 checks for it, 3,298 in all.
+- 2026-12-29 K6 and K7, the fifth review: 1 finding, real and fixed: the toy factory's README made its repositories on git's default
+  branch, so its first close was refused. It and the rehearsal now have a test each with git's default set to something else; both failed before.

@@ -164,6 +164,10 @@ class Day(V.Install):
         if self.WEEK_USED is not None:
             self.mid_week()
         self.install_out = self.install()
+        if self.WEEK_USED is not None:      # v2.0.0 (K6): as a factory's first install, which this walk is not, takes it
+            import fleetwatch
+            fleetwatch.pace_anchor(self.config(), time.time())
+            self.config_cache = None
         self.letter("planner", "2026-12-01-builders-a-question-for-the-planner.md",     # a letter in every mailbox
                     [("From", "builders"), ("To", "planner"), ("Asking for", "a reply")], hours_ago=1)
         self.accepted_in_git()

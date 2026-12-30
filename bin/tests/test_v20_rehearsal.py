@@ -76,6 +76,7 @@ class Machine:
         self.sessions = os.path.join(self.tmp, "sessions")
         self.kills = os.path.join(self.tmp, "kills")
         self.env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "FACTORY_TOML", "FACTORY_BIN_DIR")}
+        self.env.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="init.defaultBranch", GIT_CONFIG_VALUE_0="elsewhere")
         self.env.update(HOME=os.path.join(self.tmp, "home"), XDG_STATE_HOME=os.path.join(self.tmp, "state"),
                         XDG_RUNTIME_DIR=os.path.join(self.tmp, "run"), TMPDIR=os.path.join(self.tmp, "tmp"),
                         GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.path.join(self.tmp, "home", "gitconfig"),
@@ -215,6 +216,12 @@ class Made(unittest.TestCase):
             subs = factory_config.subagents_of(a["type"])
             self.assertEqual(a["subagent_models"], {s: rehearsal.CHEAPEST for s in subs}, stem)
         self.assertNotEqual(c.slug, self.m.real_slug)
+
+    def test_its_repositories_start_on_the_branch_a_version_is_taken_from(self):
+        import fleetkit
+        for path, branch in fleetkit.crew_repositories(self.config):
+            with open(os.path.join(path, ".git", "HEAD")) as h:
+                self.assertEqual(h.read().strip(), "ref: refs/heads/" + branch, path)
 
     def test_a_board_of_small_orders(self):
         import board
