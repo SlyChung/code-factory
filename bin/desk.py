@@ -45,6 +45,8 @@ import tracker  # noqa: E402
 TITLE_MAX, WORDS_MAX = 100, 120          # characters of a notice's title, words of its text
 LINE_MAX = 60                            # words of a line of progress
 SHOWN = 1500                             # characters of an item's own text that go out
+CUT = "\u2026 (cut here: the rest is where you answer it)"
+WHY_MAX = 1000                           # ... and of what the vault says of a document it sends back, which stands nowhere else
 AGAIN = 15 * 60                          # seconds before the desk is started again after a session that left work
 KEPT = 30 * 86400                        # a delivery over is remembered this long after it left the tracker's list
 SILENT = 3                               # looks at which one document gets no answer before it is told as unread
@@ -104,7 +106,8 @@ def name_of(config):
 
 def _item(key, kind, name, what, plain=False, **more):
     """plain: said in the kit's own words at once, never shown to the desk."""
-    out = {"key": key, "kind": kind, "name": name, "what": (what or "").strip()[:SHOWN], "why": None, "holds": [], "default": None,
+    what = (what or "").strip()
+    out = {"key": key, "kind": kind, "name": name, "what": what if len(what) <= SHOWN else what[:SHOWN] + CUT, "why": None, "holds": [], "default": None,
            "choices": [], "by": None, "where": None, "note": None, "mark": None, "plain": plain}
     out.update(more)
     return out
@@ -234,9 +237,18 @@ def _title(item):
     return said[len(item["id"]):].lstrip(" \u00b7") or item["id"] if said.startswith(item["id"]) else said or item["id"]
 
 
+def _undone(rec, got):
+    """What is open again is told of once more when it ends: taken off what the last lines told."""
+    ids, now = standing(rec, {})["ids"], rec.known().now
+    for told in (got.get("told"), (got.get("before") or {}).get("told")):
+        for k in ids if told else ():
+            told[k] = [x for x in told.get(k) or [] if (x if k == "phases" else now(x)) in ids[k]]
+
+
 def standing(rec, told):
     """The board's own figures: {goals finished, phases closed, tasks done since they were last told, under way, next, the
     open phases}, each a name with its title."""
+    import board
     import closing
     s, now = closing.of(rec), rec.known().now
     told = dict(told, **{k: [now(x) for x in told[k]] for k in ("goals", "tasks") if k in told})      # one renamed is the same one
@@ -246,8 +258,9 @@ def standing(rec, told):
     over = [g for g in ids(rec.goals) if (rec.goals[g].get("front") or {}).get("state") in ("ready for review", "accomplished")]
     shut = [p for p in sorted(rec.phases) if rec.phases[p].get("closed")]
     live = [p for p in sorted(rec.phases) if closing.is_live(rec.phases[p])]
-    working = [t for t in ids(rec.tasks) if t not in done and t not in away and any(
-        o.get("task") == t and o.get("status") in ("picked", "reported") for o in rec.orders.values())]
+    begun = {o.get("task") for o in rec.orders.values() if closing.under_way(rec, o) or o.get("status") in ("done", "stuck")}
+    away |= {t for t in rec.tasks if t not in done and board.aside(rec, t)}
+    working = [t for t in ids(rec.tasks) if t in begun and t not in done and t not in away]      # one held on his answer too
     here = [t for p in live for t in s.tasks(str(rec.phases[p].get("number"))) if t not in away]
 
     def rank(t):
@@ -451,7 +464,9 @@ def keep_up(config, now):
             if entry.get("said") and (settled or entry.get("posted")):
                 _post(config, entry, item, now)
         if board.exists(config.vault_dir) and tracker.is_set(config):
-            now_ = standing(board.load(config.vault_dir), got.get("told") or {})
+            rec = board.load(config.vault_dir)
+            _undone(rec, got)
+            now_ = standing(rec, got.get("told") or {})
             key = _line_due(config, got, now_, now)
             if key is None:
                 got.pop("line", None)
@@ -469,9 +484,20 @@ def prompt(config):
             "words with the command it names, then `factory desk jobs` again until nothing waits, then `factory desk idle`.")
 
 
-def desk_pass(config, now, running=None, start=None, stop=None, gate_shut=None):
+def _end(name):
+    import subprocess
+    subprocess.run(["tmux", "kill-session", "-t", "=" + name], capture_output=True, timeout=20)
+
+
+def desk_pass(config, now, running=None, start=None, stop=None, gate_shut=None, end=_end):
     """The watcher's, every turn, gated or not (the gate holds the desk's session, never a notice). -> [(who, a line)]"""
     out, stem = keep_up(config, now), getattr(config, "desk_stem", None)
+    mine = (read(config).get("session") or {}).get("name") if stem is None or stem not in config.on_demand() else None
+    if mine:                                      # the table was taken out, or the floor turned off, while it was up: by its name
+        end(mine)
+        with record(config) as r:
+            r.pop("session", None)
+        out.append(("desk", "stopped: factory.toml gives the kit no desk to run now"))
     if stem is None or stem not in config.on_demand():
         return out
     import agentup
@@ -506,7 +532,7 @@ def desk_pass(config, now, running=None, start=None, stop=None, gate_shut=None):
             got.get("left") and halt.elapsed(config, got["left"], now) < AGAIN) or gate_shut() or running(stem):
         return out                                # running, and not for a job: a session of the owner's own
     with record(config) as r:                     # before it is up: a watcher that ends meanwhile leaves none that nobody stops
-        r["session"] = {"since": now}
+        r["session"] = {"since": now, "name": config.session(stem)}
         r.pop("left", None)
     why = start(stem, prompt(config))
     if why:
@@ -913,6 +939,8 @@ def refuse(config, did, words, now):
         d = _delivery(got, did, "filed")
         if not words.strip():
             raise Refused("say what is wrong with its form: --why \"<words>\"")
+        if len(words.strip()) > WHY_MAX:
+            raise Refused("%d characters, and the owner is shown at most %d: say each thing to put right in fewer" % (len(words.strip()), WHY_MAX))
         d.update(state="refusing", words=words.strip())
 
 

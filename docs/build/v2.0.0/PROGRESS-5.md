@@ -255,3 +255,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   record's new `mark`). One document answered "busy" holds up no other; a held document's mark is random, so no other text can be made for
   a yes; a task given to another agent is not told as finished again; two of the vault's questions of one title are two notices. 330 more
   random orders of events: one flagged, and it was a notice mailed as it should be.
+- 2026-12-30 K2 and K4, the eleventh review: 5 findings, all real, fixed; 6 tests fail on the commit before (5 of 49, 1 of 82). In the line of
+  progress: what was sent back and finished again is told again, a task begun and held is under way, one set aside is not next. A text cut
+  says so, and the vault's words on a document it sends back are taken only whole (1,000 characters). A desk's session whose table was taken
+  out is stopped.

@@ -427,6 +427,12 @@ class TheVaultsWord(Delivered):
             self.look(NOW + n * LOOK)
         self.assertEqual((self.state("d2"), self.notices()), ("filed", []))
 
+    def test_words_he_would_be_shown_half_of_are_not_taken(self):
+        self.task()
+        self.look()
+        self.assertIn("at most 1000", self.no("refuse", "d1", "--why", "x" * 1001, kind="vault"))
+        self.assertEqual(self.state(), "filed")
+
     def test_a_task_he_must_close_himself_brings_another_text(self):
         self.task()
         self.look()

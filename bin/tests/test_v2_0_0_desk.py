@@ -203,6 +203,10 @@ class OneNoticeAThing(Desk):
             T.flush(c, NOW + 2 * HOUR + n * 40 * MIN)
         self.assertEqual([n.split("\n")[0] for _, n in self.cards()], ["Holds up: a, b, c."])
 
+    def test_a_long_text_says_that_it_is_cut(self):
+        self.assertTrue(self.D._item("k", "gap", "gap1", "x" * 1501)["what"].endswith("(cut here: the rest is where you answer it)"))
+        self.assertEqual(self.D._item("k", "gap", "gap1", "x" * 1500)["what"], "x" * 1500)
+
     def test_two_of_the_vaults_questions_of_one_title_are_two_notices(self):
         for goal in ("p1-clock1", "p1-door"):
             os.makedirs(os.path.join(self.vault, "Questions", goal), exist_ok=True)
@@ -356,6 +360,17 @@ class TheSession(Desk):
         self.assertEqual(self.cards(), [])
         self.turn(NOW + 3 * MIN)
         self.assertEqual(self.cards()[0][0], q + " · Which clock should the store read?")
+
+    def test_the_table_taken_out_ends_the_session_that_is_up(self):
+        self.ask()
+        self.turn()
+        self.turn(NOW + 2 * MIN)
+        name, ended = self.config().session("desk"), []
+        self.desk_table = ""
+        self.settings()
+        for m in (3, 4):
+            self.D.desk_pass(self.config(), NOW + m * MIN, end=ended.append)
+        self.assertEqual(ended, [name])
 
     def test_a_session_of_the_owners_own_is_left_alone(self):
         self.running.add("desk")
@@ -534,6 +549,31 @@ class Progress(Desk):
         told = lambda name: self.D.standing(rec, {"goals": [], "tasks": [name], "phases": []})["done"]  # noqa: E731
         self.assertIn("p1-t2-masons", repr(told("p1-t9-builders")))
         self.assertNotIn("p1-t2-masons", repr(told("p1-t2-builders")))
+
+    def test_a_goal_sent_back_and_finished_again_is_told_though_no_line_went_between(self):
+        self.turn()
+        for m, state in ((1, "ready for review"), (3, "open"), (5, "ready for review")):
+            self.goal(state)
+            self.turn(NOW + m * MIN)
+            if state != "open":
+                self.assertRegex(self.says("jobs"), r"goals finished: .*p1-clock1")
+                self.says("progress", "--text", "The clock is told of.", now=NOW + m * MIN)
+        self.turn(NOW + 6 * MIN)
+        self.assertEqual(len(self.far.lines), 2)
+
+    def test_what_is_begun_is_under_way_and_what_is_set_aside_is_not_next(self):
+        def says(status, **more):
+            rec = self.rec()
+            for o in rec.orders.values():
+                if o.get("task") == "p1-t2-builders":
+                    o.update(dict({"status": status}, **more))
+            now_ = self.D.standing(rec, {})
+            return ["p1-t2-builders" in repr(now_[k]) for k in ("under way", "next")]
+        self.assertEqual(says("open", picked_at=None), [False, True])
+        self.assertEqual(says("held", picked_at=NOW), [True, False])
+        self.assertEqual(says("stuck"), [True, False])
+        with mock.patch.object(self.board, "aside", lambda rec, t: t == "p1-t2-builders"):
+            self.assertEqual(says("withdrawn"), [False, False])
 
     def test_a_goal_finished_a_second_time_is_told_again(self):
         self.turn()
