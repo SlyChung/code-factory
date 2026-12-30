@@ -33,8 +33,6 @@ SHAPES = (
 )
 # ... and these, but where the public kit itself writes the very same one
 UNLESS_THE_KITS = (
-    ("the project's own name for a part of its work", re.compile(              # p3-invoice-export, t4-invoices, invoice-export-r2; wo7 says nothing
-        r"(?<![\w-])(?=[\w-]*[a-z]{3})(?:p[0-9]{1,3}[a-z]?-(?:(?:t|wo)[0-9]+-)?[a-z][\w-]*|(?:t|wo)[0-9]+-[a-z][\w-]*|[a-z0-9]+(?:-[a-z0-9]+)*-r[0-9]+)(?![\w-])")),
     ("a path outside the kit", re.compile(r"(?<![\w./~$}*<>:%)-])(?:~|/[\w@+-][\w.@+-]*)(?:/[\w.@+-]+)*(?<![.])")),
     ("a machine's name", re.compile(r"[\w.+-]+@[A-Za-z][\w.-]*\w|(?<![\w./-])(?:[a-z0-9-]+\.)+(?:com|net|org|io|dev|app|cloud|ai|co|us|uk|"
                                     r"de|eu|info|biz|internal|intranet|local|localdomain|lan|corp|home|arpa)(?![\w(-]|\.\w)", re.I)),
@@ -143,6 +141,7 @@ def refusal(config, text, kit=KIT):
     said = "\n".join(lines)
     try:
         import closing
+        import names as shapes                    # hooks/names.py: beside closing's, on its path
     except Exception as problem:                  # a fault in what it reads is the very one that is to be told
         raise CannotTell("the kit's own shapes of a secret cannot be loaded (%s)" % type(problem).__name__)
     outgoing = None                               # v2.0.0's part 5 brings it: until then the checks below stand alone
@@ -165,7 +164,7 @@ def refusal(config, text, kit=KIT):
                 return "line %d holds %s" % (n, what)
         if ipv6(line):
             return "line %d holds a network address" % n
-        for what, shape in UNLESS_THE_KITS:
+        for what, shape in UNLESS_THE_KITS + (("the project's own name for a part of its work", shapes.LABELLED_RE),):       # not wo7 alone
             for m in shape.finditer(line):
                 if m.group(0) != "~" and not of_the_kit(m.group(0), kit):
                     return "line %d holds %s" % (n, what)

@@ -48,6 +48,9 @@ _NUMBER_RES["questions"] = re.compile(r"%sq(%s)" % (WHERE, NUMBER))
 _NUMBER_RES["runs"] = re.compile(r"%srun(%s)" % (WHERE, NUMBER))
 _NUMBER_RES["gaps"] = re.compile(r"%sgap(%s)" % (WHERE, NUMBER))
 IN_TEXT_RE = re.compile(r"(?<![A-Za-z0-9_-])(?:%s|%s)(?![A-Za-z0-9_]|-[A-Za-z0-9])" % (ANY, IDENTITY))
+# a goal's, a task's, an order's or a requirement's name with words of the project's own in it, which wo7 has not
+LABELLED_RE = re.compile(r"(?<![A-Za-z0-9_-])(?!t[0-9]+-r[0-9]+(?![\w-]))(?:%s|%s|%s|t%s-%s|%s-r%s)(?![A-Za-z0-9_]|-[A-Za-z0-9])" % (
+    TASK, ORDER, GOAL + r"(?:-r" + NUMBER + r")?", NUMBER, STEM, WORDS, NUMBER))
 IDENTITY_WORD_RE = re.compile(r"(?<![a-z0-9])(t|wo|q|run|gap|r)([0-9]+)(?![a-z0-9])")
 LABEL_LENGTH = 40
 VERSION_RE = re.compile(r"(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})")
