@@ -632,8 +632,10 @@ def _never(parts) -> bool:
 
 
 def _private(real: Path) -> bool:
-    """Whether it is in a factory's tracker folder: its key, the notices, and the documents held for the owner's word."""
-    return any(p.private and (real == p.private or p.private in real.parents) for p in CONFIG.projects.values())
+    """Whether it is in a factory's tracker folder: its key, the notices, and the documents held for the owner's word. By the
+    factory's settings, and by what is in the folder where a project of the old form names none."""
+    return any(p.private and (real == p.private or p.private in real.parents) for p in CONFIG.projects.values()) or any(
+        d.name == "tracker" and any((d / n).exists() for n in ("tracker.key", "posts.json", "desk.json")) for d in (real, *real.parents))
 
 
 def _not_found(path: str) -> MailError:

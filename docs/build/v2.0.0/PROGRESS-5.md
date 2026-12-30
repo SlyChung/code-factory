@@ -300,3 +300,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   a document is taken after its letter was filed too, until the task is closed; a refused `factory desk` command leaves none of its
   words in the run log (the test that looked there read the wrong files, and reads the right ones now). 3 new tests and 1 longer, each
   failing on the code before. Desk 60, deliveries 96, the MCP server's 117, all passed.
+- 2026-12-30 K2 and K4, the nineteenth review: 3 findings, all real and fixed. The read hook reads the desk's command one character
+  at a time, as a shell does, and refuses a comment, so no quote in one hides a variable or a file name pattern; the vault's reason
+  for sending a document back stands when its task is closed after the notice went up; the MCP server knows a tracker's folder by
+  what is in it too, where a project of the old settings file names no factory. 2 new tests and 1 longer, each failing on the
+  code before. Desk 60, deliveries 97, the MCP server's 117, the read hook's 100, all passed.

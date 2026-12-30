@@ -642,7 +642,7 @@ def look(config, session, clock):
         for did, d in list(got["deliveries"].items()):
             if d["ref"] in there:
                 continue
-            if d["state"] == "refusing" or d["ref"] is None and d["state"] == "refused" and not d.get("said") and not d.get("unheard"):
+            if d["state"] == "refusing" or d["state"] == "refused" and not d.get("said") and not d.get("unheard"):
                 d.update(state="refused", unheard=now)      # no task to put the vault's words on: a notice brings them
             if d.get("unheard"):                  # it stands till he posts another document, or a week
                 later = any(o.get("filed") and not o.get("let_in") and o["seen"] > d["unheard"] + READ for o in got["deliveries"].values())

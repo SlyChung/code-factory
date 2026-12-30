@@ -253,6 +253,23 @@ TRADE_READERS = frozenset(("cat", "head", "tail", "less", "more", "grep", "egrep
                            "strings", "base64", "file", "paste", "join", "fold", "fmt", "column", "bat", "view"))
 
 
+def works_out(command):
+    """v2.0.0 (part 5, K2): whether a shell would work out any of a command's text, or it holds what could hide that: outside
+    quotes a variable, a file name pattern, a comment, or a backslash but the one of an apostrophe, \\'; in double quotes a $,
+    a ` or a backslash; a quote that never closes."""
+    n, quote = 0, None
+    while n < len(command):
+        c = command[n]
+        if quote is None and c == "\\" and command[n + 1:n + 2] == "'":
+            n += 1
+        elif c in ("'", '"') and quote in (None, c):
+            quote = None if quote else c
+        elif quote is None and c in "*?[{~$`\\#" or quote == '"' and c in "$`\\":
+            return True
+        n += 1
+    return quote is not None
+
+
 class Unrecognised(Exception):
     """An option the allow-list does not hold."""
 
@@ -634,9 +651,7 @@ class Reader:
         if self.kind == "desk":
             for seen in scan.commands:
                 self.judge_desk_command(seen)
-            # an apostrophe between two quoted parts, \', is that one character: nothing is worked out
-            plain = re.sub(r"\\'|'[^']*'|\"((?:\\.|[^\"\\])*)\"", lambda m: re.sub(r"[^$`]", "", m.group(1) or ""), command, flags=re.S)
-            if re.search(r"[*?\[{~$`\\]", plain):         # what the shell would work out: a variable, a file name pattern
+            if works_out(command):
                 raise Refusal("DESK", "the shell would work part of this out: write the text in single quotes, with no $, ` or \\, and an apostrophe as '\\''")
             # an unknown command's operands are "maybe_read": they are the words above, never opened
             if scan.unresolved or any(a.operation != "maybe_read" for a in scan.accesses) or not scan.commands:

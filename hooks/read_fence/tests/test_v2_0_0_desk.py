@@ -33,6 +33,13 @@ class Desk(T.ReadFence):
             with self.subTest(name=name):
                 self.allowed("desk", "Bash", {"command": "factory desk notice %s --title 'Which?' --text 'One of two.'" % word})
 
+    def test_no_quote_in_a_comment_hides_what_the_shell_works_out(self):
+        for text in ("$HOME", "/etc/*", "~", "$(id)"):
+            for command in ("factory desk jobs # '\nfactory desk progress --text %s # '", 'factory desk jobs # "\nfactory desk progress --text %s # "',
+                            "factory desk jobs #\\'\nfactory desk progress --text %s", "factory desk progress --text \"%s\"x'"):
+                with self.subTest(command=command % text):
+                    self.refused("desk", "Bash", {"command": command % text}, "DESK")
+
     def test_it_opens_no_file_and_searches_none(self):
         for tool, given in (("Read", {"file_path": self.P("vault/Home.md")}), ("Read", {"file_path": self.P("desk/x.md")}),
                             ("Read", {"file_path": self.P("mail/vault/2027-01-15-desk-document-d1/document.md")}),

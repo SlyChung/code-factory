@@ -276,15 +276,16 @@ class FileRootTests(Mailroom):
             with open(path, "w") as h:
                 h.write("HELDWORD\n")
         os.symlink(os.path.join(self.root, "_tools", "tracker"), os.path.join(self.root, "_tools", "other"))
-        self.m = self.load({"projects": {"toyworks": {"factory": self.toml, "file_roots": {
-            "kit": self.root, "own": os.path.join(self.root, "_tools", "tracker")}}}})
-        for rel in ("_tools/tracker", "_tools/tracker/documents/d1", "_tools/tracker/desk.json", "_tools/other/desk.json"):
-            for call in (self.m.files_read, self.m.files_list):
-                self.assertEqual(self.refused(call, rel), "no such file or folder: %r" % rel)
-        self.assertEqual(self.m.files_search("toyworks", "kit", "HELDWORD")["matches"], ["_tools/notes.md:1: HELDWORD"])
-        self.assertNotIn("desk.json", json.dumps(self.m.files_list("toyworks", "kit", depth=4)))
-        with self.assertRaises(self.m.MailError):
-            self.m.files_list("toyworks", "own")
+        for form in ({"factory": self.toml}, {"root": os.path.join(self.root, "correspondence")}):
+            self.m = self.load({"projects": {"toyworks": dict(form, file_roots={
+                "kit": self.root, "own": os.path.join(self.root, "_tools", "tracker")})}})
+            for rel in ("_tools/tracker", "_tools/tracker/documents/d1", "_tools/tracker/desk.json", "_tools/other/desk.json"):
+                for call in (self.m.files_read, self.m.files_list):
+                    self.assertEqual(self.refused(call, rel), "no such file or folder: %r" % rel)
+            self.assertEqual(self.m.files_search("toyworks", "kit", "HELDWORD")["matches"], ["_tools/notes.md:1: HELDWORD"])
+            self.assertNotIn("desk.json", json.dumps(self.m.files_list("toyworks", "kit", depth=4)))
+            with self.assertRaises(self.m.MailError):
+                self.m.files_list("toyworks", "own")
 
     def test_a_link_out_of_the_root_is_refused(self):
         for rel in ("link.md", "linkdir", "linkdir/away.md"):

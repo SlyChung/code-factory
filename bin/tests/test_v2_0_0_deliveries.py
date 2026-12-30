@@ -871,6 +871,21 @@ class AnotherAgents(Delivered):
                 self.assertEqual((self.state(), self.far.tasks[0]["done"]), ("refused", False) if word == "refuse" else ("closed", True))
                 self.no(word, "d1", *(("--why", "x") if word == "refuse" else ()), kind="vault")
 
+    def test_the_vaults_reason_stands_when_its_task_is_closed_after_the_notice(self):
+        self.task()
+        self.look()
+        self.says("refuse", "d1", "--why", "it names no page", kind="vault")
+        for n in (1, 2):
+            self.look(NOW + n * LOOK)
+        self.assertIn("it names no page", self.notices()[0][1])
+        self.far.tasks[0]["done"] = True
+        for n in (3, 4, 5):
+            self.look(NOW + n * LOOK)
+        self.assertEqual(len([n for n in self.notices() if "it names no page" in n[1]]), 1)
+        self.look(NOW + 9 * 24 * 60 * MIN)
+        self.look(NOW + 9 * 24 * 60 * MIN + LOOK)
+        self.assertEqual(self.notices(), [])
+
     def test_a_letter_a_way_back_took_out_is_delivered_again(self):
         self.task()
         self.look()
