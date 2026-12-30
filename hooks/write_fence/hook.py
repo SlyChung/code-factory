@@ -1319,10 +1319,11 @@ class Fence:
             return None if not path or "$" in path or "`" in path else os.path.realpath(os.path.join(cwd or "/", os.path.expanduser(path)))
 
         def refuse(name, args):
-            raise Refusal("INSTALLS", "`%s %s`: no agent installs into an environment; lane missed: ask for the change, `factory board add "
-                          "version <library>==<version> --why \"<why>\"`, and wait for it, `factory board wait <wo> --on <that order>`. To "
+            ask = ("ask for the change, `factory board add version <library>==<version> --why \"<why>\"`, and wait for it, `factory board wait "
+                   "<wo> --on <that order>`") if self.kind in ("planner", "trade") else "ask the planner for the change, by letter"
+            raise Refusal("INSTALLS", "`%s %s`: no agent installs into an environment; lane missed: %s. To "
                           "try a library first, make a throwaway environment in your scratchpad and call its own pip by its path, with plain "
-                          "options" % (name, " ".join(args)[:60]))
+                          "options" % (name, " ".join(args)[:60], ask))
 
         def plain(args):                             # (where it says it installs, its options), or None: one of them may say more
             into, flags, i = [], set(), 0
@@ -1367,7 +1368,8 @@ class Fence:
             if name not in INSTALLERS:
                 return
             if name != "pip" and ("run" in args or name == "uvx"):       # what it runs: each word on that may begin it
-                at = 0 if name == "uvx" else args.index("run") + 1
+                at = 0 if name == "uvx" else next((i for i, a in enumerate(args) if a == "run" and (
+                    not i or args[i - 1] not in INSTALLER_VALUES)), len(args) - 1) + 1
                 for i in range(at, len(args)):
                     if args[i] in ("bash", "sh", "dash", "zsh"):
                         bs = sys.modules["bash_scan"]

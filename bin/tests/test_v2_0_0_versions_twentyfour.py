@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+"""v2.0.0 (part 2, K2): what the twenty-fourth review of the versions found.
+
+    python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_versions_twentyfour.py'
+"""
+import os
+import sys
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import test_v2_0_0_versions as V  # noqa: E402
+import test_v2_0_0_versions_held as Held  # noqa: E402
+
+versions, NOW, Made = V.versions, V.NOW, V.Made
+
+
+class ASession(Held.Session):
+    """A session on the versions of before."""
+
+    def test_a_session_somebody_writes_in_is_not_started_again(self):
+        import typist
+        self.asked("clock==2.0", "--why", "a")
+        with mock.patch.object(typist, "typing", lambda tmux, session: True):
+            self.turn()
+        with mock.patch.object(typist, "capture", lambda *a: ""), mock.patch.object(typist, "box", lambda pane: "and then we"):
+            self.turn()
+        self.assertEqual(self.restarted, [])
+        self.turn()
+        self.assertEqual(self.restarted, ["builders"])
+
+    def test_the_change_just_begun_finds_the_lock_free(self):
+        self.asked("clock==2.0", "--why", "a")
+        with mock.patch.object(versions, "tidy", lambda *a: self.fail("it holds the lock")):
+            versions.versions_pass(self.config(), NOW, start=lambda c: None, running=lambda s: False)
+
+
+class ReviewTwentyFour(Made):
+    """The twenty-fourth review of K2."""
+
+    def test_libraries_that_conflict_are_named(self):
+        self.start()
+        config = self.config()
+        got = versions.changed_list(self.now()["list"], {"libraries": {"clock": "3.0"}, "rooms": None, "space": None})[0]
+        log = os.path.join(self.root, "log")
+        with self.assertRaisesRegex(versions.Red, "clock 3.0 depends on cogs>=2; .*cogs==1.0.*whole of it: ") as red:
+            versions.build(config, "x__9", "builders", got, {"cogs": "1.0"}, {}, log, config.naming["python"])
+        self.assertIn(log, str(red.exception))
+
+    def test_an_environment_whose_python_hangs(self):
+        self.start()
+        with mock.patch.object(versions, "ANSWER_SECONDS", 1), mock.patch.object(versions, "HOLDS", "import time; time.sleep(60)"):
+            with self.assertRaisesRegex(versions.Red, "hangs as it starts"):
+                versions.installed(self.config(), self.now()["rooms"]["builders"])
+
+
+if __name__ == "__main__":
+    unittest.main()

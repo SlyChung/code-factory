@@ -14,7 +14,7 @@ import test_v2_0_0_versions as V  # noqa: E402
 versions, NOW, Made = V.versions, V.NOW, V.Made
 
 
-class UnderWay(Made):
+class Session(Made):
     """What was begun on an environment ends on it."""
 
     def setUp(self):
@@ -41,6 +41,10 @@ class UnderWay(Made):
     def pick(self, oid):
         r = self.run_board("pick", oid, where="builders")
         return r.returncode, r.stdout + r.stderr
+
+
+class UnderWay(Session):
+    """Orders under way as the versions change."""
 
     def test_an_order_ends_where_it_began_and_the_next_waits_for_the_new_one(self):
         self.assertEqual(self.pick(self.first)[0], 0)

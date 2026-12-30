@@ -161,3 +161,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   cut in the sixteenth review's fixes; put back, and another repeated one cut instead).
 - 2026-12-30 v2.0.0 part 2, K2 and K3, the twenty-third review (2 findings, both real, 2 tests failing before the fixes): what the kit runs
   ends when the kit is stopped; of what the owner told pip in their shell only where packages come from reaches a build.
+- 2026-12-30 v2.0.0 part 2, K2 and K3, the twenty-fourth review (6 findings, all real, 4 tests and 4 fence checks failing before the fixes):
+  a session somebody writes in is not started again; a change just begun finds the lock free; the inspector and the millwright are told to
+  write to the planner for a library; libraries that conflict are named, with the log; an environment whose Python hangs is said; `run` as
+  an option's value hides no install from the fence (the count is 3,348).

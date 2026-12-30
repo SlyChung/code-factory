@@ -323,8 +323,9 @@ for page, more in (("agents/component/CLAUDE", -49), ("agents/trade/implementati
 # v2.0.0 (part 2, K2): an environment is no setup of a goal's
 for page, more in (("spec-system", 7), ("working-with-the-owner", 22)):
     LATER_WORDS.setdefault("method/%s.md" % page, []).append(("v2.0.0 part 2, K2", more))
-for page, more in (("how-the-factory-works", 10), ("the-loop", 8)):          # a library is no run request
+for page, more in (("how-the-factory-works", 28), ("the-loop", 27)):          # a library is no run request
     LATER_WORDS.setdefault("method/%s.md" % page, []).append(("v2.0.0 part 2, K2", more))
+LATER_WORDS["agents/inspector/charter.md"].append(("v2.0.0 part 2, K2", 8))
 # Files a later release changes outside the signed table's rows, with the release: v20.6 renders every hook command under
 # the factory's own interpreter ({{python}}), so every type's settings template changes.
 LATER_FILES = {"agents/%s/settings.template.json" % t: "v20.6"

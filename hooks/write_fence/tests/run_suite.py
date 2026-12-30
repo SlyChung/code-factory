@@ -701,6 +701,7 @@ def review_43b_owner_shell():
                           ("parallel pip", "parallel -j 2 pip install ::: numpy"), ("ipython -m pip", "ipython -m pip install numpy"),
                           ("pip-sync", "pip-sync requirements.txt"), ("piptools sync", "python -m piptools sync"),
                           ("time -p", "time -p pip install numpy"), ("time -p of a group", "time -p -- { pip install numpy; }"),
+                          ("an option's value that is run", "conda -n run install numpy"), ("poetry's too", "poetry -C run add numpy"),
                           ("pixi add", "pixi add numpy"), ("ensurepip", "python -m ensurepip --upgrade"),
                           ("poetry config with a value", "poetry config cache-dir /srv")):
             B("v2.0.0 part 2: %s is refused [%s]" % (name, agent), agent, cmd, 2, "INSTALLS")
@@ -3157,7 +3158,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           review_48b_disguised, review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3344
+CHECKS = 3348
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

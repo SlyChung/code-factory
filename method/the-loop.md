@@ -109,7 +109,7 @@ factory board ask <wo> --to <who> --question "<the question>" --where "<where it
 ## File a run request
 
 **When:** the order needs a command you may not run (CI, a machine install, anything as root). A library is
-`factory board add version`.
+none: the planner asks for it, or a trade for its own room, `factory board add version`; anyone else writes to the planner.
 
 ```
 factory board run <wo> --command "<the exact command>" --why "<why>" --where "<where it stopped>"

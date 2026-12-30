@@ -551,6 +551,7 @@ def rooms(config):
 
 SPACECODE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "spacecode.py")
 BUILD_SECONDS = 3600         # a build that takes longer hangs
+ANSWER_SECONDS = 300         # an environment that takes longer to say what it holds does too
 
 
 def _run(argv, log, cwd=None, env=None, timeout=None):
@@ -582,6 +583,14 @@ def tail(log, lines=3):
     except OSError:
         return ""
     return " / ".join(got[-lines:])[-400:]
+
+
+def conflict(log, since):
+    """What pip says of which library asks for what, or None: its last lines are advice alone."""
+    with open(log, encoding="utf-8", errors="replace") as h:
+        h.seek(since)
+        found = re.search(r"The conflict is caused by:\s*\n((?:[ \t]+\S.*\n)+)", h.read())
+    return found and "; ".join(line.strip() for line in found.group(1).splitlines())[:400]
 
 
 FULL = "the disk filled up: make room, and it goes on by itself"
@@ -636,11 +645,18 @@ print(json.dumps([[d.metadata["Name"], d.version, json.loads(d.read_text("direct
 def installed(config, env):
     """{library: version} an environment holds, those it is made with aside; raises Red when it cannot say, or one is installed
     from a working folder."""
-    r = subprocess.run([sys.executable, SPACECODE, python(config, env), "-c", HOLDS], capture_output=True, text=True, env=surroundings(config, env), cwd="/")
+    p = subprocess.Popen([sys.executable, SPACECODE, python(config, env), "-c", HOLDS], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                         env=surroundings(config, env), cwd="/")
     try:
-        got = json.loads(r.stdout)
+        said, wrong = p.communicate(timeout=ANSWER_SECONDS)
+    except subprocess.TimeoutExpired:                        # what a library does as Python starts hangs
+        p.terminate()
+        p.communicate()
+        raise Red("the Python of the environment %s did not say in %d s what it holds: a library hangs as it starts" % (env, ANSWER_SECONDS))
+    try:
+        got = json.loads(said)
     except ValueError:
-        raise Red("the environment %s does not say what it holds: %s" % (env, r.stderr.strip()[-200:]))
+        raise Red("the environment %s does not say what it holds: %s" % (env, wrong.strip()[-200:]))
     for name, _, link in got:
         if (link.get("dir_info") or {}).get("editable"):
             raise Red("%s is installed from a working folder, %s" % (name, link.get("url")))
@@ -810,7 +826,7 @@ def build(config, env, room, got, brought, commits, log, python_):
         if code:
             filled_up(log)
             no_answer(log, since, code)
-            raise Red("%s's libraries do not install together: %s" % (room, tail(log)))
+            raise Red("%s's libraries do not install together: %s (the whole of it: %s)" % (room, conflict(log, since) or tail(log), log))
     have = installed(config, env)
     for name in names:
         if name not in have or not is_it(have[name], got["libraries"][name]):
@@ -1403,7 +1419,7 @@ def versions_pass(config, now, start=start_work, restart=None, running=None):
         return out
     RUNNING[:] = [p for p in RUNNING if p.poll() is None]
     rec, state = board.load(config.vault_dir), read_state(config)
-    todo, stopped = waiting(rec), state.get("waits") or {}
+    todo, stopped, started = waiting(rec), state.get("waits") or {}, False
     if stopped:
         import floor
         floor.find(config, "versions", "%s waits: %s" % (stopped["order"], stopped["why"]), now, cause={"kind": "versions"})
@@ -1413,6 +1429,7 @@ def versions_pass(config, now, start=start_work, restart=None, running=None):
             pass
         if mine and (todo or stopped):
             start(config)
+            started = True
             out.append((todo[0]["id"], "begun" if todo[0]["status"] == "open" else "taken up again") if todo else (stopped["order"], "tried again"))
         elif mine:
             with only_one(config) as still:
@@ -1428,6 +1445,8 @@ def versions_pass(config, now, start=start_work, restart=None, running=None):
         import typist
         if abs(at - (typist.read_ledger(config, stem).get("typed") or 0)) < TYPED_SECONDS:
             return False                                      # a line has just gone into it, and its lane may not show the turn yet
+        if typist.typing("tmux", config.session(stem)) or typist.box(typist.capture("tmux", config.session(stem) + ":")):
+            return False                                      # the owner's at it, or their words wait in its box
         lanes = fleetfresh.read_lanes(config, at)
         import theloop                                    # the monitor says nothing of it: its pane and its Stop hook, as the job loop
         lane = lanes.get(stem) or theloop.pane_lanes(config, {}, at, every=True).get(stem)
@@ -1462,10 +1481,11 @@ def versions_pass(config, now, start=start_work, restart=None, running=None):
                 failed = restart(stem)
                 out.append((stem, "stopped, and not started again: %s" % failed if failed else "started again on the new versions"))
             kept.append(env)
-    if lack and not stopped and not any(p.poll() is None for p in RUNNING):
+    if lack and not stopped and not started and not any(p.poll() is None for p in RUNNING):
         start(config)
+        started = True
         out.append((lack[0], "its environment is being built"))
-    if state.get("now"):
+    if state.get("now") and not started:                    # else the one just begun would find the lock taken
         with only_one(config) as mine:
             if mine:
                 links(config)
