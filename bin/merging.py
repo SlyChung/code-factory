@@ -144,6 +144,8 @@ def merged(config):
 
 def past(done, repo, commit):
     """The commit the branch stood at after the kit's own merges that followed this one: the inspector ruled on each of those."""
+    if commit is None:                               # nothing checked there yet: from where the kit's first merge began
+        commit = next((before for r, before in done if r == repo), None)
     seen = set()
     while (repo, commit) in done and commit not in seen:
         seen.add(commit)
@@ -453,7 +455,7 @@ def _suites(config, space, o, at, tip):
                 before = one(space, at, ())
             except Waits:                            # nothing it says can be told
                 before = None
-            if before and not any(w.startswith("it does not count") for w in (before, why)):        # no order to blame: one that puts it right is merged, as its suite is green
+            if before and len({w.startswith("it does not count") for w in (before, why)}) == 1 and copies.NONE_LOADED not in why:        # no order to blame: one that puts it right is merged, as its suite is green
                 if o.get("kind") == "tests":         # nor does one of tests alone put it right: the code order that does begins from it
                     copies.git(at, "checkout", "-q", "-f", "--detach", mine)
                     _its_submodules(space, at, s["dir"], WaitsAlone)
@@ -657,7 +659,10 @@ def _housekeeping(config, space, state, clock, stop):
             why = "; ".join("%s: %s" % f for f in problem.args[0]) if isinstance(problem, Found) else str(problem)
         except Exception as problem:
             return _wait(config, space, o["id"], problem, clock())
-        housekeep.merged(config, repo, clock(), why)
+        try:
+            housekeep.merged(config, repo, clock(), why)
+        except Exception as problem:
+            return _wait(config, space, o["id"], problem, clock())
         write_state(config, space, {})
         return o["id"], "not merged: " + why if why else "merged"
     return None
@@ -698,7 +703,10 @@ def work(config, space, now=None):
             rec, state = board.load(config.vault_dir), read_state(config, space)
             o = rec.orders.get(state.get("order") or "")
             if o is not None and o.get("status") == "confirmed" and _was_moved(config, space, state):
-                _done(config, o, state["before"], state["result"], clock())       # moved, and the kit stopped before it said so
+                try:
+                    _done(config, o, state["before"], state["result"], clock())   # moved, and the kit stopped before it said so
+                except Exception as problem:
+                    return out + [_wait(config, space, o["id"], problem, clock())]
                 write_state(config, space, {})
                 out.append((o["id"], "merged"))
                 continue
@@ -716,22 +724,23 @@ def work(config, space, now=None):
                 return out + [_wait(config, space, oid, problem, clock()) for oid, problem in alone.items()]
             o = todo[0]
             try:
-                with same_versions(config):
-                    before, after = merge(config, o, clock(), stop)
-                _done(config, o, before, after, clock())
-                said = "merged"
-            except Halted:
-                return out
-            except Found as problem:
-                said = _found(config, o, problem.args[0], clock())
-            except Back as problem:
-                said = _back(config, o, problem, clock())
-            except WaitsAlone as problem:
-                alone[o["id"]] = problem
-                if isinstance(problem, Red) and not (o.get("merge") or {}).get("red"):
-                    board._order_change(config.vault_dir, o["id"], "kit", clock(), "merge waits", _is_red)
-                continue
-            except Exception as problem:                       # Waits, or what nobody expected: told, and tried again
+                try:
+                    with same_versions(config):
+                        before, after = merge(config, o, clock(), stop)
+                    _done(config, o, before, after, clock())
+                    said = "merged"
+                except Halted:
+                    return out
+                except Found as problem:
+                    said = _found(config, o, problem.args[0], clock())
+                except Back as problem:
+                    said = _back(config, o, problem, clock())
+                except WaitsAlone as problem:
+                    alone[o["id"]] = problem
+                    if isinstance(problem, Red) and not (o.get("merge") or {}).get("red"):
+                        board._order_change(config.vault_dir, o["id"], "kit", clock(), "merge waits", _is_red)
+                    continue
+            except Exception as problem:                       # Waits, or what nobody expected, the board not written too: told, and tried again
                 return out + [_wait(config, space, o["id"], problem, clock())]
             write_state(config, space, {})
             out.append((o["id"], said))

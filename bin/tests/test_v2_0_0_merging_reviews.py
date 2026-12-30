@@ -201,6 +201,42 @@ class RedAlready(Space):
         self.assertEqual(said[b], "merged")
         self.assertIn("waits: ", said[c])
 
+    def test_a_board_that_cannot_be_written_is_a_merge_that_waits(self):
+        import housekeep
+        for what, said in (("suite", "sent back"), ("scan", "stuck"), ("done", "merged"), ("red", "waits")):
+            with self.subTest(what=what):
+                self.space("store", "builders", test="test ! -e %s.txt && %s" % ("broken" if what == "red" else "bad", TESTED))
+                if what == "red":
+                    self.write(self.repo, {"broken.txt": "x\n"})
+                    self.commit(self.repo, "the owner's own")
+                a = self.picked("%s-thing" % what)
+                self.confirmed(a, {{"suite": "bad.txt", "scan": "conf/.env"}.get(what, what + ".txt"): "A=1\n"})
+                with mock.patch.object(self.board, "_order_change", side_effect=OSError("the vault is locked")):
+                    self.assertEqual(self.merge(), [(a, "waits: OSError: the vault is locked")])
+                self.assertEqual(self.merging.read_state(self.config(), "store")["waits"]["order"], a)
+                self.assertTrue(self.merge()[0][1].startswith(said))
+        with mock.patch.object(housekeep, "to_merge", return_value=[(self.repo, {})]), mock.patch.object(housekeep, "as_order", return_value={"id": "h"}), \
+                mock.patch.object(self.merging, "merge", side_effect=self.merging.Back("suite", "red")), \
+                mock.patch.object(housekeep, "merged", side_effect=OSError("no room")):
+            self.assertEqual(self.merging._housekeeping(self.config(), "store", {}, lambda: NOW, lambda: None), ("h", "waits: OSError: no room"))
+
+    def test_a_suite_that_does_not_count_without_the_order_either_blames_none(self):
+        import copies
+        real = copies.tests
+
+        def elsewhere(*w, **k):
+            got = real(*w, **k)
+            got.why = "it loaded store's module clock from /elsewhere, not from the copy at x"
+            return got
+        a = self.picked()
+        self.confirmed(a, {"notes.txt": "two\n"})
+        with mock.patch.object(copies, "tests", elsewhere):
+            self.assertIn("waits: the suite of store does not pass on its branch main without this order either: it does not count", self.merge()[0][1])
+
+    def test_a_space_the_inspector_never_checked_is_not_checked_from_nothing(self):
+        done = {("r", "a"): "b", ("s", "x"): "y", ("r", "b"): "c"}
+        self.assertEqual([self.merging.past(done, r, c) for r, c in (("r", None), ("r", "b"), ("t", None), ("t", "z"))], ["c", "c", None, "z"])
+
     def test_the_log_is_of_the_last_merge(self):
         self.write(os.path.dirname(self.merging._file(self.config(), "store", ".log")), {"store.log": "old\n" * 99})
         self.confirmed(self.picked(), {"more.txt": "x\n"})

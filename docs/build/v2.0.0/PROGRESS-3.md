@@ -74,3 +74,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   the branch right can begin. An order git cannot merge holds up no other, and one whose branch shares no commit with the space's goes back
   to its room. `git switch -Cname` and `checkout -Bname`, glued, are refused in a copy. `board.own_copies = false` is enough where the copies
   would lie in a space's folder. Tests first: 3 of 3 failed, and 2 of the fence's 3 (3,857 checks).
+- 2026-12-30, K1 and K2, review 14: six findings, fixed. The shared page and the two implementers' pages say which branch and which git status
+  an order in its own copy goes by. A board or a run's record that cannot be written makes a merge wait, on Health, and is tried again after
+  the pause. A suite that does not count on the space's branch either blames no order. A space the inspector never checked is checked from the
+  kit's first merge there. `git remote -v add` is refused in a copy. Tests first: 3 of 3 failed, and the fence's one (3,858 checks).

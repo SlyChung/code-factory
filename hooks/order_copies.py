@@ -29,7 +29,9 @@ def past(verb, rest):
     if verb in ("fetch", "pull"):                                            # into a branch, the space's own too with -u
         words = [a for a in rest if not a.startswith("-")]
         return any(a.startswith("--update-h") or re.fullmatch(r"-[A-Za-z]*u[A-Za-z]*", a) for a in rest) or any(":" in w for w in words[1:])
-    if verb in ("worktree", "remote", "submodule") and (not rest or rest[0] in ("list", "show", "get-url", "status", "-v", "summary")
+    if verb == "remote":                                                     # its one option may stand before what it does, as in `remote -v add`
+        rest = [a for a in rest if a not in ("-v", "--verbose")]
+    if verb in ("worktree", "remote", "submodule") and (not rest or rest[0] in ("list", "show", "get-url", "status", "summary")
                                                         or verb == "submodule" and rest[0] == "update"):      # its own checkout of one
         return False
     return verb in GIT_PAST
