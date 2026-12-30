@@ -107,8 +107,9 @@ usage gate is shut, the kit's own go out.
 
 With the three delivery tables set, leave a task with a document on the tracker, where `[tracker.deliveries]` looks. The kit
 looks every 5 minutes, and the vault gets it as you posted it, byte for byte. Its task is closed when the vault says it has
-it, with the day and the change order it became. If its form cannot be used, the vault's words go on the task (`[tracker.refuse]`,
-else a notice) and it stays open: change the document there, and it is delivered again.
+it, with the day and the change order it became. If its form cannot be used, the vault's words go on the task
+(`[tracker.refuse]`, best a tool that comments and leaves the text as it is; else a notice) and it stays open: change the
+document there, and it is delivered again.
 
 **Who posted it decides.** `tracker.owners` lists the names your tracker shows for you:
 

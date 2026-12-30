@@ -886,6 +886,39 @@ class AnotherAgents(Delivered):
         self.look(NOW + 9 * 24 * 60 * MIN + LOOK)
         self.assertEqual(self.notices(), [])
 
+    def test_the_kits_own_line_written_into_the_text_is_no_edit(self):
+        self.settings(self.owners, trackers.INBOX + REFUSE)
+        real, done = self.T.ask, self.T.close
+
+        def ask(config, session, op, given):
+            got = real(config, session, op, given)
+            if op == config.tracker.get("refuse"):
+                self.far.tasks[0]["notes"] += "\n\n" + given["line"] + "\n"
+            return got
+
+        def close(config, session, tid, line):
+            got = done(config, session, tid, line)
+            self.far.tasks[0]["notes"] += "\n" + line
+            return got
+        with mock.patch.object(self.T, "ask", ask), mock.patch.object(self.T, "close", close):
+            for word, more in (("refuse", ("--why", "it is a picture")), ("took", ())):
+                with self.subTest(word=word):
+                    self.anew()
+                    self.far.tasks[:] = []
+                    self.task()
+                    self.look()
+                    self.says(word, "d1", *more, kind="vault")
+                    self.look(NOW + LOOK)
+                    self.assertIn("The vault" if word == "refuse" else "Delivered", self.far.tasks[0]["notes"])
+                    self.far.tasks[0]["done"] = False
+                    for n in range(2, 9):
+                        self.look(NOW + n * LOOK)
+                    self.assertEqual((len(self.letters()), self.state()), (1, "refused" if word == "refuse" else "closed"))
+                    self.far.tasks[0]["notes"] += "\nThe door locks at ten."
+                    for n in (9, 10):
+                        self.look(NOW + n * LOOK)
+                    self.assertEqual((len(self.letters()), self.state("d2")), (2, "filed"))
+
     def test_a_letter_a_way_back_took_out_is_delivered_again(self):
         self.task()
         self.look()

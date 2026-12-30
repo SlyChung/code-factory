@@ -305,3 +305,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   for sending a document back stands when its task is closed after the notice went up; the MCP server knows a tracker's folder by
   what is in it too, where a project of the old settings file names no factory. 2 new tests and 1 longer, each failing on the
   code before. Desk 60, deliveries 97, the MCP server's 117, the read hook's 100, all passed.
+- 2026-12-30 K2 and K4, the twentieth review: 2 findings, both real and fixed. The kit's own line, written by a tracker into the text of
+  the task it is about, is no edit of the document, so nothing is delivered again for it; a long text is read whole for secrets
+  only where the kit's own cut of it goes out, the desk's words stand for themselves, and no word is cut in two. 2 new tests and 1
+  longer, each failing on the code before. Desk 61, deliveries 98, all passed; 135 invented orders of events found nothing.

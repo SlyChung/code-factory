@@ -267,6 +267,17 @@ class OneNoticeAThing(Desk):
     def test_a_long_text_says_that_it_is_cut(self):
         self.assertTrue(self.D._item("k", "gap", "gap1", "x" * 1501)["what"].endswith("(cut here: the rest is where you answer it)"))
         self.assertEqual(self.D._item("k", "gap", "gap1", "x" * 1500)["what"], "x" * 1500)
+        for text, kept in (("x " * 745 + "a secretword", "x " * 745 + "a"), ("x " * 745 + "secretword more", "x " * 745 + "secretword"),
+                           ("x" * 1490 + " secretwor more", "x" * 1490 + " secretwor"[:10])):
+            self.assertEqual(self.D._item("k", "gap", "gap1", text + " y" * 20)["what"], kept.rstrip() + self.D.CUT, text[-20:])
+
+    def test_the_desks_clean_words_of_a_long_text_go_up_whatever_the_text_holds(self):
+        q = self.b("ask", self.wo, "--to", "owner", "--question", "Which? " + "aaaaaaaaaaaaaaaaaaaaa " * 70 + "| a | b |\n|---|---|\n| 1 | 2 | in /home/shop/x",
+                   "--where", "the login").stdout.split()[0]
+        self.turn()
+        self.word(q, "Which figures?", "The builders have two sets.")
+        self.turn(NOW + 3 * MIN)
+        self.assertEqual([t for t, _ in self.cards()], [q + " \u00b7 Which figures?"])
 
     def test_two_of_the_vaults_questions_of_one_title_are_two_notices(self):
         for goal in ("p1-clock1", "p1-door"):
