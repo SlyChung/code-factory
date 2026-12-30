@@ -48,10 +48,9 @@ _NUMBER_RES["questions"] = re.compile(r"%sq(%s)" % (WHERE, NUMBER))
 _NUMBER_RES["runs"] = re.compile(r"%srun(%s)" % (WHERE, NUMBER))
 _NUMBER_RES["gaps"] = re.compile(r"%sgap(%s)" % (WHERE, NUMBER))
 IN_TEXT_RE = re.compile(r"(?<![A-Za-z0-9_-])(?:%s|%s)(?![A-Za-z0-9_]|-[A-Za-z0-9])" % (ANY, IDENTITY))
-# a goal's, a task's, an order's or a requirement's name with words of the project's own in it, which wo7 has not
-LABELLED_RE = re.compile(r"(?<![A-Za-z0-9_-])(?!t[0-9]+-r[0-9]+(?![\w-]))(?:%s|%s|%s|t%s-%s|%s-r%s)(?![A-Za-z0-9_]|-[A-Za-z0-9])" % (
-    TASK, ORDER, GOAL + r"(?:-r" + NUMBER + r")?", NUMBER, STEM, WORDS, NUMBER))
 IDENTITY_WORD_RE = re.compile(r"(?<![a-z0-9])(t|wo|q|run|gap|r)([0-9]+)(?![a-z0-9])")
+JOINED_RE = re.compile(r"\w+(?:-\w+)+")
+PLACED_RE = re.compile(r"(?:p[0-9]+[a-z]?|(?:t|wo|q|run|gap|r)[0-9]+)", re.I)
 LABEL_LENGTH = 40
 VERSION_RE = re.compile(r"(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})")
 
@@ -232,6 +231,15 @@ def task_in(name):
 def begins_with_a_task(text):
     """Whether a name begins with a task's, in this shape or an older one: p3-t212-r1, t07-r2. None of the spec's requirements does."""
     return bool(re.match(r"(?:p[0-9]+[a-z]?-)?t[0-9]+-", text))
+
+
+def labelled(text):
+    """v2.0.0 (part 6, K1): the joined words of a text that hold a phase or an identity and a word beside it: a goal's, a task's, an order's or a
+    requirement's name, whatever its form and whatever stands round it, a letter's file name too. wo7, t4-r2 and p3 hold no word."""
+    for m in JOINED_RE.finditer(text or ""):
+        parts = m.group(0).split("-")
+        if any(PLACED_RE.fullmatch(w) for w in parts) and any(re.search(r"[^\W\d]", w) and not PLACED_RE.fullmatch(w) for w in parts):
+            yield m.group(0)
 
 
 def requirement_of(rid):

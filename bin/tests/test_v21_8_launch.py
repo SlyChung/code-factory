@@ -482,6 +482,12 @@ class Failed(Real):
         self.assertEqual(code, 0, err)
         self.assertEqual(self.state(), "up")
 
+    def test_the_watcher_s_start_too(self):
+        asks = self.ending_server(1)
+        code, out, err = self.run_up("begin", "watch")
+        with open(asks) as h:
+            self.assertEqual((code, h.read()), (0, "x\nx\n"), err)
+
     def test_a_down_while_a_start_has_no_session_yet_ends_the_start(self):
         # v21.9: it said "already down", and the agent came up after it
         self.ending_server(1, meanwhile="bash %s down store >&2" % shlex.quote(FACTORY_UP))

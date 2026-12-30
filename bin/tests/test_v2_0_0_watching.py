@@ -356,6 +356,18 @@ class TheWhole(R.Base):
 
 
 class WhoWatchesIt(R.Base):
+    def test_a_start_of_the_monitor_that_meets_the_tmux_server_ending_is_tried_again(self):
+        import monitorwatch
+        for fails, tries, said in ((1, 2, None), (9, 3, "tmux new-session failed (exit 1)")):
+            asked = []
+
+            def tm(*args):
+                if args[0] == "new-session":
+                    asked.append(args)
+                return mock.Mock(returncode=1 if args[0] != "new-session" or len(asked) <= fails else 0, stdout="")
+            with mock.patch.object(monitorwatch, "tm", tm), mock.patch.object(monitorwatch.time, "sleep", lambda s: None):
+                self.assertEqual((monitorwatch.start(self.config()), len(asked)), (said, tries))
+
     def look(self, w, now, start=None):
         import lookout
 

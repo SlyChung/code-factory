@@ -164,10 +164,13 @@ def refusal(config, text, kit=KIT):
                 return "line %d holds %s" % (n, what)
         if ipv6(line):
             return "line %d holds a network address" % n
-        for what, shape in UNLESS_THE_KITS + (("the project's own name for a part of its work", shapes.LABELLED_RE),):       # not wo7 alone
+        for what, shape in UNLESS_THE_KITS:
             for m in shape.finditer(line):
                 if m.group(0) != "~" and not of_the_kit(m.group(0), kit):
                     return "line %d holds %s" % (n, what)
+        for name in shapes.labelled(line):
+            if not of_the_kit(name, kit):
+                return "line %d holds the project's own name for a part of its work, %r" % (n, name)
     for word, what in sorted(names(config).items()):
         if says_it(word, said) and not of_the_kit(word, kit):
             return "it holds %s, %r" % (what, word)

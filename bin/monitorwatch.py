@@ -151,8 +151,12 @@ def start(config):
     command = ['bash', '-c', '"$0" "$@"; s=$?; printf "[collector exit status %s]\\n" "$s"; exit "$s"',
                START_SCRIPT, "--config", config.path]
     try:
-        r = tm("new-session", "-d", "-s", name, "-x", "200", "-y", "50", "-e", "FACTORY_TOML=%s" % config.path,
-               *command, ";", "set-option", "-w", "-t", "=%s:" % name, "remain-on-exit", "on")
+        for again in (0.5, 0.5, None):            # tmux's server ends with its last session: one ended just now may take this one along
+            r = tm("new-session", "-d", "-s", name, "-x", "200", "-y", "50", "-e", "FACTORY_TOML=%s" % config.path,
+                   *command, ";", "set-option", "-w", "-t", "=%s:" % name, "remain-on-exit", "on")
+            if r.returncode == 0 or again is None or running(config):
+                break
+            time.sleep(again)
     except (OSError, subprocess.SubprocessError) as problem:
         return "tmux cannot run (%s)" % type(problem).__name__
     return None if r.returncode == 0 else "tmux new-session failed (exit %d)" % r.returncode

@@ -221,8 +221,7 @@ went_down() {
   [ -z "${CLAUDE_ARGS:-}${FACTORY_START_WAIT:-}" ] || return 5
   return 1
 }
-# v21.9: made <session> <the command that makes it>: run again when it fails and the session is not there. For the agents,
-# whose starts come first (the watcher and the MCP server come up beside them, and know of no down). When the last
+# v21.9: made <session> <the command that makes it>: run again when it fails and the session is not there. When the last
 # session is closed (factory down, or a bare shell just before its agent's start) the tmux server ends too, and a start that
 # meets it ending is told "server exited unexpectedly". The command stays in its caller, where the halt's scan reads it.
 made() {
@@ -501,7 +500,7 @@ start_watch() {
   halt_door || true          # V20, the halt (H2): the watcher starts; while halted its turn runs no pass
   local s="${SESSION_PREFIX}watch"
   if session_up "$s"; then printf '=  watcher already up\n'; return 0; fi
-  tmux new-session -d -s "$s" -c "$ROOT" \
+  made "$s" tmux new-session -d -s "$s" -c "$ROOT" \
     "export FACTORY_TOML=$(printf '%q' "$CONFIG") && $(printf '%q' "$HERE/factory") watch" \
     || { warn "watcher: tmux new-session failed"; return 1; }
   printf '+  watcher started (%s)\n' "$s"
@@ -518,7 +517,7 @@ start_mcp() {
   fi
   local kit; kit="$(cd "$HERE/.." && pwd)"
   mkdir -p "$(dirname "$MCP_LOG")" && chmod 700 "$(dirname "$MCP_LOG")" 2>/dev/null
-  tmux new-session -d -s "$MCP_SESSION" -c "$ROOT" \
+  made "$MCP_SESSION" tmux new-session -d -s "$MCP_SESSION" -c "$ROOT" \
     "export FACTORY_TOML=$(printf '%q' "$CONFIG") && exec $(printf '%q' "$MCP_PYTHON") $(printf '%q' "$kit/factory_mcp/server.py") 2>>$(printf '%q' "$MCP_LOG")" \
     || { warn "factory mcp: tmux new-session failed"; return 1; }
   # the review of #40: started only once its address answers; a server that exits at once says why, from its log
