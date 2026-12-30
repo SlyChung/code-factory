@@ -70,6 +70,7 @@ class ToCode(C.Board):
         self.board.settle(self.vault, time.time())
         self.assertIn("%s is held" % self.code, self.refused("builders", "pick", self.code))
         self.assertEqual(self.order(self.code)["status"], "held")
+        self.holding("abc1234", "abc1235", "def5678")
         self.assertEqual(self.run_board("rule", self.tests, "confirm", where="checker").returncode, 0)
         self.board.settle(self.vault, time.time())
         self.assertEqual(self.order(self.code)["status"], "open")

@@ -160,9 +160,9 @@ def repository(config, rec, o):
 
 def _no_repository(config, rec, o):
     """[why nothing of an order can be accepted]: what it did to the tests is read in a repository, and none is known (v2.0.0, K4). []
-    for a check, which has no commit, and in a factory whose crews have no repository yet."""
-    import fleetkit
-    if kind_of(o) == MET or not fleetkit.crew_repositories(config):
+    for a check, which has no commit, and in a factory that names no space and has no repository in any room."""
+    import spaces
+    if kind_of(o) == MET or not config.spaces and not spaces.unlisted(config):
         return []
     return ["the kit finds no one repository of the crews' that holds that commit: the order is reported again at the commit its work is in"]
 
@@ -609,11 +609,10 @@ def _never_taken(rec, here, path, was, of):
 
 def tests_wrong(config, rec, o, asked, commit, path):
     """v2.0.0 (K4): what the kit reads itself of the tests a report changed. -> ([what the brief says], [what no confirm passes])."""
-    import fleetkit
     import testtags
     spec = specreqs.read(config.vault_dir)
     may, name = may_change(rec, spec, o, asked), repository(config, rec, o)[0]
-    crews = {os.path.basename(p) for p, _ in fleetkit.crew_repositories(config)} | {"vault"}
+    crews = set(config.spaces) | {"vault"}
     said = may_lines(rec, spec, o, asked)
     stand, here = accepted_at(rec, o, name, crews), _here(rec, name, crews)
     # its first tests or code order: a task that names no repository counts (_here), another's chore of the owner's does not

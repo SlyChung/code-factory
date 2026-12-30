@@ -260,6 +260,7 @@ class TheTwentyFourthReview(S.Spec):
         alpha, beta = self.repo, os.path.join(os.path.dirname(self.repo), "beta")
         self.confirmed(covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
         shutil.copytree(alpha, beta)
+        self.space("beta", "smiths")
         self.repo = beta
         tid = self.chore(R1)
         first = self.order(tid, more=page(test(R1, name="more")))
@@ -270,6 +271,27 @@ class TheTwentyFourthReview(S.Spec):
         last = self.order(tid, more="x = 1\n", one=page(test(R2, "assert clock() == 2", "two")))
         self.filed(last, self.answer(last))
         self.assertEqual(specreqs.tests_left(self.rec(), R1, set()), {"alpha"})
+
+    def test_orders_of_a_space_whose_folder_has_another_name_are_no_other_s(self):
+        """v2.0.0 (part 2, K1): a repository goes by its space's name, never by its folder's."""
+        import fleetcheck
+        first = self.confirmed(covers=(R1,), one=page(test(R1)))
+        self.repo = os.path.join(os.path.dirname(self.repo), "ledger")
+        self.space("books", "smiths", dir="smiths/ledger")
+        self.space("ledger-2", "smiths", dir="smiths/second")
+        self.git("init", "-q", "-b", "main")
+        r = self.run_board("add", "task", "p1-clock1", "The page", "--component", "books", "--owner", "smiths", where="planner")
+        tid = r.stdout.split()[0]
+        self.lists(tid, R2)
+        oid = self.order(tid, covers=(R2,), two=page(test(R2, name="two"), test("no-such-r1", name="three")))
+        crews = {"alpha", "books", "ledger-2", "vault"}
+        self.assertNotIn(first, [o["id"] for o in self.ins._here(self.rec(), "books", crews)])
+        import unittest.mock
+        with unittest.mock.patch.object(self.ins, "accepted_at", side_effect=self.ins.accepted_at) as asked:
+            self.ins.brief(self.config(), oid)
+        given = {name for call in asked.call_args_list for name in call.args[3]}
+        self.assertEqual((crews - given, given & {"ledger", "second"}), (set(), set()))
+        self.assertIn("tests.tag: books: ", "\n".join("%s: %s" % f for f in fleetcheck.check_tags(self.config())))
 
     def test_a_merged_task_that_built_nothing_is_not_broken_by_the_other(self):
         sys.path.insert(0, os.path.join(S.I.HERE, "..", "..", "monitor", "collector"))
@@ -292,6 +314,7 @@ class TheTwentyFifthReview(S.Spec):
         alpha, beta = self.repo, os.path.join(os.path.dirname(self.repo), "beta")
         self.confirmed(covers=(R1, R2), one=page(test(R1), test(R2, "assert clock() == 2", "two")))
         shutil.copytree(alpha, beta)
+        self.space("beta", "smiths")
         self.spec(state="pending", callout=CHANGED, words={R1: "The clock shall commit twice."})
         tid = self.chore(R1)
         first = self.order(tid, kind="tests", more=page(test(R1, name="more")))

@@ -60,6 +60,7 @@ released and is part of it.
   agent's folder; where that folder is a repository and holds others, or holds one deeper in, it asks which are the product's
   (`--repositories itself`, `direct` or `inside`). `factory retire` takes a retired agent's out.
 - **A space's folder that is a link takes no order,** and `factory check` says where it leads.
+- **A phase does not close while a space's folder cannot be read,** and no work is accepted whose commit no space's repository shows.
 - **Refused in `factory.toml` now, each with where it went:** `agents.<stem>.branch` and `board.strict_paths` (both a space's),
   and `ops.trades_dirs` is no setting any more.
 

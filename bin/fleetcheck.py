@@ -1226,7 +1226,7 @@ def check_tags(config):
     """v2.0.0 (K4): each test of the crew's repositories, at its crew's branch, tagged with a requirement neither the spec, nor a
     task, nor the list of old tags (K5) has; and what is wrong with that list. A vault not converted says nothing here."""
     import board
-    import fleetkit
+    import spaces
     import specreqs
     import testtags
     if not board.exists(config.vault_dir):
@@ -1240,21 +1240,22 @@ def check_tags(config):
         out += [("tests.old", "%s:%d: %s" % (specreqs.OLD_TAGS, n, why)) for n, why in wrong]
     except Exception as problem:
         return [("tests.unread", "the requirements could not be read: %s" % type(problem).__name__)]
-    for repo, branch in fleetkit.crew_repositories(config):
+    for name, s in spaces.found(config):
+        repo, branch = s["dir"], s["branch"]
         found = testtags.tagged(repo, "refs/heads/" + branch)
         if found is None and testtags.empty(repo):               # a new one: no test yet
             continue
         if found is None:
-            out.append(("tests.unread", "%s: its branch %s could not be read" % (os.path.basename(repo), branch)))
+            out.append(("tests.unread", "%s: its branch %s could not be read" % (name, branch)))
             continue
-        out += [("tests.unread", "%s: the tags of %s could not be read" % (os.path.basename(repo), f)) for f in found[1]]
+        out += [("tests.unread", "%s: the tags of %s could not be read" % (name, f)) for f in found[1]]
         wrong = {}
         for t in found[0]:
             for rid in {x[0] for x in specreqs.meant(t.tags, old)} - known - retiring:
                 wrong.setdefault(rid, []).append(t.where)
         for rid, where in sorted(wrong.items()):
             out.append(("tests.tag", "%s: %s is tagged %s, which %s%s" % (
-                os.path.basename(repo), where[0], shown(rid), "the spec dropped: a task lists it to retire its tests" if rid in listed
+                name, where[0], shown(rid), "the spec dropped: a task lists it to retire its tests" if rid in listed
                 else "is in neither the spec, nor a task, nor the old tags", "" if len(where) == 1 else " (and %d more)" % (len(where) - 1))))
     return out
 

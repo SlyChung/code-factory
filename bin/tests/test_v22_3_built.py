@@ -39,7 +39,8 @@ class Built(C.Checking):
         self.assertEqual(self.t(self.a)["drop"]["holds"], ["cart-r1"])
 
     def test_the_planner_is_asked_for_no_order_the_space_would_refuse(self):
-        self.cmd("planner", "add", "requirement", self.a, "The page is green", "--spec", "^cart-r3")
+        specpages.put(self.vault, "cart-r3")
+        self.cmd("planner", "add", "requirement", self.a, "--spec", "^cart-r3")
         listed = lambda: "orders@" + self.a in [j["id"] for j in self.floor.planner_jobs(self.config())]      # noqa: E731
         self.assertTrue(listed())
         del self.spaces[self.t(self.a)["front"]["component"]]

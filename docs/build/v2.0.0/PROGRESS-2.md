@@ -51,3 +51,13 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29, K1, review 14: 2 findings, both real, 3 tests failing before the fixes. A task's wait on Health is counted from when its
   reason began, and goes with it; `factory new trade` asks about every repository that may be somebody else's: one deeper in, or
   one inside another (`--repositories itself|direct|inside`).
+- 2026-12-29, K1, review 15: clear. Full run on 5014ce00: 10,364 run, 10,359 passed, 0 failed, 5 skipped.
+- 2026-12-30, K1, `v2-dev` taken in with part 1 finished (PRs 80 and 82), 16 files in conflict. Decided: `_its_own` refuses a component
+  that is no space for every agent (part 1 K4 asked it of a crew's repository); a repository goes by its space's name wherever part 1's
+  K4 went by its folder's (`inspections.tests_wrong`, `fleetcheck.check_tags`; 1 test failing before the fix); a report whose task names
+  no space there is any more is read in the one that holds its commit. `board.strict_paths` is gone from the v2.0.0 notes for
+  `spaces.<name>.strict`. The toy factories of fifteen test files name spaces, or commits that are there.
+- 2026-12-30, K1, the first full run on that merge (10,672 run, 34 failed and 2 errors in 17 test files, their toy factories' for all but
+  the names above) and review 16: 2 findings, both real, 2 tests failing before the fixes. An order whose commit no space's repository can
+  show is not accepted, whatever became of the folder; and a phase's close, or 1.0.0, is refused while a space's folder cannot be read,
+  so that no version leaves one out in silence.
