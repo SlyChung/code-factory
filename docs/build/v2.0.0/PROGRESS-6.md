@@ -297,3 +297,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30 part 6, K3, review 5: 7 findings, all fixed, each with its test. An order that went back to open or ended withdrawn counts as begun; a task carried on with no requirement
   named goes to the planner; the vault's own check that was failing is the vault's to settle; tags are read as each test runs; the older factory's change orders
   are not this one's; the older tests keep what they proved where a hand reworded it; a pytest that a test starts on files of its own counts for nothing.
+- 2026-12-30 part 6, K3, review 6: 7 findings, all fixed, each with its test. Questions and decisions in no commit come in together; a goal signed off there is not undone by a test
+  that is skipped; any suite that did not run to its end is run when the step is asked for again; the kit's own files in a space hold nothing; a task that says
+  itself that it had begun, and a change of the spec written as prose, go to the planner; an order only held behind another had not begun.

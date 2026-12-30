@@ -276,10 +276,15 @@ class WhatComesIn(Base):
             "default:: one\nundo:: nothing\nsettled:: [[D-0002 Beats]]\nIt parked [[clock-t2]].\n")
         put(self.old, "Questions/Another.md", "# Another\n")
         self.older(**self.BUILT)
+        put(self.old, "Decisions/D-0003 Bells.md", "---\ntype: decision\nby: vault\nby_default: true\nprovisional: true\nconfirm_by: design\n"
+            "made: 2026-01-02T10:00\ntags: [decision]\n---\n\n# D-0003 Bells\n")
+        put(self.old, "Questions/How Many Bells.md", "---\ntype: question\nkind: design\ntags: [question]\n---\n\n# How Many Bells\n\n"
+            "default:: one\nundo:: nothing\nsettled:: [[D-0003 Bells]]\n")
         config = self.config()
         takein.take(config, self.old)
         self.assertTrue(os.path.exists(os.path.join(config.vault_dir, "Questions/clock-g1/How Many Beats.md")))
         self.assertFalse(os.path.exists(os.path.join(config.vault_dir, "Questions/Another.md")))
+        self.assertIn("Questions/How Many Bells.md", takein.read(config.vault_dir)["by_hand"])
         self.assertEqual([f for f in fleetcheck.check_vault(config) if f["path"].startswith(("Decisions/", "Questions/")) and f["rule"] != "layout.missing"], [])
 
     def test_a_page_in_no_commit_that_the_new_vault_has_too(self):
@@ -325,6 +330,14 @@ class WhatComesIn(Base):
         self.assertIn("setup::\n- [ ] owner: the disk is bought\n\n## Requirements\n", text)
         self.assertNotIn("carried forward", text)
         self.assertEqual([f for f in fleetcheck.check_vault(config) if f["path"].startswith("Board/Goals/p1")], [])
+        one = ["p1-clock-r1"]
+        for ran in ({}, {"t": {"tags": ["clock-g1-r1"], "how": "skipped"}}):       # none at all: asked for again
+            takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": 0 if ran else 4, "said": "", "tests": ran})
+            config.version_one = one
+            self.assertEqual(projectversion.needs(config, rec)[0][2], True)
+        shutil.rmtree(self.root)
+        config = self.config("[spaces.store]\nroom = \"shop\"\ntest = \"x\"\n")
+        takein.take(config, self.old)
         takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": 1, "said": "", "tests": {"t": {"tags": ["clock-g1-r1"], "how": "failed"}}})
         config.version_one = ["p1-clock-r1", "p2-ledger-r1"]
         self.assertEqual([x[1:] for x in projectversion.needs(config, rec)], [("not proven: a test of it fails here", False), ("its goal is not signed off", False)])
@@ -469,12 +482,29 @@ class WhatIsSorted(Base):
 
     def test_work_that_had_begun(self):
         plan, two = ["[[The Clock#^clock-ledger]]"], [{"id": "wo-%d" % 2, "task": "clock-t2", "status": "done", "picked_at": 1}]
-        for order, n in (({"status": "open"}, []), ({"status": "open", "rulings": [{"verdict": "deny"}]}, ["ledger-t1"]), ({"status": "withdrawn"}, ["ledger-t1"])):
+        for order, n in (({"status": "open"}, []), ({"status": "open", "rulings": [{"verdict": "deny"}]}, ["ledger-t1"]), ({"status": "withdrawn"}, ["ledger-t1"]),
+                         ({"status": "held", "after": ["wo-%d" % 2]}, []), ({"status": "held", "links": [{"kind": "question", "id": "q1"}]}, ["ledger-t1"])):
             with self.subTest(order=order):
                 self.setUp()
                 _, pile = self.pile(tasks=self.BUILT["tasks"] + [task("ledger-t1", "ledger-g1", "planned", [("It posts.", ["clock-ledger-r1"])], plan)],
                                     orders=two + [dict(order, id=ORDER, task="ledger-t1")], more=self.BUILT["more"])
                 self.assertEqual(list(pile), n)
+
+    def test_a_task_that_says_so_itself_with_no_order(self):
+        plan = ["[[The Clock#^clock-ledger]]"]
+        _, pile = self.pile(tasks=[task("ledger-t%d" % n, "ledger-g1", state, [("It posts.", ["clock-ledger-r1"])], plan) for n, state in ((1, "planned"), (2, "proposed done"))])
+        self.assertEqual(list(pile), ["ledger-t2"])
+
+    def test_a_change_that_is_prose(self):
+        put(self.old, "Specs/The Clock.md", SPEC.replace("state:: built", "state:: pending").replace(
+            "The store commits once.", "The store commits once.\n\n> [!pending] change order two-a-day\n> The store posts a checkpoint too."))
+        got, pile = self.pile(**self.BUILT)
+        self.assertEqual(pile["clock-store"]["requirements"], ["clock-store-r1", "clock-store-r2", "clock-store-r3"])
+        self.assertEqual(got.requirements["clock-store-r1"]["why"], "a change of the spec waits to be built")
+        self.setUp()
+        put(self.old, "Specs/The Clock.md", SPEC.replace("state:: built", "state:: pending"))
+        _, pile = self.pile(tasks=self.BUILT["tasks"] + [task("ledger-t2", "ledger-g1", "planned", [("It posts.", [])])], more=self.BUILT["more"])
+        self.assertEqual(list(pile), ["ledger-t2"], "a task is about it")
 
     def test_a_task_merged_into_another(self):
         got, pile = self.pile(tasks=self.BUILT["tasks"] + [
@@ -716,6 +746,10 @@ class TheSuites(Base):
         store = config.spaces["store"]
         put(at, "CLAUDE.md", "@/kit/rules.md\n\nOur own.\n")
         put(at, ".claude/x.py", "")
+        put(at, ".claude/settings.json", "{}")
+        git(at, "add", "-f", ".claude/settings.json")
+        git(at, "commit", "-qm", "its settings", "--", ".claude/settings.json")
+        put(at, ".claude/settings.json", "{1}")
         put(at, "notes.txt", "")
         self.assertIsNone(takein.not_its_branch(store), "the kit's own line on top")
         git(at, "mv", "CLAUDE.md", "AGENTS.md")

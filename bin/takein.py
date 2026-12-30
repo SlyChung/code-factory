@@ -47,9 +47,8 @@ MERGED_RE = re.compile(r"^\s*(?:-\s+)?(?:[0-9][0-9:T.-]*\s+)*(?:·\s*)?merged in
 CARRIED_RE = re.compile(r"^\s*(?:-\s+)?carried forward::\s*\[\[([^\]|#]+)(?:\|[^\]]*)?\]\]\s*-?\s*(?:`((?:[a-z0-9]+(?:-[a-z0-9]+)*-)?r[0-9]+)`)?")
 BLOCK_RE = re.compile(r"\[\[([^\[\]|#\n]+#\^[A-Za-z0-9-]+)")
 STATE_RE = re.compile(r"^state::\s*([a-z ]+?)\s*(?:·.*?)?\s\^([A-Za-z0-9-]+)\s*$")
-NOT_PICKED = ("new", "open")                             # an order nobody has, and nobody had unless it says so (Intake.begun)
+NOT_PICKED = ("new", "open", "held")                     # an order nobody has, and nobody had unless it says so (Intake.begun)
 SUITE_SECONDS = 3600
-AGAIN = ("held", "blind", "none")                       # a suite that was not told: asked for once more, it is run
 NO_TEST = "no test of the older factory proves it"
 WORST = ("passed", "skipped", "pending", "failed")
 
@@ -157,7 +156,11 @@ class Older:
         said = {w.strip() for p in set(self.pages) | set(self.by_hand) for w in linked_files(self.text(p))}
         held = [p for p in self.files if self.is_page(p) and p not in self.pages and not p.endswith(".md") and not p.startswith((".", "Board/"))
                 and (os.path.basename(p) in said or p in said)]
-        held += self.settling()
+        for p, data in self.settling().items():
+            if p in self.files:
+                held.append(p)
+            if data is not None:
+                self.by_hand[p] = data
         got = blobs(self.vault, [self.files[p][1] for p in held])
         self.held = {p: got[self.files[p][1]] for p in held}              # the pictures and files those pages show
         loose = git(self.vault, "ls-files", "-o", "--exclude-standard", "-z").decode("utf-8", "surrogateescape").split("\0")
@@ -179,23 +182,33 @@ class Older:
             return h.read()
 
     def settling(self):
-        """The questions that a provisional decision settles: the decision stands on what they say (bin/provisional.py)."""
+        """The questions that a provisional decision settles: the decision stands on what they say (bin/provisional.py). -> {path: its bytes where
+        the disk says otherwise than the commit, or has it alone}"""
         import provisional
         asked = [p for p in self.files if p.startswith("Questions/") and p.endswith(".md") and self.is_page(p)]
-        texts = blobs(self.vault, [self.files[p][1] for p in asked])
-        got = provisional.from_texts([(p, texts[self.files[p][1]].decode("utf-8", "replace")) for p in asked] + [
+        texts, by_hand = blobs(self.vault, [self.files[p][1] for p in asked]), {}
+        texts = {p: texts[self.files[p][1]] for p in asked}
+        for p in set(asked) | set(self.loose("Questions")):
+            there = self.on_disk(p)
+            if there is not None and there.replace(b"\r\n", b"\n") != texts.get(p):
+                texts[p] = by_hand[p] = there
+        got = provisional.from_texts([(p, t.decode("utf-8", "replace")) for p, t in sorted(texts.items())] + [
             (p, self.text(p)) for p in set(self.pages) | set(self.by_hand) if p.startswith("Decisions/") and p.endswith(".md")])
         named = {q for d in got["decisions"].values() for q in d["questions"]}
-        return [p for p in asked if os.path.basename(p)[:-3] in named]
+        return {p: by_hand.get(p) for p in sorted(texts) if os.path.basename(p)[:-3] in named}
+
+    def loose(self, top):
+        """The pages under a folder that stand on the disk alone."""
+        out = []
+        for base, folders, names in os.walk(os.path.join(self.vault, top)):
+            folders[:] = [f for f in folders if not f.startswith(".")]
+            rels = [os.path.relpath(os.path.join(base, n), self.vault) for n in names if n.endswith(".md") and not n.startswith(".")]
+            out += [r for r in rels if r not in self.files and self.on_disk(r) is not None]
+        return out
 
     def new_pages(self):
         """What comes in whole and stands on the disk alone, in no commit."""
-        out = []
-        for top in WHOLE[:2]:
-            for base, folders, names in os.walk(os.path.join(self.vault, top)):
-                folders[:] = [f for f in folders if not f.startswith(".")]
-                rels = [os.path.relpath(os.path.join(base, n), self.vault) for n in names if n.endswith(".md") and not n.startswith(".")]
-                out += [r for r in rels if r not in self.files and self.on_disk(r) is not None]
+        out = [p for top in WHOLE[:2] for p in self.loose(top.rstrip("/"))]
         return sorted(out + [p for p in WHOLE[2:] if p not in self.files and self.on_disk(p) is not None])
 
     def text(self, path):
@@ -354,10 +367,11 @@ class Intake:
     def begun(self, o):
         """Whether an older order was ever taken up: one goes back to open with its question answered, and ends withdrawn once replaced. A board
         that wrote down no pick at all (v19.1, v19.2) cannot say, and a withdrawn one may have been: both count as begun."""
-        return o.get("status") not in NOT_PICKED or any(o.get(k) for k in ("picked_at", "rulings", "report", "stuck", "stuck_by")) or self.unsaid
+        return o.get("status") not in NOT_PICKED or any(o.get(k) for k in ("picked_at", "rulings", "report", "stuck", "stuck_by")) or any(
+            l.get("kind") in ("question", "run") for l in o.get("links") or []) or self.unsaid and o.get("status") != "held"
 
     def _tasks(self, rec):
-        self.orders_of, self.pile, self.touched = {}, [], {}
+        self.orders_of, self.pile, self.touched, self.about = {}, [], {}, set()
         for o in rec["orders"].values():
             self.orders_of.setdefault(o.get("task"), []).append(o)
         self.unsaid = any(o.get("status") == "done" for o in rec["orders"].values()) and not any(o.get("picked_at") for o in rec["orders"].values())
@@ -398,7 +412,7 @@ class Intake:
                                           ", ".join(r["id"] for r in owed), ", ".join(sorted({g for g, _ in self.carried[tid]})))})
                 continue
             brought = [t] + [rec["tasks"][x] for x in self.into if self._merged_to(x) == tid]
-            ids, states, old, about = [], [], [], []
+            ids, states, old, about, sections = [], [], [], [], []
             for x in brought:                         # each says what it is about by itself: by the spec's names, else by the sections it builds
                 mine = [i for r in requirements_of(x) for i in spec_ids(r)]
                 builds = [linked(b) for b in (x.get("front") or {}).get("builds") or []]
@@ -408,6 +422,7 @@ class Intake:
                     rid for page, block in builds if self.sections.get((page, block)) in ("built", "pending") for rid, sp in self.spec.items()
                     if sp.page == page and re.fullmatch(re.escape(block) + r"-r[0-9]+", rid)]
                 ids, states, old = ids + mine, states + [self.sections.get(b) for b in builds], old + was
+                sections += builds
             about = list(dict.fromkeys(about))
             why = []
             carried = sorted({g for x in brought for g, _ in self.carried.get(x["id"], [])})
@@ -424,7 +439,7 @@ class Intake:
                 why.append("it is on a punch list")
             if set(ids) & built:
                 why.append("it asks for something proven already")
-            if any(self.begun(o) for x in brought for o in self.orders_of.get(x["id"], [])) or any(self.rows.get(x["id"]) for x in brought):
+            if any(not self.orders_of.get(x["id"]) and (x.get("front") or {}).get("state") not in (None, "", "planned") for x in brought) or any(self.begun(o) for x in brought for o in self.orders_of.get(x["id"], [])) or any(self.rows.get(x["id"]) for x in brought):
                 why.append("its work had begun")
             if not why and (any((x.get("front") or {}).get("type") == "chore" or not (x.get("front") or {}).get("builds") for x in brought) or None in states):
                 why.append("it does not say what it builds")
@@ -432,6 +447,7 @@ class Intake:
                 self.fate["tasks", tid] = "stays"         # clearly a plan of what is not built: the goal is planned anew
                 continue
             self.fate["tasks", tid] = "to the planner"
+            self.about |= set(sections)
             for rid in about:
                 self.touched.setdefault(rid, []).append(tid)
             self.pile.append({"id": tid, "kind": "task", "title": title_of(t), "goal": self.goals.get(linked(front.get("goal"))[0]),
@@ -502,7 +518,7 @@ class Intake:
                     if any(l.strip().startswith("check::") for l in r.get("lines") or []):
                         checked.add(rid)
         over = {self.goal_ids[r["id"]] for g in rec["goals"].values() if (g.get("front") or {}).get("state") == "accomplished" for r in requirements_of(g)}
-        self.requirements = {}
+        self.requirements, self.paged = {}, {}
         for rid in list(self.spec) + sorted(goal_ids.values(), key=naming_key):
             got = provers.get(rid, [])
             good = [(o, n, row) for o, n, row, over in got if row.get("result") == "passing" and over]
@@ -529,9 +545,17 @@ class Intake:
             elif rid not in self.touched and any(row.get("result") == "failing" for _, _, row, _ in got):
                 self.pile.append(requirement_item(rid, entry["why"]))
             self.requirements[rid] = entry
+        for (page, block), state in self.sections.items():       # one whose change is prose: it says of no requirement what it does to it
+            mine = [i for i, x in self.spec.items() if x.page == page and re.sub(r"-r[0-9]+$", "", i) == block]
+            if state == "pending" and block not in waits and not any(i in self.touched or self.spec[i].how for i in mine) and (page, block) not in self.about:
+                waits[block] = mine
+                for i in mine:
+                    self.requirements[i].update(state="not proven", why="a change of the spec waits to be built", waits=True)
+                    self.requirements[i].pop("check", None)
+                self.paged[block] = page
         for block, rids in waits.items():
-            self.pile.append({"id": block, "kind": "change", "title": "A change of %s" % self.spec[rids[0]].page, "goal": None, "space": None,
-                              "why": "%s, and no unfinished task is about it" % self.requirements[rids[0]]["why"], "requirements": rids})
+            self.pile.append({"id": block, "kind": "change", "title": "A change of %s" % (self.spec[rids[0]].page if rids else self.paged[block]), "goal": None, "space": None,
+                              "why": "%s, and no unfinished task is about it" % (self.requirements[rids[0]]["why"] if rids else "a change of the spec waits to be built"), "requirements": rids})
 
     def _rest(self, rec):
         for kind in ("orders", "questions", "runs", "gaps"):
@@ -702,7 +726,7 @@ def take(config, vault, phases=None, now=None):
     with board.locked(new):
         for path, data in older.by_hand.items():
             here = _read(os.path.join(new, path))
-            if here not in (None, data, older.pages.get(path)) and not (path == WHOLE[2] and _empty_page(here.decode("utf-8", "replace"))):
+            if here not in (None, data, older.pages.get(path), older.held.get(path)) and not (path == WHOLE[2] and _empty_page(here.decode("utf-8", "replace"))):
                 raise Wrong("%s is in the new vault already, and says something else than the older one's" % path)
         _history(new, older)
         rec = board.load(new)
@@ -875,7 +899,7 @@ def not_its_branch(s):
     on = board.git(s["dir"], "symbolic-ref", "--quiet", "--short", "HEAD").stdout.strip()
     if on != s["branch"]:
         return "its folder is on %s, not on its branch %s" % (on or "no branch", s["branch"])
-    changed = [p for p in board.git(s["dir"], "diff", "--name-only", "-z", "HEAD").stdout.split("\0") if p]
+    changed = [p for p in board.git(s["dir"], "diff", "--name-only", "-z", "HEAD").stdout.split("\0") if p and not p.startswith((".claude/", ".factory/"))]
     page = os.path.relpath(os.path.realpath(os.path.join(s["dir"], "CLAUDE.md")), os.path.realpath(s["dir"]))        # it may be a link to another
     if page in changed:                            # where a room is its own space, the kit's line stands on top of the page that was there
         was, now = board.git(s["dir"], "show", "HEAD:" + page).stdout, board._read_text(os.path.join(s["dir"], page)) or ""
@@ -883,7 +907,7 @@ def not_its_branch(s):
             changed.remove(page)
     if changed:
         return "its folder has changes in no commit: %s" % ", ".join(changed[:3])
-    loose = [p for p in board.git(s["dir"], "ls-files", "-o", "--exclude-standard", "-z", "--", "*.py", ":(exclude).claude").stdout.split("\0") if p]
+    loose = [p for p in board.git(s["dir"], "ls-files", "-o", "--exclude-standard", "-z", "--", "*.py", ":(exclude).claude", ":(exclude).factory").stdout.split("\0") if p]
     return "its folder has code in no commit: %s" % ", ".join(loose[:3]) if loose else None
 
 
@@ -950,7 +974,7 @@ def suites(config, now=None, run=run_suite):
         return ["nothing was taken in"]
     ran = done.setdefault("suites", {})
     for name, s in sorted(config.spaces.items()):
-        if name in ran and not any(ran[name].get(k) for k in AGAIN):
+        if name in ran and told(ran[name]):              # one that was not is run each time the step is asked for
             continue
         why = halt.door(config)
         if why:
@@ -973,6 +997,11 @@ def suites(config, now=None, run=run_suite):
             done["judged"] = time.time() if now is None else now
             board.write_files(new, {BEFORE: _dump(done)}, "board: what the suites prove (kit)")
     return suite_lines(done)
+
+
+def told(got):
+    """Whether a suite ran to its end, and each of its tests said how it went."""
+    return bool(got["tests"]) and got["exit"] in (0, 1) and not any(got.get(k) for k in ("held", "blind", "none"))
 
 
 def judge(config, done):
@@ -1014,7 +1043,7 @@ def judge(config, done):
         else:
             continue
         pile.append(suite_item(name, why))
-        if got.get("none") or got["exit"] not in (0, 1) or not got["tests"]:
+        if not told(got):
             short.append(pile[-1])
     for rid, r in done["requirements"].items():
         was, said = r["state"], how.get(rid, set())
@@ -1027,7 +1056,7 @@ def judge(config, done):
             r.update(state="proven", tests=sorted({t for _, t, _ in tests[rid]}))
             r.pop("why", None)
             continue
-        if r.get("check") and not said:
+        if r.get("check") and not said or r.get("over") and "failed" not in said:           # signed off there: only a test that fails says otherwise
             continue
         r["state"] = "not proven"
         if "failed" in said:
