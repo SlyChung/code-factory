@@ -2051,13 +2051,13 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             st, order = {}, None
         if order is not None:
             status = order["status"]
-            if status in ("held", "stuck", "done"):
+            if status in ("held", "stuck", "done", "confirmed"):
                 ends.setdefault(stem, {"order": st["order"], "since": now})   # K3: told within board.told_minutes
             if status in ("held", "stuck"):
                 clear(stem, "%s %s" % (st["order"], status))
                 st = {}
-            elif status == "done":
-                clear(stem, "%s done" % st["order"])
+            elif status in ("done", "confirmed"):      # confirmed (v2.0.0, part 3): the kit merges it, and its session is free
+                clear(stem, "%s %s" % (st["order"], status))
                 st = {}
             elif status == "reported":
                 if st.get("phase") != "verdict":
@@ -2083,6 +2083,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                 out.append((stem, "%s %s" % (st["order"], what)))
                 st = dict(st, phase="working")
             elif status == "open":
+                if (order.get("merge") or {}).get("back"):      # confirmed and sent back by its merge between two passes
+                    clear(stem, "%s back from its merge" % st["order"])
                 st = {}
         if not st:
             picked = sorted((o["id"] for o in rec.orders.values() if o.get("agent") == stem and o["status"] == "picked"), key=naming.sort_key)

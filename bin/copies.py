@@ -34,7 +34,9 @@ import spaces  # noqa: E402
 
 LIVE = ("held", "open", "picked", "reported", "confirmed", "stuck")       # an order that is not over may need its copy
 FIRST_PORT, PORTS = 21000, 20             # an order's block: FIRST_PORT + its slot * PORTS, and the PORTS after it
+TIDYING = 500                             # the housekeeping's blocks of ports begin with this one
 KEEP_PINS = 7 * 86400
+ME = ("-c", "user.name=factory", "-c", "user.email=factory@localhost", "-c", "commit.gpgsign=false")
 WITNESS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "witness")
 NO_MODULE = ("setup.py", "conftest.py", "noxfile.py", "fabfile.py", "tasks.py", "manage.py")       # a tool's file at the top, imported by none
 
@@ -91,17 +93,33 @@ def lock(config):
 
 # ---------------------------------------------------------------- made, taken up again, and taken away
 
-# the submodules of a copy, from the space's own folder where it has them, so that no network is asked
-SUBMODULES = """git submodule init -q || exit 1
-git config --file .gitmodules --get-regexp '^submodule[.].*[.]path$' | while read -r key path; do
-  [ -e "$1/$path/.git" ] && git config "${key%.path}.url" "$1/$path"
-done
-git -c protocol.file.allow=always submodule update -q --recursive"""
+def submodules(at, source):
+    """The submodules of a work tree as its commit has them, from the folder `source` where it has them, so that no network is asked. The
+    addresses are given to the one command: the settings are the space's own, shared by each of its copies. -> what git said against it, or None"""
+    if not os.path.exists(os.path.join(at, ".gitmodules")):
+        return None
+    said = git(at, "config", "--file", ".gitmodules", "--get-regexp", r"^submodule\..*\.path$").stdout
+    urls = []
+    for key, _, path in (line.partition(" ") for line in said.splitlines()):
+        if os.path.exists(os.path.join(source, path, ".git")):
+            urls += ["-c", "%surl=%s" % (key[:-len("path")], os.path.join(source, path))]
+    got = git(at, "-c", "protocol.file.allow=always", *urls, "submodule", "update", "-q", "--init", "--recursive")
+    return (got.stderr or got.stdout).strip()[-300:] or "git submodule update failed" if got.returncode else None
 
 
 def _slot(rec):
     taken = {(o.get("copy") or {}).get("slot") for o in rec.orders.values() if o.get("status") in LIVE}
     return next(n for n in range(len(taken) + 1) if n not in taken)
+
+
+def picked(rec, o, c):
+    """The copy as an order's pick writes it down: a new one's block of ports is taken here, under the board's lock, so no two have one."""
+    return c if o.get("copy") else dict(c, slot=_slot(rec))
+
+
+def tidying_slot(config, space):
+    """The block of ports of a space's housekeeping, which is no order's."""
+    return TIDYING + sorted(config.spaces).index(space)
 
 
 def for_pick(config, rec, oid, now):
@@ -156,7 +174,8 @@ def to_report(config, o, said):
         raise Refused("%s is the commit its copy began from: nothing is committed there yet" % got[:12])
     left = git(at, "status", "--porcelain").stdout.strip().split("\n")[0]
     if left:
-        raise Refused("its copy, %s, holds what is not committed (%s): commit it, or take it away" % (at, left))
+        raise Refused("its copy, %s, holds what is not committed (%s): commit it, or take it away%s" % (at, left, "; a submodule behind its "
+                      "commit, `git submodule update` there" if os.path.exists(os.path.join(at, ".gitmodules")) else ""))
     return got
 
 
@@ -165,33 +184,51 @@ def _add(s, folder, c):
     git(s["dir"], "worktree", "prune")
     there = commit(s["dir"], "refs/heads/" + c["name"])
     got = git(s["dir"], "worktree", "add", "-q", *((folder, c["name"]) if there else ("-b", c["name"], "--no-track", folder, c["base"])))
-    if got.returncode == 0 and os.path.exists(os.path.join(folder, ".gitmodules")):
-        got = subprocess.run(["sh", "-c", SUBMODULES, "sh", s["dir"]], cwd=folder, capture_output=True, text=True, stdin=subprocess.DEVNULL)
-    if got.returncode:
+    why = (got.stderr or got.stdout).strip()[-300:] or "git worktree add failed" if got.returncode else submodules(folder, s["dir"])
+    if why:
         git(s["dir"], "worktree", "remove", "--force", folder)
-        raise Refused("no copy of %s could be made for %s: %s" % (c["space"], c["name"], (got.stderr or got.stdout).strip()[-300:]))
+        raise Refused("no copy of %s could be made for %s: %s" % (c["space"], c["name"], why))
+
+
+def keep(folder, name):
+    """What a copy holds that nobody committed, into the space's stash, so that the folder may go. -> what is said of it, or None: nothing."""
+    dirty = lambda: git(folder, "status", "--porcelain", "--ignore-submodules=all").stdout.strip()  # noqa: E731
+    if not dirty():
+        return None
+    got = git(folder, *ME, "stash", "push", "-q", "--include-untracked", "-m", "factory: left in the copy of %s" % name)
+    if got.returncode or dirty():
+        raise Refused("what is not committed in %s could not be stashed (%s), so the folder stays" % (
+            folder, " ".join((got.stderr or got.stdout or "git stash").split())[-200:]))
+    return "what was not committed there is in the space's stash (`git stash list`)"
 
 
 def take_away(config, o):
-    """An order is over: its folder goes, and its branch where all it holds is in the space's. -> what is left of it, or None."""
+    """An order is over: its folder goes, and its branch where all it holds is in the space's. What nobody committed is stashed first.
+    -> what is left of it, or None."""
     c = o.get("copy")
     s = config.spaces.get(c["space"]) if c else None
     if s is None:
         return None
-    folder = path(config, o)
+    folder, kept = path(config, o), None
     with lock(config):
+        if os.path.lexists(folder) and not _of(folder, s["dir"]):
+            os.rename(folder, "%s.broken-%d" % (folder, int(time.time())))
         if os.path.lexists(folder):
+            try:
+                kept = keep(folder, c["name"])
+            except Refused as problem:
+                return str(problem)
             got = git(s["dir"], "worktree", "remove", "--force", "--force", folder)
             if got.returncode:
                 shutil.rmtree(folder, ignore_errors=True)
         git(s["dir"], "worktree", "prune")
         branch = "refs/heads/" + c["name"]
         if commit(s["dir"], branch) is None:
-            return None
+            return kept
         if git(s["dir"], "merge-base", "--is-ancestor", branch, "refs/heads/" + s["branch"]).returncode:
-            return "the branch %s stays in %s: it holds work that was never merged" % (c["name"], c["space"])
+            return "; ".join(filter(None, ["the branch %s stays in %s: it holds work that was never merged" % (c["name"], c["space"]), kept]))
         git(s["dir"], "branch", "-q", "-D", c["name"])
-    return None
+    return kept
 
 
 def tidy(config, rec):

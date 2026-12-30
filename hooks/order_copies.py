@@ -7,12 +7,26 @@ whose order it is, while that order is picked. The board's record of the orders 
 import glob
 import json
 import os
+import re
 
 import names as naming
 
 # git's verbs that reach past the copy a command runs in: into the space's other branches, its settings, or another machine
 GIT_PAST = ("worktree", "update-ref", "symbolic-ref", "push", "send-pack", "remote", "submodule", "gc", "prune", "pack-refs", "filter-branch",
             "replace", "fast-import", "maintenance")
+
+
+def past(verb, rest):
+    """Whether a git command reaches past the copy it runs in."""
+    if any(a.startswith("--ignore-o") for a in rest):                        # --ignore-other-worktrees: another copy's branch, or the space's
+        return True
+    if verb in ("fetch", "pull"):                                            # into a branch, the space's own too with -u
+        words = [a for a in rest if not a.startswith("-")]
+        return any(a.startswith("--update-h") or re.fullmatch(r"-[A-Za-z]*u[A-Za-z]*", a) for a in rest) or any(":" in w for w in words[1:])
+    if verb in ("worktree", "remote", "submodule") and (not rest or rest[0] in ("list", "show", "get-url", "status", "-v", "summary")
+                                                        or verb == "submodule" and rest[0] == "update"):      # its own checkout of one
+        return False
+    return verb in GIT_PAST
 
 
 def on(config, name):
@@ -22,7 +36,7 @@ def on(config, name):
 
 
 def top(config):
-    return os.path.join(os.path.realpath(config.root), os.path.normpath(config.layout["copies_dir"]))
+    return os.path.realpath(config.at_root(config.layout["copies_dir"]))
 
 
 def under(path, base):

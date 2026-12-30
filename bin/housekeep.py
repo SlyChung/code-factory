@@ -125,6 +125,8 @@ def start(config, stem, now):
     due = []
     for repo in repositories(config, stem):
         run = last.get(repo)
+        if run and run.get("outcome") == "merging":
+            continue                               # v2.0.0 (part 3): what it committed is not merged yet, and this record holds it
         if run and halt.elapsed(config, run["started"], now) < every_days * DAY:     # V20, the halt (H4)
             continue
         name = spaces.name_of(config, repo)
@@ -162,19 +164,19 @@ def _own_copy(config, repo, now):
     base = copies.commit(s["dir"], "refs/heads/" + s["branch"])
     if base is None:
         raise Refused("housekeep start: %s has no commit on its branch %s" % (name, s["branch"]))
-    c = {"space": name, "name": branch, "base": base, "slot": 0}
+    c = {"space": name, "name": branch, "base": base, "slot": copies.tidying_slot(config, name)}
     with copies.lock(config):
         try:
             copies._add(s, copies.path(config, {"copy": c}), c)
         except copies.Refused as problem:
             raise Refused("housekeep start: %s" % problem)
-    return {"copy": copies.path(config, {"copy": c}), "space": name, "branch": branch}
+    return {"copy": copies.path(config, {"copy": c}), "space": name, "branch": branch, "slot": c["slot"]}
 
 
 def as_order(run):
     """A run that worked in a copy, as copies.py and merging.py read an order."""
     return {"id": run["branch"], "status": "confirmed", "agent": run["trade"], "since": run.get("ended"), "report": {"commit": run.get("commit")},
-            "copy": {"space": run["space"], "name": run["branch"], "base": run["head"], "slot": 0}}
+            "copy": {"space": run["space"], "name": run["branch"], "base": run["head"], "slot": run["slot"]}}
 
 
 def to_merge(config, space):
@@ -255,6 +257,10 @@ def done(config, stem, now, fixed=(), behaviour=(), security=()):
     if past_time(config, r, now):
         _stopped(config, repo, now)
         return []
+    if r.get("copy"):                              # v2.0.0 (part 3): what it did not commit is no part of it, and is not lost either
+        said = _put_back(r["copy"])
+        if "not put back" in said:
+            raise Refused("housekeep done: %s: put it right there, then record the run again" % said)
     filed = []
     for words, security_finding in [(w, False) for w in behaviour] + [(w, True) for w in security]:
         words = " ".join(str(words).split())
@@ -275,7 +281,6 @@ def done(config, stem, now, fixed=(), behaviour=(), security=()):
         filed.append(board.add(config.vault_dir, "gaps", make, stem, now, why="housekeeping")["id"])
     if r.get("copy"):                              # v2.0.0 (part 3, K2): the kit merges what the trade committed there
         import copies
-        _put_back(r["copy"])                       # what it did not commit is no part of it
         newest = copies.commit(r["copy"], "refs/heads/" + r["branch"])
         with _locked(config) as runs:
             runs[repo] = dict(runs[repo], commit=newest)

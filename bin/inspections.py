@@ -835,7 +835,10 @@ def after(answer, rec, oid):
         oid, r["requirement"], r["run"]["cwd"], r["run"]["user"], r["run"]["command"]) for r in answer["rows"] if r.get("run")]
     o = rec.orders.get(oid) or {}
     task = rec.tasks.get(o.get("task") or "") or {}
-    if o.get("status") == "done" and board.task_state(rec, o.get("task")) == "done":     # the task's last
+    import copy
+    then = copy.copy(rec)                       # v2.0.0 (part 3): as it is once the kit has merged what is confirmed
+    then.orders = {k: dict(x, status="done") if x.get("status") == "confirmed" and x.get("task") == o.get("task") else x for k, x in rec.orders.items()}
+    if o.get("status") in ("done", "confirmed") and board.task_state(then, o.get("task")) == "done":     # the task's last
         gone = (task.get("front") or {}).get("replaces") or []
         if gone:
             out.append("close, each in its own task's note: %s, replaced by %s" % (
@@ -1070,11 +1073,15 @@ def work_brief(config, rec, o):
 def _came_back(config, o):
     """What its merge sent an order back for, for the one who puts it right, [line]."""
     m = o.get("merge") or {}
+    if m.get("kind") == "scan" and "commit" not in m:
+        return ["the scan before its merge found what must not enter git: %s. Unless the owner allows it, take it out of every commit of its "
+                "branch, not only the last" % m["why"]]
     if not m.get("back"):
         return []
+    times = m["back"] - (m.get("from") or 0)
     branch = (config.spaces.get(o["copy"]["space"]) or {}).get("branch")
-    return ["came back from its merge (%d of %d): %s. %s, and change no more than it takes to fit: only that is inspected again" % (
-        m["back"], config.board["merges_before_stuck"], m["why"], "%s is merged into its branch already: put it right there" % branch if m.get("result")
+    return ["came back from its merge%s: %s. %s, and change no more than it takes to fit: only that is inspected again" % (
+        " (%d of %d)" % (times, config.board["merges_before_stuck"]) if times else ", and was stuck there", m["why"], "%s is merged into its branch already: put it right there" % branch if m.get("result")
         else "Merge %s into its branch, in its copy, and put it right there" % branch)]
 
 

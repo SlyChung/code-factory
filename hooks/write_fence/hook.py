@@ -735,10 +735,8 @@ class Fence:
             return
         for c in scan.commands:
             verb = self.git_verb(list(c.args)) if c.name == "git" else None
-            if verb in oc.GIT_PAST:
-                rest = list(c.args)[list(c.args).index(verb) + 1:]
-                if verb in ("worktree", "remote", "submodule") and (rest[:1] in (["list"], ["show"], ["get-url"], ["status"], ["-v"]) or not rest):
-                    continue
+            rest = list(c.args)[list(c.args).index(verb) + 1:] if verb else []
+            if verb and oc.past(verb, rest):
                 raise Refusal("COPIES", "`git %s` reaches past an order's copy into its space's repository, or out of it; lane missed: none, the kit "
                               "makes the copies, merges each order once it is confirmed, and pushes" % " ".join([verb] + rest[:1]))
 

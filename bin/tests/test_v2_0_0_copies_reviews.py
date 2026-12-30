@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""v2.0.0 (part 3, K1 and K2): what the reviews of the copies and the merge found.
+
+    python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_copies_reviews.py'
+"""
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from test_v2_0_0_copies import NOW, TESTED, Space, git  # noqa: E402
+import test_v19_2_loop as L  # noqa: E402
+
+
+class Session(L.Loop):
+    def to(self, status, **more):
+        self.board._order_change(self.vault, self.wo, "kit", NOW, "test", lambda rec, o: o.update(dict(more, status=status)))
+
+    def test_confirmed_frees_the_session_before_the_merge(self):
+        for status, more in (("confirmed", {}), ("open", {"merge": {"back": 1, "kind": "suite", "why": "red", "at": NOW}})):
+            with self.subTest(status=status):
+                self.to("picked")
+                self.typed.clear()
+                self.run_pass()
+                self.to(status, **more)
+                self.run_pass(NOW + 60)
+                self.assertEqual(self.clears(), ["/clear"])
+                self.assertIsNone(self.loop.pick_refused(self.config(), "builders", self.other))
+
+
+def folder(test, name):
+    top = tempfile.mkdtemp(prefix="copies-test-")
+    test.addCleanup(shutil.rmtree, top, True)
+    os.makedirs(os.path.join(top, name))
+    return os.path.join(os.path.realpath(top), name)
+
+
+class Copies(Space):
+    def end(self, oid, status="withdrawn"):
+        self.board._order_change(self.vault, oid, "kit", NOW, "withdraw", lambda rec, o: o.update(status=status))
+
+    def test_what_nobody_committed_is_stashed_before_a_copy_goes(self):
+        oid = self.picked()
+        self.write(self.at(oid), {"notes.txt": "half\n", "new.txt": "x\n"})
+        at = self.at(oid)
+        self.end(oid)
+        with mock.patch.object(self.copies, "keep", side_effect=self.copies.Refused("no stash")):
+            self.assertEqual(self.copies.tidy(self.config(), self.board.load(self.vault)), [(oid, "no stash")])
+        self.assertTrue(os.path.exists(at + "/new.txt"), "not stashed: it stays")
+        said = self.copies.tidy(self.config(), self.board.load(self.vault))[0][1]
+        self.assertIn("in the space's stash", said)
+        self.assertFalse(os.path.exists(at))
+        self.assertIn("left in the copy of " + oid, git(self.repo, "stash", "list"))
+        self.assertEqual(git(self.repo, "show", "stash@{0}^3:new.txt"), "x")
+
+    def test_two_picks_that_read_the_board_at_once_have_two_blocks_of_ports(self):
+        a, b = self.order("one-thing"), self.order("another-thing")
+        rec, config = self.board.load(self.vault), self.config()
+        both = [(oid, self.copies.for_pick(config, rec, oid, NOW)[0]) for oid in (a, b)]
+        for oid, copy in both:
+            self.board.pick(self.vault, oid, "builders", NOW, copy=copy)
+        self.assertEqual([self.o(oid)["copy"]["slot"] for oid in (a, b)], [0, 1])
+
+    def test_the_copies_folder_may_be_a_link(self):
+        far = folder(self, "far")
+        os.symlink(far, os.path.join(self.root, "_copies"))
+        oid = self.picked()
+        self.assertEqual(self.at(oid), os.path.join(far, "store", oid))
+        self.assertTrue(os.path.isfile(self.at(oid) + "/notes.txt"))
+
+    def test_a_task_with_work_in_a_copy_stays_in_its_space(self):
+        self.space("parts", "builders")
+        oid = self.picked()
+        self.refused("%s has its work in a copy of store" % oid, "set", self.task, "component=parts")
+        self.end(oid)
+        self.do("set", self.task, "component=parts")
+
+
+class Submodules(Space):
+    """A space with a library of its own as a submodule."""
+
+    def setUp(self):
+        super().setUp()
+        self.lib = folder(self, "lib-remote")
+        git(self.lib, "init", "-q", "-b", "main")
+        self.write(self.lib, {"one.txt": "1\n"})
+        self.commit(self.lib)
+        git(self.repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", self.lib, "lib")
+        self.commit(self.repo, "the library")
+
+    def bump(self, oid):
+        """The order moves the library on, in its copy. -> the library's new commit"""
+        lib = os.path.join(self.at(oid), "lib")
+        self.write(lib, {"two.txt": "2\n"})
+        return self.commit(lib)
+
+    def test_the_space_s_own_address_of_it_stays(self):
+        self.assertTrue(os.path.isfile(self.at(self.picked()) + "/lib/one.txt"))
+        self.assertEqual(git(self.repo, "config", "submodule.lib.url"), self.lib)
+
+    def test_a_merge_that_moves_it_and_the_next(self):
+        a, b = self.picked("one-thing"), self.picked("another-thing")
+        two = self.bump(a)
+        self.confirmed(a, {"notes.txt": "two\n"})
+        self.confirmed(b, {"more.txt": "x\n"}, now=NOW + 1)
+        self.assertEqual(self.merge(NOW + 2), [(a, "merged"), (b, "merged")])
+        self.assertEqual(git(self.repo + "/lib", "rev-parse", "HEAD"), two)
+        c = self.picked("a-third-thing")
+        self.assertTrue(os.path.isfile(self.at(c) + "/lib/two.txt"))
+
+    def test_a_room_that_merges_the_branch_is_told_how_to_have_it(self):
+        a, b = self.picked("one-thing"), self.picked("another-thing")
+        self.bump(a)
+        self.confirmed(a, {"notes.txt": "two\n"})
+        self.merge()
+        git(self.at(b), "merge", "-q", "main")
+        sha = git(self.at(b), "rev-parse", "HEAD")
+        self.refused("`git submodule update` there", "done", b, "--commit", sha)
+
+
+class Merging(Space):
+    def test_freed_it_still_says_what_its_merge_was_for(self):
+        import inspections
+        import score
+        self.space("store", "builders", test="false")
+        oid = self.picked()
+        self.write(self.at(oid), {"notes.txt": "two\n"})
+        sha = self.commit(self.at(oid))
+        for n in range(1, 5):
+            self.do("done", oid, "--commit", sha, now=NOW + 10 * n)
+            self.board.rule(self.vault, oid, "confirm", "", "inspector", NOW + 10 * n)
+            self.merge(NOW + 10 * n + 1)
+            if n == 3:
+                self.assertEqual(self.o(oid)["status"], "stuck")
+                self.do("free", oid)
+                self.assertTrue(score.came_back(self.o(oid)), "first on its list still")
+            self.assertEqual(self.o(oid)["status"], "open")
+            self.do("pick", oid, now=NOW + 10 * n + 2)
+            said = "\n".join(inspections.brief(self.config(), oid))
+            self.assertIn({3: "came back from its merge, and was stuck there: the suite", 4: "its merge (1 of 3)"}.get(n, "(%d of 3)" % n), said)
+
+    def test_the_last_order_s_confirm_says_what_the_task_replaces(self):
+        import inspections
+        oid = self.picked()
+        self.board._order_change(self.vault, oid, "kit", NOW, "test", lambda rec, o: (
+            o.update(status="confirmed"), rec.tasks[self.task]["front"].update(replaces=["t1-r1"])))
+        rec = self.board.load(self.vault)
+        rec.tasks[self.task]["front"]["replaces"] = ["t1-r1"]
+        answer = {"rows": [], "vault": [], "commit": "abc"}
+        with mock.patch.object(self.board, "task_state", lambda r, t: "done" if all(o["status"] == "done" for o in r.orders.values()) else "open"):
+            self.assertIn("close, each in its own task's note: ^t1-r1", "\n".join(inspections.after(answer, rec, oid)))
+
+
+class Housekeeping(Space):
+    def start(self, now=NOW):
+        import housekeep
+        self.hk = housekeep
+        return housekeep.start(self.config(), "builders", now)
+
+    def run_of(self):
+        return self.hk.last_runs(self.config())[self.repo]
+
+    def test_its_ports_are_no_order_s(self):
+        self.start()
+        self.assertEqual(self.hk.as_order(self.run_of())["copy"]["slot"], self.copies.tidying_slot(self.config(), "store"))
+        self.assertGreaterEqual(self.run_of()["slot"], 500)
+
+    def test_a_commit_not_merged_yet_is_not_written_over_by_the_next_run(self):
+        self.start()
+        self.write(self.run_of()["copy"], {"notes.txt": "tidy\n"})
+        self.commit(self.run_of()["copy"], "housekeeping: notes")
+        self.hk.done(self.config(), "builders", NOW + 60)
+        self.assertIsNone(self.start(NOW + 30 * 86400)[0])
+        self.assertEqual(self.run_of()["outcome"], "merging")
+
+    def test_edits_that_cannot_be_stashed_are_kept(self):
+        self.start()
+        at = self.run_of()["copy"]
+        self.write(at, {"notes.txt": "half\n"})
+        lock = git(at, "rev-parse", "--git-path", "index.lock")
+        open(os.path.join(at, lock), "w").close()
+        with self.assertRaises(self.hk.Refused) as e:
+            self.hk.done(self.config(), "builders", NOW + 60)
+        self.assertIn("not put back", str(e.exception))
+        with open(at + "/notes.txt") as h:
+            self.assertEqual(h.read(), "half\n")
+        os.remove(os.path.join(at, lock))
+        self.hk.done(self.config(), "builders", NOW + 61)
+        self.assertFalse(os.path.exists(at))
+
+
+class Scan(Space):
+    def said(self, *commits):
+        oid = self.picked("one-thing")
+        for files in commits:
+            self.write(self.at(oid), files)
+            sha = self.commit(self.at(oid))
+        self.do("done", oid, "--commit", sha)
+        self.board.rule(self.vault, oid, "confirm", "", "inspector", NOW)
+        return self.merge()[0][1]
+
+    def test_one_file_s_contents_under_two_names(self):
+        self.space("store", "builders", test=TESTED, scan_allows=["fixtures/"])
+        self.assertIn("prod.env (commit ", self.said({"fixtures/fake.env": "A=1\n", "prod.env": "A=1\n"}))
+
+    def test_a_file_the_branch_has_given_a_name_it_must_not_have(self):
+        self.assertIn("prod.env (commit ", self.said({"prod.env": "one\n"}))       # as notes.txt, which main holds
+
+    def test_what_another_order_brought_is_not_this_one_s(self):
+        self.write(self.repo, {"old.sqlite": "x"})
+        a = self.picked("another-thing")
+        self.commit(self.repo, "the owner's own")
+        self.confirmed(a, {"more.txt": "x\n"})
+        self.assertEqual(self.merge(), [(a, "merged")], "the branch had it: the merge brings nothing")
+
+    def test_what_cannot_be_read_is_no_pass(self):
+        import outgoing
+        self.write(self.root, {"builders/.env": "SHOP_PASSWORD=kettle-and-lamp\n"})
+        with mock.patch.object(outgoing, "_values", side_effect=PermissionError("no")):
+            said = self.said({"b.py": "p = 'kettle-and-lamp'\n"})
+        self.assertIn("waits: one of the factory's own files of secrets", said)
+        oid = next(iter(self.board.load(self.vault).orders))
+        real = subprocess.run
+
+        def broken(argv, *a, **k):
+            return subprocess.CompletedProcess(argv, 128, b"", b"fatal: bad object") if "cat-file" in argv else real(argv, *a, **k)
+        with mock.patch.object(self.merging.subprocess, "run", broken):
+            self.assertIn("waits: git cannot read what would be merged", self.merge(NOW + 1)[0][1])
+        self.assertEqual(self.o(oid)["status"], "confirmed")
+
+    def test_a_freed_order_is_told_what_the_scan_found(self):
+        import inspections
+        self.said({"conf/.env": "A=1\n"})
+        oid = next(iter(self.board.load(self.vault).orders))
+        self.do("free", oid)
+        self.do("pick", oid)
+        self.assertIn("take it out of every commit of its branch", "\n".join(inspections.brief(self.config(), oid)))
+
+
+if __name__ == "__main__":
+    unittest.main()

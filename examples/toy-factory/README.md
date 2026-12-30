@@ -87,6 +87,15 @@ Without `--yes` it shows the name and the folder it took and asks before going o
 a dry run: it prints every step and changes nothing. Every `factory` command finds the factory from any
 folder inside the project.
 
+Each repository is now a **space**, a table `[spaces.<name>]` in `factory/factory.toml`. The kit merges an order's work only once
+the space's own tests pass on it, so say what runs them:
+
+```sh
+awk '{ print } /^\[spaces\./ { print "test = \"python3 -m unittest -q\"" }' factory/factory.toml > factory.toml.new
+mv factory.toml.new factory/factory.toml
+factory status
+```
+
 Now fill in what is yours: what each overlay says the agent owns (`vault/_roots/*.md`), and the two
 component pages (`workshop/*/CLAUDE.md`). The vault agent can do it for you once it runs.
 

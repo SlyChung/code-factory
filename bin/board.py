@@ -1459,7 +1459,8 @@ def pick(vault, oid, who, now, env=None, copy=None):
         if env:
             o["env"] = env
         if copy:
-            o["copy"] = copy
+            import copies
+            o["copy"] = copies.picked(rec, o, copy)
         before = o.get("picked_at")
         o.setdefault("picked_at", now)          # v19.3 (K1): picked once, so the task after it nears opening
         if o.get("task") and not before and "list" not in o:   # v22.3 (K8): the list its task is on, kept from its first pick
@@ -2043,8 +2044,8 @@ def free(vault, oid, who, now):
         if back:
             o["freed"] = True        # v22.2 (K1): its reporter's session was cleared while it was stuck
         o.pop("stuck", None)
-        if o.get("merge"):                      # v2.0.0 (part 3, K2): its comings back counted again
-            o["merge"]["back"] = 0
+        if o.get("merge"):                      # v2.0.0 (part 3, K2): its comings back counted again, and what the last was for is still said
+            o["merge"]["from"] = o["merge"].get("back") or 0
         o["denials_from"] = len(o.get("rulings") or [])     # the second review of #44 (F12): denials counted again
     _order_change(vault, oid, who, now, "free", apply)
 
@@ -3604,6 +3605,11 @@ def check_set(rec, nid, fields, who, keeper=False):
         _keeps_phase(rec, kind, nid, fields)
     if kind == "tasks" and "goal" in fields:
         _carried_still(rec, nid, fields["goal"])
+    if kind == "tasks" and fields.get("component", item["front"].get("component")) != item["front"].get("component"):
+        kept = [o["id"] for o in task_orders(rec, nid) if o.get("copy") and o.get("status") not in ("done", "withdrawn")]
+        if kept:                                # v2.0.0 (part 3): the work is on a branch of that space
+            raise Refused("set: %s has its work in a copy of %s, so %s stays in that space: withdraw it first, and write another for the other" % (
+                ", ".join(kept), item["front"].get("component"), nid))
     if who == "owner" or kind != "tasks":
         return
     front = item["front"]

@@ -2292,9 +2292,10 @@ def v2_0_0_copies():
     for sub, path, code in (("sub1", one, 0), ("sub1", one, 0), ("sub1", two, 2), ("sub2", two, 0), ("sub2", one, 2)):
         W(n + "a subagent's one copy", "builders", P(path + "/a.py"), code, "COPIES", agent_id=sub, agent_type="implementation", **kw)
     for cmd in ("worktree add ../x", "worktree remove x", "push origin HEAD", "push . HEAD:main", "update-ref refs/heads/main HEAD",
-                "remote add x /tmp/x", "symbolic-ref HEAD refs/heads/main", "gc"):
+                "remote add x /tmp/x", "symbolic-ref HEAD refs/heads/main", "gc", "fetch -u . HEAD:main", "fetch . HEAD:main",
+                "pull -q --update-head-ok . main", "switch --ignore-other-worktrees main", "submodule add /tmp/x"):
         B(n + "git past the copy", "builders", "cd %s && git %s" % (P(one), cmd), 2, "COPIES", **kw)
-    for cmd in ("worktree list", "remote -v", "status", "diff main", "log --oneline main..HEAD"):
+    for cmd in ("worktree list", "remote -v", "status", "diff main", "log --oneline main..HEAD", "submodule update"):
         B(n + "git that reads", "builders", "cd %s && git %s" % (P(one), cmd), 0, **kw)
     touch(record_ + "/orders/p1-t1-wo1-a-piece.json", "{")
     W(n + "a record that cannot be read refuses", "builders", P(one + "/a.py"), 2, "FAIL_CLOSED", **kw)
@@ -3328,7 +3329,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_tracker, v2_0_0_copies)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3817
+CHECKS = 3823
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

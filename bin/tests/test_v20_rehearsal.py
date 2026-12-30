@@ -344,6 +344,8 @@ class Read(unittest.TestCase):
     def sample(self):
         """A rehearsal's day, written as its agents and the kit write it."""
         import board
+        import copies
+        import merging
         import theloop
         c, t = self.config, time.mktime(time.localtime()[:3] + (12, 0, 0, 0, 0, -1))   # noon: one day's events
         if t < time.time() + 60:        # after the make, which logs each order's making at the real clock: past noon,
@@ -358,29 +360,29 @@ class Read(unittest.TestCase):
                 argv = answers.args(board, c.vault_dir, c.root, argv)
             board.run(list(argv), c, who, at, out=lambda *_: None)
 
-        def head(repo):
-            return subprocess.run(["git", "-C", os.path.join(c.root, trade, repo), "rev-parse", "HEAD"],
-                                  capture_output=True, text=True).stdout.strip()
+        def its(oid):                               # v2.0.0 (part 3): the order's own copy
+            return copies.path(c, board.load(c.vault_dir).orders[oid])
 
-        def commit(repo):                           # v2.0.0 (K4): an order's commit stands on the repository as it was given
-            subprocess.run(["git", "-C", os.path.join(c.root, trade, repo), "-c", "user.name=x", "-c", "user.email=x@example.invalid",
+        def commit(oid):                            # v2.0.0 (K4): an order's commit stands on the repository as it was given
+            subprocess.run(["git", "-C", its(oid), "-c", "user.name=x", "-c", "user.email=x@example.invalid",
                             "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "the order's work"], check=True,
                            capture_output=True)
-            return head(repo)
+            return copies.commit(its(oid))
 
         # p1-t1-workshop: its tests, accepted; its code in the same session, confirmed; the session cleared; the next order
         for n, oid in enumerate(first):
             at = t + n * 300
             board.settle(c.vault_dir, at)
             as_(trade, "pick", oid, at=at + 10)
-            as_(trade, "done", oid, "--commit", commit("widgets"), "--test", "t1-r1=test_widgets.py", at=at + 60)
+            as_(trade, "done", oid, "--commit", commit(oid), "--test", "t1-r1=test_widgets.py", at=at + 60)
             as_(inspector, "rule", oid, "confirm", at=at + 120)
+            self.assertEqual(merging.work(c, "widgets", at + 130), [(oid, "merged")])      # the kit's, before the order after it opens
         theloop.record_clear(c, trade, "cleared", "%s confirmed" % first[1], t + 480)
         # p1-t2-workshop's tests: denied, and denied again past board.denials_before_stuck
         board.settle(c.vault_dir, t + 500)
         as_(trade, "pick", other[0], at=t + 540)
         for n in range(c.board["denials_before_stuck"] + 1):
-            as_(trade, "done", other[0], "--commit", head("gadgets"), "--test", "t2-r1=test_gadgets.py",
+            as_(trade, "done", other[0], "--commit", commit(other[0]), "--test", "t2-r1=test_gadgets.py",
                 at=t + 600 + n * 60)
             as_(inspector, "rule", other[0], "deny", "--failed", "t2-r1", "the total of an empty list is not 0",
                 at=t + 630 + n * 60)

@@ -98,7 +98,7 @@ class Merged(Space):
         self.assertEqual((o["status"], o["stuck_by"]), ("stuck", "merge"))
         self.assertIn("came back from its merge 3 times", o["stuck"])
         self.do("free", oid)
-        self.assertEqual((self.o(oid)["status"], self.o(oid)["merge"]["back"]), ("open", 0))
+        self.assertEqual((self.o(oid)["status"], self.o(oid)["merge"]["from"]), ("open", 3))
 
     def test_a_suite_that_ran_on_other_code_does_not_let_it_in(self):
         oid = self.picked()

@@ -79,7 +79,8 @@ triage for a notice:** one repository per spawn, asking whether the notice affec
 sections they prove (read where they are, in the vault), and the contract the order touches: the artifact
 itself, not a summary.** It also states:
 
-- The order's copy, its branch and whether its tree should be clean. **If the tree is dirty, report it and stop.**
+- The repository, its branch and whether its tree should be clean. It works in the order's copy of it. **If the tree is dirty,
+  report it and stop.**
 - **The repository's prohibitions, verbatim.**
 - **What not to run, as a command exclusion, not as prose.**
 - **The requirements whose frozen tests it may change (`show` names them), and those tests.**

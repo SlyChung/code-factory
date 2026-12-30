@@ -165,25 +165,55 @@ def _allowed(path, allows):
     return any(path == a.rstrip("/") or path.startswith(a.rstrip("/") + "/") or fnmatch.fnmatchcase(path, a) for a in allows)
 
 
-def scan(config, space, where, before, after):
-    """[(place, kind)]: what the commits after `before`, to `after`, would bring into git that must not be there. Each file as each of those
-    commits has it: what one adds and the next takes out is in the history too."""
-    import never_served
-    import outgoing
-    allows = config.spaces[space]["scan_allows"]
-    got = copies.git(where, "-c", "core.quotePath=false", "rev-list", "--objects", after, "^" + before)
+def _brought(where, before, after):
+    """[(path, blob, commit)] of every file each commit after `before`, to `after`, has otherwise than each commit it came from: what one adds
+    and the next takes out is in the history too, and one file's contents under two names are two. The newest commit first."""
+    got = copies.git(where, "-c", "log.showSignature=false", "log", "-c", "--raw", "--no-renames", "--no-abbrev", "-z", "--format=%H", after, "^" + before)
     if got.returncode:
         raise Waits("git cannot list what would be merged: %s" % got.stderr.strip()[-200:])
-    new = [line.split(" ", 1) for line in got.stdout.split("\n") if " " in line]
-    kinds = subprocess.run(["git", "-C", where, "cat-file", "--batch-check=%(objecttype) %(objectsize)"], input="\n".join(b for b, _ in new) + "\n",
-                           capture_output=True, text=True).stdout.split("\n")
-    blobs = sorted((path, blob, int(k.split()[1])) for (blob, path), k in zip(new, kinds) if k.startswith("blob "))
+    out, sha, words = [], None, iter(got.stdout.split("\0"))
+    for word in words:
+        word = word.strip("\n")
+        if word.startswith(":"):                      # ":::<modes> <blobs> <what>", as many colons as it had parents; its path is the next
+            parents, fields, path = len(word) - len(word.lstrip(":")), word.lstrip(":").split(" "), next(words)
+            mode, blob = fields[parents], fields[2 * parents + 1]
+            if mode not in ("000000", "160000"):      # not gone, and no submodule
+                out.append((path, blob, sha))
+        elif word:
+            sha = word
+    return out
+
+
+def _cat(where, *args, **more):
+    got = subprocess.run(["git", "-C", where, "cat-file", *args], capture_output=True, **more)
+    if got.returncode:
+        raise Waits("git cannot read what would be merged: %s" % got.stderr.decode(errors="replace").strip()[-200:])
+    return got.stdout
+
+
+def scan(config, space, where, before, after):
+    """[(place, kind)]: what the commits after `before`, to `after`, would bring into git that must not be there. What cannot be read is no
+    pass: raises Waits."""
+    import never_served
+    import outgoing
+    allows, new = config.spaces[space]["scan_allows"], {}
+    for path, blob, sha in _brought(where, before, after):
+        new[path, blob] = sha                         # the oldest commit that has it so
+    sizes = _cat(where, "--batch-check=%(objecttype) %(objectsize)", input="".join(b + "\n" for _, b in new).encode()).decode().splitlines()
+    if len(sizes) != len(new) or not all(s.startswith("blob ") for s in sizes):
+        raise Waits("git cannot read every file that would be merged")
+    blobs = sorted((path, blob, int(s.split()[1]), sha) for ((path, blob), sha), s in zip(new.items(), sizes))
     known = set()
     for path in [p for p, near in outgoing.secret_files(config).items() if near]:
-        with contextlib.suppress(OSError, ValueError):
+        try:
             known |= {v.encode() for v in outgoing._values(path) if len(v) >= 8}
+        except FileNotFoundError:
+            continue
+        except (OSError, ValueError) as problem:
+            raise Waits("one of the factory's own files of secrets, %s, cannot be read, so nothing shows its values are not in the work: %s" % (
+                path, type(problem).__name__))
     out = []
-    for path, blob, size in blobs:
+    for path, blob, size, sha in blobs:
         if _allowed(path, allows):
             continue
         kind, name = None, os.path.basename(path).lower()
@@ -194,7 +224,7 @@ def scan(config, space, where, before, after):
         elif size > MOST_BYTES:
             kind = "a file of %d MB: data, or something built" % (size // 1024 // 1024)
         else:
-            text = subprocess.run(["git", "-C", where, "cat-file", "blob", blob], capture_output=True, stdin=subprocess.DEVNULL).stdout
+            text = _cat(where, "blob", blob, stdin=subprocess.DEVNULL)
             line = lambda at: ":%d" % (text.count(b"\n", 0, at) + 1)  # noqa: E731, B023
             m = KEY_RE.search(text)
             if text.startswith(DATA_STARTS):
@@ -206,8 +236,7 @@ def scan(config, space, where, before, after):
                 if at is not None:
                     path, kind = path + line(at), "a value of one of the factory's secret files"
         if kind:
-            sha = copies.git(where, "log", "--format=%h", "--find-object=" + blob, after, "^" + before).stdout.split()
-            out.append((path + (" (commit %s)" % sha[-1] if sha else ""), kind))
+            out.append(("%s (commit %s)" % (path, sha[:12]), kind))
     return out
 
 
@@ -223,7 +252,7 @@ def _ready(config, space):
     on = copies.git(s["dir"], "symbolic-ref", "--quiet", "HEAD").stdout.strip()
     if on != "refs/heads/" + s["branch"]:
         raise Waits("%s, its own folder, is not on its branch %s: check it out there, `git -C %s switch %s`" % (s["dir"], s["branch"], s["dir"], s["branch"]))
-    dirty = copies.git(s["dir"], "status", "--porcelain", "--untracked-files=no").stdout.split("\n")[0]
+    dirty = copies.git(s["dir"], "status", "--porcelain", "--untracked-files=no", "--ignore-submodules=all").stdout.split("\n")[0]
     if dirty.strip():
         raise Waits("%s, its own folder, has changes nobody committed (%s): only the kit writes there; commit or undo them" % (s["dir"], dirty.strip()))
     return s
@@ -242,6 +271,7 @@ def _copy_at(config, o, commit):
         got = copies.git(at, *args)
         if got.returncode and args[0] != "merge":
             raise Waits("the copy of %s cannot be put at %s: %s" % (o["id"], commit[:12], got.stderr.strip()[-200:]))
+    _its_submodules(c["space"], at, s["dir"])
     return at
 
 
@@ -259,9 +289,14 @@ def _bring_in(config, space, o, at, tip):
             raise Waits("git could not merge %s: %s" % (s["branch"], (got.stderr or got.stdout).strip()[-200:]))
         raise Back("conflict", "it conflicts with what %s holds now, in %s" % (s["branch"], ", ".join(both[:6]) + (
             " and %d more" % (len(both) - 6) if len(both) > 6 else "")))
-    if os.path.exists(os.path.join(at, ".gitmodules")):
-        subprocess.run(["sh", "-c", copies.SUBMODULES, "sh", s["dir"]], cwd=at, capture_output=True, stdin=subprocess.DEVNULL)
+    _its_submodules(space, at, s["dir"])
     return copies.commit(at)
+
+
+def _its_submodules(space, at, source):
+    why = copies.submodules(at, source)
+    if why:
+        raise Waits("the submodules of %s cannot be had: %s" % (space, why))
 
 
 def _surroundings(config, space):
@@ -306,11 +341,23 @@ def _suites(config, space, o, at):
                                          capture_output=True, text=True, stdin=subprocess.DEVNULL)
                     if got.returncode:
                         raise Waits("no copy of %s, which relies on it, could be made: %s" % (name, got.stderr.strip()[-200:]))
+                    _its_submodules(name, there, other["dir"])
                     why = one(name, there, [(space, at)])
                 if why:
                     raise Back("suite", "the suite of %s, which relies on %s: %s" % (name, space, why))
     except versions.Waits as problem:
         raise Waits(str(problem))
+
+
+def _submodules_too(there, at):
+    """The space's own folder has its submodules at what was merged, from the copy's: the next copy is made from them."""
+    if not os.path.exists(os.path.join(there, ".gitmodules")):
+        return
+    for line in copies.git(there, "config", "--file", ".gitmodules", "--get-regexp", r"^submodule\..*\.path$").stdout.splitlines():
+        path = line.partition(" ")[2]
+        if all(os.path.exists(os.path.join(x, path, ".git")) for x in (there, at)):
+            copies.git(os.path.join(there, path), "-c", "protocol.file.allow=always", "fetch", "-q", os.path.join(at, path), "HEAD")
+    copies.submodules(there, at)
 
 
 def merge(config, o, now, stop=lambda: None):
@@ -343,6 +390,7 @@ def merge(config, o, now, stop=lambda: None):
             got = copies.git(s["dir"], "merge", "-q", "--ff-only", "--no-verify", result)
             if copies.commit(s["dir"], branch) != result:
                 raise Waits("%s could not be moved on to %s: %s" % (s["branch"], result[:12], (got.stderr or got.stdout).strip()[-200:]))
+            _submodules_too(s["dir"], at)
         return tip, result
     raise Waits("its branch %s moved %d times while its suite ran" % (s["branch"], MOST_LOOKS))
 
@@ -383,14 +431,15 @@ def _back(config, o, problem, now):
     def apply(rec, x):
         m = x.get("merge") or {}
         n = (m.get("back") or 0) + 1
-        x["merge"] = {"back": n, "kind": problem.kind, "why": str(problem), "at": now, "confirmed": confirmed,
+        x["merge"] = {"back": n, "kind": problem.kind, "why": str(problem), "at": now, "confirmed": confirmed, "from": m.get("from") or 0,
                       **({"result": result} if result and result != confirmed else {})}
-        if n >= most:
+        times = n - (m.get("from") or 0)       # since the owner last freed it
+        if times >= most:
             board._move(x, "stuck", "merge", now)
-            x["stuck"], x["stuck_by"] = "came back from its merge %d times; the last: %s" % (n, problem), "merge"
+            x["stuck"], x["stuck_by"] = "came back from its merge %d times; the last: %s" % (times, problem), "merge"
         else:
             board._move(x, "open", "merge", now)
-        out["said"] = "stuck" if n >= most else "sent back"
+        out["said"] = "stuck" if x["status"] == "stuck" else "sent back"
     board._order_change(config.vault_dir, o["id"], "kit", now, "merge back", apply)
     return "%s: %s" % (out["said"], problem)
 

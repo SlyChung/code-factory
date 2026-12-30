@@ -12,3 +12,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   order, as no one ruled on it.
 - 2026-12-30, K1 and K2, older tests: the toy factories whose agents write in a space's own folder say `own_copies = false`, five files.
   None of their checks changed.
+- 2026-12-30, K1 and K2, review 1: eighteen findings, all fixed. The ones that lose work or let a secret by: what nobody committed is stashed
+  before a copy goes; the scan looks at every name a file has, not one, and what it cannot read is no pass; `git fetch` into the
+  space's branch is refused. A session is free once its order is confirmed; two picks at once have two blocks of ports; a space
+  with submodules merges. Tests first: 17 of the 18 in `test_v2_0_0_copies_reviews.py` failed, and 5 of the fence's 6. The rehearsal's
+  sample day now merges as a factory does.

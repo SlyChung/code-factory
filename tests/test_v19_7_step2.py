@@ -343,7 +343,7 @@ LATER_WORDS["agents/inspector/charter.md"].append(("v2.0.0 part 2, K2", 8))
 LATER_WORDS["method/inspection.md"].append(("v2.0.0 part 2, K3", 18))
 # v2.0.0 (part 3, K1 and K2): each order in its own copy, merged by the kit (method/merging.md)
 for page, more in (("agents/planner/order-writer", 12),
-                   ("agents/trade/charter", -17),
+                   ("agents/trade/charter", -10),
                    ("method/README", 25),
                    ("method/housekeeping", 29),
                    ("method/inspection", 64),
@@ -834,6 +834,12 @@ RELEASED = {
     "R1598": ("v2.0.0", "| Does it touch more than one trade? | a task for each trade, this one its own part | one task |"),
     "R1169": ("v2.0.0", "id: p1-clock1 phase: 1"),
     "R1181": ("v2.0.0", "id: p1-t2-builders goal: \"[[p1-clock1]]\""),
+    # v2.0.0 (part 3): each order in its own copy, merged by the kit
+    "R0256": ("v2.0.0", "**A piece that needs another order's result is linked after it,** and so is one that changes the same part of the code; any other is free."),
+    "R0326": ("v2.0.0", "**Commit on the order's branch, in its copy; the kit merges what is confirmed.**"),
+    "R1565": ("v2.0.0", "the inspector's merge order checks it."),
+    "R1599": ("v2.0.0", "| Does a piece need another order's result, or change the same part of the code as one? | linked after that order | a free order |"),
+    "R1618": ("v2.0.0", "- The order goes to the inspector's list; the kit merges what it confirms, and sends back what does not fit (`method/merging.md`)."),
     # v2.0.0 (part 1, K4): a task lists the spec's own requirements, and their tests change with them
     "R1424": ("v2.0.0", 'The brief names the requirements the spec changed or dropped, or the task `replaces:`.'),
     "R0078": ("v2.0.0", '**A changed or deleted frozen test is accepted only if every requirement tagged on it is one of those;**'),
