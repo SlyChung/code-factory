@@ -170,9 +170,14 @@ def _no_repository(config, rec, o):
     return ["the kit finds no one repository of the crews' that holds that commit: the order is reported again at the commit its work is in"]
 
 
+def _git(path, *args):
+    """git in a space's repository, whose settings may name programs: with nobody's rights then (copies.raw). What is no UTF-8 raises."""
+    return copies.raw(path, *args, text=True, encoding="utf-8")
+
+
 def _holds(path, sha):
     try:
-        return board.git(path, "cat-file", "-e", sha + "^{commit}").returncode == 0
+        return _git(path, "cat-file", "-e", sha + "^{commit}").returncode == 0
     except OSError:
         return False
 
@@ -185,7 +190,7 @@ def _branch(config, path):
 
 def _newest(config, path):
     try:
-        got = board.git(path, "rev-parse", "--verify", "--quiet", _branch(config, path) + "^{commit}") if path else None
+        got = _git(path, "rev-parse", "--verify", "--quiet", _branch(config, path) + "^{commit}") if path else None
     except OSError:
         got = None
     return ", " + got.stdout.strip() if got is not None and got.returncode == 0 else ""
@@ -193,14 +198,14 @@ def _newest(config, path):
 
 def _merged(config, path, sha):
     try:
-        return board.git(path, "merge-base", "--is-ancestor", sha, _branch(config, path)).returncode == 0
+        return _git(path, "merge-base", "--is-ancestor", sha, _branch(config, path)).returncode == 0
     except OSError:
         return False
 
 
 def _is_file(path, sha, name):
     try:
-        return board.git(path, "cat-file", "-e", "%s:%s" % (sha, name)).returncode == 0
+        return _git(path, "cat-file", "-e", "%s:%s" % (sha, name)).returncode == 0
     except OSError:
         return False
 
@@ -230,7 +235,7 @@ def _names(path, *args):
     """The paths a git command names, or None when it cannot be told: each as it is written (-z: git quotes a name past
     ASCII otherwise), a file moved by both its names."""
     try:
-        got = board.git(path, *(args[:1] + ("--name-only", "--no-renames", "-z") + args[1:]))
+        got = _git(path, *(args[:1] + ("--name-only", "--no-renames", "-z") + args[1:]))
     except (OSError, UnicodeDecodeError):
         return None
     return sorted({l for l in got.stdout.replace("\n", "\0").split("\0") if l}) if got.returncode == 0 else None
@@ -300,7 +305,7 @@ def _on_changed_line(config, rec, o, where):
     if path is None or not now or not last:
         return False
     try:
-        got = board.git(path, "diff", "-U0", "--no-renames", last, now, "--", _path(where))
+        got = _git(path, "diff", "-U0", "--no-renames", last, now, "--", _path(where))
     except (OSError, UnicodeDecodeError):
         return False
     hunks = re.findall(r"^@@ -\S+ \+([0-9]+)(?:,([0-9]+))? @@", got.stdout, re.M) if got.returncode == 0 else []

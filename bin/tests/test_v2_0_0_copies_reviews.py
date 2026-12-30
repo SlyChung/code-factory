@@ -8,6 +8,7 @@ import io
 import os
 import shutil
 import socket
+import subprocess
 import sys
 import tempfile
 from unittest import mock
@@ -233,6 +234,24 @@ class Copies(Space):
         self.refused("%s has its work in a copy of store" % oid, "set", self.task, "component=parts")
         self.end(oid)
         self.do("set", self.task, "component=parts")
+
+
+class HalfDone(Space):
+    def test_a_conflict_put_right_and_not_committed_is_not_reported(self):
+        oid = self.picked()
+        self.write(self.at(oid), {"notes.txt": "two\n"})
+        sha = self.commit(self.at(oid))
+        self.write(self.repo, {"notes.txt": "three\n"})
+        self.commit(self.repo)
+        for verb, end in ((["merge", "main"], ["merge", "--quit"]), (["cherry-pick", "main"], ["cherry-pick", "--quit"])):
+            with self.subTest(verb=verb):
+                self.assertRaises(subprocess.CalledProcessError, git, self.at(oid), *verb)
+                self.write(self.at(oid), {"notes.txt": "two\n"})
+                git(self.at(oid), "add", "notes.txt")
+                self.assertEqual(git(self.at(oid), "status", "--porcelain"), "")
+                self.refused("has a %s begun and not ended" % verb[0], "done", oid, "--commit", sha)
+                git(self.at(oid), *end)
+        self.do("done", oid, "--commit", sha)
 
 
 class Submodules(Space):

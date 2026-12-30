@@ -296,6 +296,11 @@ def to_report(config, o, said):
             said, name, (newest or "gone")[:12]))
     if got == o["copy"]["base"] and o.get("covers"):
         raise Refused("%s is the commit its copy began from: nothing is committed there yet" % got[:12])
+    begun = [what for what in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply")
+             if os.path.exists(os.path.join(at, git(at, "rev-parse", "--git-path", what).stdout.strip() or what))]
+    if begun:                                     # git status says nothing of a conflict put right as the order had it
+        raise Refused("its copy, %s, has a %s begun and not ended: end it with git and commit it, or give it up, and report the branch's newest commit" % (
+            at, begun[0].split("_HEAD")[0].split("-")[0].lower().replace("_", "-")))
     unhide(at)
     left = dirty(at).split("\n")[0]
     if left:

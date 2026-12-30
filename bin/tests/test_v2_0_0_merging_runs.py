@@ -236,20 +236,28 @@ class Runs(Space):
         run = subprocess.run
 
         def seen(args, *more, **kw):
-            if args[0] == "git" and args[1] != "clone" and vault not in args:
+            if args[0] == "git" and args[1] != "clone" and vault not in args and "--version" not in args:
                 ran.append(args)
             return run(args, *more, **kw)
+        import citations
+        import inspections
         import projectversion
         import spaces
         import testtags
         import versions
-        vault = self.vault
+        vault, o = self.vault, self.o(a)
         with mock.patch.object(self.copies, "_plain", return_value=False), mock.patch.object(subprocess, "run", seen):
             self.copies.commit(self.repo)
             self.merging._cat(self.repo, "blob", "HEAD:notes.txt")
             spaces.has_branch(self.repo, "main")
             spaces.page(self.config(), "store", "HEAD")
             projectversion._tags(self.repo)
+            projectversion._commit(self.repo, "main")
+            projectversion._tag({"id": "1.0.0", "by": "the owner"}, {"commit": o["report"]["commit"]}, self.repo)
+            inspections.touched(self.config(), self.board.load(self.vault), o)
+            inspections._its_own(self.config(), o, self.repo, o["report"]["commit"])
+            inspections._merged(self.config(), self.repo, o["report"]["commit"])
+            citations.tracked(self.repo)
             testtags.at(self.repo, "HEAD", "tests/test_clock.py")
             versions.at_branch(self.repo, "main")("notes.txt")
             self.assertEqual(self.merge(NOW + 1), [(a, "merged")])

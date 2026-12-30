@@ -129,3 +129,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   `.gitmodules` counts as one with settings of its own. `git subtree push`, `git lfs push`, `http-push`, `svn` and `p4` are refused in a copy.
   The older reads of a space in `versions.py`, `testtags.py` and `projectversion.py` go the same way. Tests first: 2 of 2 failed, and the
   fence's two words (3,863 checks).
+- 2026-12-30, K1 and K2, review 27: two findings, fixed. What an inspection, a version's tag and `factory citations` read of a space goes
+  through the check of its settings too. An order is not reported while its copy has a merge, a cherry-pick, a revert or a rebase begun and
+  not ended: git's status says nothing of a conflict put right as the order had it. Tests first: 2 of 2 failed.

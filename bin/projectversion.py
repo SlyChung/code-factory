@@ -13,6 +13,7 @@ Standard library only.
 import os
 
 import board
+import copies
 import names as naming
 
 ONE = "1.0.0"
@@ -44,7 +45,7 @@ def of_phases(rec):
 
 def _commit(repo, ref):
     try:
-        got = board.git(repo, "rev-parse", "--verify", "--quiet", ref + "^{commit}")
+        got = copies.git(repo, "rev-parse", "--verify", "--quiet", ref + "^{commit}")
     except OSError:
         return None
     return got.stdout.strip() if got.returncode == 0 and got.stdout.strip() else None
@@ -53,7 +54,7 @@ def _commit(repo, ref):
 def _empty(repo):
     """Whether a repository has no commit at all; one git cannot read is not said to be empty."""
     try:
-        got = board.git(repo, "rev-list", "--all", "--max-count=1")
+        got = copies.git(repo, "rev-list", "--all", "--max-count=1")
     except OSError:
         return False
     return got.returncode == 0 and not got.stdout.strip()
@@ -119,7 +120,6 @@ def _count(n):
 def _tags(repo):
     """{tag: the commit it is at} as the repository has them, whatever bytes a name is in; none where git cannot read it."""
     try:
-        import copies
         got = copies.git(repo, "for-each-ref", "--format=%(refname:strip=2) %(objectname) %(*objectname)", "refs/tags")
     except OSError:
         return {}
@@ -143,7 +143,7 @@ def _tag(v, r, repo):
     if there is None:
         about = "phase %s closed" % v["phase"] if v.get("phase") is not None else "signed by %s" % v["by"]
         try:
-            got = board.git(repo, "tag", "--annotate", "--no-sign", "--message", "Version %s: %s" % (v["id"], about), tag, r["commit"])
+            got = copies.git(repo, *copies.ME, "tag", "--annotate", "--no-sign", "--message", "Version %s: %s" % (v["id"], about), tag, r["commit"])
         except OSError as problem:
             return str(problem)
         there = _commit(repo, "refs/tags/" + tag)
