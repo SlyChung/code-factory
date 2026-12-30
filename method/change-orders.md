@@ -142,8 +142,8 @@ The chime marks the half hour
 3. **What it leaves open that you cannot settle is a question to the owner,** never a guess: write the rest.
 4. **`factory desk took d1 --order <your change order>`** once you have it: the kit closes the owner's task with the day and the
    change order. Then file the letter.
-5. **Its form cannot be used at all?** `factory desk refuse d1 --why "<what is wrong>"`: your words go back on the task, which stays
-   open; then file the letter. What it says is no reason to refuse: that is a question.
+5. **Its form cannot be used at all, or `factory spec apply` refuses it as it came?** `factory desk refuse d1 --why "<what is wrong>"`,
+   with the reasons it printed, in place of a reply: your words go back on the task, which stays open; then file the letter. What it says is no reason to refuse: that is a question.
 
 ## What moved
 

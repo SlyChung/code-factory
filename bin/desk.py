@@ -105,7 +105,7 @@ def name_of(config):
 def _item(key, kind, name, what, plain=False, **more):
     """plain: said in the kit's own words at once, never shown to the desk."""
     out = {"key": key, "kind": kind, "name": name, "what": (what or "").strip()[:SHOWN], "why": None, "holds": [], "default": None,
-           "choices": [], "by": None, "where": None, "plain": plain}
+           "choices": [], "by": None, "where": None, "note": None, "plain": plain}
     out.update(more)
     return out
 
@@ -136,7 +136,7 @@ def _runs(config):
         if e["running"] or e["problem"] is not None:
             continue
         name = runnumbers.label(e["number"]) if e.get("number") else e["id"]
-        out.append(_item("run " + e["id"], "run", name, e["purpose"], by=e["from"], why=e["held"] and "it runs " + e["held"],
+        out.append(_item("run " + e["id"], "run", name, e["purpose"], by=e["from"], note=e["held"] and "It runs %s." % e["held"],
                          holds=[x for x in [e["task"]] if x and not x.endswith(".md")], where="in your own terminal: factory runs"))
     return out
 
@@ -204,6 +204,8 @@ def whole(item, said):
     lines = [said["text"].strip(), ""]
     if item["holds"]:
         lines.append("Holds up: %s." % ", ".join(item["holds"]))
+    if item["note"]:
+        lines.append(item["note"])
     if item["choices"]:
         lines.append("Choices: %s." % "; ".join("%s%s" % (c, " (the asker's default)" if c == item["default"] else "")
                                                 for c in item["choices"]))
@@ -373,8 +375,9 @@ def _post(config, entry, item, now):
     title, text = whole(item, entry["said"])
     said = tracker.digest({"title": title, "text": text})
     if entry.get("posted") != said:
-        tracker.want_notice(config, item["key"], title, text, now)
-        entry["posted"] = said
+        asks = tracker.digest({"title": digest(item), "text": json.dumps(entry["said"], sort_keys=True)})
+        tracker.want_notice(config, item["key"], title, text, now, same=entry.get("asks") == asks)      # the kit's own lines alone
+        entry.update(posted=said, asks=asks)
 
 
 def _base(config, got):
@@ -576,7 +579,8 @@ def look(config, session, clock):
                 d["off"] = True
                 d.pop("again", None)
             elif d["state"] not in ("filed", "filing", "gone"):       # he took it off the tracker before it was delivered
-                d.update(state="gone", prior=d.get("prior") if d["state"] == "unread" else d["state"] if d["state"] != "deliver" else None)
+                d.update(state="gone", prior=d.get("prior") if d["state"] == "unread" else d["state"] if d["state"] != "deliver" else
+                         "accepted" if d.get("let_in") else None)
             if d["state"] in ("closed", "gone", "declined") and now - d["at"] > KEPT:
                 del got["deliveries"][did]
         todo = [did for did, d in got["deliveries"].items() if d["ref"] in there or d["state"] in ("filing",)]
@@ -757,7 +761,7 @@ def _file(config, did, now):
         data = b""
     if hashlib.sha256(data).hexdigest() != d["digest"]:            # the copy kept is not what was fetched: fetched again
         if d.get("let_in"):                       # his yes was to that text, and holds for it
-            _now(config, did, d["state"], state="accepted")
+            _now(config, did, d["state"], state="accepted", package=None)
         else:
             _now(config, did, d["state"], state="new", digest=None, package=None)
         return "not delivered: the copy kept is not the document that was fetched; it is fetched again"
@@ -882,14 +886,14 @@ def took(config, did, order, now):
         made = None
         if order:
             try:
-                at, _ = changeorder.resolve(config, order)
+                at, rel = changeorder.resolve(config, order)
             except changeorder.Refused as why:
                 raise Refused(str(why))
             with open(at, encoding="utf-8", errors="replace") as h:
                 text = h.read()
             if not changeorder.is_change_order(text):
                 raise Refused("%s is no change order (method/change-orders.md)" % order)
-            made = changeorder.headers(text).get("subject") or os.path.basename(at)[:-3]
+            made = changeorder.headers(text).get("subject") or changeorder.called(rel)
         d.update(state="taken", made=made, taken=now)
 
 
@@ -933,7 +937,7 @@ def _theirs(why):
 
 def _silent(config, did, was, d, why):
     """No answer about this one, and not yet often enough to be this one's fault and not the tracker's: counted."""
-    if not tracker._is_down(why) or (d.get("silent") or 0) >= SILENT - 1:
+    if not (isinstance(why, tracker.Lost) or tracker._is_down(why)) or (d.get("silent") or 0) >= SILENT - 1:
         return False
     d["silent"] = (d.get("silent") or 0) + 1
     _now(config, did, was, silent=d["silent"])

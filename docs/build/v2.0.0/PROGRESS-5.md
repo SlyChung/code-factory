@@ -239,3 +239,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30 K2 and K4, the seventh review: 3 findings, all real, fixed; 5 of 70 tests fail on the commit before. One document the tracker
   will not hand over or close holds up no other; a task that is the owner's to close still brings another text; the notice of a document sent
   back with its task gone stands until his next document, or a week.
+- 2026-12-30 K2 and K4, the eighth review: 7 findings, all real, fixed; 7 tests fail on the commit before (3 of 42, 4 of 74). A line of the
+  kit's own that changes files no second letter; the owner's yes outlives a stop half way and a look that did not list its task; one answer
+  lost loses no edit; a delivered change order the spec refuses goes back to the owner (`method/change-orders.md`, 246 words more than v19.7
+  in all); one with no Subject goes by its package's name; nobody asks the desk a question.

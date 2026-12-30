@@ -201,7 +201,7 @@ class OneNoticeAThing(Desk):
 
     def test_a_run_request_that_waits(self):
         row = {"id": "2027-01-01-builders-t2-soak", "running": None, "problem": None, "number": 5, "purpose": "soak the store for a night",
-               "from": "builders", "task": "p1-t2-builders", "held": None}
+               "from": "builders", "task": "p1-t2-builders", "held": "after run4"}
         import fleetruns
         with mock.patch.object(fleetruns, "entries", lambda config, owner=None: [row]):
             self.turn()
@@ -210,7 +210,11 @@ class OneNoticeAThing(Desk):
             self.turn(NOW + 2 * MIN)
             (title, notes), = self.cards()
             self.assertIn("in your own terminal: factory runs", notes)
-            self.assertIn("Holds up: p1-t2-builders.", notes)
+            self.assertIn("Holds up: p1-t2-builders.\nIt runs after run4.", notes)
+            row["held"] = None
+            self.turn(NOW + 150)
+            (_, now_), = self.cards()
+            self.assertEqual(now_.split("ref ")[0], notes.replace("\nIt runs after run4.", "").split("ref ")[0], "the desk's words stand")
         self.turn(NOW + 3 * MIN)
         self.assertEqual(self.cards(), [], "run or denied, it is his no more")
 
@@ -383,6 +387,30 @@ class NoTracker(Desk):
         letters = [open(os.path.join(box, n)).read() for n in sorted(os.listdir(box)) if n.endswith(".md")]
         self.assertEqual(len([x for x in letters if "Which clock does the store read?" in x]), 1)
         self.assertEqual(self.started, [])
+
+    def test_what_it_holds_changes_with_no_second_letter(self):
+        self.ask("--default", "the tick clock")
+        self.turn()
+        self.turn(NOW + 5 * MIN)
+        box = os.path.join(self.root, "mail", "owner")
+        letters = lambda: len([n for n in os.listdir(box) if n.endswith(".md")])  # noqa: E731
+        self.assertEqual(letters(), 1)
+        for n, holds in enumerate((["wo99"], ["wo99", "wo98"])):
+            with mock.patch.object(self.A, "on_board", side_effect=lambda c, letters=False, real=self.A.on_board: [
+                    dict(r, holds=holds) for r in real(c, letters)]):
+                self.turn(NOW + (10 + n) * MIN)
+                self.turn(NOW + (20 + n) * MIN)
+        self.assertEqual(letters(), 1)
+        with mock.patch.object(self.A, "on_board", side_effect=lambda c, letters=False, real=self.A.on_board: [
+                dict(r, text="Which door?") for r in real(c, letters)]):
+            for n in (30, 40):
+                self.turn(NOW + n * MIN)
+        self.assertEqual(letters(), 2, "another question is told")
+
+    def test_nobody_asks_the_desk(self):
+        with self.assertRaises(Exception) as got:
+            self.ask(to="desk")
+        self.assertIn("answers no question", str(got.exception))
 
 
 class Progress(Desk):

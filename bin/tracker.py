@@ -222,12 +222,15 @@ def _named(key, to):
     return {"kit": "kit ", "progress": "progress "}.get(to, "") + key
 
 
-def _want(r, key, title, text, now, own=False, to="owner"):
-    """The entry of a notice wanted, its wait begun again when what it says is new since it last reached the owner."""
+def _want(r, key, title, text, now, own=False, to="owner", same=False):
+    """The entry of a notice wanted, its wait begun again when what it says is new since it last reached the owner. same: it
+    asks what it asked, and he has it by letter if he had that."""
     post = r["posts"].get(key) or {"op": "notice", "since": now, "cards": []}
     was = None if "text" not in post or post.get("down") else digest(post)
     post.update(title=title, text=text, down=False, own=own, to=to)
-    if was != digest(post):
+    if same and was is not None and was == post.get("mailed"):
+        post["mailed"] = digest(post)
+    elif was != digest(post):
         if was is None or was == post.get("mailed") or any(c["digest"] == was for c in post["cards"]):
             post["since"] = now
         for name in ("mailed", "held", "tried", "why", "refusals"):       # all of the text before it
@@ -238,10 +241,11 @@ def _want(r, key, title, text, now, own=False, to="owner"):
     return dict(post)
 
 
-def want_notice(config, key, title, text, now=None):
-    """A notice wanted on the owner's tracker: put up at the next pass, or changed there when the key's is up already."""
+def want_notice(config, key, title, text, now=None, same=False):
+    """A notice wanted on the owner's tracker: put up at the next pass, or changed there when the key's is up already. same:
+    only a line beside the question changed, which is no second letter."""
     with record(config) as r:
-        _want(r, key, title, text, time.time() if now is None else now)
+        _want(r, key, title, text, time.time() if now is None else now, same=same)
 
 
 def want_progress(config, key, text, now=None):

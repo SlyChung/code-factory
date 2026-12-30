@@ -291,6 +291,24 @@ class TheVaultsWord(Delivered):
                         self.look(at + m * LOOK)
                 self.assertEqual((self.state(did), self.far.tasks[-1]["done"]), ("closed", True))
 
+    def test_one_answer_lost_does_not_lose_his_edit(self):
+        self.task()
+        self.look()
+        self.far.tasks[0]["notes"] = "at ten, then"
+        self.says("took", "d1", kind="vault")
+        with mock.patch.object(self.D.tracker, "fetch", side_effect=self.D.tracker.Lost("it answered HTTP 500", status=500)):
+            self.look(NOW + LOOK)
+        for n in (2, 3):
+            self.look(NOW + n * LOOK)
+        self.assertEqual((self.state("d2"), self.far.tasks[0]["done"]), ("filed", False))
+
+    def test_a_change_order_with_no_subject_goes_by_its_packages_name(self):
+        self.task(text="# Change order\n\n## Design/Clock.md\n")
+        self.look()
+        with mock.patch("changeorder.is_change_order", return_value=True):
+            self.says("took", "d1", "--order", "keeper/%s/document.md" % self.letters()[0][:-3], kind="vault")
+        self.assertEqual(self.D.read(self.config())["deliveries"]["d1"]["made"], self.letters()[0][:-3])
+
     def test_emptied_after_it_was_taken_it_is_closed(self):
         self.task()
         self.look()
@@ -658,6 +676,32 @@ class AnotherAgents(Delivered):
         self.look(NOW + 2 * LOOK)
         self.assertEqual(self.document(), DOC.encode())
 
+    def test_his_yes_outlives_a_stop_half_way_with_the_copy_gone(self):
+        self.task(by="A Stranger")
+        self.look()
+        self.says("accept", "d1", self.mark(), kind=None)
+        with mock.patch.object(self.D.os, "link", side_effect=OSError("stopped")):
+            self.look(NOW + LOOK)
+        self.assertEqual(self.state(), "filing")
+        os.unlink(self.D._doc_path(self.config(), "d1"))
+        for n in (2, 3):
+            self.look(NOW + n * LOOK)
+        self.assertEqual((self.state(), self.document()), ("filed", DOC.encode()))
+        self.assertEqual(len(self.D.read(self.config())["deliveries"]), 1)
+
+    def test_his_yes_outlives_a_halt_and_a_look_that_did_not_list_it(self):
+        self.task(by="A Stranger")
+        self.look()
+        self.says("accept", "d1", self.mark(), kind=None)
+        with mock.patch.object(self.D, "_file", lambda *a: None):
+            self.look(NOW + LOOK)
+        self.assertEqual(self.state(), "deliver")
+        was, self.far.tasks[:] = list(self.far.tasks), []
+        self.look(NOW + 2 * LOOK)
+        self.far.tasks[:] = was
+        self.look(NOW + 3 * LOOK)
+        self.assertEqual((self.state(), self.document()), ("filed", DOC.encode()))
+
     def test_changed_after_he_was_asked_it_is_held_again(self):
         self.task(by="A Stranger")
         self.look()
@@ -800,8 +844,9 @@ class TheTrackerFails(Delivered):
                 raise self.T.Lost("the tracker's answer is larger than 4194304 bytes", status=200)
             return real(config, session, ref)
         with mock.patch.object(self.D.tracker, "fetch", fetch):
-            self.look()
-            self.look(NOW + MIN)
+            for n in range(3):
+                self.look(NOW + n * LOOK)
+            self.look(NOW + 2 * LOOK + MIN)
         self.assertEqual((self.state(), self.state("d2"), self.document()), ("unread", "filed", b"the second"))
         self.assertIn("larger than", self.notices()[0][1])
 
