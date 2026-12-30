@@ -208,6 +208,17 @@ class TheFirstReview(Base):
         shutil.copy(os.path.join(folder, "bad.env"), os.path.join(self.tmp, "builders", "shop", ".env"))
         self.assertIsInstance(outgoing.refusal(self.config, "The shelf is up"), outgoing.Unread)
 
+    def test_a_file_near_the_top_must_be_read_whatever_its_name_and_folder(self):
+        self.settings(rest='\n[spaces.shop]\nroom = "builders"\ndir = "builders/libs/web/shop"\n')
+        tools = os.path.relpath(self.config.at_root(self.config.layout["tools_dir"]), self.tmp)
+        for at in ("builders/PROD.ENV", "builders/.hid/.env", "builders/libs/web/shop/.env", "PROD.ENV", tools + "/.x/.env"):
+            path = os.path.join(self.tmp, at)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as h:
+                h.write(b"DB_PASSWORD=plainwords\0")
+            self.assertIsInstance(outgoing.refusal(self.config, "The shelf is up"), outgoing.Unread, at)
+            os.unlink(path)
+
     def test_a_package_s_own_files_are_not_the_factory_s(self):
         folder = os.path.join(self.tmp, "builders", "shop", "node_modules", "kiln")
         os.makedirs(folder)

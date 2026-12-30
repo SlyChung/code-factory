@@ -93,7 +93,7 @@ an email address, a phone number, a host's address, a path into a home or data f
 
 **Which `.env` files:** those at the top of the project's root and in the factory's tools folder, and every one in an agent's
 folder, however far down, except in `node_modules`, `site-packages`, `.git` and `__pycache__`, and past a link below its first
-level. Where one of those at the top of these folders, or one folder down, cannot be read, nothing is posted until it can;
+level. Where one of those at the top of these folders or of a space, or one folder down in an agent's or the tools folder, cannot be read, nothing is posted until it can;
 further down, one that cannot be opened, is no text or is over 4 MB is passed over: it is some test's own. A folder nobody
 can list is passed over too, and so is what a retired agent left behind: change its passwords, or move its `.env` files to
 an agent's folder.

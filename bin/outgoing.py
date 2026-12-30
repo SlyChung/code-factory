@@ -7,7 +7,6 @@ named in a sentence, passes. What must not leave is best not written in a task o
 """
 import codecs
 import fnmatch
-import glob
 import ipaddress
 import os
 import re
@@ -36,25 +35,39 @@ class Unread(str):
     """A reason that may be over by the next time: whoever asked asks again."""
 
 
+def _env_files(folder, names=None):
+    """The .env files at the top of a folder, whatever the case of their names."""
+    try:
+        return {os.path.join(folder, n) for n in (os.listdir(folder) if names is None else names)
+                if any(fnmatch.fnmatchcase(n.lower(), p) for p in ENV_FILES)}
+    except OSError:
+        return set()
+
+
+def _and_each_in(folder):
+    """A folder and each folder in it, a hidden one or a link too."""
+    try:
+        return [folder] + [e.path for e in os.scandir(folder) if e.is_dir()]
+    except OSError:
+        return [folder]
+
+
 def secret_files(config):
     """The factory's own files of secrets: the owner's records, the .env files at the top of the root and of the tools folder and
     of each folder in that, and every .env file anywhere in an agent's folder: a space may be any way down in one.
-    -> {path: whether what it holds must be known: not of one further down than a folder in an agent's, any test's own}"""
-    tools = config.at_root(config.layout["tools_dir"])
+    -> {path: whether what it holds must be known: not of one further down than a space or a folder in an agent's, any test's own}"""
     owned = [config.tracker.get("key_file"), config.monitor.get("front_door_secret_file"), config.mcp.get("secret_file")]
-    out = {config.at_root(p) for p in owned if p}
-    tops, down = {config.root, tools, os.path.join(tools, "*")}, set()
+    near, down = {config.at_root(p) for p in owned if p}, set()
+    tops = [config.root] + _and_each_in(config.at_root(config.layout["tools_dir"])) + [s["dir"] for s in config.spaces.values()]
     for a in config.agents.values():
         for folder in map(config.at_root, [a["dir"]] + list(a.get("also_dirs") or ())):
-            tops |= {folder, os.path.join(folder, "*")}         # a link in it is followed here, and never by the walk
+            tops += _and_each_in(folder)         # a link in it is followed here, and never by the walk
             for at, names, files in os.walk(folder):
                 names[:] = [n for n in names if n not in NOT_OURS]
-                down.update(os.path.join(at, f) for f in files if any(fnmatch.fnmatchcase(f.lower(), n) for n in ENV_FILES))
+                down |= _env_files(at, files)
     for top in tops:
-        base, star = (os.path.dirname(top), "/*") if os.path.basename(top) == "*" else (top, "")
-        for name in ENV_FILES:
-            out.update(glob.glob(glob.escape(base) + star + "/" + name))
-    return {p: p in out for p in sorted(out | down) if os.path.isfile(p) and not p.endswith(NO_SECRETS)}
+        near |= _env_files(top)
+    return {p: p in near for p in sorted(near | down) if os.path.isfile(p) and not p.endswith(NO_SECRETS)}
 
 
 def _escaped(m):
