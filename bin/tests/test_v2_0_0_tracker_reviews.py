@@ -184,6 +184,16 @@ class TheFirstReview(Base):
         self.settings(rest='\n[agents.potters]\ntype = "trade"\nalso_dirs = ["kiln"]\n')
         self.assertIn("secret files", outgoing.refusal(self.config, "sign in with plainwords") or "")
 
+    def test_a_secret_in_a_space_two_folders_down(self):
+        for at in ("libs/shop", "libs/shop/web"):
+            os.makedirs(os.path.join(self.tmp, "builders", at))
+        for at, value in (("libs/shop", "plainwords"), ("libs/shop/web", "otherwords")):
+            with open(os.path.join(self.tmp, "builders", at, ".env"), "w") as h:
+                h.write("DB_PASSWORD=%s\n" % value)
+        self.settings(rest='\n[spaces.shop]\nroom = "builders"\ndir = "builders/libs/shop"\n')
+        for value in ("plainwords", "otherwords"):
+            self.assertIn("secret files", outgoing.refusal(self.config, "sign in with " + value) or "")
+
     def test_the_line_that_closes_a_delivery_is_read_too(self):
         self.settings(rest=trackers.INBOX)
         self.far.run("add_task", {"title": "A plan"})

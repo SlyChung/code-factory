@@ -36,7 +36,7 @@ class Unread(str):
 
 def secret_files(config):
     """The factory's own files of secrets: the owner's records, and the .env files at the top of each folder of an
-    agent's, each folder in it, and the root."""
+    agent's and of each space, each folder in it, and the root."""
     tools = config.at_root(config.layout["tools_dir"])
     owned = [config.tracker.get("key_file"), config.monitor.get("front_door_secret_file"), config.mcp.get("secret_file")]
     out = {config.at_root(p) for p in owned if p}
@@ -44,6 +44,8 @@ def secret_files(config):
     for a in config.agents.values():
         for folder in map(config.at_root, [a["dir"]] + list(a.get("also_dirs") or ())):
             tops |= {folder, os.path.join(folder, "*")}
+    for space in config.spaces.values():         # a space may be further down in its room than the folders above
+        tops |= {space["dir"], os.path.join(space["dir"], "*")}
     for top in tops:
         base, star = (os.path.dirname(top), "/*") if os.path.basename(top) == "*" else (top, "")
         for name in ENV_FILES:

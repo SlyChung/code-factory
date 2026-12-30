@@ -63,3 +63,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   so that no version leaves one out in silence.
 - 2026-12-30, K1, review 17: 1 finding, real, its test failing before the fix. A repository in an agent's folder that is no space is named to
   the owner as he signs a phase closed or 1.0.0: it is in no version. Decided: named, not refused, for it may be no part of the project.
+- 2026-12-30: PR 79, review 18 on `1dde3d3b`: clear; its full run passed, 796 pieces, 5 skipped. PR 81 (the tracker) went into `v2-dev` as it
+  ended, so `v2-dev` was taken in again: the plan, the signed pages' record and their hashes kept both sides.
+- 2026-12-30: review 19, of that join: one finding, fixed. `outgoing.secret_files` looked for `.env` files in an agent's folder and one
+  below it, and a space may be deeper, so a secret of its own could be sent to the tracker: each space's folder is looked in too
+  (1 test, failed on the code before).
