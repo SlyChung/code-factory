@@ -1153,6 +1153,16 @@ class Fence:
                 raise Refusal("HALT", "`factory %s` is the owner's alone: it halts or resumes the whole factory; lane "
                               "missed: none, write to the owner" % c.args[0])
 
+    def judge_versions(self, scan):
+        """OWNER_ONLY: `factory versions`, by its name, by the command's path or as the kit's file, is refused to every session."""
+        for c in scan.commands:
+            words = [c.word or c.name] + (list(c.args) if RUNNERS.match(c.name) or c.name == "factory" else [])
+            for w, then in zip(words, words[1:] + [""]):
+                if os.path.basename(w or "") == "factory" and then == "versions" or os.path.basename(w or "") == "versions.py" and (
+                        os.path.exists(os.path.join(c.cwd or self.cwd or "/", os.path.dirname(w), "factorycli.py"))):      # a kit's own
+                    raise Refusal("OWNER_ONLY", "`factory versions` is the owner's alone: it moves every room's libraries back; "
+                                  "lane missed: none, another version is an order, `factory board add version`")
+
     @staticmethod
     def writes_tag(verb, rest):
         """Whether a git command makes, moves or deletes a tag. An option of `git tag` not known to read counts as one that writes."""
@@ -1202,9 +1212,6 @@ class Fence:
             if c.name == "factory" and c.args[:1] == ["rehearsal"]:
                 raise Refusal("OWNER_ONLY", "`factory rehearsal` is the owner's alone: it makes a rehearsal factory that "
                               "spends the account's usage; lane missed: none")
-            if c.name == "factory" and c.args[:1] == ["versions"]:
-                raise Refusal("OWNER_ONLY", "`factory versions` is the owner's alone: it moves every room's libraries back; "
-                              "lane missed: none, another version is an order, `factory board add version`")
             if c.name == "factory" and c.args[:1] == ["repair"] and len(c.args) > 1 and c.args[1] in REPAIR_OWNER:
                 raise Refusal("OWNER_ONLY", "`factory repair %s` is the owner's alone: no agent opens, widens, extends, "
                               "closes or undoes a repair window, or files its own scout order; lane missed: none, never "
@@ -1536,6 +1543,7 @@ class Fence:
         self.judge_halt_text(command, scan)
         self.judge_owner_commands(scan)
         self.judge_halt_commands(scan)
+        self.judge_versions(scan)
         if getattr(self, "kind", None) is not None:
             self.judge_outside_session(scan)
             self.judge_installs(scan, bool(re.search(r"\bPIP_\w", command)))
