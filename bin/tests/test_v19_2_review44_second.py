@@ -53,7 +53,7 @@ class F1TheWatcherRunsTheLoop(Wd.Watched):
         fw = self.fleetwatch
         saved = fw.lib
         self.addCleanup(setattr, fw, "lib", saved)
-        fw.lib = lambda: type("L", (), {"config": staticmethod(lambda: config), "letter_date": saved().letter_date})
+        fw.lib = lambda: type("L", (), {"in_repair_tests": staticmethod(lambda: False), "config": staticmethod(lambda: config), "letter_date": saved().letter_date})
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             self.assertEqual(fw.main(["--once"]), 0)
@@ -139,7 +139,7 @@ class F12DenialsBeforeStuck(Wd.Watched):
 class F5InFlightOrdersAreOne(Wd.Watched):
     def setUp(self):
         super().setUp()
-        self.no_repository()
+        self.holding("abc1234", "def5678")
 
     def rule(self, oid, verdict, *notes):
         r = self.run_board("rule", oid, verdict, *notes, where="inspector")
@@ -261,6 +261,7 @@ class F9TheInspectorIsCleared(Wd.Watched):
         r = self.run_board("done", ro, "--commit", "abc1234", "--test", "t2-r1=test_two", where="readers")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.turn(NOW + MIN)
+        self.holding("abc1234", "abc1235", "def5678")
         self.assertEqual(self.run_board("rule", self.wo, "confirm", where="inspector").returncode, 0)
         self.turn(NOW + 2 * MIN)
         self.assertEqual(self.clears("inspector"), ["/clear"], self.typed_to("inspector"))

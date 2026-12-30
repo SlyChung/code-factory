@@ -164,14 +164,35 @@ class Day(V.Install):
         if self.WEEK_USED is not None:
             self.mid_week()
         self.install_out = self.install()
+        if self.WEEK_USED is not None:      # v2.0.0 (K6): as a factory's first install, which this walk is not, takes it
+            import fleetwatch
+            fleetwatch.pace_anchor(self.config(), time.time())
+            self.config_cache = None
         self.letter("planner", "2026-12-01-builders-a-question-for-the-planner.md",     # a letter in every mailbox
                     [("From", "builders"), ("To", "planner"), ("Asking for", "a reply")], hours_ago=1)
+        self.accepted_in_git()
         self.flight = {oid: dict(o) for oid, o in board.load(self.P("vault")).orders.items()}
         self.up_fakes()
         self.factory_down_out = self.factory_up("down")
         self.factory_up_out = self.factory_up("up")
         self.watch_fakes()
         self.config_cache = None
+
+    def accepted_in_git(self):
+        """v2.0.0 (K4): the record names the tests commits its shape invented; each is its trade's own newest one instead."""
+        with board.locked(self.P("vault")):
+            rec, changed = board.load(self.P("vault")), []
+            for o in rec.orders.values():
+                named = [(o[k], c) for k, c in (("frozen", "commit"), ("report", "commit"), ("commits", "tests")) if (o.get(k) or {}).get(c)]
+                if named:
+                    got = subprocess.run(["git", "-C", self.repo_in(o["agent"], o.get("task")), "rev-parse", "--verify", "--quiet", "HEAD"],
+                                         capture_output=True, text=True)
+                    sha = got.stdout.strip() if got.returncode == 0 else self.commit_in(o["agent"], "its first commit", o.get("task"))
+                    for part, key in named:
+                        part[key] = sha
+                    changed.append(("orders", o))
+            if changed:
+                board._save_many(self.P("vault"), rec, changed, "test", time.time(), "set", {})
 
     # ------------------------------------------------------------ installed mid-week (V20 addendum, A3)
     def mid_week(self):
@@ -436,10 +457,14 @@ class Day(V.Install):
             self.refused.append((self.now, stem, list(args), (r.stdout + r.stderr).strip()[-400:]))
         return r.returncode, r.stdout + r.stderr
 
-    def commit_in(self, stem, what, space=None):
-        repo = (self.config().spaces.get(space) or {}).get("dir") or self.P("%s/api" % stem)      # v2.0.0: the order's space
-        if not os.path.isdir(repo):
-            repo = self.P(C.DIRS.get(stem, stem))
+    def repo_in(self, stem, task):
+        """The repository of a trade's order: its task's space (v2.0.0, part 2)."""
+        space = self.config().spaces.get(((board.load(self.P("vault")).tasks.get(task) or {}).get("front") or {}).get("component")) or {}
+        repo = space.get("dir") or self.P("%s/api" % stem)
+        return repo if os.path.isdir(repo) else self.P(C.DIRS.get(stem, stem))
+
+    def commit_in(self, stem, what, task=None):
+        repo = self.repo_in(stem, task)
         with open(os.path.join(repo, "WORK.md"), "a") as h:
             h.write("%s\n" % what)
         g = ["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
@@ -495,6 +520,13 @@ class Day(V.Install):
         mine = [o for o in rec.orders.values() if o.get("agent") == a.stem and o["status"] in ("picked", "reported")]
         if mine or self.my_work(config, a.stem):
             return
+        if a.kind == "vault":                 # its housekeeping: a letter the kit wrote is no order, and is filed once read
+            import theloop
+            box = os.path.join(config.correspondence, config.mailbox(a.stem))
+            for n in sorted(os.listdir(box)):
+                if n.endswith(".md") and theloop.letter_sender(os.path.join(box, n)) in ("factory", "kit"):
+                    os.makedirs(os.path.join(box, "handled"), exist_ok=True)
+                    os.rename(os.path.join(box, n), os.path.join(box, "handled", n))
         if a.kind in ("trade", "inspector", "vault", "millwright"):
             self.board_cmd(a.stem, "idle", a.stem)
 
@@ -542,7 +574,7 @@ class Day(V.Install):
                            "--where", "the order's tests", "--cwd", self.P("%s/api" % a.stem), "--user", "kit",
                            "--changes", "nothing", "--undo", "nothing", "--batch", "fix")
             return
-        sha = self.commit_in(a.stem, "%s %s" % (oid, task), (rec.tasks.get(task) or {"front": {}})["front"].get("component"))
+        sha = self.commit_in(a.stem, "%s %s" % (oid, task), task)
         args = ["done", oid, "--commit", sha]
         for r in (o.get("covers") or []):
             args += ["--test", "%s=test_%s" % (r, r.replace("-", "_"))]

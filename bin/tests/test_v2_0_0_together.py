@@ -136,7 +136,7 @@ class ThePlan(Base):
         import fleetkit
         for at, said in (("a\nb\n", True), ("a\na\n", False)):
             with mock.patch.object(fleetkit, "git_ok", lambda *a: mock.Mock(returncode=0, stdout=at)):
-                self.assertEqual("is not at v3" in " ".join(together.release_refusals("v3")), said)
+                self.assertEqual("is not at v2.3.0" in " ".join(together.release_refusals("v2.3.0")), said)
 
     def test_what_the_installer_refuses_is_said_first(self):
         import fleetkit
@@ -151,12 +151,12 @@ class ThePlan(Base):
     def test_a_hook_changed_since_is_installed_again(self):
         import fleetkit
         config, ran = self.config(), []
-        config.kit_release = "v9"
+        config.kit_release = "v2.9.0"
         with mock.patch.object(together, "run", lambda *a, **k: ran.append(a)), \
                 mock.patch.object(fleetkit, "hooks_path_of", lambda d: fleetkit.trigger_dir(config)):
-            for wrong, times in (("a hook is not v9's", 1), (None, 1)):
+            for wrong, times in (("a hook is not v2.9.0's", 1), (None, 1)):
                 with mock.patch.object(together, "not_installed", lambda *a: wrong):
-                    together.install(config, "v9", True)
+                    together.install(config, "v2.9.0", True)
                 self.assertEqual(len(ran), times)
 
     def test_the_factory_folder_is_one_in_the_root(self):
@@ -195,7 +195,7 @@ class ThePlan(Base):
         import fleetkit
         old = lambda *a: mock.Mock(returncode=1 if "cat-file" in a else 0, stdout="")       # noqa: E731
         with mock.patch.object(fleetkit, "git_ok", old):
-            self.assertIn("from before", " ".join(together.release_refusals("v21.10")))
+            self.assertIn("from before", " ".join(together.release_refusals("v2.21.10")))
 
     def test_the_tools_folder_in_a_room_and_a_space_behind_a_link(self):
         for rooms in ('[rooms.shop]\n[rooms.dock]\n[folders]\ntools = "shop/_tools"\n', '[rooms.shop]\n[rooms.dock]\ndir = "_tools"\n'):
@@ -495,7 +495,7 @@ class TheList(Base):
             h.write("1")
         for words in (["init", "-q"], ["add", "a"], ["-c", "user.name=o", "-c", "user.email=o@example.invalid", "commit", "-qm", "a"]):
             together.run(["git", "-C", kit] + words)
-        folder = wayback.make_point(config, "v9", kit, [], [], [], lambda d: None, **self.first)[0]
+        folder = wayback.make_point(config, "v2.9.0", kit, [], [], [], lambda d: None, **self.first)[0]
         work, page = (os.path.join(config.root, *p) for p in (("dock", "pier", "a.py"), ("vault", "Home.md")))
         for path in (work, page):
             os.makedirs(os.path.dirname(path), exist_ok=True)

@@ -144,8 +144,8 @@ Digest: 5d41402abc4b2a76
 
 - **`Moved` is every requirement added, changed or removed,** and nothing else: a prose change moves no
   requirement, and a `Changed` whose new text is the old text moves nothing. `none` when there is none.
-- **`Replaces` is each built requirement it changes or removes:** the planner's task for that change carries them
-  as `replaces:` (`method/spec-system.md`).
+- **`Replaces` is each built requirement it changes or removes:** the planner's task for that change lists them, and may
+  change their tests (`method/spec-system.md`).
 - **A spec commit that is no change order carries no list:** its diff is read instead.
 
 ## The form, checked on every spec commit

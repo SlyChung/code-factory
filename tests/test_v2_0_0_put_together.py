@@ -1,6 +1,6 @@
 """v2.0.0 (part 6, K2): a whole factory from one plan file, on a machine that runs an older one already.
 
-A throwaway clone of the kit, tagged v9; a HOME of its own; `sudo`, `tmux`, `conda`, `crontab` and `claude` are fakes
+A throwaway clone of the kit, tagged v2.9.0; a HOME of its own; `sudo`, `tmux`, `conda`, `crontab` and `claude` are fakes
 first on PATH, as in test_two_factories.py. Nothing live is touched. The owner's command is run as they type it; the
 millwright's steps are asked for by `factory step next` and done by the kit's worker, which a timer's look begins."""
 import hashlib
@@ -31,7 +31,7 @@ else:
     text = sys.stdin.read()
     open(path, "w").write(text)
 """
-PLAN = '''release = "v9"
+PLAN = '''release = "v2.9.0"
 [project]
 name = "Toyworks"
 root = "."
@@ -99,7 +99,7 @@ class Made(unittest.TestCase):
                 dest = os.path.join(cls.kit0, rel)
                 os.makedirs(os.path.dirname(dest), exist_ok=True)
                 shutil.copy2(os.path.join(REPO, rel), dest)
-        for args in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-qm", "v9"], ["tag", "v9"]):
+        for args in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-qm", "v2.9.0"], ["tag", "v2.9.0"]):
             r = T.sh("git", "-C", cls.kit0, "-c", "user.name=Owner", "-c", "user.email=owner@example.invalid", *args)
             assert r.returncode == 0, r.stderr
 
@@ -204,7 +204,7 @@ class PutTogether(Made):
                 ([('[spaces.pier]\nroom = "dock"', '[spaces.pier]\nroom = ["dock", "shop"]')], ["the space pier is in two rooms"]),
                 ([('[spaces.counter]\nroom = "shop"\ndir = "shop/store-front/counter"', '[spaces.counter]\nroom = "dock"\ndir = "shop/store"')], []),
                 ([('[spaces.pier]\nroom = "dock"', '[spaces.pier]\nroom = "attic"')], ["attic"]),
-                ([('release = "v9"', 'release = "v77"')], ["no release v77"]),
+                ([('release = "v2.9.0"', 'release = "v2.77.0"')], ["no release v2.77.0"]),
                 ([('paths = ["%s"]' % self.closed, 'paths = ["%s"]' % self.root)], [self.root]),
                 ([('env = "-"\n[spaces.store]', 'colour = "red"\n[spaces.store]')], ["rooms.dock.colour"])):
             with self.subTest(subs=subs):

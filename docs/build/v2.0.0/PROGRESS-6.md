@@ -136,6 +136,15 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-29 part 6, K1, the full run on the commit to merge: `test_dead_session_is_cleared_before_fresh_start` failed once, "server
   exited unexpectedly". A fault of the kit's, not the test's: `factory-monitor.sh` cleared a dead session and asked for a new one
   while the tmux server was ending. It asks three times now, as `factory-up` does for an agent (2 tests, both failing first).
+- 2026-12-29 part 6, K1, a full run at 80564f44: 4 test files failed, all for one reason. Their stand-in for `fleetlib` had no
+  `in_repair_tests`, which the watcher now asks as it starts. The stand-ins have it.
+- 2026-12-29 part 6, K1: took in `v2-dev` with part 1 whole (PRs 80 and 82), ten conflicts. The fence keeps both changes (3,343 checks); this
+  part's tests name their releases by three numbers; `upgrades/` holds no manifest yet, and stays on the list no repair touches.
+- 2026-12-30 part 6, K1, the review of that merge: 2 findings, both fixed, each test failing first: no repair touches the code that signs and tags the
+  project's versions (`bin/projectversion.py`, and what calls it), and no report names a goal, a task or a requirement of the project's.
+  Four reviews after it: 7 more, all fixed, each test failing first. A report is refused for any joined word that holds a phase or an identity
+  and a word beside it (`names.labelled`), and every start of a tmux session of the kit's is asked for up to three times.
+  The last of them is clear but for a nit, taken as a limit (OPEN Q45).
 - 2026-12-29 part 6, K2, putting a factory together: `factory put-together <plan.toml>` (`bin/together.py`) judges the whole plan before it
   writes, does what needs root, a key or the owner's shell, sets the crontab line of the watcher's lookout, starts the millwright and
   ends; run again, it goes on where it stopped. The millwright asks for each step (`factory step next`) and the kit does it by the

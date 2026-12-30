@@ -26,7 +26,7 @@ your own Claude Code account, with no hosted service.
   ([agents/planner/charter.md](agents/planner/charter.md), [method/planning.md](method/planning.md)).
 - **trades** build, one per crew of repositories, through their own subagents.
 - an **inspector** accepts the tests before any code, reruns them on every merge, and alone calls a task done.
-- a **millwright**, idle until needed, installs releases, mends faults and restarts what is down.
+- a **millwright**, idle until needed, installs releases, mends faults, restarts what stopped.
 
 **The kit holds the floor.** It moves each order through its statuses on the agents' board commands, sets each
 task's state, and clears each agent for the next job on its list
@@ -61,27 +61,27 @@ happens on site, and the [architecture](docs/architecture.md) how the parts fit.
 
 ## A factory
 
-A factory lives in your project, never in the kit. `factory put-together <plan.toml>` makes a whole one from a plan file
-(`factory put-together --example` prints one to fill in): it does what needs root or a key, starts the millwright, and the
-millwright does the rest. Or by hand: `factory init` asks seven questions and writes
-`factory/factory.toml`, the whole configuration, and the core agents; `factory new trade` adds the rest. The settings reference is [docs/build/factory.toml.md](docs/build/factory.toml.md).
+A factory lives in your project, never in the kit. `factory put-together <plan.toml>` makes a whole one from a plan
+(`factory put-together --example` prints one): it does what needs root, and the millwright the rest. By hand, `factory init`
+asks seven questions and writes `factory/factory.toml` and the core agents. The settings:
+[docs/build/factory.toml.md](docs/build/factory.toml.md).
 
 | `factory ...` | What it does |
 | --- | --- |
-| `put-together <plan.toml>` | make a whole factory from one plan; `--dry-run` says what it would do |
-| `init` | set up a factory: the questions, `factory.toml`, the core agents |
-| `new trade` | add a trade for the folder you're in: one repository or several |
+| `put-together <plan.toml>` | make a whole factory from one plan |
+| `init` | set one up by hand |
+| `new trade` | add a trade for the folder you're in |
 | `retire <name>` | retire one, deleting nothing |
 | `up`, `down`, `restart`, `status`, `envs`, `attach <agent>` | the agents' tmux sessions |
 | `apply kit vN`, `verify`, `window check` | install a kit release and the fence; read it back |
-| `repair` | the millwright's fixes and restarts |
-| `runs`, `run <id>`, `deny <id> "<reason>"` | commands agents asked you to run: read one as it will run, then run it or say no |
-| `run <number> --chain`, `run --batch <name>` | a request and what follows it, or a batch, in one go |
+| `repair` | millwright fixes, restarts |
+| `runs`, `run <id>`, `deny <id> "<reason>"` | commands agents asked you to run: read, run or deny one |
+| `run <number> --chain`, `run --batch <name>` | a request with what follows, or a batch |
 | `watch`, `fresh` | the loop `factory up` starts: the floor, each agent's list, mail |
 | `board <command>` | the board: read it; each change is one command |
 | `check vault` | check the spec and the board; read-only |
 | `order`, `floor`, `standing`, `here`, `poke`, `trial`, `repo-new`, `env-promote`, `spec apply`, `housekeep`, `ledger repair`, `rehearsal`, `probe`, `halt`, `resume`, `monitor devices`, `monitor front-door`, `mailbox new`, `mcp settings`, `usage check`, `help` | the rest: `factory help` |
-| `mail sweep`, `mail sweep --old-names` | file finished letters; deliver those left under an old name |
+| `mail sweep`, `mail sweep --old-names` | file finished letters, old names too |
 | `table make`, `table install`, `table check` | a marked spec table as a generated file |
 
 Each prints what it will do first, and refuses inside a Claude Code session.
@@ -100,8 +100,8 @@ unless a setting says otherwise, with no default password: the
 | `mail/` | the mail protocol and letter templates |
 | `hooks/` | the write fence, the read hook, the usage gate, the inbox drain, the page-size check |
 | `bin/` | `factory` and the scripts behind it |
-| `testing/` | the pytest plugin that ties each test to the requirement it proves |
-| `upgrades/` | each release's changes to agents' files |
+| `testing/` | the pytest plugin tying tests to requirements |
+| `upgrades/` | changes to agents' files, a release each, after v2.0.0 |
 | `docs/` | the field guide, the architecture; `docs/build/`, the build record |
 
 ## How it is built

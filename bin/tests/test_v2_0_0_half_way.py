@@ -54,7 +54,7 @@ class HalfWay(R.Base):
         p = self.read()
         self.half(p)
         self.assertIn("repair %s was stopped half way" % p["id"], "\n".join(repair.status_lines(self.config(), self.kit)))
-        code, out = self.kit_cmd("v1", "--yes")
+        code, out = self.kit_cmd("v2.1.0", "--yes")
         self.assertEqual(code, 2, out)
         self.assertIn("factory repair undo %s puts them back" % p["id"], out)
         with mock.patch("fleetlib.config", self.config), mock.patch("fleetlib.owner_shell_refusal", lambda *a, **k: None), \

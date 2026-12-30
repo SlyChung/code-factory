@@ -15,6 +15,7 @@ owner-side loop v16.7 began). Every 2 minutes, while the usage gate is open:
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -106,9 +107,20 @@ class Watch(unittest.TestCase):
             h.write(text)
 
     def no_repository(self, name="store"):
-        """A space whose folder is no repository, for a test whose orders name commits that nothing holds."""
+        """A space whose folder is no repository, for a test of orders reported at none."""
         s = self.spaces[name]
-        shutil.rmtree(os.path.join(self.root, s.get("dir") or os.path.join(s["room"], name), ".git"))
+        shutil.rmtree(os.path.join(self.root, s.get("dir") or os.path.join(s["room"], name), ".git"), ignore_errors=True)
+
+    def holding(self, *commits):
+        """Each space's repository holds commits by these names, which an order was, or will be, reported at."""
+        for name, s in self.spaces.items():
+            repo = os.path.join(self.root, s.get("dir") or os.path.join(s["room"], name))
+            git = lambda *args: subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", *args],      # noqa: E731
+                                               check=True, capture_output=True)
+            git("init", "-q", "-b", "main")
+            for commit in commits:
+                git("commit", "-q", "--allow-empty", "-m", commit)
+                git("tag", "-f", commit)
 
     def space(self, name, room, **more):
         """The space, in that room from now on."""
@@ -399,7 +411,7 @@ class OncePass(Watch):
         fleetwatch.mail_pass = lambda config, now, **kw: ran.append(("mail", False)) or []
         fleetwatch.open_pass = lambda config, now, **kw: ran.append(("open", False)) or []
         config = self.config()
-        fleetwatch.lib = lambda: type("L", (), {"config": staticmethod(lambda: config)})
+        fleetwatch.lib = lambda: type("L", (), {"in_repair_tests": staticmethod(lambda: False), "config": staticmethod(lambda: config)})
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = fleetwatch.main(list(args))

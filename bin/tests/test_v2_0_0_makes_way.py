@@ -36,18 +36,18 @@ class Suites(I.Release2):
     def test_an_install_refuses_while_the_kit_is_at_work_on_a_repair(self):
         import restarts
         repair.write_json(repair.applying_path(self.config()), {"repair": "p1", "at": 1.0})
-        code, out = self.kit_cmd("v2", "--yes")
+        code, out = self.kit_cmd("v2.2.0", "--yes")
         self.assertEqual(code, 2, out)
         self.assertIn("stopped half way", out)
         os.remove(repair.applying_path(self.config()))
         with restarts.worker(self.config()) as got:
             self.assertTrue(got)
-            code, out = self.kit_cmd("v2", "--yes")
+            code, out = self.kit_cmd("v2.2.0", "--yes")
         self.assertEqual(code, 2, out)
         self.assertIn("applying a repair", out)
         with restarts.worker(self.config(), "restarts") as got:
             self.assertTrue(got)
-            code, out = self.kit_cmd("v2", "--yes")
+            code, out = self.kit_cmd("v2.2.0", "--yes")
         self.assertEqual(code, 2, out)
         self.assertIn("starting something again", out)
         with restarts.worker(self.config(), "together") as got:
@@ -58,7 +58,7 @@ class Suites(I.Release2):
 
     def test_an_install_ends_a_repair_s_suites_that_run(self):
         p, why = self.read(), self.suites_that_run()
-        code, out = self.kit_cmd("v2", "--yes")
+        code, out = self.kit_cmd("v2.2.0", "--yes")
         self.assertEqual((why(), code), ("an install waits for it", 0), out)
         self.assertEqual(self.state(p["id"]), "read")
 

@@ -66,7 +66,7 @@ class TheList(R.Base):
         self.assertEqual((repair.filed(self.config()), self.toy()), ([], TOY))
 
     def test_every_file_the_list_names_is_in_the_kit_or_a_later_part_s(self):
-        later = {"skills/", "bin/tracker.py", "bin/outgoing.py", ".git/"}          # part 5's two; the git folder may be a file
+        later = {"upgrades/", "skills/", "bin/tracker.py", "bin/outgoing.py", ".git/"}          # no release has a manifest yet; part 5's two; the git folder may be a file
         for rel in ("bin/fleetconsole.py", "bin/factory-init", "monitor/static/login.js"):
             self.assertIsNotNone(repair.never(rel, KIT), "%s: the owner's own word goes through it" % rel)
         for rel, _ in repair.NEVER:
@@ -75,7 +75,7 @@ class TheList(R.Base):
 
     def test_the_code_elsewhere_that_asks_the_limits_the_halt_or_the_owner(self):
         for line in ("if fleetwatch.gate_is_shut(config, now):", "why = halt.door(config)", "config.gate['x'] = 0",
-                     "if owner_shell_refusal():", "from halt import resume_factory", "import board, halt as h", "importlib.import_module('restarts')",
+                     "if owner_shell_refusal():", "from halt import resume_factory", "import board, halt as h", "version = projectversion.at_close(config, rec, p, who, now)", "importlib.import_module('restarts')",
                       "os.environ.pop('CLAUDECODE')", "import repair", "return self._signed_in()",
                      "if not self._allowed_host():", "self._unauthorized()", "given = secret(config)", "if may_act_as(config, who):",
                      "may_run(config, kind, name)", "return lib.run_script(name, argv, body)", "allowed = config.board[\"may\"].get(kind, [])", "why = None if x else theloop.pick_refused(c, s, o)",
@@ -180,7 +180,7 @@ class TheList(R.Base):
         tell()
         with self.assertRaises(repair.Refused):
             tell()
-        with mock.patch.object(repair, "release_of", lambda c: "v9"):
+        with mock.patch.object(repair, "release_of", lambda c: "v2.9.0"):
             tell()
 
 
@@ -443,17 +443,17 @@ class WhatIsApplied(R.Base):
     def test_an_install_that_did_not_end_is_no_kit_to_repair(self):
         p = self.read()
         self.git("commit", "-qm", "the next release", "--allow-empty")
-        self.assertIn("waits: the installed kit is not at v0", self.carry(p["id"])[0])
+        self.assertIn("waits: the installed kit is not at v2.0.0", self.carry(p["id"])[0])
         self.assertEqual((self.state(p["id"]), self.toy()), ("read", TOY))
         import restarts
-        self.assertIn("waits: the installed kit is not at v0", "\n".join(repair.status_lines(self.config(), self.kit)))
+        self.assertIn("waits: the installed kit is not at v2.0.0", "\n".join(repair.status_lines(self.config(), self.kit)))
         whole = repair.half_installed
         with mock.patch.object(repair, "half_installed", lambda c, kit=None: whole(c, self.kit)):
             self.assertNotIn("repairs", restarts.pending(self.config()), "no worker for what cannot be done")
         told = [repair.tell_half_installed(self.config(), self.kit) for _ in range(2)]
         self.assertEqual([len(t) for t in told], [1, 0], "once")
         self.assertIn("applies no repair, and p1 waits", self.letter("owner", "half-installed"))
-        self.git("tag", "-f", "v0")
+        self.git("tag", "-f", "v2.0.0")
         self.assertEqual(repair.tell_half_installed(self.config(), self.kit), [])
         self.git("commit", "-qm", "another", "--allow-empty")
         self.assertEqual(len(repair.tell_half_installed(self.config(), self.kit)), 1, "and once more when it is so again")
@@ -481,8 +481,8 @@ class WhatIsApplied(R.Base):
 
     def test_one_read_on_another_release_is_not_applied(self):
         p, q = self.read(), None
-        self.git("tag", "v9")
-        with mock.patch.object(repair, "release_of", lambda c: "v9"):
+        self.git("tag", "v2.9.0")
+        with mock.patch.object(repair, "release_of", lambda c: "v2.9.0"):
             self.carry(p["id"])
             self.assertEqual((self.state(p["id"]), self.toy()), ("refused", TOY))
             q = self.proposal()
@@ -739,10 +739,16 @@ class TheReport(R.Base):
         for said in ("the pelican's trade", "the floor pass fails on pelicandb", "for Quillon", "see /%s/someone/x" % "home", "ask a.person@mail.test", "at 10.2.3.4",
                      "https://internal.site/x", "cannot read /data/bigclient/patients.csv", "see /opt/bigclient-data/ledger.db",
                      "at ~/bigclient/x", "db1.bigclient.internal is down", "from git@bigclient:repo", "at fe80::12ab:1",
+                     "the board marks ^ledger-invoice-export-r2 met again", "p3-pelt-ledger stays open", "p3-t4-invoices is done", "it drops p3-2fa-login", "wo27-2fa-login waits",
+                     "see p3-ui", "p12-t3-qa is held", "p3-qa-r2 is unmet", "t41-qa",
+                     "it drops p3-t4-invoices-r2", "p3-invoices-wo27", "p3-invoice_export", "see 2026-12-30-vault-t-4-pelts-late.md", "about-wo" + "-7-pelts", "pelt-ledger-r-2 fails", "in 2026-12-30-vault-the-pelts-are-late.md",
+                     "wo27\u2011pelts waits", "p3_t4-invoices", "def test_p3_pelt_ledger",
+                     "t07-invoices", "p03-invoices", "p3-invoice-pelt-R2",
+                     "ledger-t2-rows-r1", "the drain skips 2026-12-30-vault-p3-pelt-ledger.md",
                      "in '/root/bigclient/x'", "ask on box.bigclient.com.", "see ssh://db7/x"):
             with self.subTest(said=said):
                 self.assertIsNotNone(self.refusal(said))
-        for said in ("bin/toy.py:2 answers 41 where 42 is due", "at 10:20:30 and/or x[1::2], os.path.join(a, b)",
+        for said in ("t4-r2 of wo7 is met twice, p3 stays open", "took = t1_end - t1_start", "at 2026-12-30-14", "on 2026-12-30T14:05Z", "bin/toy.py:2 answers 41 where 42 is due", "at 10:20:30 and/or x[1::2], os.path.join(a, b)",
                      "a turn of 3/4 and self.config.local(x), a / b"):
             with self.subTest(said=said):
                 self.assertIsNone(self.refusal(said))
@@ -1010,7 +1016,7 @@ class TheCopy(R.Base):
             h.write("import time\ntime.sleep(120)\n")
         self.git("add", "run_tests.py")
         self.git("commit", "-qm", "a slow one")
-        self.git("tag", "-f", "v0")
+        self.git("tag", "-f", "v2.0.0")
         with mock.patch.object(repair, "STOP_LOOK", 0.2), mock.patch.object(
                 restarts, "stopped", lambda c, name=None: time.monotonic() - began > 3):
             said = repair.carry(self.config(), p["id"], kit=self.kit)

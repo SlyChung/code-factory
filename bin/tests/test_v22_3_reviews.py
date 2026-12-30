@@ -301,10 +301,7 @@ class Merging(P.Phases):
         self.assertEqual(self.board.owed(self.rec(), self.b), [P.rq(self.b, 3)])
 
     def test_a_task_that_answers_for_a_moved_one_is_dropped_only_with_the_vault(self):
-        with self.board.locked(self.vault):
-            rec = self.rec()
-            self.board.requirements(rec.tasks[self.a])[0]["lines"] = ["  spec:: ^bills-1"]
-            self.board._save(self.vault, rec, "tasks", rec.tasks[self.a], "test", NOW, "set", {})
+        self.of_spec(self.a, "bills-r1")
         self.cmd("planner", "list", "p6-t1009-smiths", "punch")
         self.cmd("planner", "move", self.a, "--to", "p6-t1009-smiths", "--why", "it covers it")
         self.cmd("owner", "add", "requirement", "p6-shop2", "x")
@@ -417,10 +414,6 @@ class Carried(K.Closing):
         item = inspections._task_for(self.rec(), {"id": "x", "task": self.a}, fault, [])
         self.assertEqual(item["front"]["goal"], "[[p7-shop3]]")
 
-    def test_the_install_reads_it_where_it_is_worked(self):
-        import plannerinstall
-        self.assertEqual(plannerinstall.phase_of(self.rec(), self.a), "7")
-        self.assertNotIn(self.a, plannerinstall.tasks_to_gap(self.rec()))
 
 
 class TheVaultsCheck(P.Phases):

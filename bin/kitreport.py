@@ -141,6 +141,7 @@ def refusal(config, text, kit=KIT):
     said = "\n".join(lines)
     try:
         import closing
+        import names as shapes                    # hooks/names.py: beside closing's, on its path
     except Exception as problem:                  # a fault in what it reads is the very one that is to be told
         raise CannotTell("the kit's own shapes of a secret cannot be loaded (%s)" % type(problem).__name__)
     outgoing = None                               # v2.0.0's part 5 brings it: until then the checks below stand alone
@@ -167,6 +168,9 @@ def refusal(config, text, kit=KIT):
             for m in shape.finditer(line):
                 if m.group(0) != "~" and not of_the_kit(m.group(0), kit):
                     return "line %d holds %s" % (n, what)
+        for name in shapes.labelled(line):
+            if not of_the_kit(name, kit):
+                return "line %d holds the project's own name for a part of its work, %r" % (n, name)
     for word, what in sorted(names(config).items()):
         if says_it(word, said) and not of_the_kit(word, kit):
             return "it holds %s, %r" % (what, word)

@@ -67,6 +67,16 @@ class Held(F4.Fourth):
         self.assertIn(RUN, str(checks[0].get("report")))
         self.assertIn("orders@p1-t61-builders", [j["id"] for j in floor.order_jobs(rec)], "its waiter is freed")
 
+    def test_the_check_order_keeps_what_the_spec_said(self):
+        """v2.0.0 (K4), the fifty-sixth review of part 1."""
+        from specpages import put
+        put(self.vault, "clock-commits-r1", title="The Clock")
+        self.board.add_requirement(self.vault, "p1-t60-builders", "", "planner", NOW - 7200, spec="clock-commits-r1")
+        self.ran()
+        self.turn(NOW)
+        o, = [o for o in self.board.task_orders(self.board.load(self.vault), "p1-t60-builders") if o.get("kind") == "met"]
+        self.assertEqual(set(o["report"]["said"]), {"clock-commits-r1"})
+
     def test_the_inspector_confirming_its_check_order_makes_it_done(self):
         self.ran()
         self.turn(NOW)

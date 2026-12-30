@@ -297,7 +297,7 @@ class TheLines(W.Watch):
                 if not left:
                     raise KeyboardInterrupt
         F.time = Clock()
-        F.lib = lambda: type("L", (), {"config": staticmethod(lambda: config),
+        F.lib = lambda: type("L", (), {"in_repair_tests": staticmethod(lambda: False), "config": staticmethod(lambda: config),
                                        "fresh_config": staticmethod(lambda: (config, None)),     # v21.5
                                        "letter_date": staticmethod(__import__("fleetlib").letter_date)})
         F.gate_is_shut = lambda c, now=None: False

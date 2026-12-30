@@ -71,7 +71,7 @@ Lanes shows the places lent and the reports queued, and a report past `board.ver
 ## Inspecting a tests order
 
 1. **Brief the `test-inspector`** with the order's requirements word for word, from `factory board brief <wo>`, the
-   task's `replaces:`, the repository, the tests commit the order reported and light or strict. Nothing else.
+   frozen tests it may change, the repository, the tests commit the order reported and light or strict. Nothing else.
 2. **Propose the verdict from what it returns.** Every test accepted: `confirm`. Any failed question: `deny`, with each
    fault: its requirement, the question and the line.
 3. **A requirement it says can't be tested as written is not accepted:** deny it, and say so in `vault`.
@@ -120,8 +120,8 @@ have not checked, and moves its commit while it waits. It is never reported done
    the vault** the requirement and the section it proves; one passing again clears the break. **One an inspection had
    confirmed is a fault found later: record it,** `factory board fault <wo> ...`, on the order that covered it.
 3. **A test with no requirement tag shouldn't exist:** report it to the vault. **A merge tied to no task is drift:**
-   tell the vault what it changed. A requirement in an open task's `replaces:` is on its way out: a test of it
-   rewritten or retired in that task's accepted tests commit is not a break.
+   tell the vault what it changed. A test rewritten or retired in the accepted tests commit of a task whose spec requirement the
+   spec changed or dropped, or whose `replaces:` names it, is not a break.
 4. **Run `factory check citations` with these readings:** a citation of the vault by path, by section number or of a
    page that is gone breaks when the vault moves it; tell the vault each new one, with its line.
 5. **Record the commit you checked: `factory board checked <wo> <commit>`.** The kit closes the order, and the next

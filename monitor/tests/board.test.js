@@ -201,9 +201,9 @@ test("the banner names the phase's own breaks, linking to the task", () => {
 
 test("v14.2 K1: upgrades on one day stand in release order on the spine, numeric by part", () => {
   const d = road();
-  d.upgrades = ["v14.10", "v14.2", "v14"].map((r) => ({ d: "2026-10-20", short: r, name: "release " + r, kind: "mail", status: "" }));
+  d.upgrades = ["v2.14.10", "v2.14.2", "v2.14.0"].map((r) => ({ d: "2026-10-20", short: r, name: "release " + r, kind: "mail", status: "" }));
   const ups = B.spine(d).filter((i) => i.type === "upgrade").map((i) => i.up.short);
-  assert.deepEqual(ups, ["v14", "v14.2", "v14.10"]);
+  assert.deepEqual(ups, ["v2.14.0", "v2.14.2", "v2.14.10"]);
 });
 
 test("v14.2 K2: a card with phase: reads PHASE <n> · <title>, its ID beside; one without reads as before", () => {
@@ -241,12 +241,12 @@ test("v15 K7: a planned goal's card reads its estimate; one with no tasks reads 
 
 test("v15.3 K2: an install's badge is labelled with the release installed; its hover lists the point releases carried", () => {
   const d = road();
-  d.upgrades = [{ d: "2026-10-20", short: "v16", name: "The whole version", kind: "mail", status: "",
-    carried: [{ release: "v15.1", title: "First" }, { release: "v15.2", title: "Second" }, { release: "v15.3", title: "Third" }] },
-    { d: "2026-10-10", short: "v11", name: "From a note", kind: "mail", status: "" }];
+  d.upgrades = [{ d: "2026-10-20", short: "v2.16.0", name: "The whole version", kind: "mail", status: "",
+    carried: [{ release: "v2.15.1", title: "First" }, { release: "v2.15.2", title: "Second" }, { release: "v2.15.3", title: "Third" }] },
+    { d: "2026-10-10", short: "v2.11.0", name: "From a note", kind: "mail", status: "" }];
   const ups = B.spine(d).filter((i) => i.type === "upgrade");
-  assert.deepEqual(ups.map((i) => [i.up.short, i.title]), [["v11", "v11 From a note"],
-    ["v16", "v16 The whole version, carrying v15.1 First; v15.2 Second; v15.3 Third"]]);
+  assert.deepEqual(ups.map((i) => [i.up.short, i.title]), [["v2.11.0", "v2.11.0 From a note"],
+    ["v2.16.0", "v2.16.0 The whole version, carrying v2.15.1 First; v2.15.2 Second; v2.15.3 Third"]]);
 });
 
 test("v16.5: a waiting request's row and a handled one lead with the request's number, when it has one", () => {

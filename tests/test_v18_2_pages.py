@@ -16,7 +16,7 @@ BEFORE = json.loads((ROOT / "tests" / "fixtures" / "v18_1_bold.json").read_text(
 
 # what the kit holds from v18.2 on; nothing else may leave a page
 WHY = ("staging", "holds", "done", "tracking", "reports", "numbers",
-       "workers (v18.3)", "held orders (v18.5)")      # v18.3 (K3): the vault's Subagents rules, rewritten for its workers (test_v18_3_pages)
+       "workers (v18.3)", "held orders (v18.5)", "the spec's requirements (v2.0.0)")      # v18.3 (K3): the vault's Subagents rules, rewritten for its workers (test_v18_3_pages)
 REMOVED = {
     "agents/orchestrator/charter.md": {
         "Read the board, claim an open task in the order the board gives, and tell the vault the claim.": "reports",
@@ -51,7 +51,12 @@ REMOVED = {
         "tell the orchestrator the order is held.": "held orders (v18.5)"},
     "method/spec-system.md": {
         "Only the vault writes it, and it changes a state only on a report.": "reports",
-        "Every report is one letter to the vault.": "reports"},
+        "Every report is one letter to the vault.": "reports",
+        "A requirement is one sentence with one ID, testable as written, and names the section it proves.": "the spec's requirements (v2.0.0)",
+        "When a task changes built behaviour, its tests change with it.": "the spec's requirements (v2.0.0)",
+        "In the tests stage the test-maker rewrites each replaced requirement's tests": "the spec's requirements (v2.0.0)",
+        "The inspector accepts a change to a frozen test only if every requirement tagged on it is in `replaces:`;":
+            "the spec's requirements (v2.0.0)"},
 }
 
 

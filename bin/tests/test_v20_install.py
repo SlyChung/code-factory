@@ -25,8 +25,8 @@ import catchup as C  # noqa: E402
 C.real_kit_path()
 import board  # noqa: E402
 
-V18 = ["v18.%d" % n for n in range(1, 8)]
-SERIES = ["v19.1", "v19.2", "v19.3", "v19.4", "v19.5", "v19.6", "v19.7"]     # V20 addendum (A2): v19.6; v19.7 (package 21, I-1)
+V18 = ["v2.18.%d" % n for n in range(1, 8)]
+SERIES = ["v2.19.1", "v2.19.2", "v2.19.3", "v2.19.4", "v2.19.5", "v2.19.6", "v2.19.7"]     # V20 addendum (A2): v19.6; v19.7 (package 21, I-1)
 FLIGHT = {"p1-t19-builders": 560, "p1-t20-builders": 561, "p1-t21-builders": 562, "p1-t22-builders": 563, "p1-t23-builders": 564, "p1-t24-builders": 565,
           "p1-t25-builders": 566}
 
@@ -36,8 +36,8 @@ def walked(out):
 
 
 class Install(C.Running):
-    POINTS = V18 + ["v19", "v19.0"] + SERIES
-    TARGET = "v20"
+    POINTS = V18 + ["v2.19.0"] + SERIES
+    TARGET = "v2.20.0"
 
     def kit_path(self):
         C.real_kit_path()
@@ -85,17 +85,17 @@ class FromV18(Install):
     """The first factory's own install: on v18, to v20."""
 
     def test_the_walk_is_every_release_between_in_order_and_one_window(self):
-        code, out = self.kit_cmd("v20", "--yes")
+        code, out = self.kit_cmd("v2.20.0", "--yes")
         self.assertEqual(code, 0, out[-3000:])
-        self.assertIn("from v18, %d releases, in order:" % len(self.walk), out)
+        self.assertIn("from v2.18.0, %d releases, in order:" % len(self.walk), out)
         self.assertEqual(walked(out), self.walk)
         self.assertEqual(out.count("update window for "), 1, "one window")
         self.assertEqual(self.window()["releases"], self.walk)
         with open(self.toml) as h:
-            self.assertRegex(h.read(), r'(?m)^kit_release = "v20"')
+            self.assertRegex(h.read(), r'(?m)^kit_release = "v2.20.0"')
 
     def test_the_board_is_converted_once_and_no_agent_starts_between(self):
-        code, out = self.kit_cmd("v20", "--yes")
+        code, out = self.kit_cmd("v2.20.0", "--yes")
         self.assertEqual(code, 0, out[-3000:])
         self.assertTrue(board.exists(self.P("vault")))
         self.assertEqual(out.count("board record (v19.1): "), 1, "one conversion")
@@ -110,12 +110,12 @@ class FromV18(Install):
         self.assertEqual([l for l in started if "wright" not in l], [], started)
 
     def test_v20_toml_is_the_one_list_the_window_reads_back(self):
-        code, out = self.kit_cmd("v20", "--yes")
+        code, out = self.kit_cmd("v2.20.0", "--yes")
         self.assertEqual(code, 0, out[-3000:])
-        self.assertIn("upgrades/v20.toml carries v19.1, v19.2, v19.3, v19.4, v19.7", out)
+        self.assertIn("upgrades/v2.20.0.toml carries v2.19.1, v2.19.2, v2.19.3, v2.19.4, v2.19.7", out)
         listed = [l for l in out.splitlines() if re.match(r"^    \S+ +/", l)]
         self.assertTrue(listed, "the window's lines")
-        self.assertFalse([l for l in out.splitlines() if "is left out:" in l and "v19." in l],
+        self.assertFalse([l for l in out.splitlines() if "is left out:" in l and "v2.19." in l],
                          "no point release's change read twice")
         self.do_the_window(out)
         code, said = self.kit_cmd("verify")
@@ -125,19 +125,14 @@ class FromV18(Install):
             self.assertIn("ok   repository %s: post-commit, post-merge, commit-msg" % repo, said)
 
     def test_the_plan_names_each_item_for_this_factory(self):
-        code, out = self.kit_cmd("v20")           # no --yes: the plan, then no
+        code, out = self.kit_cmd("v2.20.0")           # no --yes: the plan, then no
         self.assertNotEqual(code, 0)
         plan = out
         # each agent's new files
-        self.assertRegex(plan, r"(?m)^  new files for planner \(planner\): .*CLAUDE\.md")
         self.assertRegex(plan, r"(?m)^  new files for inspector \(assessor\): .*test-inspector\.md")
         # every order in flight and what becomes of it
         for n in FLIGHT.values():
             self.assertRegex(plan, r"(?m)^    p1-t\d+-wo%d-\S+ .+-> " % n)
-        # every task that becomes a gap
-        self.assertRegex(plan, r"planner: \d+ tasks of an open phase with no work orders become an `order` gap")
-        # the orchestrator's waiting letters
-        self.assertIn("2026-11-26-assessor-t21-tests-accepted.md", plan)
         # each repository whose hook changes
         self.assertRegex(plan, r"(?m)^  merge trigger ")
         for repo in self.repos:
@@ -150,30 +145,30 @@ class FromV18(Install):
             self.assertRegex(plan, r"(?m)^    %s +first job: " % stem, stem)
         # nothing was written
         with open(self.toml) as h:
-            self.assertRegex(h.read(), r'(?m)^kit_release = "v18"')
+            self.assertRegex(h.read(), r'(?m)^kit_release = "v2.18.0"')
 
     def test_the_plan_names_no_retired_agent_to_act_and_each_first_job_as_the_kit_takes_it(self):
         """V20 (K2, the day): what the day found. The orchestrator retires in this install, so no line leaves it work;
         each agent's first job is the one the kit gives it first: an order the board takes as new opens on its trade's
         list, the vault's chore order comes before its mail, the planner's first job is its first by rank."""
-        code, out = self.kit_cmd("v20")
+        code, out = self.kit_cmd("v2.20.0")
         self.assertNotEqual(code, 0)
         self.assertNotIn("the orchestrator places", out)
         self.assertNotIn("orchestrator's job list", out)
         self.assertRegex(out, r"(?m)^  \S*wo564\S* \(p1-t23-builders, smiths\): no stage the kit can read .*opens it on smiths' job list")
-        self.assertRegex(out, r"(?m)^  tasks claimed with no work order: p1-t26-builders \(each an `order` gap the planner")
+        self.assertRegex(out, r"(?m)^  tasks claimed with no work order: p1-t26-builders \(the planner writes their orders\)$")
         self.assertRegex(out, r"(?m)^    smiths +first job: \S*wo564\S* opens on the kit's first pass \(p1-t23-builders\)")
         self.assertRegex(out, r"(?m)^    keeper +first job: chore order for p1-t6-builders")
-        self.assertRegex(out, r"(?m)^    planner +first job: the orders for p1-t3-builders ")
+        self.assertRegex(out, r"(?m)^    planner +first job: the orders for p1-t3-builders(;|$)")
 
     def test_a_second_apply_changes_nothing(self):
-        code, out = self.kit_cmd("v20", "--yes")
+        code, out = self.kit_cmd("v2.20.0", "--yes")
         self.assertEqual(code, 0, out[-3000:])
         self.do_the_window(out)
         code, said = self.kit_cmd("verify")
         self.assertEqual(code, 0, said[-2000:])
         before = self.snapshot()
-        code, again = self.kit_cmd("v20", "--yes")
+        code, again = self.kit_cmd("v2.20.0", "--yes")
         self.assertEqual(code, 0, again[-3000:])
         after = self.snapshot()
         changed = sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k)
@@ -186,9 +181,9 @@ class FromV19_0(Install):
 
     def setUp(self):
         super().setUp()
-        code, out = self.kit_cmd("v19.0", "--yes")
+        code, out = self.kit_cmd("v2.19.0", "--yes")
         self.assertEqual(code, 0, out[-3000:])
-        self.do_the_window_to("v19.0")
+        self.do_the_window_to("v2.19.0")
         code, said = self.kit_cmd("verify")
         self.assertEqual(code, 0, said[-2000:])
         # the tag's installer is this one, which keeps a way back until the owner takes it away (K5)
@@ -197,17 +192,17 @@ class FromV19_0(Install):
 
     def do_the_window_to(self, target):
         saved = self.TARGET, self.POINTS
-        self.POINTS, self.TARGET = V18 + ["v19"], target
+        self.POINTS, self.TARGET = V18 + ["v2.19.0"], target
         try:
             self.do_the_window("")
         finally:
             self.TARGET, self.POINTS = saved
 
     def test_the_walk_is_the_series_and_one_window(self):
-        code, out = self.kit_cmd("v20", "--yes")
+        code, out = self.kit_cmd("v2.20.0", "--yes")
         self.assertEqual(code, 0, out[-3000:])
-        self.assertIn("from v19.0, %d releases, in order:" % (len(SERIES) + 1), out)
-        self.assertEqual(walked(out), SERIES + ["v20"])
+        self.assertIn("from v2.19.0, %d releases, in order:" % (len(SERIES) + 1), out)
+        self.assertEqual(walked(out), SERIES + ["v2.20.0"])
         self.assertEqual(out.count("update window for "), 1)
         self.do_the_window(out)
         code, said = self.kit_cmd("verify")
@@ -217,7 +212,7 @@ class FromV19_0(Install):
 
 def manifest(release):
     import tomllib
-    path = os.path.join(C.T.KIT, "upgrades", "%s.toml" % release)
+    path = os.path.join(C.T.HERE, "fixtures", "upgrades", "%s.toml" % release)
     if not os.path.isfile(path):
         return None
     with open(path, "rb") as h:
@@ -236,49 +231,24 @@ class TheOneFile(unittest.TestCase):
     manifest): their merge, nothing left out (package 21, I-1 (a): v19.7 folded in)."""
 
     def test_it_carries_the_series_and_holds_each_of_their_changes_as_the_latest_has_it(self):
-        v20 = manifest("v20")
-        self.assertEqual(v20["release"], "v20")
-        self.assertEqual(v20["carries"], ["v19.1", "v19.2", "v19.3", "v19.4", "v19.7"])
-        self.assertIsNone(manifest("v19.5"), "v19.5 changed no agent's file")
-        self.assertIsNone(manifest("v19.6"), "v19.6 changed settings and front matter, rendered at the install, no file")
+        v20 = manifest("v2.20.0")
+        self.assertEqual(v20["release"], "v2.20.0")
+        self.assertEqual(v20["carries"], ["v2.19.1", "v2.19.2", "v2.19.3", "v2.19.4", "v2.19.7"])
+        self.assertIsNone(manifest("v2.19.5"), "v2.19.5 changed no agent's file")
+        self.assertIsNone(manifest("v2.19.6"), "v2.19.6 changed settings and front matter, rendered at the install, no file")
         latest = {}
         for r in v20["carries"]:
             for c in manifest(r)["change"]:
                 if c["agents"] != "type:orchestrator":
                     latest[key(c)] = c
         mine = {key(c): c for c in v20["change"]}
-        self.assertEqual(sorted(mine), sorted(latest), "v20.toml holds exactly the series' changes")
+        self.assertEqual(sorted(mine), sorted(latest), "v2.20.0.toml holds exactly the series' changes")
         for k, c in latest.items():
             for f in ("check", "expect", "key", "event"):
                 self.assertEqual(mine[k].get(f), c.get(f), (k, f))
         self.assertFalse([c for c in v20["change"] if c["agents"] == "type:orchestrator"])
         self.assertEqual(v20["retired"], [dict(v20["retired"][0], type="orchestrator")])
         self.assertEqual(v20["repositories"]["hooks"], ["post-commit", "post-merge", "commit-msg"])
-
-    def test_every_file_a_type_is_installed_with_is_in_a_manifest_a_factory_on_v18_walks(self):
-        sys.path.insert(0, os.path.join(C.T.KIT, "hooks"))
-        import factory_config as F
-        sys.path.insert(0, os.path.join(C.T.KIT, "bin"))
-        import fleetkit
-        ran = [n[:-5] for n in os.listdir(os.path.join(C.T.KIT, "upgrades")) if n.endswith(".toml")]
-        ran = [r for r in ran if fleetkit.number(r) <= fleetkit.number("v18")]       # what a factory on v18 has
-        walked = {}
-        for r in ran + V18 + ["v20", "v22.2", "v22.3"]:      # the order-inspector and the phase-checker are their manifests'
-            for c in (manifest(r) or {}).get("change", []):
-                if c["check"] == "same_as":
-                    walked.setdefault(c["agents"].split(":", 1)[1], set()).add(c["path"])
-        at_v18 = {kind: {dest.replace(".claude", "{dir}/.claude", 1) for _, dest in files}
-                  for kind, files in C.INSTALLED.items()}
-        for kind in ("vault", "planner", "inspector", "trade", "millwright"):
-            have = walked.get(kind, set()) | at_v18.get(kind, set())
-            for name in F.subagents_of(kind):
-                if name == "repair-reader":       # v2.0.0 (part 6): it comes with a factory put together fresh; none walks to it
-                    continue
-                with self.subTest(kind=kind, subagent=name):
-                    self.assertIn("{dir}/.claude/agents/%s.md" % name, have)
-            for name in F.skills_of(kind):
-                with self.subTest(kind=kind, skill=name):
-                    self.assertIn("{dir}/.claude/skills/%s/SKILL.md" % name, have)
 
 
 # ---------------------------------------------------------------- package 21 (I-1): v19.7 without its tag
@@ -294,7 +264,7 @@ def unfolded(text):
     """upgrades/v20.toml as it stood before the fold: v19.7 not carried, its own changes (marked `# v19.7`) gone."""
     out, skipping = [], False
     for line in text.splitlines(keepends=True):
-        if line.rstrip("\n") == "[[change]]  # v19.7":
+        if line.rstrip("\n") == "[[change]]  # v2.19.7":
             skipping = True
         elif skipping and not line.strip():
             skipping = False
@@ -302,22 +272,22 @@ def unfolded(text):
         if not skipping:
             out.append(line)
     text = "".join(out)
-    folded = 'carries = ["v19.1", "v19.2", "v19.3", "v19.4", "v19.7"]'
+    folded = 'carries = ["v2.19.1", "v2.19.2", "v2.19.3", "v2.19.4", "v2.19.7"]'
     assert folded in text, "the fold's carries line"
-    return text.replace(folded, 'carries = ["v19.1", "v19.2", "v19.3", "v19.4"]')
+    return text.replace(folded, 'carries = ["v2.19.1", "v2.19.2", "v2.19.3", "v2.19.4"]')
 
 
 class NoV19_7Tag(Install):
     """The kit as the owner's checkout may stand on install night: v19.7's upgrade file is in v20's tree, but no tag
     names v19.7 (or one names a commit without the file). The walk comes from tags, so v19.7 is not in it."""
-    POINTS = V18 + ["v19", "v19.0", "v19.1", "v19.2", "v19.3", "v19.4", "v19.5", "v19.6"]
+    POINTS = V18 + ["v2.19.0", "v2.19.1", "v2.19.2", "v2.19.3", "v2.19.4", "v2.19.5", "v2.19.6"]
     UNFOLD = False
 
     def commit(self, release, manifest=False, text=None):
         if release == self.TARGET:
-            with open(os.path.join(C.T.KIT, "upgrades", "v19.7.toml")) as h:
+            with open(os.path.join(C.T.HERE, "fixtures", "upgrades", "v2.19.7.toml")) as h:
                 os.makedirs(os.path.join(self.kit, "upgrades"), exist_ok=True)
-                with open(os.path.join(self.kit, "upgrades", "v19.7.toml"), "w") as out:
+                with open(os.path.join(self.kit, "upgrades", "v2.19.7.toml"), "w") as out:
                     out.write(h.read())
             if self.UNFOLD:
                 text = unfolded(text)
@@ -332,10 +302,10 @@ class WithoutTheTag(NoV19_7Tag):
                 path = rel.replace("{dir}", self.P(C.DIRS.get(stem, stem)))
                 if k == kind and os.path.isfile(path):
                     with open(path, "w") as h:
-                        h.write("# the text before v19.7\n")
-        code, out = self.kit_cmd("v20", "--yes")
+                        h.write("# the text before v2.19.7\n")
+        code, out = self.kit_cmd("v2.20.0", "--yes")
         self.assertEqual(code, 0, out[-3000:])
-        self.assertNotIn("v19.7", walked(out))          # no tag names it, so the plan's carries line cannot either
+        self.assertNotIn("v2.19.7", walked(out))          # no tag names it, so the plan's carries line cannot either
         paths = set(self.window()["paths"])
         for kind, rel in sorted(V19_7_ONLY):
             for stem, k in C.TYPES.items():
@@ -361,30 +331,30 @@ class FoldRemovedWithoutTheTag(NoV19_7Tag):
     def test_the_install_refuses_naming_the_release_and_its_tag(self):
         """(b): an upgrade file in the target's tree for a release between that the walk does not read and no manifest
         carries stops the install, the dry run and the real one, before anything is written."""
-        for args in (("v20",), ("v20", "--yes")):
+        for args in (("v2.20.0",), ("v2.20.0", "--yes")):
             with self.subTest(args=args):
                 code, out = self.kit_cmd(*args)
                 self.assertNotEqual(code, 0, out[-2000:])
-                refusals = [l for l in out.splitlines() if "v19.7" in l and "tag" in l]
+                refusals = [l for l in out.splitlines() if "v2.19.7" in l and "tag" in l]
                 self.assertEqual(len(refusals), 1, out[-2000:])
-                self.assertIn("upgrades/v19.7.toml", refusals[0])
+                self.assertIn("upgrades/v2.19.7.toml", refusals[0])
                 self.assertNotIn("update window for ", out)
                 with open(self.toml) as h:
-                    self.assertRegex(h.read(), r'(?m)^kit_release = "v18"')
+                    self.assertRegex(h.read(), r'(?m)^kit_release = "v2.18.0"')
 
 
 class FoldRemovedTagWithoutTheFile(NoV19_7Tag):
     """(b): a v19.7 tag on a commit without upgrades/v19.7.toml reads nothing: the same refusal."""
-    POINTS = NoV19_7Tag.POINTS + ["v19.7"]
+    POINTS = NoV19_7Tag.POINTS + ["v2.19.7"]
     UNFOLD = True
 
     def commit(self, release, manifest=False, text=None):
-        super().commit(release, manifest and release != "v19.7", None if release == "v19.7" else text)
+        super().commit(release, manifest and release != "v2.19.7", None if release == "v2.19.7" else text)
 
     def test_the_install_refuses(self):
-        code, out = self.kit_cmd("v20")
+        code, out = self.kit_cmd("v2.20.0")
         self.assertNotEqual(code, 0, out[-2000:])
-        self.assertEqual(len([l for l in out.splitlines() if "v19.7" in l and "tag" in l and "upgrades/v19.7.toml" in l]),
+        self.assertEqual(len([l for l in out.splitlines() if "v2.19.7" in l and "tag" in l and "upgrades/v2.19.7.toml" in l]),
                          1, out[-2000:])
 
 

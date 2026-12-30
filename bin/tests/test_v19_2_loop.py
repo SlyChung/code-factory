@@ -75,6 +75,7 @@ class Endings(Loop):
         self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         self.run_pass(NOW + MIN)
         self.assertEqual(self.clears(), [], "the session stays as it is until the verdict")
+        self.holding("abc1234", "abc1235", "def5678")
         r = self.run_board("rule", self.wo, "confirm", where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.run_pass(NOW + 2 * MIN)

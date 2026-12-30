@@ -28,7 +28,7 @@ class TheWholeOfIt(P.Made):
             self.assertEqual(h.read().splitlines(), tab)
         import tomllib
         with open(self.toml, "rb") as h:
-            self.assertEqual(tomllib.load(h)["project"]["kit_release"], "v9")
+            self.assertEqual(tomllib.load(h)["project"]["kit_release"], "v2.9.0")
         # the list, stopped after each step and gone on with
         names = []
         for _ in range(12):

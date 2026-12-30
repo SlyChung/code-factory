@@ -44,7 +44,7 @@ USAGE = """usage: factory <command> [arguments]
   retire <name> [--apply]           retire one; nothing is deleted
   up | down | restart | status | envs | attach [agent...]
                                     the agents' tmux sessions
-  apply kit vN[.M] [--downgrade] | apply kit forget | apply <repo>
+  apply kit vN.N.N [--downgrade] | apply kit forget | apply <repo>
                                     install a kit release (every release since this factory's, in order; the way
                                     back it names undoes it, until `apply kit forget` once verify has passed), or
                                     one repository's cron block or units
@@ -125,7 +125,7 @@ USAGE = """usage: factory <command> [arguments]
                                     --apply
   rehearsal make | remove | read [--dir D] [--apply]
                                     a throwaway factory beside any real one, to rehearse a release on (V20): make
-                                    [--prefix P] [--port N] [--release vN] [--no-start] refuses names or ports in use;
+                                    [--prefix P] [--port N] [--release vN.N.N] [--no-start] refuses names or ports in use;
                                     remove takes all of it away; read reads the checklist off its records
   probe [--yes]                     start each subagent definition once, with a brief that asks for nothing, and
                                     record its start size, marked as a probe; says first how many sessions it will
