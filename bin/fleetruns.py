@@ -917,6 +917,11 @@ def held_by(config, req):
     return out
 
 
+def held_for_good(config, req):
+    """v2.0.0 (part 5, K2): whether what a request runs after is over and did not run with exit 0: it stays held until someone acts."""
+    return any(why not in ("which is waiting", "which is running") for _, why in held_by(config, req))
+
+
 def held_refusal(config, req, rid):
     """"run59 is held: it runs after run57, which is waiting; nothing ran", or None when it is free."""
     held = held_by(config, req)

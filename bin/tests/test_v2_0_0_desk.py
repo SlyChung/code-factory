@@ -384,6 +384,11 @@ class OneNoticeAThing(Desk):
                         mock.patch.object(standing, "template", lambda c, n: t), mock.patch.object(standing, "runs_today", lambda c, n, now: ran), \
                         mock.patch.object(standing, "open_windows", lambda c, now=None: [w for w in windows if standing.is_open(w, now)]):
                     self.assertEqual([i["name"] for i in self.D._runs(self.config())], ["run5"] if his else [])
+                    for state, verdict, stuck in (("waiting", None, False), ("running", None, False), ("denied", "denied", True), ("run", "ran, exit 1", True),
+                                                  ("withdrawn", None, True), ("run", "ran, exit 0", False)):
+                        with mock.patch.dict(req["fields"], after="run4"), mock.patch.object(fleetruns, "ref_id", lambda *a: "r4"), \
+                                mock.patch.object(fleetruns, "followed", lambda *a: "r4"), mock.patch.object(fleetruns, "state_of", lambda *a: (state, verdict, [])):
+                            self.assertEqual(len(self.D._runs(self.config())), int(his or stuck), (state, verdict))
 
     def test_a_run_request_that_waits(self):
         row = {"id": "2027-01-01-builders-t2-soak", "path": "/nowhere.md", "running": None, "problem": None, "number": 5, "purpose": "soak the store for a night",

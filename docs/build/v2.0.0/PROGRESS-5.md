@@ -380,3 +380,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   clocks 16, all passed.
 - 2026-12-30 K2 and K4, the thirty-sixth review: 1 finding, real and fixed. A post of the kit's own that could not be read at first is
   still known for one once it is. 1 test with one more case, failing on the code before. Deliveries 118, all passed.
+- 2026-12-30 K2 and K4: a second quick run of everything that changed, on the thirty-fourth review's commit: passed.
+- 2026-12-30 K2 and K4, the thirty-seventh review: 1 finding, real and fixed. A run request with his approval that is held behind one
+  denied, withdrawn or failed is told to him: nothing else moves it. 1 test longer, failing on the code before. Desk 73, the run
+  requests' own files (alike to unblock) 65, fleetruns 70 of which one, the interrupt's, fails when started by hand with signals
+  ignored and passes in `run_tests.py`.

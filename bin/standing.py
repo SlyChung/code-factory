@@ -733,6 +733,8 @@ def runs_itself(config, path, now=None):
         req = fleetruns.parse(config, path)
     except (fleetruns.Invalid, OSError):
         return False
+    if fleetruns.held_for_good(config, req):
+        return False
     if "template" in req["fields"]:
         return approved(config, req, now) is not None
     return not never(req, getpass.getuser()) and window_for(open_windows(config, now), req, now) is not None
