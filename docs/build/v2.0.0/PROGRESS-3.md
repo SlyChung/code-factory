@@ -102,3 +102,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   run told to end takes its folders away, and the watcher takes away what a killed one left. What waits on a red branch comes after the
   others, and its suites run again only once something changed, or after an hour. A `.env` goes along wherever a space's suite runs. A place
   the scan names holds nothing a terminal acts on. Tests first: 5 of 5 failed.
+- 2026-12-30, K1 and K2, review 21: three findings, fixed. The kit's git in a space runs as a space's own code does, with nobody's rights,
+  since the repository's settings can name programs. A new copy has the space's ignored `.env`. What a suite said is not asked again within an
+  hour where nothing it stands on changed, housekeeping and every wait included. Tests first: 3 of 3 failed. The merge reviews' tests are three
+  files now, each under its 30 seconds. The whole run on 507e485f (review 19): 11,732 run, 11,727 passed, 0 failed, 5 skipped.

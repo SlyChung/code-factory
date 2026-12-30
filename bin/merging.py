@@ -39,7 +39,7 @@ sys.path[:0] = [p for p in (HERE, os.path.join(os.path.dirname(HERE), "hooks")) 
 import copies  # noqa: E402
 import names as naming  # noqa: E402
 
-RED_SECONDS = 3600           # one whose branch is red is not tried again sooner where nothing has changed
+RED_SECONDS = 3600           # one that waits for what a suite said is not tried again sooner where nothing has changed
 RETRY_SECONDS = 300          # after a merge that could not go on
 MOST_LOOKS = 5               # the times the branch may move during a merge's suite before it waits for the next pass
 ME = ("-c", "user.name=factory", "-c", "user.email=factory@localhost", "-c", "commit.gpgsign=false", "-c", "rerere.enabled=false",
@@ -433,6 +433,38 @@ def _clone(space, source, branch, there, commit=None):
     _its_submodules(space, there, source, WaitsAlone)
 
 
+def _after_a_run(problem):
+    """What a whole suite said, which it says again until something changes."""
+    problem.tried = True
+    return problem
+
+
+def _seen(config, o, tip, confirmed):
+    """All that a suite's answer stands on, as far as the kit can tell: another hour, and it asks again."""
+    import versions
+    return json.loads(json.dumps({"tip": tip, "commit": confirmed, "libraries": versions.read_state(config).get("now"), "spaces": {
+        n: [s["test"], s["source"], s["relies_on"], None if n == o["copy"]["space"] else copies.commit(s["dir"], "refs/heads/" + s["branch"])]
+        for n, s in config.spaces.items()}}))
+
+
+def _tried(config, space):
+    """{order: what its suites said last, and on what}, of those that wait for it."""
+    try:
+        with open(_file(config, space, ".tried"), encoding="utf-8") as h:
+            got = json.load(h)
+        return got if isinstance(got, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _keep_tried(config, space, oid, what):
+    held = {k: v for k, v in _tried(config, space).items() if what["at"] - v["at"] < 24 * RED_SECONDS}
+    at = _file(config, space, ".tried")
+    with open(at + ".tmp", "w", encoding="utf-8") as h:
+        json.dump(dict(held, **{oid: what}), h, sort_keys=True)
+    os.replace(at + ".tmp", at)
+
+
 def _suites(config, space, o, at, tip):
     """3. The space's suite on what would be merged, and that of each space that relies on it. Raises Back, or Waits."""
     import outgoing
@@ -450,7 +482,7 @@ def _suites(config, space, o, at, tip):
             versions.filled_up(log, tempfile.gettempdir(), at)
         none = copies.NONE_LOADED in (got.why or "")
         if got.unset and not got.code and not (none and rooms and name == space):
-            raise (WaitsAlone if none or name != space else Waits)(got.why)       # where nothing was found, each order would wait as this one
+            raise _after_a_run((WaitsAlone if none or name != space else Waits)(got.why))       # where nothing was found, each order would wait as this one
         if got.code == 124:
             return "it was stopped after %d minutes (board.merge_minutes)" % minutes
         return "it failed (exit %d): %s" % (got.code, versions.tail(log)) if got.code else got.why and "it does not count: " + got.why
@@ -477,7 +509,7 @@ def _suites(config, space, o, at, tip):
                     copies.git(at, "checkout", "-q", "-f", "--detach", mine)
                     _its_submodules(space, at, s["dir"], WaitsAlone)
                     return
-                raise Red("the suite of %s does not pass on its branch %s without this order either: %s" % (space, s["branch"], before))
+                raise _after_a_run(Red("the suite of %s does not pass on its branch %s without this order either: %s" % (space, s["branch"], before)))
             raise Back("suite", "the suite of %s, with the newest %s in it: %s" % (space, s["branch"], why))
         if contract:
             for name, other in config.spaces.items():
@@ -496,7 +528,7 @@ def _suites(config, space, o, at, tip):
                         built = one(space, was, ()) is None      # and what its own suite builds is there, as it was the first time
                         before = one(name, there, [(space, was)])
                         if before and built:
-                            raise WaitsAlone("the suite of %s, which relies on it, does not pass without this order either: %s" % (name, before))
+                            raise _after_a_run(WaitsAlone("the suite of %s, which relies on it, does not pass without this order either: %s" % (name, before)))
                 if why:
                     raise Back("suite", "the suite of %s, which relies on %s: %s" % (name, space, why))
     except versions.Waits as problem:
@@ -529,7 +561,7 @@ def _merge(config, o, now, stop):
     space = o["copy"]["space"]
     import halt
     _undo_half(config, space)
-    s, red = _ready(config, space), (o.get("merge") or {}).get("red") or {}
+    s = _ready(config, space)
     confirmed = copies.commit(s["dir"], (o.get("report") or {}).get("commit") or "-")
     if confirmed is None:
         raise WaitsAlone("the commit %s was confirmed at is not in %s" % (o["id"], space))
@@ -543,16 +575,18 @@ def _merge(config, o, now, stop):
             raise Found(found)
         if result != tip:
             _in_the_way(s["dir"], tip, result)
-            seen = {"tip": tip, "commit": confirmed, "test": s["test"]}
-            if red and seen == {k: red.get(k) for k in seen} and halt.elapsed(config, red["at"], now) < RED_SECONDS:
-                raise Red(red["why"])
+            seen = _seen(config, o, tip, confirmed)
+            had = _tried(config, space).get(o["id"]) or {}
+            if had.get("seen") == seen and halt.elapsed(config, had["at"], now) < RED_SECONDS:
+                raise {"Red": Red, "WaitsAlone": WaitsAlone}.get(had["kind"], Waits)(had["why"])
             try:
                 _suites(config, space, o, at, tip)
             except Back as problem:
                 problem.result = result
                 raise
-            except Red as problem:
-                problem.seen = dict(seen, at=now, why=str(problem))
+            except Waits as problem:
+                if getattr(problem, "tried", False):
+                    _keep_tried(config, space, o["id"], {"seen": seen, "at": now, "kind": type(problem).__name__, "why": str(problem)})
                 raise
         stop()
         if copies.commit(s["dir"], branch) != tip:
@@ -626,9 +660,9 @@ def _done(config, o, before, after, now):
     copies.take_away(config, o)
 
 
-def _is_red(x, seen):
+def _is_red(rec, x):
     if x.get("status") == "confirmed":               # it takes no place meanwhile (places.clash): the one that puts the branch right may be picked
-        x["merge"] = dict(x.get("merge") or {}, red=seen)
+        x["merge"] = dict(x.get("merge") or {}, red=True)
 
 
 def _back(config, o, problem, now):
@@ -793,8 +827,8 @@ def work(config, space, now=None):
                     said = _back(config, o, problem, clock())
                 except WaitsAlone as problem:
                     alone[o["id"]] = problem
-                    if getattr(problem, "seen", None):
-                        board._order_change(config.vault_dir, o["id"], "kit", clock(), "merge waits", lambda rec, x: _is_red(x, problem.seen))
+                    if isinstance(problem, Red) and not (o.get("merge") or {}).get("red"):
+                        board._order_change(config.vault_dir, o["id"], "kit", clock(), "merge waits", _is_red)
                     continue
             except Exception as problem:                       # Waits, or what nobody expected, the board not written too: told, and tried again
                 return out + [_wait(config, space, o["id"], problem, clock(), alone)]

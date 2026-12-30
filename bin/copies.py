@@ -67,9 +67,45 @@ def where(config, o, otherwise=None):
     return path(config, o) or otherwise
 
 
+LOOKS_UP = ("rev-parse", "merge-base", "ls-tree", "rev-list", "for-each-ref", "symbolic-ref", "show-ref", "update-ref", "check-ignore")
+
+
+# the settings git itself writes into a repository, none of which names a program
+PLAIN = {"core": ("repositoryformatversion", "filemode", "bare", "logallrefupdates", "hookspath", "ignorecase", "precomposeunicode", "symlinks"),
+         "remote": ("url", "fetch"), "branch": ("remote", "merge", "rebase"), "user": ("name", "email")}
+
+
+def _plain(folder):
+    """Whether a repository's own settings are all plain ones. One with submodules, which have settings of their own, or that cannot be read, is not."""
+    try:
+        at = os.path.join(folder, ".git")
+        if not os.path.isdir(at):                      # a work tree's: "gitdir: <the repository's>/worktrees/<its name>"
+            with open(at, encoding="utf-8") as h:
+                at = os.path.join(folder, h.read().partition("gitdir: ")[2].strip())
+            with open(os.path.join(at, "commondir"), encoding="utf-8") as h:
+                at = os.path.join(at, h.read().strip())
+        if os.path.lexists(os.path.join(at, "modules")):
+            return False
+        section = None
+        with open(os.path.join(at, "config"), encoding="utf-8") as h:
+            for line in h:
+                head = re.fullmatch(r'\s*\[(\w+)(?: "[^"\\\]]*")?\]\s*', line)
+                key = re.match(r"\s*([A-Za-z]+)\s*=[^\\]*$", line)
+                if head:
+                    section = head.group(1).lower()
+                elif line.strip() and not (key and key.group(1).lower() in PLAIN.get(section, ())):
+                    return False
+        return True
+    except (OSError, ValueError):
+        return False
+
+
 def git(folder, *args, **more):
-    """Git in a folder, the factory's hooks and the user's own settings of hooks aside: what the kit does is no agent's commit."""
-    return subprocess.run(["git", "-C", folder, "-c", "core.hooksPath=/dev/null"] + list(args), capture_output=True, text=True,
+    """Git in a folder, the factory's hooks and the user's own settings of hooks aside: what the kit does is no agent's commit. A repository's
+    settings can name programs of their own (a filter, a file monitor), and what runs in a copy can write them: with any but the plain ones in
+    them, all but what only looks a name up runs as a space's own code does, with nobody's rights in the factory."""
+    first = [] if args[0] in LOOKS_UP or _plain(folder) else [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "spacecode.py")]
+    return subprocess.run(first + ["git", "-C", folder, "-c", "core.hooksPath=/dev/null"] + list(args), capture_output=True, text=True,
                           stdin=subprocess.DEVNULL, errors="replace", **more)
 
 
@@ -229,6 +265,7 @@ def _add(s, folder, c):
     if why:
         git(s["dir"], "worktree", "remove", "--force", folder)
         raise Refused("no copy of %s could be made for %s: %s" % (c["space"], c["name"], why))
+    bring_env(s["dir"], folder, ignored=True)
 
 
 def keep(folder, name, space):
@@ -516,12 +553,15 @@ def throwaway(config, o):
             git(s["dir"], "worktree", "prune")
 
 
-def bring_env(source, there):
-    """The settings files git does not hold (a .env), brought into another checkout: a suite may need them, and passes in the copy with them."""
+def bring_env(source, there, ignored=False):
+    """The settings files git does not hold (a .env), brought into another checkout: a suite may need them, and passes in the copy with them.
+    ignored: those git ignores alone, so that the checkout is clean."""
     import outgoing
     held = git(source, "ls-files", "--others", "-z", "--", *(":(glob,icase)**/" + n for n in outgoing.ENV_FILES)).stdout.split("\0")
     for name in filter(None, held):
         to = os.path.join(there, name)
+        if ignored and git(there, "check-ignore", "-q", "--", name).returncode:
+            continue
         if not set(outgoing.NOT_OURS) & set(name.split("/")) and os.path.isdir(os.path.dirname(to)) and not os.path.lexists(to):
             with contextlib.suppress(OSError):
                 shutil.copy2(os.path.join(source, name), to)

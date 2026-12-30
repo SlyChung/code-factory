@@ -94,7 +94,8 @@ def open_run(config, stem):
 
 
 def _git(repo, *args):
-    return subprocess.run(["git", "-C", repo] + list(args), capture_output=True, text=True)
+    import copies
+    return copies.git(repo, *args)                 # the space's settings may name programs: they get nobody's rights
 
 
 def _settings(config):

@@ -1136,7 +1136,7 @@ def tag(config, got, commits):
             continue
         repo, ref = config.spaces[got["own"][name]]["dir"], "%s-%s" % (name, got["libraries"][name])
         if subprocess.run(["git", "-C", repo, "rev-parse", "--verify", "--quiet", "refs/tags/" + ref], capture_output=True).returncode:
-            r = subprocess.run(["git", "-C", repo, "-c", "tag.gpgSign=false", "-c", "tag.forceSignAnnotated=false", "tag", ref, commit],
+            r = subprocess.run(["git", "-C", repo, "-c", "core.hooksPath=/dev/null", "-c", "tag.gpgSign=false", "-c", "tag.forceSignAnnotated=false", "tag", ref, commit],
                                capture_output=True, text=True)
             if r.returncode:
                 print("!! %s is not tagged %s: %s" % (repo, ref, r.stderr.strip()[-200:]), file=sys.stderr, flush=True)
