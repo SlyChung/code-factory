@@ -226,3 +226,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   on does, on the phase's lists; and one given up blocks nothing in the score.
   Decided: no further forms of installing or of `uv run` are chased in the fence. What keeps an environment as it is made is that its files
   are closed to writing (`versions.close`); the CHANGELOG says what the fence does not see.
+- 2026-12-30, K2, review 34: 5 findings, all fixed (1 test, and 8 fence checks for each of two agents, failing before the fixes): four
+  ordinary commands the last round's rules refused, and the libraries taken off the list go back with their list.

@@ -1013,7 +1013,7 @@ def change(config, order, what, say=lambda line: None, now=None, only=None):
     log = os.path.join(logs, "%d.log" % n)
     state["last"], state["making"] = n, {"order": order, "envs": [], "n": n, "at": time.time() if now is None else now}
     made, held, brought, parts = {}, dict(got["brought"]), {}, {}
-    gone = (set(state.get("gone") or ()) | set(was["list"]["own"])) - set(got["own"]) - set(got["libraries"])
+    gone = (set(was.get("gone") or ()) | set(was["list"]["own"])) - set(got["own"]) - set(got["libraries"])
 
     def env_for(room):
         env = "%s%s__%d" % (config.naming["env_prefix"], room, n)
@@ -1082,7 +1082,7 @@ def change(config, order, what, say=lambda line: None, now=None, only=None):
         raise
     fresh = {"list": got, "rooms": dict({r: e for r, e in was["rooms"].items() if r in mine}, **made), "commits": commits, "order": order,
              "at": state["making"]["at"]}
-    fresh["python"] = python_
+    fresh["python"], fresh["gone"] = python_, sorted(gone)
     fresh["extras"] = dict({r: e for r, e in (was.get("extras") or {}).items() if r in mine and r not in made},
                            **{r: parts[r] for r in made})
     if what:
@@ -1093,7 +1093,7 @@ def change(config, order, what, say=lambda line: None, now=None, only=None):
     if what and state.get("now") and [state["now"].get("python")] + [state["now"]["list"][k] for k in ("libraries", "own", "rooms")] != [
             python_] + [got[k] for k in ("libraries", "own", "rooms")]:
         state["before"] = state["now"]                    # the same list built again leaves the set to go back to as it is
-    state["now"], state["writing"], state["gone"] = fresh, True, sorted(gone)
+    state["now"], state["writing"] = fresh, True
     state["built"] = sorted(set(state.get("built") or []) | set(fresh["rooms"]))
     state.pop("waits", None)
     if what:

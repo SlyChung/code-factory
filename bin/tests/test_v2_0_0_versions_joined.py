@@ -157,12 +157,14 @@ class Joined(Made):
     def test_a_library_taken_off_earlier_is_still_the_project_s_own(self):
         self.start()
         state = versions.read_state(self.config())
-        state["gone"] = ["cogs"]                     # taken out by a change before, when nothing brought it
+        state["now"]["gone"] = ["cogs"]                     # taken out by a change before, when nothing brought it
         versions.write_state(self.config(), state)
         with self.assertRaisesRegex(versions.Red, "without cogs, the project's own"):
             versions.change(self.config(), "wo7", {"libraries": {"clock": "2.0"}, "rooms": None, "space": None})
         versions.change(self.config(), "wo8", {"libraries": {"cogs": "1.0"}, "rooms": ["builders", "readers"], "space": None})
-        self.assertEqual(versions.read_state(self.config())["gone"], [], "an index's again, by name")
+        self.assertEqual(self.now()["gone"], [], "an index's again, by name")
+        versions.go_back(self.config())
+        self.assertEqual(self.now()["gone"], ["cogs"], "it goes back with its list")
 
 
 class BetweenTwoTasks(unittest.TestCase):

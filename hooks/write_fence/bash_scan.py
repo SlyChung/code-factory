@@ -729,8 +729,9 @@ ALWAYS_RECURSIVE = {"rg", "ag", "ack", "fd", "fdfind", "find", "tree", "du"}
 
 # v2.0.0 (part 2, K2): `<one of these> [options] run [options] <command>`; and the options whose value is where it runs
 RUNNERS = {"conda", "mamba", "micromamba", "uv", "uvx", "poetry", "pdm", "pipenv", "pipx", "pixi"}
+BRACE_LIST = re.compile(r"\{[^{}'\"\s]*(?:,|\.\.)[^{}'\"\s]*\}")          # a word that bash makes several of
 XARGS_INSTALLERS = re.compile(r"(pip[0-9.]*|conda-env)$")          # and the runners
-XARGS_READS = {"list", "show", "info", "search", "freeze", "check", "help", "tree", "download", "wheel", "inspect", "hash"}
+XARGS_GROUPS = ("tool", "env", "global", "g", "self", "python")      # the word before its verb
 RUNNER_FOLDERS = {"-C", "--directory", "--cwd"}
 RUNNER_VALUES = RUNNER_FOLDERS | {                            # take a value in each of them that has it
     "--python", "--with", "--with-requirements", "--with-editable", "--project", "-p", "--prefix", "--name", "--environment", "--env-file",
@@ -884,7 +885,7 @@ class Scanner:
         head = words[0]
         if head.raw in ("[", "[["):
             return cwd      # a test expression; it names files but changes nothing
-        if head.expanded or head.has_glob or head.has_brace:
+        if head.expanded or head.has_glob or BRACE_LIST.search(head.raw):
             self.unresolve("exec", "the command name `%s` is computed at run time, so what runs is not visible" % head.raw)
             return cwd
 
@@ -1029,7 +1030,7 @@ class Scanner:
             cwd = None
         while index < len(args):
             raw = args[index].text
-            if (args[index].expanded or args[index].has_brace) and not begun and not raw.startswith("-"):
+            if (args[index].expanded or BRACE_LIST.search(args[index].raw)) and not begun and not raw.startswith("-"):
                 self.unresolve("exec", "`%s %s`: the word is computed at run time, and may be `run`" % (name, args[index].raw))
                 return [], cwd
             option = raw.partition("=")[0] if raw.startswith("--") else raw
@@ -1038,6 +1039,8 @@ class Scanner:
             if raw == "--" and begun:
                 return args[index + 1:], cwd
             if raw.startswith("-") and len(raw) > 1:
+                if raw in ("--version", "-V", "--help", "-h"):
+                    return [], cwd                       # it says so, and runs nothing
                 if begun and name == "uv" and raw in ("-m", "--module"):
                     return [], cwd                       # a module of Python's, which no lane rule reads (INSTALLS does)
                 if option in RUNNER_VALUES or option in RUNNER_OWN_VALUES.get(name, ()):
@@ -1201,6 +1204,13 @@ class Scanner:
 
     # -- xargs and find ------------------------------------------------------
 
+    @staticmethod
+    def verb_unsaid(args, holder):
+        """Whether an installer that xargs runs takes its verb from standard input: none is written, or xargs puts it in."""
+        verb = next((word for word in args if not word.text.startswith("-") and word.text not in XARGS_GROUPS), None)
+        return verb is None and not any(word.text in ("--version", "-V", "--help", "-h") for word in args) or \
+            verb is not None and (verb.expanded or bool(holder) and holder in verb.text)
+
     def scan_xargs(self, args, command, cwd, depth):
         with_value = {"-n", "-P", "-I", "-d", "-L", "-s", "-a", "-E", "--max-args", "--max-procs", "--delimiter", "--arg-file", "--max-lines", "--max-chars", "--eof"}
         index = 0
@@ -1234,14 +1244,14 @@ class Scanner:
                 last = self.strip_runner(inner_name, rest, cwd)[0]
                 if not last and any(word.text in ("run", "r") for word in rest):
                     self.unresolve("exec", "xargs of `%s run`: what it runs comes from standard input" % inner_name)
-                elif not last and not any(word.text in XARGS_READS for word in rest):
+                elif not last and self.verb_unsaid(rest, holder):
                     self.unresolve("exec", "xargs of `%s`: what it does comes from standard input" % inner_name)
             elif inner_name == "flock":
                 self.unresolve("exec", "xargs of `flock`: what it runs is not read")
                 break
             else:
                 break
-        if last and XARGS_INSTALLERS.match(inner_name) and not any(word.text in XARGS_READS for word in last[1:]):
+        if last and XARGS_INSTALLERS.match(inner_name) and self.verb_unsaid(last[1:], holder):
             self.unresolve("exec", "xargs of `%s`: what it does comes from standard input" % inner_name)
         supplies_targets = (
             inner_name in DELETERS or inner_name in CREATORS or inner_name in MODIFIERS or inner_name in COPIERS

@@ -777,6 +777,11 @@ def review_43b_owner_shell():
                           ("pixi run of a task", "pixi run test"), ("pixi list", "pixi list a"), ("pixi run of a line", "pixi run 'ls docs | head'"),
                           ("xargs grep for a name", "git ls-files | xargs grep -l pip"), ("xargs pip show", "ls | xargs -n1 pip show"),
                           ("xargs -I of a reader", "ls docs | xargs -I{} cat {}"), ("uvx of a tool", "uvx ruff check docs"),
+                          ("uvx --version", "uvx --version"), ("uv run --help", "uv run --help"), ("xargs pip index", "echo numpy | xargs -n1 pip index versions"),
+                          ("xargs uv pip compile", "ls *.in | xargs -n1 uv pip compile"), ("xargs conda env export", "ls | xargs -I{} conda env export -n {}"),
+                          ("a program's string in braces", "python3 -c \"open('%s/x', 'w').write('{name} done')\"" % TMP),
+                          ("one of JSON", "python3 -c \"open('%s/x', 'w').write('{} rows, {}')\"" % TMP),
+                          ("a free descriptor", "exec {fd}>%s/l; ls" % TMP),
                           ("xargs uv run of a reader", "ls docs | xargs uv run grep -l kiln"),
                           ("uv with an option before another verb", "uv --some-option tree"),
                           ("uv run --frozen of a pattern", "uv run --frozen pytest tests/test_*.py"),
@@ -3242,7 +3247,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_tracker)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3678
+CHECKS = 3694
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 
