@@ -108,6 +108,7 @@ class Made(Wd.Board):
         self.addCleanup(lambda: (os.environ.clear(), os.environ.update(was)))
         os.environ.pop("CLAUDECODE", None)                     # the kit's own process, or the owner's shell, wherever the tests run
         import fleetlib
+        self.real_ancestor = fleetlib.claude_ancestor
         nobody = mock.patch.object(fleetlib, "claude_ancestor", lambda *a, **k: None)
         nobody.start()
         self.addCleanup(nobody.stop)
