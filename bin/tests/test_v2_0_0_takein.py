@@ -242,6 +242,27 @@ class WhatComesIn(Base):
         self.assertNotIn("deleted there", said)
         self.assertEqual([takein.read(config.vault_dir)["requirements"]["clock-store-r%d" % n]["state"] for n in (1, 2)], ["not proven", "proven"])
 
+    def test_a_page_deleted_is_no_page_moved(self):
+        put(self.old, "Decisions/D-0005 A.md", "# D-0005 A\n\nSo. ^why\n")
+        self.older()
+        os.remove(os.path.join(self.old, "Decisions/D-0005 A.md"))
+        put(self.old, "Decisions/D-0006 B.md", "# D-0006 B\n\nThus. ^why\n")
+        older = takein.Older(self.old)
+        self.assertEqual((older.gone, sorted(older.by_hand)), (["Decisions/D-0005 A.md"], ["Decisions/D-0006 B.md"]))
+        self.assertIn("Decisions/D-0005 A.md", older.pages)
+
+    def test_a_page_that_was_no_text_and_a_picture_changed(self):
+        with open(os.path.join(self.old, "Specs", "The Bell.md"), "wb") as h:
+            h.write(b"# The Bell \xe9\n")
+        put(self.old, "Attachments/a.png", "1")
+        put(self.old, "Specs/The Clock.md", SPEC + "\n![[a.png]]\n")
+        self.older()
+        put(self.old, "Attachments/a.png", "2")
+        put(self.old, "Specs/The Bell.md", "# The Bell e\n")
+        older = takein.Older(self.old)
+        self.assertIn("The Bell.md was changed by hand", older.wrong[0])
+        self.assertEqual(older.edited, ["Attachments/a.png"])
+
     def test_a_file_whose_name_is_no_text(self):
         self.older()
         with open(os.path.join(os.fsencode(self.old), b"caf\xe9.pdf"), "wb") as h:
@@ -258,6 +279,7 @@ class WhatComesIn(Base):
         with mock.patch.object(board, "write_files", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
             takein.take(config, self.old)
         git(config.vault_dir, "rm", "-r", "-q", "--cached", "Specs", "Decisions")
+        put(config.vault_dir, "Specs/The Clock.md", SPEC[:120])
         takein.take(config, self.old)
         self.assertEqual(git(config.vault_dir, "status", "--porcelain"), "")
 
@@ -265,7 +287,7 @@ class WhatComesIn(Base):
         self.older()
         with open(os.path.join(self.old, "Specs", "The Bell.md"), "wb") as h:
             h.write(b"# The Bell \xe9\n")
-        self.assertIn("Specs/The Bell.md was changed by hand, is in no commit and is not UTF-8", " ".join(self.intake().wrong))
+        self.assertIn("Specs/The Bell.md was changed by hand, that is in no commit, and it is not UTF-8", " ".join(self.intake().wrong))
 
     def test_the_pictures_its_pages_show(self):
         import fleetcheck
@@ -527,6 +549,18 @@ class WhatIsSorted(Base):
                 _, pile = self.pile(tasks=self.BUILT["tasks"] + [task("ledger-t1", "ledger-g1", "planned", [("It posts.", ["clock-ledger-r1"])], plan)],
                                     orders=two + [dict(order, id=ORDER, task="ledger-t1")], more=self.BUILT["more"])
                 self.assertEqual(list(pile), n)
+
+    def test_a_section_built_and_not_marked_yet(self):
+        plan = ["[[The Clock#^clock-ledger]]"]
+        got, pile = self.pile(tasks=[task("ledger-t1", "ledger-g1", reqs=[("It posts.", ["clock-ledger-r1"])], builds=plan), task("ledger-t2", "ledger-g1", "planned", [("It mends.", [])], plan)])
+        self.assertIn("already built", pile["ledger-t2"]["why"])
+        self.assertEqual([(v["id"], v["task"]) for v in got.vault if "still reads planned" in v["why"]], [("clock-ledger", "ledger-t1")])
+
+    def test_what_a_done_task_left(self):
+        got, pile = self.pile(tasks=[task("clock-t2", "clock-g1", reqs=[("One.", ["clock-store-r1"]), ("Two.", [])])], more=[
+            ("Conformance/clock-t2.md", conformance("clock-t2", [("clock-t2-r1", "", "owner run", ""), ("clock-t2-r2", "t.py::x", "failing", "")]))])
+        self.assertEqual({i: p["requirements"] for i, p in pile.items()}, {"clock-store-r1": ["clock-store-r1"], "clock-t2-r2": []})
+        self.assertIn("it was failing", got.vault[0]["why"])
 
     def test_a_task_that_says_so_itself_with_no_order(self):
         plan = ["[[The Clock#^clock-ledger]]"]
@@ -868,6 +902,16 @@ class TheSuites(Base):
             said = takein.activation("shop-env")
         self.assertEqual(subprocess.run(["bash", "-c", takein.command("echo $ROOM_ENV", said)], capture_output=True, text=True).stdout, "shop-env\n")
         self.assertEqual(takein.activation(None), "")
+
+    def test_a_halt_ends_the_one_that_runs(self):
+        import restarts
+        config = self.config('[spaces.store]\nroom = "shop"\ntest = "sleep 600"\n')
+        self.repo(os.path.join(self.root, "shop", "store"), {"x": "x"})
+        began = time.monotonic()
+        with mock.patch.object(takein, "LOOK", 0.2), mock.patch.object(restarts, "no_start", lambda c: "the factory is halted"):
+            with self.assertRaisesRegex(takein.Wrong, "store was stopped"):
+                takein.run_suite(config, "store", config.spaces["store"])
+        self.assertLess(time.monotonic() - began, 20)
 
     def test_a_halt_ends_them(self):
         import restarts

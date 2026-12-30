@@ -302,3 +302,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   itself that it had begun, and a change of the spec written as prose, go to the planner; an order only held behind another had not begun.
 - 2026-12-30 part 6, K3, review 7: 6 findings, all fixed, each with its test. An intake stopped as git writes its list goes on whole; a file's name that is no text stops nothing; a goal's
   requirement keeps its `check::` line; a page moved by hand comes in once; a picture in a table is found; the owner's `factory down` ends the suites.
+- 2026-12-30 part 6, K3, review 8: 8 findings, all fixed, each with its test. A deleted page is taken for a moved one only by its name or most of its blocks; a page written in part is
+  written again; a section a finished task built and the vault had not marked goes to the vault's list; what a finished task left failing or waiting on the owner's run
+  goes to the planner; a picture changed by hand is named; a halt ends the suite that runs.

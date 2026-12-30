@@ -50,7 +50,9 @@ BLOCK_ID_RE = re.compile(r"(?m)\s\^([A-Za-z0-9-]+)[ \t\r]*$")
 STATE_RE = re.compile(r"^state::\s*([a-z ]+?)\s*(?:·.*?)?\s\^([A-Za-z0-9-]+)\s*$")
 NOT_PICKED = ("new", "open", "held")                     # an order nobody has, and nobody had unless it says so (Intake.begun)
 SUITE_SECONDS = 3600
+LOOK = 5                                                # seconds between two looks at whether the owner stopped the factory
 NO_TEST = "no test of the older factory proves it"
+OWED = {"failing": "failing", "owner run": "waiting on the owner's run", "pending": "pending"}         # what a finished task left
 WORST = ("passed", "skipped", "pending", "failed")
 
 
@@ -156,8 +158,7 @@ class Older:
         for p in self.new_pages():
             self.by_hand[p] = self.on_disk(p)
             blocks = set(BLOCK_ID_RE.findall(self.text(p)))
-            old = next((g for g in self.gone if g.startswith(p.split("/")[0]) and (os.path.basename(g) == os.path.basename(p) or blocks & set(
-                BLOCK_ID_RE.findall(self.pages[g].decode("utf-8", "replace"))))), None)
+            old = next((g for g in self.gone if g.startswith(p.split("/")[0]) and (os.path.basename(g) == os.path.basename(p) or self._most(blocks, g))), None)
             if old:                              # it is that page, moved: not both
                 self.gone.remove(old)
                 self.was[p] = self.pages.pop(old)
@@ -172,12 +173,19 @@ class Older:
         got = blobs(self.vault, [self.files[p][1] for p in held])
         self.held = {p: got[self.files[p][1]] for p in held}              # the pictures and files those pages show
         loose = git(self.vault, "ls-files", "-o", "--exclude-standard", "-z").decode("utf-8", "surrogateescape").split("\0")
+        self.edited = sorted(p for p in self.held if not p.endswith(".md") and self.on_disk(p) not in (None, self.held[p]))           # come in as committed: named
         self.lost = sorted(p for p in loose if p and not p.endswith(".md") and (os.path.basename(p) in said or p in said))        # in no commit: named
         for p, data in self.by_hand.items():
             try:
                 data.decode("utf-8")
+                self.pages.get(p, self.held.get(p, b"")).decode("utf-8")
             except UnicodeDecodeError:
-                self.wrong.append("%s was changed by hand, is in no commit and is not UTF-8 text: commit it or mend it there" % p)
+                self.wrong.append("%s was changed by hand, that is in no commit, and it is not UTF-8 text, or was not: commit it as such there" % p)
+
+    def _most(self, blocks, gone):
+        """Whether most of a deleted page's blocks, two at the least, are these."""
+        had = set(BLOCK_ID_RE.findall(self.pages[gone].decode("utf-8", "replace")))
+        return len(had & blocks) >= 2 and len(had & blocks) * 2 > len(had)
 
     def is_page(self, path):
         return self.files[path][0] in ("100644", "100755")               # no link, and no repository in it
@@ -392,6 +400,12 @@ class Intake:
         for tid, t in rec["tasks"].items():
             for r in requirements_of(t):
                 own[r["id"]] = r
+        self.unmarked = {}                        # {(page, block): the finished task that built it}: the vault had not said so on its page yet
+        for tid in sorted(rec["tasks"], key=naming_key):
+            for b in (rec["tasks"][tid].get("front") or {}).get("builds") or []:
+                if self.sections.get(linked(b)) == "planned" and self.finished(tid) and not rec["tasks"][tid].get("left"):
+                    self.unmarked.setdefault(linked(b), tid)
+                    self.sections[linked(b)] = "built"
         self.into = {}
         for tid, t in rec["tasks"].items():
             left = t.get("left") or {}
@@ -488,6 +502,8 @@ class Intake:
         goal_ids = {r["id"]: naming.requirement(self.goals[g], n) for g, item in rec["goals"].items()
                     for n, r in enumerate(requirements_of(item), 1)}
         self.goal_ids = goal_ids
+        self.vault += [{"id": block, "text": "", "task": tid, "title": title_of(rec["tasks"][tid]), "test": None,
+                        "why": "the section on %s still reads planned, and this task built it" % page} for (page, block), tid in self.unmarked.items()]
         known = set(self.spec) | set(goal_ids.values())
         self.old = 0
         for kind in ("tasks", "goals"):
@@ -517,6 +533,9 @@ class Intake:
                         self.vault.append({"id": rid, "text": r.get("text", ""), "task": nid, "title": title_of(rec[kind][nid]), "test": row.get("test"),
                                            "why": "its tag is a requirement's own name now, for something else" if proves else
                                            "it names %s, which is on no page of the spec" % ", ".join(said) if said else "it names none of the spec's"})
+                        if row.get("result") in OWED and (kind == "goals" or self.finished(self._merged_to(nid) or nid)):
+                            self.vault[-1]["why"] += "; it was %s" % OWED[row["result"]]
+                            self.pile.append(dict(requirement_item(rid, "it was %s, and it names no requirement of the spec" % OWED[row["result"]]), requirements=[]))
                         continue
                     self.fate["requirements", rid] = "as a record"
                     if rid not in known and (row.get("test") or rid in tagged):
@@ -530,7 +549,7 @@ class Intake:
         for rid in list(self.spec) + sorted(goal_ids.values(), key=naming_key):
             got = provers.get(rid, [])
             good = [(o, n, row) for o, n, row, over in got if row.get("result") == "passing" and over]
-            bad = ["%s was %s" % (o, {"owner run": "waiting on the owner's run"}.get(row["result"], row["result"])) for o, _, row, _ in got
+            bad = ["%s was %s" % (o, OWED.get(row["result"], row["result"])) for o, _, row, _ in got
                    if row.get("result") not in (None, "passing")]
             change = rid in self.reworded or rid in self.spec and self.spec[rid].how           # a pending callout's: the page reads as it is to be, and nothing has built that
             proven = bool(good) and not bad and not change and rid not in self.touched
@@ -550,7 +569,7 @@ class Intake:
             if change and rid not in self.touched:
                 entry["why"], entry["waits"] = "its words were changed by hand, in no commit" if rid in self.reworded else "a change of the spec waits to be built", True
                 waits.setdefault(re.sub(r"-r[0-9]+$", "", rid), []).append(rid)
-            elif rid not in self.touched and any(row.get("result") == "failing" for _, _, row, _ in got):
+            elif rid not in self.touched and any(row.get("result") in OWED and over for _, _, row, over in got):
                 self.pile.append(requirement_item(rid, entry["why"]))
             self.requirements[rid] = entry
         for (page, block), state in self.sections.items():       # one whose change is prose: it says of no requirement what it does to it
@@ -643,7 +662,7 @@ class Intake:
         return {"schema": 1, "from": {"vault": self.older.vault, "commit": self.older.sha}, "counts": self.counts,
                 "names": dict({"phase %s" % k: "p" + v for k, v in self.phases.items()}, **self.goals),
                 "requirements": self.requirements, "pile": self.pile, "vault": self.vault,
-                "by_hand": sorted(self.older.by_hand), "gone": self.older.gone, "lost": self.older.lost}
+                "by_hand": sorted(self.older.by_hand), "gone": self.older.gone, "lost": self.older.lost, "edited": self.older.edited}
 
 
 def suite_item(name, why):
@@ -828,7 +847,7 @@ def _history(new, older):
     listed = b"\0".join((":(literal)" + p).encode("utf-8", "surrogateescape") for p in pages)
     if pages:                                    # git's own list of them first, whatever stands on the disk: one stopped half way had not got to it
         git(new, "reset", "-q", "HEAD", "--pathspec-from-file=-", "--pathspec-file-nul", data=listed)
-    missing = [p for p in pages if not os.path.exists(os.path.join(new, p)) or p == WHOLE[2]]
+    missing = [p for p, data in whole.items() if _read(os.path.join(new, p)) != data]           # or written in part, where one was stopped
     if missing:                                  # the files, as the commit has them
         git(new, "checkout", "-q", "HEAD", "--pathspec-from-file=-", "--pathspec-file-nul", data=b"\0".join(
             (":(literal)" + p).encode("utf-8", "surrogateescape") for p in missing))
@@ -855,6 +874,8 @@ def lines(done):
         out.append("changed by hand there and in no commit, taken as they read: %s" % ", ".join(done["by_hand"]))
     if done["lost"]:
         out.append("shown by those pages and in no commit there, left there: %s" % ", ".join(done["lost"]))
+    if done["edited"]:
+        out.append("files changed by hand there and in no commit, taken as committed: %s" % ", ".join(done["edited"]))
     if done["gone"]:
         out.append("deleted there and the deletion in no commit, taken as committed: %s" % ", ".join(done["gone"]))
     return out
@@ -927,6 +948,7 @@ def not_its_branch(s):
 def run_suite(config, name, s, seconds=SUITE_SECONDS, plugin=True):
     """One space's whole suite. -> {"commit", "exit" (None: stopped at the limit), "tests": {node: {"tags", "how"}}, "said": its last lines}"""
     import board
+    import restarts
     held = not_its_branch(s)
     commit = board.git(s["dir"], "rev-parse", "--short=12", "HEAD").stdout.strip() or None
     if held:                                      # what would pass there is in no commit of its branch
@@ -943,9 +965,13 @@ def run_suite(config, name, s, seconds=SUITE_SECONDS, plugin=True):
         with open(log, "wb") as h:
             p = subprocess.Popen(["bash", "-c", (command if plugin else lambda said, first: first + said)(s["test"], activation(config.env_name(s["room"])))], cwd=s["dir"], env=env, stdin=subprocess.DEVNULL, stdout=h, stderr=h, start_new_session=True)
             try:
-                code = p.wait(timeout=seconds)
-            except subprocess.TimeoutExpired:
-                code = None
+                code, end = None, time.monotonic() + seconds
+                while code is None and time.monotonic() < end:
+                    with contextlib.suppress(subprocess.TimeoutExpired):
+                        code = p.wait(timeout=min(LOOK, max(0.1, end - time.monotonic())))
+                    why = restarts.no_start(config) if code is None else None       # a halt, or the owner's down, ends it
+                    if why:
+                        raise Wrong("%s: the suite of %s was stopped, and is run again after it" % (why, name))
             finally:                             # what it left in the background too
                 with contextlib.suppress(ProcessLookupError):
                     os.killpg(p.pid, signal.SIGKILL)
