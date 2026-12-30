@@ -1621,7 +1621,7 @@ def install_release(argv, ctx, config, held):
     root_dirs = [lib_dir] + ([os.path.dirname(trigger_dir(config)), trigger_dir(config)] if trigger is not None else [])
     try:
         way, way_made = wayback.make_point(config, release, KIT, repos, root_files, root_dirs, hooks_path_of,
-                                           kit_changed=kit_changed + kit_added)
+                                           kit_changed=kit_changed + kit_added, first=first)
     except (RuntimeError, OSError) as problem:
         raise lib().Failed("the way back could not be made (%s); nothing has been written" % problem)
     if not way_made and (kit_changed or kit_added):      # one from before these changed: it holds no copy of them
@@ -1822,6 +1822,7 @@ def install_release(argv, ctx, config, held):
         wayback.stamp_installed(config)
         config.kit_release = release
         if first:                              # its last step reads it back, once the agents are there (together.step_release)
+            repairs_replaced(config, release, closes)      # a repair made while the list went on, when it is run again
             return
         try:
             verify([], ctx, config)

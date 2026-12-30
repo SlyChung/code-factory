@@ -3201,7 +3201,9 @@ def v2_0_0_reach():
                 "curl http://localhost:947[1-2]/", "curl http://localhost:[1-65535]/",
                 # the ninth: a ~ in a variable, and a folder the command goes to without saying
                 "D=~; cat $D/../other/shop/a.md", "D=~/x; cat $D/../../other/shop/a.md", "for d in ~/../*; do ls $d; done",
-                "pushd ../..; rg foo", "pushd ../.. && cat other/shop/a.md"):
+                "pushd ../..; rg foo", "pushd ../.. && cat other/shop/a.md",
+                # the tenth: the whole disk, by a loop or a variable
+                "for d in /*; do grep -r x $d; done", "for d in /*; do ls -R \"$d\"; done", "D='/*'; grep -r x $D"):
         B("reach: %s" % cmd, b, cmd, 2, "REACH", cwd=P(b), **at)
     for cmd in ("cat notes.md", "cat ../../otherwise/a.md", "ls %s" % SB, "curl http://localhost:9473/", "git status",
                 "echo other", "ls %s/till/**/*.md" % P(b), "ls ../builders/till/**/*.md", "curl http://example.invalid:9471/", "head -n 9471 notes.md",
@@ -3216,7 +3218,9 @@ def v2_0_0_reach():
                 "for p in 8000 8001; do curl -s http://localhost:$p/health; done", "psql \"postgres://$USER:$PASS@db/x\"",
                 "cat > till/run.sh <<'EOF'\n#!/bin/bash\ncd \"$(dirname \"$0\")/..\"\nmake\nEOF", "echo ${PWD##*/}",
                 "ls till | xargs -I{} cat till/{}", "curl http://localhost:80{80,81}/", "mkdir -p till/{a..c}",
-                "pushd till; ls -R; popd", "cd till && cat ../notes.md", "cat till/$(ls till | head -1)/a",
+                "pushd till; ls -R; popd", "jq -r '.a // empty' \"$F\"", "python3 -c \"print($X // 2)\"", "grep -n '//' notes.md",
+                "cat > till/b.js <<EOF\n// one\nx // $(date)\nEOF", "PATH=%s/bin:$PATH make" % SB, "export PATH=%s/bin:$PATH && make" % SB,
+                "cd till && cat ../notes.md", "cat till/$(ls till | head -1)/a",
                 "cat > till/a.html <<'EOF'\n%s\nEOF" % "\n".join("<div class=c%d>$class</div>" % n for n in range(520))):
         B("reach: as before: %s" % cmd, b, cmd, 0, cwd=P(b), **at)
     os.makedirs(P("vault/shelf"), exist_ok=True)              # one folder up is still the factory's, two up holds a closed path
@@ -3265,7 +3269,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_put_together)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3494
+CHECKS = 3503
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

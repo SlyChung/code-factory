@@ -178,3 +178,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30 part 6, K2, review 9: 6 findings, all fixed, each test failing first (6 checks of the fence, 3 tests). `cd ..` is no longer read as two
   folders up; a `~` in a variable, a bare `cd` and a `pushd` are followed. `put-together` undoes the owner's whole `factory down`, and no
   repair starts another agent while the list goes on. `factory check reach` follows a `..` inside a longer path.
+- 2026-12-30 part 6, K2, review 10: 7 findings, all fixed, each test failing first (9 checks of the fence, 1 test and 1 longer). The way back from a
+  first install goes to its end, and leaves the rooms and what is in them; `//` and a PATH are no longer refused, a loop over the whole
+  disk is; a repair an install wrote over leaves the record; no repair may change what asks `together`, `reachcheck` or `reach`.

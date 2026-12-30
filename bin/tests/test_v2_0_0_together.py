@@ -486,6 +486,28 @@ class TheList(Base):
                     with self.assertRaisesRegex(repair.Refused, "still being put together"):
                         restarts.judge(config, r, 1.0)
 
+    def test_the_way_back_of_the_first_install(self):
+        import wayback
+        config, kit = self.config(), os.path.join(self.tmp, "a kit")
+        together.first_folders(config)
+        os.makedirs(kit)
+        with open(os.path.join(kit, "a"), "w") as h:
+            h.write("1")
+        for words in (["init", "-q"], ["add", "a"], ["-c", "user.name=o", "-c", "user.email=o@example.invalid", "commit", "-qm", "a"]):
+            together.run(["git", "-C", kit] + words)
+        folder = wayback.make_point(config, "v9", kit, [], [], [], lambda d: None, **self.first)[0]
+        work, page = (os.path.join(config.root, *p) for p in (("dock", "pier", "a.py"), ("vault", "Home.md")))
+        for path in (work, page):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as h:
+                h.write("x")
+        together.git_as(config, config.vault_dir, "add", "Home.md")
+        together.git_as(config, config.vault_dir, "commit", "-qm", "a page")
+        wayback.restore(wayback.read_point(folder), folder, out=lambda *a: None)
+        self.assertTrue(os.path.isfile(work), "a room is not the install's to take away")
+        self.assertFalse(os.path.exists(page))
+    first = {"first": True}
+
     def test_the_way_back_waits_for_a_step(self):
         import restarts
         import wayback

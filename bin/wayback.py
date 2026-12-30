@@ -280,9 +280,10 @@ def take_away(point, path):
         os.remove(path)
 
 
-def make_point(config, release, kit, repos, root_files, root_dirs, hooks_path_of, kit_changed=()):
+def make_point(config, release, kit, repos, root_files, root_dirs, hooks_path_of, kit_changed=(), first=False):
     """Write the restore point unless one for this release is kept already (a run stopped part way, run again, keeps the
-    first). Refused when one from another install is kept. -> (folder, made now)."""
+    first). Refused when one from another install is kept. first: a factory being put together, whose agents' folders are made
+    after the install and not by it: going back leaves them, and what is worked on in them. -> (folder, made now)."""
     folder = point_dir(config)
     old = read_point(folder)
     if old is not None:
@@ -323,7 +324,7 @@ def make_point(config, release, kit, repos, root_files, root_dirs, hooks_path_of
     for stem, a in sorted(config.agents.items()):
         d = config.at_root(a["dir"])
         if not os.path.isdir(d):
-            absent.append(d)
+            absent += [] if first else [d]
             continue
         keep(os.path.join(d, "CLAUDE.md"), False)
         keep(os.path.join(d, ".claude"), True)
@@ -786,8 +787,9 @@ def restore(point, folder, out=print, lost=()):
     if point.get("vault_head"):
         vault, head = point["vault"], point["vault_head"]
         added = _git(vault, "diff", "--name-only", "--diff-filter=A", head, "HEAD").stdout.split("\n")
+        some = _git(vault, "ls-tree", head).stdout.strip()        # the vault's first commit holds nothing: nothing to put back
         r = _git(vault, "checkout", head, "--", ".")
-        if r.returncode != 0:
+        if r.returncode != 0 and some:
             raise RuntimeError("the vault's files at %s: %s" % (head[:12], r.stderr.strip()))
         added = [a for a in added if a]
         if added:

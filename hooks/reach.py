@@ -376,8 +376,9 @@ def judged(reach, command, folders, home, scan, expand):
                 some += expand(w)
             except Exception:                                # too many to work out: it is judged as it is written
                 pass
-    globs = {f for a in args + [p for w in unknown for p in [w] + WORDS.split(ADDRESS.sub("", w))] + [v for vs in given.values() for g in vs for v in filled(g, given)] if not re.search(r"\s", a)
-             for f in forms_of(a)} - ANYTHING     # a pattern of a command's, a loop's or a variable's, no prose
+    globs = {f for a in args + [p for w in unknown for p in [w] + [x for x in WORDS.split(ADDRESS.sub("", w)) if "/" in x]] if not re.search(r"\s", a)
+             for f in forms_of(a)} - ANYTHING     # a pattern of a command's, no prose
+    globs |= {f for vs in given.values() for g in vs for v in filled(g, given) if not re.search(r"\s", v) for f in forms_of(v)}       # a loop's, a variable's
     words = dict.fromkeys(args + [part for w in whole for part in [w] + WORDS.split(w) if part])
     forms = list(dict.fromkeys(f for w in words for f in forms_of(w)))
     if any(form.strip("/.") for form in forms):          # tar -C there, git -C there, pushd there: the rest is read from there too
@@ -385,12 +386,12 @@ def judged(reach, command, folders, home, scan, expand):
         gone = re.findall(r"\bcd\s+([^\s;&|()<>]+)", bare)                       # a cd's own folder is among `folders`: it is not gone to twice
         gone = {w for w in gone if len(re.findall(r"(?<![^\s;&|()<>])%s(?![^\s;&|()<>])" % re.escape(w), bare)) == gone.count(w) and
                 os.path.normpath(os.path.join(folders[0], w)) in folders}
-        bases = [p for p in dict.fromkeys(os.path.normpath(os.path.join(f, form)) for form in forms if form not in gone and form != "/" and "\0" not in form for f in folders)
+        bases = [p for p in dict.fromkeys(os.path.normpath(os.path.join(f, form)) for form in forms if form not in gone and form.strip("/") and "\0" not in form for f in folders)
                  if os.path.isdir(p) and (climbs or reach.held_below(os.path.realpath(p)))]          # from any other nothing is reached
         if len(bases) > BASES:
             raise TooWide("it names over %d folders" % BASES)
         named = [os.path.join(f, w) for w in (re.split(r"[$*?\[{]", part)[0].rpartition("/")[0] or "/" for whole_ in loose for part in
-                                              re.split(r"[=:,@]", ADDRESS.sub("", whole_)) if "/" in re.split(r"[$*?\[{]", part)[0]) for f in folders]
+                                              re.split(r"[=:,@]", ADDRESS.sub("", whole_)) if re.search(r"[$*?\[{]", part) and "/" in re.split(r"[$*?\[{]", part)[0]) for f in folders]
         for p in bases + folders[1:] + named if loose else []:           # a variable's value, or a part of it, may be all that is missing
             what = not under(os.path.normpath(p), folders[0]) and os.path.isdir(p) and reach.held_below(os.path.realpath(p))
             if what:
@@ -446,16 +447,18 @@ def down_refusal(reach, scan, bare, given, folders):
     asked = [(c.name, c.args, [c.cwd]) for c in getattr(scan, "commands", None) or [] if c.cwd]
     for part in re.split(r"[;&|\n()]+", bare):              # with a variable in it, as its values: the scanner leaves those out
         words = [re.sub(PWDS, ".", w) for w in part.split()]
+        said = set(words) - {v for w in words if "$" in w for v in filled(w, given)}
         while words and words[0] in ("do", "then", "else", "!", "{", "time", "sudo", "exec", "command", "env", "nohup"):
             words = words[1:]
         if words and any("$" in w for w in words[1:]) and "=" not in words[0]:
-            asked.append((os.path.basename(words[0]), [v for w in words[1:] for v in filled(w, given)], folders))
+            asked.append((os.path.basename(words[0]), [v + "/." if v in ANYTHING and v not in said else v for w in words[1:] for v in filled(w, given)],
+                          folders))
     for name, args, bases in asked:
         if name == "git" and {"grep", "archive"} & set(args):       # the whole of where it runs, or what is named after --
             args = args[args.index("--") + 1:] if "--" in args[:-1] else args + ["."]
         elif only_looks(name, args):
             continue
-        for form in (f for a in args for f in forms_of(a) if f not in ("", "/") and f not in ANYTHING and "\0" not in f):
+        for form in (f for a in args for f in forms_of(a) if f.strip("/") and f not in ANYTHING and "\0" not in f):
             for base in bases:
                 p = os.path.join(base, form)
                 for n, got in enumerate(glob.iglob(p) if any(c in form for c in "*?[") else [p]):
