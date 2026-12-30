@@ -925,6 +925,17 @@ class TheTrackerFails(Delivered):
         self.look(NOW + 4 * LOOK)
         self.assertEqual((self.state("d2"), len(self.letters())), ("filed", 2))
 
+    def test_one_opened_again_between_two_looks_brings_another_text_too(self):
+        self.task()
+        self.look()
+        self.says("took", "d1", kind="vault")
+        self.look(NOW + LOOK)
+        self.assertEqual((self.state(), self.far.tasks[0]["done"]), ("closed", True))
+        self.far.tasks[0].update(done=False, notes="at ten, then")
+        for n in range(2, 6):
+            self.look(NOW + n * LOOK)
+        self.assertEqual((self.state("d2"), len(self.letters())), ("filed", 2))
+
     def test_another_tracker_s_task_of_the_same_id_is_another_document(self):
         for afresh in (False, True):
             with self.subTest(afresh=afresh):

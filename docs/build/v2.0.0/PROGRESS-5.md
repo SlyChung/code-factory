@@ -246,3 +246,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30 K2 and K4, the ninth review: 4 findings, all real, fixed; 4 tests fail on the commit before (1 of 43, 3 of 77). The vault's
   refusal reaches the owner after a change of tracker too; a kit line that changes while a post is unanswered loses no notice; each change to
   a document held is told with its new mark, which `factory desk jobs` prints; one trouble told in other words is one notice.
+- 2026-12-30 K4, 510 random orders of events (edits, a task closed and opened, answers lost, halts, a change of tracker, the vault's and the
+  owner's words), a script outside the kit: one fault, fixed, 1 test of 78 fails on the commit before: a task opened again between two looks
+  brings another text too. Afterwards none in 180 more.

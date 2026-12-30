@@ -557,6 +557,10 @@ def look(config, session, clock):
                     d["state"] = d.pop("prior")
                 else:
                     d["again"] = True             # opened again: another text is another delivery
+            elif d["state"] == "closed" and not d.get("again"):
+                d["still"] = (d.get("still") or 0) + 1       # a list may lag behind a close, but not for long: opened
+                if d["still"] >= SILENT:                     # again between two looks
+                    d.update(again=True, still=None)
             if d["state"] == "new":
                 d.update(title=_one_line(row["title"]), by=_one_line(row["by"]))
         there = {str(row["id"]): row for row in rows}
