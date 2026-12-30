@@ -924,8 +924,8 @@ def _step(config, session, did, row, clock):
     if state in ("new", "held", "accepted", "unread", "refused", "declined") or d.get("again"):
         try:
             data = tracker.fetch(config, session, d["id"])
-            if state == "new" and tracker.is_own(config, row, data):
-                _now(config, did, state, state="gone")
+            if was in ("new", None) and tracker.is_own(config, row, data):       # never judged yet, though it may have been unread
+                _now(config, did, state, state="gone", prior=None, why=None, silent=None)
                 return None
             if _blank(data, _lines(read(config))):
                 raise tracker.Refused("it holds no document")

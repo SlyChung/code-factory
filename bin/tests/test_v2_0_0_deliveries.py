@@ -5,6 +5,7 @@ wrong with its form, and the task is closed or goes back. Nothing in it reaches 
 
     python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_deliveries.py'
 """
+import contextlib
 import hashlib
 import os
 import shutil
@@ -1135,9 +1136,9 @@ class AnotherAgents(Delivered):
     def test_nor_is_one_that_was_up_for_a_month_or_from_before_afresh_or_a_line_of_progress(self):
         self.desk_table, day = "", 24 * 60 * MIN
         wide = trackers.INBOX.replace('args = { label = "for-the-vault" }', "args = {}")
-        for case in ("a month", "afresh", "progress", "progress as a title"):
+        for case in ("a month", "afresh", "progress", "progress as a title", "progress not read at first"):
             with self.subTest(case=case):
-                line = '"Progress", notes = "{{text}}"' if case == "progress" else '"{{text}}"'
+                line = '"Progress", notes = "{{text}}"' if case != "progress as a title" else '"{{text}}"'
                 tables = trackers.SETTINGS if not case.startswith("progress") else trackers.SETTINGS.replace(
                     'tool = "log"\nargs = {{ text = "{{text}}" }}', 'tool = "add_task"\nargs = {{ title = %s }}' % line)
                 with mock.patch.object(trackers, "SETTINGS", tables):
@@ -1156,8 +1157,12 @@ class AnotherAgents(Delivered):
                         self.T.want_progress(self.config(), case, "The store is under way.", NOW)
                     else:
                         self.T.want_notice(self.config(), "x1", "Which clock?", "One of two.", NOW)
-                    self.look()
-                    self.assertEqual(len(self.far.tasks), 1)
+                    with mock.patch.object(self.T, "fetch", side_effect=self.T.Refused("no")) if case.endswith("first") else contextlib.nullcontext():
+                        self.look()
+                    if case.endswith("first"):
+                        self.assertEqual(self.state(), "unread")
+                    else:
+                        self.assertEqual(len(self.far.tasks), 1)
                     for n in (1, 40, 41):
                         if case == "a month" and n == 40:
                             self.T.want_notice(self.config(), "x2", "Which door?", "One of three.", NOW + 39 * day)

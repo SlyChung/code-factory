@@ -378,3 +378,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   closed before: his edit could be lost); a title makes no line of its own in a letter, whatever a reader takes for one. 3 new tests
   and 1 changed, each failing on the code before. Desk 73, deliveries 118, answers 45, the MCP server's 118, tracker 187, halt
   clocks 16, all passed.
+- 2026-12-30 K2 and K4, the thirty-sixth review: 1 finding, real and fixed. A post of the kit's own that could not be read at first is
+  still known for one once it is. 1 test with one more case, failing on the code before. Deliveries 118, all passed.
