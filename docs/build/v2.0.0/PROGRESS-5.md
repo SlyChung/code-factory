@@ -249,3 +249,9 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30 K4, 510 random orders of events (edits, a task closed and opened, answers lost, halts, a change of tracker, the vault's and the
   owner's words), a script outside the kit: one fault, fixed, 1 test of 78 fails on the commit before: a task opened again between two looks
   brings another text too. Afterwards none in 180 more.
+- 2026-12-30 K2 and K4, a quick run of 11d39021: 10,774 run, 10,768 passed, 1 failed, 5 skipped (the same five). The one: a week's wait was
+  not on the list of clocks that go on in a halt; listed, with why.
+- 2026-12-30 K2 and K4, the tenth review: 4 findings, all real, fixed; 16 tests fail on the commit before (2 of 45, 14 of 81, most for want of the
+  record's new `mark`). One document answered "busy" holds up no other; a held document's mark is random, so no other text can be made for
+  a yes; a task given to another agent is not told as finished again; two of the vault's questions of one title are two notices. 330 more
+  random orders of events: one flagged, and it was a notice mailed as it should be.

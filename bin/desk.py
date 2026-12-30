@@ -29,6 +29,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import sys
 import time
 
@@ -52,7 +53,6 @@ READ = 15 * 60                           # and go before that with the next docu
 CLOSES = 5                               # a task the tracker will not close is his after this many
 YES, NO = "Deliver it to the vault", "Do not deliver it"
 DOCUMENT = "document.md"
-MARK = 8                                 # characters of a document's digest that name its text to the owner
 FIGURE_RE = re.compile(r"\d+(?:[.,:]\d+)*")
 
 
@@ -118,12 +118,16 @@ def _dashboard(config):
 def _asked(config):
     import owneranswers
     out, dash = [], _dashboard(config)
-    for r in owneranswers.on_board(config, letters=True) + owneranswers.in_vault(config, his=True):
+    rows = owneranswers.on_board(config, letters=True) + owneranswers.in_vault(config, his=True)
+    for r in rows:
         at = ("in Mail on the factory's dashboard" if dash else "with a reply to its letter in your factory mailbox") if r.get("letter") else (
             "on the factory's dashboard: Board, under To answer" if dash else
             "in your own terminal: factory board %s %s \"<your answer>\"" % (
                 "gap answer" if r["kind"] == "gap" else "answer", r["id"]) if r["kind"] != "vault" else "with a letter to the vault")
-        out.append(_item("%s %s" % (r["kind"], r["id"]), r["kind"], r["id"], r["text"], why=r["why"], holds=r["holds"],
+        goal = r["holds"][0] if r["kind"] == "vault" and r["holds"] else None      # two goals may each have a note of one title
+        twice = goal and len([x for x in rows if x["kind"] == "vault" and x["id"] == r["id"]]) > 1
+        name = "%s (%s)" % (r["id"], goal) if twice else r["id"]
+        out.append(_item("%s %s" % (r["kind"], "%s/%s" % (goal, r["id"]) if goal else r["id"]), r["kind"], name, r["text"], why=r["why"], holds=r["holds"],
                          default=r["default"], choices=r["choices"], by=r["by"], where=at))
     return out
 
@@ -157,8 +161,8 @@ def _held_documents(config, got, inside=False):
         if d["state"] == "held":
             out.append(_item("delivery " + did, "delivery", did, "%s, waits%s. It goes to the vault as a request of yours for the spec "
                              "only if you say so." % (about, ", changed since you were asked" if d.get("changed") else ""), plain=True,
-                             mark=d["digest"][:MARK], choices=[YES, NO], where="%sin your own terminal: factory desk accept %s %s (or decline)" % (
-                                 "on the factory's dashboard, or " if _dashboard(config) else "", did, d["digest"][:MARK]), title="A document for the vault waits for your word"))
+                             mark=d["mark"], choices=[YES, NO], where="%sin your own terminal: factory desk accept %s %s (or decline)" % (
+                                 "on the factory's dashboard, or " if _dashboard(config) else "", did, d["mark"]), title="A document for the vault waits for your word"))
         elif d["state"] == "unread":
             out.append(_item("delivery " + did, "delivery", did, "%s, could not be taken whole: %s. It was not delivered; the kit "
                              "looks at it again." % (about, d.get("why")), plain=True, where="on the task itself",
@@ -234,7 +238,8 @@ def standing(rec, told):
     """The board's own figures: {goals finished, phases closed, tasks done since they were last told, under way, next, the
     open phases}, each a name with its title."""
     import closing
-    s = closing.of(rec)
+    s, now = closing.of(rec), rec.known().now
+    told = dict(told, **{k: [now(x) for x in told[k]] for k in ("goals", "tasks") if k in told})      # one renamed is the same one
     ids = lambda d: sorted(d, key=naming.sort_key)  # noqa: E731
     away = {t for t, item in rec.tasks.items() if item.get("left")}      # dropped, merged or moved: not finished, not to do
     done = [t for t in ids(rec.tasks) if s.done(t) and t not in away]
@@ -596,20 +601,18 @@ def look(config, session, clock):
             if d["state"] in ("closed", "gone", "declined", "replaced"):
                 with contextlib.suppress(FileNotFoundError):
                     os.unlink(_doc_path(config, did))
-        todo.sort(key=lambda did: got["deliveries"][did].get("lost") or 0)      # one that never answers goes last
+        todo.sort(key=lambda did: got["deliveries"][did].get("tried") or 0)     # a pass cut short begins the next with the rest
     for did in todo:
         if tracker._halted(config):               # the owner's halt, while this pass was under way
             break
+        with record(config) as got:
+            got["deliveries"][did]["tried"] = clock()
         try:
             line = _step(config, session, did, there.get(read(config)["deliveries"][did]["ref"]), clock)
-        except tracker.Lost as why:
-            with record(config) as got:
-                got["deliveries"][did]["lost"] = clock()
+        except tracker.Trouble as why:
             if tracker._is_down(why):
                 raise
             line = "not known yet: %s" % why
-        except tracker.Trouble:
-            raise
         except Exception as fault_:                # the kit's own with this one: no other waits on it
             broke = type(fault_).__name__
             line = "the kit failed on it (%s)" % broke
@@ -722,7 +725,7 @@ def _step(config, session, did, row, clock):
         _put(_doc_path(config, did), data)
         if not _now(config, did, state, state="deliver" if mine or yes else "held", digest=sha, size=len(data), by=by, title=title, why=None,
                     said=None, words=None, package=None, let_in=yes and not mine or None, prior=None, silent=None, again=None, order=None, made=None, tries=None, sent=None,
-                    held=None if mine or yes else clock(), changed=True if not mine and not yes and was in ("held", "accepted") else None):
+                    held=None if mine or yes else clock(), mark=None if mine or yes else secrets.token_hex(4), changed=True if not mine and not yes and was in ("held", "accepted") else None):
             return None                           # he answered meanwhile: seen to at the next look
         if not (mine or yes):
             return "held: posted by %s" % (by or "no one the tracker names")
@@ -914,13 +917,14 @@ def refuse(config, did, words, now):
 
 
 def answer(config, did, yes, now, since=None, mark=None):
-    """The owner's word on a document held, as he read it: since, when that text was held; mark, the start of its digest.
+    """The owner's word on a document held, as he read it: since, when that text was held; mark, what its notice calls
+    it, made afresh for each text, so that nobody can write another text for a yes to this one.
     Raises Refused."""
     if not tracker._delivers(config):
         raise Refused("factory.toml names no tracker that delivers documents now: put its tables back first")
     with record(config) as got:
         d = _delivery(got, did, "held")
-        if since not in (None, d.get("held")) or mark is not None and mark != d["digest"][:MARK]:
+        if since not in (None, d.get("held")) or mark is not None and mark != d["mark"]:
             raise Refused("%s is not the document you were asked about: it was changed since. Read it again, then answer" % did)
         d.update(state="accepted" if yes else "declined", answered=now)
         d.pop("changed", None)
@@ -933,14 +937,14 @@ def held(config):
         got = read(config)
     except (OSError, ValueError):
         return []
-    return [dict(i, since=got["deliveries"][i["name"]].get("held"), mark=got["deliveries"][i["name"]]["digest"][:MARK])
+    return [dict(i, since=got["deliveries"][i["name"]].get("held"), mark=got["deliveries"][i["name"]]["mark"])
             for i in _held_documents(config, got, inside=True) if i["choices"]]
 
 
 def _theirs(why):
-    """Whether it is the tracker that does not work, so that the whole pass waits; a call of one delivery refused, whatever
-    the status it is refused with, holds up no other."""
-    return not isinstance(why, (tracker.Refused, tracker.Lost)) and tracker._is_down(why)
+    """Whether it is surely the tracker that does not work: it cannot be reached, or does not take the key. Any other
+    trouble may be this one delivery's, so it is counted (_silent)."""
+    return not isinstance(why, (tracker.Refused, tracker.Lost)) and tracker._is_down(why) and why.status in (None, 401)
 
 
 def _silent(config, did, was, d, why):
@@ -992,7 +996,7 @@ def _send_back(config, session, did, d):
             tracker.ask(config, session, op, {"id": d["id"], "line": line})
             said = True
         except tracker.Trouble as why:
-            if _theirs(why):
+            if _theirs(why) or not isinstance(why, tracker.Lost) and _silent(config, did, "refusing", d, why):
                 raise
             # he is told by a notice instead; a comment that may be there is not sent twice
     _now(config, did, "refusing", state="refused", said=said or None)
@@ -1070,7 +1074,7 @@ def run(argv, config, kind, now, out=print):
         for did, d in got["deliveries"].items() if kind != "desk" else ():
             if kind is None or d.get("package") and d["state"] in HAS:      # the vault: what it was sent, and no stranger's title
                 out("%s, \"%s\": %s%s" % (did, d.get("title") or "no title", WORDS[d["state"]],
-                                         "; its mark is %s" % d["digest"][:MARK] if d["state"] == "held" else ""))
+                                         "; its mark is %s" % d["mark"] if d["state"] == "held" else ""))
     elif name == "notice":
         notice(config, rest[0], opts["--title"], opts["--text"], now)
         out("%s: taken" % rest[0])

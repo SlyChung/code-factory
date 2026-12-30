@@ -110,7 +110,7 @@ class Answers(unittest.TestCase):
         with open(self.config.path, "a") as h:                # the tracker is set while the monitor runs
             h.write(trackers.SETTINGS.format(port=1, more="", find="") + trackers.INBOX)
         with desk.record(self.config) as got:
-            got["deliveries"]["d1"] = {"ref": "T-1", "id": "T-1", "state": "held", "title": "A door", "by": None, "digest": "ab" * 32,
+            got["deliveries"]["d1"] = {"ref": "T-1", "id": "T-1", "state": "held", "title": "A door", "by": None, "digest": "ab" * 32, "mark": "abababab",
                                        "held": NOW, "at": NOW}
         _, doc = self.h.get_json("/api/answers")
         row = doc["items"][0]

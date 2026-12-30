@@ -203,6 +203,14 @@ class OneNoticeAThing(Desk):
             T.flush(c, NOW + 2 * HOUR + n * 40 * MIN)
         self.assertEqual([n.split("\n")[0] for _, n in self.cards()], ["Holds up: a, b, c."])
 
+    def test_two_of_the_vaults_questions_of_one_title_are_two_notices(self):
+        for goal in ("p1-clock1", "p1-door"):
+            os.makedirs(os.path.join(self.vault, "Questions", goal), exist_ok=True)
+            with open(os.path.join(self.vault, "Questions", goal, "Which zone.md"), "w") as h:
+                h.write(A.NOTE.split("default::")[0])
+        mine = {k: i["name"] for k, i in self.D.items(self.config(), self.D.read(self.config())).items() if "Which zone" in k}
+        self.assertEqual(mine, {"vault p1-clock1/Which zone": "Which zone (p1-clock1)", "vault p1-door/Which zone": "Which zone (p1-door)"})
+
     def test_a_question_the_vault_settles_itself_is_not_his(self):
         self.note()
         self.turn()
@@ -519,6 +527,13 @@ class Progress(Desk):
         now_ = self.D.standing(self.rec(), {"goals": [], "tasks": [], "phases": []})
         self.assertNotIn("p1-t2-builders", repr(now_["done"]) + repr(now_["next"]) + repr(now_["under way"]))
         self.assertRegex(now_["phases"][0], "phase 1: 0 of ")
+
+    def test_a_task_given_to_another_agent_is_not_told_again(self):
+        rec = self.rec()
+        rec.tasks["p1-t2-masons"] = dict(rec.tasks.pop("p1-t2-builders"), front=dict(self.rec().tasks["p1-t2-builders"]["front"], state="done", status="done"))
+        told = lambda name: self.D.standing(rec, {"goals": [], "tasks": [name], "phases": []})["done"]  # noqa: E731
+        self.assertIn("p1-t2-masons", repr(told("p1-t9-builders")))
+        self.assertNotIn("p1-t2-masons", repr(told("p1-t2-builders")))
 
     def test_a_goal_finished_a_second_time_is_told_again(self):
         self.turn()

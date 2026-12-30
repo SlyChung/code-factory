@@ -73,7 +73,7 @@ class Delivered(K.Desk):
         return self.D.read(self.config())["deliveries"][did]["state"]
 
     def mark(self, did="d1"):
-        return self.D.read(self.config())["deliveries"][did]["digest"][:8]
+        return self.D.read(self.config())["deliveries"][did]["mark"]
 
     def notices(self):
         return [n for n in self.cards() if "d1" in n[0]]
@@ -453,6 +453,38 @@ class TheVaultsWord(Delivered):
             self.look(NOW + LOOK)
         self.assertEqual((self.state(), self.state("d2")), ("unread", "filed"))
 
+    def test_a_tracker_that_takes_five_calls_a_look_gets_to_each_in_the_end(self):
+        for n in range(5):
+            self.task(text="from another %d" % n, by="A Stranger")
+        self.look()
+        self.task()
+        real, calls = self.D.tracker.fetch, []
+
+        def fetch(config, session, ref):
+            calls.append(ref)
+            if len(calls) > 5:
+                raise self.D.tracker.Down("it answered HTTP 429", status=429)
+            return real(config, session, ref)
+        with mock.patch.object(self.D.tracker, "fetch", fetch):
+            for n in (1, 2):
+                del calls[:]
+                self.look(NOW + n * LOOK)
+        self.assertEqual(self.state("d6"), "filed")
+
+    def test_one_that_is_always_too_busy_is_told_and_holds_up_no_other(self):
+        self.task()
+        self.task(text="the second")
+        real = self.D.tracker.fetch
+
+        def fetch(config, session, ref):
+            if ref == "T-1":
+                raise self.D.tracker.Down("it answered HTTP 503", status=503)
+            return real(config, session, ref)
+        with mock.patch.object(self.D.tracker, "fetch", fetch):
+            for n in range(6):
+                self.look(NOW + n * LOOK)
+        self.assertEqual((self.state(), self.state("d2")), ("unread", "filed"))
+
     def test_one_the_key_may_not_close_is_his_and_holds_up_no_other(self):
         self.task()
         self.look()
@@ -726,6 +758,16 @@ class AnotherAgents(Delivered):
             after = self.D.items(self.config(), self.D.read(self.config()))["delivery d1"]
             self.assertNotEqual(self.D.digest(before), self.D.digest(after))
             self.assertIn("its mark is " + self.mark(), self.says("jobs", kind=None))
+
+    def test_the_mark_is_not_to_be_worked_out_from_the_text(self):
+        self.task(by="A Stranger")
+        self.look()
+        first = self.mark()
+        self.assertNotIn(first, hashlib.sha256(DOC.encode()).hexdigest())
+        for n, text in enumerate(("another", DOC)):
+            self.far.tasks[0]["notes"] = text
+            self.look(NOW + (n + 1) * LOOK)
+        self.assertNotEqual(self.mark(), first, "made afresh each time a text is held")
 
     def test_changed_after_he_was_asked_it_is_held_again(self):
         self.task(by="A Stranger")
