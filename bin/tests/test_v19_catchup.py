@@ -36,7 +36,7 @@ class Install(C.Factory):
         for release in self.POINTS:
             self.assertNotEqual(titled[release].strip(), release, "%s has its CHANGELOG line" % release)
         lines = self.plan_lines(out)
-        self.assertFalse([w for _, _, w, _ in lines if "v18.6" in w], "v18.6 has no manifest: nothing in its name")
+        self.assertFalse([w for _, _, w, _ in lines if "v2.18.6" in w], "v2.18.6 has no manifest: nothing in its name")
 
         # (2) the merged window: each charter once; the files the kit gives whole, each type's, from every release
         charters = [(s, p) for s, p, _, _ in lines if p.endswith("CLAUDE.md")]
@@ -46,9 +46,9 @@ class Install(C.Factory):
         window = {(s, p) for s, p, _, done in lines if not done}
         for stem, rel in (("keeper", "vault/.claude/agents/scribe.md"), ("keeper", "vault/.claude/agents/mail-clerk.md"),
                           ("keeper", "vault/.claude/skills/gap-hunt/SKILL.md")):
-            self.assertIn((stem, rel), window, "the vault's workers (v18.3) and its skill (v18.4): %s" % rel)
+            self.assertIn((stem, rel), window, "the vault's workers (v2.18.3) and its skill (v2.18.4): %s" % rel)
         for stem in C.TRADES:
-            self.assertIn((stem, "%s/.claude/agents/implementation.md" % stem), window, "v18.4's subagent: " + stem)
+            self.assertIn((stem, "%s/.claude/agents/implementation.md" % stem), window, "v2.18.4's subagent: " + stem)
         self.assertFalse([p for s, p in window if p.endswith("settings.json")], "no settings in the window: (3)")
 
         # (3) the install wrote every agent's settings itself, as `factory apply settings` would, record and all
@@ -62,7 +62,7 @@ class Install(C.Factory):
         vault = self.settings_of("keeper")
         allow = vault.get("permissions", {}).get("allow", [])
         for worker in ("Agent(scribe)", "Agent(mail-clerk)"):
-            self.assertIn(worker, allow, "v18.3's allow line")
+            self.assertIn(worker, allow, "v2.18.3's allow line")
         asked = self.settings_hooks()
         self.assertTrue(asked, "the walk asks for settings hooks")
         for stem, kind in C.LIVE.items():        # v19.3 (K1): as above
@@ -71,20 +71,18 @@ class Install(C.Factory):
                       if any("permission_record/record.py" in x.get("command", "") for en in entries for x in en["hooks"])}
             self.assertLessEqual(asked[kind], events, "%s: every permission hook the walk asks for, each event" % stem)
             self.assertTrue(any("compact_record" in x.get("command", "") for en in hooks.get("PostCompact", [])
-                                for x in en["hooks"]), "%s: v17's PostCompact hook kept" % stem)
+                                for x in en["hooks"]), "%s: v2.17.0's PostCompact hook kept" % stem)
 
-        # (4) the vault: one `a vault update` letter per release in the walk, in order, none a notice
+        # (4) the vault: one `a vault update` letter naming each release in the walk, in order, no notice
         import mailclosed
         box = self.P("correspondence/keeper")
         upgrades = sorted(n for n in os.listdir(box) if "-factory-upgrade-" in n)
-        self.assertEqual([re.sub(r"^\d\d-", "", n.split("-factory-upgrade-", 1)[1]) for n in upgrades],
-                         ["%s.md" % r.replace(".", "-") for r in self.walk], "one per release, in walk order by name")
-        for name, release in zip(upgrades, self.walk):
-            with open(os.path.join(box, name)) as h:
-                text = h.read()
-            self.assertRegex(text, r"(?m)^\*\*Asking for:\*\* a vault update")
-            self.assertRegex(text, r"factory: %s \|" % re.escape(release))
-            self.assertFalse(mailclosed.is_notice(os.path.join(box, name)), name)
+        self.assertEqual(len(upgrades), 1, "one letter for the walk")
+        with open(os.path.join(box, upgrades[0])) as h:
+            text = h.read()
+        self.assertRegex(text, r"(?m)^\*\*Asking for:\*\* a vault update")
+        self.assertEqual(re.findall(r"factory: (v[0-9.]+) \|", text), self.walk)
+        self.assertFalse(mailclosed.is_notice(os.path.join(box, upgrades[0])))
         # ... and none counted as a hold on an order or a letter owed: the owed letters the holds and the Board read
         import taskholds
         owed, waiting = taskholds.inputs(self.config(), __import__("time").time())
@@ -102,7 +100,7 @@ class Install(C.Factory):
         self.assertEqual(len(self.records()), len(got), "a second verify writes no second line")
 
         # (1, last, K3) v19's own line, from its CHANGELOG entry
-        self.assertTrue(titled[self.TARGET].startswith("The release the first factory installs, carrying v18.1"),
+        self.assertTrue(titled[self.TARGET].startswith("The release the first factory installs, carrying v2.18.1"),
                         titled[self.TARGET])
 
     def settings_hooks(self):
@@ -166,9 +164,10 @@ class AfterInstall(C.Running):
         self.assertEqual(stages, want, "an order's number in capitals and in small letters is one order")
         placed = [l for l in self.out.splitlines() if "work orders in flight:" in l]
         self.assertEqual(len(placed), 1, self.out)
-        self.assertEqual([l for l in self.out.splitlines() if "the orchestrator places" in l],
-                         ["  p1-t23-%s-work the orchestrator places (factory order place), once: 2026-11-27-smiths-%s-done.md "
-                          "has no Order, Stage and Commit lines the kit can read" % (wo(564), wo(564))])
+        self.assertEqual([l for l in self.out.splitlines() if "no stage the kit can read" in l],
+                         ["  p1-t23-%s-work (p1-t23-builders, smiths): no stage the kit can read (2026-11-27-smiths-%s-done.md "
+                          "has no Order, Stage and Commit lines the kit can read); the board takes it as new, and the kit's "
+                          "first pass opens it on smiths' job list, or holds it on what it waits for" % (wo(564), wo(564))])
         resume = [l for l in self.out.splitlines() if "tasks claimed with no work order" in l]
         self.assertEqual(len(resume), 1, self.out)
         self.assertIn("claimed with no work order: p1-t26-builders (", resume[0],
@@ -299,7 +298,7 @@ class AfterInstall(C.Running):
                       said[0]["what"], "its own goal, the gauge's, named")
         self.assertNotIn("p1-t40-builders", floor.to_resume(self.config))
         self.assertNotIn("orders@p1-t40-builders", [j["id"] for j in floor.planner_jobs(self.config, self.now)],
-                         "not on the planner's list (v19.3, K1: the orchestrator's was)")
+                         "not on the planner's list (v2.19.3, K1: the orchestrator's was)")
 
     # ------------------------------------------------------------ (9, 13) held orders; the script's letters
     def test_9_held_orders_and_13_the_script_s_letters(self):

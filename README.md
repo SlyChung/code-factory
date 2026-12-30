@@ -27,7 +27,7 @@ your own Claude Code account, with no hosted service.
 - **trades** build, one per crew of repositories, through their own subagents.
 - an **inspector** accepts the tests before any code, reruns them on every merge, and alone calls a task done.
 - a **millwright**, idle until needed, installs kit releases and diagnoses faults.
-- a **desk**, if wanted, words what you read on [your tracker](docs/tracker.md).
+- a **desk**, optional, words [your tracker](docs/tracker.md)'s notices.
 
 **The kit holds the floor.** It moves each order through its statuses on the agents' board commands, sets each
 task's state, and clears each agent for the next job on its list
@@ -99,7 +99,7 @@ unless a setting says otherwise, with no default password: the
 | `hooks/` | the write fence, the read hook, the usage gate, the inbox drain, the page-size check |
 | `bin/` | `factory` and the scripts behind it |
 | `testing/` | the pytest plugin that ties each test to the requirement it proves |
-| `upgrades/` | each release's changes to agents' files |
+| `upgrades/` | changes to agents' files, a release each, after v2.0.0 |
 | `docs/` | the field guide, the architecture; `docs/build/`, the build record |
 
 ## How it is built

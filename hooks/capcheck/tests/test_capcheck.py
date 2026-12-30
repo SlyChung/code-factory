@@ -86,6 +86,13 @@ class TestCaps(CapCase):
         self.page("01 Method/.git/x.md", 5000)
         self.assertEqual(self.run_check()[0], 0)
 
+    def test_the_rows_of_the_list_of_old_tags_are_not_counted(self):
+        rows = "| Old tag | Requirement |\n| --- | --- |\n" + "".join("| p1-t%d-r1 | clock-commits-r%d |\n" % (n, n) for n in range(400))
+        self.page("Board/Old tags.md", rows)
+        self.assertEqual(self.run_check()[0], 0)
+        self.page("Board/Old tags.md", text(201) + "\n" + rows)
+        self.assertIn("live page      201 > 200  Board/Old tags.md", self.run_check()[1])
+
     def test_index_holds_links_only(self):
         self.page("00 Meta/Index.md", "---\ntitle: x\n---\n# Index\n- [[a]]\n\none\ntwo\nthree\nfour\nfive\n")
         code, out = self.run_check()

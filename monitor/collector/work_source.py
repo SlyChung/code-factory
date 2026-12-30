@@ -217,6 +217,7 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
     Health (v21.2, K3)."""
     import board
     import closing
+    import projectversion
     import score
     import unplanned
     import work_lists
@@ -258,7 +259,10 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
         state = board.task_state(rec, tid) or (rec.tasks[tid].get("front") or {}).get("state")
         if _met(r) or state == "done":
             return True
+        if board.specreqs.is_removed(r):        # v2.0.0 (K4): the spec dropped it: its tests are retired, or it had none
+            return closing.finished(rec, tid, r)
         return any(o["status"] == "done" and o.get("kind") in PROVES and r["id"] in (o.get("covers") or [])
+                   and _n(o["id"]) > r.get("past", -1)          # v2.0.0 (K4): the spec changed it since
                    for o in by_task.get(tid, []))
 
     def counts_of(orders):
@@ -304,9 +308,10 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
         front = t.get("front") or {}
         if by_task.get(tid) or front.get("state") in ("done", "proposed done"):
             return None
-        reqs = _requirements(t)
-        if reqs and all(_met(r) for r in reqs):
-            return {"when": "never", "why": "every requirement is already true in the code"}
+        import floor
+        if floor.all_met(t):
+            return {"when": "never", "why": "every requirement is already true in the code" + (
+                "" if all(_met(r) for r in _requirements(t)) else ", or dropped by the spec")}
         if tid in planner_jobs:
             return {"when": "now", "why": "on the planner's list"}
         phase = task_phase(tid)
@@ -318,8 +323,7 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
         waits = [_link_target(w) for w in front.get("waits_for") or [] if not str(w).startswith("setup:")]
         if waits:
             return {"when": "waits", "why": "when the last orders of %s are picked" % ", ".join(waits)}
-        import floor
-        if floor.no_orders_for(t):
+        if floor.no_orders_for(t, rec):
             return {"when": "chore", "why": "the %s's chore: no work orders are written for it" % front["component"]}
         return {"when": "later", "why": "not on the planner's list yet"}       # the review of #47 (data 6)
 
@@ -416,6 +420,11 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
             "verdicts": {"confirmed": conf, "denied": den, "denied_share": (den / (conf + den)) if conf + den else None},
             "oldest_on_you": max((holds[o["id"]]["age"] or 0 for o in orders if holds.get(o["id"])
                                   and holds[o["id"]]["kind"] in ON_YOU), default=None)})
+    start = getattr(config, "version", None) or "0.0.0"      # v2.0.0 (part 1, K7): the project's version, and each phase's
+    has, will = projectversion.of_phases(rec), projectversion.coming(
+        rec, start, [p["number"] for p in phases_out if p["state"] != "finished"])
+    for p in phases_out:
+        p["version"], p["will_make"] = has.get(p["number"]), will.get(p["number"])
     open_phase = next((p["number"] for p in phases_out if p["state"] == "open"), None)
     finished = {p["number"] for p in phases_out if p["state"] == "finished"}
 
@@ -467,7 +476,7 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
         elif (h.get("age") or 0) > limit:
             summary["past_limit"]["you" if h["kind"] in ON_YOU else "others"].append(oid)
 
-    return {"now": now, "open_phase": open_phase, "phases": phases_out, "goals": goals_out, "tasks": tasks_out,
+    return {"now": now, "version": projectversion.newest(rec, start), "open_phase": open_phase, "phases": phases_out, "goals": goals_out, "tasks": tasks_out,
             "orders": orders_out, "agents": agents_out, "week": week, "summary": summary,
             "held_limit_hours": held_limit_hours,
             "unplanned": unplanned_doc(rec, log, now, tasks_out, open_phase, phases_out),
@@ -722,13 +731,9 @@ def first_denial(o):
 
 
 def _subagents_from(upgrades):
-    """the second review of #47 (data 5c): the day of the first upgrade to v19.4 or later, which records subagent runs"""
-    def version(v):
-        try:
-            return tuple(int(x) for x in str(v).lstrip("v").split("."))
-        except ValueError:
-            return ()
-    days = sorted(u.get("day") for u in upgrades or [] if u.get("day") and version(u.get("version")) >= (19, 4))
+    """the second review of #47 (data 5c): the day of the factory's first install: every release of three numbers records subagent
+    runs (v2.0.0, K6)"""
+    days = sorted(u.get("day") for u in upgrades or [] if u.get("day") and naming.version_key(str(u.get("version") or "").lstrip("v")))
     return days[0] if days else None
 
 

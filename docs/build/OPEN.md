@@ -350,7 +350,68 @@ K2 and K3, the names:
 - **The commit hook refuses an order's number alone, and lets a message with no order pass.** The fence checks a new letter's name
   only in another agent's mailbox, not in a broadcast.
 - **`wo_prefix` is no setting any more:** an order is `wo<n>` in every factory.
-- **The code that turns a first-generation board into a record stays** until K6 refuses such an install.
+- **The code that turns a board of notes into a record stays,** though no install meets a first-generation board now (K6): a new
+  factory's first install makes its empty record by it, and part 6's take-in may read an older board with it.
+
+K4 and K5, tests and the spec:
+
+- **A task holds a spec requirement's ID and no words.** A change of the spec reaches its orders and the screens by itself; each order
+  keeps which words its tests were accepted on, and one met on other words is owed again.
+- **A requirement's record is read, never stored:** `factory board show <requirement>`.
+- **It is proven for each task that lists it,** and the newest task's row is the one the screens count.
+- **The kit refuses the confirm itself** for a Python test. A helper, a fixture or another language stays the inspector's reading.
+- **A commit of the owner's own that changes a frozen test** is taken when the owner confirms, by hand (`factory board rule <wo> confirm`), the
+  next order that stands on it: until then the kit refuses each. A merge order's check accepts no test, for a crew's branch holds denied work.
+- **A frozen test found faulty, its requirement's words unchanged, has no order that may change it,** as the brief lets a test change only with
+  the spec. The vault changes the words, or the owner commits the repair. The task the kit files for such a fault says so. The other way: let
+  an order for a fault the inspector filed change the tests of the requirement it names.
+- **A test is frozen from the first confirm of an order for a requirement it is tagged with** (or if the repository had it before its first
+  order), not from any confirm whose commit holds it. And while one order may rewrite a requirement's tests, an order that stands on its
+  work is not refused for them: the first one's own inspection reads what they became. A withdrawn order has none, so what it did to a frozen test is taken out again.
+- **A branch that holds accepted tests is never rebased or squashed.** The kit refuses a code order that does not stand on its own accepted tests;
+  after such a rewrite it cannot name what became of another order's. Part 3's own merges keep every commit.
+- **What stands around a frozen test counts as part of it:** a mark on its class or file, a condition or a `try` it is under, and a
+  statement that can stop the file's tests (`pytest.skip(...)`, `raise`, `__test__`, the test's name given to something else). A new test
+  that needs one goes in a file of its own. A file that holds a frozen test and no longer reads as Python is refused too, where v2.0.0's
+  second review only had it named.
+- **A requirement met, then changed by the spec, needs an order written after the change,** though an order already open names it.
+- **The kit reads a test's text; it does not run pytest.** It sees a changed or missing test, its tags and marks, a skip, a name given
+  twice and the conditions around it. Any other way in Python to keep a test from running is for the inspector to find, who runs them.
+- **A class has every test it runs, those it takes from a class of its file too, as pytest runs them.** A taken test may change with the
+  requirement it is tagged with where it is written, as long as the class that takes it adds what it did (a tag of its own, a skip).
+- **A frozen test stays in a file pytest looks in:** one moved to a file named neither `test_*.py`, `*_test.py` nor as the file it was in
+  counts as taken away. A `.py` file of any other name holds tests while a test in it is tagged.
+- **`add task` refuses a component that is no crew's repository,** `vault` or `owner`: a name of no repository would hide a task's frozen tests.
+- **The old tags are in `Board/Old tags.md`,** a row a pair, and one bad row or one clash refuses the whole list.
+- **A test from before this factory may change once the spec's words did** since it was last known to prove them: when a check was confirmed or
+  the requirement was said met, else when the vault's history first has its row of the list. Where nothing tells, it stays frozen until the
+  owner confirms the order by hand.
+- **A spec requirement comes off a task only while no order covers it.** A goal lists none of the spec's.
+
+K6, the kit's version:
+
+- **No zero before a number:** `v2.01.0` is no release.
+- **A factory whose `kit_release` is anything but three numbers is refused every install,** `--downgrade` too, before anything is written.
+  The refusal is the new kit's. A first-generation kit asked for `v2.0.0` answers with its own usage line: it knows no such name.
+- **An install sends the vault one letter,** whatever it walks; the one-a-release letters served installs to a release before v20.
+- **What an installer did once at v19.2, v19.3, v19.4 is gone** (orders done before the conversion, the planner's folder, gaps and first
+  jobs, the merges before the install), with `bin/plannerinstall.py` and `bin/mergeinstall.py`. The pace's anchor, once taken at v19.6, is
+  taken at a factory's first install.
+- **The installer's tests keep their walks** under three-number names (v18.2 as v2.18.2), with the manifests they walk as fixtures.
+  The tests of the catch-ups from v15 and v16, and of those one-time steps, went with what they tested.
+
+K7, the project's version:
+
+- **The tag is `v0.3.0`,** an annotated one, in every repository of the crews. The vault is not tagged: its own history holds the record.
+- **A repository that already has the tag at another commit refuses the close,** as the kit moves and deletes no tag. The other way: close, and
+  leave that one untagged.
+- **From `1.0.0` on a phase with a letter raises the middle number too,** as "each closed phase" does: no version can go down there.
+- **What `1.0.0` needs is a list in `factory.toml`** (`project.version_one`), a requirement's ID or a sentence each. A sentence is his to judge,
+  and what was not proven when he signed is kept with the version.
+- **`factory board sign 1.0.0` may be signed with a phase still open;** it says which.
+- **A repository a crew no longer has owes no tag.**
+- **The fence refuses the commands that name a tag or take all of them;** what goes past it by a program or a setting, the watcher's pass
+  puts right.
 
 ### Q43 · Choices made building v2.0.0's part 5 (2026-12-29, for the owner to check)
 

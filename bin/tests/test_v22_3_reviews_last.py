@@ -87,14 +87,6 @@ class TheLists(P.Phases):
         self.cmd("planner", "move", a, "--to", "p6-t1009-smiths", "--why", "the same")
         self.assertEqual([(self.gap(n)["phase"], self.gap(n)["holds"]) for n in (1, 2)], [("6", ["p6-t1009-smiths"]), ("5", ["p6-t1009-smiths", b])])
 
-    def test_the_install_s_own_gap_keeps_no_task(self):
-        a, = self.punch(1)
-        with self.board.locked(self.vault):
-            self.board._save(self.vault, self.rec(), "gaps", {"id": "gap1", "phase": "5", "level": "order", "missing": "no work orders",
-                                                              "holds": [a], "closed": None, "filed_by": "kit"}, "kit", NOW, "add", {})
-        self.cmd("planner", "drop", a, "--why", "not wanted")
-        self.assertTrue(self.gap(1)["closed"])
-
     def test_what_a_closed_phase_left_waits_behind_goal_work_until_the_next_is_open(self):
         a, = self.punch(1)
         oid = self.work(a, "smiths")
@@ -114,13 +106,6 @@ class TheLists(P.Phases):
         rec.phases["p6"]["opened"] = NOW
         rec._standing = None
         self.assertEqual(self.closing.tier(rec, rec.orders[oid]), 0)
-
-    def test_every_skill_the_release_changed_is_installed(self):
-        import tomllib
-        with open(os.path.join(os.path.dirname(os.path.dirname(HERE)), "upgrades", "v22.3.toml"), "rb") as h:
-            got = {c["expect"] for c in tomllib.load(h)["change"] if c["check"] == "same_as"}
-        self.assertEqual(got, {"agents/planner/skills/plan-a-phase/SKILL.md", "agents/planner/skills/write-a-tasks-orders/SKILL.md",
-                               "agents/inspector/phase-checker.md"})
 
     def test_the_questions_to_the_vault_take_no_lock_when_there_is_none_to_ask(self):
         for t in self.punch(3):

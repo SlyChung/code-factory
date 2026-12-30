@@ -35,10 +35,10 @@ MIN_READINGS = 8
 
 
 def release_key(name):
-    """A release's place (vN or vN.M, numeric by part), as bin/fleetkit.py's number(); (-1,) for anything else."""
+    """A release's place (vN.N.N, numeric by part), as bin/fleetkit.py's number(); (-1,) for anything else."""
     import re
-    m = re.match(r"^v([0-9]{1,4})(?:\.([0-9]{1,4}))?\Z", name or "")
-    return tuple(int(p) for p in m.groups() if p is not None) if m else (-1,)
+    m = re.match(r"^v(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\Z", name or "")
+    return tuple(int(p) for p in m.groups()) if m else (-1,)
 
 
 def model_changes(rows):

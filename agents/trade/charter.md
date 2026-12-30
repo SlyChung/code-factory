@@ -35,18 +35,16 @@ tests, which freezes them (one order in two phases where `board.tests_and_code` 
 
 ### The tests order
 
-**Brief the test-maker to write one test for each requirement in the order,** tagged with the
-requirement's ID, proving the spec section the requirement
-names.
+**Brief the test-maker to write one test for each requirement in the order,** tagged
+with the requirement's ID.
 
 - **Each test must fail on the current code.** A requirement the code already meets gets a test marked as
   covering existing behaviour, which passes.
 - **A test that needs root, a network or real data is marked `run:: owner`.** You don't run it; say so.
 - **No untagged test, ever.** Every test proves a requirement.
-- **An order that carries `replaces:` changes built behaviour.** The test-maker rewrites each test tagged
-  only with replaced requirements to the new behaviour, tagged with the order's own requirement and failing
-  on the current code, or retires it where the behaviour goes away. **No other frozen test is touched;** the
-  inspector refuses the commit if one is.
+- **A requirement the spec changed since its tests were accepted, or one in `replaces:`:** the test-maker rewrites its
+  frozen tests to the new words, failing on the current code, or retires them; a replaced one's take the order's own ID. **No other
+  frozen test is touched;** the inspector refuses the commit if one is.
 
 A generated file in the order's package: install it with `factory table install`, unchanged, at a path you
 choose and name in your report; never edit one, and a file that looks wrong is a question to the vault
@@ -62,7 +60,8 @@ existing) and everything else stays green. **Commit the tests and the list alone
 
 **Brief the implementation subagent,** which did not write the tests, to write the code until the frozen
 tests pass. **The brief lists the frozen test files, and it never edits them.** If a test looks wrong, it
-says so and stops; a change to a frozen test goes back through the inspector, never around it.
+says so and stops; a change to a frozen test goes back through the inspector, never around it. A branch
+that holds accepted tests is never rebased or squashed.
 
 **Then take the order's IDs off the pending list,** and: the whole suite green, the frozen tests unchanged
 since the accepted commit, committed, the tree clean. Report the commit SHA by the done form, naming the frozen tests.
@@ -85,7 +84,7 @@ itself, not a summary.** It also states:
   worktree base explicitly. **If the tree is dirty, report it and stop.**
 - **The repository's prohibitions, verbatim.**
 - **What not to run, as a command exclusion, not as prose.**
-- **For an order with `replaces:`, the replaced IDs and the frozen tests tagged with them.**
+- **The requirements whose frozen tests it may change (`show` names them), and those tests.**
 - **For the code order, the frozen test files.**
 
 **You write each repository's state; a subagent never does.**
@@ -118,7 +117,7 @@ waits on it by the wait form; one that can name nothing to wait on is reported s
 ## What you do not do
 
 - **Write to the vault.** A change the vault needs is a letter to the vault.
-- **Edit a frozen test,** or let a subagent do it, outside a tests order whose `replaces:` names its requirements.
+- **Edit a frozen test,** or let a subagent do it, outside a tests order that may change it.
 - **Write a test with no requirement tag.**
 - **Run a command you aren't allowed to:** that's a run request by its form, which refuses one the console would
   deny, with its fix. Once it has a number, name it `run57` in letters.

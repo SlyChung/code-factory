@@ -14,7 +14,7 @@ test("oldest first: the finished phase and the upgrade by their days, Now, the o
   assert.deepEqual(items().map((i) => (i.type === "phase" ? i.type + " " + i.number : i.type)),
     ["phase 1", "upgrade", "now", "phase 2", "phase 3", "phase 4", "phase 5"]);
   const up = items().find((i) => i.type === "upgrade");
-  assert.deepEqual([up.kicker, up.text], ["FACTORY UPGRADE · 2026-11-15", "kit v19.4"]);
+  assert.deepEqual([up.kicker, up.text], ["FACTORY UPGRADE · 2026-11-15", "kit v2.0.0"]);
 });
 
 test("a finished phase with no day of closing goes by the day its last goal was accomplished", () => {
@@ -27,7 +27,7 @@ test("a finished phase with no day of closing goes by the day its last goal was 
 
 test("each kind of phase says its kind in words", () => {
   assert.deepEqual(["1", "2", "3", "4", "5"].map((n) => [phase(n).kicker, phase(n).tone]), [
-    ["FINISHED · CLOSED 2026-11-02", "done"], ["OPEN SINCE 2026-11-09", "moving"], ["BEING PLANNED", "other"],
+    ["FINISHED · CLOSED 2026-11-02 · VERSION 0.1.0", "done"], ["OPEN SINCE 2026-11-09", "moving"], ["BEING PLANNED", "other"],
     ["PLANNED", "other"], ["BEING PLANNED", "other"]]);
 });
 
@@ -102,4 +102,16 @@ test("the key says what each segment of a goal's bar counts", () => {
   assert.deepEqual(W.BAR_KEY.map((k) => [k.cls, k.text]), [
     ["seg-done", "done"], ["seg-prog", "in progress: picked or reported"], ["seg-todo", "to do: open or new"],
     ["seg-held tone-you", "held on you"], ["seg-held tone-other", "held on others"], ["seg-stuck", "stuck"]]);
+});
+
+test("v2.0.0 (K7): the version now, the one a phase made and the one each phase will make", () => {
+  assert.equal(items().find((i) => i.type === "now").text, "Now · version 0.1.0");
+  assert.equal(phase("1").kicker, "FINISHED · CLOSED 2026-11-02 · VERSION 0.1.0");
+  assert.deepEqual(["2", "3", "4", "5"].map((n) => phase(n).lines), [["Its close makes version 0.2.0"], ["Its close makes version 0.3.0"],
+    ["Its close makes version 0.4.0"], ["Its close makes version 0.5.0"]]);
+  const d = doc();                                       // a document from before it says nothing of one
+  delete d.version;
+  d.phases.forEach((p) => { delete p.version; delete p.will_make; });
+  assert.equal(items(d).find((i) => i.type === "now").text, "Now");
+  assert.deepEqual([phase("1", d).kicker, phase("2", d).lines], ["FINISHED · CLOSED 2026-11-02", []]);
 });

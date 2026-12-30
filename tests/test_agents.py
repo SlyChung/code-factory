@@ -302,7 +302,7 @@ class TestDraft3Charters(unittest.TestCase):
         # the owner, 2026-10-29 (OPEN Q11)
         # v19.3 (K8): the planner writes a task's `replaces:`; the vault keeps only the spec
         for t, needles in (("inspector", ("replaces:", "replaced by")), ("trade", ("replaces:",)),
-                           ("planner", ("replaces:", "A task that changes built behaviour carries `replaces:`:"))):
+                           ("planner", ("replaces:", "A change to built behaviour is a new task that lists the requirements the spec changed or dropped,"))):
             text = self.inspector_rules() if t == "inspector" else self.charter(t)     # v19.4 (K2)
             for needle in needles:
                 with self.subTest(charter=t, needle=needle):

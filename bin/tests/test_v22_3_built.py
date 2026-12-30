@@ -11,23 +11,21 @@ from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import specpages  # noqa: E402
 import phases as P  # noqa: E402
 import test_v22_3_phase_check as C  # noqa: E402
 
 
 class Built(C.Checking):
-    DONE = "p5-t1020-smiths, done with it built: a new task takes t1020-r1's place, if none has"
+    DONE = "p5-t1020-smiths, done with it built: a new task takes cart-r0's place, if none has"
 
     def part_built(self):
         """self.a with two requirements of the spec, the first built and confirmed, the second with an order still open."""
         self.board.add_requirement(self.vault, self.a, "And one more", "planner", P.NOW)
-        with self.board.locked(self.vault):
-            rec = self.rec()
-            for n, r in enumerate(self.board.requirements(rec.tasks[self.a])):
-                r.setdefault("lines", []).append("  spec:: ^cart-r%d" % n)
-            self.board._save(self.vault, rec, "tasks", rec.tasks[self.a], "test", P.NOW, "set", {})
-        first = self.board.add_order(self.vault, self.a, "smiths", P.NOW, who="planner", covers=[P.rq(self.a, 1)], extra={"kind": "code"})
-        self.board.add_order(self.vault, self.a, "smiths", P.NOW, who="planner", covers=[P.rq(self.a, 2)], extra={"kind": "code"})
+        for n in (0, 1):
+            self.of_spec(self.a, "cart-r%d" % n, n)
+        first = self.board.add_order(self.vault, self.a, "smiths", P.NOW, who="planner", covers=["cart-r0"], extra={"kind": "code"})
+        self.board.add_order(self.vault, self.a, "smiths", P.NOW, who="planner", covers=["cart-r1"], extra={"kind": "code"})
         self.board.settle(self.vault, P.NOW)
         self.rule(self.reported(first))
 
@@ -38,10 +36,11 @@ class Built(C.Checking):
     def test_the_vault_is_asked_of_what_nobody_built_only(self):
         self.part_built()
         self.cmd("planner", "drop", self.a, "--why", "nobody will use it")
-        self.assertEqual(self.t(self.a)["drop"]["holds"], [P.rq(self.a, 2)])
+        self.assertEqual(self.t(self.a)["drop"]["holds"], ["cart-r1"])
 
     def test_nobody_works_on_what_the_vault_is_asked_to_drop(self):
-        self.cmd("planner", "add", "requirement", self.a, "The page is green", "--spec", "^cart-r3")
+        specpages.put(self.vault, "cart-r3")
+        self.cmd("planner", "add", "requirement", self.a, "--spec", "^cart-r3")
         jobs = lambda: [j["task"] for j in self.floor.order_jobs(self.rec())]      # noqa: E731
         self.assertIn(self.a, jobs())
         self.cmd("planner", "drop", self.a, "--why", "nobody asked for green")
@@ -52,7 +51,8 @@ class Built(C.Checking):
         self.assertIn(self.a, jobs())
 
     def test_an_order_written_before_waits_for_the_vault_s_word(self):
-        self.cmd("planner", "add", "requirement", self.a, "The page is green", "--spec", "^cart-r3")
+        specpages.put(self.vault, "cart-r3")
+        self.cmd("planner", "add", "requirement", self.a, "--spec", "^cart-r3")
         oid = self.board.add_order(self.vault, self.a, "smiths", P.NOW, who="planner", covers=[P.rq(self.a, 1)],
                                    extra={"kind": "code", "status": "open"})
         waits = lambda: self.closing.waits(self.config(), self.rec(), self.o(oid), P.NOW)      # noqa: E731
@@ -65,7 +65,8 @@ class Built(C.Checking):
 
     def asked(self):
         """self.a's open order, its task one the vault is asked to drop."""
-        self.cmd("planner", "add", "requirement", self.a, "The page is green", "--spec", "^cart-r3")
+        specpages.put(self.vault, "cart-r3")
+        self.cmd("planner", "add", "requirement", self.a, "--spec", "^cart-r3")
         oid = self.board.add_order(self.vault, self.a, "smiths", P.NOW, who="planner", covers=[P.rq(self.a, 1)],
                                    extra={"kind": "code", "status": "open"})
         self.cmd("planner", "drop", self.a, "--why", "nobody asked for green")
@@ -109,7 +110,7 @@ class Built(C.Checking):
         self.cmd("planner", "move", self.a, "--to", "p6-t1009-smiths", "--why", "it covers the rest")
         self.assertIn(": " + self.a, self.built_orders())
         order = next(o for o in self.rec().orders.values() if o.get("kind") == "built" and o["task"] == self.a)
-        self.assertIn("only t1020-r1 of it is built; t1020-r2 was moved to p6-t1009-smiths", order["text"])
+        self.assertIn("only cart-r0 of it is built; cart-r1 was moved to p6-t1009-smiths", order["text"])
         self.assertIn(order["text"], self.cmd("owner", "show", order["id"]))
         self.assertEqual(self.floor.carriers(self.rec(), ["cart-r0", "cart-r1"]), {
             "cart-r0": [self.DONE], "cart-r1": ["p6-t1009-smiths"]})
@@ -119,13 +120,30 @@ class Built(C.Checking):
         self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
         self.assertEqual(self.floor.carriers(self.rec(), ["cart-r0"]), {"cart-r0": [self.b]})
 
+    def test_what_was_checked_and_then_said_otherwise_is_built_again(self):
+        """v2.0.0 (K4), the fifty-eighth review of part 1: a check keeps the spec's words as `checked_on`."""
+        specpages.put(self.vault, "cart-r0", "cart-r1")
+        self.part_built()
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            for o in [o for o in rec.orders.values() if o.get("task") == self.a and "cart-r0" in (o.get("says") or {})]:
+                o = dict(o, kind="met", checked_on=o["says"])
+                o.pop("says")
+                self.board._save(self.vault, rec, "orders", o, "test", P.NOW, "set", {})
+        self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
+        self.assertEqual(self.board.unmeet(self.vault, P.NOW), [])
+        specpages.put(self.vault, "cart-r0", "cart-r1", words={"cart-r0": "The page shall say so in other words."})
+        self.assertEqual(self.board.unmeet(self.vault, P.NOW), [(self.b, "cart-r0")])
+
     def test_what_was_built_and_then_said_otherwise_is_built_again(self):
+        specpages.put(self.vault, "cart-r0", "cart-r1")
         self.part_built()
         self.cmd("planner", "merge", self.a, "--into", self.b, "--why", "one cause")
+        self.assertEqual(self.board.unmeet(self.vault, P.NOW), [])
         old = next(r for r in self.board.requirements(self.t(self.b)) if any("met::" in l for l in r["lines"]))
-        self.assertNotIn(old["id"], self.board.unbuilt_requirements(self.vault))
-        line = "- %s ^%s" % (old["text"], old["id"])
-        self.cmd("planner", "edit", self.b, line, "- The page says so in other words ^" + old["id"])
+        self.assertNotIn(old["id"], [r for _, r in self.board.unbuilt_requirements(self.vault)])
+        specpages.put(self.vault, "cart-r0", "cart-r1", words={"cart-r0": "The page shall say so in other words."})
+        self.assertEqual(self.board.unmeet(self.vault, P.NOW), [(self.b, "cart-r0")])
         new = next(r for r in self.board.requirements(self.t(self.b)) if r["id"] == old["id"])
         self.assertEqual(new["lines"], [l for l in old["lines"] if "met::" not in l])
 
@@ -140,7 +158,8 @@ class Built(C.Checking):
         self.part_built()
         self.cmd("planner", "move", self.a, "--to", "p6-t1009-smiths", "--why", "it covers the rest")
         self.assertEqual(self.floor.carriers(self.rec(), ["cart-r0"]), {"cart-r0": [self.DONE]})
-        self.board.add_requirement(self.vault, self.b, "The page says so in other words", "planner", P.NOW, spec="cart-r0")
+        specpages.put(self.vault, "cart-r0")
+        self.board.add_requirement(self.vault, self.b, "", "planner", P.NOW, spec="cart-r0")
         self.assertEqual(self.floor.carriers(self.rec(), ["cart-r0"]), {"cart-r0": [self.DONE, self.b]})
 
     def test_what_a_task_built_for_one_merged_into_it_is_named_when_it_leaves_too(self):
@@ -184,8 +203,8 @@ class Built(C.Checking):
         third = self.board.add_requirement(self.vault, self.a, "And a third", "planner", P.NOW)
         self.cmd("planner", "met", third, "--where", "gamma/x.py:9")
         self.cmd("planner", "move", self.a, "--to", "p6-t1009-smiths", "--why", "it covers the rest")
-        self.assertIn("only t1020-r1, t1020-r3 of it is built; t1020-r2 was moved", self.closing.part_built(self.rec(), self.a))
-        self.assertEqual(self.board.unbuilt_requirements(self.vault), {P.rq(self.a, 2)})
+        self.assertIn("only cart-r0, t1020-r3 of it is built; cart-r1 was moved", self.closing.part_built(self.rec(), self.a))
+        self.assertEqual(self.board.unbuilt_requirements(self.vault), {(self.a, "cart-r1")})
 
     def denied_met(self, held=False):
         """self.a's two requirements both met, says the planner; the inspector denies the first."""
@@ -220,17 +239,14 @@ class Built(C.Checking):
 
     def test_what_the_inspector_says_is_not_met_is_met_no_more(self):
         self.cmd("planner", "met", P.rq(self.a, 1), "--where", "gamma/x.py:3")
-        with self.board.locked(self.vault):
-            rec = self.rec()
-            next(r for r in self.board.requirements(rec.tasks[self.a]))["lines"].append("  spec:: ^cart-r0")
-            self.board._save(self.vault, rec, "tasks", rec.tasks[self.a], "test", P.NOW, "set", {})
-        oid = self.board.add_order(self.vault, self.a, "inspector", P.NOW, who="kit", covers=[P.rq(self.a, 1)], extra={
-            "kind": "met", "status": "reported", "list": "punch", "report": {"met": {P.rq(self.a, 1): "gamma/x.py:3"}}})
+        self.of_spec(self.a, "cart-r0")
+        oid = self.board.add_order(self.vault, self.a, "inspector", P.NOW, who="kit", covers=["cart-r0"], extra={
+            "kind": "met", "status": "reported", "list": "punch", "report": {"met": {"cart-r0": "gamma/x.py:3"}}})
         self.rule(oid, "deny")
         self.assertEqual(self.o(oid)["status"], "withdrawn")
         self.assertNotIn("met::", str(self.t(self.a)["body"]))
         self.cmd("planner", "drop", self.a, "--why", "nobody will use it")
-        self.assertEqual(self.t(self.a)["drop"]["holds"], [P.rq(self.a, 1)], "the vault is asked")
+        self.assertEqual(self.t(self.a)["drop"]["holds"], ["cart-r0"], "the vault is asked")
 
 
 if __name__ == "__main__":

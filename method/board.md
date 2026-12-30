@@ -102,21 +102,21 @@ change alone; reading is a command too.
 | `jobs <agent>`, `show <id>`, `brief <wo>`, `unplanned [--phase <n>] [--closed]` | read | anyone's |
 | `add goal p<phase>-<words> "<title>"`, `rename <goal> <new name>` | a goal | the planner |
 | `add task <goal> "<title>" [--component <repo>] [--owner <stem>] [--rank <n>] [--chore]` | a task, numbered by the kit | the planner |
-| `add requirement <task or goal> "<sentence>" [--run-owner] [--spec <id>]` | a requirement, `t212-r1` or `p3-clock-r1`, with `spec:: ^<id>` under it | the planner |
+| `add requirement <task> --spec <id>`, or `<task or goal> "<sentence>"` `[--run-owner]` | the spec's, by its ID; or its own, `t212-r1` | the planner |
 | `set <id> <field>=<value> ...` | named fields of a goal or task | the vault and the planner |
 | `edit <id> "<line>" "<new line>"` | one body line of a goal or task (a `setup::` tick, `carried forward::`, prose, a requirement's sentence with its block ID kept); the log is the kit's | the vault and the planner |
 | `priority <task> <n>` | a task's rank | the vault |
 | `gap add <phase> <level> "<what is missing>" [--kind <kind>] [--holds <id>,...]`, `gap close <gap> --by <what filled it>` | a gap | the vault and the planner |
 | `gap escalate <gap> --why "<why>"`, `--default`, `--choices` | the owner's gap | the vault |
 | `add order <task> <what-it-does> [--after <wo>,...] [--covers <requirement>,...] [--risk <which>] [--text "<text>"]` | a work order, numbered by the kit | the planner |
-| `met <requirement> --where "<where>"` | a requirement already true in the code: no order, `met::` under it | the planner |
+| `met <requirement> [--task <task>] --where "<where>"` | a requirement already true in the code: no order, `met::` under it | the planner |
 | `withdraw <wo> --replaced-by <wo>` | an order stuck by denials, or never picked, replaced; the orders after it follow the replacement | the planner |
 | `rule <wo> --answer <file>` | the ruling on a reported order, from its order-inspector's answer (`method/inspection.md`) | the inspector |
 | `fault <wo> --requirement <id> --where --what` | a fault found later in confirmed work | whoever finds it |
 | `checked <wo> <commit>` | a merge order's commit, checked | the inspector |
 | `pick <wo>`, `idle <agent>`, and the forms `done`, `stuck`, `ask`, `run`, `wait` (`method/the-loop.md`) | an order's status | the order's agent: each type its own forms |
 | `answer <question> "<answer>"` | a question put to the caller | the agent asked |
-| `gap answer <gap> "<answer>"` | an escalated gap, the vault's again | the owner |
+| `gap answer <gap> "<answer>"` | an escalated gap | the owner |
 | `result <run> "<result>"` | a run request's result | the kit, from the console's verdict |
 | `lists <phase>`, `list`, `merge`, `drop`, `agree`, `move`, `carry`, `check`, `points` | a phase's lists and check | see `method/closing-a-phase.md` |
 | `add phase <n>`, `sign <phase> open` or `close`, `free <wo>` | a phase; a stuck order freed | the owner |

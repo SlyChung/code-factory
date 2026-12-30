@@ -167,10 +167,7 @@ class Closing(C.Checking):
                           and "p5-shop1" in f["path"]], [])
 
     def test_a_drop_asked_before_the_close_is_agreed_after_it(self):
-        with self.board.locked(self.vault):
-            rec = self.rec()
-            self.board.requirements(rec.tasks[self.a])[0]["lines"] = ["  spec:: ^bills-a"]
-            self.board._save(self.vault, rec, "tasks", rec.tasks[self.a], "test", NOW, "set", {})
+        self.of_spec(self.a, "bills-r1")
         self.cmd("planner", "drop", self.a, "--why", "nobody will use it")
         self.ended(self.under_way())
         self.cmd("planner", "carry", "5", "--to", "p6-shop2")

@@ -65,6 +65,7 @@ def record():
         "p4": {"id": "p4", "number": "4", "order": 4.0, "opened": None, "closed": None},
         "p5": {"id": "p5", "number": "5", "order": 5.0, "opened": None, "closed": None},
     }
+    rec.versions = {"0.1.0": {"id": "0.1.0", "phase": "1", "made": NOW - 18 * DAY, "by": OWNER, "repositories": []}}   # v2.0.0 (K7)
     goals = [
         _goal("p1-clock1", "The system runs off one clock", "1", "accomplished", accomplished="2026-11-02",
               started="2026-10-01", reqs=("No scheduled job remains outside the clock.",)),
@@ -298,7 +299,7 @@ RESOLUTION = (["- gap4 · settled by keeper · change order co-1.md · 2026-10-2
 CHANGE_ORDERS = [{"name": "Board/Changes/co-0.md", "commit": "c0ffee000000", "t": NOW - 50 * DAY, "from": "design"},
                  {"name": "Board/Changes/co-1.md", "commit": "c0ffee000001", "t": NOW - 22 * DAY, "from": "design"},
                  {"name": "Board/Changes/co-2.md", "commit": "c0ffee000002", "t": NOW - 4 * DAY, "from": "design"}]
-UPGRADES = [{"version": "v19.4", "day": "2026-11-15"}]
+UPGRADES = [{"version": "v2.0.0", "day": "2026-11-15"}]
 HOUSEKEEPING = {"every_days": 7, "runs": {      # bin/housekeep.py's record: one late, one that returned a finding
     "crew/store": {"trade": "builders", "started": NOW - 9 * DAY, "head": "a" * 40, "deadline": NOW - 9 * DAY + 1200,
                    "outcome": "returned", "ended": NOW - 9 * DAY + 900,

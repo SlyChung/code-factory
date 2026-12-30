@@ -76,6 +76,7 @@ class Machine:
         self.sessions = os.path.join(self.tmp, "sessions")
         self.kills = os.path.join(self.tmp, "kills")
         self.env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "FACTORY_TOML", "FACTORY_BIN_DIR")}
+        self.env.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="init.defaultBranch", GIT_CONFIG_VALUE_0="elsewhere")
         self.env.update(HOME=os.path.join(self.tmp, "home"), XDG_STATE_HOME=os.path.join(self.tmp, "state"),
                         XDG_RUNTIME_DIR=os.path.join(self.tmp, "run"), TMPDIR=os.path.join(self.tmp, "tmp"),
                         GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.path.join(self.tmp, "home", "gitconfig"),
@@ -216,6 +217,12 @@ class Made(unittest.TestCase):
             self.assertEqual(a["subagent_models"], {s: rehearsal.CHEAPEST for s in subs}, stem)
         self.assertNotEqual(c.slug, self.m.real_slug)
 
+    def test_its_repositories_start_on_the_branch_a_version_is_taken_from(self):
+        import fleetkit
+        for path, branch in fleetkit.crew_repositories(self.config):
+            with open(os.path.join(path, ".git", "HEAD")) as h:
+                self.assertEqual(h.read().strip(), "ref: refs/heads/" + branch, path)
+
     def test_a_board_of_small_orders(self):
         import board
         rec = board.load(self.config.vault_dir)
@@ -353,12 +360,18 @@ class Read(unittest.TestCase):
             return subprocess.run(["git", "-C", os.path.join(c.root, trade, repo), "rev-parse", "HEAD"],
                                   capture_output=True, text=True).stdout.strip()
 
+        def commit(repo):                           # v2.0.0 (K4): an order's commit stands on the repository as it was given
+            subprocess.run(["git", "-C", os.path.join(c.root, trade, repo), "-c", "user.name=x", "-c", "user.email=x@example.invalid",
+                            "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "the order's work"], check=True,
+                           capture_output=True)
+            return head(repo)
+
         # p1-t1-workshop: its tests, accepted; its code in the same session, confirmed; the session cleared; the next order
         for n, oid in enumerate(first):
             at = t + n * 300
             board.settle(c.vault_dir, at)
             as_(trade, "pick", oid, at=at + 10)
-            as_(trade, "done", oid, "--commit", head("widgets"), "--test", "t1-r1=test_widgets.py", at=at + 60)
+            as_(trade, "done", oid, "--commit", commit("widgets"), "--test", "t1-r1=test_widgets.py", at=at + 60)
             as_(inspector, "rule", oid, "confirm", at=at + 120)
         theloop.record_clear(c, trade, "cleared", "%s confirmed" % first[1], t + 480)
         # p1-t2-workshop's tests: denied, and denied again past board.denials_before_stuck

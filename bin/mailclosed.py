@@ -73,8 +73,8 @@ def board(vault):
 
 def _board(vault):
     """-> {"states": {board ID: state}, "orders": {number: (order, task ID)}, "goals": {any name of a goal, a former one too: the
-    one it has}} from the vault's goals and tasks (flat or grouped); empty when the vault cannot be read."""
-    states, orders = {}, {}
+    one it has}, "requirements": {one of the spec's: [the tasks that list it]}} from the vault's goals and tasks (flat or grouped); empty when the vault cannot be read."""
+    states, orders, reqs = {}, {}, {}
     for folder, parse in ((vn.GOALS, vn.parse_goal), (vn.TASKS, vn.parse_task)):
         found = vn.grouped_notes(os.path.join(vault, folder), vault=vault)
         if not found or found == vn.OUTSIDE:
@@ -86,11 +86,14 @@ def _board(vault):
             except vn.Malformed:
                 continue
             states[nid] = note["state"]
+            for r in note.get("requirements") or [] if parse is vn.parse_task else []:
+                if r.get("spec"):
+                    reqs.setdefault(r["id"], []).append(nid)
             for o in note.get("orders") or []:
                 n = names.number_in("orders", vn.board_id(str(o)))
                 if n:
                     orders[n] = (vn.board_id(str(o)), nid)
-    return {"states": states, "orders": orders, "goals": vn.goal_names(vault)}
+    return {"states": states, "orders": orders, "goals": vn.goal_names(vault), "requirements": reqs}
 
 
 class Cached:
@@ -136,6 +139,9 @@ def head(path):
     return out
 
 
+SPEC_REQ_RE = re.compile(r"(?<![A-Za-z0-9_-])[a-z0-9]+(?:-[a-z0-9]+)*-r[0-9]+(?![A-Za-z0-9_-])")
+
+
 def settles(hd, owner=None):
     """v2.0.0 (part 5, K3): a ruling, or a vault update of the owner's (a change order): it settles something, so it is never
     finished before the vault applied it, whatever done task its subject names. owner: his mailbox's name."""
@@ -146,7 +152,7 @@ def settles(hd, owner=None):
 
 def named(name, hd, owner=None):
     """-> (the tasks by number and the goals by name, the work orders' numbers) a letter names: its Task header, its name, its
-    subject. A goal the letter's name may begin with is said as p3-clock-ready*: which goal it is, if any, only the board says."""
+    subject; a requirement of the spec's as ^clock-store-commits-r2. A goal the letter's name may begin with is said as p3-clock-ready*: which goal it is, if any, only the board says."""
     ids, wos = set(), set()
     if settles(hd, owner):
         return ids, wos
@@ -160,6 +166,7 @@ def named(name, hd, owner=None):
             wos.add(names.number_in(kind, n))
         elif kind in ("tasks", "goals"):
             ids.add(names.short(n))
+    ids |= {"^" + r for r in SPEC_REQ_RE.findall(text) if not names.requirement_of(r) and not names.begins_with_a_task(r)}       # v2.0.0 (K4): the spec's
     if names.goal_at(parsed.get("slug")) and not (parsed.get("task") or parsed.get("wo")):       # a number says it (mailnames.about)
         ids.add(parsed["slug"] + "*")
     if parsed.get("wo"):
@@ -183,6 +190,11 @@ def closed_named(ids, wos, brd):
     tasks.update((former, g) for former, g in (brd.get("goals") or {}).items() if g in states)
     why = []
     for i in sorted(ids):
+        if i.startswith("^"):                                     # it closes nothing: it keeps a letter while a task that lists it is open
+            lists = (brd.get("requirements") or {}).get(i[1:]) or []
+            if not lists or any(states.get(t) != CLOSED["task"] for t in lists):
+                return None
+            continue
         if i.endswith("*"):                                       # a slug's first words: the goal they begin with, if any
             nid = tasks.get(max((g for g in tasks if (i[:-1] + "-").startswith(g + "-")), key=len, default=None))
             if nid is None:

@@ -737,9 +737,9 @@ def at_history_moment(sample):
 # the document, its ?from=&to= and the timeline (the roadmap sample's goals as bands, SAMPLE_RELEASES as ticks, a trial
 # and a model change as marks) are the real code's. Invented values only.
 LEDGER_DAYS = 35
-SAMPLE_RELEASES = [{"d": "2026-09-21", "short": "v9", "name": "The run queue"},
-                   {"d": "2026-10-02", "short": "v9.2", "name": "Shorter ids"},
-                   {"d": "2026-10-02", "short": "v9.1", "name": "Console fixes"}]
+SAMPLE_RELEASES = [{"d": "2026-09-21", "short": "v2.9.0", "name": "The run queue"},
+                   {"d": "2026-10-02", "short": "v2.9.2", "name": "Shorter ids"},
+                   {"d": "2026-10-02", "short": "v2.9.1", "name": "Console fixes"}]
 
 
 def sample_routes(sample):
@@ -757,7 +757,7 @@ def sample_routes(sample):
     record = os.path.join(tmp, "installs.jsonl")
     with open(record, "w") as h:
         for u in sorted(SAMPLE_RELEASES, key=lambda u: (u["d"], u["short"])):
-            at = {"v9.1": "T13:00:00Z", "v9.2": "T21:00:00Z"}.get(u["short"], "T16:00:00Z")     # one day, eight hours apart
+            at = {"v2.9.1": "T13:00:00Z", "v2.9.2": "T21:00:00Z"}.get(u["short"], "T16:00:00Z")     # one day, eight hours apart
             h.write(json.dumps({"at": u["d"] + at, "day": u["d"], "from": None, "release": u["short"],
                                 "releases": [u["short"]], "commit": None, "downgrade": False}) + "\n")
     factory_site.SITE.installs = record

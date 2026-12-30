@@ -458,9 +458,9 @@ class Vault(Base):
     def test_releases_on_one_day_are_newest_first_by_release(self):
         # v14.2, K1: a catch-up installs several releases in one day; the order is the release's, numeric by part
         text = "\n".join("- 2026-11-04 factory: %s | release %s | kind: mail | status: in force" % (r, r)
-                          for r in ("v14.2", "v14", "v14.10", "v13"))
-        ups, _ = hs.parse_decision_log(text + "\n- 2026-11-03 factory: v15 | an earlier day | kind: mail")
-        self.assertEqual([u["short"] for u in ups], ["v14.10", "v14.2", "v14", "v13", "v15"])
+                          for r in ("v2.14.2", "v2.14.0", "v2.14.10", "v2.13.0"))
+        ups, _ = hs.parse_decision_log(text + "\n- 2026-11-03 factory: v2.15.0 | an earlier day | kind: mail")
+        self.assertEqual([u["short"] for u in ups], ["v2.14.10", "v2.14.2", "v2.14.0", "v2.13.0", "v2.15.0"])
 
     def test_the_release_pattern_is_fleetkit_s(self):
         import importlib.util
@@ -471,10 +471,10 @@ class Vault(Base):
 
     def test_release_notes_read_from_the_folder_are_in_release_order(self):
         # the notes' names sort v14, v14.10, v14.2: the order must come from the releases, not the file names
-        for name, release in (("a", "v14"), ("b", "v14.10"), ("c", "v14.2")):
+        for name, release in (("a", "v2.14.0"), ("b", "v2.14.10"), ("c", "v2.14.2")):
             write(os.path.join(self.vault, "Decisions", "2026-11-04 %s.md" % name), "2026-11-04 factory: %s | release %s | kind: mail\n" % (release, release))
         ups, _ = hs.read_upgrades(self.vault)
-        self.assertEqual([u["short"] for u in ups], ["v14.10", "v14.2", "v14"])
+        self.assertEqual([u["short"] for u in ups], ["v2.14.10", "v2.14.2", "v2.14.0"])
 
     def test_the_seven_seed_upgrades_give_the_samples(self):
         """vault tags the seed upgrades in the §10.6 grammar; the result is the sample's upgrade list."""
@@ -553,8 +553,8 @@ class KitBehind(Base):
     """v14, K6: Health shows how far the factory is behind the kit checkout's tags, as `factory status` does."""
 
     def test_the_doc_carries_the_kit_s_standing(self):
-        status = {"release": "v12", "latest": "v14", "behind": 2,
-                  "missed": [{"release": "v13", "title": "The console"}, {"release": "v14", "title": "Design first"}]}
+        status = {"release": "v2.12.0", "latest": "v2.14.0", "behind": 2,
+                  "missed": [{"release": "v2.13.0", "title": "The console"}, {"release": "v2.14.0", "title": "Design first"}]}
         src = self.source(kit_status=lambda: status)
         src.compute()
         self.assertEqual(src.doc["kit"], status)

@@ -8,6 +8,7 @@ and reads these names: every other file asks it, and tests/test_v2_0_0_names.py 
     wo28-mail                        one with no task
     p3-t212-q44, p3-t212-run12, p3-t212-gap115      a question, a run request, a gap; p3-gap115, q44 with no task
     t212-r1, p3-clock-r1             a requirement of a task, of a goal
+    0.3.0                            the project's version; the tag it leaves in each repository is v0.3.0 (K7)
 
 **The number is the identity, the words are a label:** t212, wo27, q44, run12 and gap115 each name one thing for good. A
 command takes either form, and a name whose label is out of date finds its item by its number (find). A goal's name is its
@@ -49,6 +50,7 @@ _NUMBER_RES["gaps"] = re.compile(r"%sgap(%s)" % (WHERE, NUMBER))
 IN_TEXT_RE = re.compile(r"(?<![A-Za-z0-9_-])(?:%s|%s)(?![A-Za-z0-9_]|-[A-Za-z0-9])" % (ANY, IDENTITY))
 IDENTITY_WORD_RE = re.compile(r"(?<![a-z0-9])(t|wo|q|run|gap|r)([0-9]+)(?![a-z0-9])")
 LABEL_LENGTH = 40
+VERSION_RE = re.compile(r"(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})")
 
 
 # ---------------------------------------------------------------- phases
@@ -224,6 +226,11 @@ def task_in(name):
     return m.group(1) if m else None
 
 
+def begins_with_a_task(text):
+    """Whether a name begins with a task's, in this shape or an older one: p3-t212-r1, t07-r2. None of the spec's requirements does."""
+    return bool(re.match(r"(?:p[0-9]+[a-z]?-)?t[0-9]+-", text))
+
+
 def requirement_of(rid):
     """-> (its owner: a goal's name or a task's identity, its number), or None."""
     m = REQUIREMENT_RE.fullmatch(rid or "")
@@ -268,3 +275,26 @@ def goal_at(slug):
 def split_identities(text):
     """A label or a slug with no word that reads as an identity: t3 -> t-3."""
     return IDENTITY_WORD_RE.sub(r"\1-\2", text)
+
+
+# ---------------------------------------------------------------- the project's version (K7)
+
+def version_key(text):
+    """"0.10.0" -> (0, 10, 0), what sorts versions; None when it is no version of three numbers."""
+    m = VERSION_RE.fullmatch(text) if isinstance(text, str) else None
+    return tuple(int(n) for n in m.groups()) if m else None
+
+
+def version_after(now, phase):
+    """The version closing a phase makes, `now` being the newest there is. Before 1.0.0 the phase's number is the middle one, and
+    where that would not go up (a phase with a letter, or closed after a later one) the last number is raised. From 1.0.0 on each
+    closed phase raises the middle one."""
+    first, middle, last = version_key(now)
+    if first:
+        return "%d.%d.0" % (first, middle + 1)
+    _, number, letter = phase_key(phase)
+    return "0.%d.0" % number if not letter and number > middle else "0.%d.%d" % (middle, last + 1)
+
+
+def version_tag(version):
+    return "v" + version

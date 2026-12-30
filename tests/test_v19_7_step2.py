@@ -309,11 +309,25 @@ LATER_WORDS.setdefault("method/testing.md", []).append(("v21.11", 44))
 LATER_WORDS["method/inspection.md"].append(("v21.11", 13))
 LATER_WORDS.setdefault("agents/inspector/test-runner.md", []).append(("v21.11", 17))
 # v2.0.0 (part 1, K1): the orders of a chore of the owner's whose run an agent asks for
-LATER_WORDS["method/planning.md"].append(("v2.0.0", 89))
+LATER_WORDS["method/planning.md"].append(("v2.0.0", 152))
+# v2.0.0 (part 1, K4 and K5): a task lists the spec's requirements by their IDs, and the tests carry them
+for _f, _n in {
+    "agents/planner/charter.md": 30,
+    "agents/planner/task-drafter.md": -4,
+    "agents/trade/test-maker.md": 34,
+    "method/board.md": 3,
+    "method/change-orders.md": 3,
+    "method/how-the-factory-works.md": 1,
+    "method/inspection.md": 4,
+    "method/naming.md": 272,
+    "method/spec-system.md": 14,
+    "method/testing.md": 88,
+}.items():
+    LATER_WORDS.setdefault(_f, []).append(("v2.0.0, K4", _n))
 # v2.0.0 (part 5, K1): the owner's keys and records are never opened, where the read hook cannot see it either
 LATER_WORDS["method/how-the-factory-works.md"].append(("v2.0.0", 39))
 # v2.0.0 (part 5, K5 and K3): the MCP server only reads; the owner's answers, with the asker's choices
-for _page, _n in (("agents/vault/charter.md", 4), ("mail/PROTOCOL.md", 5), ("mail/README.md", 6), ("method/board.md", 4),
+for _page, _n in (("agents/vault/charter.md", 4), ("mail/PROTOCOL.md", 5), ("mail/README.md", 6), ("method/board.md", 1),
                   ("method/change-orders.md", 50), ("method/how-the-factory-works.md", 9), ("method/the-loop.md", 4),
                   ("method/working-with-the-owner.md", 37)):
     LATER_WORDS.setdefault(_page, []).append(("v2.0.0", _n))
@@ -560,7 +574,10 @@ class EverySignedRowIsWhereTheTableSays(unittest.TestCase):
                 rule = words(r["words"]).rstrip(".:,;")     # a rule's last mark gives way to the clause's
                 i = text.find(rule)
                 j = text.find(clause, i + 1) if i >= 0 else -1
-                if i < 0 or j < 0 or "¶" in text[i:j]:
+                if r["id"] in RELEASED_REASONS:
+                    self.assertNotIn(clause, text, "the reason is back: take it out of RELEASED_REASONS")
+                    self.assertIn(words(RELEASED_REASONS[r["id"]][1]), text)
+                elif i < 0 or j < 0 or "¶" in text[i:j]:
                     wrong.append("%s %s" % (r["id"], r["file"]))
         self.assertEqual(wrong, [])
 
@@ -812,6 +829,27 @@ RELEASED = {
     "R0718": ("v2.0.0", "A design session writes one with the owner,"),
     "R1381": ("v2.0.0", "The digest lists what waits to be confirmed"),
     "R1385": ("v2.0.0", "A ruling of the owner's reaches you as one letter,"),
+    # v2.0.0 (part 1, K4): a task lists the spec's own requirements, and their tests change with them
+    "R1424": ("v2.0.0", 'The brief names the requirements the spec changed or dropped, or the task `replaces:`.'),
+    "R0078": ("v2.0.0", '**A changed or deleted frozen test is accepted only if every requirement tagged on it is one of those;**'),
+    "R0079": ("v2.0.0", 'A rewritten test fails on the current code.'),
+    "R0201": ("v2.0.0", '**A change to built behaviour is a new task that lists the requirements the spec changed or dropped,**'),
+    "R0278": ("v2.0.0", '**Each task lists requirements from the passages, by their spec IDs.**'),
+    "R0300": ("v2.0.0", '**A requirement the spec changed since its tests were accepted, or one in `replaces:`:**'),
+    "R1459": ("v2.0.0", 'the test-maker rewrites its frozen tests to the new words, failing on the current code, or retires them'),
+    "R1145": ("v2.0.0", "**A requirement is one sentence with one ID, testable as written.** **A task lists the spec's by the spec's own ID,**"),
+    "R1155": ("v2.0.0", '**When the spec changes a requirement, its tests change with it.**'),
+    "R1157": ("v2.0.0", "**In the tests stage the test-maker rewrites that requirement's tests**"),
+    "R1159": ("v2.0.0", '**A frozen test changes only if the order covers every requirement tagged on it, and the spec changed each'),
+    "R1182": ("v2.0.0", '- clock-store-commits-r1 - clock-store-commits-r3 run:: owner'),
+    "R0320": ("v2.0.0", '**The requirements whose frozen tests it may change (`show` names them), and those tests.**'),
+    "R1591": ("v2.0.0", "A test rewritten or retired in the accepted tests commit of a task whose spec requirement the spec changed or dropped"),
+    "R1613": ("v2.0.0", 'Each is rewritten to the new words, failing on the current code, or retired where the behaviour goes away.'),
+}
+# v2.0.0 (part 1, K4): a rule whose signed reason no longer holds, with the words that say it now
+RELEASED_REASONS = {
+    "R1476": ("v2.0.0", "Name each one rewritten or retired, with its IDs: any other changed frozen test is refused."),
+    "R1090": ("v2.0.0", "The words stay the spec's, and its orders give them."),
 }
 
 

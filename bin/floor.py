@@ -470,6 +470,7 @@ FINDING_RANK = ("board", "no lanes", "unreadable", "stopped", "untold", "unsent"
                 "grounding", "planner repeat", "planner up", "derive", "write", "note", "holds", "resolutions", "openings held",
                 "planner wait", "planner gap", "escalated", "task", "order", "budget", "met wait", "met failing",
                 "merge wait", "housekeeping", "retired letters", "elsewhere",
+                "version",         # v2.0.0 (K7): a repository without the tag of a version of the project; not red
                 "clear held",      # v21.4 (K6): an idle clear a letter not read holds; not red
                 "punch list", "lists failing",   # v22.3: a list that holds its phase and does not shrink; not red
                 "repair")          # v20.5: a repair on the kit, or a kit file changed with no record; not red
@@ -612,6 +613,9 @@ def cause_stands(config, f, now=None):
     if kind == "unsent":                                       # v20.3 (K1): that line still not seen to go in
         import typist
         return (typist.read_ledger(config, c.get("agent")).get("unsent") or {}).get("since") == c.get("since")
+    if kind == "version":                                      # v2.0.0 (K7): that tag still owed
+        import projectversion
+        return projectversion.stands(config, c)
     if kind == "repair":                                       # v20.5 (K4): a repair, or a hand change, still there
         import repair
         return repair.cause_stands(config, c)
@@ -1060,27 +1064,19 @@ def place(config, now, dry=False):
     return found
 
 
-def plan_lines(found, resume=(), retired=False):
-    """The install plan's lines for in_flight()'s list, and the tasks to resume (to_resume). retired (V20, K2): the
-    release installed retires the orchestrator (factory_config.RETIRED_TYPES), so the board takes an order with no
-    stage as new and opens it on its trade's list, and a claimed task with no order is the planner's `order` gap."""
+def plan_lines(found, resume=()):
+    """The install plan's lines for in_flight()'s list, and the tasks to resume (to_resume): the board takes an
+    order with no stage as new and opens it on its trade's list, and a claimed task with no order is a job of the planner's."""
     placed = ["%s at %s" % (p["order"], p["stage"]) for p in found if p["stage"]]
     out = ["work orders in flight: %s (placed by the install; nothing sent about them)" % ", ".join(placed)] if placed else []
     for p in found:
         if p["stage"]:
             continue
-        if retired:
-            out.append("%s (%s, %s): no stage the kit can read (%s); the board takes it as new, and the kit's first "
-                       "pass opens it on %s' job list, or holds it on what it waits for"
-                       % (p["order"], p["task"], p["trade"], p["why"], p["trade"]))
-        else:
-            out.append("%s the orchestrator places (factory order place), once: %s" % (p["order"], p["why"]))
-    if resume and retired:
-        out.append("tasks claimed with no work order: %s (each an `order` gap the planner fills, with the tasks "
-                   "below)" % ", ".join(resume))
-    elif resume:                             # the review of #35 (item 3)
-        out.append("tasks claimed with no work order: %s (first on the orchestrator's job list, "
-                   "before any open task; a held one once its hold lifts)" % ", ".join(resume))
+        out.append("%s (%s, %s): no stage the kit can read (%s); the board takes it as new, and the kit's first "
+                   "pass opens it on %s' job list, or holds it on what it waits for"
+                   % (p["order"], p["task"], p["trade"], p["why"], p["trade"]))
+    if resume:                               # the review of #35 (item 3)
+        out.append("tasks claimed with no work order: %s (the planner writes their orders)" % ", ".join(resume))
     return out
 
 
@@ -1262,12 +1258,16 @@ def tasks_with_orders(config):
 NOT_A_TRADE = ("vault", "owner")      # v19: a chore of these components is never the kit's to hand out
 
 
-def no_orders_for(task):
+def no_orders_for(task, rec=None):
     """Whether no work order is written for a task: a chore of the vault's or the owner's. v2.0.0 (K1): one of the owner's
     with a run of his to ask for (`run:: owner`), and no step he takes himself first, has one, for the agent that files the
-    request: nobody was told."""
+    request: nobody was told. (K4): and one that owes the tests of a requirement the spec dropped (rec), which an order retires."""
     import board
     front = task.get("front") or {}
+    left = left_of(board.requirements(task))
+    if rec is not None and front.get("component") != "vault" and len(runs_of(left)) == len(left) and any(      # no step of his own first
+            board.specreqs.is_removed(r) for r in board.requirements(task) if r["id"] in board.owed(rec, task["id"])):
+        return False
     if front.get("type") != "chore" or front.get("component") not in NOT_A_TRADE:
         return False
     return front["component"] != "owner" or _asks(board.requirements(task)) != "run"
@@ -1283,8 +1283,8 @@ def run_asked(rec, tid):
 
 
 def left_of(requirements):
-    """Those not recorded met."""
-    return [r for r in requirements if not any(str(l).strip().startswith("met::") for l in r.get("lines") or [])]
+    """Those not recorded met, nor dropped by the spec (v2.0.0, K4)."""
+    return [r for r in requirements if not any(str(l).strip().startswith(("met::", "removed::")) for l in r.get("lines") or [])]
 
 
 def runs_of(requirements):
@@ -1379,7 +1379,7 @@ def owner_chores_at(vault_dir):
         if props.get("type") == "chore" and props.get("component") == "owner" and props.get("state") != "done":
             under = [[]]
             for line in body:
-                if vaultnotes.REQ_LINE_RE.match(line):
+                if vaultnotes.REQ_LINE_RE.match(line) or vaultnotes.spec_line(line):
                     under.append([])
                 else:
                     under[-1].append(line)
@@ -1441,8 +1441,8 @@ PLANNER_PROMPTS = {
              "%(n)d commit%(s)s (%(names)s)%(moved)s. Plan from it as method/planning.md says: the phases' goals and "
              "tasks it moves, and a gap for what you cannot plan. When your work is filed, `factory board idle "
              "%(stem)s`: you are stopped, and started fresh for the next job."),
-    "orders": ("The kit started you for one job on your list (factory board jobs %(stem)s): %(id)s, task %(task)s nears "
-               "opening with no work orders%(ran)s. Write its orders as method/planning.md says, or a gap for what you cannot "
+    "orders": ("The kit started you for one job on your list (factory board jobs %(stem)s): %(id)s, task %(task)s "
+               "%(asks)s%(ran)s. Write its orders as method/planning.md says, or a gap for what you cannot "
                "write. When your work is filed, `factory board idle %(stem)s`: you are stopped, and started fresh for "
                "the next job."),
     "phase": ("The kit started you for one job on your list (factory board jobs %(stem)s): %(id)s, phase %(phase)s "
@@ -1531,9 +1531,10 @@ def moved_words(job, carried):
     """The spec job's start, on what moved (the review of #45, spec 9): the change orders' Moved lists, each with the
     tasks that carry it; exactly those only when no commit came by hand; and a change order that moved nothing says
     so, which no list cannot."""
-    built = job.get("replaces") or []          # the fourth review of #45 (4): a built section's change waits in a callout
-    tail = ("; built, so its change waits in the page's pending callout: %s, each changed by a new task carrying "
-            "`replaces:` with it, never by the done task that carries it" % ", ".join(built)) if built else ""
+    built = [i for i in job.get("replaces") or [] if all(", done" in t for t in carried.get(i) or [])]       # an open one has it already
+    # the fourth review of #45 (4): a built section's change waits in a callout
+    tail = ("; built, so its change waits in the page's pending callout: %s, each changed by a new task that "
+            "lists it (`add requirement <task> --spec <it>`), never by the done task that carries it" % ", ".join(built)) if built else ""
     return _moved_words(job, carried) + tail
 
 
@@ -1543,11 +1544,16 @@ def _moved_words(job, carried):
     by_hand = "%d commit%s by hand, which name nothing moved: read %s diff%s too" % (
         hand, "" if hand == 1 else "s", "its" if hand == 1 else "their", "" if hand == 1 else "s")
     if job.get("moved"):
-        listed = ", ".join("%s (on %s)" % (m, ", ".join(carried.get(m) or []) or "no task") for m in job["moved"])
+        again = [i for i, to_do in (job.get("dropped") or {}).items() if to_do]
+        listed = ", ".join("%s (on %s)%s" % (m, ", ".join(carried.get(m) or []) or "no task", "" if (job.get("dropped") or {}).get(m, True)
+                                             else ": dropped, nothing to do") for m in job["moved"])
+        gone = "; dropped by the spec, each to be listed again on its open task, or on a new one where that is done (`add requirement " \
+               "<task> --spec <it>`), so that its tests are retired: %s" % ", ".join(again) if again else ""
         if hand:
-            return "; the requirements its change orders moved, each with the tasks that carry it: %s; and %s" % (
-                listed, by_hand)
-        return "; the requirements it moved, each with the tasks that carry it (change exactly those): %s" % listed
+            return "; the requirements its change orders moved, each with the tasks that carry it: %s%s; and %s" % (
+                listed, gone, by_hand)
+        return "; the requirements it moved, each with the tasks that carry it: %s (no other task changes; one still open reads the new words " \
+               "by itself, and a done one is never changed: a new task lists it, `add requirement <task> --spec <it>`)%s" % (listed, gone)
     if n and not hand:
         return "; its change order%s moved no requirement (prose only): read the diff for what else it changes" % (
             "" if n == 1 else "s")
@@ -1589,9 +1595,7 @@ def order_jobs(rec):
     for o in rec.orders.values():
         if o.get("task") and o.get("status") != "withdrawn":
             by_task.setdefault(o["task"], []).append(o)
-    import plannerinstall           # the install's own gaps (K10) leave the task on the list: they are this job's
-    gapped = {h for g in rec.gaps.values() if not g.get("closed") and not plannerinstall.kit_gap(g)
-              for h in g.get("holds") or []}
+    gapped = {h for g in rec.gaps.values() if not g.get("closed") for h in g.get("holds") or []}
     out = []
 
     import closing                  # v22.3 (K1, K4, K7): goal work first; a carried task is its receiving goal's; one
@@ -1614,7 +1618,7 @@ def order_jobs(rec):
                                                                  and not board.owed(rec, tid))
                 or tid in gapped or (all_met(t) and not aside)):
             continue
-        if no_orders_for(t) or run_asked(rec, tid):
+        if no_orders_for(t, rec) or run_asked(rec, tid):
             continue
         if not phase_open(rec, st.homes[tid]):
             continue
@@ -1622,11 +1626,20 @@ def order_jobs(rec):
         if all(w in rec.tasks and passed(w) for w in waits):
             out.append((0 if st.goal_work(tid) else 1, board._rank(rec, tid), tid))
     jobs = [{"id": "orders@" + tid, "kind": "orders", "task": tid} for _, _, tid in sorted(out, key=lambda x: (*x[:2], naming.sort_key(x[2])))]
+    for j in jobs:
+        why = board.owed_why(rec, j["task"])
+        if why:
+            j["owes"] = why
     for j in jobs:                    # v2.0.0: a run of the owner's asked for from a letter, which nothing else here names
         ran = [r["id"] for r in board.runs_ended_well(rec, j["task"])]
         if ran and not board.task_orders(rec, j["task"]):
             j["ran"] = ran
     return jobs
+
+
+def asks_words(job):
+    """Why a task is on the planner's list, with each requirement it owes though it has an order (v2.0.0, K4)."""
+    return "owes " + "; ".join("^%s: %s" % x for x in sorted(job["owes"].items())) if job.get("owes") else "nears opening with no work orders"
 
 
 def ran_words(job):
@@ -1643,7 +1656,7 @@ def half_planned(task, orders):
     work = [o for o in orders if o.get("kind") in unplanned.WORK and o.get("status") != "withdrawn"]
     if not any(o.get("covers") for o in work):
         return False
-    covered = {c for o in orders for c in o.get("covers") or []}
+    covered = {c for o in orders for c in board.written_for(task, o)}
     return any(r["id"] not in covered and not unplanned._met(r) for r in board.requirements(task))
 
 
@@ -1655,6 +1668,7 @@ def met_pass(config, now):
     once and the planner writes its replacement. -> [(order, what)]"""
     import board
     import closing
+    import specreqs
     if not getattr(config, "inspector", None):
         return []
     rec = board.load(config.vault_dir)
@@ -1668,8 +1682,8 @@ def met_pass(config, now):
         if not g or (board.goal_state(rec, gid) or g["front"].get("state")) != "working" and not closing.of(rec).working(tid):
             continue
         reqs = board.requirements(t)
-        where = {r["id"]: [str(l).strip()[len("met::"):].strip() for l in r.get("lines") or []
-                           if str(l).strip().startswith("met::")][-1] for r in reqs}
+        where = {r["id"]: ([str(l).strip()[len("met::"):].strip() for l in r.get("lines") or [] if str(l).strip().startswith("met::")]
+                           or ["the spec dropped it: " + specreqs.NO_TESTS])[-1] for r in reqs}
         oid = board.add_order(config.vault_dir, tid, config.inspector, now, who="kit", number=reserve_number(config, "met", tid),
                               covers=[r["id"] for r in reqs],
                               extra=dict({"kind": "met", "status": "reported", "report": {"met": where}}, **(
@@ -1682,8 +1696,9 @@ def met_pass(config, now):
 def all_met(task):
     """The review of #45: a task with requirements, each already met by the code (`met::`, K4): no order to write."""
     import board
+    import unplanned
     reqs = board.requirements(task)
-    return bool(reqs) and all(any(str(l).strip().startswith("met::") for l in r.get("lines") or []) for r in reqs)
+    return bool(reqs) and all(unplanned._met(r) for r in reqs)
 
 
 def planner_waits(config, now):
@@ -1694,7 +1709,8 @@ def planner_waits(config, now):
     rec = b.load(config.vault_dir) if b else None
     if rec is None:
         return []
-    near = [j["task"] for j in order_jobs(rec)]
+    asks = {j["task"]: asks_words(j) for j in order_jobs(rec)}
+    near = list(asks)
     with Locked(config, orders=False) as data:
         seen = {t: s for t, s in (data.get("planner_waits") or {}).items() if t in near}
         for t in near:
@@ -1704,7 +1720,7 @@ def planner_waits(config, now):
     for t in near:
         hours = int(halt.elapsed(config, seen[t], now) // 3600)
         if halt.elapsed(config, seen[t], now) >= config.floor["stall_hours"] * 3600:
-            find(config, t, "%s nears opening with no work orders and has waited %d h for the planner" % (t, hours),
+            find(config, t, "%s %s and has waited %d h for the planner" % (t, asks[t], hours),
                  now, cause={"kind": "planner wait", "task": t})
             out.append((t, "waited on the planner"))
     return out
@@ -1874,6 +1890,7 @@ def planner_jobs(config, now=None, state=None):
         for j in waiting:                       # K2: each moved requirement with the tasks that carry it
             if j.get("moved"):
                 j["carried"] = carriers(rec, j["moved"])
+                j["dropped"] = dropped(config, rec, j["moved"], j["carried"])
         import closing                          # v22.3: what the two lists ask of the planner
         rest = phase_jobs(rec, st.get("first") or []) + closing.planner_jobs(rec) + order_jobs(rec)
         stuck, behind = stuck_jobs(rec), moving(config, rec, waiting)
@@ -1914,8 +1931,18 @@ def moving(config, rec, spec):
     return out | {t for tasks in carriers(rec, sorted(ids)).values() for t in tasks}
 
 
+def dropped(config, rec, spec_ids, carried):
+    """{those of them the spec no longer has, or has in a pending removal: whether a task is to list it again}: one no open
+    task lists and no test ever proved asks for nothing (board._listed refuses it), but where a page's callout waits on its removal."""
+    import specreqs
+    spec = specreqs.read(config.vault_dir)
+    before = specreqs.proved_before(config.vault_dir)
+    return {i: bool(i in spec or any(t in rec.tasks for t in carried.get(i) or ()) or i in before or specreqs.accepted(rec, i) is not None)
+            for i in spec_ids if specreqs.digest(spec.get(i)) == ""}
+
+
 def carriers(rec, spec_ids):
-    """{spec requirement ID: [the tasks whose requirement carries it, `spec:: ^<id>`]}, in the order given. A task merged or
+    """{spec requirement ID: [the tasks that list it]}, in the order given. A task merged or
     moved into another (v22.3) is worked as that one, and one dropped by nobody; what one had built when it was
     moved or dropped takes a new task."""
     import board
@@ -1924,10 +1951,8 @@ def carriers(rec, spec_ids):
 
     def carried(tid):
         for r in board.requirements(rec.tasks[tid]):
-            for line in r.get("lines") or []:
-                m = re.match(r"^\s*spec::\s*\^?(\S+)\s*$", line)
-                if m and m.group(1) in want:
-                    yield m.group(1), r
+            if r.get("spec") and r["id"] in want:
+                yield r["id"], r
 
     def built(tid, spec_id):
         """The requirement of a task moved or dropped that had built what spec_id says, or None."""
@@ -1944,18 +1969,25 @@ def carriers(rec, spec_ids):
             if at not in rec.tasks or at in seen:
                 continue
             done = built(at, spec_id)
-            says = "%s, done with it built: a new task takes %s's place, if none has" % (at, done) if done else at
+            says = "%s, done with it built: a new task takes %s's place, if none has" % (at, done) if done else at + (
+                ", done" if (board.task_state(rec, at) or rec.tasks[at]["front"].get("state")) == "done" else "")
             if says not in want[spec_id]:
                 want[spec_id].append(says)
     return want
 
 
+def first_phases(rec):
+    """The phases not yet open that no goal names. A phase with goals is planned."""
+    named = {str((g.get("front") or {}).get("phase") or "") for g in rec.goals.values()}
+    return [p["number"] for p in sorted(rec.phases.values(), key=lambda p: (p.get("order") or 0, naming.phase_key(p["number"])))
+            if not p.get("opened") and str(p["number"]) not in named]
+
+
 def phase_jobs(rec, first):
-    """K10: each phase the install found not yet open with no goals, until a goal names it or it opens. The review of
+    """K10: each phase of first (the planner's first jobs) not yet open with no goals, until a goal names it or it opens. The review of
     #45 (planner 6): and each phase not closed with a goal not yet open that has no task and no open gap holding it (a
     phase job that ended half planned)."""
-    import plannerinstall
-    still = set(plannerinstall.first_phases(rec))
+    still = set(first_phases(rec))
     out = [n for n in first if n in still]
     bare = {}
     for phase, gid in taskless_goals(rec):
@@ -2126,8 +2158,6 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
         st["seen"] = vault_head(config)
         save()
     open_waits(config, now)
-    import plannerinstall
-    plannerinstall.close_filled(config, now)    # K10: the install's gaps whose orders the planner has written
     cur = st.get("job")
     up = running(stem)
     if cur:
@@ -2296,7 +2326,7 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
     n = len(job.get("commits") or [])
     carried = job.get("carried") or {}
     prompt = PLANNER_PROMPTS[job["kind"]] % dict(
-        job, stem=stem, n=n, ran=ran_words(job), s="" if n == 1 else "s", names=", ".join(job.get("names") or []) or "-",
+        job, stem=stem, n=n, ran=ran_words(job), asks=asks_words(job), s="" if n == 1 else "s", names=", ".join(job.get("names") or []) or "-",
         moved=moved_words(job, carried), failed=" (failed %s)" % ", ".join(job["failed"]) if job.get("failed") else "")
     # v21.8: on record before the start, which waits for claude: a watcher ended meanwhile leaves the planner at work, and
     # what it files in its first seconds is its job's

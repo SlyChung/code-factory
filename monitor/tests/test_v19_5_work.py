@@ -132,6 +132,23 @@ class Figures(unittest.TestCase):
         self.assertEqual((goals["p1-store2"]["requirements"], goals["p1-store2"]["proven"]), (7, 0))
         self.assertEqual((goals["p1-gauge3"]["requirements"], goals["p1-gauge3"]["proven"]), (6, 1))
 
+    def test_one_the_spec_dropped_is_proven_once_nothing_is_left_to_do_for_it(self):
+        """v2.0.0 (K4): it had no test, or its tests order retired them; the task's other requirement is still being built."""
+        import board
+        rec = WS.record()
+        t = rec.tasks["p1-t1601-builders"]
+        r, = board.requirements(t)
+        board.specreqs.drop(rec, t, r, tests=False)
+        tasks = by_id(build(rec=rec)["tasks"])
+        self.assertEqual((tasks[t["id"]]["proven"], tasks[t["id"]]["no_orders"]),
+                         (1, {"when": "never", "why": "every requirement is already true in the code, or dropped by the spec"}))
+        r["lines"] = [board.specreqs.REMOVED]
+        rec.orders["p1-t1601-wo90-tests"] = o = WS._order("p1-t1601-wo90-tests", t["id"], "builders", "picked", NOW, kind="tests", covers=(r["id"],))
+        got = []
+        for o["status"] in ("picked", "done"):
+            got.append(by_id(build(rec=rec)["tasks"])[t["id"]]["proven"])
+        self.assertEqual(got, [0, 1])
+
     def test_a_task_s_orders_in_order_and_a_free_one_marked(self):
         tasks, orders = by_id(self.doc["tasks"]), by_id(self.doc["orders"])
         self.assertEqual(tasks["p1-t1501-builders"]["orders"], ["p1-t1501-wo3-store-the-piece-tests", "p1-t1501-wo4-store-the-piece"])
@@ -948,7 +965,7 @@ class Review47b(unittest.TestCase):
 
     def test_the_day_subagent_runs_count_from_is_the_upgrade_s(self):
         # data 5c: for 28 days after v19.4 the marks mix costs with and without subagents, and nothing said so
-        s = build(upgrades=[{"version": "v19.3", "day": "2026-10-01"}, {"version": "v19.4", "day": "2026-11-15"},
-                            {"version": "v19.5", "day": "2026-11-18"}])["spend"]
+        s = build(upgrades=[{"version": "v19.3", "day": "2026-10-01"}, {"version": "v2.0.0", "day": "2026-11-15"},
+                            {"version": "v2.0.1", "day": "2026-11-18"}])["spend"]
         self.assertEqual(s["subagents_from"], "2026-11-15")
         self.assertIsNone(build(upgrades=[])["spend"]["subagents_from"])
