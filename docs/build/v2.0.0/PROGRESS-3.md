@@ -66,3 +66,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   order starts in a space's folder while another is in a copy of it. A housekeeping run begins at the branch, not at what the folder is on.
   A reason holds none of a terminal's commands. What the branch holds already is no secret of the factory's. A halt keeps the record of a
   merge that was cut off. Tests first: 9 of 9 failed.
+- 2026-12-30, K1 and K2, review 12: seven findings, fixed. Where the space's branch is red, what waits leaves a place for the order that puts
+  it right; a suite that never ends there blames no order either; the comparison is made in the order's own copy, so what git ignores is
+  there for both. `--remerge-diff` is asked of git 2.36 on. The merge log holds the last merge tried. A copy is on its branch before the
+  board says what the scan found. The record of tables takes a copy's row over only where the merged file is that one. Tests first: 8 of 8 failed.

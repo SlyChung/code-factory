@@ -247,7 +247,7 @@ def commits(o):
 def _by_hand():
     """git's option for what was put right by hand in a merge. Before 2.35: what the result has as neither side did."""
     said = re.search(r"([0-9]+)\.([0-9]+)", board.git(".", "--version").stdout)
-    return "--remerge-diff" if said and (int(said.group(1)), int(said.group(2))) >= (2, 35) else "-c"
+    return "--remerge-diff" if said and (int(said.group(1)), int(said.group(2))) >= (2, 36) else "-c"
 
 
 def _its_own(config, o, path, now, *seen):

@@ -53,6 +53,10 @@ class WaitsAlone(Waits):
     """Something is in this order's own way: the next may go."""
 
 
+class Red(WaitsAlone):
+    """The space's suite does not pass on its branch, whatever the order did."""
+
+
 class Back(Exception):
     """The order goes back to its room. kind: conflict or suite."""
 
@@ -416,6 +420,7 @@ def _suites(config, space, o, at, tip):
     import versions
     minutes, s, c = config.board["merge_minutes"], config.spaces[space], o["copy"]
     log = _file(config, space, ".log")
+    open(log, "w").close()                           # it holds the last merge tried, no more
 
     def one(name, where, others):
         with open(log, "a", encoding="utf-8") as out:
@@ -438,15 +443,16 @@ def _suites(config, space, o, at, tip):
     try:
         why = one(space, at, ())
         if why:
-            with tempfile.TemporaryDirectory(prefix="merging-") as tmp:
-                was = os.path.join(tmp, space)
-                _clone(space, s["dir"], s["branch"], was, tip)
-                try:
-                    before = one(space, was, ())
-                except Waits:                        # nothing it says can be told
-                    before = None
-            if before and all(w.startswith("it failed") for w in (before, why)):         # no order to blame: one that puts it right is merged, as its suite is green
-                raise WaitsAlone("the suite of %s does not pass on its branch %s without this order either: %s" % (space, s["branch"], before))
+            for clean in (("checkout", "-q", "-f", "--detach", tip), ("clean", "-qffd"), ("clean", "-qffdX", "--", "*.pyc")):
+                copies.git(at, *clean)               # in the same copy: what git ignores there, a .env say, is there for both
+            _clean_submodules(at, "-qffd")
+            _its_submodules(space, at, s["dir"], WaitsAlone)
+            try:
+                before = one(space, at, ())
+            except Waits:                            # nothing it says can be told
+                before = None
+            if before and not any(w.startswith("it does not count") for w in (before, why)):        # no order to blame: one that puts it right is merged, as its suite is green
+                raise Red("the suite of %s does not pass on its branch %s without this order either: %s" % (space, s["branch"], before))
             raise Back("suite", "the suite of %s, with the newest %s in it: %s" % (space, s["branch"], why))
         if contract:
             for name, other in config.spaces.items():
@@ -537,6 +543,7 @@ def _was_moved(config, space, state):
 
 def _tables(config, o):
     """What `factory table install` put in a copy stands in the space now that it is merged: the kit's record says so too."""
+    import factorytable
     import generated_record
     space, at = o["copy"]["space"], copies.path(config, o)
     there = os.path.realpath(config.spaces[space]["dir"])
@@ -546,7 +553,11 @@ def _tables(config, o):
             if not row["path"].startswith(os.path.realpath(at) + os.sep):
                 continue
             path = os.path.join(there, os.path.relpath(row["path"], os.path.realpath(at)))
-            if os.path.isfile(path) and (rows.get(path) or {}).get("source_digest") != row["source_digest"]:
+            try:
+                holds = factorytable.read_file(path)[0]["source_digest"]
+            except factorytable.Bad:
+                continue
+            if holds == row["source_digest"] != (rows.get(path) or {}).get("source_digest"):          # its room may have taken the install back
                 generated_record.append(config, dict(row, repository=there, path=path))
 
 
@@ -560,9 +571,14 @@ def _done(config, o, before, after, now):
 
     def apply(rec, x):
         board._move(x, "done", "merge", now)
-        x["merge"] = dict(x.get("merge") or {}, before=before, commit=after, at=now)
+        x["merge"] = dict({k: v for k, v in (x.get("merge") or {}).items() if k != "red"}, before=before, commit=after, at=now)
     board._order_change(config.vault_dir, o["id"], "kit", now, "merge", apply)
     copies.take_away(config, o)
+
+
+def _is_red(rec, x):
+    if x.get("status") == "confirmed":               # it takes no place meanwhile (places.clash): the one that puts the branch right may be picked
+        x["merge"] = dict(x.get("merge") or {}, red=True)
 
 
 def _back(config, o, problem, now):
@@ -601,9 +617,9 @@ def _found(config, o, found, now):
     def apply(rec, x):
         board._move(x, "stuck", "merge", now)
         x["stuck"], x["stuck_by"] = "not merged: the scan found what must not enter git: " + what, "scan"
-        x["merge"] = dict(x.get("merge") or {}, kind="scan", why=what, at=now, confirmed=x["report"]["commit"])
+        x["merge"] = dict({k: v for k, v in (x.get("merge") or {}).items() if k != "red"}, kind="scan", why=what, at=now, confirmed=x["report"]["commit"])
+    copies.git(copies.path(config, o), "checkout", "-q", "-f", o["copy"]["name"])       # first, as _back does: a copy on no branch is no copy to go on in
     board._order_change(config.vault_dir, o["id"], "kit", now, "merge back", apply)
-    copies.git(copies.path(config, o), "checkout", "-q", "-f", o["copy"]["name"])
     with contextlib.suppress(Exception):
         floor.send(config, config.vault_stem, "scan-found.md", "scan-found", o.get("task"), o["id"],
                    {"vault": config.vault_stem, "space": o["copy"]["space"], "found": "\n".join("- %s: %s" % f for f in found)}, None)
@@ -706,6 +722,8 @@ def work(config, space, now=None):
                 said = _back(config, o, problem, clock())
             except WaitsAlone as problem:
                 alone[o["id"]] = problem
+                if isinstance(problem, Red) and not (o.get("merge") or {}).get("red"):
+                    board._order_change(config.vault_dir, o["id"], "kit", clock(), "merge waits", _is_red)
                 continue
             except Exception as problem:                       # Waits, or what nobody expected: told, and tried again
                 return out + [_wait(config, space, o["id"], problem, clock())]

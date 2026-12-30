@@ -52,6 +52,9 @@ IDs on the pending list, so the code order starts from it.
 **A merge that cannot go on waits, and Health says why:** no test command written, a file in the space's own folder nobody
 committed, a halt. Nothing is lost, and the kit tries again by itself.
 
+**A suite that fails on the space's branch without the order too** (a commit made by hand broke it) sends nothing back: what is
+confirmed waits, and one more order may be picked, to put the branch right. That one merges, and the rest after it.
+
 ## An order that comes back
 
 **A conflict, or a red suite, sends the order back to its room, first on its list. It is no denial** and counts toward none.

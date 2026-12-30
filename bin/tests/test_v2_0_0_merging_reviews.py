@@ -5,6 +5,7 @@
 """
 import contextlib
 import io
+import json
 import os
 import shutil
 import subprocess
@@ -129,6 +130,67 @@ class RedAlready(Space):
         self.assertIn((b, "merged"), said)
         self.assertIn("does not pass on its branch main without this order either", dict(said)[a])
         self.assertEqual(self.merge(NOW + 3), [(a, "merged")])
+
+    def test_the_one_that_puts_it_right_can_be_picked(self):
+        import theloop
+        for most in (1, 2):
+            with self.subTest(most=most):
+                self.space("store", "builders", test="test ! -e broken.txt && %s" % TESTED, orders_at_once=most)
+                self.write(self.repo, {"broken.txt": "x\n"})
+                self.commit(self.repo, "the owner's own")
+                held = [self.picked("%s-%d-thing" % (w, most)) for w in ("one", "another")[:most]]
+                for n, a in enumerate(held):
+                    self.confirmed(a, {"%s.txt" % a: "two\n"}, now=NOW + n)
+                b = self.order("mending-%d" % most)
+                ahead = lambda oid: theloop.merging_ahead(self.board.load(self.vault), self.o(oid))
+                self.assertEqual(ahead(b), held[0])
+                self.merge(NOW + 2)
+                self.assertIsNone(ahead(b))
+                self.do("pick", b, now=NOW + 3)
+                os.remove(self.at(b) + "/broken.txt")
+                self.confirmed(b, {"more-%d.txt" % most: "x\n"}, now=NOW + 4)
+                late = self.order("late-%d" % most)
+                self.assertIn(ahead(late), held + [b], "one more place, no two")
+                self.merge(NOW + 5)
+                self.merge(NOW + 6)
+                self.assertEqual({self.o(x)["status"] for x in held + [b]}, {"done"})
+                self.board._order_change(self.vault, late, "kit", NOW + 7, "withdraw", lambda rec, o: o.update(status="withdrawn"))
+                self.assertNotIn("red", self.o(held[0])["merge"])
+
+    def test_a_branch_whose_suite_never_ends_blames_no_order(self):
+        import copies
+        real = copies.tests
+        self.space("store", "builders", test="sleep 9")
+        a = self.picked()
+        self.confirmed(a, {"notes.txt": "two\n"})
+        with mock.patch.object(copies, "tests", lambda *w, **k: real(*w, **dict(k, minutes=0.01))):
+            self.assertIn("without this order either: it was stopped", self.merge()[0][1])
+        self.assertLess(os.path.getsize(self.merging._file(self.config(), "store", ".log")), 2000)
+
+    def test_a_suite_that_needs_what_git_ignores_is_told_the_same_way(self):
+        self.write(self.repo, {".gitignore": ".env\n"})
+        self.commit(self.repo, "the owner's own")
+        self.space("store", "builders", test="test -e .env && grep -qx one notes.txt")
+        a = self.picked()
+        self.write(self.at(a), {".env": "PORT=1\n"})
+        self.confirmed(a, {"notes.txt": "two\n"})
+        self.assertIn("sent back: ", self.merge()[0][1])
+        self.assertEqual(git(self.at(a), "rev-parse", "--abbrev-ref", "HEAD"), self.o(a)["copy"]["name"])
+
+    def test_the_log_is_of_the_last_merge(self):
+        self.write(os.path.dirname(self.merging._file(self.config(), "store", ".log")), {"store.log": "old\n" * 99})
+        self.confirmed(self.picked(), {"more.txt": "x\n"})
+        self.merge()
+        with open(self.merging._file(self.config(), "store", ".log")) as h:
+            self.assertNotIn("old", h.read())
+
+    def test_a_copy_is_on_its_branch_before_the_board_says_what_was_found(self):
+        a = self.picked()
+        self.confirmed(a, {"notes.txt": "two\n"})
+        git(self.at(a), "checkout", "-q", "--detach")
+        with mock.patch.object(self.board, "_order_change", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            self.merging._found(self.config(), self.o(a), [("a.py:1", "a key")], NOW)
+        self.assertEqual(git(self.at(a), "rev-parse", "--abbrev-ref", "HEAD"), self.o(a)["copy"]["name"])
 
     def test_a_reason_holds_nothing_a_terminal_acts_on(self):
         self.space("store", "builders", test="printf '\\033[31mred\\033[0m \\033]0;t\\007end\\b\\n'; grep -qx one notes.txt")
@@ -308,20 +370,27 @@ class Tables(Space):
 
     def test_the_record_follows_the_merge(self):
         import generated_record
+        import spectables
         config = self.config()
         ends = []
-        for what, merged in (("one-thing", False), ("another-thing", True)):
+
+        def doc(n):
+            table = [{"n": n}]
+            return {"table": table, "source_page": "The Clock", "source_version": "a" * 40, "source_digest": spectables.digest(table), "generated_at": "x"}
+        for what, merged, held in (("one-thing", False, 1), ("another-thing", True, 2), ("a-third-thing", True, 3)):
             oid = self.picked(what)
             at = self.at(oid)
             generated_record.append(config, {"at": "2026-11-20T10:00:00Z", "repository": at, "path": at + "/names.json", "file": "names.json",
-                                             "source_page": "The Clock", "source_version": "a" * 40, "source_digest": what})
-            self.confirmed(oid, {"names.json": "{}\n"})
+                                             "source_page": "The Clock", "source_version": "a" * 40,
+                                             "source_digest": doc(9 if held == 3 else held)["source_digest"]})        # the last install was taken back in the copy
+            self.confirmed(oid, {"names.json": json.dumps(doc(held)) + "\n"})
             if not merged:
                 self.board._order_change(self.vault, oid, "kit", NOW, "withdraw", lambda rec, o: o.update(status="withdrawn"))
             self.merge()
             self.copies.tidy(config, self.board.load(self.vault))
             ends.append({r["path"]: r["source_digest"] for r in generated_record.current(config).values()})
-        self.assertEqual(ends, [{}, {self.repo + "/names.json": "another-thing"}])
+        two = {self.repo + "/names.json": doc(2)["source_digest"]}
+        self.assertEqual(ends, [{}, two, two])
 
 
 class Looks(Space):
@@ -343,11 +412,11 @@ class Looks(Space):
         self.assertEqual(inspections.touched(config, rec, o), ["mine-too.txt", "mine.txt"])
         with mock.patch.object(inspections, "earlier", return_value=[{"commit": first}]):
             self.assertEqual(inspections.changed_since(config, rec, o), ["mine-too.txt"])
-            for old in ("git version 2.34.1", "git version 2.35.0"):
+            for old in ("git version 2.34.1", "git version 2.35.0", "git version 2.36.0"):
                 inspections._by_hand.cache_clear()
                 self.addCleanup(inspections._by_hand.cache_clear)
                 with mock.patch.object(self.board, "git", return_value=mock.Mock(stdout=old)):
-                    self.assertEqual(inspections._by_hand(), {"4": "-c", "5": "--remerge-diff"}[old[-3]])
+                    self.assertEqual(inspections._by_hand(), {"4": "-c", "5": "-c", "6": "--remerge-diff"}[old[-3]])
                 self.assertEqual(inspections.touched(config, rec, o), ["mine-too.txt", "mine.txt"], old)
             self.assertEqual([inspections._on_changed_line(config, rec, o, x) for x in ("mine-too.txt:1", "theirs.txt:1")], [True, False])
 

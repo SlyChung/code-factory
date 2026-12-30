@@ -462,7 +462,10 @@ def clash(rec, o, others):
         merging = [x for x in rec.orders.values() if o.get("status") != "reported" and x.get("status") == "confirmed" and x["id"] != o["id"] and repo_of(rec, x) == r]
         there += [x for x in merging if x["id"] not in {y["id"] for y in there}]
         if there and all(x.get("copy") for x in there):
-            return there[0] if len(there) >= min(x["copy"].get("at_once") or 1 for x in there) else None
+            most = min(x["copy"].get("at_once") or 1 for x in there)
+            red = [x for x in there if x.get("status") == "confirmed" and (x.get("merge") or {}).get("red")]
+            # those that wait because the space's branch is red leave a place for the order that puts it right
+            return there[0] if len(there) - len(red) + min(len(red), most - 1) >= most else None
     for x in others:
         if x["id"] == o["id"]:
             continue
