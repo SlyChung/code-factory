@@ -159,6 +159,23 @@ class ThePlan(Base):
                     together.install(config, "v9", True)
                 self.assertEqual(len(ran), times)
 
+    def test_the_factory_folder_is_one_in_the_root(self):
+        for given, wrong in (("ops/factory", True), ("../fac", True), (".", True), ("ops", False)):
+            plan = self.plan(more="[folders]\nfactory = '%s'\n" % given)
+            self.assertEqual("folders.factory is one folder" in " ".join(plan.wrong), wrong, given)
+
+    def test_a_closed_path_above_a_part_of_the_factory(self):
+        import factory_config
+        text = '[project]\nname = "T"\nroot = "."\ndata_dir = "in/data"\n[owner]\nname = "O"\n[layout]\nvault = "vault"\ncorrespondence = "mail"\n[agents.shop]\ntype = "trade"\ndir = "shop"\nalso_dirs = ["x/extra"]\n' \
+            '[spaces.store]\nroom = "shop"\n[reach]\nclosed = ["%s"]\n'
+        import tomllib
+        for closed, wrong in (("x", True), ("in", True), ("shop/store", True), ("shop/old", False)):
+            try:
+                factory_config.Config(tomllib.loads(text % closed), os.path.join(self.root, "factory.toml"))
+                self.assertFalse(wrong, closed)
+            except factory_config.ConfigError as problem:
+                self.assertTrue(wrong and "nothing could work" in str(problem), problem)
+
     def test_another_kit_s_factory_found_first(self):
         import own_factory
         with mock.patch.object(own_factory, "problem", lambda kit_bin: "it finds another"):
@@ -424,6 +441,24 @@ class TheList(Base):
             self.assertTrue(together.held_by_usage(config, 1.0), "a meter that is there is asked")
             os.remove(meter)
 
+    def test_with_the_watcher_off_the_millwright_is_started_too(self):
+        import lookout
+        import restarts
+        config = self.config(more="[settings.fresh]\nenabled = false\n[settings.watch]\nmail_enabled = false\nopen_enabled = false\n")
+        self.assertFalse(restarts.watcher_on(config))
+        together.write_state(config, {"begun": 1})
+        with mock.patch.object(restarts, "agent_down", lambda c, s, now: ("its session is gone", False)):
+            lookout.look(config, spawn=lambda c, kind: None, start=lambda: self.fail("no watcher"), sessions=set())
+        self.assertEqual([r["target"] for r in restarts.requests(config)], ["millwright"])
+
+    def test_the_way_back_waits_for_a_step(self):
+        import restarts
+        import wayback
+        config = self.config()
+        tools = config.at_root(config.layout["tools_dir"])
+        with restarts.worker(config, "together") as got, wayback.kits_work_held({"tools": tools}) as free:
+            self.assertEqual((got, free), (True, False))
+
     def test_a_fault_of_the_kit_s_is_said_and_the_owner_told_at_the_second(self):
         config = self.config()
         together.write_state(config, {"begun": 1})
@@ -565,6 +600,13 @@ class TheReach(Base):
             self.assertEqual((found.holding(shared + "/ours/x"), found.holding(shared + "/x") is None), (None, False))
             self.assertIsNone(reach.text_refusal(found, "cat %s/ours/a %s/ours/*.csv" % (shared, shared), [self.shop], self.tmp))
             self.assertIsNotNone(reach.text_refusal(found, "cat %s/a" % shared, [self.shop], self.tmp))
+
+    def test_an_environment_is_where_conda_says(self):
+        import fleetagent
+        env = os.path.join(self.tmp, "elsewhere", self.made.env_name("shop"))
+        self.put(os.path.join(env, "lib", "site-packages", "old.pth"), self.closed + "/lib\n")
+        with mock.patch.object(fleetagent, "conda_folders", lambda: {self.made.env_name("shop"): env}):
+            self.assertIn(env, " ".join(self.found()[0]))
 
     def test_what_is_closed_in_a_room_is_not_opened(self):
         old = os.path.join(self.shop, "old")

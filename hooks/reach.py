@@ -6,7 +6,8 @@ fence asks this of every call before anything else it judges, for reading as muc
 `factory check reach` (bin/reachcheck.py) asks it of what is on the disk.
 
 A path is held as it is written and as where its links lead. A command is held by its text: every word that is a path, from
-each folder the command runs in. What a program works out as it runs is past what a hook reads.
+each folder the command runs in. What a program works out as it runs is past what a hook reads: this stops a mistake, not
+somebody who sets out to get round it, and the charters carry the rule.
 """
 import fnmatch
 import glob
@@ -32,7 +33,11 @@ VARIABLE = re.compile(r"\$(?:\{(\w+)(?:\[[^\]]*\])?\}|(\w+))")
 BASES = 100                               # folders one command names, from each of which its other words are read
 HOST = re.compile(r"(\[?[0-9a-fA-F:]*::[0-9a-fA-F:.]*\]?|[\w.-]*)(:|,\s*|\s+)$")      # what stands before a port
 HEREDOC = re.compile(r"([^\n]*<<-?[ \t]*(['\"\\]?)(\w+)[^\n]*)\n(.*?)\n[ \t]*\3(?=\s|$)", re.S)
-SHELL = re.compile(r"\b(?:[bdkz]a?sh|sh|ssh|eval|source|xargs|tmux|crontab)\b|(?:^|[;&|(])\s*['\"]?\$|(?:^|\s)\.\s")       # what may run a text as commands
+SHELL = re.compile(r"(?<![\w.-])(?:[bdkz]a?sh|sh|ssh|eval|source|xargs|tmux|crontab)(?![\w./-])|(?:^|[;&|(])\s*['\"]?\$|(?:^|\s)\.\s")       # what may run a text as commands
+PWDS = r"\$\{(?:OLD)?PWD\}|\$(?:OLD)?PWD\b"            # the folder a command runs in, whole
+CUT = re.compile(r"\$\{(?:(?:OLD)?PWD|HOME)[%/:][^}]*\}")       # and a part of it: a folder above it
+FILLS_IN = re.compile(r"\b(?:xargs|parallel)\b[^|;&\n]*?\s(?:-I\s*|--replace[= ]|-i(?=\S))(\S+)")        # the name xargs puts its words for
+ADDRESS = re.compile(r"(?!file:)\b\w+://\S*")
 CLOSED = "closed in factory.toml ([reach] closed)"
 
 
@@ -234,6 +239,21 @@ def port_refusal(reach, bare):
     return None
 
 
+def ports_out(said, expand):
+    """A command, and the command again for each number a word with {a,b} or curl's own [a-b] stands for."""
+    yield said
+    for w in dict.fromkeys(said.split()) if expand else ():
+        braces = re.sub(r"\[(\d+)-(\d+)(?::\d+)?\]", r"{\1..\2}", w)
+        if not re.search(r"\{[^{}]*(?:,|\.\.)[^{}]*\}", braces) or not re.search(r"\d", braces):
+            continue
+        try:
+            for one in expand(braces):
+                yield said.replace(w, one, 1)
+        except Exception:
+            if re.search(r":[\d{]*\{", braces):
+                raise TooWide("%s is more ports than can be judged" % w) from None
+
+
 def printed(text, says):
     """A text with every $(...) and `...` in it written as `says`: what a command prints, only the shell can tell. $(pwd) is $PWD."""
     text = re.sub(r"\$\(\s*pwd\s*\)|`\s*pwd\s*`", "$PWD", text)
@@ -307,20 +327,26 @@ def judged(reach, command, folders, home, scan, expand):
     text = re.sub(r"\\\n", "", command)
     bare = re.sub(r"['\"\\]", "", text)
     bare = re.sub(r"(?<![\w$])~(?=/|\s|$)|\$\{HOME\}|\$HOME\b", lambda m: home, bare)
+    bare = re.sub(r"(?<![\w$/.~])~([+-])(?=/|\s|$)", lambda m: "$PWD" if m.group(1) == "+" else "$OLDPWD", bare)
+    if CUT.search(bare):
+        return "%s is a folder above only the shell can tell: write it out" % CUT.search(bare).group(0)
     bare = re.sub(r"(?<![\w$/.~])~[A-Za-z_][\w.-]*(?=/|\s|$)", lambda m: os.path.expanduser(m.group(0)), bare)      # ~somebody/
     folders = list(dict.fromkeys(f for f in folders if f))
     said_here = HEREDOC.sub(lambda m: m.group(0) if SHELL.search(m.group(1)) or not m.group(2) and re.search(r"\$\(|`", m.group(4)) else
                             m.group(1) + "\n", text)             # a heredoc's own text, but one a shell runs: no variable is set or used in it
     said_here = re.sub(r"(\b(?:g?awk|jq|sed|e?grep|rg|perl)\b[^'|;&\n]*)'[^']*'", r"\1", said_here)         # a program or a pattern: its $1 is its own
     said_here = printed(re.sub(r"['\"\\]", "", said_here), "*")
+    said_here = re.sub(r"\{(?:\w\.\.\w|-?\d+\.\.-?\d+\.\.-?\d+)\}", lambda m: m.group(0) if re.fullmatch(r"\{\d\.\.\d\}", m.group(0)) else "*", said_here)
+    for name in set(FILLS_IN.findall(said_here)) | ({"{}"} if re.search(r"\b(?:xargs|parallel)\b", said_here) else set()):
+        said_here = said_here.replace(name, "*")
     given = {k: v for k, v in values_in(said_here).items() if re.search(r"\$\{?%s\b" % k, said_here)}
     whole = [v for w in dict.fromkeys(bare.split()) for v in filled(w, given)]
     as_written = set(bare.split())
-    unknown = {re.sub(r"\$\{?((?:OLD)?PWD)\b\}?|" + UNKNOWN.pattern, lambda m: m.group(0) if m.group(1) else "*", v)
+    unknown = {re.sub("(" + PWDS + ")|" + UNKNOWN.pattern, lambda m: m.group(0) if m.group(1) else "*", v)
                for w in dict.fromkeys(said_here.split()) for v in filled(w, given)} - as_written
     unknown = {w for w in unknown if "/" in w}               # one with nothing round it says nothing of where it leads
     whole += sorted(unknown)
-    loose = [w for w in dict.fromkeys(said_here.split()) if "*" in w and w not in as_written or UNKNOWN.search(re.sub(r"\$\{?(?:OLD)?PWD\b\}?", "", w))]
+    loose = [w for w in dict.fromkeys(said_here.split()) if "*" in w and w not in as_written or UNKNOWN.search(re.sub(PWDS, "", w))]
     for w in unknown:
         if re.search(r"\*[^\s]*/\.\.(/|$)", w) and not w.startswith("//"):
             return "%s goes up from a folder only the shell can tell: write the folder out" % w
@@ -344,7 +370,7 @@ def judged(reach, command, folders, home, scan, expand):
                 some += expand(w)
             except Exception:                                # too many to work out: it is judged as it is written
                 pass
-    globs = {f for a in args + [p for w in unknown for p in [w] + WORDS.split(w)] + [v for vs in given.values() for g in vs for v in filled(g, given)] if not re.search(r"\s", a)
+    globs = {f for a in args + [p for w in unknown for p in [w] + WORDS.split(ADDRESS.sub("", w))] + [v for vs in given.values() for g in vs for v in filled(g, given)] if not re.search(r"\s", a)
              for f in forms_of(a)} - ANYTHING     # a pattern of a command's, a loop's or a variable's, no prose
     words = dict.fromkeys(args + [part for w in whole for part in [w] + WORDS.split(w) if part])
     forms = list(dict.fromkeys(f for w in words for f in forms_of(w)))
@@ -355,7 +381,7 @@ def judged(reach, command, folders, home, scan, expand):
         if len(bases) > BASES:
             raise TooWide("it names over %d folders" % BASES)
         named = [os.path.join(f, w) for w in (re.split(r"[$*?\[{]", part)[0].rpartition("/")[0] or "/" for whole_ in loose for part in
-                                              re.split(r"[=:,@]", whole_) if "/" in re.split(r"[$*?\[{]", part)[0]) for f in folders]
+                                              re.split(r"[=:,@]", ADDRESS.sub("", whole_)) if "/" in re.split(r"[$*?\[{]", part)[0]) for f in folders]
         for p in bases + folders[1:] + named if loose else []:           # a variable's value, or a part of it, may be all that is missing
             what = not under(os.path.normpath(p), folders[0]) and os.path.isdir(p) and reach.held_below(os.path.realpath(p))
             if what:
@@ -365,7 +391,7 @@ def judged(reach, command, folders, home, scan, expand):
     for form in forms:
         wild = any(c in form for c in "*?[")
         for folder in folders if not wild or form in globs else []:
-            p = os.path.join(folder, re.sub(r"\$(?:\{(?:OLD)?PWD\}|(?:OLD)?PWD\b)", lambda m: folder, form))
+            p = os.path.join(folder, re.sub(PWDS, lambda m: folder, form))
             try:
                 why = glob_refusal(reach, form, p) if wild else path_refusal(reach, p)
             except (OSError, ValueError, re.error):          # no path at all
@@ -386,7 +412,7 @@ def judged(reach, command, folders, home, scan, expand):
         return why
     bare = printed(bare, "$_")
     for said in [bare] + [" ".join(filled(w, {k: [v] for k, v in chosen.items()})[0] for w in bare.split()) for chosen in one_each(given)]:
-        why = port_refusal(reach, said)
+        why = next((r for v in ports_out(said, expand) for r in [port_refusal(reach, v)] if r), None) if reach.ports else None
         for part in re.split(r"[;&|\n()]+", said) if not why else []:
             words = part.split()
             at = next((n for n, w in enumerate(words) if os.path.basename(w) == "tmux"), None)
@@ -400,7 +426,7 @@ def down_refusal(reach, scan, bare, given, folders):
     """Why a folder that holds a closed path is given to a command that goes down into it, or None."""
     asked = [(c.name, c.args, [c.cwd]) for c in getattr(scan, "commands", None) or [] if c.cwd]
     for part in re.split(r"[;&|\n()]+", bare):              # with a variable in it, as its values: the scanner leaves those out
-        words = [re.sub(r"\$\{?(?:OLD)?PWD\b\}?", ".", w) for w in part.split()]
+        words = [re.sub(PWDS, ".", w) for w in part.split()]
         while words and words[0] in ("do", "then", "else", "!", "{", "time", "sudo", "exec", "command", "env", "nohup"):
             words = words[1:]
         if words and any("$" in w for w in words[1:]) and "=" not in words[0]:

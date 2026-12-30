@@ -216,6 +216,8 @@ class Plan:
         if self.wrong:
             return
         self.factory = os.path.join(self.root, data["folders"].get("factory", "factory"))
+        if os.path.dirname(os.path.normpath(self.factory)) != os.path.normpath(self.root):
+            no("folders.factory is one folder in the plan's root, where the factory commands look for factory.toml, not %s" % self.factory)
         self.toml = os.path.join(self.factory, "factory.toml")
         table = self.table()
         if self.wrong:
@@ -445,7 +447,8 @@ def refusals(plan, sessions=None, free=None, envs=None, kit=KIT):
             out.append("the environment %s, which %s would have, is there already%s: name another in its room's `env`" % (
                 env, stem, ", another factory's (%s)" % theirs[env] if env in theirs else ""))
         elif env and env in there:
-            stamp = os.path.join(config.at_root(config.ops["conda_envs_dir"]), env, config.launcher["env_stamp"])
+            stamp = os.path.join(fleetagent.conda_folders().get(env) or os.path.join(config.at_root(config.ops["conda_envs_dir"]), env),
+                                 config.launcher["env_stamp"])
             if not os.path.isfile(stamp):
                 out.append("the environment %s, which the room %s names, has not the mark of a whole one, without which no agent is started "
                            "in it: if it is as you want it, touch %s" % (env, stem, stamp))

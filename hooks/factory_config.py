@@ -1135,9 +1135,11 @@ class Config:
         out = [self.at_root(p) for p in closed]
         own = {"the factory's folder": self.root, "the vault": self.vault_dir, "the mail folder": self.correspondence,
                "factory.toml": self.path, "the tools folder": self.at_root(self.layout["tools_dir"])}
-        own.update({"the folder of %s" % s: self.at_root(a["dir"]) for s, a in self.agents.items()})
+        own = list(own.items()) + [("the data folder", self.at_root(self.data_dir))] + [
+            ("a folder of %s" % s, self.at_root(d)) for s, a in self.agents.items() for d in [a["dir"]] + a["also_dirs"]] + [
+                ("the space %s" % n, s["dir"]) for n, s in self.spaces.items()]
         for p in out:
-            for what, path in own.items():
+            for what, path in own:
                 for a, b in ((p, os.path.normpath(path)), (os.path.realpath(p), os.path.realpath(path))):
                     if a == b or b.startswith(a.rstrip(os.sep) + os.sep):
                         raise ConfigError("%s: reach.closed names %s, which holds %s: nothing could work" % (self.path, p, what))

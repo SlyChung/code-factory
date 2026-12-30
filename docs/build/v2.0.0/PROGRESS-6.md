@@ -171,3 +171,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   path put together out of variables and `$(...)`. Decided: a command that names a folder holding something closed, and with it
   what only the shell can tell, is refused, and so is `..` after a part only the shell can tell. A plan is refused for a Python
   too old and for another machine-wide fence before anything is made; `put-together` run again installs a changed hook again.
+- 2026-12-30 part 6, K2, review 8: 11 findings, all fixed, each test failing first (18 checks of the fence, 5 tests). Addresses, a script written by
+  a heredoc and a project's own `together.py` are no longer refused; a part of `$PWD`, what xargs fills in and a range of ports are
+  judged. The millwright is started also where the watcher is off; the way back waits for a step; an environment is where conda says.
+  Decided and said in `hooks/reach.py`: the text rule stops a mistake, not somebody set on getting round it; the charters carry the rule.

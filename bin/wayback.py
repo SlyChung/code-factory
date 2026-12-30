@@ -672,7 +672,7 @@ def sudo(argv, stdin=None):
         raise RuntimeError("sudo %s failed (exit %d)" % (" ".join(argv), r.returncode))
 
 
-WORK = ("repairs", "restarts", "lookout", "watch")
+WORK = ("repairs", "restarts", "lookout", "watch", "together")
 
 
 def as_released(point, folder, out=print):
@@ -955,7 +955,7 @@ def main(argv):
     try:
         with kits_work_held(point) as got:
             if not got:
-                print("way back: refused: the kit is at work on a repair or a restart (factory repair status), or its watcher runs (factory down): nothing was "
+                print("way back: refused: the kit is at work on a repair, a restart (factory repair status) or a step of the list (factory step), or its watcher runs (factory down): nothing was "
                       "changed; run this again in a few minutes", file=sys.stderr)
                 return 2
             restore(point, folder, lost=lost)

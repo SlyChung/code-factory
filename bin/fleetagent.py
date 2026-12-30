@@ -316,13 +316,18 @@ def agents_up(sessions=None):
 
 def conda_envs():
     """Names of existing conda environments; empty when conda is not installed."""
+    return set(conda_folders())
+
+
+def conda_folders():
+    """{an environment's name: its folder}, as conda itself says, wherever it keeps them; empty when conda is not installed."""
     if not shutil.which("conda"):
-        return set()
+        return {}
     r = subprocess.run(["conda", "env", "list", "--json"], capture_output=True, text=True)
     try:
-        return {os.path.basename(p) for p in json.loads(r.stdout).get("envs", [])}
+        return {os.path.basename(p): p for p in json.loads(r.stdout).get("envs", [])}
     except ValueError:
-        return set()
+        return {}
 
 
 def overlaps(a, b):

@@ -179,6 +179,7 @@ def cron_lines():
 
 def look(config, kit=None, home=None, cron=cron_lines):
     """-> (what leads there, what cannot be proved), each a list of lines."""
+    import fleetagent
     kit = kit or os.path.dirname(BIN)
     home = home or os.path.expanduser("~")
     seen = Seen(reaching.of(config, kit), home)
@@ -195,7 +196,7 @@ def look(config, kit=None, home=None, cron=cron_lines):
         env = config.env_name(stem)
         if env and env not in done:
             done.add(env)
-            prefix = os.path.join(config.at_root(config.ops["conda_envs_dir"]), env)
+            prefix = fleetagent.conda_folders().get(env) or os.path.join(config.at_root(config.ops["conda_envs_dir"]), env)
             where = "the environment %s" % env
             if not os.path.isdir(prefix):
                 seen.blind.append("%s is not there: nothing in it is looked at (%s)" % (where, prefix))

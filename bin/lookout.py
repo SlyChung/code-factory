@@ -78,16 +78,17 @@ def looked(config, now, later, start, sessions):
     down = restarts.watcher_down(config, now, sessions) if restarts.watcher_on(config) else None
     window = fleetkit.open_window(config)
     half = os.path.lexists(repair.applying_path(config)) and not repair.not_whole(config)
-    if not restarts.watcher_on(config):           # nobody else begins the kit's work here
-        if not restarts.no_start(config) or half:
-            later += [(kind, None) for kind in restarts.pending(config, now)]
-    elif half and down is not None:               # first of all: nothing is started on a kit half written
-        later.append(("repairs", "a repair the machine stopped half way is put back"))
-    elif ran is None and together.going(config) and not restarts.no_start(config):       # being put together: no watcher yet
+    building = together.going(config) and not restarts.no_start(config)         # being put together: no watcher yet, or never one
+    if building and (ran is None and not (half and down is not None) or not restarts.watcher_on(config)):
         import halt
         if not halt.door(config) and not repair.installing(config, now) and not together.held_by_usage(config, now):
             out += restarts.keep_millwright(config, now, [repair.millwright(config)], fleetagent.agents_up(sessions))       # nobody else goes on with it
         later += [(kind, None) for kind in restarts.pending(config, now)]
+    elif not restarts.watcher_on(config):         # nobody else begins the kit's work here
+        if not restarts.no_start(config) or half:
+            later += [(kind, None) for kind in restarts.pending(config, now)]
+    elif half and down is not None:               # first of all: nothing is started on a kit half written
+        later.append(("repairs", "a repair the machine stopped half way is put back"))
     elif ran is None or down is None or restarts.no_start(config) or (window is not None and window[3] > now):
         st.pop("stuck", None)
         if down is None and st.get("told") and now - max(st.get("starts") or [0]) > HOUR:

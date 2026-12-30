@@ -3194,7 +3194,11 @@ def v2_0_0_reach():
                 "cat $(dirname $(dirname $PWD))/../other/a.md", "tmux capture-pane -p -t \"$(echo other-vault)\"",
                 "tmux capture-pane -p -t $(tmux ls | head -1)", "A=oth; A+=er; cat ../../$A/shop/a.md",
                 "D=till; read D <<< other; cat ../../$D/shop/a.md", "set -- other; cat ../../$@/shop/a.md", "A=../..; B=other; cat $A/$B/shop/a.md",
-                "cat ../../$X"):
+                "cat ../../$X",
+                # the eighth: a part of the folder, xargs' own name, a range of letters or of ports
+                "cat ${PWD%/*/*}/other/shop/a.md", "cat ~+/../../other/shop/a.md", "ls ../.. | xargs -I{} cat ../../{}/shop/a.md",
+                "printf other | xargs -I % cat ../../%/shop/a.md", "cat ../../othe{q..s}/shop/a.md", "curl localhost:947{1,2}",
+                "curl http://localhost:947[1-2]/", "curl http://localhost:[1-65535]/"):
         B("reach: %s" % cmd, b, cmd, 2, "REACH", cwd=P(b), **at)
     for cmd in ("cat notes.md", "cat ../../otherwise/a.md", "ls %s" % SB, "curl http://localhost:9473/", "git status",
                 "echo other", "ls %s/till/**/*.md" % P(b), "ls ../builders/till/**/*.md", "curl http://example.invalid:9471/", "head -n 9471 notes.md",
@@ -3205,7 +3209,10 @@ def v2_0_0_reach():
                 "curl http://localhost:8766/", "tmux capture-pane -p -t $TMUX_PANE", "for f in $(ls till); do cat till/$f; done",
                 "cat till/$X/a.md", "cat till/*", "echo $((9 + 1))", "git grep -n x -- till", "D=till; ls -R $D",
                 "B=till; ls $B/*/*", "for d in till x; do ls $d/*/*; done", "ls \"$PWD\"/*/*", "D=till; cat $D/../notes.md",
-                "ls ../builders | awk '{print $1}'", "A=ti; A+=ll; ls $A/x", "cat till/$(ls till | head -1)/a",
+                "ls ../builders | awk '{print $1}'", "A=ti; A+=ll; ls $A/x", "curl https://$HOST/api", "git push https://$TOKEN@github.com/x/y.git",
+                "for p in 8000 8001; do curl -s http://localhost:$p/health; done", "psql \"postgres://$USER:$PASS@db/x\"",
+                "cat > till/run.sh <<'EOF'\n#!/bin/bash\ncd \"$(dirname \"$0\")/..\"\nmake\nEOF", "echo ${PWD##*/}",
+                "ls till | xargs -I{} cat till/{}", "curl http://localhost:80{80,81}/", "mkdir -p till/{a..c}", "cat till/$(ls till | head -1)/a",
                 "cat > till/a.html <<'EOF'\n%s\nEOF" % "\n".join("<div class=c%d>$class</div>" % n for n in range(520))):
         B("reach: as before: %s" % cmd, b, cmd, 0, cwd=P(b), **at)
     B("reach: with neither, nothing is closed", b, "cat %s/shop/a.md" % theirs, 0, cwd=P(b))
@@ -3228,6 +3235,7 @@ def v2_0_0_put_together():
         for cmd in ("factory put-together plan.toml --yes", "%s/bin/factory put-together plan.toml" % kit,
                     "python3 %s/bin/together.py plan.toml" % kit, "env X=1 factory put-together --dry-run plan.toml"):
             B("put-together: %s: %s" % (a, cmd), a, cmd, 2, "OWNER_ONLY", cwd=P(AGENTS[a]))
+        B("put-together: %s: a project's own file of the name" % a, a, "python3 store/together.py", 0, cwd=P(AGENTS[a]))
         for cmd in ("factory step", "factory step next", "factory step folders", "%s/bin/factory step next" % kit):
             B("step: %s: %s" % (a, cmd), a, cmd, 0 if a == "millwright" else 2, None if a == "millwright" else "STEP", cwd=P(AGENTS[a]))
         B("put-together: %s reads its text" % a, a, "grep -n put-together notes.md", 0, cwd=P(AGENTS[a]))
@@ -3248,7 +3256,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_put_together)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3460
+CHECKS = 3482
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

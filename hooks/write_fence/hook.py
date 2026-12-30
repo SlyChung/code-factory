@@ -1155,7 +1155,9 @@ class Fence:
                 if not w or w.startswith("-"):
                     continue
                 path = os.path.normpath(os.path.join(c.cwd or self.cwd, w))
-                if os.path.basename(path) in ("rehearsal.py", "together.py") or (
+                kits = os.path.basename(path) == "together.py" and os.path.isfile(          # a kit's own, not a project's of that name
+                    os.path.join(os.path.dirname(os.path.realpath(path)), "fleetkit.py"))
+                if os.path.basename(path) == "rehearsal.py" or kits or (
                         os.path.basename(path) == "back.py" and os.path.basename(os.path.dirname(path)) == "way-back"):
                     raise Refusal("OWNER_ONLY", "%s is the owner's alone (%s); lane missed: none" % (
                         path, "the rehearsal" if path.endswith("rehearsal.py") else
