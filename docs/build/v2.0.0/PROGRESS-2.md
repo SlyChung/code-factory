@@ -214,3 +214,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   the fence no longer guesses which options of `uv run` and the like take a value. It reads what they run where it knows every option
   before it, and refuses the command where it does not; pixi's short names, a program on `uv run -`'s input and `xargs` of any of them
   are read. A point to go back to is made, and gone back to, with no change of version under way.
+- 2026-12-30, K2, review 32: 6 findings, all fixed (2 tests, and 8 fence checks for each of two agents, failing before the fixes). The fence
+  reads a runner's words as the shell leaves them, quotes gone; `xargs` that takes the command itself from its input is refused; pixi's
+  short names are read under `global` too. A library of the project's own taken off the list is never taken from an index instead: the
+  change is refused while another library brings it. The list set aside on the way back is beside the point, not in the vault. Fixed on
+  the way: going back failed at the vault's commit where the vault had an untracked page and nothing else to commit.

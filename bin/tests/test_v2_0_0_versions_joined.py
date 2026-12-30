@@ -105,6 +105,35 @@ class Joined(Made):
         os.unlink(os.path.join(repo, ".git", "objects", head[:2], head[2:]))
         self.assertIn("git cannot read its branch main", versions.suite(self.config(), "store", self.now()["rooms"]["builders"], os.path.join(self.root, "log"), 1) or "")
 
+    def test_a_changed_list_kept_in_the_vault_is_set_aside_outside_it(self):
+        self.write_config('\n[ops]\nconda_envs_dir = "%s"\n\n[versions]\nfree_gb = 0\nfile = "%s"\n' % (
+            self.envs, os.path.relpath(os.path.join(self.vault, "versions.toml"), self.root)))
+        listed = versions.list_path(self.config())
+        for text in ("a\n", "b\n"):
+            with open(listed, "w") as h:
+                h.write(text)
+            if text == "a\n":
+                folder, point = self.point()
+        wayback.restore(point, folder, out=lambda line: None)
+        with open(listed) as h, open(os.path.join(self.root, "versions.toml.undone")) as was:
+            self.assertEqual((h.read(), was.read()), ("a\n", "b\n"))
+
+    def test_a_library_of_the_project_s_own_never_comes_from_an_index_instead(self):
+        self.start()                                 # cogs, which clock brings, is said to be built from the space parts
+        state = versions.read_state(self.config())
+        got = state["now"]["list"]
+        got["libraries"]["cogs"], got["own"]["cogs"] = got["brought"].pop("cogs"), "parts"
+        for rooms in (["builders"], ["builders", "readers"]):
+            for room in rooms:
+                got["rooms"][room] = ["clock", "cogs"]
+            versions.write_state(self.config(), state)
+            with self.assertRaisesRegex(versions.Red, "without cogs, the project's own"):
+                versions.change(self.config(), "wo7", {"libraries": {"cogs": None}, "rooms": None, "space": None})
+        got["rooms"] = {"builders": ["cogs"], "readers": ["clock"]}
+        versions.write_state(self.config(), state)
+        with self.assertRaisesRegex(versions.Red, "cogs cannot be taken out: another library in readers's environment brings it"):
+            versions.change(self.config(), "wo7", {"libraries": {"cogs": None}, "rooms": None, "space": None})
+
     def test_an_environment_in_use_is_no_half_of_a_stopped_change(self):
         self.start()
         env = self.now()["rooms"]["builders"]

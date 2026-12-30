@@ -727,12 +727,13 @@ def restore(point, folder, out=print, lost=()):
             put_back_tree(point, s["path"], copy)      # v21.1: the live devices and secrets stay as they are
         else:
             if s.get("aside") and os.path.isfile(s["path"]) and not filecmp.cmp(s["path"], copy, shallow=False):
-                aside, n = s["path"] + ".undone", 1
+                base = os.path.join(os.path.dirname(folder), os.path.basename(s["path"]) + ".undone")      # beside the point, as the
+                aside, n = base, 1                                                        # letters are: the vault is put back too
                 while os.path.lexists(aside):
                     n += 1
-                    aside = "%s.undone-%d" % (s["path"], n)
+                    aside = "%s-%d" % (base, n)
                 shutil.copy2(s["path"], aside)
-                out("kept: %s as it was until now, in %s" % (s["path"], os.path.basename(aside)))
+                out("kept: %s as it was until now, in %s" % (s["path"], aside))
             shutil.copy2(copy, s["path"])
         out("put back: %s" % s["path"])
     for p in point["absent"]:
@@ -752,7 +753,7 @@ def restore(point, folder, out=print, lost=()):
         for rel in _untracked(vault):             # a page the install wrote and did not commit
             if rel not in had:
                 os.remove(os.path.join(vault, rel))
-        if _git(vault, "status", "--porcelain").stdout.strip():
+        if _git(vault, "status", "--porcelain", "--untracked-files=no").stdout.strip():       # `commit -a` takes no untracked page
             r = _git(vault, "-c", "user.name=factory", "-c", "user.email=factory@localhost", "commit", "-q", "-a",
                      "-m", "way back: the vault as it was before the install of %s" % point["to"])
             if r.returncode != 0:

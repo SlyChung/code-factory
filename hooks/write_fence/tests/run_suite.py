@@ -739,7 +739,9 @@ def review_43b_owner_shell():
                           ("time -p", "time -p pip install numpy"), ("time -p of a group", "time -p -- { pip install numpy; }"),
                           ("an option's value that is run", "conda -n run install numpy"), ("poetry's too", "poetry -C run add numpy"),
                           ("flock --wait", "flock --wait 9 %s/l pip install numpy" % TMP), ("flock", "flock -w 9 %s/l pip install numpy" % TMP), ("flock -c", "flock %s/l -c 'pip install numpy'" % TMP),
-                          ("pixi add", "pixi add numpy"), ("pixi rm", "pixi rm numpy"), ("pixi a", "pixi -q a numpy"), ("ensurepip", "python -m ensurepip --upgrade"),
+                          ("pixi add", "pixi add numpy"), ("pixi rm", "pixi rm numpy"), ("pixi a", "pixi -q a numpy"),
+                          ("pixi global i", "pixi g i ruff"), ("a variable before run", "F=--frozen; uv $F run rm a"), ("pixi --color a", "pixi --color never a numpy"),
+                          ("xargs pip", "echo install numpy | xargs pip"), ("ensurepip", "python -m ensurepip --upgrade"),
                           ("poetry config with a value", "poetry config cache-dir /srv")):
             B("v2.0.0 part 2: %s is refused [%s]" % (name, agent), agent, cmd, 2, "INSTALLS")
         for name, cmd in (("conda run", "conda run -n toy_x__3 --no-capture-output rm %s"), ("uv run", "uv run --with numpy -- rm %s"),
@@ -749,12 +751,15 @@ def review_43b_owner_shell():
                           ("poetry -n run, no value", "poetry -n run cp a %s"), ("uv with a folder named run", "uv --project run run rm %s"),
                           ("pixi's own -m", "pixi run -m ./pixi.toml rm %s"), ("pixi run of one word", "pixi run 'echo x > %s'"),
                           ("pixi r", "pixi r rm %s"), ("uv run - of a program", "uv run - <<'E'\nopen('%s', 'w')\nE"),
+                          ("uv 'run', quoted", "uv 'run' rm %s"), ("uv run with a quoted option", "uv run \"--with\" numpy rm %s"),
+                          ("uv run on two lines", "uv run\\\n rm %s"),
                           ("uv run with a plain option", "uv run --frozen rm %s"), ("conda run in another folder", "conda run -n x --cwd /srv rm %s")):
             B("v2.0.0 part 2: a write out of the lane by %s is refused [%s]" % (name, agent), agent, cmd % P("planner/notes.md"), 2, "OUT_OF_LANE")
         for name, cmd in (("uv run with an option nobody listed", "uv run --some-option copy ls"), ("one joined to -C", "poetry -nC /srv run rm a"),
                           ("a folder a variable says", "UV_WORKING_DIRECTORY=/srv uv run rm a"), ("one set before", "export UV_WORKING_DIRECTORY=/srv; uv run rm a"),
                           ("pdm's project", "pdm run -p /srv rm a"), ("a program piped in", "cat a.py | uv run -"),
-                          ("xargs uv run rm", "ls | xargs uv run rm"), ("xargs env rm", "ls | xargs env rm"), ("xargs flock", "ls | xargs flock %s/l rm" % TMP)):
+                          ("xargs uv run rm", "ls | xargs uv run rm"), ("xargs env rm", "ls | xargs env rm"),
+                          ("xargs uv run of nothing", "echo rm a | xargs uv run"), ("xargs env of nothing", "echo rm a | xargs env"), ("xargs flock", "ls | xargs flock %s/l rm" % TMP)):
             B("v2.0.0 part 2: %s is refused [%s]" % (name, agent), agent, cmd, 2, "UNRESOLVED")
         B("v2.0.0 part 2: poetry -C with its folder joined on is refused [%s]" % agent, agent, "poetry -Cother run rm notes.md", 2, "UNRESOLVED")
         B("v2.0.0 part 2: flock with an option the fence does not read is refused [%s]" % agent, agent, "flock -xw 9 %s/l ls" % TMP, 2, "UNRESOLVED")
@@ -763,7 +768,7 @@ def review_43b_owner_shell():
                           ("a throwaway environment's own pip", TMP + "/try/bin/pip install numpy"),
                           ("poetry run a suite", "poetry run python -m pytest -k install tests"), ("uv run", "uv run python tool.py"),
                           ("conda run in one a variable says", "conda run -n \"$E\" --no-capture-output python -m pytest tests"),
-                          ("pixi run of a task", "pixi run test"), ("pixi run of a line", "pixi run 'ls docs | head'"),
+                          ("pixi run of a task", "pixi run test"), ("pixi list", "pixi list a"), ("pixi run of a line", "pixi run 'ls docs | head'"),
                           ("xargs uv run of a reader", "ls docs | xargs uv run grep -l kiln"),
                           ("uv with an option before another verb", "uv --some-option tree"),
                           ("uv run --frozen of a pattern", "uv run --frozen pytest tests/test_*.py"),
@@ -3229,7 +3234,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_tracker)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3620
+CHECKS = 3640
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

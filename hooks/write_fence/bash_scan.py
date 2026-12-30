@@ -916,7 +916,7 @@ class Scanner:
             if inner:
                 if name == "pixi" and len(inner) == 1 and not inner[0].expanded:       # its task shell reads one word whole
                     self.scan_script(inner[0].text, inside, depth + 1)
-                elif name == "uv" and inner[0].raw == "-":                             # a program of Python's on its input
+                elif name == "uv" and inner[0].text == "-":                             # a program of Python's on its input
                     self.scan_interpreter("python", inner, command, inside, depth)
                 else:
                     self.scan_words(inner, command, inside, depth)
@@ -1025,7 +1025,10 @@ class Scanner:
         if self.moved:
             cwd = None
         while index < len(args):
-            raw = args[index].raw
+            raw = args[index].text
+            if args[index].expanded and not begun and not raw.startswith("-"):
+                self.unresolve("exec", "`%s %s`: the word is computed at run time, and may be `run`" % (name, args[index].raw))
+                return [], cwd
             option = raw.partition("=")[0] if raw.startswith("--") else raw
             if option in RUNNER_FOLDERS or name == "pdm" and option in ("-p", "--project"):
                 cwd = None
@@ -1039,7 +1042,7 @@ class Scanner:
                 elif raw in RUNNER_PLAIN or raw in RUNNER_OWN_PLAIN.get(name, ()) or raw == "--":
                     index += 1
                 else:
-                    if begun or any(word.raw in runs for word in args[index:]):
+                    if begun or any(word.text in runs or word.expanded for word in args[index:]):
                         self.unresolve("exec", "`%s run` with `%s`, which the fence does not read" % (name, raw))
                     return [], cwd
             elif begun:
@@ -1214,8 +1217,13 @@ class Scanner:
             inner_name = os.path.basename(last[0].text)
             if inner_name in WRAPPERS_WITH_OPTIONS:
                 last = self.strip_wrapper(inner_name, last[1:])
+                if not last:
+                    self.unresolve("exec", "xargs of `%s`: what it runs comes from standard input" % inner_name)
             elif inner_name in RUNNERS:
-                last = self.strip_runner(inner_name, last[1:], cwd)[0]
+                rest = last[1:]
+                last = self.strip_runner(inner_name, rest, cwd)[0]
+                if not last and any(word.text in ("run", "r") for word in rest):
+                    self.unresolve("exec", "xargs of `%s run`: what it runs comes from standard input" % inner_name)
             elif inner_name == "flock":
                 self.unresolve("exec", "xargs of `flock`: what it runs is not read")
                 break

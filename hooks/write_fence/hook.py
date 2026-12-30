@@ -49,7 +49,7 @@ NO_EXEMPTION_RE = re.compile(r"\b(?:eval|source|hash|enable|alias)\b"
                              r"|[^\s(){};&|<>$\"']+\s*\(\s*\)", re.M)
 
 # The kit's pin for bash_scan.py; fence.bash_scan_sha256_prefix overrides it.
-BASH_SCAN_PIN = "2c4f5b6a6afd90a5"
+BASH_SCAN_PIN = "9e2a1952466bc4d6"
 
 # The rule ids. Every refusal's first line carries one of these in square brackets.
 # the review of #43 (item 1, and the second review's findings 3 and 7): a `factory` command reads CLAUDECODE to tell an
@@ -74,7 +74,7 @@ INSTALLERS = ("pip", "conda", "mamba", "micromamba", "conda-env", "uv", "uvx", "
 INSTALLER_WRITES = {"install", "uninstall", "sync", "add", "remove", "create", "update", "upgrade", "rename", "inject", "runpip", "self", "develop"}
 INSTALLER_READS = {"list", "show", "info", "search", "freeze", "check", "help", "tree", "download", "wheel", "run", "activate", "deactivate",
                    "venv", "config", "index", "lock", "shell", "export", "build", "cache", "inspect", "hash", "debug", "tool"}
-PIXI_VERBS = {"r": "run", "a": "add", "i": "install", "rm": "remove"}
+PIXI_WRITES = {"a", "i", "rm"}                             # pixi's short names for add, install and remove, `global`'s too
 CONFIG_READS = ("--show", "--show-sources", "--get", "--describe", "--list", "--validate")       # what the kit's own pip and conda read too
 INSTALLER_VALUES = ("-C", "--directory", "-p", "--project", "-n", "--name", "--prefix", "--cache-dir", "--config-file", "--cwd", "--log", "--proxy")
 # the options a throwaway environment's own pip is called with: those with a value, and those without
@@ -1413,6 +1413,12 @@ class Fence:
                 for i in range(len(args)):
                     judge(args[i:], "", cwd)
                 return
+            if name == "xargs":                              # an installer whose verb comes on standard input
+                for i, a in enumerate(args):
+                    base = re.sub(r"^pip[0-9.]+$", "pip", os.path.basename(a))
+                    if base in INSTALLERS and all(w.startswith("-") for w in args[i + 1:]):
+                        refuse(base, args[i + 1:])
+                return
             if re.fullmatch(r"i?python[0-9.]*", name):
                 if any(os.path.basename(a) == "setup.py" and {"install", "develop"} & set(args[i:]) for i, a in enumerate(args)):
                     refuse(name, args)
@@ -1425,10 +1431,8 @@ class Fence:
                 name = "pip"
             if name not in INSTALLERS:
                 return
-            if name == "pixi":                               # its short names for its own verbs
-                verb = next((i for i, a in enumerate(args) if not a.startswith("-") and (not i or args[i - 1] not in INSTALLER_VALUES + ("-m",))), None)
-                if verb is not None:
-                    args = args[:verb] + [PIXI_VERBS.get(args[verb], args[verb])] + args[verb + 1:]
+            if name == "pixi" and "run" not in args and "r" in args:       # its short names: this one, and those below
+                args = ["run" if i == args.index("r") else a for i, a in enumerate(args)]
             if name != "pip" and ("run" in args or name == "uvx"):       # what it runs: each word on that may begin it
                 at = 0 if name == "uvx" else next((i for i, a in enumerate(args) if a == "run" and (
                     not i or args[i - 1] not in INSTALLER_VALUES)), len(args) - 1) + 1
@@ -1453,7 +1457,9 @@ class Fence:
                     refuse(name, args)
             reads = next((i for i, a in enumerate(args) if a in INSTALLER_READS), len(args))
             unsaid = [a for i, a in enumerate(args[:reads]) if "$" in a and not a.startswith("--") and (not i or args[i - 1] not in INSTALLER_VALUES)]
-            if name in ("easy_install", "ensurepip", "pip-sync") or INSTALLER_WRITES & set(args) or unsaid:
+            short = name == "pixi" and [a for i, a in enumerate(args[:reads]) if a in PIXI_WRITES and (
+                not i or args[i - 1] not in INSTALLER_VALUES + ("-e", "--environment", "-m", "--manifest-path"))]
+            if name in ("easy_install", "ensurepip", "pip-sync") or INSTALLER_WRITES & set(args) or unsaid or short:
                 refuse(name, args)
         for c in scan.commands:
             if c.name:                                       # `$`: a word the text does not say

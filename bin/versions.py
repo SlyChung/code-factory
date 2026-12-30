@@ -822,9 +822,10 @@ def commit_of(config, got, name, before=None):
     raise Red("%s has no commit on its branch %s to build %s from" % (space, s["branch"], name))
 
 
-def build(config, env, room, got, brought, commits, log, python_):
+def build(config, env, room, got, brought, commits, log, python_, gone=()):
     """Make an environment for a room from the list. -> (what its libraries brought with them {name: version}, the parts of them it was
     made with {name: [part]})."""
+    # gone: the project's own libraries that this change takes off the list: what an index has by that name is a stranger's
     names, parts = got["rooms"].get(room, []), extras(config, room)
     since = os.path.getsize(log) if os.path.exists(log) else 0
     code = _run(["conda", "create", "-y", "-q", "--copy", "-p", prefix(config, env), "python=%s" % python_], log, timeout=BUILD_SECONDS)
@@ -837,7 +838,7 @@ def build(config, env, room, got, brought, commits, log, python_):
             for part, lines in (("asked", [_source(config, got, n, commits, parts, tmp) for n in names]),
                                 ("held", [_source(config, got, n, commits, None, tmp) for n in got["libraries"]
                                           if n not in names and (n not in got["own"] or n in commits and got["own"][n] in config.spaces)]
-                                 + ["%s==%s" % kv for kv in brought.items()])):
+                                 + ["%s==%s" % kv for kv in brought.items() if kv[0] not in gone] + ["%s<0" % n for n in gone])):
                 with open(os.path.join(tmp, part), "w", encoding="utf-8") as h:
                     h.write("\n".join(lines) + "\n")
             code = _run([python(config, env), "-m", "pip", "install", "--no-input", "--disable-pip-version-check",
@@ -846,7 +847,8 @@ def build(config, env, room, got, brought, commits, log, python_):
         if code:
             filled_up(log)
             no_answer(log, since, code)
-            raise Red("%s's libraries do not install together: %s (the whole of it: %s)" % (room, conflict(log, since) or tail(log), log))
+            raise Red("%s's libraries do not install together%s: %s (the whole of it: %s)" % (
+                room, " without %s, the project's own" % ", ".join(sorted(gone)) if gone else "", conflict(log, since) or tail(log), log))
     have = installed(config, env)
     for name in names:
         if name not in have or not is_it(have[name], got["libraries"][name]):
@@ -1011,6 +1013,7 @@ def change(config, order, what, say=lambda line: None, now=None, only=None):
     log = os.path.join(logs, "%d.log" % n)
     state["last"], state["making"] = n, {"order": order, "envs": [], "n": n, "at": time.time() if now is None else now}
     made, held, brought, parts = {}, dict(got["brought"]), {}, {}
+    gone = set(was["list"]["own"]) - set(got["own"]) - set(got["libraries"])
 
     def env_for(room):
         env = "%s%s__%d" % (config.naming["env_prefix"], room, n)
@@ -1024,7 +1027,7 @@ def change(config, order, what, say=lambda line: None, now=None, only=None):
             env = env_for(room)
             say("building %s for %s" % (env, room))
             try:
-                got_with, parts[room] = build(config, env, room, got, held, commits, log, python_)
+                got_with, parts[room] = build(config, env, room, got, held, commits, log, python_, gone)
             except Red:
                 if loose or not held or not got["rooms"].get(room) or not what and there:
                     raise                                 # nor for a room more: it would move the others, and no suite is run
@@ -1052,6 +1055,8 @@ def change(config, order, what, say=lambda line: None, now=None, only=None):
         for room in mine:
             if room not in made and room in there:
                 for name, version in installed(config, was["rooms"][room]).items():
+                    if name in gone:
+                        raise Red("%s cannot be taken out: another library in %s's environment brings it" % (name, room))
                     if name not in got["libraries"]:
                         brought.setdefault(name, version)
         got = dict(got, brought={k: v for k, v in brought.items() if k not in got["libraries"]})
