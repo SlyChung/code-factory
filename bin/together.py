@@ -472,6 +472,14 @@ def refusals(plan, sessions=None, free=None, envs=None, kit=KIT):
         if not there:
             out.append("the MCP server needs the Python package mcp, which %s has not: name one that has it, as python in [settings.mcp], or "
                        "leave the server out (enabled = false there)" % python)
+    python = config.ops["system_python"]                          # what the installer itself refuses, before anything is made
+    import fleetkit
+    if not fleetkit.python_ok(python):
+        out.append("the fence needs Python 3.11 or newer, and %s is not: name one that is, as system_python in [settings.ops]" % python)
+    text = fleetkit.installed_text(config.ops["managed_settings"])
+    other = fleetkit.foreign_dispatcher(text, os.path.join(fleetkit.dispatch_dir(config), "dispatch.py")) if text else None
+    if other:
+        out.append("this machine's fence runs %s: set dispatch_dir in [settings.ops] to its folder" % other)
     for tool in ("git", "tmux", "crontab", "claude"):
         if not shutil.which(tool):
             out.append("%s is not on this machine's PATH, and the factory needs it" % tool)
@@ -647,10 +655,21 @@ def make_spaces(config, sources, kit=KIT):
     return out
 
 
+def not_installed(config, release):
+    """What of a release's root parts is not on the machine as the release has it, or None."""
+    import fleetkit
+    if fleetkit.pinned_files(fleetkit.pin_dir(config)) != fleetkit.release_hooks(release):
+        return "the hooks in %s are not %s's" % (fleetkit.pin_dir(config), release)
+    if fleetkit.installed_text(config.ops["managed_settings"]) != json.dumps(fleetkit.managed_settings(config), indent=2) + "\n":
+        return "the machine's managed settings (%s) are not %s's" % (config.ops["managed_settings"], release)
+    return None
+
+
 def install(config, release, yes):
     """The release and its root parts, by the installer itself, in the owner's terminal: sudo may ask them for a password."""
     import fleetkit
-    if config.kit_release == release and not os.path.exists(os.path.join(folder(config), "installing")) and all(
+    if config.kit_release == release and not os.path.exists(os.path.join(folder(config), "installing")) and not not_installed(
+            config, release) and all(
             fleetkit.hooks_path_of(s["dir"]) == fleetkit.trigger_dir(config) for s in config.spaces.values()):
         return                                    # else a repository made since then has no merge trigger yet
     os.makedirs(folder(config), mode=0o700, exist_ok=True)
@@ -913,14 +932,12 @@ def ask_fence(config, stem, tool, tool_input):
 
 def step_fences(config):
     """The installed fence, read back, then asked: each agent's own folder, and what is closed to it."""
-    import fleetkit
     import reach
     release = config.kit_release
     again = "the owner runs `factory put-together` with the plan again, or `factory apply kit %s`" % release
-    if fleetkit.pinned_files(fleetkit.pin_dir(config)) != fleetkit.release_hooks(release):
-        raise Wrong("the hooks in %s are not %s's: %s" % (fleetkit.pin_dir(config), release, again))
-    if fleetkit.installed_text(config.ops["managed_settings"]) != json.dumps(fleetkit.managed_settings(config), indent=2) + "\n":
-        raise Wrong("the machine's managed settings (%s) are not %s's: %s" % (config.ops["managed_settings"], release, again))
+    why = not_installed(config, release)
+    if why:
+        raise Wrong("%s: %s" % (why, again))
     closed = reach.of(config, KIT)
     asked = 0
     for stem, a in config.agents.items():

@@ -26,7 +26,7 @@ GOES_DOWN_NOT = ("cd", "pushd", "popd", "ls", "dir", "echo", "printf", "pwd", "s
                  "realpath", "readlink", "file", "which", "for", "select",
                  "case", "export", "local", "declare", "unset", "read", "return", "exit")       # given a folder, these leave what is in it alone
 ANYTHING = {"/*", "/**", "/**/"}          # a comment's opening: no place is named
-UNKNOWN = re.compile(r"\$\([^()]*\)|`[^`]*`|\$\{[^}]*\}|\$\w+")       # what only the shell can say: any name
+UNKNOWN = re.compile(r"\$\([^()]*\)|`[^`]*`|\$\{[^}]*\}|\$\w+|\$[@*]")       # what only the shell can say: any name
 FILLED = 500                              # values one word may take
 VARIABLE = re.compile(r"\$(?:\{(\w+)(?:\[[^\]]*\])?\}|(\w+))")
 BASES = 100                               # folders one command names, from each of which its other words are read
@@ -234,13 +234,32 @@ def port_refusal(reach, bare):
     return None
 
 
+def printed(text, says):
+    """A text with every $(...) and `...` in it written as `says`: what a command prints, only the shell can tell. $(pwd) is $PWD."""
+    text = re.sub(r"\$\(\s*pwd\s*\)|`\s*pwd\s*`", "$PWD", text)
+    for _ in range(9):                                       # one in another, from the inside out
+        now = re.sub(r"\$\([^()]*\)|`[^`]*`", says, text)
+        if now == text:
+            return text
+        text = now
+    raise TooWide("its $(...) are too deep")
+
+
 def values_in(text):
     """{variable: [the values a command's own text gives it]}: assigned (X=a, X=(a b)), or a loop's (for x in a b)."""
     out = {}
     for m in re.finditer(r"(?:^|[\s;&|(])([A-Za-z_]\w*)\+?=(?:\(([^)]*)\)|([^\s;&|)]*))", text):
-        out.setdefault(m.group(1), []).extend(m.group(2).split() if m.group(2) is not None else [m.group(3)])
+        some = m.group(2).split() if m.group(2) is not None else [m.group(3)]
+        if "+=" in m.group(0).split(m.group(1), 1)[1][:2] and m.group(2) is None:          # put behind what it was
+            some = [old + s for old in out.get(m.group(1), [""]) + ["*"] * (m.group(1) not in out) for s in some]
+        out.setdefault(m.group(1), []).extend(some)
+        if len(out[m.group(1)]) > FILLED:
+            raise TooWide("%s takes over %d values" % (m.group(1), FILLED))
     for m in re.finditer(r"\b(?:for|select)\s+([A-Za-z_]\w*)\s+in\s+([^;\n]*)", text):
         out.setdefault(m.group(1), []).extend(m.group(2).split())
+    for m in re.finditer(r"\b(?:read|mapfile|readarray|getopts|printf\s+-v)\b([^;&|\n<>]*)", text):         # set to what is not written here
+        for name in re.findall(r"(?<![\w$-])[A-Za-z_]\w*", m.group(1)):
+            out.setdefault(name, []).append("*")
     return out
 
 
@@ -292,14 +311,19 @@ def judged(reach, command, folders, home, scan, expand):
     folders = list(dict.fromkeys(f for f in folders if f))
     said_here = HEREDOC.sub(lambda m: m.group(0) if SHELL.search(m.group(1)) or not m.group(2) and re.search(r"\$\(|`", m.group(4)) else
                             m.group(1) + "\n", text)             # a heredoc's own text, but one a shell runs: no variable is set or used in it
-    said_here = re.sub(r"['\"\\]", "", said_here)
+    said_here = re.sub(r"(\b(?:g?awk|jq|sed|e?grep|rg|perl)\b[^'|;&\n]*)'[^']*'", r"\1", said_here)         # a program or a pattern: its $1 is its own
+    said_here = printed(re.sub(r"['\"\\]", "", said_here), "*")
     given = {k: v for k, v in values_in(said_here).items() if re.search(r"\$\{?%s\b" % k, said_here)}
-    open_ = re.sub(r"\$\([^()]*\)|`[^`]*`", "*", said_here)       # what a command inside it prints: any name
     whole = [v for w in dict.fromkeys(bare.split()) for v in filled(w, given)]
-    unknown = {UNKNOWN.sub("*", w) for w in (v for w in dict.fromkeys(said_here.split()) for v in filled(w, given)) if UNKNOWN.search(re.sub(r"\$\{?(?:OLD)?PWD\b\}?", "", w))}
-    unknown |= {v for w in set(open_.split()) - set(said_here.split()) for v in filled(w, given)}
+    as_written = set(bare.split())
+    unknown = {re.sub(r"\$\{?((?:OLD)?PWD)\b\}?|" + UNKNOWN.pattern, lambda m: m.group(0) if m.group(1) else "*", v)
+               for w in dict.fromkeys(said_here.split()) for v in filled(w, given)} - as_written
     unknown = {w for w in unknown if "/" in w}               # one with nothing round it says nothing of where it leads
     whole += sorted(unknown)
+    loose = [w for w in dict.fromkeys(said_here.split()) if "*" in w and w not in as_written or UNKNOWN.search(re.sub(r"\$\{?(?:OLD)?PWD\b\}?", "", w))]
+    for w in unknown:
+        if re.search(r"\*[^\s]*/\.\.(/|$)", w) and not w.startswith("//"):
+            return "%s goes up from a folder only the shell can tell: write the folder out" % w
     for closed, what in reach.paths:                                          # one with a space in it too
         for said in [bare] + [w for w in whole if "$" not in w]:
             for at in mentions(said, closed):
@@ -310,7 +334,10 @@ def judged(reach, command, folders, home, scan, expand):
         if why:
             return why
     # an argument whole, spaces and all, as the scanner read it; then every part of every word
-    args = [v for c in getattr(scan, "commands", None) or [] for a in c.args if isinstance(a, str) for v in filled(a, given)]
+    # (one the scanner read without its variable, /*/a of $D/*/a, is judged as the shell will see it, above)
+    ends = tuple(w for w in re.split(r"[\s;&|()<>]+", said_here) if "$" in w or "*" in w and w not in as_written)
+    args = [v for c in getattr(scan, "commands", None) or [] for a in c.args if isinstance(a, str) and not (
+        a.startswith("/") and a not in as_written and any(w.endswith(a) and w != a for w in ends)) for v in filled(a, given)]
     for some in (whole, args) if expand else ():
         for w in [w for w in some if "{" in w and not re.search(r"\s", w)]:
             try:
@@ -327,6 +354,13 @@ def judged(reach, command, folders, home, scan, expand):
                  if os.path.isdir(p) and (climbs or reach.held_below(os.path.realpath(p)))]          # from any other nothing is reached
         if len(bases) > BASES:
             raise TooWide("it names over %d folders" % BASES)
+        named = [os.path.join(f, w) for w in (re.split(r"[$*?\[{]", part)[0].rpartition("/")[0] or "/" for whole_ in loose for part in
+                                              re.split(r"[=:,@]", whole_) if "/" in re.split(r"[$*?\[{]", part)[0]) for f in folders]
+        for p in bases + folders[1:] + named if loose else []:           # a variable's value, or a part of it, may be all that is missing
+            what = not under(os.path.normpath(p), folders[0]) and os.path.isdir(p) and reach.held_below(os.path.realpath(p))
+            if what:
+                return ("%s holds %s, and this command also names what only the shell can tell (%s), which may lead there: write each path "
+                        "out, or start from a folder that holds nothing of the kind" % (os.path.normpath(p), what, loose[0]))
         folders = list(dict.fromkeys(folders + bases))
     for form in forms:
         wild = any(c in form for c in "*?[")
@@ -350,6 +384,7 @@ def judged(reach, command, folders, home, scan, expand):
     why = down_refusal(reach, scan, bare, given, folders)
     if why:
         return why
+    bare = printed(bare, "$_")
     for said in [bare] + [" ".join(filled(w, {k: [v] for k, v in chosen.items()})[0] for w in bare.split()) for chosen in one_each(given)]:
         why = port_refusal(reach, said)
         for part in re.split(r"[;&|\n()]+", said) if not why else []:

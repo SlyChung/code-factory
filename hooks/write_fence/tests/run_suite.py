@@ -3130,7 +3130,7 @@ def v2_0_0_reach():
     with open(beside, "w") as h:
         h.write("x")
     with open(config, "w") as h:
-        h.write(config_text() + '\n[ops]\ndispatch_dir = "%s"\n[reach]\nclosed = ["%s", "%s", "%s"]\n' % (lib, closed, beside, inside))
+        h.write(config_text() + '\n[ops]\ndispatch_dir = "%s"\n[reach]\nclosed = ["%s", "%s", "%s", "/nowhere/old"]\n' % (lib, closed, beside, inside))
     sys.path.insert(0, KIT_HOOKS)
     import factory_config
     mine = factory_config.load(config).session("builders")
@@ -3187,7 +3187,14 @@ def v2_0_0_reach():
                 # the sixth: a folder that holds one, by a variable; git's own search
                 "D=sub; grep -r x $D", "D=sub; rm -rf \"$D\"", "for d in su*; do grep -r x $d; done", "D=%s && find $D -name '*.md' -exec cat {} +" % SB,
                 "git grep -n x", "cd %s && git grep --no-index x" % SB,
-                "bash <<'EOF'\nX=../../other\ncat $X/shop/a.md\nEOF", "$SHELL <<'EOF'\nX=../../other\ncat $X/shop/a.md\nEOF"):
+                "bash <<'EOF'\nX=../../other\ncat $X/shop/a.md\nEOF", "$SHELL <<'EOF'\nX=../../other\ncat $X/shop/a.md\nEOF",
+                # the seventh: a folder that holds one, and with it what only the shell can tell
+                "D=$(echo other); cat ../../$D/shop/a.md", "for f in $(ls ../..); do cat ../../$f/shop/a.md; done",
+                "cat $(pwd)/../../other/shop/a.md", "cd $(git rev-parse --show-toplevel)/../.. && cat other/shop/a.md",
+                "cat $(dirname $(dirname $PWD))/../other/a.md", "tmux capture-pane -p -t \"$(echo other-vault)\"",
+                "tmux capture-pane -p -t $(tmux ls | head -1)", "A=oth; A+=er; cat ../../$A/shop/a.md",
+                "D=till; read D <<< other; cat ../../$D/shop/a.md", "set -- other; cat ../../$@/shop/a.md", "A=../..; B=other; cat $A/$B/shop/a.md",
+                "cat ../../$X"):
         B("reach: %s" % cmd, b, cmd, 2, "REACH", cwd=P(b), **at)
     for cmd in ("cat notes.md", "cat ../../otherwise/a.md", "ls %s" % SB, "curl http://localhost:9473/", "git status",
                 "echo other", "ls %s/till/**/*.md" % P(b), "ls ../builders/till/**/*.md", "curl http://example.invalid:9471/", "head -n 9471 notes.md",
@@ -3197,6 +3204,8 @@ def v2_0_0_reach():
                 "git commit -m 'read app%s once' -- notes.md" % closed.replace(" ", "_"), "D=till; ls $D/x", "for f in till/*; do cat \"$f\"; done",
                 "curl http://localhost:8766/", "tmux capture-pane -p -t $TMUX_PANE", "for f in $(ls till); do cat till/$f; done",
                 "cat till/$X/a.md", "cat till/*", "echo $((9 + 1))", "git grep -n x -- till", "D=till; ls -R $D",
+                "B=till; ls $B/*/*", "for d in till x; do ls $d/*/*; done", "ls \"$PWD\"/*/*", "D=till; cat $D/../notes.md",
+                "ls ../builders | awk '{print $1}'", "A=ti; A+=ll; ls $A/x", "cat till/$(ls till | head -1)/a",
                 "cat > till/a.html <<'EOF'\n%s\nEOF" % "\n".join("<div class=c%d>$class</div>" % n for n in range(520))):
         B("reach: as before: %s" % cmd, b, cmd, 0, cwd=P(b), **at)
     B("reach: with neither, nothing is closed", b, "cat %s/shop/a.md" % theirs, 0, cwd=P(b))
@@ -3239,7 +3248,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_put_together)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3441
+CHECKS = 3460
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

@@ -167,3 +167,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   room is not opened by `factory check reach`; a folder given by a variable is judged like one written out, and so is git's own
   search; a heredoc's own text sets no variable; a factory keeps its own folders where another names one above them; the kit must
   be at the plan's release, and the owner's shell must find this kit's `factory`, before anything is made. Fence suite 3,441.
+- 2026-12-30 part 6, K2, review 7: 8 findings, all fixed, each test failing first (12 checks of the fence, 2 tests). Six were one: a closed
+  path put together out of variables and `$(...)`. Decided: a command that names a folder holding something closed, and with it
+  what only the shell can tell, is refused, and so is `..` after a part only the shell can tell. A plan is refused for a Python
+  too old and for another machine-wide fence before anything is made; `put-together` run again installs a changed hook again.

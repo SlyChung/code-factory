@@ -138,6 +138,27 @@ class ThePlan(Base):
             with mock.patch.object(fleetkit, "git_ok", lambda *a: mock.Mock(returncode=0, stdout=at)):
                 self.assertEqual("is not at v3" in " ".join(together.release_refusals("v3")), said)
 
+    def test_what_the_installer_refuses_is_said_first(self):
+        import fleetkit
+        settings = os.path.join(self.tmp, "managed.json")
+        with open(settings, "w") as h:
+            h.write(json.dumps({"hooks": {"PreToolUse": [{"hooks": [{"command": "python3 /elsewhere/dispatch.py"}]}]}}))
+        plan = self.plan(more="managed_settings = '%s'\nsystem_python = '/nowhere/python3'\n" % settings)
+        said = " ".join(self.refusals(plan))
+        self.assertIn("the fence needs Python 3.11 or newer, and /nowhere/python3 is not", said)
+        self.assertIn("this machine's fence runs /elsewhere/dispatch.py", said)
+
+    def test_a_hook_changed_since_is_installed_again(self):
+        import fleetkit
+        config, ran = self.config(), []
+        config.kit_release = "v9"
+        with mock.patch.object(together, "run", lambda *a, **k: ran.append(a)), \
+                mock.patch.object(fleetkit, "hooks_path_of", lambda d: fleetkit.trigger_dir(config)):
+            for wrong, times in (("a hook is not v9's", 1), (None, 1)):
+                with mock.patch.object(together, "not_installed", lambda *a: wrong):
+                    together.install(config, "v9", True)
+                self.assertEqual(len(ran), times)
+
     def test_another_kit_s_factory_found_first(self):
         import own_factory
         with mock.patch.object(own_factory, "problem", lambda kit_bin: "it finds another"):
