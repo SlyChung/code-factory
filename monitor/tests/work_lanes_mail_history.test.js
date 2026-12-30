@@ -52,7 +52,7 @@ test("Mail: each letter's kind, and a filter by kind", () => {
 test("History: the kit upgrade mark, and the orders confirmed in the range", () => {
   const from = Date.parse("2026-11-10T00:00:00Z"), to = Date.parse("2026-11-20T00:00:00Z");
   const h = W.historyMarks(doc(), from, to);
-  assert.deepEqual(h.upgrades, [{ text: "kit v19.4", day: "2026-11-15", x: 0.5 }]);
+  assert.deepEqual(h.upgrades, [{ text: "kit v2.0.0", day: "2026-11-15", x: 0.5 }]);
   assert.equal(h.confirmed, "1 order confirmed in this range");
   const later = W.historyMarks(doc(), Date.parse("2026-11-19T00:00:00Z"), to);
   assert.deepEqual([later.upgrades, later.confirmed], [[], "No order confirmed in this range."]);

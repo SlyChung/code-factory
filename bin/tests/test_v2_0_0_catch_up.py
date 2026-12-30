@@ -46,14 +46,6 @@ class AnOwnersChore(P.Planner):
         self.board.met(self.vault, self.rid, "the clock's first start, exit 0", "planner", NOW)
         self.assertNotIn("p1-t6-builders", self.listed())
 
-    def test_the_install_files_its_gap_as_any_task_s(self):
-        import plannerinstall
-        self.chore("p1-t6-builders", run=True)
-        self.chore("p1-t7-builders", run=False)
-        got = plannerinstall.tasks_to_gap(self.board.load(self.vault))
-        self.assertIn("p1-t6-builders", got)
-        self.assertNotIn("p1-t7-builders", got)
-
     def test_health_says_whose_step_is_next(self):
         import floor
         self.chore("p1-t6-builders", run=True)
@@ -81,11 +73,9 @@ class AnOwnersChore(P.Planner):
         self.assertIn(words, " ".join(s[1] for s in self.planner_starts() if "orders@p1-t6-builders" in s[1]))
 
     def test_one_held_on_its_request_with_no_order_is_not_listed(self):
-        import plannerinstall
         self.chore("p1-t6-builders", run=True)
         self.board.change(self.vault, "p1-t6-builders", {"state": "held", "holds": ["[[a-run]]"]}, "kit", NOW)
         self.assertNotIn("p1-t6-builders", self.listed(), "bin/heldtasks.py settles it")
-        self.assertNotIn("p1-t6-builders", plannerinstall.tasks_to_gap(self.board.load(self.vault)))
 
     def test_a_request_from_before_names_its_task_in_its_file_s_name(self):
         import mailnames

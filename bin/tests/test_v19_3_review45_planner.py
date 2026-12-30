@@ -101,8 +101,7 @@ class EndedBeforeIdle(Review):
 class NoOrdersNeeded(Review):
     def met_task(self, tid):
         self.task(tid)
-        r = self.run_board("add", "requirement", tid, "When x, the y shall z.", "--spec", "clock-a-r1",
-                           where="planner")
+        r = self.run_board("add", "requirement", tid, "When x, the y shall z.", where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
         rid = [q["id"] for q in self.board.requirements(self.board.load(self.vault).tasks[tid])][0]
         r = self.run_board("met", rid, "--where", "store/x.py:1", where="planner")
@@ -232,7 +231,7 @@ class GapWithNoJob(Review):
 
 
 class SpecJobStart(Review):
-    """The spec review (9): the start said "change exactly those" of a job that also held hand commits, and could not
+    """The spec review (9): the start said "no other task changes" of a job that also held hand commits, and could not
     tell a change order that moved nothing from a commit with no list."""
     def co_commit(self, t, moved, name="clock"):
         path = os.path.join(self.vault, "Specs", name + ".md")
@@ -250,7 +249,7 @@ class SpecJobStart(Review):
         self.turn(NOW + 15 * MIN)
         said = self.start_said()
         self.assertIn("clock-store-commits-r1", said)
-        self.assertNotIn("change exactly those", said)
+        self.assertNotIn("no other task changes", said)
         self.assertIn("1 commit by hand", said)
 
     def test_a_change_order_that_moved_nothing_says_so(self):
@@ -261,7 +260,9 @@ class SpecJobStart(Review):
     def test_change_orders_alone_are_changed_exactly(self):
         self.co_commit(NOW, "clock-store-commits-r1")
         self.turn(NOW + 15 * MIN)
-        self.assertIn("change exactly those", self.start_said())
+        said = self.start_said()
+        self.assertIn("no other task changes", said)
+        self.assertIn("a new task lists it", said)
 
 
 class NeverTyped(Review):

@@ -25,7 +25,7 @@ _(What this repository must never write, import or change, and whose it is inste
 `PYTHONPATH={{kit}}/testing python -m pytest -p factory_req`. _(What the suite does not cover, and what must never
 run against real data.)_
 
-- **Every test proves a requirement and is tagged with its ID:** `@pytest.mark.req("t212-r1")`; `existing=True` where the
+- **Every test proves a requirement and is tagged with its ID:** `@pytest.mark.req("clock-store-commits-r1")`; `existing=True` where the
   code already met it. **An untagged test is a finding,** not a safety net.
 - **A test that needs root, a network or real data** carries `run="owner"` (the requirement says `run:: owner`). It is
   skipped here; the owner runs it with `--run-owner`, through a run request.

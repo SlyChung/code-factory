@@ -30,6 +30,7 @@ ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9_]+)*")
 REQ_ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*-r[0-9]+")   # the spec's, a goal's or a task's
 LINK_RE = re.compile(r"^\[\[([^\]|#]+)(?:#\^?([^\]|]+))?(?:\|[^\]]*)?\]\]$")
 TITLE_RE = re.compile(r"^#\s+(\S+)\s+·\s+(.+?)\s*$")
+SPEC_LINE_RE = re.compile(r"^- ([a-z0-9]+(?:-[a-z0-9]+)*-r[0-9]+)$")     # v2.0.0 (K4): a spec requirement a task lists, by its ID
 REQ_LINE_RE = re.compile(r"^\s*-\s+(.+?)\s+\^([a-z0-9-]+)\s*$")
 STATE_LINE_RE = re.compile(r"^state::\s*([a-z ]+?)\s*(?:·.*?)?\s\^([A-Za-z0-9-]+)\s*$")
 DATE_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
@@ -230,9 +231,17 @@ def board_id(text):
     return link(t)[0] if t.startswith("[[") else t
 
 
+def spec_line(line):
+    """The spec requirement a task's line lists (`- clock-store-commits-r2`), or None; an ID of a task's or goal's own is none."""
+    m = SPEC_LINE_RE.match(line)
+    return m.group(1) if m and not names.requirement_of(m.group(1)) else None
+
+
 def title_and_requirements(body, nid):
-    title, reqs = None, []
+    title, reqs, inside = None, [], False
     for line in body:
+        if line.startswith("#"):
+            inside = line.strip().lower() == "## requirements"
         if title is None:
             m = TITLE_RE.match(line)
             if m:
@@ -243,6 +252,10 @@ def title_and_requirements(body, nid):
         m = REQ_LINE_RE.match(line)
         if m and REQ_ID_RE.fullmatch(m.group(2)):
             reqs.append({"id": m.group(2), "text": m.group(1), "owner_run": False, "check": None})
+        elif inside and spec_line(line):
+            reqs.append({"id": spec_line(line), "text": "", "spec": True, "owner_run": False, "check": None})
+        elif reqs and reqs[-1].get("spec") and re.match(r"^\s+removed::", line):
+            reqs[-1].update({"removed": True}, **({"settled": True} if line.rstrip().endswith("no test to retire") else {}))
         elif reqs and re.match(r"^\s+run::\s*owner\b", line):
             reqs[-1]["owner_run"] = True
         elif reqs and CHECK_RE.match(line):

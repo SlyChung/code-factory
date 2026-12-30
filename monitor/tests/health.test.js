@@ -226,22 +226,22 @@ test("tools/health_report.js prints the §7 table from a document (the §10.5 wi
 
 test("v14 K6: how far the factory is behind the kit, from the doc's kit standing", () => {
   const d = sample();
-  d.kit = { release: "v12", latest: "v14", behind: 2,
-    missed: [{ release: "v13", title: "The console" }, { release: "v14", title: "Design first" }] };
+  d.kit = { release: "v2.12.0", latest: "v2.14.0", behind: 2,
+    missed: [{ release: "v2.13.0", title: "The console" }, { release: "v2.14.0", title: "Design first" }] };
   const K = H.prepare(d).kit;
-  assert.equal(K.line, "kit v12 · latest v14 · 2 behind");
-  assert.deepEqual(K.missed.map((m) => m.release + " " + m.title), ["v13 The console", "v14 Design first"]);
-  d.kit = { release: "v14", latest: "v14", behind: 0, missed: [] };
-  assert.equal(H.prepare(d).kit.line, "kit v14 · latest v14 · up to date");
+  assert.equal(K.line, "kit v2.12.0 · latest v2.14.0 · 2 behind");
+  assert.deepEqual(K.missed.map((m) => m.release + " " + m.title), ["v2.13.0 The console", "v2.14.0 Design first"]);
+  d.kit = { release: "v2.14.0", latest: "v2.14.0", behind: 0, missed: [] };
+  assert.equal(H.prepare(d).kit.line, "kit v2.14.0 · latest v2.14.0 · up to date");
   assert.equal(H.prepare(sample()).kit, null);
 });
 
 test("v14.2 K1: an upgrade named for a release is labelled by it, and one day's releases go in release order", () => {
   const up = (d, short) => ({ d: d, short: short, name: "release " + short, status: "", kind: "mail", moves: [] });
-  const Q = H.prepare({ days: [], wos: [], upgrades: [up("2026-11-04", "v14.10"), up("2026-11-04", "v14.2"), up("2026-11-04", "v14"),
-    up("2026-11-01", "v13"), up("2026-09-28", "Rebuild")] });
-  assert.deepEqual(Q.ups.map((u) => "v" + u.v + " " + u.short), ["v1 Rebuild", "v13 v13", "v14 v14", "v14.2 v14.2", "v14.10 v14.10"]);
-  assert.equal(H.card(Q, Q.ups[3]).kicker.split(" · ")[0], "v14.2");
+  const Q = H.prepare({ days: [], wos: [], upgrades: [up("2026-11-04", "v2.14.10"), up("2026-11-04", "v2.14.2"), up("2026-11-04", "v2.14.0"),
+    up("2026-11-01", "v2.13.0"), up("2026-09-28", "Rebuild")] });
+  assert.deepEqual(Q.ups.map((u) => "v" + u.v + " " + u.short), ["v1 Rebuild", "v2.13.0 v2.13.0", "v2.14.0 v2.14.0", "v2.14.2 v2.14.2", "v2.14.10 v2.14.10"]);
+  assert.equal(H.card(Q, Q.ups[3]).kicker.split(" · ")[0], "v2.14.2");
 });
 
 test("v15 K6: a trial running shows on Health with its days left", () => {
@@ -278,15 +278,15 @@ test("v15.1: a source that keeps failing is named on Health, since when and its 
 
 test("v15.3 K2: Health says when the release was installed, lists a note for a release not installed, and each install's hover", () => {
   const d = sample();
-  d.kit = { release: "v16", installed_on: "2026-11-05", latest: "v16", behind: 0, missed: [] };
-  d.notInstalled = [{ short: "v17", d: "2026-11-08" }];
-  d.upgrades = [{ d: "2026-11-05", short: "v16", name: "The whole version", kind: "other", status: "", moves: [],
-    carried: [{ release: "v15.1", title: "First" }] }];
+  d.kit = { release: "v2.16.0", installed_on: "2026-11-05", latest: "v2.16.0", behind: 0, missed: [] };
+  d.notInstalled = [{ short: "v2.17.0", d: "2026-11-08" }];
+  d.upgrades = [{ d: "2026-11-05", short: "v2.16.0", name: "The whole version", kind: "other", status: "", moves: [],
+    carried: [{ release: "v2.15.1", title: "First" }] }];
   const P = H.prepare(d);
-  assert.equal(P.kit.installed, "installed v16 on 2026-11-05");
-  assert.deepEqual(P.notInstalled, ["a note for a release not installed: v17 (2026-11-08)"]);
-  assert.equal(P.ups[0].hover, "v16 The whole version, carrying v15.1 First");
-  d.kit = { release: "v15", latest: "v16", behind: 1, missed: [] };
+  assert.equal(P.kit.installed, "installed v2.16.0 on 2026-11-05");
+  assert.deepEqual(P.notInstalled, ["a note for a release not installed: v2.17.0 (2026-11-08)"]);
+  assert.equal(P.ups[0].hover, "v2.16.0 The whole version, carrying v2.15.1 First");
+  d.kit = { release: "v2.15.0", latest: "v2.16.0", behind: 1, missed: [] };
   assert.equal(H.prepare(d).kit.installed, null, "a factory with no record yet says nothing more");
 });
 

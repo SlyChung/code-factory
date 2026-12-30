@@ -158,8 +158,8 @@ def _done(rec, tid):
 
 def _met(requirement):
     """v19.3 (K4): a requirement already true in the code (`met:: <where>` under it, `factory board met`) gets no
-    order, so no order covering it is no gap."""
-    return any(l.strip().startswith("met::") for l in requirement.get("lines") or [])
+    order, so no order covering it is no gap; nor does one the spec dropped before it had a test (v2.0.0, K4)."""
+    return any(l.strip().startswith("met::") for l in requirement.get("lines") or []) or board.specreqs.settled(requirement)
 
 
 def coverage_rows(rec, log=None):
@@ -190,20 +190,26 @@ def coverage_rows(rec, log=None):
                 None)
         if not orders or _done(rec, tid):
             continue
-        covered = {c for o in orders for c in o.get("covers") or []}
+        covered = {c for o in orders for c in board.written_for(rec.tasks[tid], o)}
         tested = {r for o in orders for src in ((o.get("report") or {}).get("tests"), (o.get("frozen") or {}).get("tests"))
                   for r, t in (src or {}).items() if str(t or "").strip()}
+        retired = {r["id"] for r in board.requirements(rec.tasks[tid]) if any(       # v2.0.0 (K4): the spec dropped it, and its tests go
+            l.strip().startswith("removed::") for l in r.get("lines") or [])}
         first = min((added.get(o["id"]) for o in orders if added.get(o["id"]) is not None), default=None)
         for r in board.requirements(rec.tasks[tid]):
             if r["id"] not in covered and not _met(r):
                 row("uncovered", tid, "%s: no order covers it" % r["id"], first)
+        for rid, why in sorted(board.owed_why(rec, tid).items()):          # v2.0.0 (K4)
+            if rid not in covered:
+                continue
+            row("uncovered", tid, "%s: %s" % (rid, why), first)
         for o in orders:
             if not o.get("covers"):
                 row("covers nothing", tid, "%s covers no requirement" % o["id"], added.get(o["id"]))
         for o in orders:
             if o.get("report"):
                 for r in o.get("covers") or []:
-                    if r not in tested:
+                    if r not in tested and r not in retired:
                         row("untested", tid, "%s: reported done by %s with no test" % (r, o["id"]), o["report"].get("at"))
     return out
 

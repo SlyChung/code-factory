@@ -101,6 +101,21 @@ class Pages(Wd.Board):
         rec = self.board.load(self.vault)
         self.assertIn('its test is marked `run="owner"`', "\n".join(inspections.work_brief(self.config(), rec, rec.orders[oid])))
 
+    def test_the_brief_says_the_spec_s_words_as_they_are_now(self):
+        import specpages
+        self.write(PAGE)
+        rid = "parts-kept-r1"
+        specpages.put(self.vault, rid, words={rid: "The store keeps every part a year."})
+        tid = self.new_task("Keep the store", component="store")
+        r = self.run_board("add", "requirement", tid, "--spec", rid, where="planner")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        oid = self.board.add_order(self.vault, tid, "builders", NOW, "planner", what="keep-the-store", covers=[rid])
+        self.board.settle(self.vault, NOW)
+        self.board.pick(self.vault, oid, "builders", NOW)
+        self.assertIn("^%s The store keeps every part a year." % rid, self.run_board("brief", oid, where="builders").stdout)
+        specpages.put(self.vault, rid, words={rid: "The store keeps every part two years."})
+        self.assertIn("^%s The store keeps every part two years." % rid, self.run_board("brief", oid, where="builders").stdout)
+
     def test_an_order_nobody_has_picked_has_no_brief(self):
         tid = self.new_task("Keep the store", component="store")
         oid = self.board.add_order(self.vault, tid, "builders", NOW, "planner", what="keep-the-store")

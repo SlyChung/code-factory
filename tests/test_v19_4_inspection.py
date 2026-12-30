@@ -32,7 +32,7 @@ RULES = (
     "Each new test must also be able to pass:",
     "A requirement that can't be tested as written is not accepted:",
     "Tests follow the spec.",
-    "A changed or deleted frozen test is accepted only if every requirement tagged on it is in the task's `replaces:`;",
+    "A changed or deleted frozen test is accepted only if every requirement tagged on it is one of those;",      # v2.0.0 (K4)
     "from then on those tests are frozen.",
     "a listed test that passes, or a listed ID with no test, is a red suite: report it.",
     "Write every requirement's row as it now stands, `failing` or `passing`, at that commit:",

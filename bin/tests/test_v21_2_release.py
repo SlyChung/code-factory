@@ -115,13 +115,6 @@ class TheNotes(unittest.TestCase):
         self.assertEqual(did, ["restart"], "the owner's, made while the pass waited; the pass does not kill it")
         self.assertIn("while this pass looked", got[0][1])
 
-    def test_the_manifest_closes_the_repair_and_names_the_trade_by_type(self):
-        import tomllib
-        with open(os.path.join(KIT, "upgrades", "v21.2.toml"), "rb") as h:
-            m = tomllib.load(h)
-        self.assertEqual((m["release"], m["closes"]), ("v21.2", ["repair-p5"]))
-        self.assertEqual([c["agents"] for c in m["change"]], ["type:trade"])
-
 
 class OwnersRestartRound3(unittest.TestCase):
     """Review 3 of the v21.2 pull request: the owner's restart and the watcher's, five ways they went wrong."""

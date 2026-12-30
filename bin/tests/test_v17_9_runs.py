@@ -35,12 +35,12 @@ def header(path):
 class TheFolderAtApply(K.Kit):
     def test_apply_makes_it_in_a_factory_that_never_had_it(self):
         self.assertFalse(os.path.exists(self.P("correspondence/runs/withdrawn")))
-        code, out = self.kit_cmd("v1", "--yes")
+        code, out = self.kit_cmd("v2.1.0", "--yes")
         self.assertEqual(code, 0, out)
         self.assertTrue(os.path.isdir(self.P("correspondence/runs/withdrawn")), out)
 
     def test_verify_reports_it_missing(self):
-        self.assertEqual(self.kit_cmd("v1", "--yes")[0], 0)
+        self.assertEqual(self.kit_cmd("v2.1.0", "--yes")[0], 0)
         self.do_the_changes()
         shutil.rmtree(self.P("correspondence/runs/withdrawn"))
         code, out = self.kit_cmd("verify")

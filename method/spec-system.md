@@ -90,46 +90,48 @@ is quoted.
 
 ## Requirements and tests
 
-**A requirement is one sentence with one ID, testable as written, and names the section it proves.** Its ID
-is the task's plus `-r` and a number: `t2-r1`; its `spec::` names the spec's.
+**A requirement is one sentence with one ID, testable as written.** **A task lists the spec's by the spec's own ID,**
+`clock-store-commits-r1`; its order gives the words. Work with nothing in the spec behind it keeps its own:
+`t212-r1`.
 
 **Every requirement becomes a test, tagged with its ID.** In Python, a marker:
 
 ```python
-@pytest.mark.req("t2-r1")
+@pytest.mark.req("clock-store-commits-r1")
 def test_one_commit_per_tick_with_observations():
     ...
 ```
 
 - **Tests come first,** each failing on the current code: the tests and the pending list are committed
   alone, before any code.
-- **A requirement the code already meets** gets `@pytest.mark.req("t2-r1", existing=True)`; the
-  inspector confirms it as already met.
+- **A requirement the code already meets** gets `existing=True`; the
+  inspector confirms it.
 - **A test that needs root, a network or real data** is marked `run:: owner` on the requirement and
-  `@pytest.mark.req("t2-r3", run="owner")` on the test.
+  `run="owner"` in the test's marker.
 - **A vault chore's requirement names the vault check, not a test:**
   `check:: vault · <paths>`, or bare: the whole vault. The inspector runs `factory check vault <paths>` and writes its
   row.
 - **The inspector accepts the tests commit, and the tests are frozen:** the code is written until they pass,
   never changing them. **Frozen is checked by the inspector's diff** against the commit it accepted.
-- **The tests stay** after their task is done, proving its sections, until a later task replaces them.
+- **The tests stay** after their task is done, until the spec changes what they prove.
+- **`factory board show <requirement>`** gives its state, tests, tasks and orders. **It is
+  proven only when every open task that lists it is confirmed.**
 
 The pending list, `pending-requirements.txt` beside a repository's tests, names the accepted tests whose code
 has not landed; rules in `method/testing.md`.
 
-**When a task changes built behaviour, its tests change with it.**
+**When the spec changes a requirement, its tests change with it.**
 
-1. **The vault writes the change as a pending callout** (`factory spec apply`), and the planner gives the task
-   `replaces: [t2-r1]` (the commit's `Replaces:`): the requirements whose tests prove the changed behaviour.
-2. **In the tests stage the test-maker rewrites each replaced requirement's tests** to the new behaviour,
-   tagged with the task's own requirement and failing on the current code, or retires (deletes) them
-   where the behaviour goes away.
-3. **The inspector accepts a change to a frozen test only if every requirement tagged on it is in
-   `replaces:`;** any other changed frozen test fails acceptance. The accepted commit freezes the new versions.
-4. When the task is done, each replaced requirement closes in conformance as `replaced`
-   (`replaced by t5-r1`), no longer checked; the vault folds the callout in.
-5. A requirement left out of `replaces:` keeps its old test, which fails on the next merge and is
-   reported broken.
+1. **The vault writes the change as a pending callout** (`factory spec apply`), and a new task lists the requirement
+   (the commit's `Replaces:`), a dropped one too.
+2. **In the tests stage the test-maker rewrites that requirement's tests** to the new words, the tag kept, failing on
+   the current code, or retires (deletes) a dropped one's.
+3. **A frozen test changes only if the order covers every requirement tagged on it, and the spec changed each since its
+   tests were accepted;** any other fails, but losing such a tag or gaining an `existing=True` one. The accepted commit freezes them.
+4. When the task is done, the vault folds the callout in.
+5. **A task's own requirement is changed by `replaces: [t212-r1]`:** its tests take the new task's ID, and it closes as
+   `replaced by t215-r1`. A requirement left out of `replaces:`, or not listed, keeps its old test, which fails on the
+   next merge.
 
 The conformance record is one note per task, and one per goal for its own requirements, `Conformance/<goal>/<task>.md`
 (or `<goal>.md`), with `type: conformance`, `task` and `accepted:` (the tests commit) as properties and one row per
@@ -138,12 +140,13 @@ requirement:
 ```markdown
 | Requirement | Test | Result | Commit |
 | --- | --- | --- | --- |
-| t2-r1 | tests/test_store.py::test_one_commit_per_tick | passing | 3f2a9c1 |
-| t2-r3 | tests/test_crash.py::test_loses_one_tick | owner run | |
+| clock-store-commits-r1 | tests/test_store.py::test_one_commit_per_tick | passing | 3f2a9c1 |
+| clock-store-commits-r3 | tests/test_crash.py::test_loses_one_tick | owner run | |
 ```
 
+- **Where several tasks list one, the newest's row counts.**
 - A result is one of `passing`, `failing`, `pending` (on the pending list), `owner run` (waiting on the
-  owner's run: its task may be done, its goal not accomplished) and `replaced by t5-r1`. The commit is the one the result was read at.
+  owner's run: its task may be done, its goal not accomplished) and `replaced by t215-r1`. The commit is the one the result was read at.
 
 ## The board
 
@@ -186,8 +189,8 @@ setup::
   task is done; `accomplished` when the owner signs it off.
 - **The kit opens a goal** in an open phase once the goals it comes after are accomplished and no gap at goal or
   task level holds it (`method/working-with-the-owner.md`).
-- `setup::` lists what the goal's repositories need on the machine, one item each (its libraries are no
-  item: `factory board add version` asks for them): `- unit: <name> · <repository>`, `- crontab: <block> · <repository>`,
+- `setup::` lists what the goal's repositories need on the machine, one item each, never a library:
+  `- unit: <name> · <repository>`, `- crontab: <block> · <repository>`,
   `- promotion: <ENV> · <repository>`, and `- owner: <what the owner does> · <a short id>` for a step no command does,
   ticked `· done <date>`; else `setup:: none`. The trades file the rest in two
   batches of run requests. **A task's `waits_for` may name one as `setup:<id>`:** the task stays planned until
@@ -217,9 +220,8 @@ tags: [task]
 
 ## Requirements
 
-- When a tick has observations, the store shall make exactly one commit. ^t2-r1
-  spec:: ^clock-store-commits-r1
-- A crash between ticks loses at most one tick's observations. ^t2-r3
+- clock-store-commits-r1
+- clock-store-commits-r3
   run:: owner · it needs root
 ```
 
@@ -228,7 +230,7 @@ tags: [task]
   nearing opening with the lowest rank in its phase.** **A `component: vault` chore is the vault's:** an order on its list;
   the inspector rules.
 - `orders` and `holds` come from the kit's record. The log is one line per change of state.
-- `replaces` lists done requirements whose behaviour this task changes, as above.
+- `replaces` lists done tasks' own requirements that this one changes.
 
 A chore is a task with no section behind it: `type: chore`, no `builds`.
 

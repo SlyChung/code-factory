@@ -22,9 +22,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)   # tests/test_bin.py loads this file by its path
 import test_fleetkit as T  # noqa: E402
 
-POINTS = ["v17.%d" % n for n in range(1, 12)]
-WALK = POINTS + ["v18"]
-NO_MANIFEST = ("v17.2", "v17.11")
+POINTS = ["v2.17.%d" % n for n in range(1, 12)]
+WALK = POINTS + ["v2.18.0"]
+NO_MANIFEST = ("v2.17.2", "v2.17.11")
 TRADES = ["builders", "readers", "carvers", "weavers", "smiths", "tanners"]
 KINDS = {"carvers": "memory", "weavers": "memory", "tanners": "daemon"}
 CORE = {"keeper": "vault", "conductor": "orchestrator", "assessor": "inspector", "wright": "millwright"}
@@ -60,29 +60,30 @@ class CatchUpV18(T.Kit):
         for part in ("method", "mail"):                  # the pages a skill or a page block renders from
             shutil.copytree(os.path.join(T.KIT, part), os.path.join(self.kit, part),
                             ignore=shutil.ignore_patterns("tests", "__pycache__"))
-        shutil.copyfile(os.path.join(T.KIT, "CHANGELOG.md"), os.path.join(self.kit, "CHANGELOG.md"))   # each line
+        with open(os.path.join(self.kit, "CHANGELOG.md"), "w", encoding="utf-8") as h:   # each line
+            h.write(T.toy_changelog())
         # v19.3 (K5): the toy kit's v18 is v18's agents' files, kept beside the tests (fixtures/v18/, as catchup.py
         # uses them): the vault's second-reader, which left the kit for the planner, and the settings templates that
         # allowed it, which v17.6's and v17.7's manifests expect
-        shutil.copytree(os.path.join(HERE, "fixtures", "v18", "agents"), os.path.join(self.kit, "agents"),
+        shutil.copytree(os.path.join(HERE, "fixtures", "v2.18.0", "agents"), os.path.join(self.kit, "agents"),
                         dirs_exist_ok=True)
-        for release in ["v16", "v17"] + POINTS + ["v18"]:
-            path = os.path.join(T.KIT, "upgrades", release + ".toml")
+        for release in ["v2.16.0", "v2.17.0"] + POINTS + ["v2.18.0"]:
+            path = os.path.join(T.HERE, "fixtures", "upgrades", release + ".toml")
             if release in POINTS and release not in NO_MANIFEST:
                 with open(path) as h:
                     self.commit(release, manifest=True, text=h.read())
             else:
                 self.commit(release)
-        self.at_release("v17")
-        self.git("checkout", "-q", "--detach", "v17")              # where the first factory's checkout stands
+        self.at_release("v2.17.0")
+        self.git("checkout", "-q", "--detach", "v2.17.0")              # where the first factory's checkout stands
         self.v17_files()
         os.makedirs(self.P("_tools/fleet"), exist_ok=True)
         with open(self.P("_tools/fleet/installs.jsonl"), "w") as h:
-            for line in ({"at": "2026-11-07T09:00:00-05:00", "day": "2026-11-07", "from": "v15", "release": "v16",
-                          "releases": ["v15.1", "v15.2", "v15.3", "v15.4", "v16"], "commit": "0" * 12,
+            for line in ({"at": "2026-11-07T09:00:00-05:00", "day": "2026-11-07", "from": "v2.15.0", "release": "v2.16.0",
+                          "releases": ["v2.15.1", "v2.15.2", "v2.15.3", "v2.15.4", "v2.16.0"], "commit": "0" * 12,
                           "downgrade": False},
-                         {"at": "2026-11-15T09:00:00-05:00", "day": "2026-11-15", "from": "v16", "release": "v17",
-                          "releases": ["v16.%d" % n for n in range(1, 9)] + ["v17"], "commit": "1" * 12,
+                         {"at": "2026-11-15T09:00:00-05:00", "day": "2026-11-15", "from": "v2.16.0", "release": "v2.17.0",
+                          "releases": ["v2.16.%d" % n for n in range(1, 9)] + ["v2.17.0"], "commit": "1" * 12,
                           "downgrade": False}):
                 h.write(json.dumps(line) + "\n")
 
@@ -100,7 +101,7 @@ class CatchUpV18(T.Kit):
             with open(os.path.join(d, ".claude", "settings.json"), "w") as h:
                 json.dump(data, h, indent=2)
             with open(self.P("vault/_roots/%s.md" % stem), "w") as h:
-                h.write("# %s\n\n## This factory\n\n| | |\n| --- | --- |\n| **Kit** | `kit`, release v17 |\n\n"
+                h.write("# %s\n\n## This factory\n\n| | |\n| --- | --- |\n| **Kit** | `kit`, release v2.17.0 |\n\n"
                         "## What you own\n\nThe %s's own work.\n" % (stem, kind))
         # each agent's settings record, as v17's `factory apply settings` wrote it with the file: no hand edit since
         code = ("import json, sys; sys.path[:0] = [%r, %r]\n"
@@ -138,14 +139,14 @@ class CatchUpV18(T.Kit):
         return found
 
     def test_the_walk_the_window_the_vault_s_letters_and_the_pages(self):
-        code, out = self.kit_cmd("v18", "--yes")
+        code, out = self.kit_cmd("v2.18.0", "--yes")
         self.assertEqual(code, 0, out)
 
         # (1) the walk: v17.1 ... v17.11, v18, each with its CHANGELOG line
-        self.assertIn("from v17, 12 releases, in order:", out)
-        walked = [l.split()[0] for l in out.splitlines() if l.startswith("    v1")]
+        self.assertIn("from v2.17.0, 12 releases, in order:", out)
+        walked = [l.split()[0] for l in out.splitlines() if l.startswith("    v2.")]
         self.assertEqual(walked, WALK)
-        self.assertRegex(out, r"(?m)^    v17\.9\s+The dashboard counts compactions")
+        self.assertRegex(out, r"(?m)^    v2\.17\.9\s+The dashboard counts compactions")
 
         # (2) the merged window: each charter once, the later release's; a settings file keeps every release's change
         lines = self.plan_lines(out)
@@ -172,28 +173,24 @@ class CatchUpV18(T.Kit):
                 self.assertIn(item, got, stem + ": " + item)
             self.assertNotIn("window", got, "no release in the walk changes a trade's window: it stays at 150,000")
         self.assertIn("PostCompact", " | ".join(settings("wright")))
-        self.assertNotIn("PreCompact", " | ".join(settings("wright")), "the millwright has none, by v17.8's design")
+        self.assertNotIn("PreCompact", " | ".join(settings("wright")), "the millwright has none, by v2.17.8's design")
         for stem, path in (("keeper", "vault/.claude/agents/reader.md"), ("keeper", "vault/.claude/agents/second-reader.md"),
                            ("keeper", "vault/.claude/skills/gap-hunt/SKILL.md"), ("assessor", "assessor/.claude/agents/scout.md"),
                            ("builders", "builders/.claude/agents/scout.md"), ("builders", "builders/.claude/agents/test-maker.md"),
                            ("builders", "builders/.claude/skills/tests-stage/SKILL.md")):
             self.assertIn((stem, path), said, "the subagents and the two skills: %s" % path)
 
-        # (3) the vault: one `a vault update` letter per release in the walk, in order, each with its factory: line,
-        # none a notice
+        # (3) the vault: one `a vault update` letter for the walk, each release in order with its factory: line, no notice
         sys.path[:0] = [p for p in (os.path.join(self.kit, "bin"), os.path.join(self.kit, "hooks")) if p not in sys.path]
         import mailclosed
         box = self.P("correspondence/keeper")
         upgrades = sorted(n for n in os.listdir(box) if "-factory-upgrade-" in n)
-        # read in name order: each name carries its place, since v17.10's plain name sorts before v17.2's
-        self.assertEqual([n.split("-factory-upgrade-", 1)[1] for n in upgrades],
-                         ["%02d-%s.md" % (i + 1, r.replace(".", "-")) for i, r in enumerate(WALK)])
-        for name, release in zip(upgrades, WALK):
-            with open(os.path.join(box, name)) as h:
-                text = h.read()
-            self.assertRegex(text, r"(?m)^\*\*Asking for:\*\* a vault update")
-            self.assertRegex(text, r"factory: %s \|" % release.replace(".", r"\."))
-            self.assertFalse(mailclosed.is_notice(os.path.join(box, name)), name)
+        self.assertEqual(len(upgrades), 1, "one letter for the walk")
+        with open(os.path.join(box, upgrades[0])) as h:
+            text = h.read()
+        self.assertRegex(text, r"(?m)^\*\*Asking for:\*\* a vault update")
+        self.assertEqual(re.findall(r"factory: (v[0-9.]+) \|", text), WALK)
+        self.assertFalse(mailclosed.is_notice(os.path.join(box, upgrades[0])))
 
         # (4) the pages: every agent's gains the kit's block, the millwright's is the kit's whole; the vault asked once
         import overlay_block as ob
@@ -201,7 +198,7 @@ class CatchUpV18(T.Kit):
             with open(self.P("vault/_roots/%s.md" % stem)) as h:
                 text = h.read()
             self.assertIsNotNone(ob.block_of(text), stem)
-            self.assertIn("release v18.", ob.block_of(text), stem)
+            self.assertIn("release v2.18.0.", ob.block_of(text), stem)
         with open(self.P("vault/_roots/wright.md")) as h:
             page = h.read()
         self.assertNotIn("The millwright's own work.", page, "the millwright's page is the kit's whole")
@@ -214,7 +211,7 @@ class CatchUpV18(T.Kit):
         self.assertEqual(len(asks), 1, "the vault is asked once to commit them")
 
         # (1, last, K3) v18's own line, from its CHANGELOG entry (K3)
-        self.assertTrue(re.search(r"(?m)^    v18\s+The release the first factory installs, carrying v17\.1 to v17\.11$", out), "v18's line")
+        self.assertTrue(re.search(r"(?m)^    v2.18.0\s+The release the first factory installs, carrying v2\.17\.1 to v2\.17\.11$", out), "v2.18.0's line")
 
 
     # -------------------------------------------------------------- the queue, the window's work, verify
@@ -258,12 +255,12 @@ class CatchUpV18(T.Kit):
 
     def test_the_window_s_work_verify_and_the_run_queue(self):
         first, second = self.queue_two()
-        code, out = self.kit_cmd("v18", "--yes")
+        code, out = self.kit_cmd("v2.18.0", "--yes")
         self.assertEqual(code, 0, out)
 
         # (11) the plan says the waiting request with refiles: will replace its sender's waiting one
         self.assertIn("run queue: %s replaces %s on the watcher's first runs pass (its refiles:)" % (second, first),
-                      out[:out.index("letter to keeper")])
+                      out[:out.index("\nletter to keeper: ")])
         self.assertTrue(os.path.isdir(self.P("correspondence/runs/withdrawn")), "(11) withdrawn/ after the install")
 
         # (5) the window's work, then verify passes and writes one line: v18, from v17, the walk
@@ -271,8 +268,8 @@ class CatchUpV18(T.Kit):
         code, out = self.kit_cmd("verify")
         self.assertEqual(code, 0, "\n".join(l for l in out.splitlines() if "FAIL" in l or "WARN" in l)[-3000:])
         got = self.records()
-        self.assertEqual([l["release"] for l in got], ["v16", "v17", "v18"])
-        self.assertEqual((got[-1]["from"], got[-1]["releases"]), ("v17", WALK))
+        self.assertEqual([l["release"] for l in got], ["v2.16.0", "v2.17.0", "v2.18.0"])
+        self.assertEqual((got[-1]["from"], got[-1]["releases"]), ("v2.17.0", WALK))
         code, out = self.kit_cmd("verify")
         self.assertEqual(len(self.records()), 3, "a second verify writes no second line")
 
@@ -298,7 +295,7 @@ class CatchUpV18(T.Kit):
 
         # factory status reads the install
         code, out = self.factory("status")
-        self.assertIn("installed v18 on", out)
+        self.assertIn("installed v2.18.0 on", out)
 
     def config(self):
         sys.path[:0] = [p for p in (os.path.join(self.kit, "bin"), os.path.join(self.kit, "hooks")) if p not in sys.path]

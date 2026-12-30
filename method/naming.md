@@ -12,7 +12,7 @@
 | task | `p3-t212-work_room` | `t212` |
 | work order | `p3-t212-wo27-keep-old-store`; with no task, `wo28-mail` | `wo27`, `wo28` |
 | question, run request, gap | `p3-t212-q44`, `p3-t212-run12`, `p3-t212-gap115` | `q44`, `run12`, `gap115` |
-| requirement | a task's `t212-r1`, a goal's `p3-clock-r1` | the same |
+| requirement | the spec's `clock-store-commits-r1`, a task's own `t212-r1`, a goal's `p3-clock-r1` | the same |
 
 - **The number is the identity, the words are a label.** The kit gives the numbers, one counter for each kind for the whole
   project, and never one twice. You give the words.
@@ -44,6 +44,27 @@
 **A space is one repository, named once in the factory:** `[spaces.<name>]` in `factory.toml`, a lowercase letter, then
 letters, digits, `-` and `_`. `clock-store` and `clock_store` are one name. A task names its space, never the agent: the
 space's room says who gets the order.
+
+## The kit's version
+
+**A release of the kit is three numbers, always: `v2.0.0`.** `v2.0` is refused. The first number says a fresh install or work of
+the owner's, the second that something was added and `factory apply kit` installs it, the third that it only fixes. They are
+counted, not read as decimals: v2.10.0 comes after v2.9.0. The first generation, `v1` to `v21.11`, is no release any more: its tags stay,
+and nothing is installed over a factory that runs one.
+
+## The project's version
+
+**What a factory builds has a version of three numbers, and it follows the phases.** The kit makes it; nobody writes one by hand.
+
+- **Closing phase 3 makes `0.3.0`.** On the owner's signed close the kit records it on the board with the commit of every
+  repository, and tags each of them there, `v0.3.0`. **No agent tags:** the fence refuses it.
+- **A phase with a letter, or one closed after a later one, raises the last number:** 8b after `0.8.0` makes `0.8.1`. A version never goes
+  down.
+- **Only the owner makes `1.0.0`,** by `factory board sign 1.0.0`. It shows what he wrote down for it (`project.version_one`) and
+  which of that is not proven. From there each closed phase raises the middle number; the record says which phase it was.
+- **A project that arrives part way** starts at `project.version` in `factory.toml`.
+- **No tag is moved.** A close is refused while a repository has that tag at another commit. A tag that could not be made is made later, at
+  the commit recorded, and Health names it until then.
 
 ## One stem per agent
 

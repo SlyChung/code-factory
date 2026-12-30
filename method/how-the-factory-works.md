@@ -41,7 +41,7 @@ requirement proven by its tests, at a named commit, or waiting on the owner's ru
 
 **Each piece of a task is two orders, tests then code.** The test-maker's tagged tests are committed first, failing
 on the current code, and the requirement IDs go on the repository's pending list. Tests follow the spec: a task that
-changes built behaviour names the requirements it changes in `replaces:`, and its tests order rewrites or
+changes built behaviour lists the requirements the spec changed or dropped, and its tests order rewrites or
 retires their frozen tests; nothing else touches a frozen test (`method/spec-system.md`).
 
 **A subagent's work is not done when it reports.** **It is done when the trade has run the whole suite

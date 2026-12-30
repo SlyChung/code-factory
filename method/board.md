@@ -102,15 +102,15 @@ change alone; reading is a command too.
 | `jobs <agent>`, `show <id>`, `brief <wo>`, `unplanned [--phase <n>] [--closed]` | read | anyone's |
 | `add goal p<phase>-<words> "<title>"`, `rename <goal> <new name>` | a goal | the planner |
 | `add task <goal> "<title>" [--component <space>] [--owner <stem>] [--rank <n>] [--chore]` | a task, numbered by the kit | the planner |
-| `add requirement <task or goal> "<sentence>" [--run-owner] [--spec <id>]` | a requirement, `t212-r1` or `p3-clock-r1`, with `spec:: ^<id>` under it | the planner |
+| `add requirement <task> --spec <id>`, or `<task or goal> "<sentence>"` `[--run-owner]` | the spec's, by its ID; or its own, `t212-r1` | the planner |
 | `set <id> <field>=<value> ...` | named fields of a goal or task | the vault and the planner |
 | `edit <id> "<line>" "<new line>"` | one body line of a goal or task (a `setup::` tick, `carried forward::`, prose, a requirement's sentence with its block ID kept); the log is the kit's | the vault and the planner |
 | `priority <task> <n>` | a task's rank | the vault |
 | `gap add <phase> <level> "<what is missing>" [--kind <kind>] [--holds <id>,...]`, `gap close <gap> --by <what filled it>` | a gap | the vault and the planner |
 | `gap escalate <gap> --why "<why>"` | the owner's gap, and why | the vault |
 | `add order <task> <what-it-does> [--after <wo>,...] [--covers <requirement>,...] [--risk <which>] [--text "<text>"]` | a work order, numbered by the kit | the planner |
-| `add version <library>==<version> ... --why "<why>" [--space <space>]`; `withdraw <wo> --why "<why>"` | a change of version, by the kit; given up | the planner; a trade for its room |
-| `met <requirement> --where "<where>"` | a requirement already true in the code: no order, `met::` under it | the planner |
+| `add version <library>==<version> ... --why "<why>" [--space <space>]`; `withdraw <wo> --why "<why>"` | a change of version; given up | the planner; a trade for its room |
+| `met <requirement> [--task <task>] --where "<where>"` | a requirement already true in the code: no order, `met::` under it | the planner |
 | `withdraw <wo> --replaced-by <wo>` | an order stuck by denials, or never picked, replaced | the planner |
 | `rule <wo> --answer <file>` | the ruling on a reported order, from its order-inspector's answer (`method/inspection.md`) | the inspector |
 | `fault <wo> --requirement <id> --where --what` | a fault found later in confirmed work | whoever finds it |

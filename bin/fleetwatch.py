@@ -1299,7 +1299,9 @@ def open_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
 def floor_pass(config, now):
     """v18.2 (K2): the kit holds the floor: work orders' stages moved on typed letters (bin/floor.py)."""
     import floor
-    return (floor.floor_pass(config, now)                                    # v19.3 (K1): then the planner, none
+    import projectversion
+    return (projectversion.tag_pass(config, now)                             # v2.0.0 (part 1, K7): a version's tags still owed
+            + floor.floor_pass(config, now)                                  # v19.3 (K1): then the planner, none
             + floor.planner_pass(config, now, gate_shut=lambda: starts_held(config, now))   # in a hold (v19.6, K1)
             + floor.budget_pass(config, now))                                # v19.3 (K4): orders over budget
 

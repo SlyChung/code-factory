@@ -71,7 +71,7 @@ class Verify(T.Kit):
 
     def test_verify_fails_on_a_window_that_is_not_an_integer(self):
         self.do_the_changes()
-        self.assertEqual(self.kit_cmd("v1", "--yes")[0], 0)
+        self.assertEqual(self.kit_cmd("v2.1.0", "--yes")[0], 0)
         for stem, (_, _, context) in self.agents().items():
             self.settings(stem, context)
         self.assertEqual(self.kit_cmd("verify")[0], 0)
@@ -83,20 +83,20 @@ class Verify(T.Kit):
         self.assertIn(path, out)
 
     def test_the_walk_reads_v15_4_s_manifest_and_the_window_fixes_the_settings(self):
-        with open(os.path.join(T.KIT, "upgrades", "v15.4.toml")) as h:
+        with open(os.path.join(T.HERE, "fixtures", "upgrades", "v2.15.4.toml")) as h:
             text = h.read()
-        self.commit("v15.4", manifest=True, text=text)
-        self.at_release("v1")
+        self.commit("v2.15.4", manifest=True, text=text)
+        self.at_release("v2.1.0")
         self.do_the_changes()
         # v19.3 (K1): the kit implies a planner where it implied the orchestrator; v15.4's changes name v15's types,
         # the planner none of them, and a v15 factory had no planner: the walk is the other agents'
         agents = {s: a for s, a in self.agents().items() if a[0] != "planner"}
         for stem in agents:
             self.settings(stem, "400000")                       # what every factory has had since v10
-        code, out = self.kit_cmd("v15.4", "--yes")
+        code, out = self.kit_cmd("v2.15.4", "--yes")
         self.assertEqual(code, 0, out)
         window = self.window()
-        self.assertEqual(window["releases"], ["v15.4"])
+        self.assertEqual(window["releases"], ["v2.15.4"])
         want = sorted(self.settings(s, "400000") for s in agents)
         self.assertEqual(sorted(p for p in window["paths"] if p.endswith("settings.json")), want)
         code, out = self.kit_cmd("verify")
@@ -114,7 +114,7 @@ class TradeWindowManifest(Verify):
     named by type only."""
 
     def manifest(self):
-        with open(os.path.join(T.KIT, "upgrades", "v16.7.toml")) as h:
+        with open(os.path.join(T.HERE, "fixtures", "upgrades", "v2.16.7.toml")) as h:
             return h.read()
 
     def test_the_manifest_names_trades_by_type_and_the_window_holds_only_those_not_in_place(self):
@@ -125,12 +125,12 @@ class TradeWindowManifest(Verify):
             toml = h.read()
         with open(self.toml, "w") as h:                    # readers names its own window: in place already
             h.write(toml.replace('[agents.readers]\ntype = "trade"\n', '[agents.readers]\ntype = "trade"\ncontext = 500000\n'))
-        self.commit("v16.7", manifest=True, text=text)
-        self.at_release("v1")
+        self.commit("v2.16.7", manifest=True, text=text)
+        self.at_release("v2.1.0")
         self.do_the_changes()
         for stem in self.agents():
             self.settings(stem, 500000)                    # what every trade had before v16.7
-        code, out = self.kit_cmd("v16.7", "--yes")
+        code, out = self.kit_cmd("v2.16.7", "--yes")
         self.assertEqual(code, 0, out)
         paths = [p for p in self.window()["paths"] if p.endswith("settings.json")]
         self.assertEqual(paths, [self.settings("builders", 500000)], "builders only: readers names 500000 itself")
@@ -159,10 +159,10 @@ class RecordFolded(Verify):
 
     def test_a_window_edit_then_a_factory_toml_change_applies_as_one_diff(self):
         import fleetsettings
-        with open(os.path.join(T.KIT, "upgrades", "v15.4.toml")) as h:
+        with open(os.path.join(T.HERE, "fixtures", "upgrades", "v2.15.4.toml")) as h:
             text = h.read()
-        self.commit("v15.4", manifest=True, text=text)
-        self.at_release("v1")
+        self.commit("v2.15.4", manifest=True, text=text)
+        self.at_release("v2.1.0")
         self.do_the_changes()
         config = self.config()
         for stem in config.agents:                        # what the kit wrote before v15.4: the window as a string
@@ -174,7 +174,7 @@ class RecordFolded(Verify):
             with open(path, "w") as h:
                 h.write(fleetsettings.text_of(data))
             fleetsettings.write_record(config, stem, data)
-        code, out = self.kit_cmd("v15.4", "--yes")
+        code, out = self.kit_cmd("v2.15.4", "--yes")
         self.assertEqual(code, 0, out)
         for stem in config.agents:                        # the millwright's fix, inside the window
             path = fleetsettings.settings_path(config, stem)

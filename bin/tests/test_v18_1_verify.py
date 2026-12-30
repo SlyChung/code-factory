@@ -27,9 +27,9 @@ import test_fleetkit as T  # noqa: E402
 class Verify(T.Kit):
     def setUp(self):
         super().setUp()
-        self.commit("v2", manifest=True)
-        self.git("checkout", "-q", "--detach", "v1")
-        self.at_release("v1")
+        self.commit("v2.2.0", manifest=True)
+        self.git("checkout", "-q", "--detach", "v2.1.0")
+        self.at_release("v2.1.0")
 
     def factory(self, *args):
         env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
@@ -51,7 +51,7 @@ class Verify(T.Kit):
         return out
 
     def test_a_failed_verify_leaves_the_window_open_and_says_until_when(self):
-        code, out = self.kit_cmd("v2", "--yes")
+        code, out = self.kit_cmd("v2.2.0", "--yes")
         self.assertEqual(code, 0, out)
         code, out = self.kit_cmd("verify")
         self.assertEqual(code, 1, out)
@@ -63,7 +63,7 @@ class Verify(T.Kit):
         self.assertFalse(os.path.exists(self.P("_tools/fleet/update-window.json")), "a passing verify closes it")
 
     def test_an_expired_window_is_closed_by_the_next_verify(self):
-        code, out = self.kit_cmd("v2", "--yes")
+        code, out = self.kit_cmd("v2.2.0", "--yes")
         self.assertEqual(code, 0, out)
         path = self.P("_tools/fleet/update-window.json")
         with open(path) as h:
@@ -76,7 +76,7 @@ class Verify(T.Kit):
         self.assertFalse(os.path.exists(path), "expired: closed, as before")
 
     def test_each_fail_line_names_its_fixer(self):
-        code, out = self.kit_cmd("v2", "--yes")
+        code, out = self.kit_cmd("v2.2.0", "--yes")
         self.assertEqual(code, 0, out)
         code, out = self.kit_cmd("verify")
         fails = [l for l in out.splitlines() if l.lstrip().startswith("FAIL")]
@@ -90,7 +90,7 @@ class Verify(T.Kit):
         self.assertIn("the millwright: the window lists it", hook, "a settings file with no record stays the window's")
 
     def test_after_a_failed_verify_issues_tells_the_millwright_which_lines_failed(self):
-        code, out = self.kit_cmd("v2", "--yes")
+        code, out = self.kit_cmd("v2.2.0", "--yes")
         self.assertEqual(code, 0, out)
         code, out = self.kit_cmd("verify")
         self.assertEqual(code, 1, out)
@@ -105,7 +105,7 @@ class Verify(T.Kit):
 
     def test_the_letter_names_the_owner_as_the_reader_of_its_reply(self):
         # the review of #34 (item 2), as #30's item 2 asked of every asking line: whose reply, to whom
-        self.kit_cmd("v2", "--yes")
+        self.kit_cmd("v2.2.0", "--yes")
         self.kit_cmd("verify")
         box = self.P("correspondence/issues")
         with open(os.path.join(box, [n for n in os.listdir(box) if "verify" in n][0])) as h:
@@ -113,7 +113,7 @@ class Verify(T.Kit):
         self.assertIn("the owner reads it", asking)
 
     def test_one_letter_per_set_of_failing_lines(self):
-        self.kit_cmd("v2", "--yes")
+        self.kit_cmd("v2.2.0", "--yes")
         self.kit_cmd("verify")
         code, out = self.kit_cmd("verify")                     # the same lines fail again
         self.assertEqual(code, 1, out)
@@ -125,7 +125,7 @@ class Verify(T.Kit):
     def test_a_passing_verify_clears_what_the_millwright_was_told(self):
         # #34's follow-up 1: fail, pass, fail on the same lines in the same release: two letters
         import json
-        self.kit_cmd("v2", "--yes")
+        self.kit_cmd("v2.2.0", "--yes")
         self.kit_cmd("verify")
         with open(self.P("_tools/fleet/update-window.json")) as h:
             window = h.read()
@@ -156,7 +156,7 @@ class Verify(T.Kit):
         self.assertEqual(len([n for n in os.listdir(box) if "verify" in n]), 2, os.listdir(box))
 
     def test_the_read_back_prints_the_lines_and_writes_nothing(self):
-        code, out = self.kit_cmd("v2", "--yes")
+        code, out = self.kit_cmd("v2.2.0", "--yes")
         self.assertEqual(code, 0, out)
         before = self.tree()
         code, out = self.factory("window", "check")
