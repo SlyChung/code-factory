@@ -239,7 +239,10 @@ def _stopped(config, repo, now):
     outcome = "stopped"
     if run.get("copy"):
         import copies
-        said, newest = _put_back(run["copy"]), copies.commit(run["copy"], "refs/heads/" + run["branch"])
+        there, newest = os.path.isdir(run["copy"]), copies.commit(repo, "refs/heads/" + run["branch"])
+        if there:
+            copies.unhide(run["copy"])
+        said = _put_back(run["copy"]) if there else "its copy %s was gone, with whatever was not committed there" % run["copy"]
         if newest not in (None, run["head"]):         # committed in its time (the commit-msg hook), so merged as any
             if "not put back" in said:                # its merge cleans the copy: what is left there is kept beside it
                 aside = "%s.broken-%d" % (run["copy"], int(now))
@@ -283,6 +286,7 @@ def done(config, stem, now, fixed=(), behaviour=(), security=()):
         return []
     if r.get("copy"):                              # v2.0.0 (part 3): what it did not commit is no part of it, and is not lost either
         import copies
+        copies.unhide(r["copy"])
         left = copies.dirty(r["copy"]).split("\n")[0]
         if left:
             raise Refused("housekeep done: %s holds what is not committed (%s): only what is committed there is merged. Commit it, or put it "

@@ -4,6 +4,7 @@
     python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_merging_runs.py'
 """
 import os
+import shutil
 import subprocess
 import sys
 import unittest
@@ -135,7 +136,7 @@ class Runs(Space):
             self.assertEqual(set(h.read().split()), {"1"})
 
     def test_the_user_s_own_settings_of_git_change_nothing_of_a_merge(self):
-        self.write(self.root, {"mine": "[status]\n\tshowUntrackedFiles = no\n[merge]\n\tverifySignatures = true\n[user]\n\tname = t\n\temail = t@example.invalid\n"})
+        self.write(self.root, {"mine": "[status]\n\tshowUntrackedFiles = no\n[merge]\n\tverifySignatures = true\n[log]\n\tshowRoot = false\n[user]\n\tname = t\n\temail = t@example.invalid\n"})
         with mock.patch.dict(os.environ, GIT_CONFIG_GLOBAL=self.root + "/mine"):
             a, b = self.picked("one-thing"), self.picked("another-thing")
             self.write(self.at(a), {"new.txt": "x\n"})
@@ -143,6 +144,53 @@ class Runs(Space):
             self.confirmed(a, {"notes.txt": "two\n"})
             self.confirmed(b, {"more.txt": "x\n"}, now=NOW + 1)
             self.assertEqual(self.merge(NOW + 2), [(a, "merged"), (b, "merged")])
+            c = self.picked("a-third-thing")
+            git(self.at(c), "checkout", "-q", "--orphan", "theirs")
+            self.write(self.at(c), {"theirs/keys.pem": "x\n"})
+            self.commit(self.at(c))
+            theirs = git(self.at(c), "rev-parse", "HEAD")
+            git(self.at(c), "checkout", "-q", c)
+            git(self.at(c), "merge", "-q", "--allow-unrelated-histories", "--no-verify-signatures", "-m", "theirs", theirs)
+            git(self.at(c), "rm", "-q", "theirs/keys.pem")
+            self.confirmed(c, {"theirs/a.txt": "x\n"}, now=NOW + 3)
+            self.assertIn("theirs/keys.pem", self.merge(NOW + 4)[0][1])
+
+    def test_a_change_git_is_told_to_say_nothing_of(self):
+        for flag in ("--skip-worktree", "--assume-unchanged"):
+            with self.subTest(flag=flag):
+                a = self.picked("thing-" + flag[2:6])
+                self.confirmed(a, {"%s.txt" % flag[2:6]: "x\n"})
+                self.board._order_change(self.vault, a, "kit", NOW, "test", lambda rec, o: o.update(status="picked"))
+                git(self.at(a), "update-index", flag, "notes.txt")
+                self.write(self.at(a), {"notes.txt": "hidden\n"})
+                with self.assertRaisesRegex(self.board.Refused, "holds what is not committed"):
+                    self.do("done", a, "--commit", git(self.at(a), "rev-parse", "HEAD"))
+                git(self.at(a), "update-index", flag, "notes.txt")
+                self.board._order_change(self.vault, a, "kit", NOW, "test", lambda rec, o: o.update(status="confirmed"))
+                self.space("store", "builders", test="grep -qx one notes.txt && %s" % TESTED)
+                self.assertEqual(self.merge(), [(a, "merged")])
+
+    def test_what_a_suite_said_is_asked_again_with_more_time_or_another_environment(self):
+        a, config = self.picked(), self.config()
+        said = lambda: self.merging._seen(config, self.o(a), "t", "c")
+        was = said()
+        with mock.patch.dict(config.board, merge_minutes=999):
+            self.assertNotEqual(said(), was)
+        with mock.patch.dict(config.agents["builders"], env="other"):
+            self.assertNotEqual(said(), was)
+        self.assertEqual(said(), was)
+
+    def test_what_housekeeping_committed_is_merged_though_its_copy_is_gone(self):
+        import housekeep
+        housekeep.start(self.config(), "builders", NOW)
+        run = housekeep.last_runs(self.config())[self.repo]
+        self.write(run["copy"], {"tidy.txt": "x\n"})
+        self.commit(run["copy"])
+        shutil.rmtree(run["copy"])
+        housekeep.overdue(self.config(), NOW + 86400)
+        self.assertEqual(housekeep.last_runs(self.config())[self.repo]["outcome"], "merging")
+        self.assertEqual(self.merge(NOW + 86401)[0][1], "merged")
+        self.assertTrue(os.path.exists(self.repo + "/tidy.txt"))
 
     def test_a_copy_whose_state_cannot_be_read_is_not_a_clean_one(self):
         a = self.picked()

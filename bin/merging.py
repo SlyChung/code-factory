@@ -371,6 +371,7 @@ def _copy_at(config, o, commit):
             except copies.Refused as problem:
                 raise WaitsAlone(str(problem)) from None
     _no_lock(at)                                      # of a merge that was killed: nobody else writes here now
+    copies.unhide(at)
     for args in (("merge", "--abort"), ("checkout", "-q", "-f", "--detach", commit), ("clean", "-qffdx", *("--exclude=" + n for n in outgoing.ENV_FILES))):
         got = copies.git(at, *args)
         if got.returncode and args[0] != "merge":
@@ -384,7 +385,8 @@ def _clean_submodules(at, how):
     """git cleans a work tree and never the submodules in it."""
     import outgoing
     if os.path.exists(os.path.join(at, ".gitmodules")):
-        copies.git(at, "submodule", "foreach", "-q", "--recursive", "git reset -q --hard; git clean %s %s" % (
+        copies.git(at, "submodule", "foreach", "-q", "--recursive", "git ls-files -z | git update-index --no-skip-worktree -z --stdin; "
+                   "git ls-files -z | git update-index --no-assume-unchanged -z --stdin; git reset -q --hard; git clean %s %s" % (
             how, " ".join(shlex.quote("--exclude=" + n) for n in outgoing.ENV_FILES)))
 
 
@@ -442,8 +444,9 @@ def _after_a_run(problem):
 def _seen(config, o, tip, confirmed):
     """All that a suite's answer stands on, as far as the kit can tell: another hour, and it asks again."""
     import versions
-    return json.loads(json.dumps({"tip": tip, "commit": confirmed, "libraries": versions.read_state(config).get("now"), "spaces": {
-        n: [s["test"], s["source"], s["relies_on"], None if n == o["copy"]["space"] else copies.commit(s["dir"], "refs/heads/" + s["branch"])]
+    return json.loads(json.dumps({"tip": tip, "commit": confirmed, "libraries": versions.read_state(config).get("now"),
+                                  "minutes": config.board["merge_minutes"], "spaces": {
+        n: [config.agents[s["room"]]["env"], s["test"], s["source"], s["relies_on"], None if n == o["copy"]["space"] else copies.commit(s["dir"], "refs/heads/" + s["branch"])]
         for n, s in config.spaces.items()}}))
 
 

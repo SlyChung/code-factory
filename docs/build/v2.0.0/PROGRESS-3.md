@@ -109,3 +109,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30, K1 and K2, review 22: four findings, fixed. A run going on holds its folder's lock, so the watcher takes only a dead one's, with
   or without /proc. A copy whose state git cannot say is no clean one, and its folder stays. The user's own `status.showUntrackedFiles`,
   `merge.verifySignatures` and `submodule.recurse` change nothing the kit does. Tests first: 3 of 3 failed.
+- 2026-12-30, K1 and K2, review 23: five findings, fixed. A change git was told to say nothing of (`update-index --skip-worktree`) is seen, and
+  is not there for the merge's suite. The scan sees the first commit of a history whatever `log.showRoot` says. More `board.merge_minutes`, or
+  another environment for the room, has a suite asked again at once. What housekeeping committed is merged though its copy is gone. `git
+  reflog drop` is refused in a copy. Tests first: 4 of 4 failed, and the fence's one word (3,861 checks).

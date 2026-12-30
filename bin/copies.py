@@ -101,13 +101,23 @@ def _plain(folder):
 
 
 # what the user's own settings of git may say otherwise, and the kit goes by
-OWN = ("-c", "status.showUntrackedFiles=normal", "-c", "merge.verifySignatures=false", "-c", "submodule.recurse=false")
+OWN = ("-c", "status.showUntrackedFiles=normal", "-c", "merge.verifySignatures=false", "-c", "submodule.recurse=false",
+       "-c", "log.showRoot=true", "-c", "core.sparseCheckout=false")
 
 
 def dirty(folder, *more):
     """What a work tree holds that nobody committed, as git status says it; its own words where it cannot, so that no such tree passes for clean."""
     got = git(folder, "status", "--porcelain", *more)
     return got.stdout.strip() or (got.returncode and "git status fails there: %s" % (" ".join(got.stderr.split())[-200:] or "exit %d" % got.returncode)) or ""
+
+
+def unhide(folder):
+    """A file marked so that git says nothing of what is changed in it (update-index --skip-worktree, --assume-unchanged) is marked no more: a copy
+    is what git says it is."""
+    marked = [line[2:] for line in git(folder, "ls-files", "-vz").stdout.split("\0") if line[:1] == "S" or line[:1].islower()]
+    for n in range(0, len(marked), 500):
+        for flag in ("--no-skip-worktree", "--no-assume-unchanged"):
+            git(folder, "update-index", flag, "--", *marked[n:n + 500])
 
 
 def git(folder, *args, **more):
@@ -259,6 +269,7 @@ def to_report(config, o, said):
             said, name, (newest or "gone")[:12]))
     if got == o["copy"]["base"] and o.get("covers"):
         raise Refused("%s is the commit its copy began from: nothing is committed there yet" % got[:12])
+    unhide(at)
     left = dirty(at).split("\n")[0]
     if left:
         raise Refused("its copy, %s, holds what is not committed (%s): commit it, or take it away%s" % (at, left, "; a submodule behind its "
@@ -289,6 +300,7 @@ def keep(folder, name, space):
             if not os.path.exists(os.path.join(there, ".git")) or git(there, "-c", "protocol.file.allow=always", "fetch", "-q", lib,
                                                                       "HEAD:refs/copies/" + name).returncode:
                 raise Refused("%s, a submodule in the copy of %s, holds a commit that is nowhere else, so the folder stays" % (lib, name))
+    unhide(folder)
     loose = None
     if commit(folder) and not git(folder, "for-each-ref", "--contains", "HEAD", "refs/heads", "refs/copies").stdout.strip():         # on no branch: nothing else would hold it
         if git(folder, "update-ref", "refs/copies/" + name, "HEAD").returncode:

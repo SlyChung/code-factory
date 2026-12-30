@@ -24,7 +24,7 @@ def past(verb, rest):
         short = r"-[ad-zAD-Z0-9]*[BC].*" if verb != "branch" else r"-[A-Za-z]*[fmMcCdD][A-Za-z]*"      # -B and -C take a name, glued on too
         long = ("--force-",) if verb != "branch" else ("--forc", "--mo", "--cop", "--d")         # git takes any beginning only one of its own has
         return any(a.startswith(long) or re.fullmatch(short, a) for a in rest)
-    if verb == "reflog" and rest[:1] in (["expire"], ["delete"]):            # the stash is one of them
+    if verb == "reflog" and rest[:1] in (["expire"], ["delete"], ["drop"], ["write"]):            # the stash is one of them
         return True
     if verb == "stash":                                                      # one for all the space's copies: another order's work is in it
         return rest[:1] not in (["list"], ["show"])
