@@ -9,7 +9,7 @@ const doc = () => S.load("fleet-monitor-work", "sample-work.json");
 
 test("since when the order costs count", () => {
   // the sample's v19.4 upgrade is inside the marks' 28 days (the second review of #47, data 5c)
-  assert.equal(W.spendView(doc()).since, "Order costs counted since 2026-10-29. Subagent runs count from 2026-11-15 (v19.4): " +
+  assert.equal(W.spendView(doc()).since, "Order costs counted since 2026-10-29. Subagent runs count from 2026-11-15: " +
     "the marks before it are each its own session's cost.");
   const d = doc();
   d.spend = { counted: false, since: 1795089600, confirmed: { days: 28, marks: [], median: null, p85: null, by_type: {} },
@@ -26,7 +26,7 @@ test("where the store holds no subagent run, the line says they count from v19.4
   const d = doc();
   d.spend.subagents = false;
   assert.equal(W.spendView(d).since,
-    "Order costs counted since 2026-10-29. Subagent runs count from v19.4: none recorded yet, so each cost is its own session's.");
+    "Order costs counted since 2026-10-29. No subagent run is recorded yet, so each cost is its own session's.");
 });
 
 test("the second review of #47 (data 5): the factory's days, and the marks from before subagents were counted", () => {
@@ -38,7 +38,7 @@ test("the second review of #47 (data 5): the factory's days, and the marks from 
   const first = d.spend.confirmed.marks.map((m) => m.ended).sort()[0];
   d.spend.subagents_from = "2026-11-15";
   d.spend.subagents_from_t = first + 1;
-  assert.equal(W.spendView(d).since, "Order costs counted since 2026-10-28. Subagent runs count from 2026-11-15 (v19.4): " +
+  assert.equal(W.spendView(d).since, "Order costs counted since 2026-10-28. Subagent runs count from 2026-11-15: " +
     "the marks before it are each its own session's cost.");
   d.spend.subagents_from_t = first - 1;
   assert.equal(W.spendView(d).since, "Order costs counted since 2026-10-28.");
@@ -96,14 +96,14 @@ test("Efficiency's timeline gains each kit upgrade from the work document, as a 
   const E = require("../static/efficiency-logic.js");
   const tl = { goals: [], releases: [{ d: "2026-11-10", short: "v19.3", name: "", carried: [] }], marks: [] };
   const merged = W.kitTimeline(tl, doc());
-  assert.deepEqual(merged.marks, [{ kind: "kitup", t: "2026-11-15T00:00:00Z", label: "kit v19.4" }]);
+  assert.deepEqual(merged.marks, [{ kind: "kitup", t: "2026-11-15T00:00:00Z", label: "kit v2.0.0" }]);
   assert.deepEqual(tl.marks, [], "the ledger's timeline is not written into");
   const T = Date.UTC(2026, 10, 7);
   const g = E.timeline(merged, T, T + 14 * 86400000, T + 14 * 86400000, 0);
-  assert.deepEqual(g.ticks.map((t) => [t.kind, t.label]), [["release", "v19.3"], ["kitup", "kit v19.4"]]);
-  const same = W.kitTimeline({ releases: [{ d: "2026-11-15", short: "v19.4" }], marks: [] }, doc());
+  assert.deepEqual(g.ticks.map((t) => [t.kind, t.label]), [["release", "v19.3"], ["kitup", "kit v2.0.0"]]);
+  const same = W.kitTimeline({ releases: [{ d: "2026-11-15", short: "v2.0.0" }], marks: [] }, doc());
   assert.deepEqual(same.marks, []);
-  assert.deepEqual(W.kitTimeline(null, doc()).marks.map((m) => m.label), ["kit v19.4"]);
+  assert.deepEqual(W.kitTimeline(null, doc()).marks.map((m) => m.label), ["kit v2.0.0"]);
   assert.equal(W.kitTimeline(tl, null), tl);
   const src = fs.readFileSync(path.join(__dirname, "..", "static", "efficiency.js"), "utf8");
   const lines = src.slice(src.indexOf("function linesNode"), src.indexOf("function drillNode"));

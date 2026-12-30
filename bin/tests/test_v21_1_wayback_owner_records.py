@@ -33,7 +33,7 @@ class OwnerRecords(Base):
     def test_the_point_holds_no_copy_and_the_way_back_keeps_the_live_ones(self):
         self.write(KEY, "old-secret-NOT-REAL-" + "a" * 44 + "\n")
         self.write(DEVICES, '{"devices": [{"id": "aaaaaaaaaaaa", "name": "the desk", "hash": "00"}]}')
-        code, out = self.kit_cmd("v20", "--yes", env_extra={"FACTORY_TEST_KILL_AFTER": "pin"})
+        code, out = self.kit_cmd("v2.20.0", "--yes", env_extra={"FACTORY_TEST_KILL_AFTER": "pin"})
         self.assertNotEqual(code, 0, out[-2000:])
         files = os.path.join(self.root, "way-back", "files")
         self.assertTrue(os.path.isdir(files), out[-2000:])

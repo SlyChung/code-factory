@@ -65,7 +65,7 @@ elif cmd == "display-message":
     print("claude")
 elif cmd == "send-keys":
     sys.exit(0 if target() in sessions else 1)
-elif cmd == "capture-pane":         # v20.3 (K1): an agent's input box, empty, as the CLI draws it
+elif cmd == "capture-pane":         # v2.20.3 (K1): an agent's input box, empty, as the CLI draws it
     print("\\u2500" * 10 + "\\n\\u276f \\n" + "\\u2500" * 10)
 """
 
@@ -113,8 +113,8 @@ class TwoFactories(unittest.TestCase):
         git = ("git", "-C", cls.kit, "-c", "user.name=Owner", "-c", "user.email=owner@example.invalid")
         cls.check(sh("git", "init", "-q", "-b", "main", cls.kit, env=env))
         cls.check(sh(*git, "add", "-A", env=env))
-        cls.check(sh(*git, "commit", "-q", "-m", "v9", env=env))
-        cls.check(sh(*git, "tag", "v9", env=env))
+        cls.check(sh(*git, "commit", "-q", "-m", "v2.9.0", env=env))
+        cls.check(sh(*git, "tag", "v2.9.0", env=env))
         hook = os.path.join(cls.kit, "hooks", "write_fence", "hook.py")
         with open(hook) as h:
             text = h.read()
@@ -122,8 +122,8 @@ class TwoFactories(unittest.TestCase):
         assert text.count(rule) == 1
         with open(hook, "w") as h:
             h.write(text.replace(rule, rule + MARK))
-        cls.check(sh(*git, "commit", "-q", "-am", "v10", env=env))
-        cls.check(sh(*git, "tag", "v10", env=env))
+        cls.check(sh(*git, "commit", "-q", "-am", "v2.10.0", env=env))
+        cls.check(sh(*git, "tag", "v2.10.0", env=env))
         # V20, the second review of #48 (2): two factories at two releases run separate clones of the kit, as the
         # CHANGELOG tells the owner; `apply kit` refuses to move a checkout another factory runs at another release
         cls.factories = {}
@@ -133,7 +133,7 @@ class TwoFactories(unittest.TestCase):
             cls.factories[name] = os.path.join(clone, "bin", "factory")
 
         cls.roots = {}
-        for slug, release in (("alpha", "v9"), ("beta", "v10")):
+        for slug, release in (("alpha", "v2.9.0"), ("beta", "v2.10.0")):
             root = os.path.join(tmp, "projects", slug)
             cls.roots[slug] = root
             os.makedirs(os.path.join(root, "shop"))
@@ -266,7 +266,7 @@ class TwoFactories(unittest.TestCase):
     def test_the_registry_holds_both(self):
         reg = self.registry()["factories"]
         self.assertEqual(sorted(reg), ["alpha", "beta"])
-        for slug, release in (("alpha", "v9"), ("beta", "v10")):
+        for slug, release in (("alpha", "v2.9.0"), ("beta", "v2.10.0")):
             entry = reg[slug]
             root = self.roots[slug]
             self.assertEqual(entry["root"], root)
@@ -286,16 +286,16 @@ class TwoFactories(unittest.TestCase):
         with open(self.etc) as h:
             before_managed = h.read()
         try:
-            self.check(self.run_factory(self.roots["alpha"], "apply", "kit", "v10", "--yes"))
+            self.check(self.run_factory(self.roots["alpha"], "apply", "kit", "v2.10.0", "--yes"))
             self.check(self.run_factory(self.roots["alpha"], "apply", "kit", "forget"))     # V20 (K5)
-            self.assertEqual(self.registry()["factories"]["alpha"]["release"], "v10")
+            self.assertEqual(self.registry()["factories"]["alpha"]["release"], "v2.10.0")
             self.assertEqual(self.registry()["factories"]["beta"], before_entry)
             self.assertEqual(self.snapshot(os.path.join(self.roots["beta"], "_tools", "hooks")), before_fence)
             with open(self.etc) as h:
                 self.assertEqual(h.read(), before_managed)
         finally:
             # back to v9 as the rest of the class expects (v14, K6: going back needs --downgrade)
-            self.check(self.run_factory(self.roots["alpha"], "apply", "kit", "v9", "--yes", "--downgrade"))
+            self.check(self.run_factory(self.roots["alpha"], "apply", "kit", "v2.9.0", "--yes", "--downgrade"))
             self.check(self.run_factory(self.roots["alpha"], "apply", "kit", "forget"))     # V20 (K5)
 
     def test_the_registry_refuses_a_second_slug_or_an_overlapping_root(self):
@@ -307,7 +307,7 @@ class TwoFactories(unittest.TestCase):
             with open(toml, "a") as h:
                 h.write('\n[ops]\nmanaged_settings = "%s"\ndispatch_dir = "%s"\nseal_bin = "%s"\nsystem_python = "%s"\n'
                         % (self.etc, self.lib, os.path.join(self.tmp, "sbin", "fleet-seal-x" + os.path.basename(where)), sys.executable))
-            r = self.run_factory(where, "apply", "kit", "v9", "--yes")
+            r = self.run_factory(where, "apply", "kit", "v2.9.0", "--yes")
             self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
             self.assertIn("alpha" if "other" in where else "beta", r.stderr)
             self.assertEqual(self.registry(), before)
@@ -424,7 +424,7 @@ class TwoFactories(unittest.TestCase):
         sha = self.git(shop, "rev-parse", "HEAD").stdout.strip()
         self.assertEqual(self.records("alpha")[shop.replace("/", "~")], "%s %s\n" % (sha, shop))
         self.assertEqual(self.records("beta"), before)
-        self.assertEqual(self.typed()[typed:], [], "v19.4 (K4): nothing is typed into any session")
+        self.assertEqual(self.typed()[typed:], [], "v2.19.4 (K4): nothing is typed into any session")
 
     def test_another_branch_is_recorded_only_once_it_merges(self):
         shop = os.path.join(self.roots["beta"], "shop")

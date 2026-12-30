@@ -34,9 +34,9 @@ CHECKLIST = (
     "Two that cannot both hold, a fixture that contradicts its own assertion, or a test that pins more than its",
     "A requirement that can't be tested as written is not accepted:**",
     "Tests follow the spec.**",
-    "A changed or deleted frozen test is accepted only if every requirement tagged on it is in the task's `replaces:`;**",
+    "A changed or deleted frozen test is accepted only if every requirement tagged on it is one of those;**",
     "any other changed frozen test fails acceptance",
-    "A rewritten test carries the task's own requirement and fails on the current code like any other",
+    "A rewritten test fails on the current code",
 )
 
 

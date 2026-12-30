@@ -1415,7 +1415,9 @@
     "confirmed": 2,
     "denied": 1,
     "denied_share": 0.3333333333333333
-   }
+   },
+   "version": "0.1.0",
+   "will_make": null
   },
   {
    "accomplished": null,
@@ -1577,7 +1579,9 @@
     "confirmed": 2,
     "denied": 3,
     "denied_share": 0.6
-   }
+   },
+   "version": null,
+   "will_make": "0.2.0"
   },
   {
    "accomplished": null,
@@ -1662,7 +1666,9 @@
     "confirmed": 0,
     "denied": 0,
     "denied_share": null
-   }
+   },
+   "version": null,
+   "will_make": "0.3.0"
   },
   {
    "accomplished": null,
@@ -1747,7 +1753,9 @@
     "confirmed": 0,
     "denied": 0,
     "denied_share": null
-   }
+   },
+   "version": null,
+   "will_make": "0.4.0"
   },
   {
    "accomplished": null,
@@ -1830,7 +1838,9 @@
     "confirmed": 0,
     "denied": 0,
     "denied_share": null
-   }
+   },
+   "version": null,
+   "will_make": "0.5.0"
   }
  ],
  "resolution": {
@@ -2626,9 +2636,10 @@
  "upgrades": [
   {
    "day": "2026-11-15",
-   "version": "v19.4"
+   "version": "v2.0.0"
   }
  ],
+ "version": "0.1.0",
  "week": {
   "answered": 1,
   "confirmed": 2,

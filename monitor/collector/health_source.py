@@ -51,15 +51,15 @@ MAX_DAYS = 730                 # days kept back from today
 MAX_FILES = 200000             # letter files counted at once; past this a file is skipped (and counted)
 MAX_VAULT_BYTES = 2 * 1024 * 1024
 ASK_KINDS = ("hands", "decision", "awareness", "none")
-# v14.2 (K1): a kit release is vN or vN.M, each part 1 to 4 digits, as bin/fleetkit.py's RELEASE (a test keeps them one)
-RELEASE = re.compile(r"^v([0-9]{1,4})(?:\.([0-9]{1,4}))?\Z")
+# v2.0.0 (K6): a kit release is vN.N.N, always three numbers, as bin/fleetkit.py's RELEASE (a test keeps them one)
+RELEASE = re.compile(r"^v(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\Z")
 
 
 def release_number(short):
-    """An upgrade's place among the releases, numeric by part (v14 < v14.2 < v14.10 < v15); (-1,) when its short name is
-    not a release (the upgrades from before the kit)."""
+    """An upgrade's place among the releases, numeric by part (v2.0.0 < v2.0.1 < v2.1.0 < v2.10.0); (-1,) when its
+    short name is not a release (the upgrades from before the kit)."""
     m = RELEASE.match(short or "")
-    return tuple(int(p) for p in m.groups() if p is not None) if m else (-1,)
+    return tuple(int(p) for p in m.groups()) if m else (-1,)
 
 
 def newest_first(ups):
@@ -576,7 +576,7 @@ _ROWS = {}
 
 
 def changelog_rows(path):
-    """{release: {title, kind}} from the kit checkout's CHANGELOG table (| vN | tagged | upgrade | kind | status |), read
+    """{release: {title, kind}} from the kit checkout's CHANGELOG table (| vN.N.N | tagged | upgrade | kind | status |), read
     once per change of the file."""
     try:
         key = (path, os.stat(path).st_mtime_ns)

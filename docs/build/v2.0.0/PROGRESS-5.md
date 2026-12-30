@@ -124,3 +124,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   names only a key as a key to revoke, and never the kit's own lock.
 - 2026-12-29 K1, the twenty-eighth review: clear, at 5aae16d9. The full run is of the commit that ticks K1's box; its counts are
   on the pull request.
+- 2026-12-30 K1: `v2-dev` at 77436b38 (part 1 whole) merged in: conflicts in the CHANGELOG (the tracker's section now stands under v2.0.0),
+  the config's checks (both kept), the fence's count (3,358), the pages' digests and words, and the recorded times.

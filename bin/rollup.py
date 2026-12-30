@@ -137,7 +137,7 @@ def _mail_job(config, stem, kind):
     return None
 
 
-def first_jobs(config, record, planner_found=None, window=False):
+def first_jobs(config, record, window=False):
     """{stem: what its first job after `factory up` will be}, from the record as the install leaves it, in the order the
     kit gives them (V20, K2, the day): an order the board takes as new opens on its agent's list at the kit's first pass
     (board.settle) unless what it waits for holds it; the vault's chore order is made at once, before its mail waits
@@ -167,24 +167,16 @@ def first_jobs(config, record, planner_found=None, window=False):
             job = "the update window: one list, then `factory window check`"
         if job is None and kind in theloop.LIST_TYPES:
             job = _mail_job(config, stem, kind)
-        if job is None and kind == "planner" and planner_found:
-            jobs = []
-            if record is not None:
-                jobs = floor.record_jobs(record, stem, planner_found.get("phases") or [])
+        if job is None and kind == "planner" and record is not None:
+            jobs = floor.record_jobs(record, stem, (floor.own(config).get("planner") or {}).get("first") or [])
             if jobs:
                 j = jobs[0]
                 job = ("plan phase %s" % j["phase"] if j["kind"] == "phase" else
                        "the replacement of %s" % j["order"] if j["kind"] == "stuck" else
                        "the answer to %s" % j["question"] if j["kind"] == "question" else
                        j["what"] if j["kind"] == "list" else
-                       "the orders for %s (an `order` gap)%s" % (j["task"], "; %d more" % (len(jobs) - 1)
+                       "the orders for %s%s" % (j["task"], "; %d more" % (len(jobs) - 1)
                                                                  if len(jobs) > 1 else ""))
-            elif planner_found.get("phases"):
-                job = "plan phase %s" % planner_found["phases"][0]
-            elif planner_found.get("gaps"):
-                job = "the orders for %s (an `order` gap)%s" % (
-                    planner_found["gaps"][0], "; %d more" % (len(planner_found["gaps"]) - 1)
-                    if len(planner_found["gaps"]) > 1 else "")
         out[stem] = job or "none yet: it is started when a job comes"
     return out
 

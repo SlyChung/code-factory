@@ -151,7 +151,7 @@ class FirstFactory(V18.CatchUpV18):
 
     # -------------------------------------------------------------- the three causes, each on its own
     def test_cause_1_the_fence_lets_the_millwright_do_the_window_s_import_lines(self):
-        code, out = self.kit_cmd("v18", "--yes")
+        code, out = self.kit_cmd("v2.18.0", "--yes")
         self.assertEqual(code, 0, out)
         listed = self.window_paths()
         # K1: the stale one is listed, and the millwright's Edit and its commit pass the fence
@@ -164,7 +164,7 @@ class FirstFactory(V18.CatchUpV18):
         self.assertRegex(out, r"(?m)^    builders\s+\S+/builders/CLAUDE\.md  already as asked")
 
     def test_cause_2_a_half_written_settings_file_is_brought_in_line_by_the_install(self):
-        code, out = self.kit_cmd("v18", "--yes")
+        code, out = self.kit_cmd("v2.18.0", "--yes")
         self.assertEqual(code, 0, out)
         self.assertEqual(self.settings(HALF), self.desired(HALF), "the kit wrote it: no hand edit stuck")
         self.assertEqual(self.settings(HALF)["autoCompactWindow"], 200000)
@@ -173,7 +173,7 @@ class FirstFactory(V18.CatchUpV18):
 
     def test_cause_3_a_failed_verify_leaves_the_window_open_for_the_fix(self):
         self.v17_files()                                         # cause 2 out of play: every settings file as v17 left it
-        code, out = self.kit_cmd("v18", "--yes")
+        code, out = self.kit_cmd("v2.18.0", "--yes")
         self.assertEqual(code, 0, out)
         missed = self.P("vault/.claude/agents/reader.md")
         for path in self.window_paths():
@@ -193,7 +193,7 @@ class FirstFactory(V18.CatchUpV18):
         code, out = self.kit_cmd("verify")
         self.assertEqual(code, 0, out[-2000:])
         self.assertFalse(os.path.exists(self.P("_tools/fleet/update-window.json")), "a passing verify closes it")
-        self.assertEqual(self.records()[-1]["release"], "v18")
+        self.assertEqual(self.records()[-1]["release"], "v2.18.0")
 
 
 if __name__ == "__main__":

@@ -944,11 +944,11 @@ class EfficiencyEndpointTest(unittest.TestCase):
         # v15.4 (K2): the Routes panel's document, from a synthetic mail folder under three installs
         st, d = self.get("/api/routes")
         self.assertEqual(st, 200, d)
-        self.assertEqual([p["id"] for p in d["periods"]], ["v9", "v9.1", "current"])
-        self.assertEqual(d["release"], "v9.2")
+        self.assertEqual([p["id"] for p in d["periods"]], ["v2.9.0", "v2.9.1", "current"])
+        self.assertEqual(d["release"], "v2.9.2")
         self.assertGreater(d["total"], 0)
-        st, old = self.get("/api/routes?period=v9")
-        self.assertEqual((st, old["period"]), (200, "v9"))
+        st, old = self.get("/api/routes?period=v2.9.0")
+        self.assertEqual((st, old["period"]), (200, "v2.9.0"))
         self.assertGreater(old["working_days"], 0)
         self.assertIn("design", old["senders"])
 

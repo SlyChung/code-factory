@@ -100,10 +100,10 @@ import names  # noqa: E402
 class Factory(T.Kit):
     """The kit and the factory as they stand the day before the install."""
 
-    FROM = "v18"
-    POINTS = ["v18.%d" % n for n in range(1, 8)]
-    TARGET = "v19"
-    BEFORE = ["v16", "v17"]                 # whole releases installed before FROM, as the installs record has them
+    FROM = "v2.18.0"
+    POINTS = ["v2.18.%d" % n for n in range(1, 8)]
+    TARGET = "v2.19.0"
+    BEFORE = ["v2.16.0", "v2.17.0"]                 # whole releases installed before FROM, as the installs record has them
 
     @property
     def walk(self):
@@ -121,7 +121,8 @@ class Factory(T.Kit):
         for part in ("method", "mail", "factory_mcp", "monitor"):
             shutil.copytree(os.path.join(T.KIT, part), os.path.join(self.kit, part),
                             ignore=shutil.ignore_patterns("tests", "test", "__pycache__", "node_modules", "sample*"))
-        shutil.copyfile(os.path.join(T.KIT, "CHANGELOG.md"), os.path.join(self.kit, "CHANGELOG.md"))
+        with open(os.path.join(self.kit, "CHANGELOG.md"), "w", encoding="utf-8") as h:
+            h.write(T.toy_changelog())
         with open(os.path.join(self.kit, ".gitignore"), "w") as h:     # the readers run from the toy kit write these
             h.write("__pycache__/\n")
         # FROM's templates and files over the current kit's, for the commits up to FROM
@@ -131,12 +132,18 @@ class Factory(T.Kit):
         self.render_from()
         self.swap_back(current)
         for release in self.walk:
-            manifest = os.path.join(T.KIT, "upgrades", release + ".toml")
+            manifest = os.path.join(T.HERE, "fixtures", "upgrades", release + ".toml")
             if os.path.isfile(manifest):
                 with open(manifest) as h:
                     self.commit(release, manifest=True, text=h.read())
             else:
                 self.commit(release)
+        # the planner's folder, as `factory init` made it (its table is the kit's own: the settings name none)
+        self.run_kit("import fleetagent\n"
+                     "a = config.agents[config.planner]\n"
+                     "for _, do, _ in fleetagent.plan_new(config, 'planner', config.planner, config.at_root(a['dir']), False,"
+                     " a['model'], a['context']):\n"
+                     "    do()\n")
         self.git("checkout", "-q", "--detach", self.FROM)          # where the factory's checkout stands
         self.installs_record()
 
@@ -204,7 +211,7 @@ class Factory(T.Kit):
     def installs_record(self):
         """installs.jsonl and applied.json as FROM's verify left them."""
         os.makedirs(self.P("_tools/fleet"), exist_ok=True)
-        lines, prev = [], "v15"
+        lines, prev = [], "v2.15.0"
         for i, release in enumerate(self.BEFORE + [self.FROM]):
             lines.append({"at": "2026-11-%02dT09:00:00+01:00" % (7 + 7 * i), "day": "2026-11-%02d" % (7 + 7 * i),
                           "from": prev, "release": release, "releases": [release], "commit": str(i) * 12,

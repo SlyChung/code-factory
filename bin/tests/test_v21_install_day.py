@@ -24,7 +24,7 @@ class InstallDay(T.Kit):
             return [json.loads(l) for l in h if l.strip()]
 
     def test_a_verify_run_a_day_late_keeps_the_install_s_day(self):
-        code, out = self.kit_cmd("v1", "--yes")                    # v1 has a manifest: a window opens
+        code, out = self.kit_cmd("v2.1.0", "--yes")                    # v1 has a manifest: a window opens
         self.assertEqual(code, 0, out)
         with open(self.P(APPLIED)) as h:
             applied = json.load(h)
@@ -37,11 +37,11 @@ class InstallDay(T.Kit):
         code, out = self.kit_cmd("verify")
         self.assertEqual(code, 0, out)
         line = [l for l in self.lines() if not l.get("backfilled")][-1]
-        self.assertEqual((line["release"], line["day"], line["at"]), ("v1", "2026-12-15", "2026-12-15T21:40:00Z"))
+        self.assertEqual((line["release"], line["day"], line["at"]), ("v2.1.0", "2026-12-15", "2026-12-15T21:40:00Z"))
         self.assertRegex(line.get("verified_day") or "", r"^\d{4}-\d\d-\d\d$", "the verify's own day, beside it")
 
     def test_a_verify_the_same_day_writes_the_line_as_before(self):
-        self.assertEqual(self.kit_cmd("v1", "--yes")[0], 0)
+        self.assertEqual(self.kit_cmd("v2.1.0", "--yes")[0], 0)
         self.do_the_changes()
         code, out = self.kit_cmd("verify")
         self.assertEqual(code, 0, out)

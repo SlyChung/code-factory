@@ -60,7 +60,7 @@ class Placement(F.Floor):
         self.assertEqual(floor.orders(self.config()), {})
         lines = floor.plan_lines(got)
         self.assertIn("work orders in flight: %s at tests out, %s at code out" % (A, B), lines[0])
-        self.assertIn("%s the orchestrator places (factory order place)" % C, lines[1])
+        self.assertRegex(lines[1], r"^%s \(.*\): no stage the kit can read .*opens it on" % C)
 
     def test_two_placed_one_listed_for_the_orchestrator_no_letter_sent(self):
         self.place()

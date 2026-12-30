@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_fleetkit_catchup_v18_1 as R  # noqa: E402
 
 PROBE = ("x_kit_probe", "the new release")
-MANIFEST = '''release = "v18.1"
+MANIFEST = '''release = "v2.18.1"
 closes = []
 
 [[change]]
@@ -48,8 +48,8 @@ class TemplateChange(R.FirstFactory):
         for top, dirs, _ in os.walk(self.kit):                     # bytecode the toy's runs left: never in a release
             for d in [d for d in dirs if d == "__pycache__"]:
                 shutil.rmtree(os.path.join(top, d))
-        self.commit("v18.1", manifest=True, text=MANIFEST)
-        self.git("checkout", "-q", "--detach", "v17")               # where the factory's checkout stands
+        self.commit("v2.18.1", manifest=True, text=MANIFEST)
+        self.git("checkout", "-q", "--detach", "v2.17.0")               # where the factory's checkout stands
 
     def snapshot(self):
         out = {}
@@ -64,7 +64,7 @@ class TemplateChange(R.FirstFactory):
         return out
 
     def test_the_install_writes_what_the_target_release_gives(self):
-        code, out = self.kit_cmd("v18.1", "--yes")
+        code, out = self.kit_cmd("v2.18.1", "--yes")
         self.assertEqual(code, 0, out[-3000:])
         self.assertEqual(self.settings(R.HALF).get(PROBE[0]), PROBE[1], "the target's template, not the old checkout's")
         self.assertEqual(self.settings(R.HALF), self.desired(R.HALF))
@@ -80,16 +80,16 @@ class TemplateChange(R.FirstFactory):
         open(os.path.join(self.kit, ".git", "index.lock"), "w").close()      # git checkout cannot take the index
         self.addCleanup(lambda: os.path.exists(os.path.join(self.kit, ".git", "index.lock")) and
                         os.remove(os.path.join(self.kit, ".git", "index.lock")))
-        code, out = self.kit_cmd("v18.1", "--yes")
+        code, out = self.kit_cmd("v2.18.1", "--yes")
         self.assertNotEqual(code, 0, out[-2000:])
         self.assertNotIn("edited by hand", out)
-        self.assertIn("git checkout v18.1 failed", out, "it stops at the checkout, not before")
+        self.assertIn("git checkout v2.18.1 failed", out, "it stops at the checkout, not before")
         self.assertEqual(self.snapshot(), before, "the install stopped before its writes")
 
     def test_failed_root_parts_change_no_settings_file_or_record(self):
         before = self.snapshot()
         open(os.path.join(self.tmp, "sudo-fails"), "w").close()
-        code, out = self.kit_cmd("v18.1", "--yes")
+        code, out = self.kit_cmd("v2.18.1", "--yes")
         self.assertNotEqual(code, 0, out[-2000:])
         self.assertNotIn("edited by hand", out)
         self.assertNotIn("settings %s: written" % R.HALF, out, "it stops at a root part, before the settings")
@@ -98,17 +98,17 @@ class TemplateChange(R.FirstFactory):
     def test_a_check_the_kit_s_own_settings_would_fail_is_the_kit_s_defect(self):
         # a release whose manifest asks of the inspector's settings what its own template does not give
         self.git("checkout", "-q", "main")
-        self.commit("v18.2", manifest=True, text=MANIFEST.replace("v18.1", "v18.2").replace(PROBE[1], "not what it gives"))
-        self.git("checkout", "-q", "--detach", "v17")
+        self.commit("v2.18.2", manifest=True, text=MANIFEST.replace("v2.18.1", "v2.18.2").replace(PROBE[1], "not what it gives"))
+        self.git("checkout", "-q", "--detach", "v2.17.0")
         before = self.snapshot()
-        for args in (("v18.2", "--yes"), ("v18.2",)):
+        for args in (("v2.18.2", "--yes"), ("v2.18.2",)):
             code, out = self.kit_cmd(*args, stdin="y\n")
             self.assertEqual(code, 2, out[-2000:])
             self.assertIn("report it to the kit", out)
             self.assertNotIn("edited by hand", out)
             self.assertNotIn("Go on", out, "never the owner's to answer")
         self.assertEqual(self.snapshot(), before)
-        self.assertEqual(self.release(), "v17")
+        self.assertEqual(self.release(), "v2.17.0")
 
 
 for _name in dir(R.FirstFactory):          # the rehearsal's own tests run once, in their own file

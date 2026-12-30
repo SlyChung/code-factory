@@ -1,13 +1,403 @@
 # Changelog
 
+Each release is one factory upgrade. A release always has three numbers, `v2.0.0`, and each says what the owner has to do:
+
+- **the first, a big release:** a fresh install, or work of the owner's;
+- **the second, a small one:** it adds something, and `factory apply kit` installs it;
+- **the third, a patch:** it only fixes.
+
+This file has two parts: v2.0.0 on, and [the first generation](#the-first-generation), v1 to v21.11, as it stood. The first
+generation's tags stay and are never walked; nothing is installed over a factory that runs one of them.
+
+| Version | Date | Upgrade | Kind | State |
+| --- | --- | --- | --- | --- |
+| v2.0.0 | at the tag | The second generation, installed fresh: names by number, tests tagged with the spec's own requirements, inspections that keep up, a phase's work on two lists with a check before it closes, and releases of three numbers | kit | proposed |
+
+## v2.0.0
+
+**v2.0.0: the second generation.** It is installed fresh, in new folders (`factory init`), and never over a factory of the first
+generation. **On `v2-dev`: nothing here is installed until the owner says so.** What was built as v22.1, v22.2 and v22.3 was never
+released and is part of it.
+
+### The kit's version (part 1, K6)
+
+- **Always three numbers,** everywhere a person or the kit writes one. `factory apply kit v2.0` is refused.
+- **Only three-number tags are releases.** `v20`, `v21.10` and the rest of the first generation stay as they are in a repository and are
+  never listed, walked or counted as behind.
+- **An install over a first-generation factory is refused in one line,** before anything is written: it is a fresh install.
+- **The first generation's `upgrades/` files are gone from the tree;** their tags still hold them. So are the parts of the installer that
+  brought a running factory from one of its releases to the next.
+- **An install sends the vault one letter,** whatever it walks.
+
+### The project's version (part 1, K7)
+
+- **What a factory builds has a version, and it follows the phases:** the owner's signed close of phase 3 makes `0.3.0`. The board records
+  it with the commit every crew repository's branch is at, and the kit tags each of them `v0.3.0` there. `method/naming.md` is the page.
+- **8b after `0.8.0` makes `0.8.1`,** and so does any phase closed after a later one.
+- **`factory board sign 1.0.0`, the owner's:** it shows what `project.version_one` in `factory.toml` asks for, what of that is not proven and
+  which phases are open; `--confirm` makes it. From there each closed phase raises the middle number.
+- **`project.version`** is the version a project arrives with.
+- **A close is refused while a repository has that tag at another commit.** A tag git could not make is made by the watcher's next
+  pass, at the commit recorded; Health names it until then.
+- **No agent tags:** the fence refuses `git tag` but to read, a `push`, `fetch`, `pull` or `update-ref` that names one, and a write of git's own files for
+  them. It reads command text, so a tag made by a program, an alias or a git setting is not seen. **So the kit looks too:** at each pass a
+  version's tag that is gone is made again at the commit recorded, and one that was moved is named on Health.
+- **The Roadmap** shows the version now, the one each phase made and the one each will make.
+
+### Substantial completion
+
+From the owner's brief of 2026-12-23
+(`docs/build/v22/V22.3-BRIEF-SUBSTANTIAL-COMPLETION.md`). In the first factory one goal grew
+from 27 tasks to 223; of 41 orders picked after the owner listed what had to finish, 28 were on something else and took
+84% of the building time. Nothing in the kit read such a list.
+
+**A phase has lists only once the owner approves them.** The planner puts each unfinished task on one (`factory board lists <phase>
+propose`), the owner reads them and approves (`factory board lists <phase> approve`). The rules are one page,
+`method/closing-a-phase.md`.
+
+#### Two lists, goal work first
+
+- **Must finish:** a goal's requirement cannot be proven without it, and it names which; or it is one of four exceptions:
+  loses data, records something false, stops for good, security hole. **Punch list:** everything else.
+- **Whatever a must-finish task waits on must finish too,** worked out by the kit.
+- The planner lists (`factory board list`), the owner approves by signing the phase open. A task added later goes on the
+  punch list unless it names a requirement or an exception (`add task ... --for`, `--because`). After the approval only
+  the owner takes a task off must-finish.
+- A goal's requirement with no must-finish task is a row of the unplanned board, and a job of the planner's.
+- **A trade with a must-finish order ready is named no punch-list order and cannot pick one.** Within a list the score is
+  as it was. The inspector takes must-finish reports first; a punch-list report past `board.verdict_wait_minutes` goes
+  with them.
+- **Extra places open only for work that must finish,** as many as there are such orders to fill them.
+- **Punch-list work stops at the week's pace line,** without the lead must-finish work has.
+
+#### The limit, and what comes back
+
+- **`board.punch_limit`, 10 open tasks for each phase.** A task leaves by being done, `merge`d, `drop`ped or `move`d to a later
+  phase's task. A drop of a requirement of the spec waits for the vault (`factory board agree`).
+- A punch-list order denied past the setting ends without a replacement, and what came after it with it. A must-finish
+  requirement whose order was replaced twice and denied again becomes a question to the vault.
+- **When the goals are met and only the list is over its limit, it counts as goal work,** places and all. Not shrunk in 24
+  hours of work, the owner is told once, with what was added and by whom.
+
+#### The phase check
+
+- **One order (`kind: phase`), written by the kit** when the goals are met and the list is within its limit. It first waits
+  for the phase's orders under way; no punch-list order is picked until it ends.
+- An item for each goal, each of five security areas and each join, each a new `phase-checker` subagent's, side by side.
+  Security items run on the strongest model the factory uses.
+- Each finding blocks (a must-finish task), goes on the punch list, or is dropped with why. A finding that looks like a
+  secret or an address is refused.
+- **A budget of 10 points of the week.** At it no item starts, and what was not covered is listed. `factory board points
+  <phase> <n>` adds points and it goes on from there, once no order of the phase is under way. It does not start, or go on,
+  with fewer points left inside the gate than it may still use; `points <phase> 0` ends one that waits, as it was.
+- Every answer is on the record as it comes, so a session that dies loses at most the items under way. What the check cost
+  is kept (`factory board show`).
+
+#### Closing
+
+- `factory board sign <phase> close` is refused, saying what is left; then shows what is carried, dropped, moved, merged and
+  not covered, and `--confirm` signs it. What is left goes to the goal the planner named (`factory board carry`), and
+  counts toward the next phase's limit. Carried twice, a task is done or dropped first.
+- **Fixed on the way:** a carried task with no orders was never offered to the planner once the goal that gave it closed.
+  The planner's jobs, the lists and the screens now all read a carried task as its receiving goal's.
+
+#### Measured and shown
+
+- **The Board and the Roadmap** draw a goal's bar in its parts, the punch list lower, with a line such as "Goal orders 84 of
+  96 · Punch list 31 done, 14 left, limit 10". The Roadmap adds each list's tokens, building time and denials.
+- **The percentage counts must-finish requirements only** where a phase has lists.
+- **An order's list is kept from its first pick.** One picked before the lists reads "not recorded".
+- **Efficiency** shows each list's share of the tokens spent on work orders, a week at a time.
+
+### Inspections that keep up
+
+From the owner's brief of 2026-12-23 (`docs/build/v22/V22.2-BRIEF-INSPECTIONS.md`). On the first factory's first day on v21.7 an order was built in 14.5 minutes, waited 14 for an
+inspection to start and was ruled on in 15; the inspector's session passed its cap eight times; and 39% of the verdicts
+were denials, most for a wrong version somebody had invented.
+
+#### One subagent for each report
+
+- **The `order-inspector`**, new: one for each report, a clean start, briefed with the order's number. It reads
+  `factory board brief <wo>`, starts the `test-inspector`, `test-runner` and `code-checker` it needs, and writes a proposed
+  verdict to the file the brief names.
+- **The inspector files it and reads nothing else:** `factory board rule <wo> --answer <file>`. The kit checks the answer
+  before it rules: in the form, for this order, at the commit reported, a confirm with no fault, a denial with each
+  fault's requirement, question, place and what, within the word limit. Anything else is refused and rules nothing. The
+  command prints the conformance row, and each line for the vault.
+- **Each row says what is proved.** A tests order's rows read `pending`, or `passing` for a test marked existing; a
+  requirement denied never reads as proved. An `owner run` row carries its command, and the kit prints the run request, which
+  the inspector may now file on the order it has just ruled on.
+- **The plain `factory board rule <wo> confirm` and `deny` are the owner's only now.**
+- **Missing or refused, a new one is briefed once.** A second time the order is reported stuck, still reported work, and
+  goes back to reported when the owner frees it.
+- **What the rules said, and say now.** In the first generation every subagent returned findings, never a ruling. One returns a
+  proposed verdict now; the ruling is still the inspector's. The fence refuses `factory board rule` from any subagent of
+  the inspector's, its own or a general one, by the command or by the kit's own script.
+
+#### Every place can be lent
+
+- **No fixed four.** Every place that holds a report is ruled on at once, one report to a repository, the longest waiting
+  first. A number written in `board.inspector_rulings` still caps it. A report that comes in while others are inspected is
+  told to the inspector at its own prompt, and waits for none of them.
+- **Claude Code's own limit is respected, helpers counted:** 64 subagents at once, 32 on a machine of 4 GB or less, so 16
+  or 8 reports at the default three helpers each. Past it reports queue, and Lanes, Places and Health's line say whether
+  it is the written number or Claude Code's limit.
+- **What each fact needs** (Claude Code's changelog, read 2026-12-24): a subagent may start subagents from 2.1.172; the two
+  limits' variables are read from 2.1.217; 64 and 32 are the defaults from 2.1.349. An older CLI ignores the variables:
+  before 2.1.172 the `order-inspector` is given no Agent tool, and does its helpers' work itself.
+- A factory with no extra places rules one report at a time, as before.
+
+#### Light or strict
+
+- **Strict** is an order that touches stored data (`data`), keys, sign-in or permissions (`access`), or a contract other
+  repositories depend on (`contract`). Everything else is light. `method/inspection.md` has the table of what each must
+  catch, may deny for and may not.
+- **The planner marks it:** `factory board add order ... --risk data|access|contract|none`. `board.strict_paths` names paths
+  that always count. An order with no mark is judged when it is inspected.
+- **An inspection raises, never lowers.** An answer that calls a marked order light is refused. What the tests' inspection
+  raised holds for the code order, and for the order that replaces a withdrawn one.
+
+#### Every fault, and the second look
+
+- **A denial lists every fault found.** The checklist is finished.
+- **A second look** is given the earlier rulings, and what changed since. A new fault in a part that did not change is filed
+  once as a task for the planner, linked to its order (`from_order`), and does not deny. One that is no fault the planner
+  closes with its reason: `factory board set <task> state=done why="<why>"`. A fault an earlier denial named, or on a line
+  written since, cannot be put off this way.
+- **Four faults still deny on any look:** it loses data, records something false, stops for good, or opens a security hole.
+- **A denial against an earlier ruling on the order names it and says why it was wrong,** or it is refused.
+
+#### Measured
+
+- **`<tools_dir>/floor/rulings.jsonl`**, new, a line a ruling: the wait, the time taken, light or strict, which look, each fault
+  and the question it failed, and the tasks filed.
+- **`factory board fault <wo> --requirement <id> --where --what`**, new, for whoever finds a fault in work already confirmed. It
+  records it and moves nothing.
+- **Efficiency has a section, Inspections:** a row a day, denied of all and of first looks, the middle wait and ruling time,
+  the tokens, light beside strict, the tasks filed and the faults found later.
+
+### Names (part 1, K2 and K3)
+
+`method/naming.md` is the one page, and `hooks/names.py` the one file that builds or reads a name; a test finds a name's pattern
+anywhere else.
+
+- **A number is what a thing is, its words a label.** Phase `p3` or `p8b`, goal `p3-clock`, task `p3-t212-work_room` (`t212`),
+  order `p3-t212-wo27-keep-old-store` (`wo27`), question `p3-t212-q44`, run request `p3-t212-run12`, gap `p3-t212-gap115`,
+  an order of no task `wo28-mail`. One counter for each kind, for the whole project, kept on the record: no number is
+  given twice, its item withdrawn or its file deleted.
+- **Every command takes either form,** finds the item by its number whatever the words say, and answers with the name it has
+  now. All the kit shows, sends or files says the full name.
+- **`add order <task> <what-it-does>`** takes two to five words; `add task <goal> "<title>" [--owner <agent>]` takes one agent.
+  `set <task> owner=<agent>` gives it away, its orders with it, never while one is picked or reported, and to a trade only
+  in a repository it keeps (`component=` in the same command).
+- **`rename <goal> <new name>`** changes every reference in one commit, until the goal's phase is signed open. Its former name
+  finds it. Stopped half way, the next write puts every file back. No goal's name begins another's (`p3-clock`,
+  `p3-clock-store`): a letter about the one would read as about the other.
+- **Phases sort 8, 8b, 9, 10,** on every screen and in every list. Decimals are gone.
+- **A commit's message names its order in full;** the `commit-msg` hook refuses one that names it by number alone.
+- **A letter is `<date>-<sender>[-<t212 or wo27>]-<slug>.md`.** The fence refuses a new letter of another shape to another's
+  mailbox, and says the right one.
+- **Limits.** A commit that names no order is not refused: housekeeping and the vault's own have none, and the charter carries the
+  rule. A broadcast, or a letter in an agent's own mailbox, is not checked for its shape. A name in a page outside the vault
+  is not changed by `rename`.
+- **Fixed on the way:** orders and questions were sorted as text in places (order 10 before order 9); a write that removed many
+  files asked git about each in turn, so a goal of 200 tasks took 17 seconds to rename, now half a second.
+- The setting `wo_prefix` is gone: an order is `wo<n>` in every factory. `[owner] mailbox` is a stem, like every agent's.
+
+### Tests and the spec (part 1, K4 and K5)
+
+- **A test is tagged with the spec's own requirement,** `@pytest.mark.req("clock-store-commits-r2")`. A task lists the spec's
+  requirements by their IDs (`factory board add requirement <task> --spec clock-store-commits-r2`), a bare line of its note, and
+  copies no word: `show`, its orders and the screens give the spec's words as they are now. Work with nothing in the spec
+  behind it keeps requirements of its own, `t212-r1`.
+- **`factory board show <requirement>`** gives its state, its tests, and every task and order that touched it. It is proven only
+  when every open task that lists it is confirmed. Nothing is stored for it: it is read from the board and the spec.
+- **When the spec changes or drops a requirement,** the task that lists it may change its frozen tests and no others. The kit
+  itself refuses a confirm where another frozen Python test changed, where a new test is untagged or its tag names nothing, and
+  where a dropped requirement's test is left. A requirement met before is owed again once its words change.
+- `replaces:` is for requirements of tasks' own only. `spec::` lines under a task's requirement are gone.
+- **`met` takes `--task <task>`** where several list the requirement. `factory board edit <task> "- <ID>" ""` takes
+  one of the spec's off a task until an order covers it.
+- **Tests from before: `Board/Old tags.md` in the vault** (`| Old tag | Requirement |`, a row a pair) says which requirement each old tag
+  proves, and no test is edited. `factory check` names an old tag that is not listed. It refuses the whole list where a tag on it is
+  also a requirement's name now, naming the pair, and where a row is malformed. A later part writes the file.
+- **Limits.** The kit reads tags and changed tests in Python only. In other languages, and for a helper or a fixture a test uses, the
+  inspector's reading holds the rule. A goal's own requirements keep their sentences: a goal lists none of the spec's. What stands
+  around a frozen test (a mark on its file, a condition, a `pytest.skip(...)` of the module) counts as part of it, so a new test that needs
+  one goes in a file of its own. A frozen test found faulty changes only once the spec's words do, or by the owner's own commit,
+  taken when the owner confirms the next order on it by hand; a checked merge accepts no test.
+- **A test is frozen once an inspector confirmed an order for a requirement it is tagged with,** and so is one the repository had before the
+  factory's first order there. Until then it is anybody's to mend: a denied order's test may be in the branch by then.
+
+### The owner's tracker (part 5, K1)
+
+- **The tracker is a setting.** `factory.toml`'s `[tracker]` says where the owner's is and which of its tools does each of
+  six things: post progress, put up a notice, take one down, list the deliveries waiting, fetch one, close one. The kit
+  names none. One adapter: an MCP server over HTTP (`docs/tracker.md`). Nothing posts to it yet: the desk will (K2).
+- **Nothing waits on it, and nothing is knowingly sent twice.** A process of its own beside the watcher sends what waits. A
+  tracker that is down is tried every 5 minutes; a notice waiting past half an hour goes to the owner's mailbox instead; one
+  whose answer was lost is looked for, or he is told it may be up. Health says since when. With no tracker, all go to his
+  mailbox.
+- **`factory tracker key | check | status | afresh`,** the owner's, from his own shell.
+- **What leaves is read first** (`bin/outgoing.py`): a secret, a person's or a host's address, a path into this machine or
+  rows of data keep a notice in the factory.
+- **Limits.** The key's file is refused every agent by the read hook, in what a hook can read: agents run as the owner's
+  user, and a program one starts by a way no hook sees could open it. `method/how-the-factory-works.md` carries the
+  rule for the rest: the owner's keys and records are never opened. The scan reads shapes and the factory's own secret
+  files: a secret in plain words passes. A tracker that only takes a browser sign-in is not supported.
+
+### Caught up with v21.11 (part 1, K1)
+
+- **`main` at v21.11 is merged in.** The two rules on carried tasks are one: a goal of a phase with no lists gives a task on
+  once it is accomplished, or its phase is closed; with lists, at once. Approving a phase's lists takes off the older lines that would send its open tasks on, each noted in its
+  goal's log; so does moving a goal to a phase with lists.
+- **A chore of the owner's whose run an agent must ask for was raised to nobody.** Once all that is left of it is the
+  owner's run (`run:: owner`), it is on the planner's list, who writes its orders for a trade. Health says that what to
+  run comes as a run request. A run request keeps the task it is for, so one asked for from a letter is not asked for again.
+  One written into the queue by hand, not by its form, is on no record and is not counted.
+  Its order covers every run of his left, after the steps he takes himself are recorded met. From then on what the chore asks
+  for stands: a requirement, a run or another component is refused on it, and on one that is done. What is new is a chore
+  of its own.
+- The inspector's brief names the runs of a task that ended with exit 0, those from before a denial aside, so none is asked for
+  twice. A fault found beside an owner's chore is filed in the repository of its commit, where a trade can be given it.
+- A phase closed without lists takes the list off a task it gives on. The planner's jobs about the lists take a turn
+  between two spec jobs, as its other jobs do.
+- The front door's test failed in a full run on some machines only: it read the settings an earlier test had left in the
+  process. A fault of the test's.
+
+### The kit's tests answer in minutes
+
+From the owner's brief of 2026-12-23
+([V22.1-BRIEF-FAST-TESTS.md](docs/build/v22/V22.1-BRIEF-FAST-TESTS.md)): "can we rework the tests so it doesnt take forever
+to test the repo".
+
+#### The times
+
+One machine: 4 cores (Intel Xeon, 2.30 GHz), 4 workers, an ordinary user, everything run.
+
+| | v21.7 | v2.0.0 |
+| --- | --- | --- |
+| A full run | 1,827 s (30 min) | 648, 666 and 660 s, three in a row (11 min) |
+| Its work, every piece added up | 7,135 s | 2,584 to 2,658 s |
+| The longest piece, which no number of workers goes below | 625 s | 177 s |
+| On the owner's server, 12 workers, one run | not measured | 661 s |
+| One turn of the watcher at rest, on the simulated day's factory | 2.0 to 2.4 s, over 10,000 files of the record opened | 0.30 s, 0 to 31 opened |
+| One turn with work to do | 2.0 to 4.3 s | 0.3 to 1.3 s |
+
+#### What reaches a factory
+
+- **The board is read once while nothing has changed (K3).** The live watcher, the board's commands and the monitor's
+  readers ask for the record many times a turn, and each time read every file of it. A file is now read again only when
+  anything about it changed: its size, its times, its inode. One written in the last two seconds is always read again, so
+  two writes in one tick are both seen. A write by another process is seen at the next read, a file that cannot be read
+  still raises, and what one caller changes no other sees. A loop that only reads holds one view for its length.
+
+Nothing else here reaches a factory: the rest is the kit's own tests.
+
+#### The tests
+
+- **The write fence's suite runs once, in pieces (K1).** `tests/test_hooks.py` ran all of it again as one test. Its 67
+  groups run side by side, and a run of them all fails if their checks do not add up to 3,072.
+- **The simulated day stops waiting on programs (K2).** The stand-ins for `tmux` and the session's commands answer inside
+  the test's process. They are compared with the programs they stand for, each still has a test through a real one, and
+  `KIT_REAL_STANDINS=1` runs them all as programs. The day keeps its length, its steps and what it asserts.
+- **A factory is built once and copied (K4).** The first test of a process builds a starting shape, the next ones get a
+  copy at the same path, with its times and modes. `KIT_FRESH_SHAPES=1` builds each afresh.
+- **No test was removed (K5).** The slowest files wait on real installs, real `factory-up` runs and real terminals.
+- **A quick run (K6): `run_tests.py --changed <base>`** runs the files that cover what changed, and a small core. When it
+  cannot tell what covers a file, it runs everything and says why. It prints that it is quick and what it left out, and
+  its result's `passed` is false: `quick_passed` is its own answer.
+- **It stays fast (K7).** `tests/durations.json` has every test file's time (`--record` writes it). A file over 30 seconds
+  fails the run unless `LONG` names it with its reason; a busy machine is allowed for. The result shows the total, the
+  ten slowest files, and the change since the recorded times.
+
+### Defaults one edit can undo
+
+| Default | Where | Value |
+| --- | --- | --- |
+| The open tasks a phase's punch list may hold | `board.punch_limit` | 10 |
+| The points a phase check may use | `board.phase_check_points` | 10, or what a week can give where that is less |
+| The hours a list may hold a phase without shrinking before the owner is told | `board.punch_stall_hours` | 24 |
+| The replacements a must-finish order may have before its requirement is a question | `board.replacements_before_question` | 2 |
+| Punch-list work stops at the pace line itself | `bin/closing.py` `over_line` | on, wherever a phase has lists |
+| Where a phase check may try the running product | `board.phase_check_where` | none: the system-level tests |
+| The `phase-checker`'s model | `agents.<stem>.subagent_models` | `inherit`; a security item, the strongest in use |
+| Who may change the lists | `[board.may]` | the planner; the check, the inspector; a drop's agreement, the vault |
+| The most reports ruled at once | `board.inspector_rulings` | none: as many as places hold a report, up to Claude Code's limit |
+| The `order-inspector`'s model | `agents.<stem>.subagent_models` | `inherit`, the inspector's own |
+| Its effort | `[effort.subagents.inspector]` `order-inspector` | the inspector's own |
+| The most words in an answer | `board.answer_words` | 500 |
+| The paths that make an order strict | `board.strict_paths` | none |
+| The new faults that deny on a second look | `board.second_look_denies` | all four |
+| How deep the inspector's subagents nest | `[subagents.inspector]` `depth` | 2 |
+| Its helpers at once, for each report | `[subagents.inspector]` `concurrent` | 3 |
+| Who may record a fault found later | `[board.may]` `fault` | the vault, the planner, the inspector, the trades |
+| How long a test file may take | `run_tests.py` `LINE` | 30 s |
+| The files allowed longer, each with its reason | `run_tests.py` `LONG` | 15 files |
+| What every quick run holds | `run_tests.py` `CORE` | 4 files |
+| What covers a folder besides the tests that name its files | `run_tests.py` `COVERS`, `RULES`, `WHOLE_FOR` | by folder |
+| A file recorded at this or more runs a class a piece | `run_tests.py` `SPLIT_AT` | 15 s |
+| The number of workers | `run_tests.py --workers` | the machine's cores |
+| How long after its writing a file of the board is read again regardless | `bin/board.py` `SETTLED_NS` | 2 s |
+| How often the monitor's cost figures read the picked orders again when the board's log has not moved | `monitor/collector/order_costs.py` `AGAIN` | 2 s |
+| What GitHub runs | `.github/workflows/ci.yml` | quick on Python 3.12 for a pull request, with the MCP server's tests on the real server; full on both Pythons on a push to `main` or by hand; history and secrets always |
+| A tracker is tried again, and a lost post looked for | `bin/tracker.py` `RETRY`, `LOOK_AFTER` | 5 and 10 minutes |
+| The tracker's answer is waited for | `tracker.timeout_seconds` | 90 |
+| A notice waiting goes to the owner's mailbox | `tracker.mail_after_minutes` | 30 |
+
+### Limits
+
+- **Some usage may go unspent:** with little goal work ready, extra places stay shut.
+- **The budget is a guess.** No one has measured such a check; the first one's cost is kept.
+- **The budget is read between items,** so the items under way at the limit finish, and other work's usage in those hours
+  counts against it too: the meter does not say whose points are whose.
+- **A secret in a finding is refused by its shape** (a key, a token, a password beside its name, an address). One with no
+  such shape is the `phase-checker`'s rule to keep.
+- **A carried task takes its orders along** to its new goal, one under way included, and their figures with them.
+- **A fault filed by the phase check or by a second look is a chore** of its repository: no section of the spec is behind it.
+- **Merging a task with no requirement yet** makes one of what was found and where. Of the vault's own, each is given one first.
+- **A task built and then sent on by a line** (its owner's run) stays, with its list, where it was built.
+- **A task taken to another phase by hand** (a `carried forward::` line, the owner's `set goal=`) leaves the list it was on, and
+  what it was to prove is uncovered again. The planner lists it where it goes.
+- **A `met::` the inspector denies goes from its requirement,** in a phase with lists or without. One denied before this
+  release stays until its replacement order. It goes too when `edit` changes the requirement's
+  words (say `met` again if it is); of a task done with it the edit is refused, for a new task to say it.
+- Weeks on Efficiency begin on Monday, and an order's tokens count in the week it ended.
+- **An answer's file is in the system's temp folder,** so any agent allowed to write there could change one before it is
+  filed. The kit checks its order, its commit and its form, not who wrote it.
+- **Whether a fault is new, or in a part that changed, is checked by the path it names.** Where the kit cannot read the
+  repository it takes the answer's word. A fault counts as named before by its requirement, its question and its file, so
+  one in another place of the same file still denies; it is held back from `later` only at the same line. The paths an order touched are those of its commits since its pick; where they, or
+  its repository, cannot be told and `board.strict_paths` is set, it counts as strict.
+- **A ruling's tokens** are found by the run's description, so a run described another way is not counted.
+- **The trial is open:** ten reports the first factory has ruled on, ruled on again by these pages. It waits for the
+  owner's invented equivalents.
+- A quick run finds a file's tests by name and by import, through the tests' own helpers too. A test that reaches the file
+  only through another of the kit's modules is left out, and so is the one that installs the whole kit twice
+  (`tests/test_two_factories.py`) for a file it does not name. For most files it is under a minute on 12 workers; for the ones nearly everything uses (`bin/board.py`,
+  `bin/floor.py`, `bin/fleetwatch.py`) it is most of a full run.
+- The five-minute target is not met on 12 workers. On the owner's server (12 cores, one run, `5b2e26c`, V22.2 taken in) a
+  full run took 661 s, its work 3.2 times the recorded times, and one simulated day 658 s: a day's turns go one after
+  another, so it alone sets the length. The 222 s first given here was worked out from a 4-core machine, and was wrong.
+
+### Installing it
+
+A fresh install, in new folders: `factory init`. There is no `upgrades/` file. In `factory.toml`, set `board.phase_check_where` if there is
+a test copy of the product a phase's check may use. A factory with `[board.may]` rows of its own names every verb there: `list`,
+`merge`, `drop`, `move` and `carry` for the planner, `check` and `stuck` for the inspector, `agree` for the vault, `fault` for each type
+that may record one. A `depth` or `concurrent` of its own in `[subagents]` holds for the inspector too: with `depth = 1` its
+`order-inspector` works without helpers.
+
+**The owner's test server** calls `python3 run_tests.py --workers <n> --json <path>` in place of each suite alone; its settings are on
+his machine. The result file's fields beside the counts: `quick`, `quick_passed`, `work`, `slowest`, `over_the_line`.
+
+# The first generation
+
 Each release is one factory upgrade. v1 to v8 happened in ELIOT before this repository existed; they come
 from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health screen also reads.
 
 | Version | Date | Upgrade | Kind | State |
 | --- | --- | --- | --- | --- |
-| v22.3 | at the tag | Substantial completion: a phase's work on two lists, goal work first, a limit on the punch list, one check of the whole phase before it closes, what is left carried to the next, and all of it counted on the Board, the Roadmap and Efficiency | kit | proposed |
-| v22.2 | at the tag | Inspections that keep up: one subagent inspects each report and proposes the verdict, every place holding a report is ruled on at once, light or strict by risk, every fault in the first denial, and what an inspection costs and misses on the Efficiency screen | kit | proposed |
-| v22.1 | at the tag | The kit's tests answer in minutes: a full run in a third of the time with nothing dropped, a quick run for each push, and a line that keeps it so; the live watcher reads the board once while nothing changed | kit | proposed |
 | v21.11 | at the tag | The factory's letters: the planner's list no longer starves on a changing spec and holds the questions put to it, a widened requirement's new tests can be pending, and nine smaller faults | kit | proposed |
 | v21.10 | at the tag | `factory down` ends a start still making its environment or waiting for its turn | kit | proposed |
 | v21.9 | at the tag | The monitor keeps beating on a large board: the Efficiency screen's pass reads a letter's tasks from its name, looks at each letter once, and runs one at a time | monitor | proposed |
@@ -85,372 +475,6 @@ from the `factory:` lines of ELIOT's Decision Log, which the monitor's Health sc
 | v3 | 2026-10-05 | Usage gate at 87% of the weekly limit | usage | in force |
 | v2 | 2026-09-29 | Write fence installed | safety | in force |
 | v1 | 2026-09-28 | The rebuild: review after merge, page caps, mail only when blocked or done | mail | in force |
-
-## v22.3
-
-**v22.3: substantial completion.** From the owner's brief of 2026-12-23
-(`docs/build/v22/V22.3-BRIEF-SUBSTANTIAL-COMPLETION.md`), the third of the v22 rework. In the first factory one goal grew
-from 27 tasks to 223; of 41 orders picked after the owner listed what had to finish, 28 were on something else and took
-84% of the building time. Nothing in the kit read such a list. **On `v22-dev`: nothing here is installed until the whole
-rework has been rehearsed.**
-
-**A phase has lists only once the owner approves them. Until then it works as in v22.2.** The rules are one new page,
-`method/closing-a-phase.md`.
-
-### Two lists (K1), goal work first (K2)
-
-- **Must finish:** a goal's requirement cannot be proven without it, and it names which; or it is one of four exceptions:
-  loses data, records something false, stops for good, security hole. **Punch list:** everything else.
-- **Whatever a must-finish task waits on must finish too,** worked out by the kit.
-- The planner lists (`factory board list`), the owner approves by signing the phase open. A task added later goes on the
-  punch list unless it names a requirement or an exception (`add task ... --for`, `--because`). After the approval only
-  the owner takes a task off must-finish.
-- A goal's requirement with no must-finish task is a row of the unplanned board, and a job of the planner's.
-- **A trade with a must-finish order ready is named no punch-list order and cannot pick one.** Within a list the score is
-  as it was. The inspector takes must-finish reports first; a punch-list report past `board.verdict_wait_minutes` goes
-  with them.
-- **Extra places open only for work that must finish,** as many as there are such orders to fill them.
-- **Punch-list work stops at the week's pace line,** without the lead must-finish work has.
-
-### The limit, and what comes back (K3 to K5)
-
-- **`board.punch_limit`, 10 open tasks for each phase.** A task leaves by being done, `merge`d, `drop`ped or `move`d to a later
-  phase's task. A drop of a requirement of the spec waits for the vault (`factory board agree`).
-- A punch-list order denied past the setting ends without a replacement, and what came after it with it. A must-finish
-  requirement whose order was replaced twice and denied again becomes a question to the vault.
-- **When the goals are met and only the list is over its limit, it counts as goal work,** places and all. Not shrunk in 24
-  hours of work, the owner is told once, with what was added and by whom.
-
-### The phase check (K6)
-
-- **One order (`kind: phase`), written by the kit** when the goals are met and the list is within its limit. It first waits
-  for the phase's orders under way; no punch-list order is picked until it ends.
-- An item for each goal, each of five security areas and each join, each a new `phase-checker` subagent's, side by side.
-  Security items run on the strongest model the factory uses.
-- Each finding blocks (a must-finish task), goes on the punch list, or is dropped with why. A finding that looks like a
-  secret or an address is refused.
-- **A budget of 10 points of the week.** At it no item starts, and what was not covered is listed. `factory board points
-  <phase> <n>` adds points and it goes on from there, once no order of the phase is under way. It does not start, or go on,
-  with fewer points left inside the gate than it may still use; `points <phase> 0` ends one that waits, as it was.
-- Every answer is on the record as it comes, so a session that dies loses at most the items under way. What the check cost
-  is kept (`factory board show`).
-
-### Closing (K7)
-
-- `factory board sign <phase> close` is refused, saying what is left; then shows what is carried, dropped, moved, merged and
-  not covered, and `--confirm` signs it. What is left goes to the goal the planner named (`factory board carry`), and
-  counts toward the next phase's limit. Carried twice, a task is done or dropped first.
-- **Fixed on the way:** a carried task with no orders was never offered to the planner once the goal that gave it closed.
-  The planner's jobs, the lists and the screens now all read a carried task as its receiving goal's.
-
-### Measured and shown (K8)
-
-- **The Board and the Roadmap** draw a goal's bar in its parts, the punch list lower, with a line such as "Goal orders 84 of
-  96 · Punch list 31 done, 14 left, limit 10". The Roadmap adds each list's tokens, building time and denials.
-- **The percentage counts must-finish requirements only** where a phase has lists.
-- **An order's list is kept from its first pick.** One picked before the lists reads "not recorded".
-- **Efficiency** shows each list's share of the tokens spent on work orders, a week at a time.
-
-### Caught up with v21.11 (v2.0.0's part 1, K1)
-
-- **`main` at v21.11 is merged in.** The two rules on carried tasks are one: a goal of a phase with no lists gives a task on
-  once it is accomplished, or its phase is closed; with lists, at once. Approving a phase's lists takes off the older lines that would send its open tasks on, each noted in its
-  goal's log; so does moving a goal to a phase with lists.
-- **A chore of the owner's whose run an agent must ask for was raised to nobody.** Once all that is left of it is the
-  owner's run (`run:: owner`), it is on the planner's list, who writes its orders for a trade. Health says that what to
-  run comes as a run request. A run request keeps the task it is for, so one asked for from a letter is not asked for again.
-  One written into the queue by hand, not by its form, is on no record and is not counted.
-  Its order covers every run of his left, after the steps he takes himself are recorded met. From then on what the chore asks
-  for stands: a requirement, a run or another component is refused on it, and on one that is done. What is new is a chore
-  of its own.
-- The inspector's brief names the runs of a task that ended with exit 0, those from before a denial aside, so none is asked for
-  twice. A fault found beside an owner's chore is filed in the repository of its commit, where a trade can be given it.
-- A phase closed without lists takes the list off a task it gives on. The planner's jobs about the lists take a turn
-  between two spec jobs, as its other jobs do.
-- The front door's test failed in a full run on some machines only: it read the settings an earlier test had left in the
-  process. A fault of the test's.
-
-### Names (v2.0.0's part 1, K2 and K3)
-
-`method/naming.md` is the one page, and `hooks/names.py` the one file that builds or reads a name; a test finds a name's pattern
-anywhere else.
-
-- **A number is what a thing is, its words a label.** Phase `p3` or `p8b`, goal `p3-clock`, task `p3-t212-work_room` (`t212`),
-  order `p3-t212-wo27-keep-old-store` (`wo27`), question `p3-t212-q44`, run request `p3-t212-run12`, gap `p3-t212-gap115`,
-  an order of no task `wo28-mail`. One counter for each kind, for the whole project, kept on the record: no number is
-  given twice, its item withdrawn or its file deleted.
-- **Every command takes either form,** finds the item by its number whatever the words say, and answers with the name it has
-  now. All the kit shows, sends or files says the full name.
-- **`add order <task> <what-it-does>`** takes two to five words; `add task <goal> "<title>" [--owner <agent>]` takes one agent.
-  `set <task> owner=<agent>` gives it away, its orders with it, never while one is picked or reported, and to a trade only
-  in a repository it keeps (`component=` in the same command).
-- **`rename <goal> <new name>`** changes every reference in one commit, until the goal's phase is signed open. Its former name
-  finds it. Stopped half way, the next write puts every file back. No goal's name begins another's (`p3-clock`,
-  `p3-clock-store`): a letter about the one would read as about the other.
-- **Phases sort 8, 8b, 9, 10,** on every screen and in every list. Decimals are gone.
-- **A commit's message names its order in full;** the `commit-msg` hook refuses one that names it by number alone.
-- **A letter is `<date>-<sender>[-<t212 or wo27>]-<slug>.md`.** The fence refuses a new letter of another shape to another's
-  mailbox, and says the right one.
-- **Limits.** A commit that names no order is not refused: housekeeping and the vault's own have none, and the charter carries the
-  rule. A broadcast, or a letter in an agent's own mailbox, is not checked for its shape. A name in a page outside the vault
-  is not changed by `rename`.
-- **Fixed on the way:** orders and questions were sorted as text in places (order 10 before order 9); a write that removed many
-  files asked git about each in turn, so a goal of 200 tasks took 17 seconds to rename, now half a second.
-- The setting `wo_prefix` is gone: an order is `wo<n>` in every factory. `[owner] mailbox` is a stem, like every agent's.
-
-### The owner's tracker (v2.0.0's part 5, K1)
-
-- **The tracker is a setting.** `factory.toml`'s `[tracker]` says where the owner's is and which of its tools does each of
-  six things: post progress, put up a notice, take one down, list the deliveries waiting, fetch one, close one. The kit
-  names none. One adapter: an MCP server over HTTP (`docs/tracker.md`). Nothing posts to it yet: the desk will (K2).
-- **Nothing waits on it, and nothing is knowingly sent twice.** A process of its own beside the watcher sends what waits. A
-  tracker that is down is tried every 5 minutes; a notice waiting past half an hour goes to the owner's mailbox instead; one
-  whose answer was lost is looked for, or he is told it may be up. Health says since when. With no tracker, all go to his
-  mailbox.
-- **`factory tracker key | check | status | afresh`,** the owner's, from his own shell.
-- **What leaves is read first** (`bin/outgoing.py`): a secret, a person's or a host's address, a path into this machine or
-  rows of data keep a notice in the factory.
-- **Limits.** The key's file is refused every agent by the read hook, in what a hook can read: agents run as the owner's
-  user, and a program one starts by a way no hook sees could open it. `method/how-the-factory-works.md` carries the
-  rule for the rest: the owner's keys and records are never opened. The scan reads shapes and the factory's own secret
-  files: a secret in plain words passes. A tracker that only takes a browser sign-in is not supported.
-
-### Defaults one edit can undo
-
-| Default | Where | Value |
-| --- | --- | --- |
-| The open tasks a phase's punch list may hold | `board.punch_limit` | 10 |
-| The points a phase check may use | `board.phase_check_points` | 10, or what a week can give where that is less |
-| The hours a list may hold a phase without shrinking before the owner is told | `board.punch_stall_hours` | 24 |
-| The replacements a must-finish order may have before its requirement is a question | `board.replacements_before_question` | 2 |
-| Punch-list work stops at the pace line itself | `bin/closing.py` `over_line` | on, wherever a phase has lists |
-| Where a phase check may try the running product | `board.phase_check_where` | none: the system-level tests |
-| The `phase-checker`'s model | `agents.<stem>.subagent_models` | `inherit`; a security item, the strongest in use |
-| Who may change the lists | `[board.may]` | the planner; the check, the inspector; a drop's agreement, the vault |
-| A tracker is tried again, and a lost post looked for | `bin/tracker.py` `RETRY`, `LOOK_AFTER` | 5 and 10 minutes |
-| The tracker's answer is waited for | `tracker.timeout_seconds` | 90 |
-| A notice waiting goes to the owner's mailbox | `tracker.mail_after_minutes` | 30 |
-
-### Limits
-
-- **Some usage may go unspent:** with little goal work ready, extra places stay shut.
-- **The budget is a guess.** No one has measured such a check; the first one's cost is kept.
-- **The budget is read between items,** so the items under way at the limit finish, and other work's usage in those hours
-  counts against it too: the meter does not say whose points are whose.
-- **A secret in a finding is refused by its shape** (a key, a token, a password beside its name, an address). One with no
-  such shape is the `phase-checker`'s rule to keep.
-- **A carried task takes its orders along** to its new goal, one under way included, and their figures with them.
-- **A fault filed by the phase check or by a second look is a chore** of its repository: no section of the spec is behind it.
-- **Merging a task with no requirement yet** makes one of what was found and where. Of the vault's own, each is given one first.
-- **A task built and then sent on by a line** (its owner's run) stays, with its list, where it was built.
-- **A task taken to another phase by hand** (a `carried forward::` line, the owner's `set goal=`) leaves the list it was on, and
-  what it was to prove is uncovered again. The planner lists it where it goes.
-- **A `met::` the inspector denies goes from its requirement,** in a phase with lists or without. One denied before this
-  release stays until its replacement order. It goes too when `edit` changes the requirement's
-  words (say `met` again if it is); of a task done with it the edit is refused, for a new task to say it.
-- Weeks on Efficiency begin on Monday, and an order's tokens count in the week it ended.
-
-### Upgrading
-
-1. `factory apply kit v22.3`; `factory verify`; then `factory down`, `factory up`, `factory monitor restart`. Nothing changes
-   for the open phase yet.
-2. **A factory with its own `[board.may]` rows** adds `list`, `merge`, `drop`, `move` and `carry` to the planner's, `check` to the
-   inspector's and `agree` to the vault's.
-3. **Set `board.phase_check_where`** if there is a test copy of the product a check may use.
-4. `factory board lists <phase> propose`: the planner puts each unfinished task of the open phase on a list.
-5. Read them with `factory board lists <phase>`, change any with `factory board list <task> must|punch`, then `factory board
-   lists <phase> approve`. **Only now do the lists take effect.**
-
-`upgrades/v22.3.toml` names the planner's and the inspector's files.
-
-## v22.2
-
-**v22.2: inspections that keep up.** From the owner's brief of 2026-12-23 (`docs/build/v22/V22.2-BRIEF-INSPECTIONS.md`), the
-second of the v22 rework. On the first factory's first day on v21.7 an order was built in 14.5 minutes, waited 14 for an
-inspection to start and was ruled on in 15; the inspector's session passed its cap eight times; and 39% of the verdicts
-were denials, most for a wrong version somebody had invented. **On `v22-dev`: nothing here is installed until the whole
-rework has been rehearsed.**
-
-### One subagent for each report (K1)
-
-- **The `order-inspector`**, new: one for each report, a clean start, briefed with the order's number. It reads
-  `factory board brief <wo>`, starts the `test-inspector`, `test-runner` and `code-checker` it needs, and writes a proposed
-  verdict to the file the brief names.
-- **The inspector files it and reads nothing else:** `factory board rule <wo> --answer <file>`. The kit checks the answer
-  before it rules: in the form, for this order, at the commit reported, a confirm with no fault, a denial with each
-  fault's requirement, question, place and what, within the word limit. Anything else is refused and rules nothing. The
-  command prints the conformance row, and each line for the vault.
-- **Each row says what is proved.** A tests order's rows read `pending`, or `passing` for a test marked existing; a
-  requirement denied never reads as proved. An `owner run` row carries its command, and the kit prints the run request, which
-  the inspector may now file on the order it has just ruled on.
-- **The plain `factory board rule <wo> confirm` and `deny` are the owner's only now.**
-- **Missing or refused, a new one is briefed once.** A second time the order is reported stuck, still reported work, and
-  goes back to reported when the owner frees it.
-- **What the rules said, and say now.** Until v22.2 every subagent returned findings, never a ruling. One returns a
-  proposed verdict now; the ruling is still the inspector's. The fence refuses `factory board rule` from any subagent of
-  the inspector's, its own or a general one, by the command or by the kit's own script.
-
-### Every place can be lent (K2)
-
-- **No fixed four.** Every place that holds a report is ruled on at once, one report to a repository, the longest waiting
-  first. A number written in `board.inspector_rulings` still caps it. A report that comes in while others are inspected is
-  told to the inspector at its own prompt, and waits for none of them.
-- **Claude Code's own limit is respected, helpers counted:** 64 subagents at once, 32 on a machine of 4 GB or less, so 16
-  or 8 reports at the default three helpers each. Past it reports queue, and Lanes, Places and Health's line say whether
-  it is the written number or Claude Code's limit.
-- **What each fact needs** (Claude Code's changelog, read 2026-12-24): a subagent may start subagents from 2.1.172; the two
-  limits' variables are read from 2.1.217; 64 and 32 are the defaults from 2.1.349. An older CLI ignores the variables:
-  before 2.1.172 the `order-inspector` is given no Agent tool, and does its helpers' work itself.
-- A factory with no extra places rules one report at a time, as before.
-
-### Light or strict (K3)
-
-- **Strict** is an order that touches stored data (`data`), keys, sign-in or permissions (`access`), or a contract other
-  repositories depend on (`contract`). Everything else is light. `method/inspection.md` has the table of what each must
-  catch, may deny for and may not.
-- **The planner marks it:** `factory board add order ... --risk data|access|contract|none`. `board.strict_paths` names paths
-  that always count. An order with no mark is judged when it is inspected.
-- **An inspection raises, never lowers.** An answer that calls a marked order light is refused. What the tests' inspection
-  raised holds for the code order, and for the order that replaces a withdrawn one.
-
-### Every fault, and the second look (K4)
-
-- **A denial lists every fault found.** The checklist is finished.
-- **A second look** is given the earlier rulings, and what changed since. A new fault in a part that did not change is filed
-  once as a task for the planner, linked to its order (`from_order`), and does not deny. One that is no fault the planner
-  closes with its reason: `factory board set <task> state=done why="<why>"`. A fault an earlier denial named, or on a line
-  written since, cannot be put off this way.
-- **Four faults still deny on any look:** it loses data, records something false, stops for good, or opens a security hole.
-- **A denial against an earlier ruling on the order names it and says why it was wrong,** or it is refused.
-
-### Measured (K5)
-
-- **`<tools_dir>/floor/rulings.jsonl`**, new, a line a ruling: the wait, the time taken, light or strict, which look, each fault
-  and the question it failed, and the tasks filed.
-- **`factory board fault <wo> --requirement <id> --where --what`**, new, for whoever finds a fault in work already confirmed. It
-  records it and moves nothing.
-- **Efficiency has a section, Inspections:** a row a day, denied of all and of first looks, the middle wait and ruling time,
-  the tokens, light beside strict, the tasks filed and the faults found later.
-
-### Defaults one edit can undo
-
-| Default | Where | Value |
-| --- | --- | --- |
-| The most reports ruled at once | `board.inspector_rulings` | none: as many as places hold a report, up to Claude Code's limit |
-| The `order-inspector`'s model | `agents.<stem>.subagent_models` | `inherit`, the inspector's own |
-| Its effort | `[effort.subagents.inspector]` `order-inspector` | the inspector's own |
-| The most words in an answer | `board.answer_words` | 500 |
-| The paths that make an order strict | `board.strict_paths` | none |
-| The new faults that deny on a second look | `board.second_look_denies` | all four |
-| How deep the inspector's subagents nest | `[subagents.inspector]` `depth` | 2 |
-| Its helpers at once, for each report | `[subagents.inspector]` `concurrent` | 3 |
-| Who may record a fault found later | `[board.may]` `fault` | the vault, the planner, the inspector, the trades |
-
-### Limits
-
-- **An answer's file is in the system's temp folder,** so any agent allowed to write there could change one before it is
-  filed. The kit checks its order, its commit and its form, not who wrote it.
-- **Whether a fault is new, or in a part that changed, is checked by the path it names.** Where the kit cannot read the
-  repository it takes the answer's word. A fault counts as named before by its requirement, its question and its file, so
-  one in another place of the same file still denies; it is held back from `later` only at the same line. The paths an order touched are those of its commits since its pick; where they, or
-  its repository, cannot be told and `board.strict_paths` is set, it counts as strict.
-- **A ruling's tokens** are found by the run's description, so a run described another way is not counted.
-- **The trial is open:** ten reports the first factory has ruled on, ruled on again by these pages. It waits for the
-  owner's invented equivalents.
-
-### Upgrading
-
-1. Let the inspector finish what it is ruling on, or hand it back, before its files change: with the factory down, no
-   order is in the middle of a ruling. A report not ruled on yet stays reported, and the new inspector is told of it.
-2. **Take your own `inspector_rulings` line out of `factory.toml`, or the four stays.** Before the install: the inspector's
-   session is sized for as many as this says when its settings are written. Changed later, run `factory apply settings` and
-   restart the inspector.
-3. `factory apply kit v22.2`; `factory verify`; then `factory down`, `factory up`, `factory monitor restart`.
-4. **A factory with its own `[board.may]` rows** adds `fault` to each type that may record one, and `stuck` to the
-   inspector's where it is missing.
-5. A `depth` or `concurrent` of your own in `[subagents]` holds for the inspector too. With `depth = 1` its
-   `order-inspector` works without helpers.
-
-**A running factory.** Open orders carry no mark, and are judged when they are inspected. The figures start at the first
-ruling after the install. `upgrades/v22.2.toml` names the inspector's and the planner's files.
-
-## v22.1
-
-**v22.1: the kit's tests answer in minutes.** From the owner's brief of 2026-12-23
-([V22.1-BRIEF-FAST-TESTS.md](docs/build/v22/V22.1-BRIEF-FAST-TESTS.md)): "can we rework the tests so it doesnt take forever
-to test the repo". The first part of the v22 rework, built on `v22-dev`.
-
-### The times
-
-One machine: 4 cores (Intel Xeon, 2.30 GHz), 4 workers, an ordinary user, everything run.
-
-| | v21.7 | v22.1 |
-| --- | --- | --- |
-| A full run | 1,827 s (30 min) | 648, 666 and 660 s, three in a row (11 min) |
-| Its work, every piece added up | 7,135 s | 2,584 to 2,658 s |
-| The longest piece, which no number of workers goes below | 625 s | 177 s |
-| On the owner's server, 12 workers, one run | not measured | 661 s |
-| One turn of the watcher at rest, on the simulated day's factory | 2.0 to 2.4 s, over 10,000 files of the record opened | 0.30 s, 0 to 31 opened |
-| One turn with work to do | 2.0 to 4.3 s | 0.3 to 1.3 s |
-
-### What reaches a factory
-
-- **The board is read once while nothing has changed (K3).** The live watcher, the board's commands and the monitor's
-  readers ask for the record many times a turn, and each time read every file of it. A file is now read again only when
-  anything about it changed: its size, its times, its inode. One written in the last two seconds is always read again, so
-  two writes in one tick are both seen. A write by another process is seen at the next read, a file that cannot be read
-  still raises, and what one caller changes no other sees. A loop that only reads holds one view for its length.
-
-Nothing else here reaches a factory: the rest is the kit's own tests.
-
-### The tests
-
-- **The write fence's suite runs once, in pieces (K1).** `tests/test_hooks.py` ran all of it again as one test. Its 67
-  groups run side by side, and a run of them all fails if their checks do not add up to 3,072.
-- **The simulated day stops waiting on programs (K2).** The stand-ins for `tmux` and the session's commands answer inside
-  the test's process. They are compared with the programs they stand for, each still has a test through a real one, and
-  `KIT_REAL_STANDINS=1` runs them all as programs. The day keeps its length, its steps and what it asserts.
-- **A factory is built once and copied (K4).** The first test of a process builds a starting shape, the next ones get a
-  copy at the same path, with its times and modes. `KIT_FRESH_SHAPES=1` builds each afresh.
-- **No test was removed (K5).** The slowest files wait on real installs, real `factory-up` runs and real terminals.
-- **A quick run (K6): `run_tests.py --changed <base>`** runs the files that cover what changed, and a small core. When it
-  cannot tell what covers a file, it runs everything and says why. It prints that it is quick and what it left out, and
-  its result's `passed` is false: `quick_passed` is its own answer.
-- **It stays fast (K7).** `tests/durations.json` has every test file's time (`--record` writes it). A file over 30 seconds
-  fails the run unless `LONG` names it with its reason; a busy machine is allowed for. The result shows the total, the
-  ten slowest files, and the change since the recorded times.
-
-### Limits
-
-- A quick run finds a file's tests by name and by import, through the tests' own helpers too. A test that reaches the file
-  only through another of the kit's modules is left out, and so is the one that installs the whole kit twice
-  (`tests/test_two_factories.py`) for a file it does not name. For most files it is under a minute on 12 workers; for the ones nearly everything uses (`bin/board.py`,
-  `bin/floor.py`, `bin/fleetwatch.py`) it is most of a full run.
-- The five-minute target is not met on 12 workers. On the owner's server (12 cores, one run, `5b2e26c`, V22.2 taken in) a
-  full run took 661 s, its work 3.2 times the recorded times, and one simulated day 658 s: a day's turns go one after
-  another, so it alone sets the length. The 222 s first given here was worked out from a 4-core machine, and was wrong.
-
-### Defaults one edit can undo
-
-| Default | Where | Value |
-| --- | --- | --- |
-| How long a test file may take | `run_tests.py` `LINE` | 30 s |
-| The files allowed longer, each with its reason | `run_tests.py` `LONG` | 15 files |
-| What every quick run holds | `run_tests.py` `CORE` | 4 files |
-| What covers a folder besides the tests that name its files | `run_tests.py` `COVERS`, `RULES`, `WHOLE_FOR` | by folder |
-| A file recorded at this or more runs a class a piece | `run_tests.py` `SPLIT_AT` | 15 s |
-| The number of workers | `run_tests.py --workers` | the machine's cores |
-| How long after its writing a file of the board is read again regardless | `bin/board.py` `SETTLED_NS` | 2 s |
-| How often the monitor's cost figures read the picked orders again when the board's log has not moved | `monitor/collector/order_costs.py` `AGAIN` | 2 s |
-| What GitHub runs | `.github/workflows/ci.yml` | quick on Python 3.12 for a pull request, with the MCP server's tests on the real server; full on both Pythons on a push to `main` or by hand; history and secrets always |
-
-### Upgrading
-
-Nothing is installed from `v22-dev` until the whole rework has been rehearsed. No agent's file changes, so there is no
-`upgrades/v22.1.toml`. A watcher left running goes on with the code it started with.
-
-**The owner's test server** should call `python3 run_tests.py --workers <n> --json <path>` in place of each suite alone; its
-settings are on his machine. The result file's new fields: `quick`, `quick_passed`, `work`, `slowest`, `over_the_line`.
 
 ## v21.11
 

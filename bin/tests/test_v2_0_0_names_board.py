@@ -420,11 +420,11 @@ class PhasesInOrder(Vault):
 
     def test_the_planner_s_first_phases_the_lists_and_housekeeping_take_them_in_order(self):
         import closing
+        import floor
         import housekeep
-        import plannerinstall
         import unplanned
         self.phases("10", "8b", "9", "8")
-        self.assertEqual(plannerinstall.first_phases(self.load()), ["8", "8b", "9", "10"])
+        self.assertEqual(floor.first_phases(self.load()), ["8", "8b", "9", "10"])
         for n in ("10", "8b", "9", "8"):
             gid = board.add_goal(self.vault, "p%s-pumps" % n, "The pumps", "planner", NOW)["id"]
             board.add_requirement(self.vault, gid, "The pumps shall stop", "planner", NOW)

@@ -73,6 +73,17 @@ class Phases(V.Several):
     def gap(self, n):
         return self.rec().find("gap%d" % n)[1]
 
+    def of_spec(self, tid, rid, at=0):
+        """v2.0.0 (K4): the task's requirement at that place is one the spec has, listed by its ID; its orders cover it so."""
+        with self.board.locked(self.vault):
+            rec = self.rec()
+            r = self.board.requirements(rec.tasks[tid])[at]
+            was = r["id"]
+            r.update(id=rid, text="", spec=True)
+            self.board._save_many(self.vault, rec, [("tasks", rec.tasks[tid])] + [
+                ("orders", dict(o, covers=[rid if c == was else c for c in o["covers"]])) for o in rec.orders.values()
+                if o.get("task") == tid and was in (o.get("covers") or [])], "test", NOW, "set", {})
+
     def cmd(self, who, *args, now=NOW):
         """`factory board <args>` by who ("owner", or an agent's stem). -> what it says; a refusal is raised."""
         config, out = self.config(), []
