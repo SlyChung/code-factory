@@ -236,3 +236,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   each text delivered has a name of its own, so a change order names the text it was written from. The vault's refusal reaches the owner with
   the task gone; the desk's words are taken for a thing the watcher has not seen; its session is recorded before it starts; two documents are
   two rows on the dashboard's list of change orders.
+- 2026-12-30 K2 and K4, the seventh review: 3 findings, all real, fixed; 5 of 70 tests fail on the commit before. One document the tracker
+  will not hand over or close holds up no other; a task that is the owner's to close still brings another text; the notice of a document sent
+  back with its task gone stands until his next document, or a week.

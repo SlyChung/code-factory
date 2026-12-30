@@ -47,6 +47,8 @@ SHOWN = 1500                             # characters of an item's own text that
 AGAIN = 15 * 60                          # seconds before the desk is started again after a session that left work
 KEPT = 30 * 86400                        # a delivery over is remembered this long after it left the tracker's list
 SILENT = 3                               # looks at which one document gets no answer before it is told as unread
+UNHEARD = 7 * 86400                      # the vault's words on a document whose task is gone stand this long in a notice
+READ = 15 * 60                           # and go before that with the next document of his, posted this long after them
 CLOSES = 5                               # a task the tracker will not close is his after this many
 YES, NO = "Deliver it to the vault", "Do not deliver it"
 DOCUMENT = "document.md"
@@ -564,8 +566,10 @@ def look(config, session, clock):
                 continue
             if d["state"] == "refusing":          # no task to put the vault's words on: a notice brings them
                 d.update(state="refused", unheard=now)
-            if d.get("unheard") and now - d["unheard"] <= KEPT:
-                continue
+            if d.get("unheard"):                  # it stands till he posts another document, or a week
+                later = any(o.get("filed") and not o.get("let_in") and o["seen"] > d["unheard"] + READ for o in got["deliveries"].values())
+                if not later and now - d["unheard"] <= UNHEARD:
+                    continue
             if d["state"] in ("taken", "unclosed"):       # its close landed, or he closed it
                 d.update(state="closed", off=True, prior=d["state"] if d["state"] != "unclosed" and not d.get("sent") else None)
             elif d["state"] in ("closed", "declined"):
@@ -685,8 +689,8 @@ def _step(config, session, did, row, clock):
             data = tracker.fetch(config, session, d["id"])
             if not data.strip():
                 raise tracker.Refused("it holds no document")
-        except (tracker.Refused, tracker.Lost) as why:
-            if _silent(config, did, state, d, why):
+        except tracker.Trouble as why:
+            if _theirs(why) or _silent(config, did, state, d, why):
                 raise
             if was in ("refused", "closed", "declined"):       # it is over, until another text is there
                 return None
@@ -719,6 +723,17 @@ def _step(config, session, did, row, clock):
                                                         d["package"] + ".md")):
         _now(config, did, "filed", state="taken", taken=clock())
         return "taken: the vault filed its letter"
+    if state == "unclosed":                       # its task is his to close, and still open: another text there is seen
+        try:
+            there = tracker.fetch(config, session, d["id"])
+        except tracker.Trouble as why:
+            if _theirs(why):
+                raise
+            return None
+        if not there.strip() or hashlib.sha256(there).hexdigest() == d["digest"]:
+            return None
+        new = _another(config, did, "unclosed", "taken")
+        return new and _step(config, session, new, row, clock)
     if state == "taken":
         return _close(config, session, did, d)
     if state == "refusing":
@@ -910,6 +925,12 @@ def held(config):
             for i in _held_documents(config, got, inside=True) if i["choices"]]
 
 
+def _theirs(why):
+    """Whether it is the tracker that does not work, so that the whole pass waits; a call of one delivery refused, whatever
+    the status it is refused with, holds up no other."""
+    return not isinstance(why, (tracker.Refused, tracker.Lost)) and tracker._is_down(why)
+
+
 def _silent(config, did, was, d, why):
     """No answer about this one, and not yet often enough to be this one's fault and not the tracker's: counted."""
     if not tracker._is_down(why) or (d.get("silent") or 0) >= SILENT - 1:
@@ -923,8 +944,8 @@ def _close(config, session, did, d):
     import outgoing
     try:
         there = tracker.fetch(config, session, d["id"])
-    except (tracker.Refused, tracker.Lost) as why:
-        if _silent(config, did, "taken", d, why):
+    except tracker.Trouble as why:
+        if _theirs(why) or _silent(config, did, "taken", d, why):
             raise
         there = b""                               # none there, or none to be read: what was delivered stands
     if there.strip() and hashlib.sha256(there).hexdigest() != d["digest"]:      # what the vault has is not what is there now
@@ -936,7 +957,9 @@ def _close(config, session, did, d):
     more = line + (" It became the change order \"%s\"." % d["made"] if d.get("made") else " The vault has it.")
     try:
         tracker.close(config, session, d["id"], line if outgoing.refusal(config, more) else more)
-    except (tracker.Refused, tracker.Lost) as why:
+    except tracker.Trouble as why:
+        if _theirs(why):
+            raise
         if isinstance(why, tracker.Lost):
             _now(config, did, "taken", sent=True)      # it may be closed: the next list says
         if _silent(config, did, "taken", d, why):
@@ -956,8 +979,10 @@ def _send_back(config, session, did, d):
         try:
             tracker.ask(config, session, op, {"id": d["id"], "line": line})
             said = True
-        except (tracker.Refused, tracker.Lost):
-            pass                                  # he is told by a notice instead; a comment that may be there is not sent twice
+        except tracker.Trouble as why:
+            if _theirs(why):
+                raise
+            # he is told by a notice instead; a comment that may be there is not sent twice
     _now(config, did, "refusing", state="refused", said=said or None)
     return "sent back with the vault's words"
 

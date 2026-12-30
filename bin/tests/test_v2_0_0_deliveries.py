@@ -378,9 +378,58 @@ class TheVaultsWord(Delivered):
         (_, notes), = self.notices()
         self.assertIn("it is a picture", notes)
         self.assertIn("off the tracker's list", notes)
-        self.look(NOW + 40 * 24 * HOUR)
-        self.look(NOW + 40 * 24 * HOUR + LOOK)
+        for m in (0, 1):
+            self.look(NOW + 8 * 24 * HOUR + m * LOOK)
         self.assertEqual(self.notices(), [])
+
+    def test_sent_back_with_its_task_gone_the_notice_goes_with_his_next_document(self):
+        self.task()
+        self.look()
+        self.says("refuse", "d1", "--why", "it is a picture", kind="vault")
+        self.far.tasks[0]["done"] = True
+        self.look(NOW + LOOK)
+        self.look(NOW + LOOK + MIN)
+        self.assertEqual(len(self.notices()), 1)
+        self.task(text="the same in words")
+        for n in (5, 6, 7):
+            self.look(NOW + n * LOOK)
+        self.assertEqual((self.state("d2"), self.notices()), ("filed", []))
+
+    def test_a_task_he_must_close_himself_brings_another_text(self):
+        self.task()
+        self.look()
+        self.says("took", "d1", kind="vault")
+        self.far.fails["finish_task"] = (400, -32602)
+        for n in range(1, 8):
+            self.look(NOW + n * LOOK)
+        self.assertEqual(self.state(), "unclosed")
+        self.far.tasks[0]["notes"] = "at ten, then"
+        self.look(NOW + 8 * LOOK)
+        self.assertEqual((self.state("d2"), len(self.letters())), ("filed", 2))
+
+    def test_one_the_tracker_will_not_hand_over_holds_up_no_other(self):
+        self.task()
+        self.task(text="the second")
+        real = self.D.tracker.fetch
+
+        def fetch(config, session, ref):
+            if ref == "T-1":
+                raise self.D.tracker.Down("it answered HTTP 403", status=403)
+            return real(config, session, ref)
+        with mock.patch.object(self.D.tracker, "fetch", fetch):
+            self.look()
+            self.look(NOW + LOOK)
+        self.assertEqual((self.state(), self.state("d2")), ("unread", "filed"))
+
+    def test_one_the_key_may_not_close_is_his_and_holds_up_no_other(self):
+        self.task()
+        self.look()
+        self.says("took", "d1", kind="vault")
+        self.task(text="the second")
+        with mock.patch.object(self.D.tracker, "close", side_effect=self.D.tracker.Down("it answered HTTP 403", status=403)):
+            for n in range(1, 8):
+                self.look(NOW + n * LOOK)
+        self.assertEqual((self.state(), self.state("d2")), ("unclosed", "filed"))
 
     def test_a_change_order_from_one_is_the_owners(self):
         self.task()
