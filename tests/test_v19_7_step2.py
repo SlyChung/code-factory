@@ -335,7 +335,7 @@ for page, more in (("agents/component/CLAUDE", -49), ("agents/trade/implementati
                    ("agents/trade/test-maker", 37), ("method/how-the-factory-works", 35), ("method/inspection", 33), ("method/the-loop", 18)):
     LATER_WORDS.setdefault(page + ".md", []).append(("v2.0.0 part 2, K3", more))
 # v2.0.0 (part 2, K2): an environment is no setup of a goal's
-for page, more in (("spec-system", -2), ("working-with-the-owner", 22)):
+for page, more in (("spec-system", -1), ("working-with-the-owner", 22)):
     LATER_WORDS.setdefault("method/%s.md" % page, []).append(("v2.0.0 part 2, K2", more))
 for page, more in (("how-the-factory-works", 28), ("the-loop", 27)):          # a library is no run request
     LATER_WORDS.setdefault("method/%s.md" % page, []).append(("v2.0.0 part 2, K2", more))

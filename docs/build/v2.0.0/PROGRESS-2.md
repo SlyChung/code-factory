@@ -236,3 +236,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30, K2, review 37: 5 findings, all fixed (9 fence checks for each of two agents, failing before the fixes). Whether inline code
   starts a process decides only whether an install in one of its strings is one, never what the lane rules read. A throwaway environment's
   own `python -m pip`, its uninstall, and `uv pip` that names its python pass as its pip does.
+- 2026-12-30, K2 and K3, review 38: clear.
+- 2026-12-30, K2 and K3, the full run after it: 11,474 run, 11,468 passed, 1 failed, 5 skipped. `method/spec-system.md` had lost the command
+  a library is asked for with, when it was cut to its cap; it is back, in four words.

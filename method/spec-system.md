@@ -189,7 +189,7 @@ setup::
   task is done; `accomplished` when the owner signs it off.
 - **The kit opens a goal** in an open phase once the goals it comes after are accomplished and no gap at goal or
   task level holds it (`method/working-with-the-owner.md`).
-- `setup::` lists what the goal's repositories need on the machine, one item each, never a library:
+- `setup::` lists what the goal's repositories need on the machine, never a library (`factory board add version`):
   `- unit: <name> · <repository>`, `- crontab: <block> · <repository>`,
   `- promotion: <ENV> · <repository>`, and `- owner: <what the owner does> · <a short id>` for a step no command does,
   ticked `· done <date>`; else `setup:: none`. The trades file the rest in two
