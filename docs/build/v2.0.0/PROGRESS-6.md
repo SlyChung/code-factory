@@ -390,3 +390,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   no file while that cannot be told; nothing in the mail folder can be closed; `*` and `?` are refused in a closed path, brackets are letters. A report is held against every text of a neighbour's
   settings, and waits while they cannot be read. `$'...'` is read as the path in it. Of two environments of one name the one conda would take is looked at. A plan is asked what the installer refuses
   in the settings (`fleetkit.settings_refusals`, `same_seal`).
+- 2026-12-31 part 6, K2: the merge's sixth review, 8 findings. A closed folder with a blank, a bracket or a brace in its name is looked for as that name, wherever a variable or a loop gives it
+  (`reach.odd_name`); `$'...'` in the middle of a word is read too; the Glob tool's pattern is followed through a link before its `**`; a pattern in `[reach] closed` that matches something on the
+  disk is refused, and one that names a folder not there is a name; a neighbour whose settings file is gone holds no report up; a room the kit made an environment for is looked at in that folder.

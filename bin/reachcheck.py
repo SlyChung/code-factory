@@ -282,7 +282,7 @@ def look(config, kit=None, home=None, cron=cron_lines):
         env = config.env_name(stem)
         if env and env not in done:
             done.add(env)
-            prefix = fleetagent.conda_folders().get(env) or os.path.join(config.at_root(config.ops["conda_envs_dir"]), env)
+            prefix = a["env"] != "auto" and fleetagent.conda_folders().get(env) or os.path.join(config.at_root(config.ops["conda_envs_dir"]), env)
             where = "the environment %s" % env
             if not os.path.isdir(prefix):
                 seen.blind.append("%s is not there: nothing in it is looked at (%s)" % (where, prefix))

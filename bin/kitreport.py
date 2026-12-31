@@ -103,6 +103,17 @@ def in_the_settings(value):
         yield from (word for word in [value.strip()] + value.split("/") if re.search(r"[^\W\d]", word))
 
 
+def gone(path):
+    """Whether a file is not there any more, or was never named."""
+    try:
+        os.stat(path or "")
+    except (FileNotFoundError, NotADirectoryError, TypeError):
+        return True
+    except OSError:
+        pass
+    return False
+
+
 def another_s(config, add, out):
     """What names another factory of this machine: what is closed to this one is told by it (hooks/reach.py, bin/together.py)."""
     try:
@@ -113,7 +124,7 @@ def another_s(config, add, out):
     what = "a name of another factory on this machine"
     for slug, entry in there:
         data = reach.settings_of(entry)
-        if not data and os.path.isdir(entry["root"]):         # its names are in there: perhaps it can be read by the next time
+        if not data and not gone(entry.get("config")):       # its names are in there: perhaps it can be read by the next time
             raise CannotTell("the settings of another factory on this machine cannot be read")
         prefix, sessions = reach.session_names(slug, data)
         for word in [slug, os.path.basename(os.path.normpath(entry["root"])), prefix] + list(in_the_settings(data)):

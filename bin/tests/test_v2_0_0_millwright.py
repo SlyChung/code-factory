@@ -798,6 +798,8 @@ class TheReport(R.Base):
         with open(os.path.join(there, "factory.toml"), "a") as h:
             h.write("[")
         self.assertRaises(kitreport.CannotTell, kitreport.refusal, c, "brakk-planner is up", self.kit)
+        os.remove(os.path.join(there, "factory.toml"))
+        self.assertIsNone(kitreport.refusal(c, "the planner of another factory is up", self.kit), "nor does one whose folder was kept")
         shutil.rmtree(there)
         self.assertIsNone(kitreport.refusal(c, "the planner of another factory is up", self.kit), "one gone from the disk holds no report up for ever")
         with open(registry, "w") as h:

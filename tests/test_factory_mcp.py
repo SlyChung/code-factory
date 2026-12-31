@@ -295,6 +295,7 @@ class FileRootTests(Mailroom):
             with open(path, "w") as h:
                 h.write("CLOSEDWORD\n")
         os.symlink(os.path.join(self.root, "stock", "old"), os.path.join(self.root, "stock", "way"))
+        os.symlink("round", os.path.join(self.root, "vault", "round"))         # Path.resolve raises on it before Python 3.13
         with open(self.toml, "a") as h:
             h.write('\n[reach]\nclosed = ["stock/old", "vault/old"]\n')
         m = self.m = self.load({"projects": {"toyworks": {"factory": self.toml, "file_roots": {

@@ -145,6 +145,7 @@ SEARCHES = (                              # all of the room
 )
 OPENED = SEARCHES + (
     "cat $'../../other/shop/a.md'", 'cat $"../../other/shop/a.md"',             # the merge's fifth: the shell's other quotes
+    "cat ../../other$'/shop/a.md'", 'echo hi >../../other$"/x"', "D=../../other; cat $D$'/shop/a.md'",
     'python3 -c "import glob; print(glob.glob(\'**/*.py\', recursive=True))"', 'node -e "glob(\'**/*.ts\')"', 'D=$(echo ../../other); ls $D',
     'F=$(echo ../../other/shop/a.md); cat $F', 'cat $(echo ../../other/shop/a.md)',
     "for f in $(printf '%s\\n' ../../other/shop/a.md); do cat $f; done", 'python3 manage.py runserver 9471', 'npx serve -l 9471 till',
@@ -280,6 +281,31 @@ class EachCommandInEachSetting(unittest.TestCase):
         for command in OPENED:
             with self.subTest(command=command):
                 self.assertEqual(self.judged(command.replace("{top}", self.top)) is None, command in INSIDE)
+
+    def test_a_closed_folder_with_an_odd_name(self):
+        for name in ("s[1]", "my store", "a{b,c}", "x (old)", "in [a] b"):
+            there = os.path.join(self.top, "nas", name)
+            os.makedirs(os.path.join(there, "shop"))
+            os.makedirs(os.path.join(self.room, "till", name), exist_ok=True)
+            self.reach.paths = [(there, "closed")]
+            for command, refused in (('F="../../nas/%s/a.md"; python3 x.py "$F"', True), ('D="../../nas/%s"; cat "$D/a.md"', True), ('D=../../nas; ls "$D/%s"', True),
+                                     ('for d in "../../nas/%s"; do ls "$d"; done', True), ('for f in "../../nas/%s"/*; do cat "$f"; done', True),
+                                     ('cat "../../nas/%s/a.md"', True), ('cd ../../nas; D="%s"; ls "$D"', True), ('ls "$X/%s"', True), ("ls '" + self.top + "/nas/%s'", True),
+                                     ('F="till/%s/a.md"; python3 x.py "$F"', False), ('cat "till/%s/a.md"', False), ('D=till; ls "$D/%s"', False),
+                                     ('ls "$PWD/till/%s"', False), ('git commit -m "%s is read"', False)):
+                with self.subTest(command=command % name):
+                    self.assertEqual(self.judged(command % name) is not None, refused, self.judged(command % name))
+
+    def test_the_glob_tool_and_a_link_before_the_stars(self):
+        base = os.path.join(self.room, "till")
+        os.makedirs(os.path.join(base, "more"))
+        os.symlink(os.path.join(self.top, "other"), os.path.join(base, "link_out"))
+        os.symlink(self.top, os.path.join(base, "link_up"))
+        open(os.path.join(self.top, "other", "shop", "a.md"), "w").close()
+        for pattern in ("link_*/shop/*.md", "link_o*/**/*.md", "link_o*/**", "link_o*/shop/**", "{link_out,x}/**", "link_u*/**"):
+            with self.subTest(pattern=pattern):
+                self.assertIsNotNone(reach.glob_tool(self.reach, base, pattern))
+        self.assertIsNone(reach.glob_tool(self.reach, base, "mor*/**/*.md"))
 
     def test_a_link_below_where_it_runs(self):
         os.symlink(os.path.join(self.top, "other"), os.path.join(self.room, "till", "lk"))

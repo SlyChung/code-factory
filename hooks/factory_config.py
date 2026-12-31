@@ -14,6 +14,7 @@ orchestrator is retired; a table that still names one is read into `retired`, ne
 Where the file is: $FACTORY_TOML if set, else `factory.toml` beside the kit (the kit is this file's
 parent's parent). Paths inside it are relative to `project.root` unless absolute; `~` expands.
 """
+import glob
 import os
 import json
 import re
@@ -600,6 +601,17 @@ def subagent_source(kind, name):
     when the type shares it (the inspector's scout)."""
     own = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "agents", kind, name + ".md")
     return "%s/%s.md" % (kind if os.path.isfile(own) else "trade", name)
+
+
+def braces(text):
+    """Each path a shell would read in one with {a,b} in it, a thousand at most; one with none is itself."""
+    out = [text]
+    for _ in range(9):
+        now = [t[:m.start()] + one + t[m.end():] for t in out for m in [re.search(r"\{([^{}]*,[^{}]*)\}", t)] if m for one in m.group(1).split(",")]
+        if not now:
+            break
+        out = now[:1000]
+    return out
 
 
 def _gate_number(value):
@@ -1340,8 +1352,9 @@ class Config:
         unset = [p for p, at in zip(closed, out) if "$" in at]
         if unset:                                 # it would close a folder of that very name, and nothing else
             raise ConfigError("%s: reach.closed names %s, and that variable is not set here: write the path out" % (self.path, ", ".join(unset)))
-        wild = [p for p in closed if re.search(r"[*?]", p)]
-        if wild:                                  # a path is compared letter by letter; [2019] may well be in a folder's name
+        wild = [p for p, at in zip(closed, out) if re.search(r"[*?]", p) or not os.path.lexists(at) and any(
+            glob.glob(one) for one in braces(at) if one != at or "[" in at)]
+        if wild:                                  # a path is compared letter by letter; [2019] may well be in the name of a folder, here or not
             raise ConfigError("%s: reach.closed names %s: a closed path has no wildcard, so name each folder, or the one that holds them" % (
                 self.path, ", ".join(wild)))
         for name, folder in self.mcp["file_roots"].items():

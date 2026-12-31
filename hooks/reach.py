@@ -725,6 +725,25 @@ def may_be(reach, begun):
         reach.holding(p) or reach.held_below(p) for p in map(os.path.realpath, links))
 
 
+def odd_name(reach, bare, folders, given):
+    """Why a text names a closed folder with a blank, a bracket or a brace in its name, or None: such a name is no one word once its
+    quotes are gone, nor is it a pattern, so it is looked for as it is and read from where the command runs."""
+    for closed, what in reach.paths:
+        parts = closed.split(os.sep)
+        odd = [n for n, part in enumerate(parts) if re.search(r"[\s\[\]{}()&;|<>$]", part)]
+        if not odd:
+            continue
+        tail = os.sep.join(parts[odd[0]:odd[-1] + 1])
+        for m in re.finditer(r"(?:^|(?<=[\s/=:,;&|(<>]))" + re.escape(tail) + END, bare):
+            before = re.search(r"[^\s=:,;&|()<>]*$", bare[max(0, m.start() - 300):m.start()]).group(0)
+            for said in filled(before, given):
+                lost = re.search(r"[$*?`]", re.sub(PWDS, "", said))
+                if lost or any(reach.holding(p) or reach.held_below(p) for f in folders for said_there in [re.sub(PWDS, lambda _: f, said)]
+                               for p in [os.path.realpath(os.path.join(f, said_there + tail))]):
+                    return "%s%s may be in %s, %s" % (before, tail, closed, what)
+    return None
+
+
 def filled(word, given):
     """A word with its variables put in, one for each value the command gives them (FILLED at most)."""
     out = [word]
@@ -809,7 +828,7 @@ def text_refusal(reach, command, folders, home, scan=None, expand=None):
 
 def written_out(text, home):
     """A command's text without its quotes, each ~ and $HOME as the folder it is, and a bare cd as the one home it is."""
-    text = re.sub(r"['\"\\]", "", re.sub(r"(?<![\w$])\$(?=['\"][^'\"])", "", text))         # $'a/b' is a/b
+    text = re.sub(r"['\"\\]", "", re.sub(r"\$(?=['\"])", "", text))         # $'a/b' is a/b, and x$'/b' x/b
     text = re.sub(r"(?:(?<=^)|(?<=[;&|(\n])|(?<=\bdo )|(?<=\bthen ))(\s*)cd(?=\s*(?:$|[;&|)\n]))", lambda m: "%scd %s" % (m.group(1), home), text)
     text = re.sub(r"(?<![\w$])~(?=/|\s|$|[;&|)])|\$\{HOME\}|\$HOME\b", lambda m: home, text)
     text = re.sub(r"(?<![\w$/.~])~([+-])(?=/|\s|$|[;&|)])", lambda m: "$PWD" if m.group(1) == "+" else "$OLDPWD", text)
@@ -838,6 +857,9 @@ def judged(reach, command, folders, home, scan, expand):
         given[name] = given.get(name, []) + [printed(written_out(v, home), "*") for v in some]
     listed = [v for some in given.values() for v in some if "/" in v]             # what a loop lists, used or not
     given = {k: v for k, v in given.items() if re.search(r"\$\{?%s\b" % k, said_here)}
+    why = odd_name(reach, bare, folders, given)
+    if why:
+        return why
     whole = [v for w in dict.fromkeys(CUTS.split(bare)) if w for v in filled(w, given)]
     as_written = set(bare.split()) | set(CUTS.split(bare))
     unknown = {re.sub("(" + PWDS + ")|" + UNKNOWN.pattern, lambda m: m.group(0) if m.group(1) else "*", v)
@@ -1153,4 +1175,9 @@ def glob_tool(reach, base, pattern):
             return path_refusal(reach, start) or glob_refusal(reach, pattern, os.path.join(base, pattern))
         except TooWide as problem:
             return "what it names cannot all be judged: %s" % problem
-    return path_refusal(reach, start, recursive=True)
+    first = re.sub(r"\{[^{}]*\}", "*", pattern).split("**")[0].rstrip("/")
+    try:                                                     # a link that a name before the ** is leads out of `start`
+        return path_refusal(reach, start, recursive=True) or any(c in first for c in "*?[") and next(
+            (why for got in on_disk(pattern, os.path.join(base, first)) for why in [path_refusal(reach, got, True)] if why), None) or None
+    except TooWide as problem:
+        return "what it names cannot all be judged: %s" % problem

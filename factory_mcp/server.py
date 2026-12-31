@@ -508,7 +508,7 @@ def _hidden(v: Path, f: Path, p: Project) -> bool:
     if any(part.startswith(".") for part in rel.parts):     # .obsidian, .git, .trash
         return True
     r = rel.as_posix()
-    return any(fnmatch.fnmatchcase(r, g) for g in p.vault_exclude) or _closed(p, f.resolve())
+    return any(fnmatch.fnmatchcase(r, g) for g in p.vault_exclude) or _closed(p, Path(os.path.realpath(f)))
 
 
 def _vault_files(v: Path, p: Project, under: Path):

@@ -180,7 +180,9 @@ class ThePlan(Base):
         factory_config.Config(dict(plan.config.raw, reach={"closed": ["/mnt/nas/store [2019]"]}), plan.toml)       # not there now: unmounted
         with self.assertRaisesRegex(factory_config.ConfigError, "in the mail folder"):
             factory_config.Config(dict(plan.config.raw, reach={"closed": [os.path.join(plan.config.correspondence, "owner", "private")]}), plan.toml)
-        for closed in ("/srv/old-*", "/srv/old-?"):
+        for name in ("old-a", "old-b"):
+            os.makedirs(os.path.join(self.tmp, name))
+        for closed in ("/srv/old-*", "/srv/old-?", self.tmp + "/old-[ab]", self.tmp + "/{old-a,x}", self.tmp + "/old-{x,{y,a}}"):
             with self.assertRaisesRegex(factory_config.ConfigError, "no wildcard"):
                 factory_config.Config(dict(plan.config.raw, reach={"closed": [closed]}), plan.toml)
         for served, fits in (("/srv/old/store", False), ("/srv/old", False), ("/srv", True), ("/srv/older", True)):
@@ -1326,10 +1328,12 @@ class TheReach(Base):
 
     def test_an_environment_is_where_conda_says(self):
         import fleetagent
-        env = os.path.join(self.tmp, "elsewhere", self.made.env_name("shop"))
+        env = os.path.join(self.tmp, "elsewhere", "mine")
         self.put(os.path.join(env, "lib", "site-packages", "old.pth"), self.closed + "/lib\n")
-        with mock.patch.object(fleetagent, "conda_folders", lambda: {self.made.env_name("shop"): env}):
-            self.assertIn(env, " ".join(self.found()[0]))
+        for own in ("mine", "auto"):               # one the kit made is started by its folder, whatever conda has under that name
+            self.made.agents["shop"]["env"] = own
+            with mock.patch.object(fleetagent, "conda_folders", lambda: {self.made.env_name("shop"): env}):
+                self.assertEqual(env in " ".join(self.found()[0]), own == "mine", own)
 
     def test_what_is_closed_in_a_room_is_not_opened(self):
         old = os.path.join(self.shop, "old")
