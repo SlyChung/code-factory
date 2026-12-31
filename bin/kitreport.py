@@ -69,7 +69,8 @@ def on_the_board(config):
     """(a word, what it names) of the board's own files: agents and repositories the settings may name no more (`factory retire`), and libraries
     asked for, made or not. A file that cannot be read is passed over: it may be the very fault that a report tells."""
     record = os.path.join(glob.escape(config.vault_dir), "Board", "record")
-    for path in glob.glob(os.path.join(record, "orders", "*.json")) + glob.glob(os.path.join(record, "tasks", "*.json")):
+    for path in glob.glob(os.path.join(record, "orders", "*.json")) + glob.glob(
+            os.path.join(record, "tasks", "*.json")) + glob.glob(os.path.join(record, "versions", "*.json")):
         try:
             with open(path, encoding="utf-8") as h:
                 item = json.load(h)
@@ -79,6 +80,9 @@ def on_the_board(config):
             yield (change or {}).get("space"), "a space's name"
             yield item.get("agent"), "an agent's name"
             yield os.path.basename(str(item.get("repo") or "")), "a repository's name"
+            for repo in item.get("repositories") or ():         # a signed version's
+                for folder in str(repo["path"]).split("/"):
+                    yield folder, "a repository's name"
             yield str((item.get("front") or {}).get("component") or "").strip("[]"), "a repository's name"
         except (OSError, ValueError, AttributeError, KeyError, TypeError):
             continue
@@ -105,8 +109,8 @@ def names(config):
     out = {}
 
     def add(value, what):
-        for word in [str(value or "")] + re.split(r"[\s_/-]+", str(value or "")):
-            word = word.strip(" \t\n_/-")         # a prefix, store_: the word alone is what is looked for, here and in the kit
+        for word in [str(value or "")] + re.split(r"[\W_]+", str(value or "")):
+            word = re.sub(r"^[\W_]+|[\W_]+$", "", word)       # a prefix, store_: the word alone is what is looked for, here and in the kit
             if len(word) >= SHORTEST and not word.isdigit():
                 out.setdefault(word.lower(), what)
 
@@ -141,7 +145,7 @@ def names(config):
     for at in [urllib.parse.urlsplit(str(config.tracker.get("url") or "")).hostname, config.monitor.get("public_host")] + list(
             config.mcp.get("public_hosts") or ()):
         at = re.sub(r":(?:\d+|\*)$", "", str(at or "")).lower()
-        if re.search(r"\.[a-z][\w-]*$", at):      # an address in numbers is one of SHAPES
+        if re.search(r"(?:^|\.)[a-z][\w-]*$", at):          # an address in numbers is one of SHAPES
             for host in (at, at.split(".", 1)[1]) if at.count(".") > 1 else (at,):         # and its domain, whatever it ends in
                 out.setdefault(host, HOST)
     for name in own_libraries(config):

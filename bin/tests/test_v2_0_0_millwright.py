@@ -723,7 +723,7 @@ class TheReport(R.Base):
         with open(self.toml) as h:
             text = h.read()
         with open(self.toml, "w") as h:
-            h.write(text.replace('name = "Toyworks"', 'name = "Pelican"').replace('name = "Owner"', 'name = "Quillon Marsh"'))
+            h.write(text.replace('name = "Toyworks"', 'name = "Pelican"').replace('name = "Owner"', 'name = "Marsh, Quillon"'))
         def config():
             c = R.Base.config(self)
             c.agents["builders"]["env"], c.launcher["session_prefix"], c.naming["env_prefix"] = "marshfen-gis", "brakk-", "store_"
@@ -733,7 +733,7 @@ class TheReport(R.Base):
             c.agents["builders"]["aliases"], c.retired = ["peltfolk"], {"marrowmen": {"aliases": ["oldmarrow"], "mailbox": "hides_desk"}}
             return c
         self.config = config
-        for said in ("the pelican's trade", "the floor pass fails on pelicandb", "for Quillon", "see /%s/someone/x" % "home", "ask a.person@mail.test", "at 10.2.3.4",
+        for said in ("the pelican's trade", "the floor pass fails on pelicandb", "for Quillon", "ask Marsh", "see /%s/someone/x" % "home", "ask a.person@mail.test", "at 10.2.3.4",
                      "https://internal.site/x", "cannot read /data/bigclient/patients.csv", "see /opt/bigclient-data/ledger.db",
                      "at ~/bigclient/x", "db1.bigclient.internal is down", "from git@bigclient:repo", "at fe80::12ab:1",
                      "the board marks ^ledger-invoice-export-r2 met again", "p3-pelt-ledger stays open", "p3-t4-invoices is done", "it drops p3-2fa-login", "wo27-2fa-login waits",
@@ -756,6 +756,8 @@ class TheReport(R.Base):
                 self.assertIsNotNone(self.refusal(said))
         self.assertIsNone(self.refusal(r'+    self.assertRegex(said, r"\d\d:\d\dZ") in the store'), "a word of the kit's own, though a prefix")
         c = R.Base.config(self)
+        c.tracker["url"] = "https://hutch01:8443/mcp"
+        self.assertIsNotNone(kitreport.refusal(c, "the pass on hutch01 is refused", self.kit))
         c.tracker["url"] = "http://10.0.0.5/mcp"
         self.assertIsNone(kitreport.refusal(c, "+    time.sleep(0.05)", self.kit))
         self.assertIsNone(self.refusal(r'+    x = "try:\\npass\\nprint(1)"'))
@@ -806,8 +808,11 @@ class TheReport(R.Base):
             json.dump({"front": {"component": "tannery-store"}}, h)
         with open(os.path.join(orders, "c.json"), "w") as h:
             json.dump({"kind": "merge", "agent": "bristlers", "repo": "tannery-app", "change": {"libraries": {}, "space": "brinevat"}}, h)
+        os.makedirs(os.path.join(os.path.dirname(orders), "versions"))
+        with open(os.path.join(os.path.dirname(orders), "versions", "a.json"), "w") as h:
+            json.dump({"repositories": [{"path": "trades/vumblex"}]}, h)
         os.makedirs(os.path.join(self.config().correspondence, self.config().layout["frozen"], "hoofmen"))
-        for said in ("it still shows bristlers", "from tannery-store", "in tannery_app", "mail of hoofmen", "from brinevat"):
+        for said in ("it still shows bristlers", "from tannery-store", "in tannery_app", "mail of hoofmen", "from brinevat", "no tag in vumblex"):
             self.assertIn("name", self.refusal(said) or "", said)
         for more in ({}, {"side_effect": ValueError("damaged")}):
             with mock.patch.object(versions, "in_use", **more or {"wraps": versions.in_use}):

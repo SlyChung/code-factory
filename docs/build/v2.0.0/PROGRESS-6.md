@@ -196,3 +196,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   the way to a repository, and an owner's `factory down` typed while a restart of the whole factory is looked at ends it.
 - 2026-12-31 part 6, K1: the merge's twentieth review, 5 findings, all fixed, each with its test: a report is held against every key and text of `factory.toml`, not a list of some,
   and against each folder outside the project's own too; a server's address is matched as written, a script's line ends are no share, and conda's own failure is told as that.
+- 2026-12-31 part 6, K1: the merge's twenty-first review, 3 findings, all fixed, each with its test: a report is refused for a server's name of one word, for each word of a name
+  whatever sign stands beside it, and for a repository that only a signed version still names.
