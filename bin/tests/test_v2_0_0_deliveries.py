@@ -1161,6 +1161,22 @@ class AnotherAgents(Delivered):
                 self.look(NOW + 33 * 24 * 60 * MIN + n * LOOK)
             self.assertEqual(len(self.letters()), 2)
 
+    def test_the_rooms_are_searched_for_secrets_once_a_look_and_only_for_what_is_told(self):
+        import outgoing
+        for n in range(4):
+            self.task(text="document %d" % n, title="Number %d" % n)
+        self.look()
+        for n in range(1, 5):
+            self.says("took", "d%d" % n, kind="vault")
+        self.look(NOW + LOOK)
+        for held in (0, 3):
+            for n in range(held):
+                self.task(text="other %d" % n, title="Other %d" % n, by="Al Other")
+            self.look(NOW + (2 + held) * LOOK)
+            with self.subTest(held=held), mock.patch.object(outgoing, "secret_files", wraps=outgoing.secret_files) as walks:
+                self.assertEqual(len(self.D._held_documents(self.config(), self.D.read(self.config()))), held)
+                self.assertEqual(walks.call_count, 1 if held else 0)
+
     def test_the_kits_own_notices_in_a_wide_list_are_no_documents(self):
         self.desk_table = ""
         for by, answer, title in (("Sam Shopkeeper", True, "{{title}}"), ("kit", True, "{{title}}"), ("Sam Shopkeeper", False, "{{title}}"),

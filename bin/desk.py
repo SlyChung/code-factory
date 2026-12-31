@@ -162,38 +162,46 @@ def _held_documents(config, got, inside=False):
         d["fits"] = {k: v for k, v in was.items() if k in (d["title"], d["by"], "")}
         d["fits"][text] = not why
         return not why
+    told = {did: d for did, d in got["deliveries"].items() if d["state"] in ("held", "unread", "unclosed") or d["state"] == "refused" and not d.get("said")}
+    if told and tracker._delivers(config):
+        with outgoing.one_look():
+            return [i for did, d in told.items() for i in _held(config, did, d, fits)]
+    return []
+
+
+def _held(config, did, d, fits):
+    """What the owner is told of one delivery -> [the item]."""
     out = []
-    for did, d in got["deliveries"].items() if tracker._delivers(config) else ():
-        about = "\"%s\"" % (_short(d["title"]) or "no title") if fits(d, d["title"] or "") else "A document whose title stays in the factory"
-        if not d["by"]:
-            about += ", from someone your tracker does not name"
-        elif fits(d, d["by"]):
-            about += ", posted by %s" % _short(d["by"])
-        else:
-            about += ", posted by you" if d["state"] != "held" and d.get("own") else ", posted by someone (the task says who)"
-        if d["state"] == "held" and d["by"]:      # a name may look like the owner's and not be it
-            about += ", a name that is not in tracker.owners"
-        if d["state"] == "held":
-            out.append(_item("delivery " + did, "delivery", did, "%s, waits%s. It goes to the vault as a request of yours for the spec "
-                             "only if you say so." % (about, ", changed since you were asked" if d.get("changed") else ""), plain=True,
-                             mark=d["mark"], choices=[YES, NO], where="%sin your own terminal: factory desk accept %s %s (or decline)" % (
-                                 "on the factory's dashboard, or " if _dashboard(config) else "", did, d["mark"]), title="A document for the vault waits for your word"))
-        elif d["state"] == "unread" and d.get("unheard"):
-            out.append(_item("delivery " + did, "delivery", did, "%s, was delivered, but its letter was taken out of the vault's mailbox unread, "
-                             "and the kit's own copy is gone too. Post it again, and it is delivered." % about, plain=True,
-                             where="on a task of its own: the one it came on is off the tracker's list", title="A document did not reach the vault"))
-        elif d["state"] == "unread":
-            out.append(_item("delivery " + did, "delivery", did, "%s, could not be taken whole: %s. It was not delivered; the kit "
-                             "looks at it again." % (about, d.get("why")), plain=True, where="on the task itself",
-                             title="A document for the vault cannot be read"))
-        elif d["state"] == "refused" and not d.get("said"):
-            out.append(_item("delivery " + did, "delivery", did, "%s, went to the vault, which cannot use its form: %s" % (about, d["words"]),
-                             plain=True, where="on a task of its own, changed: the one it came on is off the tracker's list" if d.get("unheard") else
-                             "on the task itself: change the document there, and it is delivered again",
-                             title="The vault sent a document back"))
-        elif d["state"] == "unclosed":
-            out.append(_item("delivery " + did, "delivery", did, "%s, is with the vault, and your tracker does not close its task: %s" % (
-                about, d.get("why")), plain=True, where="on the task itself: it is yours to close", title="A delivered document's task is still open"))
+    about = "\"%s\"" % (_short(d["title"]) or "no title") if fits(d, d["title"] or "") else "A document whose title stays in the factory"
+    if not d["by"]:
+        about += ", from someone your tracker does not name"
+    elif fits(d, d["by"]):
+        about += ", posted by %s" % _short(d["by"])
+    else:
+        about += ", posted by you" if d["state"] != "held" and d.get("own") else ", posted by someone (the task says who)"
+    if d["state"] == "held" and d["by"]:      # a name may look like the owner's and not be it
+        about += ", a name that is not in tracker.owners"
+    if d["state"] == "held":
+        out.append(_item("delivery " + did, "delivery", did, "%s, waits%s. It goes to the vault as a request of yours for the spec "
+                         "only if you say so." % (about, ", changed since you were asked" if d.get("changed") else ""), plain=True,
+                         mark=d["mark"], choices=[YES, NO], where="%sin your own terminal: factory desk accept %s %s (or decline)" % (
+                             "on the factory's dashboard, or " if _dashboard(config) else "", did, d["mark"]), title="A document for the vault waits for your word"))
+    elif d["state"] == "unread" and d.get("unheard"):
+        out.append(_item("delivery " + did, "delivery", did, "%s, was delivered, but its letter was taken out of the vault's mailbox unread, "
+                         "and the kit's own copy is gone too. Post it again, and it is delivered." % about, plain=True,
+                         where="on a task of its own: the one it came on is off the tracker's list", title="A document did not reach the vault"))
+    elif d["state"] == "unread":
+        out.append(_item("delivery " + did, "delivery", did, "%s, could not be taken whole: %s. It was not delivered; the kit "
+                         "looks at it again." % (about, d.get("why")), plain=True, where="on the task itself",
+                         title="A document for the vault cannot be read"))
+    elif d["state"] == "refused" and not d.get("said"):
+        out.append(_item("delivery " + did, "delivery", did, "%s, went to the vault, which cannot use its form: %s" % (about, d["words"]),
+                         plain=True, where="on a task of its own, changed: the one it came on is off the tracker's list" if d.get("unheard") else
+                         "on the task itself: change the document there, and it is delivered again",
+                         title="The vault sent a document back"))
+    elif d["state"] == "unclosed":
+        out.append(_item("delivery " + did, "delivery", did, "%s, is with the vault, and your tracker does not close its task: %s" % (
+            about, d.get("why")), plain=True, where="on the task itself: it is yours to close", title="A delivered document's task is still open"))
     return out
 
 
