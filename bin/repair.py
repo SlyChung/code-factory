@@ -101,6 +101,7 @@ NEVER = (
     ("bin/inspections.py", "what is inspected and how, and which paths the scan of a merge lets through"),
     ("bin/housekeep.py", "which of the housekeeping's commits are merged, with no order and no inspection"),
     ("bin/copies.py", "what an order's own copy is, and what a run in it may reach"),
+    ("testing/", "what every space's tests run with, which says whether they passed"),
     ("bin/witness/", "what tells where a run in an order's copy loaded its code from"),
     ("bin/pushing.py", "what pushes a space's branch, and a command that is the owner's alone"),
     ("bin/fleet-push", "a command that runs as root"),
@@ -145,7 +146,8 @@ SENSITIVE = re.compile(r"\b(?:gate_is_shut|gate_shut|usage_gate|starts_held|pace
                        r"_guard|_login|_allowed_host|_public|_origins|_secure|_protected|"
                        r"_unauthorized|secret|_never|_served|may_act_as|compare_digest|\w+_refused|\w+_refusal|_device_post|token_matches|cookie_values|announce_login|devices_path|front_door|FrontDoor|Settled|answered_by|settled_by|gap_section_limit|_settle\(vault|_approve|signed_by|closing_items|owner_mailbox|anyway|file_letter|owner_sender|edit_config)\b|\b(?:may_sign|resolve_static|SECRET_RE|reads_as_secret|LONG_RE|ADDRESS_RE)\b|\bclosing\.[A-Z_]+\s*=|\bdef\s+(?:mine|caller|may_\w+|refus\w+)\b|CLAUDECODE|CLAUDE_CODE_|"
                        r"[\"'](?:owners?|approved)[\"']|\bdef\s+opening\b|\bconfig\.owner\b|\bconfig\.(?:gate|halt|repair|tracker|versions)\b|\b(?:spaces|copies|order_copies)\.\w+\s*=(?!=)|\bsetattr\(\s*(?:spaces|copies|order_copies)\b|"
-                       r"\b(?:scan_allows|own_copies|push_bin|sudoers_dir|dispatch_dir)\b|\[[\"']may[\"']\]|"
+                       r"\b(?:scan_allows|own_copies|push_bin|sudoers_dir|dispatch_dir)\b|"
+                       r"\b(?:MOVES|MOVED_BY|_move|_order_change|orders_done)\b|[\"']confirmed[\"']|\[[\"']may[\"']\]|"
                        r"\bfrom\s+(?:" + _MODULES + r")\s+import\b|"
                        r"\bimport\s+(?:[\w.]+(?:\s+as\s+\w+)?\s*,\s*)*(?:" + _MODULES + r")\b|"
                        r"\b(?:import_module|__import__)\s*\(\s*[\"'](?:" + _MODULES + r")\b|"

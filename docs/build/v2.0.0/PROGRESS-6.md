@@ -245,3 +245,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   repair's test names neither `sudo` nor the helper. No merge and no push begins while the kit's files change, and each reads every module it can come to as it begins (`restarts.read_whole`), so none runs on a file still
   under test, nor half on older ones. What the merges and pushes go by is off limits to a repair, `inspections.py` and `housekeep.py` too, as is setting anything in `copies`. The timer that brings the factory back after
   the machine stopped keeps the proxy and the certificates the owner's shell had, except a proxy with a password in it: that one is the owner's to set where the machine starts.
+- 2026-12-31 part 6, K1: the second review of that merge, 7 findings, all fixed, 12 checks of 7 tests failing on the code before. Off limits to a repair too: what makes an order confirmed (`board.MOVES` and what asks it) and
+  `testing/`, which says of every suite whether it passed. The push helper tells a repair's tests by the process that runs them, which what a test leaves behind comes back to, and goes on where root may not read another's
+  environment. A kit that cannot be made whole is on Health as what the merges and pushes wait for. No proxy with an `@` in it is kept. A merge and a push read the hooks' and the monitor's modules as they begin too.

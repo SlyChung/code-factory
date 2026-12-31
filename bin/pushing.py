@@ -722,7 +722,15 @@ def main(argv):
     if argv[1] not in wanted(config):
         return 0
     import restarts
-    why = restarts.read_whole(config, "pushing")
+    try:
+        why = restarts.read_whole(config, "pushing")
+    except Exception as problem:                 # the watcher's next look would say the same: Health has it
+        with only_one(config, argv[1]) as mine:
+            if mine:
+                tip = next((t for n, t, _ in owed(config, read_state(config)) if n == argv[1]), None)
+                _failed(config, argv[1], tip, "%s: %s" % (type(problem).__name__, problem), time.time())
+        print("pushing.py: not begun: %s" % problem, flush=True)
+        return 1
     if why:
         print("pushing.py: not begun: %s; the watcher begins it again" % why, flush=True)
         return 0

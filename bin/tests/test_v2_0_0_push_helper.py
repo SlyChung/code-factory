@@ -172,8 +172,13 @@ class WhatItTakes(Helper):
         with open(os.path.join(proc, "30", "environ"), "wb") as h:
             h.write(b"HOME=/x\0FACTORY_REPAIR_TESTS=/x/factory.toml\0")
         self.assertTrue(self.m.an_agent(50, proc), "a repair's tests are an agent's, whatever they start drops of their environment")
-        with open(os.path.join(proc, "30", "environ"), "wb") as h:
-            h.write(b"")
+        os.remove(os.path.join(proc, "30", "environ"))
+        self.assertFalse(self.m.an_agent(50, proc), "in a container root may not read another's: no push would ever go")
+        with open(os.path.join(proc, "30", "cmdline"), "wb") as h:
+            h.write(b"/usr/bin/python3\0-B\0/x/bin/restarts.py\0work\0repairs")
+        self.assertTrue(self.m.an_agent(50, proc), "what a repair's test left behind comes back to the process that runs the tests")
+        with open(os.path.join(proc, "30", "cmdline"), "wb") as h:
+            h.write(b"/usr/bin/cron")
         with open(os.path.join(proc, "1", "cmdline"), "wb") as h:
             h.write(b"claude")
         self.assertTrue(self.m.an_agent(50, proc), "a container that runs nothing but a session")

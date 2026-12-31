@@ -15,6 +15,7 @@ a folder is written the same way round: git's receiving end runs as that user, w
 Nothing is ever forced and nothing is deleted: a remote that has moved on refuses the push, and that is said.
 Prints one line of JSON. Exit 0 pushed, or nothing to push; 2 refused; 1 the push failed.
 """
+import contextlib
 import base64
 import datetime
 import fcntl
@@ -51,7 +52,8 @@ class Failed(Exception):
 
 def an_agent(pid=None, proc="/proc"):
     """Whether a Claude Code process is among the callers, or the one the kit runs a space's own code under (bin/spacecode.py), or a repair's
-    tests (repair.clean_env says so in their environment, and sudo passes that on to nobody): no agent pushes, and nothing an agent wrote. Refused where that cannot be told."""
+    tests (bin/restarts.py, which whatever a test leaves behind comes back to; and in their environment, repair.clean_env's word, where root may
+    read it: in a container it may not): no agent pushes, and nothing an agent wrote. Refused where that cannot be told."""
     pid = os.getppid() if pid is None else pid
     for _ in range(1024):
         if pid <= 0:                                   # process 1 is one of them: a session may be all a container runs
@@ -61,12 +63,13 @@ def an_agent(pid=None, proc="/proc"):
                 argv = [a.decode("utf-8", "replace") for a in h.read().split(b"\0")[:3]]
             with open(os.path.join(proc, str(pid), "stat"), encoding="utf-8", errors="replace") as h:
                 text = h.read()
-            with open(os.path.join(proc, str(pid), "environ"), "rb") as h:
-                tests = any(v.startswith(b"FACTORY_REPAIR_TESTS=") for v in h.read().split(b"\0"))
         except OSError as problem:
             raise Refused("who calls it cannot be told: process %d cannot be read (%s)" % (pid, type(problem).__name__))
         comm, rest = text[text.index("(") + 1:text.rindex(")")], text[text.rindex(")") + 1:].split()
-        if tests or "spacecode.py" in [os.path.basename(a) for a in argv]:
+        with contextlib.suppress(OSError), open(os.path.join(proc, str(pid), "environ"), "rb") as h:
+            if any(v.startswith(b"FACTORY_REPAIR_TESTS=") for v in h.read().split(b"\0")):
+                return True
+        if {"spacecode.py", "restarts.py"} & {os.path.basename(a) for a in argv}:
             return True
         argv = argv[:2]
         if "claude" in [comm] + [os.path.basename(a) for a in argv] or any("@anthropic-ai/claude-code" in a for a in argv):

@@ -1104,7 +1104,17 @@ def main(argv):
         return 2
     config = fleetlib.config()
     import restarts
-    why = restarts.read_whole(config, "merging")
+    try:
+        why = restarts.read_whole(config, "merging")
+    except Exception as problem:                 # the watcher's next look would say the same: Health has it
+        import board
+        import housekeep
+        with only_one(config, argv[1]) as mine:
+            todo = waiting(board.load(config.vault_dir), argv[1]) or [housekeep.as_order(run) for _, run in housekeep.to_merge(config, argv[1])]
+            if mine and todo:
+                _wait(config, argv[1], todo[0]["id"], problem, time.time())
+        print("merging.py: not begun: %s" % problem, flush=True)
+        return 1
     if why:
         print("merging.py: not begun: %s; the watcher begins it again" % why, flush=True)
         return 0

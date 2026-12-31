@@ -97,11 +97,11 @@ class TheWhole(R.Base):
     def test_the_way_out_is_kept_for_the_suites_and_no_password(self):
         import restarts
         env = {"HTTPS_PROXY": "http://proxy.example.invalid:3128", "no_proxy": "localhost", "SSL_CERT_FILE": "/etc/ca.pem", "PIP_INDEX_URL": "https://pip.example.invalid/x",
-               "HTTP_PROXY": "http://me:word@proxy.example.invalid", "STORE_WORD": "x"}
+               "HTTP_PROXY": "http://me:wo/rd@proxy.example.invalid", "ALL_PROXY": "me:word@proxy.example.invalid:3128", "STORE_WORD": "x"}
         with mock.patch.dict(os.environ, env):
             restarts.note_running(self.config(), time.time(), set())
             got = restarts.was_running(self.config())["env"]
-        self.assertEqual({k: got.get(k) for k in env}, dict(env, PIP_INDEX_URL=None, HTTP_PROXY=None, STORE_WORD=None))
+        self.assertEqual({k: got.get(k) for k in env}, dict(env, PIP_INDEX_URL=None, HTTP_PROXY=None, ALL_PROXY=None, STORE_WORD=None))
 
     def test_the_variables_the_settings_paths_begin_with_are_kept(self):
         import factory_config

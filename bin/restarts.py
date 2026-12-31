@@ -102,17 +102,26 @@ def worker(config, kind="repairs", wait=0):
 
 def read_whole(config, name):
     """For work that goes on for hours beside repairs and installs, a merge or a push: every module of the kit it could come to is read now, while
-    nobody changes the kit's files, so it runs on no file that is still being tested, and on none that changed half way. -> why not, or None"""
+    nobody changes the kit's files, so it runs on no file that is still being tested, and on none that changed half way. What it starts as a process
+    of its own (bin/spacecode.py, bin/witness, a suite's plugin) is read as that starts: no repair may touch those. -> why not now, or None. Raises
+    where another look would say the same."""
     import ast
+    import glob
     import importlib
     why, began = "the kit's files are being changed, or something is started again", time.time()
     with worker(config, "restarts", wait=15) as alone:         # a repair and an install hold it; an undo says so in applying.json
+        if alone and repair.not_whole(config):
+            raise repair.Refused("the installed kit is not whole: a repair was stopped half way and could not be put back. Install the release again")
         if not alone or os.path.lexists(repair.applying_path(config)):
             return why
         look, seen = [name], set()
-        while look:
+        folders = [os.path.join(repair.KIT, "bin"), os.path.join(repair.KIT, "hooks")] + sorted(glob.glob(os.path.join(repair.KIT, "hooks", "*"))) + [
+            os.path.join(repair.KIT, "monitor", "collector")]
+        had = list(sys.path)
+        sys.path += [f for f in folders if f not in had]
+        while look:                               # each name is one file's alone (test_v2_0_0_merging_reviews)
             stem = look.pop()
-            path = next((p for p in (os.path.join(repair.KIT, top, stem + ".py") for top in ("bin", "hooks")) if os.path.isfile(p)), None)
+            path = next((p for p in (os.path.join(top, stem + ".py") for top in folders) if os.path.isfile(p)), None)
             if path is None or stem in seen:
                 continue
             seen.add(stem)
@@ -122,6 +131,7 @@ def read_whole(config, name):
             with open(path, encoding="utf-8") as h:
                 for node in ast.walk(ast.parse(h.read())):
                     look += [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module] if isinstance(node, ast.ImportFrom) and node.module else []
+        sys.path[:] = [p for p in sys.path if p in had or p not in folders]
         return why if os.path.lexists(repair.applying_path(config)) else None
 
 
@@ -194,7 +204,7 @@ def note_running(config, now, sessions=None, loop=True):
     before = was_running(config) or {}
     want = {s for s in config.agents if config.session(s) in sessions} | set(before.get("agents") or [])
     want = sorted(s for s in want if s in config.agents and s not in config.for_one_job() and not stopped(config, s))
-    now_env = {k: os.environ[k] for k in env_kept(config) if os.environ.get(k) and not re.search(r"://[^/\s]*@", os.environ[k])}      # no password: a file holds it
+    now_env = {k: os.environ[k] for k in env_kept(config) if os.environ.get(k) and not (k.upper().endswith("_PROXY") and "@" in os.environ[k])}      # a password: a file holds these
     new = {"agents": want, "boot": boot_id(), "env": now_env, "pid": os.getpid()}
     if loop and {k: before.get(k) for k in new} != new:
         repair.write_json(running_path(config), dict(new, since=now))
@@ -1063,7 +1073,7 @@ def whole_again(config, out):
         out.append("a repair stopped half way could not be put back: %s" % problem)
         if not os.path.exists(path):
             repair.tell_owner(config, "kit-not-whole", "The installed kit is not whole", "A repair was stopped half way, and the "
-                              "kit could not put its files back: %s.\n\nNo repair is applied until it can. `factory verify` "
+                              "kit could not put its files back: %s.\n\nNo repair is applied, and nothing is merged or pushed, until it can. `factory verify` "
                               "names the files that differ from the release; installing the release again puts them right." % problem)
             repair.write_json(path, {"said": str(problem)})
         return False
