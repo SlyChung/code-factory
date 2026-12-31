@@ -147,9 +147,20 @@ class ThePlannersJob(Sorted):
         t = self.a_task()
         self.run_("sort", "clock-t3,clock-t4,clock-t5", "--into", t)
         self.assertEqual(self.jobs(), [("phase", "phase@2")])
+        self.assertIs(board.load(self.vault).tasks[t]["sorted"], True)
         sorting.planned(self.vault, "2", 6000.0)
         self.assertNotIn(("phase", "phase@2"), self.jobs())
         self.assertIn(closing.board._goal_of(board.load(self.vault).tasks[t]), closing.planned_goals(board.load(self.vault)))
+
+
+    def test_a_task_of_a_phase_that_is_open_keeps_its_goal_planned(self):
+        t = self.a_task()
+        path = os.path.join(self.vault, "Board", "record", "phases", "p2.json")
+        with open(path, encoding="utf-8") as h:
+            put(self.vault, os.path.relpath(path, self.vault), dict(json.load(h), opened="2026-02-04"))
+        git(self.vault, "commit", "-qam", "x")
+        self.run_("sort", "clock-t3", "--into", t)
+        self.assertNotIn("sorted", board.load(self.vault).tasks[t])
 
 
 class TheOnePage(Sorted):

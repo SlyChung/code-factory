@@ -119,7 +119,8 @@ def settle(vault, words, who, now, into=(), close=None):
                 raise board.Refused("sort: %s is %s: what is still to be done goes into a task that is" % (t, "no longer worked" if task.get("left") else "done"))
             task = json.loads(json.dumps(task))
             task["takes_up"] = list(dict.fromkeys((task.get("takes_up") or []) + [key(x) for x in items]))
-            task.setdefault("sorted", True)       # no plan of its goal by itself, until a job has planned that phase (closing.planned_goals)
+            if not (rec.phases.get(board.phase_id(board._phase_of_goal(rec, board._goal_of(task)))) or {}).get("opened"):
+                task.setdefault("sorted", True)   # no plan of its goal by itself, until a job has planned that phase (closing.planned_goals)
             import closing
             closing._said(task, now, "takes up, of the older factory: %s" % ", ".join(x["id"] for x in items))
             tasks.append(t)
