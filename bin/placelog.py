@@ -105,7 +105,11 @@ def note_stop(config, now, why):
     """A halt or a shut gate stops the watcher's turns: said once, so the last capacity line stands no longer (spans)."""
     import halt
     log = read_state(config)
-    if log.get("stopped") or log.get("since") is None:       # said already, or no turn yet since the install: no record to end
+    if log.get("since") is None:                             # no turn yet since the install: no record to end
+        return
+    if log.get("stopped"):                                   # said already; but a gate that shut in a halt is what stops it now
+        if log["stopped"] != why:
+            _write_state(config, dict(log, stopped=why))
         return
     began = [a for a, _ in halt.spans(config, now) if a <= now] if why == "halt" else []
     last = places.read_state(config).get("t") or 0

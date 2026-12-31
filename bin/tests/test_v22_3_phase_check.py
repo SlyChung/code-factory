@@ -164,11 +164,11 @@ class TheOrder(Checking):
         self.write_config(P.CONFIG + "\n[agents.planner.subagent_models]\nspec-reader = \"fable\"\n")
         oid = self.under_way()
         self.give(0)
-        self.assertIn("now, up to 1 at once", self.cmd("inspector", "brief", oid))
+        self.assertIn("now, up to 2 at once", self.cmd("inspector", "brief", oid), "the inspection's own")
         self.give(2)
         said = self.cmd("inspector", "brief", oid)
         self.assertIn("now, up to 3 at once, a phase-checker each: goal:p5-shop1; security:keys on model fable", said)
-        self.assertEqual(self.closing.demand(self.config(), self.rec()), 5, "the places it could fill")
+        self.assertEqual(self.closing.demand(self.config(), self.rec()), 4, "six items to run, on the two places of its own")
 
     def test_what_an_item_s_subagent_is_given(self):
         oid = self.under_way()

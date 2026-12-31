@@ -79,6 +79,8 @@ class TheRecord(S.Seats):
         self.turn_at(NOW)
         placelog.note_stop(self.config(), NOW + 3 * MIN, "gate")
         placelog.note_stop(self.config(), NOW + 5 * MIN, "gate")
+        placelog.note_stop(self.config(), NOW + 5 * MIN, "halt")
+        self.assertEqual(placelog.read_state(self.config())["stopped"], "halt", "what stops it now, and no second event")
         self.turn_at(NOW + 6 * MIN)
         self.assertEqual([(e["t"], e["why"]) for e in placelog.read_events(self.config())], [(NOW + 3 * MIN, "gate")], "said once")
         lines = self.places.read_lines(self.places.capacity_path(self.config()))

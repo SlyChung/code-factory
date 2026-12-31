@@ -232,6 +232,29 @@ class TheLine(Factory):
         self.hook("builders", "SessionEnd")
         self.assertEqual(self.waits(), [])
 
+    # the fourth review
+
+    def test_two_that_started_in_the_other_order_have_each_its_own_place(self):
+        self.watcher(4)
+        for order, call in (("wo7", "c7"), ("wo8", "c8")):
+            self.assertIsNone(self.hook("builders", "PreToolUse", tool_name="Agent", tool_use_id=call,
+                                        tool_input={"description": order, "subagent_type": "general-purpose"}))
+        where = os.path.join(self.sb, "projects", "builders", "s-builders", "subagents")
+        os.makedirs(where)
+        for agent, call in (("b8", "c8"), ("b7", "c7")):             # wo8's starts first, and takes the first place asked for
+            with open(os.path.join(where, "agent-%s.meta.json" % agent), "w") as h:
+                json.dump({"agentType": "general-purpose", "toolUseId": call}, h)
+            self.hook("builders", "SubagentStart", agent_id=agent, agent_type="general-purpose")
+        self.assertEqual({r["agent"]: r["order"] for r in count.read(self.config)["running"]}, {"b7": "wo7", "b8": "wo8"})
+        os.remove(count.state_path(self.config))
+        self.assertEqual({r["agent"]: r["order"] for r in count.read(self.config)["running"]}, {"b7": "wo7", "b8": "wo8"}, "on the log too")
+
+    def test_a_watcher_whose_step_fails_lends_nothing(self):
+        self.watcher(6, faulted=1.0)
+        self.start("builders", "a1", "wo1")
+        self.assertIn("the watcher failing", self.ask("builders", "wo2"))
+        self.assertIsNone(self.ask("weavers", "wo3"))
+
     def test_a_hold_lets_a_parent_s_helper_run(self):
         """Its place is lent already, and without its helper the parent could not finish."""
         self.watcher(4)

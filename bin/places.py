@@ -184,7 +184,7 @@ def allowed(config, now=None):
 def lends(config, now=None):
     """Whether an unused place is anybody's: while the watcher turns and says how many there are."""
     st = read_state(config)
-    return enabled(config) and turning(st, now) and type(st.get("places")) is int
+    return enabled(config) and turning(st, now) and type(st.get("places")) is int and not st.get("faulted")
 
 
 def stopped(last, now):
@@ -599,6 +599,8 @@ def inspection_has(config, rec, stem, places=None, now=None):
     """The places the inspection may fill now: its baseline, or what it holds and those nobody needs."""
     if not enabled(config):
         return 1
+    if (places is None and not lends(config, now)) or read_state(config).get("uncounted"):
+        return config.baseline(stem)              # as the hook lets start
     sh = share(config, rec, places, now)
     return max(config.baseline(stem), sh["wants"][stem] + max(0, sh["free"]))
 
@@ -812,8 +814,7 @@ def fill(config, rec, now=None, places=None, skip=(), later=()):
     for the first order of one with nothing in work: it is always its to pick. Among the others, whoever picks
     first, each may be picked: one that would be refused once the others' are is not named (review 13). Nothing is
     written."""
-    places = allowed(config, now) if places is None else places
-    barred = set()
+    barred = set()                                # places None: the factory's now, and none lent where the watcher is silent (refusal)
 
     def refused(out):
         """The first order of each room that is refused once the others in `out` have picked theirs."""

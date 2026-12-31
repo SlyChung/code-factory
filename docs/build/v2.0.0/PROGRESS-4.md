@@ -25,3 +25,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   hold starts no subagent but a parent's first helper (OPEN.md, Q47). The simulated day counts no places, as its agents start no subagent.
 - 2026-12-31, the third review of K3 and K4: six findings, all fixed, seven tests failing first: a subagent's name is its agent's own, two refused
   starts are kept two places, a second session ends no wait of the first, no order past a room's own while the count cannot be read.
+- 2026-12-31, the fourth review of K3 and K4: eight findings, all fixed, eight tests failing first. A subagent's own file says which call started it, so
+  two started together cannot have each other's place; a place told of before a halt is told again after it; a step that fails lends nothing.

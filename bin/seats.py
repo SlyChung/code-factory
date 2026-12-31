@@ -40,20 +40,27 @@ def by_number(rec):
 def answered(c, orders):
     """Whether a claim's order needs its agent's subagent no more: its own is neither open nor picked, one it rules is ruled."""
     o = orders.get(c.get("order"))
-    return o is not None and o.get("status") not in (("open", "picked") if o.get("agent") == c["stem"] else ("reported",))
+    own = o is not None and o.get("agent") == c["stem"] and o.get("kind") != "met"      # a `met` check is the inspector's to rule, in its own name
+    return o is not None and o.get("status") not in (("open", "picked") if own else ("reported",))
 
 
 def turn(config, now, rec=None):
     """The watcher's look at the count: what has ended is freed, and a claim nobody needs dropped. -> why it cannot be read, or None."""
+    import placelog
+    import places
+    last = places.read_state(config).get("t")     # whether the watcher stood still until this turn: a halt, a shut gate, or it was down
+    stood = bool(placelog.read_state(config).get("stopped")) or isinstance(last, (int, float)) and places.stopped(last, now)
     try:
         with count.locked(config):
             state = count.read(config)
+            for c in state["waiting"] if stood else ():       # it could not take the place up: it is told again
+                c.pop("told", None)
             events = count.sweep(config, state, now)
             orders = by_number(rec) if rec is not None and state["waiting"] else {}
             for c in [c for c in state["waiting"] if answered(c, orders)]:
                 state["waiting"].remove(c)
                 events.append({"event": "dropped", "stem": c["stem"], "order": c.get("order"), "why": "its order needs none now"})
-            if events or state.get("read_back"):
+            if events or stood or state.get("read_back"):
                 count.write(config, state, events, now)
         return None
     except (count.Unreadable, OSError) as problem:
@@ -82,14 +89,14 @@ def ranks(config, rec):
     import score
     table = score.table(config, rec) if score.on(config) else {}
     return {naming.short(o["id"]): [closing.tier(rec, o), -((table.get(o["id"]) or {}).get("total") or 0)] for o in rec.orders.values()
-            if places.is_work(o) and o.get("status") in ("open", "picked", "reported")}
+            if o.get("status") in ("open", "picked", "reported")}
 
 
 def in_front(config, now=None):
     """The claims a place is free for now, the first in line first: [claim]."""
     now = time.time() if now is None else now
     st = count.watched(config, now)
-    if st is None or st.get("holding"):
+    if st is None or st.get("faulted") or st.get("holding"):
         return []
     try:
         state = count.read(config)

@@ -235,12 +235,39 @@ def sweep(config, state, now):
             continue                              # it waits on a helper of its own that still runs
         if why:
             out.append(_end(state, e, why, now))
+    out += righted(state, now)
+    st = watched(config, now) if any(c.get("told") for c in state["waiting"]) else None
     for c in list(state["waiting"]):              # one told and not taken up, or whose session is gone, stands in nobody's way
         told, p = c.get("told"), c.get("process")
         there = _process(p[0]) if p and os.path.isdir("/proc/self") else None
-        if (told and now - told > config.places["claim_minutes"] * 60) or (p and os.path.isdir("/proc/self") and (there is None or there[2] != p[1])):
+        if (told and st is not None and st["t"] - told > config.places["claim_minutes"] * 60) or (p and os.path.isdir("/proc/self") and (there is None or there[2] != p[1])):
             state["waiting"].remove(c)
             out.append({"event": "dropped", "stem": c["stem"], "order": c.get("order"), "why": "not taken up" if told else "its session is gone"})
+    return out
+
+
+def righted(state, now):
+    """Two subagents of one kind asked for together may start in the other order, so each has the other's place: Claude Code's own file of a
+    subagent names the call that started it. Read once for each. -> the events."""
+    out = []
+    for r in state["running"]:
+        if not r.get("agent") or not r.get("folder") or r.get("sure") or str(r["id"]).startswith(("again-", "start-", "at-")):
+            continue
+        try:
+            with open(os.path.join(r["folder"], "agent-%s.meta.json" % r["agent"]), encoding="utf-8") as h:
+                call = json.load(h).get("toolUseId")
+        except (OSError, ValueError, AttributeError):
+            continue
+        its = next((o for o in state["running"] if o.get("id") == call and o["stem"] == r["stem"]), None)
+        if its is None or its is r:
+            r["sure"] = bool(its)
+            continue
+        for k in ("agent", "woke"):
+            r[k], its[k] = its.get(k), r.get(k)
+        for r_ in (r, its):
+            if r_.get("agent"):
+                out.append({"event": "started", "id": r_["id"], "agent": r_["agent"], "stem": r_["stem"], "order": r_.get("order"), "again": True})
+        its["sure"] = True
     return out
 
 
@@ -319,8 +346,9 @@ def may_start(config, state, stem, new, st):
         return None                               # its parent waits, and lends it the place: in a hold too, or its parent could not finish
     if st is not None and st.get("holding"):
         return "the factory holds: the week is at its pace line, and no subagent starts until it is back under it", True
-    if st is None:
-        return None if mine + more <= base else ("%d of its own %d run, and with the watcher silent none is lent" % (mine, base), True)
+    if st is None or st.get("faulted"):           # the watcher's step fails: its figure is the baselines, for no one to lend
+        return None if mine + more <= base else ("%d of its own %d run, and with the watcher %s none is lent" % (
+            mine, base, "silent" if st is None else "failing"), True)
     free = st["places"] - all_
     if free < more:
         return "%d run and the factory has %d" % (all_, st["places"]), True

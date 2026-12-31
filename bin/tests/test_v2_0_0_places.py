@@ -142,6 +142,22 @@ class TheTell(Seats):
         rec.orders[self.wo]["status"] = "done"
         self.seats.turn(self.config(), NOW, rec)
         self.assertEqual(self.waits(), [])
+        rec.orders[self.wo].update(status="reported", kind="met", agent="inspector")
+        self.line("inspector", self.wo, NOW - MIN)
+        self.seats.turn(self.config(), NOW, rec)
+        self.assertEqual(len(self.waits()), 1, "a check of what is met already is its own to rule")
+        self.assertEqual(self.seats.ranks(self.config(), rec)[self.short(self.wo)][0], 0, "every order has its rank, not a room's only")
+
+    def test_one_told_before_a_halt_is_told_again(self):
+        """The fourth review: its five minutes ran on through the halt, and its claim was dropped as not taken up."""
+        import placelog
+        self.places_now(1)
+        self.line("smiths", None, NOW - MIN, told=NOW)
+        self.seats.turn(self.config(), NOW + MIN)
+        self.assertIn("told", self.waits()[0])
+        placelog._write_state(self.config(), {"t": NOW, "since": NOW, "stopped": "halt", "stopped_at": NOW})
+        self.seats.turn(self.config(), NOW + 60 * MIN)
+        self.assertNotIn("told", self.waits()[0])
 
     def test_a_housekeeper_refused_a_place_is_told(self):
         import housekeep
@@ -281,6 +297,17 @@ class ThePick(Seats):
         self.places._write_state(self.config(), dict(st, uncounted="it is broken"))
         for places in (12, None):
             self.assertIn("cannot be counted", self.refusal(two, places))
+        self.assertEqual(self.places.inspection_has(self.config(), self.board.load(self.vault), "inspector", 12, NOW), 2)
+
+    def test_while_the_watcher_is_silent_or_fails_a_room_is_offered_its_own_only(self):
+        self.order("alpha", "builders")
+        self.order("beta", "builders")
+        self.places_now(12)
+        offered = lambda now: self.places.fill(self.config(), self.board.load(self.vault), now).get("builders") or []      # noqa: E731
+        self.assertEqual(len(offered(NOW)), 2)
+        self.assertEqual(offered(NOW + 11 * MIN), [], "it works one on the place it has")
+        self.places.close(self.config(), NOW)
+        self.assertEqual((offered(NOW), self.places.lends(self.config(), NOW)), ([], False))
 
     def test_must_finish_reports_ask_for_a_place_each(self):
         import closing
