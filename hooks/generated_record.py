@@ -47,10 +47,14 @@ def rows(config):
     return out
 
 
-def current(config):
-    """-> {installed path: its last row}. Raises Unreadable."""
+def current(config, copies=True):
+    """-> {installed path: its last row}. Raises Unreadable. v2.0.0 (part 3): what stands in an order's own copy is recorded there, and
+    where it stands in the space once the kit has merged it (bin/merging.py); a copy that is gone holds nothing. copies: False, none of them."""
+    import order_copies
     out = {}
     for row in rows(config):
+        if order_copies.under(row["path"], order_copies.top(config)) and not (copies and os.path.isdir(row["repository"])):
+            continue
         out[row["path"]] = row
     return out
 

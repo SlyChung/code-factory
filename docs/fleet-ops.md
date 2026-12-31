@@ -98,6 +98,54 @@ kit's template, for you to fill in) in a second commit, with your git identity, 
 `[spaces.<name>]` at the end of `factory.toml`. If git or the entry fails, the directory it just made is removed. The
 merge trigger is on it from the next `factory apply kit`.
 
+## Each order's copy, and the merge
+
+`bin/copies.py` and `bin/merging.py` (v2.0.0). `method/merging.md` is the agents' page; this is what the owner sees.
+
+- **Where things are:** a copy is `<layout.copies_dir>/<space>/<the order's full name>`, a git work tree of the space on a branch of that
+  name. `factory copy <wo>` prints it. `factory check` names one nothing owns (`copy.unowned`).
+- **`factory watch` starts `merging.py work <space>`** when a space has a confirmed order, one process a space, one order at a time. A
+  halt stops it at the next step; begun again, it goes on where it was. `<tools_dir>/merging/<space>.log` holds what each suite said,
+  and `merged.jsonl` beside it a line for each merge.
+- **A space's own folder is the kit's to write:** keep it on its branch with nothing uncommitted, or its merges wait and Health says so.
+  A change of yours: commit it there, on its branch; the next merge takes it in, and the inspector gets a merge order for it.
+- **A space needs `spaces.<name>.test`.** With none its merges wait.
+- **When the scan stops an order,** the letter to the vault says the place and the kind. `spaces.<name>.scan_allows` passes a path over
+  (a message: `commit/<its number in the letter>`);
+  `factory board free <wo>` gives the order back to its room.
+
+## The push, and its key
+
+`bin/pushing.py` and `bin/fleet-push` (v2.0.0). After a merge the watcher pushes the space's branch, and the versions' tags, to
+`spaces.<name>.remote`. A failed push stops no work: it is tried again after 5 minutes, then 10, up to an hour, and is red on Health after
+`board.push_red_hours`. With no remote set nothing is pushed, and Health says so once.
+
+- **`factory push key --expires <YYYY-MM-DD>`** is the one command, from your own shell: it installs the helper, what it may push and one
+  sudoers line, by sudo, then asks for the key and never shows it. Run it again for a new key. `factory push setup` does the first part alone,
+  after a change of a remote or for remotes that are folders. `factory push` shows how each space stands.
+- **The key is a fine-grained personal access token of GitHub's:** owner of the repositories, only the repositories you choose, Contents read
+  and write, and Workflows read and write if a space has files in `.github/workflows`. GitHub's deploy keys open one repository each and never
+  expire; a token opens many and lasts up to a year, or for as long as you say. The kit cannot read its last day, so you tell it; its last
+  week is on Health.
+- **No agent can read or use it.** Agents run as your own user, so the key is root's (`<ops.dispatch_dir>/push/<slug>/key.json`, mode 0600). The
+  helper takes a space's name and nothing else: the branch, the tags (`v1.2.3` only) and the remote are in a file of root's beside it. It refuses a
+  call with a Claude Code session among its callers, never forces and never deletes. git never opens a space as root, as a repository's own
+  settings can name a program to run: it reads the space as you, and pushes from a bare repository of root's.
+- **A space whose orders have no copies (`own_copies` off) is not pushed:** what is on its branch may be unconfirmed. Push it yourself.
+- **What a caller with no session among its parents could still do** is what the watcher does: push what the branch holds, a version's tag
+  it wrote itself among it, unscanned. No agent's session can, and a space's own code run by the kit cannot. So the kit scans
+  again what no push has carried, your own commits there too, before it asks for a push.
+- **The first push scans the whole history,** as the kit believes no local record of what a remote has. What an old commit holds, and is long
+  known or dead, you allow by its place in `spaces.<name>.scan_allows`; take it out again once the first push is through.
+- **Before you change `ops.dispatch_dir`, `ops.push_bin` or `ops.sudoers_dir`,** take the remotes out and run `factory push setup`: it takes the key,
+  the helper and its line away from where they are. After the change nothing knows the old places.
+- **A space that keeps files in Git LFS is not pushed by the kit,** as its push would carry their names only. Health says so: push it yourself.
+- **The helper connects directly:** it takes no proxy and no certificate of your own from your settings, as whoever runs as you could set them. Behind a
+  proxy, use a folder as the remote and send it on yourself.
+- **A remote that is a folder runs none of its hooks at a push:** any agent could write one there, and it would run as you, outside every session.
+- **A remote that has moved on** (somebody pushed there) refuses the push. Bring its commits into the space's own folder yourself, on its branch.
+- **GitHub runs no tests for the factory:** switch Actions off for these repositories, or leave them without workflows on a push.
+
 ## The versions, and each room's environment
 
 `bin/versions.py` (v2.0.0). One file, `versions.file`, lists every library of the project at one version and which rooms have it.

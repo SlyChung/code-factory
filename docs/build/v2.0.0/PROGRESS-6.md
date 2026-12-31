@@ -239,3 +239,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   phase, is off limits to a repair.
 - 2026-12-31 part 6, K1: the full run on that merge failed one test: the desk's quiet pane (`restarts.with_desk`) is a clock the list of clocks a halt does not stretch had no word of. It
   is listed, with why: it tells whether a turn is over now, and waits for nothing. No code changed.
+- 2026-12-31 part 6, K1: PRs 87 (own copies and merging) and 88 (the push) taken in from `v2-dev`. A repair touches neither the merges, the copies, the pushes nor the helper that runs as root (3 tests failing
+  before); under a shut gate the watcher pushes what was merged inside its turn's lock; `how-the-factory-works.md` says the millwright's part in 6 words fewer, to stay under its cap. The fence's suite: 3,981 checks.

@@ -38,6 +38,7 @@ HOOKS_DIR = os.path.join(os.path.dirname(BIN), "hooks")
 if HOOKS_DIR not in sys.path:
     sys.path.insert(0, HOOKS_DIR)
 import importline  # noqa: E402  v18.1 (K2): one reading of an import line, the whole kit's
+import order_copies  # noqa: E402  v2.0.0 (part 3): where the copies are, as the fences read it
 # v16 (K1): handed over, this code runs from an export of its tag; the kit is still the checkout (bin/fleetkit.py)
 KIT = os.environ["FACTORY_KIT_CHECKOUT"] if os.environ.get("FACTORY_KIT_HANDOVER") and os.environ.get(
     "FACTORY_KIT_CHECKOUT") else os.path.dirname(BIN)
@@ -73,6 +74,7 @@ def values_for(config, stem, kind, directory, model, context):
         "config": config.path,
         "owner": config.owner, "owner_mailbox": config.owner_mailbox,
         "vault": config.vault_dir, "roots": config.roots, "correspondence": config.correspondence,
+        "copies": order_copies.top(config),          # v2.0.0 (part 3, K1): where each order's own copy is
         "rules_page": os.path.join(config.vault_dir, vault.get("rules_page", "")),
         "may_do_page": os.path.join(config.vault_dir, vault.get("may_do_page", "")),
         "model": model, "context": str(context), "hooks": os.path.join(KIT, "hooks"),
@@ -886,6 +888,7 @@ def plan_init(config):
                 os.path.join(config.correspondence, config.layout["runs"], config.layout["handled"]))
     folder_step("the run-request queue's withdrawn/ (v16.8)",            # a requester's own requests, withdrawn
                 os.path.join(config.correspondence, config.layout["runs"], "withdrawn"))
+    folder_step("the folder of the orders' own copies, %s" % order_copies.top(config), order_copies.top(config))      # v2.0.0 (part 3)
     for stem, entry in config.agents.items():
         kind = entry["type"]
         directory = config.at_root(entry["dir"])

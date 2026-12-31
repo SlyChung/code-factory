@@ -167,7 +167,7 @@ class AnOwnersChore(P.Planner):
         second = self.board.add_requirement(self.vault, "p1-t6-builders", "The store is moved", "planner", NOW, run_owner=True)
 
         def issue(*covers):
-            return self.board.issue_order(self.config(), "p1-t6-builders", "builders", NOW, "planner", covers=covers)
+            return self.board.issue_order(self.config(), "p1-t6-builders", "builders", NOW, "planner", covers=covers, space="store")
         for covers in ([self.rid, second], [self.rid, second, disk]):
             with self.assertRaisesRegex(self.board.Refused, "factory board met %s" % disk):
                 issue(*covers)

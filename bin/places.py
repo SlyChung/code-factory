@@ -416,10 +416,10 @@ def step(config, now=None, rec=None):
 # ---------------------------------------------------------------- what is in work (K2, K3)
 
 def repo_of(rec, o):
-    """The repository an order works in: a merge order's `repo`, else its task's `component`; None: not known, which
-    counts as every repository."""
-    if o.get("repo"):
-        return o["repo"]
+    """The repository an order works in: its `repo` (a merge order's, or one of an owner's chore), else that of its copy, else its
+    task's `component`; None: not known, which counts as every repository."""
+    if o.get("repo") or o.get("copy"):
+        return o.get("repo") or o["copy"]["space"]
     t = rec.tasks.get(o.get("task") or "") or {}
     name = (t.get("front") or {}).get("component")
     return None if name == "owner" else name or None         # v2.0.0: an owner's chore, whose run a trade asks for
@@ -447,14 +447,29 @@ def to_rule(rec):
 
 
 def at_once(rec, orders):
-    """How many of these may be in work at once, one to a repository (an unknown repository is all of them)."""
-    repos = {repo_of(rec, o) for o in orders}
-    return len(repos - {None}) + (1 if None in repos else 0)
+    """How many of these may be in work at once: one to a repository (an unknown repository is all of them), or, where each has a copy of its
+    own (v2.0.0, part 3), as many as its space takes."""
+    by = {}
+    for o in orders:
+        by.setdefault(repo_of(rec, o), []).append(o)
+    return sum(min([len(those)] + [o["copy"].get("at_once") or 1 for o in those]) if repo and all(o.get("copy") for o in those) else 1
+               for repo, those in by.items())
 
 
 def clash(rec, o, others):
-    """The first of `others` in the same repository as `o` (either not known: every repository), or None."""
+    """The first of `others` in the same repository as `o` (either not known: every repository), or None. v2.0.0 (part 3): a space whose
+    orders each work in a copy of their own takes orders_at_once of them, from the pick to the merge, so one confirmed and not yet merged
+    counts too; `at_once` on a copy is the setting at its pick."""
     r = repo_of(rec, o)
+    if r is not None:
+        there = [x for x in others if x["id"] != o["id"] and repo_of(rec, x) in (None, r)]
+        merging = [x for x in rec.orders.values() if o.get("status") != "reported" and x.get("status") == "confirmed" and x["id"] != o["id"] and repo_of(rec, x) == r]
+        there += [x for x in merging if x["id"] not in {y["id"] for y in there}]
+        if there and all(x.get("copy") for x in there):
+            most = min(x["copy"].get("at_once") or 1 for x in there)
+            red = [x for x in there if x.get("status") == "confirmed" and (x.get("merge") or {}).get("red")]
+            # those that wait because the space's branch is red leave a place for the order that puts it right
+            return there[0] if len(there) - len(red) + min(len(red), most - 1) >= most else None
     for x in others:
         if x["id"] == o["id"]:
             continue
@@ -468,7 +483,8 @@ def order_class(rec, o):
     """K2: 0 an order denied and come back; 1 a code order whose tests are confirmed; 2 a new tests order (or any
     other)."""
     import board
-    if ((o.get("rulings") or [{}])[-1]).get("verdict") == "deny":
+    import score
+    if score.denied_back(o):                          # or one its merge sent back (v2.0.0, part 3)
         return 0
     if o.get("kind") == "code" or board.phase_of(o) == "code":
         return 1
@@ -529,7 +545,8 @@ def rulings_cap(config):
 
 def to_rule_now(config, rec, stem=None, now=None):
     """v21.2 (K2): -> (the reports the inspector is to rule now, how many are queued past its limit, the rest). Up to
-    rulings_limit at once, one to a repository (an unknown repository is every repository), the longest waiting first;
+    rulings_limit at once, one to a repository (an unknown repository is every repository) or, where each has a copy of its own, as many as
+    the space takes, the longest waiting first;
     the rest wait their turn: a second report of a repository told is ruled after it, and a report of a repository past
     the limit is queued, its place parked (counted by repository, as the inspector rules them)."""
     waiting = [o for o in to_rule(rec) if stem is None or o.get("agent") != stem or o.get("kind") == "met"]
@@ -559,6 +576,10 @@ def refusal(config, rec, stem, oid, places=None, now=None, aside=None):
         if repo_of(rec, o) is None:
             return ("one order to a repository: %s's task names no repository, which counts as every repository, "
                     "and %s is in work until its verdict" % (oid, other["id"]))
+        if other.get("copy"):                     # v2.0.0 (part 3)
+            return "%s takes %d order%s at once, from the pick to the merge (spaces.%s.orders_at_once): %s is %s" % (
+                repo_of(rec, other), other["copy"].get("at_once") or 1, "" if other["copy"].get("at_once") == 1 else "s", repo_of(rec, other), other["id"],
+                "being merged" if other["status"] == "confirmed" else "in work")
         return ("one order to a repository: %s is in work in %s until its verdict"
                 % (other["id"], repo_of(rec, other) or "every repository (its task names none)"))
     import closing
@@ -630,9 +651,9 @@ def kept_for(config, rec, stem, o, aside=(), now=None):
     def one_each(orders):
         kept = []
         for x in orders:
-            if clash(rec, x, [k for k in kept if k.get("agent") == x.get("agent")]) is None:
-                kept.append(x)
-        return kept
+            if clash(rec, x, in_work(rec, x.get("agent")) + [k for k in kept if k.get("agent") == x.get("agent")]) is None:
+                kept.append(begun(config, rec, x))
+        return [rec.orders[k["id"]] for k in kept]
 
     goals = sorted((x for x in others if closing.tier(rec, x) < tier), key=lambda x: pick_key(config, rec, scores, x))
     others = [x for x in others if closing.tier(rec, x) == tier]
@@ -654,11 +675,21 @@ def ahead_words(config, rec, x):
 
 # ---------------------------------------------------------------- every order a trade may take now (v21.5, K1)
 
-def _with_picked(rec, oid):
+def begun(config, rec, o):
+    """An open order as its pick leaves it, the copy it would have too: clash counts by those (v2.0.0, part 3)."""
+    import order_copies
+    name = repo_of(rec, o)
+    out = dict(o, status="picked")
+    if is_work(o) and not o.get("copy") and not o.get("picked_at") and order_copies.on(config, name):
+        out["copy"] = {"space": name, "name": o["id"], "at_once": config.spaces[name]["orders_at_once"]}
+    return out
+
+
+def _with_picked(config, rec, oid):
     """The record as it would read with oid picked: a copy, the caller's left as it is."""
     new = copy.copy(rec)
     new.orders = dict(rec.orders)
-    new.orders[oid] = dict(rec.orders[oid], status="picked")
+    new.orders[oid] = begun(config, rec, rec.orders[oid])
     new._score_table = None                       # worked out again: an order picked is scored no more
     return new
 
@@ -692,12 +723,12 @@ def fill(config, rec, now=None, places=None, skip=(), later=()):
         """The first order of each trade that is refused once the others in `out` have picked theirs."""
         found = []
         for stem, ids in out.items() if len(out) > 1 else ():
-            read = with_picked(rec, [i for t in out if t != stem for i in out[t]])
+            read = with_picked(config, rec, [i for t in out if t != stem for i in out[t]])
             for oid in ids:
                 if refusal(config, read, stem, oid, places, now, skip) is not None:
                     found.append(oid)
                     break
-                read = _with_picked(read, oid)
+                read = _with_picked(config, read, oid)
         return found
 
     while True:
@@ -734,7 +765,7 @@ def _fill(config, rec, now, places, skip, later, barred):
             if oid is None:
                 break
             got.append(oid)
-            alone, read = _with_picked(alone, oid), _with_picked(read, oid)
+            alone, read = _with_picked(config, alone, oid), _with_picked(config, read, oid)
         if got:
             out[stem] = got
     return out
@@ -761,10 +792,10 @@ def unpicked(o):
     return o.get("status") in ("open", "new", "withdrawn") or (o.get("status") == "held" and not o.get("picked_at"))
 
 
-def with_picked(rec, ids):
+def with_picked(config, rec, ids):
     """The record as it would read with each of these picked."""
     for oid in ids:
-        rec = _with_picked(rec, oid)
+        rec = _with_picked(config, rec, oid)
     return rec
 
 

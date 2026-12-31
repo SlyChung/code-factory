@@ -22,7 +22,8 @@ and files what it keeps. You have no mailbox, and you end when you report.
 
 - **A requirement already true gets no order;** list it with where it is true.
 - **One piece for each trade a requirement touches,** one piece otherwise.
-- **A piece that needs another order's result is linked after it;** any other is free.
+- **A piece that needs another order's result is linked after it,** and so is one that changes the same part of the code;
+  any other is free.
 - **Every requirement is covered by exactly one order.**
 - **Each order's risk:** `data`, `access`, `contract` (any it touches) or `none`.
 - **Each order's text** says where the work lands and how its requirements will be verified against files and tests

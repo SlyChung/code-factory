@@ -17,7 +17,8 @@ it.
 - **Run `factory board brief <wo>` first:** the order, its requirements with where each one's section is, and the
   repository's own page, its `CLAUDE.md`: what it does, what others rely on, what is forbidden, its known traps.
 - The repository and its path.
-- The expected branch, and whether the tree should be clean. Git status is in your context. **If it
+- The expected branch, and whether the tree should be clean. Git status is in your context: of the
+  folder your session runs in. For an order's own copy run `git -C <the copy> status`, and go by that. **If it
   disagrees with the brief, stop and report the disagreement.** Do not reconcile it, do not work around it.
 - The requirements, word for word, with their IDs, and the spec sections they prove.
 - The frozen test files: the tests the inspector accepted for these requirements.

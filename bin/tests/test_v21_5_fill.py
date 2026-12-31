@@ -1120,7 +1120,7 @@ class ReviewThirteen(Fill):
             now = rec
             for stem, oid in way:
                 self.assertIsNone(self.places.refusal(config, now, stem, oid, 2, NOW, ()), (way, oid))
-                now = self.places.with_picked(now, [oid])
+                now = self.places.with_picked(self.config(), now, [oid])
 
     def test_a_trade_named_stays_named_while_another_is_offered_its_place(self):
         import theloop

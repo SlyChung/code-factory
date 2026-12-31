@@ -312,7 +312,7 @@ LATER_WORDS.setdefault("agents/inspector/test-runner.md", []).append(("v21.11", 
 # v2.0.0 (part 6, K1): the millwright's repairs and restarts, asked for and done by the kit
 LATER_WORDS["agents/millwright/charter.md"].append(("v2.0.0", 5))
 LATER_WORDS.setdefault("method/foundations.md", []).append(("v2.0.0", 21))
-LATER_WORDS["method/how-the-factory-works.md"].append(("v2.0.0", 22))
+LATER_WORDS["method/how-the-factory-works.md"].append(("v2.0.0", 16))
 LATER_WORDS["method/planning.md"].append(("v2.0.0", 152))
 # v2.0.0 (part 1, K4 and K5): a task lists the spec's requirements by their IDs, and the tests carry them
 for _f, _n in {
@@ -346,6 +346,25 @@ for page, more in (("how-the-factory-works", 28), ("the-loop", 27)):          # 
     LATER_WORDS.setdefault("method/%s.md" % page, []).append(("v2.0.0 part 2, K2", more))
 LATER_WORDS["agents/inspector/charter.md"].append(("v2.0.0 part 2, K2", 8))
 LATER_WORDS["method/inspection.md"].append(("v2.0.0 part 2, K3", 18))
+# v2.0.0 (part 3, K1 and K2): each order in its own copy, merged by the kit (method/merging.md)
+for page, more in (("agents/planner/order-writer", 12),
+                   ("agents/inspector/test-runner", 23),
+                   ("method/board", -3),
+                   ("agents/trade/charter", -4),
+                   ("agents/trade/implementation", 22),
+                   ("agents/trade/test-maker", 22),
+                   ("method/how-the-factory-works", 11),
+                   ("method/README", 25),
+                   ("method/housekeeping", 29),
+                   ("method/inspection", 67),
+                   ("method/planning", 27),
+                   ("method/testing", 18),
+                   ("method/the-loop", 34)):
+    LATER_WORDS.setdefault(page + ".md", []).append(("v2.0.0 part 3", more))
+ADDED_FILES["method/merging.md"] = "v2.0.0"
+# v2.0.0 (part 3, K4): two reports of one space are ruled on at once
+LATER_WORDS["method/inspection.md"].append(("v2.0.0 part 3, K4", 3))
+LATER_WORDS["agents/inspector/charter.md"].append(("v2.0.0 part 3, K4", -4))
 # v2.0.0 (part 5, K1): the owner's keys and records are never opened, where the read hook cannot see it either
 LATER_WORDS["method/how-the-factory-works.md"].append(("v2.0.0", 39))
 # v2.0.0 (part 5, K5 and K3): the MCP server only reads; the owner's answers, with the asker's choices
@@ -815,6 +834,8 @@ ACROSS_ITEMS = {
 # Keep rows a later release's brief changed on purpose: the old words are gone and the new ones are on the page.
 # v20.5 (K6): the millwright repairs the kit inside the owner's window (bin/tests/test_v20_5_repair.py, Charter).
 RELEASED = {
+    # v2.0.0 (part 3, K1): a run in an order's copy is proved by what is on the path before it
+    "R1415": ("v2.0.0", "PYTHONPATH={{kit}}/testing:$PYTHONPATH python -m pytest -p factory_req."),
     "R0110": ("v20.5", "**You have five jobs, and only these:**"),
     # v2.0.0 (part 6, K1): the millwright files a repair and the kit applies it, with no window
     "R0111": ("v2.0.0", "**You never author a change to the kit by hand,**"),
@@ -844,6 +865,12 @@ RELEASED = {
     "R1598": ("v2.0.0", "| Does it touch more than one trade? | a task for each trade, this one its own part | one task |"),
     "R1169": ("v2.0.0", "id: p1-clock1 phase: 1"),
     "R1181": ("v2.0.0", "id: p1-t2-builders goal: \"[[p1-clock1]]\""),
+    # v2.0.0 (part 3): each order in its own copy, merged by the kit
+    "R0256": ("v2.0.0", "**A piece that needs another order's result is linked after it,** and so is one that changes the same part of the code; any other is free."),
+    "R0326": ("v2.0.0", "**Commit on the order's branch, in its copy; the kit merges what is confirmed.**"),
+    "R1565": ("v2.0.0", "the inspector's merge order checks it."),
+    "R1599": ("v2.0.0", "| Does a piece need another order's result, or change the same part of the code as one? | linked after that order | a free order |"),
+    "R1618": ("v2.0.0", "- The order goes to the inspector's list; the kit merges what it confirms, and sends back what does not fit (`method/merging.md`)."),
     # v2.0.0 (part 5, K5): the MCP server only reads: no design session signs a letter, and the ruling's form is the owner's
     "R0478": ("v2.0.0", "If two decisions collide, say so in your digest."),
     "R1493": ("v2.0.0", "vault/ planner/ inspector/ issues/ <trade>/ runs/"),

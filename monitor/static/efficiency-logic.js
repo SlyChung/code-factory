@@ -186,6 +186,14 @@
       questions: (d.questions || []).length ? "What the denials named: " + d.questions.map(function (q) {
         return q[0] + " " + q[1]; }).join(" \u00b7 ") : null };
   }
+  // v2.0.0 (part 3, K4): by space, what was merged, what came back from its merge and how long the space stood full
+  function merges(doc) {
+    var rows = ((doc && doc.merges) || {}).spaces || [], none = "\u2014";
+    return { head: ["Space", "Merged", "Sent back: conflict", "Sent back: red suite", "Sent back: other", "Stuck for it", "Confirmed to merged", "Stood full"],
+      rows: rows.map(function (r) {
+        return [r.space, String(r.merged), String(r.conflicts), String(r.red), String(r.other || 0), String(r.stuck),
+          r.took === null || r.took === undefined ? none : Math.round(r.took) + " min", r.full + " h (" + Math.round(100 * r.share) + "%)"]; }) };
+  }
   function taskLine(doc) {
     var t = (doc && doc.task_line) || {}, days = t.days || [], n = days.length;
     var at = {};
@@ -697,7 +705,7 @@
     return lines.join("\n") + "\n";
   }
 
-  var api = { capacity: capacity, idleClasses: idleClasses, relCells: relCells, inspections: inspections, vaultWork: vaultWork, wakeText: wakeText, fleetWakeups: fleetWakeups, taskLine: taskLine, undercounted: undercounted, labelStep: labelStep, labelShown: labelShown, lines: lines, toggleLine: toggleLine, isolateLine: isolateLine, dayText: dayText, drill: drill, activityHash: activityHash, activityOf: activityOf, chartMode: chartMode, CHART_MODES: CHART_MODES, releaseInitial: releaseInitial, releaseSort: releaseSort, releaseToggle: releaseToggle, showColumn: showColumn, mixParts: mixParts, mixText: mixText, releaseTable: releaseTable, releaseCsv: releaseCsv, RELEASE_COLUMNS: RELEASE_COLUMNS, designPhases: designPhases, ACTIVITIES: ACTIVITIES, timeline: timeline, spanQuery: spanQuery, COLUMNS: COLUMNS, k: k, pct: pct, headline: headline, bars: bars, chart: chart, initial: initial,
+  var api = { capacity: capacity, idleClasses: idleClasses, relCells: relCells, inspections: inspections, merges: merges, vaultWork: vaultWork, wakeText: wakeText, fleetWakeups: fleetWakeups, taskLine: taskLine, undercounted: undercounted, labelStep: labelStep, labelShown: labelShown, lines: lines, toggleLine: toggleLine, isolateLine: isolateLine, dayText: dayText, drill: drill, activityHash: activityHash, activityOf: activityOf, chartMode: chartMode, CHART_MODES: CHART_MODES, releaseInitial: releaseInitial, releaseSort: releaseSort, releaseToggle: releaseToggle, showColumn: showColumn, mixParts: mixParts, mixText: mixText, releaseTable: releaseTable, releaseCsv: releaseCsv, RELEASE_COLUMNS: RELEASE_COLUMNS, designPhases: designPhases, ACTIVITIES: ACTIVITIES, timeline: timeline, spanQuery: spanQuery, COLUMNS: COLUMNS, k: k, pct: pct, headline: headline, bars: bars, chart: chart, initial: initial,
     sortBy: sortBy, toggle: toggle, rows: rows, models: models, startup: startup, residual: residual, footer: footer,
     approximate: approximate, fleetNote: fleetNote };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

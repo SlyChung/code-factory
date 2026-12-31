@@ -78,7 +78,7 @@ A factory lives in your project, never in the kit. `factory init` asks seven que
 | `watch`, `fresh` | the loop `factory up` starts: the floor, each agent's list, mail |
 | `board <command>` | the board: read it; each change is one command |
 | `check vault` | check the spec and the board; read-only |
-| `order`, `floor`, `standing`, `here`, `poke`, `trial`, `repo-new`, `versions`, `spec apply`, `housekeep`, `ledger repair`, `rehearsal`, `probe`, `halt`, `resume`, `monitor devices`, `monitor front-door`, `mcp settings`, `usage check`, `tracker`, `desk`, `help` | the rest: `factory help` |
+| `order`, `floor`, `standing`, `here`, `poke`, `trial`, `repo-new`, `copy`, `versions`, `push`, `spec apply`, `housekeep`, `ledger repair`, `rehearsal`, `probe`, `halt`, `resume`, `monitor devices`, `monitor front-door`, `mcp settings`, `usage check`, `tracker`, `desk`, `help` | the rest: `factory help` |
 | `mail sweep`, `mail sweep --old-names` | file finished letters; deliver those left under an old name |
 | `table make`, `table install`, `table check` | a marked spec table as a generated file |
 

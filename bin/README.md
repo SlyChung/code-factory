@@ -30,10 +30,12 @@ below; their old names keep working as aliases until a factory is converted.
 | `apply kit vN`, `verify` | `fleet-apply kit vN`, `fleet-apply kit verify` | Install a kit release (`vN` or `vN.M`, ordered by part: v14 < v14.2 < v14.10; v14.2), and every tagged release between this factory's and it, in order (v14: their manifests merged into one window, one letter to the vault per release; `--downgrade` to go back, applying only vN; [docs/upgrade-toml.md](../docs/upgrade-toml.md)): check out the tag, pin its hooks into the factory's `<tools_dir>/hooks`, install by sudo whatever changed of the dispatcher, the registry of factories (this factory's entry only), the managed settings (one entry for every factory on the machine), the seal command and the merge trigger (post-commit and post-merge in `<dispatch_dir>/githooks/<slug>/`, made `core.hooksPath` of every crew repository, never the vault's, and read back; a repository with git hooks of its own is refused), set `project.kit_release` (for a new release, a letter to the vault carrying the upgrade's `factory:` line, from the release's CHANGELOG, for its decision note), and open an update window for the millwright when the release's manifest lists changes. `verify` reads every change and every crew repository's hook path back and closes the window. A repository added after `apply` gets the trigger at the next `apply`. `fleetkit.py`; [docs/upgrade-toml.md](../docs/upgrade-toml.md) |
 | `usage check` | — | v21.6: one usage check now, by the small session `factory up` starts (`<launcher.session_prefix>usage-check`): prints the week's figure, when it was read, and the tokens the check used. Refused (`2`) while the factory is halted; `1` when no reading came within `gate.check_wait_seconds`. The watcher runs the same check by itself before a hold lifts on the clock. `usagecheck.py` |
 | `repo-new` | `fleet-repo-new` | Make new spaces in a room: a repository with an empty first commit, and its `[spaces.<name>]` |
+| `copy <wo>`, `copy test <wo> [arguments]`, `copy submodules <wo>` | `copies.py` | Where an order's own copy is; its space's tests there, and whether the run counts; its submodules as its branch has them. An agent's to run |
+| `push`, `push setup`, `push key` | `pushing.py`, `fleet-push` | What goes to each space's remote; the root-owned helper that pushes and its sudoers line, by sudo; its key, asked for and never shown |
 | `versions` | `versions.py` | Every library's one version and each room's environment; `versions back` puts the set before in use again |
 
-The managed settings refuse `factory apply`, `verify`, `repo-new` and `versions` to every agent, as they
-refuse the old names.
+The managed settings refuse `factory apply`, `verify` and `repo-new` to every agent, as they refuse the old names;
+the write fence refuses `versions` and `push`.
 
 ### The run console's keys
 

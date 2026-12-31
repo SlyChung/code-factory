@@ -67,7 +67,8 @@ class TheList(R.Base):
 
     def test_every_file_the_list_names_is_in_the_kit_or_a_later_part_s(self):
         later = {"upgrades/", "skills/", ".git/"}          # no release has a manifest yet; the git folder may be a file
-        for rel in ("bin/versions.py", "bin/desk.py", "bin/owneranswers.py", "bin/rulings.py", "bin/letterfile.py", "bin/spaces.py", "bin/spacecode.py", "bin/trackermcp.py", "bin/fleetconsole.py", "bin/factory-init", "monitor/static/login.js"):
+        for rel in ("bin/versions.py", "bin/desk.py", "bin/owneranswers.py", "bin/rulings.py", "bin/letterfile.py", "bin/spaces.py", "bin/spacecode.py", "bin/trackermcp.py", "bin/fleetconsole.py", "bin/factory-init", "monitor/static/login.js",
+                    "bin/merging.py", "bin/pushing.py", "bin/fleet-push", "bin/copies.py", "bin/witness/sitecustomize.py"):
             self.assertIsNotNone(repair.never(rel, KIT), "%s: the owner's own word goes through it" % rel)
         for rel, _ in repair.NEVER:
             if rel not in later:
@@ -79,7 +80,7 @@ class TheList(R.Base):
                       "os.environ.pop('CLAUDECODE')", "import repair", "return self._signed_in()",
                      "if not self._allowed_host():", "self._unauthorized()", "given = secret(config)", "if may_act_as(config, who):",
                      "may_run(config, kind, name)", "return lib.run_script(name, argv, body)", "allowed = config.board[\"may\"].get(kind, [])", "why = None if x else theloop.pick_refused(c, s, o)",
-                     "import versions", "import tracker, outgoing", "desk.answer(config, did, True, now)", "import owneranswers", "import letterfile", "fleetagent.file_letter(config, v, 'ruling', s, a, b)", "lib.owner_sender(config)", "import devices", "who = config.owner", "import presence; presence.poke_agent(config, stem, now, True)", "standing.approve(config, cid)", "from fleetruns import run_one", "order[\"owners\"] = True", "letterfile.write(c, o, [v], s, a, b, n)", "board.answer(v, 'q1', 'yes', 'owner', now)",
+                     "import versions", "import merging", "pushing.push(config, name, tip, now)", "import tracker, outgoing", "desk.answer(config, did, True, now)", "import owneranswers", "import letterfile", "fleetagent.file_letter(config, v, 'ruling', s, a, b)", "lib.owner_sender(config)", "import devices", "who = config.owner", "import presence; presence.poke_agent(config, stem, now, True)", "standing.approve(config, cid)", "from fleetruns import run_one", "order[\"owners\"] = True", "letterfile.write(c, o, [v], s, a, b, n)", "board.answer(v, 'q1', 'yes', 'owner', now)",
                      "sender = config.owner_mailbox", "closing.reads_as_secret(text)", "closing.PATH_RE = None", "versions.go_back(config)", "outgoing.refusal = lambda *a: None", "tracker.key_of(config)",
                      "subprocess.run(['sudo', 'x'])"):
             with self.subTest(line=line):
@@ -90,7 +91,7 @@ class TheList(R.Base):
                 self.assertIn("no repair may touch that", str(got.exception))
 
     def test_every_module_no_repair_touches_is_called_by_none_or_said_to_be_read_everywhere(self):
-        read_everywhere = {"agentup", "fleetagent", "fleetlib", "fleetwatch", "mailclosed", "monitorwatch", "places", "runnumbers", "spaces", "vaultnotes"}
+        read_everywhere = {"agentup", "copies", "fleetagent", "fleetlib", "fleetwatch", "mailclosed", "monitorwatch", "places", "runnumbers", "spaces", "vaultnotes"}
         for rel, _ in repair.NEVER:
             stem = os.path.basename(rel)[:-3]
             if rel.startswith(("bin/", "monitor/collector/")) and rel.endswith(".py") and stem not in read_everywhere:

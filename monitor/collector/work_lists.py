@@ -16,7 +16,7 @@ import datetime
 
 KINDS = ("must", "punch", "unrecorded")
 WAYS = ("done", "merged", "dropped", "moved", "carried", "must")       # how a task leaves the open list, `must`: made goal work
-PICKED = ("picked", "reported", "done")
+PICKED = ("picked", "reported", "confirmed", "done")
 WORK = ("tests", "code", "one", "met", None)          # work_source.WORK_KINDS: the orders a task is built by
 WEEKS = 12                        # the most weeks of shares sent
 

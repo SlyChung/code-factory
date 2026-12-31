@@ -239,7 +239,7 @@ def _is_claude(comm, argv):
 
 def _of_a_space(argv):
     """Raises AncestryUnknown for the process the kit runs a space's own code under (v2.0.0, part 2, K2: spacecode.py)."""
-    if "spacecode.py" in {os.path.basename(a) for a in argv[:2]}:
+    if "spacecode.py" in {os.path.basename(a) for a in argv[:3]}:
         raise AncestryUnknown("a space's own code, run by the kit, is among them")
 
 
@@ -283,7 +283,7 @@ def _ps_entry(pid, ps):
         r = subprocess.run([ps, "-o", "ppid=,uid=,comm=", "-p", str(pid)], capture_output=True, text=True, timeout=5)
         a = subprocess.run([ps, "-o", "args=", "-p", str(pid)], capture_output=True, text=True, timeout=5)
         ppid, uid, comm = r.stdout.strip().split(None, 2)
-        return int(ppid), comm, a.stdout.split()[:2], int(uid)
+        return int(ppid), comm, a.stdout.split()[:3], int(uid)          # three: python -I spacecode.py
     except (OSError, subprocess.SubprocessError, ValueError):
         return None
 

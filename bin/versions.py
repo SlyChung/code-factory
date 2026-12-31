@@ -308,8 +308,10 @@ def _poetry(library, asked):
 
 def at_branch(repo, branch):
     """A reader of a repository's files as its branch's newest commit has them: path -> its text, or None."""
+    import copies
+
     def read(rel):
-        r = subprocess.run(["git", "-C", repo, "show", "refs/heads/%s:%s" % (branch, rel)], capture_output=True)
+        r = copies.raw(repo, "show", "refs/heads/%s:%s" % (branch, rel))
         return r.stdout.decode("utf-8", "replace") if r.returncode == 0 else None
     return read
 
@@ -507,8 +509,9 @@ def write_state(config, state):
 
 
 @contextlib.contextmanager
-def only_one(config, wait=False):
-    """One change at a time: the lock goes with the process that holds it. Yields whether it is ours."""
+def only_one(config, wait=False, merges=False):
+    """One change at a time: the lock goes with the process that holds it. Yields whether it is ours. merges: and no merge under way
+    (merging.same_versions), which it waits for with "wait"; none begins meanwhile, so one after another holds up no change."""
     os.makedirs(folder(config), exist_ok=True)
     with open(os.path.join(folder(config), "lock"), "a") as h:
         try:
@@ -516,7 +519,27 @@ def only_one(config, wait=False):
         except BlockingIOError:
             yield False
             return
-        yield True
+        if not merges:
+            yield True
+            return
+        with open(os.path.join(folder(config), "merges"), "a") as m:
+            try:
+                fcntl.flock(m, fcntl.LOCK_EX | (0 if merges == "wait" else fcntl.LOCK_NB))
+            except BlockingIOError:
+                yield False
+                return
+            yield True
+
+
+def merges_run(config):
+    """Whether a space's suite runs before its merge, which a change of version waits for."""
+    os.makedirs(folder(config), exist_ok=True)
+    with open(os.path.join(folder(config), "merges"), "a") as m:
+        try:
+            fcntl.flock(m, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+        return False
 
 
 def in_use(config):
@@ -555,6 +578,7 @@ def rooms(config):
 
 # ---------------------------------------------------------------- an environment
 
+# run with -I: what lies in a copy, on its PYTHONPATH, is no module of the guard's own
 SPACECODE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "spacecode.py")
 BUILD_SECONDS = 3600         # a build that takes longer hangs
 ANSWER_SECONDS = 300         # an environment that takes longer to say what it holds does too
@@ -577,7 +601,7 @@ def _run(argv, log, cwd=None, env=None, timeout=None):
     with open(log, "a", encoding="utf-8") as h:
         h.write("$ %s\n" % " ".join(argv))
         h.flush()
-        p = subprocess.Popen([sys.executable, SPACECODE] + argv, stdin=subprocess.DEVNULL, stdout=h, stderr=subprocess.STDOUT, cwd=cwd, env=env, start_new_session=True)
+        p = subprocess.Popen([sys.executable, "-I", SPACECODE] + argv, stdin=subprocess.DEVNULL, stdout=h, stderr=subprocess.STDOUT, cwd=cwd, env=env, start_new_session=True)
         try:
             return p.wait(timeout)
         except subprocess.TimeoutExpired:
@@ -587,17 +611,8 @@ def _run(argv, log, cwd=None, env=None, timeout=None):
             end(p)
 
 
-def tail(log, lines=3):
-    try:
-        with open(log, encoding="utf-8", errors="replace") as h:
-            got = [l.strip() for l in h.read().splitlines() if l.strip()]
-    except OSError:
-        return ""
-    return " / ".join(got[-lines:])[-400:]
-
-
 def conflict(log, since):
-    """What pip says of which library asks for what, or None: its last lines are advice alone."""
+    """What pip says of which library asks for what, or None: it says of none."""
     with open(log, encoding="utf-8", errors="replace") as h:
         h.seek(since)
         found = re.search(r"The conflict is caused by:\s*\n((?:[ \t]+\S.*\n)+)", h.read())
@@ -612,8 +627,17 @@ def filled_up(log, *where):
     that may say it of something else (a suite)."""
     with open(log, encoding="utf-8", errors="replace") as h:
         said = re.search(r"No space left on device|NoSpaceLeft|Errno 28\b|not enough (free |disk )*space", h.read(), re.I)
-    if said and (not where or any(shutil.disk_usage(w).free < 256 * MB for w in where)):
+    if said and (not where or is_full(*where)):
         raise Waits(FULL)
+
+
+def is_full(*where):
+    for w in where:
+        while not os.path.isdir(w):                      # a suite may have taken its own scratch folder away
+            w = os.path.dirname(w)
+        if shutil.disk_usage(w).free < 256 * MB:
+            return True
+    return False
 
 
 def no_answer(log, since, code):
@@ -628,7 +652,7 @@ def no_answer(log, since, code):
                  r"name resolution|Could not resolve host|Failed to connect|Name or service not known|Max retries exceeded|Conda(?:HTTP|SSL|Connection)Error|ProxyError|SSLError|"
                  r"HTTP error (?:5\d\d|429)|HTTP (?:5\d\d|429)|IncompleteRead", said) and not re.search(
                      r"ResolutionImpossible|conflicting dependencies|from versions: (?!none)", said):
-        raise Waits("the network, or the package index, did not answer (%s): it goes on by itself" % tail(log, 1)[-160:])
+        raise Waits("the network, or the package index, did not answer (%s says what): it goes on by itself" % log)
 
 
 PIP_KEEPS = {"PIP_" + k for k in ("INDEX_URL", "EXTRA_INDEX_URL", "NO_INDEX", "FIND_LINKS", "TRUSTED_HOST", "PROXY", "CERT", "CLIENT_CERT",
@@ -655,7 +679,7 @@ print(json.dumps([[d.metadata["Name"], d.version, json.loads(d.read_text("direct
 
 def what_is_in(config, env):
     """What an environment's Python prints when it is asked what is installed. -> (that, its stderr)"""
-    p = subprocess.Popen([sys.executable, SPACECODE, python(config, env), "-c", HOLDS], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    p = subprocess.Popen([sys.executable, "-I", SPACECODE, python(config, env), "-c", HOLDS], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                          env=surroundings(config, env), cwd="/", start_new_session=True)
     try:
         return p.communicate(timeout=ANSWER_SECONDS)
@@ -667,14 +691,17 @@ def what_is_in(config, env):
         p.stderr.close()
 
 
-def installed(config, env):
+def installed(config, env, log=None):
     """{library: version} an environment holds, those it is made with aside; raises Red when it cannot say, or one is installed
-    from a working folder."""
+    from a working folder. log: gets what its Python prints as it fails."""
     said, wrong = what_is_in(config, env)
     try:
         got = json.loads(said)
     except ValueError:
-        raise Red("the environment %s does not say what it holds: %s" % (env, wrong.strip()[-200:]))
+        if log:
+            with open(log, "a", encoding="utf-8") as h:
+                h.write(wrong)
+        raise Red("the environment %s does not say what it holds: something in it fails as its Python starts" % env)
     for name, _, link in got:
         if (link.get("dir_info") or {}).get("editable"):
             raise Red("%s is installed from a working folder, %s" % (name, link.get("url")))
@@ -815,10 +842,11 @@ def commit_of(config, got, name, before=None):
     s = config.spaces.get(space)
     if s is None:
         raise Red("%s is built from %s, which is no space of this factory" % (name, space))
+    import copies
     for ref in ("refs/tags/%s-%s" % (name, version), "refs/heads/%s" % s["branch"]):
-        r = subprocess.run(["git", "-C", s["dir"], "rev-parse", "--verify", "--quiet", ref + "^{commit}"], capture_output=True, text=True)
-        if r.returncode == 0:
-            return r.stdout.strip()
+        commit = copies.commit(s["dir"], ref)
+        if commit:
+            return commit
     raise Red("%s has no commit on its branch %s to build %s from" % (space, s["branch"], name))
 
 
@@ -832,7 +860,7 @@ def build(config, env, room, got, brought, commits, log, python_, gone=()):
     if code:
         filled_up(log)
         no_answer(log, since, code)
-        raise Waits("no environment could be made for %s (conda create: exit %d): %s" % (room, code, tail(log)))      # no library is in it yet
+        raise Waits("no environment could be made for %s (conda create: exit %d), as %s says" % (room, code, log))      # no library is in it yet
     if names:
         with tempfile.TemporaryDirectory(prefix="versions-") as tmp:
             for part, lines in (("asked", [_source(config, got, n, commits, parts, tmp) for n in names]),
@@ -848,8 +876,8 @@ def build(config, env, room, got, brought, commits, log, python_, gone=()):
             filled_up(log)
             no_answer(log, since, code)
             raise Red("%s's libraries do not install together%s: %s (the whole of it: %s)" % (
-                room, " without %s, the project's own" % ", ".join(sorted(gone)) if gone else "", conflict(log, since) or tail(log), log))
-    have = installed(config, env)
+                room, " without %s, the project's own" % ", ".join(sorted(gone)) if gone else "", conflict(log, since) or "pip ended with exit %d" % code, log))
+    have = installed(config, env, log)
     for name in names:
         if name not in have or not is_it(have[name], got["libraries"][name]):
             raise Red("%s asks for %s %s and got %s%s" % (
@@ -873,11 +901,12 @@ def suite(config, name, env, log, minutes):
     why = spaces.why_not(config, name)
     if why:
         return why
-    r = subprocess.run(["git", "-C", s["dir"], "ls-tree", "--name-only", "refs/heads/" + s["branch"]], capture_output=True, text=True)
+    import copies
+    r = copies.git(s["dir"], "ls-tree", "--name-only", "refs/heads/" + s["branch"])
     if r.returncode:
         if not spaces.has_branch(s["dir"], s["branch"]):
             return "%s: it has no branch %s (spaces.%s.branch), so nothing shows it still works" % (name, s["branch"], name)
-        there = subprocess.run(["git", "-C", s["dir"], "show-ref", "--verify", "--quiet", "refs/heads/" + s["branch"]], capture_output=True)
+        there = copies.git(s["dir"], "show-ref", "--verify", "--quiet", "refs/heads/" + s["branch"])
         if there.returncode != 1:                        # 1: no commit yet. Else it has one, which git cannot read
             return "%s: git cannot read its branch %s: %s" % (name, s["branch"], r.stderr.strip())
     if not [f for f in r.stdout.splitlines() if not re.match(r"CLAUDE\.md$|README|LICEN[CS]E|\.git", f)]:
@@ -888,20 +917,29 @@ def suite(config, name, env, log, minutes):
         copy = os.path.join(tmp, name)
         if _run(["git", "clone", "-q", "--no-hardlinks", "--branch", s["branch"], s["dir"], copy], log, timeout=BUILD_SECONDS):
             filled_up(log, tempfile.gettempdir(), envs_dir(config))
-            return "%s: no copy of its branch %s could be made: %s" % (name, s["branch"], tail(log))
+            return "%s: no copy of its branch %s could be made" % (name, s["branch"])
         since = os.path.getsize(log)
         code = _run(["sh", "-c", SUBMODULES, "sh", s["dir"]], log, cwd=copy, timeout=BUILD_SECONDS) if os.path.exists(
             os.path.join(copy, ".gitmodules")) else 0
         if code:
             filled_up(log, tempfile.gettempdir(), envs_dir(config))
             no_answer(log, since, code)
-            return "%s: its submodules could not be copied: %s" % (name, tail(log))
-        code = _run(["bash", "-c", s["test"]], log, cwd=copy, timeout=minutes * 60, env=dict(surroundings(config, env), PWD=copy))
-        if code:                                         # before the copy goes, and the room it took is there again
-            filled_up(log, tempfile.gettempdir(), envs_dir(config))
+            return "%s: its submodules could not be copied" % name
+        c = {"space": name, "name": "versions"}                                # its own ports, names and scratch folder, as in an order's copy
+        with copies.scratch_folder("copy", c) as scratch:                      # but no folder of the checkout first on its path: what is tried is the environment
+            try:
+                held, slot = copies.ports(0)
+            except copies.Refused as problem:
+                raise Waits(str(problem)) from None
+            with held:
+                code = _run(["bash", "-c", s["test"]], log, cwd=copy, timeout=minutes * 60,
+                            env=dict(copies.surroundings(dict(c, slot=slot), scratch, surroundings(config, env)), PWD=copy,
+                                     PYTHONPATH=copies.PLUGIN))         # the kit's own plugin, which its pages name
+            if code:                                     # before the copy and the scratch folder go, and the room they took is there again
+                filled_up(log, tempfile.gettempdir(), envs_dir(config))
     if code == 124:
         return "%s: its suite was stopped after %d minutes (versions.test_minutes)" % (name, minutes)
-    return "%s: its suite failed (exit %d): %s" % (name, code, tail(log)) if code else None
+    return "%s: its suite failed (exit %d)" % (name, code) if code else None
 
 
 def room_on_disk(config, touched, now):
@@ -1106,13 +1144,13 @@ def change(config, order, what, say=lambda line: None, now=None, only=None):
 
 def tag(config, got, commits):
     """Each version of the project's own libraries is a tag in its space: the kit's, once the change is made."""
+    import copies
     for name, commit in commits.items():
         if got["own"].get(name) not in config.spaces:
             continue
         repo, ref = config.spaces[got["own"][name]]["dir"], "%s-%s" % (name, got["libraries"][name])
-        if subprocess.run(["git", "-C", repo, "rev-parse", "--verify", "--quiet", "refs/tags/" + ref], capture_output=True).returncode:
-            r = subprocess.run(["git", "-C", repo, "-c", "tag.gpgSign=false", "-c", "tag.forceSignAnnotated=false", "tag", ref, commit],
-                               capture_output=True, text=True)
+        if copies.git(repo, "rev-parse", "--verify", "--quiet", "refs/tags/" + ref).returncode:
+            r = copies.git(repo, "-c", "tag.gpgSign=false", "-c", "tag.forceSignAnnotated=false", "tag", ref, commit)
             if r.returncode:
                 print("!! %s is not tagged %s: %s" % (repo, ref, r.stderr.strip()[-200:]), file=sys.stderr, flush=True)
 
@@ -1346,7 +1384,7 @@ def work(config, now=None, say=lambda line: None):
     import halt
     clock = (lambda: time.time()) if now is None else (lambda: now)
     vault, out = config.vault_dir, []
-    with only_one(config) as mine:
+    with only_one(config, merges="wait") as mine:
         if not mine:
             return out
 
@@ -1472,7 +1510,7 @@ def versions_pass(config, now, start=start_work, restart=None, running=None):
             started = True
             out.append((todo[0]["id"], "begun" if todo[0]["status"] == "open" else "taken up again") if todo else (stopped["order"], "tried again"))
         elif mine:
-            with only_one(config) as still:
+            with only_one(config, merges=True) as still:
                 if still:
                     recover(config, read_state(config))
     restart = restart or (lambda stem: fleetfresh.restart(config, stem))
@@ -1526,7 +1564,7 @@ def versions_pass(config, now, start=start_work, restart=None, running=None):
         started = True
         out.append((lack[0], "its environment is being built"))
     if state.get("now") and not started:                    # else the one just begun would find the lock taken
-        with only_one(config) as mine:
+        with only_one(config, merges=True) as mine:
             if mine:
                 links(config)
                 out += [(env, "removed: nothing uses it") for env in tidy(config, kept)]
@@ -1618,7 +1656,9 @@ def env_for_start(config, stem):
         with only_one(config) as mine:
             if not mine:
                 print("a change of version is being made: %s's environment is built after it" % stem, file=sys.stderr)
-        with only_one(config, wait=True):                     # a change under way ends first
+        if merges_run(config):
+            print("a merge's suite is running: %s's environment is built after it" % stem, file=sys.stderr)
+        with only_one(config, wait=True, merges="wait"):      # a change under way ends first
             first(config, stem, lambda line: print(line, file=sys.stderr))
     return there or prefix(config, config.env_name(stem))
 
@@ -1642,7 +1682,9 @@ def body(argv, ctx):
     if argv == ["show"] or not argv:
         show(config)
     elif argv == ["back"]:
-        with only_one(config) as mine:
+        if merges_run(config):
+            print("a merge's suite is running: the versions go back once it has ended, and none begins before", flush=True)
+        with only_one(config, merges="wait") as mine:
             if not mine:
                 lib().refuse("a change of version is under way: try again once it has ended")
             try:

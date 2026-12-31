@@ -467,14 +467,16 @@ FINDING_RANK = ("board", "no lanes", "unreadable", "stopped", "untold", "unsent"
                 "planner down", "clear", "clear owed",
                 "hooks",           # v20.6: an agent's hooks write no stamp (its mail unchecked at a turn's end); red
                 "config", "unfilled", "not taken",     # v21.5: a factory.toml not taken up; places no trade fills; red
+                "push red",        # v2.0.0 (part 3, K3): a space not pushed for a day, or held by the scan; a key that is over
                 "grounding", "planner repeat", "planner up", "derive", "write", "note", "holds", "resolutions", "openings held",
                 "versions", "behind", "planner wait", "planner gap", "escalated", "task", "order", "budget", "met wait", "met failing",
-                "merge wait", "housekeeping", "retired letters", "elsewhere",
+                "merge wait", "merging", "housekeeping", "retired letters", "elsewhere",
+                "push", "push once",      # v2.0.0 (part 3, K3): a push that failed, a key or a setup that is missing; not red
                 "version",         # v2.0.0 (K7): a repository without the tag of a version of the project; not red
                 "clear held",      # v21.4 (K6): an idle clear a letter not read holds; not red
                 "punch list", "lists failing",   # v22.3: a list that holds its phase and does not shrink; not red
                 "repair")          # v20.5: a repair on the kit, or a kit file changed with no record; not red
-RED_FINDINGS = FINDING_RANK[:15]      # v21.8: no claude; v21.5: config, unfilled, not taken; v20.6: hooks; the fourth review of #48 (2): a start refused, red; first-day faults (K3): untold;
+RED_FINDINGS = FINDING_RANK[:16]      # v21.8: no claude; v21.5: config, unfilled, not taken; v20.6: hooks; the fourth review of #48 (2): a start refused, red; first-day faults (K3): untold;
 #                                       v20.3 (K1): a line the kit typed that has not gone in
 
 
@@ -525,7 +527,10 @@ def cause_stands(config, f, now=None):
             return True                                        # nothing to look at: it stands, as before
         return os.path.exists(os.path.join(config.correspondence, legacy_orchestrator(config), f["letter"]))
     kind = c.get("kind")
-    if kind in ("budget", "housekeeping"):                     # the review of #45 (planner 14); v19.4 (K5): a day
+    if kind in ("push", "push red"):                           # v2.0.0 (part 3, K3)
+        import pushing
+        return pushing.stands(config, c, time.time() if now is None else now)
+    if kind in ("budget", "housekeeping", "push once"):                     # the review of #45 (planner 14); v19.4 (K5): a day
         return (time.time() if now is None else now) < float(c.get("until") or 0)
     if kind == "order":                                        # an order still at the stage it was found at
         o = orders(config).get(c["order"])
@@ -543,6 +548,17 @@ def cause_stands(config, f, now=None):
     if kind == "versions":                                     # v2.0.0 (part 2, K2): a change of version that waits
         import versions
         return bool(versions.read_state(config).get("waits"))
+    if kind == "merging":                                      # v2.0.0 (part 3, K2): a merge that cannot go on
+        import merging
+        if c.get("space") not in config.spaces:                # its entry is gone from factory.toml, and an order of it is confirmed
+            import board
+            import housekeep
+            if any(r.get("branch") == c.get("order") and r.get("outcome") == "merging" for r in housekeep.last_runs(config).values()):
+                return True
+            o = board.load(config.vault_dir).orders.get(c.get("order") or "") or {}
+            return o.get("status") == "confirmed" and (o.get("copy") or {}).get("space") == c.get("space")
+        waits = merging.read_state(config, c["space"]).get("waits") or {}
+        return bool(waits) and (not c.get("order") or c["order"] in [w["order"] for w in [waits] + (waits.get("also") or [])])
     if kind == "behind":                                       # a session on the environment of before
         import versions
         return c.get("agent") in config.agents and versions.behind(config, c["agent"])
@@ -649,10 +665,10 @@ def cause_stands(config, f, now=None):
     return True
 
 
-def clear_findings(config, now=None):
-    """Each finding whose cause is gone, cleared: the end of every pass."""
+def clear_findings(config, now=None, only=""):
+    """Each finding whose cause is gone, cleared: the end of every pass. only: those whose letter begins so."""
     have = findings(config)
-    keep = [f for f in have if cause_stands(config, f, now)]
+    keep = [f for f in have if not str(f.get("letter")).startswith(only) or cause_stands(config, f, now)]
     if len(keep) != len(have):
         write_findings(config, keep)
 
@@ -1475,7 +1491,7 @@ PLANNER_PROMPTS = {
                  "it. When your work is filed, `factory board idle %(stem)s`: you are stopped, and started fresh for the "
                  "next job."),
 }
-PICKED_ONCE = ("picked", "reported", "done", "stuck")
+PICKED_ONCE = ("picked", "reported", "confirmed", "done", "stuck")
 
 
 def read_log(config):
@@ -1663,7 +1679,7 @@ def held_on_others(config, rec, tid):
         return None
     front, who = (rec.tasks.get(tid) or {}).get("front"), naming.owner(tid or "")
     held = spaces.holds(config, front, who, tid)
-    in_hand = any(o.get("task") == tid and o.get("status") in ("picked", "reported") for o in rec.orders.values())
+    in_hand = any(o.get("task") == tid and o.get("status") in ("picked", "reported", "confirmed") for o in rec.orders.values())
     return held if held and (in_hand or not spaces.to_put_right(config, front, who, tid)) else None
 
 

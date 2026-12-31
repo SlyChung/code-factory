@@ -42,6 +42,7 @@ import filecmp
 import hashlib
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -136,6 +137,7 @@ def owner_records(config):
     if isinstance(key, str):                                           # what is up there, which no way back takes down
         out.add(os.path.realpath(config.at_root(key)))
     out.add(os.path.realpath(os.path.join(tools, "tracker", "posts.json")))
+    out.add(os.path.realpath(os.path.join(tools, "versions", "merges")))       # part 3, K2: held while a space's merge is
     out.add(os.path.realpath(versions_lock(config)))      # part 2, K2: held while a change of version is made
     return out
 
@@ -383,6 +385,7 @@ def _write_point(config, folder, release, kit, repos, root_files, root_dirs, hoo
         elif not os.path.lexists(path):
             vault_dirty.append({"rel": rel, "copy": None})
     mail = config.at_root(config.layout["correspondence"])
+    import pushing
     branch = _git(kit, "symbolic-ref", "-q", "--short", "HEAD")
     point = {
         "made": time.time(), "from": config.kit_release, "to": release, "config": config.path,
@@ -394,6 +397,7 @@ def _write_point(config, folder, release, kit, repos, root_files, root_dirs, hoo
         "root": [{"path": p, "mode": mode, "text": _text(p)} for p, mode in root_files],
         "root_dirs": [d for d in root_dirs if not os.path.isdir(d)],
         "saved": saved, "absent": absent, "owner_records": sorted(owners), "owner_folders": owner_folders(config),
+        "push": pushing.places(config),
         "sessions": sorted(config.session(s) for s in config.agents),
         "versions_lock": versions_lock(config),
     }
@@ -519,17 +523,26 @@ def _held(point, d):
     return held
 
 
+def _of_the_pushes(point):
+    """What the owner set up since for the pushes, which an older release knows nothing of -> [a line], or []"""
+    places = point.get("push") or []
+    return ["the push key, its helper and its sudoers line stay, and the release gone back to has no command that takes them away: "
+            "`sudo rm -rf %s`, and revoke the key at your remote" % " ".join(shlex.quote(p) for p in places)] if any(os.path.lexists(p) for p in places) else []
+
+
 def left_open(point, commit):
     """v2.0.0 (part 5, K1, K4): the keys, and the documents delivered, kept in a folder that the release gone back to does
     not close -> [a line each]."""
-    hook = _git(point["kit"], "show", "%s:hooks/read_fence/hook.py" % commit)
+    hook, out = _git(point["kit"], "show", "%s:hooks/read_fence/hook.py" % commit), []
+    if _git(point["kit"], "cat-file", "-e", "%s:bin/pushing.py" % commit).returncode:           # v2.0.0 (part 3, K3): root's, for the pushes
+        out = _of_the_pushes(point)
     if "tracker/tracker.key" in hook.stdout:
-        return []
+        return out
     keys = [os.path.join(d, n) for d in point.get("owner_folders") or () if os.path.isdir(d) for n in sorted(os.listdir(d))
             if not n.startswith(("posts.json", "desk.json", "ours.jsonl")) and n != "documents" and not n.endswith(".lock")]      # what else is there is one
     docs = [os.path.join(d, "documents") for d in point.get("owner_folders") or () if os.path.isdir(os.path.join(d, "documents"))
             and os.listdir(os.path.join(d, "documents"))]
-    return (["%s: the release gone back to does not keep agents from it: delete it, and revoke the key at your tracker"
+    return out + (["%s: the release gone back to does not keep agents from it: delete it, and revoke the key at your tracker"
              % ", ".join(keys)] if keys else []) + [
         "%s: the documents posted for the vault: the release gone back to does not keep agents from them. Where one may not be "
         "read, move it out; leave desk.json, the record of what was delivered" % d for d in docs]
@@ -932,7 +945,7 @@ def claude_caller(proc="/proc", ps="ps"):
             r = subprocess.run([ps, "-o", "ppid=,comm=", "-p", str(pid)], capture_output=True, text=True, timeout=5)
             a = subprocess.run([ps, "-o", "args=", "-p", str(pid)], capture_output=True, text=True, timeout=5)
             ppid, comm = r.stdout.strip().split(None, 1)
-            return int(ppid), comm, a.stdout.split()[:2]
+            return int(ppid), comm, a.stdout.split()[:3]
         except (OSError, subprocess.SubprocessError, ValueError):
             return None
 
@@ -951,8 +964,8 @@ def claude_caller(proc="/proc", ps="ps"):
             return None
         ppid, comm, argv = e
         names = {os.path.basename(comm or "")} | {os.path.basename(a) for a in argv[:2] if a}
-        if "spacecode.py" in {os.path.basename(a) for a in argv[:2]}:              # v2.0.0: a space's own code, which the kit runs
-            return "%s, process %d" % (" ".join(argv[:2]), current)
+        if "spacecode.py" in {os.path.basename(a) for a in argv[:3]}:              # v2.0.0: a space's own code, which the kit runs
+            return "%s, process %d" % (" ".join(argv[:3]), current)
         if "claude" in names or any("@anthropic-ai/claude-code" in a for a in argv[:2]):
             return "%s, process %d" % (" ".join(argv[:2]) or comm, current)
         current = ppid
@@ -966,9 +979,10 @@ def _no_change(point):
     if not lock or not os.path.isdir(os.path.dirname(lock)):
         yield True
         return
-    with open(lock, "a") as h:
+    with open(lock, "a") as h, open(os.path.join(os.path.dirname(lock), "merges"), "a") as m:
         try:
             fcntl.flock(h, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(m, fcntl.LOCK_EX | fcntl.LOCK_NB)              # and no merge is (bin/merging.py)
         except BlockingIOError:
             yield False
             return

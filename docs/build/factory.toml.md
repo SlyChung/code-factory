@@ -55,6 +55,7 @@ draft: M4-M6 settle the final names as each part is made to read it.
 | `factory` | the folder holding `factory.toml`, relative to the root | `"."` | the orchestrator's and the inspector's default dirs (`<factory>/orchestrator`, `<factory>/inspector`) |
 | `roots_dir` | `"_roots"` | same | overlays (vault side), fence's protected paths |
 | `tools_dir` | `"_tools"` | same | the factory's tools: the pinned hooks (`fence.pin_dir`), the meter, the update window |
+| `copies_dir` | `"_copies"` | none | v2.0.0 (part 3, K1): where each order's own copy of its space is, `<space>/<the order's full name>`; in no agent's folder and no space's |
 
 ## `[vault]`
 
@@ -176,8 +177,13 @@ and `a_b` are one name).
 | `room` | required | the stem of the agent whose room it is in, a `type = "trade"` agent |
 | `dir` | `"<the room's dir>/<name>"` | its folder, at any depth in the room's `dir` or `also_dirs`; never the vault's, another agent's, or inside another space |
 | `branch` | `"main"` | the branch its merge trigger watches (v10; it was `agents.<stem>.branch`, which is refused now) |
-| `test` | none | the command that runs its whole suite; `factory check` names a space with none |
-| `orders_at_once` | 2 | how many orders it takes at once, from pick to merge. **Read, not yet used:** it takes one until each order works in a copy of its own (part 3, K1) |
+| `test` | none | the command that runs its whole suite, from a clean checkout: what git ignores is not there before a merge, so it installs or builds that itself (`npm ci && npm test`); `factory check` names a space with none |
+| `orders_at_once` | 2 | how many orders it takes at once, from pick to merge. One, whatever it says, where its orders have no copies of their own |
+| `own_copies` | `board.own_copies` | whether each order works in its own copy (v2.0.0, part 3, K1; `method/merging.md`); `false`: in the space's own folder, one at a time, merged by its trade |
+| `source` | found | the folders in it its modules are imported from, like `["src"]`; found: `src` where it holds a module, and the top. `[]`: it has none, so a run of its tests counts by its exit code alone |
+| `relies_on` | `[]` | the spaces it relies on. Its suite runs too before an order marked `contract` in one of them is merged |
+| `remote` | none | v2.0.0 (part 3, K3): where the kit pushes its branch and the versions' tags after a merge: `https://github.com/<owner>/<repository>.git`, or a folder's absolute path. After a change, `factory push setup` |
+| `scan_allows` | `[]` | the paths in it the scan before a merge passes over, as `strict` writes them: invented keys in tests, a small sample; for a message that names one, `commit/<its first twelve signs>` or `tag/<name>` |
 | `strict` | `[]` | the paths in it that make an order strict whatever its mark: `["store/", "*.sql"]`. A path ending in `/` is a folder; any other is matched as a file pattern (v22.2; it was `board.strict_paths`, which is refused now; the vault's own are `board.vault_strict`) |
 
 **A bare `factory check` names** each repository in a room's folder with no entry (`space.unlisted`), each space whose
@@ -542,10 +548,14 @@ into it, with the factory down.
 | `score_starts` | 0 | v21.2 (K1): an order that comes after none and that something waits on. |
 | `score_frees_now` | 3 | v21.2 (K1): for each work order that needs this one and no other. |
 | `score_frees_later` | 1 | v21.2 (K1): for each work order that needs exactly two, this one and one other. |
-| `inspector_rulings` | none | v21.2 (K2): the most reports the inspector rules at once in a factory with extra places, one to a repository, the longest waiting first; past it a report queues. v22.2 (K2): unset, every place holding a report is ruled on at once, as many as the subagents Claude Code runs at once allow (`[subagents]` `concurrent` and one more for each); the screens say which of the two a report waits on. A written 4, v22.1's default, stays 4 until the line is removed. Unset ceiling: one at a time, as v20.6. A whole number, 1 or more. |
+| `inspector_rulings` | none | v21.2 (K2): the most reports the inspector rules at once in a factory with extra places, as many to a space as it takes orders at once, the longest waiting first; past it a report queues. v22.2 (K2): unset, every place holding a report is ruled on at once, as many as the subagents Claude Code runs at once allow (`[subagents]` `concurrent` and one more for each); the screens say which of the two a report waits on. A written 4, v22.1's default, stays 4 until the line is removed. Unset ceiling: one at a time, as v20.6. A whole number, 1 or more. |
 | `vault_strict` | `[]` | v2.0.0 (part 2, K1): the paths in the vault that make a change to it strict, as `spaces.<name>.strict` does for a repository. |
 | `answer_words` | 500 | v22.2 (K1): an order-inspector's answer past this many words is refused, and nothing is ruled. A whole number, 50 or more. |
 | `page_words` | 600 | v2.0.0 (part 2, K3): `factory check` names a space's page, its repository's `CLAUDE.md`, past this many words. A whole number, 100 or more. |
+| `own_copies` | `true` | v2.0.0 (part 3, K1): each order works in its own copy of its space, and the kit merges it; a space's own `own_copies` wins. |
+| `merges_before_stuck` | 3 | v2.0.0 (part 3, K2): the times an order may come back from its merge (a conflict, a red suite); at this many it is stuck. A whole number, 1 or more. |
+| `merge_minutes` | 60 | v2.0.0 (part 3, K2): how long one space's suite may take before a merge; past it the suite counts as red. A whole number, 1 or more. |
+| `push_red_hours` | 24 | v2.0.0 (part 3, K3): how long a space's push may fail before Health has it red. A whole number, 1 or more. |
 | `second_look_denies` | all four | v22.2 (K4): what a new fault, in a part that did not change since the last ruling, must do to deny on a second look: `["loses data", "records something false", "stops for good", "security hole"]`. Take one out and that fault becomes a task instead; `[]`: none denies. |
 | `punch_limit` | 10 | v22.3 (K3): the open tasks a phase's punch list may hold; past it the phase does not close. The watcher takes a change up without a restart, and keeps its day, the old value and the new. A whole number, 0 or more. |
 | `punch_stall_hours` | 24 | v22.3 (K5): where the list alone holds a phase and has not shrunk in this many hours, halts and usage holds not counted, the owner is told once. |
@@ -704,6 +714,8 @@ v22.2: the `order-inspector` takes the inspector's own level where no line of it
 | `managed_settings` | `"/etc/claude-code/managed-settings.json"` | same; generated by `factory apply kit`, the same text for every factory on the machine |
 | `dispatch_dir` | `"/usr/local/lib/code-factory"` | default. Root-owned: the dispatcher (`dispatch.py`) and the registry of factories (`factories.json`); every factory on a machine names the same one |
 | `seal_bin` | `"/usr/local/sbin/fleet-seal-<slug>"` (M7c; was `fleet-seal`) | `"/usr/local/sbin/fleet-seal"`: ELIOT's file says so at C1. Its name must start with `fleet-seal`, which the managed settings refuse to every agent; one per factory, rendered and installed by `factory apply kit` |
+| `push_bin` | `"/usr/local/sbin/fleet-push-<slug>"` | v2.0.0 (part 3, K3): the root-owned push helper, one per factory, put there by `factory push setup`. Its name starts with `fleet-push-`, which the write fence refuses to every agent |
+| `sudoers_dir` | `"/etc/sudoers.d"` | v2.0.0 (part 3, K3): where the one line goes that lets the watcher run it |
 | `update_window` | `"<tools_dir>/fleet/update-window.json"` | same. The owner's file: no agent writes it |
 | `update_window_hours` | 2 | 2 |
 

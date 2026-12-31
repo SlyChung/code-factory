@@ -64,7 +64,7 @@ no fault, nor is one whose change the permission classifier refused, with its `i
 Where the factory gives extra places, a report keeps the place its order was picked on: at the report the place is
 yours to rule with, at the verdict it goes back to the trade (confirmed, free for its next pick; denied, the order is
 back in work on it). **A ruling takes no place of its own.** Every place holding
-a report is ruled on at once, one to a repository, the longest waiting first; the kit names them, and one that comes in
+a report is ruled on at once, each in a copy of its own, the longest waiting first; the kit names them, and one that comes in
 meanwhile as it comes: start its `order-inspector` beside the others. Past
 `board.inspector_rulings`, where the owner has written one, or the subagents Claude Code runs at once, a report queues,
 its place parked, and the screen says why;
@@ -88,7 +88,7 @@ both are inspected the same way.
 2. **Brief the `test-runner`** on the task's frozen tests at the reported commit, the pending list there, and the
    diff of those tests against the commit you accepted: **a frozen test that changed fails the task,** unless the
    change came back through you. Every test passes, at a named commit. **A requirement the brief marks the owner's
-   to run is run by nobody here:** its row is `owner run`, with the command, folder and user. **One it gives
+   to run is run by nobody here:** its row is `owner run`, with the command, the space's folder and the user. **One it gives
    `factory check vault` has no test:** run that, and its row is what it says.
 3. **Brief one `code-checker` for the order where it is light, one for each requirement of the order where it is
    strict,** each a clean start, told light or strict, with each section as text (the brief says where). **Code doing something the
@@ -108,10 +108,16 @@ A check order covers requirements recorded as already met, each with the `met::`
 2. **Propose: confirm only if each meets its requirement there.** Otherwise `deny` with each requirement that does
    not and where; the task is not met as it stands, and the planner replaces it with orders.
 
+## An order back from its merge
+
+An order the kit could not merge comes back to its room, and is reported again (`method/merging.md`). **Its brief says what was
+confirmed and how to see only what was changed since: inspect that alone,** and the tests it touches. A changed frozen test is
+denied, as ever.
+
 ## Working a merge order
 
 A merge order names a repository and its newest commit; the kit makes one for each repository with a commit you
-have not checked, and moves its commit while it waits. It is never reported done and never ruled on.
+have not checked, and moves its commit while it waits; its own merges of what you confirmed make none. It is never reported done and never ruled on.
 
 1. **Brief the `test-runner`** with the repository, the commit you last checked there (the order's `from`), the
    order's commit and the whole suite; it reads the pending list there and returns its IDs, and each test with no

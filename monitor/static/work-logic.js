@@ -11,6 +11,7 @@
   // An order's status in its bar: the order drawn, the class, the word
   var STATUS = [
     { key: "done", cls: "seg-done", word: "done" },
+    { key: "confirmed", cls: "seg-prog", word: "confirmed, being merged" },      // v2.0.0 (part 3): done once the kit has merged it
     { key: "reported", cls: "seg-prog", word: "reported" },
     { key: "picked", cls: "seg-prog", word: "picked" },
     { key: "open", cls: "seg-todo", word: "open" },
@@ -169,7 +170,7 @@
     var c = g.counts || {}, bar = g.bar || {};
     if (c.held_on_you) return "you";
     if (c.stuck) return "stuck";
-    if (["done", "reported", "picked", "open", "new"].some(function (k) { return bar[k]; })) return "moving";
+    if (["done", "confirmed", "reported", "picked", "open", "new"].some(function (k) { return bar[k]; })) return "moving";
     return "other";
   }
 
@@ -350,7 +351,7 @@
 
   // the second review of #47, the owner's ruling (screens 16): each goal's bar (as the Board's) and its share of
   // requirements proven, on every phase's card; and the key that says what each segment counts
-  var BAR_KEY = [{ cls: "seg-done", text: "done" }, { cls: "seg-prog", text: "in progress: picked or reported" },
+  var BAR_KEY = [{ cls: "seg-done", text: "done" }, { cls: "seg-prog", text: "in progress: picked, reported or being merged" },
     { cls: "seg-todo", text: "to do: open or new" }, { cls: "seg-held tone-you", text: "held on you" },
     { cls: "seg-held tone-other", text: "held on others" }, { cls: "seg-stuck", text: "stuck" }];
   var LIST_KEY = { cls: "seg-done seg-punch", text: "lower: the punch list" };      // v22.3: only where a phase has lists

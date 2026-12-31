@@ -479,6 +479,8 @@ def rulings_48_owner_only():
         "factory versions back",                # v2.0.0, part 2: wherever the text has it, as the machine's settings do
         "factory versions",
         "python3 -X dev %s/bin/factory versions back" % os.path.dirname(KIT_HOOKS),
+        "factory push key --expires never",     # v2.0.0, part 3
+        "sudo -n /usr/local/sbin/fleet-push-toyworks store",
     ]
     for agent in AGENTS:
         for cmd in run:
@@ -486,6 +488,7 @@ def rulings_48_owner_only():
     B("rulings 48: a back.py of another folder is not the way back", "builders",
       "python3 %s/tools/back.py" % P(AGENTS["builders"]), 0)
     B("v2.0.0: reading what the command does passes", "millwright", "timeout 20 cat %s/bin/versions.py" % os.path.dirname(KIT_HOOKS), 0)
+    B("v2.0.0: reading what the push helper does passes", "millwright", "timeout 20 cat %s/bin/fleet-push" % os.path.dirname(KIT_HOOKS), 0)
     B("rulings 48: grep for the word passes", "builders", "grep -rn rehearsal %s" % P(AGENTS["builders"]), 0)
     B("rulings 48: reading the way back passes", "millwright", "cat %s" % P("way-back/back.py"), 0)
     B("rulings 48: reading the rehearsal passes", "millwright", "sed -n 1,20p %s/bin/rehearsal.py" % P(AGENTS["millwright"]), 0)
@@ -2276,6 +2279,109 @@ def v21_1_front_door():
     set_window(None)
 
 
+def v2_0_0_copies():
+    """v2.0.0 (part 3, K1): a space whose orders have their own copies is written by the kit alone, a copy by the agent whose order it is
+    while it is picked, and by a subagent only in the first one it wrote to."""
+    config = os.path.join(ROOT, "copies.toml")
+    write_config(config)
+    with open(config, "a") as h:
+        h.write('\n[spaces.clocks]\nroom = "builders"\n[spaces.bells]\nroom = "builders"\nown_copies = false\n'
+                '[spaces.chimes]\nroom = "readers"\n[spaces.hands]\nroom = "readers"\n')
+    record_ = VAULT_DIR + "/Board/record"
+    for number, agent, status, space, copy in ((1, "builders", "picked", "clocks", True), (2, "builders", "picked", "clocks", True),
+                                               (3, "builders", "reported", "clocks", True), (4, "readers", "picked", "chimes", True),
+                                               (5, "readers", "picked", "hands", False)):
+        oid, task = "p1-t%d-wo%d-a-piece" % (number, number), "p1-t%d-%s" % (number, agent)
+        touch("%s/orders/%s.json" % (record_, oid), json.dumps(dict({"id": oid, "agent": agent, "status": status, "task": task}, **(
+            {"copy": {"space": space, "name": oid}} if copy else {}))))
+        touch("%s/tasks/p1-bell1/%s.json" % (record_, task), json.dumps({"id": task, "front": {"component": space}}))
+        touch("_copies/%s/%s/a.py" % (space, oid) if copy else "readers/hands/a.py")
+    for d in ("builders/clocks", "builders/bells", "readers/chimes", "readers/hands"):
+        touch(d + "/a.py")
+        os.makedirs(P(d + "/.git"), exist_ok=True)
+    one, two, three, four = ("_copies/%s/p1-t%d-wo%d-a-piece" % (s, n, n) for n, s in ((1, "clocks"), (2, "clocks"), (3, "clocks"), (4, "chimes")))
+    kw = {"config": config}
+    n = "v2.0.0 copies: "
+    W(n + "a trade writes in the copy of its picked order", "builders", P(one + "/b.py"), 0, **kw)
+    W(n + "and edits there", "builders", P(one + "/a.py"), 0, tool="Edit", **kw)
+    B(n + "and commits there", "builders", "cd %s && git add a.py && git commit -m 'p1-t1-wo1-a-piece: x'" % P(one), 0, **kw)
+    B(n + "and brings the branch in", "builders", "git -C %s merge main" % P(one), 0, **kw)
+    B(n + "and removes a file of it", "builders", "rm %s" % P(two + "/a.py"), 0, **kw)
+    W(n + "not in the space's own folder", "builders", P("builders/clocks/a.py"), 2, "COPIES", **kw)
+    B(n + "nor by a shell", "builders", "echo x > %s" % P("builders/clocks/a.py"), 2, "COPIES", **kw)
+    B(n + "nor by git", "builders", "git -C %s commit -m x" % P("builders/clocks"), 2, "COPIES", **kw)
+    B(n + "nor with git's own files", "builders", "rm -f %s" % P("builders/clocks/.git/HEAD"), 2, "COPIES", **kw)
+    B(n + "it reads there", "builders", "git -C %s log -3 && cat %s" % (P("builders/clocks"), P("builders/clocks/a.py")), 0, **kw)
+    W(n + "its note for its next session", "builders", P("builders/clocks/.factory/handoff.md"), 0, **kw)
+    os.makedirs(P("builders/clocks/.factory"), exist_ok=True)
+    for cmd in ("git -C %s merge x", "git -C %s reset --hard HEAD~3", "cd %s && git commit -m x"):
+        B(n + "and no git from beside the note", "builders", cmd % P("builders/clocks/.factory"), 2, "COPIES", **kw)
+    B(n + "but what reads", "builders", "git -C %s log -3" % P("builders/clocks/.factory"), 0, **kw)
+    W(n + "a space with copies off is written as before", "builders", P("builders/bells/a.py"), 0, **kw)
+    W(n + "beside the spaces, as before", "builders", P("builders/notes.txt"), 0, **kw)
+    W(n + "not in the copy of an order that is reported", "builders", P(three + "/a.py"), 2, "COPIES", **kw)
+    W(n + "nor of another agent's order", "builders", P(four + "/a.py"), 2, "COPIES", **kw)
+    W(n + "nor of no order", "builders", P("_copies/clocks/p1-t9-wo9-gone/a.py"), 2, "COPIES", **kw)
+    W(n + "nor beside the copies", "builders", P("_copies/a.py"), 2, "COPIES", **kw)
+    B(n + "nor takes one away", "builders", "rm -rf %s" % P(one), 2, "COPIES", **kw)
+    B(n + "nor its link to the repository", "builders", "rm %s" % P(one + "/.git"), 2, "COPIES", **kw)
+    for agent in ("inspector", "planner", "vault", "indexer", "millwright"):
+        W(n + "another agent writes in no copy", agent, P(one + "/a.py"), 2, "COPIES", **kw)
+    W(n + "an order begun before the copies ends where it is", "readers", P("readers/hands/a.py"), 0, **kw)
+    W(n + "and that alone", "readers", P("readers/chimes/a.py"), 2, "COPIES", **kw)
+    for sub, path, code in (("sub1", one, 0), ("sub1", one, 0), ("sub1", two, 2), ("sub2", two, 0), ("sub2", one, 2)):
+        W(n + "a subagent's one copy", "builders", P(path + "/a.py"), code, "COPIES", agent_id=sub, agent_type="implementation", **kw)
+    for cmd in ("worktree add ../x", "worktree remove x", "push origin HEAD", "push . HEAD:main", "update-ref refs/heads/main HEAD",
+                "remote add x /tmp/x", "remote -v add x /tmp/x", "symbolic-ref HEAD refs/heads/main", "gc", "fetch -u . HEAD:main", "fetch . HEAD:main",
+                "pull -q --update-head-ok . main", "switch --ignore-other-worktrees main", "submodule add /tmp/x",
+                "checkout -B main HEAD", "switch -C main", "switch -Crelease-2 HEAD", "checkout -qBp1-t2-wo2-a-piece", "branch -m main old", "branch -qD p1-t2-wo2-a-piece", "branch --force main HEAD", "branch --delet --forc p1-t2-wo2-a-piece", "branch --mov main old", "switch --force-cr main",
+                "stash", "stash pop", "stash clear", "reflog expire --expire=now --all", "reflog delete stash@{0}", "reflog drop refs/stash",
+                "subtree push --prefix=lib origin main", "lfs push origin main"):
+        B(n + "git past the copy", "builders", "cd %s && git %s" % (P(one), cmd), 2, "COPIES", **kw)
+    for cmd in ("worktree list", "remote -v", "status", "diff main", "log --oneline main..HEAD", "submodule update", "branch -vv", "stash list",
+                "checkout main -- a.py", "checkout -bBC-2"):
+        B(n + "git that reads", "builders", "cd %s && git %s" % (P(one), cmd), 0, **kw)
+    B(n + "a space with copies off is pushed by its trade as before", "builders", "git -C %s push origin main" % P("builders/bells"), 0, **kw)
+    for sub in ("test-runner", "general-purpose"):
+        B(n + "the inspector's subagent runs an order's tests", "inspector", "factory copy test p1-t3-wo3-a-piece tests/test_a.py", 0, agent_id="s9", agent_type=sub, **kw)
+        B(n + "and changes nothing of a copy", "inspector", "factory copy submodules p1-t3-wo3-a-piece", 2, "INSPECTOR_SUBAGENT", agent_id="s9", agent_type=sub, **kw)
+    for cmd, code in (("copy p1-t3-wo3-a-piece", 0), ("copy test p1-t3-wo3-a-piece tests/test_a.py", 0), ("copy submodules p1-t3-wo3-a-piece", 2)):
+        B(n + "a scout may run an order's tests", "builders", "factory " + cmd, code, *(["SUBAGENT_WRITES"] if code else []), agent_id="s8", agent_type="scout", **kw)
+    touch("kit/bin/theloop.py")
+    for cmd in ("python3 %s work clocks", "%s work clocks", "FACTORY_TOML=/tmp/x.toml python3 -B %s work clocks"):
+        B(n + "nor makes the kit's merge", "builders", cmd % P("kit/bin/merging.py"), 2, "OWNER_ONLY", **kw)
+    B(n + "nor its push", "builders", "python3 %s work" % P("kit/bin/pushing.py"), 2, "OWNER_ONLY", **kw)
+    B(n + "it reads that", "builders", "sed -n 1,20p %s" % P("kit/bin/merging.py"), 0, **kw)
+    B(n + "nor from elsewhere", "builders", "git -C %s push origin main" % P("builders/clocks"), 2, "COPIES", **kw)
+    B(n + "nor where it cannot be told", "builders", "git -C $D push origin main", 2, "UNRESOLVED", **kw)
+    made = P("_tools/fleet/generated-files.jsonl")          # the third review of the copies: what stands in the space stands in a copy of it
+    touch("_tools/fleet/generated-files.jsonl", json.dumps({
+        "at": "2026-11-20T10:00:00Z", "repository": P("builders/clocks"), "path": P("builders/clocks/src/names.json"), "file": "names.json",
+        "source_page": "The Tick Clock", "source_version": "a" * 40, "source_digest": "b" * 64}) + "\n")
+    touch(one + "/src/names.json", "{}\n")
+    touch(one + "/src/plain.json", "{}\n")
+    touch(one + "/CLAUDE.md", "@/kit/builders.md\n\n# Clocks\n")
+    try:
+        W(n + "a generated file in it is closed", "builders", P(one + "/src/names.json"), 2, "GENERATED", **kw)
+        B(n + "and by a shell", "builders", "rm %s" % P(one + "/src/names.json"), 2, "GENERATED", **kw)
+        B(n + "and with its folder", "builders", "rm -r %s" % P(one + "/src"), 2, "GENERATED", **kw)
+        W(n + "the one beside it is the trade's", "builders", P(one + "/src/plain.json"), 0, **kw)
+    finally:
+        os.remove(made)
+    expect(n + "its page keeps its import line", "builders", "Write", {"file_path": P(one + "/CLAUDE.md"), "content": "@/else.md\n\n# Clocks\n"}, 2, "RULES_UPKEEP", **kw)
+    expect(n + "and changes below it", "builders", "Write", {"file_path": P(one + "/CLAUDE.md"), "content": "@/kit/builders.md\n\n# Clocks, two\n"}, 0, **kw)
+    tidy, runs = "_copies/clocks/housekeeping-20261120-100000", "_tools/housekeeping/runs.json"
+    touch(tidy + "/a.py")
+    touch(runs, json.dumps({P("builders/clocks"): {"trade": "builders", "started": 1, "deadline": 9999999999, "outcome": "open", "copy": P(tidy)}}))
+    try:
+        W(n + "a trade writes in the copy of its housekeeping run", "builders", P(tidy + "/a.py"), 0, **kw)
+        W(n + "never its link to the repository", "builders", P(tidy + "/.git"), 2, "COPIES", **kw)
+    finally:
+        os.remove(P(runs))
+    touch(record_ + "/orders/p1-t1-wo1-a-piece.json", "{")
+    W(n + "a record that cannot be read refuses", "builders", P(one + "/a.py"), 2, "FAIL_CLOSED", **kw)
+
+
 def v2_0_0_tracker():
     """v2.0.0 (part 5, K1): the owner's tracker: its key and the record of what is up are no agent's to write."""
     for name in ("tracker.key", "posts.json"):
@@ -3348,10 +3454,10 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v19_3_planner, review_45_planner, v19_4_verdict_hint, v19_4_housekeeper, review_46_housekeeper,
           review_46_inspector_subagents, review_49_gate, v20_halt, review_48_halt, review_48b_halt_text,
           review_48b_disguised, review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door,
-          v2_0_0_tracker, v2_0_0_desk)
+          v2_0_0_tracker, v2_0_0_copies, v2_0_0_desk)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3859
+CHECKS = 3981
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

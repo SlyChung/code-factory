@@ -41,29 +41,33 @@ below and no other way:
 | picked | held | a link is filed against it | `ask`, `run`, `wait` |
 | held | open | every link is resolved | the kit, each pass |
 | picked | reported | the done form is filed | `done` |
-| reported | done | confirmed | `rule` |
+| reported | done | confirmed, no copy | `rule` |
+| reported | confirmed | confirmed, with its own copy | `rule` |
+| confirmed | done | merged (`method/merging.md`) | the kit |
+| confirmed | open | a conflict, or a red suite | the kit |
+| confirmed | stuck | back too often, or the scan's | the kit |
 | reported | picked | denied, with notes | `rule` |
 | reported | open | denied after the reporter's session was cleared, past `board.verdict_wait_minutes` | `rule` |
-| reported | stuck | denied once more than `board.denials_before_stuck` (1: the second denial), counted since the owner last freed it: the owner's (A1) | `rule` |
+| reported | stuck | denied past `board.denials_before_stuck` (1: the second denial) since the owner last freed it | `rule` |
 | picked | stuck | the stuck form is filed: nothing can be named | `stuck` |
 | reported | stuck | the inspector's: no answer it could file, twice | `stuck` |
 | reported | withdrawn | a punch-list denial past that setting | `rule` |
 | stuck | open | the owner frees it | `free` |
 | stuck | reported | the same, one the inspector could not rule on | `free` |
 | stuck | withdrawn | stuck by denials, replaced by an order of the same task, the two linked | `withdraw` |
-| new | withdrawn | replaced by an order of the same task, the two linked; the orders after it follow the replacement | `withdraw` |
+| new | withdrawn | replaced by an order of the same task, the two linked | `withdraw` |
 | held | withdrawn | the same, never picked | `withdraw` |
 | open | withdrawn | the same | `withdraw` |
 | open | done | a mail, issue or answer order: its letter filed, its question answered | the kit |
 | picked | done | the same, once picked | the kit |
 | stuck | done | the same, once stuck | the kit |
-| held | done | a gap order whose gap left the vault, or an extra order of one gap (one unfinished order a gap) | the kit |
+| held | done | a gap order whose gap left the vault, or an extra order of one gap | the kit |
 | picked | done | a merge order, checked | `checked` |
 
 - **A question is resolved when it has its answer; a run request when it has its result; an order when it is done.**
 - **An order held longer than `board.held_limit_hours`, and every stuck order, is listed for the owner.**
 - **A denial whose notes run past `board.denial_note_words`** is accepted, with a warning. Any free text past
-  `board.text_words` (300) is refused: put the detail in a letter and name it. The run log keeps its word count only.
+  `board.text_words` (300) is refused: put the detail in a letter and name it.
 - **A task is done when its last order is done, a goal when its last task is:** the kit works both out. A task with no
   orders keeps the state it was recorded with.
 
@@ -95,7 +99,7 @@ waits on by number, a ready order with its score in words. The inspector's list 
 ## One way in
 
 Every change is one command that sets named fields of one item, checks the values, writes atomically and commits that
-change alone; reading is a command too.
+change alone.
 
 | Command | What it does | Whose (`board.may`, by agent type) |
 | --- | --- | --- |
@@ -122,8 +126,6 @@ change alone; reading is a command too.
 | `lists <phase>`, `list`, `merge`, `drop`, `agree`, `move`, `carry`, `check`, `points` | a phase's lists and check | see `method/closing-a-phase.md` |
 | `add phase <n>`, `sign <phase> open` or `close`, `free <wo>` | a phase; a stuck order freed | the owner |
 
-- A rank is a whole number, a state one of the states, a wait a task of
-  the board or `setup:<id>`, a goal one of the board's.
 - **An agent never runs an owner's command, by any route:** past the fence and the command's parent check, a process
   that clears its environment and leaves its parents, `ssh localhost` or `systemctl --user` is beyond any hook.
 

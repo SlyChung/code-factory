@@ -126,9 +126,10 @@ RULES = {
     "BOARD": "in a vault with a board record (Board/record/), the record and the goal and task notes it renders are the kit's: no agent writes, edits, moves or deletes them by any tool; every change is a `factory board` command, run by the agent type [board.may] names, and reading (jobs, show, v19.3's unplanned and v22.2's brief) is anyone's; READY and TASK_NOTE judge a vault not converted yet (v19.1)",
     "STATUS_LETTER": "no letter carries a status: a new letter written with the Write tool that carries an order's typed lines (Order, Stage, Commit, Verdict) or asks for a work package or an inspection is refused, naming the board command to use instead; a question or a blocked report written as a plain letter is the charter's rule, not this hook's (v19.2)",
     "TASK_NOTE": "the kit writes an existing task note's `state`, `orders`, `holds` and log as the work moves; the vault's write to the note leaves those four as they are, except `planned` to `open`, which stays the vault's where the kit cannot read it, and a `component: vault` chore, the vault's own; a note whose front matter the fence cannot read is refused (v18.2)",
-    "OWNER_ONLY": "the rehearsal (`factory rehearsal`, or its file rehearsal.py), the way back (way-back/back.py) and three of the repair's commands (`factory repair undo`, `scout`, `again`: v20.5, v2.0.0) are the owner's alone (the owner's rulings of 2026-12-05 on #48), and so is `factory versions`, which moves every room's libraries back (v2.0.0, part 2): a command that runs one, as its command word or by an interpreter (python, sh, bash, env and the like), is refused for every agent type; reading their text is not; each refuses a Claude Code caller itself too",
+    "OWNER_ONLY": "the rehearsal (`factory rehearsal`, or its file rehearsal.py), the way back (way-back/back.py) and three of the repair's commands (`factory repair undo`, `scout`, `again`: v20.5, v2.0.0) are the owner's alone (the owner's rulings of 2026-12-05 on #48), and so is `factory versions`, which moves every room's libraries back (v2.0.0, part 2), and `factory push` with its helper `fleet-push-*` (part 3): a command that runs one, as its command word or by an interpreter (python, sh, bash, env and the like), is refused for every agent type; reading their text is not; each refuses a Claude Code caller itself too",
     "NO_TAG": "no agent makes, moves or deletes a git tag, in any repository: a version's tags are the kit's, made on the owner's signed close (v2.0.0, part 1, K7); listing them passes",
     "OWNER_SHELL": "an agent's command never drops or empties its own environment's CLAUDECODE, by which a `factory` command tells an agent from the owner: read with quotes, backslashes and line continuations inside words removed, a command text that names it anywhere but as the pattern of grep, rg or git grep (the third review of #43), or lists it by a prefix expansion (${!CLAUDE@}), or runs env -S, or runs a `factory` command beside one that drops the environment (env -i, -, --ignore-env*, -u, by any path; exec -c; unset or export -n of a name built at run time; sudo, su), is refused for every agent type; a program that clears its own environment is past what the fence reads, and the command itself refuses a caller with Claude Code among its parents (the review of #43 and its second review)",
+    "COPIES": "where a space's orders each work in a copy of their own (board.own_copies), no agent writes the space's own folder: the kit brings each order's work into it once it is confirmed; a copy is written by the agent whose order it is, while the order is picked, and by a subagent only in the first one it wrote to; `git push`, `git worktree` and what else reaches past the copy into the space's repository is the kit's (v2.0.0, part 3, K1)",
     "INSTALLS": "no agent installs into an environment, or takes anything out of one (pip, conda, uv pip): a library, or another version of one, is an order the kit works, `factory board add version`; a pip called by its own path outside the factory's environments passes (v2.0.0, part 2)",
     "OUTSIDE_SESSION": "an agent starts no process outside its own session, whose parents would not be the agent's: tmux but its reads (ls, list-*, has-session, show-*, capture-pane, display without #()) and a send-keys with no target, to its own pane (the third review of #43); at, batch, systemd-run, crontab (but -l), screen (the second review of #43)",
     "KIT": "the installed kit (the checkout this fence came from, or --kit) is written by no agent, by any tool, in an update window or out of one: a repair the millwright files goes in by the kit's own process, once a second reader has passed it (v2.0.0); a program that writes the kit is past what the fence reads, and the charter carries that rule (v20.5)",
@@ -147,6 +148,7 @@ WRITERS = {"Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", 
 WRITE_OPS = ("write", "create", "modify", "delete")
 REPAIR_OWNER = ("undo", "scout", "again")            # v20.5, v2.0.0: the repair's commands that are the owner's alone
 REPAIR_READS = ("show", "status")                    # ... and those that only read
+PUSH_RE = re.compile(r"(?<![A-Za-z0-9_.-])(?:factory\s+push(?![A-Za-z0-9_-])|fleet-push-)")      # v2.0.0 (part 3, K3)
 VERSIONS_RE = re.compile(r"(?<![A-Za-z0-9_.-])factory\s+versions(?![A-Za-z0-9_-])")
 RUNNERS = re.compile(r"^(python[0-9.]*|pypy[0-9.]*|sh|bash|dash|zsh|ksh|env|exec|nohup|timeout|nice|sudo|su|xargs"
                      r"|uv|runuser|setsid|stdbuf|time)$")     # the rulings of 2026-12-05: what runs a script it is given
@@ -154,6 +156,13 @@ READ_ONLY_FACTORY = (["board", "jobs"], ["board", "show"], ["board", "unplanned"
                      ["board", "brief"], ["table", "check"],                          # v22.2 (K1): the order-inspector's
                      ["check", "vault"], ["repair", "show"], ["repair", "status"])      # v2.0.0: the repair-reader's
 REPAIR_READER = "repair-reader"      # v2.0.0 (part 6, K1): the second reader of a repair, which alone runs `factory repair read`
+
+
+def reads_only(args):
+    """`factory` with these arguments changes nothing: a read, or where an order's copy is and its tests (v2.0.0, part 3)."""
+    return args[:2] in READ_ONLY_FACTORY or args[:1] == ["copy"] and args[1:2] != ["submodules"]
+
+
 READ_ONLY_SUBAGENTS = ("scout", "reader", "second-reader",    # v17.6: named in the hook input's agent_type
                        # v19.3 (K5): the planner's, each returning what it found to the planner, which writes the board
                        "spec-reader", "diff-reader", "task-drafter", "code-scout", "order-writer",
@@ -271,6 +280,7 @@ def module_run(args):
 
 class Fence:
     def __init__(self, config, agent, tmp_dir, scratchpad, cwd, home, here, now=None, kit=None):
+        self.sub_id = None       # v2.0.0 (part 3): the subagent the call is from
         self.notes = []          # v17.9 (K8): what an allowed write tells the agent (hookSpecificOutput.additionalContext)
         if agent not in config.agents:
             raise ValueError("unknown agent %r (known: %s)" % (agent, ", ".join(sorted(config.agents))))
@@ -467,6 +477,9 @@ class Fence:
         if any(named) or in_hook or protected:
             raise Refusal("FENCE_FILES", "%s is a settings file, the hook directory or factory.toml; lane missed: no lane covers it%s" % (
                 real, self.where_it_goes(real)))
+        # 2b. v2.0.0 (part 3, K1): an order's own copy, and the space's folder, which only the kit writes then
+        if op in WRITE_OPS and self.judge_copies(literal, real, op):
+            return
         # 3. lanes (v17.5: the orchestrator's privilege over other agents' settings, pages and rules is gone)
         if any(self.under(real, r) for r in self.repos):
             return
@@ -636,12 +649,14 @@ class Fence:
             return
         why = ("lane missed: none by hand; a change is a letter to the vault (the table is the spec's), and the one way "
                "to replace it is `factory table install` with a newer file that verifies")
-        if real in installed or literal in installed:
+        import order_copies                         # v2.0.0 (part 3): and it in an order's copy
+        there = order_copies.in_space(self.config, real)
+        if real in installed or literal in installed or there in installed:
             if op == "write" and getattr(self, "_installing", None) in (real, literal):
                 return
             raise Refusal("GENERATED", "%s is an installed generated file (method/generated-files.md); %s" % (real, why))
         if op == "delete" and os.path.isdir(literal) and not os.path.islink(literal):
-            inside = sorted(p for p in installed if self.under(p, real))
+            inside = sorted(p for p in installed if self.under(p, real) or there and self.under(p, there))
             if inside:
                 raise Refusal("GENERATED", "%s holds the installed generated file %s; %s" % (real, inside[0], why))
 
@@ -695,8 +710,94 @@ class Fence:
             return "; a stale line of a repository's CLAUDE.md goes in a letter to issues asking `a rules edit`"
         return ""
 
+    def judge_copies(self, literal, real, op):
+        """COPIES. Whether the path is in a copy this agent may write; raises Refusal for one it may not, and for a space's own folder."""
+        import order_copies as oc
+        top = oc.top(self.config)
+        try:
+            for x in (literal, real):
+                if not oc.under(x, top):
+                    continue
+                parts = os.path.relpath(x, top).split(os.sep)
+                if self.kind != "trade" or len(parts) < 2:
+                    raise Refusal("COPIES", "%s is in the copies' folder, %s, which the kit makes and takes away; lane missed: %s" % (
+                        x, top, "the copy of an order you have picked" if self.kind == "trade" else "none, only the trade whose order it is writes in one"))
+                if self.housekeeping_copy(x):
+                    if parts[2:] == [".git"] or (op == "delete" and len(parts) == 2):
+                        raise Refusal("COPIES", "%s is a housekeeping run's copy itself, which the kit makes and takes away; lane missed: what is in it" % x)
+                    continue
+                o = oc.order_of(self.config, parts[0], parts[1])
+                if o is None or o.get("agent") != self.agent or o.get("status") != "picked":
+                    raise Refusal("COPIES", "%s is the copy of %s, which is %s; lane missed: the copy of an order you have picked (`factory copy "
+                                  "<order>` names it)" % (os.path.join(top, *parts[:2]), parts[1], "no order of the board" if o is None else
+                                                          "%s's" % o.get("agent") if o.get("agent") != self.agent else "%s, not picked" % o.get("status")))
+                if parts[2:] == [".git"] or (op == "delete" and len(parts) == 2):
+                    raise Refusal("COPIES", "%s is the copy itself, which the kit makes and takes away; lane missed: what is in it" % x)
+                if self.sub_id:
+                    mine = oc.pinned(self.config, self.sub_id, parts[1])
+                    if mine != parts[1]:
+                        raise Refusal("COPIES", "this subagent works in the copy of %s, the first it wrote to, and %s is in that of %s; lane missed: "
+                                      "one subagent, one order; return to your trade" % (mine, x, parts[1]))
+            if oc.under(real, top):
+                return True
+            space = oc.space_at(self.config, real)
+            if space is not None and oc.on(self.config, space) and self.kind != "vault":
+                own = os.path.relpath(real, self.config.spaces[space]["dir"]).split(os.sep)[0] == ".factory"      # an agent's own note, never committed
+                if not own and not oc.works_in_place(self.config, space, self.agent) and not self.housekeeping_copy(real):
+                    raise Refusal("COPIES", "%s is in the space %s's own folder, which only the kit writes: it brings each order's work in once it is "
+                                  "confirmed; lane missed: the order's own copy, which its pick names (`factory copy <order>`)" % (real, space))
+        except ValueError as problem:
+            raise Refusal("FAIL_CLOSED", "whose copy this is cannot be told: %s" % problem)
+        return False
+
+    def housekeeping_copy(self, path):
+        """Whether a path is where this trade's open housekeeping run works. judge_housekeeper has judged the housekeeper itself."""
+        import housekeeping_runs
+        run = housekeeping_runs.open_run(self.config, self.agent) if self.kind == "trade" else None
+        return run is not None and self.under(path, run[0])
+
+    def in_a_copy(self, oc, args, cwd):
+        """Whether git with these arguments runs in an order's copy, or in a space whose orders have them. Where cannot be told: yes."""
+        at, i = cwd, 0
+        while i < len(args) and args[i].startswith("-"):
+            if args[i].startswith(("--git-dir", "--work-tree")):
+                return True
+            if args[i] == "-C" and at is not None:
+                at = None if i + 1 == len(args) or re.search(r"[$`*?]", args[i + 1]) else os.path.join(at, os.path.expanduser(args[i + 1]))
+            i += 2 if args[i] in GIT_OPTIONS_WITH_VALUES else 1
+        if at is None:
+            return True
+        real = os.path.realpath(at)
+        space = oc.space_at(self.config, real)
+        try:
+            return oc.under(real, oc.top(self.config)) or space is not None and oc.on(self.config, space) and not oc.works_in_place(
+                self.config, space, self.agent)
+        except ValueError:
+            return True
+
+    def judge_git_past(self, scan):
+        """COPIES: git from a trade that reaches past the copy it runs in, where its spaces' orders have copies."""
+        import order_copies as oc
+        if self.kind != "trade" or not any(s["room"] == self.agent and oc.on(self.config, n) for n, s in self.config.spaces.items()):
+            return
+        for a in scan.accesses:                       # an agent's notes stand in the space's own folder: a file of them it writes, git from there it does not
+            if a.operation in ("modify", "delete") and a.note.startswith("git "):
+                real = os.path.realpath(a.path)
+                space = oc.space_at(self.config, real)
+                if space is not None and oc.on(self.config, space) and oc.under(real, os.path.join(self.config.spaces[space]["dir"], ".factory")) \
+                        and not oc.works_in_place(self.config, space, self.agent):
+                    raise Refusal("COPIES", "git at %s writes in the space %s's own repository, which only the kit writes; lane missed: the order's "
+                                  "own copy, which its pick names (`factory copy <order>`)" % (real, space))
+        for c in scan.commands:
+            verb = self.git_verb(list(c.args)) if c.name == "git" else None
+            rest = list(c.args)[list(c.args).index(verb) + 1:] if verb else []
+            if verb and oc.past(verb, rest) and self.in_a_copy(oc, list(c.args), c.cwd):
+                raise Refusal("COPIES", "`git %s` reaches past an order's copy into its space's repository, or out of it; lane missed: none, the kit "
+                              "makes the copies, merges each order once it is confirmed, and pushes" % " ".join([verb] + rest[:1]))
+
     def judge_payload(self, payload):
         tool = payload.get("tool_name")
+        self.sub_id = payload.get("agent_id")
         inp = payload.get("tool_input")
         self.sub, self.answer = payload.get("agent_type"), None
         if not payload.get("agent_id") and self.sub == REPAIR_READER:
@@ -970,7 +1071,7 @@ class Fence:
 
     def files_no_verdict(self, sub, scan):
         for c in scan.commands:
-            if c.name == "factory" and c.args[:2] in READ_ONLY_FACTORY:
+            if c.name == "factory" and reads_only(c.args):
                 continue                                   # a read, by its name or by its path
             what = "factory " + " ".join(c.args[:2]) if c.name == "factory" else self.kit_by_path(c)
             if not what and ["board", "rule"] in [c.args[n:n + 2] for n in range(len(c.args))]:
@@ -1040,7 +1141,7 @@ class Fence:
         # anyone's; the review of #45 (planner 12): and the unplanned board, and the vault's reader's `check vault`; and
         # the kit's own scripts, run by an interpreter or by path, are `factory` by another name
         for c in scan.commands:
-            if c.name == "factory" and c.args[:2] not in READ_ONLY_FACTORY and not (
+            if c.name == "factory" and not reads_only(c.args) and not (
                     self.sub == REPAIR_READER and c.args[:2] == ["repair", "read"]):         # v2.0.0: its answer
                 raise Refusal("SUBAGENT_WRITES", "%s is a read-only subagent and `factory %s` changes the factory; lane "
                               "missed: none, it reports to its parent, which runs it" % (sub, " ".join(c.args[:2])))
@@ -1208,6 +1309,9 @@ class Fence:
         if VERSIONS_RE.search(command):
             raise Refusal("OWNER_ONLY", "`factory versions` is the owner's alone: it moves every room's libraries back; "
                           "lane missed: none, another version is an order, `factory board add version`")
+        if PUSH_RE.search(command):
+            raise Refusal("OWNER_ONLY", "`factory push` and its helper, fleet-push-*, are the owner's alone: the kit pushes what it has merged; "
+                          "lane missed: none")
 
     @staticmethod
     def writes_tag(verb, rest):
@@ -1267,10 +1371,11 @@ class Fence:
                 if not w or w.startswith("-"):
                     continue
                 path = os.path.normpath(os.path.join(c.cwd or self.cwd, w))
-                if os.path.basename(path) == "rehearsal.py" or (
+                if os.path.basename(path) == "rehearsal.py" or os.path.basename(path) in ("merging.py", "pushing.py") and os.path.isfile(
+                        os.path.join(os.path.dirname(path), "theloop.py")) or (
                         os.path.basename(path) == "back.py" and os.path.basename(os.path.dirname(path)) == "way-back"):
                     raise Refusal("OWNER_ONLY", "%s is the owner's alone (%s); lane missed: none" % (
-                        path, "the rehearsal" if path.endswith("rehearsal.py") else
+                        path, "the merge, which the kit makes itself" if path.endswith("merging.py") else "the push, which the kit makes itself" if path.endswith("pushing.py") else "the rehearsal" if path.endswith("rehearsal.py") else
                         "the way back from an install, which takes letters and pages with it"))
 
     def judge_halt_text(self, command, scan=None):
@@ -1626,6 +1731,7 @@ class Fence:
         if getattr(self, "kind", None) is not None:
             self.judge_owner_only(scan)
             self.judge_tags(scan)
+            self.judge_git_past(scan)
         if getattr(self, "kind", None) not in (None, "planner") and any(     # v18.2 (K1): the kit's numbers; v19.3
                 c.name == "factory" and c.args and c.args[0] == "order" for c in scan.commands):
             raise Refusal("ORDERS", "`factory order` is the planner's: it takes a work order's number from the kit; "
@@ -2026,7 +2132,8 @@ class Fence:
         import line is the update window's. For the millwright (below_only) the rest is its upkeep lane; for any other
         agent the lanes still judge where it may write at all."""
         literal, real = self.resolve(raw)
-        if real not in self.crew_claude_mds():
+        import order_copies                         # v2.0.0 (part 3): an order's copy of it, which the kit merges
+        if real not in self.crew_claude_mds() and order_copies.in_space(self.config, real) not in self.crew_claude_mds():
             return
         try:
             with open(real, encoding="utf-8") as handle:

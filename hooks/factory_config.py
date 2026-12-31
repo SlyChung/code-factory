@@ -43,9 +43,24 @@ VAULT_RETIRED = ("tiers", "audiences", "agent_folders")
 SPACE_DEFAULTS = {
     "branch": "main",
     "test": None,                # the command that runs its whole suite; unset: named by `factory check`
-    "orders_at_once": 2,         # from pick to merge, once each order works in a copy of its own (part 3); until then one
+    "orders_at_once": 2,         # from pick to merge, where each order works in a copy of its own (part 3); else one
     "strict": [],                # the paths in it that make an order strict whatever its mark (v22.2, K3)
+    # v2.0.0 (part 3, K1, K2): bin/copies.py and bin/merging.py
+    "own_copies": None,          # whether each order works in its own copy; unset: board.own_copies
+    "source": None,              # the folders its modules are imported from, relative to it; unset: found (copies.sources)
+    "relies_on": [],             # the spaces it relies on: its suite runs too before an order marked `contract` in one of them is merged
+    "scan_allows": [],           # the paths in it the scan before a merge passes over
+    "remote": None,              # v2.0.0 (part 3, K3): where the kit pushes its branch and the versions' tags: an https address, or a folder; unset: nowhere
 }
+REMOTE_RE = re.compile(r"(https://[A-Za-z0-9.-]+(:[0-9]+)?)?/[A-Za-z0-9._~/-]+")      # as bin/fleet-push takes them
+
+
+def _place(remote):
+    """Which repository an address names, however it is written."""
+    at = re.sub(r"(\.git)?/*\Z", "", re.sub(r"(?<!:)/+", "/", remote))
+    return at.lower() if at.startswith("https:") else at
+
+
 SPACE_RE = re.compile(r"[a-z][a-z0-9_-]{0,63}")
 NO_SPACE = ("vault", "owner")    # a task's component may be these too: the vault's own work, the owner's
 # v19.1 (K3): the `factory board` commands that write; reading (jobs, show) is anyone's
@@ -67,6 +82,7 @@ DEFAULTS = {
         "frozen": "_frozen",
         "roots_dir": "_roots",
         "tools_dir": "_tools",
+        "copies_dir": "_copies",     # v2.0.0 (part 3, K1): each order's own copy of its space, <space>/<order>
     },
     "fence": {
         "system_temp": "/tmp",
@@ -143,6 +159,7 @@ DEFAULTS = {
         "installer_path": "tools/install_crontab.py",
         "managed_settings": "/etc/claude-code/managed-settings.json",
         "dispatch_dir": "/usr/local/lib/code-factory",
+        "sudoers_dir": "/etc/sudoers.d",     # v2.0.0 (part 3, K3): the line that lets the watcher run the push helper
         "update_window_hours": 2,
     },
     # v2.0.0 (part 2, K2): one set of versions for the project, each room's environment built from it (bin/versions.py)
@@ -274,7 +291,7 @@ DEFAULTS = {
         "score_starts": 0,
         "score_frees_now": 3,
         "score_frees_later": 1,
-        # v21.2 (K2): the reports the inspector rules at once, one to a repository, the longest waiting first, on the
+        # v21.2 (K2): the reports the inspector rules at once, as many to a space as it takes orders, the longest waiting first, on the
         # place each report's order already holds (a factory with extra places; unset ceiling: one at a time, as v20.6)
         # v22.2 (K2): unset, every place holding a report is ruled on at once, up to the CLI's own limit on subagents
         # (cli_subagents); a number written here caps it
@@ -282,6 +299,10 @@ DEFAULTS = {
         # v22.2 (K1, K3, K4): the words an order-inspector's answer may run to; and what still denies on a second look in a part
         # that did not change (any other new fault there is filed as a task)
         "answer_words": 500,
+        "own_copies": True,          # v2.0.0 (part 3, K1): each order works in its own copy; false: in the space's folder, one at a time
+        "merges_before_stuck": 3,    # v2.0.0 (part 3, K2): the times an order comes back from its merge before it is stuck
+        "merge_minutes": 60,         # and how long one space's suite may take there
+        "push_red_hours": 24,        # v2.0.0 (part 3, K3): how long a space's push may fail before Health has it red
         "page_words": 600,           # v2.0.0 (part 2, K3): the words a space's page, its repository's CLAUDE.md, may run to
         "vault_strict": [],          # v2.0.0 (part 2, K1): the paths in the vault that count so; a repository's are its space's
         "second_look_denies": ["loses data", "records something false", "stops for good", "security hole"],
@@ -688,6 +709,11 @@ class Config:
         self.ops.setdefault("seal_root", self.data_dir + "/primary")
         self.ops.setdefault("update_window", self.layout["tools_dir"] + "/fleet/update-window.json")
         self.ops.setdefault("seal_bin", "/usr/local/sbin/fleet-seal-%s" % self.slug)
+        self.ops.setdefault("push_bin", "/usr/local/sbin/fleet-push-%s" % re.sub(r"[^A-Za-z0-9_-]+", "-", self.slug))      # v2.0.0 (part 3, K3)
+        if not re.fullmatch(r"/[A-Za-z0-9._/-]*/fleet-push-[A-Za-z0-9_-]+", str(self.ops["push_bin"])) or not re.fullmatch(
+                r"/[A-Za-z0-9._/-]+", str(self.ops["sudoers_dir"])):
+            raise ConfigError("%s: ops.push_bin is an absolute path whose name starts with fleet-push-, which the write fence refuses to every agent, and "
+                              "ops.sudoers_dir a folder, not %r and %r" % (self.path, self.ops["push_bin"], self.ops["sudoers_dir"]))
         self.mail = dict(data.get("mail", {}))
         self.timezone = project.get("timezone", "UTC")
         self.questions = self.section(data, "questions")
@@ -915,7 +941,7 @@ class Config:
                                      all_correspondence=bool(entry.get("all_correspondence", kind == "vault")),
                                      model=entry.get("model", model), context=context,
                                      env=env, poke=bool(entry.get("poke", True)))
-        self.spaces = self.spaces_table(data.get("spaces", {}))
+        self.spaces = self.spaces_table(data.get("spaces", {}), data)
         self.vault_stem, self.planner, self.inspector = (
             next(s for s, a in self.agents.items() if a["type"] == kind) for kind in CORE)
         # v19.3 (K10): the gate's letter goes to the owner unless the file names an agent (it went to the orchestrator)
@@ -1019,6 +1045,12 @@ class Config:
         if v is not None and (type(v) is not int or v < 0):
             raise ConfigError("%s: board.extra_places_max is a whole number, 0 or more (unset or 0: no extra places, "
                               "one order in work for each agent), not %r" % (self.path, v))
+        if type(self.board.get("own_copies")) is not bool:    # v2.0.0 (part 3, K1)
+            raise ConfigError("%s: board.own_copies is true or false, not %r" % (self.path, self.board.get("own_copies")))
+        for key in ("merges_before_stuck", "merge_minutes", "push_red_hours"):  # v2.0.0 (part 3, K2)
+            v = self.board.get(key)
+            if type(v) is not int or v < 1:
+                raise ConfigError("%s: board.%s is a whole number, 1 or more, not %r" % (self.path, key, v))
         for key in ("place_step", "burn_hours"):
             v = self.board.get(key)
             if type(v) not in (int, float) or v <= 0:
@@ -1325,7 +1357,7 @@ class Config:
                                             or p.strip().startswith("/") or ".." in p.split("/")]:
             raise ConfigError('%s: %s is a list of paths inside that repository, like ["store/", "*.sql"], not %r' % (self.path, key, strict))
 
-    def spaces_table(self, table):
+    def spaces_table(self, table, data):
         """v2.0.0 (part 2, K1): [spaces.<name>], one for each repository, each in the folder of one room. -> {name: its settings,
         `dir` as an absolute path}. Whether its folder is there is asked where it matters (bin/spaces.py)."""
         if not isinstance(table, dict):
@@ -1374,8 +1406,36 @@ class Config:
                 raise ConfigError("%s.test is the command that runs its whole suite, as a line, not %r" % (where, space["test"]))
             if type(space["orders_at_once"]) is not int or space["orders_at_once"] < 1:
                 raise ConfigError("%s.orders_at_once is a whole number, 1 or more, not %r" % (where, space["orders_at_once"]))
-            self.strict_list("spaces.%s.strict" % name, space["strict"])
-            out[name] = dict(space, strict=list(space["strict"]))
+            for key in ("strict", "scan_allows"):
+                self.strict_list("spaces.%s.%s" % (name, key), space[key])
+            if space["own_copies"] is not None and type(space["own_copies"]) is not bool:
+                raise ConfigError("%s.own_copies is true or false, not %r" % (where, space["own_copies"]))
+            if space["remote"] is not None and (not isinstance(space["remote"], str) or not REMOTE_RE.fullmatch(space["remote"]) or ".." in space["remote"]):
+                raise ConfigError("%s.remote is an https address (https://github.com/<owner>/<repository>.git) or a folder's absolute path, with no "
+                                  "name or key in it. What is there is not said here: it may be a key" % where)
+            same = next((n for n, x in out.items() if space["remote"] and x["remote"] and _place(x["remote"]) == _place(space["remote"])), None)
+            if same:
+                raise ConfigError("%s.remote is that of the space %s too, %s: each has a repository of its own" % (where, same, space["remote"]))
+            source = space["source"]
+            if source is not None and (not isinstance(source, list) or not all(
+                    isinstance(x, str) and x.strip() and not os.path.isabs(x) and ".." not in x.split("/") for x in source)):
+                raise ConfigError("%s.source is a list of the folders in it that its modules are imported from (like [\"src\"], or [\".\"]; "
+                                  "[]: it has none), not %r" % (where, source))
+            out[name] = dict(space, strict=list(space["strict"]), scan_allows=list(space["scan_allows"]))
+        for name, space in out.items():
+            on = space["relies_on"]
+            if not isinstance(on, list) or any(not isinstance(x, str) or x not in out or x == name for x in on):
+                raise ConfigError("%s: spaces.%s.relies_on is a list of other spaces (%s), not %r" % (
+                    self.path, name, ", ".join(n for n in out if n != name) or "this factory has none", on))
+            space["relies_on"] = list(on)
+        top = os.path.normpath(self.at_root(self.layout["copies_dir"]))
+        said = data.get("board")
+        every = said.get("own_copies") is not False if isinstance(said, dict) else True       # the board's table is read later
+        held = next((n for n, s in out.items() if (every if s["own_copies"] is None else s["own_copies"]) and (top + os.sep).startswith(s["dir"] + os.sep)), None)
+        if held:
+            raise ConfigError("%s: layout.copies_dir %s is in the folder of %s, a space: the copies are the kit's, in a folder of their own (or own_copies = false, "
+                              "for that space or in [board]: its orders then work in its own folder, one at a time)" % (
+                self.path, top, held))
         return out
 
     def _in_its_room(self, folder):

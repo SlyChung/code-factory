@@ -1,7 +1,7 @@
 # Testing
 
 **Done means tests green and merged.** **Green and merged is what the trade reports; the inspector's run at
-that commit confirms it.** So "green" has to mean something.
+that commit confirms it.** An order in its own copy is reported green there, and the kit merges it once confirmed (`method/merging.md`). So "green" has to mean something.
 
 ## What a green run must include
 

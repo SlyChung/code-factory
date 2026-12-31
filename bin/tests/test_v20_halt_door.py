@@ -78,7 +78,9 @@ EXEMPT = {
 }
 # fleetagent.poke's callers, by module: each goes through poke's door.
 POKE_CALLERS = {"bin/floor.py", "bin/fleetkit.py", "bin/fleetruns.py", "bin/presence.py", "bin/fleetwatch.py",
-                "bin/fleetagent.py", "monitor/collector/collector.py"}
+                "bin/fleetagent.py", "monitor/collector/collector.py",
+                "bin/merging.py",         # v2.0.0: the vault's letter of what a scan found
+                "bin/pushing.py"}         # v2.0.0: the same, before a push
 
 
 SCANNED = ("bin", "factory_mcp", "hooks", "monitor")

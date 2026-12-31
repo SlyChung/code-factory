@@ -441,7 +441,7 @@ def registry_entry(config, release, read):
     """This factory's entry in the registry. read: the release pins a read hook, so the dispatcher must run it (V5)."""
     return {"root": config.root, "config": config.path, "fence": pin_dir(config), "kit": os.path.realpath(KIT),
             "python": config.ops["system_python"], "timeout": int(config.fence["timeout_seconds"]),
-            "seal_bin": config.ops["seal_bin"], "release": release, "read": bool(read)}
+            "seal_bin": config.ops["seal_bin"], "push_bin": config.ops["push_bin"], "release": release, "read": bool(read)}
 
 
 def nested(a, b):
@@ -452,6 +452,7 @@ def nested(a, b):
 def check_registry(registry, config):
     """Refuses this factory beside the others: its slug is another root's, its root nests with another's, or its seal
     command is another's."""
+    import pushing
     refuse = lib().refuse
     for slug, entry in registry["factories"].items():
         root = entry.get("root") if isinstance(entry, dict) else None
@@ -465,6 +466,10 @@ def check_registry(registry, config):
             refuse("this factory's root %s overlaps %s's, %s: two factories' roots never hold one another" % (config.root, slug, root))
         if entry.get("seal_bin") == config.ops["seal_bin"]:
             refuse("%s's seal command is %s too: set ops.seal_bin" % (slug, config.ops["seal_bin"]))
+        if pushing.folder_name(slug) == pushing.folder_name(config.slug):      # v2.0.0 (part 3, K3): root's folder of its key
+            refuse("%s's key for pushing would be this factory's too: its project.slug is the same but for its signs; choose another" % slug)
+        if entry.get("push_bin") == config.ops["push_bin"]:
+            refuse("%s's push helper is %s too: set ops.push_bin" % (slug, config.ops["push_bin"]))
 
 
 # ---------------------------------------------------------------- the merge trigger (V7)
@@ -1564,7 +1569,8 @@ def install_release(argv, ctx, config, held):
     hold_kit(config, held, planned, broken)
     # V20 (K5): the way back, before anything changes; each step after it is marked (wayback.step)
     root_files = [(dispatcher_path, "0644"), (registry_path(config), "0644"), (managed_path, "0644"),
-                  (config.ops["seal_bin"], "0755")] + [(os.path.join(trigger_dir(config), n), "0755") for n in hook_files]
+                  (config.ops["seal_bin"], "0755")] + (
+                      [(config.ops["push_bin"], "0755")] if installed_text(config.ops["push_bin"]) is not None else []) + [(os.path.join(trigger_dir(config), n), "0755") for n in hook_files]
     root_dirs = [lib_dir] + ([os.path.dirname(trigger_dir(config)), trigger_dir(config)] if trigger is not None else [])
     try:
         way, way_made = wayback.make_point(config, release, KIT, repos, root_files, root_dirs, hooks_path_of,
@@ -1612,6 +1618,10 @@ def install_release(argv, ctx, config, held):
     seal_due = installed_text(config.ops["seal_bin"]) != seal
     if seal_due:
         sudo_install(seal, config.ops["seal_bin"], "0755")
+    import pushing
+    helper = pushing.helper_due(config)            # v2.0.0 (part 3, K3): only where the owner has set it up (`factory push setup`)
+    if helper is not None:
+        pushing.put(helper, config.ops["push_bin"], "0755")
     if trigger is not None:
         if trigger_due:
             sudo_folder(os.path.dirname(trigger_dir(config)))
@@ -1695,7 +1705,7 @@ def install_release(argv, ctx, config, held):
     wayback.step("pages")
     # V20 (K1): the installed release applied again with nothing due changes nothing, the record included
     idle = (not upgrade and not older and not changes and not pages and not kit_changed and not kit_added and not (
-        pin_due or dispatcher_due or registry_due or settings_due or seal_due or trigger_due or hooks_moved)
+        pin_due or dispatcher_due or registry_due or settings_due or seal_due or trigger_due or hooks_moved or helper is not None)
         and not any(st["state"] == "toml" for st in plan_settings))
     # v15.3 (K1): the install is pending until a read-back passes; only then does the record take its line
     if idle:

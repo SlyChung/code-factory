@@ -97,6 +97,11 @@ NEVER = (
     ("bin/fleetsettings.py", "what writes an agent's settings"),
     ("bin/fleetmodels.py", "what writes an agent's settings"),
     ("bin/kitskills.py", "what writes an agent's skills"),
+    ("bin/merging.py", "what brings an order into a space's branch, and the scan of what must not enter git"),
+    ("bin/copies.py", "what an order's own copy is, and what a run in it may reach"),
+    ("bin/witness/", "what tells where a run in an order's copy loaded its code from"),
+    ("bin/pushing.py", "what pushes a space's branch, and a command that is the owner's alone"),
+    ("bin/fleet-push", "a command that runs as root"),
     ("bin/projectversion.py", "what signs and tags the project's versions"),
     ("bin/standing.py", "the owner's standing approvals"),
     ("bin/monitordevices.py", "the devices the owner is signed in from"),
@@ -128,7 +133,7 @@ NEVER = (
 )
 # The modules above whose code acts for the owner or holds a limit: no other file is made to call one. Those of NEVER that are left out are
 # read all over the kit, or start nothing by being asked, and what matters in them is named by its function below (the test of the list says which).
-_MODULES = "|".join(("halt", "repair", "restarts", "lookout", "projectversion", "versions", "tracker", "trackermcp", "desk", "owneranswers", "rulings", "letterfile",
+_MODULES = "|".join(("halt", "repair", "restarts", "lookout", "projectversion", "versions", "merging", "pushing", "tracker", "trackermcp", "desk", "owneranswers", "rulings", "letterfile",
                      "outgoing", "spacecode", "kitreport", "presence", "standing", "fleetruns", "fleetconsole", "monitordevices", "factorycli", "fleetkit", "wayback",
                      "typist", "usagecheck", "own_factory", "factory_up_settings", "fleetsettings", "fleetmodels", "kitskills", "devices", "mail_source", "collector"))
 # ... and, in any other file, the code that asks one of these: a changed line that names one, or a line inside a function
