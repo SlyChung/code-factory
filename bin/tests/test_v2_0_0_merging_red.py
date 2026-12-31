@@ -86,10 +86,29 @@ class RedAlready(Space):
         self.assertEqual(self.main(), self.o(a)["report"]["commit"])
 
     def test_a_lock_a_stopped_suite_left_takes_no_branch_for_red(self):
-        self.space("store", "builders", test="if [ -e bad.txt ]; then touch -d 2020-01-01 $(git rev-parse --git-path index.lock); exit 1; fi; %s" % TESTED)
+        self.space("store", "builders", test="if [ -e bad.txt ]; then touch $(git rev-parse --git-path index.lock); exit 1; fi; %s" % TESTED)
         a = self.picked(kind="tests")
         self.confirmed(a, {"bad.txt": "x\n"})
         self.assertIn("sent back: ", dict(self.merge())[a])
+
+    def test_a_suite_that_takes_its_own_scratch_folder_away(self):
+        self.space("store", "builders", test="rm -rf $TMPDIR; test ! -e bad.txt && " + TESTED.replace("python3 -m", "TMPDIR=/tmp python3 -m"))
+        a = self.picked()
+        self.confirmed(a, {"bad.txt": "x\n"})
+        self.assertIn("sent back: ", dict(self.merge())[a])
+
+    def test_what_git_cannot_clean_is_set_aside_and_made_again(self):
+        self.write(self.repo, {".gitignore": "built\n"})
+        self.commit(self.repo, "what is ignored")
+        a = self.picked()
+        self.confirmed(a, {"notes.txt": "two\n"})
+        self.write(self.at(a), {"built/x": "1\n"})
+        os.chmod(self.at(a) + "/built", 0o500)
+        with mock.patch.object(self.copies, "opened"):          # as where it is another user's
+            self.assertEqual(self.merge(), [(a, "merged")])
+        aside = glob.glob(self.at(a) + ".broken-*")
+        self.assertEqual(len(aside), 1)
+        os.chmod(aside[0] + "/built", 0o700)
 
     def test_the_first_python_of_a_space_in_another_language_holds_up_no_other(self):
         git(self.repo, "rm", "-rq", "src", "tests")

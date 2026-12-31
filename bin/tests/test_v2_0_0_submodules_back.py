@@ -49,6 +49,19 @@ class SentBack(WithOne):
         with self.copies.throwaway(self.config(), self.o(oid)) as at:
             self.assertEqual(git(at + "/lib", "rev-parse", "HEAD"), two)
 
+    def test_one_the_order_added_is_there_when_it_comes_back(self):
+        oid = self.picked()
+        new = self.at(oid) + "/new"
+        git(self.at(oid), "clone", "-q", self.lib, "new")
+        self.write(new, {"nowhere-else.txt": "1\n"})
+        sha = self.commit(new)
+        git(self.at(oid), "config", "-f", ".gitmodules", "submodule.new.path", "new")
+        git(self.at(oid), "config", "-f", ".gitmodules", "submodule.new.url", self.lib)
+        self.space("store", "builders", test="test ! -e bad.txt && " + TESTED)
+        self.confirmed(oid, {"bad.txt": "x\n"})
+        self.assertIn("sent back: the suite", dict(self.merge())[oid])
+        self.assertEqual(git(new, "rev-parse", "HEAD"), sha)
+
     def test_an_order_sent_back_has_it_where_the_order_has(self):
         self.space("store", "builders", test="test ! -f lib/two.txt && " + TESTED)
         for what, files in (("one-thing", {"notes.txt": "two\n"}), ("another-thing", {"conf/.env": "A=1\n"})):

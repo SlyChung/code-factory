@@ -201,3 +201,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31, K1 and K2, review 47: three findings, fixed. A tests order on a red branch is built before the spaces that rely on its own are asked. A
   run with none of the space's modules found makes that order wait, never the ones after it. Whether the disk is full is asked while a run's scratch
   folder stands, in a merge and in a change of version. 4 tests failed on the code before.
+- 2026-12-31, K1 and K2, review 48: four findings, fixed. The branch's own suite, for the comparison, runs in a clone again and not in the order's
+  copy (round 12 had moved it there for the `.env`, which a clone is given now): what the order built, a submodule it added and a lock its suite
+  left are none of the branch's. A copy git cannot clean, as it holds another user's files, is set aside and made again, three times at most. A
+  suite may take its own scratch folder away. 4 tests failed on the code before.

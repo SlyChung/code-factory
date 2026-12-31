@@ -23,6 +23,7 @@ Standard library only.
 """
 import contextlib
 import fcntl
+import glob
 import fnmatch
 import json
 import os
@@ -49,6 +50,10 @@ class Waits(Exception):
 
 class WaitsAlone(Waits):
     """Something is in this order's own way: the next may go."""
+
+
+class NotPut(WaitsAlone):
+    """git cannot make the order's copy as a fresh one is."""
 
 
 class Red(WaitsAlone):
@@ -167,6 +172,7 @@ def _say_merged(config, line):
 DATA_NAMES = ("*.db", "*.sqlite", "*.sqlite3", "*.db3", "*.mdb", "*.accdb", "*.parquet", "*.feather", "*.pkl", "*.pickle", "*.dump", "*.sql.gz",
               "*.bak", "*.pcap", "*.p12", "*.pfx", "*.jks", "*.keystore", "*.kdbx")
 DATA_STARTS = (b"SQLite format 3\0", b"PAR1", b"PGDMP")
+MOST_ASIDE = 3                            # copies of one order that git could not clean, set aside
 HALF_SECONDS = 60                         # a git lock younger than this may be somebody's at work
 MOST_BYTES = 5 * 1024 * 1024
 KEY_RE = re.compile(rb"-----BEGIN (?:[A-Z]+ )*PRIVATE KEY(?: BLOCK)?-----|\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{40,}|"
@@ -328,11 +334,11 @@ def _ready(config, space):
     return s
 
 
-def _no_lock(at):
-    """git's lock in a work tree goes, where no git can still hold it. -> whether there is none."""
+def _no_lock(at, young=HALF_SECONDS):
+    """git's lock in a work tree goes, where no git can still hold it: it is as old as that. -> whether there is none."""
     lock = os.path.join(at, copies.git(at, "rev-parse", "--git-path", "index.lock").stdout.strip() or ".git/index.lock")
     with contextlib.suppress(FileNotFoundError):
-        if time.time() - os.path.getmtime(lock) < HALF_SECONDS:
+        if time.time() - os.path.getmtime(lock) < young:
             return False
         os.remove(lock)
     return True
@@ -383,7 +389,19 @@ def _copy_at(config, o, commit):
                 copies._add(s, at, c)
             except copies.Refused as problem:
                 raise WaitsAlone(str(problem)) from None
-    _put_at(config, o, at, commit, outgoing.ENV_FILES)
+    try:
+        _put_at(config, o, at, commit, outgoing.ENV_FILES)
+    except NotPut as problem:                         # another user's file in it, say (a run as root, a container): it is set aside, and made again
+        if len(glob.glob(glob.escape(at) + ".broken-*")) >= MOST_ASIDE:
+            raise
+        try:
+            with copies.lock(config):
+                copies.keep(at, c["name"], s["dir"])
+                os.rename(at, "%s.broken-%d" % (at, time.time()))
+                copies._add(s, at, c)
+        except (copies.Refused, OSError) as also:
+            raise WaitsAlone("%s; and it could not be made again: %s" % (problem, also)) from None
+        _put_at(config, o, at, commit, outgoing.ENV_FILES)
     return at
 
 
@@ -391,13 +409,13 @@ def _put_at(config, o, at, commit, kept=()):
     """A copy at that commit, on no branch, and as a fresh one would be: what git ignores is gone too, but the files so named, or the space's
     branch could lack what only this copy has."""
     c = o["copy"]
-    _no_lock(at)                                      # of a merge or a suite that was killed: nobody else writes here now
+    free = _no_lock(at)                               # of a merge or a suite that was killed: nobody else writes here now
     copies.unhide(at)
     copies.opened(at)
     for args in (("merge", "--abort"), ("checkout", "-q", "-f", "--detach", commit), ("clean", "-qffdx", *("--exclude=" + n for n in kept))):
         got = copies.git(at, *args)
         if got.returncode and args[0] != "merge":
-            raise WaitsAlone("the copy of %s cannot be put at %s: %s" % (o["id"], commit[:12], " ".join(got.stderr.split())[:200]))
+            raise (NotPut if free else WaitsAlone)("the copy of %s cannot be put at %s: %s" % (o["id"], commit[:12], " ".join(got.stderr.split())[:200]))
     _clean_submodules(at, "-qffdx", kept)
     _its_submodules(c["space"], at, config.spaces[c["space"]]["dir"], WaitsAlone)
 
@@ -549,29 +567,30 @@ def _suites(config, space, o, at, tip):
         if contract and space in other["relies_on"] and not other["test"]:
             raise WaitsAlone("%s relies on it and has no test command (spaces.%s.test)" % (name, name))
 
-    def fresh(commit):
-        """The copy at a commit, as a new one is: nothing git does not hold but the settings files of the space's own folder, as they are now."""
-        _put_at(config, o, at, commit)
-        copies.bring_env(s["dir"], at, ignored=True)
+    def branch_s(tmp):
+        """The space's branch without the order, in a clone. -> (its folder, why its suite is not green, or None, or the Waits it raised)"""
+        was = os.path.join(tmp, "before", space)
+        _clone(space, s["dir"], s["branch"], was, tip)
+        copies.bring_env(s["dir"], was)
+        try:
+            return was, one(space, was, ())
+        except Waits as problem:
+            return was, problem
 
     copies.note_env(config, c["name"], at)
     try:
-        mine = copies.commit(at)
-        fresh(mine)
+        _put_at(config, o, at, copies.commit(at))    # as a new copy is: nothing git does not hold but the settings files of the space's own folder, as they are now
+        copies.bring_env(s["dir"], at, ignored=True)
         red, why = False, one(space, at, ())
         if why:
-            fresh(tip)                               # in the same copy: what the order's own run built is not there for the branch
-            try:
-                before = one(space, at, ())
-            except Waits:                            # nothing it says can be told
+            with copies.scratch_folder("copy", c) as tmp:
+                before = branch_s(tmp)[1]
+            if isinstance(before, Waits):            # nothing it says can be told
                 before = None
             if before and len({w.startswith("it does not count") for w in (before, why)}) == 1 and copies.NONE_LOADED not in why:        # no order to blame: one that puts it right is merged, as its suite is green
                 if o.get("kind") != "tests":
                     raise _after_a_run(Red("the suite of %s does not pass on its branch %s without this order either: %s" % (space, s["branch"], before)))
-                red = True
-                fresh(mine)                          # one of tests alone puts nothing right: the code order that does begins from it
-                if contract:
-                    one(space, at, ())               # what it builds is there for those that rely on it, as it is where it passes
+                red = True                           # one of tests alone puts nothing right: the code order that does begins from it
             else:
                 raise Back("suite", "the suite of %s, with the newest %s in it: %s" % (space, s["branch"], why))
         if contract:
@@ -579,30 +598,28 @@ def _suites(config, space, o, at, tip):
                 if space not in other["relies_on"]:
                     continue
                 with copies.scratch_folder("copy", c) as tmp:
-                    there, was = os.path.join(tmp, "relies", name), os.path.join(tmp, "before", space)
+                    there = os.path.join(tmp, "relies", name)
                     _clone(name, other["dir"], other["branch"], there)
                     copies.bring_env(other["dir"], there)
                     why = one(name, there, [(space, at)])
                     if why:                          # its trade's own, where it is red without this order too
-                        _clone(space, s["dir"], s["branch"], was, tip)
-                        copies.bring_env(at, was)
                         copies.opened(there)
                         copies.git(there, "checkout", "-q", "-f")
                         copies.git(there, "clean", "-qffdx")
                         copies.bring_env(other["dir"], there)
-                        built = one(space, was, ()) is None      # and what its own suite builds is there, as it was the first time
+                        was, own = branch_s(tmp)     # and what its own suite builds is there, as it was the first time
                         before = one(name, there, [(space, was)])
                         if before and red:           # its own branch is why, for all that can be told: as above
                             continue
                         if before:
                             raise _after_a_run(WaitsAlone("the suite of %s, which relies on it, does not pass without this order either%s: %s" % (
-                                name, "" if built else ", and that of %s does not on its branch" % space, before)))
+                                name, "" if own is None else ", and that of %s does not on its branch" % space, before)))
                 if why:
                     raise Back("suite", "the suite of %s, which relies on %s: %s" % (name, space, why))
     except versions.Waits as problem:
         raise Waits(str(problem))
     finally:                                         # what a suite writes there is nobody's work
-        _no_lock(at)
+        _no_lock(at, 0)                              # the processes of its runs are ended
         copies.opened(at)
         copies.git(at, "checkout", "-q", "-f")
         copies.git(at, "clean", "-qffd")

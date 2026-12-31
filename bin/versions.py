@@ -645,7 +645,12 @@ def filled_up(log, *where):
 
 
 def is_full(*where):
-    return any(shutil.disk_usage(w).free < 256 * MB for w in where)
+    for w in where:
+        while not os.path.isdir(w):                      # a suite may have taken its own scratch folder away
+            w = os.path.dirname(w)
+        if shutil.disk_usage(w).free < 256 * MB:
+            return True
+    return False
 
 
 def no_answer(log, since, code):
