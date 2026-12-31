@@ -254,6 +254,12 @@ def sweep(config, state, now):
 
 def started_as(e, known):
     """The subagent this place's call started, by Claude Code's own file of it, or None: none did."""
+    if e.get("again"):                            # started again by a message: the same one, if its transcript has gone on since
+        try:
+            on = os.path.getmtime(os.path.join(e.get("folder") or "", "agent-%s.jsonl" % e["again"])) >= e["since"]
+        except OSError:
+            return None
+        return e["again"] if on and e["again"] not in known else None
     try:
         names = [n for n in os.listdir(e.get("folder") or "") if n.startswith("agent-") and n.endswith(".meta.json")]
     except OSError:
@@ -324,7 +330,7 @@ def load(running, stem=None):
 
 
 def watched(config, now):
-    """The watcher's figures: {places, holding, ranks: {order: [tier, -score]}}, or None: it stopped, or never said."""
+    """The watcher's figures: {places, holding, ranks: {order: [tier, 0 if denied, -score]}}, or None: it stopped, or never said."""
     try:
         with open(os.path.join(folder(config), "places.json"), encoding="utf-8") as h:
             st = json.load(h)
@@ -336,9 +342,9 @@ def watched(config, now):
 
 
 def worth(claim, st):
-    """Goal work first, then the higher score, then the longest wait: the lowest is the first. An order's rank is the watcher's of now."""
-    tier, score = ((st or {}).get("ranks") or {}).get(claim.get("order")) or [1, 0]
-    return (tier, score, claim.get("since") or 0)
+    """Goal work first, then an order denied and back in work, then the higher score, then the longest wait: the lowest is the first. An
+    order's rank is the watcher's of now (seats.ranks)."""
+    return tuple(((st or {}).get("ranks") or {}).get(claim.get("order")) or [1, 1, 0]) + (claim.get("since") or 0,)
 
 
 def in_line(waiting, running, config, st):
@@ -444,9 +450,8 @@ def entry(payload, stem, now, running, before=None):
     """The place this start would take. before: what it was, for one that ended and is started again."""
     said = payload.get("tool_input") if isinstance(payload.get("tool_input"), dict) else {}
     parent = payload.get("agent_id") or None
-    order = (before or {}).get("order") or named(said.get("description"))
-    if order is None and parent:
-        order = next((r.get("order") for r in running if r.get("agent") == parent), None)
+    above = next((r.get("order") for r in running if parent and r.get("agent") == parent), None)      # a helper works on its parent's order
+    order = (before or {}).get("order") or above or named(said.get("description"))
     path = str(payload.get("transcript_path") or "")
     return {"id": str(payload.get("tool_use_id") or "at-%f" % now), "stem": stem, "session": payload.get("session_id"), "parent": parent, "agent": None,
             "type": str((before or said).get("type" if before else "subagent_type") or "general-purpose"), "order": order, "since": now, "process": session_process(),
@@ -480,7 +485,7 @@ def ask(config, stem, payload, now):
             again = before["agent"] if before else None
             new = entry(payload, stem, now, state["running"], before)
             if again is not None:
-                new["id"] = "again-%s-%f" % (again, now)
+                new["id"], new["again"] = "again-%s-%f" % (again, now), again
             why, waits = may_start(config, state, stem, new, st) or (None, False)
             same = [c for c in state["waiting"] if c["stem"] == stem and c.get("order") == new["order"]]
             if why is None:                       # it was told of a place, or waited for this one; a helper answers no claim
@@ -501,11 +506,11 @@ def ask(config, stem, payload, now):
             write(config, state, events + [{"event": "refused", "stem": stem, "order": new["order"], "type": new["type"], "why": why}], now)
             return refusal(stem, new, why, waits)
     except (Unreadable, OSError) as problem:
-        return by_baseline(config, stem, payload, now, problem)
+        return by_baseline(config, stem, payload, now, problem, bool((st or {}).get("holding")))
 
 
-def by_baseline(config, stem, payload, now, problem):
-    """The count cannot be read or written: the agent's own subagents, by its session's folder, up to its baseline."""
+def by_baseline(config, stem, payload, now, problem, holding=False):
+    """The count cannot be read or written: the agent's own subagents, by its session's folder, up to its baseline; none more in a hold."""
     new = entry(payload, stem, now, [])
     try:
         if not new["folder"]:
@@ -514,9 +519,9 @@ def by_baseline(config, stem, payload, now, problem):
             return None                           # a letter to a session, or to a subagent that runs: no start
         running = from_folder(new["folder"])
         mine, then = load(running), load(running + [dict(new, stem="")])
-        if then <= max(mine, config.baseline(stem)):
+        if then <= (mine if holding else max(mine, config.baseline(stem))):
             return None
-        why = "%d of its own %d run" % (mine, config.baseline(stem))
+        why = "the factory holds at its pace line" if holding else "%d of its own %d run" % (mine, config.baseline(stem))
     except Unreadable as more:
         why = str(more)
     return refusal(stem, new, "%s, and the count of the factory's cannot be read (%s)" % (why, problem), False)
@@ -535,8 +540,9 @@ def follow(config, stem, payload, now):
             kind = str(payload.get("agent_type") or "")
             taken = next((r for r in mine if r["id"].startswith("again-%s-" % agent)), None) or next(
                 (r for r in mine if r["type"] == kind and not r["id"].startswith("again-")), None)
-            if taken is None:                     # nobody asked: it runs all the same, and is counted
-                taken = dict(entry(payload, stem, now, state["running"]), id="start-%s" % agent, type=kind, parent=None)
+            if taken is None:                     # nobody asked (Claude Code goes on with one whose own run ended): it is counted all the same
+                before = next((e for e in reversed(state["ended"]) if (e["stem"], e.get("agent")) == (stem, agent)), None)
+                taken = dict(entry(payload, stem, now, state["running"], before), id="start-%s" % agent, type=kind, parent=None)
                 state["running"].append(taken)
                 events.append({"event": "taken", "id": taken["id"], "stem": stem, "order": taken["order"], "entry": taken})
             taken["agent"], taken["since"] = agent, now
@@ -545,12 +551,15 @@ def follow(config, stem, payload, now):
             events += [_end(state, r, None, now) for r in state["running"] if r.get("agent") == agent]
         elif event in ("SessionStart", "SessionEnd"):
             here = session_process()
+            how = {payload.get("reason"), payload.get("source")}
+            # a /clear or a /resume in the same process: its background subagents run on, and only what waits is forgotten
+            goes_on = lambda r: "clear" in how or "resume" in how and here is not None and r.get("process") == here      # noqa: E731
 
             def over(r):                          # another session of the agent's, open beside it, ends nothing of this one's
                 other = r.get("session") != session and (here is None or r.get("process") in (None, here))
                 return r["stem"] == stem and (r.get("session") == session if event == "SessionEnd" else other)
             for r in list(state["running"]):
-                if over(r):
+                if over(r) and not goes_on(r):
                     events.append(_end(state, r, "its session ended", now))
             state["waiting"] = [c for c in state["waiting"] if not over(c)]
         write(config, state, events + sweep(config, state, now), now)

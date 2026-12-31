@@ -33,3 +33,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31, the sixth review of K3 and K4: four findings, all fixed, five tests failing first: subagents in line rank by their order's score once
   it is picked or reported too (`score.table(in_work=True)`); while the watcher's step fails an agent is still told of its own place; a room in
   line for one order is asked for the ending of another; a claim that cannot be told of a place holds back nobody's pick.
+- 2026-12-31, the seventh review of K3 and K4: ten findings, all fixed, eleven tests failing first: the inspector is told of no more reports than
+  the inspection has places for (a written `board.inspector_rulings`, and after a step that failed); a helper is part of its parent's cost
+  whatever order it names; no start in a hold where the count cannot be read; one started again, by a message or by Claude Code itself, keeps its
+  place and its order; a `/clear` frees no background subagent that runs on; a denied order's subagent goes first within its list; a start put
+  right is counted once; another agent's subagent keeps no place for a room's order.

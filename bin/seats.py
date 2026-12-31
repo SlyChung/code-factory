@@ -75,7 +75,7 @@ def refused(config, rec, stem, runs, line, goal_only=False):
     load already (places.load). goal_only: must-finish work's (closing.demand)."""
     import closing
     import places
-    busy, orders, total = {r.get("order") for r in runs}, by_number(rec), 0
+    busy, orders, total = {r.get("order") for r in runs if r["stem"] == stem}, by_number(rec), 0
     for c in line:
         o = orders.get(c.get("order"))
         if c["stem"] != stem or goal_only and (o is None or closing.tier(rec, o)):
@@ -86,12 +86,13 @@ def refused(config, rec, stem, runs, line, goal_only=False):
 
 
 def ranks(config, rec):
-    """{order, by its number: [0 goal work or 1 punch list, less its score]}: how the hook orders those that wait for a place."""
+    """{order, by its number: [0 goal work or 1 punch list, 0 denied and back in work or 1, less its score]}: how the hook orders those that
+    wait for a place."""
     import closing
     import places
     import score
     table = score.table(config, rec, in_work=True) if score.on(config) else {}
-    return {naming.short(o["id"]): [closing.tier(rec, o), -((table.get(o["id"]) or {}).get("total") or 0)] for o in rec.orders.values()
+    return {naming.short(o["id"]): [closing.tier(rec, o), 0 if o["status"] != "reported" and score.denied_back(o) else 1, -((table.get(o["id"]) or {}).get("total") or 0)] for o in rec.orders.values()
             if o.get("status") in ("open", "picked", "reported")}
 
 

@@ -101,6 +101,16 @@ class TheRecord(S.Seats):
         self.assertIn("the places' record failed", str(self.turn_at(NOW)))
         self.assertEqual(self.places.read_state(self.config())["t"], NOW)
 
+    def test_a_start_put_right_is_no_second_start(self):
+        """The seventh review of part 4, K3: two of one kind that started in the other order were three on the screen."""
+        import placelog
+        rows = placelog.count_rows([
+            {"t": 1, "event": "taken", "id": "c7", "entry": {"type": "builder"}}, {"t": 1, "event": "taken", "id": "c8", "entry": {"type": "builder"}},
+            {"t": 2, "event": "started", "id": "c7", "agent": "b8", "stem": "builders", "order": "wo7"},
+            {"t": 3, "event": "started", "id": "c8", "agent": "b8", "stem": "builders", "order": "wo8", "again": True},
+            {"t": 4, "event": "started", "id": "c7", "agent": "b7", "stem": "builders", "order": "wo7"}])
+        self.assertEqual([(r["t"], r["subagent"], r["order"]) for r in rows], [(2, "b8", "wo8"), (4, "b7", "wo7")])
+
     def test_a_start_an_end_and_a_refusal_are_the_day_s_rows(self):
         import placelog
         rows = placelog.count_rows([

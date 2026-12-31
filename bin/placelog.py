@@ -370,15 +370,21 @@ def count_events(config, since=None):
 
 
 def count_rows(lines):
-    kinds = {}
+    kinds, first = {}, {}
     out = []
     for e in lines:
         if e.get("event") == "taken":
             kinds[e.get("id")] = (e.get("entry") or {}).get("type")
         if e.get("event") in ("taken", "line"):
             continue                              # it is on the record when the subagent starts
+        if e.get("event") == "started" and e.get("again"):
+            if e.get("agent") in first:           # no second start: it had another's place, and this is its own order (count.righted)
+                first[e["agent"]].update(order=e.get("order"), type=kinds.get(e.get("id")) or first[e["agent"]]["type"])
+            continue
         out.append({"t": e["t"], "event": e["event"], "agent": e.get("stem"), "order": e.get("order"), "subagent": e.get("agent"),
                     "type": e.get("type") or kinds.get(e.get("id")), "why": e.get("why")})
+        if e["event"] == "started":
+            first[e.get("agent")] = out[-1]
     return [e for e in out if e["event"] != "ended" or e["subagent"]]      # a place taken for a start that never came
 
 

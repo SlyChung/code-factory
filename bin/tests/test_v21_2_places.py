@@ -64,7 +64,7 @@ class Travels(V.Several):
     def test_five_reports_four_told_the_longest_waiting_first_the_fifth_queued(self):
         self.capped(4)                                             # v22.2 (K2): the owner's own number, no default now
         self.add_repo("epsilon")
-        self.give(0)
+        self.give(6)                                               # v2.0.0 (part 4, K4): and places free for four
         self.turn(NOW)
         got = {}
         for n, repo in enumerate(("epsilon", "delta", "gamma", "beta", "alpha")):

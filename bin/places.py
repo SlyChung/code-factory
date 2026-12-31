@@ -212,6 +212,7 @@ def close(config, now=None):
             _append(placelog.events_path(config), _beside(config, {"t": now, "event": "stopped", "why": "fault"}))
             st.pop("measured", None)              # ... and the next turn that works writes one
         base = baselines(config)
+        st.pop("rulings", None)                   # worked out while places were lent
         st.update(places=base, target=base, fillable={}, t=now, gap=GAP, landing={"why": "the places cannot be worked out"},
                   faulted=st.get("faulted") or now, holding=False)
         try:
@@ -547,8 +548,13 @@ def load(config, rec, stem, runs=None):
     orders = [o["id"] for o in in_work(rec, stem) if o["status"] == "picked"]
     if not enabled(config):
         return len(in_work(rec, stem))
-    by = {i: seats.count.load([r for r in mine if r.get("order") == i]) for i in map(naming.short, orders)}
-    return sum(max(1, n) for n in by.values()) + seats.count.load([r for r in mine if r.get("order") not in by])
+    top, said = {r["agent"]: r for r in mine if r.get("agent")}, {r.get("order") for r in mine}
+
+    def under(r, seen=()):                        # a helper is part of its parent's cost, whatever order it names
+        p = top.get(r.get("parent"))
+        return r.get("order") if p is None or p["agent"] in seen else under(p, seen + (p["agent"],))
+    by = {i: seats.count.load([r for r in mine if under(r) == i]) for i in map(naming.short, orders)}
+    return sum(max(0 if i in said else 1, n) for i, n in by.items()) + seats.count.load([r for r in mine if under(r) not in by])
 
 
 def _runs(config, rec):
@@ -624,10 +630,10 @@ def rulings_cap(config, now=None):
     each = 1 + limits["concurrent"]
     most = factory_config.cli_subagents()
     fit, written = max(1, most // each), config.board.get("inspector_rulings")
-    if written and written <= fit:
-        return written, "board.inspector_rulings is %d" % written
     st = read_state(config)                       # v2.0.0 (part 4, K4): and no more than it has places for
     has = st["rulings"] if turning(st, now) and type(st.get("rulings")) is int else sum(config.baseline(s) for s in inspectors(config))
+    if written and written <= min(fit, max(1, has)):
+        return written, "board.inspector_rulings is %d" % written
     if has < fit:
         return max(1, has), "the inspection has %d place%s now" % (has, "" if has == 1 else "s")
     return fit, "Claude Code runs %d subagents at once here, and a ruling takes up to %d" % (most, each)

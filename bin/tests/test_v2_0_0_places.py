@@ -201,7 +201,9 @@ class TheTell(Seats):
         for status in ("open", "picked", "reported"):
             rec = self.board.load(self.vault)
             rec.orders[first]["status"] = status
-            self.assertEqual(self.seats.ranks(self.config(), rec)[self.short(first)], [0, -5], status)
+            self.assertEqual(self.seats.ranks(self.config(), rec)[self.short(first)], [0, 1, -5], status)
+            rec.orders[first]["rulings"] = [{"verdict": "deny"}]
+            self.assertEqual(self.seats.ranks(self.config(), rec)[self.short(first)][:2], [0, 0 if status != "reported" else 1], status)
         import score
         rec.orders[first]["status"] = "picked"
         self.assertNotIn(first, score.table(self.config(), rec), "the list scores what can be picked, as before")
@@ -270,7 +272,7 @@ class TheWatcher(Seats):
         self.assertIs(st["holding"], False)
         self.assertEqual(sorted(st["ranks"]), sorted(self.short(i) for i, o in self.board.load(self.vault).orders.items()
                                                     if o["status"] in ("open", "picked", "reported")))
-        self.assertEqual(st["ranks"][self.short(low)], [0, -5], "goal work, a single order")
+        self.assertEqual(st["ranks"][self.short(low)], [0, 1, -5], "goal work, a single order")
 
 
 class ThePick(Seats):
@@ -332,6 +334,36 @@ class ThePick(Seats):
         self.change(lambda s: s["waiting"][0].pop("busy"))
         self.end("b1")
         self.assertEqual(self.share(12)["wants"]["smiths"], 1, "a picked order with nothing running has its one already")
+
+    def test_a_helper_costs_its_parent_nothing_whatever_order_it_names(self):
+        """The seventh review: the hook counted one place, and the pick two."""
+        self.run_("builders", self.wo, "a1")
+        self.change(lambda s: s["running"].append(dict(s["running"][0], id="ih", agent="h1", parent="a1", order="wo12")))
+        rec = self.board.load(self.vault)
+        self.assertEqual(self.places.load(self.config(), rec, "builders"), 1)
+        self.change(lambda s: (s["running"][0].update(order=None), s["running"][1].update(order=self.short(self.wo))))
+        self.assertEqual(self.places.load(self.config(), self.board.load(self.vault), "builders"), 1, "a helper works on the order picked")
+
+    def test_another_agent_s_subagent_that_names_an_order_keeps_no_place_for_it(self):
+        self.line("builders", self.wo, NOW)
+        before = self.share(12)["wants"]["builders"]
+        self.run_("smiths", self.wo, "s1")
+        self.assertEqual(self.share(12)["wants"]["builders"], before)
+
+    def test_the_inspector_is_told_of_no_more_reports_than_it_has_places_for(self):
+        """The seventh review: a step that failed left the last good turn's number, and a number written was given past the places."""
+        base = sum(self.config().baseline(s) for s in self.places.inspectors(self.config()))
+        self.places_now(12)
+        st = self.places.read_state(self.config())
+        self.places._write_state(self.config(), dict(st, rulings=3))
+        cfg = self.config()
+        self.assertEqual(self.places.rulings_limit(cfg, NOW), 3)
+        for written, want in ((2, 2), (3, 3), (4, 3)):
+            cfg.board["inspector_rulings"] = written
+            self.assertEqual(self.places.rulings_limit(cfg, NOW), want, written)
+        cfg.board["inspector_rulings"] = None
+        self.places.close(cfg, NOW)
+        self.assertEqual(self.places.rulings_limit(cfg, NOW), base)
 
     def test_with_the_count_unreadable_no_order_is_given_past_a_room_s_own(self):
         """The third review: it was picked, and its subagent refused with nobody to tell it of a place."""

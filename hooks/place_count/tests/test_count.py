@@ -277,6 +277,43 @@ class TheLine(Factory):
         for said, want in (("wo27: the code", "wo27"), ("tests for (wo27), after wo3", "wo27"), ("p1-t3-wo27-keep-old it", "wo27"), ("two27 wo27x", None), (None, None)):
             self.assertEqual(count.named(said), want, said)
 
+    # the seventh review
+
+    def test_one_started_again_and_not_heard_keeps_its_place(self):
+        self.watcher(1)
+        self.start("builders", "a1", "wo7")
+        self.stop("builders", "a1")
+        self.assertIsNone(self.hook("builders", "PreToolUse", tool_name="SendMessage", tool_use_id="m1", tool_input={"to": "a1", "message": "go on"}))
+        where = os.path.join(self.sb, "projects", "builders", "s-builders", "subagents")
+        os.makedirs(where)
+        old = time.time() - 300
+        for touched, kept in ((None, "a1"), (old, None)):
+            path = os.path.join(where, "agent-a1.jsonl")
+            with open(path, "w"):
+                pass
+            if touched:
+                os.utime(path, (touched, touched))
+            state = count.read(self.config)
+            state["running"][0].update(since=time.time() - 61, agent=None)
+            count.sweep(self.config, state, time.time())
+            self.assertEqual([r["agent"] for r in state["running"]], [kept] if kept else [])
+
+    def test_one_claude_code_goes_on_with_by_itself_keeps_its_order(self):
+        self.watcher(2)
+        self.start("builders", "a1", "wo7")
+        self.stop("builders", "a1")
+        self.hook("builders", "SubagentStart", agent_id="a1", agent_type="general-purpose")
+        self.assertEqual([(r["agent"], r["order"]) for r in count.read(self.config)["running"]], [("a1", "wo7")])
+
+    def test_a_denied_order_s_subagent_goes_before_a_higher_score(self):
+        self.watcher(1, ranks={"wo5": [0, 0, -5], "wo9": [0, 1, -26], "wo3": [1, 0, -40]})
+        self.start("dyers", "d1", "wo1")
+        for order in ("wo9", "wo3", "wo5"):
+            self.ask("builders", order)
+        state = count.read(self.config)
+        self.assertEqual([c["order"] for _, c in count.in_line(state["waiting"], [], self.config, count.watched(self.config, time.time()))],
+                         ["wo5", "wo9", "wo3"])
+
     def test_a_hold_lets_a_parent_s_helper_run(self):
         """Its place is lent already, and without its helper the parent could not finish."""
         self.watcher(4)
@@ -459,12 +496,21 @@ class NoneIsLost(Factory):
     def test_a_session_that_ended_or_was_cleared(self):
         self.watcher(1)
         self.start("builders", "a1")
-        self.hook("builders", "SessionEnd", reason="clear")
+        self.hook("builders", "SessionEnd", reason="prompt_input_exit")
         self.assertEqual(self.running(), 0)
         self.start("builders", "a2")
         self.hook("builders", "SessionStart", source="compact")
         self.assertEqual(self.running(), 1, "a compaction ends nothing")
+        self.assertIn("in line", self.ask("builders", "wo3"))
+        self.hook("builders", "SessionEnd", reason="clear")
         self.hook("builders", "SessionStart", source="clear", session_id="another")
+        self.assertEqual((self.running(), count.read(self.config)["waiting"]), (1, []), "its background subagent runs on after a /clear")
+        self.assertIn("REFUSED", self.ask("weavers"))
+        self.hook("builders", "SubagentStop", session_id="another", agent_id="a2")
+        self.hook("weavers", "SessionEnd")
+        self.assertEqual(self.running(), 0)
+        self.start("builders", "a4")
+        self.hook("builders", "SessionStart", source="startup", session_id="a third")
         self.assertEqual(self.running(), 0)
 
     def folder(self, stem, agent, **meta):
@@ -596,6 +642,9 @@ class WhenItCannotBeRead(Factory):
             self.assertIn("REFUSED", send(to), "it would start again")
         for to in ("a1", "inspector"):
             self.assertIsNone(send(to), "a letter")
+        self.watcher(9, holding=True)
+        self.assertIn("holds at its pace line", self.ask("weavers"))
+        self.assertIsNone(self.ask("builders", parent="a1"), "its first helper, in a hold too")
 
     def test_a_hook_that_fails_starts_nothing_and_lets_everything_end(self):
         with open(self.toml, "a") as h:
