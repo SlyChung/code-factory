@@ -454,7 +454,7 @@ class Intake:
             if to and to != tid and to in rec["tasks"]:
                 self.into[tid] = to
         for nid in list(self.older.later):         # one written since that commit, but of what was done by then: the inspector writes it after the ruling
-            if self.over(nid) if nid in rec["tasks"] else ((rec["goals"].get(nid) or {}).get("front") or {}).get("state") == "accomplished":
+            if self.over(nid) or self.dropped(nid) if nid in rec["tasks"] else ((rec["goals"].get(nid) or {}).get("front") or {}).get("state") == "accomplished":
                 self.older.later.remove(nid)
                 self.wrong += [self.older.unread[nid]] if nid in self.older.unread else []
             else:
@@ -463,7 +463,7 @@ class Intake:
         for tid in sorted(rec["tasks"], key=naming_key):
             for b in (rec["tasks"][tid].get("front") or {}).get("builds") or []:
                 if self.sections.get(linked(b)) == "planned" and self.over(tid) and not rec["tasks"][tid].get("left") and all(
-                        self.over(t) or self.dropped(t) or rec["tasks"][t].get("left") for t in self.named[linked(b)] if t in rec["tasks"]):
+                        self.over(t) or self.dropped(t) for t in self.named[linked(b)] if t in rec["tasks"]):
                     self.unmarked.setdefault(linked(b), tid)
                     self.sections[linked(b)] = "built"
         self.folded = {}                          # {(page, block): the finished tasks that built the change its callouts still keep apart}
@@ -595,7 +595,7 @@ class Intake:
                     said = ([goal_ids[rid]] if kind == "goals" else []) + spec_ids(r)
                     proves = [i for i in said if i in known]
                     if not proves and any(l.strip().startswith("check::") for l in r.get("lines") or []):
-                        if row.get("result") == "passing" or not self.finished(self._merged_to(nid) or nid):
+                        if row.get("result") == "passing" or not self.over(nid):
                             self.fate["requirements", rid] = "stays"          # the vault's own check proved it, or it was never done
                             continue
                         self.fate["requirements", rid] = "to the vault"
@@ -607,7 +607,7 @@ class Intake:
                         self.vault.append({"id": rid, "text": r.get("text", ""), "task": nid, "title": title_of(rec[kind][nid]), "test": row.get("test"),
                                            "why": "its tag is a requirement's own name now, for something else" if proves else
                                            "it names %s, which is on no page of the spec" % ", ".join(said) if said else "it names none of the spec's"})
-                        if row.get("result") in OWED and (kind == "goals" or self.finished(self._merged_to(nid) or nid)):
+                        if row.get("result") in OWED and (kind == "goals" or self.over(nid)):
                             self.vault[-1]["why"] += "; it was %s" % OWED[row["result"]]
                             self.pile.append(dict(requirement_item(rid, "it was %s, and it names no requirement of the spec" % OWED[row["result"]]), requirements=[]))
                         continue

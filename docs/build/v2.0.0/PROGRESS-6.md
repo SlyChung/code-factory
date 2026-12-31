@@ -485,3 +485,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31 part 6, K4: the watcher's turn at rest opened `before.json` in a factory that took no project in (`test_v20_1_floor_reads` failed on this branch); it looks whether the file is there first.
 - 2026-12-31 part 6, K3 and K4 together, review 13: 3 findings, all fixed, tests failing on the code before. `bin/spacecode.py` lets go of what a suite detached as soon as it ends, so a test that waits for it to be gone sees it go; a dropped older
   task, or one merged into it, built nothing, though its record reads done; a task closed in the command that gives it to another agent changes the page of what was sorted, and what it held, as any other does.
+- 2026-12-31 part 6, K3, joint review 14: 3 findings, all fixed, tests failing on the code before. All of the last round's `dropped`: a section waits for the task one on its line was merged into; a dropped task's own requirements ask nothing of the
+  vault or the planner; what it had proven is kept when an intake goes on after a later commit.

@@ -758,6 +758,30 @@ class WhatIsSorted(Base):
         got, _ = self.pile(tasks=[task("ledger-t1", "ledger-g1", "planned", [], plan, log=["02-04 merged into [[ledger-t2]]"]), dict(task("ledger-t2", "ledger-g1"), left=left)])
         self.assertEqual([v["why"] for v in got.vault if "still reads planned" in v["why"]], [])
 
+    def test_a_section_waits_for_what_a_task_on_its_line_was_merged_into(self):
+        plan, spec = ["[[The Clock#^clock-ledger]]"], SPEC.replace("tasks:: [[ledger-t1]]", "tasks:: [[ledger-t1]], [[ledger-t2]]")
+        self.assertNotEqual(spec, SPEC)
+        for state in ("planned", "done"):
+            with self.subTest(state=state):
+                put(self.old, "Specs/The Clock.md", spec + "\n%s\n" % state)
+                got, _ = self.pile(tasks=[task("ledger-t1", "ledger-g1", "done", [], plan), dict(task("ledger-t2", "ledger-g1", "done"), left={"how": "merged", "to": "ledger-t5"}),
+                                          task("ledger-t5", "ledger-g1", state)])
+                self.assertEqual(["still reads planned" in v["why"] for v in got.vault], [] if state == "planned" else [True])
+
+    def test_a_dropped_task_owes_the_vault_nothing(self):
+        tasks = [dict(task(t, "clock-g1", reqs=[("The page reads.", [], lines)], builds=()), left={"how": "dropped", "why": "x"}) for t, lines in (
+            ("clock-t6", ["  check:: vault"]), ("clock-t7", []))]
+        got, pile = self.pile(tasks=tasks, more=[("Conformance/clock-t7.md", conformance("clock-t7", [("clock-t7-r1", "", "failing", "")]))])
+        self.assertEqual(([v["id"] for v in got.vault], list(pile)), (["clock-t7-r1"], []))
+
+    def test_what_a_dropped_task_had_proven_is_kept_whenever_its_note_was_written(self):
+        self.older(tasks=[dict(t, left={"how": "dropped", "why": "x"}) for t in self.BUILT["tasks"]], more=self.BUILT["more"])
+        first = takein.head(self.old)
+        put(self.old, "Home.md", "# Later\n")
+        git(self.old, "commit", "-qam", "later")
+        os.utime(os.path.join(self.old, "Conformance", "clock-t2.md"), (time.time() + 60,) * 2)
+        self.assertEqual(takein.Intake(takein.Older(self.old, first)).requirements["clock-store-r1"]["state"], "proven")
+
     def test_a_dropped_task_changed_no_page(self):
         put(self.old, "Specs/The Clock.md", SPEC.replace("state:: built · tasks:: [[clock-t2]]", "state:: pending · tasks:: [[clock-t2]], [[clock-t3]]").replace(
             "The store commits once.", "The store commits once.\n\n> [!pending] [[clock-t3]]\n> Removed: clock-store-r2"))
