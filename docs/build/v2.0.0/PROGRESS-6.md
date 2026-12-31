@@ -374,3 +374,4 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31 part 6, K2: K1 as it now stands taken in, with parts 1 (whole), 2 (spaces, versions) and 5; sixteen files conflicted. A room's environment is made by `factory-up envs
   --create` alone, which builds a half made one again, and read back by `versions.py built`; one the owner names needs a Python in it, no longer a mark. `together`, `reach` and `reachcheck`
   are among the modules no repair may call. A first install's restore point is made under the versions' lock. The example plan names `[tracker]` again. Fence suite 4,143.
+- 2026-12-31 part 6, K2: `method/how-the-factory-works.md` was 55 words over its limit with every part in it: the rule on closed paths is shorter, and four lines beside it. 1,994 words.
