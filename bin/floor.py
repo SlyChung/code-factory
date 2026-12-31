@@ -1454,6 +1454,9 @@ PLANNER_PROMPTS = {
     "list": ("The kit started you for one job on your list (factory board jobs %(stem)s): %(id)s, %(what)s. Do it as "
              "method/closing-a-phase.md says; factory board lists %(phase)s shows both lists. When your work is filed, "
              "`factory board idle %(stem)s`: you are stopped, and started fresh for the next job."),
+    "sorting": ("The kit started you for one job on your list (factory board jobs %(stem)s): %(id)s, %(what)s. Do it as "
+                "method/planning.md says (Sorting); factory board sort lists them. When about 20 are sorted, or none is left, "
+                "`factory board idle %(stem)s`: you are stopped, and started fresh for the rest."),
     "stuck": ("The kit started you for one job on your list (factory board jobs %(stem)s): %(id)s, order %(order)s of "
               "task %(task)s is stuck by denials%(failed)s%(ran)s. Read the inspector's notes (factory board show %(order)s) and write "
               "its replacement as method/planning.md says. When your work is filed, `factory board idle %(stem)s`: you "
@@ -1939,8 +1942,9 @@ def planner_jobs(config, now=None, state=None):
         for j in stuck + rest:
             if j.get("task") in behind:
                 j["behind"] = True              # listed, and not started while that spec job waits (planner_pass)
+        sort, rest = sorting_jobs(config, rec, rest)
         jobs = (question_jobs(rec, getattr(config, "planner", None)) + [j for j in stuck if not j.get("behind")]
-                + in_turn(jobs, [j for j in stuck if j.get("behind")] + rest, st.get("last")))
+                + sort + in_turn(jobs, [j for j in stuck if j.get("behind")] + rest, st.get("last")))
     return jobs
 
 
@@ -1948,8 +1952,20 @@ def record_jobs(rec, planner, first=(), config=None):
     """The planner's jobs that the record alone holds, in the order planner_jobs gives them with no spec job waiting: for the
     install's plan and the monitor. config: the factory's, for the tasks whose space takes no order."""
     import closing                              # v22.3: what the two lists ask of the planner
-    return question_jobs(rec, planner) + stuck_jobs(rec, config) + phase_jobs(rec, first) + closing.planner_jobs(rec) + order_jobs(
-        rec, config)
+    sort, rest = sorting_jobs(config, rec, phase_jobs(rec, first) + closing.planner_jobs(rec) + order_jobs(rec, config))
+    return question_jobs(rec, planner) + stuck_jobs(rec, config) + sort + rest
+
+
+def sorting_jobs(config, rec, rest):
+    """v2.0.0 (part 6, K4): what an older factory left unfinished, sorted before anything is planned: while no phase is open, none is
+    planned while any of it is left. -> (the job of it, in a list, the other jobs)."""
+    if config is None:
+        return [], rest
+    import sorting
+    j = sorting.job(config.vault_dir)
+    if j is None:
+        return [], rest
+    return [j], [r for r in rest if r["kind"] != "phase" or any(p.get("opened") and not p.get("closed") for p in rec.phases.values())]
 
 
 def in_turn(spec, rest, last):
@@ -2233,6 +2249,8 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
             #                                    question or a stuck order, ahead of both, takes nobody's
         if cur["kind"] == "phase" and filed and not down:   # K10: planned, or its scope gap filed: off the list
             st["first"] = [p for p in st.get("first") or [] if p != cur["phase"]]
+            import sorting                      # v2.0.0 (part 6, K4)
+            sorting.planned(config.vault_dir, cur["phase"], now)
         if cur["kind"] == "list" and cur.get("about") == "punch" and not down:     # v22.3 (K5): asked once each time
             import closing                      # the list holds its phase, whatever could be taken off it
             closing.looked(config.vault_dir, cur["phase"], now)
@@ -2365,7 +2383,7 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
     job = jobs[max(0, fails - tries) % len(jobs)]
     if start_failed(config, stem, now, wait / 60 if fails > tries else START_AGAIN_MINUTES):
         return [(stem, "not started: its last start failed (on Health)")]
-    model = config.planner_settings["spec_model" if job["kind"] in ("spec", "phase") else "orders_model"]
+    model = config.planner_settings["spec_model" if job["kind"] in ("spec", "phase", "sorting") else "orders_model"]
     n = len(job.get("commits") or [])
     carried = job.get("carried") or {}
     prompt = PLANNER_PROMPTS[job["kind"]] % dict(

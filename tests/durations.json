@@ -491,6 +491,7 @@
  "bin:bin/tests/test_v2_0_0_reach.py": 8.3,
  "bin:bin/tests/test_v2_0_0_repair_install.py": 15.9,
  "bin:bin/tests/test_v2_0_0_restarts.py": 27.1,
+ "bin:bin/tests/test_v2_0_0_sorting.py": 3.1,
  "bin:bin/tests/test_v2_0_0_spaces.py": 4.1,
  "bin:bin/tests/test_v2_0_0_spec_old_tags.py": 8.6,
  "bin:bin/tests/test_v2_0_0_spec_reading.py::test_v2_0_0_spec_reading.OneRunByTwoClasses": 9.5,

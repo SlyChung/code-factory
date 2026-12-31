@@ -287,11 +287,11 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
             planner_jobs = []
     try:                                # the planner's own job list from the record, as floor ranks it (the second review
         import floor                    # of #47, data 3; v21.11, K3: with the questions put to it); its spec jobs read git
-        planner_list = [{"order": "phase " + j["phase"] if j["kind"] in ("phase", "list") else j.get("question") or
+        planner_list = [{"order": "sorting" if j["kind"] == "sorting" else "phase " + j["phase"] if j["kind"] in ("phase", "list") else j.get("question") or
                          j.get("order") or j.get("task"), "job_id": j["id"], "status": j["kind"], "job": True, "hold": None,
-                         "task": "" if j["kind"] == "list" else ", ".join(j.get("goals") or []) if j["kind"] == "phase"
+                         "task": "" if j["kind"] in ("list", "sorting") else ", ".join(j.get("goals") or []) if j["kind"] == "phase"
                          else j.get("orders") or j.get("task"),
-                         **({"what": _cut(j["what"])} if j["kind"] == "list" else {})}            # v22.3
+                         **({"what": _cut(j["what"])} if j["kind"] in ("list", "sorting") else {})}            # v22.3
                         for j in floor.record_jobs(rec, getattr(config, "planner", None), config=config)]
     except Exception:
         planner_list = []

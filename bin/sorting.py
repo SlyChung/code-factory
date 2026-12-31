@@ -1,0 +1,255 @@
+"""sorting.py -- v2.0.0 (part 6, K4): what an older factory left unfinished, sorted by the planner. Standard library only.
+
+before.json's `pile` (bin/takein.py) is what came in to be sorted: unfinished tasks about something built, goals not signed off,
+requirements that failed, changes nobody built, suites that fail. Each is settled once, by `factory board sort`:
+
+  --into <task>     taken up by a task of the new board, which is in a phase, on either of its lists. Items with one cause name one task
+  --close "<why>"   closed, with its reason
+
+What was settled is in Board/record/sorted.json, and Board/Sorted.md is the page of it for a person. The owner may put one back
+(`sort back <item>`). Until nothing is left no phase is signed open (board.sign). What is not sorted is no task, so it counts toward no
+phase and no limit.
+"""
+import json
+import os
+import re
+
+import board
+import names as naming
+import takein
+
+SORTED = os.path.join("Board", "record", "sorted.json")
+PAGE = os.path.join("Board", "Sorted.md")
+SESSION = 20                             # items the planner sorts in one session
+LIVE = ("requirement", "suite")          # what a later run of a suite may say something new of
+USAGE = ("sort | sort <item>[,<item>...] --into <task>[,<task>...] | sort <item>[,<item>...] --close \"<why>\" | "
+         "sort back <item> --why \"<why>\" (the owner's)")
+
+
+def read(vault):
+    """{"items": {key: how it was settled}, "back": [what the owner put back]}. A file that is there and cannot be read raises board.Unreadable:
+    nothing is taken for sorted on a guess."""
+    path = os.path.join(vault, SORTED)
+    if not os.path.lexists(path):
+        return {"items": {}, "back": []}
+    got = board._read_json(path, SORTED)
+    if not isinstance(got, dict) or not isinstance(got.get("items"), dict) or not isinstance(got.get("back"), list):
+        raise board.Unreadable("%s is no record of what was sorted" % SORTED)
+    return got
+
+
+def before(vault):
+    """before.json, or None: no project was taken in."""
+    try:
+        return takein.read(vault)
+    except (OSError, ValueError) as problem:
+        raise board.Unreadable("%s cannot be read: %s" % (takein.BEFORE, type(problem).__name__)) from None
+
+
+def key(item):
+    return "%s %s" % (item["kind"], item["id"])
+
+
+def _settled(item, got):
+    """How an item was settled, or None. What a suite's later run says otherwise of than when it was settled waits again."""
+    s = got["items"].get(key(item))
+    return None if s is None or item["kind"] in LIVE and s.get("said") != item.get("why") else s
+
+
+def left(vault, done=None, got=None):
+    """The items still to be sorted, those of one space and one requirement side by side; [] where no project was taken in."""
+    done = before(vault) if done is None else done
+    if not done or not done.get("pile"):
+        return []
+    got = read(vault) if got is None else got
+    out = [x for x in done["pile"] if _settled(x, got) is None]
+    return sorted(out, key=lambda x: (x["space"] or "~", takein.naming_key(sorted(x["requirements"], key=takein.naming_key)[0]) if x["requirements"]
+                                      else [(2, 0, "")], takein.naming_key(x["id"]), x["kind"]))
+
+
+def job(vault):
+    """The planner's job of it, or None. Its name says how many are left, so each session's work gives the next one another name."""
+    n = len(left(vault))
+    return {"id": "sorting@%d" % n, "kind": "sorting", "left": n, "what": "%d thing%s the older factory left unfinished: sort %s" % (
+        n, "" if n == 1 else "s", "it" if n == 1 else "the first %d" % min(n, SESSION) if n > SESSION else "them")} if n else None
+
+
+def refuse_opening(vault, phase):
+    """Raises board.Refused while anything is left: no phase is signed open until then."""
+    n = len(left(vault))
+    if n:
+        raise board.Refused("sign: %s does not open yet: %d thing%s of the older factory's %s not sorted (factory board sort lists them; the "
+                            "planner sorts them)" % (phase, n, "" if n == 1 else "s", "is" if n == 1 else "are"))
+
+
+def _find(pile, word):
+    """The item a word names: its own name, or its kind before it, where two have one name."""
+    word = " ".join(word.split())
+    got = [x for x in pile if word in (x["id"], key(x))]
+    if not got:
+        raise board.Refused("sort: %s is nothing the older factory left to be sorted (factory board sort lists what is)" % word)
+    if len(got) > 1:
+        raise board.Refused("sort: %s names %d things: say which, %s" % (word, len(got), " or ".join('"%s"' % key(x) for x in got)))
+    return got[0]
+
+
+def _names(text):
+    return list(dict.fromkeys(w.strip() for w in text.split(",") if w.strip()))
+
+
+def settle(vault, words, who, now, into=(), close=None):
+    """-> lines. What was settled already is refused: the owner puts it back first."""
+    with board.locked(vault):
+        rec, done, got = board.load(vault), before(vault), read(vault)
+        if not done:
+            raise board.Refused("sort: no project was taken in")
+        items = [_find(done["pile"], w) for w in words]
+        if not items or bool(into) == bool(close):
+            raise board.Refused(USAGE)
+        for x in items:
+            was = _settled(x, got)
+            if was:
+                raise board.Refused("sort: %s is sorted already: %s. The owner may put it back" % (x["id"], said(rec, was)))
+        writes, tasks = [], []
+        for t in dict.fromkeys(rec.known().now(t) for t in into):
+            task = rec.tasks.get(t)
+            if task is None:
+                raise board.Refused("sort: %s is no task of the board: add it first (factory board add task)" % t)
+            if task.get("left") or board.task_state(rec, t) == "done":
+                raise board.Refused("sort: %s is %s: what is still to be done goes into a task that is" % (t, "no longer worked" if task.get("left") else "done"))
+            task = json.loads(json.dumps(task))
+            task["takes_up"] = list(dict.fromkeys((task.get("takes_up") or []) + [key(x) for x in items]))
+            task.setdefault("sorted", True)       # no plan of its goal by itself, until a job has planned that phase (closing.planned_goals)
+            import closing
+            closing._said(task, now, "takes up, of the older factory: %s" % ", ".join(x["id"] for x in items))
+            tasks.append(t)
+            writes.append(("tasks", task))
+        how = {"to": tasks} if tasks else {"closed": " ".join(close.split())}
+        for x in items:
+            got["items"][key(x)] = dict(how, at=now, by=who, said=x.get("why"))
+        n = len(left(vault, done, got))
+        _write(vault, rec, done, got, writes, who, now, "sort", {"items": [key(x) for x in items], **how, "left": n})
+        out = ["%s: %s; %d left" % (", ".join(x["id"] for x in items), said(rec, dict(how, by=who)), n)]
+        named = {r["id"] for _, t in writes for r in board.requirements(t)}
+        bare = [r for r in dict.fromkeys(r for x in items for r in x["requirements"]) if r not in named]
+        if tasks and bare:
+            out.append("no requirement of that task: %s. Where the work is to prove one, factory board add requirement %s --spec <it>" % (", ".join(bare), tasks[0]))
+        return out
+
+
+def back(vault, word, why, who, now):
+    """The owner puts one back. The task that took it up stays, and says so."""
+    if who != "owner":
+        raise board.Refused("sort back is the owner's")
+    with board.locked(vault):
+        rec, done, got = board.load(vault), before(vault), read(vault)
+        x = _find((done or {}).get("pile") or [], word)
+        was = got["items"].pop(key(x), None)
+        if was is None:
+            raise board.Refused("sort back: %s is not sorted yet" % x["id"])
+        got["back"].append({"item": key(x), "was": was, "why": " ".join((why or "").split()), "at": now})
+        writes = []
+        for t in was.get("to") or []:
+            t = rec.known().now(t)
+            if t in rec.tasks:
+                import closing
+                task = json.loads(json.dumps(rec.tasks[t]))
+                task["takes_up"] = [k for k in task.get("takes_up") or [] if k != key(x)]
+                closing._said(task, now, "the owner put %s back to be sorted" % x["id"])
+                writes.append(("tasks", task))
+        n = len(left(vault, done, got))
+        _write(vault, rec, done, got, writes, who, now, "sort back", {"items": [key(x)], "left": n})
+        return ["%s is to be sorted again; %d left. It was: %s" % (x["id"], n, said(rec, was))]
+
+
+def _write(vault, rec, done, got, writes, who, now, what, fields):
+    """The record of it, the page, the tasks and the log's line, in one commit. Under the lock."""
+    files = {SORTED: json.dumps(got, indent=1, sort_keys=True, ensure_ascii=False) + "\n", PAGE: page(rec, done, got)}
+    for kind, item in writes:
+        files[board.item_rel(kind, item)] = board._dump(item)
+        files.update(board._notes_of(kind, item))
+    rel, text = board._log_line(vault, now, {"what": what, "kind": "board", "id": "board", "who": who, "fields": fields})
+    files[rel] = text
+    board.write_files(vault, files, "board: %s %s (%s)" % (what, ", ".join(fields["items"][:6]), who))
+
+
+def planned(vault, phase, now):
+    """A job has planned this phase: what was sorted into its goals is part of that plan now."""
+    with board.locked(vault):
+        rec = board.load(vault)
+        items = []
+        for tid, t in rec.tasks.items():
+            goal = rec.goals.get(board._goal_of(t)) or {}
+            if t.get("sorted") is True and str((goal.get("front") or {}).get("phase") or "") == str(phase):
+                items.append(("tasks", dict(json.loads(json.dumps(t)), sorted="planned")))
+        if items:
+            board._save_many(vault, rec, items, "kit", now, "planned", {"phase": str(phase)})
+
+
+def said(rec, how):
+    return "closed: %s" % how["closed"] if "closed" in how else "into %s" % ", ".join(rec.known().now(t) for t in how["to"])
+
+
+# ---------------------------------------------------------------- what is shown
+
+def _cell(text):
+    return re.sub(r"\s+", " ", str(text or "")).replace("|", "\\|")
+
+
+def page(rec, done, got):
+    """Board/Sorted.md: what was closed first, as that is what the owner may put back."""
+    rows = {"closed": [], "to": []}
+    for x in done["pile"]:
+        s = _settled(x, got)
+        if s:
+            rows["closed" if "closed" in s else "to"].append("| `%s` | %s | %s |" % (
+                _cell(x["id"]), _cell(x["title"]), _cell(s["closed"]) if "closed" in s else ", ".join("[[%s]]" % rec.known().now(t) for t in s["to"])))
+    n = len(left(None, done, got))
+    return "\n".join(["---", "type: sorted", "tags: [board]", "---", "", "# Sorted", "",
+                      "What the older factory left unfinished, and what became of each. %d of %d still to be sorted. The kit writes this page." % (n, len(done["pile"])),
+                      "", "## Closed", "", "One that was closed wrongly goes back: `factory board sort back <item> --why \"<why>\"`, the owner's.", "",
+                      "| Item | What it was | Why it was closed |", "| --- | --- | --- |"] + rows["closed"] + [
+                          "", "## Taken up", "", "| Item | What it was | Now in |", "| --- | --- | --- |"] + rows["to"]) + "\n"
+
+
+def lines(vault, every=False):
+    """`factory board sort`: the first of what is left, and the counts."""
+    done = before(vault)
+    if not done:
+        return ["no project was taken in"]
+    rec, got = board.load(vault), read(vault)
+    rest = left(vault, done, got)
+    put_back = {b["item"]: b for b in got["back"]}
+    shown = rest if every else rest[:SESSION]
+    out = ["%d of %d sorted (%d closed), %d left%s" % (len(done["pile"]) - len(rest), len(done["pile"]), sum(
+        1 for x in done["pile"] if "closed" in (_settled(x, got) or {})), len(rest), "; the first %d:" % len(shown) if len(shown) < len(rest) else ":" if rest else "")]
+    for x in shown:
+        out.append("%s · %s: %s%s%s%s" % (key(x), x["title"], x["why"], "; of %s" % x["space"] if x["space"] else "",
+                                          "; goal %s" % rec.known().now(x["goal"]) if x["goal"] else "",
+                                          "; about %s" % ", ".join(x["requirements"][:8]) + (" and %d more" % (len(x["requirements"]) - 8) if x["requirements"][8:] else "")
+                                          if x["requirements"] else ""))
+        if key(x) in put_back:
+            b = put_back[key(x)]
+            out.append("   the owner put it back%s; it was %s" % (": " + b["why"] if b["why"] else "", said(rec, b["was"])))
+    if rest:
+        out.append("what an older task or goal said: factory board before <its name>")
+    return out
+
+
+def command(argv, who, now, vault):
+    """`factory board sort ...` -> lines."""
+    a = list(argv)
+    if a in (["sort"], ["sort", "--all"]):
+        return lines(vault, every=len(a) == 2)
+    if a[1:2] == ["back"]:
+        a, why = board._option(a, "--why")
+        if len(a) != 3:
+            raise board.Refused(USAGE)
+        return back(vault, a[2], why, who, now)
+    a, into = board._option(a, "--into")
+    a, close = board._option(a, "--close")
+    if len(a) != 2 or a[1].startswith("-"):
+        raise board.Refused(USAGE)
+    if close is not None and not close.strip():
+        raise board.Refused("sort: say why it is closed, --close \"<why>\"")
+    return settle(vault, _names(a[1]), who, now, into=_names(into or ""), close=close)

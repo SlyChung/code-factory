@@ -294,6 +294,16 @@ anywhere else.
 - **Limits.** Only a vault with a board record (v19.1 to v21) and its own git repository. Tests are told one by one through pytest only. The defaults
   are in `docs/build/OPEN.md` Q45.
 
+### Sorting what is left, and the check before the start (part 6, K4)
+
+- **The planner's first job is the sorting.** `factory board sort` lists what the older factory left unfinished. Each item goes into a task of the new board or is
+  closed with a reason; items with one cause name one task. About 20 to a session, then a fresh one goes on.
+- **No phase is signed open until nothing is left,** and none is planned before. What is not sorted counts toward no phase and no limit.
+- **The owner sees what was closed** in `Board/Sorted.md`, and puts one back: `factory board sort back <item> --why "<why>"`.
+- **`factory check start`** says on one page what came in, what is not proven, what stayed, what disagrees, what is red, and what is the owner's to
+  do. The millwright's last letter carries it, and the owner's tracker gets the short form. It writes nothing and stops nothing.
+- **`board.may`:** the planner's list gained `sort`. A factory that names its own list adds it.
+
 ### Caught up with v21.11 (part 1, K1)
 
 - **`main` at v21.11 is merged in.** The two rules on carried tasks are one: a goal of a phase with no lists gives a task on

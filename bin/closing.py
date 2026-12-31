@@ -129,8 +129,8 @@ def listed(item):
 def planned_goals(rec):
     """The goals with a task of their own: one carried into a goal, or found on work that was, is no plan for it, until the
     planner lists it there, on either list."""
-    at = of(rec).homes
-    return {board._goal_of(t) for t in rec.tasks.values() if not t.get("brought")} | {at[tid] for tid, t in rec.tasks.items() if listed(t)}
+    at = of(rec).homes                            # v2.0.0 (part 6, K4): nor is one that takes up what an older factory left
+    return {board._goal_of(t) for t in rec.tasks.values() if not t.get("brought") and t.get("sorted") is not True} | {at[tid] for tid, t in rec.tasks.items() if listed(t) and t.get("sorted") is not True}
 
 
 def is_live(p):

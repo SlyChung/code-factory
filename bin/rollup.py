@@ -174,7 +174,7 @@ def first_jobs(config, record, window=False):
                 job = ("plan phase %s" % j["phase"] if j["kind"] == "phase" else
                        "the replacement of %s" % j["order"] if j["kind"] == "stuck" else
                        "the answer to %s" % j["question"] if j["kind"] == "question" else
-                       j["what"] if j["kind"] == "list" else
+                       j["what"] if j["kind"] in ("list", "sorting") else
                        "the orders for %s%s" % (j["task"], "; %d more" % (len(jobs) - 1)
                                                                  if len(jobs) > 1 else ""))
         out[stem] = job or "none yet: it is started when a job comes"

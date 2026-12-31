@@ -54,7 +54,8 @@ BOARD_COMMANDS = ("add phase", "add goal", "add task", "add requirement", "add o
                   "checked",               # v19.4 (K4): the inspector's, on a merge order
                   "fault",                 # v22.2 (K5): a fault found later in work that was confirmed
                   # v22.3 (bin/closing.py): the two lists and the ways off them; the phase check; the owner's points
-                  "list", "merge", "drop", "agree", "move", "carry", "check", "points")
+                  "list", "merge", "drop", "agree", "move", "carry", "check", "points",
+                  "sort")                  # v2.0.0 (part 6, K4): what an older factory left unfinished
 ORDER_KINDS = ("tests", "code", "single")   # v19.3 (K4): board.order_budget's keys (one order, two phases: single)
 DEFAULTS = {
     "layout": {
@@ -306,7 +307,8 @@ DEFAULTS = {
             "planner": ["add goal", "rename", "add task", "add requirement", "edit", "add order", "gap", "set", "withdraw", "met",
                         "answer",            # v21.11 (K3): the questions put to it, as every agent asked one
                         "idle", "fault",
-                        "list", "merge", "drop", "move", "carry"],      # v22.3 (K1, K3, K7)
+                        "list", "merge", "drop", "move", "carry",       # v22.3 (K1, K3, K7)
+                        "sort"],             # v2.0.0 (part 6, K4)
             "inspector": ["rule", "checked", "pick", "stuck", "ask", "run", "wait", "idle", "answer",
                           "fault",           # v22.2 (K5): a fault found later in confirmed work, whoever finds it
                           "check"],          # v22.3 (K6): the phase check

@@ -2673,6 +2673,8 @@ def sign(vault, number, what, who, now, limit=10, confirm=False, today=None, con
         if what == "open":
             if p.get("opened"):
                 raise Refused("sign: %s opened %s already" % (pid, p["opened"]))
+            import sorting                       # v2.0.0 (part 6, K4)
+            sorting.refuse_opening(vault, pid)
             p["opened"] = day
             more = closing.opening(rec, p, who, now, limit)
         else:
@@ -2735,7 +2737,7 @@ def idle(vault, agent, who, now):
 USAGE = """usage: factory board <command> ...      (method/board.md). A name is said short (t212, wo27) or in full (method/naming.md).
   read      jobs <agent> | show <id> | unplanned [--phase <n>] [--closed] | brief <wo> [--check <the answer's file>] |
             brief <wo> --item <item> [--check <the answer's file>] | lists <phase> |
-            before [<an older name>]
+            before [<an older name>] | sort [--all]
   vault     add goal p<phase>-<words> "<title>" | rename <goal> <new name> | add task <goal> "<title>" [--component <space>] [--owner <agent>] [--rank <n>]
             [--chore] [--for <goal requirement>,... | --because "<exception>"] | add requirement <task> --spec <the spec's ID> [--run-owner] | add requirement <task|goal> "<sentence>" [--run-owner] | set <id> <field>=<value> ... |
             edit <id> "<line>" "<new line>" | priority <task> <n> | gap add <phase> scope|goal|task|order "<what is missing>"
@@ -2745,6 +2747,7 @@ USAGE = """usage: factory board <command> ...      (method/board.md). A name is 
             merge <task> --into <task> --why "<why>" | drop <task> --why "<why>" | agree <task> |
             move <task> --to <a later phase's task> --why "<why>" | carry <phase|task> --to <a later goal>
             (method/closing-a-phase.md)
+  sorting   sort <item>[,<item>...] --into <task>[,<task>...] | sort <item>[,<item>...] --close "<why>"        (what an older factory left unfinished)
   orders    add order <task> <what-it-does, 2 to 5 words> [--agent <stem>] [--after <wo>,...] [--covers <requirement>,...] [--risk data,access,contract|none]
             [--text "<the order's text>"] |
             withdraw <wo> --replaced-by <wo> | met <requirement> [--task <task>] --where "<where the code meets it>"
@@ -2757,7 +2760,7 @@ USAGE = """usage: factory board <command> ...      (method/board.md). A name is 
             check plan <wo> --join "<part> -> <part>: <what is handed over>" ... | check plan <wo> --no-joins "<why>" |
             check record <wo> <item> --answer <file> | check end <wo> | answer <question> "<answer>" | result <run> "<result>" | idle <agent>
   owner     add phase <n> | sign <phase> open|close [--confirm] | sign 1.0.0 [--confirm] | lists <phase> propose|approve | points <phase> <n> |
-            free <wo> | rule <wo> confirm |
+            sort back <item> --why "<why>" | free <wo> | rule <wo> confirm |
             rule <wo> deny --failed <requirement>[,...] "<notes>\""""
 READS = ("jobs", "show", "unplanned", "brief", "lists", "before")         # v19.3 (K3): the unplanned board is anyone's to read
 
@@ -2782,6 +2785,8 @@ def command_name(argv):
         return None
     if argv[0] == "add" and len(argv) > 1:
         return "add " + argv[1]
+    if argv[0] == "sort" and argv[1:] in ([], ["--all"]):          # it writes nothing: anyone's
+        return "sort list"
     return argv[0]
 
 
@@ -2793,8 +2798,8 @@ FLAG_OPTIONS = ("--chore", "--run-owner")
 # v19.2's forms (ask, stuck, wait, run, done) and `add order --text`: the fields that are free text, each counted in
 # place; every other field (an id, a path, a user, a yes or no) is kept
 TEXT_FIELDS = ("--question", "--where", "--why", "--default", "--text", "--command", "--changes", "--undo", "--check",
-               "--expect", "--what", "--join", "--no-joins")
-FORM_COMMANDS = ("ask", "stuck", "wait", "run", "done", "fault", "merge", "drop", "move", "check")
+               "--expect", "--what", "--join", "--no-joins", "--close")
+FORM_COMMANDS = ("ask", "stuck", "wait", "run", "done", "fault", "merge", "drop", "move", "check", "sort")
 
 
 class _Text(str):
@@ -2927,7 +2932,7 @@ def mine(config, oid, who, verb):
 
 
 def may_run(config, kind, name):
-    if name in READS:
+    if name in READS or name == "sort list":
         return
     allowed = config.board["may"].get(kind, [])
     if name not in allowed:
@@ -3137,6 +3142,11 @@ def run(argv, config, who, now, out=print):
         for line in lines:
             out(line)
         return
+    if a[:1] == ["sort"]:                          # v2.0.0 (part 6, K4): what it left unfinished, by its own names too
+        import sorting
+        for line in sorting.command(a, who, now, vault):
+            out(line)
+        return
     a = named_now(load(vault), a, runnumbers.ids_by_number(config))
     if name == "show" and len(a) == 2:
         rec, rid = load(vault), a[1].lstrip("^")
@@ -3162,6 +3172,7 @@ def run(argv, config, who, now, out=print):
                 "stuck": lambda: "%s of %s stuck by denials%s: write its replacement" % (
                     j["order"], j["task"], " (failed %s)" % ", ".join(j["failed"]) if j.get("failed") else ""),
                 "list": lambda: j["what"],                        # v22.3: what the two lists ask of it
+                "sorting": lambda: j["what"] + " (method/planning.md, Sorting)",       # v2.0.0 (part 6, K4)
                 "question": lambda: "%s, asked by %s, holds %s: answer it" % (j["question"], j["by"], j["orders"]),
                 "orders": lambda: "%s %s%s" % (j["task"], floor.asks_words(j), floor.ran_words(j))}[j["kind"]]()))
         if not found:

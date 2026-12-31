@@ -1094,7 +1094,7 @@ def provisional_list(config):
 
 USAGE = ("usage: factory check vault [path ...] [--json]\n"
          "       factory check vault --misses <goal>\n       factory check vault --provisional\n       factory check [mail]\n"
-         "       factory check reach")
+         "       factory check reach\n       factory check start")
 
 
 def check_mail(config):
@@ -1318,6 +1318,9 @@ def main(argv, out=sys.stdout, err=sys.stderr):
     if argv == ["reach"]:               # v2.0.0 (part 6, K2): what leads to a closed path, or to another factory
         import reachcheck
         return reachcheck.main(out, err)
+    if argv == ["start"]:               # v2.0.0 (part 6, K4): the day it starts, on one page
+        import startcheck
+        return startcheck.main(out, err)
     if argv[:1] != ["vault"] or any(a.startswith("-") and a not in ("--json", "--misses", "--provisional") for a in argv[1:]):
         print(USAGE, file=err)
         return 2

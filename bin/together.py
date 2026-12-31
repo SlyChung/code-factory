@@ -1282,8 +1282,19 @@ def work(config, now=None):
     if over:
         tell(config, "put-together-done", "The factory is put together: factory up starts it", "Every step of the list has passed:\n\n%s\n\n"
              "Only the millwright runs. `factory up`, from your own shell, starts the rest. `factory check reach` lists what "
-             "could not be proved about the paths that are closed." % "\n".join(lines_of(st)))
+             "could not be proved about the paths that are closed.%s" % ("\n".join(lines_of(st)), start_page(config)))
     return ["%s: %s" % (name, problem or "; ".join(said) or "ok")]
+
+
+def start_page(config):
+    """v2.0.0 (part 6, K4): `factory check start`'s page for the letter, and its short form on the tracker. Neither stops the list: it is done."""
+    import startcheck
+    try:
+        got = startcheck.page(config)
+        startcheck.notice(config, got)
+        return "\n\n`factory check start`, as it says now:\n\n%s" % "\n".join(startcheck.lines(got))
+    except Exception as problem:
+        return "\n\nRead `factory check start` first: its page could not be made here (%s)." % type(problem).__name__
 
 
 def tell_millwright(config, name, problem):

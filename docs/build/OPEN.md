@@ -525,6 +525,18 @@ K3, taking in a project under way:
 - **`factory board before` shows the record's items and the vault's pages, never an agent's own page** (a folder whose name begins with `_`).
 - **Limit:** only what pytest runs is told test by test. A suite in another language proves nothing here, and is one thing for the planner.
 
+K4, the sorting and the check:
+
+- **"Into a phase, or onto the punch list" is a task of the new board:** the planner adds the task (or names one), and `factory board sort` says which older
+  items it takes up. The task carries that, so nothing is lost when it is renamed or merged.
+- **The planner may close an item by itself, with a reason.** `Board/Sorted.md` lists what was closed first, and only the owner puts one back.
+- **Nothing of this is asked of a phase that is open already.** While none is open, no phase is planned and none is signed open until nothing is left.
+- **About 20 a session is said to the planner, not enforced.** The next session's job begins with what is left.
+- **A suite or a requirement whose later run says something new waits to be sorted again,** also after it was closed.
+- **A goal that holds only sorted tasks still gets its phase planned.**
+- **The check stops nothing.** `factory check start` ends 0 whatever is red: the suites are a starting line. The millwright's last letter carries the page, and the
+  tracker its short form.
+
 Until decided: as built.
 
 ## Closed

@@ -319,3 +319,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31 part 6, K3, review 13: 5 findings, all fixed, each with its test. A change that a finished task built and the page still keeps in its callout goes to the vault to fold in,
   where the callout names that task (one that names a change order does not say: the planner's item names the finished tasks on its line); a test may patch `open` without
   breaking the run; an `@` in a folder's name is no group; `[take_in] vault` may be put right until the project is taken in; a task left under a goal signed off is the planner's.
+- 2026-12-31 part 6, K4: the sorting (`bin/sorting.py`, `factory board sort`, `Board/record/sorted.json`, `Board/Sorted.md`), the planner's first job of it (`floor.sorting_jobs`), `sign`
+  refusing to open a phase while anything is left, and `factory check start` (`bin/startcheck.py`), whose page the millwright's last letter carries and whose short form the tracker gets.
+  The choices are in OPEN.md, Q45. 15 tests, none of which loads on the code before. Shared files: `bin/board.py` (its command, `sign`), `bin/floor.py` (the planner's jobs), `bin/closing.py`
+  (`planned_goals`), `hooks/factory_config.py` (`board.may`).

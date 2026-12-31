@@ -1304,5 +1304,5 @@ file under `docs/build/v2.0.0/`.
 - [x] K2, putting a factory together (`bin/together.py`), and what is out of its agents' reach (`hooks/reach.py`,
   `bin/reachcheck.py`).
 - [x] K3, taking in a project (`bin/takein.py`).
-- [ ] K4, the check before the first start.
+- [x] K4, the sorting (`bin/sorting.py`) and the check before the first start (`bin/startcheck.py`).
 - [ ] K5 to K7, the rehearsals and the release, last of all.

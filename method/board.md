@@ -95,7 +95,7 @@ waits on by number, a ready order with its score in words. The inspector's list 
 ## One way in
 
 Every change is one command that sets named fields of one item, checks the values, writes atomically and commits that
-change alone; reading is a command too.
+change alone; so is reading.
 
 | Command | What it does | Whose (`board.may`, by agent type) |
 | --- | --- | --- |
@@ -118,12 +118,12 @@ change alone; reading is a command too.
 | `answer <question> "<answer>"` | a question put to the caller | the agent asked: the vault, the inspector, a trade, the millwright |
 | `result <run> "<result>"` | a run request's result | the kit, from the console's verdict |
 | `lists <phase>`, `list`, `merge`, `drop`, `agree`, `move`, `carry`, `check`, `points` | a phase's lists and check | see `method/closing-a-phase.md` |
+| `sort` | an older factory's leavings (`method/planning.md`) | the planner |
 | `add phase <n>`, `sign <phase> open` or `close`, `free <wo>` | a phase; a stuck order freed | the owner |
 
 - A rank is a whole number, a state one of the states, a wait a task of
   the board or `setup:<id>`, a goal one of the board's.
-- Where a hook cannot see what a command will do,
-  the command checks it itself, and the CHANGELOG says so.
+- What no hook can see, the command checks itself.
 - **An agent never runs an owner's command, by any route:** past the fence and the command's parent check, a process
   that clears its environment and leaves its parents, `ssh localhost` or `systemctl --user` is beyond any hook.
 
