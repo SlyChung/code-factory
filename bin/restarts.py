@@ -62,7 +62,7 @@ ENV_KEPT = ("PATH", "LANG", "LC_ALL", "LC_CTYPE", "TMUX_TMPDIR", "CLAUDE_CONFIG_
             "XDG_RUNTIME_DIR", "TMPDIR")
 
 
-PATHS = ("layout", "agents", "spaces", "ops", "versions", "fence", "gate", "file_roots")      # tables of factory.toml whose texts are paths
+PATHS = ("layout", "agents", "spaces", "ops", "versions", "fence", "gate", "file_roots", "reach")      # tables of factory.toml whose texts are paths
 
 
 def env_kept(config):
@@ -425,14 +425,15 @@ def ended_in(command, env, seconds):
         return code, err.read() + "\n" + out.read()
 
 
-def factory_up(config, args, env=None):
-    """The kit's own factory-up. -> (exit code, its last words)."""
+def factory_up(config, args, env=None, seconds=None):
+    """The kit's own factory-up, within `seconds` (one agent's start). -> (exit code, its last words)."""
+    seconds = seconds or UP_SECONDS
     drop = ("CLAUDE_ARGS", "FACTORY_START_MODEL", "FACTORY_ASKED", "TMUX", "TMUX_PANE")
     base = {k: v for k, v in os.environ.items() if k not in drop}
     base.update(env or {}, FACTORY_TOML=config.path)
-    code, said = ended_in([os.path.join(BIN, "factory-up")] + list(args), base, UP_SECONDS)
+    code, said = ended_in([os.path.join(BIN, "factory-up")] + list(args), base, seconds)
     if code is None:
-        return 124, "factory-up %s did not end within %d minutes" % (" ".join(args), UP_SECONDS // 60)
+        return 124, "factory-up %s did not end within %d minutes" % (" ".join(args), seconds // 60)
     lines = [ln.strip() for ln in said.splitlines() if ln.strip()]
     return code, " / ".join(lines[:3])[:400]
 

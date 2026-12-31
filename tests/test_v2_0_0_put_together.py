@@ -253,6 +253,24 @@ class PutTogether(Made):
         self.step()
         self.assertTrue(self.state()["steps"]["spaces"].get("t"), self.state())
 
+    def test_a_plan_with_a_tracker_and_a_variable(self):
+        key = os.path.join(self.root, "_tools", "tracker", "tracker.key")
+        os.makedirs(os.path.dirname(key), mode=0o700)
+        with open(os.open(key, os.O_WRONLY | os.O_CREAT, 0o600), "w") as h:
+            h.write("an-invented-word")
+        self.write(('[settings.agents.vault]', '[tracker]\nadapter = "mcp"\nurl = "http://127.0.0.1:9/mcp"\n[tracker.progress]\n'
+                    'tool = "say"\nargs = { text = "{text}" }\n[tracker.notice]\ntool = "add"\nargs = { title = "{title}", notes = "{text} ref {key}" }\nid = "id"\n'
+                    '[tracker.takedown]\ntool = "close"\nargs = { id = "{id}" }\n[settings.agents.vault]'),
+                   ("[settings.ops]\n", '[settings.ops]\nconda_envs_dir = "$WORK/envs"\n'))
+        self.env["WORK"] = os.path.join(self.root, "kept")
+        self.ok(self.put())
+        self.assertEqual(self.state()["env"]["WORK"], self.env["WORK"], "the timer's shell has none of it")
+        for _ in range(3):                                         # the folders, the agents, the fences: the desk's may only be asked its own command
+            self.step()
+        st = self.state()
+        self.assertTrue(st["steps"].get("fences", {}).get("t"), st["steps"])
+        self.assertIn("desk", st["steps"]["agents"]["said"][0])
+
     def test_the_millwright_asks_and_the_timer_begins_it(self):
         self.ok(self.put())
         mill = os.path.join(self.root, "factory", "millwright")

@@ -325,9 +325,17 @@ def conda_folders():
         return {}
     r = subprocess.run(["conda", "env", "list", "--json"], capture_output=True, text=True)
     try:
-        return {os.path.basename(p): p for p in json.loads(r.stdout).get("envs", [])}
+        envs = json.loads(r.stdout).get("envs", [])
     except ValueError:
         return {}
+    if len({os.path.basename(p) for p in envs}) < len(envs):         # two of one name: conda goes by its own folders of environments, in turn
+        r = subprocess.run(["conda", "config", "--show", "envs_dirs", "--json"], capture_output=True, text=True)
+        try:
+            dirs = [os.path.normpath(d) for d in json.loads(r.stdout).get("envs_dirs", [])]
+        except (ValueError, AttributeError, TypeError):
+            dirs = []
+        envs = sorted(envs, key=lambda p: -dirs.index(os.path.dirname(p)) if os.path.dirname(p) in dirs else -len(dirs) - 1)
+    return {os.path.basename(p): p for p in envs}
 
 
 def overlaps(a, b):

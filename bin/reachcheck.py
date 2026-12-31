@@ -14,6 +14,7 @@ The fence holds what an agent types. What a room's own files do when they run it
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 
@@ -85,9 +86,12 @@ def runs(path):
         return False
 
 
+QUOTES = r"['\"\\]"
+
+
 def at_home(text, home):
-    """A text with the home folder in it as a path."""
-    return re.sub(r"""~/|(["']?)(?:\$HOME|\$\{HOME\})\1/""", lambda m: home + "/", text)
+    """A text with the home folder in it as a path; $(HOME) is a Makefile's."""
+    return re.sub(r"""~/|(["']?)(?:\$HOME|\$\{HOME\}|\$\(HOME\))\1/""", lambda m: home + "/", text)
 
 
 def without_denied(text):
@@ -178,25 +182,38 @@ class Seen:
                 host = re.search(r"(?:[\w.-]{1,200}|\[[0-9a-fA-F:.]{1,60}\])$", text[max(0, m.start() - 200):m.start()])
                 if host and not host.group(0).isdigit() and reaching.is_here(host.group(0)):        # s[0:9000] calls nobody
                     self.leads.append("%s: %s:%d calls port %d, %s" % (where, path, text.count("\n", 0, m.start()) + 1, port, whose))
-        for line, closed, what in names(self.found, text):
-            self.leads.append("%s: %s:%d names %s, %s" % (where, path, line, closed, what))
         bases, d = [], os.path.dirname(path)
         while top and reaching.under(d, top):               # a relative one: from the file's folder, or one it may be run from
             bases.append(d)
             d = os.path.dirname(d)
+        self.words(where, path, text, bases, self.found, str)
+        plainly = reaching.Plainly(self.found)
+        said = plainly.text(text)
+        if said != text:                                    # a closed folder's odd name in it, my store, s[1]: once more, as one word
+            self.words(where, path, said, [plainly.path(b) for b in bases], plainly.reach, plainly.back)
+
+    def words(self, where, path, text, bases, found, back):
+        """The closed paths a file's text names, whole or from one of `bases`."""
+        for line, closed, what in names(found, text):
+            self.add(self.leads, back("%s: %s:%d names %s, %s" % (where, path, line, closed, what)))
         for m in re.finditer(r"(?:\.\.?/)*\.\.(?:/[\w.\- ]+)*", text) if bases else []:
             words = dict.fromkeys((m.group(0), m.group(0).split(" ")[0]))
             said = text[max(0, m.start() - 300):m.start()]              # what stands before it, written out too: /srv/toys/../old, a/../../old
             whole = [f.group(1) for f in (re.search(r"(?:^|[^\w.$})~/-])(/?(?:[\w-][\w.-]*/)+)$", said), re.search(r"(?:^|[^\w.$})~/-])(/[\w./ -]*/)$", said)) if f]
             if whole:
                 words = dict.fromkeys([p + w for p in whole for w in words] + (list(words) if " " in whole[-1] else []))
-            got = [(b, w, g) for b in bases for w in words for g in [self.found.holding(os.path.normpath(os.path.join(b, w)))] if g][:1]
+            got = [(b, w, g) for b in bases for w in words for g in [found.holding(os.path.normpath(os.path.join(b, w)))] if g][:1]
             for b, word, what in got:
                 at = "%s: %s:%d" % (where, path, text.count("\n", 0, m.start()) + 1)
                 if b == bases[0]:
-                    self.leads.append("%s leads to %s, by %s" % (at, what, word))
+                    self.add(self.leads, back("%s leads to %s, by %s" % (at, what, word)))
                 else:                                  # an import of its own room's, as often as not
-                    self.blind.append("%s would lead to %s, by %s, were it run from %s" % (at, what, word, b))
+                    self.add(self.blind, back("%s would lead to %s, by %s, were it run from %s" % (at, what, word, b)))
+
+    @staticmethod
+    def add(lines, line):
+        if line not in lines:
+            lines.append(line)
 
     def folder(self, where, top, wanted):
         """A folder's links, and the files `wanted` picks; what is closed in it is not opened."""
@@ -252,6 +269,20 @@ def cron_lines():
     return [ln for ln in r.stdout.splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
 
 
+def started_in(line, home):
+    """(the folder, the command) of a cron line: at home, where cron starts it, or where the cd that it begins with goes."""
+    folder, command = home, re.sub(r"^\s*(?:@\w+\s|(?:\S+\s+){5})", "", line)
+    while True:
+        m = re.match(r"""\s*cd\s+((?:'[^']*'|"[^"]*"|\\.|[^\s;&|'"\\])+)\s*(?:&&|;)\s*""", command)
+        try:
+            to = re.sub(r"^(?:~|\$HOME|\$\{HOME\})(?=/|$)", lambda _: home, shlex.split(m.group(1))[0]) if m else "$"
+        except (ValueError, IndexError):
+            to = "$"
+        if "$" in to:
+            return folder, command
+        folder, command = os.path.normpath(os.path.join(folder, to)), command[m.end():]
+
+
 def scanner(folder, home):
     """The fence's own reader of a command that runs in a folder."""
     def scan(text):
@@ -282,7 +313,7 @@ def look(config, kit=None, home=None, cron=cron_lines):
         env = config.env_name(stem)
         if env and env not in done:
             done.add(env)
-            prefix = fleetagent.conda_folders().get(env) or os.path.join(config.at_root(config.ops["conda_envs_dir"]), env)
+            prefix = a["env"] != "auto" and fleetagent.conda_folders().get(env) or os.path.join(config.at_root(config.ops["conda_envs_dir"]), env)
             where = "the environment %s" % env
             if not os.path.isdir(prefix):
                 seen.blind.append("%s is not there: nothing in it is looked at (%s)" % (where, prefix))
@@ -292,11 +323,19 @@ def look(config, kit=None, home=None, cron=cron_lines):
                     seen.leads.append("%s is in %s" % (where, what))
                 seen.own.append(os.path.realpath(prefix))
                 seen.folder(where, prefix, of_environment(prefix))
+        plainly = reaching.Plainly(seen.found)
         for n, line in enumerate(lines or [], 1):
-            whole = at_home(re.sub(r"['\"\\]", "", line), home)
-            theirs = names(seen.found, whole)
-            if theirs and any(re.search(re.escape(top) + reaching.END, whole) for top in tops):
-                seen.leads.append("the room %s: line %d of the owner's cron lines names it and %s" % (stem, n, theirs[0][1]))
+            whole, said = (at_home(re.sub(QUOTES, "", at), home) for at in (line, plainly.text(line)))
+            theirs = names(seen.found, whole) or names(plainly.reach, said)
+            named = [os.path.realpath(os.path.join(home, w)) for w in re.split(r"[\s;&|()<>=:]+", whole) if "/" in w and "\0" not in w]     # cron starts it at home
+            of_it = any(re.search(re.escape(re.sub(QUOTES, "", top)) + reaching.END, whole) or any(reaching.under(p, top) for p in named) for top in tops)
+            if of_it and theirs:
+                seen.leads.append("the room %s: line %d of the owner's cron lines names it and %s" % (stem, n, plainly.back(theirs[0][1])))
+            elif of_it and (seen.found.paths or seen.found.ports):
+                folder, command = started_in(line, home)
+                why = reaching.text_refusal(seen.found, command, [folder], home, scanner(folder, home), bash_scan.brace_expand)
+                if why:
+                    (seen.blind if reaching.UNSURE.search(why) else seen.leads).append("the room %s: line %d of the owner's cron lines: %s" % (stem, n, why))
     for name, s in config.spaces.items():
         if s["test"] is None:
             seen.blind.append("the space %s has no test command: nobody can say what its tests open" % name)

@@ -5,7 +5,7 @@
 
 ## The record
 
-`Board/record/` in the vault's repository holds one JSON file an item, committed there:
+`Board/record/` in the vault's repository holds one JSON file an item:
 
 | Part | File | Holds |
 | --- | --- | --- |
@@ -15,10 +15,10 @@
 | work order | `orders/<order>.json` | one agent's piece of a task, or a kit order: its status, what it comes after, links, covers, report |
 | question | `questions/<question>.json` | what was asked, by whom, of whom, the answer; the orders it holds |
 | run request | `runs/run<n>.json` | a run request an order waits on, and its result |
-| gap | `gaps/<gap>.json` | what could not be planned: its phase, level, kind, what is missing and what it holds up; when it was filed, escalated and closed, and by what |
+| gap | `gaps/<gap>.json` | what could not be planned: phase, level, kind, what is missing, what it holds up; when it was filed, escalated and closed, and by what |
 | log | `log/<YYYY-MM>.jsonl` | every change: what, who, when |
 
-`board.json` carries the schema version. `numbers.json`
+`board.json` carries the schema version. A change to one task rewrites no other goal's data. `numbers.json`
 holds the highest number given of each kind. Every name: `method/naming.md`.
 
 ## The notes are rendered
@@ -88,7 +88,7 @@ tried again, and Health names it after `floor.stall_hours`.
 ## A ranked job list for every agent
 
 `factory board jobs <agent>` lists the agent's orders in rank, worked out and never stored: in progress first, then
-those it can take, by their score (`method/the-loop.md`, which order goes next; with `board.score = false`, linked orders
+those it can take, by their score (`method/the-loop.md`; with `board.score = false`, linked orders
 before free ones, by task priority within each), then held, reported, stuck, new; each with its status and what it
 waits on by number, a ready order with its score in words. The inspector's list also holds every order reported to it.
 

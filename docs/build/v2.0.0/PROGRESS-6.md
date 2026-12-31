@@ -421,3 +421,31 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   refusing to open a phase while anything is left, and `factory check start` (`bin/startcheck.py`), whose page the millwright's last letter carries and whose short form the tracker gets.
   The choices are in OPEN.md, Q45. 15 tests, none of which loads on the code before. Shared files: `bin/board.py` (its command, `sign`), `bin/floor.py` (the planner's jobs), `bin/closing.py`
   (`planned_goals`), `hooks/factory_config.py` (`board.may`).
+- 2026-12-31 part 6, K2: the merge's first review, 5 findings where the parts meet, all fixed, each test failing first: the desk is asked its own command by the step `fences`, as it may open
+  no file; the timer is given the variables that a plan's paths begin with; an environment a room names is read back where conda has it; the first room asked for has the time of all that
+  lack an environment, as they are built together; a tools folder behind a variable is refused.
+- 2026-12-31 part 6, K2: the merge's second review, 5 findings, all fixed, each test failing first: a closed path, or a neighbouring factory's folder, behind a variable that is not
+  set here is an error and no folder of that name, and a plan is refused beside such a neighbour; an environment another factory built is known by its number too; one that a room names is
+  asked for as a start asks for it; the timer keeps the variables of `[reach]`.
+- 2026-12-31 part 6, K2: the merge's third review, 2 findings and a limit. A plan writes out every folder of its own, since no neighbour's fence could tell where one behind a variable is; a room's
+  environment has the time `bin/versions.py` gives it. The limit, now said in OPEN Q45: of a neighbour whose `factory.toml` does not parse only the folder is closed.
+- 2026-12-31 part 6, K2: the merge's fourth review, 5 findings. A repair asks whether a step is at work before its suites, not only after; a report is held against the names of the machine's
+  other factories; a room whose environment a later room's ask built is asked once more before the step fails; the MCP server serves nothing that `[reach] closed` holds, in a file root or the
+  vault, and a root inside one is refused; a closed path with a wildcard is refused, unless a folder has that very name.
+- 2026-12-31 part 6, K2: the merge's fifth review, 9 findings. The MCP server asks `hooks/reach.py` at each call what is closed to the project it is asked about, other factories included, and serves
+  no file while that cannot be told; nothing in the mail folder can be closed; `*` and `?` are refused in a closed path, brackets are letters. A report is held against every text of a neighbour's
+  settings, and waits while they cannot be read. `$'...'` is read as the path in it. Of two environments of one name the one conda would take is looked at. A plan is asked what the installer refuses
+  in the settings (`fleetkit.settings_refusals`, `same_seal`).
+- 2026-12-31 part 6, K2: the merge's sixth review, 8 findings. A closed folder with a blank, a bracket or a brace in its name is looked for as that name, wherever a variable or a loop gives it
+  (`reach.odd_name`); `$'...'` in the middle of a word is read too; the Glob tool's pattern is followed through a link before its `**`; a pattern in `[reach] closed` that matches something on the
+  disk is refused, and one that names a folder not there is a name; a neighbour whose settings file is gone holds no report up; a room the kit made an environment for is looked at in that folder.
+- 2026-12-31 part 6, K2: the merge's seventh review, 5 findings. One rule in place of the sixth's for odd names: a text is judged once more with each closed folder's odd name written as one plain word
+  (`reach.Plainly`), in the fence and in `factory check reach`, and a test holds every such name to the answer a plain name gets. A folder with brackets that a search starts from is no pattern; a
+  range, `{1..3}`, in `[reach] closed` that matches something is refused as a pattern is.
+- 2026-12-31 part 6, K2: the merge's eighth review, 3 findings. While a text with odd names in it is judged, the disk is asked by the real ones (`reach.Disk`), so a search down, a link and a
+  wildcard there are seen as beside a plain name; a folder with brackets that a command runs in is no pattern (`reach.pattern_from`); the owner's cron lines are read by the same rule.
+- 2026-12-31 part 6, K2: the merge's ninth review, 5 findings. The text is judged by plain words too where only the home folder or the one it runs in has an odd name; a cron line that names a room is
+  judged as a command run there, ports and relative paths included; `$(HOME)` of a Makefile and a `%20` in an address are read.
+- 2026-12-31 part 6, K2: the merge's tenth review, 5 findings. A cron line is read from the home folder, where cron starts it, and names a room by a link or a relative path too; the plain words take in
+  the names of the home folder and of where a command runs; a `file://` address of a plan is read as git reads it; git's name and its address are each filled in where the owner has none.
+- 2026-12-31 part 6, K2: the merge's eleventh review, 1 finding. A cron line that begins with a `cd` is judged from the folder it goes to alone (`reachcheck.started_in`), not from the home folder too.

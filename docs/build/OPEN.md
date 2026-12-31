@@ -548,7 +548,8 @@ K2, putting a factory together:
 - **The kit does the millwright's steps, by the timer,** as it does his repairs: he asks, waits, and reads what came. So no agent
   gets a right it lacks once the factory runs.
 - **Every other factory on the machine is closed,** unlisted: its folder, mail, ports and sessions. One whose settings cannot be
-  read refuses a new factory beside it, and, once there, closes its folder whole.
+  read refuses a new factory beside it, and, once there, closes its folder whole. Only its folder: what it has outside, its
+  ports and its sessions are not known until the file can be read again.
 - **A step that does not pass twice is one letter to the owner.** The list waits; `factory step` shows it.
 - **A list that lies still 15 minutes is a letter to the millwright,** its line typed again each hour, eight times in all, so one that ran into
   a usage limit goes on after it. The second time the owner is told too.
@@ -560,6 +561,8 @@ K2, putting a factory together:
   the rule for the rest, and `factory check reach` reads what is on the disk.
 - **The fence refuses a command that names a folder above something closed, and a variable or `$(...)` with it.** It cannot tell where the
   two lead together. An agent writes the path out, or starts from a folder with nothing closed in it.
+- **A closed path is written out, with no variable an agent's session may lack.** So is a neighbouring factory's folder: a new factory is not put beside one whose
+  `factory.toml` names a folder by a variable, and the fence lets nothing through where it meets one.
 - **A folder two factories both name in their settings is closed to neither.** Listing it in `[reach] closed` closes it.
 - **The MCP server's secret is made by the owner's command,** in a file only they read (`[mcp] secret_file`), where there is none.
 - **A `CLAUDE.md` that came with a room's folder is kept,** with the line that loads the agent's rules put on top, unasked: without it the

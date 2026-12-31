@@ -451,6 +451,24 @@ def nested(a, b):
     return a == b or a.startswith(b + os.sep) or b.startswith(a + os.sep)
 
 
+def settings_refusals(config):
+    """What no install takes in the settings themselves: asked of a plan too, before anything is made (bin/together.py)."""
+    lib_dir, seal_bin, out = dispatch_dir(config), config.ops["seal_bin"], []
+    if not PLAIN_PATH.match(lib_dir):
+        out.append("ops.dispatch_dir must be an absolute path of letters, digits and _ . / - (it is written into a command): %r" % lib_dir)
+    if not os.path.basename(seal_bin).startswith("fleet-seal"):
+        out.append("ops.seal_bin's name must start with fleet-seal, the name the managed settings refuse to every agent: %r" % seal_bin)
+    if not int(config.fence["timeout_seconds"]) < DISPATCH_TIMEOUT:
+        out.append("fence.timeout_seconds must be under %d, the dispatcher's own bound" % DISPATCH_TIMEOUT)
+    return out
+
+
+def same_seal(registry, config):
+    """Why another factory's seal command is in this one's way, or None."""
+    return next(("%s's seal command is %s too: set ops.seal_bin" % (slug, config.ops["seal_bin"]) for slug, entry in registry["factories"].items()
+                 if slug != config.slug and isinstance(entry, dict) and entry.get("seal_bin") == config.ops["seal_bin"]), None)
+
+
 def check_registry(registry, config):
     """Refuses this factory beside the others: its slug is another root's, its root nests with another's, or its seal
     command is another's."""
@@ -465,8 +483,9 @@ def check_registry(registry, config):
             continue
         if nested(root, config.root):
             refuse("this factory's root %s overlaps %s's, %s: two factories' roots never hold one another" % (config.root, slug, root))
-        if entry.get("seal_bin") == config.ops["seal_bin"]:
-            refuse("%s's seal command is %s too: set ops.seal_bin" % (slug, config.ops["seal_bin"]))
+    why = same_seal(registry, config)
+    if why:
+        refuse(why)
 
 
 # ---------------------------------------------------------------- the merge trigger (V7)
@@ -1395,13 +1414,9 @@ def install_release(argv, ctx, config, held):
     defects = [c for c in changes if c["path"] in settings_files and c["path"] not in hand_files]
     changes = [c for c in changes if c["path"] not in settings_files]
     millwright = millwright_of(config) if changes or closes else None
-    lib_dir, seal_bin, python = dispatch_dir(config), config.ops["seal_bin"], config.ops["system_python"]
-    if not PLAIN_PATH.match(lib_dir):
-        refuse("ops.dispatch_dir must be an absolute path of letters, digits and _ . / - (it is written into a command): %r" % lib_dir)
-    if not os.path.basename(seal_bin).startswith("fleet-seal"):
-        refuse("ops.seal_bin's name must start with fleet-seal, the name the managed settings refuse to every agent: %r" % seal_bin)
-    if not int(config.fence["timeout_seconds"]) < DISPATCH_TIMEOUT:
-        refuse("fence.timeout_seconds must be under %d, the dispatcher's own bound" % DISPATCH_TIMEOUT)
+    lib_dir, python = dispatch_dir(config), config.ops["system_python"]
+    for why in settings_refusals(config):
+        refuse(why)
     if not python_ok(python):
         refuse("ops.system_python (%s) cannot import tomllib: the fence needs Python 3.11+" % python)
     registry = read_registry(registry_path(config))

@@ -287,6 +287,58 @@ class FileRootTests(Mailroom):
             with self.assertRaises(self.m.MailError):
                 self.m.files_list("toyworks", "own")
 
+    def test_what_the_factory_has_closed_is_served_by_no_root_nor_by_the_vault(self):
+        """v2.0.0 (part 6, K2): [reach] closed, below a root and below the vault."""
+        for rel in ("stock/old/a.md", "stock/older.md", "vault/old/b.md", "vault/new.md"):
+            path = os.path.join(self.root, rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as h:
+                h.write("CLOSEDWORD\n")
+        os.symlink(os.path.join(self.root, "stock", "old"), os.path.join(self.root, "stock", "way"))
+        os.symlink("round", os.path.join(self.root, "vault", "round"))         # Path.resolve raises on it before Python 3.13
+        with open(self.toml, "a") as h:
+            h.write('\n[reach]\nclosed = ["stock/old", "vault/old"]\n')
+        m = self.m = self.load({"projects": {"toyworks": {"factory": self.toml, "file_roots": {
+            "kit": os.path.join(self.root, "stock"), "own": os.path.join(self.root, "stock", "old")}}}})
+        for rel in ("old", "old/a.md", "way", "way/a.md"):
+            for call in (m.files_read, m.files_list):
+                self.assertEqual(self.refused(call, rel), "no such file or folder: %r" % rel)
+        self.assertEqual(m.files_search("toyworks", "kit", "CLOSEDWORD")["matches"], ["older.md:1: CLOSEDWORD"])
+        with self.assertRaisesRegex(m.MailError, "closed to the factory"):
+            m.files_list("toyworks", "own")
+        self.assertEqual(m.vault_search("toyworks", "CLOSEDWORD")["matches"], ["new.md:1: CLOSEDWORD"])
+        self.assertEqual([e.split("  ")[0] for e in m.vault_list("toyworks", depth=4)["entries"]], ["new.md", "private/"])
+        for note in ("old/b.md", "b"):
+            with self.assertRaises(m.MailError):
+                m.vault_read("toyworks", note)
+
+    def test_another_factory_of_the_machine_is_served_by_no_root(self):
+        """v2.0.0 (part 6, K2): what the fence closes to the agents; and what one project has closed is not closed to the next."""
+        there, dispatch = os.path.join(self.tmp, "work", "furriers"), os.path.join(self.tmp, "dispatch")
+        for d in (os.path.join(there, "vault"), os.path.join(there, "correspondence", "owner"), dispatch):
+            os.makedirs(d)
+        for path, text in ((os.path.join(there, "vault", "x.md"), "CLOSEDWORD\n"), (os.path.join(self.tmp, "work", "mine.md"), "CLOSEDWORD\n"),
+                           (os.path.join(there, "factory.toml"), FACTORY.format(root=there).replace("Toyworks", "Furriers"))):
+            with open(path, "w") as h:
+                h.write(text)
+        with open(self.toml, "a") as h:
+            h.write('\n[ops]\ndispatch_dir = "%s"\n' % dispatch)
+        m = self.m = self.load({"projects": {"toyworks": {"factory": self.toml, "file_roots": {"kit": os.path.join(self.tmp, "work")}},
+                                             "furriers": {"factory": os.path.join(there, "factory.toml"), "file_roots": {"own": there}}}})
+        self.assertEqual(len(m.files_search("toyworks", "kit", "CLOSEDWORD")["matches"]), 2)
+        registry = os.path.join(dispatch, "factories.json")
+        with open(registry, "w") as h:            # installed while the server runs
+            json.dump({"factories": {"furriers": {"root": there, "config": os.path.join(there, "factory.toml")}}}, h)
+        self.assertEqual(m.files_search("toyworks", "kit", "CLOSEDWORD")["matches"], ["mine.md:1: CLOSEDWORD"])
+        self.assertEqual(self.refused(m.files_read, "furriers/vault/x.md"), "no such file or folder: 'furriers/vault/x.md'")
+        self.assertEqual(m.files_read("furriers", "own", "vault/x.md")["text"], "CLOSEDWORD")
+        self.assertEqual(m.vault_read("furriers", "x")["text"], "CLOSEDWORD")
+        with open(registry, "w") as h:
+            h.write("{")
+        with self.assertRaisesRegex(m.MailError, "cannot be told"):
+            m.files_list("toyworks", "kit")
+        self.assertIn("owner", m.list_mailboxes("toyworks")["mailboxes"] if isinstance(m.list_mailboxes("toyworks"), dict) else str(m.list_mailboxes("toyworks")))
+
     def test_a_projects_own_folder_of_that_name_is_served(self):
         path = os.path.join(self.served, "src", "tracker", "posts.json")
         os.makedirs(os.path.dirname(path))
