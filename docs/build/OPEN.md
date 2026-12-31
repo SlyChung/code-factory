@@ -562,6 +562,8 @@ K3 and K4, places:
   does a parent's first helper, on its parent's place. An order picked before the hold therefore waits where its next subagent would start, and is told
   when the hold lifts. The other way, orders in work go on to their end, is `may_start` in `hooks/place_count/count.py`.
 - **With two lists, a place past the baselines opens for must-finish work only when no other agent's own place stands unused:** those are lent first.
+- **Where neither the count nor a note of a start can be written** (a full disk), an agent still has its own places, by what Claude Code says has
+  started: several asked for in one message may then pass it by a few.
 - **A `/clear` ends no background subagent:** Claude Code lets them run on, so they keep their places until they end or fall silent.
 
 ## Closed

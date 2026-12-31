@@ -56,3 +56,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31, the thirteenth review of K3 and K4: two findings, both fixed, two tests failing first: starts asked for in one message have the
   baseline and no more while the count cannot be read (each is kept beside the session's subagents until it starts); a subagent freed as silent
   that goes on is counted again.
+- 2026-12-31, the fourteenth review of K3 and K4: five findings, all fixed, five tests failing first: a claim is dropped only where its order
+  moved on since; with the count unreadable, the subagents of a session before a `/clear` count too, and an agent has its own places where nothing
+  can be written; one freed as silent is looked for until it ends, and its end is on the log.

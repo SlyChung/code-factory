@@ -60,10 +60,14 @@ def turn(config, now, rec=None):
                 c.pop("told", None)
             events = count.sweep(config, state, now)
             orders = by_number(rec) if rec is not None and state["waiting"] else {}
-            for c in [c for c in state["waiting"] if answered(config, c, orders)]:
-                state["waiting"].remove(c)
-                events.append({"event": "dropped", "stem": c["stem"], "order": c.get("order"), "why": "its order needs none now"})
-            if events or stood or state.get("read_back"):
+            seen = False
+            for c in list(state["waiting"]) if orders else ():
+                if not answered(config, c, orders):
+                    seen, c["live"] = seen or not c.get("live"), True
+                elif c.get("live"):               # its order moved on since; one asked for a finished order from the start is told as any
+                    state["waiting"].remove(c)
+                    events.append({"event": "dropped", "stem": c["stem"], "order": c.get("order"), "why": "its order needs none now"})
+            if events or seen or stood or state.get("read_back"):
                 count.write(config, state, events, now)
         return None
     except (count.Unreadable, OSError) as problem:

@@ -510,6 +510,48 @@ class TheLine(Factory):
         self.start("weavers", "b9")
         self.assertEqual(self.running(), 1, "it has ended")
 
+    # the fourteenth review
+
+    def test_with_the_count_unreadable_those_of_the_session_before_a_clear_count_too(self):
+        self.watcher(9)
+        self.start("builders", "a1")
+        with open(os.path.join(self.files(), "agent-a1.meta.json"), "w") as h:
+            json.dump({"agentType": "general-purpose"}, h)
+        os.remove(os.path.join(self.floor, "subagents.lock"))
+        os.mkdir(os.path.join(self.floor, "subagents.lock"))
+        after = os.path.join(self.sb, "projects", "builders", "s2.jsonl")
+        self.assertIn("1 of its own 1 run", self.hook("builders", "PreToolUse", tool_name="Agent", tool_use_id="c1", session_id="s2",
+                                                     transcript_path=after, tool_input={"description": "wo1", "subagent_type": "scout"}))
+
+    def test_with_nothing_to_be_written_an_agent_has_its_own_places(self):
+        self.watcher(9)
+        os.mkdir(os.path.join(self.floor, "subagents.lock"))
+        where = self.files()
+        os.chmod(where, 0o555)
+        self.addCleanup(os.chmod, where, 0o755)
+        self.assertIsNone(self.ask("builders"))
+
+    def test_one_freed_as_silent_is_looked_for_until_it_ends(self):
+        self.watcher(1)
+        self.start("builders", "a1", "wo7")
+        path, now = os.path.join(self.files(), "agent-a1.jsonl"), time.time()
+        with open(path, "w"):
+            pass
+
+        def look(said, at):
+            os.utime(path, (said, said))
+            state = count.read(self.config)
+            events = count.sweep(self.config, state, at)
+            count.write(self.config, state, events, at)
+            return [r["agent"] for r in state["running"]]
+        self.assertEqual(look(now, now + 1860), [])
+        self.assertEqual(look(now + 1900, now + 9000), [], "one line, and quiet since")
+        self.assertEqual(look(now + 9100, now + 9120), ["a1"], "and it goes on")
+        self.assertEqual(look(now + 9100, now + 19120), [])
+        self.stop("builders", "a1")
+        os.remove(count.state_path(self.config))
+        self.assertEqual(look(now + 19130, now + 19140), [], "read back from the log: it has ended")
+
     def test_a_hold_lets_a_parent_s_helper_run(self):
         """Its place is lent already, and without its helper the parent could not finish."""
         self.watcher(4)

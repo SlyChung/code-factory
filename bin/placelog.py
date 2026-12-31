@@ -375,7 +375,7 @@ def count_rows(lines):
     for e in lines:
         if e.get("event") == "taken":
             kinds[e.get("id")] = (e.get("entry") or {}).get("type")
-        if e.get("event") in ("taken", "line"):
+        if e.get("event") in ("taken", "line") or e.get("event") == "ended" and e.get("again"):
             continue                              # it is on the record when the subagent starts
         if e.get("event") == "started" and e.get("again"):
             if e.get("agent") in first:           # no second start: it had another's place, and this is its own order (count.righted)

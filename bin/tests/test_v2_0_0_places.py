@@ -136,6 +136,8 @@ class TheTell(Seats):
         self.line("builders", self.wo, NOW - MIN)
         self.line("inspector", self.wo, NOW - MIN)
         rec = self.board.load(self.vault)
+        self.seats.turn(self.config(), NOW, rec)
+        self.assertEqual(len(self.waits()), 2, "one that asks for a finished order from the start is told as any: the fourteenth review")
         rec.orders[self.wo]["status"] = "reported"
         self.seats.turn(self.config(), NOW, rec)
         self.assertEqual([c["stem"] for c in self.waits()], ["inspector"], "a report waits for its ruling")
