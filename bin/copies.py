@@ -289,9 +289,19 @@ def for_pick(config, rec, oid, now):
         return c, said
 
 
-def to_report(config, o, said):
+def _all_there(at, tests):
+    """Whether each of these tests, one at least, is named in what the copy's commit holds: its order had nothing to write."""
+    def there(test):
+        n = test.split("::")[-1].split("[")[0].strip()
+        if re.fullmatch(r"\w+(?:\.\w+)+", n):            # a.module.Class.test_x
+            n = n.rsplit(".", 1)[1]
+        return bool(n) and (git(at, "grep", "-q", "-w", "-F", "-e", n, "HEAD").returncode == 0 or git(at, "cat-file", "-e", "HEAD:" + n).returncode == 0)
+    return bool(tests) and all(there(t) for t in tests)
+
+
+def to_report(config, o, said, tests=()):
     """The commit an order may be reported done at, in full: its branch's newest, with nothing in its copy left out of it. One with no copy:
-    what was said."""
+    what was said. tests: those the report names, which may be there already."""
     if not o.get("copy") or o.get("status") != "picked":
         return said
     at, name = path(config, o), o["copy"]["name"]
@@ -303,7 +313,7 @@ def to_report(config, o, said):
     if got != newest:
         raise Refused("%s is not the newest commit of its branch %s, which is %s: the branch as it stands is what is inspected and merged" % (
             said, name, (newest or "gone")[:12]))
-    if got == o["copy"]["base"] and o.get("covers") and not (o.get("kind") == "code" and o.get("frozen")):       # its tests may pass as the code is
+    if got == o["copy"]["base"] and o.get("covers") and not (o.get("kind") == "code" and o.get("frozen")) and not _all_there(at, tests):
         raise Refused("%s is the commit its copy began from: nothing is committed there yet" % got[:12])
     begun = [what for what in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply")
              if os.path.exists(os.path.join(at, git(at, "rev-parse", "--git-path", what).stdout.strip() or what))]

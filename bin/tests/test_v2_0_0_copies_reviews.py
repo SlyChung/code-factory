@@ -249,6 +249,18 @@ class HalfDone(Space):
                 else:
                     self.assertRaisesRegex(self.copies.Refused, "nothing is committed there yet", self.copies.to_report, self.config(), o, base)
 
+    def test_an_order_whose_tests_are_there_already_is_reported(self):
+        rid = self.board.add_requirement(self.vault, self.task, "The hour is told", "planner", NOW)
+        oid = self.picked()
+        self.board._order_change(self.vault, oid, "kit", NOW, "test", lambda rec, o: o.update(covers=[rid]))
+        form = ("done", oid, "--commit", self.main(), "--test")
+        self.refused("nothing is committed there yet", *form, rid + "=tests/test_clock.py::Hour::test_minute")
+        self.refused("nothing is committed there yet", *form, rid + "=test_ho")
+        for name in ("tests/test_clock.py", "tests.test_clock.Hour.test_hour"):
+            self.assertTrue(self.copies._all_there(self.at(oid), [name]))
+        self.do(*form, rid + "=tests/test_clock.py::Hour::test_hour[one.two]")
+        self.assertEqual(self.o(oid)["status"], "reported")
+
     def test_the_suite_of_a_library_s_change_has_what_a_copy_s_has(self):
         import versions
         self.space("store", "builders", test="test $COPY_PORT -gt 0 && test -n \"$COPY_NAME\" && ! python3 -c 'import clock'")          # which no environment here holds
@@ -482,6 +494,11 @@ class Housekeeping(Space):
         self.start()
         self.assertEqual(self.hk.as_order(self.run_of())["copy"]["slot"], self.copies.tidying_slot(self.config(), "store"))
         self.assertGreaterEqual(self.run_of()["slot"], 500)
+
+    def test_it_starts_whatever_stands_in_the_space_s_folder(self):
+        self.write(self.repo, {".factory/handoff.md": "where I was\n"})
+        self.assertEqual(self.start()[0], self.repo)
+        self.assertFalse(os.path.exists(os.path.join(self.run_of()["copy"], ".factory")))
 
     def test_a_commit_not_merged_yet_is_not_written_over_by_the_next_run(self):
         self.start()

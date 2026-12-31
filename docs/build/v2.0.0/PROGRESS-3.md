@@ -154,3 +154,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   The inspector's run needs no folder of the room's. One lock is held while the vault is told of a scan, so it gets one letter. `factory check`
   names a space's page that is not on its branch as it stands (`space.page-uncommitted`), since an order's copy is made from the branch: the page
   is the owner's to commit, once its blanks are filled in, so the kit does not commit it for them. Tests first: 4 of 4 failed.
+- 2026-12-31, K1 and K2, review 35: two findings, fixed. An order that covers requirements may be reported at the commit its copy began from when
+  each test it names is in that commit already. Housekeeping starts whatever stands in a space's own folder, where the run has its own copy.
+  Tests first: 2 of 2 failed.

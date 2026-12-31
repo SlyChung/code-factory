@@ -3307,7 +3307,7 @@ def run(argv, config, who, now, out=print):
         mine(config, f["order"], who, "done")
         import copies
         try:                                       # v2.0.0 (part 3, K1): what is ruled on and merged is its branch's newest
-            f["--commit"] = copies.to_report(config, load(vault).orders.get(f["order"]) or {}, f["--commit"])
+            f["--commit"] = copies.to_report(config, load(vault).orders.get(f["order"]) or {}, f["--commit"], tests.values())
         except copies.Refused as problem:
             raise Refused("done: %s" % problem)
         report_done(vault, f["order"], f["--commit"], tests, who, now)

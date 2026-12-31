@@ -138,7 +138,7 @@ def start(config, stem, now):
         return None, "no housekeeper: each of your repositories was tidied within housekeeping.every_days (%d)" % (
             every_days)
     repo = sorted(due)[0][1]
-    if copies.dirty(repo):
+    if not copies.on(config, spaces.name_of(config, repo)) and copies.dirty(repo):       # with copies, the run's is made from the branch
         return None, "no housekeeper: %s is not clean; housekeeping starts from a clean tree" % repo
     head = _git(repo, "rev-parse", "HEAD").stdout.strip()
     own = _own_copy(config, repo, now)             # v2.0.0 (part 3, K1): the space's folder is the kit's alone
