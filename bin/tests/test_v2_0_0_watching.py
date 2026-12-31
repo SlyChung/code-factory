@@ -716,6 +716,18 @@ class WhoWatchesIt(R.Base):
             self.assertIsNone(restarts.after_repair(self.config(), files))
         return got
 
+    def test_an_agent_for_one_job_is_never_kept_up_with_the_floor_pass_off_either(self):
+        import restarts
+        config = self.config()
+        config.agents["desk"] = dict(config.agents["builders"], type="desk", standing=False)
+        up = {config.session(s) for s in ("builders", "desk")}
+        for on in (True, False):
+            config.floor["enabled"] = on
+            with self.subTest(floor=on):
+                self.assertEqual(restarts.note_running(config, time.time(), set(up)), ["builders"])
+                with self.assertRaisesRegex(repair.Refused, "starts it for each job"):
+                    restarts.judge(config, {"target": "desk"}, time.time())
+
     def test_while_the_whole_factory_is_started_again_the_desk_is_ended_and_none_is_started(self):
         import desk
         import restarts

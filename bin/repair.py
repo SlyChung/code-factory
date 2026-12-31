@@ -124,16 +124,22 @@ NEVER = (
     ("CLAUDE.md", "the kit's own rules"),
     (".git/", "the kit's history"),
 )
+# The modules above whose code acts for the owner or holds a limit: no other file is made to call one. Those of NEVER that are left out are
+# read all over the kit, and what matters in them is named by its function below (the test of the list says which).
+_MODULES = "|".join(("halt", "repair", "restarts", "lookout", "projectversion", "versions", "tracker", "trackermcp", "desk", "owneranswers", "rulings", "letterfile",
+                     "outgoing", "spacecode", "kitreport", "presence", "standing", "fleetruns", "fleetconsole", "monitordevices", "factorycli", "fleetkit", "wayback",
+                     "typist", "usagecheck", "own_factory", "factory_up_settings", "fleetsettings", "fleetmodels", "kitskills"))
 # ... and, in any other file, the code that asks one of these: a changed line that names one, or a line inside a function
 # that does
 SENSITIVE = re.compile(r"\b(?:gate_is_shut|gate_shut|usage_gate|starts_held|pace_\w+|goes_on|winding_down|finishing_since|holding|owner_shell_refusal|owner_only|"
                        r"owners_alone|may_run|run_script|owner_restart\w*|agents_run_it|session_agent|never_served|sudo|_signed_in|_cookie|_cookie_ok|_origin_ok|"
                        r"_guard|_login|_allowed_host|_public|_origins|_secure|_protected|"
                        r"_unauthorized|secret|_never|_served|may_act_as|compare_digest|\w+_refused|\w+_refusal|_device_post|token_matches|cookie_values|announce_login|devices_path|front_door|FrontDoor|Settled|answered_by|settled_by|gap_section_limit|_settle|owner_mailbox|anyway)\b|\b(?:may_sign|resolve_static|SECRET_RE|reads_as_secret|LONG_RE|ADDRESS_RE)\b|\bclosing\.[A-Z_]+\s*=|\bdef\s+(?:mine|caller|may_\w+|refus\w+)\b|CLAUDECODE|CLAUDE_CODE_|"
-                       r"[\"']owners?[\"']|\bconfig\.(?:gate|halt|repair|tracker|versions)\b|\bspaces\.\w+\s*=(?!=)|\bsetattr\(\s*spaces\b|\[[\"']may[\"']\]|\bfrom\s+(?:halt|repair|restarts|lookout|projectversion|versions|tracker|trackermcp|desk|owneranswers|rulings|letterfile|outgoing|spacecode|kitreport)\s+import\b|"
-                       r"\bimport\s+(?:[\w.]+(?:\s+as\s+\w+)?\s*,\s*)*(?:halt|repair|restarts|lookout|projectversion|versions|tracker|trackermcp|desk|owneranswers|rulings|letterfile|outgoing|spacecode|kitreport)\b|"
-                       r"\b(?:import_module|__import__)\s*\(\s*[\"'](?:halt|repair|restarts|lookout|projectversion|versions|tracker|trackermcp|desk|owneranswers|rulings|letterfile|outgoing|spacecode|kitreport)\b|"
-                       r"\b(?:halt|repair|restarts|lookout|projectversion)\.\w|(?<![\w.])(?:versions|tracker|trackermcp|desk|owneranswers|rulings|letterfile|outgoing|spacecode|kitreport)\.\w")
+                       r"[\"']owners?[\"']|\bconfig\.(?:gate|halt|repair|tracker|versions)\b|\bspaces\.\w+\s*=(?!=)|\bsetattr\(\s*spaces\b|\[[\"']may[\"']\]|"
+                       r"\bfrom\s+(?:" + _MODULES + r")\s+import\b|"
+                       r"\bimport\s+(?:[\w.]+(?:\s+as\s+\w+)?\s*,\s*)*(?:" + _MODULES + r")\b|"
+                       r"\b(?:import_module|__import__)\s*\(\s*[\"'](?:" + _MODULES + r")\b|"
+                       r"\b(?:halt|repair|restarts|lookout|projectversion)\.\w|(?<![\w.])(?:" + _MODULES + r")\.\w")
 
 
 NEW_FILES = (".py", ".js", ".css", ".html", ".md", ".json")

@@ -227,3 +227,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   dashboard's files that take or send the owner's own word, and bin/presence.py, are off limits to a repair whole.
 - 2026-12-31 part 6, K1: the fourth review of that merge, 3 findings, all fixed: the dashboard's pages are off limits to a repair whole, the drawing ones too, as every script of
   a page can send what the owner's browser may send; and so is code that says a change order is the owner's.
+- 2026-12-31 part 6, K1: the fifth review of that merge, 2 findings, both fixed, each with its test: no other file is made to call a module that acts for the owner (one list, held
+  to `NEVER` by its test); an agent the kit starts for one job is never kept up, the floor pass on or off.

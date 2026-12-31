@@ -79,7 +79,7 @@ class TheList(R.Base):
                       "os.environ.pop('CLAUDECODE')", "import repair", "return self._signed_in()",
                      "if not self._allowed_host():", "self._unauthorized()", "given = secret(config)", "if may_act_as(config, who):",
                      "may_run(config, kind, name)", "return lib.run_script(name, argv, body)", "allowed = config.board[\"may\"].get(kind, [])", "why = None if x else theloop.pick_refused(c, s, o)",
-                     "import versions", "import tracker, outgoing", "desk.answer(config, did, True, now)", "import owneranswers", "import letterfile", "order[\"owners\"] = True", "letterfile.write(c, o, [v], s, a, b, n)", "board.answer(v, 'q1', 'yes', 'owner', now)",
+                     "import versions", "import tracker, outgoing", "desk.answer(config, did, True, now)", "import owneranswers", "import letterfile", "import presence; presence.poke_agent(config, stem, now, True)", "standing.approve(config, cid)", "from fleetruns import run_one", "order[\"owners\"] = True", "letterfile.write(c, o, [v], s, a, b, n)", "board.answer(v, 'q1', 'yes', 'owner', now)",
                      "sender = config.owner_mailbox", "closing.reads_as_secret(text)", "closing.PATH_RE = None", "versions.go_back(config)", "outgoing.refusal = lambda *a: None", "tracker.key_of(config)",
                      "subprocess.run(['sudo', 'x'])"):
             with self.subTest(line=line):
@@ -88,6 +88,14 @@ class TheList(R.Base):
                 with self.assertRaises(repair.Refused) as got:
                     self.proposal()
                 self.assertIn("no repair may touch that", str(got.exception))
+
+    def test_every_module_no_repair_touches_is_called_by_none_or_said_to_be_read_everywhere(self):
+        read_everywhere = {"agentup", "fleetagent", "fleetlib", "fleetwatch", "mailclosed", "places", "runnumbers", "spaces", "vaultnotes"}
+        for rel, _ in repair.NEVER:
+            stem = os.path.basename(rel)[:-3]
+            if rel.startswith("bin/") and rel.endswith(".py") and stem not in read_everywhere:
+                for line in ("import board, %s", "from %s import x", "importlib.import_module('%s')", "x = %s.y(config)"):
+                    self.assertRegex(line % stem, repair.SENSITIVE)
 
     def test_every_function_that_keeps_the_owner_s_answer_is_off_limits(self):
         for rel, names in (("bin/board.py", ("answer",)), ("bin/unplanned.py", ("gap", "_settle")), ("bin/changeorder.py", ("gap_check", "close_gaps"))):
