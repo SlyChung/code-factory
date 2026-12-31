@@ -95,14 +95,24 @@ def _kept_back(config):
 
 
 def _begun_there(config, names):
-    """{space: an order in work in its own folder}, begun before copies were on: what is on the branch may be half done, so it waits."""
+    """{space: an order begun in its own folder, before copies were on, that is not over}: what is on the branch may be half done, so it
+    waits. One withdrawn is over when what replaces it is: that one puts right what it left there."""
     if not names:
         return {}
     import board
     import places
-    rec = board.load(config.vault_dir)
-    return {places.repo_of(rec, o): o["id"] for o in rec.orders.values() if o.get("picked_at") and not o.get("copy") and places.is_work(o)
-            and o.get("status") in ("open", "picked", "reported", "confirmed", "stuck") and places.repo_of(rec, o) in names}
+    rec, out = board.load(config.vault_dir), {}
+    for o in rec.orders.values():
+        name = places.repo_of(rec, o) if o.get("picked_at") and not o.get("copy") and places.is_work(o) else None
+        if name not in names:
+            continue
+        seen = {o["id"]}
+        while o.get("status") == "withdrawn" and o.get("replaced_by") in rec.orders and o["replaced_by"] not in seen:
+            o = rec.orders[o["replaced_by"]]
+            seen.add(o["id"])
+        if o.get("status") not in ("done", "withdrawn"):
+            out[name] = o["id"]
+    return out
 
 
 def put_there(config):
@@ -206,14 +216,11 @@ def due(config, now, state=None):
 
 
 def _since(config, name, had):
-    """The newest commit of the space's branch known to be on its remote already, or None: `origin` says so only where it is that remote."""
+    """The commit the kit pushed there last, where the branch still holds it, or None: then all of it is scanned. What the repository says of
+    `origin` is not asked: that may be old, and anything that runs in a copy can write it."""
     s = config.spaces[name]
-    origin = copies.git(s["dir"], "config", "--get", "remote.origin.url").stdout.strip()
-    for ref in [had.get("pushed") if had.get("remote") == s["remote"] else None, "refs/remotes/origin/" + s["branch"] if origin == s["remote"] else None]:
-        sha = copies.commit(s["dir"], ref) if ref else None
-        if sha and copies.git(s["dir"], "merge-base", "--is-ancestor", sha, "refs/heads/" + s["branch"]).returncode == 0:
-            return sha
-    return None
+    sha = copies.commit(s["dir"], had["pushed"]) if had.get("pushed") and had.get("remote") == s["remote"] else None
+    return sha if sha and copies.git(s["dir"], "merge-base", "--is-ancestor", sha, "refs/heads/" + s["branch"]).returncode == 0 else None
 
 
 # ---------------------------------------------------------------- the push
@@ -291,11 +298,16 @@ def _in_tags(config, name, mine, tip):
         if "tag/" + tag in config.spaces[name]["scan_allows"]:
             continue
         while sha:                                            # one with no message is no object of its own; one may stand on another
-            got = copies.raw(where, "cat-file", "tag", sha)
-            if got.returncode == 0 and shapes.search(got.stdout.partition(b"\n\n")[2]):
+            kind = copies.git(where, "cat-file", "-t", sha)
+            got = copies.raw(where, "cat-file", "tag", sha) if kind.stdout.strip() == "tag" else None
+            if kind.returncode or got is not None and got.returncode:
+                raise merging.Waits("git cannot read the tag %s in %s: %s" % (tag, where, (kind if got is None else got).stderr[-200:]))
+            if got is None:
+                break
+            if shapes.search(got.stdout.partition(b"\n\n")[2]):
                 out.append(("the message of the tag " + tag, "a key, or a value of one of the factory's secret files"))
                 break
-            sha = got.stdout.split(b"\n", 1)[0].decode().replace("object ", "") if got.returncode == 0 else None
+            sha = got.stdout.split(b"\n", 1)[0].decode().replace("object ", "")
     return out
 
 
@@ -455,6 +467,8 @@ def setup(config, key=None):
     """Install what is root's: the helper, its settings and its sudoers line, each where it differs. key: {"key", "expires", "put"}, or None."""
     import fleetkit
     at, want, had = push_dir(config), wanted(config), put_there(config)
+    if not want and _kept_back(config):
+        _lib().refuse(_no_remote(config) + "; what is installed stays as it is")
     if not want:
         return _taken_away(config)
     hosts = sorted({_host(s["remote"]) for s in want.values()} - {None})
@@ -463,7 +477,7 @@ def setup(config, key=None):
     if key and not hosts:
         _lib().refuse("no space's remote takes a key: each is a folder, and `factory push setup` is enough")
     key = dict(key, host=hosts[0]) if key else None
-    kept = _in_use(config, had)
+    kept = had.get("key") if (had.get("key") or {}).get("host") in {_host(s["remote"]) for s in config.spaces.values() if s["remote"]} else None
     user = getpass.getuser()
     if not re.match(r"[a-z_][a-z0-9_-]*\Z", user) or user == "root":
         _lib().refuse("run it as the user the factory runs as, not as %r" % user)

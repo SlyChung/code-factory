@@ -75,7 +75,7 @@ class Helper(unittest.TestCase):
         loader.exec_module(self.m)
         self.m.PUSH_DIR = os.path.join(self.tmp, "root")
         os.makedirs(self.m.PUSH_DIR)
-        self.space, self.remote = os.path.join(self.tmp, "room", "store"), os.path.join(self.tmp, "remotes", "store.git")
+        self.space, self.remote = os.path.join(self.tmp, "room", "store"), os.path.join(self.tmp, "~remotes", "store.git")
         for path, bare in ((self.space, []), (self.remote, ["--bare"])):
             os.makedirs(path)
             subprocess.run(["git", "init", "-q", "-b", "main", *bare, path], check=True)

@@ -519,6 +519,7 @@ K3 and K4, the push and two at once:
 - **Remotes are https addresses or folders.** An ssh address is refused: the key would be another kind.
 - **A remote that is a folder needs no key,** and is written as you, not as root.
 - **A halt stops the pushes too.**
+- **The first push of a space scans its whole history.** An old key in it stops the push until you allow its place, once.
 - **A space with `own_copies` off is not pushed by the kit.** Its trades commit on its branch itself, so what is there may be unconfirmed;
   Health says so and you push it yourself.
 - **A submodule's own commits are not pushed to its own remote.** The push sends the space's branch; what a submodule points at has to be on

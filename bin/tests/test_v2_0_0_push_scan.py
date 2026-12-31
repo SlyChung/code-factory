@@ -85,17 +85,34 @@ class WhatIsFound(P.Pushing):
         self.pushing.work(self.config(), P.NOW + 3 * P.HOUR)
         self.assertEqual(len(self.letters()), 2)
 
-    def test_an_origin_that_is_not_the_remote_says_nothing_of_it(self):
+    def test_what_the_repository_says_of_its_origin_is_not_believed(self):
         self.planted()
-        mirror = os.path.join(self.root, "mirror.git")
-        subprocess.run(["git", "clone", "-q", "--bare", self.repo, mirror], check=True)
-        P.git(self.repo, "remote", "add", "origin", mirror)
-        P.git(self.repo, "fetch", "-q", "origin")
+        P.git(self.repo, "remote", "add", "origin", self.remote)
+        P.git(self.repo, "update-ref", "refs/remotes/origin/main", "main")
         self.to()
         self.setup()
         self.assertIn("the scan found", self.pushing.work(self.config(), P.NOW)[0][1])
-        P.git(self.repo, "remote", "set-url", "origin", self.remote)
-        self.assertRegex(self.pushing.work(self.config(), P.NOW + P.HOUR)[0][1], "^pushed", "this one has it already, git says")
+        self.assertIsNone(self.there())
+
+    def test_what_is_scanned_is_what_goes(self):
+        self.planted()
+        blob = P.git(self.repo, "rev-parse", "HEAD:conf.py")
+        self.write(self.root, {"clean": "x = 1\n"})
+        P.git(self.repo, "replace", blob, P.git(self.repo, "hash-object", "-w", os.path.join(self.root, "clean")))
+        self.to()
+        self.setup()
+        self.assertIn("the scan found", self.pushing.work(self.config(), P.NOW)[0][1])
+
+    def test_a_tag_git_cannot_read_waits(self):
+        self.to()
+        self.setup()
+        self.pushing.work(self.config(), P.NOW)
+        P.git(self.repo, "tag", "-a", "-m", "ghp_" + "a1B2" * 9, "v0.1.0")
+        was = self.pushing.copies.raw
+        with mock.patch.object(self.pushing.copies, "raw", lambda at, *a, **k: subprocess.CompletedProcess(a, 128, b"", b"no memory") if a[:2] == (
+                "cat-file", "tag") else was(at, *a, **k)):
+            self.assertIn("git cannot read the tag v0.1.0", self.pushing.work(self.config(), P.NOW + 1)[0][1])
+        self.assertIsNone(self.there("v0.1.0"))
 
     def test_a_submodule_that_is_not_checked_out_there_holds_no_push(self):
         self.to()

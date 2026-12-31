@@ -222,8 +222,12 @@ class ThePush(Pushing):
         self.assertEqual(self.pushing.work(self.config(), NOW), [])
         self.assertIn("store is not pushed until %s is over" % oid, self.health()[0][1])
         rec = self.board.load(self.vault)
-        rec.orders[oid]["status"] = "done"
         with mock.patch.object(self.board, "load", return_value=rec):
+            for status, after in (("held", None), ("stuck", None), ("withdrawn", "confirmed")):
+                rec.orders[oid].update(status=status, **({"replaced_by": "x"} if after else {}))
+                rec.orders["x"] = {"id": "x", "status": after, "copy": {"space": "store"}}
+                self.assertEqual(self.pushing.work(self.config(), NOW), [], status)
+            rec.orders["x"]["status"] = "done"
             self.assertRegex(self.pushing.work(self.config(), NOW)[0][1], "^pushed")
 
     def shown(self):

@@ -134,6 +134,8 @@ merge trigger is on it from the next `factory apply kit`.
 - **A space whose orders have no copies (`own_copies` off) is not pushed:** what is on its branch may be unconfirmed. Push it yourself.
 - **What a caller with no session among its parents could still do** is what the watcher does: push what the branch holds. So the kit scans
   again what no push has carried, your own commits there too, before it asks for a push.
+- **The first push scans the whole history,** as the kit believes no local record of what a remote has. What an old commit holds, and is long
+  known or dead, you allow by its place in `spaces.<name>.scan_allows`; take it out again once the first push is through.
 - **A remote that has moved on** (somebody pushed there) refuses the push. Bring its commits into the space's own folder yourself, on its branch.
 - **GitHub runs no tests for the factory:** switch Actions off for these repositories, or leave them without workflows on a push.
 

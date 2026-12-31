@@ -203,6 +203,12 @@ class TheKey(P.Pushing):
         self.assertEqual(self.pushing.work(self.config(), NOW), [])
         with self.assertRaisesRegex(Exception, "own_copies is off"):
             self.setup()
+        self.to(self.WEB)
+        self.key("--expires", "never")
+        self.to(self.WEB, own_copies=False)
+        with self.assertRaisesRegex(Exception, "what is installed stays as it is"):
+            self.setup()
+        self.assertTrue(os.path.exists(os.path.join(self.lib, "push", "toyworks", "key.json")), "no key is shown twice")
 
     def test_remotes_changed_since_are_named(self):
         self.to()

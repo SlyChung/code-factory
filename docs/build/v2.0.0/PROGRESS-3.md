@@ -276,3 +276,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   read is said; a key no remote uses is taken away and no longer spoken of; a key typed with the command is in no log; the helper refuses a
   space's own code; a space with `own_copies` off is not pushed, and one with an order begun there waits for it; a space may be named `full`.
   7 new tests and 1 longer, all failed on the code before.
+- 2026-12-31, K3 and K4, review 6: seven findings, fixed. The kit's git reads objects as they are, past any replacement or graft; the first push
+  scans the whole history, as no local record of the remote is believed; a tag git cannot read waits; an order begun in the space's folder holds the
+  push until it, or what replaces it, is done; `factory push setup` takes no key away while a space only has its copies off; a folder may have
+  a `~`. 3 new tests and 3 longer, all failed on the code before.
