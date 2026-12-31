@@ -1256,7 +1256,7 @@ def _save_many(vault, rec, items, who, now, what, fields=None):
         files[item_rel(kind, item)] = _dump(item)
         files.update(_notes_of(kind, item))
     files.update(_numbers(rec, items))
-    if any(i.get("takes_up") for _, i in items):        # v2.0.0 (part 6, K4): the page of what was sorted says where it went
+    if any(i.get("takes_up") or kind == "orders" and (rec.tasks.get(i.get("task")) or {}).get("takes_up") for kind, i in items):        # v2.0.0 (part 6, K4): the page of what was sorted says where it went
         import sorting
         files.update(sorting.followed(vault, rec, items))
     fields = dict(fields or {"status": items[0][1].get("status")})

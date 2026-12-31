@@ -261,6 +261,17 @@ class WhatBecomesOfTheTask(Sorted):
         board.change(self.vault, self.t, {"state": "open"}, "owner", 5700.0)
         self.assertIn("| `clock-t3` | The task clock-t3 | [[%s]] |" % self.t, self.text(), "it is worked again")
 
+    def test_one_given_an_order_after_it_was_closed_is_worked_again(self):
+        done, rid = takein.read(self.vault), "clock-store-r1"
+        done["requirements"][rid].update(state="not proven", why="x", open=["clock-t3"], tests=[], free={"state": "proven", "tests": ["t.py::a"], "item": None})
+        put(self.vault, takein.BEFORE, done)
+        git(self.vault, "commit", "-qam", "x")
+        state = lambda: (takein.read(self.vault)["requirements"][rid]["state"], "| `clock-t3` | The task clock-t3 | [[%s]] |" % self.t in self.text())          # noqa: E731
+        self.run_("set", self.t, "state=done", "why=no fault", who="owner")
+        self.assertEqual(state(), ("proven", False))
+        board.add_order(self.vault, self.t, "shop", 5800.0)
+        self.assertEqual(state(), ("not proven", True))
+
     def test_an_older_task_says_nothing_more_once_what_took_it_up_is_done(self):
         import specreqs
         done, rid, spec = takein.read(self.vault), "clock-store-r1", specreqs.read(self.vault)

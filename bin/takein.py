@@ -237,8 +237,9 @@ class Older:
 
     def conformance(self):
         """{task or goal: {requirement: its row}}: the inspector's own notes, which the vault's repository leaves out. With commits after the one
-        that is taken in, one written since then is of the work that came later: left out, and named."""
+        that is taken in, those written since then are named in `later`: Intake leaves out what is of the work that came later."""
         import vaultnotes
+        self.later = []
         out, until = {}, int(git(self.vault, "show", "-s", "--format=%ct", self.sha)) if self.moved else None
         found = vaultnotes.grouped_notes(os.path.join(self.vault, "Conformance"), vault=self.vault)
         if not isinstance(found, list):
@@ -249,7 +250,6 @@ class Older:
             nid = os.path.basename(rel)[:-3]
             if until is not None and int(os.stat(path).st_mtime) > until:
                 self.later.append(nid)
-                continue
             try:
                 out[nid] = vaultnotes.parse_conformance(vaultnotes.read_note(path), nid)["rows"]
             except vaultnotes.Malformed as problem:
@@ -425,6 +425,11 @@ class Intake:
         self.orders_of, self.pile, self.touched, self.about = {}, [], {}, {}          # about: {a section: the unfinished tasks that build it}
         for o in rec["orders"].values():
             self.orders_of.setdefault(o.get("task"), []).append(o)
+        for nid in list(self.older.later):         # one written since that commit, but of what was done by then: the inspector writes it after the ruling
+            if self.finished(nid) if nid in rec["tasks"] else ((rec["goals"].get(nid) or {}).get("front") or {}).get("state") == "accomplished":
+                self.older.later.remove(nid)
+            else:
+                self.rows.pop(nid, None)
         self.unsaid = any(o.get("status") == "done" for o in rec["orders"].values()) and not any(o.get("picked_at") for o in rec["orders"].values())
         self.carried, own = {}, {}
         for gid, g in rec["goals"].items():

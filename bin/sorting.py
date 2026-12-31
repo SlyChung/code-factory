@@ -273,17 +273,19 @@ def closed(rec, done, got):
 
 
 def followed(vault, rec, items):
-    """The files that change with it where a task that takes one up leaves its list, or changes its state, by this write (board._save, _save_many): the page says
-    where the item went, and what a dropped one held is judged by its tests. {} else."""
-    now = {i["id"]: i for kind, i in items if kind == "tasks"}
+    """The files that change with it where a task that takes one up leaves its list, changes its state, or is given an order or loses one, by this
+    write (board._save, _save_many): the page says where the item went, and what a dropped one held is judged by its tests. {} else."""
+    now, orders = {i["id"]: i for kind, i in items if kind == "tasks"}, {i["id"]: i for kind, i in items if kind == "orders"}
+    gone = lambda o: (o or {"status": "withdrawn"}).get("status") == "withdrawn"          # noqa: E731
+    given = any((now.get(o.get("task")) or rec.tasks.get(o.get("task")) or {}).get("takes_up") and gone(o) != gone(rec.orders.get(n)) for n, o in orders.items())
     state = lambda i: (i.get("front") or {}).get("state")          # noqa: E731
-    if not any(i.get("takes_up") and (i.get("left") or state(i) != state(rec.tasks.get(t) or {})) for t, i in now.items()):
+    if not given and not any(i.get("takes_up") and (i.get("left") or state(i) != state(rec.tasks.get(t) or {})) for t, i in now.items()):
         return {}
     done = before(vault)
     if not done:
         return {}
     then = copy.copy(rec)
-    then.tasks = dict(rec.tasks, **now)
+    then.tasks, then.orders = dict(rec.tasks, **now), dict(rec.orders, **orders)
     got = read(vault)
     again = takein.set_aside(done, closed_keys(then, got))
     return dict({PAGE: page(then, done, got)}, **({takein.BEFORE: takein._dump(done)} if again else {}))

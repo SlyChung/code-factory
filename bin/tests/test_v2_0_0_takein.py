@@ -706,8 +706,10 @@ class WhatIsSorted(Base):
         self.assertNotIn("later", done)
 
     def test_nor_what_was_proven_there_after_that_commit(self):
-        self.older(**self.BUILT)
+        self.older(tasks=self.BUILT["tasks"] + [task("clock-t3", "clock-g1", "ready", reqs=[("More.", [])], builds=())], more=self.BUILT["more"])
         first, note = takein.head(self.old), os.path.join(self.old, "Conformance", "clock-t2.md")
+        put(self.old, "Conformance/clock-t3.md", conformance("clock-t3", [("clock-t3-r1", "t.py::x", "passing", "abc1234")]))
+        os.utime(os.path.join(self.old, "Conformance", "clock-t3.md"), (time.time() + 60,) * 2)
         put(self.old, "Home.md", "# Later\n")
         git(self.old, "add", ".")
         git(self.old, "commit", "-qm", "later")
@@ -716,8 +718,8 @@ class WhatIsSorted(Base):
         with mock.patch.object(takein, "_joined", side_effect=[first] + [None] * 9):
             said = takein.take(config, self.old)
         done = takein.read(config.vault_dir)
-        self.assertEqual((done["later"], done["requirements"]["clock-store-r1"]["state"]), (["clock-t2"], "not proven"))
-        self.assertIn("proven there after the commit that is taken in, so not read: Conformance/clock-t2", said)
+        self.assertEqual((done["later"], done["requirements"]["clock-store-r1"]["state"]), (["clock-t3"], "proven"), "the inspector writes the row after the ruling")
+        self.assertIn("proven there after the commit that is taken in, so not read: Conformance/clock-t3", said)
 
     def test_a_change_that_is_built_and_not_folded_in_yet(self):
         put(self.old, "Specs/The Clock.md", SPEC.replace("state:: built · tasks:: [[clock-t2]]", "state:: pending · tasks:: [[clock-t2]], [[clock-t3]]").replace(

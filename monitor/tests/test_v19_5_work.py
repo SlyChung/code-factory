@@ -711,6 +711,19 @@ class Review47(unittest.TestCase):
         phase = {p["id"]: p for p in doc["phases"]}["p3"]
         self.assertEqual((phase["steps"]["tasks"], phase["state"]), ({"done": 0, "of": 1}, "planning"))
 
+    def test_a_goal_signed_off_in_an_older_factory_is_planned_and_its_phase_finished(self):
+        # v2.0.0 (part 6): it came in with no tasks, in a phase nobody closed
+        rec = WS.record()
+        for n, goals in (("8", ("accomplished",)), ("9", ("accomplished", "planned"))):
+            rec.phases["p" + n] = {"id": "p" + n, "number": n, "opened": None, "closed": None}
+            for k, state in enumerate(goals):
+                gid = "p%s-%s" % (n, "older" if state == "accomplished" else "newer")
+                rec.goals[gid] = {"id": gid, "kind": "goal", "note": "Board/Goals/%s.md" % gid, "front": {"type": "goal", "id": gid, "state": state, "phase": n},
+                                  "body": [{"text": ["", "# %s · x" % gid, ""]}]}
+        got = {p["number"]: p for p in build(rec=rec)["phases"]}
+        self.assertEqual((got["8"]["state"], got["8"]["steps"]["tasks"]), ("finished", {"done": 1, "of": 1}))
+        self.assertEqual((got["9"]["state"], got["9"]["steps"]["tasks"]), ("planning", {"done": 1, "of": 2}))
+
     def test_an_owner_s_chore_with_no_orders_is_not_the_planner_s_now(self):
         # data 6: a task off the planner's list said "the planner writes them now"
         rec = WS.record()

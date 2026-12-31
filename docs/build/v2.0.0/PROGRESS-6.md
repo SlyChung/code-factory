@@ -475,3 +475,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31 part 6, K3 and K4 together, review 9: 5 findings, all fixed, 7 tests failing on the code before (one of them the older test of the job's name). What a sorted suite was about is written down as it was then; the sorting job's name says which are left,
   not only how many; an intake that goes on with the commit it joined leaves out, and names, what was proven there later; a test left out beside one that passed is that suite's one item beside an older task
   too; a phase whose goals were all signed off there is not the one the owner is told to open.
+- 2026-12-31 part 6, K3 and K4 together, review 10: 3 findings, all fixed, 3 tests failing on the code before. An intake that goes on with the commit it joined keeps what the inspector wrote after that commit of a task that was done by
+  then; a task closed with no order and given one after all holds what it took up again; the monitor counts a goal signed off in the older factory as planned, and a phase of such goals alone as finished.

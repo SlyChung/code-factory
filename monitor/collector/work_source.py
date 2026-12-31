@@ -380,12 +380,13 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
         scope = {"defined": bool(gs) and not scope_gaps,
                  "who": unplanned.holder(scope_gaps[0], added)[0] if scope_gaps else (None if gs else "owner")}
         steps = {"scope": scope, "goals": len(gs),
-                 "tasks": {"done": sum(1 for g in gs if g["id"] in planned or (    # v22.3: what is carried in is no plan
-                     g["tasks"] and g["state"] not in (None, "planned"))), "of": len(gs)},
+                 "tasks": {"done": sum(1 for g in gs if g["id"] in planned or g["state"] == "accomplished" or (    # v22.3: what is carried in is no plan
+                     g["tasks"] and g["state"] not in (None, "planned"))), "of": len(gs)},      # v2.0.0 (part 6): one signed off in an older factory has no tasks
                  "ordered": {"done": sum(1 for t in ts if t["orders"] or (t["no_orders"] or {}).get("when") == "never"
                                          or t["state"] in ("done",) + closing.WAYS), "of": len(ts)}}
         if p is not None:
-            state = "finished" if p.get("closed") else "open" if p.get("opened") else None
+            state = "finished" if p.get("closed") else "open" if p.get("opened") else "finished" if gs and all(
+                g["state"] == "accomplished" for g in gs) else None                 # signed off in an older factory, which never closed the phase
         else:
             gstates = {g["state"] for g in gs}
             state = ("finished" if gs and gstates == {"accomplished"} else
