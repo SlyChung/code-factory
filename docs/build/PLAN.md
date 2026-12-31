@@ -1309,8 +1309,8 @@ file under `docs/build/v2.0.0/`.
 
 - [x] K1, the room agent (`agents/room/`, `docs/build/v2.0.0/ROOM-RULES.md`, the write fence's COPIES; `tests/test_v2_0_0_room_rules.py`).
 - [x] K2, short orders (`bin/shortorders.py`, `bin/tests/test_v2_0_0_short_orders.py`).
-- [ ] K3, a place is one running subagent.
-- [ ] K4, baselines and lending.
+- [x] K3, a place is one running subagent (`hooks/place_count/`, `bin/places.py`; `hooks/place_count/tests/`, `bin/tests/test_v2_0_0_places.py`).
+- [x] K4, baselines and lending (`[places]`, `bin/places.py`, the Places screen).
 - [ ] K5, the supply, in finer steps.
 - [ ] K6, when a room's agent is down.
 - [ ] K7, the screens.

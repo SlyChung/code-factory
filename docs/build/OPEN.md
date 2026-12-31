@@ -547,6 +547,18 @@ K1 and K2, the room and short orders:
 - **A room may start any kind of subagent,** Claude Code's own among them. The fence holds each as it holds the kit's.
 - **The signed table's rows for the old page are answered by `ROOM-RULES.md`,** rule by rule, not row by row: the page is written anew.
 
+K3 and K4, places:
+
+- **A subagent lends its place to one helper,** one it started in the background too: the hook cannot tell whether it waits.
+- **A place is free again** when Claude Code says the subagent ended, when its session's process is gone, when its transcript has been silent
+  30 minutes, or when it never began within a minute of being let through.
+- **A place told as free is kept 5 minutes** for the agent it was told to, then goes to the next in line.
+- **The places may be fewer than all the baselines together only where `places.most` is set lower.**
+- **With the watcher silent nothing is lent:** each agent has its own places, as when the count cannot be read.
+- **A message that starts an ended subagent again asks for a place,** as a new one does.
+- **A room's subagents may start their own, one level down,** as the inspector's could; Claude Code's own limit in a session is set to `places.most`.
+- **The old record of which order sat on which place is not carried over:** a day recorded before is "not measured".
+
 ## Closed
 
 - **Q41 · A `factory down` during a long start** (raised by the reviews of v21.9 → closed v21.10, 2026-12-26): built, in a

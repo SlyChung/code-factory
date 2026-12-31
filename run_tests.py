@@ -102,7 +102,6 @@ LONG = {
     "bin/tests/test_v19_catchup.py": "80: whole installs over several releases, and a real factory-up",
     "bin/tests/test_v21_5_fill.py": "80: a hundred turns of the watcher and more, one at a time",
     "bin/tests/test_factory_up.py": "56: 51 real runs of factory-up, which waits between its steps",
-    "bin/tests/test_v21_7_placelog.py": "50: some hundred turns of the watcher with its record",
     "bin/tests/test_v21_6_usage_check.py": "45: checks sent through the watcher's loop, each a session's answer",
     "tests/test_v20_2_test_command.py": "42: whole suites at the longest folder name allowed, and limits waited out",
     "bin/tests/test_v20_review48_second.py": "42: installs broken part way and made again",

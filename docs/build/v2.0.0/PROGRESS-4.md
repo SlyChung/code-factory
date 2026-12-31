@@ -13,3 +13,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   hand (3,946 checks), an install makes the folder it needs, and a factory.toml that says `trade` is told what to write.
 - 2026-12-31, the full run of K1 and K2 found three things in the tests themselves: two fixtures that still said the old type, two classes that
   shared one built toy factory, and the fence's own count of its checks. All tests passed; the count is now 3,946.
+- 2026-12-31, K3 and K4, places: `hooks/place_count/` counts each subagent and refuses one past the limit; `bin/places.py` lends, keeps and frees;
+  `[places]` in factory.toml; the Places screen shows the running subagents. Tried under the real Claude Code with two places and three starts: the
+  third was refused, a helper ran on its parent's, and none was held at the end.

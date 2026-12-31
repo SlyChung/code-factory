@@ -690,7 +690,7 @@ an older CLI ignores them). A `[subagents.<type>]` table sets one type's over th
 | Key | Default | Notes |
 | --- | --- | --- |
 | `concurrent` | 3 | Subagents running at once in one session, where places are not counted (`[places]` `most` 0) and for the agents that hold none (the vault, the planner, the millwright, the desk). A room's session and the inspector's may run `places.most`; the hook says how many of them it may start. v22.2: for the inspector, how many each order-inspector may run counts for how many reports it rules at once. A whole number, 1 or more. |
-| `depth` | 1; the inspector 2 | How deep they nest: 1, a subagent starts none. v22.2 (K1): the inspector's order-inspector starts three of its own; a `depth = 1` written in `[subagents]` holds for the inspector too, whose order-inspector then does its helpers' work itself. A whole number, 1 or more. |
+| `depth` | 1; a room and the inspector 2 | How deep they nest: 1, a subagent starts none. v22.2 (K1): the inspector's order-inspector starts three of its own; a `depth = 1` written in `[subagents]` holds for the inspector too, whose order-inspector then does its helpers' work itself. A whole number, 1 or more. |
 
 ## `[effort]` (v19.6)
 
