@@ -1300,7 +1300,10 @@ def at_once(config, rec, now=None):
     import places
     if not places.enabled(config):
         return 1
-    return max(1, min(places.rulings_cap(config, now)[0], places.inspection_rules(config, rec, now)))
+    reports, items, free = places.inspection_rules(config, rec, now)
+    fit = min(places.session_cap(config)[0], config.board.get("inspector_rulings") or places.session_cap(config)[0])
+    first = max(0, len(places.to_rule_now(config, rec, now=now)[0]) - reports)      # the reports it is told to rule and has not begun
+    return max(1, min(fit, items + max(0, free - first)))
 
 
 def strongest(config):

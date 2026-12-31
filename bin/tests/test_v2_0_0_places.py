@@ -372,7 +372,9 @@ class ThePick(Seats):
         """The eighth review: one order-inspector with three helpers was three reports, and two more were told that had no place."""
         self.places_now(4)
         rec = self.board.load(self.vault)
-        rules = lambda: self.places.inspection_rules(self.config(), rec, NOW, 4)      # noqa: E731
+        def rules():
+            reports, _, free = self.places.inspection_rules(self.config(), rec, NOW, 4)
+            return reports + free
         before = rules()
         self.run_("inspector", "wo90", "i1")
         for h in ("h1", "h2", "h3"):
@@ -380,6 +382,35 @@ class ThePick(Seats):
         rec._seats = None
         self.assertEqual((self.places.load(self.config(), rec, "inspector"), rules()), (3, 1))
         self.assertGreater(before, 1)
+
+    def test_reports_and_a_check_s_items_share_the_places_that_are_free(self):
+        """The ninth review: each running order-inspector was offered again as a place for an item, and each item as one for a report."""
+        import closing
+        self.places_now(6)
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
+        rec = self.board.load(self.vault)
+        rec.orders["wo90-check"] = dict(rec.orders[self.wo], id="wo90-check", kind="phase", agent="inspector", status="picked")
+
+        def both():
+            rec._seats = None
+            return self.places.inspection_rules(self.config(), rec, NOW), closing.at_once(self.config(), rec, NOW)
+        with mock.patch.object(self.places, "to_rule_now", return_value=([], 0, [])):
+            (_, _, free), items = both()
+            self.assertGreater(free, 3)
+            self.assertEqual(items, free)
+            self.run_("inspector", self.wo, "i1")
+            self.run_("inspector", "wo90", "p1")
+            self.assertEqual(both(), ((1, 1, free - 2), free - 1))
+        with mock.patch.object(self.places, "to_rule_now", return_value=([1, 2], 0, [])):
+            self.assertEqual(both()[1], free - 2, "and a place for the report it is told of and has not begun")
+
+    def test_the_first_turn_the_count_cannot_be_read_the_inspection_has_its_own(self):
+        self.places_now(9)
+        rec = self.board.load(self.vault)
+        for why, want in ((None, 5), ("broken", 2)):
+            st = {"uncounted": why}
+            self.places._ranked(self.config(), st, rec, 9, NOW)
+            (self.assertGreaterEqual if why is None else self.assertEqual)(st["rulings"], want)
 
     def test_with_the_count_unreadable_no_order_is_given_past_a_room_s_own(self):
         """The third review: it was picked, and its subagent refused with nobody to tell it of a place."""

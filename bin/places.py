@@ -350,7 +350,8 @@ def _ranked(config, st, rec, places, now):
     if rec is None and board.exists(config.vault_dir):
         rec = board.load(config.vault_dir)
     st["ranks"] = seats.ranks(config, rec) if rec is not None else {}
-    st["rulings"] = inspection_rules(config, rec, now, places) if rec is not None else None
+    reports, _, free = inspection_rules(config, rec, now, places, st.get("uncounted")) if rec is not None else (None, 0, 0)
+    st["rulings"] = None if reports is None else reports + free
     return rec
 
 
@@ -604,27 +605,29 @@ def _wants(config, rec, now, aside):
     return waiting, loads, wants
 
 
-def inspection_has(config, rec, stem, places=None, now=None):
+def inspection_has(config, rec, stem, places=None, now=None, uncounted=None):
     """The places the inspection may fill now: its baseline, or what it holds and those nobody needs."""
     if not enabled(config):
         return 1
-    if (places is None and not lends(config, now)) or read_state(config).get("uncounted"):
+    if (places is None and not lends(config, now)) or (uncounted or read_state(config).get("uncounted")):
         return config.baseline(stem)              # as the hook lets start
     sh = share(config, rec, places, now)
     return max(config.baseline(stem), sh["wants"][stem] + max(0, sh["free"]))
 
 
-def inspection_rules(config, rec, now=None, places=None):
-    """How many reports or items the inspection may have in hand at once: those its subagents are at, and one for each place still free to it.
-    A ruling with three helpers holds three places, and is one."""
+def inspection_rules(config, rec, now=None, places=None, uncounted=None):
+    """-> (the reports its subagents are at, the items of a phase check they are at, the places still free to the inspection). A ruling with
+    three helpers holds three places, and is one report. uncounted: why the count cannot be read this turn."""
     import seats
-    total = 0
+    checks = {naming.short(i) for i, o in rec.orders.items() if o.get("kind") == "phase"}
+    reports = items = free = 0
     for s in inspectors(config):
         mine = [r for r in _runs(config, rec) if r["stem"] == s]
         ids = {seats.count.ident(r) for r in mine}
-        total += sum(1 for r in mine if not r.get("parent") or r["parent"] not in ids) + max(
-            0, inspection_has(config, rec, s, places, now) - seats.count.load(mine))
-    return total
+        tops = [r.get("order") in checks for r in mine if not r.get("parent") or r["parent"] not in ids]
+        reports, items = reports + tops.count(False), items + tops.count(True)
+        free += max(0, inspection_has(config, rec, s, places, now, uncounted) - seats.count.load(mine))
+    return reports, items, free
 
 
 def rulings_limit(config, now=None):
@@ -633,17 +636,22 @@ def rulings_limit(config, now=None):
     return rulings_cap(config, now)[0]
 
 
+def session_cap(config):
+    """-> (the reports or items one session of the inspector's may have in hand, as Claude Code runs so many subagents at once; those; and what
+    one takes up to, its helpers counted)."""
+    import factory_config
+    limits = (getattr(config, "subagent_limits", None) or {}).get("inspector") or factory_config.SUBAGENT_LIMITS
+    each, most = 1 + limits["concurrent"], factory_config.cli_subagents()
+    return max(1, most // each), most, each
+
+
 def rulings_cap(config, now=None):
     """v22.2 (K2): -> (the most reports ruled at once, why no more): a number the owner has written
     (board.inspector_rulings), never past what the CLI runs at once in one session (factory_config.cli_subagents), each
     report's order-inspector and its helpers counted."""
-    import factory_config
     if not enabled(config):
         return 1, "a factory that counts no places rules one at a time"
-    limits = (getattr(config, "subagent_limits", None) or {}).get("inspector") or factory_config.SUBAGENT_LIMITS
-    each = 1 + limits["concurrent"]
-    most = factory_config.cli_subagents()
-    fit, written = max(1, most // each), config.board.get("inspector_rulings")
+    (fit, most, each), written = session_cap(config), config.board.get("inspector_rulings")
     st = read_state(config)                       # v2.0.0 (part 4, K4): and no more than it has places for
     has = st["rulings"] if turning(st, now) and type(st.get("rulings")) is int else sum(config.baseline(s) for s in inspectors(config))
     if written and written <= min(fit, max(1, has)):

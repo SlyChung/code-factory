@@ -387,6 +387,24 @@ class TheLine(Factory):
             self.hook("builders", "SubagentStart", agent_id="a1", agent_type="general-purpose")
             self.assertEqual(self.running(), 1, again)
 
+    # the ninth review
+
+    def test_a_helper_that_writes_to_its_ended_parent_is_not_its_parent(self):
+        self.watcher(2)
+        self.start("builders", "a1", "wo7")
+        self.start("builders", "h1", "wo7", parent="a1")
+        self.stop("builders", "a1")
+        self.assertIsNone(self.hook("builders", "PreToolUse", tool_name="SendMessage", tool_use_id="m1", agent_id="h1", agent_type="general-purpose",
+                                    tool_input={"to": "a1", "message": "it is done"}))
+        self.hook("builders", "SubagentStart", agent_id="a1", agent_type="general-purpose")
+        self.assertEqual({r["agent"]: r["parent"] for r in count.read(self.config)["running"]}, {"a1": None, "h1": "a1"})
+        self.assertEqual(self.running(), 1)
+
+    def test_no_loop_of_parents_counts_as_nothing(self):
+        loop = [{"stem": "builders", "agent": "a", "parent": "b"}, {"stem": "builders", "agent": "b", "parent": "a"}]
+        self.assertEqual(count.load(loop), 1)
+        self.assertEqual(count.load(loop + [{"stem": "builders", "agent": "c", "parent": None}]), 2)
+
     def test_a_hold_lets_a_parent_s_helper_run(self):
         """Its place is lent already, and without its helper the parent could not finish."""
         self.watcher(4)
@@ -578,6 +596,8 @@ class NoneIsLost(Factory):
         self.hook("builders", "SessionEnd", reason="clear")
         self.hook("builders", "SessionStart", source="clear", session_id="another")
         self.assertEqual((self.running(), count.read(self.config)["waiting"]), (1, []), "its background subagent runs on after a /clear")
+        self.hook("builders", "SessionStart", source="compact", session_id="another")
+        self.assertEqual(self.running(), 1, "the new session's compaction ends nothing either")
         self.assertIn("REFUSED", self.ask("weavers"))
         self.hook("builders", "SubagentStop", session_id="another", agent_id="a2")
         self.hook("weavers", "SessionEnd")

@@ -359,8 +359,15 @@ def load(running, stem=None):
 
     def cost(r, seen=()):
         helpers = below.get(ident(r), []) if ident(r) and ident(r) not in seen else []
+        met.update(id(h) for h in helpers)
         return max(1, sum(cost(h, seen + (ident(r),)) for h in helpers))
-    return sum(cost(r) for r in below.get(None, []))
+    met = {id(r) for r in below.get(None, [])}
+    total = sum(cost(r) for r in below.get(None, []))
+    for r in mine:                                # two that are each other's parent are under nobody, and run all the same
+        if id(r) not in met:
+            met.add(id(r))
+            total += cost(r)
+    return total
 
 
 def watched(config, now):
@@ -411,7 +418,7 @@ def not_in_line(picked, claims):
 def claim_of(state, stem, new):
     """-> (the claim this start takes up, or None; whether its agent has been told of a place, whichever of its orders it was told for). A
     helper takes up none."""
-    mine = [] if new["parent"] else [c for c in state["waiting"] if c["stem"] == stem]
+    mine = [] if new["helper"] else [c for c in state["waiting"] if c["stem"] == stem]
     same, told = [c for c in mine if c.get("order") == new["order"]], [c for c in mine if c.get("told")]
     return (same or told or [None])[0], bool(told)
 
@@ -496,21 +503,36 @@ def named(text):
     return next((naming.short(w) for w in re.findall(r"[\w-]+", str(text or "")[:200]) if naming.number_in("orders", w) is not None), None)
 
 
+def started_under(running, agent):
+    """Every subagent this one was started under, those that have ended too."""
+    out, todo = set(), [agent]
+    while todo:
+        r = next((r for r in running if ident(r) == todo[0]), None)
+        for up in ((r.get("above") or []) + [r.get("parent")]) if r else ():
+            if up and up not in out:
+                out.add(up)
+                todo.append(up)
+        todo.pop(0)
+    return out
+
+
 def entry(payload, stem, now, running, before=None):
     """The place this start would take. before: what it was, for one that ended and is started again."""
     said = payload.get("tool_input") if isinstance(payload.get("tool_input"), dict) else {}
-    parent = payload.get("agent_id") or None
+    by = parent = payload.get("agent_id") or None
+    if before and by and before.get("agent") in started_under(running, by):      # a helper writes to the one that started it: that one's again, not its own
+        parent = before.get("parent")
     above = next((r.get("order") for r in running if parent and r.get("agent") == parent), None)      # a helper works on its parent's order
     order = (before or {}).get("order") or above or named(said.get("description"))
     path = str(payload.get("transcript_path") or "")
-    return {"id": str(payload.get("tool_use_id") or "at-%f" % now), "stem": stem, "session": payload.get("session_id"), "parent": parent, "agent": None,
+    return {"id": str(payload.get("tool_use_id") or "at-%f" % now), "stem": stem, "session": payload.get("session_id"), "parent": parent, "helper": bool(by), "agent": None,
             "type": str((before or said).get("type" if before else "subagent_type") or "general-purpose"), "order": order, "since": now, "process": session_process(),
             "folder": os.path.join(path[:-len(".jsonl")], "subagents") if path.endswith(".jsonl") else None,
             "name": (before or said).get("name")}
 
 
 def refusal(stem, new, why, waits):
-    if new["parent"]:
+    if new["helper"]:
         return ("REFUSED: no place is free for another helper (%s). Your first helper runs on your own place, so start this one when a helper of "
                 "yours has ended, or do its work yourself." % why)
     what = new["order"] or "this subagent"
@@ -548,10 +570,10 @@ def ask(config, stem, payload, now):
                 rejoin(state["running"], new.get("again")).append(new)
                 write(config, state, events + [{"event": "taken", "id": new["id"], "stem": stem, "order": new["order"], "entry": new}], now)
                 return None
-            if waits and not new["parent"] and not same:
+            if waits and not new["helper"] and not same:
                 state["waiting"].append({"stem": stem, "order": new["order"], "since": now, "n": 1, "session": new["session"],
                                          "process": new["process"]})
-            for c in same if waits and not new["parent"] else ():
+            for c in same if waits and not new["helper"] else ():
                 if c.pop("told", None) is None:   # another has the place it was told of: it is told again; else one start more
                     c["n"] = min((c.get("n") or 1) + 1, CLAIM_MOST)
             write(config, state, events + [{"event": "refused", "stem": stem, "order": new["order"], "type": new["type"], "why": why}], now)
@@ -604,8 +626,9 @@ def follow(config, stem, payload, now):
         elif event in ("SessionStart", "SessionEnd"):
             here = session_process()
             how = {payload.get("reason"), payload.get("source")}
-            # a /clear or a /resume in the same process: its background subagents run on, and only what waits is forgotten
-            goes_on = lambda r: "clear" in how or "resume" in how and here is not None and r.get("process") == here      # noqa: E731
+            # in the same process (a /clear, a /resume, a compaction) its background subagents run on, and only what waits is forgotten
+            goes_on = lambda r: bool(how & {"clear", "compact"}) or (                                                   # noqa: E731
+                event == "SessionStart" or "resume" in how) and here is not None and r.get("process") == here
 
             def over(r):                          # another session of the agent's, open beside it, ends nothing of this one's
                 other = r.get("session") != session and (here is None or r.get("process") in (None, here))
