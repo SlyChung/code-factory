@@ -150,3 +150,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31, K1 and K2, review 33: two findings, fixed. The vault's letter of what a scan found is owed on the order until it is written, and a
   later pass writes one that could not be. The suite of a library's change runs with no folder of the checkout on its path, as before: what it tries
   is the environment's build. Tests first: 2 of 2 failed.
+- 2026-12-31, K1 and K2, review 34: four findings, fixed. An order of an owner's chore begun before copies were on is picked again where it was.
+  The inspector's run needs no folder of the room's. One lock is held while the vault is told of a scan, so it gets one letter. `factory check`
+  names a space's page that is not on its branch as it stands (`space.page-uncommitted`), since an order's copy is made from the branch: the page
+  is the owner's to commit, once its blanks are filled in, so the kit does not commit it for them. Tests first: 4 of 4 failed.

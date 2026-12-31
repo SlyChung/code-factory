@@ -272,6 +272,34 @@ class HalfDone(Space):
             self.board._order_change(self.vault, oid, "kit", NOW, "test", lambda rec, o: o.update(task="p1-t60-builders", status="picked", repo=repo))
             self.assertEqual([order_copies.works_in_place(self.config(), s, "builders") for s in ("store", "gauge", "shelf")], where)
 
+    def test_an_order_of_an_owner_s_chore_begun_before_copies_is_picked_again(self):
+        self.board.add_task(self.vault, "p1-t60-builders", "p1-clock1", "the clock's first start", "planner", NOW, component="owner", kind="chore")
+        oid = self.order()
+        self.board._order_change(self.vault, oid, "kit", NOW, "test", lambda rec, o: o.update(task="p1-t60-builders", repo=None))
+        self.refused("say where its tests and code go", "pick", oid)
+        self.board._order_change(self.vault, oid, "kit", NOW, "test", lambda rec, o: o.update(picked_at=NOW - 60))
+        self.do("pick", oid)
+        self.assertIsNone(self.o(oid).get("copy"))
+
+    def test_the_inspector_s_run_needs_no_copy_of_the_room_s(self):
+        import shutil
+        import fleetlib
+        oid = self.picked()
+        self.write(self.at(oid), {"src/clock/__init__.py": "def hour():\n    return 2\n", "tests/test_clock.py": TEST % 2})
+        self.do("done", oid, "--commit", self.commit(self.at(oid)))
+        shutil.rmtree(self.at(oid))
+        for who, said in ((self.config().inspector, "exit 0; it counts"), ("builders", "")):
+            out, err = io.StringIO(), io.StringIO()
+            with mock.patch.dict(os.environ, FACTORY_TOML=self.config().path), mock.patch.object(self.board, "caller", return_value=(who, None)), \
+                    mock.patch.object(self.copies, "tests", return_value=mock.Mock(code=0, why=None)), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                try:
+                    self.copies.body(["test", oid], None)
+                except (SystemExit, fleetlib.Refused) as end:
+                    print(end, file=err)
+            self.assertIn(said, out.getvalue())
+            self.assertEqual("is not there" in err.getvalue(), who == "builders")
+
     def test_a_conflict_put_right_and_not_committed_is_not_reported(self):
         oid = self.picked()
         self.write(self.at(oid), {"notes.txt": "two\n"})

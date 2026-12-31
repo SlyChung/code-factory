@@ -727,14 +727,20 @@ def tell_found(config, now):
     import board
     import fleetagent
     import floor
-    for o in list(board.load(config.vault_dir).orders.values()):
-        lines = (o.get("merge") or {}).get("untold")
-        if not lines or o.get("status") != "stuck":
-            continue
+    sent = []
+    os.makedirs(folder(config), exist_ok=True)
+    with open(os.path.join(folder(config), "letters"), "a") as h:
+        fcntl.flock(h, fcntl.LOCK_EX)                      # the watcher and each space's merges are at it: one of them sends it
+        for o in list(board.load(config.vault_dir).orders.values()):
+            lines = (o.get("merge") or {}).get("untold")
+            if not lines or o.get("status") != "stuck":
+                continue
+            with contextlib.suppress(Exception):
+                sent.append(floor.send(config, config.vault_stem, "scan-found.md", "scan-found", o.get("task"), o["id"],
+                                       {"vault": config.vault_stem, "space": o["copy"]["space"], "found": "\n".join(lines)}, poke=lambda to, line: None))
+                board._order_change(config.vault_dir, o["id"], "kit", now, "told", _is_told)
+    for path in sent:
         with contextlib.suppress(Exception):
-            path = floor.send(config, config.vault_stem, "scan-found.md", "scan-found", o.get("task"), o["id"],
-                              {"vault": config.vault_stem, "space": o["copy"]["space"], "found": "\n".join(lines)}, poke=lambda to, line: None)
-            board._order_change(config.vault_dir, o["id"], "kit", now, "told", _is_told)
             fleetagent.poke(config, config.vault_stem, None, path)
 
 

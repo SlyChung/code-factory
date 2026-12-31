@@ -241,7 +241,9 @@ def for_pick(config, rec, oid, now):
     name = places.repo_of(rec, o)
     if name is None and o.get("task") in rec.tasks and o.get("status") == "open" and places.is_work(o):         # written before an owner's chore named one
         import board
-        name = board.chore_space(config, rec, o["task"], o.get("agent"))
+        mine = [n for n, s in config.spaces.items() if s["room"] == o.get("agent")]
+        if len(mine) == 1 or not o.get("picked_at") and any(on(config, n) for n in mine):        # one begun before copies were on ends where it is
+            name = board.chore_space(config, rec, o["task"], o.get("agent"))
     beside = next((x["id"] for x in rec.orders.values() if x["id"] != oid and x.get("status") in ("picked", "reported", "confirmed")
                    and (x.get("copy") or {}).get("space") == name and not (x.get("merge") or {}).get("red")), None) if name in config.spaces and not on(config, name) else None
     if beside and o.get("status") == "open" and places.is_work(o) and not o.get("copy"):
@@ -706,7 +708,8 @@ USAGE = """usage: factory copy <order>                       the folder of the o
 MERGED_NOW = "%s is confirmed: its copy is the kit's until it is merged, or sent back"
 
 
-def _order(config, oid):
+def _order(config, oid, there=True):
+    """An order with a copy of its own. there: its folder has to stand."""
     import board
     orders = board.load(config.vault_dir).orders
     o = orders.get(naming.find(orders, "orders", oid))
@@ -717,7 +720,7 @@ def _order(config, oid):
                                                        "it works in its space's folder"))
     if o["copy"]["space"] not in config.spaces:
         raise Refused("%s has a copy of %s, which is no space of factory.toml now: the owner puts its entry back" % (oid, o["copy"]["space"]))
-    if not os.path.isdir(path(config, o)):
+    if there and not os.path.isdir(path(config, o)):
         raise Refused("the copy of %s is not there: %s; it is made again when the order is picked" % (oid, path(config, o)))
     return o
 
@@ -729,8 +732,8 @@ def body(argv, ctx):
     config = fleetlib.config()
     try:
         if argv[:1] == ["test"] and len(argv) > 1:
-            o = _order(config, argv[1])
             who, _ = board.caller(config)
+            o = _order(config, argv[1], there=who != config.inspector)        # the inspector's run makes its own, from the commit reported
             if who not in ("owner", o["agent"], config.inspector):
                 raise Refused("%s is %s's order: its tests are its agent's to run, or the inspector's" % (o["id"], o["agent"]))
             c = o["copy"]

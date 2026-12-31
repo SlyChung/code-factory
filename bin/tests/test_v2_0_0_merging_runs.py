@@ -357,6 +357,28 @@ class Runs(Space):
             self.assertIn("- conf/.env (commit ", h.read())
         self.assertNotIn("untold", self.o(a)["merge"])
 
+    def test_two_at_once_send_one_letter_of_the_scan_s(self):
+        import threading
+        import time
+        import floor
+        a = self.picked()
+        self.confirmed(a, {"conf/.env": "A=1\n"})
+        with mock.patch.object(floor, "send", side_effect=OSError("no room")):
+            self.merge()
+        sent = []
+
+        def slow(*args, **kw):
+            sent.append(args)
+            time.sleep(0.5)
+            return "/none"
+        with mock.patch.object(floor, "send", slow):
+            both = [threading.Thread(target=self.merging.tell_found, args=(self.config(), NOW)) for _ in range(2)]
+            for t in both:
+                t.start()
+            for t in both:
+                t.join()
+        self.assertEqual(len(sent), 1)
+
     def test_a_copy_is_on_its_branch_before_the_board_says_what_was_found(self):
         a = self.picked()
         self.confirmed(a, {"notes.txt": "two\n"})

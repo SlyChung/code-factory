@@ -98,6 +98,7 @@ factory status
 
 Now fill in what is yours: what each overlay says the agent owns (`vault/_roots/*.md`), and the two
 component pages (`workshop/*/CLAUDE.md`). The vault agent can do it for you once it runs.
+Commit each page on its repository's branch: an order's copy is made from the branch, and `factory check` names a page that is not on it.
 
 ## 6. Put up the fence
 

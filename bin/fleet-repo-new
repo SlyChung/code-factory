@@ -118,7 +118,7 @@ def body(argv, ctx):
                 shutil.rmtree(made.pop(), ignore_errors=True)
             raise lib.Failed("%s (already created in this call: %s)" % (failure, ", ".join(made) or "none"))
         print("created %s, [spaces.%s] in %s" % (made[-1], name, config.path))
-    print("fill in each one's page, its CLAUDE.md: `factory check` names one with the template's blanks in it")
+    print("fill in each one's page, its CLAUDE.md: `factory check` names one with the template's blanks in it, or not committed")
     if os.path.isdir(fleetkit.trigger_dir(config)):
         print("its merges are seen once the merge trigger is on it: factory apply kit %s" % (config.kit_release or "<release>"))
 
