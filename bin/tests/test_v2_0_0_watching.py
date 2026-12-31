@@ -720,11 +720,12 @@ class WhoWatchesIt(R.Base):
         import restarts
         config = self.config()
         config.agents["desk"] = dict(config.agents["builders"], type="desk", standing=False)
-        up = {config.session(s) for s in ("builders", "desk")}
-        for on in (True, False):
+        config.agents["menders"] = dict(config.agents["builders"], standing=False)
+        up = {config.session(s) for s in ("builders", "desk", "menders")}
+        for on, kept in ((True, ["builders"]), (False, ["builders", "menders"])):
             config.floor["enabled"] = on
             with self.subTest(floor=on):
-                self.assertEqual(restarts.note_running(config, time.time(), set(up)), ["builders"])
+                self.assertEqual(restarts.note_running(config, time.time(), set(up)), kept)
                 with self.assertRaisesRegex(repair.Refused, "starts it for each job"):
                     restarts.judge(config, {"target": "desk"}, time.time())
 

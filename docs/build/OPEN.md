@@ -524,8 +524,8 @@ K1, what the millwright may do:
   public kit itself uses is not taken for a name.
 - **A repair makes no new folder,** and no file under the name of a module there already. A new test, or a new file beside others, it
   may.
-- **Limits:** the kit's checks read a diff's text, so a repair could still reach a limit by a road no name shows; the second
-  reader looks for that. The fence reads command text, so a program of the millwright's own that wrote the kit's files would be
+- **Limits:** the kit's checks read a diff's text, so a repair could still reach a limit, or act in the owner's name, by a
+  road no name on its list shows: the list stops the plain ways, and the second reader looks for the rest. The fence reads command text, so a program of the millwright's own that wrote the kit's files would be
   named on Health as a change with no record, not stopped. On a Mac a repair's test that leaves its parents is found only by its
   own words. The second reader's
   answer rests on a note the write fence leaves in the factory's own folder: a program that forged the note would pass too.

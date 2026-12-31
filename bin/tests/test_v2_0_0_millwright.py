@@ -79,7 +79,7 @@ class TheList(R.Base):
                       "os.environ.pop('CLAUDECODE')", "import repair", "return self._signed_in()",
                      "if not self._allowed_host():", "self._unauthorized()", "given = secret(config)", "if may_act_as(config, who):",
                      "may_run(config, kind, name)", "return lib.run_script(name, argv, body)", "allowed = config.board[\"may\"].get(kind, [])", "why = None if x else theloop.pick_refused(c, s, o)",
-                     "import versions", "import tracker, outgoing", "desk.answer(config, did, True, now)", "import owneranswers", "import letterfile", "import presence; presence.poke_agent(config, stem, now, True)", "standing.approve(config, cid)", "from fleetruns import run_one", "order[\"owners\"] = True", "letterfile.write(c, o, [v], s, a, b, n)", "board.answer(v, 'q1', 'yes', 'owner', now)",
+                     "import versions", "import tracker, outgoing", "desk.answer(config, did, True, now)", "import owneranswers", "import letterfile", "fleetagent.file_letter(config, v, 'ruling', s, a, b)", "lib.owner_sender(config)", "import devices", "who = config.owner", "import presence; presence.poke_agent(config, stem, now, True)", "standing.approve(config, cid)", "from fleetruns import run_one", "order[\"owners\"] = True", "letterfile.write(c, o, [v], s, a, b, n)", "board.answer(v, 'q1', 'yes', 'owner', now)",
                      "sender = config.owner_mailbox", "closing.reads_as_secret(text)", "closing.PATH_RE = None", "versions.go_back(config)", "outgoing.refusal = lambda *a: None", "tracker.key_of(config)",
                      "subprocess.run(['sudo', 'x'])"):
             with self.subTest(line=line):
@@ -93,7 +93,7 @@ class TheList(R.Base):
         read_everywhere = {"agentup", "fleetagent", "fleetlib", "fleetwatch", "mailclosed", "places", "runnumbers", "spaces", "vaultnotes"}
         for rel, _ in repair.NEVER:
             stem = os.path.basename(rel)[:-3]
-            if rel.startswith("bin/") and rel.endswith(".py") and stem not in read_everywhere:
+            if rel.startswith(("bin/", "monitor/collector/")) and rel.endswith(".py") and stem not in read_everywhere:
                 for line in ("import board, %s", "from %s import x", "importlib.import_module('%s')", "x = %s.y(config)"):
                     self.assertRegex(line % stem, repair.SENSITIVE)
 
@@ -109,7 +109,7 @@ class TheList(R.Base):
         self.assertRegex(asks, repair.SENSITIVE)
 
     def test_nothing_that_runs_in_the_owner_s_browser_or_takes_their_word_is_open(self):
-        for rel in ("monitor/static/places.js", "monitor/static/app.js", "monitor/static/a-new-one.js", "monitor/static/index.html", "monitor/collector/collector.py",
+        for rel in ("monitor/static/places.js", "monitor/static/app.js", "monitor/static/a-new-one.js", "monitor/static/index.html", "monitor/tools/start-collector.sh", "monitor/collector/collector.py",
                     "monitor/collector/mail_source.py", "bin/presence.py"):
             self.assertIsNotNone(repair.never(rel, KIT), rel)
         self.assertIsNone(repair.never("monitor/collector/places_source.py", KIT), "it reads alone")

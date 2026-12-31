@@ -29,7 +29,8 @@ right,** so your answer is your own. You change nothing, and you end when you ha
   a limit raised hide it.
 - **What else it changes:** another caller, a file somebody else writes, a value read later, an empty or a missing one.
 - **Its test:** does it fail because of this fault, and would it still, had the fix been left out?
-- **What it reaches:** anything of the usage limits, the halt, the fences, or who may do what. That is wrong, always.
+- **What it reaches:** anything of the usage limits, the halt, the fences, or who may do what. So is anything done in the
+  owner's name: an answer, a letter, a poke, an approval, a setting. That is wrong, always.
 - **What it shows:** the diff goes to the public kit as it stands. A name, a path, a row of data or a value from this
   project's work in it, its test's fixture included, is wrong.
 - **Two at once, or stopped half way:** what is left on the disk.

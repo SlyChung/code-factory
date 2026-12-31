@@ -229,3 +229,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   a page can send what the owner's browser may send; and so is code that says a change order is the owner's.
 - 2026-12-31 part 6, K1: the fifth review of that merge, 2 findings, both fixed, each with its test: no other file is made to call a module that acts for the owner (one list, held
   to `NEVER` by its test); an agent the kit starts for one job is never kept up, the floor pass on or off.
+- 2026-12-31 part 6, K1: the sixth review of that merge, 4 findings, all fixed, each with its test: code that files a letter by the kit's own filer, calls what signs a device in or
+  files the owner's letters, and what starts the monitor (monitor/tools/) are off limits to a repair; with the floor pass off a trade that does not stand is kept up as before.

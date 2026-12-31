@@ -653,8 +653,11 @@ def begin(config, phase, agents, request=None, now=None, marks=None):
 
 
 def for_one_job(config):
-    """The agents the kit starts for one job and stops after, whether the floor pass that starts them is on or not: none is kept up."""
-    return [s for s, a in config.agents.items() if not a.get("standing", True)]
+    """The agents the kit starts for one job and stops after: none is kept up. A desk or a planner is one with the floor pass off too; a trade
+    is then one of the agents `factory up` starts."""
+    from factory_config import FOR_ONE_JOB
+    mine = config.on_demand()
+    return [s for s, a in config.agents.items() if s in mine or a["type"] in FOR_ONE_JOB]
 
 
 def with_desk(config, lanes, now):
