@@ -57,6 +57,17 @@ class ReviewSix(Made):
             with self.assertRaises(versions.Waits):
                 versions.suite(self.config(), "store", "none", os.path.join(self.root, "log"), 1)
 
+    def test_a_disk_the_suite_s_own_folder_filled(self):
+        import glob
+        import tempfile
+
+        def left(p):
+            return mock.Mock(free=0 if glob.glob(os.path.join(tempfile.gettempdir(), "copy-*-kit-*", "**", "big"), recursive=True) else 1 << 40)
+        config = self.config()
+        config.spaces["store"]["test"] = "touch $TMPDIR/big; echo No space left on device; exit 1"
+        with mock.patch.object(versions.shutil, "disk_usage", left), self.assertRaises(versions.Waits):
+            versions.suite(config, "store", "none", os.path.join(self.root, "log"), 1)
+
     def test_a_room_s_missing_environment_moves_no_other(self):
         self.start()
         config = self.config()

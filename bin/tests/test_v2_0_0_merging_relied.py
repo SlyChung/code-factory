@@ -91,6 +91,21 @@ class Relied(Space):
         self.space("shop", "builders", test="python3 -c 'import clock, shop, sys; sys.exit(1)'", relies_on=["store"])
         self.assertIn("does not pass without this order either, and that of store does not on its branch", dict(self.merge(NOW + 2))[b])
 
+    def test_an_order_of_tests_on_a_red_branch_is_built_for_the_other_space(self):
+        shop = os.path.join(self.root, "builders", "shop")
+        os.makedirs(shop)
+        git(shop, "init", "-q", "-b", "main")
+        self.write(shop, {"shop.py": "x = 1\n"})
+        self.commit(shop)
+        self.write(self.repo, {".gitignore": "__pycache__/\nbuilt\n"})
+        self.commit(self.repo, "what is ignored")
+        self.space("store", "builders", test="touch built; false")
+        self.space("shop", "builders", relies_on=["store"], test="python3 -c '%s'" % "; ".join((
+            "import clock, shop, os, sys", "at = os.path.dirname(os.path.dirname(os.path.dirname(clock.__file__)))", 'sys.exit(not os.path.exists(at + "/built"))')))
+        a = self.picked("the-tests", kind="tests", risk=["contract"])
+        self.confirmed(a, {"notes.txt": "two\n"})
+        self.assertEqual(self.merge(), [(a, "merged")])
+
     def test_a_clone_runs_no_hook_of_the_user_s(self):
         hooks = os.path.join(self.root, "hooks")
         self.write(hooks, {"post-checkout": "#!/bin/sh\ntouch %s/ran\n" % self.root})

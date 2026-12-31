@@ -3,8 +3,11 @@
 
     python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_merging_red.py'
 """
+import glob
 import os
+import shutil
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -87,6 +90,29 @@ class RedAlready(Space):
         a = self.picked(kind="tests")
         self.confirmed(a, {"bad.txt": "x\n"})
         self.assertIn("sent back: ", dict(self.merge())[a])
+
+    def test_the_first_python_of_a_space_in_another_language_holds_up_no_other(self):
+        git(self.repo, "rm", "-rq", "src", "tests")
+        self.write(self.repo, {"index.js": "1\n"})
+        self.commit(self.repo, "no Python")
+        self.space("store", "builders", test="true")
+        a, b = self.picked("one-thing"), self.picked("another-thing")
+        self.confirmed(a, {"scripts/release.py": "x = 1\n"})
+        self.confirmed(b, {"other.js": "2\n"}, now=NOW + 1)
+        said = dict(self.merge(NOW + 2))
+        self.assertIn("spaces.store.source", said[a])
+        self.assertEqual(said[b], "merged")
+
+    def test_a_disk_the_suite_s_own_folder_filled(self):
+        self.space("store", "builders", test="touch $TMPDIR/big; echo No space left on device; exit 1")
+        a = self.picked()
+        self.confirmed(a, {"notes.txt": "two\n"})
+        usage = shutil.disk_usage
+
+        def left(p):
+            return usage(p)._replace(free=0 if glob.glob(os.path.join(tempfile.gettempdir(), "copy-*-kit-*", "**", "big"), recursive=True) else 1 << 40)
+        with mock.patch.object(shutil, "disk_usage", left):
+            self.assertIn("waits: the disk filled up", dict(self.merge())[a])
 
     def test_one_git_cannot_merge_holds_up_no_other(self):
         a, b, c = self.picked("one-thing"), self.picked("another-thing"), self.picked("a-third-thing")

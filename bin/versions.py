@@ -640,8 +640,12 @@ def filled_up(log, *where):
     that may say it of something else (a suite)."""
     with open(log, encoding="utf-8", errors="replace") as h:
         said = re.search(r"No space left on device|NoSpaceLeft|Errno 28\b|not enough (free |disk )*space", h.read(), re.I)
-    if said and (not where or any(shutil.disk_usage(w).free < 256 * MB for w in where)):
+    if said and (not where or is_full(*where)):
         raise Waits(FULL)
+
+
+def is_full(*where):
+    return any(shutil.disk_usage(w).free < 256 * MB for w in where)
 
 
 def no_answer(log, since, code):
@@ -936,8 +940,8 @@ def suite(config, name, env, log, minutes):
                 code = _run(["bash", "-c", s["test"]], log, cwd=copy, timeout=minutes * 60,
                             env=dict(copies.surroundings(dict(c, slot=slot), scratch, surroundings(config, env)), PWD=copy,
                                      PYTHONPATH=copies.PLUGIN))         # the kit's own plugin, which its pages name
-        if code:                                         # before the copy goes, and the room it took is there again
-            filled_up(log, tempfile.gettempdir(), envs_dir(config))
+            if code:                                     # before the copy and the scratch folder go, and the room they took is there again
+                filled_up(log, tempfile.gettempdir(), envs_dir(config))
     if code == 124:
         return "%s: its suite was stopped after %d minutes (versions.test_minutes)" % (name, minutes)
     return "%s: its suite failed (exit %d): %s" % (name, code, tail(log)) if code else None

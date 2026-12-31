@@ -198,3 +198,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31, K1 and K2, review 46: two findings, fixed. A space that relies on a red branch and fails with it holds up no tests order of the repair,
   and sends back no code order. The copy is put at a commit by one function, before the scan and before each suite, which looks whether git did it:
   after a lock a stopped suite left, the order's own commit was tested in the branch's place. 2 tests failed on the code before.
+- 2026-12-31, K1 and K2, review 47: three findings, fixed. A tests order on a red branch is built before the spaces that rely on its own are asked. A
+  run with none of the space's modules found makes that order wait, never the ones after it. Whether the disk is full is asked while a run's scratch
+  folder stands, in a merge and in a change of version. 4 tests failed on the code before.

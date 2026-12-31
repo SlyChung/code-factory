@@ -29,7 +29,6 @@ import os
 import re
 import subprocess
 import sys
-import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -534,11 +533,11 @@ def _suites(config, space, o, at, tip):
     def one(name, where, others):
         with open(log, "a", encoding="utf-8") as out:
             got = copies.tests(config, c, where, config.spaces[name]["test"], _surroundings(config, name), out, minutes=minutes, others=others, of=name)
-        if got.code:
-            versions.filled_up(log, tempfile.gettempdir(), at)
+        if got.full:
+            versions.filled_up(log)
         none = copies.NONE_LOADED in (got.why or "")
         if got.unset and not got.code and not (none and rooms and name == space):
-            raise _after_a_run((WaitsAlone if none or name != space else Waits)(got.why))       # where nothing was found, each order would wait as this one
+            raise _after_a_run(WaitsAlone(got.why))
         if got.code == 124:
             return "it was stopped after %d minutes (board.merge_minutes)" % minutes
         return "it failed (exit %d): %s" % (got.code, versions.tail(log)) if got.code else got.why and "it does not count: " + got.why
@@ -571,6 +570,8 @@ def _suites(config, space, o, at, tip):
                     raise _after_a_run(Red("the suite of %s does not pass on its branch %s without this order either: %s" % (space, s["branch"], before)))
                 red = True
                 fresh(mine)                          # one of tests alone puts nothing right: the code order that does begins from it
+                if contract:
+                    one(space, at, ())               # what it builds is there for those that rely on it, as it is where it passes
             else:
                 raise Back("suite", "the suite of %s, with the newest %s in it: %s" % (space, s["branch"], why))
         if contract:
