@@ -185,9 +185,9 @@ class Day(V.Install):
             for o in rec.orders.values():
                 named = [(o[k], c) for k, c in (("frozen", "commit"), ("report", "commit"), ("commits", "tests")) if (o.get(k) or {}).get(c)]
                 if named:
-                    repo = self.P("%s/api" % o["agent"])
-                    sha = subprocess.run(["git", "-C", repo if os.path.isdir(repo) else self.P(C.DIRS.get(o["agent"], o["agent"])),
-                                          "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+                    got = subprocess.run(["git", "-C", self.repo_in(o["agent"], o.get("task")), "rev-parse", "--verify", "--quiet", "HEAD"],
+                                         capture_output=True, text=True)
+                    sha = got.stdout.strip() if got.returncode == 0 else self.commit_in(o["agent"], "its first commit", o.get("task"))
                     for part, key in named:
                         part[key] = sha
                     changed.append(("orders", o))
@@ -457,10 +457,14 @@ class Day(V.Install):
             self.refused.append((self.now, stem, list(args), (r.stdout + r.stderr).strip()[-400:]))
         return r.returncode, r.stdout + r.stderr
 
-    def commit_in(self, stem, what):
-        repo = self.P("%s/api" % stem)
-        if not os.path.isdir(repo):
-            repo = self.P(C.DIRS.get(stem, stem))
+    def repo_in(self, stem, task):
+        """The repository of a trade's order: its task's space (v2.0.0, part 2)."""
+        space = self.config().spaces.get(((board.load(self.P("vault")).tasks.get(task) or {}).get("front") or {}).get("component")) or {}
+        repo = space.get("dir") or self.P("%s/api" % stem)
+        return repo if os.path.isdir(repo) else self.P(C.DIRS.get(stem, stem))
+
+    def commit_in(self, stem, what, task=None):
+        repo = self.repo_in(stem, task)
         with open(os.path.join(repo, "WORK.md"), "a") as h:
             h.write("%s\n" % what)
         g = ["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
@@ -516,6 +520,13 @@ class Day(V.Install):
         mine = [o for o in rec.orders.values() if o.get("agent") == a.stem and o["status"] in ("picked", "reported")]
         if mine or self.my_work(config, a.stem):
             return
+        if a.kind == "vault":                 # its housekeeping: a letter the kit wrote is no order, and is filed once read
+            import theloop
+            box = os.path.join(config.correspondence, config.mailbox(a.stem))
+            for n in sorted(os.listdir(box)):
+                if n.endswith(".md") and theloop.letter_sender(os.path.join(box, n)) in ("factory", "kit"):
+                    os.makedirs(os.path.join(box, "handled"), exist_ok=True)
+                    os.rename(os.path.join(box, n), os.path.join(box, "handled", n))
         if a.kind in ("trade", "inspector", "vault", "millwright"):
             self.board_cmd(a.stem, "idle", a.stem)
 
@@ -563,7 +574,7 @@ class Day(V.Install):
                            "--where", "the order's tests", "--cwd", self.P("%s/api" % a.stem), "--user", "kit",
                            "--changes", "nothing", "--undo", "nothing", "--batch", "fix")
             return
-        sha = self.commit_in(a.stem, "%s %s" % (oid, task))
+        sha = self.commit_in(a.stem, "%s %s" % (oid, task), task)
         args = ["done", oid, "--commit", sha]
         for r in (o.get("covers") or []):
             args += ["--test", "%s=test_%s" % (r, r.replace("-", "_"))]

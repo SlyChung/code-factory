@@ -176,8 +176,13 @@ class Standing:
         for o in self.rec.orders.values():
             if o.get("task") not in self.rec.tasks or o.get("status") == "withdrawn":
                 continue
-            for kind, nid in board._waits(o):
+            todo, seen = list(board._waits(o)), set()
+            while todo:
+                kind, nid = todo.pop()
                 on = self.rec.orders.get(board._stands_for(self.rec, nid)) or {} if kind == "order" else {}
+                if on.get("kind") == "version" and on.get("status") not in ("done", "withdrawn") and on["id"] not in seen:
+                    seen.add(on["id"])                   # of no task: what it waits on in turn
+                    todo += board._waits(on)
                 if on.get("task") and on["task"] != o["task"] and on.get("status") != "withdrawn" and (
                         on.get("status") != "done" or self.done(on["task"])):        # one done holds up nothing its task has left
                     out[o["task"]].add(on["task"])
@@ -372,12 +377,22 @@ def report_key(config, rec, o, now=None):
 
 
 def waits(config, rec, o, now=None):
-    """Why nobody may pick this open punch-list order now, or None: its phase is being checked, the vault is being asked
+    """Why nobody may pick this open order now, or None: its space takes none; on the punch list, its phase is being checked, the vault is being asked
     whether its task may be dropped, or the week is at its line
     (one picked before, back on its list, goes on)."""
     st = of(rec)
     if not o.get("task") or o.get("status") != "open":
         return None
+    import places
+    import spaces                                   # v2.0.0 (part 2, K1): its space gone, or another's now. The vault's order for a
+    held = places.is_work(o) and spaces.holds(      # built task, a verdict or an answer is no work in it
+        config, (rec.tasks.get(o["task"]) or {}).get("front"), naming.owner(o["task"]), o["id"])
+    if held:
+        return held
+    import versions                                 # ... (K2): its agent's session still on the versions before the last change
+    held = versions.holds(config, rec, o.get("agent"), o)
+    if held:
+        return held
     asked = drop_asked(rec, o["task"])
     if asked and not o.get("picked_at"):
         return "%s waits: the vault is being asked whether %s may be dropped (%s)" % (o["id"], o["task"], asked)
@@ -673,6 +688,21 @@ def _leaves(rec, tid, how, why, who, now, to=None):
             x = _copy(x)
             x.update(status="withdrawn", since=now, ended="its task was " + how)
             out.append(("orders", x))
+    return out + _versions_after(rec, {x["id"] for kind, x in out if kind == "orders"}, now)
+
+
+def _versions_after(rec, ended, now):
+    """v2.0.0 (part 2, K2): each change of version that comes after an order ended with no replacement would wait for good: it is stuck,
+    which is the planner's to ask again or give up, and what waits on it goes on with that. -> [("orders", item)]"""
+    out = []
+    for i in sorted(rec.orders, key=naming.sort_key):
+        x = rec.orders[i]
+        on = sorted(ended & {board._stands_for(rec, w) for k, w in board._waits(x) if k == "order"})
+        if on and x.get("kind") == "version" and x.get("status") in ("new", "held", "open"):
+            x = _copy(x)
+            x.update(status="stuck", since=now, stuck="it comes after %s, which ended: ask for it again without that, or give it up" % on[0],
+                     stuck_by="version")
+            out.append(("orders", x))
     return out
 
 
@@ -958,7 +988,7 @@ def end_denied(rec, o, now, words):
             item["front"]["state"] = "open"
         _said(item, now, "set aside: %s ended (%s)" % (i, "denied" if i == o["id"] else "after %s" % o["id"]))
         out.append(("tasks", item))
-    return out
+    return out + _versions_after(rec, ended, now)
 
 
 def replaced(rec, o):
@@ -1403,7 +1433,7 @@ def read_answer(config, rec, p, item, path):
 
 
 def _keeper(config, rec, n, repository):
-    """v2.0.0 (K2): the agent a finding's task goes to: the one that keeps its repository; where two do or none does, the one
+    """v2.0.0 (K2): the agent a finding's task goes to: the one whose room its space is in; where it is no space now, the one
     whose task was the last filed there, in phase n first."""
     try:
         return board.whose(config, repository)
@@ -1411,14 +1441,10 @@ def _keeper(config, rec, n, repository):
         here = set(of(rec).tasks(n))
         last = max((t for t in rec.tasks if rec.tasks[t]["front"].get("component") == repository),
                    key=lambda t: (t in here, naming.number_in("tasks", t) or 0), default=None)
-        import fleetkit
         its = naming.owner(last) if last else None
-        keep = sorted(s for repo, _, s in fleetkit.crew(config) if os.path.basename(repo) == repository)
-        if its in (keep or config.agents):
+        if its in config.agents:
             return its
-        if not keep:
-            raise
-        return keep[0]                              # two keep it: the planner gives it to the other with `set <task> owner=`
+        raise
 
 
 def _found_task(rec, n, f, oid, item, taken, who, now, whose):

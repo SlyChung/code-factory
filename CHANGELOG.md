@@ -44,6 +44,94 @@ released and is part of it.
   version's tag that is gone is made again at the commit recorded, and one that was moved is named on Health.
 - **The Roadmap** shows the version now, the one each phase made and the one each will make.
 
+### Spaces (part 2, K1)
+
+- **A space is one repository with its settings, in one agent's room:** `[spaces.<name>]` in `factory.toml` says its room,
+  folder, branch, test command, how many orders it takes at once and the paths in it that always count as strict
+  (`docs/build/factory.toml.md`).
+- **Its folder may be at any depth in its room's.** The fence, the merge trigger and its record, the crew and the screens find
+  it there. Before, only a repository directly inside an agent's folder was found.
+- **The space decides which agent gets an order.** The planner names it (`factory board add task <goal> "<title>" --component
+  <space>`), never the agent. A task of a trade's in no space, in one that is not there or in another agent's room is refused.
+- **A repository with no entry takes no order,** and a bare `factory check` names it. So with a space whose folder is missing or
+  no repository, and with a task whose space has gone, or has moved to another agent's room.
+- **`factory repo-new <room> <name>` makes the repository in its room's folder and writes its entry.** `--dir <folder>` puts it
+  deeper, `--test "<command>"` gives its test command. `factory new trade` writes an entry for each repository already in the new
+  agent's folder; where that folder is a repository and holds others, or holds one deeper in, it asks which are the product's
+  (`--repositories itself`, `direct` or `inside`). `factory retire` takes a retired agent's out.
+- **A space's folder that is a link takes no order,** and `factory check` says where it leads.
+- **A phase does not close while a space's folder cannot be read,** and no work is accepted whose commit no space's repository shows.
+- **Refused in `factory.toml` now, each with where it went:** `agents.<stem>.branch` and `board.strict_paths` (both a space's),
+  and `ops.trades_dirs` is no setting any more.
+
+**Defaults one edit can undo**
+
+| What | Where | Default |
+| --- | --- | --- |
+| How many orders a space takes at once | `spaces.<name>.orders_at_once` | 2, once each order works in a copy of its own (part 3); until then one, as before |
+| The paths that make an order strict | `spaces.<name>.strict`; the vault's, `board.vault_strict` | none |
+| The branch a space's merges are seen on | `spaces.<name>.branch` | `main` |
+| A space's folder | `spaces.<name>.dir` | its room's folder and its name |
+
+### One set of versions, one environment for each room (part 2, K2)
+
+- **One file lists every library of the project, its own shared ones too, each at one version** (`versions.file`), and which rooms
+  have it. Each room's environment is built from it (`bin/versions.py`). The kit writes the file. `factory check` names a repository
+  whose own declaration does not allow the list's version, and a list changed by hand; a change is judged by the suites alone.
+- **A change of version is an order of its own, and the kit works it:** `factory board add version <library>==<version> ... --why
+  "<why>"`, the planner's, or a trade's for its own room. A new environment is built beside the one in use for each room that has
+  the library; the suite of every space in those rooms runs on it; all green, the new ones take over in one write. Any red, nothing
+  changes, and the order goes back to the planner naming each space that failed. One change at a time; one the kit was stopped in is
+  cleared away and made again; with no room on the disk it waits, and Health says so.
+- **Work under way is not disturbed.** An order ends on the environment it began on (`env` on the order; the inspector's brief names
+  it); one put down goes on on the new one when it is picked again. Its room takes no new order until then, and the kit starts the session again on the new one. An old environment goes once
+  nothing uses it and it is not the set before.
+- **`factory versions back` puts the set before in use again,** the whole product at once. `factory versions` shows what is in use and
+  each library new today, with who asked and why (`<tools_dir>/versions/news.jsonl`, for the front desk's day).
+- **No agent installs into an environment** (the fence's INSTALLS): pip, conda, `uv`, poetry and the like are refused, with the order
+  to ask for instead, and so is one whose verb the text does not say. The scanner reads the command after `time -p` too (it took `-p`
+  for its name), the one `flock` runs, and what `conda run`, `uv run`, `poetry run`, `pdm run`, `pipenv run` and `pixi run` run, which every lane rule now judges (one with an option the fence does not know is refused, as what it runs is not known); its pin moves with it, to `76bcc2e4ce46b6f4`.
+  A suite or a library's build the kit runs is nobody in the factory (`bin/spacecode.py`): a `factory` command in it is refused, and nothing it starts outlives it.
+  **What the fence does not see:** it reads the usual ways to write these commands, not every one, and a script or a tool may install by
+  a way its text does not show. So each environment is closed as it is made: nothing in it can be written until the kit takes it away.
+  **What it does not stop:** a suite is the owner's user, so one written to break out (it kills the kit's process above it, say) can; on
+  macOS one that detaches itself is not seen. The fence reads command text, so a script that installs is not seen; an environment in use is
+  also closed to writing, and what a change builds never starts from it. A throwaway environment's own pip, called by its path,
+  passes.
+- **The project's own shared libraries are installed at a version,** from a commit of their space (`--space <space>`), tagged
+  `<library>-<version>` once in use. Never from a working folder.
+- **Gone:** `factory env-promote` (`fleet-env-promote`), `ops.rebuild_script`, `ops.rebuild_python`, `launcher.env_stamp`,
+  `launcher.env_log_dir`, and `factory envs --repair`: an environment is built whole or not at all.
+- **The machine's managed settings do not change,** so an older factory on the same machine still passes its own `factory verify`. An
+  agent's `factory versions` is refused by the write fence, and by the command itself however it is run.
+
+**Defaults one edit can undo**
+
+| What | Where | Default |
+| --- | --- | --- |
+| Where the list is | `versions.file` | `versions.toml` in the project's root |
+| What a change leaves free on the disk | `versions.free_gb` | 5 |
+| How long one space's suite may take | `versions.test_minutes` | 60 |
+| How often a waiting change is tried again | `versions.retry_minutes` | 10 |
+| How many earlier sets are kept to go back to | `bin/versions.py`, the state's `before` | 1 |
+| Who asks for a change | `board.may`, `add version` | the planner and the trades |
+
+### A space's page (part 2, K3)
+
+- **Each space has a page, its repository's `CLAUDE.md`:** what it does, what others rely on, what is forbidden, how to test it,
+  known traps, in 600 words at most. `factory check` names a space with none, one past the cap and one with the template's blanks
+  still in it. `factory repo-new` makes it from the template.
+- **`factory board brief <wo>` prints what a subagent needs for an order in work:** the order, its requirements with where each
+  one's section is, the tests accepted, and the space's page whole. Before, it answered for a reported order only.
+- **An order that makes the page untrue changes it in the same commit.** The inspection reads the page as the commit has it, and may
+  deny for one left false (`page false`). One that could merely say more is no fault.
+
+**Defaults one edit can undo**
+
+| What | Where | Default |
+| --- | --- | --- |
+| The words a space's page may run to | `board.page_words` | 600 |
+
 ### Substantial completion
 
 From the owner's brief of 2026-12-23
@@ -152,7 +240,7 @@ were denials, most for a wrong version somebody had invented.
 - **Strict** is an order that touches stored data (`data`), keys, sign-in or permissions (`access`), or a contract other
   repositories depend on (`contract`). Everything else is light. `method/inspection.md` has the table of what each must
   catch, may deny for and may not.
-- **The planner marks it:** `factory board add order ... --risk data|access|contract|none`. `board.strict_paths` names paths
+- **The planner marks it:** `factory board add order ... --risk data|access|contract|none`. `spaces.<name>.strict` names paths
   that always count. An order with no mark is judged when it is inspected.
 - **An inspection raises, never lowers.** An answer that calls a marked order light is refused. What the tests' inspection
   raised holds for the code order, and for the order that replaces a withdrawn one.
@@ -358,7 +446,6 @@ Nothing else here reaches a factory: the rest is the kit's own tests.
 | The `order-inspector`'s model | `agents.<stem>.subagent_models` | `inherit`, the inspector's own |
 | Its effort | `[effort.subagents.inspector]` `order-inspector` | the inspector's own |
 | The most words in an answer | `board.answer_words` | 500 |
-| The paths that make an order strict | `board.strict_paths` | none |
 | The new faults that deny on a second look | `board.second_look_denies` | all four |
 | How deep the inspector's subagents nest | `[subagents.inspector]` `depth` | 2 |
 | Its helpers at once, for each report | `[subagents.inspector]` `concurrent` | 3 |
@@ -401,7 +488,7 @@ Nothing else here reaches a factory: the rest is the kit's own tests.
 - **Whether a fault is new, or in a part that changed, is checked by the path it names.** Where the kit cannot read the
   repository it takes the answer's word. A fault counts as named before by its requirement, its question and its file, so
   one in another place of the same file still denies; it is held back from `later` only at the same line. The paths an order touched are those of its commits since its pick; where they, or
-  its repository, cannot be told and `board.strict_paths` is set, it counts as strict.
+  its repository, cannot be told and a `strict` is set, it counts as strict.
 - **A ruling's tokens** are found by the run's description, so a run described another way is not counted.
 - **The trial is open:** ten reports the first factory has ruled on, ruled on again by these pages. It waits for the
   owner's invented equivalents.

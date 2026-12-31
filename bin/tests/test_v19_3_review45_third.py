@@ -20,12 +20,17 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import test_fleetwatch as F  # noqa: E402
 import test_v19_3_review45_planner as R  # noqa: E402
 
 NOW, MIN, HOUR = R.NOW, R.MIN, R.HOUR
 
 
 class AllMet(R.Review):
+    def setUp(self):
+        super().setUp()
+        self.no_repository()
+
     def met_task(self, tid, met=("When x, the y shall z.",), unmet=(), working=True):
         """A task of its own goal, p1-clock7 (the fixture's p1-clock1 has tasks of its own), working or left planned."""
         if "p1-clock7" not in self.board.load(self.vault).goals:
@@ -92,6 +97,7 @@ class AllMet(R.Review):
                            where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.status(oid), "stuck")
+        F.make_repository(os.path.join(self.root, "builders", "store"))     # v2.0.0: its replacement is written for a space that is there
         self.assertIn("stuck@" + oid, [j["id"] for j in self.jobs(NOW + 20 * MIN)])
         self.turn(NOW + 20 * MIN)
         self.turn(NOW + 30 * MIN)
@@ -271,7 +277,7 @@ class HoldOpenings(R.Review):
     def ready_goal(self):
         self.phase_open()
         for args in (("add", "goal", "p1-clock9", "A goal"),
-                     ("add", "task", "p1-clock9", "Its first task", "--owner", "builders")):
+                     ("add", "task", "p1-clock9", "Its first task", "--component", "store")):
             r = self.run_board(*args, where="planner")
             self.assertEqual(r.returncode, 0, r.stderr)
 

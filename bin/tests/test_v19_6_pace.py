@@ -120,6 +120,7 @@ class Holds(Wd.Watched):
         self.assertIn("the test does not prove r1", self.typed_to("builders")[-1], "its fix after a denial goes on")
         self.b("done", self.wo, "--commit", "abc1235", "--test", "t2-r1=test_one")
         self.turn(NOW + 4 * MIN)
+        self.holding("abc1234", "abc1235", "def5678")
         r = self.run_board("rule", self.wo, "confirm", where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.turn(NOW + 5 * MIN)

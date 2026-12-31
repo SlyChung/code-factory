@@ -35,7 +35,10 @@ has passed and the owner takes it away (`factory apply kit forget`). Nothing in 
 touched by it: the ledger's repair stays a command the owner runs. The install refuses a new release while a point
 from another is kept.
 """
+import contextlib
 import datetime
+import fcntl
+import filecmp
 import hashlib
 import json
 import os
@@ -132,6 +135,7 @@ def owner_records(config):
     if isinstance(key, str):                                           # what is up there, which no way back takes down
         out.add(os.path.realpath(config.at_root(key)))
     out.add(os.path.realpath(os.path.join(tools, "tracker", "posts.json")))
+    out.add(os.path.realpath(versions_lock(config)))      # part 2, K2: held while a change of version is made
     return out
 
 
@@ -293,6 +297,17 @@ def make_point(config, release, kit, repos, root_files, root_dirs, hooks_path_of
                                "with `factory apply kit forget` once that install's `factory verify` has passed"
                                % (old.get("to"), folder, command(folder)))
         return folder, False
+    with _no_change({"versions_lock": versions_lock(config)}) as mine:       # else the record is of before a change, and the board of after it
+        if not mine:
+            raise RuntimeError("a change of version is being made in the background: try again once it has ended (`factory versions` says)")
+        return _write_point(config, folder, release, kit, repos, root_files, root_dirs, hooks_path_of, kit_changed)
+
+
+def versions_lock(config):
+    return os.path.join(config.at_root(config.layout["tools_dir"]), "versions", "lock")
+
+
+def _write_point(config, folder, release, kit, repos, root_files, root_dirs, hooks_path_of, kit_changed):
     tmp = folder + ".tmp"
     shutil.rmtree(tmp, ignore_errors=True)
     os.makedirs(os.path.join(tmp, "files"))
@@ -317,6 +332,13 @@ def make_point(config, release, kit, repos, root_files, root_dirs, hooks_path_of
 
     keep(config.path, False)
     keep(config.at_root(config.layout["tools_dir"]), True)
+    # v2.0.0 (part 2, K2): the list of versions goes back with its record and the board, which are in the folders kept; an
+    # environment that is gone by then is built again
+    import versions
+    listed = versions.list_path(config)
+    if os.path.lexists(listed) and not _under(listed, config.at_root(config.layout["tools_dir"])):      # none yet: one written since is the owner's
+        keep(listed, False)
+        saved[-1]["aside"] = True
     for rel in kit_changed or ():               # v20.5 (K4): a repaired or hand-changed kit file, put back after the
         keep(os.path.join(kit, rel), False)     # checkout of the old release
 
@@ -358,6 +380,7 @@ def make_point(config, release, kit, repos, root_files, root_dirs, hooks_path_of
         "root_dirs": [d for d in root_dirs if not os.path.isdir(d)],
         "saved": saved, "absent": absent, "owner_records": sorted(owners), "owner_folders": owner_folders(config),
         "sessions": sorted(config.session(s) for s in config.agents),
+        "versions_lock": versions_lock(config),
     }
     with open(os.path.join(tmp, "point.json"), "w", encoding="utf-8") as h:
         json.dump(point, h, indent=1, sort_keys=True)
@@ -703,6 +726,14 @@ def restore(point, folder, out=print, lost=()):
         if s["tree"]:
             put_back_tree(point, s["path"], copy)      # v21.1: the live devices and secrets stay as they are
         else:
+            if s.get("aside") and os.path.isfile(s["path"]) and not filecmp.cmp(s["path"], copy, shallow=False):
+                base = os.path.join(os.path.dirname(folder), os.path.basename(s["path"]) + ".undone")      # beside the point, as the
+                aside, n = base, 1                                                        # letters are: the vault is put back too
+                while os.path.lexists(aside):
+                    n += 1
+                    aside = "%s-%d" % (base, n)
+                shutil.copy2(s["path"], aside)
+                out("kept: %s as it was until now, in %s" % (s["path"], aside))
             shutil.copy2(copy, s["path"])
         out("put back: %s" % s["path"])
     for p in point["absent"]:
@@ -722,7 +753,7 @@ def restore(point, folder, out=print, lost=()):
         for rel in _untracked(vault):             # a page the install wrote and did not commit
             if rel not in had:
                 os.remove(os.path.join(vault, rel))
-        if _git(vault, "status", "--porcelain").stdout.strip():
+        if _git(vault, "status", "--porcelain", "--untracked-files=no").stdout.strip():       # `commit -a` takes no untracked page
             r = _git(vault, "-c", "user.name=factory", "-c", "user.email=factory@localhost", "commit", "-q", "-a",
                      "-m", "way back: the vault as it was before the install of %s" % point["to"])
             if r.returncode != 0:
@@ -812,10 +843,28 @@ def claude_caller(proc="/proc", ps="ps"):
             return None
         ppid, comm, argv = e
         names = {os.path.basename(comm or "")} | {os.path.basename(a) for a in argv[:2] if a}
+        if "spacecode.py" in {os.path.basename(a) for a in argv[:2]}:              # v2.0.0: a space's own code, which the kit runs
+            return "%s, process %d" % (" ".join(argv[:2]), current)
         if "claude" in names or any("@anthropic-ai/claude-code" in a for a in argv[:2]):
             return "%s, process %d" % (" ".join(argv[:2]) or comm, current)
         current = ppid
     return None
+
+
+@contextlib.contextmanager
+def _no_change(point):
+    """v2.0.0 (part 2, K2): no change of version is made meanwhile. Yields whether that is so."""
+    lock = point.get("versions_lock")
+    if not lock or not os.path.isdir(os.path.dirname(lock)):
+        yield True
+        return
+    with open(lock, "a") as h:
+        try:
+            fcntl.flock(h, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+            return
+        yield True
 
 
 def main(argv):
@@ -858,6 +907,17 @@ def main(argv):
         for line in problems:
             print("  " + line, file=sys.stderr)
         return 2
+    if not apply:
+        return _go(point, folder, False, accepted)
+    with _no_change(point) as mine:                # from before what it loses is read
+        if not mine:
+            print("way back: refused: a change of version is being made in the background, and would write over what is put back: "
+                  "run this again once it has ended (`factory versions` says); nothing was changed", file=sys.stderr)
+            return 2
+        return _go(point, folder, True, accepted)
+
+
+def _go(point, folder, apply, accepted):
     try:
         lost = losses(point, folder)
     except RuntimeError as e:

@@ -219,6 +219,7 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
     import closing
     import projectversion
     import score
+    import spaces
     import unplanned
     import work_lists
     standing = closing.of(rec)          # v22.3 (K8): the two lists, and the goal each task is worked under now
@@ -281,7 +282,7 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
     if planner_jobs is None:
         try:
             import floor
-            planner_jobs = [j["task"] for j in floor.order_jobs(rec)]
+            planner_jobs = [j["task"] for j in floor.order_jobs(rec, config)]
         except Exception:
             planner_jobs = []
     try:                                # the planner's own job list from the record, as floor ranks it (the second review
@@ -290,8 +291,9 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
                          j.get("order") or j.get("task"), "job_id": j["id"], "status": j["kind"], "job": True, "hold": None,
                          "task": "" if j["kind"] == "list" else ", ".join(j.get("goals") or []) if j["kind"] == "phase"
                          else j.get("orders") or j.get("task"),
-                         **({"what": _cut(j["what"])} if j["kind"] == "list" else {})}            # v22.3
-                        for j in floor.record_jobs(rec, getattr(config, "planner", None))]
+                         **({"what": _cut(j["what"])} if j["kind"] == "list" else         # v22.3
+                            {"what": "a change of version not made: put right what it names and ask again"} if j.get("version") else {})}
+                        for j in floor.record_jobs(rec, getattr(config, "planner", None), config=config)]
     except Exception:
         planner_list = []
     signed = {}                         # the second review of #47 (data 1): the hour each phase was signed open
@@ -314,6 +316,9 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
                 "" if all(_met(r) for r in _requirements(t)) else ", or dropped by the spec")}
         if tid in planner_jobs:
             return {"when": "now", "why": "on the planner's list"}
+        held = config is not None and spaces.holds(config, front, naming.owner(tid), tid)
+        if held:
+            return {"when": "waits", "why": held.split(" waits: ", 1)[-1]}
         phase = task_phase(tid)
         p = record_of.get(phase)
         if p is not None and not (p.get("opened") and not p.get("closed")):
@@ -1241,6 +1246,16 @@ class WorkSource:
             self.week_unavailable = "the history store could not be read (%s)" % (str(e) or type(e).__name__)
             return None, None
 
+    def _followed(self, now):
+        """v2.0.0 (part 2, K1): the settings the watcher goes by now, the spaces added or moved since the monitor's start too."""
+        try:
+            import placelog
+            import places
+            st = places.read_state(self.config)
+            return places.as_watched(self.config, st, now, still=placelog.stopped(self.config, st, placelog.read_state(self.config), now))
+        except Exception:
+            return self.config
+
     def _work(self, rec, log, now, vault, rows, since, res):
         mon = getattr(self.config, "monitor", None) or {}
         fig, passes = self.week(rec, rows, now, getattr(self.config, "vault_stem", None),
@@ -1252,7 +1267,7 @@ class WorkSource:
                    change_orders=change_order_rows(applied_change_orders(vault), rec.gaps),
                    upgrades=self.upgrades(), costs_since=since, housekeeping=self.housekeeping(), tz=self.tz,
                    ledger_week=fig, passes=passes, week_unavailable=getattr(self, "week_unavailable", None),
-                   halts=halts(now), config=self.config,
+                   halts=halts(now), config=self._followed(now),
                    verdict_wait_minutes=(getattr(self.config, "board", None) or {}).get("verdict_wait_minutes", 30))
 
     def doc(self):

@@ -27,6 +27,8 @@ CONFIG = ('\n[agents.inspector]\ntype = "inspector"\ndir = "inspector"\n'
 
 
 class Merges(Wd.Watched):
+    SPACES = {"store": {"room": "builders", "dir": "builders"}, "shelf": {"room": "readers", "dir": "readers"}}
+
     def setUp(self):
         super().setUp()
         self.write_config(CONFIG)

@@ -206,3 +206,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30 K3 and K5: `v2-dev` with PR 81 in it taken in; the review of the merge before it found nothing important. GitHub's
   quick check was red on a skip it did not know: the one test that asks the real `mcp` package for the server's name. CI now runs
   it in the step that has the package, and a kit test holds that for every such test (2 of its 2 cases failed before).
+- 2026-12-31 K3 and K5, `v2-dev` with part 2 (PRs 79 and 85) taken in on PR 83: seven files in conflict, both sides kept in each.
+  `mailbox new` and `env-promote` are both gone, `versions` is there; the fence makes 3,792 checks (3,772 and this branch's 20);
+  `method/board.md` is at 1,999 words. The kit's suite found 1 page test and 1 word count to bring up; the fence, the answers,
+  the tracker and the halt clocks pass.

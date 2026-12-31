@@ -153,13 +153,14 @@ class TestRefusals(ConfigCase):
     def test_unknown_type(self):
         self.assertRefused('[agents.x]\ntype = "wizard"\n', "type is 'wizard'")
 
-    def test_a_trade_s_branch(self):
-        self.assertEqual(self.load().agents["builders"]["branch"], "main")
-        self.assertEqual(self.load('[agents.builders]\ntype = "trade"\nbranch = "release/2"\n').agents["builders"]["branch"],
+    def test_a_branch_is_a_space_s(self):
+        trade = '[agents.builders]\ntype = "trade"\n'
+        self.assertRefused(trade + 'branch = "main"\n', "[spaces.<name>]")
+        self.assertEqual(self.load(trade + '[spaces.shop]\nroom = "builders"\nbranch = "release/2"\n').spaces["shop"]["branch"],
                          "release/2")
         for bad in ("a b", "", "-x", "a;b"):
             with self.subTest(branch=bad):
-                self.assertRefused('[agents.builders]\ntype = "trade"\nbranch = "%s"\n' % bad, "branch")
+                self.assertRefused(trade + '[spaces.shop]\nroom = "builders"\nbranch = "%s"\n' % bad, "branch")
 
     def test_no_agent_may_be_named_for_the_run_queue(self):
         self.assertRefused('[agents.runs]\ntype = "trade"\n', "layout.runs")

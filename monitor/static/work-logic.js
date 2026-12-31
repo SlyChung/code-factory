@@ -58,6 +58,7 @@
       case "stuck":
         return { tone: "stuck", kind: "stuck", kicker: "STUCK, SHOWN TO YOU" + at, text: h.why || "",
           sub: h.by === "denials" ? "stuck by denials: the planner writes its replacement"
+            : h.by === "version" ? "a change of version: the planner has what failed put right and asks again, or gives it up"
             : "yours: factory board free " + (h.order || h.held || "<wo>"), order: h.order || h.held || null };
       default:
         return { tone: "other", kind: "unnamed", kicker: "HELD" + at, text: "held on nothing it can name", sub: "" };
@@ -719,7 +720,8 @@
         action = "factory run " + h.run + ", or factory deny " + h.run + ' "<reason>"'; break;
       case "stuck":
         tone = "stuck"; what = "stuck" + (h.why ? ": " + h.why : "");
-        action = h.by === "denials" ? "the planner writes its replacement" : "factory board free " + oid; break;
+        action = h.by === "denials" ? "the planner writes its replacement"
+          : h.by === "version" ? "the planner has what failed put right and asks again, or gives it up" : "factory board free " + oid; break;
       case "vault": case "other":
         what = q + " to " + (h.to || (h.kind === "vault" ? "the vault" : "another agent")) + (h.text ? ": " + h.text : "");
         action = (h.kind === "vault" ? "the vault (" + (h.to || "its keeper") + ")" : h.to || "another agent") + " answers " + q; break;

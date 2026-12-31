@@ -71,6 +71,7 @@ class Refused(Denial):
 
     def test_a_confirm_needs_none(self):
         self.report()
+        self.holding("abc1234", "abc1235", "def5678")
         r = self.run_board("rule", self.wo, "confirm", where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
 

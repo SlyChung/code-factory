@@ -92,10 +92,14 @@ elif args[:2] == ["env", "list"]:
         print("zz_pad_%06d  /nowhere" % i)
 elif args[:1] == ["run"] and "printenv" in args:
     print(os.path.join(envs, name()))
-elif args[:1] == ["create"]:
-    os.makedirs(os.path.join(envs, name()))
-elif args[:2] == ["env", "remove"]:
-    import shutil; shutil.rmtree(os.path.join(envs, name()))
+elif args[:1] == ["create"]:                # v2.0.0 (part 2, K2): by its folder; a python that says it holds nothing
+    at = args[args.index("-p") + 1]
+    if os.path.exists(os.path.join(sb, "conda-broken")):
+        sys.exit("no such python")
+    os.makedirs(os.path.join(at, "bin"))
+    with open(os.path.join(at, "bin", "python"), "w") as h:
+        h.write("#!/bin/sh\necho '[]'\n")
+    os.chmod(os.path.join(at, "bin", "python"), 0o755)
 '''
 
 FAKE_CLAUDE = r'''#!/usr/bin/env python3
@@ -166,22 +170,23 @@ class Sandbox(unittest.TestCase):
                 vault = "docs/vault"
                 correspondence = "correspondence"
 
+                [ops]
+                conda_envs_dir = "%s"
+
                 [launcher]
                 stagger_seconds = 0
                 stop_timeout_seconds = 1
-                env_log_dir = "%s"
                 %s
-                ''') % (self.root, os.path.join(self.sb, "logs"), launcher) + extra + roster)
+                ''') % (self.root, os.path.join(self.sb, "envs"), launcher) + extra + roster)
 
-    def make_env(self, name, complete=True):
+    def make_env(self, name):
         d = os.path.join(self.sb, "envs", name)
-        os.makedirs(d)
-        if complete:
-            open(os.path.join(d, ".factory-env-complete"), "w").write("built\n")
+        os.makedirs(os.path.join(d, "bin"))
+        open(os.path.join(d, "bin", "python"), "w").close()
 
     def run_up(self, *args, **env):
         e = dict(os.environ, PATH=self.path, FAKE_SB=self.sb, FACTORY_TOML=self.toml, TMPDIR=self.sb)
-        for inherited in ("CLAUDE_ARGS", "CLAUDE_CODE_PLUGIN_DIRS", "CREATE_ENVS", "FACTORY_MONITOR_SOCKET", "FACTORY_ACTIVITY_PATHS"):
+        for inherited in ("CLAUDE_ARGS", "CLAUDE_CODE_PLUGIN_DIRS", "FACTORY_MONITOR_SOCKET", "FACTORY_ACTIVITY_PATHS"):
             e.pop(inherited, None)
         e.update(env)
         r = subprocess.run(["bash", FACTORY_UP] + list(args), capture_output=True, text=True, env=e, timeout=120)
@@ -300,7 +305,8 @@ class TestUp(Sandbox):
         for name in ("builders", "store"):
             with open(os.path.join(self.root, "_tools", "launch", name + ".sh")) as h:
                 sent.append(h.read())
-        self.assertIn("conda activate toy_builders", sent[0])
+        self.assertIn("conda activate %s" % os.path.join(self.sb, "envs", "toy_builders"), sent[0])
+        self.assertIn("PYTHONNOUSERSITE=1", sent[0])         # as the kit builds and tests it
         self.assertNotIn("conda activate", sent[1])
 
     def test_agent_variable_and_plugin_dirs_are_injected(self):
@@ -319,7 +325,9 @@ class TestUp(Sandbox):
 
     def test_the_activity_map_is_injected_from_the_factory_s_layout(self):
         # v15, K2: the mod works out each call's category from these folders; one variable, a JSON object of paths
-        os.makedirs(os.path.join(self.root, "builders", "parser", ".git"))     # a crew repository inside the trade's folder
+        os.makedirs(os.path.join(self.root, "builders", "parser", ".git"))     # a space of the room
+        with open(self.toml, "a") as h:
+            h.write('\n[spaces.parser]\nroom = "builders"\n')
         self.run_up("up", "builders", "planner")                  # v19.3 (K1): the planner in the orchestrator's place
         root, kit = os.path.realpath(self.root), os.path.dirname(BIN)
         got = json.loads(self.launched()["builders"]["activity"])
@@ -440,52 +448,46 @@ class TestUp(Sandbox):
 
 
 class TestEnvs(Sandbox):
-    def test_an_incomplete_env_refuses_to_start(self):
-        self.make_env("toy_builders", complete=False)
-        code, out, err = self.run_up("up", "builders")
-        self.assertEqual(code, 1)
-        self.assertIn("INCOMPLETE", err)
-        self.assertIn("builders: not started", err)
-        self.assertEqual(self.sessions(), [])
+    """v2.0.0 (part 2, K2): a room's environment is built whole from the list of versions, or not at all."""
 
-    def test_a_missing_env_is_built_at_the_floor(self):
+    def test_a_missing_env_is_built_from_the_list_at_the_floor(self):
         code, out, err = self.run_up("up", "builders")
         self.assertEqual(code, 0, err)
         creates = [a for a in self.lines("conda.log") if a[:1] == ["create"]]
-        self.assertEqual(creates, [["create", "-y", "-n", "toy_builders", "python=3.10"]])
-        self.assertTrue(os.path.exists(os.path.join(self.sb, "envs", "toy_builders", ".factory-env-complete")))
+        at = os.path.join(self.sb, "envs", "toy_builders__1")
+        self.assertEqual(creates, [["create", "-y", "-q", "--copy", "-p", at, "python=3.10"]])
+        with open(os.path.join(self.root, "_tools", "launch", "builders.sh")) as h:
+            self.assertIn("conda activate %s" % at, h.read())
+        with open(os.path.join(self.root, "_tools", "launch", "builders.runs-on")) as h:
+            self.assertEqual(h.read().strip(), at)
+        self.run_up("restart", "builders")
+        self.assertEqual(len([a for a in self.lines("conda.log") if a[:1] == ["create"]]), 1, "built once")
 
-    def test_create_envs_off_refuses_a_missing_env(self):
-        code, out, err = self.run_up("up", "builders", CREATE_ENVS="0")
-        self.assertEqual(code, 1)
-        self.assertIn("missing and CREATE_ENVS=0", err)
-
-    def test_envs_reports_the_three_states_and_no_env(self):
-        self.make_env("toy_builders", complete=False)
-        self.write_toml(roster=ROSTER + '\n[agents.readers]\ntype = "trade"\n')
-        os.makedirs(os.path.join(self.root, "readers"))
-        code, out, err = self.run_up("envs")
-        rows = {l.split()[0]: l.split()[-1] for l in out.splitlines()[1:]}
-        self.assertEqual(rows["builders"], "INCOMPLETE")
-        self.assertEqual(rows["readers"], "missing")
-        self.assertEqual(rows["store"], "env)")
-        self.make_env("toy_readers")
-        rows = {l.split()[0]: l.split()[-1] for l in self.run_up("envs")[1].splitlines()[1:]}
-        self.assertEqual(rows["readers"], "complete")
-
-    def test_envs_repair_rebuilds_an_incomplete_env(self):
-        self.make_env("toy_builders", complete=False)
-        code, out, err = self.run_up("envs", "--repair", "builders")
-        self.assertEqual(code, 0, err)
-        self.assertIn(["env", "remove", "-y", "-n", "toy_builders"], self.lines("conda.log"))
-        self.assertTrue(os.path.exists(os.path.join(self.sb, "envs", "toy_builders", ".factory-env-complete")))
-
-    def test_the_stamp_name_is_a_setting(self):
-        self.write_toml('env_stamp = ".toy-done"\n')
-        self.make_env("toy_builders")  # carries the default stamp, not .toy-done
+    def test_an_env_that_cannot_be_built_refuses_to_start(self):
+        open(os.path.join(self.sb, "conda-broken"), "w").close()
         code, out, err = self.run_up("up", "builders")
         self.assertEqual(code, 1)
-        self.assertIn("no .toy-done", err)
+        self.assertRegex(err, "!! builders: its environment could not be built: .*no such python")
+        self.assertIn("builders: not started", err)
+        self.assertEqual(self.sessions(), [])
+        self.assertEqual(os.listdir(os.path.join(self.sb, "envs")), [], "nothing half made is left")
+
+    def test_an_env_the_owner_names_only_has_to_be_there(self):
+        self.write_toml(roster=ROSTER.replace('env = "-"', 'env = "his_own"'))
+        code, out, err = self.run_up("up", "store")
+        self.assertEqual((code, "no conda environment of that name" in err), (1, True), err)
+        self.make_env("his_own")
+        self.assertEqual(self.run_up("up", "store")[0], 0)
+
+    def test_envs_reports_each_and_no_env(self):
+        self.make_env("toy_builders")                       # nothing the kit built, so none of a room's
+        self.write_toml(roster=ROSTER + '\n[agents.readers]\ntype = "trade"\n')
+        os.makedirs(os.path.join(self.root, "readers"))
+        rows = lambda *a: {l.split()[0]: l.split()[-1] for l in self.run_up("envs", *a)[1].splitlines()[1:]}  # noqa: E731
+        got = rows()
+        self.assertEqual((got["builders"], got["readers"], got["store"]), ("missing", "missing", "env)"))
+        got = rows("--create")
+        self.assertEqual((got["builders"], got["readers"]), ("complete", "complete"))
 
 
 class TestDownAndStatus(Sandbox):
@@ -554,10 +556,11 @@ class TestAListReadInPieces(Sandbox):
     def test_envs_sees_an_env_listed_first(self):
         # awk buffers what it passes on, so a slow list reaches grep whole; a long one does not. Only an env that is
         # not complete is looked up in the list.
-        self.make_env("toy_builders", complete=False)
+        self.make_env("his_own")
+        self.write_toml(roster=ROSTER.replace('env = "-"', 'env = "his_own"'))
         code, out, err = self.run_up("envs", FAKE_PAD_ENVS="60000")
         rows = {l.split()[0]: l.split()[-1] for l in out.splitlines()[1:]}
-        self.assertEqual(rows["builders"], "INCOMPLETE", out)
+        self.assertEqual(rows["store"], "there", out)
 
 
 class TestSettings(Sandbox):

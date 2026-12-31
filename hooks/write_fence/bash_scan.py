@@ -94,6 +94,7 @@ class Seen:
     assignments: list = field(default_factory=list)  # the VAR=value words before the name, after quote removal
     word: str = ""          # the command word as written, after quote removal: `name` is its base name (v12)
     worked_out: list = field(default_factory=list)   # for each of args, whether it holds a run-time value (v21.4)
+    text: bool = False      # a string in inline code that starts no process (v2.0.0)
 
 
 @dataclass
@@ -270,7 +271,7 @@ class Lexer:
         self.in_double_bracket = False
 
     def watch_double_bracket(self, word):
-        only_reserved_before = all(earlier.raw in RESERVED_WORDS for earlier in self.current.words[:-1])
+        only_reserved_before = all(earlier.raw in RESERVED_WORDS or earlier.raw in TIME_OPTIONS for earlier in self.current.words[:-1])
         if word.raw == "[[" and only_reserved_before:
             self.in_double_bracket = True
         elif word.raw == "]]":
@@ -287,7 +288,7 @@ class Lexer:
         word before it in the current command is itself a reserved word (`!`, `time`, ...), so `echo if` or
         `echo {` (an argument, not a keyword) does not.
         """
-        only_reserved_before = all(earlier.raw in RESERVED_WORDS for earlier in self.current.words[:-1])
+        only_reserved_before = all(earlier.raw in RESERVED_WORDS or earlier.raw in TIME_OPTIONS for earlier in self.current.words[:-1])
         if not only_reserved_before:
             return
         if word.raw == "{":
@@ -694,6 +695,7 @@ def is_pathlike(text):
 RESERVED_WORDS = {
     "if", "then", "else", "elif", "fi", "while", "until", "do", "done", "{", "}", "!", "time", "coproc", "esac",
 }
+TIME_OPTIONS = ("-p", "--")
 SKIPPED_STATEMENTS = {"for", "select", "case", "function"}
 
 SHELLS = {"bash", "sh", "zsh", "dash", "ksh", "ash"}
@@ -726,6 +728,33 @@ GIT_READ_ONLY = {
 SEARCHERS = {"grep", "egrep", "fgrep", "zgrep", "rg", "ag", "ack", "fd", "fdfind", "find", "tree", "du", "ls", "dir", "vdir", "locate", "plocate"}
 ALWAYS_RECURSIVE = {"rg", "ag", "ack", "fd", "fdfind", "find", "tree", "du"}
 
+# v2.0.0 (part 2, K2): `<one of these> [options] run [options] <command>`; and the options whose value is where it runs
+RUNNERS = {"conda", "mamba", "micromamba", "uv", "uvx", "poetry", "pdm", "pipenv", "pipx", "pixi"}
+BRACE_LIST = re.compile(r"\{[^{}'\"\s]*(?:,|\.\.)[^{}'\"\s]*\}")          # a word that bash makes several of
+XARGS_INSTALLERS = re.compile(r"(pip[0-9.]*|conda-env)$")          # and the runners
+# inline code whose calls start a process, for the rule on installs alone: a string of any other is text, never an install
+STARTS = {"python": re.compile(r"subprocess|popen|\bsystem\s*\(|\bexec[lv]\w*\s*\(|spawn|\bpty\b|__import__|import_module", re.I),
+          "node": re.compile(r"child_process|\bexecSync|\bexecFile|\bspawn", re.I),
+          None: re.compile(r"open3|popen|proc_open|passthru|\bsystem\b|exec\b|spawn|`|%x|\bqx\b", re.I)}
+RUNNER_FOLDERS = {"-C", "--directory", "--cwd"}
+RUNNER_VALUES = RUNNER_FOLDERS | {                            # take a value in each of them that has it
+    "--python", "--with", "--with-requirements", "--with-editable", "--project", "-p", "--prefix", "--name", "--environment", "--env-file",
+    "--extra", "--no-extra", "--group", "--only-group", "--no-group", "--package", "--index", "--default-index", "--index-url",
+    "--extra-index-url", "--find-links", "--cache-dir", "--config-file", "--config-setting", "--manifest-path", "--color", "--link-mode",
+    "--resolution", "--prerelease", "--exclude-newer", "--index-strategy", "--keyring-provider", "--refresh-package",
+    "--reinstall-package", "--upgrade-package", "--no-build-package", "--no-binary-package", "--from", "--spec", "--pip-args"}
+RUNNER_OWN_VALUES = {"conda": ("-n",), "mamba": ("-n",), "micromamba": ("-n",), "pixi": ("-e", "-m"), "uv": ("-i", "-f", "-w", "-P"),
+                     "poetry": ("-P",),
+                     "uvx": ("-i", "-f", "-w", "-P")}
+RUNNER_OWN_PLAIN = {"uv": ("-n", "-s", "--script"), "poetry": ("-n",), "uvx": ("-n",)}
+RUNNER_MOVES = re.compile(r"\b(?:UV_WORKING_DIR(?:ECTORY)?|PDM_PROJECT)\b")           # a variable that says where it runs, wherever it is set
+RUNNER_PLAIN = {                                              # take none in each of them that has it
+    "-q", "--quiet", "-v", "-vv", "-vvv", "--verbose", "--frozen", "--locked", "--no-sync", "--isolated", "--active", "--exact", "--offline",
+    "--dev", "--no-dev", "--only-dev", "--all-extras", "--all-groups", "--all-packages", "--no-default-groups", "--no-project",
+    "--no-editable", "--no-cache", "--no-config", "--no-env-file", "--no-progress", "--no-index", "--refresh", "--reinstall", "--upgrade",
+    "--managed-python", "--no-managed-python", "--no-python-downloads", "--no-capture-output", "--live-stream",
+    "--debug-wrapper-scripts", "--no-interaction", "--no-ansi", "--no-plugins", "--as-is", "--clean-env", "--skip-deps"}
+
 WRAPPERS_WITH_OPTIONS = {
     "sudo": {"-u", "-g", "-h", "-p", "-C", "-D", "-R", "-T", "-r", "-t", "-U"},
     "env": {"-u", "-C", "-S", "--unset", "--chdir"},
@@ -742,6 +771,10 @@ WRAPPERS_WITH_OPTIONS = {
     "unbuffer": set(),
     "watch": {"-n", "-d", "--interval"},
 }
+
+FLOCK_VALUED = {"-w", "--timeout", "--wait", "-E", "--conflict-exit-code"}
+FLOCK_PLAIN = {"-s", "--shared", "-x", "-e", "--exclusive", "-u", "--unlock", "-n", "--nb", "--nonblock", "-o", "--close", "-F", "--no-fork",
+               "--verbose", "-xn", "-nx", "-sn", "-en", "-h", "--help", "-V", "--version", "--"}
 
 WRITE_TOKENS = re.compile(
     r"(\.write|writelines|write_text|write_bytes|\bunlink\b|\bremove\b|rmtree|\brename\b|\breplace\(|\bmove\b|"
@@ -763,6 +796,8 @@ class Scanner:
         self.home = home
         self.tmpdir = tmpdir
         self.result = Scan()
+        self.moved = False
+        self.inline = self.text = False          # reading a string of inline code; of one that starts no process
 
     # -- entry points --------------------------------------------------------
 
@@ -773,6 +808,7 @@ class Scanner:
         if len(text) > MAX_COMMAND_LENGTH:
             raise Unparsable("command text is too long to read")
 
+        self.moved = self.moved or RUNNER_MOVES.search(text) is not None
         commands = split_commands(text, self.home)
         for command in commands:
             cwd = self.scan_command_object(command, cwd, depth)
@@ -786,7 +822,9 @@ class Scanner:
 
         words = list(command.words)
         while words and words[0].raw in RESERVED_WORDS:
-            words.pop(0)
+            if words.pop(0).raw == "time":                   # v2.0.0: its own options are no command's name
+                while words and words[0].raw in TIME_OPTIONS:
+                    words.pop(0)
         if not words:
             return cwd
         if words[0].raw in SKIPPED_STATEMENTS:
@@ -852,7 +890,7 @@ class Scanner:
         head = words[0]
         if head.raw in ("[", "[["):
             return cwd      # a test expression; it names files but changes nothing
-        if head.expanded or head.has_glob:
+        if head.expanded or head.has_glob or not self.inline and BRACE_LIST.search(head.raw):
             self.unresolve("exec", "the command name `%s` is computed at run time, so what runs is not visible" % head.raw)
             return cwd
 
@@ -862,9 +900,39 @@ class Scanner:
         self.result.commands.append(Seen(
             name, cwd, [word.text for word in args], bool(assigned),
             any(word.expanded for word in args) or any(r.target is not None and r.target.expanded for r in command.redirects),
-            list(assigned), head.text, [bool(word.expanded) for word in args]))
+            list(assigned), head.text, [bool(word.expanded) for word in args], self.text))
         self.assigned = None
 
+        if self.text and name in RUNNERS:
+            return cwd
+        if name == "flock":                                  # its options, its lock file, then what it runs
+            while args and args[0].raw.startswith("-"):
+                raw = args[0].raw
+                if raw not in FLOCK_VALUED and raw not in FLOCK_PLAIN and raw.partition("=")[0] not in FLOCK_VALUED and not re.fullmatch(
+                        r"-[wE][0-9.]+", raw):
+                    self.unresolve("exec", "flock with `%s`, which the fence does not read" % raw)
+                    return cwd
+                args = args[2 if raw in FLOCK_VALUED else 1:]
+            if args:
+                self.record("create", args[0], cwd, "flock lock file")
+            if len(args) > 2 and args[1].raw in ("-c", "--command"):
+                if args[2].expanded:
+                    self.unresolve("exec", "a flock -c string computed at run time")
+                else:
+                    self.scan_script(args[2].text, cwd, depth + 1)
+            elif len(args) > 1:
+                self.scan_words(args[1:], command, cwd, depth)
+            return cwd
+        if name in RUNNERS:
+            inner, inside = self.strip_runner(name, args, cwd)
+            if inner:
+                if name == "pixi" and len(inner) == 1 and not inner[0].expanded:       # its task shell reads one word whole
+                    self.scan_script(inner[0].text, inside, depth + 1)
+                elif name == "uv" and inner[0].text == "-":                             # a program of Python's on its input
+                    self.scan_interpreter("python", inner, command, inside, depth)
+                else:
+                    self.scan_words(inner, command, inside, depth)
+                return cwd
         if name in WRAPPERS_WITH_OPTIONS:
             inner = self.strip_wrapper(name, args)
             if name == "command" and args and args[0].raw in ("-v", "-V"):
@@ -872,9 +940,6 @@ class Scanner:
             if inner:
                 return self.scan_words(inner, command, cwd, depth)
             return cwd
-        if name == "flock" and args:
-            self.record("create", args[0], cwd, "flock lock file")
-            return self.scan_words(args[2:], command, cwd, depth) if len(args) > 2 and args[1].raw not in ("-c",) else cwd
         if name in ("cd", "pushd", "popd"):
             return self.scan_cd(name, args, cwd)
         if name == "eval":
@@ -964,6 +1029,46 @@ class Scanner:
             index += 1
         return args[index:]
 
+    def strip_runner(self, name, args, cwd):
+        """What `conda run`, `uv run` and the like run, and the folder it runs in (None: the text is not read for it). An option
+        the tables above do not name may take the next word or not, so what is run is not known: it is unresolved."""
+        runs = ("run", "r") if name == "pixi" else ("run",)
+        index, begun = 0, name == "uvx"
+        if self.moved:
+            cwd = None
+        while index < len(args):
+            raw = args[index].text
+            if (args[index].expanded or BRACE_LIST.search(args[index].raw)) and not begun and not raw.startswith("-"):
+                self.unresolve("exec", "`%s %s`: the word is computed at run time, and may be `run`" % (name, args[index].raw))
+                return [], cwd
+            option = raw.partition("=")[0] if raw.startswith("--") else raw
+            if option in RUNNER_FOLDERS or name == "pdm" and option in ("-p", "--project"):
+                cwd = None
+            if raw == "--" and begun:
+                return args[index + 1:], cwd
+            if raw.startswith("-") and len(raw) > 1:
+                if raw in ("--version", "-V", "--help", "-h"):
+                    return [], cwd                       # it says so, and runs nothing
+                if begun and name == "uv" and raw in ("-m", "--module"):
+                    return [], cwd                       # a module of Python's, which no lane rule reads (INSTALLS does)
+                if option in RUNNER_VALUES or option in RUNNER_OWN_VALUES.get(name, ()):
+                    index += 1 if option != raw else 2
+                elif raw in RUNNER_PLAIN or raw in RUNNER_OWN_PLAIN.get(name, ()) or raw == "--":
+                    index += 1
+                else:
+                    if begun or any(word.text in runs or word.expanded for word in args[index:]):
+                        self.unresolve("exec", "`%s run` with `%s`, which the fence does not read" % (name, raw))
+                    return [], cwd
+            elif begun:
+                return args[index:], cwd
+            elif raw in runs:
+                begun, index = True, index + 1
+            elif raw == "tool" and name == "uv":
+                index += 1
+            else:
+                break
+        return [], cwd
+
     def scan_cd(self, name, args, cwd):
         operands = [word for word in args if not word.raw.startswith("-")]
         if name != "cd" or len(operands) != 1:
@@ -1032,13 +1137,13 @@ class Scanner:
                 self.record("modify", word, cwd, "perl -i in-place edit")
 
         if code is not None and not code.expanded:
-            self.scan_inline_code(code.text, cwd, depth)
+            self.scan_inline_code(code.text, cwd, depth, family)
         elif code is None and command.heredoc is not None and any(word.raw == "-" for word in args):
-            self.scan_inline_code(command.heredoc, cwd, depth)
+            self.scan_inline_code(command.heredoc, cwd, depth, family)
         elif code is None and command.heredoc is not None and not [w for w in args if not w.raw.startswith("-")]:
-            self.scan_inline_code(command.heredoc, cwd, depth)
+            self.scan_inline_code(command.heredoc, cwd, depth, family)
         elif code is None and command.herestring is not None and self.code_from_stdin(family, args):
-            self.scan_inline_code(command.herestring, cwd, depth)
+            self.scan_inline_code(command.herestring, cwd, depth, family)
         elif code is None and command.piped_in and self.code_from_stdin(family, args):
             # the second review of #48 (package 19, M-2): as a shell reading its commands from a pipe
             self.unresolve("exec", "an interpreter reading its code from a pipe: what runs is not visible; write the "
@@ -1063,7 +1168,7 @@ class Scanner:
             index += 2 if raw in valued else 1
         return True
 
-    def scan_inline_code(self, code, cwd, depth):
+    def scan_inline_code(self, code, cwd, depth, family="python"):
         """
         Inline interpreter code is read for string literals only.
 
@@ -1077,16 +1182,22 @@ class Scanner:
                            "the code to a file and run it by name" % built.group(0).rstrip("( \t"))
         literals = [first or second for first, second in STRING_LITERAL.findall(code)]
         writes_something = bool(WRITE_TOKENS.search(code))
+        python = family in ("python", "ipython", "pypy")
+        starts = bool(STARTS["python" if python else family if family in STARTS else None].search(STRING_LITERAL.sub("''", code) if python else code))
 
         for literal in literals:
             if not literal or "\n" in literal:
                 continue
             if writes_something and re.search(r"\s", literal) and depth < MAX_DEPTH:
                 # a literal with spaces in code that shells out may itself be a command line
+                was = self.inline, self.text
+                self.inline, self.text = True, self.text or not starts
                 try:
                     self.scan_script(literal, cwd, depth + 1)
                 except Unparsable:
                     pass
+                finally:
+                    self.inline, self.text = was
             if not is_pathlike(literal) or re.search(r"[\s]", literal) and not literal.startswith(("/", "~")):
                 continue
             absolute = self.absolute_literal(literal, cwd)
@@ -1119,11 +1230,31 @@ class Scanner:
                 index += 2 if raw in with_value else 1
                 continue
             break
+        holder = next((word.text[2:] or (args[i + 1].text if i + 1 < len(args) else "") for i, word in enumerate(args[:index])
+                       if word.text.startswith("-I")), None) or next((word.text.partition("=")[2] or "{}" for word in args[:index]
+                                                                      if word.text.startswith(("--replace", "-i"))), None)
         inner = args[index:]
         if not inner:
             return cwd
 
-        inner_name = os.path.basename(inner[0].text)
+        last = inner                                         # what is run in the end, behind `env`, `uv run` and the like
+        while last and not self.text:
+            inner_name, rest = os.path.basename(last[0].text), last[1:]
+            if holder and holder in last[0].text:
+                self.unresolve("exec", "xargs puts in what it runs from standard input")
+            wraps, runs = inner_name in WRAPPERS_WITH_OPTIONS, inner_name in RUNNERS
+            if inner_name == "command" and rest and rest[0].text in ("-v", "-V") or any(
+                    word.text in ("--help", "-h", "--version") for word in rest):
+                break
+            if runs and rest and rest[-1].text == "run" or (wraps or runs or XARGS_INSTALLERS.match(inner_name)) and all(
+                    word.text.startswith("-") for word in rest):
+                self.unresolve("exec", "xargs of `%s`: what it runs comes from standard input" % inner_name)
+            if inner_name == "flock":
+                self.unresolve("exec", "xargs of `flock`: what it runs is not read")
+            if not wraps and not runs:
+                break
+            last = self.strip_wrapper(inner_name, rest) if wraps else self.strip_runner(inner_name, rest, cwd)[0]
+        inner_name = os.path.basename((last or inner)[0].text)
         supplies_targets = (
             inner_name in DELETERS or inner_name in CREATORS or inner_name in MODIFIERS or inner_name in COPIERS
             or inner_name in IN_PLACE_COMPRESSORS or inner_name in EDITORS or inner_name in ("tee", "sed", "perl", "truncate", "git", "dd")
