@@ -1161,6 +1161,18 @@ class AnotherAgents(Delivered):
                 self.look(NOW + 33 * 24 * 60 * MIN + n * LOOK)
             self.assertEqual(len(self.letters()), 2)
 
+    def test_a_title_known_to_be_free_of_secrets_stays_in_the_notice_when_a_secret_file_cannot_be_read(self):
+        import outgoing
+        self.task()
+        self.look()
+        self.turn(NOW + 1)
+        self.says("refuse", "d1", "--why", "it names no page", kind="vault")
+        with self.D.record(self.config()) as got:
+            got["deliveries"]["d1"].update(state="refused")
+            with mock.patch.object(outgoing, "_known", lambda config: [("/x/.env", None)]):
+                (item,) = self.D._held_documents(self.config(), got)
+        self.assertIn("Close the shop at nine", item["what"])
+
     def test_the_rooms_are_searched_for_secrets_once_a_look_and_only_for_what_is_told(self):
         import outgoing
         for n in range(4):

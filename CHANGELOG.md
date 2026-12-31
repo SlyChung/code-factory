@@ -371,7 +371,7 @@ anywhere else.
   question, a gap raised to him, an open question of the vault's that no default settles, a document from someone else. It
   says what is wanted and why, what it holds up, the choices with the asker's default, and where to answer. One settled
   within two minutes never goes up. With no tracker, all of it goes to his mailbox.
-- **A line of progress once a day, and when a goal or a phase finishes:** what finished, what is under way, what is next, and the
+- **A line of progress once a day, and when a goal or a phase finishes:** what finished, each library new to the project with who asked and why, what is under way, what is next, and the
   phase's figures from the board. None without a tracker.
 - **A new type of agent, `desk`, words them** (`agents/desk/`). A factory has one when its `factory.toml` names it, like the
   millwright. The kit starts it when there is something to word, on the cheapest model, and stops it after; it has no mail

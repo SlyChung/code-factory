@@ -64,7 +64,7 @@ class Refused(Exception):
 
 # ---------------------------------------------------------------- the record
 #
-# {"items": {key: {digest, raised, said: {title, text, by}, posted}}, "told": {goals, phases, tasks, day}, "line": {key, raised},
+# {"items": {key: {digest, raised, said: {title, text, by}, posted}}, "told": {goals, phases, tasks, libraries, day}, "line": {key, raised},
 #  "session": {since}, "idle": when, "left": when, "deliveries": {id: ...}, "n": the last delivery's number}
 
 def path(config):
@@ -163,10 +163,14 @@ def _held_documents(config, got, inside=False):
         d["fits"][text] = not why
         return not why
     told = {did: d for did, d in got["deliveries"].items() if d["state"] in ("held", "unread", "unclosed") or d["state"] == "refused" and not d.get("said")}
-    if told and tracker._delivers(config):
-        with outgoing.one_look():
-            return [i for did, d in told.items() for i in _held(config, did, d, fits)]
-    return []
+    new = [(d, text) for did, d in got["deliveries"].items() if did not in told and d["state"] not in ("closed", "gone", "declined", "replaced")
+           for text in (d["title"] or "", d["by"]) if text is not None and text not in (d.get("fits") or {})]      # judged once before there is anything to tell
+    if not tracker._delivers(config):
+        return []
+    with outgoing.one_look():
+        for d, text in new:
+            fits(d, text)
+        return [i for did, d in told.items() for i in _held(config, did, d, fits)]
 
 
 def _held(config, did, d, fits):
@@ -277,13 +281,21 @@ def _undone(rec, got):
     """What is open again is told of once more when it ends: taken off what the last lines told."""
     ids, now = standing(rec, {})["ids"], rec.known().now
     for told in (got.get("told"), (got.get("before") or {}).get("told")):
-        for k in ids if told else ():
+        for k in ("goals", "phases", "tasks") if told else ():
             told[k] = [x for x in told.get(k) or [] if (x if k == "phases" else now(x)) in ids[k]]
 
 
-def standing(rec, told):
+def _news(config):
+    """The libraries new to the project's list (part 2): [(a name for each, what the owner is told of it)]."""
+    import versions
+    return [("%s %s" % (n["order"], n["library"]), "%s %s (asked for by %s: %s)" % (
+        n["library"], n["version"], n.get("by") or "the owner", (_short(_one_line(n.get("why"))) or "no reason given").rstrip(" .")))
+            for n in versions.news(config) if all(isinstance(n.get(k), str) for k in ("order", "library", "version"))]
+
+
+def standing(rec, told, news=()):
     """The board's own figures: {goals finished, phases closed, tasks done since they were last told, under way, next, the
-    open phases}, each a name with its title."""
+    open phases}, each a name with its title; and the libraries new since then."""
     import board
     import closing
     s, now = closing.of(rec), rec.known().now
@@ -314,7 +326,8 @@ def standing(rec, told):
             n, len([t for t in tasks if t in done]), len(tasks), len([g for g in goals if g in over]), len(goals)))
     named = lambda kind, some: ["%s (%s)" % (_title(kind[i]), i) for i in some]  # noqa: E731
     signed = lambda g: "" if rec.goals[g]["front"]["state"] == "accomplished" else ", which waits for your sign-off"  # noqa: E731
-    return {"ids": {"goals": over, "phases": shut, "tasks": done},
+    return {"ids": {"goals": over, "phases": shut, "tasks": done, "libraries": [k for k, _ in news]},
+            "libraries": [what for k, what in news if k not in told.get("libraries", [k for k, _ in news])],
             "goals": ["%s%s" % (n, signed(g)) for g, n in zip([g for g in over if g not in told.get("goals", over)], named(
                 rec.goals, [g for g in over if g not in told.get("goals", over)]))],
             "closed": ["phase %s" % rec.phases[p].get("number") for p in shut if p not in told.get("phases", shut)],
@@ -328,7 +341,7 @@ def _few(some, most=5):
 
 def progress_facts(now_):
     rows = (("goals finished", now_["goals"]), ("phases closed", now_["closed"]), ("tasks finished since the last line", now_["done"]),
-            ("under way", now_["under way"]), ("next", now_["next"]), ("the phase", now_["phases"]))
+            ("libraries new to the project", now_["libraries"]), ("under way", now_["under way"]), ("next", now_["next"]), ("the phase", now_["phases"]))
     return ["%s: %s" % (k, _few(v) or "none") for k, v in rows]
 
 
@@ -338,7 +351,7 @@ def figures(now_):
 
 def progress_draft(now_):
     ended = now_["closed"] + now_["goals"] + now_["done"]
-    return " ".join("%s: %s." % (k, _few(v)) for k, v in (("Finished", ended), ("Under way", now_["under way"]), ("Next", now_["next"]))
+    return " ".join("%s: %s." % (k, _few(v)) for k, v in (("Finished", ended), ("New libraries", now_["libraries"]), ("Under way", now_["under way"]), ("Next", now_["next"]))
                     if v) or "Nothing has moved since the last line."
 
 
@@ -450,7 +463,7 @@ def _base(config, got):
 
 def _say(config, got, now_, words, now):
     """-> whether the line is taken: not while the last one is being posted."""
-    before = {"key": got["line"]["key"], "told": {k: _base(config, got).get(k) or [] for k in ("goals", "phases", "tasks")}}
+    before = {"key": got["line"]["key"], "told": {k: _base(config, got).get(k) or [] for k in ("goals", "phases", "tasks", "libraries")}}
     if not tracker.want_progress(config, got["line"]["key"], progress_line(now_, words), now):
         return False
     got["before"] = before
@@ -581,7 +594,7 @@ def _line(config, got, late, now):
     import board
     rec = board.load(config.vault_dir)
     _undone(rec, got)
-    now_ = standing(rec, got.get("told") or {})
+    now_ = standing(rec, got.get("told") or {}, _news(config))
     key = _line_due(config, got, now_, now)
     if key is None:
         got.pop("line", None)
@@ -589,7 +602,7 @@ def _line(config, got, late, now):
         got["line"] = {"key": key, "raised": (got.get("line") or {}).get("raised", now)}
     if not got.get("line") or not late(got["line"]["raised"]):
         return []
-    now_ = standing(board.load(config.vault_dir), _base(config, got))
+    now_ = standing(board.load(config.vault_dir), _base(config, got), _news(config))
     if not _say(config, got, now_, progress_draft(now_), now):
         return []
     return [("desk", "the line of progress said in the kit's own words")]
@@ -1320,7 +1333,7 @@ def show(config, now):
         if got.get("line") and not any("question" in kinds for kinds, _ in broke):
             base = _base(config, got)
             with contextlib.suppress(Exception):          # said below, and the watcher's to report
-                got["line"].update(shown=standing(board.load(config.vault_dir), base), base=base)
+                got["line"].update(shown=standing(board.load(config.vault_dir), base, _news(config)), base=base)
         return shown(config, got)
 
 
@@ -1343,7 +1356,7 @@ def shown(config, got):
             "  say it: factory desk notice %s --title \"...\" --text \"...\"" % _word(item["name"]), ""]
     if got.get("line") and not any("question" in kinds for kinds, _ in broke):
         try:
-            now_ = got["line"].get("shown") or standing(board.load(config.vault_dir), got["told"])
+            now_ = got["line"].get("shown") or standing(board.load(config.vault_dir), got["told"], _news(config))
             out += ["the line of progress"] + ["  " + l for l in progress_facts(now_)] + ["  say it: factory desk progress --text \"...\"", ""]
         except Exception as problem:
             out += ["not read just now (%s): the line of progress" % type(problem).__name__, ""]

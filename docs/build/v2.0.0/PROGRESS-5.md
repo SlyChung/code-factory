@@ -425,3 +425,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   none where no document waits to be told of (`outgoing.one_look`). 1 new test, failing on the code before (8 walks for none told, 14
   for three). Desk 73, deliveries 125, tracker 195, all passed. PR 83's full run at 541911fb: 11,578 run, 11,573 passed, 0 failed, 5
   skipped by name, as before.
+- 2026-12-31 K2 and K4, the third review of that merge: 2 findings, both real and fixed. A delivery's title and poster are judged once
+  before there is anything to tell of it, so a secret file that cannot be read later takes no title out of a notice; and a library
+  new to the project is in the next line of progress, with who asked and why, as part 2's brief says (its record had no reader).
+  3 new tests, each failing on the code before. Desk 75, deliveries 126, halt clocks 16, all passed.

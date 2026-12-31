@@ -483,8 +483,8 @@ K2, one set of versions:
 - **A declaration names a library and leaves its version to the list.** A pinned version makes each change need two steps.
 - **One Python for the product,** `naming.python`. A repository still declares the one it needs, and `factory check` names it where
   that is another.
-- **The day's news has no place in the kit yet.** `factory versions` shows what is new today, from a record the front desk (part 5) can
-  carry.
+- **A library new to the list is told of in the day's line of progress** (part 5, on the owner's tracker), with who asked and why, and
+  `factory versions` shows what is new today; with no tracker that is the one place.
 - **Until the first environments are built the list may be written by hand,** for a project that starts with libraries.
 
 K3, a space's page:

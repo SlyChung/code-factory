@@ -784,6 +784,35 @@ class Progress(Desk):
         self.turn(NOW + 26 * HOUR + MIN)
         self.assertEqual(len(self.far.lines), 2, "the next day's, in the kit's words")
 
+    def test_a_library_new_to_the_project_is_in_the_days_line_once(self):
+        import versions
+        def new(name, at):
+            os.makedirs(os.path.dirname(versions.news_path(self.config())), exist_ok=True)
+            with open(versions.news_path(self.config()), "a") as h:
+                h.write(json.dumps({"t": at, "library": name, "version": "1.0", "by": "builders", "why": "The clock\nneeds it.", "order": "wo7-gears", "rooms": ["builders"]}) + "\n")
+        new("cogs", NOW - HOUR)
+        self.turn()
+        new("gears", NOW + 1)
+        self.turn(NOW + HOUR)
+        self.assertIn("libraries new to the project: gears 1.0 (asked for by builders: The clock needs it)\n", self.says("jobs"))
+        self.turn(NOW + 2 * HOUR + MIN)
+        self.assertEqual(len(self.far.lines), 1)
+        self.assertIn("New libraries: gears 1.0 (asked for by builders: The clock needs it).", self.far.lines[0])
+        self.turn(NOW + 25 * HOUR)
+        self.assertIn("libraries new to the project: none", self.says("jobs"))
+
+    def test_a_library_told_in_a_line_that_never_went_out_is_in_the_next(self):
+        import versions
+        self.turn()
+        os.makedirs(os.path.dirname(versions.news_path(self.config())), exist_ok=True)
+        with open(versions.news_path(self.config()), "a") as h:
+            h.write(json.dumps({"t": NOW + 1, "library": "gears", "version": "1.0", "by": "builders", "why": "x", "order": "wo7-gears", "rooms": []}) + "\n{\"t\": 1}\n")
+        self.turn(NOW + HOUR)
+        self.turn(NOW + 2 * HOUR + MIN, post=False)
+        self.turn(NOW + 25 * HOUR, post=False)
+        self.turn(NOW + 26 * HOUR + MIN)
+        self.assertEqual([("gears 1.0" in line) for line in self.far.lines], [True])
+
     def test_a_line_that_waits_past_midnight_goes_out_yet(self):
         self.settings(rest='\n[desk]\nday_line = "23:30"\n')
         self.turn()
