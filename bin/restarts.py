@@ -489,6 +489,8 @@ def named_environment(env):
 def no_environment(config, stem):
     """v2.0.0 (part 2): why there is nothing to start an agent on, or None. What is lacking is built by a process of its own (BUILDS): a build
     takes longer than a start may. What fails here is said of this agent alone: the others start."""
+    if stem not in config.agents:              # retired since it was asked for: factory-up says so
+        return None
     env = config.agents[stem]["env"]
     if env != "auto":
         return None if env in ("", "-") else no_conda() or named_environment(env)
