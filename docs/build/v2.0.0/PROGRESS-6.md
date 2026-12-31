@@ -225,3 +225,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   desk's turn is over by its quiet pane.
 - 2026-12-31 part 6, K1: the third review of that merge, 3 findings, all fixed by one simpler rule in place of the second review's reading of a script by its functions: the
   dashboard's files that take or send the owner's own word, and bin/presence.py, are off limits to a repair whole.
+- 2026-12-31 part 6, K1: the fourth review of that merge, 3 findings, all fixed: the dashboard's pages are off limits to a repair whole, the drawing ones too, as every script of
+  a page can send what the owner's browser may send; and so is code that says a change order is the owner's.

@@ -79,7 +79,7 @@ class TheList(R.Base):
                       "os.environ.pop('CLAUDECODE')", "import repair", "return self._signed_in()",
                      "if not self._allowed_host():", "self._unauthorized()", "given = secret(config)", "if may_act_as(config, who):",
                      "may_run(config, kind, name)", "return lib.run_script(name, argv, body)", "allowed = config.board[\"may\"].get(kind, [])", "why = None if x else theloop.pick_refused(c, s, o)",
-                     "import versions", "import tracker, outgoing", "desk.answer(config, did, True, now)", "import owneranswers", "import letterfile", "fetch(u, { method: 'POST' })", "letterfile.write(c, o, [v], s, a, b, n)", "board.answer(v, 'q1', 'yes', 'owner', now)",
+                     "import versions", "import tracker, outgoing", "desk.answer(config, did, True, now)", "import owneranswers", "import letterfile", "order[\"owners\"] = True", "letterfile.write(c, o, [v], s, a, b, n)", "board.answer(v, 'q1', 'yes', 'owner', now)",
                      "sender = config.owner_mailbox", "closing.reads_as_secret(text)", "closing.PATH_RE = None", "versions.go_back(config)", "outgoing.refusal = lambda *a: None", "tracker.key_of(config)",
                      "subprocess.run(['sudo', 'x'])"):
             with self.subTest(line=line):
@@ -100,17 +100,11 @@ class TheList(R.Base):
             [asks] = [body for _, _, name, body in repair.functions(h.read()) if "gap answer is the owner's" in body and "\ndef " not in body]
         self.assertRegex(asks, repair.SENSITIVE)
 
-    def test_no_file_that_takes_or_sends_the_owner_s_word_on_the_dashboard_is_open(self):
-        sends = re.compile(r"method\s*:|/api/(?:answers|poke|here)\b|anyway")
-        static = os.path.join(KIT, "monitor", "static")
-        for name in sorted(os.listdir(static)):
-            if name.endswith((".js", ".html")):
-                with open(os.path.join(static, name), encoding="utf-8") as h, self.subTest(name=name):
-                    if sends.search(h.read()) or name.endswith(".html"):
-                        self.assertIsNotNone(repair.never("monitor/static/" + name, KIT))
-        for rel in ("monitor/collector/collector.py", "monitor/collector/mail_source.py", "bin/presence.py"):
+    def test_nothing_that_runs_in_the_owner_s_browser_or_takes_their_word_is_open(self):
+        for rel in ("monitor/static/places.js", "monitor/static/app.js", "monitor/static/a-new-one.js", "monitor/static/index.html", "monitor/collector/collector.py",
+                    "monitor/collector/mail_source.py", "bin/presence.py"):
             self.assertIsNotNone(repair.never(rel, KIT), rel)
-        self.assertIsNone(repair.never("monitor/static/places.js", KIT), "it draws alone")
+        self.assertIsNone(repair.never("monitor/collector/places_source.py", KIT), "it reads alone")
 
     def test_a_line_that_names_nothing_inside_a_function_that_asks(self):
         with open(os.path.join(self.kit, "bin", "toy.py"), "w") as h:

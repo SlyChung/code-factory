@@ -505,8 +505,8 @@ K1, what the millwright may do:
   millwright's requests; whatever starts an agent or says who the owner is; the installer; the tracker's way out; what judges a
   repair (`run_tests.py`). In any other file a change is refused inside a function that asks the limits, the halt or who
   the owner is, one that acts in the owner's name (it says "owner", or writes a letter by itself)
-  included. The dashboard's files that take or send the owner's own word (answers, replies, pokes, devices) are off limits whole, the Board's
-  screen among them; what only draws stays open to a repair. A repair takes no line out of a test there already.
+  included. So are the dashboard's pages, whole, as they run in the owner's own browser, signed in as them,
+  and what takes the owner's word there (`monitor/collector/collector.py`). A fault there is told to kit development. A repair takes no line out of a test there already.
 - **The second reader is a subagent of the millwright's,** `repair-reader`, on opus. It is given the repair's number and nothing
   else, and files its own answer: the fence lets nobody else file it, the session that wrote the repair least of all.
 - **A repair's `undo` command is the owner's.** The millwright's way back is `factory repair report --not-fixed`, for a repair just
@@ -526,8 +526,7 @@ K1, what the millwright may do:
   may.
 - **Limits:** the kit's checks read a diff's text, so a repair could still reach a limit by a road no name shows; the second
   reader looks for that. The fence reads command text, so a program of the millwright's own that wrote the kit's files would be
-  named on Health as a change with no record, not stopped. A page's script (`.js`) is
-  looked at by its changed lines alone. On a Mac a repair's test that leaves its parents is found only by its
+  named on Health as a change with no record, not stopped. On a Mac a repair's test that leaves its parents is found only by its
   own words. The second reader's
   answer rests on a note the write fence leaves in the factory's own folder: a program that forged the note would pass too.
 - **A report to kit development is refused for the project's own names for its work** (a goal's, a task's, an order's, a requirement's, a letter's
