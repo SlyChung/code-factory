@@ -142,6 +142,22 @@ class TheSorting(Sorted):
         self.run_("sort", "suite of store", "--close", "known")
         self.assertNotIn("suite of store", self.ids())
 
+    def test_a_failure_that_is_new_asks_again_of_what_was_sorted(self):
+        done, t = takein.read(self.vault), self.a_task()
+        done["pile"].append({"id": "clock-store", "kind": "change", "title": "x", "goal": None, "space": None, "why": "waits", "requirements": ["clock-store-r1"]})
+        put(self.vault, takein.BEFORE, done)
+        git(self.vault, "commit", "-qam", "x")
+        self.run_("sort", "clock-store,clock-t4", "--close", "not wanted")
+        self.run_("sort", "clock-t3,clock-t5", "--into", t)
+        for x in done["pile"]:
+            if x["id"] != "clock-t5":
+                x["fails"] = ["clock-store-r1"]
+        put(self.vault, takein.BEFORE, done)
+        self.assertEqual(sorted(self.ids()), ["clock-store", "clock-t3"], "one closed as an older task leaves the requirement on the list by itself")
+        self.run_("sort", "clock-store", "--close", "known")
+        self.run_("sort", "clock-t3", "--into", t)
+        self.assertEqual(self.ids(), [])
+
     def test_a_record_that_cannot_be_read_is_not_taken_for_an_empty_one(self):
         put(self.vault, sorting.SORTED, "{")
         with self.assertRaises(board.Unreadable):
@@ -234,6 +250,27 @@ class WhatBecomesOfTheTask(Sorted):
         self.assertIn("(1 closed)", self.run_("sort"))
         board.change(self.vault, self.t, {"state": "open"}, "owner", 5700.0)
         self.assertIn("| `clock-t3` | The task clock-t3 | [[%s]] |" % self.t, self.text(), "it is worked again")
+
+    def test_an_older_task_says_nothing_more_once_what_took_it_up_is_done(self):
+        import specreqs
+        done, rid, spec = takein.read(self.vault), "clock-store-r1", specreqs.read(self.vault)
+        done["requirements"][rid] = {"state": "proven", "by": [], "tests": ["t.py::a"], "commits": [], "says": specreqs.digest(spec[rid])}
+        takein.beside(done["requirements"][rid], ["clock-t3"], None, None)
+        put(self.vault, takein.BEFORE, done)
+        say = lambda: specreqs.show(board.load(self.vault), rid, spec, vault=self.vault)[0]          # noqa: E731
+        self.assertIn("not proven: clock-t3 says otherwise", say())
+        with mock.patch.object(closing.Standing, "done", lambda st, task: task == self.t):
+            self.assertEqual(say(), "%s · proven" % rid)
+
+    def test_a_change_the_vault_took_out_is_no_reason_any_more(self):
+        import specreqs
+        done, rid, spec = takein.read(self.vault), "clock-store-r1", specreqs.read(self.vault)
+        done["requirements"][rid] = {"state": "not proven", "why": takein.UNBUILT, "by": [], "tests": [], "commits": [], "says": "another", "waits": True, "open": []}
+        put(self.vault, takein.BEFORE, done)
+        self.assertEqual(specreqs.taken_in(self.vault, rid, spec[rid])["state"], specreqs.SINCE)
+        done["requirements"][rid]["says"] = specreqs.digest(spec[rid])
+        put(self.vault, takein.BEFORE, done)
+        self.assertIn(takein.UNBUILT, specreqs.taken_in(self.vault, rid, spec[rid])["state"])
 
     def test_a_renaming_reaches_the_record_and_the_page_of_it(self):
         board.change(self.vault, self.t, {"owner": "planner"}, "planner", 5600.0)

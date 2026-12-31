@@ -344,14 +344,38 @@ class TheSuites(K.Base):
                             self.assertTrue(takein.set_aside(done, set()))
                             self.assertEqual(json.dumps(done, sort_keys=True), held)
 
+    def test_what_a_held_suite_did_not_come_to_is_one_thing_beside_an_older_task_too(self):
+        for beside in (True, False):
+            r = {"by": [], "tests": [], "commits": [], "state": "proven"}
+            pile = [{"id": "clock-t3", "kind": "task", "title": "x", "goal": None, "space": None, "why": "unfinished", "requirements": ["alpha-r1"]}] if beside else []
+            if beside:
+                takein.beside(r, ["clock-t3"], None, None)
+            done, r, _ = self.judged(r, {}, pile)
+            done["suites"]["store"].update(tests={}, exit=None, ended=False, held="its folder is on wip", tagged={"alpha-r1": ["t.py::a"]})
+            done["pile"] = pile
+            if beside:
+                r["free"].update(state="proven")
+                r["free"].pop("why", None), r["free"].update(item=None)
+            else:
+                r.update(state="proven")
+            takein.judge(self.config(""), done)
+            if beside:
+                self.assertEqual([x["requirements"] for x in done["pile"]], [["alpha-r1"], []])
+                takein.set_aside(done, {"task clock-t3"})
+            self.assertEqual([(x["id"], x["requirements"]) for x in done["pile"]][beside:], [("suite of store", ["alpha-r1"])])
+            if beside:
+                takein.set_aside(done, set())
+                self.assertEqual([x["requirements"] for x in done["pile"]], [["alpha-r1"], []])
+
     def test_a_computed_tag_is_read_from_the_run(self):
         done, r, _ = self.judged({"by": [], "tests": [], "commits": [], "state": "not proven", "why": takein.NO_TEST, "open": []}, {}, proves={"clock-t3-r1": ["alpha-r1"]})
         self.assertEqual(r["state"], "not proven")
         done["suites"]["store"]["tests"]["t.py::b"] = {"how": "passed", "tags": ["clock-t3-r1"]}
         takein.judge(self.config(""), done)
         self.assertEqual(r["state"], "proven")
-        self.older(**self.BUILT)
-        self.assertEqual(self.intake().proves["clock-t2-r1"], ["clock-store-r1", "clock-store-r2"])
+        self.older(tasks=self.BUILT["tasks"] + [task("clock-t3", "clock-g1", reqs=[("Three.", ["clock-store-r3"])])], more=self.BUILT["more"])
+        proves = self.intake().proves
+        self.assertEqual((proves["clock-t3-r1"], "clock-t2-r1" in proves), (["clock-store-r3"], False), "what stands on the page of old tags is the page's to say")
 
     def test_the_vault_has_one_letter_of_what_only_it_can_settle(self):
         import repair

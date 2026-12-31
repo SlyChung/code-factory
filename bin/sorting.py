@@ -58,6 +58,8 @@ def _settled(item, got):
     s = got["items"].get(key(item))
     if s is None or item["kind"] in LIVE and s.get("said") != says(item):
         return None
+    if (item["kind"] == "change" or "to" in s) and not set(item.get("fails") or []) <= set(s.get("fails") or []):
+        return None                               # one closed as an older task leaves them on the list by themselves (takein.set_aside)
     return None if item["kind"] == "suite" and not set(item["requirements"]) <= set(s.get("about") or []) else s
 
 
@@ -150,7 +152,7 @@ def settle(vault, words, who, now, into=(), close=None):
             writes.append(("tasks", task))
         how = {"to": tasks} if tasks else {"closed": " ".join(close.split())}
         for x in items:
-            got["items"][key(x)] = dict(how, at=now, by=who, said=says(x), **({"about": x["requirements"]} if x["kind"] == "suite" else {}))
+            got["items"][key(x)] = dict(how, at=now, by=who, said=says(x), **({"about": x["requirements"]} if x["kind"] == "suite" else {"fails": x["fails"]} if x.get("fails") else {}))
         again = takein.set_aside(done, closed_keys(rec, got))
         n = len(left(vault, done, got))
         _write(vault, rec, done, got, writes, who, now, "sort", {"items": [key(x) for x in items], **how, "left": n}, again)
@@ -185,6 +187,13 @@ def back(vault, word, why, who, now):
         n = len(left(vault, done, got))
         _write(vault, rec, done, got, writes, who, now, "sort back", {"items": [key(x)], "left": n}, again)
         return ["%s is to be sorted again; %d left. It was: %s" % (x["id"], n, said(rec, was))]
+
+
+def worked(vault, rec, tasks):
+    """Whether each of these older tasks was sorted, and what took it up is done."""
+    import closing
+    got, st = read(vault)["items"], closing.of(rec)
+    return all("task " + t in got and all(st.done(n) for n in where(rec, got["task " + t])[0]) for t in tasks)
 
 
 def closed_keys(rec, got):

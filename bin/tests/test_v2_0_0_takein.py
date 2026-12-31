@@ -673,6 +673,37 @@ class WhatIsSorted(Base):
         self.assertEqual((one["state"], one["changed"]), ("not proven", takein.UNBUILT))
         self.assertEqual((two["state"], two.get("changed")), ("proven", None))
 
+    def test_a_change_in_prose_is_of_the_neighbour_too_that_no_task_names(self):
+        put(self.old, "Specs/The Clock.md", SPEC.replace("state:: built · tasks:: [[clock-t2]]", "state:: pending · tasks:: [[clock-t2]]").replace(
+            "The store commits once.", "The store commits once.\n\n> [!pending] change order two-a-day\n> The store posts a checkpoint too."))
+        third = task("clock-t3", "clock-g1", state="ready", reqs=[("Two.", ["clock-store-r1"])])
+        got, pile = self.pile(tasks=self.BUILT["tasks"] + [third], more=self.BUILT["more"])          # it builds that section
+        for n in (1, 2):
+            r = got.requirements["clock-store-r%d" % n]
+            self.assertEqual((r["state"], r["why"], r["free"]["changed"], r["free"]["item"]), ("not proven", "clock-t3 says otherwise", takein.UNBUILT, takein.UNBUILT))
+        self.assertNotIn("clock-store", pile)
+        third["front"]["builds"] = []
+        shutil.rmtree(os.path.join(self.old, "Board", "record", "tasks"))
+        got, pile = self.pile(tasks=self.BUILT["tasks"] + [third], more=self.BUILT["more"])
+        self.assertEqual(got.requirements["clock-store-r1"]["free"]["changed"], takein.UNBUILT)
+        self.assertEqual((got.requirements["clock-store-r2"]["state"], got.requirements["clock-store-r2"]["why"]), ("not proven", takein.UNBUILT))
+        self.assertNotIn("clock-store-r1", pile["clock-store"]["requirements"])
+        self.assertIn("clock-store-r2", pile["clock-store"]["requirements"])
+
+    def test_an_intake_that_goes_on_with_the_commit_it_joined_reads_no_later_words(self):
+        self.older(**self.BUILT)
+        first = takein.head(self.old)
+        put(self.old, "Specs/The Clock.md", SPEC.replace("one commit", "two commits"))
+        git(self.old, "commit", "-qam", "reworded")
+        put(self.old, "Specs/New.md", "# New\n")
+        config = self.config()
+        with mock.patch.object(takein, "_joined", side_effect=[first] + [None] * 9):
+            said = takein.take(config, self.old)
+        done = takein.read(config.vault_dir)
+        self.assertEqual((done["from"]["commit"], done["by_hand"], done["gone"], done["lost"]), (first, [], [], []))
+        self.assertIn("the older vault has changed since: what came later is not here", said)
+        self.assertEqual(done["requirements"]["clock-store-r1"]["state"], "proven")
+
     def test_a_change_that_is_built_and_not_folded_in_yet(self):
         put(self.old, "Specs/The Clock.md", SPEC.replace("state:: built · tasks:: [[clock-t2]]", "state:: pending · tasks:: [[clock-t2]], [[clock-t3]]").replace(
             "The store commits once.", "The store commits once.\n\n> [!pending] [[clock-t3]]\n> Changed, clock-store-r1, to read:\n> - When a tick has observations, the "

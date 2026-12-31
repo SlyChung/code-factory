@@ -41,6 +41,7 @@ REQ_ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*-r[0-9]+")
 OLD_TAGS = "Board/Old tags.md"                            # K5: tests written before this factory, by the tags they carry
 KEPT = ("says", "said_at", "past", "was", "was_at")        # what the record keeps of a task's entry and its note does not show
 NO_ROW = "removed from the spec: its tests order retires its tests, and nothing of it is judged here"
+SINCE = "not proven since the spec changed it"
 NO_TESTS = "it had no test to retire"
 SETTLED = "  removed:: the spec drops it: " + NO_TESTS
 REMOVED = "  removed:: the spec drops it: its tests are retired"
@@ -518,17 +519,23 @@ def retired(vault):
     return {r for r in ids if record(rec, r, spec, None, before)["state"] == "removed"}
 
 
-def taken_in(vault, rid, now=None):
+def taken_in(vault, rid, now=None, rec=None):
     """What a project taken in says of a requirement no task lists (bin/takein.py), as `record` says it; None where it says nothing.
-    now: the spec's own, as it says it today."""
+    now: the spec's own, as it says it today. rec: the board, whose tasks may have done since what older ones were to."""
     import takein
     r = ((takein.read(vault) or {}).get("requirements") or {}).get(rid) if vault else None
     if r is None or now is None and (not r.get("over") or r.get("why") == takein.NO_TEST):          # a goal's: signed
         # off there, and its tests say more; else the board says how it stands
         return None
+    if rec is not None and r.get("free") and "held" not in r:
+        import sorting
+        if sorting.worked(vault, rec, r["open"]):              # the older tasks say nothing of it any more
+            r = dict({k: v for k, v in r.items() if k not in takein.STANDING}, **{k: v for k, v in r["free"].items() if k in takein.STANDING})
     state = r["state"] + (": " + r["why"] if r.get("why") else "")
     if r["state"] == "proven" and "says" in r and r["says"] != digest(now):
-        state = "not proven since the spec changed it" if digest(now) else "dropped by the spec, its tests not retired yet"
+        state = SINCE if digest(now) else "dropped by the spec, its tests not retired yet"
+    elif takein.UNBUILT in (r.get("why") or "") and now is not None and now.how is None and digest(now) not in ("", r.get("says")):
+        state = SINCE                             # the page says neither that change nor that one waits
     return {"id": rid, "state": state, "tests": r["tests"], "tasks": [], "open": [], "orders": [],
             "commit": ", ".join(r["commits"]) or None}
 
@@ -553,7 +560,7 @@ def stands_now(rec, vault, rid, spec, conf=None, before=()):
     """`record`, or what a project taken in says where the board has nothing of its own to say."""
     got = record(rec, rid, spec, conf, before)
     if got is None or left_all(rec, got):
-        came = taken_in(vault, rid, spec.get(rid))
+        came = taken_in(vault, rid, spec.get(rid), rec)
         return got if came is None else dict(came, tasks=got["tasks"]) if got else came
     return got
 
