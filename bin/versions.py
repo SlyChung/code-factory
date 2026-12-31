@@ -934,7 +934,8 @@ def suite(config, name, env, log, minutes):
                 raise Waits(str(problem)) from None
             with held:
                 code = _run(["bash", "-c", s["test"]], log, cwd=copy, timeout=minutes * 60,
-                            env=dict(copies.surroundings(dict(c, slot=slot), scratch, surroundings(config, env)), PWD=copy))
+                            env=dict(copies.surroundings(dict(c, slot=slot), scratch, surroundings(config, env)), PWD=copy,
+                                     PYTHONPATH=copies.PLUGIN))         # the kit's own plugin, which its pages name
         if code:                                         # before the copy goes, and the room it took is there again
             filled_up(log, tempfile.gettempdir(), envs_dir(config))
     if code == 124:

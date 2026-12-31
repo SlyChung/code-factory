@@ -181,10 +181,10 @@ def _allowed(path, allows):
     return any(inspections._under(path, a) for a in allows)          # written as `strict` writes them
 
 
-def _brought(where, before, after):
-    """[(path, blob, commit)] of every file each commit after `before`, to `after`, has otherwise than each commit it came from: what one adds
+def _brought(where, since, after):
+    """[(path, blob, commit)] of every file each commit to `after`, without `since`, has otherwise than each commit it came from: what one adds
     and the next takes out is in the history too, and one file's contents under two names are two. The newest commit first."""
-    got = copies.git(where, "-c", "log.showSignature=false", "log", "-c", "--raw", "--no-renames", "--no-abbrev", "-z", "--format=%H", after, "^" + before)
+    got = copies.git(where, "-c", "log.showSignature=false", "log", "-c", "--raw", "--no-renames", "--no-abbrev", "-z", "--format=%H", after, "--not", *since)
     if got.returncode:
         raise Waits("git cannot list what would be merged: %s" % got.stderr.strip()[-200:])
     out, sha, words = [], None, iter(got.stdout.split("\0"))
@@ -219,18 +219,13 @@ def _committed(config, path, space, before):
     return b""
 
 
+NOTHING = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"          # the tree with no file in it, which git knows without having it
+
+
 def scan(config, space, where, before, after):
     """[(place, kind)]: what the commits after `before`, to `after`, would bring into git that must not be there. What cannot be read is no
     pass: raises Waits."""
-    import never_served
     import outgoing
-    allows, new = config.spaces[space]["scan_allows"], {}
-    for path, blob, sha in _brought(where, before, after):
-        new[path, blob] = sha                         # the oldest commit that has it so
-    sizes = _cat(where, "--batch-check=%(objecttype) %(objectsize)", input="".join(b + "\n" for _, b in new).encode()).decode().splitlines()
-    if len(sizes) != len(new) or not all(s.startswith("blob ") for s in sizes):
-        raise Waits("git cannot read every file that would be merged")
-    blobs = sorted((path, blob, int(s.split()[1]), sha) for ((path, blob), sha), s in zip(new.items(), sizes))
     known = set()
     for path in [p for p, near in outgoing.secret_files(config).items() if near]:
         try:
@@ -242,6 +237,31 @@ def scan(config, space, where, before, after):
             raise Waits("one of the factory's own files of secrets, %s, cannot be read, so nothing shows its values are not in the work: %s" % (
                 path, type(problem).__name__))
     shapes = re.compile(b"|".join([KEY_RE.pattern] + [rb"(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])" % re.escape(v) for v in sorted(known)]))
+    return _scan_in(where, before, after, [before], shapes, config.spaces[space]["scan_allows"], "")
+
+
+def _moved_on(where, before, after):
+    """[(path, the commit before or None, the commit after)] of each submodule that is at another commit after than before."""
+    out = []
+    words = copies.git(where, "diff", "--raw", "--no-renames", "--no-abbrev", "-z", before, after).stdout.split("\0")
+    for n in range(0, len(words) - 1, 2):
+        modes = words[n].lstrip(":").split(" ")
+        if modes[1] == "160000":
+            out.append((words[n + 1], modes[2] if modes[0] == "160000" else None, modes[3]))
+    return out
+
+
+def _scan_in(where, before, after, since, shapes, allows, top):
+    """scan(), in one repository, and in each submodule there that moves on. top: where it is in the space."""
+    import never_served
+    import outgoing
+    new = {}
+    for path, blob, sha in _brought(where, since, after):
+        new[path, blob] = sha                         # the oldest commit that has it so
+    sizes = _cat(where, "--batch-check=%(objecttype) %(objectsize)", input="".join(b + "\n" for _, b in new).encode()).decode().splitlines()
+    if len(sizes) != len(new) or not all(s.startswith("blob ") for s in sizes):
+        raise Waits("git cannot read every file that would be merged")
+    blobs = sorted((path, blob, int(s.split()[1]), sha) for ((path, blob), sha), s in zip(new.items(), sizes))
 
     def held(path):
         """The file the branch has there: (its blob, its size), or (None, 0): a folder or a submodule is none."""
@@ -263,12 +283,12 @@ def scan(config, space, where, before, after):
         return "a file of data, by its name" if any(fnmatch.fnmatchcase(name, p) for p in DATA_NAMES) else None
 
     out = []
-    for sha in copies.git(where, "rev-list", after, "^" + before).stdout.split():
+    for sha in copies.git(where, "rev-list", after, "--not", *since).stdout.split():
         text = _cat(where, "commit", sha, stdin=subprocess.DEVNULL).partition(b"\n\n")[2]           # what it says, not whose it is
         if shapes.search(text):
-            out.append(("the message of commit %s" % sha[:12], "a key, or a value of one of the factory's secret files"))
+            out.append(("the message of commit %s%s" % (sha[:12], " in " + top.rstrip("/") if top else ""), "a key, or a value of one of the factory's secret files"))
     for path, blob, size, sha in blobs:
-        if _allowed(path, allows):
+        if _allowed(top + path, allows):
             continue
         had, was = held(path)                         # what the branch holds there already is not this order's to answer for
         kind = place = None
@@ -292,7 +312,13 @@ def scan(config, space, where, before, after):
                     kind = "a key, by its shape" if KEY_RE.fullmatch(m.group()) else "a value of one of the factory's secret files"
         if kind:
             path += place or ""
-            out.append(("%s (commit %s)" % (path, sha[:12]), kind))
+            out.append(("%s%s (commit %s)" % (top, path, sha[:12]), kind))
+    for path, had, has in _moved_on(where, before, after):            # what no remote of its own has yet is the order's, and goes into the space's
+        lib = os.path.join(where, path)
+        if path not in copies.submodule_paths(where) or copies.commit(lib, has) is None:
+            raise WaitsAlone("the submodule %s is not in its copy at the commit it is moved to, so what that holds cannot be scanned" % (top + path))
+        had = had if had and copies.commit(lib, had) else None
+        out += _scan_in(lib, had or NOTHING, has, [had] * bool(had) + ["--remotes"], shapes, allows, top + path + "/")
     return out
 
 
@@ -390,6 +416,27 @@ def _clean_submodules(at, how):
             how, " ".join(shlex.quote("--exclude=" + n) for n in outgoing.ENV_FILES)))
 
 
+PENDING = "pending-requirements.txt"                  # testing/factory_req.py's list: every tests order adds to it, every code order takes from it
+
+
+def _pending_too(at):
+    """A merge that stopped over the pending list alone is ended with what both sides made of it: the lines of each, without those either took
+    out. -> whether it is. Not where both changed the line of one requirement."""
+    if copies.git(at, "diff", "--name-only", "--diff-filter=U", "-z").stdout.split("\0") != [PENDING, ""]:
+        return False
+    sides = [copies.raw(at, "cat-file", "blob", ":%d:%s" % (n, PENDING)) for n in (1, 2, 3)]
+    if any(s.returncode for s in sides[1:]):         # one of them took the list away
+        return False
+    base, theirs, ours = [s.stdout.decode(errors="surrogateescape").splitlines() if s.returncode == 0 else [] for s in sides]          # the branch's first
+    lines = [l for l in ours if l in theirs or l not in base or not l.strip()] + [l for l in theirs if l.strip() and l not in base and l not in ours]
+    ids = [l.split()[0] for l in lines if l.strip() and not l.lstrip().startswith("#")]
+    if len(set(ids)) != len(ids):
+        return False
+    with open(os.path.join(at, PENDING), "w", encoding="utf-8", errors="surrogateescape", newline="") as h:
+        h.write("".join(l + "\n" for l in lines))
+    return not copies.git(at, "add", "-f", "--", PENDING).returncode and not copies.git(at, *ME, "commit", "-q", "--no-edit", "--no-verify").returncode
+
+
 def _bring_in(config, space, o, at, tip):
     """1. The space's branch brought into the copy. -> the commit that would be merged."""
     s = config.spaces[space]
@@ -399,7 +446,7 @@ def _bring_in(config, space, o, at, tip):
     if copies.git(at, "merge-base", "--is-ancestor", here, tip).returncode == 0:
         return tip                                   # all of it is there already: nothing to merge, and nothing a suite could say of it
     got = copies.git(at, *ME, "merge", "-q", "--no-edit", "--no-ff", "--no-verify", "-m", "Merge %s into %s" % (s["branch"], o["copy"]["name"]), tip)
-    if got.returncode:
+    if got.returncode and not _pending_too(at):
         both = copies.git(at, "diff", "--name-only", "--diff-filter=U").stdout.split()
         copies.git(at, "merge", "--abort")
         if copies.git(at, "merge-base", tip, here).returncode == 1:

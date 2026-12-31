@@ -379,6 +379,23 @@ class Runs(Space):
                 t.join()
         self.assertEqual(len(sent), 1)
 
+    def test_two_orders_that_change_the_pending_list(self):
+        def listed(*orders):
+            """Two orders at once, each with its own list. -> (what became of the second, the list on the branch)"""
+            both = [(self.picked("change-%s" % "abcdefgh"[len(self.seen) + n]), text) for n, text in enumerate(orders)]
+            self.seen += both
+            for n, (oid, text) in enumerate(both):
+                self.confirmed(oid, {"pending-requirements.txt": text}, now=NOW + n)
+            said = dict(self.merge(NOW + 5))
+            self.assertEqual(said[both[0][0]], "merged")
+            return said[both[1][0]], git(self.repo, "show", "main:pending-requirements.txt")
+        self.seen = []
+        self.assertEqual(listed("t1-r1\n", "t2-r1\nt3-r1\n"), ("merged", "t1-r1\nt2-r1\nt3-r1"))
+        self.assertEqual(listed("t2-r1\nt3-r1\n", "# later\nt1-r1\nt3-r1\n"), ("merged", "t3-r1\n# later"))
+        said, now = listed("t3-r1 tests/a.py\n", "t3-r1 tests/b.py\n")
+        self.assertIn("it conflicts with what main holds now, in pending-requirements.txt", said)
+        self.assertEqual(now, "t3-r1 tests/a.py")
+
     def test_a_copy_is_on_its_branch_before_the_board_says_what_was_found(self):
         a = self.picked()
         self.confirmed(a, {"notes.txt": "two\n"})

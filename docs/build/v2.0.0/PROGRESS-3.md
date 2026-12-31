@@ -161,3 +161,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   every run in a copy, the pages keep the PYTHONPATH that is there, and a run no Python of which told what it loaded says so, with the reason. The
   inspector's copy has a submodule where the order has it, and a copy given back has its submodules at its branch's. The rehearsal and the toy
   factory test with pytest and the kit's plugin (pytest 8.4.2 on their first list of versions), so that a test waiting for its code is merged.
+- 2026-12-31, K1 and K2, review 37: three findings, fixed. The suite of a library's change finds the kit's plugin. What a moved submodule brings
+  that no remote of its own has is scanned as the space's own commits are. Two orders at once that both change the pending list are merged: the
+  kit makes the one list of the two, and sends back only where both changed one requirement's line.

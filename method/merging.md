@@ -42,7 +42,7 @@ order. It ends with whether the run counts:
 Once the inspector confirms an order, the kit merges it, one at a time in each space:
 
 1. it brings the space's branch into the order's copy, where the branch has moved;
-2. it scans what would be merged for keys and for data that must not enter git;
+2. it scans what would be merged, a submodule's new commits too, for keys and for data that must not enter git;
 3. it runs the space's whole suite there, on a clean checkout, and for an order marked `contract` the suite of each space that relies on it;
 4. it moves the space's branch on to the result.
 

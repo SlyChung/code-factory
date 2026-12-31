@@ -266,6 +266,8 @@ class HalfDone(Space):
         self.space("store", "builders", test="test $COPY_PORT -gt 0 && test -n \"$COPY_NAME\" && ! python3 -c 'import clock'")          # which no environment here holds
         log = self.root + "/log"
         self.assertIsNone(versions.suite(self.config(), "store", "none", log, 1))
+        self.space("store", "builders", test="python3 -c 'import factory_req'")
+        self.assertIsNone(versions.suite(self.config(), "store", "none", log, 1), "the kit's plugin, as its pages name it")
         self.space("store", "builders", test="false")
         self.assertIn("its suite failed (exit 1)", versions.suite(self.config(), "store", "none", log, 1))
 
@@ -360,6 +362,29 @@ class Submodules(Space):
         self.assertEqual(git(self.repo + "/lib", "rev-parse", "HEAD"), two)
         c = self.picked("a-third-thing")
         self.assertTrue(os.path.isfile(self.at(c) + "/lib/two.txt"))
+
+    def test_what_a_submodule_brings_is_scanned_too(self):
+        oid = self.picked()
+        self.write(self.at(oid) + "/lib", {"conf.py": "key = '%s'\n" % ("AKIA" + "ABCDEFGHIJKLMNOP")})
+        self.bump(oid)
+        self.confirmed(oid, {"notes.txt": "two\n"})
+        self.assertIn("lib/conf.py:1 (commit ", dict(self.merge())[oid])
+        self.assertFalse(os.path.exists(self.repo + "/lib/conf.py"))
+        self.space("store", "builders", test=TESTED, scan_allows=["lib/conf.py"])
+        self.do("free", oid)
+        self.do("pick", oid)
+        self.confirmed(oid, {"more.txt": "x\n"})
+        self.assertEqual(dict(self.merge())[oid], "merged")
+
+    def test_what_a_submodule_s_own_remote_has_is_not_the_order_s(self):
+        oid = self.picked()
+        self.write(self.lib, {"conf.py": "key = '%s'\n" % ("AKIA" + "ABCDEFGHIJKLMNOP")})
+        self.commit(self.lib)
+        lib = self.at(oid) + "/lib"
+        git(lib, "-c", "protocol.file.allow=always", "fetch", "-q", self.lib, "main:refs/remotes/origin/main")
+        git(lib, "checkout", "-q", "origin/main")
+        self.confirmed(oid, {"notes.txt": "two\n"})
+        self.assertEqual(dict(self.merge())[oid], "merged")
 
     def test_the_inspector_s_copy_has_it_where_the_order_has(self):
         oid = self.picked()
