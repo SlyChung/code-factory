@@ -674,6 +674,13 @@ def _is_red(rec, x):
         x["merge"] = dict(x.get("merge") or {}, red=True)
 
 
+def _on_its_branch(config, o):
+    """The copy is its room's again: on the order's branch, and its submodules where that has them."""
+    at = copies.path(config, o)
+    copies.git(at, "checkout", "-q", "-f", o["copy"]["name"])
+    copies.submodules(at, config.spaces[o["copy"]["space"]]["dir"])
+
+
 def _back(config, o, problem, now):
     """The order goes back to its room, first on its list, or is stuck. -> what became of it."""
     import board
@@ -682,7 +689,7 @@ def _back(config, o, problem, now):
     confirmed = copies.commit(at, o["report"]["commit"])
     if result and result != confirmed and copies.commit(at, "refs/heads/" + name) == confirmed:
         copies.git(at, "branch", "-q", "-f", name, result)       # the room goes on from the merge, which was clean
-    copies.git(at, "checkout", "-q", "-f", name)
+    _on_its_branch(config, o)
     out = {}
 
     def apply(rec, x):
@@ -712,7 +719,7 @@ def _found(config, o, found, now):
         x["stuck"], x["stuck_by"] = "not merged: the scan found what must not enter git: " + what, "scan"
         x["merge"] = dict({k: v for k, v in (x.get("merge") or {}).items() if k != "red"}, kind="scan", why=what, at=now, confirmed=x["report"]["commit"],
                           untold=["- %s: %s" % f for f in found[:50]] + (["- and %d more" % (len(found) - 50)] if len(found) > 50 else []))
-    copies.git(copies.path(config, o), "checkout", "-q", "-f", o["copy"]["name"])       # first, as _back does: a copy on no branch is no copy to go on in
+    _on_its_branch(config, o)                        # first, as _back does: a copy on no branch is no copy to go on in
     board._order_change(config.vault_dir, o["id"], "kit", now, "merge back", apply)
     tell_found(config, now)
     return "stuck: " + what

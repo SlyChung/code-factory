@@ -361,6 +361,25 @@ class Submodules(Space):
         c = self.picked("a-third-thing")
         self.assertTrue(os.path.isfile(self.at(c) + "/lib/two.txt"))
 
+    def test_the_inspector_s_copy_has_it_where_the_order_has(self):
+        oid = self.picked()
+        two = self.bump(oid)
+        self.write(self.at(oid), {"notes.txt": "two\n"})
+        self.do("done", oid, "--commit", self.commit(self.at(oid)))
+        with self.copies.throwaway(self.config(), self.o(oid)) as at:
+            self.assertEqual(git(at + "/lib", "rev-parse", "HEAD"), two)
+
+    def test_an_order_sent_back_has_it_where_the_order_has(self):
+        self.space("store", "builders", test="test ! -f lib/two.txt && " + TESTED)
+        for what, files in (("one-thing", {"notes.txt": "two\n"}), ("another-thing", {"conf/.env": "A=1\n"})):
+            with self.subTest(what=what):
+                oid = self.picked(what)
+                two = self.bump(oid)
+                self.confirmed(oid, files)
+                self.assertNotIn(dict(self.merge()).get(oid), (None, "merged"))
+                self.assertEqual(git(self.at(oid) + "/lib", "rev-parse", "HEAD"), two)
+                self.assertEqual(git(self.at(oid), "status", "--porcelain"), "")
+
     def test_a_merge_killed_before_it_brought_the_submodule_in(self):
         a = self.picked()
         two = self.bump(a)

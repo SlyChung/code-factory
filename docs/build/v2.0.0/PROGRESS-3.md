@@ -157,3 +157,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31, K1 and K2, review 35: two findings, fixed. An order that covers requirements may be reported at the commit its copy began from when
   each test it names is in that commit already. Housekeeping starts whatever stands in a space's own folder, where the run has its own copy.
   Tests first: 2 of 2 failed.
+- 2026-12-31, K1 and K2, review 36: four findings, fixed. The suite command the kit's pages give is one whose run counts: `testing/` is on the path of
+  every run in a copy, the pages keep the PYTHONPATH that is there, and a run no Python of which told what it loaded says so, with the reason. The
+  inspector's copy has a submodule where the order has it, and a copy given back has its submodules at its branch's. The rehearsal and the toy
+  factory test with pytest and the kit's plugin (pytest 8.4.2 on their first list of versions), so that a test waiting for its code is merged.

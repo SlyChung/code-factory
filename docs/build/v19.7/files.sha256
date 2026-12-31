@@ -3,7 +3,7 @@
 # tests/test_v19_7_step2.py (TheGuard) compares the tree with this record, byte for byte. A later release changes a
 # file under the three folders by changing this record in the same commit.
 b3655e23a5c160989a0e0ec6fca28a738da6d4e18b04819ebcff65e439f44b20  agents/README.md
-496c5c07ae250443370f79947710a0629d89413b366f0e72bfa4b9eadd77a107  agents/component/CLAUDE.md
+9969ce7483fb0ff4dd1c4c85037f48aa12e9d672e5b28c62813f293db579cc64  agents/component/CLAUDE.md
 c62a63d200d75132371e7ae66396a173c79ba53115dd0b6f99cee06565801af5  agents/inspector/CLAUDE.md
 814a0dd7c30c8f2ce554e849aca70631dba9c5eaad6fa0347963a6f51efcfcb6  agents/inspector/charter.md
 ee400491c1b26719124c9ecafd2c0f692c083856bad000ddad97d07635edcd5a  agents/inspector/code-checker.md

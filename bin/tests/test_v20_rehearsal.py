@@ -369,11 +369,24 @@ class Read(unittest.TestCase):
                            capture_output=True)
             return copies.commit(its(oid))
 
+        def write(oid, name, more, how="a"):
+            with open(os.path.join(its(oid), name), how, encoding="utf-8") as h:
+                h.write(more)
+            subprocess.run(["git", "-C", its(oid), "add", name], check=True)
+
         # p1-t1-workshop: its tests, accepted; its code in the same session, confirmed; the session cleared; the next order
         for n, oid in enumerate(first):
             at = t + n * 300
             board.settle(c.vault_dir, at)
             as_(trade, "pick", oid, at=at + 10)
+            if n == 0:                              # a test that waits for its code is merged: the suite is green meanwhile
+                write(oid, "test_lighter.py", "import unittest\nimport pytest\nimport widgets\n\n\nclass Lighter(unittest.TestCase):\n"
+                                              "    @pytest.mark.req('t1-r1')\n    def test_lighter(self):\n"
+                                              "        self.assertEqual(widgets.lighter_than(1), [])\n")
+                write(oid, "pending-requirements.txt", "t1-r1\n")
+            elif n == 1:
+                write(oid, "widgets.py", "\n\ndef lighter_than(grams):\n    return []\n")
+                write(oid, "pending-requirements.txt", "", "w")
             as_(trade, "done", oid, "--commit", commit(oid), "--test", "t1-r1=test_widgets.py", at=at + 60)
             as_(inspector, "rule", oid, "confirm", at=at + 120)
             self.assertEqual(merging.work(c, "widgets", at + 130), [(oid, "merged")])      # the kit's, before the order after it opens

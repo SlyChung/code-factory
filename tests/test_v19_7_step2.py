@@ -811,6 +811,8 @@ ACROSS_ITEMS = {
 # Keep rows a later release's brief changed on purpose: the old words are gone and the new ones are on the page.
 # v20.5 (K6): the millwright repairs the kit inside the owner's window (bin/tests/test_v20_5_repair.py, Charter).
 RELEASED = {
+    # v2.0.0 (part 3, K1): a run in an order's copy is proved by what is on the path before it
+    "R1415": ("v2.0.0", "PYTHONPATH={{kit}}/testing:$PYTHONPATH python -m pytest -p factory_req."),
     "R0110": ("v20.5", "**You have five jobs, and only these:**"),
     "R0111": ("v20.5", "**You never author a change to the kit outside a repair window,**"),
     "R0148": ("v20.5", "never made outside a repair window."),

@@ -5,6 +5,7 @@
 """
 import io
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -314,6 +315,23 @@ class Proof(Space):
         self.assertNotEqual(plain.returncode, 0, "the installed older clock is what the tests find by themselves")
         got = self.run_tests(oid)
         self.assertEqual((got.code, got.why), (0, None), self.said)
+
+    def test_the_kit_s_plugin_as_its_pages_give_it(self):
+        oid = self.picked()
+        self.write(self.at(oid), {"src/clock/__init__.py": CLOCK % 2, "tests/test_clock.py": TEST % 2})
+        kit = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        with open(os.path.join(kit, "agents", "component", "CLAUDE.md"), encoding="utf-8") as h:
+            page = next(re.findall(r"`(.*-p factory_req.*?)`", l)[0] for l in h if "-p factory_req" in l)
+        for command in ("python3 -m pytest -p factory_req", page.replace("{{kit}}", kit).replace("python ", "python3 ")):
+            with self.subTest(command=command):
+                self.space("store", "builders", test=command)
+                got = self.run_tests(oid)
+                self.assertEqual((got.code, got.why), (0, None), self.said)
+                self.assertIn("requirements: 0 tagged tests", self.said)
+        self.space("store", "builders", test="PYTHONPATH=src " + TESTED)
+        got = self.run_tests(oid)
+        self.assertIn("a command that sets PYTHONPATH keeps what is there", got.why)
+        self.assertTrue(got.unset, "the owner's to put right")
 
     def test_a_run_on_the_installed_copy_does_not_count(self):
         env, site = self.an_environment()

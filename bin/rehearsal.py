@@ -45,6 +45,7 @@ KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(KIT, "hooks"))
 sys.path.insert(0, os.path.join(KIT, "bin"))
 
+PYTEST = "8.4.2"                                 # what the toy factory's suites run with
 MARKER = ".rehearsal.json"
 DEFAULT_DIR = "~/factory-rehearsal"
 DEFAULT_PREFIX = "rehearsal-"
@@ -381,11 +382,14 @@ def make(root, prefix, port, release, dispatch_dir, start, run=subprocess.run, n
     factory(["new", "trade", "--yes", "--apply", "--model", CHEAPEST], os.path.join(root, TRADE), env, run=run)
     with open(toml, encoding="utf-8") as h:
         text = h.read()
-    text = re.sub(r"(?m)^\[spaces\..*\]$", r'\g<0>\ntest = "python3 -m unittest -q"', text)      # v2.0.0 (part 3): nothing is merged untested
+    text = re.sub(r"(?m)^\[spaces\..*\]$", r'\g<0>\ntest = "python3 -m pytest -q -p factory_req"', text)      # v2.0.0 (part 3): nothing is merged untested
     text = trade_models(text) + settings_text(prefix, port, dispatch_dir, factory_config.DEFAULTS["ops"]["dispatch_dir"])
     with open(toml, "w", encoding="utf-8") as h:
         h.write(text)
     config = factory_config.load(toml)
+    import versions
+    with open(versions.list_path(config), "w", encoding="utf-8") as h:      # what its rooms' first environments are built from
+        h.write(versions.list_text(dict(versions.empty(), libraries={"pytest": PYTEST}, rooms={TRADE: ["pytest"]})))
     vault = config.vault_dir
     if not os.path.isdir(os.path.join(vault, ".git")):
         git(vault, "init", "-q")

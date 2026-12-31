@@ -5,8 +5,8 @@ around two tiny repositories: `widgets` reads an invented catalog, and `gadgets`
 Every name and number here is invented. Follow this page top to bottom. The `sh` blocks are exactly what
 the kit's test `tests/test_toy_factory.py` runs, so they work as written.
 
-You need Python 3.11+, git and tmux; Claude Code to start the agents; conda only if an agent declares an
-environment (these two don't). Run everything from your own shell, not from inside a Claude Code session:
+You need Python 3.11+, git and tmux; Claude Code to start the agents; conda, which
+the kit makes each trade's environment with. Run everything from your own shell, not from inside a Claude Code session:
 the factory commands refuse to run inside one.
 
 ## 1. Install the command
@@ -91,10 +91,19 @@ Each repository is now a **space**, a table `[spaces.<name>]` in `factory/factor
 the space's own tests pass on it, so say what runs them:
 
 ```sh
-awk '{ print } /^\[spaces\./ { print "test = \"python3 -m unittest -q\"" }' factory/factory.toml > factory.toml.new
+awk '{ print } /^\[spaces\./ { print "test = \"python3 -m pytest -q -p factory_req\"" }' factory/factory.toml > factory.toml.new
 mv factory.toml.new factory/factory.toml
+cat > versions.toml <<'END'
+[libraries]
+pytest = "8.4.2"
+[rooms]
+workshop = ["pytest"]
+END
 factory status
 ```
+
+That is pytest with the kit's plugin, which keeps a suite green while a test waits for its code (`method/testing.md`).
+`versions.toml` lists the libraries `workshop`'s first environment is built with; from then on the kit writes it.
 
 Now fill in what is yours: what each overlay says the agent owns (`vault/_roots/*.md`), and the two
 component pages (`workshop/*/CLAUDE.md`). The vault agent can do it for you once it runs.

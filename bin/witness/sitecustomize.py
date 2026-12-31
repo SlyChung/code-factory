@@ -13,6 +13,10 @@ def _start():
     told, names = os.environ.get("COPY_WITNESS"), set(filter(None, os.environ.get("COPY_MODULES", "").split(",")))
     if not told or not names:
         return
+    try:
+        open(told, "a").close()                      # that it was here at all
+    except Exception:
+        pass
     said = set()
 
     def say(name, *at):

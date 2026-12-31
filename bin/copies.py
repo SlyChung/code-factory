@@ -44,6 +44,7 @@ TIDYING = 500                             # the housekeeping's blocks of ports b
 KEEP_PINS = 7 * 86400
 ME = ("-c", "user.name=factory", "-c", "user.email=factory@localhost", "-c", "commit.gpgsign=false")
 WITNESS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "witness")
+PLUGIN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "testing")        # `-p factory_req` finds the kit's plugin there
 NO_MODULE = ("setup.py", "conftest.py", "noxfile.py", "fabfile.py", "tasks.py", "manage.py")       # a tool's file at the top, imported by none
 
 
@@ -204,16 +205,19 @@ def submodule_paths(at):
     return [path for path in (line.partition(" ")[2] for line in said.splitlines()) if os.path.exists(os.path.join(at, path, ".git"))]
 
 
-def submodules(at, source):
-    """`git submodule update`: the submodules of a work tree as its commit has them, from the folder `source` where it has them, so that no network is asked. The
+def submodules(at, *sources):
+    """`git submodule update`: the submodules of a work tree as its commit has them, from the first of these folders that holds the commit, so that no network is asked. The
     addresses are given to the one command: the settings are the space's own, shared by each of its copies. -> what git said against it, or None"""
     if not os.path.exists(os.path.join(at, ".gitmodules")):
         return None
     said = git(at, "config", "--file", ".gitmodules", "--get-regexp", r"^submodule\..*\.path$").stdout
     urls = []
     for key, _, path in (line.partition(" ") for line in said.splitlines()):
-        if os.path.exists(os.path.join(source, path, ".git")):
-            urls += ["-c", "%surl=%s" % (key[:-len("path")], os.path.join(source, path))]
+        asked = git(at, "rev-parse", "-q", "--verify", "HEAD:" + path).stdout.strip()
+        have = [f for f in (os.path.join(s, path) for s in sources) if os.path.exists(os.path.join(f, ".git"))]
+        have = [f for f in have if asked and commit(f, asked)] or have
+        if have:
+            urls += ["-c", "%surl=%s" % (key[:-len("path")], have[0])]
     got = git(at, "-c", "protocol.file.allow=always", *urls, "submodule", "update", "-q", "--init", "--recursive")
     return (got.stderr or got.stdout).strip()[-300:] or "git submodule update failed" if got.returncode else None
 
@@ -560,8 +564,10 @@ def judged(told, trees, must=True):
                 return "it loaded %s's module %s from %s, not from the copy at %s" % (space, module, out[0], folder)
             seen.add(module)
     if must and trees[0][2] and not seen & trees[0][2]:
-        return NONE_LOADED + "%s's modules (%s), so nothing shows it tested them; spaces.%s.source says where they are" % (
-            trees[0][0], ", ".join(sorted(trees[0][2])[:4]), trees[0][0])
+        kept = "" if os.path.exists(told) else ("; no Python of the run was seen at all: a command that sets PYTHONPATH keeps what is there, "
+                                                "PYTHONPATH=<folder>:$PYTHONPATH (spaces.%s.test)" % trees[0][0])
+        return NONE_LOADED + "%s's modules (%s), so nothing shows it tested them; spaces.%s.source says where they are%s" % (
+            trees[0][0], ", ".join(sorted(trees[0][2])[:4]), trees[0][0], kept)
     return None
 
 
@@ -583,7 +589,7 @@ def _tests(c, scratch, folder, test, base, out, minutes, args, trees):
         told = os.path.join(scratch, "loaded-from")
         env = surroundings(c, scratch, base)
         first = [WITNESS] + [r for t in trees for r in t[3]]
-        env.update(PYTHONPATH=os.pathsep.join(first + [p for p in (base.get("PYTHONPATH"),) if p]), PWD=folder,
+        env.update(PYTHONPATH=os.pathsep.join(first + [PLUGIN] + [p for p in (base.get("PYTHONPATH"),) if p]), PWD=folder,
                    COPY_WITNESS=told, COPY_MODULES=",".join(sorted(set().union(*(t[2] for t in trees)))))
         line = test + "".join(" " + shlex.quote(a) for a in args)
         out.write("$ %s   (in %s)\n" % (line, folder))
@@ -630,7 +636,7 @@ def throwaway(config, o):
     try:
         with lock(config):
             got = git(s["dir"], "worktree", "add", "-q", "--detach", at, sha)
-        why = (got.stderr or got.stdout).strip()[-200:] or "git worktree add failed" if got.returncode else submodules(at, s["dir"])
+        why = (got.stderr or got.stdout).strip()[-200:] or "git worktree add failed" if got.returncode else submodules(at, s["dir"], path(config, o))
         if why:
             raise Refused("no copy of %s at %s could be made: %s" % (o["copy"]["space"], sha[:12], why))
         if os.path.isdir(path(config, o)):
