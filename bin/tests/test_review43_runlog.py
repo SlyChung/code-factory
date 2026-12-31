@@ -82,9 +82,9 @@ class RunLog(C.Board):
 
     def test_titles_and_gaps_keep_their_options(self):
         # v19.3 (K1): `add task` is the planner's now
-        self.assertEqual(self.logged("add", "task", "p1-clock1", "The", "store", "--rank", "4", "--owner", "builders", "--chore",
+        self.assertEqual(self.logged("add", "task", "p1-clock1", "The", "store", "--rank", "4", "--component", "store", "--chore",
                                      where="planner"),
-                         ["add", "task", "p1-clock1", "--rank", "4", "--owner", "builders", "--chore", "<2 words>"])
+                         ["add", "task", "p1-clock1", "--rank", "4", "--component", "store", "--chore", "<2 words>"])
         self.assertEqual(self.logged("gap", "add", "1", "scope", SECRETISH, "--holds", "p1-t2-builders"),
                          ["gap", "add", "1", "scope", "--holds", "p1-t2-builders", "<7 words>"])
 

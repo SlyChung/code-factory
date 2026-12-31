@@ -388,14 +388,15 @@ def edit_config(config, change):
     os.replace(tmp, config.path)
 
 
-def comment_out_table(text, stem, stamp):
+def comment_out_table(text, stem, stamp, spaces=()):
     lines = text.split("\n")
     out, inside, found = [], False, False
     for line in lines:
         header = re.match(r"^\s*\[\[?([^\[\]]+)\]\]?\s*(#.*)?$", line)
         if header:
-            inside = header.group(1).strip() == "agents.%s" % stem
-            found = found or inside
+            name = header.group(1).strip()
+            found = found or name == "agents.%s" % stem
+            inside = name in ["agents.%s" % stem] + ["spaces.%s" % s for s in spaces]     # v2.0.0 (part 2): its room's go with it
         out.append("# retired %s: %s" % (stamp, line) if inside and line.strip() else line)
     if not found:
         raise lib().Failed("factory.toml has no [agents.%s] table" % stem)
@@ -480,7 +481,48 @@ def poke(config, to, subject, path, line=None, plain=False, now=None):
 
 # ---------------------------------------------------------------- fleet-agent-new
 
-def plan_new(config, kind, stem, directory, adopt, model, context):
+def spaces_here(config, stem, directory, which=None):
+    """v2.0.0 (part 2, K1): each repository in a new trade's folder, as a space: {name: (its folder, its branch)}. The branch is main
+    where there is one, else the one it is on (None: main). The name is its folder's; one that is taken, or can be no space's name,
+    is refused, for the owner to say. Those directly in the folder are the product's; so is the folder itself, where it is a
+    repository that holds no other. Anything else may be a clone of somebody else's, and is refused until `which` says whose:
+    "itself" (the folder's own repository), "direct" (those directly in it) or "inside" (all it holds)."""
+    import fleetkit
+    import spaces
+    out = {}
+    top = os.path.realpath(directory)
+    if spaces.linked(top):
+        lib().refuse("%s is a worktree of another repository, or a submodule, and a space is a repository of its own: make the trade in "
+                     "the repository's folder" % top)
+    its_own = spaces.is_repository(top)
+    if which == "itself" and not its_own:
+        lib().refuse("%s is no repository: --repositories direct makes a space of each one directly in it, inside of all it holds" % top)
+    inner = [r for d in (sorted(os.scandir(top), key=lambda d: d.name) if os.path.isdir(top) else []) if d.name[0] != "."
+             and d.is_dir(follow_symlinks=False) for r in spaces.under(d.path)]
+    direct = [r for r in inner if os.path.dirname(r) == top]
+    if which is None and inner and (its_own or inner != direct):
+        lib().refuse("%s %s: %s. Say which are the product's, and run this again with --repositories: `itself`, the folder's own; `direct`, "
+                     "those directly in it; `inside`, all of them. The others take no order" % (
+                         top, "is a repository, and it holds others" if its_own else "holds repositories deeper in",
+                         ", ".join(os.path.relpath(r, config.root) for r in inner)))
+    for repo in {"itself": [top], "direct": direct, "inside": inner}.get(which, inner or ([top] if its_own else [])):
+        if not fleetkit.PLAIN_PATH.match(repo):
+            lib().refuse("%s has a path the merge trigger cannot carry (letters, digits and _ . / - only): rename its folder, then "
+                         "run this again" % repo)
+        name = spaces.as_name(repo)
+        if name is None or name in config.spaces or name in out:
+            lib().refuse("the repository %s would be the space %s, %s: rename its folder, then run this again" % (
+                repo, name or os.path.basename(repo), "which is there already" if name else "which is no space's name"))
+        r = subprocess.run(["git", "-C", repo, "symbolic-ref", "--quiet", "--short", "HEAD"], capture_output=True, text=True)
+        has_main = subprocess.run(["git", "-C", repo, "show-ref", "--verify", "--quiet", "refs/heads/main"]).returncode == 0
+        if r.returncode and not has_main:
+            lib().refuse("%s has no branch main and is on none: check out the branch its merges go to, then run this again" % repo)
+        branch = r.stdout.strip() if r.returncode == 0 and not has_main else "main"
+        out[name] = (repo, None if branch == "main" else branch)
+    return out
+
+
+def plan_new(config, kind, stem, directory, adopt, model, context, which=None):
     """-> list of (label, do, check) steps, after every refusal has run. do() makes the change; check() -> None or problem."""
     type_model, type_context = sys.modules["factory_config"].TYPE_DEFAULTS[kind]
     values = values_for(config, stem, kind, directory, model, context)
@@ -500,7 +542,9 @@ def plan_new(config, kind, stem, directory, adopt, model, context):
     overlay = os.path.join(config.roots, stem + ".md")
     if os.path.exists(overlay):
         lib().refuse("the overlay %s exists" % overlay)
-    repos = sorted(d for d in (os.path.join(directory, n) for n in (os.listdir(directory) if os.path.isdir(directory) else []))
+    own = spaces_here(config, stem, directory, which) if kind == "trade" else {}        # v2.0.0 (part 2, K1): each repository there, a space
+    repos = sorted(repo for repo, _ in own.values() if repo != directory and not os.path.exists(os.path.join(repo, "CLAUDE.md"))
+                   ) if kind == "trade" else sorted(d for d in (os.path.join(directory, n) for n in (os.listdir(directory) if os.path.isdir(directory) else []))
                    if os.path.isdir(os.path.join(d, ".git")) and not os.path.exists(os.path.join(d, "CLAUDE.md")))
     mailbox = os.path.join(config.correspondence, stem)
     env = config.naming["env_prefix"] + stem
@@ -560,7 +604,16 @@ def plan_new(config, kind, stem, directory, adopt, model, context):
     overlay_text = fill_text(overlay_template(kind), values)
     charter_line = overlay_text.split("\n", 1)[0]
     steps.append(("7  overlay %s" % overlay, lambda: write(overlay, overlay_text), lambda: first_line_is(overlay, charter_line)))
-    table = agent_table(stem, kind, rel_dir, model, context, type_model, type_context)
+    import spaces
+    table = agent_table(stem, kind, rel_dir, model, context, type_model, type_context) + "".join(
+        spaces.table(name, stem, os.path.relpath(repo, config.root), branch=branch) for name, (repo, branch) in own.items())
+    with_it = lambda text: text.rstrip("\n") + "\n" + table  # noqa: E731
+    try:                                         # refused by factory.toml's own reader before a step is done
+        import tomllib
+        with open(config.path, encoding="utf-8") as handle:
+            sys.modules["factory_config"].Config(tomllib.loads(with_it(handle.read())), config.path)
+    except (sys.modules["factory_config"].ConfigError, tomllib.TOMLDecodeError) as problem:
+        lib().refuse(str(problem))
 
     def has_agent():
         import factory_config
@@ -571,9 +624,12 @@ def plan_new(config, kind, stem, directory, adopt, model, context):
         entry = loaded.agents.get(stem)
         if not entry or entry["type"] != kind or loaded.at_root(entry["dir"]) != directory:
             return "the agent's table is not as written"
+        if [n for n, (repo, _) in own.items() if (loaded.spaces.get(n) or {}).get("dir") != repo]:
+            return "its spaces are not as written"
         return None
-    steps.append(("8  [agents.%s] in factory.toml: lane, launcher entry, monitor roster" % stem,
-                  lambda: edit_config(config, lambda text: text.rstrip("\n") + "\n" + table), has_agent))
+    steps.append(("8  [agents.%s] in factory.toml: lane, launcher entry, monitor roster%s" % (
+        stem, "; " + ", ".join("[spaces.%s]%s" % (n, " (branch %s)" % b if b else "") for n, (_, b) in own.items()) if own else ""),
+                  lambda: edit_config(config, with_it), has_agent))
     declared = [d for d in DECLARATIONS if os.path.exists(os.path.join(directory, d))]
     if declared and shutil.which("conda"):
         def make_env():
@@ -633,7 +689,7 @@ def confirm(question):
 
 
 def new_body(argv, ctx):
-    """factory new trade [name] [--dir D]: the directory defaults to the current one and the name to the
+    """factory new trade [name] [--dir D] [--repositories itself|direct|inside]: the directory defaults to the current one and the name to the
     directory's last part; when either was taken by default, both are shown for a yes (or --yes) before the dry run."""
     refuse = lib().refuse
     if argv and argv[0] == "specialist":
@@ -643,6 +699,7 @@ def new_body(argv, ctx):
     parser.add_argument("name", nargs="?")
     parser.add_argument("--dir")
     parser.add_argument("--adopt", action="store_true")
+    parser.add_argument("--repositories", choices=("itself", "direct", "inside"))     # v2.0.0: a repository that holds others (spaces_here)
     parser.add_argument("--model")
     parser.add_argument("--context", type=int)
     parser.add_argument("--apply", action="store_true")
@@ -661,7 +718,7 @@ def new_body(argv, ctx):
     if args.context is not None and not factory_config.CONTEXT_MIN <= args.context <= factory_config.CONTEXT_MAX:
         refuse("--context must be from %d to %d: Claude Code ignores any other window" % (
             factory_config.CONTEXT_MIN, factory_config.CONTEXT_MAX))
-    steps = plan_new(config, args.type, name, directory, args.adopt, args.model or type_model, args.context or type_context)
+    steps = plan_new(config, args.type, name, directory, args.adopt, args.model or type_model, args.context or type_context, args.repositories)
     print("new %s %s in %s" % (args.type, name, directory))
     print("   1  the name is free: agents, mailboxes, tmux sessions, environments, lanes")
     run_steps(steps, args.apply)
@@ -689,6 +746,18 @@ def retire_body(argv, ctx):
     if os.path.lexists(frozen):
         refuse("%s already exists" % frozen)
     stamp = datetime.date.today().isoformat()
+    its = [name for name, s in config.spaces.items() if s["room"] == stem]
+    retired = lambda text: comment_out_table(text, stem, stamp, its)  # noqa: E731
+    import factory_config
+    try:                                         # v2.0.0: refused by factory.toml's own reader before a step is done
+        import tomllib
+        with open(config.path, encoding="utf-8") as handle:
+            left = factory_config.Config(tomllib.loads(retired(handle.read())), config.path)
+    except (lib().Failed, factory_config.ConfigError, tomllib.TOMLDecodeError) as problem:
+        refuse("factory.toml would not load without %s: %s. Write each of its tables under a header of its own, [agents.%s] and "
+               "[spaces.<name>], then run this again" % (stem, problem, stem))
+    if stem in left.agents or set(its) & set(left.spaces):
+        refuse("%s is still in factory.toml once its tables are commented out: take what is left of it out by hand first" % stem)
     steps = []
     if os.path.isdir(mailbox):
         def move():
@@ -705,8 +774,9 @@ def retire_body(argv, ctx):
             return "still an agent" if stem in factory_config.load(config.path).agents else None
         except factory_config.ConfigError as problem:
             return "factory.toml does not load: %s" % problem
-    steps.append(("[agents.%s] in factory.toml commented out, dated %s (its lane and launcher entry end)" % (stem, stamp),
-                  lambda: edit_config(config, lambda text: comment_out_table(text, stem, stamp)), gone))
+    steps.append(("[agents.%s] in factory.toml commented out, dated %s (its lane and launcher entry end)%s" % (
+        stem, stamp, "; and %s, whose tasks take no order until each is in another room" % ", ".join("[spaces.%s]" % s for s in its) if its else ""),
+                  lambda: edit_config(config, retired), gone))
     overlay = os.path.join(config.roots, stem + ".md")
     for to, asking, body in (
             (next((s for s, a in config.agents.items() if a["type"] == "vault"), None), "a vault update",

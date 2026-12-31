@@ -168,6 +168,7 @@ class Picks(D.Halted):
         r = self.run_board("stuck", oid, "--where", "the parser", "--why", "it hangs and no log says why",
                            where="readers")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.holding("abc1234", "abc1235", "def5678")
         r = self.run_board("rule", self.wo, "confirm", where="inspector")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         orders = self.board.load(self.vault).orders

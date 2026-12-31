@@ -71,11 +71,16 @@ def _crews(config):
 def _new(config, version, phase, who, now):
     """A version's item: each repository of the crews with the commit its branch is at (None: no commit there yet). Refused, before
     anything is written, where a repository has the tag at another commit: the kit never moves one."""
+    import spaces
     tag, repositories, taken = naming.version_tag(version), [], []
+    for name in config.spaces:                    # v2.0.0 (part 2, K1): none is left out of a version in silence
+        why = spaces.why_not(config, name)
+        if why:
+            raise board.Refused("sign: %s: put that right, or take its entry out of factory.toml, then sign again" % why)
     for path, (repo, branch) in sorted(_crews(config).items()):
         commit, there = _commit(repo, "refs/heads/" + branch), _commit(repo, "refs/tags/" + tag)
         if commit is None and not _empty(repo):
-            raise board.Refused("sign: %s has work, but the kit finds no commit on its branch %s: set the branch its trade has in "
+            raise board.Refused("sign: %s has work, but the kit finds no commit on its branch %s: set its space's `branch` in "
                                 "factory.toml, or make it there, then sign again" % (path, branch))
         if there and there != commit:
             taken.append(path)
@@ -93,9 +98,17 @@ def at_close(config, rec, p, who, now):
     return _new(config, naming.version_after(newest(rec, config.version), p["number"]), str(p["number"]), who, now)
 
 
-def said(v):
+def said(config, v):
     """What the owner reads of a version before he signs it."""
-    return "the project's version will be %s, tagged in %s" % (v["id"], _count(sum(1 for r in v["repositories"] if r["commit"])))
+    return "the project's version will be %s, tagged in %s" % (v["id"], _count(sum(1 for r in v["repositories"] if r["commit"])) + "".join(
+        "; " + line for line in _left_out(config)))
+
+
+def _left_out(config):
+    """v2.0.0 (part 2, K1): the repositories in the agents' folders that are no space, so in no version, named to the owner. -> [line]"""
+    import spaces
+    there = [os.path.relpath(repo, os.path.realpath(config.root)) for repo, _ in spaces.unlisted(config)]
+    return ["not in it: %s, which no [spaces.<name>] of factory.toml names" % ", ".join(there)] if there else []
 
 
 def _count(n):
@@ -174,7 +187,7 @@ def tag(config, now):
             out.append("version %s: tagged in %s" % (version, _count(len(done[version]))))
         out += ["version %s: not tagged in %s: %s; the watcher tries again at each pass" % (version, path, why)
                 for path, why in failed.get(version, [])]
-    return out
+    return out + _left_out(config)
 
 
 def tag_pass(config, now):
@@ -261,6 +274,6 @@ def sign_one(config, version, who, now, confirm):
             out.append("still open: phase %s" % ", ".join(sorted(going, key=naming.phase_key)))
         item = dict(_new(config, ONE, None, who, now), not_proven=["%s (%s)" % x for x in short])
         if not confirm:
-            return out + [said(item), "nothing is signed yet: factory board sign 1.0.0 --confirm"]
+            return out + [said(config, item), "nothing is signed yet: factory board sign 1.0.0 --confirm"]
         board._save_many(vault, rec, [("versions", item)], who, now, "sign", {"version": ONE, "not proven": len(short)})
     return out + ["1.0.0: signed by %s" % who] + tag(config, now)

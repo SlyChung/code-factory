@@ -39,9 +39,9 @@ class Versions(P.Phases):
 
     def setUp(self):
         super().setUp()
+        self.spaces = {}
         for name in REPOS:
-            path = self.repo(name)
-            os.makedirs(path)
+            self.space(name, "smiths")
             self.git(name, "init", "-q", "-b", "main")
             self.commit(name)
 
@@ -124,12 +124,26 @@ class TheClose(Versions):
         self.assertIn("tagged in 5 repositories", self.close("3"))
 
     def test_a_repository_with_no_commit_is_recorded_and_owes_no_tag(self):
-        os.makedirs(self.repo("new"))
+        self.space("new", "smiths")
         self.git("new", "init", "-q", "-b", "main")
         self.assertIn("tagged in 5 repositories", self.close("3"))
         self.assertIn({"path": "smiths/new", "commit": None, "tagged": False}, self.rec().versions["0.3.0"]["repositories"])
         import projectversion
         self.assertEqual(projectversion.tag_pass(self.config(), P.NOW), [])
+
+    def test_a_space_whose_folder_is_gone_refuses_the_close(self):
+        import shutil
+        self.cmd("owner", "add", "phase", "3")
+        self.sign("open", "3")
+        shutil.rmtree(self.repo("cases"))
+        self.no("the folder of the space cases is missing", "owner", "sign", "3", "close")
+        self.assertNotIn("0.3.0", self.rec().versions)
+
+    def test_a_repository_that_is_no_space_is_named_to_the_owner(self):
+        del self.spaces["cases"]
+        self.write_config(self._extra)
+        for said in (self.close("3"), self.cmd("owner", "sign", "1.0.0")):
+            self.assertRegex(said, r"not in it: (\S+, )*smiths/cases, which no \[spaces.<name>\] of factory.toml names")
 
     def test_a_repository_whose_work_is_on_another_branch_refuses_the_close(self):
         self.git("cases", "branch", "-m", "main", "stable")

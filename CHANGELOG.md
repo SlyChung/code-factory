@@ -44,6 +44,35 @@ released and is part of it.
   version's tag that is gone is made again at the commit recorded, and one that was moved is named on Health.
 - **The Roadmap** shows the version now, the one each phase made and the one each will make.
 
+### Spaces (part 2, K1)
+
+- **A space is one repository with its settings, in one agent's room:** `[spaces.<name>]` in `factory.toml` says its room,
+  folder, branch, test command, how many orders it takes at once and the paths in it that always count as strict
+  (`docs/build/factory.toml.md`).
+- **Its folder may be at any depth in its room's.** The fence, the merge trigger and its record, the crew and the screens find
+  it there. Before, only a repository directly inside an agent's folder was found.
+- **The space decides which agent gets an order.** The planner names it (`factory board add task <goal> "<title>" --component
+  <space>`), never the agent. A task of a trade's in no space, in one that is not there or in another agent's room is refused.
+- **A repository with no entry takes no order,** and a bare `factory check` names it. So with a space whose folder is missing or
+  no repository, and with a task whose space has gone, or has moved to another agent's room.
+- **`factory repo-new <room> <name>` makes the repository in its room's folder and writes its entry.** `--dir <folder>` puts it
+  deeper, `--test "<command>"` gives its test command. `factory new trade` writes an entry for each repository already in the new
+  agent's folder; where that folder is a repository and holds others, or holds one deeper in, it asks which are the product's
+  (`--repositories itself`, `direct` or `inside`). `factory retire` takes a retired agent's out.
+- **A space's folder that is a link takes no order,** and `factory check` says where it leads.
+- **A phase does not close while a space's folder cannot be read,** and no work is accepted whose commit no space's repository shows.
+- **Refused in `factory.toml` now, each with where it went:** `agents.<stem>.branch` and `board.strict_paths` (both a space's),
+  and `ops.trades_dirs` is no setting any more.
+
+**Defaults one edit can undo**
+
+| What | Where | Default |
+| --- | --- | --- |
+| How many orders a space takes at once | `spaces.<name>.orders_at_once` | 2, once each order works in a copy of its own (part 3); until then one, as before |
+| The paths that make an order strict | `spaces.<name>.strict`; the vault's, `board.vault_strict` | none |
+| The branch a space's merges are seen on | `spaces.<name>.branch` | `main` |
+| A space's folder | `spaces.<name>.dir` | its room's folder and its name |
+
 ### Substantial completion
 
 From the owner's brief of 2026-12-23
@@ -152,7 +181,7 @@ were denials, most for a wrong version somebody had invented.
 - **Strict** is an order that touches stored data (`data`), keys, sign-in or permissions (`access`), or a contract other
   repositories depend on (`contract`). Everything else is light. `method/inspection.md` has the table of what each must
   catch, may deny for and may not.
-- **The planner marks it:** `factory board add order ... --risk data|access|contract|none`. `board.strict_paths` names paths
+- **The planner marks it:** `factory board add order ... --risk data|access|contract|none`. `spaces.<name>.strict` names paths
   that always count. An order with no mark is judged when it is inspected.
 - **An inspection raises, never lowers.** An answer that calls a marked order light is refused. What the tests' inspection
   raised holds for the code order, and for the order that replaces a withdrawn one.
@@ -327,7 +356,6 @@ Nothing else here reaches a factory: the rest is the kit's own tests.
 | The `order-inspector`'s model | `agents.<stem>.subagent_models` | `inherit`, the inspector's own |
 | Its effort | `[effort.subagents.inspector]` `order-inspector` | the inspector's own |
 | The most words in an answer | `board.answer_words` | 500 |
-| The paths that make an order strict | `board.strict_paths` | none |
 | The new faults that deny on a second look | `board.second_look_denies` | all four |
 | How deep the inspector's subagents nest | `[subagents.inspector]` `depth` | 2 |
 | Its helpers at once, for each report | `[subagents.inspector]` `concurrent` | 3 |
@@ -368,7 +396,7 @@ Nothing else here reaches a factory: the rest is the kit's own tests.
 - **Whether a fault is new, or in a part that changed, is checked by the path it names.** Where the kit cannot read the
   repository it takes the answer's word. A fault counts as named before by its requirement, its question and its file, so
   one in another place of the same file still denies; it is held back from `later` only at the same line. The paths an order touched are those of its commits since its pick; where they, or
-  its repository, cannot be told and `board.strict_paths` is set, it counts as strict.
+  its repository, cannot be told and a `strict` is set, it counts as strict.
 - **A ruling's tokens** are found by the run's description, so a run described another way is not counted.
 - **The trial is open:** ten reports the first factory has ruled on, ruled on again by these pages. It waits for the
   owner's invented equivalents.

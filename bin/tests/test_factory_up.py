@@ -319,7 +319,9 @@ class TestUp(Sandbox):
 
     def test_the_activity_map_is_injected_from_the_factory_s_layout(self):
         # v15, K2: the mod works out each call's category from these folders; one variable, a JSON object of paths
-        os.makedirs(os.path.join(self.root, "builders", "parser", ".git"))     # a crew repository inside the trade's folder
+        os.makedirs(os.path.join(self.root, "builders", "parser", ".git"))     # a space of the room
+        with open(self.toml, "a") as h:
+            h.write('\n[spaces.parser]\nroom = "builders"\n')
         self.run_up("up", "builders", "planner")                  # v19.3 (K1): the planner in the orchestrator's place
         root, kit = os.path.realpath(self.root), os.path.dirname(BIN)
         got = json.loads(self.launched()["builders"]["activity"])

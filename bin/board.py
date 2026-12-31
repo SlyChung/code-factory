@@ -2681,7 +2681,7 @@ def sign(vault, number, what, who, now, limit=10, confirm=False, today=None, con
                     raise Refused("sign: phase %s does not close yet: %s" % (p["number"], "; ".join(left)))
                 if not confirm:
                     version = projectversion.at_close(config, rec, p, who, now)
-                    return closing.shown(rec, p) + ([projectversion.said(version)] if version else []) + [
+                    return closing.shown(rec, p) + ([projectversion.said(config, version)] if version else []) + [
                         "nothing is signed yet: factory board sign %s close --confirm" % p["number"]]
                 p = json.loads(json.dumps(p))
                 more = closing.closing_items(rec, p, who, now, today or day)
@@ -2731,7 +2731,7 @@ def idle(vault, agent, who, now):
 USAGE = """usage: factory board <command> ...      (method/board.md). A name is said short (t212, wo27) or in full (method/naming.md).
   read      jobs <agent> | show <id> | unplanned [--phase <n>] [--closed] | brief <wo> [--check <the answer's file>] |
             brief <wo> --item <item> [--check <the answer's file>] | lists <phase>
-  vault     add goal p<phase>-<words> "<title>" | rename <goal> <new name> | add task <goal> "<title>" [--component <repo>] [--owner <agent>] [--rank <n>]
+  vault     add goal p<phase>-<words> "<title>" | rename <goal> <new name> | add task <goal> "<title>" [--component <space>] [--owner <agent>] [--rank <n>]
             [--chore] [--for <goal requirement>,... | --because "<exception>"] | add requirement <task> --spec <the spec's ID> [--run-owner] | add requirement <task|goal> "<sentence>" [--run-owner] | set <id> <field>=<value> ... |
             edit <id> "<line>" "<new line>" | priority <task> <n> | gap add <phase> scope|goal|task|order "<what is missing>"
             [--kind <kind>] [--holds <id>,...] | gap close <gap> --by <what filled it> |
@@ -3019,17 +3019,19 @@ def form(argv, what, required, optional=(), repeat=()):
 
 
 def _its_own(config, what, component, stem):
-    """The vault's own work and the owner's go by the component: the task is named for no other. A trade's task is in a repository it
-    keeps: the fence lets it write nowhere else."""
-    import fleetkit
-    crew = fleetkit.crew(config)
-    keep = {s for repo, _, s in crew if os.path.basename(repo) == component}
-    if component and crew and not keep and component not in ("vault", "owner"):          # v2.0.0 (K4): its frozen tests are read there
-        raise Refused("%s: %s is no crew's repository: a task's component is the one it works in (%s), vault or owner" % (
-            what, component, ", ".join(sorted({os.path.basename(repo) for repo, _, _ in crew}))))
-    if keep and stem not in keep:
-        raise Refused("%s: %s keeps %s, and %s cannot write there: name its component in the same command (%s)" % (
-            what, " and ".join(sorted(keep)), component, stem, "--component" if what == "add task" else "component=<repo>"))
+    """The vault's own work and the owner's go by the component: the task is named for no other. A trade's task is in a space of
+    its room (v2.0.0, part 2): the fence lets it write nowhere else. Another agent's names a space of the factory too, where it
+    names one: its frozen tests are read there (K4)."""
+    import spaces
+    room = spaces.room_of(config, component)
+    if room and stem != room:
+        raise Refused("%s: %s is in %s's room, and %s cannot write there: name the space in the same command (%s)" % (
+            what, component, room, stem, "--component" if what == "add task" else "component=<space>, and owner=<its room> with it: "
+            "component=%s owner=%s" % (component, room)))
+    if not room and component not in ("vault", "owner") and (
+            component and config.spaces or (config.agents.get(stem) or {}).get("type") == "trade"):
+        raise Refused("%s: %s" % (what, spaces.why_not(config, component) if component else
+                                  "a task of %s's names the space it is in (%s)" % (stem, "--component <space>")))
     if component == "vault" and (config.agents.get(stem) or {}).get("type") != "vault" or component == "owner" and (
             stem != config.owner_mailbox):
         raise Refused("%s: a task with component %s is the %s's own work, not %s's: give it the component it is about, or leave it the "
@@ -3037,8 +3039,8 @@ def _its_own(config, what, component, stem):
 
 
 def whose(config, component, owner=None):
-    """v2.0.0 (K2): the one agent a new task is: the one named, or the one its component is kept by. Refuses two, and none."""
-    import fleetkit
+    """v2.0.0 (K2): the one agent a new task is: the one named, or the one whose room its space is in. Refuses two, and none."""
+    import spaces
     if owner:
         stems = _names(owner)
         if len(stems) != 1:
@@ -3050,14 +3052,12 @@ def whose(config, component, owner=None):
     if component == "owner":
         return config.owner_mailbox
     if component == "vault":
-        stems = sorted(s for s, a in config.agents.items() if a.get("type") == "vault")
-    else:
-        stems = sorted({s for repo, _, s in fleetkit.crew(config) if os.path.basename(repo) == component})
-    if len(stems) == 1:
-        return stems[0]
-    raise Refused("add task: say whose it is, --owner <agent>: %s" % (
-        "two agents keep %s (%s), and one task has one: make a task for each" % (component, ", ".join(stems)) if stems else
-        "%s is no agent's repository" % component if component else "it names no component"))
+        return config.vault_stem
+    room = spaces.room_of(config, component)
+    if room:
+        return room
+    raise Refused("add task: %s" % (spaces.why_not(config, component) if component else
+                                    "say the space it is in, --component <space>: the space says whose it is"))
 
 
 IN_LIST = re.compile(r"(?<![A-Za-z0-9_:#^-])[a-z0-9_-]+(?![A-Za-z0-9_:-])")
@@ -3176,7 +3176,8 @@ def run(argv, config, who, now, out=print):
         if "owner" in fields and item is not None and kind != "tasks":
             raise Refused("owner: %s is no task: give each of its tasks to the agent" % a[1] if kind == "goals" else
                           "owner: %s is no task" % a[1])
-        if kind == "tasks" and ("owner" in fields or "component" in fields and who != "owner"):
+        if kind == "tasks" and ("owner" in fields or "component" in fields and (
+                who != "owner" or fields["component"] not in ("vault", "owner"))):
             _its_own(config, "set", fields.get("component", item["front"].get("component")), fields.get("owner") or naming.owner(item["id"]))
         if "owner" in fields and (config.agents.get(fields["owner"]) or {}).get("type") != "trade":
             theirs = sorted((o["id"] for o in task_orders(load(vault), a[1]) if o.get("agent") == naming.owner(a[1]) and o.get(
@@ -3613,6 +3614,11 @@ def takes_orders(config, rec, task, agent):
     if agent and agent != own and not his:
         raise Refused("add order: %s is %s's: an order for %s is of a task of its own, or give it the task first (factory board set %s "
                       "owner=%s)" % (task, own, agent, task, agent))
+    if not his:                                     # v2.0.0 (part 2, K1): an order is written for a space that can take it
+        import spaces
+        held = spaces.holds(config, rec.tasks[task].get("front"), own, "an order of %s" % task)
+        if held:
+            raise Refused("add order: %s" % held)
     return agent or own
 
 
@@ -3715,9 +3721,9 @@ def _open_key(rec, o, scores, config=None, now=None):
     import closing
     import places
     import score
-    if places.is_work(o) and closing.of(rec).on:             # v22.3 (K2): goal work first; then as ever within each list
-        if closing.tier(rec, o) or (config is not None and closing.waits(config, rec, o, now)):
-            late = config is not None and closing.waits(config, rec, o, now)
+    if places.is_work(o) and (closing.of(rec).on or config is not None):             # v22.3 (K2): goal work first; then as ever within each list
+        late = config is not None and closing.waits(config, rec, o, now)       # v2.0.0: its space's too
+        if closing.tier(rec, o) or late:
             return (6 if late else 5, 0 if score.denied_back(o) else 1, -(scores.get(o["id"]) or {"total": 0})["total"],
                     _rank(rec, o.get("task")))
     if places.is_work(o) and score.denied_back(o):
@@ -3740,6 +3746,7 @@ def jobs(rec, agent, rules=False, config=None, now=None):
     import closing
     import places
     import score as _score
+    import spaces
     scores = _score.table(config, rec) if _score.on(config) else None
     mine = [o for o in rec.orders.values() if o.get("status") not in ("done", "withdrawn")
             and (o.get("agent") == agent or (rules and o.get("status") == "reported"))]
@@ -3765,10 +3772,14 @@ def jobs(rec, agent, rules=False, config=None, now=None):
             out[-1]["key"] = (GROUPS.index(("open", True)), _open_key(rec, o, scores, config, now), k[2])
             if o["id"] in scores:
                 out[-1]["score"] = _score.words(scores[o["id"]])
-        on = closing.of(rec).kind(o.get("task")) if o["status"] == "open" and places.is_work(o) else None
-        if on:                                    # v22.3 (K2): goal work is listed first, with no score too
-            late = closing.waits(config, rec, o, now) if config is not None else None
-            out[-1]["list"] = "must finish" if on == closing.MUST else "punch list, waits" if late else "punch list"
+        work = o["status"] == "open" and places.is_work(o)
+        on = closing.of(rec).kind(o.get("task")) if work else None
+        late = closing.waits(config, rec, o, now) if work and config is not None else None
+        if on or late:                            # v22.3 (K2): goal work is listed first, with no score too
+            space = config is not None and spaces.holds(config, (rec.tasks.get(o.get("task")) or {}).get("front"),
+                                                        naming.owner(o.get("task") or ""), o["id"])       # v2.0.0
+            said = "must finish" if on == closing.MUST else "" if not on else "punch list, waits" if late and not space else "punch list"
+            out[-1]["list"] = ", ".join(w for w in (said, "waits for its space" if space else "" if on else "waits") if w)
             if scores is None and (closing.tier(rec, o) or late):
                 out[-1]["key"] = (GROUPS.index(("open", False)) + 0.5,) + out[-1]["key"][1:]
     out.sort(key=lambda j: j["key"])

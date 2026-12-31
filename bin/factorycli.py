@@ -52,7 +52,8 @@ USAGE = """usage: factory <command> [arguments]
                                     asked first; a hand edit factory.toml does not explain is never overwritten
   verify                            read a kit release back and close its update window; report every agent
                                     whose settings differ from what factory.toml gives, as a diff
-  repo-new | env-promote ...        a repository under a trade; a rebuilt conda environment
+  repo-new <room> <name> ... | env-promote ...
+                                    a new space: its repository and its [spaces.<name>]; a rebuilt conda environment
   runs [--list]                     the console: the run requests waiting, driven with the arrow keys
                                     (--list prints them, numbered; off a terminal, runs prints them)
   run <number|id> [--chain]  |  run --batch <name>

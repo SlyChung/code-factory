@@ -88,6 +88,7 @@ class TestsAcceptedIsNotADenial(Review):
 
     def test_a_confirm_of_the_tests_is_told_as_tests_accepted_code_next(self):
         self.report()
+        self.holding("abc1234", "abc1235", "def5678")
         self.assertEqual(self.run_board("rule", self.one, "confirm", where="inspector").returncode, 0)
         self.run_pass(NOW + 2 * MIN)
         said = " ".join(self.typed_to("readers"))

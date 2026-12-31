@@ -101,7 +101,7 @@ change alone; reading is a command too.
 | --- | --- | --- |
 | `jobs <agent>`, `show <id>`, `brief <wo>`, `unplanned [--phase <n>] [--closed]` | read | anyone's |
 | `add goal p<phase>-<words> "<title>"`, `rename <goal> <new name>` | a goal | the planner |
-| `add task <goal> "<title>" [--component <repo>] [--owner <stem>] [--rank <n>] [--chore]` | a task, numbered by the kit | the planner |
+| `add task <goal> "<title>" [--component <space>] [--owner <stem>] [--rank <n>] [--chore]` | a task, numbered by the kit | the planner |
 | `add requirement <task> --spec <id>`, or `<task or goal> "<sentence>"` `[--run-owner]` | the spec's, by its ID; or its own, `t212-r1` | the planner |
 | `set <id> <field>=<value> ...` | named fields of a goal or task | the vault and the planner |
 | `edit <id> "<line>" "<new line>"` | one body line of a goal or task (a `setup::` tick, `carried forward::`, prose, a requirement's sentence with its block ID kept); the log is the kit's | the vault and the planner |
