@@ -407,15 +407,16 @@ class OneNoticeAThing(Desk):
         board.free(self.config().vault_dir, q, "owner", NOW)
         self.turn(NOW + 4 * MIN)
         self.assertEqual(self.cards(), [])
-        log = "%s/_copies/store/%s.log" % (self.config().root, q)
+        at = "%s/_copies/store/%s" % (self.config().root, q)
 
         def red(rec, o):
             o.update(status="stuck", copy={"space": "store", "name": q}, stuck_by="merge",
-                     stuck="came back from its merge 3 times; the last: the suite of store: it failed (exit 1), as %s says" % log)
+                     stuck="came back from its merge 3 times; the last: the suite of store: it does not count: it loaded store's module "
+                           "clock from /opt/envs/toy/clock.py, not from the copy at %s" % at)
         board._order_change(self.config().vault_dir, q, "kit", NOW, "test", red)
         self.turn(NOW + 5 * MIN)
         self.turn(NOW + 8 * MIN)
-        self.assertIn("it failed (exit 1), as its merge's log says", self.cards()[0][1])
+        self.assertIn("came back from its merge 3 times. `factory board show %s` says what stopped it" % q, self.cards()[0][1])
 
     def test_a_run_request_that_waits(self):
         row = {"id": "2027-01-01-builders-t2-soak", "path": "/nowhere.md", "running": None, "problem": None, "number": 5, "purpose": "soak the store for a night",

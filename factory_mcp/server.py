@@ -637,7 +637,7 @@ def _never(parts) -> bool:
 
 def _private(real: Path) -> bool:
     """Whether it is in the orders' own copies or the logs of what programs printed (v2.0.0, part 3), or in a factory's tracker folder: its key, the notices, and the documents held for the owner's word. By the
-    factory's settings; and where a project of the old form names none, by what is in the folder."""
+    factory's settings; and where a project of the old form names none, by what is in the folder, or the name a factory gives it."""
     projects = CONFIG.projects.values()
     return any(d and (real == d or d in real.parents) for p in projects for d in (p.private, *p.printed)) or not all(p.private for p in projects) and any(
         d.name == "tracker" and any((d / n).exists() for n in ("tracker.key", "posts.json", "desk.json"))

@@ -151,12 +151,12 @@ def _runs(config):
 def _stopped(config):
     """v2.0.0 (part 3): the orders their merge stopped, for what its scan found or for coming back too often: his alone to free."""
     import board
-    import copies
     out = []
     for o in board.load(config.vault_dir).orders.values() if board.exists(config.vault_dir) else ():
         if o.get("status") == "stuck" and o.get("stuck_by") in ("scan", "merge"):
-            out.append(_item("stopped " + o["id"], "stopped", o["id"], "This order is confirmed and stays out of the product: %s" % (
-                (o.get("stuck") or "").replace(copies.merge_log(config, o), "its merge's log")), plain=True,          # no path of this machine's goes out
+            why = o.get("stuck") or ""              # a suite's own reason names folders of this machine, and no such text goes out: the board has it
+            why = why if o["stuck_by"] == "scan" else "%s. `factory board show %s` says what stopped it" % (why.split(";")[0], o["id"])
+            out.append(_item("stopped " + o["id"], "stopped", o["id"], "This order is confirmed and stays out of the product: %s" % why, plain=True,
                              holds=[o["task"]] if o.get("task") else [], title="An order was not merged",
                              where="in your own terminal, once that is settled: factory board free %s" % o["id"]))
     return out

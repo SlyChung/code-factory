@@ -239,3 +239,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   2 new tests and one longer, all failed on the code before.
 - 2026-12-31, review 59: three findings, fixed. That notice names no path of this machine, which would have kept it in; the MCP server also leaves out
   the logs of a build or a merge under the tools folder, for a project of the old form too. 2 tests longer, both failed on the code before.
+- 2026-12-31, review 60: two findings. The notice says how often an order came back and names the command that shows why, as a suite's reason
+  names folders of this machine; 1 test failed on the code before. Left as it is: a project of the MCP server's old form, which has no settings to
+  read, is protected by the folders' default names only; a factory's own entry goes by its settings.
