@@ -730,7 +730,7 @@ class TheReport(R.Base):
             c.agents["builders"]["dir"], c.tracker["url"] = "trades/bucklers/store", "https://tasks.gimlet-works.shop/mcp"
             c.agents["readers"]["dir"], c.mcp["public_hosts"] = "../clientacme/readers", ["mcp.lathe-works.shop:*"]
             c.monitor["title"] = "Hobbleton Yard"
-            c.raw = dict(c.raw, mcp={"file_roots": {"hidebooks": "../books"}, "senders": ["quell_*"]}, monitor={"title": "PELTWORKS"}, tracker={"new": {"project": "Marshgis"}})
+            c.raw = dict(c.raw, mcp={"file_roots": {"hidebooks": "../books"}, "senders": ["quell_*"]}, monitor={"title": "PELTWORKS"}, tracker={"new": {"project": "Marshgis", "in": "Trundle Works"}})
             c.agents["builders"]["aliases"], c.retired = ["peltfolk"], {"marrowmen": {"aliases": ["oldmarrow"], "mailbox": "hides_desk"}}
             return c
         self.config = config
@@ -750,7 +750,7 @@ class TheReport(R.Base):
         for said in (r'x = "C:\\Users\\quill\\orders.csv"', r'x = "D:\\shops\\pelts\\orders.csv"', r"at d:\shops\pelts", r'"d:\\shops\\pelts"', r"\\nas01\pelts", r'"\\\\nas01\\pelts"',
                      "the environment marshfen-gis was gone", "brakk_wright hangs", "mail to peltfolk is lost", "marrowmen", "oldmarrow has mail", "to hides_desk", "fails on trades/bucklers/store/a.py:12", "in ../bucklers/x.csv",
                      "no answer from tasks.gimlet-works.shop:8443", "gimlet-works.shop is down",
-                     "fails on ../clientacme/x.csv", "hidebooks is not served", "Hobbleton is red", "quell_desk wrote", "PELTWORKS shows red", "the project Marshgis", "lathe-works.shop is down",
+                     "fails on ../clientacme/x.csv", "hidebooks is not served", "Hobbleton is red", "quell_desk wrote", "PELTWORKS shows red", "the project Marshgis", "the Trundle board is down", "TrundleImport fails", "lathe-works.shop is down",
                      r'+    text = "lost\n10.20.30.40 is down"', r'+    x = "at\n/%s/quill/pelts/orders.csv"' % "home", r'+    x = "to:\nmarrowmen: hello"', r'+    x = "\\tmarrowmen"',
                      "http://localhost.pelts.lan/x", "https://example.pelts-store.com/x", "at x@example.pelts-store.com"):
             with self.subTest(said=said):
@@ -810,7 +810,7 @@ class TheReport(R.Base):
             json.dump({"kind": "version", "change": {"libraries": {"quillwort-gears": "0.1.0"}, "space": "store"}}, h)
         with open(os.path.join(orders, "b.json"), "w") as h:
             h.write("{")
-        tasks = os.path.join(os.path.dirname(orders), "tasks")               # of an agent the owner retired
+        tasks = os.path.join(os.path.dirname(orders), "tasks", "p1-hides")               # of an agent the owner retired
         os.makedirs(tasks, exist_ok=True)
         with open(os.path.join(tasks, "a.json"), "w") as h:
             json.dump({"front": {"component": "tannery-store"}}, h)

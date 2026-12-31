@@ -69,8 +69,7 @@ def on_the_board(config):
     """(a word, what it names) of the board's own files: agents and repositories the settings may name no more (`factory retire`), and libraries
     asked for, made or not. A file that cannot be read is passed over: it may be the very fault that a report tells."""
     record = os.path.join(glob.escape(config.vault_dir), "Board", "record")
-    for path in glob.glob(os.path.join(record, "orders", "*.json")) + glob.glob(
-            os.path.join(record, "tasks", "*.json")) + glob.glob(os.path.join(record, "versions", "*.json")):
+    for path in [p for kind in ("orders", "tasks", "versions") for p in glob.glob(os.path.join(record, kind, "**", "*.json"), recursive=True)]:
         try:
             with open(path, encoding="utf-8") as h:
                 item = json.load(h)
@@ -170,7 +169,7 @@ def names(config):
     except Exception:
         pass                                      # the settings name them above; a folder not there holds no more
     for word in in_the_settings(config.raw):      # whatever else is written there: a title, a folder served, what the tracker is asked with
-        out.setdefault(re.sub(r"^[\W_]+|[\W_]+$", "", word).lower(), "a word of the project's settings")         # quell_*: a sender's
+        add(word, "a word of the project's settings")
     for word, what in ((os.path.basename(os.path.expanduser("~")), "a person's name"), (socket.gethostname(), "the machine's name")):
         out.setdefault(word.split(".")[0].lower(), what)
     return {w: what for w, what in out.items() if len(w) >= SHORTEST}
@@ -296,7 +295,7 @@ def refusal(config, text, kit=KIT):
             if not of_the_kit(name, kit):
                 return "line %d holds the project's own name for a part of its work, %r" % (n, name)
     words = {w.lower() for w in re.findall(r"[^\W_]+", said)}
-    known = sorted(names(config).items())
+    known = sorted(names(config).items(), key=lambda known: (-len(known[0]), known))         # the whole name before one word of it
     for word, what in known:
         if says_it(word, said, what == HOST) and not of_the_kit(word, kit):
             return "it holds %s, %r" % (what, word)

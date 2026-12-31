@@ -447,6 +447,18 @@ UNREAD = "what its environment is cannot be read"
 NAMED_GONE = "no conda environment of that name, and factory.toml names it"
 
 
+def no_conda():
+    """Why no environment can be started at all, whoever built it, or None: factory-up's conda_sh, which it asks after the close."""
+    try:
+        p = subprocess.run(["conda", "info", "--base"], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as problem:
+        return "conda does not answer (%s), and every environment is started by it" % type(problem).__name__
+    if p.returncode or not os.path.isfile(os.path.join(p.stdout.strip(), "etc", "profile.d", "conda.sh")):
+        return "conda does not say where it is (%s), and every environment is started by it" % (
+            " ".join((p.stderr or p.stdout).split())[-300:] or "exit %d" % p.returncode)
+    return None
+
+
 def named_environment(env):
     """Of an environment that factory.toml names: why no session can be started on it, or None. As factory-up has it, which looks after the close."""
     try:
@@ -463,13 +475,13 @@ def no_environment(config, stem):
     takes longer than a start may. What fails here is said of this agent alone: the others start."""
     env = config.agents[stem]["env"]
     if env != "auto":
-        return None if env in ("", "-") else named_environment(env)
+        return None if env in ("", "-") else no_conda() or named_environment(env)
     wrong = "bin/versions.py does not load"
     try:
         import versions
         wrong = UNREAD
         if versions.there_for(config, stem):
-            return None
+            return no_conda()
         versions.read_state(config)
         wrong = "the building of its environment could not be begun"
         return versions.begin(config) or BUILDS
@@ -713,7 +725,8 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep, j=None):
             if how == "held":                     # nothing is ended yet: after the resume the turns under way end first again
                 to("settle")
             if how or theirs:
-                return over(config, how or ("failed", theirs))
+                j["busy"] = None if how else theirs             # and whole() has one that waited for an environment go on waiting
+                return over(config, how or ("failed", theirs), busy=j["busy"])
             j["asked"] = marks = asked(config)    # an agent the owner stopped and started while the turns ended is started too
             j["mcp"] = config.mcp["tmux_session"] in fleetagent.tmux_sessions()
             up = up_now()                         # and one the owner started meanwhile, which is closed with the others
@@ -807,6 +820,13 @@ def over(config, how, **more):
     return how
 
 
+def look_again(config, r, why, now):
+    """Not a worker, and a build begun, at each turn of the watcher. -> lines."""
+    r["state"], r["next"] = "asked", now + LOOK_AGAIN
+    save(config, r)
+    return ["%s waits: %s" % (r["id"], why)]
+
+
 def wait_for_environment(config, r, stem, lacks, now):
     """A request that waits for an agent's environment. The owner is told once: where the build failed or the record cannot be read, and where it is
     not there after BUILD_LOOKS looks, as of a build that ends each time before it can say why; and once more where it is another agent's, or
@@ -829,10 +849,7 @@ def wait_for_environment(config, r, stem, lacks, now):
                               "The whole factory" if r["target"] == "factory" else stem, r["why"], stem, lacks, more,
                               "the factory again" if r["target"] == "factory" else stem))
         told.append([stem, kind])
-    r["state"] = "asked"
-    r["next"] = now + LOOK_AGAIN                  # not a worker, and a build begun, at each turn of the watcher
-    save(config, r)
-    return ["%s waits: %s" % (r["id"], lacks)]
+    return look_again(config, r, lacks, now)
 
 
 def do(config, r, now=None):
@@ -846,9 +863,7 @@ def do(config, r, now=None):
         judge(config, r, now)
     except repair.Refused as problem:
         if isinstance(problem, Busy) and r.get("looks"):       # it waits for an environment, and the owner may have been told that it does
-            r["next"] = now + LOOK_AGAIN
-            save(config, r)
-            return ["%s waits: %s" % (r["id"], problem)]
+            return look_again(config, r, str(problem), now)
         return finish(config, r, "refused", str(problem), now)
     if target == "factory":                       # looked at before anybody waits for the turns to end
         stem, lacks = cannot_start_again(config) or (None, None)
@@ -904,8 +919,13 @@ def whole(config):
     failed, lines = None, ["the factory was brought back: %s: %s" % tuple(got)]
     if mine:
         try:
-            lacks = (j or {}).get("stays")
-            lines = finish(config, mine[0], got[0], got[1], time.time()) if not lacks else wait_for_environment(config, mine[0], *lacks, time.time())
+            now, lacks, busy = time.time(), (j or {}).get("stays"), (j or {}).get("busy") or got[1] == LONG_TURN and LONG_TURN
+            if lacks:
+                lines = wait_for_environment(config, mine[0], *lacks, now)
+            elif busy and mine[0].get("looks"):
+                lines = look_again(config, mine[0], busy, now)
+            else:
+                lines = finish(config, mine[0], got[0], got[1], now)
         except Exception as problem:              # off the record all the same: while it is on it, nobody works
             failed = problem
     with contextlib.suppress(FileNotFoundError):

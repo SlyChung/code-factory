@@ -69,6 +69,18 @@ class TheWhole(R.Base):
                 if not theirs:
                     self.assertIn("all of it hangs", told.call_args[0][3])
 
+    def test_one_that_waited_for_an_environment_goes_on_waiting_while_somebody_types(self):
+        import restarts
+        config = self.config()
+        for looks, state in ((2, "asked"), (0, "failed")):
+            r = {"id": "r1", "target": "factory", "why": "it hangs", "by": "wright", "at": 1, "state": "asked", "looks": looks}
+            with World(self) as w, mock.patch.object(restarts, "factory_up", w.run), mock.patch.object(restarts, "working_now", lambda c: ([], True)), \
+                    mock.patch.object(restarts, "judge", lambda *a: None), mock.patch.object(restarts, "in_use", lambda c: "somebody is typing"), \
+                    mock.patch.object(repair, "tell_millwright"):
+                restarts.save(config, r)
+                restarts.do(config, r)
+                self.assertEqual((restarts.requests(config)[0]["state"], w.said(), restarts.under_way(config)), (state, [], None))
+
     def test_a_stop_before_it_is_on_record_leaves_no_old_reason(self):
         import restarts
         config = self.config()

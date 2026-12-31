@@ -348,9 +348,27 @@ class HalfWay(R.Base):
         with mock.patch.dict(sys.modules, {"versions": None}):
             self.assertIn("versions.py does not load", restarts.no_environment(config, "builders"))
 
+    def test_no_agent_is_ended_while_conda_is_not_there(self):
+        import restarts
+        import versions
+        config, base = self.config(), os.path.join(self.tmp, "conda")
+        config.agents["builders"]["env"] = "auto"
+        said = mock.Mock(returncode=0, stderr="", stdout=base + "\n")
+        with mock.patch.object(versions, "there_for", lambda *a: "/x"), mock.patch.object(restarts.subprocess, "run", lambda *a, **k: said):
+            self.assertIn("conda does not say where it is", restarts.no_environment(config, "builders"))
+            os.makedirs(os.path.join(base, "etc", "profile.d"))
+            open(os.path.join(base, "etc", "profile.d", "conda.sh"), "w").close()
+            self.assertIsNone(restarts.no_environment(config, "builders"))
+            with mock.patch.object(restarts.subprocess, "run", side_effect=FileNotFoundError("conda")):
+                self.assertIn("conda does not answer", restarts.no_environment(config, "builders"))
+
     def test_an_environment_the_settings_name_has_to_be_there(self):
         import restarts
         config = self.config()
+        with mock.patch.object(restarts, "no_conda", lambda: None):
+            self.named(config, restarts)
+
+    def named(self, config, restarts):
         config.ops["conda_envs_dir"] = os.path.join(self.tmp, "envs")
         config.agents["builders"]["env"] = "tools311"
         lists = mock.Mock(returncode=0, stderr="", stdout="# conda environments:\n#\nbase   /c\ntools312   /c/envs/tools312\n")
@@ -369,6 +387,9 @@ class HalfWay(R.Base):
 
     def test_a_kit_file_that_does_not_load_keeps_nobody_down(self):
         import restarts
+        there = mock.patch.object(restarts, "no_conda", lambda: None)
+        there.start()
+        self.addCleanup(there.stop)
         import versions
         config = self.config()
         config.agents["builders"]["env"] = "auto"
@@ -383,6 +404,9 @@ class HalfWay(R.Base):
 
     def test_an_order_under_way_ends_on_the_environment_it_began_on(self):
         import restarts
+        there = mock.patch.object(restarts, "no_conda", lambda: None)
+        there.start()
+        self.addCleanup(there.stop)
         import versions
         config = self.config()
         config.agents["builders"]["env"] = "auto"

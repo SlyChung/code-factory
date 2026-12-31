@@ -203,3 +203,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   project's is looked for inside a longer word too, and why a whole restart waits is on record with its end or not at all.
 - 2026-12-31 part 6, K1: the merge's twenty-fourth review, 1 finding: `mcp.name` and the senders were looked for already, as every text of the settings is; each word of the
   monitor's title and a sender's name before its `*` are now too, with their test.
+- 2026-12-31 part 6, K1: the merge's twenty-fifth review, 4 findings, all fixed, each with its test: each word of a text in the settings is looked for, and the tasks where the board
+  keeps them; no session is ended while conda does not answer; a whole restart that waited for an environment is not dropped because somebody types once the turns have ended.
