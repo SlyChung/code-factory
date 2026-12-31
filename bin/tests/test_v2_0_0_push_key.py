@@ -32,7 +32,7 @@ class TheKey(P.Pushing):
     def test_no_key(self):
         self.to(self.WEB)
         self.setup()
-        self.assertEqual(self.health(), [("push", "nothing is pushed to an https address: there is no key. The owner runs `factory push key`")])
+        self.assertEqual(self.health(), [("push", "nothing is pushed to example.invalid: there is no key for it. The owner runs `factory push key`")])
         self.assertEqual(self.pushing.pushing_pass(self.config(), NOW, start=lambda c: self.fail("with no key")), [])
 
     def key(self, *more, key=KEY):
@@ -65,6 +65,12 @@ class TheKey(P.Pushing):
             self.assertRegex(h.read(), r"^\w+ ALL=\(root\) NOPASSWD: \S+/fleet-push-toyworks \[a-z\]\*\n$")
         self.assertEqual(self.health(), [])
         self.assertEqual(self.setup(), [], "again: nothing to change, and the key stays")
+        self.to("https://other.invalid/toys/store.git")
+        self.setup()
+        self.assertEqual(self.health()[0][1], "nothing is pushed to other.invalid: there is no key for it. The owner runs `factory push key`")
+        self.parts(self.WEB)
+        with self.assertRaisesRegex(Exception, "are on example.invalid and other.invalid: there is one key"):
+            self.setup()
         for root, _, names in os.walk(self.root):
             for name in names:
                 if (root, name) != (at, "key.json"):
@@ -159,7 +165,8 @@ class TheKey(P.Pushing):
         self.to(self.WEB)
         self.key("--expires", "never")
         self.space("store", "builders", **self.more)
-        self.assertIn("taken away", self.setup()[0])
+        with mock.patch.object(os.path, "lexists", side_effect=lambda p, was=os.path.lexists: not p.startswith(self.sudoers) and was(p)):
+            self.assertIn("taken away", self.setup()[0], "sudo's folder may be closed to him")
         self.assertEqual((os.listdir(self.sudoers), os.path.exists(self.config().ops["push_bin"]), os.listdir(os.path.join(self.lib, "push"))), ([], False, []))
         with self.assertRaisesRegex(Exception, "no space has a remote"):
             self.setup()

@@ -104,6 +104,16 @@ def installed(config):
     return put_there(config) or None if os.path.exists(config.ops["push_bin"]) else None
 
 
+def _host(remote):
+    """The host the key is shown to, or None: a folder takes none."""
+    return remote.split("/")[2] if remote.startswith("https://") else None
+
+
+def _keyed(root, remote):
+    """Whether what is installed can reach that remote: it is a folder, or there is a key for its host."""
+    return _host(remote) in (None, (((root or {}).get("key")) or {}).get("host"))
+
+
 def helper_text(config):
     with open(os.path.join(HERE, "fleet-push"), encoding="utf-8") as h:
         text = h.read()
@@ -142,7 +152,7 @@ def owed(config, state=None):
         if tip is None:
             continue
         mine, had = tags(config, s["dir"], tip), (state.get("spaces") or {}).get(name) or {}
-        if had.get("remote") != s["remote"] or had.get("pushed") != tip or set(mine) - set(had.get("tags") or []):
+        if had.get("remote") != s["remote"] or had.get("pushed") != tip or mine.items() - (had.get("tags") or {}).items():
             out.append((name, tip, mine))
     return out
 
@@ -154,7 +164,7 @@ def _wait(had):
 def set_up(config, root=None):
     """The spaces the helper can push now: what is installed says of each what factory.toml does, and there is a key where it takes one."""
     root = root or installed(config) or {}
-    return [n for n, s in wanted(config).items() if (root.get("spaces") or {}).get(n) == s and (root.get("key") or not s["remote"].startswith("https://"))]
+    return [n for n, s in wanted(config).items() if (root.get("spaces") or {}).get(n) == s and _keyed(root, s["remote"])]
 
 
 def _installed_at(config):
@@ -215,13 +225,14 @@ def push(config, name, tip, now):
     had = (state.get("spaces") or {}).get(name) or {}
     s, before = config.spaces[name], _since(config, name, had)
     mine = tags(config, s["dir"], tip)                 # before the helper reads them: one made meanwhile goes with the next push
-    known = set(had.get("tags") or []) if had.get("remote") == s["remote"] else set()
-    if before != tip or set(mine) - known:
+    known = dict(had.get("tags") or {}) if had.get("remote") == s["remote"] else {}
+    if before != tip or mine.items() - known.items():
         try:
             found = [] if before == tip else merging.scan(config, name, s["dir"], before, tip, libraries=False)      # a submodule's own commits go with no push of the space's
             found += _in_tags(config, name, mine, tip)
         except (merging.Waits, copies.Refused) as problem:
             return _failed(config, name, tip, str(problem), now)
+        found = [(merging._printable(place), kind) for place, kind in found]
         if found:
             why = "the scan found what must not leave this machine: " + "; ".join("%s: %s" % f for f in found[:5]) + (
                 " and %d more" % (len(found) - 5) if len(found) > 5 else "")
@@ -237,8 +248,11 @@ def push(config, name, tip, now):
         return _failed(config, name, tip, why, now)
     state = read_state(config)
     state.setdefault("spaces", {})[name] = {"remote": s["remote"], "pushed": done["branch"], "at": now,
-                                            "tags": sorted(known | set(mine) | set(done["tags"]))}
+                                            "tags": {t: sha for t, sha in dict(known, **mine).items() if t not in done["elsewhere"]}}
     write_state(config, state)
+    if done["elsewhere"]:
+        return _failed(config, name, tip, "its branch is pushed, but its remote has %s on something else, and nothing is forced: delete the wrong one, "
+                       "there or in %s" % (", ".join(done["elsewhere"]), s["dir"]), now)
     return "pushed %s%s" % (done["branch"][:12], " with " + ", ".join(done["tags"]) if done["tags"] else "")
 
 
@@ -257,9 +271,12 @@ def _in_tags(config, name, mine, tip):
     for tag, sha in sorted(mine.items()):
         if "tag/" + tag in config.spaces[name]["scan_allows"]:
             continue
-        got = copies.raw(where, "cat-file", "tag", sha)       # one with no message is no object of its own, and this says nothing
-        if got.returncode == 0 and shapes.search(got.stdout.partition(b"\n\n")[2]):
-            out.append(("the message of the tag " + tag, "a key, or a value of one of the factory's secret files"))
+        while sha:                                            # one with no message is no object of its own; one may stand on another
+            got = copies.raw(where, "cat-file", "tag", sha)
+            if got.returncode == 0 and shapes.search(got.stdout.partition(b"\n\n")[2]):
+                out.append(("the message of the tag " + tag, "a key, or a value of one of the factory's secret files"))
+                break
+            sha = got.stdout.split(b"\n", 1)[0].decode().replace("object ", "") if got.returncode == 0 else None
     return out
 
 
@@ -342,6 +359,7 @@ def key_words(config, now, root=None):
 
 def lines(config, now, state=None):
     """[(which, red, what)] for Health."""
+    import halt
     state, out, want, root = read_state(config) if state is None else state, [], wanted(config), installed(config)
     if not want:
         return out
@@ -349,15 +367,16 @@ def lines(config, now, state=None):
     if unset:
         out.append(("setup", False, "nothing of %s is pushed: the push helper does not go by what factory.toml says of it yet: the owner runs `factory push setup`" % (
             ", ".join(unset))))
-    if root is not None and not root.get("key") and any(s["remote"].startswith("https://") for s in want.values()):
-        out.append(("no key", False, "nothing is pushed to an https address: there is no key. The owner runs `factory push key`"))
+    hosts = sorted({_host(s["remote"]) for s in want.values() if not _keyed(root, s["remote"])}) if root is not None else []
+    if hosts:
+        out.append(("no key", False, "nothing is pushed to %s: there is no key for it. The owner runs `factory push key`" % ", ".join(hosts)))
     key = key_words(config, now, root)
     if key:
         out.append(("key", key[1], key[0]))
     for name in want:
         had = (state.get("spaces") or {}).get(name) or {}
         if had.get("why"):
-            hours = (now - had["failing"]) / 3600
+            hours = halt.elapsed(config, had["failing"], now) / 3600           # a halt stops the pushes too
             out.append(("space " + name, hours >= config.board["push_red_hours"] or bool(had.get("found")), "%s is not pushed to %s since %d hour%s: %s" % (
                 name, config.spaces[name]["remote"], hours, "" if int(hours) == 1 else "s", had["why"])))
     return out
@@ -409,6 +428,10 @@ def setup(config, key=None):
     at, want, had = push_dir(config), wanted(config), put_there(config)
     if not want:
         return _taken_away(config)
+    hosts = sorted({_host(s["remote"]) for s in want.values()} - {None})
+    if len(hosts) > 1:
+        _lib().refuse("the spaces' remotes are on %s: there is one key, and it is shown to one host only" % " and ".join(hosts))
+    key = dict(key, host=hosts[0] if hosts else None) if key else None
     user = getpass.getuser()
     if not re.match(r"[a-z_][a-z0-9_-]*\Z", user) or user == "root":
         _lib().refuse("run it as the user the factory runs as, not as %r" % user)
@@ -419,7 +442,7 @@ def setup(config, key=None):
     if fleetkit.installed_text(config.ops["push_bin"]) != text:
         fleetkit.sudo_install(text, config.ops["push_bin"], "0755")
         done.append("the helper %s" % config.ops["push_bin"])
-    said = {"spaces": want, "key": {"put": key["put"], "expires": key["expires"]} if key else had.get("key")}
+    said = {"spaces": want, "key": {k: key[k] for k in ("put", "expires", "host")} if key else had.get("key")}
     if key:                                            # over a pipe: never in a file of the owner's own
         _sudo(["install", "-o", "root", "-g", "root", "-m", "0600", "/dev/stdin", os.path.join(at, "key.json")], json.dumps(key))
         done.append("the key")
@@ -442,10 +465,9 @@ def setup(config, key=None):
 def _taken_away(config):
     """No space has a remote any more: what is root's goes, the key first."""
     at = push_dir(config)
-    there = [p for p in (at, sudoers_file(config), config.ops["push_bin"]) if os.path.lexists(p)]
-    if not there:
+    if not os.path.lexists(at) and not os.path.lexists(config.ops["push_bin"]):
         _lib().refuse("no space has a remote: write spaces.<name>.remote in %s first" % config.path)
-    _sudo(["rm", "-rf", "--"] + there)
+    _sudo(["rm", "-rf", "--", at, sudoers_file(config), config.ops["push_bin"]])         # his own eyes may not see into sudo's folder
     return ["nothing: no space has a remote, so the key, the helper and its sudoers line are taken away"]
 
 
@@ -463,11 +485,13 @@ def _last_day(said, today):
 
 def show(config, now):
     state, want, root = read_state(config), wanted(config), installed(config)
+    waits = {name for name, _, _ in owed(config, state)}
     for name in config.spaces:
         had = (state.get("spaces") or {}).get(name) or {}
-        print("%-20s %s" % (name, "no remote: what is merged stays on this machine" if name not in want else
-                            "%s, %s" % (want[name]["remote"], "NOT PUSHED: " + had["why"] if had.get("why") else
-                                        "pushed at %s" % had["pushed"][:12] if had.get("pushed") else "nothing pushed yet")))
+        done = had.get("pushed") if name in want and had.get("remote") == want[name]["remote"] else None
+        print("%-20s %s" % (name, "no remote: what is merged stays on this machine" if name not in want else "%s, %s%s" % (
+            want[name]["remote"], "pushed at %s" % done[:12] if done else "nothing pushed yet",
+            "" if name not in waits else "; NOT PUSHED since: " + had["why"] if had.get("why") else "; more waits for the next push")))
     for _, _, what in lines(config, now):
         print(what)
     if root and root.get("key") and not key_words(config, now, root):

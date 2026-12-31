@@ -478,10 +478,11 @@ def machine(config, marker):
     import pushing                                # v2.0.0 (part 3): what `factory push setup` and `key` put there
     name = pushing.folder_name(marker["slug"])
     if os.path.basename(config.ops["push_bin"]).endswith("-" + name):
-        for path, what in ((config.ops["push_bin"], "its push helper"), (pushing.sudoers_file(config), "the push helper's sudoers line"),
-                           (os.path.join(dispatch_dir, "push", name), "its key for pushing, with its settings,")):
-            if os.path.lexists(path):
-                out.append(("%s %s" % (what, path), ("rm", path)))
+        parts = [(config.ops["push_bin"], "its push helper"), (os.path.join(dispatch_dir, "push", name), "its key for pushing, with its settings,")]
+        parts = [p for p in parts if os.path.lexists(p[0])]
+        if parts:                                 # its line may be in a folder only root sees into
+            parts.append((pushing.sudoers_file(config), "the push helper's sudoers line"))
+        out += [("%s %s" % (what, path), ("rm", path)) for path, what in parts]
     return out
 
 

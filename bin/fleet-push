@@ -140,13 +140,15 @@ def handed_over(name, folder, branch, user, home):
 
 
 def push(name, settings, key, user, home, today):
-    """-> {"space", "branch": the commit pushed, "tags": those pushed now}"""
+    """-> {"space", "branch": the commit pushed, "tags": those pushed now, "elsewhere": those the remote has as something else}"""
     folder, branch, remote = the_space(settings, name)
     env, hide, reads, writes = surroundings(PUSH_DIR), (), [], []
     if WEB.match(remote):
-        token, expires = (key or {}).get("key"), (key or {}).get("expires")
+        token, expires, host = (key or {}).get("key"), (key or {}).get("expires"), remote.split("/")[2]
         if not token:
             raise Refused("there is no key: the owner runs `factory push key`")
+        if key.get("host") != host:                    # one place's key is shown to no other
+            raise Refused("the key is for %s, not for %s: the owner runs `factory push key`" % (key.get("host"), host))
         if expires and expires <= today:
             raise Refused("the key expired on %s: the owner runs `factory push key` with a new one" % expires)
         secret = base64.b64encode(("x-access-token:" + token).encode()).decode()
@@ -163,11 +165,13 @@ def push(name, settings, key, user, home, today):
     there = dict(reversed(line.split("\t", 1)) for line in git(said + ["ls-remote", "--heads", "--tags"] + reads + [remote], env, hide).splitlines() if "\t" in line)
     if there.get("refs/heads/" + branch) != tip:
         git(said + ["push", "-q", "--no-follow-tags", "--no-verify"] + writes + [remote, "%s:refs/heads/%s" % (tip, branch)], env, hide)
-    mine = git(said + ["for-each-ref", "--format=%(refname)", "--merged", tip, GIVEN + "tags"], env, hide).split()
-    tags = [t for t in ("refs/" + m[len(GIVEN):] for m in mine) if VERSION.match(t) and t not in there]
+    mine = git(said + ["for-each-ref", "--format=%(refname) %(objectname)", "--merged", tip, GIVEN + "tags"], env, hide).splitlines()
+    mine = {"refs/" + ref[len(GIVEN):]: sha for ref, sha in (line.split() for line in mine)}
+    tags = [t for t in mine if VERSION.match(t) and t not in there]
     if tags:
         git(said + ["push", "-q", "--no-verify"] + writes + [remote] + ["%s%s:%s" % (GIVEN, t[len("refs/"):], t) for t in tags], env, hide)
-    return {"space": name, "branch": tip, "tags": [t[len("refs/tags/"):] for t in tags]}
+    return {"space": name, "branch": tip, "tags": [t[len("refs/tags/"):] for t in tags],
+            "elsewhere": [t[len("refs/tags/"):] for t in mine if there.get(t, mine[t]) != mine[t]]}
 
 
 def main(argv=None, environ=None, geteuid=os.geteuid, agent=an_agent, owner=0, today=None):

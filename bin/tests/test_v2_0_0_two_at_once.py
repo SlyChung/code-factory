@@ -78,6 +78,16 @@ class TwoAtOnce(Space):
             {"t": NOW + 70, "what": "back", "space": "store", "order": b, "kind": "conflict", "stuck": False},
             {"t": NOW + 71, "what": "full", "space": "store", "on": False}])
 
+    def test_what_the_scan_stops_counts_and_a_halt_does_not(self):
+        import halt
+        a, b = self.picked("one-thing"), self.picked("another-thing")
+        self.confirmed(a, {"notes.txt": "two\n"}, now=NOW + 10)
+        self.confirmed(b, {"conf.py": "TOKEN = 'ghp_%s'\n" % ("a1B2" * 9)}, now=NOW + 20)
+        with mock.patch.object(halt, "elapsed", lambda config, a, b: 7):
+            self.merge(NOW + 70)
+        self.assertEqual([(f["order"], f.get("took"), f.get("kind"), f.get("stuck")) for f in self.figures() if "order" in f],
+                         [(a, 7, None, None), (b, None, "scan", True)])
+
 
 if __name__ == "__main__":
     unittest.main()

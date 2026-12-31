@@ -748,6 +748,7 @@ def _tables(config, o):
 
 def _done(config, o, before, after, now):
     import board
+    import halt
     space = o["copy"]["space"]
     _tables(config, o)
     if before != after:
@@ -758,7 +759,7 @@ def _done(config, o, before, after, now):
         board._move(x, "done", "merge", now)
         x["merge"] = dict({k: v for k, v in (x.get("merge") or {}).items() if k != "red"}, before=before, commit=after, at=now)
     board._order_change(config.vault_dir, o["id"], "kit", now, "merge", apply)
-    _figure(config, now, "merged", space, order=o["id"], took=now - (o.get("since") or now), back=(o.get("merge") or {}).get("back") or 0)
+    _figure(config, now, "merged", space, order=o["id"], took=halt.elapsed(config, o.get("since") or now, now), back=(o.get("merge") or {}).get("back") or 0)
     copies.take_away(config, o)
     with contextlib.suppress(OSError):
         os.remove(copies.merge_log(config, o))
@@ -832,6 +833,7 @@ def _found(config, o, found, now):
                           untold=["- %s: %s" % f for f in found[:50]] + (["- and %d more" % (len(found) - 50)] if len(found) > 50 else []))
     _on_its_branch(config, o)                        # first, as _back does: a copy on no branch is no copy to go on in
     board._order_change(config.vault_dir, o["id"], "kit", now, "merge back", apply)
+    _figure(config, now, "back", o["copy"]["space"], order=o["id"], kind="scan", stuck=True)
     tell_found(config, now)
     return "stuck: " + what
 

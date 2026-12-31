@@ -4,6 +4,8 @@
 The helper and what else is root's is installed under the test's own folder by a stand-in for sudo, which runs what it is given as this
 user; the helper there is the kit's own with its check of who runs it given.
 """
+import contextlib
+import io
 import json
 import os
 import subprocess
@@ -83,6 +85,14 @@ class Pushing(Space):
         got = subprocess.run(["git", "-C", self.remote, "rev-parse", "-q", "--verify", ref], capture_output=True, text=True)
         return got.stdout.strip() or None
 
+    def planted(self, name="conf.py"):
+        self.write(self.repo, {name: "x = 1\nTOKEN = '%s'\n" % ("ghp_" + "a1B2" * 9)})
+        self.commit(self.repo)
+
+    def letters(self):
+        box = os.path.join(self.config().correspondence, "keeper")
+        return [n for n in os.listdir(box) if n.endswith(".md")] if os.path.isdir(box) else []
+
     def asked(self):
         """What sudo was asked to run."""
         with open(os.path.join(self.root, "sudo.log")) as h:
@@ -147,103 +157,6 @@ class ThePush(Pushing):
         self.assertIn("rejected", self.pushing.work(self.config(), NOW + 1)[0][1])
         self.assertEqual(self.there(), theirs)
 
-    def test_a_secret_the_owner_committed_there_is_not_pushed(self):
-        self.to()
-        self.setup()
-        secret = "ghp_" + "a1B2" * 9
-        self.write(self.repo, {"conf.py": "x = 1\nTOKEN = '%s'\n" % secret})
-        self.commit(self.repo)
-        got = self.pushing.work(self.config(), NOW)[0][1]
-        self.assertRegex(got, r"not pushed: the scan found .*: conf\.py:2 \(commit \w+\): a key, by its shape")
-        self.assertEqual(self.there(), None)
-        self.assertEqual(self.health()[0][0], "push red", "at once")
-        self.pushing.work(self.config(), NOW + HOUR)
-        box = os.path.join(self.config().correspondence, "keeper")
-        letters = [n for n in os.listdir(box) if n.endswith(".md")]
-        self.assertEqual(len(letters), 1, "one letter, however often it is tried")
-        with open(os.path.join(box, letters[0])) as h:
-            text = h.read()
-        self.assertIn("- conf.py:2", text)
-        self.assertNotIn(secret, text + got)
-        self.to(scan_allows=["conf.py"])
-        self.assertRegex(self.pushing.work(self.config(), NOW + 9 * HOUR)[0][1], "^pushed")
-
-    def planted(self, name="conf.py"):
-        self.write(self.repo, {name: "x = 1\nTOKEN = '%s'\n" % ("ghp_" + "a1B2" * 9)})
-        self.commit(self.repo)
-
-    def letters(self):
-        box = os.path.join(self.config().correspondence, "keeper")
-        return [n for n in os.listdir(box) if n.endswith(".md")] if os.path.isdir(box) else []
-
-    def test_what_is_committed_after_the_scan_is_not_pushed_with_it(self):
-        self.to()
-        self.setup()
-        tip, helper = self.main(), self.pushing.through_helper
-
-        def meanwhile(*a):
-            self.planted()
-            git(self.repo, "tag", "v0.1.0", tip)
-            git(self.repo, "tag", "v0.2.0", tip)
-            git(self.repo, "tag", "-d", "v0.2.0")
-            got = helper(*a)
-            git(self.repo, "tag", "v0.2.0", tip)
-            return got
-        with mock.patch.object(self.pushing, "through_helper", meanwhile):
-            self.assertIn("pushed " + tip[:12], self.pushing.work(self.config(), NOW)[0][1])
-        self.assertEqual(self.there(), tip)
-        self.assertIn("the scan found", self.pushing.work(self.config(), NOW + 1)[0][1])
-        self.assertEqual(self.there(), tip)
-        git(self.repo, "reset", "-q", "--hard", tip)
-        self.assertIn("with v0.1.0, v0.2.0", self.pushing.work(self.config(), NOW + 2)[0][1], "a tag made during the push goes with the next")
-
-    def test_what_is_put_back_is_no_failure_any_more(self):
-        self.to()
-        self.setup()
-        self.pushing.work(self.config(), NOW)
-        tip = self.main()
-        self.planted()
-        self.pushing.work(self.config(), NOW + 1)
-        self.assertEqual(self.health(NOW + 2)[0][0], "push red")
-        git(self.repo, "reset", "-q", "--hard", tip)
-        self.assertEqual(self.health(NOW + 3), [])
-        self.assertEqual(self.pushing.work(self.config(), NOW + 4), [])
-
-    def test_the_vault_is_told_once_of_each_thing_and_later_where_it_could_not_be(self):
-        self.to()
-        self.setup()
-        self.planted()
-        with mock.patch.object(self.floor, "send", side_effect=OSError("full")):
-            self.pushing.work(self.config(), NOW)
-        self.assertEqual(self.letters(), [])
-        self.pushing.work(self.config(), NOW + HOUR)
-        self.assertEqual(len(self.letters()), 1)
-        self.merged({"notes.txt": "two\n"}, NOW + HOUR)
-        self.pushing.work(self.config(), NOW + 2 * HOUR)
-        self.assertEqual(len(self.letters()), 1, "the branch moved on, and nothing new was found")
-        self.planted("more.py")
-        self.pushing.work(self.config(), NOW + 3 * HOUR)
-        self.assertEqual(len(self.letters()), 2)
-
-    def test_an_origin_that_is_not_the_remote_says_nothing_of_it(self):
-        self.planted()
-        mirror = os.path.join(self.root, "mirror.git")
-        subprocess.run(["git", "clone", "-q", "--bare", self.repo, mirror], check=True)
-        git(self.repo, "remote", "add", "origin", mirror)
-        git(self.repo, "fetch", "-q", "origin")
-        self.to()
-        self.setup()
-        self.assertIn("the scan found", self.pushing.work(self.config(), NOW)[0][1])
-        git(self.repo, "remote", "set-url", "origin", self.remote)
-        self.assertRegex(self.pushing.work(self.config(), NOW + HOUR)[0][1], "^pushed", "this one has it already, git says")
-
-    def test_a_submodule_that_is_not_checked_out_there_holds_no_push(self):
-        self.to()
-        self.setup()
-        git(self.repo, "update-index", "--add", "--cacheinfo", "160000,%s,libs/parts" % ("1" * 40))
-        git(self.repo, "commit", "-q", "-m", "a library")
-        self.assertRegex(self.pushing.work(self.config(), NOW)[0][1], "^pushed")
-
     def test_one_space_s_trouble_keeps_no_other_from_its_push(self):
         parts = os.path.join(self.root, "remotes", "parts.git")
         subprocess.run(["git", "init", "-q", "--bare", "-b", "main", parts], check=True)
@@ -267,27 +180,43 @@ class ThePush(Pushing):
         self.assertEqual([n for n, _ in self.pushing.work(self.config(), NOW + 2 * HOUR)], ["store"], "it is set up as it was")
         self.assertIn("nothing of parts is pushed", self.health(NOW + 2 * HOUR)[0][1])
 
-    def test_a_tag_s_own_message_is_scanned(self):
+    def test_a_version_the_remote_has_on_something_else_is_said(self):
+        git(self.remote, "fetch", "-q", self.repo, "main:main")
+        git(self.remote, "tag", "-a", "-m", "theirs", "v0.1.0", "main")
+        self.merged({"notes.txt": "two\n"})
+        git(self.repo, "tag", "v0.1.0")
+        self.to()
+        self.setup()
+        self.assertIn("its remote has v0.1.0 on something else", self.pushing.work(self.config(), NOW)[0][1])
+        self.assertEqual(self.there(), self.main(), "the branch is pushed")
+        self.assertIn("v0.1.0", self.health()[0][1])
+        git(self.remote, "tag", "-d", "v0.1.0")
+        self.assertIn("with v0.1.0", self.pushing.work(self.config(), NOW + HOUR)[0][1])
+        self.assertEqual(self.health(), [])
+
+    def shown(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.pushing.show(self.config(), NOW)
+        return out.getvalue()
+
+    def test_what_is_shown_is_of_the_remote_named_now(self):
         self.to()
         self.setup()
         self.pushing.work(self.config(), NOW)
-        git(self.repo, "tag", "-a", "-m", "with ghp_" + "a1B2" * 9, "v0.1.0")
-        self.assertIn("the message of the tag v0.1.0: a key", self.pushing.work(self.config(), NOW + 1)[0][1])
-        self.assertEqual(self.there("v0.1.0"), None)
-        git(self.repo, "tag", "-f", "-a", "-m", "the first", "v0.1.0")
-        self.assertIn("with v0.1.0", self.pushing.work(self.config(), NOW + HOUR)[0][1])
+        self.assertIn("pushed at %s\n" % self.main()[:12], self.shown())
+        self.merged({"notes.txt": "two\n"})
+        self.assertIn("; more waits for the next push", self.shown())
+        self.to(self.remote + "-2")
+        self.assertIn("store.git-2, nothing pushed yet; more waits", self.shown())
 
-    def test_a_message_can_be_allowed_by_its_name(self):
-        self.to()
+    def test_a_halt_is_no_time_a_push_failed(self):
+        self.to(os.path.join(self.root, "remotes", "gone.git"))
         self.setup()
-        key = "with ghp_" + "a1B2" * 9
-        self.write(self.repo, {"notes.txt": "two\n"})
-        self.commit(self.repo, key)
-        git(self.repo, "tag", "-a", "-m", key, "v0.1.0")
-        said = self.pushing.work(self.config(), NOW)[0][1]
-        self.assertIn("the message of commit %s: " % self.main()[:12], said)
-        self.to(scan_allows=["commit/" + self.main()[:12], "tag/v0.1.0"])
-        self.assertIn("with v0.1.0", self.pushing.work(self.config(), NOW + HOUR)[0][1])
+        self.pushing.work(self.config(), NOW)
+        import halt
+        with mock.patch.object(halt, "elapsed", lambda config, a, b: 60):
+            self.assertEqual([k for k, _ in self.health(NOW + 48 * HOUR)], ["push"])
 
     def test_a_halt_stops_it(self):
         self.to()

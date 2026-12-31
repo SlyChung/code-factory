@@ -266,3 +266,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   name (`commit/...`, `tag/...`); the sudoers line is looked at before it is put in; with no remote left, `factory push setup` takes the key, the helper
   and the line away; Efficiency counts what came back for any other reason. Tried once as real root, with a remote only a group may write. 6 new tests and
   3 longer, all failed on the code before. The owner's setup has a test file of its own.
+- 2026-12-31, K3 and K4, review 4: nine findings, fixed. The key is for one host and is shown to no other. A version the remote has on something else is
+  said, and nothing is forced. A tag that stands on a tag is scanned to its end. The sudoers line is taken away where only root sees it too. A halt
+  is no time a push failed or an order waited; what the scan stops is in the figures; `factory push` speaks of the remote named now, and of what waits. 5 new
+  tests and 6 longer, all failed on the code before. The scan's tests have a file of their own.

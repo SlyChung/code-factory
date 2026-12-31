@@ -100,10 +100,10 @@ class Helper(unittest.TestCase):
             json.dump({"spaces": {"store": dict({"dir": self.space, "branch": "main", "remote": self.remote}, **more)}}, h)
         os.chmod(at, mode)
 
-    def key(self, key=KEY, expires=None, mode=0o600):
+    def key(self, key=KEY, expires=None, mode=0o600, host=None):
         at = os.path.join(self.m.PUSH_DIR, "key.json")
         with open(at, "w") as h:
-            json.dump({"key": key, "expires": expires}, h)
+            json.dump({"key": key, "expires": expires, "host": host or getattr(self, "host", None)}, h)
         os.chmod(at, mode)
 
     def web(self):
@@ -116,7 +116,8 @@ class Helper(unittest.TestCase):
         pattern = self.m.re.match
         self.addCleanup(setattr, self.m.re, "match", pattern)
         self.m.re = type("re", (), {"match": staticmethod(lambda p, s: pattern(p.replace("https", "http"), s))})
-        self.settings(remote="http://127.0.0.1:%d/store.git" % server.server_port)
+        self.host = "127.0.0.1:%d" % server.server_port
+        self.settings(remote="http://%s/store.git" % self.host)
 
     def run_it(self, *argv, environ=None, scanned=True, **kw):
         if scanned:
@@ -199,11 +200,11 @@ class ThePush(Helper):
         git(self.space, "tag", "parts-1.2")
         git(self.space, "branch", "p1-t2-wo7-keep-old-store")
         code, out, err = self.run_it()
-        self.assertEqual((code, json.loads(out)), (0, {"space": "store", "branch": first, "tags": ["v0.1.0", "v0.2.0"]}), err)
+        self.assertEqual((code, json.loads(out)), (0, {"space": "store", "branch": first, "tags": ["v0.1.0", "v0.2.0"], "elsewhere": []}), err)
         self.assertEqual(git(self.remote, "for-each-ref", "--format=%(refname)").split(), ["refs/heads/main", "refs/tags/v0.1.0", "refs/tags/v0.2.0"])
         self.assertEqual(git(self.remote, "cat-file", "-t", "v0.1.0"), "tag", "an annotated tag stays one")
         second = self.commit("two")
-        self.assertEqual(json.loads(self.run_it()[1]), {"space": "store", "branch": second, "tags": []})
+        self.assertEqual(json.loads(self.run_it()[1]), {"space": "store", "branch": second, "tags": [], "elsewhere": []})
         self.assertEqual(json.loads(self.run_it()[1])["branch"], second, "again, with nothing new")
 
     def test_only_the_commit_the_kit_scanned_goes(self):
@@ -292,7 +293,8 @@ class ThePush(Helper):
         was = git(self.remote, "rev-parse", "v0.1.0")
         self.commit("two")
         git(self.space, "tag", "-f", "v0.1.0")
-        self.assertEqual((self.run_it()[0], git(self.remote, "rev-parse", "v0.1.0")), (0, was))
+        code, out, _ = self.run_it()
+        self.assertEqual((code, git(self.remote, "rev-parse", "v0.1.0"), json.loads(out)["elsewhere"]), (0, was, ["v0.1.0"]))
 
     def test_the_space_s_own_git_settings_run_nothing(self):
         told = os.path.join(self.tmp, "ran")
@@ -329,6 +331,8 @@ class TheKey(Helper):
         self.refused(words="there is no key: the owner runs `factory push key`")
         self.key(expires="2027-03-01")
         self.refused(words="the key expired on 2027-03-01")
+        self.key(host="example.invalid")
+        self.refused(words="the key is for example.invalid, not for 127.0.0.1")
         self.assertEqual(Web.asked, [], "the remote was never asked")
 
 
