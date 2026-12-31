@@ -721,6 +721,30 @@ class WhatIsSorted(Base):
         self.assertEqual((done["later"], done["requirements"]["clock-store-r1"]["state"]), (["clock-t3"], "proven"), "the inspector writes the row after the ruling")
         self.assertIn("proven there after the commit that is taken in, so not read: Conformance/clock-t3", said)
 
+    def test_what_was_written_later_of_a_merged_task_and_of_one_still_to_do(self):
+        self.older(tasks=self.BUILT["tasks"] + [task("clock-t3", "clock-g1", "ready", reqs=[("More.", [])], builds=()),
+                                                task("clock-t4", "clock-g1", "ready", reqs=[("Says.", ["clock-store-r3"])], log=["02-05 merged into [[clock-t2]]"])], more=self.BUILT["more"])
+        first = takein.head(self.old)
+        put(self.old, "Home.md", "# Later\n")
+        git(self.old, "add", ".")
+        git(self.old, "commit", "-qm", "later")
+        for name, text in (("clock-t3", "---\ntype: conformance\ntask: clock-t3\n---\nnot begun\n"), ("clock-t4", conformance("clock-t4", [("clock-t4-r1", "t.py::x", "passing", "abc1234")]))):
+            put(self.old, "Conformance/%s.md" % name, text)
+            os.utime(os.path.join(self.old, "Conformance", name + ".md"), (time.time() + 60,) * 2)
+        got = takein.Intake(takein.Older(self.old, first))
+        self.assertEqual((got.wrong, got.older.later, got.requirements["clock-store-r3"]["state"]), ([], ["clock-t3"], "proven"), "half written, and of no work taken in")
+        put(self.old, "Conformance/clock-t2.md", "---\ntype: conformance\ntask: clock-t2\n---\nnothing\n")
+        os.utime(os.path.join(self.old, "Conformance", "clock-t2.md"), (time.time() + 60,) * 2)
+        self.assertIn("Conformance/clock-t2.md cannot be read", " ".join(takein.Intake(takein.Older(self.old, first)).wrong))
+
+    def test_a_task_merged_into_a_finished_one_or_dropped_is_done_for_the_page_that_names_it(self):
+        self.older(tasks=self.BUILT["tasks"] + [
+            task("clock-t3", "clock-g1", "planned", log=["02-05 merged into [[clock-t2]]"]), dict(task("clock-t4", "clock-g1", "planned"), left={"how": "dropped", "why": "x"}),
+            task("clock-t5", "clock-g1", "planned"), dict(task("clock-t6", "clock-g1", "planned"), left={"how": "merged", "to": "clock-t5"})], more=self.BUILT["more"])
+        config = self.config()
+        takein.take(config, self.old)
+        self.assertEqual(takein.older_tasks(config.vault_dir), ({"clock-t2", "clock-t3", "clock-t4"}, {"clock-t5", "clock-t6"}))
+
     def test_a_change_that_is_built_and_not_folded_in_yet(self):
         put(self.old, "Specs/The Clock.md", SPEC.replace("state:: built · tasks:: [[clock-t2]]", "state:: pending · tasks:: [[clock-t2]], [[clock-t3]]").replace(
             "The store commits once.", "The store commits once.\n\n> [!pending] [[clock-t3]]\n> Changed, clock-store-r1, to read:\n> - When a tick has observations, the "

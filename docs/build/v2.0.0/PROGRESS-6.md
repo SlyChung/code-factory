@@ -477,3 +477,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   too; a phase whose goals were all signed off there is not the one the owner is told to open.
 - 2026-12-31 part 6, K3 and K4 together, review 10: 3 findings, all fixed, 3 tests failing on the code before. An intake that goes on with the commit it joined keeps what the inspector wrote after that commit of a task that was done by
   then; a task closed with no order and given one after all holds what it took up again; the monitor counts a goal signed off in the older factory as planned, and a phase of such goals alone as finished.
+- 2026-12-31 part 6, K3 and K4 together, review 11: 5 findings, all fixed, 5 tests failing on the code before. Whether an older task's work was done is asked in one place (`Intake.over`: a merged one's by the task it went into), for a note
+  written later and for the page of the spec that names it, and a note of later work that is half written stops nothing. Why nobody did a task's work is a field of the task that goes with its state (`nobody`), no line of its log. The page
+  of what was sorted follows a suite that is run again.

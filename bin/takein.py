@@ -239,7 +239,7 @@ class Older:
         """{task or goal: {requirement: its row}}: the inspector's own notes, which the vault's repository leaves out. With commits after the one
         that is taken in, those written since then are named in `later`: Intake leaves out what is of the work that came later."""
         import vaultnotes
-        self.later = []
+        self.later, self.unread = [], {}          # unread: {one of those: why it cannot be read}
         out, until = {}, int(git(self.vault, "show", "-s", "--format=%ct", self.sha)) if self.moved else None
         found = vaultnotes.grouped_notes(os.path.join(self.vault, "Conformance"), vault=self.vault)
         if not isinstance(found, list):
@@ -253,7 +253,11 @@ class Older:
             try:
                 out[nid] = vaultnotes.parse_conformance(vaultnotes.read_note(path), nid)["rows"]
             except vaultnotes.Malformed as problem:
-                self.wrong.append("Conformance/%s cannot be read (%s): what it proves would be lost" % (rel, problem))
+                why = "Conformance/%s cannot be read (%s): what it proves would be lost" % (rel, problem)
+                if nid in self.later:
+                    self.unread[nid] = why
+                else:
+                    self.wrong.append(why)
         return out
 
 
@@ -415,6 +419,10 @@ class Intake:
         got = [o for o in self.orders_of.get(tid, []) if o.get("status") != "withdrawn"]
         return bool(got) and all(o.get("status") == "done" for o in got)
 
+    def over(self, tid):
+        """Whether an older task's work was done: a merged one's by the task it went into."""
+        return self.finished(self._merged_to(tid) or tid)
+
     def begun(self, o):
         """Whether an older order was ever taken up: one goes back to open with its question answered, and ends withdrawn once replaced. A board
         that wrote down no pick at all (v19.1, v19.2) cannot say, and a withdrawn one may have been: both count as begun."""
@@ -425,11 +433,6 @@ class Intake:
         self.orders_of, self.pile, self.touched, self.about = {}, [], {}, {}          # about: {a section: the unfinished tasks that build it}
         for o in rec["orders"].values():
             self.orders_of.setdefault(o.get("task"), []).append(o)
-        for nid in list(self.older.later):         # one written since that commit, but of what was done by then: the inspector writes it after the ruling
-            if self.finished(nid) if nid in rec["tasks"] else ((rec["goals"].get(nid) or {}).get("front") or {}).get("state") == "accomplished":
-                self.older.later.remove(nid)
-            else:
-                self.rows.pop(nid, None)
         self.unsaid = any(o.get("status") == "done" for o in rec["orders"].values()) and not any(o.get("picked_at") for o in rec["orders"].values())
         self.carried, own = {}, {}
         for gid, g in rec["goals"].items():
@@ -447,16 +450,22 @@ class Intake:
             to = to or next((m.group(1) for l in lines_of(t) for m in [MERGED_RE.search(l)] if m), None)
             if to and to != tid and to in rec["tasks"]:
                 self.into[tid] = to
+        for nid in list(self.older.later):         # one written since that commit, but of what was done by then: the inspector writes it after the ruling
+            if self.over(nid) if nid in rec["tasks"] else ((rec["goals"].get(nid) or {}).get("front") or {}).get("state") == "accomplished":
+                self.older.later.remove(nid)
+                self.wrong += [self.older.unread[nid]] if nid in self.older.unread else []
+            else:
+                self.rows.pop(nid, None)
         self.unmarked = {}                        # {(page, block): the finished task that built it}: the vault had not said so on its page yet
         for tid in sorted(rec["tasks"], key=naming_key):
             for b in (rec["tasks"][tid].get("front") or {}).get("builds") or []:
                 if self.sections.get(linked(b)) == "planned" and self.finished(tid) and not rec["tasks"][tid].get("left") and all(
-                        self.finished(self._merged_to(t) or t) or rec["tasks"][t].get("left") for t in self.named[linked(b)] if t in rec["tasks"]):
+                        self.over(t) or rec["tasks"][t].get("left") for t in self.named[linked(b)] if t in rec["tasks"]):
                     self.unmarked.setdefault(linked(b), tid)
                     self.sections[linked(b)] = "built"
         self.folded = {}                          # {(page, block): the finished tasks that built the change its callouts still keep apart}
         for at, each in self.waits_for.items():
-            if self.sections.get(at) == "pending" and all(each) and all(t in rec["tasks"] and self.finished(self._merged_to(t) or t) for ts in each for t in ts):
+            if self.sections.get(at) == "pending" and all(each) and all(t in rec["tasks"] and self.over(t) for ts in each for t in ts):
                 self.folded[at] = sorted({t for ts in each for t in ts}, key=naming_key)
                 self.sections[at] = "built"
         built = {rid for tid, rows in self.rows.items() for old, row in rows.items() if row["result"] == "passing" and old in own for rid in spec_ids(own[old])}
@@ -535,7 +544,7 @@ class Intake:
     def _maybe(self, block):
         """The finished tasks on a section's own line, one of which may have built the change that its page keeps apart: a callout that names its change
         order does not say."""
-        done = [t for (_, b), ts in self.named.items() if b == block for t in ts if t in self.older.record["tasks"] and self.finished(self._merged_to(t) or t)]
+        done = [t for (_, b), ts in self.named.items() if b == block for t in ts if t in self.older.record["tasks"] and self.over(t)]
         return "; %s, on its line, %s finished: one may have built it" % (", ".join(done), "is" if len(done) == 1 else "are") if done else ""
 
     def _merged_to(self, tid):
@@ -868,11 +877,12 @@ def take(config, vault, phases=None, now=None):
             files[board.item_rel(kind, item)] = board._dump(item)
             files.update(board._notes_of(kind, item))
         told = dict(got.told(), t=now, day=time.strftime("%Y-%m-%d", time.localtime(now)),
-                    done=sorted(t for t in older.record["tasks"] if got.finished(t)), left=sorted(t for t in older.record["tasks"] if not got.finished(t)),
+                    done=sorted(t for t, x in older.record["tasks"].items() if got.over(t) or x.get("left") and not got._merged_to(t)),       # dropped too: nobody is to do it
                     titles=sorted(os.path.basename(p)[:-3] for (kind, p), fate in got.fate.items() if kind == "pages" and fate == "stays" and p.endswith(".md")),
                     files=sorted({os.path.basename(p) for (kind, p), fate in got.fate.items() if kind == "pages" and fate == "stays" and not p.endswith(".md")}),
                     blocks=sorted({b for p in set(older.pages) | set(older.by_hand) for b in BLOCK_RE.findall(older.text(p))} | {
                         b for g in older.record["goals"].values() for b in BLOCK_RE.findall("\n".join(lines_of(g) + [r.get("text", "") for r in requirements_of(g)]))}))
+        told["left"] = sorted(set(older.record["tasks"]) - set(told["done"]))
         files["Board/Old tags.md"] = got.old_tags()
         if older.by_hand:                             # first, beside the words those tests proved (specreqs.Pages.before)
             board.write_files(new, {"Board/Old tags.md": files["Board/Old tags.md"]}, "board: the older tests, and what each proves")
@@ -1181,7 +1191,9 @@ def suites(config, now=None, run=run_suite):
             done.update(json.loads(json.dumps(came)))
             judge(config, done)
             done["judged"] = time.time() if now is None else now
-            board.write_files(new, {BEFORE: _dump(done)}, "board: what the suites prove (kit)")
+            import sorting
+            page = {sorting.PAGE: sorting.page(board.load(new), done, sorting.read(new))} if os.path.exists(os.path.join(new, sorting.SORTED)) else {}
+            board.write_files(new, dict(page, **{BEFORE: _dump(done)}), "board: what the suites prove (kit)")
     return suite_lines(done)
 
 

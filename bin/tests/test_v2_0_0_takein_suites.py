@@ -407,6 +407,21 @@ class TheSuites(K.Base):
         self.assertIn("  clock-t2-r2, of clock-t2 (The task clock-t2): It is quick.; it names none of the spec's", takein.show(config.vault_dir))
         self.assertTrue(said)
 
+    def test_the_page_of_what_was_sorted_follows_a_suite_run_again(self):
+        import board
+        import sorting
+        config, _, _ = self.ran(command="exit 3")
+        page = lambda: open(os.path.join(config.vault_dir, sorting.PAGE), encoding="utf-8").read()          # noqa: E731
+        board.run(["sort", "suite of store", "--close", "known"], config, "planner", 5000.0, out=lambda line: None)
+        text = open(config.path).read()
+        with open(config.path, "w") as h:
+            h.write(text.replace("exit 3", "%s -m pytest -q" % sys.executable))
+        import factory_config
+        config = factory_config.load(config.path)
+        takein.suites(config)
+        done = takein.read(config.vault_dir)
+        self.assertIn("%d of %d still to be sorted" % (len(sorting.left(config.vault_dir)), len(done["pile"])), page())
+
     def test_a_suite_held_the_next_time_keeps_what_it_proved(self):
         config, _, got = self.ran()
         done = takein.read(config.vault_dir)

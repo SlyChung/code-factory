@@ -247,7 +247,7 @@ class WhatBecomesOfTheTask(Sorted):
         rec.tasks[self.t]["left"].update(how="moved", to=self.other)          # that one is still to build it
         self.assertEqual(specreqs.show(rec, rid, spec, vault=self.vault)[0], "%s · not proven" % rid)
         rec.tasks[self.t].pop("left")
-        rec.tasks[self.t].update(front=dict(rec.tasks[self.t]["front"], state="done"), log=["01-01 closed with no order: no fault"])
+        rec.tasks[self.t].update(front=dict(rec.tasks[self.t]["front"], state="done"), nobody="no fault")
         self.assertEqual(specreqs.show(rec, rid, spec, vault=self.vault)[0], "%s · proven" % rid)
         self.assertIn("tasks: %s" % self.t, say())
         self.cfg.version_one = [rid]
@@ -260,6 +260,8 @@ class WhatBecomesOfTheTask(Sorted):
         self.assertIn("(1 closed)", self.run_("sort"))
         board.change(self.vault, self.t, {"state": "open"}, "owner", 5700.0)
         self.assertIn("| `clock-t3` | The task clock-t3 | [[%s]] |" % self.t, self.text(), "it is worked again")
+        board.change(self.vault, self.t, {"state": "done"}, "owner", 5800.0)
+        self.assertIn("| `clock-t3` | The task clock-t3 | [[%s]] |" % self.t, self.text(), "and done by somebody, whatever its log said once")
 
     def test_one_given_an_order_after_it_was_closed_is_worked_again(self):
         done, rid = takein.read(self.vault), "clock-store-r1"

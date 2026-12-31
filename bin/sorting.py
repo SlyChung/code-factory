@@ -73,7 +73,7 @@ def ended(rec, item):
     """Why a task was closed with no order (`factory board set <task> state=done why=...`), so that nobody did its work; None for any other."""
     if (item.get("front") or {}).get("state") != "done" or board.task_orders(rec, item["id"]):
         return None
-    return next((l.split(NO_ORDER, 1)[1].strip() for l in reversed(item.get("log") or []) if NO_ORDER in l), None)
+    return item.get("nobody")
 
 
 def left(vault, done=None, got=None):

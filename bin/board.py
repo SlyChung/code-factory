@@ -833,6 +833,11 @@ def change(vault, nid, fields, who, now, why=None, _derived=False, _name=None):
                               "(accomplished); between, the kit works it out from its tasks")
         if kind in ("tasks", "goals"):
             check_fields(rec, kind, item, fields)
+            if kind == "tasks" and "state" in fields:              # v2.0.0 (part 6, K4): why nobody did its work, until its state is another
+                import sorting
+                item.pop("nobody", None)
+                if fields["state"] == "done" and str(fields.get("log") or "").startswith(sorting.NO_ORDER):
+                    item["nobody"] = fields["log"][len(sorting.NO_ORDER):]
             for key, value in fields.items():
                 if key == "log":
                     item.setdefault("log", []).append(value)
