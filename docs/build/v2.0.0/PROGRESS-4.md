@@ -11,3 +11,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31, the reviews of K1 and K2: six rounds, the last clear; 31 findings, each fix shown failing first. The word rule went from many forms
   to a few plain signs, as each patch let the next sentence be refused; its limits are in the CHANGELOG. The fence knows `git mv` for git's own
   hand (3,946 checks), an install makes the folder it needs, and a factory.toml that says `trade` is told what to write.
+- 2026-12-31, the full run of K1 and K2 found three things in the tests themselves: two fixtures that still said the old type, two classes that
+  shared one built toy factory, and the fence's own count of its checks. All tests passed; the count is now 3,946.

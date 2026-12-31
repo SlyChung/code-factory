@@ -3459,7 +3459,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_tracker, v2_0_0_copies, v2_0_0_desk)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3945
+CHECKS = 3946
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 
