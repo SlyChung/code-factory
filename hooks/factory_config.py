@@ -1340,6 +1340,15 @@ class Config:
         unset = [p for p, at in zip(closed, out) if "$" in at]
         if unset:                                 # it would close a folder of that very name, and nothing else
             raise ConfigError("%s: reach.closed names %s, and that variable is not set here: write the path out" % (self.path, ", ".join(unset)))
+        wild = [p for p, at in zip(closed, out) if re.search(r"[*?[]", at) and not os.path.lexists(at)]
+        if wild:                                  # a path is compared letter by letter
+            raise ConfigError("%s: reach.closed names %s: a closed path has no wildcard, so name each folder, or the one that holds them" % (
+                self.path, ", ".join(wild)))
+        for name, folder in self.mcp["file_roots"].items():
+            at = self.at_root(folder)
+            for p in out:
+                if any(b == a or b.startswith(a.rstrip(os.sep) + os.sep) for a, b in ((p, os.path.normpath(at)), (os.path.realpath(p), os.path.realpath(at)))):
+                    raise ConfigError("%s: mcp.file_roots.%s serves %s, which reach.closed closes: take one of them out" % (self.path, name, folder))
         own = {"the factory's folder": self.root, "the vault": self.vault_dir, "the mail folder": self.correspondence,
                "factory.toml": self.path, "the tools folder": self.at_root(self.layout["tools_dir"])}
         own = list(own.items()) + [("the data folder", self.at_root(self.data_dir))] + [

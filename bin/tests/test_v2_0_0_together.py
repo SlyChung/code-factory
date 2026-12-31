@@ -177,6 +177,12 @@ class ThePlan(Base):
             os.environ.pop("OLD", None)
             with self.assertRaisesRegex(factory_config.ConfigError, "that variable is not set here"):
                 factory_config.Config(plan.config.raw, plan.toml)
+        for closed in ("/srv/old-*", "/srv/old-?", "/srv/[a-z]"):
+            with self.assertRaisesRegex(factory_config.ConfigError, "no wildcard"):
+                factory_config.Config(dict(plan.config.raw, reach={"closed": [closed]}), plan.toml)
+        for served, fits in (("/srv/old/store", False), ("/srv/old", False), ("/srv", True), ("/srv/older", True)):
+            with self.subTest(served=served), contextlib.nullcontext() if fits else self.assertRaisesRegex(factory_config.ConfigError, "which reach.closed closes"):
+                factory_config.Config(dict(plan.config.raw, reach={"closed": ["/srv/old"]}, mcp={"file_roots": {"work": served}}), plan.toml)
         import restarts
         self.assertIn("OLD", restarts.env_kept(mock.Mock(raw={"reach": {"closed": ["$OLD"]}})))
 
@@ -874,6 +880,17 @@ class TheList(Base):
     def test_what_a_room_s_environment_failed_on_is_said(self):
         for built in ((), ("shop", "dock")):
             self.assertRegex(self.environments(self.config(), {"shop": (124, "did not end")}, built), "not whole: shop: did not end")
+
+    def test_a_room_built_by_a_later_one_s_ask_is_whole(self):
+        import restarts
+        config, asked = self.config(), []
+
+        def factory_up(c, args, env=None, seconds=None):
+            asked.append(args[-1])
+            return (1, "no network") if len(asked) == 1 else (0, "")
+        with mock.patch.object(restarts, "factory_up", factory_up), mock.patch.object(together.subprocess, "run", lambda *a, **k: mock.Mock(returncode=0)):
+            self.assertIn("(shop)", together.step_environments(config)[0])
+        self.assertEqual(asked, ["shop", "dock", "shop"])
 
     def test_a_page_that_came_with_a_folder_loads_the_rules(self):
         import fleetagent

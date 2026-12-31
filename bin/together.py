@@ -1075,6 +1075,12 @@ def step_environments(config):
                            env=dict(os.environ, FACTORY_TOML=config.path))
         if r.returncode:
             bad.append(stem)
+    for stem in [s for s in failed if s not in bad]:         # whole all the same: a later room's ask may have built it. Asked once more
+        code, said = restarts.factory_up(config, ["envs", "--create", stem], seconds=2 * versions.BUILD_SECONDS)
+        if code:
+            failed[stem] = said
+        else:
+            del failed[stem]
     if failed or bad:
         raise Wrong("the environment of %s is not whole: %s" % (", ".join(sorted(set(bad) | set(failed))), "; ".join(
             "%s: %s" % one for one in failed.items()) or "factory envs shows it"))

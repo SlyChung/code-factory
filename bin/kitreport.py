@@ -103,6 +103,30 @@ def in_the_settings(value):
         yield from (word for word in [value.strip()] + value.split("/") if re.search(r"[^\W\d]", word))
 
 
+def another_s(config, add, out):
+    """What names another factory of this machine: what is closed to this one is told by it (hooks/reach.py, bin/together.py)."""
+    try:
+        import reach
+        there = reach.others(config)
+    except Exception as problem:
+        raise CannotTell("the machine's other factories cannot be read (%s)" % type(problem).__name__) from None
+    what = "a name of another factory on this machine"
+    for slug, entry in there:
+        data = reach.settings_of(entry)
+        prefix, sessions = reach.session_names(slug, data)
+        own = [reach.table(data, "project").get("name"), reach.service_of(data, "mcp").get("name"), reach.table(data, "monitor").get("title")]
+        for name in [slug, os.path.basename(os.path.normpath(entry["root"])), prefix] + own:
+            add(name if isinstance(name, str) else "", what)
+        for s in sessions:                        # whole: the last word of most is a word of the kit's
+            out.setdefault(s.lower(), what)
+        for f in reach.named_folders(data):
+            out.setdefault(os.path.basename(os.path.normpath(f)).lower(), what)
+        for name in ("agents", "spaces"):
+            for stem, one in reach.table(data, name).items():
+                if not (name == "agents" and isinstance(one, dict) and one.get("type") == stem):
+                    out.setdefault(stem.lower(), what)
+
+
 def names(config):
     """{a word that would name this factory: what it is}."""
     out = {}
@@ -168,6 +192,7 @@ def names(config):
             out.setdefault(os.path.basename(repo).lower(), "a repository's name")
     except Exception:
         pass                                      # the settings name them above; a folder not there holds no more
+    another_s(config, add, out)
     for word in in_the_settings(config.raw):      # whatever else is written there: a title, a folder served, what the tracker is asked with
         add(word, "a word of the project's settings")
     for word, what in ((os.path.basename(os.path.expanduser("~")), "a person's name"), (socket.gethostname(), "the machine's name")):

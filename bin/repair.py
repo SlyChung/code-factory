@@ -1299,6 +1299,7 @@ def keep(config, pid, files, kit=KIT):
 
 
 STEP_SECONDS = 120               # how long the kept files wait for a step of the list (together.py) that runs on the kit
+AT_A_STEP = "the kit is at a step of putting the factory together"
 _STILL = []                      # no_step's, for what is called inside it
 
 
@@ -1489,6 +1490,9 @@ def carry(config, pid, now=None, kit=KIT, suites=None, after=None):
     if p.get("state") != "read" or (p.get("read") or {}).get("digest") != p["digest"] or p["read"].get("wrong"):
         raise Refused("%s is %s: only a repair a second reader found nothing wrong with is applied" % (pid, p.get("state")))
     why = held(config, clock())
+    if not why:
+        with no_step(config, 0) as still:         # asked before the suites, not only after: a step can take hours, and each look would run them
+            why = None if still else AT_A_STEP
     if why:
         return ["%s waits: %s" % (pid, why)]
     own = tempfile.NamedTemporaryFile("wb", prefix="repair-", suffix=".diff")      # the text that was read and is tested, not the
@@ -1522,7 +1526,7 @@ def carry(config, pid, now=None, kit=KIT, suites=None, after=None):
         if not (alone and still):                 # nothing is started on files that are not tested yet, nor changed under a step
             p["begun"] -= 1
             save(config, p)
-            return ["%s waits: the kit is %s" % (pid, "at a step of putting the factory together" if alone else "starting something")]
+            return ["%s waits: the kit is %s" % (pid, AT_A_STEP[len("the kit is "):] if alone else "starting something")]
         failed = put_in(config, p, diff_file, expect, kit, clock)
         if failed:
             taken_back(config, p, failed, kit, clock())

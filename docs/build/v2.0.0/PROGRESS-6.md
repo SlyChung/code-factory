@@ -383,3 +383,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   asked for as a start asks for it; the timer keeps the variables of `[reach]`.
 - 2026-12-31 part 6, K2: the merge's third review, 2 findings and a limit. A plan writes out every folder of its own, since no neighbour's fence could tell where one behind a variable is; a room's
   environment has the time `bin/versions.py` gives it. The limit, now said in OPEN Q45: of a neighbour whose `factory.toml` does not parse only the folder is closed.
+- 2026-12-31 part 6, K2: the merge's fourth review, 5 findings. A repair asks whether a step is at work before its suites, not only after; a report is held against the names of the machine's
+  other factories; a room whose environment a later room's ask built is asked once more before the step fails; the MCP server serves nothing that `[reach] closed` holds, in a file root or the
+  vault, and a root inside one is refused; a closed path with a wildcard is refused, unless a folder has that very name.

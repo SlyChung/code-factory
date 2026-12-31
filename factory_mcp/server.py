@@ -55,6 +55,7 @@ class Project:
     factory: Optional[str] = None            # v18.7 (K1.4): its factory.toml
     figures: Optional[str] = None            # v18.7 (K3): <tools_dir>/monitor/figures.json, the collector's
     private: Optional[Path] = None           # v2.0.0 (part 5, K4): <tools_dir>/tracker, which no agent reads, nor a chat here
+    closed: tuple = ()                       # v2.0.0 (part 6, K2): [reach] closed, which no agent reads, nor a chat here
 
     def serves(self, mailbox: str) -> bool:
         """v2.0.0 (part 5, K5): no outside mailbox is served, only the factory's own."""
@@ -101,6 +102,7 @@ def from_factory(name: str, toml_path: str) -> tuple[dict, str]:
         "factory_toml": str(Path(toml_path).expanduser()),
         "figures": config.at_root(os.path.join(config.layout["tools_dir"], "monitor", "figures.json")),
         "private": os.path.join(config.at_root(config.layout["tools_dir"]), "tracker"),
+        "closed": list(config.closed),
     }, config.timezone
 
 
@@ -144,6 +146,7 @@ def load_config(path: str, raw: Optional[dict] = None) -> Config:
             factory=p.get("factory_toml"),
             figures=p.get("figures"),
             private=Path(p["private"]).resolve() if p.get("private") else None,
+            closed=tuple(Path(c).resolve() for c in p.get("closed") or ()),
         )
         gone = [] if p.get("boxes") else sorted(d.name for d in root.iterdir() if d.is_dir() and not projects[name].serves(d.name))
         if gone:                               # one may be the owner's mailbox under another name
@@ -500,7 +503,7 @@ def _hidden(v: Path, f: Path, p: Project) -> bool:
     if any(part.startswith(".") for part in rel.parts):     # .obsidian, .git, .trash
         return True
     r = rel.as_posix()
-    return any(fnmatch.fnmatchcase(r, g) for g in p.vault_exclude)
+    return any(fnmatch.fnmatchcase(r, g) for g in p.vault_exclude) or bool(p.closed) and _closed(f.resolve())
 
 
 def _vault_files(v: Path, p: Project, under: Path):
@@ -631,11 +634,16 @@ def _never(parts) -> bool:
     return False
 
 
+def _closed(real: Path) -> bool:
+    """Whether a factory's [reach] closed holds it."""
+    return any(real == c or c in real.parents for p in CONFIG.projects.values() for c in p.closed)
+
+
 def _private(real: Path) -> bool:
     """Whether it is in a factory's tracker folder: its key, the notices, and the documents held for the owner's word. By the
-    factory's settings; and where a project of the old form names none, by what is in the folder."""
+    factory's settings; and where a project of the old form names none, by what is in the folder. What a factory has closed is no more served."""
     projects = CONFIG.projects.values()
-    return any(p.private and (real == p.private or p.private in real.parents) for p in projects) or not all(p.private for p in projects) and any(
+    return _closed(real) or any(p.private and (real == p.private or p.private in real.parents) for p in projects) or not all(p.private for p in projects) and any(
         d.name == "tracker" and any((d / n).exists() for n in ("tracker.key", "posts.json", "desk.json")) for d in (real, *real.parents))
 
 
@@ -647,6 +655,8 @@ def _file_root(p: Project, root: str) -> Path:
     base = p.file_roots.get(root)
     if base is None:
         raise MailError(f"project {p.name} serves no file root {root!r}; listed: {sorted(p.file_roots)}")
+    if _closed(base):
+        raise MailError(f"{root!r} is in a folder that is closed to the factory")
     if _private(base):
         raise MailError(f"{root!r} is the tracker's folder, which is never served")
     return base

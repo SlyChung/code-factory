@@ -287,6 +287,30 @@ class FileRootTests(Mailroom):
             with self.assertRaises(self.m.MailError):
                 self.m.files_list("toyworks", "own")
 
+    def test_what_the_factory_has_closed_is_served_by_no_root_nor_by_the_vault(self):
+        """v2.0.0 (part 6, K2): [reach] closed, below a root and below the vault."""
+        for rel in ("stock/old/a.md", "stock/older.md", "vault/old/b.md", "vault/new.md"):
+            path = os.path.join(self.root, rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as h:
+                h.write("CLOSEDWORD\n")
+        os.symlink(os.path.join(self.root, "stock", "old"), os.path.join(self.root, "stock", "way"))
+        with open(self.toml, "a") as h:
+            h.write('\n[reach]\nclosed = ["stock/old", "vault/old"]\n')
+        m = self.m = self.load({"projects": {"toyworks": {"factory": self.toml, "file_roots": {
+            "kit": os.path.join(self.root, "stock"), "own": os.path.join(self.root, "stock", "old")}}}})
+        for rel in ("old", "old/a.md", "way", "way/a.md"):
+            for call in (m.files_read, m.files_list):
+                self.assertEqual(self.refused(call, rel), "no such file or folder: %r" % rel)
+        self.assertEqual(m.files_search("toyworks", "kit", "CLOSEDWORD")["matches"], ["older.md:1: CLOSEDWORD"])
+        with self.assertRaisesRegex(m.MailError, "closed to the factory"):
+            m.files_list("toyworks", "own")
+        self.assertEqual(m.vault_search("toyworks", "CLOSEDWORD")["matches"], ["new.md:1: CLOSEDWORD"])
+        self.assertEqual([e.split("  ")[0] for e in m.vault_list("toyworks", depth=4)["entries"]], ["new.md", "private/"])
+        for note in ("old/b.md", "b"):
+            with self.assertRaises(m.MailError):
+                m.vault_read("toyworks", note)
+
     def test_a_projects_own_folder_of_that_name_is_served(self):
         path = os.path.join(self.served, "src", "tracker", "posts.json")
         os.makedirs(os.path.dirname(path))
