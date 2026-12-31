@@ -144,6 +144,17 @@ class Killed(Space):
         self.assertEqual(open(self.repo + "/notes.txt").read(), "two\nthree\n")
         self.assertTrue(os.path.exists(self.repo + "/mine.txt"))
 
+    def test_a_move_stopped_half_way_with_line_ends_of_git_s_own(self):
+        self.write(self.repo, {".gitattributes": "*.bat text eol=crlf\n", "run.bat": "one\n", "old.bat": "one\n"})
+        self.commit(self.repo, "for another system")
+        oid = self.picked()
+        self.confirmed(oid, {"run.bat": "two\n", "old.bat": "two\n"})
+        self.merging.write_state(self.config(), "store", {"order": oid, "before": self.main(), "result": self.o(oid)["report"]["commit"], "at": NOW})
+        for name, text in (("run.bat", b"two\r\n"), ("old.bat", b"one\r\n")):
+            with open(os.path.join(self.repo, name), "wb") as h:
+                h.write(text)
+        self.assertEqual(self.merge(), [(oid, "merged")])
+
     def test_what_somebody_wrote_there_stays(self):
         oid = self.picked()
         self.confirmed(oid, {"notes.txt": "two\n"})

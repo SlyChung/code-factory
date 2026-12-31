@@ -175,3 +175,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31, K1 and K2, review 40: four findings, fixed. A library inside a library comes along with a merge, and its commits are kept when a copy
   goes; a merge whose submodules cannot be brought in is not over, and Health says so. A submodule may have a space in its name. A file nobody
   added in a submodule is seen at the report.
+- 2026-12-31, K1 and K2, review 41: two findings, fixed. A submodule is checked out at the commit its space has it at, whatever `.gitmodules` says of
+  its updates, and one left elsewhere is said. A merge killed while it moved the branch is taken back in files whose line ends git writes itself.
+  Tests first: 2 of 2 failed.

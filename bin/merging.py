@@ -360,10 +360,11 @@ def _undo_half(config, space):
         if os.path.isdir(path) and not os.path.islink(path):
             return
         held = os.readlink(path).encode() if os.path.islink(path) else open(path, "rb").read()
-        was, now = (copies.raw(at, "cat-file", "blob", "%s:%s" % (c, name)) for c in (before, result))
-        if not (was.returncode == 0 and held == was.stdout or now.returncode == 0 and now.stdout.startswith(held)):
+        was, now = ([r.stdout for r in (copies.raw(at, "cat-file", how, "%s:%s" % (c, name)) for how in ("blob", "--filters")) if r.returncode == 0]
+                    for c in (before, result))       # as it is committed, and as git writes it there: line ends, a filter
+        if not (held in was or any(n.startswith(held) for n in now)):
             return
-        if was.returncode:
+        if not was:
             new.append(path)
     for path in new:                                  # git moves over no file it does not know
         os.remove(path)

@@ -44,6 +44,23 @@ class Nested(WithOne):
         self.copies.keep(self.at(a), a, self.repo)
         self.assertEqual(git(self.repo + "/lib/nest", "rev-parse", "refs/copies/" + a), two)
 
+    def test_it_is_where_the_commit_has_it_whatever_the_settings_say(self):
+        first = git(self.lib, "rev-parse", "HEAD")
+        self.write(self.lib, {"two.txt": "2\n"})
+        self.commit(self.lib)
+        git(self.repo + "/lib", "-c", "protocol.file.allow=always", "pull", "-q")
+        for how in ("none", "merge"):
+            with self.subTest(how=how):
+                git(self.repo, "config", "--file", ".gitmodules", "submodule.lib.update", how)
+                self.commit(self.repo, "it is " + how)
+                oid = self.picked("back-with-" + how)
+                git(self.repo, "update-index", "--cacheinfo", "160000,%s,lib" % first)
+                git(self.repo, "commit", "-q", "-m", "back")
+                git(self.at(oid), "merge", "-q", "main")
+                self.assertIsNone(self.copies.submodules(self.at(oid), self.repo))
+                self.assertEqual(git(self.at(oid) + "/lib", "rev-parse", "HEAD"), first)
+                self.commit(self.repo, "on again")
+
     def test_a_submodule_with_a_space_in_its_name(self):
         git(self.repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", self.lib, "my lib")
         self.commit(self.repo, "another")

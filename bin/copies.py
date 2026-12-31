@@ -274,9 +274,9 @@ def submodules(at, *sources):
             if have and os.path.exists(os.path.join(lib, ".git")) and commit(lib, asked) is None:        # one that stands asks its own remote alone
                 git(lib, "-c", "protocol.file.allow=always", "fetch", "-q", have[0], asked)
             url = ["-c", "%surl=%s" % (key, have[0])] if have else []
-            got = git(at, "-c", "protocol.file.allow=always", *url, "submodule", "update", "-q", "--init", "--", path)
-            if got.returncode:
-                return (got.stderr or got.stdout).strip()[-300:] or "git submodule update failed"
+            got = git(at, "-c", "protocol.file.allow=always", *url, "submodule", "update", "-q", "--init", "--checkout", "--", path)          # whatever .gitmodules has it do
+            if got.returncode or commit(lib) != asked:
+                return (got.stderr or got.stdout).strip()[-300:] or "git submodule update left %s at another commit" % path
         if os.path.exists(os.path.join(lib, ".git")):
             why = submodules(lib, *(os.path.join(s, path) for s in sources))
             if why:
