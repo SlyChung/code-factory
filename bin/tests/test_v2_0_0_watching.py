@@ -89,6 +89,13 @@ class TheWhole(R.Base):
                         told.reset_mock()
                         self.assertIn("r9 waits: ", restarts.do(config, r)[0], "and before anybody waits")
                         self.assertEqual((r["state"], told.call_count, w.said()), ("asked", int(before == waits), []))
+                        begun = []
+                        with mock.patch.object(restarts, "cannot_start_again", lambda c: begun.pop() if begun else begun.append(("builders", before))), \
+                                mock.patch.object(restarts, "working_now", lambda c: ([], True)):       # there at the first look, not once the turns ended
+                            r = {"id": "r8", "target": "factory", "why": "it hangs", "by": "wright", "at": 1, "state": "asked"}
+                            self.assertIn("r8 waits: ", restarts.do(config, r)[0])
+                        r = next(x for x in restarts.requests(config) if x["id"] == "r8")
+                        self.assertEqual((r["state"], r["looks"], w.said(), restarts.under_way(config)), ("asked", 1, [], None))
                     told.reset_mock()
                     w.up.clear()                                 # but after the machine's start
                     restarts.begin(config, "start", ["wright", "builders", "readers"])

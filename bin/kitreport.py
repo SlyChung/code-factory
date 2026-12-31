@@ -31,7 +31,9 @@ SHAPES = (
     ("an e-mail address", re.compile(r"[\w.+-]+@(?!example\.|[\w-]+\.invalid\b|localhost\b)[\w-]+\.[\w.-]+")),
     ("a network address", re.compile(r"\b(?!127\.0\.0\.1\b|0\.0\.0\.0\b)(?:\d{1,3}\.){3}\d{1,3}\b"
                                      r"|://(?!localhost\b|127\.0\.0\.1\b|example\.|[\w.-]*\.invalid\b)\w", re.I)),
-    ("a path outside the kit", re.compile(r"(?<![\w.-])/(?:home|Users|mnt|media|srv|Volumes)/[^\s/]|\b[A-Za-z]:\\(?i:users)\\|\b[A-Z]:\\[A-Za-z]{2}")),
+    ("a path outside the kit", re.compile(r"(?<![\w.-])/(?:home|Users|mnt|media|srv|Volumes)/[^\s/]|\b[A-Za-z]:\\+(?i:users)\\|\b[A-Z]:\\+[A-Za-z]{2}"
+                                          r"|(?<![%\w])[a-z]:(?:\\\\+|\\[\w.-]+\\)[\w.-]{2}")),              # not "%s:\nfor"
+    ("a path outside the kit", re.compile(r"(?<![\\\w])\\\\+[A-Za-z0-9][\w.-]{2,}\\+[\w$][\w.$-]+")),            # \\host\share, as code writes it too
 )
 # ... and these, but where the public kit itself writes the very same one
 UNLESS_THE_KITS = (
@@ -84,6 +86,10 @@ def names(config):
             out.setdefault(stem.lower(), "an agent's name")
         for d in [a["dir"]] + list(a.get("also_dirs") or []):
             out.setdefault(os.path.basename(os.path.normpath(d)).lower(), "a repository's name")
+        if a["env"] not in ("", "-", "auto"):
+            add(a["env"], "an environment of the project's own")
+    add(config.naming["env_prefix"], "the project's name")
+    add(config.launcher["session_prefix"], "the project's name")
     for name, s in config.spaces.items():         # v2.0.0 (part 2): a space's name is the project's own, and need not be its folder's
         for word in (name, os.path.basename(os.path.normpath(s["dir"]))):
             out.setdefault(word.lower(), "a space's name")

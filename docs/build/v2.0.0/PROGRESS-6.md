@@ -184,3 +184,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31 part 6, K1: the merge's fourteenth review, 4 findings, all fixed, each with its test: conda alone says whether an environment that factory.toml names is there, the
   owner hears of each agent and reason once, a repair neither uses `config.tracker` or `config.versions` nor sets a name of `bin/spaces.py`, and the whole factory can be started
   again while `bin/fleetfresh.py` does not load.
+- 2026-12-31 part 6, K1: the merge's fifteenth review, 3 findings, all fixed, each with its test: a report is refused for a Windows path or a share as code writes them and for the
+  project's own environments and prefixes, and a restart of the whole factory whose agent lacks an environment once the turns have ended waits, as at the first look.

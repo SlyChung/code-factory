@@ -688,6 +688,8 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep, j=None):
         if j["phase"] == "settle":                # looked at here alone: from the next step on, sessions may be ended already
             stays = cannot_start_again(config) if ended() is None else None
             if stays:
+                j["stays"] = list(stays)          # whole() has the request wait for it
+                repair.write_json(restart_path(config), j)
                 return over(config, ("failed", "nothing was ended, as %s could not be started again: %s" % stays))
             to("stop")
         if j["phase"] == "stop":
@@ -812,6 +814,7 @@ def wait_for_environment(config, r, stem, lacks, now):
                               "The whole factory" if r["target"] == "factory" else stem, r["why"], stem, lacks, more,
                               "the factory again" if r["target"] == "factory" else stem))
         told.append([stem, kind])
+    r["state"] = "asked"
     r["next"] = now + LOOK_AGAIN                  # not a worker, and a build begun, at each turn of the watcher
     save(config, r)
     return ["%s waits: %s" % (r["id"], lacks)]
@@ -886,7 +889,8 @@ def whole(config):
     failed, lines = None, ["the factory was brought back: %s: %s" % tuple(got)]
     if mine:
         try:
-            lines = finish(config, mine[0], got[0], got[1], time.time())
+            lacks = (j or {}).get("stays")
+            lines = finish(config, mine[0], got[0], got[1], time.time()) if not lacks else wait_for_environment(config, mine[0], *lacks, time.time())
         except Exception as problem:              # off the record all the same: while it is on it, nobody works
             failed = problem
     with contextlib.suppress(FileNotFoundError):

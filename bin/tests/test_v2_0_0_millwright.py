@@ -721,6 +721,11 @@ class TheReport(R.Base):
             text = h.read()
         with open(self.toml, "w") as h:
             h.write(text.replace('name = "Toyworks"', 'name = "Pelican"').replace('name = "Owner"', 'name = "Quillon Marsh"'))
+        def config():
+            c = R.Base.config(self)
+            c.agents["builders"]["env"], c.launcher["session_prefix"], c.naming["env_prefix"] = "marshfen-gis", "brakk-", "brakk_"
+            return c
+        self.config = config
         for said in ("the pelican's trade", "the floor pass fails on pelicandb", "for Quillon", "see /%s/someone/x" % "home", "ask a.person@mail.test", "at 10.2.3.4",
                      "https://internal.site/x", "cannot read /data/bigclient/patients.csv", "see /opt/bigclient-data/ledger.db",
                      "at ~/bigclient/x", "db1.bigclient.internal is down", "from git@bigclient:repo", "at fe80::12ab:1",
@@ -734,6 +739,11 @@ class TheReport(R.Base):
                      "file:///mnt/quillwort/x", "file:///opt/quillwort/x", "**/mnt/quillwort/a", "-v data:/opt/quillwort/x", "-v data:/root/quillwort/x", "ask on box.bigclient.com.", "see ssh://db7/x"):
             with self.subTest(said=said):
                 self.assertIsNotNone(self.refusal(said))
+        for said in (r'x = "C:\\Users\\quill\\orders.csv"', r'x = "D:\\shops\\pelts\\orders.csv"', r"at d:\shops\pelts", r'"d:\\shops\\pelts"', r"\\nas01\pelts", r'"\\\\nas01\\pelts"',
+                     "the environment marshfen-gis was gone", "brakk_wright hangs"):
+            with self.subTest(said=said):
+                self.assertIsNotNone(self.refusal(said))
+        self.assertIsNone(self.refusal(r'+    print("%s:\nfor %s:\nit" % (a, b), re.sub(r"\\d+\\s", "", c), "a\\n\\n")'))
         for said in ("t4-r2 of wo7 is met twice, p3 stays open", "took = t1_end - t1_start", "at 2026-12-30-14", "on 2026-12-30T14:05Z", "bin/toy.py:2 answers 41 where 42 is due", "at 10:20:30 and/or x[1::2], os.path.join(a, b)",
                      "a turn of 3/4 and self.config.local(x), a / b"):
             with self.subTest(said=said):
