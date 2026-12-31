@@ -213,14 +213,14 @@ def _cat(where, *args, **more):
 
 
 def _committed(config, path, space, before, pushed=None):
-    """What a space's branch holds of a file in its folder, or in a copy of it: b"" where it holds none. pushed: {another space: the commit its
-    remote has}, where the question is what is out already, and not what is in git."""
+    """What a space's branch holds of a file in its folder, or in a copy of it: b"" where it holds none. pushed: {a space: the commit that is
+    out}, this one's too, where the question is what is out already, and not what is in git."""
     import order_copies
     real = os.path.realpath(path)
     real = order_copies.in_space(config, real) or real
     for name, s in config.spaces.items():
         if order_copies.under(real, s["dir"]):
-            at = before or NOTHING if name == space else "refs/heads/" + s["branch"] if pushed is None else pushed.get(name) or NOTHING
+            at = pushed.get(name) or NOTHING if pushed is not None else before or NOTHING if name == space else "refs/heads/" + s["branch"]
             got = copies.raw(s["dir"], "cat-file", "blob", "%s:%s" % (at, os.path.relpath(real, s["dir"])))
             return got.stdout if got.returncode == 0 else b""
     return b""
@@ -676,7 +676,7 @@ def _merge(config, o, now, stop):
         result = _bring_in(config, space, o, at, tip)
         import pushing
         # as the push will ask, where there is one: what only git holds here is no secret told yet
-        found = scan(config, space, at, tip, result, pushed=pushing.pushed(config) if config.spaces[space]["remote"] else None)
+        found = scan(config, space, at, tip, result, pushed=pushing.pushed(config, space) if config.spaces[space]["remote"] else None)
         if found:
             raise Found(found)
         relied = {}

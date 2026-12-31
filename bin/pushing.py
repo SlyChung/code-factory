@@ -249,10 +249,13 @@ def due(config, now, state=None):
     return [x for x in out if x[0] not in begun]
 
 
-def pushed(config):
-    """{space: the commit its remote has}: what of the spaces has left this machine, so none whose remote is a folder."""
-    return {n: had["pushed"] for n, had in (read_state(config).get("spaces") or {}).items()
-            if had.get("pushed") and n in config.spaces and had.get("remote") == config.spaces[n]["remote"] and _host(had["remote"])}
+def pushed(config, name, at=None):
+    """{space: the commit its remote has}: what of the spaces has left this machine, so none whose remote is a folder. Of `name`, the space that
+    asks, it is what its own remote has, or `at`, which is scanned already."""
+    had = (read_state(config).get("spaces") or {}).get(name) or {}
+    own = at or (had.get("pushed") if had.get("remote") == config.spaces[name]["remote"] else None)
+    return dict({n: had["pushed"] for n, had in (read_state(config).get("spaces") or {}).items()
+            if had.get("pushed") and n in config.spaces and had.get("remote") == config.spaces[n]["remote"] and _host(had["remote"])}, **{name: own})
 
 
 def _looked_for(config, name):
@@ -317,8 +320,8 @@ def push(config, name, tip, now):
     new = dict(mine.items() - known.items())
     if before != tip or new:
         try:
-            found = [] if before == tip else merging.scan(config, name, s["dir"], before, tip, libraries=False, pushed=pushed(config))      # a submodule's own commits go with no push of the space's
-            found += _in_tags(config, name, new, tip, pushed(config))
+            found = [] if before == tip else merging.scan(config, name, s["dir"], before, tip, libraries=False, pushed=pushed(config, name, before))      # a submodule's own commits go with no push of the space's
+            found += _in_tags(config, name, new, tip, pushed(config, name, tip))
         except (merging.Waits, copies.Refused) as problem:
             return _failed(config, name, tip, str(problem), now)
         found = [(merging._printable(place), kind) for place, kind in found]
@@ -335,6 +338,8 @@ def push(config, name, tip, now):
             _of(state, name)["clean"] = {"at": tip, "for": s["remote"], "under": under}
     if halt.door(config):                              # said while it was scanned: it stays owed, and nothing failed
         return "not pushed: the factory is halted"
+    if (put_there(config).get("spaces") or {}).get(name) != wanted(config).get(name):         # the helper goes by that: it was not scanned for another remote
+        return "not pushed: what it goes by was changed meanwhile, and the next try goes by that"
     why = _hand_over(s["dir"], tip, mine)
     done, why = (None, why) if why else through_helper(config, name)
     if done is not None and done["branch"] != tip:

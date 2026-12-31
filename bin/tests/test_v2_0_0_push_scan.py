@@ -163,6 +163,21 @@ class WhatIsFound(P.Pushing):
         self.setup()
         self.assertIn("notes.txt:1 (commit", dict(self.pushing.work(self.config(), P.NOW))["store"])
 
+    def test_a_remote_changed_meanwhile_gets_nothing_scanned_for_the_last(self):
+        self.to()
+        self.setup()
+        import merging
+        scan = merging.scan
+
+        def meanwhile(*a, **k):
+            self.to(self.remote + "-2")
+            self.setup()
+            return scan(*a, **k)
+        config = self.config()
+        with mock.patch.object(merging, "scan", meanwhile), mock.patch.object(self.pushing, "through_helper", side_effect=AssertionError("nothing goes")):
+            self.assertIn("changed meanwhile", self.pushing.work(config, P.NOW)[0][1])
+        self.assertEqual([x[0] for x in self.pushing.due(self.config(), P.NOW)], ["store"], "still owed, and no failure")
+
     def test_what_is_scanned_is_what_goes(self):
         self.planted()
         blob = P.git(self.repo, "rev-parse", "HEAD:conf.py")
@@ -246,6 +261,12 @@ class WhatIsFound(P.Pushing):
         self.confirmed(oid, {"more.txt": "kettle-and-lamp\n"})
         self.merge(P.NOW)
         self.assertEqual(self.o(oid)["status"], "stuck", "the merge asks as the push will")
+        self.write(self.repo, {".env": "BELL_PASSWORD=copper-and-tin\n"})
+        self.commit(self.repo)
+        oid = self.picked("another-thing")
+        self.confirmed(oid, {"more.txt": "copper-and-tin\n"})
+        self.merge(P.NOW)
+        self.assertEqual(self.o(oid)["status"], "stuck", "its own that only git holds, too")
 
     def test_messages_git_cannot_list_are_no_pass(self):
         self.to()
