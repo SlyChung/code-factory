@@ -934,8 +934,8 @@ def _unmerged(config, rid):
 
 def held_for_good(config, req):
     """v2.0.0 (part 5, K2): whether what a request runs after is over and did not run with exit 0: it stays held until someone acts."""
-    order = _unmerged(config, req.get("id"))               # an order still on its way to its merge (part 3) is not over; one withdrawn is
-    return any(why == "which is withdrawn" if (which, why) in order else why not in ("which is waiting", "which is running")
+    order = _unmerged(config, req.get("id"))               # an order still on its way to its merge (part 3) is not over
+    return any(why in ("which is withdrawn", "which is stuck") if (which, why) in order else why not in ("which is waiting", "which is running")
                for which, why in held_by(config, req))
 
 

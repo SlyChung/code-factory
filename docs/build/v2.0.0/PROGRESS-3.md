@@ -234,3 +234,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   `factory up` that looked for conda's own words in what is said; since round 55 they are in the log it names, and the test reads them there.
 - 2026-12-31, v2-dev taken in, with part 5 (the front desk). Eleven files where both lines had written, each side kept. `held_for_good` (part 5)
   does not count an order on its way to its merge (part 3) as over.
+- 2026-12-31, review 58, of how the two parts fit: three findings, fixed. An order its merge stopped is a notice to the owner as well, in the kit's own
+  words; a run held behind one is not one that runs by itself; the MCP server serves nothing of the orders' own copies, nor of the merges' logs beside them.
+  2 new tests and one longer, all failed on the code before.
