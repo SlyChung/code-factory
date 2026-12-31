@@ -195,3 +195,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   it: the board writes a repair as a tests order and a code order, and the code order would have waited for ever; the spaces that rely on its own are
   asked too. Only the settings files at the top of a copy are kept for later scans, as those further down may be any test's own. One in a folder git
   holds nothing of is brought into a copy with its folder. 4 tests failed on the code before.
+- 2026-12-31, K1 and K2, review 46: two findings, fixed. A space that relies on a red branch and fails with it holds up no tests order of the repair,
+  and sends back no code order. The copy is put at a commit by one function, before the scan and before each suite, which looks whether git did it:
+  after a lock a stopped suite left, the order's own commit was tested in the branch's place. 2 tests failed on the code before.

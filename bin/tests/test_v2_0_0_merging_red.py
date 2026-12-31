@@ -82,6 +82,12 @@ class RedAlready(Space):
         self.assertEqual(self.merge(), [(a, "merged")])
         self.assertEqual(self.main(), self.o(a)["report"]["commit"])
 
+    def test_a_lock_a_stopped_suite_left_takes_no_branch_for_red(self):
+        self.space("store", "builders", test="if [ -e bad.txt ]; then touch -d 2020-01-01 $(git rev-parse --git-path index.lock); exit 1; fi; %s" % TESTED)
+        a = self.picked(kind="tests")
+        self.confirmed(a, {"bad.txt": "x\n"})
+        self.assertIn("sent back: ", dict(self.merge())[a])
+
     def test_one_git_cannot_merge_holds_up_no_other(self):
         a, b, c = self.picked("one-thing"), self.picked("another-thing"), self.picked("a-third-thing")
         name = self.o(a)["copy"]["name"]

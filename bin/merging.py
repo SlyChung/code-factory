@@ -372,8 +372,7 @@ def _undo_half(config, space):
 
 
 def _copy_at(config, o, commit):
-    """The order's copy at that commit, on no branch, and as a fresh one would be: what git ignores is gone too, or the space's branch could
-    lack what only this copy has. A file of secrets stays: the scan looks for what it holds."""
+    """The order's copy at that commit, as _put_at. A file of secrets stays: the scan looks for what it holds."""
     import outgoing
     c, s = o["copy"], config.spaces[o["copy"]["space"]]
     at = copies.path(config, o)
@@ -385,25 +384,31 @@ def _copy_at(config, o, commit):
                 copies._add(s, at, c)
             except copies.Refused as problem:
                 raise WaitsAlone(str(problem)) from None
-    _no_lock(at)                                      # of a merge that was killed: nobody else writes here now
-    copies.unhide(at)
-    copies.opened(at)
-    for args in (("merge", "--abort"), ("checkout", "-q", "-f", "--detach", commit), ("clean", "-qffdx", *("--exclude=" + n for n in outgoing.ENV_FILES))):
-        got = copies.git(at, *args)
-        if got.returncode and args[0] != "merge":
-            raise WaitsAlone("the copy of %s cannot be put at %s: %s" % (o["id"], commit[:12], " ".join(got.stderr.split())[:200]))
-    _clean_submodules(at, "-qffdx")
-    _its_submodules(c["space"], at, s["dir"], WaitsAlone)
+    _put_at(config, o, at, commit, outgoing.ENV_FILES)
     return at
 
 
-def _clean_submodules(at, how, kept=None):
+def _put_at(config, o, at, commit, kept=()):
+    """A copy at that commit, on no branch, and as a fresh one would be: what git ignores is gone too, but the files so named, or the space's
+    branch could lack what only this copy has."""
+    c = o["copy"]
+    _no_lock(at)                                      # of a merge or a suite that was killed: nobody else writes here now
+    copies.unhide(at)
+    copies.opened(at)
+    for args in (("merge", "--abort"), ("checkout", "-q", "-f", "--detach", commit), ("clean", "-qffdx", *("--exclude=" + n for n in kept))):
+        got = copies.git(at, *args)
+        if got.returncode and args[0] != "merge":
+            raise WaitsAlone("the copy of %s cannot be put at %s: %s" % (o["id"], commit[:12], " ".join(got.stderr.split())[:200]))
+    _clean_submodules(at, "-qffdx", kept)
+    _its_submodules(c["space"], at, config.spaces[c["space"]]["dir"], WaitsAlone)
+
+
+def _clean_submodules(at, how, kept=()):
     """git cleans a work tree and never the submodules in it."""
-    import outgoing
     for lib in copies.submodule_folders(at):
         copies.unhide(lib)
         copies.git(lib, "reset", "-q", "--hard")
-        copies.git(lib, "clean", how, *("--exclude=" + n for n in (outgoing.ENV_FILES if kept is None else kept)))
+        copies.git(lib, "clean", how, *("--exclude=" + n for n in kept))
 
 
 PENDING = "pending-requirements.txt"                  # testing/factory_req.py's list: every tests order adds to it, every code order takes from it
@@ -547,18 +552,14 @@ def _suites(config, space, o, at, tip):
 
     def fresh(commit):
         """The copy at a commit, as a new one is: nothing git does not hold but the settings files of the space's own folder, as they are now."""
-        copies.opened(at)
-        copies.git(at, "checkout", "-q", "-f", "--detach", commit)
-        copies.git(at, "clean", "-qffdx")
-        _clean_submodules(at, "-qffdx", ())
-        _its_submodules(space, at, s["dir"], WaitsAlone)
+        _put_at(config, o, at, commit)
         copies.bring_env(s["dir"], at, ignored=True)
 
     copies.note_env(config, c["name"], at)
     try:
         mine = copies.commit(at)
         fresh(mine)
-        why = one(space, at, ())
+        red, why = False, one(space, at, ())
         if why:
             fresh(tip)                               # in the same copy: what the order's own run built is not there for the branch
             try:
@@ -568,6 +569,7 @@ def _suites(config, space, o, at, tip):
             if before and len({w.startswith("it does not count") for w in (before, why)}) == 1 and copies.NONE_LOADED not in why:        # no order to blame: one that puts it right is merged, as its suite is green
                 if o.get("kind") != "tests":
                     raise _after_a_run(Red("the suite of %s does not pass on its branch %s without this order either: %s" % (space, s["branch"], before)))
+                red = True
                 fresh(mine)                          # one of tests alone puts nothing right: the code order that does begins from it
             else:
                 raise Back("suite", "the suite of %s, with the newest %s in it: %s" % (space, s["branch"], why))
@@ -589,13 +591,17 @@ def _suites(config, space, o, at, tip):
                         copies.bring_env(other["dir"], there)
                         built = one(space, was, ()) is None      # and what its own suite builds is there, as it was the first time
                         before = one(name, there, [(space, was)])
-                        if before and built:
-                            raise _after_a_run(WaitsAlone("the suite of %s, which relies on it, does not pass without this order either: %s" % (name, before)))
+                        if before and red:           # its own branch is why, for all that can be told: as above
+                            continue
+                        if before:
+                            raise _after_a_run(WaitsAlone("the suite of %s, which relies on it, does not pass without this order either%s: %s" % (
+                                name, "" if built else ", and that of %s does not on its branch" % space, before)))
                 if why:
                     raise Back("suite", "the suite of %s, which relies on %s: %s" % (name, space, why))
     except versions.Waits as problem:
         raise Waits(str(problem))
     finally:                                         # what a suite writes there is nobody's work
+        _no_lock(at)
         copies.opened(at)
         copies.git(at, "checkout", "-q", "-f")
         copies.git(at, "clean", "-qffd")

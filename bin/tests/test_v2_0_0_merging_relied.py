@@ -72,6 +72,25 @@ class Relied(Space):
         self.assertIn("sent back: the suite of shop", said[a])
         self.assertEqual(said[b], "merged")
 
+    def test_the_other_space_red_for_the_branch_s_reason_holds_up_no_repair(self):
+        shop = os.path.join(self.root, "builders", "shop")
+        os.makedirs(shop)
+        git(shop, "init", "-q", "-b", "main")
+        self.write(shop, {"shop.py": "x = 1\n"})
+        self.commit(shop)
+        self.write(self.repo, {"src/clock/__init__.py": "def hour():\n    return 5\n"})
+        self.commit(self.repo, "the owner's own")
+        reads = "python3 -c 'import clock, sys; sys.exit(clock.hour() == 5)'"
+        self.space("store", "builders", test=reads)
+        self.space("shop", "builders", test=reads.replace("clock, ", "clock, shop, "), relies_on=["store"])
+        a = self.picked("the-tests", kind="tests", risk=["contract"])
+        self.confirmed(a, {"notes.txt": "two\n"})
+        self.assertEqual(self.merge(), [(a, "merged")])
+        b = self.picked("the-mending", risk=["contract"])
+        self.confirmed(b, {"src/clock/__init__.py": "def hour():\n    return 6\n"}, now=NOW + 1)
+        self.space("shop", "builders", test="python3 -c 'import clock, shop, sys; sys.exit(1)'", relies_on=["store"])
+        self.assertIn("does not pass without this order either, and that of store does not on its branch", dict(self.merge(NOW + 2))[b])
+
     def test_a_clone_runs_no_hook_of_the_user_s(self):
         hooks = os.path.join(self.root, "hooks")
         self.write(hooks, {"post-checkout": "#!/bin/sh\ntouch %s/ran\n" % self.root})
