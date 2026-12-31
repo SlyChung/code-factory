@@ -38,6 +38,7 @@ class WakeAfterClear(Wd.Watched):
         self.turn(NOW + MIN)
         self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         self.turn(NOW + 2 * MIN)
+        self.holding("abc1234", "abc1235", "def5678")
         r = self.run_board("rule", self.wo, "confirm", where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
         before = len(self.typed_to("builders"))

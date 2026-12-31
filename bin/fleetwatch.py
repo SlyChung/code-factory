@@ -1500,6 +1500,15 @@ def turn(config, now):
         followed = [("*", "what followed the pokes cannot be written: %s" % type(problem).__name__)]
     if followed:
         yield "pokes", followed
+    try:                                  # v2.0.0 (part 2, K2): changes of version, and the sessions they move
+        import versions
+        changed = versions.versions_pass(config, now)
+        own_failure("versions")
+    except Exception as problem:
+        own_failure("versions", problem)
+        changed = [("*", "the changes of version cannot be worked out: %s" % type(problem).__name__)]
+    if changed:
+        yield "versions", changed
     if not config.floor["enabled"]:       # v21.5: the floor pass, which clears each finding once its cause is gone, is off
         import floor
         floor.clear_findings(config, now)
@@ -1514,7 +1523,7 @@ def status_written(config, now, failed=None):
     try:
         import statusfile
         if halt.read(config) is not None or gate_is_shut(config, now):
-            for part in ("pace", "places", "places-record", "pokes", "check"):          # they do not run now: whether they would is not known
+            for part in ("pace", "places", "places-record", "pokes", "check", "versions"):          # they do not run now: whether they would is not known
                 own_failure(part)
         parts = ([failed] if failed else []) + ["%s %s" % x for x in sorted(FAILING.items())]
         statusfile.write(config, now, failed=", ".join(parts) or None)

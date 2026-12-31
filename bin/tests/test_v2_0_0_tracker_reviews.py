@@ -8,6 +8,7 @@ import http.client
 import io
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -183,6 +184,72 @@ class TheFirstReview(Base):
             h.write("DB_PASSWORD=plainwords\n")
         self.settings(rest='\n[agents.potters]\ntype = "trade"\nalso_dirs = ["kiln"]\n')
         self.assertIn("secret files", outgoing.refusal(self.config, "sign in with plainwords") or "")
+
+    def test_a_secret_anywhere_in_an_agent_s_folder(self):
+        self.settings(rest='\n[spaces.shop]\nroom = "builders"\ndir = "builders/libs/web/shop"\n')
+        places = {"libs/web/shop": "", "libs/web/shop/app/far": "", "libs/web": "", "old/far/kiln": ".git/", "wt/a/kiln": ".git",
+                  "libs/web/shop/vendor/kiln": ".git/", "old/far/kiln/x/y": ".git/", ".hid/a/kiln": ".git/"}
+        for n, (at, mark) in enumerate(places.items()):
+            folder = os.path.join(self.tmp, "builders", at)
+            os.makedirs(os.path.join(folder, mark if mark.endswith("/") else ""), exist_ok=True)
+            if mark == ".git":                   # a worktree's
+                with open(os.path.join(folder, mark), "w") as h:
+                    h.write("gitdir: /elsewhere\n")
+            with open(os.path.join(folder, ".env"), "w") as h:
+                h.write("DB_PASSWORD=plainwords%d\n" % n)
+            self.assertIn("secret files", outgoing.refusal(self.config, "sign in with plainwords%d" % n) or "", at)
+
+    def test_an_odd_file_further_down_stops_nothing(self):
+        folder = os.path.join(self.tmp, "builders", "shop", "tests", "fixtures")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "bad.env"), "wb") as h:
+            h.write(b"A=\0\1")
+        self.assertIsNone(outgoing.refusal(self.config, "The shelf is up"))
+        shutil.copy(os.path.join(folder, "bad.env"), os.path.join(self.tmp, "builders", "shop", ".env"))
+        self.assertIsInstance(outgoing.refusal(self.config, "The shelf is up"), outgoing.Unread)
+
+    def test_a_file_near_the_top_must_be_read_whatever_its_name_and_folder(self):
+        self.settings(rest='\n[spaces.shop]\nroom = "builders"\ndir = "builders/libs/web/shop"\n')
+        tools = os.path.relpath(self.config.at_root(self.config.layout["tools_dir"]), self.tmp)
+        for at in ("builders/PROD.ENV", "builders/.hid/.env", "builders/libs/web/shop/.env", "PROD.ENV", tools + "/.x/.env"):
+            path = os.path.join(self.tmp, at)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as h:
+                h.write(b"DB_PASSWORD=plainwords\0")
+            self.assertIsInstance(outgoing.refusal(self.config, "The shelf is up"), outgoing.Unread, at)
+            os.unlink(path)
+
+    def test_an_odd_link_hides_no_folder_beside_it(self):
+        tools = self.config.at_root(self.config.layout["tools_dir"])
+        os.makedirs(os.path.join(tools, "ok"), exist_ok=True)
+        os.symlink("self", os.path.join(tools, "self"))
+        with open(os.path.join(tools, "ok", ".env"), "w") as h:
+            h.write("DB_PASSWORD=plainwords\n")
+        self.assertIn("secret files", outgoing.refusal(self.config, "sign in with plainwords") or "")
+
+    def test_a_sample_named_in_capitals_is_a_sample(self):
+        os.makedirs(os.path.join(self.tmp, "builders"), exist_ok=True)
+        for name, holds in ((".ENV.EXAMPLE", b"API_KEY=changeme"), (".ENV.GPG", b"\0\1")):
+            with open(os.path.join(self.tmp, "builders", name), "wb") as h:
+                h.write(holds)
+        self.assertIsNone(outgoing.refusal(self.config, "changeme"))
+
+    @unittest.skipIf(os.geteuid() == 0, "root may enter every folder")
+    def test_a_file_in_a_folder_that_may_only_be_listed_must_be_read(self):
+        folder = os.path.join(self.tmp, "builders", "shop")
+        os.makedirs(folder)
+        with open(os.path.join(folder, ".env"), "w") as h:
+            h.write("DB_PASSWORD=plainwords\n")
+        os.chmod(folder, 0o400)
+        self.addCleanup(os.chmod, folder, 0o700)
+        self.assertIsInstance(outgoing.refusal(self.config, "The shelf is up"), outgoing.Unread)
+
+    def test_a_package_s_own_files_are_not_the_factory_s(self):
+        folder = os.path.join(self.tmp, "builders", "shop", "node_modules", "kiln")
+        os.makedirs(folder)
+        with open(os.path.join(folder, ".env"), "w") as h:
+            h.write("DB_PASSWORD=plainwords\n")
+        self.assertIsNone(outgoing.refusal(self.config, "sign in with plainwords"))
 
     def test_the_line_that_closes_a_delivery_is_read_too(self):
         self.settings(rest=trackers.INBOX)

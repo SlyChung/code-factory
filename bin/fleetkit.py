@@ -63,7 +63,9 @@ KIT = os.environ[CHECKOUT] if os.environ.get(HANDOVER) and os.environ.get(CHECKO
 RELEASE = re.compile(r"^v(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\Z")
 CHECKS = ("first_line", "contains", "settings_hook", "exists", "same_as", "settings_value")
 FLEET_COMMANDS = ("fleet-apply", "fleet-repo-new", "fleet-env-promote", "fleet-seal")
-# the same commands under `factory` (factorycli.py): the owner's alone, refused like their old names
+# the same commands under `factory` (factorycli.py): the owner's alone, refused like their old names. Both lists are in the
+# machine's one settings file, which each factory on it reads back against its own release's text: they stay as v21.11
+# wrote them, a command that is gone included, and a new command of the owner's is refused by the fence (OWNER_ONLY)
 FACTORY_SUBCOMMANDS = ("apply", "verify", "repo-new", "env-promote", "runs", "run", "deny", "floor",   # v18.2: floor
                        "rehearsal",              # the owner's rulings of 2026-12-05 on #48 (3)
                        "halt", "resume")         # V20, the halt addendum (H1)
@@ -470,32 +472,14 @@ def trigger_dir(config):
 
 
 def crew_repositories(config):
-    """[(repository, branch)] for every repository in every trade's crew: a trade's folder (and each of its also_dirs)
-    when it is a repository, else each repository directly inside it. Never the vault or anything in it."""
+    """[(repository, branch)] for every space's repository."""
     return [(repo, branch) for repo, branch, _ in crew(config)]
 
 
 def crew(config):
-    """[(repository, branch, trade)]: crew_repositories with the trade each belongs to (the monitor's board, v11)."""
-    vault = os.path.realpath(config.vault_dir)
-    found = []
-    for stem, agent in config.agents.items():
-        if agent["type"] != "trade":
-            continue
-        for folder in [agent["dir"]] + agent["also_dirs"]:
-            folder = os.path.realpath(config.at_root(folder))
-            if os.path.exists(os.path.join(folder, ".git")):
-                candidates = [folder]
-            elif os.path.isdir(folder):
-                candidates = sorted(os.path.join(folder, n) for n in os.listdir(folder)
-                                    if os.path.exists(os.path.join(folder, n, ".git")))
-            else:
-                candidates = []
-            for repo in candidates:
-                repo = os.path.realpath(repo)
-                if repo != vault and not repo.startswith(vault + os.sep) and repo not in [r for r, _, _ in found]:
-                    found.append((repo, agent["branch"], stem))
-    return found
+    """[(repository, branch, room)]: every space whose folder is a repository (v2.0.0, part 2: bin/spaces.py)."""
+    import spaces
+    return [(s["dir"], s["branch"], s["room"]) for _, s in spaces.found(config)]
 
 
 def trigger_read_back(config, release):

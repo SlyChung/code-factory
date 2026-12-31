@@ -10,7 +10,7 @@ _(One paragraph: what this project is, and for whom. The vault keeps this page; 
 ## The spec
 
 - [[Rules]]: this project's rules, added to the kit's
-- [[Components]]: which repository belongs to which trade
+- [[Components]]: the spaces, and what each is for
 - [[Glossary]]: the terms the spec relies on
 - `Specs/`: one page per capability, the manual of the finished system
 

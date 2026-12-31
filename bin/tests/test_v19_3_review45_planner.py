@@ -192,7 +192,7 @@ class NoGoalOpensMidPlan(Review):
         self.turn(NOW + 10 * MIN)
         self.up.add("planner")
         for args in (("add", "goal", "p1-clock9", "A goal"),
-                     ("add", "task", "p1-clock9", "Its first task", "--owner", "builders")):
+                     ("add", "task", "p1-clock9", "Its first task", "--component", "store")):
             r = self.run_board(*args, where="planner")
             self.assertEqual(r.returncode, 0, r.stderr)
         self.turn(NOW + 12 * MIN)

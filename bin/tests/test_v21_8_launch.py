@@ -126,7 +126,7 @@ class Long(Real):
         self.run_up("restart", "store")
         with open(path) as h:
             self.assertNotIn("section-1", h.read())
-        self.assertEqual(sorted(os.listdir(folder)), ["store.lock", "store.sh"])
+        self.assertEqual(sorted(os.listdir(folder)), ["store.lock", "store.runs-on", "store.sh"])
 
     def test_a_launch_file_that_cannot_be_written_starts_nothing(self):
         tools = self.config().at_root(self.config().layout["tools_dir"])
@@ -503,7 +503,7 @@ class Failed(Real):
         os.rename(fake, fake + "-itself")
         with open(fake, "w") as h:
             h.write('#!/bin/bash\nif [ ! -e "%s" ]; then : > "%s"; ( %s ) > "%s" 2>&1; fi\nexec "%s-itself" "$@"\n' % (
-                mark, mark, said.replace("UP", "bash " + shlex.quote(FACTORY_UP)), mark, fake))
+                mark, mark, "unset CLAUDECODE; export FACTORY_TOML=%s; " % shlex.quote(self.toml) + said.replace("UP", "bash " + shlex.quote(FACTORY_UP)), mark, fake))
         os.chmod(fake, 0o755)
         code, out, err = self.run_up("up", *([] if names == ("all",) else names or ["builders"]))
         with open(mark) as h:
@@ -554,9 +554,11 @@ class Failed(Real):
         # a review of v21.9: the waiting start took the mark away, and brought the agent up after the down
         self.write_toml("start_seen_seconds = 20\n")
         after = os.path.join(self.sb, "after")
+        other = subprocess.Popen(["bash", "-c", "while [ ! -e %s.env ]; do sleep 0.1; done; . %s.env; CLAUDE_ARGS=x bash %s up builders > %s.out 2>&1 "
+                                  "&& : > %s.0 || echo 1 > %s" % (after, after, shlex.quote(FACTORY_UP), after, after, after)], start_new_session=True)
+        self.addCleanup(lambda: (other.kill(), other.wait()))      # another terminal: v2.0.0, nothing a build starts outlives it
         code, err, answer = self.while_its_environment_is_made(
-            "CLAUDE_ARGS=x UP up builders > %s.out 2>&1 9>&- && : > %s.0 || echo $? > %s & sleep 2; UP down builders" % (
-                after, after, after))
+            "export -p > %s.tmp; mv %s.tmp %s.env; sleep 2; UP down builders" % (after, after, after))
         self.assertTrue(self.wait_for(lambda: os.path.exists(after) or os.path.exists(after + ".0")))
         with open(after + ".out") as h:
             self.assertIn("factory down closed it meanwhile", h.read())

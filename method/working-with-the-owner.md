@@ -123,7 +123,8 @@ The mechanics:
 **A goal states its setup in its `setup::` block; the trades file it as run requests in two batches** (`--batch` of
 `factory board run`):
 
-- When the goal opens, one request per environment it lists, tagged `batch: <goal>-open`.
+- When the goal opens, what its tasks need before they start, tagged `batch: <goal>-open`. Environments are none of it: the kit
+  builds them, and a library goes on the list by `factory board add version`.
 - When the goal's tasks are done, the installs, tagged `batch: <goal>-close`. The inspector's runs of tests
   that need the owner go in the close batch too. **A requirement waits on the owner (`owner run`) once its run request
   is in the goal's close batch; a task is done when every requirement passes or waits on the owner; a goal is

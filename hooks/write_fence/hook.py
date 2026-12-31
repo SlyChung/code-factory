@@ -24,6 +24,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import sys
 import time
 
@@ -48,7 +49,7 @@ NO_EXEMPTION_RE = re.compile(r"\b(?:eval|source|hash|enable|alias)\b"
                              r"|[^\s(){};&|<>$\"']+\s*\(\s*\)", re.M)
 
 # The kit's pin for bash_scan.py; fence.bash_scan_sha256_prefix overrides it.
-BASH_SCAN_PIN = "1641c1700c3506a6"
+BASH_SCAN_PIN = "76bcc2e4ce46b6f4"
 
 # The rule ids. Every refusal's first line carries one of these in square brackets.
 # the review of #43 (item 1, and the second review's findings 3 and 7): a `factory` command reads CLAUDECODE to tell an
@@ -68,6 +69,20 @@ GIT_TEXT_OPTIONS = {"commit": ("-m", "--message"), "log": ("--grep", "--grep-ref
                     "shortlog": ("--grep",)}
 PREFIX_EXPANSION_RE = re.compile(r"\$\{!([A-Za-z0-9_]*)[@*]\}")
 GREPS = ("grep", "egrep", "fgrep", "zgrep", "rg")    # may name it as a pattern: they run nothing (rg but --pre)
+# v2.0.0 (part 2, K2): the options that take a value before pip's or conda's own verb
+INSTALLERS = ("pip", "conda", "mamba", "micromamba", "conda-env", "uv", "uvx", "poetry", "pdm", "pipenv", "pipx", "pixi", "easy_install", "ensurepip", "piptools", "pip-sync")
+INSTALLER_WRITES = {"install", "uninstall", "sync", "add", "remove", "create", "update", "upgrade", "rename", "inject", "runpip", "self", "develop",
+                    "upgrade-all", "reinstall", "reinstall-all", "uninstall-all", "self-update", "upgrade-shared"}
+INSTALLER_READS = {"list", "show", "info", "search", "freeze", "check", "help", "tree", "download", "wheel", "run", "activate", "deactivate",
+                   "venv", "config", "index", "lock", "shell", "export", "build", "cache", "inspect", "hash", "debug", "tool"}
+PIXI_WRITES = {"a", "i", "rm"}                             # pixi's short names for add, install and remove, `global`'s too
+CONFIG_READS = ("--show", "--show-sources", "--get", "--describe", "--list", "--validate")       # what the kit's own pip and conda read too
+INSTALLER_VALUES = ("-C", "--directory", "-p", "--project", "-n", "--name", "--prefix", "--cache-dir", "--config-file", "--cwd", "--log", "--proxy")
+# the options a throwaway environment's own pip is called with: those with a value, and those without
+PIP_VALUES = ("-r", "--requirement", "-c", "--constraint", "-e", "--editable", "-i", "--index-url", "--extra-index-url", "-f", "--find-links",
+              "--no-binary", "--only-binary", "--progress-bar", "-t", "--target", "--python", "--proxy", "--timeout", "--retries", "--cache-dir")
+PIP_PLAIN = ("-U", "--upgrade", "-q", "--quiet", "-v", "--verbose", "--pre", "--no-deps", "--no-cache-dir", "--no-input", "--no-index",
+             "--no-build-isolation", "--force-reinstall", "--disable-pip-version-check", "--ignore-installed", "-I", "--dry-run", "-y", "--yes")
 GIT_OPTIONS_WITH_VALUES = ("-C", "--git-dir", "--work-tree", "--namespace", "-c", "--config-env")
 ENV_SWITCHERS = ("sudo", "su", "runuser", "doas")    # each starts its command in an environment of its own
 # what starts a process outside the agent's session, so its parents are not the agent's (the second review of #43)
@@ -111,9 +126,10 @@ RULES = {
     "BOARD": "in a vault with a board record (Board/record/), the record and the goal and task notes it renders are the kit's: no agent writes, edits, moves or deletes them by any tool; every change is a `factory board` command, run by the agent type [board.may] names, and reading (jobs, show, v19.3's unplanned and v22.2's brief) is anyone's; READY and TASK_NOTE judge a vault not converted yet (v19.1)",
     "STATUS_LETTER": "no letter carries a status: a new letter written with the Write tool that carries an order's typed lines (Order, Stage, Commit, Verdict) or asks for a work package or an inspection is refused, naming the board command to use instead; a question or a blocked report written as a plain letter is the charter's rule, not this hook's (v19.2)",
     "TASK_NOTE": "the kit writes an existing task note's `state`, `orders`, `holds` and log as the work moves; the vault's write to the note leaves those four as they are, except `planned` to `open`, which stays the vault's where the kit cannot read it, and a `component: vault` chore, the vault's own; a note whose front matter the fence cannot read is refused (v18.2)",
-    "OWNER_ONLY": "the rehearsal (`factory rehearsal`, or its file rehearsal.py), the way back (way-back/back.py) and the repair window's own commands (`factory repair open`, `close`, `undo`, `scout`: v20.5) are the owner's alone (the owner's rulings of 2026-12-05 on #48): a command that runs either, as its command word or by an interpreter (python, sh, bash, env and the like), is refused for every agent type; reading their text is not; each refuses a Claude Code caller itself too",
+    "OWNER_ONLY": "the rehearsal (`factory rehearsal`, or its file rehearsal.py), the way back (way-back/back.py) and the repair window's own commands (`factory repair open`, `close`, `undo`, `scout`: v20.5) are the owner's alone (the owner's rulings of 2026-12-05 on #48), and so is `factory versions`, which moves every room's libraries back (v2.0.0, part 2): a command that runs one, as its command word or by an interpreter (python, sh, bash, env and the like), is refused for every agent type; reading their text is not; each refuses a Claude Code caller itself too",
     "NO_TAG": "no agent makes, moves or deletes a git tag, in any repository: a version's tags are the kit's, made on the owner's signed close (v2.0.0, part 1, K7); listing them passes",
     "OWNER_SHELL": "an agent's command never drops or empties its own environment's CLAUDECODE, by which a `factory` command tells an agent from the owner: read with quotes, backslashes and line continuations inside words removed, a command text that names it anywhere but as the pattern of grep, rg or git grep (the third review of #43), or lists it by a prefix expansion (${!CLAUDE@}), or runs env -S, or runs a `factory` command beside one that drops the environment (env -i, -, --ignore-env*, -u, by any path; exec -c; unset or export -n of a name built at run time; sudo, su), is refused for every agent type; a program that clears its own environment is past what the fence reads, and the command itself refuses a caller with Claude Code among its parents (the review of #43 and its second review)",
+    "INSTALLS": "no agent installs into an environment, or takes anything out of one (pip, conda, uv pip): a library, or another version of one, is an order the kit works, `factory board add version`; a pip called by its own path outside the factory's environments passes (v2.0.0, part 2)",
     "OUTSIDE_SESSION": "an agent starts no process outside its own session, whose parents would not be the agent's: tmux but its reads (ls, list-*, has-session, show-*, capture-pane, display without #()) and a send-keys with no target, to its own pane (the third review of #43); at, batch, systemd-run, crontab (but -l), screen (the second review of #43)",
     "KIT": "the installed kit (the checkout this fence came from, or --kit) is written by no agent, by any tool, in an update window or a repair window or out of one: the millwright's repair goes in by the owner's window and the kit's own command (`factory repair apply`), which checks the window itself; a program that writes the kit is past what the fence reads, and the charter carries that rule (v20.5)",
     "REPAIR": "`factory repair apply`, `report` and `file` are the millwright's: every other agent is refused them; `open`, `close`, `undo` and `scout` are the owner's alone, refused to every agent (OWNER_ONLY), and the command refuses a Claude Code caller itself; `show` and `status` only read (v20.5)",
@@ -131,6 +147,7 @@ WRITERS = {"Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", 
 WRITE_OPS = ("write", "create", "modify", "delete")
 REPAIR_OWNER = ("open", "close", "undo", "scout")    # v20.5: the repair window's commands, the owner's alone
 REPAIR_READS = ("show", "status")                    # ... and those that only read
+VERSIONS_RE = re.compile(r"(?<![A-Za-z0-9_.-])factory\s+versions(?![A-Za-z0-9_-])")
 RUNNERS = re.compile(r"^(python[0-9.]*|pypy[0-9.]*|sh|bash|dash|zsh|ksh|env|exec|nohup|timeout|nice|sudo|su|xargs"
                      r"|uv|runuser|setsid|stdbuf|time)$")     # the rulings of 2026-12-05: what runs a script it is given
 READ_ONLY_FACTORY = (["board", "jobs"], ["board", "show"], ["board", "unplanned"],   # v19.3 (K5); the review of #45
@@ -229,6 +246,25 @@ def lane_text(config, agent):
         parts.append("a crew repository's `CLAUDE.md` below its first import line, with the Write and Edit tools (the "
                      "repositories in %s)" % ", ".join("`%s`" % d for d in trade_dirs(config)))
     return "; ".join(parts) + ". Nothing else"
+
+
+def module_run(args):
+    """[module, its words] of what follows `python`, where it runs a module (-m pip, -mpip, -Im pip); else []."""
+    i = 0
+    while i < len(args) and args[i].startswith("-") and args[i] != "-":
+        if args[i].startswith("--"):
+            i += 1
+            continue
+        for n, letter in enumerate(args[i][1:], 2):
+            if letter == "m":
+                return ([args[i][n:]] if args[i][n:] else []) + args[i + 1:]
+            if letter == "c":
+                return []
+            if letter in "WX":                          # its value: the rest of the word, else the next
+                i += not args[i][n:]
+                break
+        i += 1
+    return []
 
 
 class Fence:
@@ -623,9 +659,10 @@ class Fence:
 
     def crew_gits(self):
         """The real paths of every crew repository's .git: a trade's dir or also_dir when it is a repository, else each
-        repository directly inside it (as `factory apply` finds them for the merge trigger)."""
+        repository directly inside it, and every space's at any depth (v2.0.0: where `factory apply` puts the merge trigger)."""
         if getattr(self, "_crew_gits", None) is None:
-            found = set()
+            found = {os.path.join(s["dir"], ".git") for s in self.config.spaces.values()
+                     if os.path.isdir(os.path.join(s["dir"], ".git"))}
             for folder in trade_dirs(self.config):
                 if os.path.isdir(os.path.join(folder, ".git")):
                     found.add(os.path.join(folder, ".git"))
@@ -1136,6 +1173,14 @@ class Fence:
                               "missed: none, write to the owner" % c.args[0])
 
     @staticmethod
+    def judge_versions(command):
+        """OWNER_ONLY: `factory versions`, wherever a command's text has it, as the machine's settings refuse the older commands of
+        the owner's. The command refuses a Claude Code caller itself, however it is run and wherever the session is."""
+        if VERSIONS_RE.search(command):
+            raise Refusal("OWNER_ONLY", "`factory versions` is the owner's alone: it moves every room's libraries back; "
+                          "lane missed: none, another version is an order, `factory board add version`")
+
+    @staticmethod
     def writes_tag(verb, rest):
         """Whether a git command makes, moves or deletes a tag. An option of `git tag` not known to read counts as one that writes."""
         if verb == "tag":
@@ -1348,6 +1393,106 @@ class Fence:
                                   "has-session, show-options, capture-pane, display), and send-keys with no target, "
                                   "to its own pane" % (" ".join(c.args)[:60], why))
 
+    def judge_installs(self, scan, told=False):
+        """INSTALLS (v2.0.0, part 2, K2), for agents: nothing goes into, or out of, an environment but by an order for a change of
+        version. A pip called by its own path outside the factory's environments is a throwaway one's, and passes.
+        told: the command's text sets pip something by a variable (PIP_PREFIX), which may be where it installs."""
+        envs = os.path.realpath(os.path.expanduser(os.path.expandvars(self.config.ops["conda_envs_dir"])))
+
+        def place(path, cwd):                        # None: the text does not fix it
+            return None if not path or "$" in path or "`" in path else os.path.realpath(os.path.join(cwd or "/", os.path.expanduser(path)))
+
+        def refuse(name, args):
+            ask = ("ask for the change, `factory board add version <library>==<version> --why \"<why>\"`, and wait for it, `factory board wait "
+                   "<wo> --on <that order>`") if self.kind in ("planner", "trade") else "ask the planner for the change, by letter"
+            raise Refusal("INSTALLS", "`%s %s`: no agent installs into an environment; lane missed: %s. To "
+                          "try a library first, make a throwaway environment in your scratchpad and call its own pip by its path, with plain "
+                          "options" % (name, " ".join(args)[:60], ask))
+
+        def plain(args):                             # (where it says it installs, its options), or None: one of them may say more
+            into, flags, i = [], set(), 0
+            if any("$" in a or "`" in a for a in args):
+                return None                                  # what a word becomes may be an option, or hold one
+            while i < len(args):
+                name, eq, value = args[i].partition("=")
+                if name in PIP_VALUES:
+                    if not eq:
+                        i += 1
+                        value = args[i] if i < len(args) else ""
+                    if name in ("-t", "--target", "--python"):       # an environment's python is a link out of it: its folder says where
+                        into.append(os.path.dirname(value) if name == "--python" and "/" in value else value)
+                elif name.startswith("-") and name not in PIP_PLAIN:
+                    return None                              # --prefix, -Ut, an option cut short, a value that looks like one
+                else:
+                    flags.add(name)
+                i += 1
+            return into, flags
+
+        def throwaway(word, args, cwd):              # one that is shown to install in the agent's own scratch, by a pip there
+            into = plain(args)[0]
+            real = place(word, cwd) if "/" in word else None         # a link to another's pip is that one
+            into = [place(p, cwd) for p in into] or [os.path.dirname(real)] if into or real else []
+            return bool(into) and all(at and not self.under(at, envs) and any(
+                self.under(at, own) for own in [self.tmp, self.scratch] + self.repos if own) for at in into)
+
+        def judge(words, word, cwd):
+            name, args = os.path.basename(words[0]), words[1:]
+            if name == "parallel":                       # what it runs: each word on that may begin it
+                for i in range(len(args)):
+                    judge(args[i:], "", cwd)
+                return
+            if re.fullmatch(r"i?python[0-9.]*", name):
+                if any(os.path.basename(a) == "setup.py" and {"install", "develop"} & set(args[i:]) for i, a in enumerate(args)):
+                    refuse(name, args)
+                file = next((i for i, a in enumerate(args) if not a.startswith("-")), None)
+                args = module_run(args) or (args[file:] if file is not None else [])       # pip's own file, or a module
+                if args:                                     # `-m pip` is the pip beside the python it is said to
+                    judge(args, os.path.join(os.path.dirname(word), "pip") if "/" in word and args[0] == "pip" else "", cwd)
+                return
+            if re.fullmatch(r"pip[0-9.]*", name):
+                name = "pip"
+            if name not in INSTALLERS:
+                return
+            if name == "pixi" and "run" not in args and "r" in args:       # its short names: this one, and those below
+                args = ["run" if i == args.index("r") else a for i, a in enumerate(args)]
+            if name != "pip" and ("run" in args or name == "uvx"):       # what it runs: each word on that may begin it
+                at = 0 if name == "uvx" else next((i for i, a in enumerate(args) if a == "run" and (
+                    not i or args[i - 1] not in INSTALLER_VALUES)), len(args) - 1) + 1
+                for i in range(at, len(args)):
+                    if args[i] in ("bash", "sh", "dash", "zsh"):
+                        bs = sys.modules["bash_scan"]
+                        try:
+                            self.judge_installs(bs.scan_command(shlex.join(args[i:]), cwd or self.cwd, self.home, self.tmp), told)
+                        except bs.Unparsable:
+                            raise Refusal("UNRESOLVED", "what `%s run` runs could not be read" % name)
+                    judge(args[i:], "", cwd)
+                args = args[:at]
+            if {"--help", "-h"} & set(args) or next((a for a in args if not a.startswith("-")), "") == "help":
+                return
+            if name == "uv" and args[:1] == ["pip"] and plain(args) and plain(args)[0]:       # `uv pip` that says where
+                name, args = "pip", args[1:]
+            if name == "pip" and {"install", "uninstall"} & set(args) and plain(args) and (
+                    "--dry-run" in plain(args)[1] or not told and throwaway(word, args, cwd)):
+                return
+            if "config" in args:
+                after = args[args.index("config") + 1:]
+                options = {a.partition("=")[0] for a in after if a.startswith("-")}
+                verb = next((a for a in after if not a.startswith("-")), "list")
+                if options - set(CONFIG_READS) - {"--json", "--global", "--user", "--site", "--help", "-h"} or not (
+                        verb in ("list", "get", "debug") or options & set(CONFIG_READS)):
+                    refuse(name, args)
+            reads = next((i for i, a in enumerate(args) if a in INSTALLER_READS), len(args))
+            unsaid = [a for i, a in enumerate(args[:reads]) if ("$" in a or re.search(r"\{.*(,|\.\.).*\}", a)) and not a.startswith("--") and (not i or args[i - 1] not in INSTALLER_VALUES)]
+            short = name == "pixi" and [a for i, a in enumerate(args[:reads]) if a in PIXI_WRITES and (
+                not i or args[i - 1] not in INSTALLER_VALUES + ("-e", "--environment", "-m", "--manifest-path"))]
+            if name in ("easy_install", "ensurepip", "pip-sync") or INSTALLER_WRITES & set(args) or unsaid or short or (
+                    name == "pipenv" and {"--rm", "--two", "--three", "--python"} & {a.partition("=")[0] for a in args}):
+                refuse(name, args)
+        for c in scan.commands:
+            if c.name and not c.text:                        # `$`: a word the text does not say
+                judge([c.name] + [a + "$" if i < len(c.worked_out) and c.worked_out[i] else a for i, a in enumerate(c.args)],
+                      c.word or "", c.cwd)
+
     def tmux_refusal(self, c):
         """-> why a tmux command may start a process, or None for a read (or keys sent to the agent's own pane)."""
         args, i = list(c.args), 0
@@ -1405,6 +1550,7 @@ class Fence:
             raise Refusal("HOOKS_PATH", "the command names core.hooksPath, which carries the factory's merge trigger; lane "
                           "missed: none, no route to it is an agent's (git config, git -c, GIT_CONFIG_* or anything else)")
         bs = sys.modules["bash_scan"]
+        self.judge_versions(command)
         try:
             scan = bs.scan_command(command, self.cwd, self.home, self.tmp)
         except bs.Unparsable as problem:
@@ -1417,6 +1563,7 @@ class Fence:
         self.judge_halt_commands(scan)
         if getattr(self, "kind", None) is not None:
             self.judge_outside_session(scan)
+            self.judge_installs(scan, bool(re.search(r"\bPIP_\w", command)))
         self.judge_git_config(scan)
         for u in scan.unresolved:
             if u.operation in WRITE_OPS or u.operation == "exec":

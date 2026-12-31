@@ -6,11 +6,12 @@ into a home or data folder, rows of data. It reads shapes and known values: a se
 named in a sentence, passes. What must not leave is best not written in a task or a question at all.
 """
 import codecs
-import glob
+import fnmatch
 import ipaddress
 import os
 import re
 import shlex
+import stat
 import urllib.parse
 
 import closing
@@ -27,6 +28,7 @@ ESCAPE = re.compile(r"\\(x[0-9A-Fa-f]{1,2}|u\{[0-9A-Fa-f]{1,6}\}|u[0-9A-Fa-f]{1,
 ENV_FILES = [("" if n.startswith(".") else dot) + n for n in never_served.NEVER_NAMES if "env" in n for dot in ("", ".")]
 NO_SECRETS = (".example", ".sample", ".template",       # ... none in it, or none that can be read: encrypted, or an editor's
               ".gpg", ".age", ".enc", ".asc", ".swp", ".swo", ".swn")
+NOT_OURS = (".git", "node_modules", "site-packages", "__pycache__")       # folders of others' code, which no walk goes into
 READ_MOST = 4 * 1024 * 1024              # bytes of one secret file: a longer one counts as one that cannot be read
 
 
@@ -34,21 +36,51 @@ class Unread(str):
     """A reason that may be over by the next time: whoever asked asks again."""
 
 
+def _env_files(folder, names=None):
+    """The .env files at the top of a folder, whatever the case of their names."""
+    try:
+        return {os.path.join(folder, n) for n in (os.listdir(folder) if names is None else names)
+                if any(fnmatch.fnmatchcase(n.lower(), p) for p in ENV_FILES)}
+    except OSError:
+        return set()
+
+
+def _and_each_in(folder):
+    """A folder and each folder in it, a hidden one or a link too; os.path.isdir says no of an odd link, and never raises."""
+    try:
+        return [folder] + [p for p in (os.path.join(folder, n) for n in os.listdir(folder)) if os.path.isdir(p)]
+    except OSError:
+        return [folder]
+
+
+def _may_hold(path):
+    """Whether a file so named may hold a secret: not a sample, not a folder or a link to nothing; one that cannot be looked at may."""
+    if path.lower().endswith(NO_SECRETS):
+        return False
+    try:
+        return stat.S_ISREG(os.stat(path).st_mode)
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+
+
 def secret_files(config):
-    """The factory's own files of secrets: the owner's records, and the .env files at the top of each folder of an
-    agent's, each folder in it, and the root."""
-    tools = config.at_root(config.layout["tools_dir"])
+    """The factory's own files of secrets: the owner's records, the .env files at the top of the root and of the tools folder and
+    of each folder in that, and every .env file anywhere in an agent's folder: a space may be any way down in one.
+    -> {path: whether what it holds must be known: not of one further down than a space or a folder in an agent's, any test's own}"""
     owned = [config.tracker.get("key_file"), config.monitor.get("front_door_secret_file"), config.mcp.get("secret_file")]
-    out = {config.at_root(p) for p in owned if p}
-    tops = {config.root, tools, os.path.join(tools, "*")}
+    near, down = {config.at_root(p) for p in owned if p}, set()
+    tops = [config.root] + _and_each_in(config.at_root(config.layout["tools_dir"])) + [s["dir"] for s in config.spaces.values()]
     for a in config.agents.values():
         for folder in map(config.at_root, [a["dir"]] + list(a.get("also_dirs") or ())):
-            tops |= {folder, os.path.join(folder, "*")}
+            tops += _and_each_in(folder)         # a link in it is followed here, and never by the walk
+            for at, names, files in os.walk(folder):
+                names[:] = [n for n in names if n not in NOT_OURS]
+                down |= _env_files(at, files)
     for top in tops:
-        base, star = (os.path.dirname(top), "/*") if os.path.basename(top) == "*" else (top, "")
-        for name in ENV_FILES:
-            out.update(glob.glob(glob.escape(base) + star + "/" + name))
-    return sorted(p for p in out if os.path.isfile(p) and not p.endswith(NO_SECRETS))
+        near |= _env_files(top)
+    return {p: p in near for p in sorted(near | down) if _may_hold(p)}
 
 
 def _escaped(m):
@@ -151,13 +183,15 @@ def _ipv6(text):
 
 
 def refusal(config, text):
-    for path in secret_files(config):
+    for path, must in secret_files(config).items():
         try:
             if any(value in text for value in _values(path)):
                 return "a value kept in one of the factory's secret files"
         except FileNotFoundError:
             continue
         except OSError:                           # what it holds is not known, so neither is whether the text does
+            if not must:
+                continue
             return Unread("what may be a secret, as one of the factory's secret files cannot be read (%s)"
                           % os.path.relpath(path, config.root))
     if EMAIL_RE.search(text):

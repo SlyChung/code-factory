@@ -106,7 +106,7 @@ class HeldPlanner(T3.EndedWithoutIdle):
     def test_a_held_job_is_started_once_more_when_the_hold_lapses_and_a_clean_end_takes_it(self):
         self.phase_open()
         for args in (("add", "goal", "p1-clock9", "A goal"),
-                     ("add", "task", "p1-clock9", "Its first task", "--owner", "builders")):
+                     ("add", "task", "p1-clock9", "Its first task", "--component", "store")):
             r = self.run_board(*args, where="planner")
             self.assertEqual(r.returncode, 0, r.stderr)
         jid, t = self.hold()

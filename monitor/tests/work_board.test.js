@@ -38,6 +38,7 @@ test("each what-holds-it case, in words and in its tone", () => {
   assert.equal(box("p1-t1302-builders").sub, "yours: factory board free p1-t1302-wo12-store-the-piece");
   assert.equal(W.holdBox({ kind: "stuck", by: "denials", order: "p1-t1302-wo12-store-the-piece", age: 60 }).sub,
     "stuck by denials: the planner writes its replacement");
+  assert.match(W.holdBox({ kind: "stuck", by: "version", order: "wo13-clock", age: 60 }).sub, /^a change of version: the planner/);
   assert.deepEqual([box("p1-t1305-builders").kicker, box("p1-t1305-builders").tone], ["HELD ON BUILDERS · 2d 2h", "other"]);
   assert.equal(W.holdBox({ kind: "unnamed", age: 3600 }).text, "held on nothing it can name");
 });

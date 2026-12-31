@@ -69,7 +69,7 @@ sender **pokes** the recipient: one line typed into its tmux session, so it read
 | Add or retire a trade | `factory new trade` from its folder, `factory retire <name>` |
 | Install a kit release (and the fence) | `factory apply kit vN`, later `factory verify` |
 | Install a repository's cron jobs or services | `factory apply <repo>` |
-| Make repositories, swap a rebuilt environment, seal data | `factory repo-new`, `factory env-promote`, `fleet-seal` |
+| Make a new space, go back to the versions before, seal data | `factory repo-new`, `factory versions back`, `fleet-seal` |
 | Watch the factory | the monitor (`monitor/README.md`) |
 | Read it from a chat window | the factory's MCP server (`factory_mcp/README.md`) |
 

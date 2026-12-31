@@ -410,3 +410,10 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   words and down 73 seconds after his answer; his document reached the vault byte for byte, and its task closed once the vault said it
   had it; a stranger's was held and asked about, an agent's yes and a wrong mark were refused, and the owner's no took the notice down.
   Three test files' times recorded again. What is left is the full run on this commit; its counts are in the pull request.
+- 2026-12-31 K3 and K5, `v2-dev` with part 2 (PRs 79 and 85) taken in on PR 83: seven files in conflict, both sides kept in each.
+  `mailbox new` and `env-promote` are both gone, `versions` is there; the fence makes 3,792 checks (3,772 and this branch's 20);
+  `method/board.md` is at 1,999 words. The kit's suite found 1 page test and 1 word count to bring up; the fence, the answers,
+  the tracker and the halt clocks pass.
+- 2026-12-31 K2 and K4, PR 83 with `v2-dev`'s part 2 in it taken in: six files in conflict, both sides kept in each. The fence makes
+  3,814 checks (3,792 and this branch's 22). Two tests wrote the settings anew from a file that now ends with its spaces, and wrote
+  those twice; they build it from what they set. Desk 73, deliveries 124, halt clocks 16, all passed.

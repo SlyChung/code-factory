@@ -20,13 +20,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_fleetcheck as F  # noqa: E402
 
 GOAL2 = "Board/Goals/p1-clock2.md"
-OWNER = "\nsetup::\n  - environment: ledger\n  - owner: a copy of last year's ledger in the store · ledger-copy\n"
+OWNER = "\nsetup::\n  - unit: ledger-sync · ledger\n  - owner: a copy of last year's ledger in the store · ledger-copy\n"
 
 
 class OwnerSteps(F.Vault):
     def with_owner_step(self, item="  - owner: a copy of last year's ledger in the store · ledger-copy\n"):
         self.edit(GOAL2, "# p1-clock2 · The ledger keeps up\n",
-                  "# p1-clock2 · The ledger keeps up\n\nsetup::\n  - environment: ledger\n" + item)
+                  "# p1-clock2 · The ledger keeps up\n\nsetup::\n  - unit: ledger-sync · ledger\n" + item)
 
     def test_the_owner_item_is_parsed(self):
         import vaultnotes

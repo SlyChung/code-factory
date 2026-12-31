@@ -1691,7 +1691,7 @@ class TheTrackerFails(Delivered):
                 if afresh:
                     self.D.forget(self.config())
                 else:
-                    self.write_config(open(self.toml).read().split("[agents.inspector]", 1)[1].join(["\n[agents.inspector]", ""]).replace("/mcp", "/mcp?p=2"))
+                    self.write_config(self._extra.replace("/mcp", "/mcp?p=2"))
                 self.look(NOW + 2 * LOOK)
                 self.assertEqual((self.state(did), self.far.tasks[0]["done"]), ("taken", False))
                 self.assertIn(b"a text of the new place", [self.document(n) for n in self.letters()])

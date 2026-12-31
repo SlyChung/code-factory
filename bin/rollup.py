@@ -168,7 +168,7 @@ def first_jobs(config, record, window=False):
         if job is None and kind in theloop.LIST_TYPES:
             job = _mail_job(config, stem, kind)
         if job is None and kind == "planner" and record is not None:
-            jobs = floor.record_jobs(record, stem, (floor.own(config).get("planner") or {}).get("first") or [])
+            jobs = floor.record_jobs(record, stem, (floor.own(config).get("planner") or {}).get("first") or [], config)
             if jobs:
                 j = jobs[0]
                 job = ("plan phase %s" % j["phase"] if j["kind"] == "phase" else

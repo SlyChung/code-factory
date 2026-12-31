@@ -363,7 +363,7 @@ class OneNoticeAThing(Desk):
         self.note()
         self.turn()
         self.assertEqual(self.says("jobs"), "nothing waits for words")
-        self.write_config(open(self.toml).read().split("[agents.inspector]", 1)[1].join(["\n[agents.inspector]", "\n[questions]\nprovisional = false\n"]))
+        self.write_config(self._extra + "\n[questions]\nprovisional = false\n")
         self.turn()
         self.assertIn("Which clock rings", self.says("jobs"))
 

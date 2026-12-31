@@ -46,9 +46,10 @@ missing and where you looked; stop at the first "no" for that part of the phase.
    If there is, write each: `factory board add goal p<n>-<words> "<title>"`, linked to the goals it comes after.
    If not, a `goal` gap.
 3. **Is there enough to write each goal's tasks?** Have `task-drafter` draft them from the passages `spec-reader`
-   returned. Write each task (`factory board add task <goal> "<title>"`), one owner each, linked to the tasks it comes after, and the
-   spec's requirements it is to meet, by their IDs: `factory board add requirement <task> --spec <section>-r<n>`. The words
-   stay the spec's, and its orders give them. A requirement you cannot test as written is a
+   returned. Write each task (`factory board add task <goal> "<title>" --component <space>`): **name its one space, never
+   an agent; the space's room says who gets it.** Link it to the tasks it comes after, and list the spec's requirements it
+   is to meet, by their IDs: `factory board add requirement <task> --spec <section>-r<n>`. The words stay the spec's, and
+   its orders give them. A requirement you cannot test as written is a
    `task` gap; the goal's other tasks are still written. **Put each task on a list:** must finish, naming the goal's
    requirement it proves, or the punch list (`method/closing-a-phase.md`).
 4. **Work orders wait** for the task's orders job.
@@ -82,6 +83,9 @@ missing and where you looked; stop at the first "no" for that part of the phase.
   the pick. **Never in a letter.**
 - **Every requirement of the task is covered by exactly one order, or recorded as already true.** The kit's coverage
   rows on the unplanned board name one that is not, and an order that covers none.
+- **A library the project lacks, or another version of one, is an order of its own,** which the kit works: `factory board add version
+  <library>==<version> --why "<why>" [--room <room>]`, with `--space <space>` for one a space here builds; the orders that need it come `--after` it (`method/naming.md`). One that failed
+  names the spaces that did: order their work first, then ask again.
 - A budget: where `board.order_budget` names a kind of order, split an order you expect to exceed it. One that ends
   over it is a line on Health; nothing is refused or stopped.
 - **A task headed "Found by the inspector" is a fault a second look found in a part that had not changed.** Give it its
