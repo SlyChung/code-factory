@@ -113,7 +113,7 @@ def dirty(folder, *more):
     """What a work tree holds that nobody committed, as git status says it; its own words where it cannot, so that no such tree passes for clean."""
     got = git(folder, "status", "--porcelain", *more)
     if not more and not got.returncode and not got.stdout.strip() and os.path.exists(os.path.join(folder, ".gitmodules")):
-        got = git(folder, "status", "--porcelain", "--ignore-submodules=untracked")        # a submodule changed or at another commit, whatever .gitmodules has git ignore
+        got = git(folder, "status", "--porcelain", "--ignore-submodules=none")        # work in a submodule, or another commit of it, whatever .gitmodules has git ignore
     return got.stdout.strip() or (got.returncode and "git status fails there: %s" % (" ".join(got.stderr.split())[-200:] or "exit %d" % got.returncode)) or ""
 
 
@@ -216,12 +216,19 @@ def no_submodule(at, branch, after):
     before = git(at, "merge-base", branch, after).stdout.strip()
     if not before:
         return None
-    named = git(at, "config", "--blob", after + ":.gitmodules", "--get-regexp", r"^submodule\..*\.path$").stdout
-    named = {line.partition(" ")[2] for line in named.splitlines()}
+    named = _paths(git(at, "config", "--blob", after + ":.gitmodules", *NAMED).stdout)
     for path, _, _ in moved_on(at, before, after):
         if path not in named:
             return "%s is committed as a repository of its own, which .gitmodules does not name, so nobody else gets what is in it: take it out " \
                 "(`git rm --cached %s`), or make it a submodule" % (path, shlex.quote(path))
+
+
+NAMED = ("-z", "--get-regexp", r"^submodule\..*\.path$")
+
+
+def _paths(said):
+    """{path: the start of its settings' keys} of what git config says to NAMED."""
+    return {path: key[:-len("path")] for key, _, path in (one.partition("\n") for one in said.split("\0") if one)}
 
 
 def _named(at):
@@ -229,9 +236,8 @@ def _named(at):
     file = os.path.realpath(os.path.join(at, ".gitmodules"))
     if not os.path.isfile(file):
         return {}
-    said = subprocess.run(["git", "config", "--file", file, "-z", "--get-regexp", r"^submodule\..*\.path$"], cwd="/", stdin=subprocess.DEVNULL,
-                          capture_output=True, text=True, errors="surrogateescape").stdout
-    return {path: key[:-len("path")] for key, _, path in (one.partition("\n") for one in said.split("\0") if one)}
+    return _paths(subprocess.run(["git", "config", "--file", file, *NAMED], cwd="/", stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                                 errors="surrogateescape").stdout)
 
 
 def _submodules_of(at):
@@ -265,6 +271,8 @@ def submodules(at, *sources):
         if not os.path.exists(os.path.join(lib, ".git")) or commit(lib) != asked:
             have = [f for f in (os.path.join(s, path) for s in sources) if os.path.exists(os.path.join(f, ".git"))]
             have = [f for f in have if commit(f, asked)] or have
+            if have and os.path.exists(os.path.join(lib, ".git")) and commit(lib, asked) is None:        # one that stands asks its own remote alone
+                git(lib, "-c", "protocol.file.allow=always", "fetch", "-q", have[0], asked)
             url = ["-c", "%surl=%s" % (key, have[0])] if have else []
             got = git(at, "-c", "protocol.file.allow=always", *url, "submodule", "update", "-q", "--init", "--", path)
             if got.returncode:
@@ -404,8 +412,8 @@ def _add(s, folder, c):
 def keep(folder, name, space):
     """What a copy holds that nobody committed, into the space's stash, so that the folder may go. -> what is said of it, or None: nothing."""
     opened(folder)
-    for path in submodule_paths(folder):        # its own store goes with the copy
-        lib = os.path.join(folder, path)
+    for lib in submodule_folders(folder):       # its own store goes with the copy
+        path = os.path.relpath(lib, folder)
         if dirty(lib):
             raise Refused("%s, a submodule in the copy of %s, holds what is not committed, so the folder stays" % (lib, name))
         if commit(lib) and not git(lib, "for-each-ref", "--contains", "HEAD", "refs/remotes").stdout.strip():

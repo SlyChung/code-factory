@@ -41,8 +41,10 @@ class Scanned(WithOne):
         oid = self.picked()
         self.write(self.at(oid), {"notes.txt": "two\n"})
         sha = self.commit(self.at(oid))
-        self.write(self.at(oid) + "/lib", {"one.txt": "2\n"})
-        self.refused("holds what is not committed", "done", oid, "--commit", sha)
+        for name in ("new.txt", "one.txt"):
+            self.write(self.at(oid) + "/lib", {name: "2\n"})
+            self.refused("holds what is not committed", "done", oid, "--commit", sha)
+            os.remove(self.at(oid) + "/lib/" + name)
 
     def test_why_an_order_came_back_holds_no_key(self):
         oid = self.picked()

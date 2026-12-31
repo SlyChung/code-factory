@@ -171,4 +171,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31, K1 and K2, review 39: four findings, fixed. A repository committed as no submodule is the order's only where the order brought it: what
   the branch holds or took out, and what a library holds upstream, sends nothing back. Work left in a submodule is seen whatever git is told to
   ignore. Why an order came back is typed into a session with no key in it. The kit takes a space's submodules one by one, and theirs, as git does none where one stray repository is
-  committed. The submodules' tests are three files of their own.
+  committed. The submodules' tests are files of their own.
+- 2026-12-31, K1 and K2, review 40: four findings, fixed. A library inside a library comes along with a merge, and its commits are kept when a copy
+  goes; a merge whose submodules cannot be brought in is not over, and Health says so. A submodule may have a space in its name. A file nobody
+  added in a submodule is seen at the report.

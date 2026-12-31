@@ -587,9 +587,9 @@ def _submodules_too(there, at):
     """The space's own folder has its submodules at what was merged, from the copy's: the next copy is made from them."""
     if not os.path.exists(os.path.join(there, ".gitmodules")):
         return
-    for path in copies.submodule_paths(there):
-        copies.git(os.path.join(there, path), "-c", "protocol.file.allow=always", "fetch", "-q", os.path.join(at, path), "HEAD")
-    copies.submodules(there, at)
+    why = copies.submodules(there, at)
+    if why:                                          # merged, and not over: no copy could be made from it
+        raise Waits("the submodules of %s cannot be brought to what was merged: %s" % (there, why))
 
 
 def merge(config, o, now, stop=lambda: None):
@@ -874,11 +874,13 @@ def work(config, space, now=None):
         while True:
             rec, state = board.load(config.vault_dir), read_state(config, space)
             o = rec.orders.get(state.get("order") or "")
-            if o is not None and o.get("status") == "confirmed" and _was_moved(config, space, state, o):
-                try:
-                    _done(config, o, state["before"], state["result"], clock())   # moved, and the kit stopped before it said so
-                except Exception as problem:
-                    return out + [_wait(config, space, o["id"], problem, clock(), alone)]
+            try:
+                moved = o is not None and o.get("status") == "confirmed" and _was_moved(config, space, state, o)
+                if moved:                            # and the kit stopped before it said so
+                    _done(config, o, state["before"], state["result"], clock())
+            except Exception as problem:
+                return out + [_wait(config, space, o["id"], problem, clock(), alone)]
+            if moved:
                 write_state(config, space, {})
                 out.append((o["id"], "merged"))
                 continue

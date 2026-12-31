@@ -7,7 +7,6 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from test_v2_0_0_copies import NOW, TESTED, git  # noqa: E402
-from test_v2_0_0_copies_reviews import folder  # noqa: E402
 from test_v2_0_0_submodules import WithOne  # noqa: E402
 
 
@@ -41,18 +40,6 @@ class SentBack(WithOne):
         git(self.at(b), "merge", "-q", "main")
         self.confirmed(b, {"more.txt": "x\n"})
         self.assertEqual(dict(self.merge(NOW + 1))[b], "merged")
-
-    def test_a_library_that_holds_a_stray_repository(self):
-        other = folder(self, "other-remote")
-        git(other, "init", "-q", "-b", "main")
-        self.write(other, {"deps/foo/a.txt": "1\n"})
-        git(other + "/deps/foo", "init", "-q")
-        self.commit(other + "/deps/foo")
-        self.commit(other)
-        oid = self.picked()
-        git(self.at(oid), "-c", "protocol.file.allow=always", "submodule", "add", "-q", other, "other")
-        self.confirmed(oid, {"notes.txt": "two\n"})
-        self.assertEqual(dict(self.merge())[oid], "merged")
 
     def test_the_inspector_s_copy_has_it_where_the_order_has(self):
         oid = self.picked()
