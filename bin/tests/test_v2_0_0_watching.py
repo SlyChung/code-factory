@@ -98,9 +98,9 @@ class TheWhole(R.Base):
         import lookout
         import restarts
         config = self.config()
-        config.raw = dict(config.raw, ops={"conda_envs_dir": "$QUILL_CONDA/envs", "x": ["${QUILL_WORK}/a"]}, layout={"vault": "$QUILL_VAULT"}, mcp={"file_roots": {"books": "$QUILL_BOOKS"}, "python": "$QUILL_PY"},
+        config.raw = dict(config.raw, ops={"conda_envs_dir": "$QUILL_CONDA/envs", "x": ["${QUILL_WORK}/a"]}, layout={"vault": "$QUILL_VAULT"}, mcp={"file_roots": {"books": "$QUILL_BOOKS"}, "python": "$QUILL_PY"}, monitor={"socket": "$QUILL_SOCK"},
                           watch={"alarm_cmd": "curl -H $QUILL_KEY /x", "token": "$QUILL_KEY"})
-        self.assertEqual(set(restarts.env_kept(config)) - set(restarts.ENV_KEPT), {"QUILL_CONDA", "QUILL_WORK", "QUILL_VAULT", "QUILL_BOOKS", "QUILL_PY"})
+        self.assertEqual(set(restarts.env_kept(config)) - set(restarts.ENV_KEPT), {"QUILL_CONDA", "QUILL_WORK", "QUILL_VAULT", "QUILL_BOOKS", "QUILL_PY", "QUILL_SOCK"})
         with open(self.toml) as h:
             text = h.read()
         key = '\n[monitor]\nfront_door_secret_file = "$QUILL_WORK/_tools/monitor/front-door.key"\n'
@@ -116,6 +116,10 @@ class TheWhole(R.Base):
         with mock.patch.dict(os.environ, QUILL_WORK=config.root, QUILL_VAULT=self.P("vault"), QUILL_KEY="k"):
             restarts.note_running(self.config(), time.time(), sessions=set())
             self.assertNotIn("QUILL_KEY", restarts.was_running(self.config())["env"])
+        with mock.patch.dict(os.environ), mock.patch("fleetlib.owner_shell_refusal", lambda: os.environ.get("QUILL_VAULT") and "a repair's test"), \
+                contextlib.redirect_stderr(io.StringIO()):         # asked once the settings can be read
+            os.environ.pop("CLAUDECODE", None)
+            self.assertEqual(lookout.main(["--config", self.toml]), 2)
         with mock.patch.dict(os.environ):                         # the timer's: none of them is set
             code, said = look()
             self.assertEqual((code, self.P("vault") in said), (0, True), said)
@@ -156,6 +160,25 @@ class TheWhole(R.Base):
             restarts.work(config, "restarts")
             self.assertEqual((restarts.requests(config)[0]["state"], "restarts" in restarts.pending(config)), ("done", False))
             self.assertNotIn("close --everything", w.said())
+            restarts.save(config, {"id": "r1", "target": "factory", "why": "it hangs", "by": "wright", "at": 1, "state": "asked", "looks": 1, "next": 2})
+            w.up.clear()
+            w.code = 1
+            restarts.begin(config, "start", ["builders"])
+            restarts.work(config, "restarts")
+            self.assertEqual(restarts.requests(config)[0]["state"], "failed")
+
+    def test_one_the_owner_stops_in_a_whole_restart_is_no_failure_whatever_its_start_says(self):
+        import restarts
+        with World(self) as w:
+            def start(c, stem, *a):
+                if stem != "builders":
+                    return w.run(c, ["up", stem])[0] or None
+                os.makedirs(self.P("_tools/launch"), exist_ok=True)
+                with open(self.P("_tools/launch/builders.owner"), "w") as h:
+                    h.write("1-2-3")
+                return "claude did not start"
+            with mock.patch.object(restarts, "start_agent", start):
+                self.assertEqual(self.go(w, phase="start")[0], "done")
 
     def test_a_stop_before_it_is_on_record_leaves_no_old_reason(self):
         import restarts
