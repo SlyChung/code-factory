@@ -178,25 +178,38 @@ class Seen:
                 host = re.search(r"(?:[\w.-]{1,200}|\[[0-9a-fA-F:.]{1,60}\])$", text[max(0, m.start() - 200):m.start()])
                 if host and not host.group(0).isdigit() and reaching.is_here(host.group(0)):        # s[0:9000] calls nobody
                     self.leads.append("%s: %s:%d calls port %d, %s" % (where, path, text.count("\n", 0, m.start()) + 1, port, whose))
-        for line, closed, what in names(self.found, text):
-            self.leads.append("%s: %s:%d names %s, %s" % (where, path, line, closed, what))
         bases, d = [], os.path.dirname(path)
         while top and reaching.under(d, top):               # a relative one: from the file's folder, or one it may be run from
             bases.append(d)
             d = os.path.dirname(d)
+        self.words(where, path, text, bases, self.found, str)
+        plainly = reaching.Plainly(self.found)
+        said = plainly.text(text)
+        if said != text:                                    # a closed folder's odd name in it, my store, s[1]: once more, as one word
+            self.words(where, path, said, [plainly.path(b) for b in bases], plainly.reach, plainly.back)
+
+    def words(self, where, path, text, bases, found, back):
+        """The closed paths a file's text names, whole or from one of `bases`."""
+        for line, closed, what in names(found, text):
+            self.add(self.leads, back("%s: %s:%d names %s, %s" % (where, path, line, closed, what)))
         for m in re.finditer(r"(?:\.\.?/)*\.\.(?:/[\w.\- ]+)*", text) if bases else []:
             words = dict.fromkeys((m.group(0), m.group(0).split(" ")[0]))
             said = text[max(0, m.start() - 300):m.start()]              # what stands before it, written out too: /srv/toys/../old, a/../../old
             whole = [f.group(1) for f in (re.search(r"(?:^|[^\w.$})~/-])(/?(?:[\w-][\w.-]*/)+)$", said), re.search(r"(?:^|[^\w.$})~/-])(/[\w./ -]*/)$", said)) if f]
             if whole:
                 words = dict.fromkeys([p + w for p in whole for w in words] + (list(words) if " " in whole[-1] else []))
-            got = [(b, w, g) for b in bases for w in words for g in [self.found.holding(os.path.normpath(os.path.join(b, w)))] if g][:1]
+            got = [(b, w, g) for b in bases for w in words for g in [found.holding(os.path.normpath(os.path.join(b, w)))] if g][:1]
             for b, word, what in got:
                 at = "%s: %s:%d" % (where, path, text.count("\n", 0, m.start()) + 1)
                 if b == bases[0]:
-                    self.leads.append("%s leads to %s, by %s" % (at, what, word))
+                    self.add(self.leads, back("%s leads to %s, by %s" % (at, what, word)))
                 else:                                  # an import of its own room's, as often as not
-                    self.blind.append("%s would lead to %s, by %s, were it run from %s" % (at, what, word, b))
+                    self.add(self.blind, back("%s would lead to %s, by %s, were it run from %s" % (at, what, word, b)))
+
+    @staticmethod
+    def add(lines, line):
+        if line not in lines:
+            lines.append(line)
 
     def folder(self, where, top, wanted):
         """A folder's links, and the files `wanted` picks; what is closed in it is not opened."""

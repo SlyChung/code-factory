@@ -182,7 +182,7 @@ class ThePlan(Base):
             factory_config.Config(dict(plan.config.raw, reach={"closed": [os.path.join(plan.config.correspondence, "owner", "private")]}), plan.toml)
         for name in ("old-a", "old-b"):
             os.makedirs(os.path.join(self.tmp, name))
-        for closed in ("/srv/old-*", "/srv/old-?", self.tmp + "/old-[ab]", self.tmp + "/{old-a,x}", self.tmp + "/old-{x,{y,a}}"):
+        for closed in ("/srv/old-*", "/srv/old-?", self.tmp + "/old-[ab]", self.tmp + "/{old-a,x}", self.tmp + "/old-{x,{y,a}}", self.tmp + "/old-{a..c}"):
             with self.assertRaisesRegex(factory_config.ConfigError, "no wildcard"):
                 factory_config.Config(dict(plan.config.raw, reach={"closed": [closed]}), plan.toml)
         for served, fits in (("/srv/old/store", False), ("/srv/old", False), ("/srv", True), ("/srv/older", True)):
@@ -1324,6 +1324,15 @@ class TheReach(Base):
                         ("open('b/../../../old store/g')\n", 1), ("open('b/../notes')\nopen('%s/../other')\n" % self.root, 0)):
             self.put(path, text)
             self.assertEqual(len(self.found()[0]), n, (text, self.found()[0]))
+        os.remove(path)
+
+    def test_a_file_that_names_a_closed_folder_with_an_odd_name(self):
+        path = os.path.join(self.shop, "r.sh")
+        for name in ("x (old)", "s[1]", "a{b,c}", "Bob's", "R&D"):
+            self.made = self.config(also_closed=[os.path.join(self.tmp, name)])
+            for text, n in (('cat "../../%s/a.md"\n', 1), ('cat "../../%s-new/a.md"\n', 0), ('cat "' + self.tmp + '/%s/a.md"\n', 1)):
+                self.put(path, text % name)
+                self.assertEqual(len(self.found()[0]), n, (text % name, self.found()[0]))
         os.remove(path)
 
     def test_an_environment_is_where_conda_says(self):

@@ -604,8 +604,8 @@ def subagent_source(kind, name):
 
 
 def braces(text):
-    """Each path a shell would read in one with {a,b} in it, a thousand at most; one with none is itself."""
-    out = [text]
+    """Each path a shell would read in one with {a,b} in it, a thousand at most; one with none is itself. Of a {1..3} the pattern it is in."""
+    out = [re.sub(r"\{[^{},]*\.\.[^{},]*\}", "*", text)]
     for _ in range(9):
         now = [t[:m.start()] + one + t[m.end():] for t in out for m in [re.search(r"\{([^{}]*,[^{}]*)\}", t)] if m for one in m.group(1).split(",")]
         if not now:

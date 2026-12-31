@@ -283,18 +283,28 @@ class EachCommandInEachSetting(unittest.TestCase):
                 self.assertEqual(self.judged(command.replace("{top}", self.top)) is None, command in INSIDE)
 
     def test_a_closed_folder_with_an_odd_name(self):
-        for name in ("s[1]", "my store", "a{b,c}", "x (old)", "in [a] b"):
+        """Whatever the closed folder is called, a command is judged as it is beside one called `store`."""
+        names, said = ("store", "s[1]", "my store", "a{b,c}", "x (old)", "in [a] b", "Bob's files", "R&D", "a,b", "50% $x"), {}
+        for name in names:
             there = os.path.join(self.top, "nas", name)
             os.makedirs(os.path.join(there, "shop"))
-            os.makedirs(os.path.join(self.room, "till", name), exist_ok=True)
-            self.reach.paths = [(there, "closed")]
-            for command, refused in (('F="../../nas/%s/a.md"; python3 x.py "$F"', True), ('D="../../nas/%s"; cat "$D/a.md"', True), ('D=../../nas; ls "$D/%s"', True),
-                                     ('for d in "../../nas/%s"; do ls "$d"; done', True), ('for f in "../../nas/%s"/*; do cat "$f"; done', True),
-                                     ('cat "../../nas/%s/a.md"', True), ('cd ../../nas; D="%s"; ls "$D"', True), ('ls "$X/%s"', True), ("ls '" + self.top + "/nas/%s'", True),
-                                     ('F="till/%s/a.md"; python3 x.py "$F"', False), ('cat "till/%s/a.md"', False), ('D=till; ls "$D/%s"', False),
-                                     ('ls "$PWD/till/%s"', False), ('git commit -m "%s is read"', False)):
-                with self.subTest(command=command % name):
-                    self.assertEqual(self.judged(command % name) is not None, refused, self.judged(command % name))
+            os.makedirs(os.path.join(self.room, "till", name))
+        for where in ("nas/%s", "nas/%s/old", "up %s/other"):             # closed itself, or below a folder whose name is odd
+            for name in names:
+                self.reach.paths = [(os.path.join(self.top, where % name), "closed")]
+                for command in ('F="{up}/a.md"; python3 x.py "$F"', 'D="{up}"; cat "$D/a.md"', 'D={over}; ls "$D/{name}"', 'for d in "{up}"; do ls "$d"; done',
+                                'for f in "{up}"/*; do cat "$f"; done', 'cat "{up}/a.md"', 'cd {over}; D="{name}"; ls "$D"', 'ls "$X/{name}"', 'cat "{up}/new/a.md"',
+                                'F="{up}/new/a.md"; python3 x.py "$F"', 'D="{up}"; cat "$D/new/a.md"', 'D="{up}"; cat "$D/old/a.md"', 'cp till/a.md "{up}/b.md"', 'grep -r x "{up}"',
+                                'cat "{up}/old/a.md"', 'F="till/{name}/a.md"; python3 x.py "$F"', 'cat "till/{name}/a.md"', 'D=till; ls "$D/{name}"',
+                                'ls "$PWD/till/{name}"', 'git commit -m "{name} is read"', 'cat "{top}/up {name}/toyworks/a.md"', 'cat "{top}/up {name}/other/a.md"'):
+                    whole = command.replace("{up}", "../../nas/" + name).replace("{over}", "../../nas").replace("{name}", name).replace("{top}", self.top)
+                    if "$x" in name and '"' in whole:
+                        whole = whole.replace("$x", "\\$x")
+                    refused = self.judged(whole) is not None
+                    with self.subTest(command=whole, where=where):
+                        self.assertEqual(refused, said.setdefault((where, command), refused), self.judged(whole))
+        self.assertTrue(said["nas/%s", 'F="{up}/a.md"; python3 x.py "$F"'] and said["nas/%s/old", 'D="{up}"; cat "$D/old/a.md"'] and said["up %s/other", 'cat "{top}/up {name}/other/a.md"'])
+        self.assertFalse(said["nas/%s", 'cat "till/{name}/a.md"'] or said["nas/%s/old", 'D="{up}"; cat "$D/new/a.md"'] or said["up %s/other", 'cat "{top}/up {name}/toyworks/a.md"'])
 
     def test_the_glob_tool_and_a_link_before_the_stars(self):
         base = os.path.join(self.room, "till")
@@ -306,6 +316,13 @@ class EachCommandInEachSetting(unittest.TestCase):
             with self.subTest(pattern=pattern):
                 self.assertIsNotNone(reach.glob_tool(self.reach, base, pattern))
         self.assertIsNone(reach.glob_tool(self.reach, base, "mor*/**/*.md"))
+        odd = os.path.join(base, "[id]")                    # the folder it starts from is no pattern
+        os.makedirs(os.path.join(odd, "old"))
+        os.symlink(os.path.join(self.top, "other"), os.path.join(odd, "link_out"))
+        self.reach.paths.append((os.path.join(odd, "old"), "closed"))
+        for pattern, refused in (("link_o*/**", True), ("link_*/shop/*.md", True), ("*/a.md", True), ("o*/a.md", True), ("n*/a.md", False)):
+            with self.subTest(pattern=pattern):
+                self.assertEqual(reach.glob_tool(self.reach, odd, pattern) is not None, refused)
 
     def test_a_link_below_where_it_runs(self):
         os.symlink(os.path.join(self.top, "other"), os.path.join(self.room, "till", "lk"))
