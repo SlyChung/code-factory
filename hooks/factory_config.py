@@ -257,6 +257,17 @@ DEFAULTS = {
     # v19.1 (K2, K3): the board's record: how long an order may stay held before the owner sees it, how long a
     # denial's notes run before `rule` warns, and who may run which `factory board` command, by agent type (the kit
     # moves status; the owner, in their own shell, may run any)
+    # v2.0.0 (part 4, K3 to K5): a place is one running subagent (hooks/place_count/count.py). most: the places of the whole factory, never past
+    # what Claude Code runs at once; 0: nothing is counted and nothing lent, one order in work for each agent. room, inspection: the baselines, the places
+    # each room and the inspection have of their own (one room's: agents.<room>.places). claim_minutes: how long a place that freed is kept for
+    # the agent told of it. silent_minutes: a subagent whose transcript has not moved for so long holds no place
+    "places": {
+        "most": 24,
+        "room": 1,
+        "inspection": 2,
+        "claim_minutes": 5,
+        "silent_minutes": 30,
+    },
     "board": {
         "held_limit_hours": 24,
         "denial_note_words": 150,
@@ -922,6 +933,9 @@ class Config:
                                   "name one, or \"-\" for none" % (self.path, stem))
             if "branch" in entry:                        # v2.0.0 (part 2, K1)
                 raise ConfigError("%s: agents.%s.branch: a branch is a space's now: write it in [spaces.<name>]" % (self.path, stem))
+            if "places" in entry and (kind not in ("room", "inspector") or type(entry["places"]) is not int or entry["places"] < 1):
+                raise ConfigError("%s: agents.%s.places is a whole number, 1 or more: the places a room has of its own, or the inspector for "
+                                  "inspection" % (self.path, stem))
             aliases = entry.get("aliases", [])
             if not isinstance(aliases, list) or not all(isinstance(x, str) and x for x in aliases):
                 raise ConfigError("%s: agents.%s.aliases is not a list of names" % (self.path, stem))
@@ -1103,6 +1117,11 @@ class Config:
         if self.spec.get("requirement_form") not in ("refuse", "warn"):
             raise ConfigError('%s: spec.requirement_form is "refuse" (a requirement out of the form is refused) or '
                               '"warn" (reported and taken), not %r' % (self.path, self.spec.get("requirement_form")))
+        self.places = self.section(data, "places")           # v2.0.0 (part 4, K3)
+        for key in DEFAULTS["places"]:
+            v, least = self.places.get(key), 0 if key == "most" else 1
+            if type(v) is not int or v < least:
+                raise ConfigError("%s: places.%s is a whole number, %d or more, not %r" % (self.path, key, least, v))
         self.floor = self.section(data, "floor")             # v18.2
         if not isinstance(self.floor.get("enabled"), bool):
             raise ConfigError("%s: floor.enabled is true or false" % self.path)
@@ -1580,6 +1599,12 @@ class Config:
         a = self.agents.get(stem) or {}
         kind = a.get("type", kind)
         return dict(self.idle_compaction_types.get(kind, {}), **(a.get("idle_compaction") or {}))
+
+    def baseline(self, stem):
+        """v2.0.0 (part 4, K4): the places a room, or the inspection, has of its own; 0 for any other agent."""
+        a = self.agents.get(stem) or {}
+        key = {"room": "room", "inspector": "inspection"}.get(a.get("type"))
+        return a.get("places") or self.places[key] if key else 0
 
     def fresh_for(self, stem):
         """v17.8 (K2): the fresh pass's numbers for one agent: its type's, then its own `fresh` table."""

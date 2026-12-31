@@ -1,0 +1,382 @@
+#!/usr/bin/env python3
+"""v2.0.0 (part 4, K3 and K4): a place is one running subagent. Every case runs the real hook as a process, on a throwaway factory, with the
+input Claude Code 2.1.358 gives it (read off the real one, 2026-12-31). Standard library only."""
+import concurrent.futures
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+HOOK = os.path.join(os.path.dirname(HERE), "count.py")
+sys.path[:0] = [os.path.dirname(HOOK), os.path.dirname(os.path.dirname(HOOK))]
+import count  # noqa: E402
+import factory_config  # noqa: E402
+
+
+class Factory(unittest.TestCase):
+    PLACES = ""
+
+    def setUp(self):
+        self.sb = tempfile.mkdtemp(prefix="place_count_")
+        self.addCleanup(shutil.rmtree, self.sb, True)
+        self.toml, self.root = os.path.join(self.sb, "factory.toml"), os.path.join(self.sb, "root")
+        self.settle(self.PLACES)
+        self.floor = os.path.join(self.root, "_tools", "floor")
+        os.makedirs(self.floor)
+        self.n = 0
+
+    def settle(self, places="", agents=""):
+        with open(self.toml, "w") as h:
+            h.write('[project]\nname = "Toy"\nroot = "%s"\n\n[owner]\nname = "Owner"\n\n[layout]\nvault = "vault"\ncorrespondence = "mail"\ntools_dir = "_tools"\n\n'
+                    '[places]\n%s\n[agents.vault]\ntype = "vault"\n[agents.planner]\ntype = "planner"\n[agents.inspector]\ntype = "inspector"\n'
+                    '[agents.builders]\ntype = "room"\n%s\n[agents.weavers]\ntype = "room"\n[agents.dyers]\ntype = "room"\n' % (self.root, places, agents))
+        self.config = factory_config.load(self.toml)
+
+    def watcher(self, places, **more):
+        with open(os.path.join(self.floor, "places.json"), "w") as h:
+            json.dump(dict({"t": time.time(), "places": places}, **more), h)
+
+    def hook(self, stem, event, **payload):
+        folder = os.path.join(self.sb, "projects", stem)
+        os.makedirs(folder, exist_ok=True)
+        data = dict({"hook_event_name": event, "session_id": "s-" + stem, "transcript_path": os.path.join(folder, "s-%s.jsonl" % stem)}, **payload)
+        return self.run_it(stem, data)
+
+    def run_it(self, stem, data, cmd=()):
+        r = subprocess.run(list(cmd) + [sys.executable, HOOK, "--config", self.toml, stem], input=json.dumps(data), capture_output=True, text=True, timeout=60)
+        self.assertIn(r.returncode, (0, 2), r.stderr)
+        return r.stderr.strip() if r.returncode == 2 else None
+
+    def ask(self, stem, order="wo1", parent=None, tool="toolu"):
+        """PreToolUse on Agent. -> None, or the refusal."""
+        self.n += 1
+        more = {"agent_id": parent, "agent_type": "general-purpose"} if parent else {}
+        return self.hook(stem, "PreToolUse", tool_name="Agent", tool_use_id="%s_%d_%s" % (tool, self.n, stem),
+                         tool_input={"description": "%s: a piece" % order, "prompt": "go", "subagent_type": "general-purpose"}, **more)
+
+    def start(self, stem, agent, order="wo1", parent=None):
+        """A subagent that started: asked, and allowed."""
+        self.assertIsNone(self.ask(stem, order, parent))
+        self.hook(stem, "SubagentStart", agent_id=agent, agent_type="general-purpose")
+
+    def stop(self, stem, agent):
+        self.assertIsNone(self.hook(stem, "SubagentStop", agent_id=agent, agent_type="general-purpose"))
+
+    def running(self, stem=None):
+        return count.load(count.read(self.config)["running"], stem)
+
+
+class TheLimit(Factory):
+    def test_a_start_takes_a_place_and_its_end_frees_it(self):
+        self.watcher(1)
+        self.start("builders", "a1")
+        self.assertEqual(self.running(), 1)
+        why = self.ask("weavers")
+        self.assertIn("REFUSED: no place is free for wo1", why)
+        self.assertEqual(len(why.splitlines()), 1)
+        self.assertIn("Do not try again", why)
+        self.stop("builders", "a1")
+        self.assertEqual(self.running(), 0)
+        self.assertIsNone(self.ask("weavers"))
+
+    def test_two_rooms_that_ask_for_the_last_place_at_once(self):
+        """Eight tries, each two hooks at the same moment: one has it, and never both."""
+        for n in range(8):
+            for name in ("subagents.json", "subagents.jsonl"):
+                if os.path.exists(os.path.join(self.floor, name)):
+                    os.remove(os.path.join(self.floor, name))
+            self.watcher(1)
+            with concurrent.futures.ThreadPoolExecutor(2) as pool:
+                got = list(pool.map(lambda s: self.ask(s, tool="t%d" % n), ("builders", "weavers")))
+            self.assertEqual(sum(1 for g in got if g is None), 1, got)
+
+    def test_the_vault_s_and_the_planner_s_are_not_counted(self):
+        self.watcher(1)
+        self.start("builders", "a1")
+        for stem in ("vault", "planner"):
+            self.assertIsNone(self.ask(stem))
+        self.assertEqual(self.running(), 1)
+
+    def test_a_factory_that_counts_nothing(self):
+        self.settle("most = 0")
+        for _ in range(3):
+            self.assertIsNone(self.ask("builders"))
+        self.assertFalse(os.path.exists(count.state_path(self.config)))
+
+    def test_a_hold_starts_nothing_and_stops_nothing(self):
+        self.watcher(5)
+        self.start("builders", "a1")
+        self.watcher(5, holding=True)
+        self.assertIn("holds", self.ask("weavers"))
+        self.assertEqual(self.running(), 1)
+        self.assertEqual(count.read(self.config)["waiting"], [], "nobody is told of a place: the kit says when the hold lifts")
+
+
+class ParentsAndHelpers(Factory):
+    def test_a_parent_and_two_helpers_with_one_place(self):
+        self.watcher(1)
+        self.start("builders", "a1")
+        self.start("builders", "h1", parent="a1")            # on its parent's place, which waits for it
+        self.assertEqual(self.running(), 1)
+        why = self.ask("builders", parent="a1")
+        self.assertIn("REFUSED: no place is free for another helper", why)
+        self.assertEqual(count.read(self.config)["waiting"], [], "a subagent cannot be told: it is not in line")
+        self.stop("builders", "h1")
+        self.start("builders", "h2", parent="a1")
+        self.stop("builders", "h2")
+        self.stop("builders", "a1")
+        self.assertEqual(self.running(), 0)
+
+    def test_two_helpers_cost_two_and_their_parent_nothing(self):
+        self.watcher(2)
+        self.start("builders", "a1")
+        self.start("builders", "h1", parent="a1")
+        self.start("builders", "h2", parent="a1")
+        self.assertEqual(self.running(), 2)
+
+    def test_a_helper_s_order_is_its_parent_s(self):
+        self.watcher(2)
+        self.start("builders", "a1", order="wo7")
+        self.start("builders", "h1", order="read the log", parent="a1")
+        self.assertEqual([r["order"] for r in count.read(self.config)["running"]], ["wo7", "wo7"])
+
+    def test_a_helper_left_when_its_parent_ends_holds_a_place(self):
+        self.watcher(3)
+        self.start("builders", "a1")
+        self.start("builders", "h1", parent="a1")
+        self.stop("builders", "a1")
+        self.assertEqual(self.running(), 1)
+
+
+class Lending(Factory):
+    def test_an_unused_place_is_anyone_s(self):
+        self.watcher(3)
+        for n in range(3):
+            self.start("builders", "a%d" % n)
+        self.assertEqual(self.running("builders"), 3)
+        self.assertIn("REFUSED", self.ask("builders"))
+
+    def test_the_owner_has_the_very_next_one(self):
+        """builders borrowed both of the others' places. weavers asks for its own back: the next place to free is its, though dyers waits
+        since before and builders asks in between. Nothing running is stopped."""
+        self.settle("inspection = 1")
+        self.watcher(3)
+        for n in range(3):
+            self.start("builders", "a%d" % n)
+        self.assertIn("in line", self.ask("builders", "wo2"))
+        self.assertIn("in line", self.ask("weavers", "wo3"))
+        self.assertEqual(self.running("builders"), 3)
+        self.stop("builders", "a0")
+        self.assertIn("kept for wo3", self.ask("builders", "wo2"))
+        self.assertIsNone(self.ask("weavers", "wo3"))
+        self.assertEqual([c["order"] for c in count.read(self.config)["waiting"]], ["wo2"])
+
+    def test_inspection_never_waits_behind_a_borrower(self):
+        self.watcher(2)
+        self.start("builders", "a1")
+        self.start("builders", "a2")
+        self.assertIn("in line", self.ask("dyers", "wo5"))
+        self.assertIn("in line", self.ask("inspector", "wo1"))
+        self.stop("builders", "a1")
+        self.assertIn("kept for", self.ask("builders", "wo6"))
+        self.assertIn("kept for wo5", self.ask("inspector", "wo1"), "dyers is an owner too, and waited longer")
+        self.assertIsNone(self.ask("dyers", "wo5"))
+        self.stop("builders", "a2")
+        self.assertIsNone(self.ask("inspector", "wo1"))
+
+    def test_goal_work_goes_before_the_punch_list_then_the_higher_score(self):
+        self.settle("room = 1\ninspection = 1", agents="places = 1")
+        ranks = {"wo2": [1, -90], "wo3": [0, -10], "wo4": [0, -40]}
+        self.watcher(3, ranks=ranks)
+        for stem in ("builders", "weavers", "dyers"):
+            self.start(stem, "own-" + stem)
+        for stem, order in (("builders", "wo2"), ("weavers", "wo3"), ("dyers", "wo4")):
+            self.assertIn("in line", self.ask(stem, order))
+        self.watcher(4, ranks=ranks)
+        self.assertIn("kept for wo4", self.ask("builders", "wo2"))
+        self.assertIn("kept for wo4", self.ask("weavers", "wo3"))
+        self.assertIsNone(self.ask("dyers", "wo4"))
+        self.watcher(5, ranks=ranks)
+        self.assertIn("kept for wo3", self.ask("builders", "wo2"))
+        self.assertIsNone(self.ask("weavers", "wo3"))
+
+    def test_a_claim_told_and_not_taken_up_keeps_nobody_out(self):
+        self.watcher(1)
+        self.start("builders", "a1")
+        self.assertIn("in line", self.ask("weavers", "wo3"))
+        self.stop("builders", "a1")
+        self.assertIn("kept for wo3", self.ask("builders", "wo2"))
+        state = count.read(self.config)
+        state["waiting"][0]["told"] = time.time() - 301
+        count.write(self.config, state)
+        self.assertIsNone(self.ask("builders", "wo2"))
+
+
+class NoneIsLost(Factory):
+    def test_a_killed_session(self):
+        """The hook runs under a process named claude, which is killed: the next question frees its places."""
+        self.watcher(1)
+        fake = os.path.join(self.sb, "claude")
+        with open(fake, "w") as h:
+            h.write("#!/bin/bash\n\"$@\"\necho asked\nread x\n")
+        os.chmod(fake, 0o755)
+        data = {"hook_event_name": "PreToolUse", "session_id": "s-builders", "transcript_path": os.path.join(self.sb, "x.jsonl"), "tool_name": "Agent",
+                "tool_use_id": "t1", "tool_input": {"description": "wo1: a piece"}}
+        given = os.path.join(self.sb, "in.json")
+        with open(given, "w") as h:
+            json.dump(data, h)
+        p = subprocess.Popen(["bash", fake, "bash", "-c", '"$0" "$1" --config "$2" builders < "$3"', sys.executable, HOOK, self.toml, given],
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        self.addCleanup(p.stdout.close)
+        self.addCleanup(p.stdin.close)
+        self.assertEqual(p.stdout.readline().strip(), "asked")
+        self.assertIn("REFUSED", self.ask("weavers"))
+        p.kill()
+        p.wait()
+        self.assertIsNone(self.ask("weavers"))
+
+    def test_a_session_that_ended_or_was_cleared(self):
+        self.watcher(1)
+        self.start("builders", "a1")
+        self.hook("builders", "SessionEnd", reason="clear")
+        self.assertEqual(self.running(), 0)
+        self.start("builders", "a2")
+        self.hook("builders", "SessionStart", source="compact")
+        self.assertEqual(self.running(), 1, "a compaction ends nothing")
+        self.hook("builders", "SessionStart", source="clear", session_id="another")
+        self.assertEqual(self.running(), 0)
+
+    def folder(self, stem, agent, **meta):
+        where = os.path.join(self.sb, "projects", stem, "s-" + stem, "subagents")
+        os.makedirs(where, exist_ok=True)
+        with open(os.path.join(where, "agent-%s.jsonl" % agent), "w") as h:
+            h.write("{}\n")
+        with open(os.path.join(where, "agent-%s.meta.json" % agent), "w") as h:
+            json.dump(meta, h)
+        return os.path.join(where, "agent-%s" % agent)
+
+    def test_a_subagent_that_never_reports_its_end(self):
+        self.watcher(1)
+        self.start("builders", "a1")
+        self.folder("builders", "a1", agentType="general-purpose")
+        self.assertIn("REFUSED", self.ask("weavers"))
+        self.folder("builders", "a1", finished=True)          # Claude Code's own mark
+        self.assertIsNone(self.ask("weavers"))
+
+    def test_one_whose_transcript_has_been_silent_holds_no_place(self):
+        self.watcher(1)
+        self.start("builders", "a1")
+        base = self.folder("builders", "a1")
+        state = count.read(self.config)
+        state["running"][0]["since"] -= 3600
+        count.write(self.config, state)
+        self.assertIn("REFUSED", self.ask("weavers"))
+        os.utime(base + ".jsonl", (time.time() - 1900, time.time() - 1900))
+        self.assertIsNone(self.ask("weavers"))
+
+    def test_a_silent_parent_whose_helper_runs_keeps_its_place(self):
+        self.watcher(1)
+        self.start("builders", "a1")
+        self.start("builders", "h1", parent="a1")
+        state = count.read(self.config)
+        for r in state["running"]:
+            r["since"] -= 3600
+        count.write(self.config, state)
+        for agent, ago in (("a1", 1900), ("h1", 10)):
+            base = self.folder("builders", agent)
+            os.utime(base + ".jsonl", (time.time() - ago, time.time() - ago))
+        self.assertIn("REFUSED", self.ask("weavers"))
+        self.assertEqual({r["agent"] for r in count.read(self.config)["running"]}, {"a1", "h1"})
+
+    def test_a_start_another_hook_refused_gives_its_place_back(self):
+        self.watcher(1)
+        self.assertIsNone(self.ask("builders"))
+        self.assertIn("REFUSED", self.ask("weavers"))
+        state = count.read(self.config)
+        state["running"][0]["since"] -= 61
+        count.write(self.config, state)
+        self.assertIsNone(self.ask("weavers"))
+
+    def test_one_started_again_by_a_message_asks_again(self):
+        self.watcher(1)
+        self.start("builders", "a1")
+        self.stop("builders", "a1")
+        self.start("weavers", "b1")
+        send = lambda to: self.hook("builders", "PreToolUse", tool_name="SendMessage", tool_use_id="m1", tool_input={"to": to, "message": "go on"})  # noqa: E731
+        self.assertIsNone(send("inspector"), "a letter to a session starts nothing")
+        self.assertIn("REFUSED", send("a1"))
+        self.stop("weavers", "b1")
+        self.assertIsNone(send("a1"))
+        self.hook("builders", "SubagentStart", agent_id="a1", agent_type="general-purpose")
+        self.assertEqual(self.running("builders"), 1)
+
+
+class WhenItCannotBeRead(Factory):
+    def test_the_watcher_down(self):
+        self.watcher(9, t=time.time() - 700)
+        self.assertIsNone(self.ask("builders"))
+        why = self.ask("builders")
+        self.assertIn("the watcher silent", why)
+        self.assertNotIn("in line", why)
+        self.assertIsNone(self.ask("weavers"), "each its baseline")
+        self.assertIsNone(self.ask("inspector"))
+        self.assertIsNone(self.ask("inspector"))
+        self.assertIn("REFUSED", self.ask("inspector"))
+
+    def test_a_broken_state_is_read_back_from_the_log(self):
+        self.watcher(2)
+        self.start("builders", "a1")
+        self.start("builders", "a2")
+        self.stop("builders", "a2")
+        with open(count.state_path(self.config), "w") as h:
+            h.write('{"running": [')
+        self.assertIsNone(self.ask("weavers"))
+        self.assertIn("REFUSED", self.ask("dyers"))
+        self.assertEqual(self.running(), 2)
+
+    def test_neither_can_be_read(self):
+        """A room has its baseline and no more, by its own session's folder."""
+        self.watcher(9)
+        self.start("builders", "a1")
+        os.remove(count.state_path(self.config))
+        os.remove(count.log_path(self.config))
+        os.mkdir(count.state_path(self.config))
+        os.mkdir(count.log_path(self.config))
+        self.assertIsNone(self.ask("weavers"))
+        where = os.path.join(self.sb, "projects", "builders", "s-builders", "subagents")
+        os.makedirs(where)
+        with open(os.path.join(where, "agent-a1.meta.json"), "w") as h:
+            json.dump({"agentType": "general-purpose"}, h)
+        why = self.ask("builders")
+        self.assertIn("cannot be read", why)
+        self.assertIn("1 of its own 1 run", why)
+        self.assertIsNone(self.ask("builders", parent="a1"), "its first helper runs on its place")
+
+    def test_a_hook_that_fails_starts_nothing_and_lets_everything_end(self):
+        with open(self.toml, "a") as h:
+            h.write("[broken\n")
+        for event, code in (("PreToolUse", 2), ("SubagentStop", 1), ("SessionEnd", 1)):
+            r = subprocess.run([sys.executable, HOOK, "--config", self.toml, "builders"], capture_output=True, text=True,
+                               input=json.dumps({"hook_event_name": event, "tool_name": "Agent", "tool_input": {}}))
+            self.assertEqual(r.returncode, code, event + r.stderr)
+
+
+class Settings(Factory):
+    def test_the_baselines(self):
+        self.assertEqual([self.config.baseline(s) for s in ("builders", "inspector", "vault")], [1, 2, 0])
+        self.settle("room = 2", agents="places = 5")
+        self.assertEqual([self.config.baseline(s) for s in ("builders", "weavers", "inspector")], [5, 2, 2])
+
+    def test_what_is_no_number_of_places(self):
+        for text, agents in (("room = 0", ""), ("most = -1", ""), ('inspection = "2"', ""), ("", "places = 0")):
+            with self.subTest(text or agents), self.assertRaises(factory_config.ConfigError):
+                self.settle(text, agents)
+
+
+if __name__ == "__main__":
+    unittest.main()

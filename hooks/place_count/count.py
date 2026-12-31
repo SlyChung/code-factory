@@ -1,0 +1,476 @@
+#!/usr/bin/env python3
+"""count.py -- v2.0.0 (part 4, K3 and K4): a place is one running subagent, and a hook refuses one past the limit. Standard library only.
+
+A room's and the inspector's settings run `count.py --config <factory.toml> <stem>` on five of Claude Code's hook events
+(code.claude.com/docs/en/hooks; what each says was read off Claude Code 2.1.358 on 2026-12-31):
+
+  PreToolUse     Agent (Task, by its older name): may this subagent start? No: one line, and the start is refused. Yes: its place is taken
+                 here, before it runs, so two rooms that ask for the last one at once cannot both have it. SendMessage to a subagent that
+                 has ended starts it again, and asks the same way
+  SubagentStart  the subagent runs: its id joins the place taken for it
+  SubagentStop   it ended: its place is free
+  SessionStart, SessionEnd   what an earlier session of this agent held is free
+
+What is counted. A subagent's place is its own, but one that waits on a helper of its own lends it the place: a subagent with helpers running
+costs what they cost, and one at least. So a parent and its first helper hold one place, and a parent waiting never stops the factory.
+
+Who may start one. The factory has so many places (`places` in <tools_dir>/floor/places.json, the watcher's), and each room and the inspection
+a baseline (config.baseline). Under its baseline an agent is an owner: its place may be lent, and then it has the very next one that frees.
+Past it, it borrows what nobody waits for. Who waits stands in line (`waiting`): owners first, then goal work before the punch list, then
+the higher score, then the longest wait; a place is kept for the one in front. The watcher tells it (bin/seats.py), and a claim not taken up in
+places.claim_minutes after that is dropped. With no figure of the watcher's (it stopped), an agent has its baseline and no more.
+
+No place is lost to a crash: at each question a place is freed whose session's process is gone, whose subagent Claude Code has marked
+finished, whose transcript has said nothing for places.silent_minutes, or that was taken and never started.
+
+Records, in <tools_dir>/floor/: subagents.json (what runs and who waits, under subagents.lock) and subagents.jsonl, one line for each start,
+end, refusal and claim told, never trimmed: the state is read back from it where the first cannot be read. Where neither can, an agent's own
+count is taken from its session's folder, and it has its baseline and no more; Health says so.
+"""
+import fcntl
+import json
+import os
+import re
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+STARTS = ("Agent", "Task")
+LOCK_SECONDS = 4              # the hook has ten; a lock held longer than this is a count that cannot be read
+UNSTARTED_SECONDS = 60        # a place taken for a start that never came (another hook or a rule refused it)
+BACK_SECONDS = 2 * 86400      # how far back the log is read for the state
+STALE = 600                   # as places.STATE_STALE: the watcher's figure older than this is none
+ENDED_KEPT = 200              # the ended subagents remembered, for a message that starts one again
+ORDER = re.compile(r"\bwo\d+\b")
+
+
+class Unreadable(Exception):
+    """What runs cannot be told."""
+
+
+# ---------------------------------------------------------------- where it is kept
+
+def folder(config):
+    return config.at_root(os.path.join(config.layout["tools_dir"], "floor"))
+
+
+def state_path(config):
+    return os.path.join(folder(config), "subagents.json")
+
+
+def log_path(config):
+    return os.path.join(folder(config), "subagents.jsonl")
+
+
+class locked:
+    """The count's lock, for a read and the write that follows it."""
+
+    def __init__(self, config, seconds=LOCK_SECONDS):
+        self.path, self.seconds = os.path.join(folder(config), "subagents.lock"), seconds
+
+    def __enter__(self):
+        try:
+            os.makedirs(os.path.dirname(self.path), exist_ok=True)
+            self.h = open(self.path, "a")
+        except OSError as problem:
+            raise Unreadable("no lock: %s" % problem)
+        until = time.monotonic() + self.seconds
+        while True:
+            try:
+                fcntl.flock(self.h, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return self
+            except OSError:
+                if time.monotonic() > until:
+                    self.h.close()
+                    raise Unreadable("another hook has held the lock for %d seconds" % self.seconds)
+                time.sleep(0.02)
+
+    def __exit__(self, *_):
+        self.h.close()
+
+
+def _sound(state):
+    return (isinstance(state, dict) and all(isinstance(state.get(k), list) and all(isinstance(e, dict) and e.get("stem") for e in state[k])
+                                            for k in ("running", "waiting")) and isinstance(state.get("ended"), list))
+
+
+def read(config):
+    """What runs and who waits: {running, waiting, ended}. From the log where the state cannot be read; Unreadable where neither can."""
+    path = state_path(config)
+    try:
+        with open(path, encoding="utf-8") as h:
+            state = json.load(h)
+        if _sound(state):
+            return state
+        why = "%s is not what this hook writes" % path
+    except FileNotFoundError:
+        if not os.path.exists(log_path(config)):
+            if not os.path.isdir(folder(config)):
+                raise Unreadable("no %s" % folder(config))
+            return {"running": [], "waiting": [], "ended": []}
+        why = "%s is gone" % path
+    except (OSError, ValueError) as problem:
+        why = str(problem)
+    try:
+        return dict(replay(config), read_back=why)
+    except OSError as problem:
+        raise Unreadable("%s; %s" % (why, problem))
+
+
+def lines(path, since=None):
+    """The log's lines, one that cannot be read passed over; the last few megabytes where only what is recent is asked for."""
+    out = []
+    with open(path, "rb") as h:
+        if since is not None:
+            h.seek(max(0, os.path.getsize(path) - 8 * 1024 * 1024))
+        for raw in h:
+            try:
+                e = json.loads(raw)
+            except ValueError:
+                continue
+            if isinstance(e, dict) and (since is None or (e.get("t") or 0) >= since):
+                out.append(e)
+    return out
+
+
+def replay(config, now=None):
+    """The state as the log tells it."""
+    now = time.time() if now is None else now
+    running, ended = [], []
+    for e in lines(log_path(config), now - BACK_SECONDS):
+        if e.get("event") == "taken" and isinstance(e.get("entry"), dict) and e["entry"].get("stem"):
+            running.append(dict(e["entry"]))
+        elif e.get("event") == "started":
+            for r in running:
+                if r.get("id") == e.get("id"):
+                    r["agent"] = e.get("agent")
+        elif e.get("event") == "ended":
+            running = [r for r in running if r.get("id") != e.get("id")]
+            ended.append(e.get("agent"))
+    return {"running": running, "waiting": [], "ended": [a for a in ended if a][-ENDED_KEPT:]}
+
+
+def write(config, state, events=(), now=None):
+    """The events on the log, then the state: a crash between the two is read back from the log only if the state is broken, and the next question
+    frees what has ended."""
+    now = time.time() if now is None else now
+    if events:
+        with open(log_path(config), "a", encoding="utf-8") as h:
+            h.write("".join(json.dumps(dict(e, t=now), sort_keys=True) + "\n" for e in events))
+    path = state_path(config)
+    with open(path + ".tmp", "w", encoding="utf-8") as h:
+        json.dump({k: state[k] for k in ("running", "waiting", "ended")}, h, sort_keys=True)
+    os.replace(path + ".tmp", path)
+
+
+# ---------------------------------------------------------------- what runs still
+
+def _process(pid):
+    """(parent, name and first arguments, when it started) of a process, or None: it is gone, or this machine has no /proc."""
+    try:
+        with open("/proc/%d/stat" % pid, encoding="utf-8", errors="replace") as h:
+            text = h.read()
+        rest = text[text.rindex(")") + 2:].split()
+        if rest[0] in "ZX":
+            return None
+        with open("/proc/%d/cmdline" % pid, "rb") as h:
+            argv = [a.decode("utf-8", "replace") for a in h.read().split(b"\0")[:2] if a]
+        return int(rest[1]), [text[text.index("(") + 1:text.rindex(")")]] + argv, rest[19]
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def session_process():
+    """(pid, when it started) of the Claude Code process this hook runs under, or None: it cannot be told."""
+    pid, seen = os.getppid(), 0
+    while pid > 1 and seen < 64:
+        got = _process(pid)
+        if got is None:
+            return None
+        if "claude" in {os.path.basename(w) for w in got[1]} or any("@anthropic-ai/claude-code" in w for w in got[1]):
+            return [pid, got[2]]
+        pid, seen = got[0], seen + 1
+    return None
+
+
+def gone(e, now, silent):
+    """Why this place is nobody's any more, or None."""
+    if not e.get("agent") and now - (e.get("since") or 0) > UNSTARTED_SECONDS:
+        return "never started"
+    p = e.get("process")
+    if p and os.path.isdir("/proc/self"):
+        there = _process(p[0])
+        if there is None or there[2] != p[1]:
+            return "its session is gone"
+    if e.get("agent") and e.get("folder"):
+        base = os.path.join(e["folder"], "agent-%s" % e["agent"])
+        try:
+            with open(base + ".meta.json", encoding="utf-8") as h:
+                if json.load(h).get("finished") is True and os.path.getmtime(base + ".meta.json") >= (e.get("since") or 0):
+                    return "Claude Code has marked it finished"
+        except (OSError, ValueError, AttributeError):
+            pass
+        try:
+            if now - max(os.path.getmtime(base + ".jsonl"), e.get("since") or 0) > silent * 60:
+                return "silent for %d minutes" % silent
+        except OSError:
+            pass
+    return None
+
+
+def sweep(config, state, now):
+    """Free the places nobody holds any more. -> the events."""
+    out, silent = [], config.places["silent_minutes"]
+    waits = {r.get("parent") for r in state["running"] if r.get("parent")}
+    for e in list(state["running"]):
+        why = gone(e, now, silent)
+        if why and why.startswith("silent") and e.get("agent") in waits:
+            continue                              # it waits on a helper of its own that still runs
+        if why:
+            out.append(_end(state, e, why))
+    for c in list(state["waiting"]):              # one told and not taken up, or whose session is gone, stands in nobody's way
+        told, p = c.get("told"), c.get("process")
+        there = _process(p[0]) if p and os.path.isdir("/proc/self") else None
+        if (told and now - told > config.places["claim_minutes"] * 60) or (p and os.path.isdir("/proc/self") and (there is None or there[2] != p[1])):
+            state["waiting"].remove(c)
+            out.append({"event": "dropped", "stem": c["stem"], "order": c.get("order"), "why": "not taken up" if told else "its session is gone"})
+    return out
+
+
+def _end(state, e, why=None):
+    state["running"] = [r for r in state["running"] if r is not e]
+    for r in state["running"]:                    # a helper left behind holds a place of its own
+        if e.get("agent") and r.get("parent") == e["agent"]:
+            r["parent"] = e.get("parent")
+    if e.get("agent"):
+        state["ended"] = (state["ended"] + [e["agent"]])[-ENDED_KEPT:]
+    return dict({"event": "ended", "id": e.get("id"), "agent": e.get("agent"), "stem": e["stem"], "order": e.get("order")}, **({"why": why} if why else {}))
+
+
+# ---------------------------------------------------------------- the count
+
+def load(running, stem=None):
+    """The places these hold: a subagent with helpers running costs what they cost, and one at least."""
+    mine = [r for r in running if stem is None or r["stem"] == stem]
+    ids = {r["agent"] for r in mine if r.get("agent")}
+    below = {}
+    for r in mine:
+        below.setdefault(r.get("parent") if r.get("parent") in ids else None, []).append(r)
+
+    def cost(r, seen=()):
+        helpers = below.get(r["agent"], []) if r.get("agent") and r["agent"] not in seen else []
+        return max(1, sum(cost(h, seen + (r["agent"],)) for h in helpers))
+    return sum(cost(r) for r in below.get(None, []))
+
+
+def watched(config, now):
+    """The watcher's figures: {places, holding, ranks: {order: [tier, -score]}}, or None: it stopped, or never said."""
+    try:
+        with open(os.path.join(folder(config), "places.json"), encoding="utf-8") as h:
+            st = json.load(h)
+        if now - float(st["t"]) > max(STALE, float(st.get("gap") or 0)) or type(st.get("places")) is not int:
+            return None
+        return st
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
+def rank(claim, running, config):
+    """Where a claim stands in line, the lowest first: an owner, goal work, the higher score, the longest wait."""
+    under = load(running, claim["stem"]) < config.baseline(claim["stem"])
+    return (0 if under else 1, claim.get("tier") or 0, claim.get("score") or 0, claim.get("since") or 0)
+
+
+def may_start(config, state, stem, new, st):
+    """-> None, or why not: (short, whether it stands in line). new: the entry as it would run."""
+    running = state["running"]
+    mine, all_ = load(running, stem), load(running)
+    more = load(running + [new], stem) - mine
+    base = config.baseline(stem)
+    if st is not None and st.get("holding"):
+        return "the factory holds: the week is at its pace line, and no subagent starts until it is back under it", False
+    if more <= 0:
+        return None                               # its parent waits, and lends it the place
+    if st is None:
+        return None if mine + more <= base else ("%d of its own %d run, and with the watcher silent none is lent" % (mine, base)), False
+    free = st["places"] - all_
+    if free < more:
+        return "%d run and the factory has %d" % (all_, st["places"]), True
+    me = rank({"stem": stem, "tier": new.get("tier"), "score": new.get("score"), "since": claimed(state, stem, new)}, running, config)
+    ahead = [c for c in state["waiting"] if c["stem"] != stem and rank(c, running, config) < me]
+    if free - len(ahead) < more:
+        first = min(ahead, key=lambda c: rank(c, running, config))
+        return "the one free is kept for %s, which waited first" % (first.get("order") or first["stem"]), True
+    return None
+
+
+def claimed(state, stem, new):
+    """Since when this agent has waited for this order's place; now, for one that has not."""
+    return min([c["since"] for c in state["waiting"] if c["stem"] == stem and c.get("order") == new.get("order")] or [new["since"]])
+
+
+def from_folder(where):
+    """A session's own subagents that run, by what Claude Code keeps of them beside its transcript."""
+    running = []
+    try:
+        names = os.listdir(where)
+    except FileNotFoundError:
+        return []                                 # it has started none
+    except OSError as problem:
+        raise Unreadable(str(problem))
+    for name in names:
+        m = re.fullmatch(r"agent-(\w+)\.meta\.json", name)
+        if not m:
+            continue
+        try:
+            with open(os.path.join(where, name), encoding="utf-8") as h:
+                got = json.load(h)
+        except (OSError, ValueError):
+            got = {}
+        if got.get("finished") is not True:
+            running.append({"stem": "", "agent": m.group(1), "parent": got.get("parentAgentId")})
+    return running
+
+
+# ---------------------------------------------------------------- the hook
+
+def entry(payload, stem, now, st, running):
+    """The place this start would take."""
+    said = payload.get("tool_input") if isinstance(payload.get("tool_input"), dict) else {}
+    parent = payload.get("agent_id") or None
+    order = next(iter(ORDER.findall(str(said.get("description") or "")[:200])), None)
+    if order is None and parent:
+        order = next((r.get("order") for r in running if r.get("agent") == parent), None)
+    ranks = ((st or {}).get("ranks") or {}).get(order) or [1, 0]
+    path = str(payload.get("transcript_path") or "")
+    return {"id": str(payload.get("tool_use_id") or "at-%f" % now), "stem": stem, "session": payload.get("session_id"), "parent": parent, "agent": None,
+            "type": str(said.get("subagent_type") or "general-purpose"), "order": order, "since": now, "process": session_process(),
+            "folder": os.path.join(path[:-len(".jsonl")], "subagents") if path.endswith(".jsonl") else None, "tier": ranks[0], "score": ranks[1]}
+
+
+def refusal(stem, new, why, waits):
+    if new["parent"]:
+        return ("REFUSED: no place is free for another helper (%s). Your first helper runs on your own place, so start this one when a helper of "
+                "yours has ended, or do its work yourself." % why)
+    what = new["order"] or "this subagent"
+    if not waits:
+        return "REFUSED: no place for %s: %s. Do not try again: go on with what runs, or end your turn." % (what, why)
+    return ("REFUSED: no place is free for %s: %s. You are in line and are told when one frees. Do not try again before that: go on with what runs, "
+            "or end your turn." % (what, why))
+
+
+def ask(config, stem, payload, now):
+    """PreToolUse: -> None, or the line it is refused with."""
+    st = watched(config, now)
+    try:
+        with locked(config):
+            state = read(config)
+            events = sweep(config, state, now)
+            new = entry(payload, stem, now, st, state["running"])
+            again = str((payload.get("tool_input") or {}).get("to") or "") if payload.get("tool_name") == "SendMessage" else None
+            if again is not None:
+                new.update(id="again-%s-%f" % (again, now), type="again")
+                if again not in state["ended"] or any(r.get("agent") == again for r in state["running"]):
+                    return None                   # a letter to a session, or to a subagent that runs: no start
+            why, waits = may_start(config, state, stem, new, st) or (None, False)
+            same = [c for c in state["waiting"] if c["stem"] == stem and c.get("order") == new["order"]]
+            if why is None:
+                own = same or sorted((c for c in state["waiting"] if c["stem"] == stem), key=lambda c: c["since"])
+                state["waiting"] = [c for c in state["waiting"] if not own or c is not own[0]]
+                state["running"].append(new)
+                write(config, state, events + [{"event": "taken", "id": new["id"], "stem": stem, "order": new["order"], "entry": new}], now)
+                return None
+            if waits and not new["parent"] and not same:
+                state["waiting"].append({"stem": stem, "order": new["order"], "since": now, "tier": new["tier"], "score": new["score"], "session": new["session"],
+                                         "process": new["process"]})
+            write(config, state, events + [{"event": "refused", "stem": stem, "order": new["order"], "type": new["type"], "why": why}], now)
+            return refusal(stem, new, why, waits)
+    except (Unreadable, OSError) as problem:
+        return by_baseline(config, stem, payload, now, problem)
+
+
+def by_baseline(config, stem, payload, now, problem):
+    """The count cannot be read or written: the agent's own subagents, by its session's folder, up to its baseline."""
+    new = entry(payload, stem, now, None, [])
+    if payload.get("tool_name") == "SendMessage":
+        return None
+    try:
+        if not new["folder"]:
+            raise Unreadable("the session names no folder")
+        running = from_folder(new["folder"])
+        mine, then = load(running), load(running + [dict(new, stem="")])
+        if then <= max(mine, config.baseline(stem)):
+            return None
+        why = "%d of its own %d run" % (mine, config.baseline(stem))
+    except Unreadable as more:
+        why = str(more)
+    return refusal(stem, new, "%s, and the count of the factory's cannot be read (%s)" % (why, problem), False)
+
+
+def follow(config, stem, payload, now):
+    """The other events: what started, what ended."""
+    event, agent, session = payload.get("hook_event_name"), payload.get("agent_id"), payload.get("session_id")
+    with locked(config):
+        state = read(config)
+        events = []
+        if event == "SubagentStart" and agent:
+            if any(r.get("agent") == agent for r in state["running"]):
+                return
+            mine = [r for r in state["running"] if r["stem"] == stem and r.get("session") == session and not r.get("agent")]
+            kind = str(payload.get("agent_type") or "")
+            taken = next((r for r in mine if r["id"].startswith("again-%s-" % agent)), None) or next((r for r in mine if r["type"] == kind), None)
+            if taken is None:                     # nobody asked: it runs all the same, and is counted
+                taken = dict(entry(payload, stem, now, None, state["running"]), id="start-%s" % agent, type=kind, parent=None)
+                state["running"].append(taken)
+                events.append({"event": "taken", "id": taken["id"], "stem": stem, "order": taken["order"], "entry": taken})
+            taken["agent"], taken["since"] = agent, now
+            events.append({"event": "started", "id": taken["id"], "agent": agent, "stem": stem, "order": taken["order"]})
+        elif event == "SubagentStop" and agent:
+            events += [_end(state, r) for r in state["running"] if r.get("agent") == agent]
+        elif event in ("SessionStart", "SessionEnd"):
+            here = session_process()
+            for r in list(state["running"]):
+                other = r.get("session") != session and (here is None or r.get("process") in (None, here))
+                if r["stem"] == stem and (r.get("session") == session if event == "SessionEnd" else other):
+                    events.append(_end(state, r, "its session ended"))
+            if payload.get("source") != "compact":
+                state["waiting"] = [c for c in state["waiting"] if c["stem"] != stem]
+        write(config, state, events + sweep(config, state, now), now)
+
+
+def main(argv, text, now=None):
+    now = time.time() if now is None else now
+    if len(argv) != 3 or argv[0] != "--config":
+        raise SystemExit("usage: count.py --config <factory.toml> <stem>")
+    payload = json.loads(text)
+    sys.path[:0] = [p for p in (os.path.dirname(HERE),) if p not in sys.path]
+    import factory_config
+    config = factory_config.load(argv[1])
+    stem = argv[2]
+    if not config.places["most"] or (config.agents.get(stem) or {}).get("type") not in ("room", "inspector"):
+        return None
+    if payload.get("hook_event_name") == "PreToolUse":
+        if payload.get("tool_name") in STARTS + ("SendMessage",):
+            return ask(config, stem, payload, now)
+        return None
+    try:
+        follow(config, stem, payload, now)
+    except (Unreadable, OSError) as problem:
+        print("place_count: %s" % problem, file=sys.stderr)      # recorded nowhere: the next question frees what has ended
+    return None
+
+
+if __name__ == "__main__":
+    text = sys.stdin.read()
+    try:
+        line = main(sys.argv[1:], text)
+    except SystemExit:
+        raise
+    except Exception as problem:                  # fails closed: no subagent starts on a count that does not work
+        if re.search(r'"hook_event_name"\s*:\s*"(Subagent|Session)', text):       # exit 2 there would keep a subagent from ending
+            print("place_count: %s: %s" % (type(problem).__name__, problem), file=sys.stderr)
+            sys.exit(1)
+        line = "REFUSED: the count of the factory's places failed (%s: %s). Do not try again: write to issues, and go on without it." % (type(problem).__name__, problem)
+    if line:
+        print(line, file=sys.stderr)
+        sys.exit(2)

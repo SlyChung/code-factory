@@ -107,6 +107,15 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{python}} {{hooks}}/place_count/count.py --config {{config}} {{stem}}",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "SessionEnd": [
@@ -115,6 +124,49 @@
           {
             "type": "command",
             "command": "{{python}} {{hooks}}/permission_record/record.py --config {{config}} {{stem}}",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{python}} {{hooks}}/place_count/count.py --config {{config}} {{stem}}",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Agent|Task|SendMessage",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{python}} {{hooks}}/place_count/count.py --config {{config}} {{stem}}",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{python}} {{hooks}}/place_count/count.py --config {{config}} {{stem}}",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{python}} {{hooks}}/place_count/count.py --config {{config}} {{stem}}",
             "timeout": 10
           }
         ]
