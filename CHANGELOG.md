@@ -210,7 +210,7 @@ The old trades each followed one recipe, whatever the job was: scout, test-maker
 - **An order whose text or trap names a function or a line is refused, and so is a text that names a file.** The refusal says which word and
   why. A trap may name a file. The words of the requirements it covers pass, whatever they quote.
 - **A function is known by its form** (`parse(x)`, "the function parse_row") **or by the space's code,** where a word written as code is what
-  a function or class there is called. A function named as an ordinary word is not seen.
+  a function or class there is called. A function named as an ordinary word is not seen, nor a method its language writes with no keyword.
 
 **Defaults one edit can undo**
 

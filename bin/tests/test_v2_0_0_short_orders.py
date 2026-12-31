@@ -32,6 +32,7 @@ class WhatItMaySay(unittest.TestCase):
             self.no("names a line", text)
             self.no("a trap names a line", "", text)
         self.no("names a line (line 40)", "See line 3 and line 40", quoted=["the text on line 3 is kept"])
+        self.yes("The tax on Line 3 is rounded", quoted=["The bill's line 3 shows the tax"])
         self.no("names a line (line 4)", "See line 4", quoted=["the text on line 40 is kept"])
 
     def test_a_function(self):
@@ -52,7 +53,7 @@ class WhatItMaySay(unittest.TestCase):
                      "Method: none. The function of the bell is to ring.", "`board.order_words` is 60 there.",
                      "A sign-in by the OpenID method works", "Every class e.g. small is counted", "The page is served over HTTP(S) only",
                      "The JavaScript function is gone", "Address line 2 is optional", "The bill's line 3 shows the tax", "The amount is stored as NUMERIC(12,2)",
-                     "It answers in p(95) under 2 s", "customer(s) and child(ren) are counted", "The chart is drawn by Chart.js as before"):
+                     "It answers in p(95) under 2 s", "It lands on www.shop.rs", "The docs are at docs.example.md", "customer(s) and child(ren) are counted", "The chart is drawn by Chart.js as before"):
             self.yes(text)
 
     def test_what_a_requirement_quotes_passes(self):
@@ -62,6 +63,8 @@ class WhatItMaySay(unittest.TestCase):
         self.no("names a function (load_row)", "parse_row() and load_row() alike", quoted=[said])
         self.yes("clock.py is asked for by name", quoted=[said])
         self.no("names a file (lock.py)", "lock.py is not", quoted=[said])
+        self.yes("feed.json is read once a day", quoted=["It reads https://example.com/shop/feed.json daily"])
+        self.yes("today_total() is right", quoted=["`today_total()` is the day's sum", "day"])
 
     def test_the_words_are_counted_together(self):
         self.yes("a " * 60, "b " * 60)
@@ -86,9 +89,8 @@ class WhatItMaySay(unittest.TestCase):
             self.no("names a function (keep_hour)", "The value of keep_hour is off by one", folder=d)
             self.no("names a function (tick)", "The value of `tick` is off", folder=d)
             self.yes("The day_rate column is off by one, and a tick is lost", folder=d)
-            for path, code, name in (("a.js", "const parse_row = (x) => x\n", "parse_row"), ("b.js", "class S {\n  load_all() {\n  }\n}\n", "load_all"),
-                                     ("c.go", "func (s *T) KeepHour() int {\n", "KeepHour"), ("d.kt", "fun keepDay(x: Int) = x\n", "keepDay"),
-                                     ("e.c", "int hour_rate(int x) {\n", "hour_rate"), ("f.js", "exports.one = async word_of => 1\nlet keepWeek = function () {}\n", "keepWeek"),
+            for path, code, name in (("a.js", "const parse_row = (x) => x\n", "parse_row"), ("c.go", "func (s *T) KeepHour() int {\n", "KeepHour"), ("d.kt", "fun keepDay(x: Int) = x\n", "keepDay"),
+                                     ("f.js", "exports.one = async word_of => 1\nlet keepWeek = function () {}\n", "keepWeek"),
                                      ("g.py", "SQL = \"insert into daily_sales(day) values (1)\"\nshop_rate = 3\n", None),
                                      ("h.md", "call old_name(x) for it\n", None)):
                 with open(os.path.join(d, path), "w") as h:
@@ -98,11 +100,14 @@ class WhatItMaySay(unittest.TestCase):
                 if name:
                     self.no("names a function (%s)" % name, "Change `%s` to skip blanks" % name, folder=d)
             with open(os.path.join(d, "i.js"), "w") as h:
-                h.write("class Clock {\n  strike(n) {\n    res.status(200).json({\n    })\n    if (open(n)) {\n    }\n  }\n}\n")
+                h.write("function strike(n) {\n    res.status(200).json({\n    })\n    if open(n) {\n    }\n}\npay = PostgreSQL(1)\nfunction json(x) {\n}\n"
+                        "q = 'insert into shop.month_sales(day) values (1)'\n")
             git("add", "i.js")
             git("commit", "-qm", "i")
-            for text in ("The `status` column is kept", "An order's `open` state survives a restart", "It is at www.example.com, status.open too"):
+            for text in ("The `status` column is kept", "An order's `open` state survives a restart", "It is at www.example.com, status.open too",
+                         "It is kept in PostgreSQL as before", "The month_sales table is kept"):
                 self.yes(text, folder=d)
+            self.yes("The hour is kept.", "store.json is read by the shelf too", folder=d)
             self.no("names a function (Clock.strike)", "Clock.strike drops a second", folder=d)
             self.yes("The `daily_sales` table, its shop_rate and the old_name are kept", folder=d)
             self.yes("The keep_hour column is off by one", folder=os.path.join(d, "nowhere"))
