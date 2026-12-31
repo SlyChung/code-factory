@@ -251,10 +251,12 @@ def push(config, name, tip, now):
     before = _since(config, name, had)
     mine = tags(config, s["dir"], tip)                 # before the helper reads them: one made meanwhile goes with the next push
     known = dict(had.get("tags") or {}) if had.get("remote") == s["remote"] else {}
-    if before != tip or mine.items() - known.items():
+    new = dict(mine.items() - known.items())
+    if before != tip or new:
+        out = {n: had["pushed"] for n, had in (state.get("spaces") or {}).items() if had.get("pushed")}
         try:
-            found = [] if before == tip else merging.scan(config, name, s["dir"], before, tip, libraries=False)      # a submodule's own commits go with no push of the space's
-            found += _in_tags(config, name, mine, tip)
+            found = [] if before == tip else merging.scan(config, name, s["dir"], before, tip, libraries=False, pushed=out)      # a submodule's own commits go with no push of the space's
+            found += _in_tags(config, name, new, tip, out)
         except (merging.Waits, copies.Refused) as problem:
             return _failed(config, name, tip, str(problem), now)
         found = [(merging._printable(place), kind) for place, kind in found]
@@ -290,10 +292,10 @@ def _hand_over(repo, tip, mine):
     return "git cannot write in %s: %s" % (repo, got.stderr.strip()[-200:]) if got.returncode else None
 
 
-def _in_tags(config, name, mine, tip):
+def _in_tags(config, name, mine, tip, pushed):
     """[(place, kind)] of each version tag with a message of its own that holds what must not leave: the tag is pushed whole."""
     import merging
-    where, shapes, out = config.spaces[name]["dir"], merging.shapes_of(config, name, tip) if mine else None, []
+    where, shapes, out = config.spaces[name]["dir"], merging.shapes_of(config, name, tip, pushed) if mine else None, []
     for tag, sha in sorted(mine.items()):
         if "tag/" + tag in config.spaces[name]["scan_allows"]:
             continue

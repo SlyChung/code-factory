@@ -212,14 +212,16 @@ def _cat(where, *args, **more):
     return got.stdout
 
 
-def _committed(config, path, space, before):
-    """What a space's branch holds of a file in its folder, or in a copy of it: b"" where it holds none."""
+def _committed(config, path, space, before, pushed=None):
+    """What a space's branch holds of a file in its folder, or in a copy of it: b"" where it holds none. pushed: {another space: the commit its
+    remote has}, where the question is what is out already, and not what is in git."""
     import order_copies
     real = os.path.realpath(path)
     real = order_copies.in_space(config, real) or real
     for name, s in config.spaces.items():
         if order_copies.under(real, s["dir"]):
-            got = copies.raw(s["dir"], "cat-file", "blob", "%s:%s" % (before or NOTHING if name == space else "refs/heads/" + s["branch"], os.path.relpath(real, s["dir"])))
+            at = before or NOTHING if name == space else "refs/heads/" + s["branch"] if pushed is None else pushed.get(name) or NOTHING
+            got = copies.raw(s["dir"], "cat-file", "blob", "%s:%s" % (at, os.path.relpath(real, s["dir"])))
             return got.stdout if got.returncode == 0 else b""
     return b""
 
@@ -227,12 +229,12 @@ def _committed(config, path, space, before):
 NOTHING = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"          # the tree with no file in it, which git knows without having it
 
 
-def shapes_of(config, space, before):
+def shapes_of(config, space, before, pushed=None):
     """What must not enter git, as one pattern: keys by their shape, and the values of the factory's own secrets."""
     known = set()
     for path in [p for p, near in outgoing.secret_files(config).items() if near]:
         try:
-            public = _committed(config, path, space, before)          # what git holds already is no secret of the factory's
+            public = _committed(config, path, space, before, pushed)          # what git holds already is no secret of the factory's
             known |= {v for v in (x.encode(errors="surrogatepass") for x in outgoing.secrets(path)) if v not in public}
         except FileNotFoundError:
             continue
@@ -242,10 +244,11 @@ def shapes_of(config, space, before):
     return re.compile(b"|".join([KEY_RE.pattern] + [rb"(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])" % re.escape(v) for v in sorted(known)]))
 
 
-def scan(config, space, where, before, after, libraries=True):
+def scan(config, space, where, before, after, libraries=True, pushed=None):
     """[(place, kind)]: what the commits after `before` (None: all there are), to `after`, would bring into git that must not be there. What
-    cannot be read is no pass: raises Waits. libraries: the commits its submodules are moved on to as well."""
-    return _scan_in(where, before or NOTHING, after, [before] * bool(before), shapes_of(config, space, before), config.spaces[space]["scan_allows"], "", libraries)
+    cannot be read is no pass: raises Waits. libraries: the commits its submodules are moved on to as well.
+    pushed: as _committed has it."""
+    return _scan_in(where, before or NOTHING, after, [before] * bool(before), shapes_of(config, space, before, pushed), config.spaces[space]["scan_allows"], "", libraries)
 
 
 def _scan_in(where, before, after, since, shapes, allows, top, libraries=True):
@@ -279,7 +282,10 @@ def _scan_in(where, before, after, since, shapes, allows, top, libraries=True):
         return "a file of data, by its name" if any(fnmatch.fnmatchcase(name, p) for p in DATA_NAMES) else None
 
     out = []
-    for sha in copies.git(where, "rev-list", after, "--not", *since).stdout.split():
+    said = copies.git(where, "rev-list", after, "--not", *since)
+    if said.returncode:
+        raise Waits("git cannot list the commits that would be merged: %s" % said.stderr.strip()[-200:])
+    for sha in said.stdout.split():
         if "commit/" + sha[:12] in allows:
             continue
         text = _cat(where, "commit", sha, stdin=subprocess.DEVNULL).partition(b"\n\n")[2]           # what it says, not whose it is

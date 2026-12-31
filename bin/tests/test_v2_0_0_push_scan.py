@@ -152,6 +152,32 @@ class WhatIsFound(P.Pushing):
         self.assertIn("the message of commit %s: " % self.main()[:12], said)
         self.to(scan_allows=["commit/" + self.main()[:12], "tag/v0.1.0"])
         self.assertIn("with v0.1.0", self.pushing.work(self.config(), P.NOW + P.HOUR)[0][1])
+        self.to(scan_allows=[])
+        self.write(self.repo, {"notes.txt": "three\n"})
+        self.commit(self.repo)
+        self.assertRegex(self.pushing.work(self.config(), P.NOW + P.HOUR)[0][1], "^pushed", "what is there already holds nothing up")
+
+    def test_what_another_space_holds_but_never_pushed_is_no_secret_told(self):
+        far = os.path.join(self.root, "remotes", "parts.git")
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", far], check=True)
+        self.parts(far)
+        at = os.path.join(self.root, "builders", "parts")
+        self.write(at, {".env": "SHOP_PASSWORD=kettle-and-lamp\n"})
+        self.commit(at)
+        self.write(self.repo, {"notes.txt": "it is kettle-and-lamp\n"})
+        self.commit(self.repo)
+        self.to()
+        self.setup()
+        said = dict(self.pushing.work(self.config(), P.NOW))
+        self.assertIn("a file that holds secrets", said["parts"])
+        self.assertIn("notes.txt:1 (commit", said["store"])
+
+    def test_messages_git_cannot_list_are_no_pass(self):
+        self.to()
+        self.setup()
+        was = self.pushing.copies.git
+        with mock.patch.object(self.pushing.copies, "git", lambda at, *a, **k: subprocess.CompletedProcess(a, 137, "", "killed") if a[0] == "rev-list" else was(at, *a, **k)):
+            self.assertIn("git cannot list the commits", self.pushing.work(self.config(), P.NOW)[0][1])
 
 
 if __name__ == "__main__":

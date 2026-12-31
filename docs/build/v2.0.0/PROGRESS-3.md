@@ -280,3 +280,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   scans the whole history, as no local record of the remote is believed; a tag git cannot read waits; an order begun in the space's folder holds the
   push until it, or what replaces it, is done; `factory push setup` takes no key away while a space only has its copies off; a folder may have
   a `~`. 3 new tests and 3 longer, all failed on the code before.
+- 2026-12-31, K3 and K4, review 7: three findings, fixed. A version the remote has already holds up no later push; what another space holds but never
+  pushed still counts as a secret; messages git cannot list are no pass. 2 new tests and 1 longer, all failed on the code before.
