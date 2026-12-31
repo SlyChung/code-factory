@@ -42,6 +42,9 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   orders it starts; `places.most` holds while the watcher is silent too; a ruling with its helpers is one report; one killed with its session a day
   ago holds nothing; a late start has its order and its parent back, and a parent that goes on its helpers; a second message to a subagent that is
   starting is a letter; an unused place is lent to must-finish work before one is opened.
-- 2026-12-31, the ninth review of K3 and K4: four findings, all fixed, seven tests failing first: a compaction after a `/clear` ends no subagent
+- 2026-12-31, the ninth review of K3 and K4: four findings, all fixed, six tests failing first: a compaction after a `/clear` ends no subagent
   that runs on; a helper that writes to its ended parent is not its parent, and no loop of parents counts as nothing; the first turn the count
   cannot be read the inspection has its own places only; reports and a phase check's items share the places that are free.
+- 2026-12-31, the tenth review of K3 and K4: three findings, all fixed, three tests failing first: a start that takes no place takes no turn in
+  line; one Claude Code goes on with by itself has a place of its own, not another's; a helper let start while the count could not be read is
+  its parent's.

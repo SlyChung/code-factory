@@ -243,7 +243,7 @@ def sweep(config, state, now):
             out.append(_end(state, e, why, now))
     out += righted(state, now)
     out += [e for r in state["running"] if str(r.get("id")).startswith("start-") and r.get("order") is None and r.get("folder") and not r.get("sure")
-            for e in [came_late(config, r)] if e]
+            for e in [came_late(config, r, state["running"])] if e]
     st = watched(config, now) if any(c.get("told") for c in state["waiting"]) else None
     for c in list(state["waiting"]):              # one told and not taken up, or whose session is gone, stands in nobody's way
         told, p = c.get("told"), c.get("process")
@@ -277,17 +277,21 @@ def started_as(e, known):
     return None
 
 
-def came_late(config, r):
-    """One that started when its place had been given back (a permission asked for, say): its order and its parent, by the call that Claude
-    Code's own file names and that the log has. -> its event, or None."""
+def came_late(config, r, running):
+    """One that started when its place had been given back (a permission asked for, say), or was let start while the count could not be read:
+    its order and its parent, by the call that Claude Code's own file names and that the log has, or by the parent that file names. -> its
+    event, or None."""
     try:
         with open(os.path.join(r["folder"], "agent-%s.meta.json" % r["agent"]), encoding="utf-8") as h:
-            call = json.load(h).get("toolUseId")
+            got = json.load(h)
+        call, parent = got.get("toolUseId"), next((o for o in running if got.get("parentAgentId") and ident(o) == got["parentAgentId"]), None)
         was = next((e["entry"] for e in reversed(lines(log_path(config), (r.get("since") or 0) - BACK_SECONDS))
                     if call and e.get("event") == "taken" and e.get("id") == call and isinstance(e.get("entry"), dict)), None)
     except (OSError, ValueError, AttributeError):
         return None
     r["sure"] = True                              # looked up once
+    if was is None and parent is not None:
+        was = {"stem": parent["stem"], "order": parent.get("order"), "parent": ident(parent)}
     if was is None or was.get("stem") != r["stem"]:
         return None
     r.update(order=was.get("order"), parent=was.get("parent"))
@@ -423,11 +427,16 @@ def claim_of(state, stem, new):
     return (same or told or [None])[0], bool(told)
 
 
+def adds(running, stem, new):
+    """The places this start takes: none for a parent's first helper, or for a parent whose helper still runs."""
+    return load(rejoin([dict(r) for r in running], new.get("again")) + [new], stem) - load(running, stem)
+
+
 def may_start(config, state, stem, new, st):
     """-> None, or why not: (short, whether it stands in line). new: the entry as it would run."""
     running = state["running"]
     mine, all_ = load(running, stem), load(running)
-    more = load(rejoin([dict(r) for r in running], new.get("again")) + [new], stem) - mine
+    more = adds(running, stem, new)
     base = config.baseline(stem)
     if more <= 0:
         return None                               # its parent waits, and lends it the place: in a hold too, or its parent could not finish
@@ -562,7 +571,7 @@ def ask(config, stem, payload, now):
             same = [c for c in state["waiting"] if c["stem"] == stem and c.get("order") == new["order"]]
             if why is None:                       # it was told of a place, or waited for this one; a helper answers no claim
                 claim, told = claim_of(state, stem, new)
-                if claim:
+                if claim and adds(state["running"], stem, new) > 0:
                     claim["n"] = (claim.get("n") or 1) - 1
                     # the place it was told of is taken: one more that was refused, of this order or another, is told of the next
                     (claim if claim.get("told") else next((c for c in state["waiting"] if told and c["stem"] == stem and c.get("told")), claim)).pop("told", None)
@@ -611,10 +620,10 @@ def follow(config, stem, payload, now):
                 return
             mine = [r for r in state["running"] if r["stem"] == stem and r.get("session") == session and not r.get("agent")]
             kind = str(payload.get("agent_type") or "")
-            taken = next((r for r in mine if r.get("again") == agent), None) or next(
+            before = next((e for e in reversed(state["ended"]) if (e["stem"], e.get("agent")) == (stem, agent)), None)
+            taken = next((r for r in mine if r.get("again") == agent), None) or before is None and next(
                 (r for r in mine if r["type"] == kind and not r.get("again")), None)
-            if taken is None:                     # nobody asked (Claude Code goes on with one whose own run ended): it is counted all the same
-                before = next((e for e in reversed(state["ended"]) if (e["stem"], e.get("agent")) == (stem, agent)), None)
+            if not taken:                         # nobody asked (Claude Code goes on with one whose own run ended): it is counted all the same
                 taken = dict(entry(payload, stem, now, state["running"], before), id="start-%s" % agent, type=kind, parent=(before or {}).get("parent"))
                 state["running"].append(taken)
                 events.append({"event": "taken", "id": taken["id"], "stem": stem, "order": taken["order"], "entry": taken})

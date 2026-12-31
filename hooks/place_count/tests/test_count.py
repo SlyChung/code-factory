@@ -405,6 +405,42 @@ class TheLine(Factory):
         self.assertEqual(count.load(loop), 1)
         self.assertEqual(count.load(loop + [{"stem": "builders", "agent": "c", "parent": None}]), 2)
 
+    # the tenth review
+
+    def message(self, stem, to):
+        return self.hook(stem, "PreToolUse", tool_name="SendMessage", tool_use_id="m-" + to, tool_input={"to": to, "message": "go on"})
+
+    def test_a_start_that_takes_no_place_takes_no_turn_in_line(self):
+        self.watcher(3)
+        self.start("builders", "a1", "wo1")
+        self.start("builders", "h1", "wo1", parent="a1")
+        self.stop("builders", "a1")
+        self.start("weavers", "b1", "wo2")
+        self.start("dyers", "c1", "wo3")
+        self.assertIn("in line", self.ask("builders", "wo1"))
+        self.assertIsNone(self.message("builders", "a1"))
+        self.assertEqual((self.running(), self.waits()), (3, [("builders", "wo1")]))
+
+    def test_one_that_goes_on_by_itself_takes_no_place_asked_for_another(self):
+        self.watcher(5)
+        self.start("builders", "a1", "wo1")
+        self.start("builders", "h1", "wo1", parent="a1")
+        self.stop("builders", "a1")
+        self.assertIsNone(self.ask("builders", "wo5"))
+        for agent in ("a1", "b5"):
+            self.hook("builders", "SubagentStart", agent_id=agent, agent_type="general-purpose")
+        self.assertEqual({r["agent"]: r["order"] for r in count.read(self.config)["running"]}, {"a1": "wo1", "h1": "wo1", "b5": "wo5"})
+        self.assertEqual(self.running(), 2)
+
+    def test_a_helper_let_start_while_the_count_could_not_be_read_is_its_parent_s(self):
+        self.watcher(1)
+        self.start("builders", "a1", "wo1")
+        with open(os.path.join(self.files(), "agent-h1.meta.json"), "w") as h:
+            json.dump({"agentType": "general-purpose", "toolUseId": "never logged", "parentAgentId": "a1"}, h)
+        self.hook("builders", "SubagentStart", agent_id="h1", agent_type="general-purpose")
+        self.assertEqual([(r["agent"], r["order"], r["parent"]) for r in count.read(self.config)["running"]], [("a1", "wo1", None), ("h1", "wo1", "a1")])
+        self.assertEqual(self.running(), 1)
+
     def test_a_hold_lets_a_parent_s_helper_run(self):
         """Its place is lent already, and without its helper the parent could not finish."""
         self.watcher(4)
