@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""picked_order.py <vault> <agent> [<mail folder> [<orders in line>]] -- v19.2 (K1): prints the work order the agent has picked on the board's
+"""picked_order.py <vault> <agent> [<mail folder> [<orders in line> [rules]]] -- v19.2 (K1): prints the work order the agent has picked on the board's
 record, if any (a merge order with `merge` and its commit after its id); prints nothing when it has none or the vault has no record. Reads the record's order files only
 (standard library); never writes. The Stop hook asks it before it looks at mail.
 
@@ -22,7 +22,7 @@ def filed(o, mail):
     return not os.path.exists(os.path.join(mail, letter))
 
 
-def picked(vault, agent, mail=None, in_line=""):
+def picked(vault, agent, mail=None, in_line="", rules=""):
     top = os.path.join(vault, "Board", "record", "orders")
     if not os.path.isfile(os.path.join(vault, "Board", "record", "board.json")) or not os.path.isdir(top):
         return None
@@ -40,7 +40,7 @@ def picked(vault, agent, mail=None, in_line=""):
             found.append(o)
     if found and in_line:
         import count
-        left = count.not_in_line([o.get("id") for o in found], in_line.split())
+        left = count.not_in_line([o.get("id") for o in found], in_line.split(), bool(rules))
         found = [o for o in found if o.get("id") in left] or ["-"]
     return found[0] if found else None
 
@@ -59,6 +59,6 @@ def line(o):
 
 
 if __name__ == "__main__":
-    got = picked(*sys.argv[1:5]) if len(sys.argv) in (3, 4, 5) else None
+    got = picked(*sys.argv[1:6]) if len(sys.argv) in (3, 4, 5, 6) else None
     if got:
         print(line(got))

@@ -441,6 +441,24 @@ class TheLine(Factory):
         self.assertEqual([(r["agent"], r["order"], r["parent"]) for r in count.read(self.config)["running"]], [("a1", "wo1", None), ("h1", "wo1", "a1")])
         self.assertEqual(self.running(), 1)
 
+    # the eleventh review
+
+    def test_one_with_no_transcript_to_be_found_holds_no_place_for_ever(self):
+        self.watcher(1)
+        for back, freed in ((29, 0), (31, 1)):
+            self.start("builders", "a%d" % back)
+            state = count.read(self.config)
+            state["running"][0]["since"] -= back * 60
+            count.write(self.config, state)
+            self.assertEqual(self.ask("weavers") is None, bool(freed))
+            if not freed:
+                self.hook("weavers", "SessionEnd")
+                self.stop("builders", "a%d" % back)
+
+    def test_an_inspector_s_claim_for_a_report_holds_up_nothing_it_has_picked(self):
+        for claims, rules, want in ((["wo27"], True, ["wo50"]), (["wo27"], False, []), ([None], True, []), (["wo50"], True, []), (["-"], True, [])):
+            self.assertEqual(count.not_in_line(["wo50"], claims, rules), want, claims)
+
     def test_a_hold_lets_a_parent_s_helper_run(self):
         """Its place is lent already, and without its helper the parent could not finish."""
         self.watcher(4)

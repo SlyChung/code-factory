@@ -1416,7 +1416,7 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
             continue
         down.pop(stem, None)
         if stem in in_line:                       # another order of its, with none in line, is asked for its ending as ever
-            picked = busy = seats.count.not_in_line(picked, in_line[stem])
+            picked = busy = seats.count.not_in_line(picked, in_line[stem], a["type"] == "inspector")
         if lane.get("state") != "idle" or lane.get("subs_running") or stem in cleared_now or stem in in_line and not picked:
             stopped.pop(stem, None)
             reset[stem] = now                     # v20.4 (K5): its count starts again after this pass, not before

@@ -338,6 +338,16 @@ class ThePick(Seats):
         self.end("b1")
         self.assertEqual(self.share(12)["wants"]["smiths"], 1, "a picked order with nothing running has its one already")
 
+    def test_a_place_is_kept_for_a_room_that_finishes_its_orders_too(self):
+        """The eleventh review: a room past its context's threshold is set aside, and the hook keeps its claim a place all the same."""
+        two = self.order("alpha", "smiths")
+        self.pick(two, "smiths")
+        self.run_("smiths", two, "b1")
+        self.line("smiths", two, NOW)
+        rec = self.board.load(self.vault)
+        wants = [self.places.share(self.config(), rec, 4, NOW, aside=a)["wants"]["smiths"] for a in ((), {"smiths"})]
+        self.assertEqual(wants, [2, 2])
+
     def test_a_helper_costs_its_parent_nothing_whatever_order_it_names(self):
         """The seventh review: the hook counted one place, and the pick two."""
         self.run_("builders", self.wo, "a1")

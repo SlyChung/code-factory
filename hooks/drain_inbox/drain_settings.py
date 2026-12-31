@@ -81,6 +81,7 @@ def settings(config, agent):
         # v21.5: a room that may hold several hands its orders to background subagents and ends its turn
         "SEVERAL": 1 if several(config, agent) else 0,
         "IN_LINE": " ".join(in_line(config, agent)),        # v2.0.0 (part 4)
+        "RULES": "rules" if kind == "inspector" else "",
         "NOTICE_DAYS": float(drain["notice_days"]),
     }
 

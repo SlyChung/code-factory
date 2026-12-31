@@ -136,6 +136,19 @@ class MergeOrder(Endings):
         self.assertNotIn("factory board done", err)
         self.assertEqual(f.run("s1")[0], 0, "told once")
 
+    def test_an_inspector_with_a_report_in_line_is_asked_for_its_merge_order_s_ending(self):
+        """The eleventh review of v2.0.0 part 4, K3: its claims name reports, and hold up nothing it has picked."""
+        f = self.factory(mail=False, extra_toml='\n[places]\nmost = 24\n\n[agents.inspector]\ntype = "inspector"\n')
+        self.board(f, "picked", agent="inspector", kind="merge", repo="/x/builders", commit="c" * 40)
+        floor = os.path.join(f.root, factory_config.load(f.toml).layout["tools_dir"], "floor")
+        os.makedirs(floor, exist_ok=True)
+        with open(os.path.join(floor, "subagents.json"), "w") as h:
+            json.dump({"running": [], "waiting": [{"stem": "inspector", "order": "wo2700"}], "ended": []}, h)
+        code, err = f.run("s1", agent="inspector")
+        self.assertEqual(code, 2, err)
+        self.assertIn("factory board checked %s" % ORDER, err)
+
+
 class FiledLetter(Endings):
     """The fifth review of #44 (H1, H2): a mail or issue order ends when its letter is filed, and the kit closes it on
     its next pass. Until then the hook does not ask for an ending the agent may not file (done is refused it, and stuck

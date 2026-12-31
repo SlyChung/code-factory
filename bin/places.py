@@ -600,8 +600,7 @@ def _wants(config, rec, now, aside):
         loads[s] = n = load(config, rec, s)
         wants[s] = max(n, min(config.baseline(s), len(waiting)))
     for s in loads if line else ():               # a place is kept for a subagent in line: it is no order's to pick on
-        if s not in aside:
-            wants[s] = max(wants[s], loads[s] + seats.refused(config, rec, s, _runs(config, rec), line))
+        wants[s] = max(wants[s], loads[s] + seats.refused(config, rec, s, _runs(config, rec), line))      # set aside too: it finishes what it has
     return waiting, loads, wants
 
 

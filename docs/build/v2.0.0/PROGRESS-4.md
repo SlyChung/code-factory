@@ -48,3 +48,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31, the tenth review of K3 and K4: three findings, all fixed, three tests failing first: a start that takes no place takes no turn in
   line; one Claude Code goes on with by itself has a place of its own, not another's; a helper let start while the count could not be read is
   its parent's.
+- 2026-12-31, the eleventh review of K3 and K4: three findings, all fixed, four tests failing first: one whose transcript cannot be found holds
+  its place 30 minutes, not for good; a report in line holds up nothing the inspector has picked; a room that only finishes its orders is kept
+  the places it stands in line for.

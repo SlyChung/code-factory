@@ -211,8 +211,8 @@ def gone(e, now, silent):
         there = _process(p[0])
         if there is None or there[2] != p[1]:
             return "its session is gone"
-    if e.get("agent") and e.get("folder"):
-        base = os.path.join(e["folder"], "agent-%s" % e["agent"])
+    if e.get("agent"):
+        base, said = os.path.join(e.get("folder") or "", "agent-%s" % e["agent"]), 0
         try:
             with open(base + ".meta.json", encoding="utf-8") as h:
                 if json.load(h).get("finished") is True and os.path.getmtime(base + ".meta.json") >= (e.get("since") or 0):
@@ -220,10 +220,11 @@ def gone(e, now, silent):
         except (OSError, ValueError, AttributeError):
             pass
         try:
-            if now - max(os.path.getmtime(base + ".jsonl"), e.get("since") or 0, e.get("woke") or 0) > silent * 60:
-                return "silent for %d minutes" % silent
+            said = os.path.getmtime(base + ".jsonl")
         except OSError:
-            pass
+            pass                                  # no transcript to be found: silent since it started
+        if now - max(said, e.get("since") or 0, e.get("woke") or 0) > silent * 60:
+            return "silent for %d minutes" % silent
     return None
 
 
@@ -410,10 +411,13 @@ def keeps(claim, config, now):
     return bool(claim.get("told")) or not claim.get("busy") or now - claim["busy"] <= config.places["claim_minutes"] * 60
 
 
-def not_in_line(picked, claims):
+def not_in_line(picked, claims, rules=False):
     """Of the orders an agent has picked, those that no subagent of its waits for a place for: their endings are asked for. None is where a
-    claim names no order of these: which of them it holds up is not known. claims: what each of the agent's claims names."""
+    claim names no order of these: which of them it holds up is not known. claims: what each of the agent's claims names. rules: the
+    inspector, whose claim names a report to rule, and holds up none of what it has picked."""
     short = {naming.short(i): i for i in picked}
+    if rules:
+        claims = [c for c in claims if c in short or c in (None, "-")]
     if any(c not in short for c in claims):
         return []
     return [i for n, i in short.items() if n not in claims]
