@@ -45,6 +45,30 @@ class Settings(Space):
         self.write(self.repo, {".env": "PORT=2\n"})
         self.assertEqual(self.merge(), [(a, "merged"), (b, "merged")])
 
+    def test_one_in_a_folder_git_holds_nothing_of(self):
+        self.write(self.repo, {".gitignore": "local/\n"})
+        self.commit(self.repo, "what is ignored")
+        self.write(self.repo, {"config/local/.env": "PORT=1\n"})
+        self.space("store", "builders", test="test -e config/local/.env && " + TESTED)
+        a = self.picked()
+        self.assertTrue(os.path.exists(self.at(a) + "/config/local/.env"))
+        self.confirmed(a, {"notes.txt": "two\n"})
+        self.assertEqual(self.merge(), [(a, "merged")])
+
+    def test_a_test_s_own_is_no_secret_the_second_time_either(self):
+        self.write(self.repo, {".gitignore": ".env\n"})
+        self.commit(self.repo, "what is ignored")
+        self.write(self.repo, {"tests/.env": "API_TOKEN=lamp-and-kettle\n"})
+        self.space("store", "builders", test="test ! -e bad.txt && " + TESTED)
+        a = self.picked()
+        self.write(self.at(a), {"tests/.env": "API_TOKEN=lamp-and-kettle\n"})
+        self.confirmed(a, {"bad.txt": "x\n"})
+        self.assertIn("sent back: ", dict(self.merge())[a])
+        self.do("pick", a)
+        os.remove(self.at(a) + "/bad.txt")
+        self.confirmed(a, {"other.py": "p = 'lamp-and-kettle'\n"}, now=NOW + 9)
+        self.assertEqual(self.merge(NOW + 10), [(a, "merged")])
+
     def test_a_red_branch_blames_no_order(self):
         """One rule: where the branch fails without the order, it waits, whatever either run says."""
         self.space("store", "builders", test="echo FAILED $(ls broken own 2>/dev/null); test ! -e broken -a ! -e own && " + TESTED)

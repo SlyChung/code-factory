@@ -191,3 +191,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   repair is one order of a chore. **A merge's suites run in a copy as a new one is:** what git ignores is gone, a folder named `.env` too, and the
   settings files are those of the space's own folder as they are now. Nothing is put back; what a copy's own
   settings files held is only kept for later scans, under the factory's tools, until the order is over. 2 tests failed on the code before.
+- 2026-12-31, K1 and K2, review 45: three findings, fixed, all in round 44's change. An order of tests goes into a red branch again, as round 13 had
+  it: the board writes a repair as a tests order and a code order, and the code order would have waited for ever; the spaces that rely on its own are
+  asked too. Only the settings files at the top of a copy are kept for later scans, as those further down may be any test's own. One in a folder git
+  holds nothing of is brought into a copy with its folder. 4 tests failed on the code before.

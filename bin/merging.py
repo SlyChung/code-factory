@@ -556,7 +556,8 @@ def _suites(config, space, o, at, tip):
 
     copies.note_env(config, c["name"], at)
     try:
-        fresh(copies.commit(at))
+        mine = copies.commit(at)
+        fresh(mine)
         why = one(space, at, ())
         if why:
             fresh(tip)                               # in the same copy: what the order's own run built is not there for the branch
@@ -565,9 +566,11 @@ def _suites(config, space, o, at, tip):
             except Waits:                            # nothing it says can be told
                 before = None
             if before and len({w.startswith("it does not count") for w in (before, why)}) == 1 and copies.NONE_LOADED not in why:        # no order to blame: one that puts it right is merged, as its suite is green
-                raise _after_a_run(Red("the suite of %s does not pass on its branch %s without this order either%s: %s" % (
-                    space, s["branch"], ", and an order of tests alone cannot put it right: a chore's order can" if o.get("kind") == "tests" else "", before)))
-            raise Back("suite", "the suite of %s, with the newest %s in it: %s" % (space, s["branch"], why))
+                if o.get("kind") != "tests":
+                    raise _after_a_run(Red("the suite of %s does not pass on its branch %s without this order either: %s" % (space, s["branch"], before)))
+                fresh(mine)                          # one of tests alone puts nothing right: the code order that does begins from it
+            else:
+                raise Back("suite", "the suite of %s, with the newest %s in it: %s" % (space, s["branch"], why))
         if contract:
             for name, other in config.spaces.items():
                 if space not in other["relies_on"]:

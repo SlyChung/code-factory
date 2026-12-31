@@ -731,12 +731,13 @@ def _env_seen(config, name):
 
 
 def note_env(config, name, there):
-    """What a copy's own settings files hold is known to every later scan (outgoing.secret_files), though a merge's suites run without them:
-    the order may come back, and its room write a value of theirs into a file. Nothing is put back from there."""
+    """What the settings files at the top of a copy hold is known to every later scan (outgoing.secret_files), though a merge's suites run
+    without them: the order may come back, and its room write a value of theirs into a file. Nothing is put back from there. One further down
+    may be any test's own, there as in the copy."""
     import outgoing
     kept = _env_seen(config, name)
     for path in env_files(there):
-        if path.lower().endswith(outgoing.NO_SECRETS):
+        if "/" in path or path.lower().endswith(outgoing.NO_SECRETS):
             continue
         try:
             with open(os.path.join(there, path), "rb") as h:
@@ -756,8 +757,10 @@ def bring_env(source, there, ignored=False):
         to = os.path.join(there, name)
         if ignored and git(there, "check-ignore", "-q", "--", name).returncode:
             continue
-        if os.path.isdir(os.path.dirname(to)) and not os.path.lexists(to):
+        home = os.path.dirname(to)
+        if order_copies.under(os.path.realpath(home), os.path.realpath(there)) and not os.path.lexists(to):       # no link leads it out of there
             with contextlib.suppress(OSError):
+                os.makedirs(home, exist_ok=True)     # one git holds nothing of
                 shutil.copy2(os.path.join(source, name), to)
 
 

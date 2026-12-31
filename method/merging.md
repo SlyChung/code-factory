@@ -54,8 +54,8 @@ IDs on the pending list, so the code order starts from it.
 committed, a halt. Nothing is lost, and the kit tries again by itself.
 
 **A suite that fails on the space's branch without the order too** (a commit made by hand broke it) sends nothing back: what is
-confirmed waits, and one more order may be picked, to put the branch right. Nothing goes into a red branch but an order that makes it green, so
-**the repair is one order of a chore,** never a tests order and a code order. It merges, and the rest after it.
+confirmed waits, and one more order may be picked, to put the branch right. Nothing goes into a red branch but an order that makes it green,
+and tests orders, as the repair's code order begins from its own. The rest merge after it.
 
 ## An order that comes back
 

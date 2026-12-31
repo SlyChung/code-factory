@@ -73,19 +73,14 @@ class RedAlready(Space):
         self.assertIn("sent back: ", self.merge()[0][1])
         self.assertEqual(git(self.at(a), "rev-parse", "--abbrev-ref", "HEAD"), self.o(a)["copy"]["name"])
 
-    def test_an_order_of_tests_waits_for_the_repair(self):
+    def test_the_tests_of_the_repair_go_in_first(self):
         self.write(self.repo, {"broken.txt": "x\n"})
         self.commit(self.repo, "the owner's own")
         self.space("store", "builders", test="test ! -e broken.txt && %s" % TESTED)
         a = self.picked("test-the-mending", kind="tests")
         self.confirmed(a, {"notes.txt": "two\n"})
-        said = dict(self.merge())[a]
-        self.assertIn("an order of tests alone cannot put it right", said)
-        self.assertTrue(self.o(a)["merge"]["red"])
-        b = self.picked("the-mending")
-        os.remove(self.at(b) + "/broken.txt")
-        self.confirmed(b, {"other.txt": "two\n"})
-        self.assertEqual(dict(self.merge(NOW + 1)), {a: "merged", b: "merged"})
+        self.assertEqual(self.merge(), [(a, "merged")])
+        self.assertEqual(self.main(), self.o(a)["report"]["commit"])
 
     def test_one_git_cannot_merge_holds_up_no_other(self):
         a, b, c = self.picked("one-thing"), self.picked("another-thing"), self.picked("a-third-thing")

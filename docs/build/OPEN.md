@@ -485,7 +485,7 @@ K1 and K2, own copies and the merge:
   next housekeeping starts afresh: it is tidying, and nobody waits for it.
 - **The witness of what a run loaded is for Python.** Another language's suite counts by its exit code (`source = []`).
 - **A red branch blames no order, and takes in only what makes it green.** Where a commit made by hand broke the branch, what is confirmed
-  waits. An order of tests alone waits too, so the repair is one order of a chore, not a tests order and a code order.
+  waits. An order of tests alone does go in: the code order that repairs the branch begins from its tests.
 
 ## Closed
 

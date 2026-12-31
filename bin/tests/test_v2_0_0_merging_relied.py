@@ -55,6 +55,23 @@ class Relied(Space):
                 self.board._order_change(self.vault, a, "kit", NOW, "withdraw", lambda rec, o: o.update(status="withdrawn"))
 
 
+    def test_an_order_of_tests_on_a_red_branch_is_shown_to_the_other_space_too(self):
+        shop = os.path.join(self.root, "builders", "shop")
+        os.makedirs(shop)
+        git(shop, "init", "-q", "-b", "main")
+        self.write(shop, {"shop.py": "x = 1\n"})
+        self.commit(shop)
+        self.write(self.repo, {"broken.txt": "x\n"})
+        self.commit(self.repo, "the owner's own")
+        self.space("store", "builders", test="false")
+        self.space("shop", "builders", test="python3 -c 'import clock, shop, sys; sys.exit(clock.hour() == 5)'", relies_on=["store"])
+        a, b = self.picked("one-thing", kind="tests", risk=["contract"]), self.picked("another-thing", kind="tests", risk=["contract"])
+        self.confirmed(a, {"src/clock/__init__.py": "def hour():\n    return 5\n"})
+        self.confirmed(b, {"notes.txt": "two\n"}, now=NOW + 1)
+        said = dict(self.merge(NOW + 2))
+        self.assertIn("sent back: the suite of shop", said[a])
+        self.assertEqual(said[b], "merged")
+
     def test_a_clone_runs_no_hook_of_the_user_s(self):
         hooks = os.path.join(self.root, "hooks")
         self.write(hooks, {"post-checkout": "#!/bin/sh\ntouch %s/ran\n" % self.root})
