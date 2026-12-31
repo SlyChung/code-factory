@@ -45,6 +45,7 @@ KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(KIT, "hooks"))
 sys.path.insert(0, os.path.join(KIT, "bin"))
 
+PYTEST = "8.4.2"                                 # what the toy factory's suites run with
 MARKER = ".rehearsal.json"
 DEFAULT_DIR = "~/factory-rehearsal"
 DEFAULT_PREFIX = "rehearsal-"
@@ -381,10 +382,14 @@ def make(root, prefix, port, release, dispatch_dir, start, run=subprocess.run, n
     factory(["new", "trade", "--yes", "--apply", "--model", CHEAPEST], os.path.join(root, TRADE), env, run=run)
     with open(toml, encoding="utf-8") as h:
         text = h.read()
+    text = re.sub(r"(?m)^\[spaces\..*\]$", r'\g<0>\ntest = "python3 -m pytest -q -p factory_req"', text)      # v2.0.0 (part 3): nothing is merged untested
     text = trade_models(text) + settings_text(prefix, port, dispatch_dir, factory_config.DEFAULTS["ops"]["dispatch_dir"])
     with open(toml, "w", encoding="utf-8") as h:
         h.write(text)
     config = factory_config.load(toml)
+    import versions
+    with open(versions.list_path(config), "w", encoding="utf-8") as h:      # what its rooms' first environments are built from
+        h.write(versions.list_text(dict(versions.empty(), libraries={"pytest": PYTEST}, rooms={TRADE: ["pytest"]})))
     vault = config.vault_dir
     if not os.path.isdir(os.path.join(vault, ".git")):
         git(vault, "init", "-q")
@@ -534,9 +539,9 @@ def remove(root, apply, tmux="tmux", home=None, sudo=run_sudo, out=print):
     if not apply:
         return 0
     import versions
-    with versions.only_one(config) as mine:       # held to the end, so no change of version begins either
+    with versions.only_one(config, merges=True) as mine:       # held to the end, so no change of version begins either, and no merge
         if not mine:
-            raise Refused("a change of version is being made in it (%s): nothing is removed; again once it is done" % versions.folder(config))
+            raise Refused("a change of version is being made in it, or a merge (%s): nothing is removed; again once it is done" % versions.folder(config))
         take_away(config, marker, root, sessions, outside(config, marker, home or os.path.expanduser("~")), parts, tmux, sudo)
     out("removed")
     return 0
@@ -623,6 +628,9 @@ def order_log(log):
     return {k: sorted(v, key=lambda x: x[0]) for k, v in out.items()}
 
 
+RULED = ("done", "confirmed")                # a ruling's end: v2.0.0 (part 3), the kit has it still to merge
+
+
 def row_loop(config, rec, log, db):
     """An order picked and reported done by its agent and confirmed by the inspector, nobody else's hand on it, then
     its agent cleared and picking another."""
@@ -633,12 +641,12 @@ def row_loop(config, rec, log, db):
         agent = (rec.orders.get(oid) or {}).get("agent")
         steps = [(str(what).split()[0], who, status) for _, what, who, status in entries]
         if not ((("pick", agent, "picked") in steps and ("done", agent, "reported") in steps
-                 and ("rule", config.inspector, "done") in steps)):
+                 and any(("rule", config.inspector, ended) in steps for ended in RULED))):
             continue
         first = min(t for t, what, _, _ in entries if what == "pick")       # its making is the planner's (or owner's)
         if any(who not in (agent, config.inspector, "kit") for t, _, who, _ in entries if t >= first):
             continue
-        done = max(t for t, what, _, status in entries if str(what).startswith("rule") and status == "done")
+        done = max(t for t, what, _, status in entries if str(what).startswith("rule") and status in RULED)
         for t, who, other in picks:
             if who == agent and other != oid and t > done and any(
                     c.get("what") == "cleared" and c.get("agent") == agent and done <= c["t"] <= t for c in cl):

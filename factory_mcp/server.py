@@ -55,6 +55,7 @@ class Project:
     factory: Optional[str] = None            # v18.7 (K1.4): its factory.toml
     figures: Optional[str] = None            # v18.7 (K3): <tools_dir>/monitor/figures.json, the collector's
     private: Optional[Path] = None           # v2.0.0 (part 5, K4): <tools_dir>/tracker, which no agent reads, nor a chat here
+    printed: list[Path] = field(default_factory=list)  # v2.0.0 (part 3): the orders' own copies, unmerged work, and the logs of what programs printed
 
     def serves(self, mailbox: str) -> bool:
         """v2.0.0 (part 5, K5): no outside mailbox is served, only the factory's own."""
@@ -74,6 +75,7 @@ class Config:
 
 
 KIT = Path(__file__).resolve().parent.parent
+PRINTED = ("merging", "versions", "pushing")     # the folders of <tools_dir> with logs of what a suite or a build printed
 
 
 def from_factory(name: str, toml_path: str) -> tuple[dict, str]:
@@ -101,6 +103,7 @@ def from_factory(name: str, toml_path: str) -> tuple[dict, str]:
         "factory_toml": str(Path(toml_path).expanduser()),
         "figures": config.at_root(os.path.join(config.layout["tools_dir"], "monitor", "figures.json")),
         "private": os.path.join(config.at_root(config.layout["tools_dir"]), "tracker"),
+        "printed": [config.at_root(config.layout["copies_dir"])] + [os.path.join(config.at_root(config.layout["tools_dir"]), n) for n in PRINTED],
     }, config.timezone
 
 
@@ -144,6 +147,7 @@ def load_config(path: str, raw: Optional[dict] = None) -> Config:
             factory=p.get("factory_toml"),
             figures=p.get("figures"),
             private=Path(p["private"]).resolve() if p.get("private") else None,
+            printed=[Path(d).resolve() for d in p.get("printed") or []],
         )
         gone = [] if p.get("boxes") else sorted(d.name for d in root.iterdir() if d.is_dir() and not projects[name].serves(d.name))
         if gone:                               # one may be the owner's mailbox under another name
@@ -632,11 +636,12 @@ def _never(parts) -> bool:
 
 
 def _private(real: Path) -> bool:
-    """Whether it is in a factory's tracker folder: its key, the notices, and the documents held for the owner's word. By the
-    factory's settings; and where a project of the old form names none, by what is in the folder."""
+    """Whether it is in the orders' own copies or the logs of what programs printed (v2.0.0, part 3), or in a factory's tracker folder: its key, the notices, and the documents held for the owner's word. By the
+    factory's settings; and where a project of the old form names none, by what is in the folder, or the name a factory gives it."""
     projects = CONFIG.projects.values()
-    return any(p.private and (real == p.private or p.private in real.parents) for p in projects) or not all(p.private for p in projects) and any(
-        d.name == "tracker" and any((d / n).exists() for n in ("tracker.key", "posts.json", "desk.json")) for d in (real, *real.parents))
+    return any(d and (real == d or d in real.parents) for p in projects for d in (p.private, *p.printed)) or not all(p.private for p in projects) and any(
+        d.name == "tracker" and any((d / n).exists() for n in ("tracker.key", "posts.json", "desk.json"))
+        or d.name == "_copies" or d.name in PRINTED and d.parent.name == "_tools" for d in (real, *real.parents))
 
 
 def _not_found(path: str) -> MailError:
@@ -648,7 +653,7 @@ def _file_root(p: Project, root: str) -> Path:
     if base is None:
         raise MailError(f"project {p.name} serves no file root {root!r}; listed: {sorted(p.file_roots)}")
     if _private(base):
-        raise MailError(f"{root!r} is the tracker's folder, which is never served")
+        raise MailError(f"{root!r} is the tracker's folder, or holds the orders' own copies or logs, which are never served")
     return base
 
 

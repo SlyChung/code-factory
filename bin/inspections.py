@@ -18,6 +18,7 @@ be. What only a reader can judge (whether a wrong build is one the requirement's
 The record of each ruling (K5) is <tools_dir>/floor/rulings.jsonl: {"what": "brief" | "ruling" | "found later", ...}.
 """
 import datetime
+import functools
 import json
 import os
 import re
@@ -25,6 +26,7 @@ import shlex
 import time
 
 import board
+import copies
 import specreqs
 import names as naming  # noqa: E402  (hooks/, on the path from vaultnotes)
 
@@ -168,9 +170,14 @@ def _no_repository(config, rec, o):
     return ["the kit finds no one repository of the crews' that holds that commit: the order is reported again at the commit its work is in"]
 
 
+def _git(path, *args):
+    """git in a space's repository, whose settings may name programs: with nobody's rights then (copies.raw). What is no UTF-8 raises."""
+    return copies.raw(path, *args, text=True, encoding="utf-8")
+
+
 def _holds(path, sha):
     try:
-        return board.git(path, "cat-file", "-e", sha + "^{commit}").returncode == 0
+        return _git(path, "cat-file", "-e", sha + "^{commit}").returncode == 0
     except OSError:
         return False
 
@@ -183,7 +190,7 @@ def _branch(config, path):
 
 def _newest(config, path):
     try:
-        got = board.git(path, "rev-parse", "--verify", "--quiet", _branch(config, path) + "^{commit}") if path else None
+        got = _git(path, "rev-parse", "--verify", "--quiet", _branch(config, path) + "^{commit}") if path else None
     except OSError:
         got = None
     return ", " + got.stdout.strip() if got is not None and got.returncode == 0 else ""
@@ -191,14 +198,14 @@ def _newest(config, path):
 
 def _merged(config, path, sha):
     try:
-        return board.git(path, "merge-base", "--is-ancestor", sha, _branch(config, path)).returncode == 0
+        return _git(path, "merge-base", "--is-ancestor", sha, _branch(config, path)).returncode == 0
     except OSError:
         return False
 
 
 def _is_file(path, sha, name):
     try:
-        return board.git(path, "cat-file", "-e", "%s:%s" % (sha, name)).returncode == 0
+        return _git(path, "cat-file", "-e", "%s:%s" % (sha, name)).returncode == 0
     except OSError:
         return False
 
@@ -228,7 +235,7 @@ def _names(path, *args):
     """The paths a git command names, or None when it cannot be told: each as it is written (-z: git quotes a name past
     ASCII otherwise), a file moved by both its names."""
     try:
-        got = board.git(path, *(args[:1] + ("--name-only", "--no-renames", "-z") + args[1:]))
+        got = _git(path, *(args[:1] + ("--name-only", "--no-renames", "-z") + args[1:]))
     except (OSError, UnicodeDecodeError):
         return None
     return sorted({l for l in got.stdout.replace("\n", "\0").split("\0") if l}) if got.returncode == 0 else None
@@ -241,6 +248,25 @@ def commits(o):
     return now, (before[0] if before else now)
 
 
+@functools.lru_cache(maxsize=None)
+def _by_hand():
+    """git's option for what was put right by hand in a merge. Before 2.35: what the result has as neither side did."""
+    said = re.search(r"([0-9]+)\.([0-9]+)", board.git(".", "--version").stdout)
+    return "--remerge-diff" if said and (int(said.group(1)), int(said.group(2))) >= (2, 36) else "-c"
+
+
+def _its_own(config, o, path, now, *seen):
+    """v2.0.0 (part 3): the paths the commits of an order's own branch changed, `seen` and before left out: not what its space's branch
+    brought into it, whose merge counts only for what was put right by hand."""
+    return _names(path, "log", "--format=", _by_hand(), now, "--not", _theirs(config, o), *seen)
+
+
+def _theirs(config, o):
+    """What its space's branch holds without the order."""
+    s, merge = config.spaces.get(o["copy"]["space"]) or {}, o.get("merge") or {}
+    return merge["before"] if merge.get("commit") else "refs/heads/%s" % s.get("branch")
+
+
 def touched(config, rec, o):
     """The paths the order's work changed, or None when it cannot be told: a code order's from the commit its tests were
     accepted at; any other's own commit (a merge by what it brought in) and every one since its pick, and on a second look
@@ -250,6 +276,8 @@ def touched(config, rec, o):
     if path is None or not now or not first:
         return None
     frozen = (o.get("frozen") or {}).get("commit") if kind_of(o) == CODE else None
+    if o.get("copy"):
+        return _its_own(config, o, path, now, *filter(None, [frozen]))
     if frozen:
         return _names(path, "diff", frozen, now)
     if not isinstance(o.get("picked_at"), (int, float)):
@@ -267,26 +295,33 @@ def changed_since(config, rec, o):
     now, last = (o.get("report") or {}).get("commit"), before[-1].get("commit") if before else None
     if path is None or not now or not last:
         return None
-    return _names(path, "diff", last, now)
+    return _its_own(config, o, path, now, last) if o.get("copy") else _names(path, "diff", last, now)
 
 
 def _on_changed_line(config, rec, o, where):
     """Whether `store/clock.py:12`, or any line of `store/clock.py:10-20`, was written since the last look; one that names
     no line, whether anything in the file was. False when it cannot be told."""
     named = _place(where)[1]
+    if o.get("copy") and _path(where) not in (changed_since(config, rec, o) or ()):
+        return False                                      # v2.0.0 (part 3): or the space's branch brought it
     _, path = repository(config, rec, o)
     now, last = (o.get("report") or {}).get("commit"), earlier(o)[-1].get("commit")
     if path is None or not now or not last:
         return False
+    def written(since):
+        got = _git(path, "diff", "-U0", "--no-renames", since, now, "--", _path(where))
+        hunks = re.findall(r"^@@ -\S+ \+([0-9]+)(?:,([0-9]+))? @@", got.stdout, re.M) if got.returncode == 0 else []
+        # lines taken away leave none of their own: the line before the cut and the one after stand for them
+        return [(int(at), int(at) + (1 if n == "0" else int(n or 1) - 1)) for at, n in hunks]
     try:
-        got = board.git(path, "diff", "-U0", "--no-renames", last, now, "--", _path(where))
+        spans = written(last)
+        if o.get("copy"):                                 # nor a line of the file that the space's branch brought: it is as the branch has it
+            base = _git(path, "merge-base", _theirs(config, o), now).stdout.strip()
+            spans = [(max(a, c), min(b, d)) for a, b in spans for c, d in (written(base) if base else ()) if max(a, c) <= min(b, d)]
     except (OSError, UnicodeDecodeError):
         return False
-    hunks = re.findall(r"^@@ -\S+ \+([0-9]+)(?:,([0-9]+))? @@", got.stdout, re.M) if got.returncode == 0 else []
-    # lines taken away leave none of their own: the line before the cut and the one after stand for them
-    if hunks and not _is_file(path, now, _path(where)):
+    if spans and not _is_file(path, now, _path(where)):
         return True                                       # the file itself is gone: whatever line it is cited at
-    spans = [(int(at), int(at) + (1 if n == "0" else int(n or 1) - 1)) for at, n in hunks]
     return bool(spans) if not named else any(lo <= last and first <= hi for first, last in spans for lo, hi in named)
 
 
@@ -544,11 +579,11 @@ def accepted_at(rec, o, name, crews=()):
     """The commits of a repository whose tests stand accepted: each tests and code order's that was confirmed; a merge he only checked
     accepts none, for a crew's branch holds the work he denied too; o's own tests, where it is the code order of them."""
     import places
-    out = [(o.get("frozen") or {}).get("commit")]
+    out, own = [(o.get("frozen") or {}).get("commit")], {r.get("commit") for r in o.get("rulings") or []}
     for x in rec.orders.values():
         if x["id"] == o["id"] or name is not None and _elsewhere(places.repo_of(rec, x), name, crews):
             continue
-        out += _taken(x)
+        out += [c for c in _taken(x) if c not in own]         # its own tests, frozen for the code order after it, and back from the merge since
     return [c for c in dict.fromkeys(out) if c]
 
 
@@ -834,7 +869,10 @@ def after(answer, rec, oid):
         oid, r["requirement"], r["run"]["cwd"], r["run"]["user"], r["run"]["command"]) for r in answer["rows"] if r.get("run")]
     o = rec.orders.get(oid) or {}
     task = rec.tasks.get(o.get("task") or "") or {}
-    if o.get("status") == "done" and board.task_state(rec, o.get("task")) == "done":     # the task's last
+    import copy
+    then = copy.copy(rec)                       # v2.0.0 (part 3): as it is once the kit has merged what is confirmed
+    then.orders = {k: dict(x, status="done") if x.get("status") == "confirmed" and x.get("task") == o.get("task") else x for k, x in rec.orders.items()}
+    if o.get("status") in ("done", "confirmed") and board.task_state(then, o.get("task")) == "done":     # the task's last
         gone = (task.get("front") or {}).get("replaces") or []
         if gone:
             out.append("close, each in its own task's note: %s, replaced by %s" % (
@@ -935,10 +973,15 @@ def brief(config, oid, now=None, start=False):
     if o.get("env"):                                      # v2.0.0 (part 2, K2): the versions it was built and tested on
         import versions
         out.append("environment: %s (run its tests with PYTHONNOUSERSITE=1 %s)" % (o["env"], versions.python(config, o["env"])))
+    if o.get("copy") and (config.spaces.get(o["copy"]["space"]) or {}).get("test"):
+        out.append("its tests: `factory copy test %s [arguments]`, in a throwaway copy at the commit reported: it says whether the run counts, "
+                   "which one by hand never does" % oid)
     if report.get("commit"):
         out.append("commit: %s" % report["commit"])
     else:                                                 # a check order's: the kit made it, and reported no commit
         out.append("commit: none was reported: read it at the repository's newest%s, and name that commit" % _newest(config, path))
+    if o.get("copy"):
+        out += _confirmed_before(config, o)
     if frozen.get("commit"):
         out.append("tests accepted at: %s" % frozen["commit"])
     tests = dict(frozen.get("tests") or {}, **(report.get("tests") or {}))
@@ -1003,7 +1046,7 @@ def page_lines(config, rec, o, commit=None):
     name, _ = repository(config, rec, o)
     if name not in config.spaces:
         return []
-    text = spaces.page(config, name, commit)
+    text = spaces.page(config, name, commit, copies.path(config, o))            # as the order's own work has it
     if text is None:
         return ["its page: none: say so in your report"]
     return ["its page, %s%s, between the two lines:" % (spaces.PAGE, " at %s" % commit if commit else ""), "-" * 20] + text.split("\n") + [
@@ -1021,7 +1064,14 @@ def work_brief(config, rec, o):
     out = ["%s: %s order of %s, in work by %s" % (o["id"], {MET: "a check", TESTS: "a tests", CODE: "a code"}[asked],
                                                   o.get("task") or "no task", o.get("agent")),
            "repository: %s%s" % (name or "not named", " at %s" % path if path else "")]
-    if space:
+    copy = copies.path(config, o)
+    if copy:                                              # v2.0.0 (part 3, K1)
+        out.append("work only in: %s, on the branch %s: the order's own copy. Never in %s itself: only the kit writes there" % (
+            copy, o["copy"]["name"], path or name))
+        out.append("its tests: `factory copy test %s [arguments]`, which says whether the run counts%s" % (
+            o["id"], "" if space.get("test") else "; it has no test command yet: as its page says"))
+        out += _came_back(config, o)
+    elif space:
         out.append("branch: %s. Its tests: %s" % (space["branch"], space["test"] or "as its page says"))
     if o.get("env"):
         import versions
@@ -1055,6 +1105,33 @@ def work_brief(config, rec, o):
     if space:
         out.append("What you change that the page states, change on the page in the same commit; add nothing else to it.")
     return out
+
+
+def _came_back(config, o):
+    """What its merge sent an order back for, for the one who puts it right, [line]."""
+    import score
+    m = o.get("merge") or {}
+    if m.get("kind") == "scan" and score.came_back(o):
+        return ["the scan before its merge found what must not enter git: %s. Unless the owner allows it, take it out of every commit of its "
+                "branch, not only the last" % m["why"]]
+    if not score.came_back(o):                    # nor once it is reported again: a denial since is what counts
+        return []
+    times = m["back"] - (m.get("from") or 0)
+    branch = (config.spaces.get(o["copy"]["space"]) or {}).get("branch")
+    return ["came back from its merge%s: %s. %s, and change no more than it takes to fit: only that is inspected again" % (
+        " (%d of %d)" % (times, config.board["merges_before_stuck"]) if times else ", and was stuck there", m["why"], "%s is merged into its branch already: put it right there" % branch if m.get("result")
+        else "Merge %s into its branch, in its copy, and put it right there" % branch)]
+
+
+def _confirmed_before(config, o):
+    """v2.0.0 (part 3, K2): what is inspected of an order its merge sent back: only what its room changed since, [line]."""
+    m = o.get("merge") or {}
+    if not m.get("back") or not m.get("confirmed"):
+        return []
+    was, branch = m.get("result") or m["confirmed"], (config.spaces.get(o["copy"]["space"]) or {}).get("branch")
+    return ["confirmed before, at %s, and sent back by its merge: %s" % (m["confirmed"][:12], m["why"]),
+            "inspect only what changed since: `git log -p %s %s..%s --not %s` in the repository. The rest is confirmed, and what %s "
+            "brought in was judged on its own order" % (_by_hand(), was[:12], (o.get("report") or {}).get("commit", "")[:12], branch, branch)]
 
 
 def _said(task):

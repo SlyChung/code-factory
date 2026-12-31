@@ -302,6 +302,8 @@ def merge_orders(config, rec, now):
         return []
     out = []
     base = baselines(config)            # what the inspector checked before this factory
+    import merging
+    done = merging.merged(config)       # v2.0.0 (part 3, K2): the kit's own merges are of what it ruled on, and none makes an order
     for repo, commit in sorted(merge_records(config).items()):
         mine = sorted((o for o in rec.orders.values() if o.get("kind") == "merge" and o.get("repo") == repo),
                       key=lambda o: floor.number_of(o["id"]) or 0)
@@ -316,7 +318,7 @@ def merge_orders(config, rec, now):
                     continue        # the review of #46 (8): picked since the pass read the record; the next order follows
                 out.append((stem, "merge order %s moved to %s" % (o["id"], commit[:12])))
         elif commit != last:
-            number = board.add_merge_order(config.vault_dir, stem, repo, commit, last, floor.reserve_number(config, "merge"), now)
+            number = board.add_merge_order(config.vault_dir, stem, repo, commit, merging.past(done, repo, last), floor.reserve_number(config, "merge"), now)
             out.append((stem, "merge order %s: %s at %s" % (number, repo, commit[:12])))
     return out
 
@@ -502,7 +504,7 @@ def goes_on(o):
     for its verdict, and a merge order (an accepted order's merge). The owner's decision on #49 (V20): an answer order
     (a question put to the agent), and an order made from the owner's own letter, or from his answer to a gap (v2.0.0). Anything else is new work, and
     waits."""
-    return (bool(o.get("picked_at")) or o.get("status") in ("picked", "reported")
+    return (bool(o.get("picked_at")) or o.get("status") in ("picked", "reported", "confirmed")
             or o.get("kind") in ("merge", "question") or bool(o.get("owner") or o.get("answered")))
 
 
@@ -533,6 +535,13 @@ def winding_down(config, state):
             if s in config.agents and set(t or ()) - waited}
 
 
+def merging_ahead(rec, o):
+    """v2.0.0 (part 3): the order reported, or confirmed and not merged yet, that fills an open order's space, or None."""
+    import places
+    held = places.clash(rec, o, [x for x in places.in_work(rec, o.get("agent")) if x.get("copy") and x["status"] == "reported"]) if o.get("status") == "open" and places.is_work(o) and not o.get("copy") else None
+    return held["id"] if held else None
+
+
 def pick_refused(config, stem, oid, now=None):
     """The second review of #44 (F4): why `factory board pick` is refused to an agent's session, or None. One order a
     session: not while another order of its own is picked; not once its session has ended an order (a form, or a
@@ -553,6 +562,9 @@ def pick_refused(config, stem, oid, now=None):
                    and o["id"] != oid and (o.get("kind") != "phase" or (rec.orders.get(oid) or {}).get("kind") == "phase"))
     if other:                                     # v22.3 (K6): a phase's check is hours long: beside it the rest goes on
         return ONE_A_SESSION % ("%s is picked: end it on a form first" % other[0])
+    held = merging_ahead(rec, rec.orders.get(oid) or {})
+    if held:
+        return "%s takes no more orders until %s is merged (spaces.<name>.orders_at_once), which the kit does once the inspector confirms it" % (places.repo_of(rec, rec.orders[oid]), held)
     if any(x.get("kind") == "phase" and x["id"] != oid for x in places.busy(rec, stem)):
         return score_refused(config, rec, stem, oid, now)      # nor is its session cleared for an ending beside the check
     state = read_state(config)
@@ -641,6 +653,8 @@ OPEN_INSPECTOR_LINE = ("%s is open on your job list (%s). factory board jobs %s:
                        "it first; otherwise pick the top open order (method/the-loop.md).")
 REOPENED_LINE = ("%s was denied after your session was cleared: %s It is open on your job list again. "
                  "factory board jobs %s")
+BACK_LINE = ("%s was confirmed, and could not be merged: %s It is no denial: make it fit, change no more than that, and report it again "
+             "(method/merging.md); %s")
 CODE_OPEN_LINE = ("%s is open on your job list again (%s), its tests accepted and frozen: write its code. factory board show "
                   "%s names the commit; factory board jobs %s")
 RULE_LINE = "%s is reported, on your job list to rule on (%s). factory board jobs %s"
@@ -668,7 +682,7 @@ def work_on_list(config, rec, stem, now=None):
     for o in sorted(rec.orders.values(), key=lambda o: (place.get(o["id"], len(place)), naming.sort_key(o["id"]))):
         mine = o.get("agent") == stem and o["status"] in ("open", "picked")
         to_rule = rules and o["status"] == "reported" and (o.get("agent") != stem or o.get("kind") == "met")
-        if (mine or to_rule) and not closing(config, rec, o) and not lists.waits(config, rec, o, now):     # v22.3 (K2, K6)
+        if (mine or to_rule) and not merging_ahead(rec, o) and not closing(config, rec, o) and not lists.waits(config, rec, o, now):     # v22.3 (K2, K6)
             out.append(o)
     return out
 
@@ -678,11 +692,23 @@ def told_key(o):
     return "%s@%s" % (o["id"], o.get("since"))
 
 
+def _came_back(o):
+    import score
+    return score.came_back(o)
+
+
+def _back_line(o, how=None):
+    return BACK_LINE % (o["id"], o["merge"]["why"].rstrip(".") + ".", how or "work it on")
+
+
 def tell_line(rec, o, stem, freed=False, rules=False):
     import board
+    import score
     task = board.subject(o)
     last = ((o.get("rulings") or [{}])[-1]).get("verdict")
     note = board.failed_words(o)                        # v19.4 (K3): led by the requirements that failed
+    if score.came_back(o) and o["status"] in ("open", "picked"):      # v2.0.0 (part 3): confirmed, and its merge sent it back
+        return _back_line(o, None if o["status"] == "picked" else "`factory board jobs %s`" % stem)
     if o["status"] == "reported":
         return RULE_LINE % (o["id"], task, stem)
     if o["status"] == "picked" and last == "confirm":
@@ -1965,7 +1991,9 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                 t = dict(t, status=None)          # reported again since the last pass: its wait starts afresh
             if s == "picked" and t.get("status") == "reported" and n > t.get("rulings", 0):
                 last = ((o.get("rulings") or [{}])[-1]).get("verdict")
-                if last == "confirm":
+                if _came_back(o):                 # v2.0.0 (part 3): confirmed, and back from its merge since the last pass
+                    line, what = _back_line(o), "back from its merge: told"
+                elif last == "confirm":
                     line, what = TESTS_ACCEPTED_LINE % oid, "tests accepted, code next: told"
                 else:
                     line, what = DENIED_LINE % (oid, board.failed_words(o)), "denied: told"
@@ -1977,7 +2005,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                     typed_now.add(stem)
                     state.setdefault("told", {}).setdefault(stem, []).append(told_key(o))
                 out.append((stem, "%s %s" % (oid, what)))
-            if s in ("held", "stuck", "done", "open"):
+            if s in ("held", "stuck", "done", "open", "confirmed"):      # confirmed: the kit merges it, and its session is free
                 ended.append("%s %s" % (oid, s))
                 track.pop(oid)
                 continue
@@ -1991,7 +2019,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         for e in mine[picks[-1]:] if picks else mine:     # v21.5: picked and ended between two passes: it ends the
             o = rec.orders.get(e.get("id") or "") or {}
             if (e.get("what") in ENDINGS and o.get("agent") == stem and places.is_work(o)
-                    and o["status"] in ("held", "stuck", "done", "open")     # session too, freed again by now or not
+                    and o["status"] in ("held", "stuck", "done", "open", "confirmed")     # session too, freed again by now or not
                     and not [x for x in ended if x.split()[0] == o["id"]]):
                 ended.append("%s %s" % (o["id"], o["status"]))
         if not work:
@@ -2057,13 +2085,13 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
             st, order = {}, None
         if order is not None:
             status = order["status"]
-            if status in ("held", "stuck", "done"):
+            if status in ("held", "stuck", "done", "confirmed"):
                 ends.setdefault(stem, {"order": st["order"], "since": now})   # K3: told within board.told_minutes
             if status in ("held", "stuck"):
                 clear(stem, "%s %s" % (st["order"], status))
                 st = {}
-            elif status == "done":
-                clear(stem, "%s done" % st["order"])
+            elif status in ("done", "confirmed"):      # confirmed (v2.0.0, part 3): the kit merges it, and its session is free
+                clear(stem, "%s %s" % (st["order"], status))
                 st = {}
             elif status == "reported":
                 if st.get("phase") != "verdict":
@@ -2074,7 +2102,9 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                     st = {}
             elif status == "picked" and st.get("phase") == "verdict":
                 last = ((order.get("rulings") or [{}])[-1]).get("verdict")
-                if last == "confirm":                 # the review of #44 (2): one order, its tests accepted
+                if _came_back(order):
+                    line, what = _back_line(order), "back from its merge: told"
+                elif last == "confirm":               # the review of #44 (2): one order, its tests accepted
                     line, what = TESTS_ACCEPTED_LINE % st["order"], "tests accepted, code next: told"
                 else:
                     line, what = DENIED_LINE % (st["order"], board.failed_words(order)), "denied: told"
@@ -2089,6 +2119,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                 out.append((stem, "%s %s" % (st["order"], what)))
                 st = dict(st, phase="working")
             elif status == "open":
+                if (order.get("merge") or {}).get("back"):      # confirmed and sent back by its merge between two passes
+                    clear(stem, "%s back from its merge" % st["order"])
                 st = {}
         if not st:
             picked = sorted((o["id"] for o in rec.orders.values() if o.get("agent") == stem and o["status"] == "picked"), key=naming.sort_key)

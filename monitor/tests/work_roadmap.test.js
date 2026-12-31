@@ -100,7 +100,7 @@ test("the toggles: finished, open and to come, each with its count; Now is alway
 
 test("the key says what each segment of a goal's bar counts", () => {
   assert.deepEqual(W.BAR_KEY.map((k) => [k.cls, k.text]), [
-    ["seg-done", "done"], ["seg-prog", "in progress: picked or reported"], ["seg-todo", "to do: open or new"],
+    ["seg-done", "done"], ["seg-prog", "in progress: picked, reported or being merged"], ["seg-todo", "to do: open or new"],
     ["seg-held tone-you", "held on you"], ["seg-held tone-other", "held on others"], ["seg-stuck", "stuck"]]);
 });
 

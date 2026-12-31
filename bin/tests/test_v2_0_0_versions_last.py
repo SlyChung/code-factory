@@ -57,6 +57,17 @@ class ReviewSix(Made):
             with self.assertRaises(versions.Waits):
                 versions.suite(self.config(), "store", "none", os.path.join(self.root, "log"), 1)
 
+    def test_a_disk_the_suite_s_own_folder_filled(self):
+        import glob
+        import tempfile
+
+        def left(p):
+            return mock.Mock(free=0 if glob.glob(os.path.join(tempfile.gettempdir(), "copy-*-kit-*", "**", "big"), recursive=True) else 1 << 40)
+        config = self.config()
+        config.spaces["store"]["test"] = "touch $TMPDIR/big; echo No space left on device; exit 1"
+        with mock.patch.object(versions.shutil, "disk_usage", left), self.assertRaises(versions.Waits):
+            versions.suite(config, "store", "none", os.path.join(self.root, "log"), 1)
+
     def test_a_room_s_missing_environment_moves_no_other(self):
         self.start()
         config = self.config()
@@ -104,6 +115,13 @@ class ReviewSeven(Made):
         with mock.patch.object(fleetlib, "_proc_entry", lambda pid, proc: (7, "python3", ["python3", "/k/bin/spacecode.py"], 0)), \
                 mock.patch.object(fleetlib, "claude_ancestor", self.real_ancestor):
             self.assertIn("own code", fleetlib.owner_shell_refusal())
+        text = "case \"$2\" in ppid=,uid=,comm=) echo 7 0 python3;; ppid=,comm=) echo 7 python3;; *) echo python3 -I /k/bin/spacecode.py bash;; esac"
+        with open(os.path.join(self.root, "ps"), "w") as h:                      # a Mac's: the words come from ps
+            h.write("#!/bin/sh\n%s\n" % text)
+        os.chmod(h.name, 0o755)
+        import wayback
+        self.assertRaisesRegex(fleetlib.AncestryUnknown, "own code", self.real_ancestor, proc="/none", ps=h.name)
+        self.assertIn("spacecode.py", wayback.claude_caller(proc="/none", ps=h.name) or "")
 
     def test_what_a_stopped_change_left_and_cannot_be_cleared(self):
         oid = self.asked("clock==2.0", "--why", "a")
@@ -111,6 +129,28 @@ class ReviewSeven(Made):
             [(at, said)] = versions.work(self.config(), NOW)
         self.assertEqual(at, oid)
         self.assertIn("waits: PermissionError", said)
+
+    def test_what_a_failing_build_prints_stays_off_the_board(self):
+        key = "ghp_" + "a1" * 18
+        there = self.files("gauge", {"back.py": "raise SystemExit('no answer with %s from https://a:lamp-and-kettle@index.test')\n" % key,
+                                     "pyproject.toml": '[build-system]\nrequires = []\nbuild-backend = "back"\nbackend-path = ["."]\n'})
+        got = {"libraries": {"gears": "1.0"}, "own": {"gears": "gauge"}, "rooms": {"builders": ["gears"]}, "brought": {}}
+        os.makedirs(self.envs, exist_ok=True)
+        config, log = self.config(), os.path.join(self.root, "log")
+        with self.assertRaises(versions.Red) as why:
+            versions.build(config, "x__1", "builders", got, {}, {"gears": git(there, "rev-parse", "HEAD")}, log, config.naming["python"])
+        with open(log) as h:
+            self.assertIn(key, h.read(), "the log says it")
+        for x in (key, "kettle"):
+            self.assertNotIn(x, str(why.exception))
+        self.assertIn(log, str(why.exception))
+
+    def test_why_an_environment_s_python_does_not_start_is_in_the_log(self):
+        log = os.path.join(self.root, "log")
+        with mock.patch.object(versions, "what_is_in", return_value=("", "it is gears' fault")), self.assertRaises(versions.Red):
+            versions.installed(self.config(), "x__1", log)
+        with open(log) as h:
+            self.assertIn("it is gears' fault", h.read())
 
     def test_a_build_that_hangs(self):
         with mock.patch.object(versions, "BUILD_SECONDS", 1):

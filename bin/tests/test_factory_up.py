@@ -8,6 +8,7 @@ get. Nothing real is started.
 """
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -333,7 +334,7 @@ class TestUp(Sandbox):
         got = json.loads(self.launched()["builders"]["activity"])
         self.assertEqual(got, {"type": "trade", "dir": os.path.join(root, "builders"), "kit": kit,
                                "mail": os.path.join(root, "correspondence"), "runs": os.path.join(root, "correspondence", "runs"),
-                               "vault": os.path.join(root, "docs", "vault"), "repos": [os.path.join(root, "builders", "parser")],
+                               "vault": os.path.join(root, "docs", "vault"), "repos": [os.path.join(root, "builders", "parser"), os.path.join(root, "_copies")],
                                "rules": [os.path.join(root, "builders", "CLAUDE.md"),
                                          os.path.join(root, "docs", "vault", "_roots", "builders.md")]})
         orch = json.loads(self.launched()["planner"]["activity"])
@@ -467,7 +468,10 @@ class TestEnvs(Sandbox):
         open(os.path.join(self.sb, "conda-broken"), "w").close()
         code, out, err = self.run_up("up", "builders")
         self.assertEqual(code, 1)
-        self.assertRegex(err, "!! builders: its environment could not be built: .*no such python")
+        said = re.search(r"!! builders: its environment could not be built: .* as (\S+) says", err)
+        self.assertTrue(said, err)
+        with open(said.group(1), encoding="utf-8") as h:
+            self.assertIn("no such python", h.read(), "what conda printed is in the log")
         self.assertIn("builders: not started", err)
         self.assertEqual(self.sessions(), [])
         self.assertEqual(os.listdir(os.path.join(self.sb, "envs")), [], "nothing half made is left")

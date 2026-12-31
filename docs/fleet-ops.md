@@ -98,6 +98,21 @@ kit's template, for you to fill in) in a second commit, with your git identity, 
 `[spaces.<name>]` at the end of `factory.toml`. If git or the entry fails, the directory it just made is removed. The
 merge trigger is on it from the next `factory apply kit`.
 
+## Each order's copy, and the merge
+
+`bin/copies.py` and `bin/merging.py` (v2.0.0). `method/merging.md` is the agents' page; this is what the owner sees.
+
+- **Where things are:** a copy is `<layout.copies_dir>/<space>/<the order's full name>`, a git work tree of the space on a branch of that
+  name. `factory copy <wo>` prints it. `factory check` names one nothing owns (`copy.unowned`).
+- **`factory watch` starts `merging.py work <space>`** when a space has a confirmed order, one process a space, one order at a time. A
+  halt stops it at the next step; begun again, it goes on where it was. `<tools_dir>/merging/<space>.log` holds what each suite said,
+  and `merged.jsonl` beside it a line for each merge.
+- **A space's own folder is the kit's to write:** keep it on its branch with nothing uncommitted, or its merges wait and Health says so.
+  A change of yours: commit it there, on its branch; the next merge takes it in, and the inspector gets a merge order for it.
+- **A space needs `spaces.<name>.test`.** With none its merges wait.
+- **When the scan stops an order,** the letter to the vault says the place and the kind. `spaces.<name>.scan_allows` passes a path over;
+  `factory board free <wo>` gives the order back to its room.
+
 ## The versions, and each room's environment
 
 `bin/versions.py` (v2.0.0). One file, `versions.file`, lists every library of the project at one version and which rooms have it.

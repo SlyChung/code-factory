@@ -43,8 +43,13 @@ VAULT_RETIRED = ("tiers", "audiences", "agent_folders")
 SPACE_DEFAULTS = {
     "branch": "main",
     "test": None,                # the command that runs its whole suite; unset: named by `factory check`
-    "orders_at_once": 2,         # from pick to merge, once each order works in a copy of its own (part 3); until then one
+    "orders_at_once": 2,         # from pick to merge, where each order works in a copy of its own (part 3); else one
     "strict": [],                # the paths in it that make an order strict whatever its mark (v22.2, K3)
+    # v2.0.0 (part 3, K1, K2): bin/copies.py and bin/merging.py
+    "own_copies": None,          # whether each order works in its own copy; unset: board.own_copies
+    "source": None,              # the folders its modules are imported from, relative to it; unset: found (copies.sources)
+    "relies_on": [],             # the spaces it relies on: its suite runs too before an order marked `contract` in one of them is merged
+    "scan_allows": [],           # the paths in it the scan before a merge passes over
 }
 SPACE_RE = re.compile(r"[a-z][a-z0-9_-]{0,63}")
 NO_SPACE = ("vault", "owner")    # a task's component may be these too: the vault's own work, the owner's
@@ -67,6 +72,7 @@ DEFAULTS = {
         "frozen": "_frozen",
         "roots_dir": "_roots",
         "tools_dir": "_tools",
+        "copies_dir": "_copies",     # v2.0.0 (part 3, K1): each order's own copy of its space, <space>/<order>
     },
     "fence": {
         "system_temp": "/tmp",
@@ -282,6 +288,9 @@ DEFAULTS = {
         # v22.2 (K1, K3, K4): the words an order-inspector's answer may run to; and what still denies on a second look in a part
         # that did not change (any other new fault there is filed as a task)
         "answer_words": 500,
+        "own_copies": True,          # v2.0.0 (part 3, K1): each order works in its own copy; false: in the space's folder, one at a time
+        "merges_before_stuck": 3,    # v2.0.0 (part 3, K2): the times an order comes back from its merge before it is stuck
+        "merge_minutes": 60,         # and how long one space's suite may take there
         "page_words": 600,           # v2.0.0 (part 2, K3): the words a space's page, its repository's CLAUDE.md, may run to
         "vault_strict": [],          # v2.0.0 (part 2, K1): the paths in the vault that count so; a repository's are its space's
         "second_look_denies": ["loses data", "records something false", "stops for good", "security hole"],
@@ -911,7 +920,7 @@ class Config:
                                      all_correspondence=bool(entry.get("all_correspondence", kind == "vault")),
                                      model=entry.get("model", model), context=context,
                                      env=env, poke=bool(entry.get("poke", True)))
-        self.spaces = self.spaces_table(data.get("spaces", {}))
+        self.spaces = self.spaces_table(data.get("spaces", {}), data)
         self.vault_stem, self.planner, self.inspector = (
             next(s for s, a in self.agents.items() if a["type"] == kind) for kind in CORE)
         # v19.3 (K10): the gate's letter goes to the owner unless the file names an agent (it went to the orchestrator)
@@ -1014,6 +1023,12 @@ class Config:
         if v is not None and (type(v) is not int or v < 0):
             raise ConfigError("%s: board.extra_places_max is a whole number, 0 or more (unset or 0: no extra places, "
                               "one order in work for each agent), not %r" % (self.path, v))
+        if type(self.board.get("own_copies")) is not bool:    # v2.0.0 (part 3, K1)
+            raise ConfigError("%s: board.own_copies is true or false, not %r" % (self.path, self.board.get("own_copies")))
+        for key in ("merges_before_stuck", "merge_minutes"):  # v2.0.0 (part 3, K2)
+            v = self.board.get(key)
+            if type(v) is not int or v < 1:
+                raise ConfigError("%s: board.%s is a whole number, 1 or more, not %r" % (self.path, key, v))
         for key in ("place_step", "burn_hours"):
             v = self.board.get(key)
             if type(v) not in (int, float) or v <= 0:
@@ -1320,7 +1335,7 @@ class Config:
                                             or p.strip().startswith("/") or ".." in p.split("/")]:
             raise ConfigError('%s: %s is a list of paths inside that repository, like ["store/", "*.sql"], not %r' % (self.path, key, strict))
 
-    def spaces_table(self, table):
+    def spaces_table(self, table, data):
         """v2.0.0 (part 2, K1): [spaces.<name>], one for each repository, each in the folder of one room. -> {name: its settings,
         `dir` as an absolute path}. Whether its folder is there is asked where it matters (bin/spaces.py)."""
         if not isinstance(table, dict):
@@ -1369,8 +1384,30 @@ class Config:
                 raise ConfigError("%s.test is the command that runs its whole suite, as a line, not %r" % (where, space["test"]))
             if type(space["orders_at_once"]) is not int or space["orders_at_once"] < 1:
                 raise ConfigError("%s.orders_at_once is a whole number, 1 or more, not %r" % (where, space["orders_at_once"]))
-            self.strict_list("spaces.%s.strict" % name, space["strict"])
-            out[name] = dict(space, strict=list(space["strict"]))
+            for key in ("strict", "scan_allows"):
+                self.strict_list("spaces.%s.%s" % (name, key), space[key])
+            if space["own_copies"] is not None and type(space["own_copies"]) is not bool:
+                raise ConfigError("%s.own_copies is true or false, not %r" % (where, space["own_copies"]))
+            source = space["source"]
+            if source is not None and (not isinstance(source, list) or not all(
+                    isinstance(x, str) and x.strip() and not os.path.isabs(x) and ".." not in x.split("/") for x in source)):
+                raise ConfigError("%s.source is a list of the folders in it that its modules are imported from (like [\"src\"], or [\".\"]; "
+                                  "[]: it has none), not %r" % (where, source))
+            out[name] = dict(space, strict=list(space["strict"]), scan_allows=list(space["scan_allows"]))
+        for name, space in out.items():
+            on = space["relies_on"]
+            if not isinstance(on, list) or any(not isinstance(x, str) or x not in out or x == name for x in on):
+                raise ConfigError("%s: spaces.%s.relies_on is a list of other spaces (%s), not %r" % (
+                    self.path, name, ", ".join(n for n in out if n != name) or "this factory has none", on))
+            space["relies_on"] = list(on)
+        top = os.path.normpath(self.at_root(self.layout["copies_dir"]))
+        said = data.get("board")
+        every = said.get("own_copies") is not False if isinstance(said, dict) else True       # the board's table is read later
+        held = next((n for n, s in out.items() if (every if s["own_copies"] is None else s["own_copies"]) and (top + os.sep).startswith(s["dir"] + os.sep)), None)
+        if held:
+            raise ConfigError("%s: layout.copies_dir %s is in the folder of %s, a space: the copies are the kit's, in a folder of their own (or own_copies = false, "
+                              "for that space or in [board]: its orders then work in its own folder, one at a time)" % (
+                self.path, top, held))
         return out
 
     def _in_its_room(self, folder):

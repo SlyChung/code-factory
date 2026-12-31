@@ -25,9 +25,10 @@ LIST_TYPES = ("trade", "inspector", "vault", "millwright")
 # holds the new words).
 WHY = ("the loop", "the forms", "two orders", "clean starts", "mail without status", "the job list", "the board",
        "to code (v19.7)", "dropped (v19.7)", "corrected (v19.7)", "the repair window (v20.5)", "the names (v2.0.0)",
-       "the server only reads (v2.0.0)", "the spec's requirements (v2.0.0)")
+       "the server only reads (v2.0.0)", "the spec's requirements (v2.0.0)", "own copies (v2.0.0)")
 REMOVED = {
     "agents/trade/charter.md": {
+        "Commit on the branch the repository is on.": "own copies (v2.0.0)",
         "For an order with `replaces:`, the replaced IDs and the frozen tests tagged with them.": "the spec's requirements (v2.0.0)",
         "An order that carries `replaces:` changes built behaviour.": "the spec's requirements (v2.0.0)",
         "Your work arrives as work orders from the orchestrator, each carrying the requirements it must satisfy, word "

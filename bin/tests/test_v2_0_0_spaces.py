@@ -34,6 +34,7 @@ def table(name, room, **more):
 
 class Table(Wd.Board):
     """factory.toml's reader."""
+    OWN_COPIES = True
 
     def refused(self, text, words):
         import factory_config
@@ -46,9 +47,11 @@ class Table(Wd.Board):
         self.write_config(table("parts", "builders", dir=NESTED, branch="release/2", test="make check", orders_at_once=1, strict=["db/"]))
         at = lambda rel: os.path.join(os.path.realpath(self.root), rel)  # noqa: E731
         self.assertEqual(self.config().spaces["store"], {"room": "builders", "dir": at("builders/store"), "branch": "main", "test": None,
-                                                         "orders_at_once": 2, "strict": []})
+                                                         "orders_at_once": 2, "strict": [], "own_copies": None, "source": None,
+                                                         "relies_on": [], "scan_allows": []})
         self.assertEqual(self.config().spaces["parts"], {"room": "builders", "dir": at(NESTED), "branch": "release/2", "test": "make check",
-                                                         "orders_at_once": 1, "strict": ["db/"]})
+                                                         "orders_at_once": 1, "strict": ["db/"], "own_copies": None, "source": None,
+                                                         "relies_on": [], "scan_allows": []})
 
     def test_two_spaces_of_one_name(self):
         self.refused(table("parts-list", "builders") + table("parts_list", "readers"), "are one name to a reader")
@@ -70,7 +73,9 @@ class Table(Wd.Board):
     def test_what_is_no_setting_or_no_value(self):
         for more, words in (({"tests": "make"}, "spaces.parts.tests is not a setting"), ({"test": ""}, "spaces.parts.test"),
                             ({"orders_at_once": 0}, "orders_at_once"), ({"orders_at_once": True}, "orders_at_once"),
-                            ({"branch": "a b"}, "branch"), ({"strict": ["../x"]}, "strict"), ({"dir": ""}, "dir")):
+                            ({"branch": "a b"}, "branch"), ({"strict": ["../x"]}, "strict"), ({"scan_allows": "x"}, "scan_allows"), ({"own_copies": 1}, "own_copies"),
+                            ({"source": ["../x"]}, "source"), ({"relies_on": ["nobody"]}, "relies_on"), ({"relies_on": ["parts"]}, "relies_on"),
+                            ({"dir": ""}, "dir")):
             with self.subTest(more=more):
                 self.refused(table("parts", "builders", **more), words)
         for name in ("Parts", "t2", "vault", "owner", "wo7", "t2-store", "wo7-parts", "p1-store", "t2-r1"):
@@ -83,6 +88,7 @@ class Table(Wd.Board):
 
 class Nested(Wd.Board):
     """A space three folders down in its room."""
+    OWN_COPIES = True
 
     def setUp(self):
         super().setUp()
@@ -127,6 +133,9 @@ class Nested(Wd.Board):
             return r.returncode, r.stderr
         code, said = hook("builders", "Bash", command="rm -rf %s" % self.repo)
         self.assertEqual((code, "HOOKS_PATH" in said), (2, True), said)              # its .git holds the merge trigger's path
+        code, said = hook("builders", "Write", file_path=os.path.join(self.repo, "b.py"), content="b = 1\n")
+        self.assertEqual((code, "[COPIES]" in said), (2, True), said)                 # part 3: only the kit writes there
+        self.space("parts", "builders", dir=NESTED, own_copies=False)
         self.assertEqual(hook("builders", "Write", file_path=os.path.join(self.repo, "b.py"), content="b = 1\n")[0], 0)
         self.assertEqual(hook("readers", "Write", file_path=os.path.join(self.repo, "b.py"), content="b = 1\n")[0], 2)
 

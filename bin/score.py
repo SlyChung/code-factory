@@ -45,7 +45,13 @@ def points(config):
 
 
 def denied_back(o):
-    return ((o.get("rulings") or [{}])[-1]).get("verdict") == "deny"
+    return ((o.get("rulings") or [{}])[-1]).get("verdict") == "deny" or came_back(o)
+
+
+def came_back(o):
+    """v2.0.0 (part 3, K2): an order its merge sent back to its room (bin/merging.py), and not reported since: first on its list, as one denied."""
+    m = o.get("merge") or {}
+    return bool(m.get("back") or m.get("kind") == "scan") and (o.get("report") or {}).get("at", 0) <= m.get("at", 0) and "commit" not in m
 
 
 def _target(rec, nid):

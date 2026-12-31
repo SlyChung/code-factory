@@ -53,7 +53,8 @@ someone's work is unfinished.**
   park it and say where it stopped.
 - **Name the paths.** Never `commit -a`, so nothing a subagent left in the tree rides along. **The message names
   the order in full** (`method/naming.md`).
-- **Commit on the branch the repository is on.** If that branch looks wrong, say so rather than switching.
+- **Commit on the branch the repository is on.** In an order's own copy that is the order's branch (`merging.md`).
+  If that branch looks wrong, say so rather than switching.
 - **One literal `git` command per repository.** The write fence refuses one built in a loop.
 - **Write only in your own crew's repositories.** Another trade's is a letter to its trade.
 - **A diff that touches a `CLAUDE.md` may still be denied** by the permission classifier, and no setting

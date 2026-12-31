@@ -148,6 +148,20 @@ def _runs(config):
     return out
 
 
+def _stopped(config):
+    """v2.0.0 (part 3): the orders their merge stopped, for what its scan found or for coming back too often: his alone to free."""
+    import board
+    out = []
+    for o in board.load(config.vault_dir).orders.values() if board.exists(config.vault_dir) else ():
+        if o.get("status") == "stuck" and o.get("stuck_by") in ("scan", "merge"):
+            why = o.get("stuck") or ""              # a suite's own reason names folders of this machine, and no such text goes out: the board has it
+            why = why if o["stuck_by"] == "scan" else "%s. `factory board show %s` says what stopped it" % (why.split(";")[0], o["id"])
+            out.append(_item("stopped " + o["id"], "stopped", o["id"], "This order is confirmed and stays out of the product: %s" % why, plain=True,
+                             holds=[o["task"]] if o.get("task") else [], title="An order was not merged",
+                             where="in your own terminal, once that is settled: factory board free %s" % o["id"]))
+    return out
+
+
 def _held_documents(config, got, inside=False):
     """inside: for the factory's own dashboard. Else a title or a name that may not go out is left out, and the rest goes."""
     import outgoing
@@ -216,7 +230,7 @@ def items(config, got, broke=None):
     out = {}
     for kinds, read_ in ((("question", "gap"), lambda: _asked(config, owneranswers.on_board(config, letters=True))),
                          (("vault",), lambda: _asked(config, owneranswers.in_vault(config, his=True))),
-                         (("run",), lambda: _runs(config)), (("delivery",), lambda: _held_documents(config, got))):
+                         (("run",), lambda: _runs(config)), (("stopped",), lambda: _stopped(config)), (("delivery",), lambda: _held_documents(config, got))):
         try:
             out.update({i["key"]: i for i in read_()})
         except Exception as problem:
@@ -231,7 +245,7 @@ def digest(item):
     return hashlib.sha256(json.dumps([item[k] for k in ("what", "why", "default", "choices", "by", "mark")]).encode()).hexdigest()[:16]
 
 
-KINDS = {"question": "a question", "gap": "a gap in the spec", "vault": "a question of the vault's", "run": "a run request"}
+KINDS = {"question": "a question", "gap": "a gap in the spec", "vault": "a question of the vault's", "run": "a run request", "stopped": "an order that was not merged"}
 
 
 def draft(item):
@@ -500,7 +514,7 @@ def staffed(config):
 def outstanding(config, got, unread=()):
     """What waits for the desk's words, so no document: [(key, since)]; unread: kinds that cannot be read just now, so not
     worded either."""
-    out = [(k, e["raised"]) for k, e in got["items"].items() if not e.get("said") and k.split(" ")[0] not in unread + ("delivery",)]
+    out = [(k, e["raised"]) for k, e in got["items"].items() if not e.get("said") and k.split(" ")[0] not in unread + ("delivery", "stopped")]
     return out + ([("progress", got["line"]["raised"])] if got.get("line") and not {"question", "progress"} & set(unread) else [])
 
 

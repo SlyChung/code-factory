@@ -435,8 +435,8 @@ def demand(config, rec):
     for t in places.trades(config):
         ready, left = [], [o for o in places.pickable(rec, t) if not tier(rec, o) and not waits(config, rec, o)]
         for o in left:
-            if places.clash(rec, o, ready) is None:
-                ready.append(o)
+            if places.clash(rec, o, places.in_work(rec, t) + ready) is None:
+                ready.append(places.begun(config, rec, o))
         total += max(0, len(places.in_work(rec, t)) + len(ready) - 1)
     for n in st.on:
         c = st.phases[n].get("check") or {}
@@ -1185,7 +1185,7 @@ def _needs(config, c):
 def under_way(rec, o):
     """Whether an order's work is begun and not over: in its agent's hands or before the inspector, or picked once and held
     on what it asked, or back on its list."""
-    return o.get("kind") != "built" and (o.get("status") in ("picked", "reported") or (
+    return o.get("kind") != "built" and (o.get("status") in ("picked", "reported", "confirmed") or (
         o.get("status") in ("held", "open") and bool(o.get("picked_at"))))
 
 

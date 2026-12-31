@@ -135,6 +135,7 @@ def owner_records(config):
     if isinstance(key, str):                                           # what is up there, which no way back takes down
         out.add(os.path.realpath(config.at_root(key)))
     out.add(os.path.realpath(os.path.join(tools, "tracker", "posts.json")))
+    out.add(os.path.realpath(os.path.join(tools, "versions", "merges")))       # part 3, K2: held while a space's merge is
     out.add(os.path.realpath(versions_lock(config)))      # part 2, K2: held while a change of version is made
     return out
 
@@ -829,7 +830,7 @@ def claude_caller(proc="/proc", ps="ps"):
             r = subprocess.run([ps, "-o", "ppid=,comm=", "-p", str(pid)], capture_output=True, text=True, timeout=5)
             a = subprocess.run([ps, "-o", "args=", "-p", str(pid)], capture_output=True, text=True, timeout=5)
             ppid, comm = r.stdout.strip().split(None, 1)
-            return int(ppid), comm, a.stdout.split()[:2]
+            return int(ppid), comm, a.stdout.split()[:3]
         except (OSError, subprocess.SubprocessError, ValueError):
             return None
 
@@ -848,8 +849,8 @@ def claude_caller(proc="/proc", ps="ps"):
             return None
         ppid, comm, argv = e
         names = {os.path.basename(comm or "")} | {os.path.basename(a) for a in argv[:2] if a}
-        if "spacecode.py" in {os.path.basename(a) for a in argv[:2]}:              # v2.0.0: a space's own code, which the kit runs
-            return "%s, process %d" % (" ".join(argv[:2]), current)
+        if "spacecode.py" in {os.path.basename(a) for a in argv[:3]}:              # v2.0.0: a space's own code, which the kit runs
+            return "%s, process %d" % (" ".join(argv[:3]), current)
         if "claude" in names or any("@anthropic-ai/claude-code" in a for a in argv[:2]):
             return "%s, process %d" % (" ".join(argv[:2]) or comm, current)
         current = ppid
@@ -863,9 +864,10 @@ def _no_change(point):
     if not lock or not os.path.isdir(os.path.dirname(lock)):
         yield True
         return
-    with open(lock, "a") as h:
+    with open(lock, "a") as h, open(os.path.join(os.path.dirname(lock), "merges"), "a") as m:
         try:
             fcntl.flock(h, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(m, fcntl.LOCK_EX | fcntl.LOCK_NB)              # and no merge is (bin/merging.py)
         except BlockingIOError:
             yield False
             return

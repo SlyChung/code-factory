@@ -178,7 +178,7 @@ class ThePage(unittest.TestCase):
             text = h.read()
         for row in ("| Already true in the code? | no order", "| Can it be tested as written? | next | a `task` gap for the vault",
                     "| Does it touch more than one trade? | a task for each trade, this one its own part | one task |",
-                    "| Does a piece need another order's result? | linked after that order | a free order"):
+                    "| Does a piece need another order's result, or change the same part of the code as one? | linked after that order | a free order"):
             self.assertIn(row, text)
         self.assertIn("split an order you expect to exceed it", text)
 

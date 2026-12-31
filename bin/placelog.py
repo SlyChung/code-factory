@@ -505,7 +505,7 @@ def _waits_for(config, rec, stem, o, mine, ready, allowed, holding, aside, unmat
         return "Repository in use", "behind %s" % other["id"]
     if unmatched:
         return "Waits", unmatched
-    first = places.clash(rec, o, [rec.orders[i] for i in ready])
+    first = places.clash(rec, o, [places.begun(config, rec, rec.orders[i]) for i in ready])
     if first is not None:
         return "Higher order first", "behind %s, in the same repository" % first["id"]
     through = holding and theloop.goes_on(o)      # an order freed again, or the owner's own: the hold is none for it

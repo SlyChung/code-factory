@@ -49,9 +49,10 @@ def shown(text):
 
 def tracked(repo):
     """-> the repository's tracked files, by `git ls-files -z`; [] when git cannot say."""
+    import copies
     try:
-        r = subprocess.run(["git", "-C", repo, "ls-files", "-z"], capture_output=True, timeout=60,
-                           env=dict(os.environ, GIT_OPTIONAL_LOCKS="0"))
+        r = copies.raw(repo, "ls-files", "-z", timeout=60,
+                       env=dict(os.environ, GIT_OPTIONAL_LOCKS="0"))
     except (OSError, subprocess.SubprocessError):
         return []
     if r.returncode != 0:
