@@ -433,3 +433,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   their place: the kit adds each new library to the line itself, whole and none left out, as it adds the figures, whoever wrote the
   words. A reason is no longer cut, so it is read for secrets whole. 1 new test: its case of seven libraries fails on the code before,
   its case of a secret passes there, as those words named no library. Desk 76, deliveries 126, versions' change 18, all passed.
+- 2026-12-31 K2 and K4, the fifth review of that merge: 1 finding, real and fixed. A library's version is written with a v in the line, as
+  a bare one of four parts reads as a host's address and kept the whole line off the tracker. 1 test with such versions, failing on
+  the code before. Desk 76, all passed.

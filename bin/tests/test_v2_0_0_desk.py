@@ -794,10 +794,10 @@ class Progress(Desk):
         self.turn()
         new("gears", NOW + 1)
         self.turn(NOW + HOUR)
-        self.assertIn("the kit adds to the line: gears 1.0 (asked for by builders: The clock needs it)\n", self.says("jobs"))
+        self.assertIn("the kit adds to the line: gears v1.0 (asked for by builders: The clock needs it)\n", self.says("jobs"))
         self.turn(NOW + 2 * HOUR + MIN)
         self.assertEqual(len(self.far.lines), 1)
-        self.assertIn("New library: gears 1.0 (asked for by builders: The clock needs it).", self.far.lines[0])
+        self.assertIn("New library: gears v1.0 (asked for by builders: The clock needs it).", self.far.lines[0])
         self.turn(NOW + 25 * HOUR)
         self.assertNotIn("the kit adds to the line", self.says("jobs"))
 
@@ -816,13 +816,13 @@ class Progress(Desk):
                 os.makedirs(os.path.dirname(versions.news_path(self.config())), exist_ok=True)
                 with open(versions.news_path(self.config()), "a") as h:
                     for name in names:
-                        h.write(json.dumps({"t": start, "library": name, "version": "1.0", "by": "builders", "why": why, "order": "wo7-x", "rooms": []}) + "\n")
+                        h.write(json.dumps({"t": start, "library": name, "version": "4.10.0.84", "by": "builders", "why": why, "order": "wo7-x", "rooms": []}) + "\n")
                 self.turn(start + HOUR)
                 self.says("jobs", now=start + HOUR)
                 self.says("progress", "--text", "Nothing has moved today.", now=start + HOUR + MIN)
                 self.turn(start + HOUR + 2 * MIN)
                 if case == "many":
-                    self.assertEqual([n for n in names if n + " 1.0" not in self.far.lines[0]], [])
+                    self.assertEqual([n for n in names if n + " v4.10.0.84" not in self.far.lines[0]], [])
                 else:
                     self.assertEqual([l for l in self.far.lines if "velvet" in l], [])
 
@@ -836,7 +836,7 @@ class Progress(Desk):
         self.turn(NOW + 2 * HOUR + MIN, post=False)
         self.turn(NOW + 25 * HOUR, post=False)
         self.turn(NOW + 26 * HOUR + MIN)
-        self.assertEqual([("gears 1.0" in line) for line in self.far.lines], [True])
+        self.assertEqual([("gears v1.0" in line) for line in self.far.lines], [True])
 
     def test_a_line_that_waits_past_midnight_goes_out_yet(self):
         self.settings(rest='\n[desk]\nday_line = "23:30"\n')

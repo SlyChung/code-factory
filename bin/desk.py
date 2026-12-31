@@ -288,7 +288,7 @@ def _undone(rec, got):
 def _news(config):
     """The libraries new to the project's list (part 2): [(a name for each, what the owner is told of it)]."""
     import versions
-    return [("%s %s" % (n["order"], n["library"]), "%s %s (asked for by %s: %s)" % (
+    return [("%s %s" % (n["order"], n["library"]), "%s v%s (asked for by %s: %s)" % (           # v: a bare 4.10.0.84 reads as a host's address
         n["library"], n["version"], n.get("by") or "the owner", (_one_line(n.get("why")) or "no reason given").rstrip(" .")))
             for n in versions.news(config) if all(isinstance(n.get(k), str) for k in ("order", "library", "version"))]
 
