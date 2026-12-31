@@ -301,3 +301,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   1 new test, failed before.
 - 2026-12-31, K3 and K4, review 14: three findings, fixed. A folder that is a remote checks nothing out at a push, which could run a filter; the vault is
   written to but not woken under a shut gate; the sudoers file has the factory's name. 1 new test and 2 longer, all failed before.
+- 2026-12-31, K3 and K4, review 15: four findings, fixed. "Stood full" goes by what the picks go by; a failure belongs to the remote it was at; an install that
+  only renews the push helper is one; the scan reads a signed tag kept in a merge commit. 3 new tests and 1 longer, all failed before.

@@ -122,6 +122,18 @@ class WhatIsFound(P.Pushing):
             self.assertEqual(poke.called, not shut)
         self.assertEqual(len(self.letters()), 2)
 
+    def test_a_tag_merged_is_in_the_commit_whole(self):
+        self.to()
+        self.setup()
+        self.pushing.work(self.config(), P.NOW)
+        P.git(self.repo, "checkout", "-q", "-b", "side")
+        self.write(self.repo, {"side.txt": "x\n"})
+        self.commit(self.repo)
+        P.git(self.repo, "tag", "-a", "-m", "a line\n\nghp_" + "a1B2" * 9 + "\n-----BEGIN PGP SIGNATURE-----\n\nx\n-----END PGP SIGNATURE-----", "theirs")
+        P.git(self.repo, "checkout", "-q", "main")
+        P.git(self.repo, "merge", "-q", "--no-ff", "-m", "theirs", "theirs")
+        self.assertIn("the message of commit %s: a key" % self.main()[:12], self.pushing.work(self.config(), P.NOW + 1)[0][1])
+
     def test_what_is_scanned_is_what_goes(self):
         self.planted()
         blob = P.git(self.repo, "rev-parse", "HEAD:conf.py")

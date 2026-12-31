@@ -356,10 +356,12 @@ def _tell(config, name, found):
 
 
 def _settle(config):
-    """A space that owes nothing now (its branch put back to what was pushed) has no failure to show."""
+    """A space that owes nothing now (its branch put back to what was pushed) has no failure to show, and one whose remote is another now, or
+    gone, has none there yet."""
     state = read_state(config)
     owing = {n for n, _, _ in owed(config, state)}
-    over = [n for n, had in (state.get("spaces") or {}).items() if had.get("why") and n not in owing]
+    over = [n for n, had in (state.get("spaces") or {}).items() if had.get("why") and (
+        n not in owing or had.get("remote_tried") != config.spaces[n]["remote"])]
     for name in over:
         state["spaces"][name] = {k: v for k, v in state["spaces"][name].items() if k in ("remote", "pushed", "at", "tags")}
     if over:
@@ -452,6 +454,9 @@ def pushing_pass(config, now, start=None):
     import halt
     import merging
     RUNNING[:] = [p for p in RUNNING if p.poll() is None]
+    with only_one(config) as mine:
+        if mine:
+            _settle(config)
     state, out = read_state(config), []
     if not wanted(config) and not _kept_back(config):
         if not state.get("said") and os.path.exists(os.path.join(merging.folder(config), "merged.jsonl")):      # once: a factory works with none
@@ -459,10 +464,6 @@ def pushing_pass(config, now, start=None):
                        cause={"kind": "push once", "until": now + 86400})
             write_state(config, dict(state, said=now))
         return out
-    with only_one(config) as mine:
-        if mine:
-            _settle(config)
-    state = read_state(config)
     for which, red, what in lines(config, now, state):
         floor.find(config, "push " + which, what, now, cause={"kind": "push red" if red else "push", "of": which})
     if not halt.door(config) and due(config, now, state):

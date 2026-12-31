@@ -215,6 +215,19 @@ class ThePush(Pushing):
         git(self.repo, "branch", "-m", "master", "main")
         self.assertIn("pushed", self.pushing.work(self.config(), NOW + 26 * HOUR)[0][1])
 
+    def test_another_remote_has_no_failure_of_the_last_one_s(self):
+        self.to()
+        self.setup()
+        with mock.patch.object(self.pushing, "through_helper", return_value=(None, "no way there")):
+            self.pushing.work(self.config(), NOW)
+            self.space("store", "builders", **self.more)
+            self.health(NOW + 30 * HOUR)
+            self.to()
+            self.assertEqual(self.health(NOW + 60 * HOUR), [], "taken out and put back: nothing was tried since")
+            self.pushing.work(self.config(), NOW + 60 * HOUR)
+            self.to(self.remote + "-2")
+            self.assertFalse([w for _, w in self.health(NOW + 90 * HOUR) if "no way there" in w])
+
     def test_an_order_begun_in_the_space_s_own_folder_is_waited_for(self):
         self.space("store", "builders", **dict(self.more, own_copies=False))
         oid = self.picked()

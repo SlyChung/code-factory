@@ -288,8 +288,8 @@ def _scan_in(where, before, after, since, shapes, allows, top, libraries=True):
     for sha in said.stdout.split():
         if "commit/" + sha[:12] in allows:
             continue
-        text = _cat(where, "commit", sha, stdin=subprocess.DEVNULL).partition(b"\n\n")[2]           # what it says, not whose it is
-        if shapes.search(text):
+        head, _, text = _cat(where, "commit", sha, stdin=subprocess.DEVNULL).partition(b"\n\n")           # what it says, not whose it is
+        if shapes.search(text) or any(shapes.search(t) for t in re.findall(rb"(?m)^mergetag .*(?:\n .*)*", head)):      # a tag merged is in it whole
             out.append(("the message of commit %s%s" % (sha[:12], " in " + top.rstrip("/") if top else ""), "a key, or a value of one of the factory's secret files"))
     for path, blob, size, sha in blobs:
         if _allowed(top + path, allows):
@@ -1017,12 +1017,14 @@ def _takes_one(rec, x):
 
 
 def _full(config, rec, now):
-    """Write down each space that holds as many orders, from pick to merge, as it takes, when it comes to and when it no longer does."""
-    held = {}
+    """Write down each space that holds as many orders, from pick to merge, as it takes, when it comes to and when it no longer does: as
+    many as places.clash goes by, the least that one of them says."""
+    held, red = {}, {}
     for o in rec.orders.values():
         if o.get("copy") and o.get("status") in ("picked", "reported", "confirmed"):
-            held[o["copy"]["space"]] = held.get(o["copy"]["space"], 0) + 1
-    full = sorted(n for n, k in held.items() if n in config.spaces and k >= config.spaces[n]["orders_at_once"])
+            held.setdefault(o["copy"]["space"], []).append(o["copy"].get("at_once") or 1)
+            red[o["copy"]["space"]] = red.get(o["copy"]["space"], 0) + (o["status"] == "confirmed" and bool((o.get("merge") or {}).get("red")))
+    full = sorted(n for n, most in held.items() if n in config.spaces and len(most) - red[n] + min(red[n], min(most) - 1) >= min(most))
     at = os.path.join(folder(config), "spaces.full")          # a name no space's own state can have
     was = []
     with contextlib.suppress(OSError, ValueError), open(at, encoding="utf-8") as h:

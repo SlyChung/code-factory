@@ -78,6 +78,13 @@ class TwoAtOnce(Space):
             {"t": NOW + 70, "what": "back", "space": "store", "order": b, "kind": "conflict", "stuck": False},
             {"t": NOW + 71, "what": "full", "space": "store", "on": False}])
 
+    def test_full_is_as_the_orders_there_say_and_not_the_setting_since(self):
+        self.picked("one-thing"), self.picked("another-thing")
+        for n in (2, 3, 1):
+            self.space("store", "builders", **dict(self.more, orders_at_once=n))
+            self.merging.merging_pass(self.config(), NOW + n, start=lambda *x: None)
+        self.assertEqual([f["on"] for f in self.figures()], [True], "two were its most when they were picked, and it takes no third")
+
     def test_a_space_named_full_keeps_its_own_state(self):
         self.picked("one-thing"), self.picked("another-thing")
         self.space("full", "builders", **self.more)

@@ -1632,7 +1632,7 @@ def apply_release(argv, ctx, config):
     wayback.step("pages")
     # V20 (K1): the installed release applied again with nothing due changes nothing, the record included
     idle = (not upgrade and not older and not changes and not pages and not (
-        pin_due or dispatcher_due or registry_due or settings_due or seal_due or trigger_due or hooks_moved)
+        pin_due or dispatcher_due or registry_due or settings_due or seal_due or trigger_due or hooks_moved or helper is not None)
         and not any(st["state"] == "toml" for st in plan_settings))
     # v15.3 (K1): the install is pending until a read-back passes; only then does the record take its line
     if idle:

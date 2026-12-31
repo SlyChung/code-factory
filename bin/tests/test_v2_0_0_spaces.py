@@ -48,10 +48,10 @@ class Table(Wd.Board):
         at = lambda rel: os.path.join(os.path.realpath(self.root), rel)  # noqa: E731
         self.assertEqual(self.config().spaces["store"], {"room": "builders", "dir": at("builders/store"), "branch": "main", "test": None,
                                                          "orders_at_once": 2, "strict": [], "own_copies": None, "source": None,
-                                                         "relies_on": [], "scan_allows": []})
+                                                         "relies_on": [], "scan_allows": [], "remote": None})
         self.assertEqual(self.config().spaces["parts"], {"room": "builders", "dir": at(NESTED), "branch": "release/2", "test": "make check",
                                                          "orders_at_once": 1, "strict": ["db/"], "own_copies": None, "source": None,
-                                                         "relies_on": [], "scan_allows": []})
+                                                         "relies_on": [], "scan_allows": [], "remote": None})
 
     def test_two_spaces_of_one_name(self):
         self.refused(table("parts-list", "builders") + table("parts_list", "readers"), "are one name to a reader")
