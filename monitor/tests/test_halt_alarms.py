@@ -145,8 +145,8 @@ class Floor(Halts):
                        "since": iso(NOON - 3600)},
                       {"order": "wo3", "task": "p1-t1-builders", "stage": "build", "waits_on": "gauges",
                        "since": iso(NOON - 90000)}],
-            "held": [], "waiting": [], "days": [], "trades_today": {},
-            "idle_free": [{"trade": "builders", "hours": 30, "free": "wo9"}],
+            "held": [], "waiting": [], "days": [], "rooms_today": {},
+            "idle_free": [{"room": "builders", "hours": 30, "free": "wo9"}],
             "findings": [{"tone": "red", "what": "builders not working: 3 told, no reply", "since": iso(NOON - 3000)},
                          {"tone": "amber", "what": "left a letter", "letter": "x.md", "since": iso(NOON - 3000)}],
             "board": {"for_owner": [{"order": "wo11", "agent": "gauges", "why": "held 30 h"},
@@ -164,7 +164,7 @@ class Floor(Halts):
         self.halted(NOON - 7200)
         f = self.floor()
         self.assertEqual([s.get("held", False) for s in f["stuck"]], [True, False])
-        self.assertTrue(f["idle_free"][0]["held"], "an idle trade while halted is the halt")
+        self.assertTrue(f["idle_free"][0]["held"], "an idle room while halted is the halt")
         self.assertTrue(f["board"]["for_owner"][0]["held"])
         self.assertEqual([x.get("held", False) for x in f["findings"]], [True, False], "only the red ones")
 

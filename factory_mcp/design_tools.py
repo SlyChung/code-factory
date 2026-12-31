@@ -5,7 +5,7 @@ delivers, or the owner's own on his dashboard.
   goal       one goal's state and, read from the unplanned board, what holds it from opening (v19.3, K9: the
              readiness check retired); its open questions, its gaps by kind
   unplanned  the unplanned board (v19.3, K3): every open gap and the kit check's rows, who has each and since when
-  plan       the phase as rows: each task, what it waits for, its rank and its trade; the review's operations
+  plan       the phase as rows: each task, what it waits for, its rank and its room; the review's operations
   questions  what is open, each as one packet; the provisional decisions to confirm; the gaps the owner has
 """
 import json
@@ -100,9 +100,9 @@ def plan(config, gid):
         orders = floor.orders(config)
     except Exception:
         orders = {}
-    trade_of = {}
+    room_of = {}
     for o in orders.values():
-        trade_of[o.get("task")] = o.get("trade")
+        room_of[o.get("task")] = o.get("room")
     rows = []
     for rel, path in rulings.notes(config, "Board/Tasks"):
         props, _ = rulings.front(rulings.read(path))
@@ -111,7 +111,7 @@ def plan(config, gid):
         tid = props.get("id") or os.path.splitext(os.path.basename(path))[0]
         rows.append({"id": tid, "title": _title(path), "state": props.get("state"), "rank": props.get("rank"),
                      "waits_for": [vaultnotes.board_id(w) for w in props.get("waits_for") or []],
-                     "component": props.get("component"), "trade": trade_of.get(tid),
+                     "component": props.get("component"), "room": room_of.get(tid),
                      "stream": None})          # a later release adds streams: the column is kept
     rows.sort(key=lambda r: (r["rank"] if isinstance(r["rank"], (int, float)) else 1e9, naming.sort_key(r["id"])))
     return {"goal": gid, "rows": rows, "operations": _review_operations(config, gid)}

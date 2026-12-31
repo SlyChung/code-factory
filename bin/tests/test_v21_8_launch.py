@@ -1142,7 +1142,7 @@ class ToldOnlyWhenStarted(Wd.Watched):
         self.assertFalse(floor.start_failed(self.config(), "readers", NOW + MIN))
 
 
-    def test_a_trade_whose_start_failed_is_absent_so_it_keeps_no_place(self):
+    def test_a_room_whose_start_failed_is_absent_so_it_keeps_no_place(self):
         import floor
         import theloop
         self.test_an_order_whose_start_failed_is_offered_again()
@@ -1343,7 +1343,7 @@ class TheAlarm(Wd.Watched):
 
 
     def test_one_alone_is_named_on_health(self):
-        # the eighth review: one trade whose claude ended between orders: too few for the alarm, and nothing said so
+        # the eighth review: one room whose claude ended between orders: too few for the alarm, and nothing said so
         import fleetagent
         import floor
         bare = {self.config().session("readers")}

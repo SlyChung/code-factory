@@ -145,7 +145,7 @@ class Copies(Space):
             with self.assertRaisesRegex(self.copies.Refused, "is not that user's"):
                 self.copies.ports(0)
 
-    def test_a_confirmed_order_fills_its_space_where_a_trade_has_one_order_at_a_time(self):
+    def test_a_confirmed_order_fills_its_space_where_a_room_has_one_order_at_a_time(self):
         import theloop
         self.space("store", "builders", test=TESTED, orders_at_once=1)
         a = self.picked("one-thing")
@@ -224,7 +224,7 @@ class Copies(Space):
         import theloop
         self.merging.merging_pass(self.config(), NOW, start=lambda *w: None)
         self.do("done", a, "--commit", git(self.at(a), "rev-parse", "HEAD"))
-        self.assertEqual(theloop.merging_ahead(self.board.load(self.vault), self.o(b)), a, "its trade is not told of it yet")
+        self.assertEqual(theloop.merging_ahead(self.board.load(self.vault), self.o(b)), a, "its room is not told of it yet")
         self.assertEqual(self.o(a)["copy"]["at_once"], 1)
         self.end(a)
         self.do("pick", b)

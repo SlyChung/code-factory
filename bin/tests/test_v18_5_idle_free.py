@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""v18.5 addendum (K12): the number that says whether it worked. Per trade, per day: the hours it sat idle while it had
+"""v18.5 addendum (K12): the number that says whether it worked. Per room, per day: the hours it sat idle while it had
 a free order, and the holds filed in an order's first hour against those filed later. Health shows one line for a
-trade idle more than floor.stall_hours with a free order.
+room idle more than floor.stall_hours with a free order.
 
     python3 -m unittest discover -s bin/tests -p 'test_v18_5_idle_free.py'
 """
@@ -33,13 +33,13 @@ class Figures(unittest.TestCase):
         self.t0 = t0
         entries = [
             {"kind": "move", "order": W1, "from": "issued", "to": "tests out", "t": t0},
-            {"kind": "issue", "order": W1, "task": "p1-t2-builders", "trade": "builders", "t": t0 - 60},
+            {"kind": "issue", "order": W1, "task": "p1-t2-builders", "room": "builders", "t": t0 - 60},
             {"kind": "held", "order": W1, "on": "owner", "t": t0 + 0.5 * H},          # in its first hour
             {"kind": "move", "order": W2, "from": "issued", "to": "tests out", "t": t0},
-            {"kind": "issue", "order": W2, "task": "p1-t3-builders", "trade": "builders", "t": t0 - 60},
+            {"kind": "issue", "order": W2, "task": "p1-t3-builders", "room": "builders", "t": t0 - 60},
             {"kind": "held", "order": W2, "on": "agent", "t": t0 + 3 * H},            # later
-            {"kind": "idle_free", "trade": "builders", "from": t0 + 1 * H, "to": t0 + 3.5 * H, "t": t0 + 3.5 * H},
-            {"kind": "idle_free", "trade": "readers", "from": t0 + 1 * H, "to": t0 + 2 * H, "t": t0 + 2 * H},
+            {"kind": "idle_free", "room": "builders", "from": t0 + 1 * H, "to": t0 + 3.5 * H, "t": t0 + 3.5 * H},
+            {"kind": "idle_free", "room": "readers", "from": t0 + 1 * H, "to": t0 + 2 * H, "t": t0 + 2 * H},
         ]
         with open(os.path.join(self.d, "floor.jsonl"), "w") as h:
             for e in entries:
@@ -49,7 +49,7 @@ class Figures(unittest.TestCase):
 
     def test_each_figure_from_a_sample_record(self):
         import floor
-        got = floor.trade_numbers_at(self.d, UTC, self.t0 + 6 * H)
+        got = floor.room_numbers_at(self.d, UTC, self.t0 + 6 * H)
         self.assertEqual(got["builders"]["2026-11-25"], {"idle_free_hours": 3.5, "holds_first_hour": 1, "holds_later": 1})
         self.assertEqual(got["readers"]["2026-11-25"], {"idle_free_hours": 1.0, "holds_first_hour": 0, "holds_later": 0})
 
@@ -58,14 +58,14 @@ class Figures(unittest.TestCase):
         got = floor.health_at(self.d, 24, UTC, self.t0 + 6 * H)
         self.assertEqual(got["idle_free"], [])
         got = floor.health_at(self.d, 24, UTC, self.t0 + 30 * H)
-        self.assertEqual(got["idle_free"], [{"trade": "builders", "free": W3, "hours": 25}])
+        self.assertEqual(got["idle_free"], [{"room": "builders", "free": W3, "hours": 25}])
 
 
 class TodayOnHealth(Figures):
-    def test_today_s_figures_per_trade(self):
+    def test_today_s_figures_per_room(self):
         import floor
         got = floor.health_at(self.d, 24, UTC, self.t0 + 6 * H)
-        self.assertEqual(got["trades_today"]["builders"], {"idle_free_hours": 3.5, "holds_first_hour": 1, "holds_later": 1})
+        self.assertEqual(got["rooms_today"]["builders"], {"idle_free_hours": 3.5, "holds_first_hour": 1, "holds_later": 1})
 
 
 class ThePass(HO.HeldOrders):
@@ -83,7 +83,7 @@ class ThePass(HO.HeldOrders):
             got = [json.loads(l) for l in h if '"idle_free"' in l]
         # v19 (K1): from the first pass that saw it idle after a call; the floor pass inside first_order_out saw no
         # lane at all, a session starting, which is no longer counted
-        self.assertEqual([(e["trade"], e["from"], e["to"]) for e in got], [("builders", NOW + H, NOW + 3 * H)],
+        self.assertEqual([(e["room"], e["from"], e["to"]) for e in got], [("builders", NOW + H, NOW + 3 * H)],
                          "from the first pass that saw it")
 
     def test_no_free_order_no_time(self):

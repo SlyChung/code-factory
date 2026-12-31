@@ -2,8 +2,8 @@
 """v18 (K1, items 6 and 7): the watcher's first two passes on the first factory's mail, after `factory up`.
 
 The mail as the first factory has it on the day it installs v18 (counts and shapes only; every name invented): one
-trade with 41 unread letters two to three weeks old; v17's watch record on disk with 40 of them marked stuck six days
-ago, and no started.json (v17's watcher never wrote one; it has been off since); an idle trade with old notices; five
+room with 41 unread letters two to three weeks old; v17's watch record on disk with 40 of them marked stuck six days
+ago, and no started.json (v17's watcher never wrote one; it has been off since); an idle room with old notices; five
 letters waiting in `issues`; a `_frozen/` folder; the run queue without `withdrawn/`. Every session has just started:
 each lane is fresh, its context new. Then one turn of the watcher's loop, in its order (fresh, runs, mail, open,
 morning), and a second an hour later by the test's clock.
@@ -21,7 +21,7 @@ import test_fleetwatch as W  # noqa: E402
 
 NOW = W.NOW
 DAY = 86400.0
-TRADES = ["builders", "readers", "carvers", "weavers", "smiths", "tanners"]
+ROOMS = ["builders", "readers", "carvers", "weavers", "smiths", "tanners"]
 EXTRA = """
 [agents.inspector]
 type = "inspector"
@@ -30,7 +30,7 @@ dir = "inspector"
 [agents.wright]
 type = "millwright"
 dir = "wright"
-""" + "".join('\n[agents.%s]\ntype = "trade"\ndir = "%s"\ncontext = 150000\n' % (t, t) for t in TRADES[2:])
+""" + "".join('\n[agents.%s]\ntype = "room"\ndir = "%s"\ncontext = 150000\n' % (t, t) for t in ROOMS[2:])
 
 
 class FirstPasses(W.Watch):
@@ -38,14 +38,14 @@ class FirstPasses(W.Watch):
         super().setUp()
         self.write_config(EXTRA)
         for d in ["inspector", "wright", "mail/inspector", "mail/wright", "mail/issues", "mail/_frozen", "mail/runs"] + \
-                 TRADES[2:] + ["mail/%s" % t for t in TRADES[2:]]:
+                 ROOMS[2:] + ["mail/%s" % t for t in ROOMS[2:]]:
             os.makedirs(os.path.join(self.root, d), exist_ok=True)
         self.started(None)                    # v17's watcher wrote no started.json
         self.old = []
-        for i in range(41):                   # one trade's unread letters, two to three weeks old
+        for i in range(41):                   # one room's unread letters, two to three weeks old
             self.old.append(self.letter("builders", "step-%02d" % i, (14 + i % 8) * 24 * 60 + i,
                                         ask="a fix in your repo"))
-        for i in range(3):                    # an idle trade's old notices
+        for i in range(3):                    # an idle room's old notices
             self.letter("readers", "note-%d" % i, 10 * 24 * 60 + i, ask="awareness, no action")
         for i in range(5):                    # five letters waiting in issues
             self.letter("issues", "fault-%d" % i, 7 * 24 * 60 + i, sender="builders", ask="a fix in your repo")
@@ -111,7 +111,7 @@ class FirstPasses(W.Watch):
 
     def test_the_first_pass_and_the_second_an_hour_later_are_quiet(self):
         before = len(self.records())
-        got = self.turn(NOW, starting=TRADES)  # the trades' sessions still starting: no roll call, no alarm
+        got = self.turn(NOW, starting=ROOMS)  # the rooms' sessions still starting: no roll call, no alarm
         self.assert_quiet(got, before)
         self.assertEqual(got["morning"], [("wright", "poked: issues: 5 at the top, 0 waiting on the kit, the oldest 7 d")],
                          "(9) the morning pass wakes the millwright for issues")
@@ -150,7 +150,7 @@ class FirstPasses(W.Watch):
         return out
 
     def test_the_sweeps_as_dry_runs_list_what_they_would_file_and_change_nothing(self):
-        self.write_config(EXTRA.replace('[agents.carvers]\ntype = "trade"\n', '[agents.carvers]\ntype = "trade"\n'
+        self.write_config(EXTRA.replace('[agents.carvers]\ntype = "room"\n', '[agents.carvers]\ntype = "room"\n'
                                                                              'aliases = ["masons"]\n'))
         os.makedirs(os.path.join(self.root, "mail", "masons"))      # a mailbox under its old name beside the new one
         self.letter("masons", "under-the-old-name", 20 * 24 * 60, ask="a fix in your repo")
@@ -160,7 +160,7 @@ class FirstPasses(W.Watch):
         text = "\n".join(lines)
         self.assertIn("a dry run, nothing is moved", text)
         for i in range(3):
-            self.assertIn("note-%d" % i, text, "the idle trade's old notices, listed")
+            self.assertIn("note-%d" % i, text, "the idle room's old notices, listed")
         self.assertNotIn("step-0", text, "a letter that asks is never swept")
         lines = fleetmail.sweep(self.config(), apply=False, now=NOW, old_names=True)
         text = "\n".join(lines)

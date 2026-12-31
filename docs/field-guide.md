@@ -12,8 +12,8 @@ directory and its own mailbox. They coordinate by letters, not by sharing a cont
 | **Architect** | a design session (claude.ai, through the factory's MCP server) | Reads the factory, talks a goal through with you, and writes the change order you send the vault, with what must be true when it's done |
 | **Engineer** | the **vault** agent | Writes each decision into the spec, the finished system's manual, and answers the gaps the planner finds. Never reads the code |
 | **General contractor** | the **planner** | Started by the kit for one job a session: plans the spec into goals, tasks and requirements on the board, and writes each task's work orders, numbered by the kit, carrying its requirements word for word. What it cannot plan is a gap the vault answers. The kit then moves each order through its statuses, the tests first and the code after, and chases what stalls |
-| **Trades** | one agent per crew: the repositories it answers for, one or several | Build what they're sent through four subagents (test-maker, implementation, review, triage), answer each other's questions directly |
-| **Subagents** | started by a trade per brief | Write the tests, write the code, read, or triage a notice, and report back to their trade. No mailbox; never commit |
+| **Rooms** | one agent per crew: the repositories it answers for, one or several | Build what they're sent through four subagents (test-maker, implementation, review, triage), answer each other's questions directly |
+| **Subagents** | started by a room per brief | Write the tests, write the code, read, or triage a notice, and report back to their room. No mailbox; never commit |
 | **Inspector** | the inspector agent | Accepts the tests before any code, reruns them on every merge, and is the only one who can call a task done. **Never blocks a merge** |
 | **Maintenance** | the **millwright** | Called in for a job on the factory itself: installs a kit release, diagnoses a fault. Never on the project |
 | **Front desk** | the **desk**, where there is one | Tells you, on your own tracker, what waits on you and how it goes. Decides nothing |
@@ -26,11 +26,11 @@ The kit's `method/how-the-factory-works.md` is the rulebook every agent loads.
    You send it to `mail/vault/` as a change order.
 2. The vault writes it into the spec as a planned section, its requirements one testable sentence each.
 3. The kit starts the planner for the spec change: it puts a task on the board with those requirements and, as
-   the task nears opening, reads the code and writes the trade that owns `widgets` numbered work orders
+   the task nears opening, reads the code and writes the room that owns `widgets` numbered work orders
    carrying the requirements word for word.
-4. The trade's test-maker writes a tagged test per requirement, failing on today's code. The inspector
+4. The room's test-maker writes a tagged test per requirement, failing on today's code. The inspector
    accepts them, and only then does the kit release the code stage.
-5. The trade's implementation subagent writes the code until the frozen tests pass; the trade commits and
+5. The room's implementation subagent writes the code until the frozen tests pass; the room commits and
    reports the SHA.
 6. The inspector checks the tests are unchanged and passing, confirms the task done, and the vault marks the
    section built. You see it on the board, unless something needed you.
@@ -66,7 +66,7 @@ sender **pokes** the recipient: one line typed into its tmux session, so it read
 | Start or stop the agents, or see who's running | `factory up`, `down`, `status`, `attach <agent>` |
 | Read and run, or deny, what the agents asked you to run | `factory runs` (the console), `factory run <id>`, `factory deny <id> "<reason>"` |
 | Set up a new factory | `factory init` (it asks; `--yes` takes every default) |
-| Add or retire a trade | `factory new trade` from its folder, `factory retire <name>` |
+| Add or retire a room | `factory new room` from its folder, `factory retire <name>` |
 | Install a kit release (and the fence) | `factory apply kit vN`, later `factory verify` |
 | Install a repository's cron jobs or services | `factory apply <repo>` |
 | Make a new space, go back to the versions before, seal data | `factory repo-new`, `factory versions back`, `fleet-seal` |

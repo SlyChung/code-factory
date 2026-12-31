@@ -54,7 +54,7 @@ class Factory:
                 '[project]\nname = "Toy"\nroot = "%s"\n\n[owner]\nname = "Owner"\n\n'
                 '[layout]\nvault = "docs/vault"\ncorrespondence = "mail"\nbroadcast = "all"\ntools_dir = "tools"\n\n'
                 '[vault]\nrules_page = "rules.md"\n\n[gate]\n%s\n'
-                '[agents.builders]\ntype = "trade"\n\n[agents.orchestrator]\ntype = "orchestrator"\n%s'
+                '[agents.builders]\ntype = "room"\n\n[agents.orchestrator]\ntype = "orchestrator"\n%s'
                 % (self.root, gate, extra_toml))
 
     def letter(self, name, text, folder=None):
@@ -405,7 +405,7 @@ class TestNudge(DrainCase):
         return f.letter("%s-%s-a-question.md" % (day, sender), "**From:** %s\n**To:** owner\n**Asking for:** a reply\n" % sender,
                         folder=box)
 
-    def test_a_trade_that_writes_to_the_owner_is_nudged_once(self):
+    def test_a_room_that_writes_to_the_owner_is_nudged_once(self):
         f = self.factory(mail=False)
         path = self.owner_letter(f, AGENT)
         code, err = f.run()

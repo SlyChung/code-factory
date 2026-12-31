@@ -64,7 +64,7 @@ class Snapshot(Board):
 class Stuck(Board):
     def stale_parcels(self):
         long_ago = datetime.datetime.fromtimestamp(NOON - 600, TZ).isoformat()
-        self.agents = [{"name": "parcels", "kind": "trade", "state": "working", "last_update": long_ago}]
+        self.agents = [{"name": "parcels", "kind": "room", "state": "working", "last_update": long_ago}]
 
     def stuck_rows(self, rows):
         return [r for r in rows if r["holds"] and r["holds"][0]["kind"] in ("loop", "stale")]
@@ -135,7 +135,7 @@ class SinceTheLedger(Toy):
         if spend_day is not None:
             for i, d in ((0, spend_day), (1000, spend_day + 0.1)):
                 store.observe("tool_call", {"id": "builders", "t": iso(T0 + d * DAY), "tool": "Edit", "activity": "code"})
-                store.observe("agent", {"id": "builders", "kind": "trade", "model": "Sonnet", "state": "working",
+                store.observe("agent", {"id": "builders", "kind": "room", "model": "Sonnet", "state": "working",
                                         "last_update": iso(T0 + d * DAY), "tokens": {"input": i, "output": 0}})
         src = ES.EfficiencySource(vault=self.vault, mail=self.mail, runs=os.path.join(self.mail, "runs"), roster=self.roster,
                                   owner="amelia", crew={self.store: "builders"}, kit=self.kit, tz=UTC, store=store,

@@ -188,6 +188,37 @@ and work that was denied was already on the branch.
 | When Health names a key about to end | `bin/pushing.py`, `KEY_DAYS` | its last 7 days |
 | The ports of an order's tests | `bin/copies.py`, `FIRST_PORT`, `PORTS` | from 21000, 20 each |
 
+### Rooms (part 4, K1)
+
+The old trades each followed one recipe, whatever the job was: scout, test-maker, implementation, review.
+
+- **The agent type is `room`, in place of `trade`,** everywhere: the settings, the pages, the commands, the screens. Nothing answers to the
+  old name, as v2.0.0 is only ever a fresh install. A room holds one space or many.
+- **How an order is worked is the room's:** how many subagents, which kinds, in what order, on which model. The kit's seven are tools it may
+  use. Its settings allow any kind of subagent and refuse none.
+- **Its page is 877 words, from 1,495, with five rules.** `docs/build/v2.0.0/ROOM-RULES.md` lists every rule of the old page and where it
+  is now, or why it is gone.
+- **A room writes no code itself, and the write fence holds it:** in an order's copy its own session writes the pending list and nothing
+  else by hand; git and `factory table install` still work. A subagent is held to one order and one stage of it, so in an order of two
+  phases whoever wrote the tests is refused the code. **The fence reads a tool's path and a command's text, not what a script does.** In a
+  space with `own_copies` off, the page alone has the rule.
+
+### Short orders (part 4, K2)
+
+- **An order says what must be true when it is done, never how:** its requirements word for word, its space, what it waits on, its risk,
+  and the traps known there (`factory board add order --traps`). Its text and traps are 120 words at most, requirements apart.
+- **An order whose text or trap names a function or a line is refused, and so is a text that names a file.** The refusal says which word and
+  why. A trap may name a file. The words of the requirements it covers pass, whatever they quote.
+- **A function is known by its form** (`parse(x)`, "the function parse_row") **or by the space's code,** where a word written as code is what
+  a function or class there is called. A function named as an ordinary word is not seen.
+
+**Defaults one edit can undo**
+
+| What | Where | Default |
+| --- | --- | --- |
+| The words an order's text and traps may run to, together | `board.order_words` | 120 |
+| What a room's session may write in a copy | `hooks/order_copies.py`, `PENDING` | the pending list |
+
 ### Substantial completion
 
 From the owner's brief of 2026-12-23

@@ -6,7 +6,7 @@
              as .claude/agents/)
   one place  each skill is rendered from its method page (bin/kitskills.py): the page holds the procedure, the skill is
              its copy, and a test fails when the committed skill is not what the page renders
-  the two    gap-hunt (vault; the second reader starts with it), from method/gap-hunt.md's steps; tests-stage (trade; the
+  the two    gap-hunt (vault; the second reader starts with it), from method/gap-hunt.md's steps; tests-stage (room; the
              test-maker starts with it), from method/testing.md's tests stage and pending list
   limits     a skill under 1,200 words; a description under 200 characters that names when to use it
 
@@ -22,7 +22,7 @@ import test_fleetmodels as M  # noqa: E402
 BIN = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KIT = os.path.dirname(BIN)
 sys.path[:0] = [BIN, os.path.join(KIT, "hooks")]
-SKILLS = (("vault", "gap-hunt"), ("trade", "tests-stage"))
+SKILLS = (("vault", "gap-hunt"), ("room", "tests-stage"))
 
 
 def skill_path(kind, name):
@@ -59,7 +59,7 @@ class TheTwo(unittest.TestCase):
             self.assertRegex(text, r"(?m)^%d\. \*\*" % n)
 
     def test_tests_stage_holds_what_the_inspector_refuses(self):
-        text = " ".join(read(skill_path("trade", "tests-stage")).replace("**", "").split())
+        text = " ".join(read(skill_path("room", "tests-stage")).replace("**", "").split())
         for needle in ("tagged", "pending-requirements.txt", "covering existing behaviour", "retire",
                        "pins more than its requirement", "untagged", "contradicts its own assertion"):
             with self.subTest(needle=needle):
@@ -73,8 +73,8 @@ class TheTwo(unittest.TestCase):
 
     def test_each_subagent_names_its_skill(self):
         # v19.3 (K5): the vault's second-reader, which named gap-hunt, left the vault; the planner's reads alone and
-        # loads no skill, and the vault keeps gap-hunt for itself (test_skills_by_type). The trade's pair stands.
-        for kind, sub, skill in (("trade", "test-maker", "tests-stage"),):
+        # loads no skill, and the vault keeps gap-hunt for itself (test_skills_by_type). The room's pair stands.
+        for kind, sub, skill in (("room", "test-maker", "tests-stage"),):
             text = read(os.path.join(KIT, "agents", kind, sub + ".md"))
             head = text.split("---\n", 2)[1]
             with self.subTest(sub=sub):
@@ -84,7 +84,7 @@ class TheTwo(unittest.TestCase):
         import factory_config
         forms = factory_config.FORMS_BY_TYPE      # v19.4: an agent is installed with its type's forms too
         self.assertEqual(factory_config.skills_of("vault"), ("gap-hunt",) + forms["vault"])
-        self.assertEqual(factory_config.skills_of("trade"), ("tests-stage",) + forms["trade"])
+        self.assertEqual(factory_config.skills_of("room"), ("tests-stage",) + forms["room"])
         self.assertEqual(factory_config.skills_of("inspector"),          # v19.4 (K2): its three, from inspection.md
                          ("inspect-a-tests-order", "inspect-a-code-order", "work-a-merge") + forms["inspector"])
 
@@ -98,7 +98,7 @@ class Installed(unittest.TestCase):
 
     def test_installed_for_its_type_and_no_other(self):
         self.assertEqual(read(self.installed("vault", "gap-hunt")), read(skill_path("vault", "gap-hunt")))
-        self.assertEqual(read(self.installed("builders", "tests-stage")), read(skill_path("trade", "tests-stage")))
+        self.assertEqual(read(self.installed("builders", "tests-stage")), read(skill_path("room", "tests-stage")))
         self.assertFalse(os.path.exists(self.installed("builders", "gap-hunt")))
         self.assertFalse(os.path.exists(self.installed("vault", "tests-stage")))
         import factory_config                     # v19.4 (K2): the inspector has its own now, and no other type's

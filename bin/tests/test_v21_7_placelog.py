@@ -20,7 +20,7 @@ UTC = datetime.timezone.utc
 
 
 class Log(V.Several):
-    """builders, masons, smiths and readers are the toy's trades. The watcher's turn here is a real places.step whose
+    """builders, masons, smiths and readers are the toy's rooms. The watcher's turn here is a real places.step whose
     landing is the test's."""
     board_set = "extra_places_max = 8\ninspector_rulings = 4\n"      # v22.2 (K2): the owner's cap, no default now
 
@@ -75,7 +75,7 @@ class Log(V.Several):
         return self.log.view(self.config(), board.load(self.vault), now)
 
     def rows(self, now, stem="builders"):
-        return next((t["rows"] for t in self.view(now)["trades"] if t["agent"] == stem), [])
+        return next((t["rows"] for t in self.view(now)["rooms"] if t["agent"] == stem), [])
 
     def take(self, oid, at, stem="builders"):
         self.board.pick(self.vault, oid, stem, at)
@@ -114,7 +114,7 @@ class TheScreen(Log):
     def test_the_mock_up_s_five_counts_and_the_last_four_add_up_to_the_first(self):
         work, lent, ready, behind = self.the_mock_up()
         v = self.view(NOW)
-        c, own = v["counts"], len(self.places.trades(self.config()))
+        c, own = v["counts"], len(self.places.rooms(self.config()))
         self.assertEqual((c["open"], c["own"], c["extra"]), (own + 8, own, 8))
         self.assertEqual((c["working"], c["lent"], c["could"]), (1, 1, 4))
         self.assertEqual(c["free"], own - 1 + 3)
@@ -171,7 +171,7 @@ class TheScreen(Log):
         self.pass_(NOW + 60 * MIN, extra=0)
         r = self.rows(NOW + 60 * MIN)[1]
         self.assertEqual((r["word"], r["detail"]),
-                         ("No place free", "its trade's own place is held, and no extra place is open now"))
+                         ("No place free", "its room's own place is held, and no extra place is open now"))
         self.pass_(NOW + 62 * MIN, extra=1)
         row = self.rows(NOW + 62 * MIN)[1]
         self.assertEqual((row["order"], row["state"], row["stripe"]), (b, "could", False))
@@ -189,12 +189,12 @@ class TheScreen(Log):
         self.assertEqual([s["order"] for s in i["queue"]], orders[4:])
         self.assertEqual(i["longest_since"], NOW - 10 * MIN)
 
-    def test_trades_with_nothing_fold_and_a_trade_with_one_order_to_pick_does_not(self):
+    def test_rooms_with_nothing_fold_and_a_room_with_one_order_to_pick_does_not(self):
         self.order("alpha", "smiths")
         self.pass_(NOW)
         v = self.view(NOW)
-        self.assertEqual([t["agent"] for t in v["trades"]], ["smiths"])
-        rest = [t for t in self.places.trades(self.config()) if t != "smiths"]
+        self.assertEqual([t["agent"] for t in v["rooms"]], ["smiths"])
+        rest = [t for t in self.places.rooms(self.config()) if t != "smiths"]
         self.assertEqual(v["folded"], {"agents": rest, "free": len(rest)})
 
     def test_an_order_open_at_the_install_reads_not_measured_until_its_next_event(self):
@@ -228,9 +228,9 @@ class TheScreen(Log):
         self.assertEqual([(r["state"], r["word"]) for r in self.rows(NOW, "smiths")], [("waits", "Pace hold")])
         rec = self.board.load(self.vault)
         rec.orders[oid]["picked_at"] = NOW - 60 * MIN        # freed again: the hold lets it go on
-        got = [r for t in self.log.view(self.config(), rec, NOW)["trades"] if t["agent"] == "smiths" for r in t["rows"]]
+        got = [r for t in self.log.view(self.config(), rec, NOW)["rooms"] if t["agent"] == "smiths" for r in t["rows"]]
         self.assertEqual([(r["word"], r["detail"]) for r in got],
-                         [("Waits", "its trade can pick it now: the pace hold lets it go on")])
+                         [("Waits", "its room can pick it now: the pace hold lets it go on")])
         self.assertIn("holds to its pace", self.view(NOW)["why"])
         self.assertTrue(self.view(NOW)["holding"])
 
@@ -307,14 +307,14 @@ class TheScreen(Log):
         c = self.view(NOW + 11 * MIN)["counts"]
         self.assertEqual((c["could"], c["could_stripe"]), (0, False))
         v = self.view(NOW + 5 * MIN)              # and the halt is the reason, not the watcher; no place is to come
-        self.assertEqual([r["detail"] for t in v["trades"] for r in t["rows"]], ["the factory is halted"])
+        self.assertEqual([r["detail"] for t in v["rooms"] for r in t["rows"]], ["the factory is halted"])
         self.assertIsNone(v["next"])
 
     def test_while_nothing_is_matched_a_row_says_why(self):
         import fleetwatch
         self.order("alpha")
         self.pass_(NOW)
-        said = lambda m: [r["detail"] for t in self.view(NOW + m * MIN)["trades"] for r in t["rows"]]      # noqa: E731
+        said = lambda m: [r["detail"] for t in self.view(NOW + m * MIN)["rooms"] for r in t["rows"]]      # noqa: E731
         self.assertEqual(said(30), ["the watcher has not turned"])
         fleetwatch.places_stop(self.config(), NOW + MIN, "gate")
         fleetwatch.beat(self.config(), NOW + 2 * MIN, 60)
@@ -371,7 +371,7 @@ class NoCeiling(Log):
         self.order("beta", "smiths")
         self.pass_(NOW, extra=0)
         v = self.view(NOW)
-        c, own = v["counts"], len(self.places.trades(self.config()))
+        c, own = v["counts"], len(self.places.rooms(self.config()))
         self.assertEqual((v["ceiling"], c["open"], c["extra"], c["could"], c["free"]), (0, own, 0, 1, own - 1))
         self.assertEqual((v["pool"], v["why"], v["next"], v["inspector"]["limit"]), ([], None, None, 1))
 
@@ -390,7 +390,7 @@ class NoCeiling(Log):
         self.pass_(NOW, extra=0)
         r = next(r for r in self.rows(NOW) if r["order"] == second)
         self.assertEqual((r["state"], r["word"], r["detail"]),
-                         ("waits", "No place free", "its trade's own place is held, and extra places are off"))
+                         ("waits", "No place free", "its room's own place is held, and extra places are off"))
 
 
 class TheRecord(Log):
@@ -445,7 +445,7 @@ class TheRecord(Log):
         oid = self.followed()
         self.done(oid, NOW + 10 * MIN)
         self.board.rule(self.vault, oid, "deny", "it proves nothing", "inspector", NOW + 20 * MIN)
-        state = theloop.read_state(self.config())             # the denial's own line, typed to the trade
+        state = theloop.read_state(self.config())             # the denial's own line, typed to the room
         theloop.tell_said(state, "builders", [oid], NOW + 21 * MIN)
         theloop.write_state(self.config(), state)
         self.pass_(NOW + 22 * MIN)
@@ -513,7 +513,7 @@ class TheRecord(Log):
     def test_a_capacity_line_says_the_places_by_state_and_the_reading_they_came_from(self):
         self.followed()
         l = self.lines()[-1]
-        own = len(self.places.trades(self.config()))
+        own = len(self.places.rooms(self.config()))
         self.assertEqual(l["places"], {"working": 1, "lent": 0, "could": 0, "free": own + 7, "own": own, "extra": 8})
         self.assertEqual((l["held"], l["max"], l["target"], l["ruling"], l["holding"]),
                          ({"builders": {"working": 1, "lent": 0}}, 8, 8, 0, False))
@@ -878,21 +878,21 @@ class TheRecord(Log):
                          [("gate", NOW + 2 * MIN), ("halt", NOW + 61 * MIN)])
 
     def retire(self, now):
-        """The trade `smiths` leaves factory.toml, and the watcher takes it up."""
+        """The room `smiths` leaves factory.toml, and the watcher takes it up."""
         text = Wd.CONFIG + V.EXTRA + "\n[board]\n" + self.board_set
-        self.write_config(text.replace('[agents.smiths]\ntype = "trade"\ndir = "smiths"\n', ""))
+        self.write_config(text.replace('[agents.smiths]\ntype = "room"\ndir = "smiths"\n', ""))
         self.shipped.step(self.config(), now)
 
-    def test_a_retired_trade_s_order_gives_its_place_back_when_it_was_retired(self):
+    def test_a_retired_room_s_order_gives_its_place_back_when_it_was_retired(self):
         oid = self.order("alpha", "smiths")
         self.pass_(NOW)
         self.take(oid, NOW + MIN, "smiths")
         self.pass_(NOW + 2 * MIN)
         self.retire(NOW + 120 * MIN)
         e = self.events(oid)[-1]
-        self.assertEqual((e["event"], e["how"], e["t"]), ("released", "trade retired", NOW + 120 * MIN))
+        self.assertEqual((e["event"], e["how"], e["t"]), ("released", "room retired", NOW + 120 * MIN))
 
-    def test_a_trade_put_back_has_its_orders_own_times_and_no_event_of_today(self):
+    def test_a_room_put_back_has_its_orders_own_times_and_no_event_of_today(self):
         oid = self.order("alpha", "smiths")
         self.pass_(NOW)
         self.take(oid, NOW + MIN, "smiths")
@@ -917,7 +917,7 @@ class TheRecord(Log):
         self.assertEqual([((a - NOW) / MIN, (b - NOW) / MIN) for _, a, b in got], [(0, 4), (8, 10)])
         self.assertEqual([e["why"] for e in self.events() if e["event"] == "stopped"], ["fault"])
 
-    def test_the_trades_are_those_the_watcher_goes_by(self):
+    def test_the_rooms_are_those_the_watcher_goes_by(self):
         import board
         old = self.config()                       # the monitor's settings are its start's
         self.shipped.step(self.config(), NOW)
@@ -938,8 +938,8 @@ class TheRecord(Log):
         self.shipped.step(self.config(), NOW)
         rec = board.load(self.vault)
         new, was = self.log.view(self.config(), rec, NOW), self.log.view(old, rec, NOW)
-        self.assertEqual(was["trades"], new["trades"])
-        self.assertNotIn("score", json.dumps([r.get("score") for t in was["trades"] for r in t["rows"]]))
+        self.assertEqual(was["rooms"], new["rooms"])
+        self.assertNotIn("score", json.dumps([r.get("score") for t in was["rooms"] for r in t["rows"]]))
 
     def test_a_gate_shut_before_the_record_s_first_turn_is_named(self):
         import fleetwatch
@@ -998,7 +998,7 @@ class WithTheLoop(F.Fill):
         self.follow(NOW + (minutes + 1) * MIN)
         return [t / MIN for t in self.log.tell_to_pick(self.log.read_events(self.config()), 0)]
 
-    def test_with_extra_places_off_a_trade_that_is_down_could_fill_no_place(self):
+    def test_with_extra_places_off_a_room_that_is_down_could_fill_no_place(self):
         import board
         self.set_board("score = true\n")
         self.up.remove("smiths")
@@ -1009,8 +1009,8 @@ class WithTheLoop(F.Fill):
         self.assertNotIn(off, self.log.read_state(self.config())["could"])
         self.assertEqual(self.log.read_state(self.config())["ready"], {"masons": [on]})
         v = self.log.view(self.config(), board.load(self.vault), NOW + 6 * MIN)
-        row = next(r for t in v["trades"] if t["agent"] == "smiths" for r in t["rows"])
-        self.assertEqual((row["state"], row["word"]), ("waits", "Trade not taking orders"))
+        row = next(r for t in v["rooms"] if t["agent"] == "smiths" for r in t["rows"])
+        self.assertEqual((row["state"], row["word"]), ("waits", "Room not taking orders"))
 
     def test_an_order_added_to_an_offer_is_told_when_it_was_added(self):
         for m in (0, 2, 4):
@@ -1058,7 +1058,7 @@ class WithTheLoop(F.Fill):
         second = self.order("beta")
         self.turn_(2)
         state = theloop.read_state(self.config())
-        theloop.tell_said(state, "builders", [self.oid, second], NOW + 3 * MIN)      # an idle trade's line names both
+        theloop.tell_said(state, "builders", [self.oid, second], NOW + 3 * MIN)      # an idle room's line names both
         theloop.write_state(self.config(), state)
         self.follow(NOW + 4 * MIN)
         self.assertEqual((self.tells(), self.tells(second)), ([0], [2]))
@@ -1187,7 +1187,7 @@ class WithTheLoop(F.Fill):
         self.turn(NOW + 4 * MIN)
         self.assertIn(oid, theloop.read_state(self.config()).get("tells_ended") or {})
 
-    def test_the_clock_of_a_trade_that_picks_none_runs_on_behind_a_clear(self):
+    def test_the_clock_of_a_room_that_picks_none_runs_on_behind_a_clear(self):
         import theloop
         a, b = self.order("beta"), self.order("gamma")
         rec, state = self.board.load(self.vault), {}
@@ -1362,7 +1362,7 @@ class WithTheLoop(F.Fill):
         theloop.told_places(state, rec, "builders", [self.oid, other], "s0", NOW)
         self.assertEqual(state["tells_said"], [[NOW, "builders", other]])
 
-    def test_what_a_trade_was_told_ends_when_it_is_a_trade_no_longer(self):
+    def test_what_a_room_was_told_ends_when_it_is_a_room_no_longer(self):
         import theloop
         self.turn_(0)
         self.assertIn("builders", theloop.read_state(self.config())["places_told"])
@@ -1444,7 +1444,7 @@ class WithTheLoop(F.Fill):
         theloop.told_places(state, rec, "builders", [self.oid], "s1", NOW + 180 * MIN)
         self.assertEqual(state.get("tells_ended") or {}, {})
 
-    def test_what_leaves_an_inspector_s_list_takes_no_trade_s_offer_back(self):
+    def test_what_leaves_an_inspector_s_list_takes_no_room_s_offer_back(self):
         import theloop
         self.lane("inspector", last_call=NOW - 60 * MIN)
         for m in (0, 28, 30):                                # stopped long enough to be told of what is on its list
@@ -1461,7 +1461,7 @@ class WithTheLoop(F.Fill):
         other = self.order("beta")
         self.board.pick(self.vault, other, "builders", NOW)
         rec = self.board.load(self.vault)
-        rec.orders[self.oid]["picked_at"] = NOW - 60 * MIN   # a hold lets it go on, but its trade's own place is held
+        rec.orders[self.oid]["picked_at"] = NOW - 60 * MIN   # a hold lets it go on, but its room's own place is held
         state = {}
         theloop.told_places(state, rec, "builders", [self.oid], "s1", NOW)
         theloop.offers_end(state, NOW + MIN, rec, held=True)
@@ -1616,8 +1616,8 @@ class AnyPastHour(unittest.TestCase):
         self.assertEqual(by, {"working": 24.0, "lent": 12.0, "could": 24.0, "free": 120.0})
         for k in self.log.STATES:
             self.assertAlmostEqual(by[k], sum(l["places"][k] for l in self.made_up()) / 6.0, places=2)
-        trade = [r for r in hours if r[1] == "weavers"]
-        self.assertEqual(round(sum(r[3] for r in trade), 3), 24.0)
+        room = [r for r in hours if r[1] == "weavers"]
+        self.assertEqual(round(sum(r[3] for r in room), 3), 24.0)
         self.assertEqual(round(sum(r[7] for r in hours if r[1] == "inspector"), 3), 12.0)
         day = self.log.hour_rows(self.made_up(), self.DAY, self.DAY + 86400, UTC, unit=86400, until=self.DAY + 86400)
         self.assertEqual(day[0][2], 24 + 12 + 24 + 120)

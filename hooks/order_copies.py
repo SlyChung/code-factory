@@ -119,12 +119,16 @@ def works_in_place(config, space, agent):
     return False
 
 
+PENDING = "pending-requirements.txt"      # a space's list of requirements whose tests have no code yet (testing/factory_req.py)
+
+
 def pins(config):
     return os.path.join(config.at_root(config.layout["tools_dir"]), "copies", "by-agent")
 
 
 def pinned(config, sub, name):
-    """The copy a subagent works in: the first it wrote to, kept in <tools_dir>/copies/by-agent/<its id>. name: the one it would write to now."""
+    """The copy a subagent works in: the first it wrote to, kept in <tools_dir>/copies/by-agent/<its id>. name: the one it would write to now
+    (`<order>#<phase>` for an order in two phases)."""
     folder = pins(config)
     at = os.path.join(folder, "".join(c for c in str(sub) if c.isalnum() or c in "-_")[:80] or "none")
     try:

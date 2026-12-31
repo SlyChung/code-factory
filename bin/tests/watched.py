@@ -25,7 +25,7 @@ standins.use()               # v22.1 (K2): the stand-in tmux below answers in th
 
 NOW, MIN = L.NOW, L.MIN
 CONFIG = ('\n[agents.inspector]\ntype = "inspector"\ndir = "inspector"\n'      # test_v19_2_loop.Loop's
-          '\n[board.may]\ntrade = ["pick", "done", "stuck", "ask", "run", "wait", "idle"]\ninspector = ["rule"]\n')
+          '\n[board.may]\nroom = ["pick", "done", "stuck", "ask", "run", "wait", "idle"]\ninspector = ["rule"]\n')
 
 # v20.3 (K1): the one sender reads the input box back and waits for the new session after /clear. The stand-in shows an
 # empty box always, says nobody is attached, and stamps the new session (record.py's SessionStart stamp) when /clear is
@@ -200,7 +200,7 @@ class Watched(L.Loop):
         """An order the install converted while in flight: the floor's order at its stage, through the conversion's
         own mapping (board.record_orders), so it carries the stage and no kind. -> its number."""
         number = "wo%d" % n
-        fo = {"number": number, "trade": agent, "task": task, "stage": stage, "commits": dict(commits or {}),
+        fo = {"number": number, "room": agent, "task": task, "stage": stage, "commits": dict(commits or {}),
               "moved_at": NOW - 3600, "waits_on": []}
         rec = self.board.load(self.vault)
         orders, extra = self.board.record_orders({number: fo}, NOW - 3600, list(rec.tasks.values()))

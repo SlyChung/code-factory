@@ -1,5 +1,5 @@
 // The Efficiency screen (v15, K5): pure functions over the /api/efficiency document, and the screen's state (the agents'
-// table's sort and the trades opened). No DOM. Browser: window.EfficiencyLogic; node: module.exports.
+// table's sort and the rooms opened). No DOM. Browser: window.EfficiencyLogic; node: module.exports.
 (function () {
   "use strict";
   var SCALE = typeof module !== "undefined" && module.exports ? require("./scale-logic.js") : window.ScaleLogic;   // v17.11
@@ -231,7 +231,7 @@
       text: "Extra places allowed in " + n(allowedHours) + " of " + n(points.length) + ". The limit held work back in " +
         n(limit) + "; a lack of work left places unused in " + n(nowork) + ".", idle: idleClasses(hours, x) };
   }
-  // v21.2 (K3): the trade-hours in each idle class, an hour a point; an hour whose lines predate v21.2 is not measured
+  // v21.2 (K3): the room-hours in each idle class, an hour a point; an hour whose lines predate v21.2 is not measured
   // (never drawn as zero)
   var IDLE_WORDS = { "can pick": "could pick an order", "behind": "held behind another agent's order",
     "question": "held on a question or a run request", "no work": "no work" };
@@ -248,9 +248,9 @@
     });
     var r = function (v) { return Math.round(v * 10) / 10; };
     return { classes: classes, words: IDLE_WORDS, points: points, top: top, unmeasured: unmeasured,
-      text: points.length ? "Idle trade-hours: " + classes.map(function (k) { return IDLE_WORDS[k] + " " + r(sums[k]); }).join(
+      text: points.length ? "Idle room-hours: " + classes.map(function (k) { return IDLE_WORDS[k] + " " + r(sums[k]); }).join(
         ", ") + "." + (unmeasured ? " " + unmeasured + (unmeasured === 1 ? " hour" : " hours") + " before v21.2: not measured." : "")
-        : "Why trades sat idle is not measured yet: the record says it from v21.2." };
+        : "Why rooms sat idle is not measured yet: the record says it from v21.2." };
   }
   // v17.9 (K1): the agent's compactions and fresh starts over the window, beside its row; nothing when it had none
   function compactionsText(a) {

@@ -47,7 +47,7 @@ def toy_repo(root, name="clock"):
         h.write("\nmore\n")
     with open(os.path.join(repo, "tick.py"), "a") as h:
         h.write("y = 2\n")
-    git(repo, "commit", "-q", "-am", "a trade's commit touching CLAUDE.md and code", when="2026-10-11T09:00:00Z")
+    git(repo, "commit", "-q", "-am", "a room's commit touching CLAUDE.md and code", when="2026-10-11T09:00:00Z")
     with open(os.path.join(repo, "CLAUDE.md"), "a") as h:
         h.write("\nagain\n")
     git(repo, "commit", "-q", "-m", "rules: drop an obsolete ID", "--", "CLAUDE.md", when="2026-10-11T15:00:00Z")

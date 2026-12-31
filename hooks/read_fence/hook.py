@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-hook.py -- the factory's read hook: the vault reads no code, and a trade reads no overlay but its own (V5).
+hook.py -- the factory's read hook: the vault reads no code, and a room reads no overlay but its own (V5).
 
 stdin JSON: tool_name, tool_input, cwd. exit 0 allow, exit 2 refuse (reason on stderr); every failure is exit 2.
 The dispatcher runs it after the write fence has allowed a Read, Grep, Glob, LS or Bash call; it judges nothing else.
 
-- **The vault** never reads a repository in any trade's crew (each trade's dir and also_dirs): not a file in one, not a
+- **The vault** never reads a repository in any room's crew (each room's dir and also_dirs): not a file in one, not a
   folder that holds one (a plain listing of its names excepted), not a command run inside one. Its Bash is an allow-list
   of commands and of their options (VAULT_OPTIONS, GIT_OPTIONS, the find tests): anything not listed is refused, so no
   option runs a program, follows a link or reads a file named in its value; no assignment, no run-time value. What a
@@ -14,7 +14,7 @@ The dispatcher runs it after the write fence has allowed a Read, Grep, Glob, LS 
   own bin/factory, every path inside the vault (a relative one is the vault's, as the check reads it). And the
   commands its charter names (v19.4, C45): `factory board ...`, and `factory spec apply <change-order> [--dry-run]`,
   the change order a bare name or a path inside the mail folder.
-- **A trade** never reads another agent's overlay (<roots>/<stem>.md for any stem but its own), nor searches a folder
+- **A room** never reads another agent's overlay (<roots>/<stem>.md for any stem but its own), nor searches a folder
   that holds one, nor runs git against the vault's repository, whose history holds every overlay. A reading command
   given a word the hook cannot resolve is refused. Otherwise its Bash is read as the write fence reads it: the paths
   the text names. A script it runs can still open an overlay; that part is a charter rule.
@@ -25,7 +25,7 @@ The dispatcher runs it after the write fence has allowed a Read, Grep, Glob, LS 
   an unparsable command naming one is refused. Letter bodies addressed to others, and what a script it runs opens, stay
   its charter's.
 - **The inspector's own session** (v19.4, K2: a call with no agent_id, which the CLI gives every call made inside a
-  subagent) reads no file in a trade's crew, searches no folder that holds one, and runs no command in one or naming a
+  subagent) reads no file in a room's crew, searches no folder that holds one, and runs no command in one or naming a
   path in one (INSPECTOR_OWN), but a listing (`ls`, LS, Glob), `git` that reads what changed and never the code
   (GIT_META, but `git log`'s flags that print a commit's content: PRINTS_CODE) and the kit's own `factory`; command text it cannot read that names a crew is refused. Its subagents read
   and run as before. What a script opens without naming it is not seen: its charter carries that part.
@@ -64,9 +64,9 @@ import order_copies  # noqa: E402
 
 RULES = {
     "FAIL_CLOSED": "the read hook could not decide (bad stdin, settings, import, or a bug): it refuses",
-    "CODE_BLIND": "the vault reads no repository in any trade's crew: it learns what exists from the inspector and the trades",
+    "CODE_BLIND": "the vault reads no repository in any room's crew: it learns what exists from the inspector and the rooms",
     "VAULT_BASH": "the vault's Bash runs only the commands on its allowed list, with nothing computed at run time",
-    "OVERLAY": "a trade reads its own overlay and no other agent's",
+    "OVERLAY": "a room reads its own overlay and no other agent's",
     "OWNER_FILE": "the monitor's remembered devices (<tools_dir>/monitor/devices.json), its front door's secret (monitor.front_door_secret_file) and the watcher's records (<tools_dir>/watch/) are the owner's: no agent reads them",
     "MILLWRIGHT_READS": "the millwright reads nothing under project.data_dir, no session transcript (~/.claude/projects/) and no secret (the never-served names): its charter's limits, held by the hook (v17.4; fence.millwright_read_limits = false turns it off)",
     "HANDOFF": "an agent's handoff note (<agent dir>/.factory/handoff.md) is its own: no other agent reads it",
@@ -247,9 +247,9 @@ def file_operands(seen):
     return words if given else words[1:], prints, recurses
 
 
-# A trade's reading commands: given a word the hook cannot resolve (a variable, a substitution), they are refused, since
+# A room's reading commands: given a word the hook cannot resolve (a variable, a substitution), they are refused, since
 # what they would open cannot be seen (the v10 review). Other commands with such words pass, as the write fence lets them.
-TRADE_READERS = frozenset(("cat", "head", "tail", "less", "more", "grep", "egrep", "fgrep", "rg", "sed", "awk", "gawk",
+ROOM_READERS = frozenset(("cat", "head", "tail", "less", "more", "grep", "egrep", "fgrep", "rg", "sed", "awk", "gawk",
                            "cut", "sort", "uniq", "wc", "diff", "cmp", "comm", "cp", "tac", "nl", "od", "xxd", "hexdump",
                            "strings", "base64", "file", "paste", "join", "fold", "fmt", "column", "bat", "view"))
 
@@ -398,7 +398,7 @@ class Reader:
             raise ValueError("unknown agent %r (known: %s)" % (agent, ", ".join(sorted(config.agents))))
         self.config, self.agent, self.cwd, self.home, self.tmp = config, agent, cwd, home, tmp
         self.kind = config.agents[agent]["type"]
-        self.crews = sorted({os.path.realpath(config.at_root(d)) for a in config.agents.values() if a["type"] == "trade"
+        self.crews = sorted({os.path.realpath(config.at_root(d)) for a in config.agents.values() if a["type"] == "room"
                              for d in [a["dir"]] + a["also_dirs"]}
                             | ({order_copies.top(config)} if getattr(config, "spaces", None) else set()))      # v2.0.0 (part 3): each order's copy
         self.roots = os.path.realpath(config.roots)
@@ -471,11 +471,11 @@ class Reader:
                 # command given a folder may read every file below it (diff -r, cp -r, du, git diff --no-index)
                 for crew in self.crews:
                     if under(path, crew) or (under(crew, path) and (content or recursive)):
-                        raise Refusal("CODE_BLIND", "%s %s %s, a repository in a trade's crew" % (
+                        raise Refusal("CODE_BLIND", "%s %s %s, a repository in a room's crew" % (
                             path, "is in" if under(path, crew) else "holds", crew))
             elif self.kind == "inspector" and self.own and content and path not in self.exempt:
                 self.judge_inspector(path, recursive)
-            elif self.kind == "trade" and content:
+            elif self.kind == "room" and content:
                 for other in self.others:
                     if path == other or (recursive and under(other, path) and os.path.exists(other)):
                         raise Refusal("OVERLAY", "%s %s %s, another agent's overlay; read your own, %s.md, or search a "
@@ -487,7 +487,7 @@ class Reader:
         """v19.4 (K2): in its own session the inspector reads nothing in a crew, nor searches a folder holding one."""
         for crew in self.crews:
             if under(path, crew) or (recursive and under(crew, path)):
-                raise Refusal("INSPECTOR_OWN", "%s %s %s, a repository in a trade's crew: brief a subagent "
+                raise Refusal("INSPECTOR_OWN", "%s %s %s, a repository in a room's crew: brief a subagent "
                               "(the order-inspector; a merge's test-runner; method/inspection.md) and rule from what it "
                               "returns" % (path, "is in" if under(path, crew) else "holds", crew))
 
@@ -612,7 +612,7 @@ class Reader:
             if isinstance(pattern, str) and self.names_closed("%s %s" % (pattern, os.path.join(base, pattern))):
                 raise Refusal("OWNER_FILE", CLOSED)
             if self.kind != "vault":       # a name in a listing is not the file's text
-                return  # a trade may see an overlay's name; only its text is refused
+                return  # a room may see an overlay's name; only its text is refused
             if not isinstance(pattern, str) or not pattern:
                 raise Refusal("FAIL_CLOSED", "a Glob call carries no pattern")
             fixed = []
@@ -643,7 +643,7 @@ class Reader:
                 raise Refusal("DESK", "the command text could not be read (%s)" % problem)
             if self.kind == "inspector" and self.own and any(c in command for c in self.crews):
                 raise Refusal("INSPECTOR_OWN", "the command text could not be read (%s) and names a repository in a "
-                              "trade's crew: brief a subagent (test-runner, code-checker) instead" % problem)
+                              "room's crew: brief a subagent (test-runner, code-checker) instead" % problem)
             if any(os.path.basename(f) in command for f in self.owner_files) or self.near_watch(command):
                 raise Refusal("OWNER_FILE", "the command names an owner's record (the monitor's devices or its front "
                               "door's secret) and its text could not be read (%s)" % problem)
@@ -659,7 +659,7 @@ class Reader:
             if scan.unresolved or any(a.operation != "maybe_read" for a in scan.accesses) or not scan.commands:
                 raise Refusal("DESK", "the desk runs `factory desk` alone: no redirection, no pipe to a file, nothing worked out")
             return
-        if self.kind not in ("vault", "trade"):    # v16.4: the planner, the inspector, the millwright: only that file
+        if self.kind not in ("vault", "room"):    # v16.4: the planner, the inspector, the millwright: only that file
             if self.kind == "inspector" and self.own:
                 self.judge_inspector_bash(scan)
             self.judge_worked_out(scan, command)
@@ -676,7 +676,7 @@ class Reader:
                 raise Refusal("VAULT_BASH", "%s: %s" % (scan.unresolved[0].operation, scan.unresolved[0].note))
         else:
             for seen in scan.commands:
-                self.judge_trade_command(seen)
+                self.judge_room_command(seen)
             self.judge_worked_out(scan, command)
         for access in scan.accesses:
             content = access.operation in ("read", "search", "maybe_read")
@@ -734,7 +734,7 @@ class Reader:
         near = self.near_watch(command, [seen.cwd for seen in scan.commands])
         for seen in scan.commands:
             here = near or under(os.path.realpath(seen.cwd or self.cwd), self.watch)
-            if seen.name not in TRADE_READERS or not here:
+            if seen.name not in ROOM_READERS or not here:
                 continue
             words, _, recurses = file_operands(seen)
             if seen.expanded or seen.cwd is None and (words or recurses):
@@ -756,7 +756,7 @@ class Reader:
                     continue                            # rule's own line, as the vault's judge, never a TypeError;
                                                         # the review of #53: a value set there is refused, fail closed
                 raise Refusal("INSPECTOR_OWN", "`%s` runs in a directory the command text does not fix (a `cd` to a "
-                              "variable, `cd -`, `popd`), so whether it is in a trade's crew cannot be told: `cd` to a "
+                              "variable, `cd -`, `popd`), so whether it is in a room's crew cannot be told: `cd` to a "
                               "literal path, or name one, and the hook can judge it" % (seen.name or "an assignment"))
             values = [w.split("=", 1)[1] for w in list(seen.assignments) + [a for a in seen.args if isinstance(a, str)
                       and (seen.name in ("export", "env", "declare", "typeset", "local", "readonly") or
@@ -764,7 +764,7 @@ class Reader:
             crew = next((v for v in values if v and any(
                 under(os.path.realpath(os.path.join(seen.cwd, os.path.expanduser(v))), c) for c in self.crews)), None)
             if crew:                                    # the second review of #46 (2): GIT_DIR=<crew>/.git, --git-dir=
-                raise Refusal("INSPECTOR_OWN", "`%s` sets a value naming a repository in a trade's crew (%s): brief a "
+                raise Refusal("INSPECTOR_OWN", "`%s` sets a value naming a repository in a room's crew (%s): brief a "
                               "subagent (test-runner runs tests, code-checker reads code; method/inspection.md)" % (
                                   seen.name or "an assignment", crew))
             if seen.name in ("factory", "ls"):
@@ -785,7 +785,7 @@ class Reader:
                 under(c, os.path.realpath(os.path.join(seen.cwd, os.path.expanduser(a)))) for c in self.crews)
                 if a.startswith(("/", ".", "~")) or os.sep in a]
             if where or named:
-                raise Refusal("INSPECTOR_OWN", "`%s` %s a repository in a trade's crew (%s): brief a subagent "
+                raise Refusal("INSPECTOR_OWN", "`%s` %s a repository in a room's crew (%s): brief a subagent "
                               "(test-runner runs tests, code-checker reads code; method/inspection.md)" % (
                                   seen.name, "runs in" if where else "names", (where or named)[0]))
 
@@ -916,8 +916,8 @@ class Reader:
                 literal, real = self.resolve(value, base)
                 self.judge_path(literal, real, recursive=False)
 
-    def judge_trade_command(self, seen):
-        """A trade: no git against the vault's repository (its history holds every overlay), and no reading command given
+    def judge_room_command(self, seen):
+        """A room: no git against the vault's repository (its history holds every overlay), and no reading command given
         a word the hook cannot resolve."""
         if seen.name == "git":
             targets, args, i = [seen.cwd], seen.args, 0
@@ -942,7 +942,7 @@ class Reader:
                 if target and under(os.path.realpath(target), self.vault):
                     raise Refusal("OVERLAY", "git in the vault's repository (%s) reads its history, every overlay in it "
                                   "included; read the vault's pages as files" % target)
-        if seen.name in TRADE_READERS and seen.expanded:
+        if seen.name in ROOM_READERS and seen.expanded:
             raise Refusal("OVERLAY", "`%s` is given a word the read hook cannot resolve (a variable or a substitution), so "
                           "what it would open cannot be checked; name the file" % seen.name)
 

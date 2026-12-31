@@ -20,7 +20,7 @@ sys.path.insert(0, T.BIN)
 sys.path.insert(0, os.path.join(T.KIT, "hooks"))
 import fleetagent  # noqa: E402
 
-TYPES = ("vault", "planner", "inspector", "trade", "millwright")     # v19.3 (K1): the planner's where the orchestrator's was
+TYPES = ("vault", "planner", "inspector", "room", "millwright")     # v19.3 (K1): the planner's where the orchestrator's was
 
 
 class Rendered(unittest.TestCase):
@@ -108,28 +108,28 @@ class Verify(T.Kit):
         self.assertEqual(code, 0, out)
 
 
-class TradeWindowManifest(Verify):
-    """v16.7 (K1): upgrades/v16.7.toml gives each trade's settings the window factory.toml gives it today: 150,000 by
-    default, or the trade's own context when it names one (then already in place, and out of the window). Agents are
+class RoomWindowManifest(Verify):
+    """v16.7 (K1): upgrades/v16.7.toml gives each room's settings the window factory.toml gives it today: 150,000 by
+    default, or the room's own context when it names one (then already in place, and out of the window). Agents are
     named by type only."""
 
     def manifest(self):
         with open(os.path.join(T.HERE, "fixtures", "upgrades", "v2.16.7.toml")) as h:
             return h.read()
 
-    def test_the_manifest_names_trades_by_type_and_the_window_holds_only_those_not_in_place(self):
+    def test_the_manifest_names_rooms_by_type_and_the_window_holds_only_those_not_in_place(self):
         text = self.manifest()
-        self.assertIn('agents = "type:trade"', text)
+        self.assertIn('agents = "type:room"', text)
         self.assertNotIn("type:vault", text)
         with open(self.toml) as h:
             toml = h.read()
         with open(self.toml, "w") as h:                    # readers names its own window: in place already
-            h.write(toml.replace('[agents.readers]\ntype = "trade"\n', '[agents.readers]\ntype = "trade"\ncontext = 500000\n'))
+            h.write(toml.replace('[agents.readers]\ntype = "room"\n', '[agents.readers]\ntype = "room"\ncontext = 500000\n'))
         self.commit("v2.16.7", manifest=True, text=text)
         self.at_release("v2.1.0")
         self.do_the_changes()
         for stem in self.agents():
-            self.settings(stem, 500000)                    # what every trade had before v16.7
+            self.settings(stem, 500000)                    # what every room had before v16.7
         code, out = self.kit_cmd("v2.16.7", "--yes")
         self.assertEqual(code, 0, out)
         paths = [p for p in self.window()["paths"] if p.endswith("settings.json")]
@@ -188,7 +188,7 @@ class RecordFolded(Verify):
         with open(self.toml) as h:
             text = h.read()
         with open(self.toml, "w") as h:
-            h.write(text.replace('[agents.builders]\ntype = "trade"\n', '[agents.builders]\ntype = "trade"\ncontext = 300000\n'))
+            h.write(text.replace('[agents.builders]\ntype = "room"\n', '[agents.builders]\ntype = "room"\ncontext = 300000\n'))
         code, out = self.apply_settings()
         self.assertEqual(code, 0, out)
         self.assertNotIn("edited since the kit wrote them", out)

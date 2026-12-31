@@ -13,7 +13,7 @@ description: The question form: who answers, the question, where it stopped, you
 factory board ask <wo> --to <who> --question "<the question>" --where "<where it stopped>" [--default "<yours>"] [--choices "<one> | <another>"]
 ```
 
-- **To whoever owns the answer:** the vault for the spec, another trade for its code, the vault for anything only
+- **To whoever owns the answer:** the vault for the spec, another room for its code, the vault for anything only
   the owner decides.
 - **Give your default when you have one,** so the answer can be one word: yes.
 - The order is held; **stop: the kit clears your session.** You are told when it is free.

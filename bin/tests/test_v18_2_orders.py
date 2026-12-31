@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """v18.2 (K1): a record of every work order and its stage, kept by the kit outside the vault, where no agent writes.
 
-  numbers   one command, the orchestrator's (`factory order new <task> <trade>`), returns the next number, recorded
+  numbers   one command, the orchestrator's (`factory order new <task> <room>`), returns the next number, recorded
             against the task; numbers never repeat, even for two calls at once, and start after the highest the mail
             folder already holds
   stages    tests out, tests with the inspector, tests returned, code out, code done; an order is "issued" until its
@@ -31,7 +31,7 @@ class Orders(W.Watch):
         n = f.issue(self.config(), "p1-t2-builders", "builders")
         self.assertEqual(n, "p1-t2-wo1-work")
         o = f.orders(self.config())[n]
-        self.assertEqual((o["task"], o["trade"], o["stage"], o["waits_on"]), ("p1-t2-builders", "builders", "issued", "builders"))
+        self.assertEqual((o["task"], o["room"], o["stage"], o["waits_on"]), ("p1-t2-builders", "builders", "issued", "builders"))
         self.assertEqual(f.issue(self.config(), "p1-t2-builders", "readers"), "p1-t2-wo2-work")
 
     def test_numbers_start_after_the_highest_the_mail_already_holds(self):
@@ -81,7 +81,7 @@ class OwnersAlone(unittest.TestCase):
 
     def test_the_commands_are_in_factory_s_usage(self):
         import factorycli
-        self.assertIn("order new <task> <trade>", factorycli.USAGE)
+        self.assertIn("order new <task> <room>", factorycli.USAGE)
         self.assertIn("floor move <number> <stage>", factorycli.USAGE)
 
 

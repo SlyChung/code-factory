@@ -6,8 +6,8 @@
       an allow can't carve an exception out of a deny, so each other subagent is denied by name), and set the CLI's
       default subagent model (CLAUDE_CODE_SUBAGENT_MODEL) to sonnet as a ceiling for anything a rule misses;
       subagent_models takes the vault's two names; verify reports a definition whose model isn't factory.toml's
-  K2  a scout for the trades and the inspector: `scout` (haiku) reads, searches and runs, writes nothing; allowed to a
-      trade and to the inspector, installed, applied and verified as the trade's other four
+  K2  a scout for the rooms and the inspector: `scout` (haiku) reads, searches and runs, writes nothing; allowed to a
+      room and to the inspector, installed, applied and verified as the room's other four
 
 Checked against the CLI's documentation (sub-agents, permissions; Claude Code 2.1.328): the `model`, `tools` and
 `skills` frontmatter fields, `Agent(<name>)` rules, deny before allow, `Agent(fork)`, CLAUDE_CODE_SUBAGENT_MODEL.
@@ -52,7 +52,7 @@ class Definitions(unittest.TestCase):
                     self.assertRegex(text, r"(?i)never (decide|write)")
 
     def test_the_scout(self):
-        fm, text = front(os.path.join(KIT, "agents", "trade", "scout.md"))
+        fm, text = front(os.path.join(KIT, "agents", "room", "scout.md"))
         self.assertEqual((fm["name"], fm["model"]), ("scout", "haiku"))
         self.assertEqual([t.strip() for t in fm["tools"].split(",")], ["Read", "Grep", "Glob", "Bash"])
         for needle in ("finds the files", "reads the sections", "runs the tests", "paths", "lines", "counts", "failures"):
@@ -65,7 +65,7 @@ class Definitions(unittest.TestCase):
         self.assertEqual(factory_config.subagents_of("vault")[:1], ("reader",))   # v18.3: + two workers
         self.assertNotIn("second-reader", factory_config.subagents_of("vault"))   # v19.3 (K5): the planner's now
         self.assertIn("second-reader", factory_config.subagents_of("planner"))
-        self.assertIn("scout", factory_config.subagents_of("trade"))
+        self.assertIn("scout", factory_config.subagents_of("room"))
         self.assertEqual(factory_config.subagents_of("inspector")[:1], ("scout",))   # v19.4 (K1): + its three
         self.assertEqual(factory_config.subagents_of("orchestrator"), ())
 
@@ -102,8 +102,8 @@ class Installed(unittest.TestCase):
         self.assertFalse(os.path.exists(self.P("vault", ".claude", "agents", "second-reader.md")))
         self.assertTrue(os.path.isfile(os.path.join(self.planner_dir(), ".claude", "agents", "second-reader.md")))
 
-    def test_a_trade_and_the_inspector_get_the_scout(self):
-        self.assertIn("Agent(scout)", self.settings("builders")["permissions"]["allow"])
+    def test_a_room_and_the_inspector_get_the_scout(self):
+        self.assertIn("Agent", self.settings("builders")["permissions"]["allow"])      # v2.0.0 (part 4, K1): any kind
         self.assertTrue(os.path.isfile(self.P("builders", ".claude", "agents", "scout.md")))
         insp = self.config().agents["inspector"]["dir"]
         with open(os.path.join(self.config().at_root(insp), ".claude", "settings.json")) as h:
@@ -153,8 +153,8 @@ class Charters(unittest.TestCase):
             self.assertIn(needle, text)
         self.assertNotIn("second reader", text)
 
-    def test_the_trade_s_line(self):
-        n, text = self.words("trade")
+    def test_the_room_s_line(self):
+        n, text = self.words("room")
         self.assertLess(n, 1500)
         self.assertRegex(text, r"(?i)send the scout first")
         self.assertRegex(text, r"(?i)what it found.{0,80}(test-maker|brief)")

@@ -26,7 +26,7 @@ REMOVED = {
         "Grounds the top-ranked open task in the current phase, and writes and dispatches the work orders, numbered by "
         "the kit,",
         "Only it asks the kit for a work-order number.",
-        "Mail goes to the agent: a trade, the vault, the orchestrator.",
+        "Mail goes to the agent: a room, the vault, the orchestrator.",
     ),
     "method/spec-system.md": (
         "the orchestrator takes the open task with the lowest rank in the current phase.",
@@ -48,7 +48,7 @@ NOW = {
         "It sets a state only on a report.",
         "plans the board from the spec,",
         "Writes the goals, the tasks with their requirements, and each task's work orders, numbered by the kit,",
-        "Mail goes to the agent: a trade, the vault, the inspector.",
+        "Mail goes to the agent: a room, the vault, the inspector.",
     ),
     "method/spec-system.md": (
         "the planner writes the orders of the task nearing opening with the lowest rank in its phase.",

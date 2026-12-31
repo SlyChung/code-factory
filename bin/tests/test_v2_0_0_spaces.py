@@ -467,7 +467,7 @@ class Check(Wd.Board):
         self.assertEqual(self.unlisted(), [("builders/extra", "builders")])
 
     def test_a_repository_of_the_vault_or_of_another_agent_is_not_this_room_s(self):
-        self.write_config('\n[agents.menders]\ntype = "trade"\ndir = "builders/menders"\n')
+        self.write_config('\n[agents.menders]\ntype = "room"\ndir = "builders/menders"\n')
         W.make_repository(os.path.join(self.root, "builders", "menders", "saw"))
         self.assertEqual(self.unlisted(), [("builders/menders/saw", "menders")])
 

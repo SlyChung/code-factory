@@ -29,17 +29,17 @@ class Time(tb.Board):
         with open(os.path.join(self.floor, "floor.jsonl"), "w") as h:
             for e in ({"kind": "task", "task": "p1-t4-builders", "state": "open", "t": t0},
                       {"kind": "task", "task": "p1-t4-builders", "state": "claimed", "t": t0 + 2 * H},
-                      {"kind": "issue", "order": "wo11", "task": "p1-t4-builders", "trade": "builders", "t": t0 + 3 * H}):
+                      {"kind": "issue", "order": "wo11", "task": "p1-t4-builders", "room": "builders", "t": t0 + 3 * H}):
                 h.write(json.dumps(e) + "\n")
         doc = self.board()
         row = self.task(doc, "p1-t4-builders")
         self.assertEqual(row["time"]["hours"]["waiting"], 2.0)
         self.assertEqual(row["time"]["hours"]["grounding"], 1.0)
-        self.assertEqual(row["time"]["hours"]["trade"], 7.0)
-        self.assertEqual(row["time"]["text"], "waiting to start 2 h · grounding 1 h · with the trade 7 h")
+        self.assertEqual(row["time"]["hours"]["room"], 7.0)
+        self.assertEqual(row["time"]["text"], "waiting to start 2 h · grounding 1 h · with the room 7 h")
         self.assertIsNone(self.task(doc, "p1-t5-builders")["time"], "no line in the record")
         g = doc["goal"]["time"]
-        self.assertEqual((g["tasks"], g["hours"]["trade"]), (1, 7.0))
+        self.assertEqual((g["tasks"], g["hours"]["room"]), (1, 7.0))
         self.assertIn("not in the floor's record", g["text"])
 
     def test_no_record(self):

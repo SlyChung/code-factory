@@ -10,7 +10,7 @@ Each kind is a count, a median and a ninth decile of the finished spans, and the
   request to its run      the run numbers (first sight, <tools_dir>/fleet/run-numbers.jsonl) against the verdict's When
   question to its ruling  the vault's provisional decisions: made, then answered (v18.5, K2)
 
-Each kind also by agent (the trade, the reader, the one who replied, who filed the request, who ruled) and by goal (an
+Each kind also by agent (the room, the reader, the one who replied, who filed the request, who ruled) and by goal (an
 order's or a request's task's goal on the board, a ruling's question's), each group summing to its kind (the review of
 #40, item 2); and, for each task the floor has a line for, its hours by what it waited on (v18.5's timeline,
 bin/tasktime.py). The collector takes these at the moment it takes its other figures (monitor/collector/figures.py). Counts and times only.
@@ -63,25 +63,25 @@ def stats_of(kind, items, now):
 
 
 def order_items(log):
-    """[{kind, start, end, agent (the trade), task}]: each stay of an order in a stage; the stage it is at now is open
+    """[{kind, start, end, agent (the room), task}]: each stay of an order in a stage; the stage it is at now is open
     (end None) unless it is code done or withdrawn."""
-    at, trade, task, out = {}, {}, {}, []
+    at, room, task, out = {}, {}, {}, []
     for e in sorted((e for e in log if isinstance(e.get("t"), (int, float))), key=lambda e: e["t"]):
         order, kind = e.get("order"), e.get("kind")
         if not order:
             continue
         if kind == "issue":
             at[order] = ("issued", e["t"])
-            trade[order], task[order] = e.get("trade"), e.get("task")
+            room[order], task[order] = e.get("room"), e.get("task")
         elif kind in ("move", "place"):
             if order in at:
                 stage, since = at[order]
-                out.append({"kind": "order in %s" % stage, "start": since, "end": e["t"], "agent": trade.get(order),
+                out.append({"kind": "order in %s" % stage, "start": since, "end": e["t"], "agent": room.get(order),
                             "task": task.get(order)})
             at[order] = (e.get("to") or e.get("stage"), e["t"])
     for order, (stage, since) in at.items():
         if stage not in ("code done", "withdrawn"):
-            out.append({"kind": "order in %s" % stage, "start": since, "end": None, "agent": trade.get(order),
+            out.append({"kind": "order in %s" % stage, "start": since, "end": None, "agent": room.get(order),
                         "task": task.get(order)})
     return out
 
@@ -293,9 +293,9 @@ def series_of(items, written, log, goals, since):
                         since),
         "replies": hourly([(i["end"], 1, {"agent": i.get("agent")}) for i in done("letter to its reply")], ("agent",),
                           since),
-        "orders": hourly([(i["start"], 1, {"stage": i["kind"][len("order in "):], "trade": i.get("agent"),
+        "orders": hourly([(i["start"], 1, {"stage": i["kind"][len("order in "):], "room": i.get("agent"),
                                            "goal": i.get("goal")}) for i in items if i["kind"].startswith("order in ")],
-                         ("stage", "trade", "goal"), since),
+                         ("stage", "room", "goal"), since),
         "requests": hourly([(i["start"], 1, ag(i)) for i in items if i["kind"] == "request to its run"],
                            ("agent", "goal"), since),
         "runs": hourly([(i["end"], 1, ag(i)) for i in done("request to its run")], ("agent", "goal"), since),

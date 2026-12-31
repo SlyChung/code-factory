@@ -1,6 +1,6 @@
 #!/bin/sh
 # The code factory's housekeeping check for @SLUG@ (v19.4, K5). `factory apply` fills this in and installs it root-owned
-# as commit-msg beside the merge trigger, in the folder that is core.hooksPath of every repository in a trade's crew.
+# as commit-msg beside the merge trigger, in the folder that is core.hooksPath of every repository in a room's crew.
 # A housekeeping commit (its message starts "housekeeping"), and any commit while a housekeeping run is open in the
 # repository (`factory housekeep start` left its marker), is refused when it stages a test or a file that sets
 # behaviour by its path (a manifest, a lockfile, the CI's), when the run is past housekeeping.minutes, or, during a

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v17.7 (K4): `factory table install <file in the package> <destination>`, the trade's one way to install the file.
+"""v17.7 (K4): `factory table install <file in the package> <destination>`, the room's one way to install the file.
 
   copies     byte for byte, into a repository (the fence judges the destination in the caller's lanes)
   verifies   refuses a file whose `table` does not hash to its own source_digest, or that lacks a field (exit 1)
@@ -7,7 +7,7 @@
   records    each install in <tools_dir>/fleet/generated-files.jsonl: repository, path, file, source_page,
              source_version, source_digest, time; a new install to the same path adds a row, the history kept
   replaces   only an installed generated file; an ordinary file at the destination is refused, as is a folder
-  the trade  its charter's line: install with the command, unchanged; never edit one; a file that looks wrong is a
+  the room  its charter's line: install with the command, unchanged; never edit one; a file that looks wrong is a
              question to the vault (v19.3: the orchestrator retired)
 
     python3 -m unittest discover -s bin/tests -p 'test_v17_7_install.py'
@@ -168,9 +168,9 @@ class Install(InstallFixture):
         self.assertEqual(r.returncode, 0, r.stderr)
 
 
-class TheTradeCharter(unittest.TestCase):
-    def test_the_trade_s_line(self):
-        text = open(os.path.join(M.KIT, "agents", "trade", "charter.md")).read()
+class TheRoomCharter(unittest.TestCase):
+    def test_the_room_s_line(self):
+        text = open(os.path.join(M.KIT, "agents", "room", "charter.md")).read()
         flat = " ".join(text.replace("**", "").split())
         for needle in ("factory table install", "never edit one", "a question to the vault",
                        "method/generated-files.md"):

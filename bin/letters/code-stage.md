@@ -1,5 +1,5 @@
 **From:** factory
-**To:** {{trade}}
+**To:** {{room}}
 **Date:** {{date}}
 **Subject:** {{order}}: the code stage, the tests accepted at {{commit}}
 **Asking for:** a work package: the code stage

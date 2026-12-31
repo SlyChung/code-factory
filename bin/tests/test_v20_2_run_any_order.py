@@ -4,7 +4,7 @@
   mail      an agent holding a mail order (or an answer or issue order) files the owner's run with --task of a real
             task: the request names that task, links to the order and holds it, as any run does
   unknown   --task naming no task of the board is refused with one line, and nothing is written
-  none      a mail order's run with no --task is refused with one line naming the option (the console reads a trade's
+  none      a mail order's run with no --task is refused with one line naming the option (the console reads a room's
             request by its task); the millwright's issue order still files with none, by its letter
   task      a task order behaves as today, and --task naming another task than its own is refused
 

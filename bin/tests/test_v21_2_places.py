@@ -2,9 +2,9 @@
 """v21.2 (K2, K3): a place travels with its order, and the measure says why an agent is idle.
 
 K2  A work order holds one place from its pick to its verdict, never two: at the report the place is the inspector's to
-    rule with, at the verdict it goes back to the trade. The inspector rules up to board.inspector_rulings (4) reports
+    rule with, at the verdict it goes back to the room. The inspector rules up to board.inspector_rulings (4) reports
     at once, one to a repository, the longest waiting first; past that a report queues. No ceiling: as v20.6.
-K3  Every trade in exactly one class, in this order: working, waiting on a verdict, idle with an order it could pick,
+K3  Every room in exactly one class, in this order: working, waiting on a verdict, idle with an order it could pick,
     idle held behind another agent's order, idle held on a question or a run request, idle with no work.
 
     python3 -m unittest discover -s bin/tests -p 'test_v21_2_places.py'
@@ -40,7 +40,7 @@ class Travels(V.Several):
         self.board.report_done(self.vault, oid, "abc1234", {}, agent, t)
         return oid
 
-    def test_a_trade_s_two_reports_in_two_repositories_hold_one_extra_place(self):
+    def test_a_room_s_two_reports_in_two_repositories_hold_one_extra_place(self):
         self.give(3)
         self.reported_at("alpha", "smiths", NOW)
         self.reported_at("beta", "smiths", NOW)
@@ -121,7 +121,7 @@ class Travels(V.Several):
         rec = self.board.load(self.vault)
         words = self.places.holds(self.config(), rec, now=NOW)
         self.assertNotIn("reports", words)
-        self.assertIn("held by trades' second orders", words)
+        self.assertIn("held by rooms' second orders", words)
 
 
 class TheSubagentLimit(V.Several):
@@ -146,8 +146,8 @@ class WhyIdle(unittest.TestCase):
 
     def classes(self, b, **agents):
         import places
-        cfg = S.config(dict({"t": "trade", "o": "trade"}, **agents))
-        return places.trade_classes(cfg, b.rec)["t"]
+        cfg = S.config(dict({"t": "room", "o": "room"}, **agents))
+        return places.room_classes(cfg, b.rec)["t"]
 
     def test_one_board_for_each_class(self):
         b = S.Board()
@@ -207,10 +207,10 @@ class TheRecord(V.Several):
         self.reported_at("alpha", "readers", NOW)
         self.places.measure(self.config(), NOW + 5 * MIN, changed=True)
         line = self.places.read_lines(self.places.capacity_path(self.config()))[-1]
-        for k in ("trades", "lent", "queued", "longest_wait", "ready", "ready_idle"):
+        for k in ("rooms", "lent", "queued", "longest_wait", "ready", "ready_idle"):
             self.assertIn(k, line)
-        self.assertEqual(sorted(line["trades"]), ["builders", "masons", "readers", "smiths"])
-        self.assertEqual(line["trades"]["readers"], "verdict")
+        self.assertEqual(sorted(line["rooms"]), ["builders", "masons", "readers", "smiths"])
+        self.assertEqual(line["rooms"]["readers"], "verdict")
         self.assertEqual((line["lent"], line["longest_wait"]), (1, 5.0))
         self.assertEqual(sorted(line["ready"]), sorted(("finishes", "continues", "single", "starts")))
 

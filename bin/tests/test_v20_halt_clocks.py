@@ -56,7 +56,7 @@ CLOCKS = {
     "a goal held from opening": ("bin/floor.py", "openings_waits"),
     "the kit's own writes waiting": ("bin/floor.py", "apply_writes"),
     "the kit's check orders and states failing": ("bin/floor.py", "floor_pass"),
-    "a trade idle with a free order": ("bin/floor.py", "health_at"),
+    "a room idle with a free order": ("bin/floor.py", "health_at"),
     "the planner's daily retry": ("bin/floor.py", "planner_pass"),
     "the housekeeper's limit (at done, and on the loop's pass)": ("bin/housekeep.py", "past_time"),
     "the housekeeper's seven-day turn": ("bin/housekeep.py", "start"),
@@ -157,7 +157,7 @@ WALL = {
     ("bin/fleetwatch.py", "halt_pass", "now - h['t']"): "the halt's own grace, from the halt: no wait the halt holds",
     ("bin/fleetwatch.py", "main", "now - last_mail"): "the watcher's own spacing of its turns",
     ("bin/floor.py", "spec_jobs", "now - g['t']"): "commits settling before a spec job is made of them",
-    ("bin/floor.py", "trade_numbers_at", "now - st['since']"): "a measure of the past, for figures",
+    ("bin/floor.py", "room_numbers_at", "now - st['since']"): "a measure of the past, for figures",
     ("bin/halt.py", "resume_factory", "now - epoch(since)"): "the halt's own length, said at the resume",
     ("bin/mailclosed.py", "get", "now - self.at"): "a cache's age",
     ("bin/presence.py", "poke_agent", "now - last"): "the owner's poke, once a minute",
@@ -406,7 +406,7 @@ class Housekeeping(D.Halted):
         import housekeep
         config = self.config()
         repo = os.path.join(self.root, "builders")
-        runs = {repo: {"trade": "builders", "started": NOW, "head": "abc", "deadline": NOW + 30 * MIN,
+        runs = {repo: {"room": "builders", "started": NOW, "head": "abc", "deadline": NOW + 30 * MIN,
                        "outcome": "open", "returned": None, "ended": None}}
         os.makedirs(housekeep.open_dir(config), exist_ok=True)
         with open(os.path.join(housekeep.folder(config), "runs.json"), "w") as h:

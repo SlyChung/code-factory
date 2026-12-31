@@ -16,14 +16,14 @@ test('Lanes: the places lent and the reports queued, beside the places', () => {
     'Extra places 2 of 3 · 1 in use · 0 lent to the inspector · the week lands at 54.2 of 87');
 });
 
-test("Lanes: an idle trade's reason in words", () => {
+test("Lanes: an idle room's reason in words", () => {
   const w = { places: { max: 3, idle: { readers: "idle, held behind another agent's order" } } };
   assert.equal(W.idleReason(w, 'readers'), "Idle, held behind another agent's order");
   assert.equal(W.idleReason(w, 'builders'), null);
   assert.equal(W.idleReason({}, 'readers'), null);
 });
 
-test('Efficiency: trade-hours in each idle class, an hour of v21 lines not measured', () => {
+test('Efficiency: room-hours in each idle class, an hour of v21 lines not measured', () => {
   const h = 3600, t0 = Date.parse('2026-12-20T00:00:00Z') / 1000;
   const hours = [{ t: t0, allowed: 3, in_use: 0, classes: null },
     { t: t0 + h, allowed: 3, in_use: 1, classes: { 'can pick': 0, behind: 2, question: 1, 'no work': 0.5 } },
@@ -32,7 +32,7 @@ test('Efficiency: trade-hours in each idle class, an hour of v21 lines not measu
   assert.equal(c.idle.points.length, 2, 'the unmeasured hour is not drawn');
   assert.equal(c.idle.unmeasured, 1);
   assert.equal(c.idle.top, 2);
-  assert.equal(c.idle.text, "Idle trade-hours: could pick an order 1, held behind another agent's order 3, held on a " +
+  assert.equal(c.idle.text, "Idle room-hours: could pick an order 1, held behind another agent's order 3, held on a " +
     'question or a run request 1, no work 0.5. 1 hour before v21.2: not measured.');
   const none = E.capacity({ capacity: { hours: [hours[0]] } });
   assert.equal(none.idle.points.length, 0);

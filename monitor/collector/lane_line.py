@@ -2,7 +2,7 @@
 
 One line per agent, most specific first:
 
-  task, wo, stage   a trade's, the orchestrator's or the vault's active task at now (efficiency_records.task_at over
+  task, wo, stage   a room's, the orchestrator's or the vault's active task at now (efficiency_records.task_at over
                     the records' spans); the inspector's, the task of its newest conformance note on a task not done;
                     the task's newest order on the board (its last `orders:` entry); the stage, `tests` or `code`, from
                     the newest work package about the task in the agent's mailbox ("Asking for: a work package: the
@@ -33,7 +33,7 @@ import names as naming  # noqa: E402
 
 KEYS = ("task", "wo", "stage", "activity", "activity_since", "activity_last", "letter", "run", "idle_since", "fresh")
 FRESH_SECONDS = 3600.0          # v16.7 (K3): a lane restarted fresh within this long says so
-TASK_KINDS = ("trade", "orchestrator", "vault")
+TASK_KINDS = ("room", "orchestrator", "vault")
 IDLE_STATES = ("idle", "offline")       # the states "idle since" is said of
 LEDGER_SECONDS = 6 * 3600.0     # how far back the ledger is read for an agent's last active minute
 RUN_GAP = 5                     # minutes: a pause longer than this ends an activity's run

@@ -305,7 +305,7 @@ class ATaskGivenAwayWithItsOrders(S.VaultSpec):
         r = self.run_board("set", goal, "owner=readers", where="planner")
         self.assertIn("is no task", r.stdout + r.stderr)
 
-    def test_a_trade_s_task_is_in_a_space_of_its_room(self):
+    def test_a_room_s_task_is_in_a_space_of_its_room(self):
         self.order()
         goal = self.board._goal_of(self.board.load(self.vault).tasks["p1-t2-builders"])
         new = ("add", "task", goal, "Ship it", "--component", "store", "--owner")
@@ -336,13 +336,13 @@ class ATaskGivenAwayWithItsOrders(S.VaultSpec):
         self.assertIn("one task has one agent", r.stdout + r.stderr)
         self.assertNotIn("Traceback", r.stdout + r.stderr)
 
-    def test_only_a_trade_takes_a_task_with_orders_not_finished(self):
+    def test_only_a_room_takes_a_task_with_orders_not_finished(self):
         self.order()
         for who in ("planner", "inspector", self.conf_owner()):
             with self.subTest(who=who):
                 r = self.run_board("set", "t2", "owner=" + who, where="planner")
                 self.assertNotEqual(r.returncode, 0)
-                self.assertIn("%s cannot write there" % who, r.stdout + r.stderr)     # its space is in a trade's room
+                self.assertIn("%s cannot write there" % who, r.stdout + r.stderr)     # its space is in a room
         self.assertIn("p1-t2-builders", self.board.load(self.vault).tasks)
 
     def conf_owner(self):
@@ -428,7 +428,7 @@ class AStem(S.VaultSpec):
     def test_one_that_reads_as_a_number_is_refused_where_it_is_set(self):
         import factory_config
         self.assertIn("builders", factory_config.load(self.toml).agents)
-        self.write_config('\n[agents.r2]\ntype = "trade"\n')
+        self.write_config('\n[agents.r2]\ntype = "room"\n')
         with self.assertRaisesRegex(factory_config.ConfigError, "reads as a number"):
             factory_config.load(self.toml)
 

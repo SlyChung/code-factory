@@ -28,9 +28,9 @@ sys.path.insert(0, os.path.join(KIT, "factory_mcp"))
 import work_sample as WS  # noqa: E402
 
 NOW, H, DAY = WS.NOW, WS.H, WS.DAY
-AGENTS = [{"name": "builders", "type": "trade", "model": "Sonnet", "doing": "working"},
-          {"name": "gauges", "type": "trade", "model": "Sonnet", "doing": "idle"},
-          {"name": "ops", "type": "trade", "model": "Haiku", "doing": "waiting"},
+AGENTS = [{"name": "builders", "type": "room", "model": "Sonnet", "doing": "working"},
+          {"name": "gauges", "type": "room", "model": "Sonnet", "doing": "idle"},
+          {"name": "ops", "type": "room", "model": "Haiku", "doing": "waiting"},
           {"name": "inspector", "type": "inspector", "model": "Opus", "doing": "working"}]
 
 
@@ -472,7 +472,7 @@ class Spend(unittest.TestCase):
         self.assertEqual([m["order"] for m in marks], ["p1-t1-wo1-store-the-piece", "p1-t1-wo2-store-the-piece", "p1-t1501-wo3-store-the-piece-tests"], "the confirmed, by when each ended")
         ws = sorted(self.w[o]["weighted"] for o in ("p1-t1-wo1-store-the-piece", "p1-t1-wo2-store-the-piece", "p1-t1501-wo3-store-the-piece-tests"))
         self.assertEqual((self.s["confirmed"]["median"], self.s["confirmed"]["p85"]), (ws[1], ws[2]))
-        self.assertEqual(self.s["confirmed"]["by_type"], {"trade": {"orders": 3, "median": ws[1], "p85": ws[2]}})
+        self.assertEqual(self.s["confirmed"]["by_type"], {"room": {"orders": 3, "median": ws[1], "p85": ws[2]}})
 
     def test_the_marks_are_the_last_four_weeks_so_a_year_of_orders_stays_small(self):
         rec = WS.record()       # a mark is at its confirm (the review of #47, data 9): p1-t1-wo1-store-the-piece confirmed 40 days ago
@@ -508,7 +508,7 @@ class Spend(unittest.TestCase):
     def test_the_share_of_verdicts_denied_and_the_start_sizes(self):
         f = self.s["figures"]
         self.assertEqual(f["denied"], {"denied": 2, "of": 3, "share": 2 / 3})
-        self.assertEqual(f["start_sizes"]["trade"], {"own": 40000, "subagents": {"review": 30000, "scout": 20000}})
+        self.assertEqual(f["start_sizes"]["room"], {"own": 40000, "subagents": {"review": 30000, "scout": 20000}})
         self.assertEqual(f["start_sizes"]["inspector"], {"own": 25000, "subagents": {}})
 
     def _with(self, orders=(), rows=(), change=None):
@@ -528,7 +528,7 @@ class Spend(unittest.TestCase):
         orders = [{"id": "wo90", "kind": "merge", "status": "done", "since": old, "agent": "inspector"},
                   {"id": "wo91", "kind": "mail", "status": "done", "since": old, "agent": "builders"}]
         rows = [self._row("wo90", "inspector", "inspector", "Opus", picked=old - H, ended=None, how=None),
-                self._row("wo91", "builders", "trade", "Sonnet", picked=old - H, ended=None, how=None)]
+                self._row("wo91", "builders", "room", "Sonnet", picked=old - H, ended=None, how=None)]
         s = self._with(orders, rows)
         self.assertEqual(s["agents"], self.s["agents"])
         self.assertEqual(s["figures"]["by_model"], self.s["figures"]["by_model"])
@@ -547,7 +547,7 @@ class Spend(unittest.TestCase):
         # the review of #47 (data 9): "each order confirmed" took the reporter's done form
         orders = [{"id": "wo95", "kind": "code", "status": "reported", "since": NOW - DAY, "agent": "builders",
                    "task": "p1-t1501-builders"}]
-        rows = [self._row("wo95", "builders", "trade", "Sonnet", picked=NOW - 2 * DAY, ended=NOW - DAY, how="done")]
+        rows = [self._row("wo95", "builders", "room", "Sonnet", picked=NOW - 2 * DAY, ended=NOW - DAY, how="done")]
         marks = self._with(orders, rows)["confirmed"]["marks"]
         self.assertNotIn("wo95", [m["order"] for m in marks])
         self.assertEqual([m["order"] for m in marks], ["p1-t1-wo1-store-the-piece", "p1-t1-wo2-store-the-piece", "p1-t1501-wo3-store-the-piece-tests"])
@@ -565,10 +565,10 @@ class Waits(unittest.TestCase):
     long it has waited, in rows by what it waits on, with the usual wait and the limit; orders confirmed each day for
     fourteen days; each housekeeping run against housekeeping.every_days."""
 
-    RUNS = {"crew/store": {"trade": "builders", "started": NOW - 9 * DAY, "head": "a" * 40, "deadline": NOW - 9 * DAY + 1200,
+    RUNS = {"crew/store": {"room": "builders", "started": NOW - 9 * DAY, "head": "a" * 40, "deadline": NOW - 9 * DAY + 1200,
                            "outcome": "returned", "ended": NOW - 9 * DAY + 900,
                            "returned": {"fixed": ["a stale import"], "behaviour": [], "security": [], "gaps": []}},
-            "crew/gauge": {"trade": "gauges", "started": NOW - 2 * DAY, "head": "b" * 40, "deadline": NOW - 2 * DAY + 1200,
+            "crew/gauge": {"room": "gauges", "started": NOW - 2 * DAY, "head": "b" * 40, "deadline": NOW - 2 * DAY + 1200,
                            "outcome": "returned", "ended": NOW - 2 * DAY + 600,
                            "returned": {"fixed": [], "behaviour": ["gauge.py:12 reads the wall clock"], "security": [],
                                         "gaps": ["gap9"]}}}
@@ -919,7 +919,7 @@ class Review47b(unittest.TestCase):
         # data 2: deny moves reported back to picked with no pick line, so the cost row keeps the denial as its end
         orders = [{"id": "wo96", "kind": "code", "status": "picked", "since": NOW - 8 * DAY, "agent": "gauges",
                    "task": "p1-t1501-builders"}]
-        row = dict(WS.costs()[0], order="wo96", agent="gauges", type="trade", model="Sonnet", sessions=["s-wo96"],
+        row = dict(WS.costs()[0], order="wo96", agent="gauges", type="room", model="Sonnet", sessions=["s-wo96"],
                    picked=NOW - 9 * DAY, ended=NOW - 8 * DAY, how="denied")
         rec = WS.record()
         for o in orders:
@@ -957,7 +957,7 @@ class Review47b(unittest.TestCase):
         rec = WS.record()
         rec.orders["wo95"] = {"id": "wo95", "kind": "code", "status": "reported", "since": NOW - DAY,
                                 "agent": "builders", "task": "p1-t1501-builders", "covers": ["t1501-r1", "t1501-r2"]}
-        row = dict(WS.costs()[0], order="wo95", agent="builders", type="trade", model="Sonnet", sessions=["s-95"],
+        row = dict(WS.costs()[0], order="wo95", agent="builders", type="room", model="Sonnet", sessions=["s-95"],
                    picked=NOW - 2 * DAY, ended=NOW - DAY, how="done")
         got = {a["agent"]: a for a in build(rec=rec, costs=WS.costs() + [row],
                                             costs_since=NOW - 30 * DAY)["spend"]["agents"]}["builders"]

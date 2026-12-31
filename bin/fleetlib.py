@@ -2,7 +2,7 @@
 
 Every value that differs between factories comes from the factory's factory.toml, read through the kit's
 hooks/factory_config.py ($FACTORY_TOML, else factory.toml beside the kit): the root, the registry, the run
-log, the trade folders, the interpreters. A factory.toml that cannot be read stops a command before any
+log, the room folders, the interpreters. A factory.toml that cannot be read stops a command before any
 work, with exit 1.
 
 The seal command does NOT import this file: it runs as root, and a root process must not import code from a

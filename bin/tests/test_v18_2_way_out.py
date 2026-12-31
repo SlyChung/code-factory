@@ -29,8 +29,8 @@ class WayOut(TS.TaskState):
         import floor
         return floor
 
-    def issue(self, task="p1-t2-builders", trade="builders"):
-        return self.floor().issue(self.config(), task, trade, now=NOW)     # on the test's clock
+    def issue(self, task="p1-t2-builders", room="builders"):
+        return self.floor().issue(self.config(), task, room, now=NOW)     # on the test's clock
 
     def rejected_twice(self):
         n = self.claimed()
@@ -91,7 +91,7 @@ class WayOut(TS.TaskState):
         self.assertEqual(self.order(n)["stage"], "withdrawn")
         m = self.claimed_another()
         with self.assertRaises(self.floor().Refused):
-            self.floor().withdraw(self.config(), m)               # tests out: the trade's, not withdrawn under it
+            self.floor().withdraw(self.config(), m)               # tests out: the room's, not withdrawn under it
 
     def claimed_another(self):
         m = self.issue()

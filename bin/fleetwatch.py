@@ -18,7 +18,7 @@ monitor's collector. While the usage gate is shut it pokes no one and restarts n
           watch.open_minutes. One line {kind: open, agent, tasks, t}.
 
   In a converted vault (the second review of #44, F6) the mail pass and its notice batches type nothing into an agent
-  that works orders (a trade, the inspector, the vault, the millwright): its letters are mail orders on its job list,
+  that works orders (a room, the inspector, the vault, the millwright): its letters are mail orders on its job list,
   and the loop alone types into its session.
 
   The order (v18, K2; v18.2: the floor pass, which files what it acts on before the mail pass would poke about it):
@@ -1278,7 +1278,7 @@ def open_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
     if gate_shut():
         return [("*", "not: the usage gate is shut")]
     every = w["open_minutes"] * 60.0
-    import floor                                  # v19: never a chore that is not a trade's, nor a task still waiting
+    import floor                                  # v19: never a chore that is not a room's, nor a task still waiting
     due = sorted(t for t, state, at in (board_tasks(config) if tasks is None else tasks)
                  if state == "open" and now - at >= every and floor.kit_hands(config, t))
     if not due:
@@ -1423,7 +1423,7 @@ def desk_pass(config, now):
 
 
 def offers_back(config, now, why="gate"):
-    """v21.5 (K1): the gate is shut, so a pick of the orders a trade was told of is refused: told again once it opens,
+    """v21.5 (K1): the gate is shut, so a pick of the orders a room was told of is refused: told again once it opens,
     and the time until then is not counted against anyone. v21.7: and at a halt's start, as the loop's first pass after
     it does; what was told since the last turn is put on the record first."""
     import places

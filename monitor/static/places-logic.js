@@ -41,7 +41,7 @@
   // the five counts, in order
   function counts(d) {
     var c = d.counts, i = d.inspector, who = c.working_agents || [], why = c.could ? null : unmatched(d);
-    var waits = d.trades.filter(function (t) { return t.rows.some(function (r) { return r.state === "waits"; }); });
+    var waits = d.rooms.filter(function (t) { return t.rows.some(function (r) { return r.state === "waits"; }); });
     var idle = waits.some(function (t) { return !t.holds && !t.could; });     // its own place is free, and its orders wait
     return [
       { key: "open", label: "Places open", n: c.open,
@@ -80,7 +80,7 @@
       state: r.state === "waits" ? r.word : STATE_WORD[r.state], mark: r.mark || null,
       cls: r.state + (r.state === "could" && r.stripe ? " stripe-stale-soft" : "") };
   }
-  function tradeHead(t) {
+  function roomHead(t) {
     return "holds " + n(t.holds, "place") + (t.could ? " · could fill " + t.could + " more" : "");
   }
   function foldNote(d) { return n(d.folded.free, "own place") + " free · no work"; }
@@ -162,7 +162,7 @@
   }
 
   var api = { STATES: STATES, PAST_WORD: PAST_WORD, RANGES: RANGES, counts: counts, squareWord: squareWord, tally: tally, row: row,
-    tradeHead: tradeHead, foldNote: foldNote, slots: slots, ruled: ruled, queue: queue, queueNote: queueNote, history: history,
+    roomHead: roomHead, foldNote: foldNote, slots: slots, ruled: ruled, queue: queue, queueNote: queueNote, history: history,
     status: status, clock: clock, span: span };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.PlacesLogic = api;

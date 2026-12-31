@@ -1,8 +1,8 @@
 # Housekeeping a repository
 
-A trade's housekeeper tidies one of its repositories while the trade has nothing open or waiting for its verdict,
-within limits the kit holds. This page is the trade's procedure; the housekeeper's own definition
-(`agents/trade/housekeeper.md`) is what it is told.
+A room's housekeeper tidies one of its repositories while the room has nothing open or waiting for its verdict,
+within limits the kit holds. This page is the room's procedure; the housekeeper's own definition
+(`agents/room/housekeeper.md`) is what it is told.
 The settings are `housekeeping.every_days` and `housekeeping.minutes` (`docs/build/factory.toml.md`).
 
 ## When
@@ -49,6 +49,6 @@ Don't restore the stash: the next housekeeping starts again from a clean tree.
 
 ## A long output
 
-**Give any output over `trade.log_lines` lines to your `log-reader`,** with the command that wrote it, so a long log
+**Give any output over `room.log_lines` lines to your `log-reader`,** with the command that wrote it, so a long log
 fills its context, not yours, and read what it returns: the failing lines, each with its place and a one-line cause. It
 changes nothing.

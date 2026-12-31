@@ -7,7 +7,7 @@ description: When a letter is right and what it never carries. Use before writin
 
 ## Send mail
 
-**When:** something has no status to carry: a note to another trade, an issue for the millwright, a change a design
+**When:** something has no status to carry: a note to another room, an issue for the millwright, a change a design
 session asked for, an install report. **A letter never carries a status:** done, stuck, a question, a run request
 and a verdict are forms.
 

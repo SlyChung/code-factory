@@ -177,7 +177,7 @@ test("app.js renders all three views from the sample without error", async () =>
   assert.match(rowNamed(ids, "pdf_extract").className, /s-stale/);
   assert.match(rowNamed(ids, "pdf_extract").className, /child/);
   assert.equal(cntText(ids), "7,1,2,1,1");
-  assert.match(text(ids["body-strips"]), /2 trades · 3 live subagents/);
+  assert.match(text(ids["body-strips"]), /2 rooms · 3 live subagents/);
   assert.match(text(ids["body-strips"]), /3 unhandled · oldest 1h 12m/);
   assert.match(text(ids["body-strips"]), /pace now 14\.5% · target 87% · reset Thu 05:00 \(5d 19h\) · projects 95%/);
   assert.match(text(ids["body-strips"]), /\+1\.3 pts ahead of pace/);
@@ -426,7 +426,7 @@ test("sse: a subagent event inserts a nested row in all three views without reor
   assert.match(nr.className, /child/);
   assert.ok(hasCls(nr, "fl-row-new"));
   assert.equal(flashed(h.ids).filter((n) => hasCls(n, "fl-row-new")).length, 3, "one purple flash in each of Strips, Wall, Lanes");
-  assert.match(text(h.ids["body-strips"]), /2 trades · 4 live subagents/);
+  assert.match(text(h.ids["body-strips"]), /2 rooms · 4 live subagents/);
   assert.match(text(h.ids["body-wall"]), /3 subagents/);
   assert.equal(cls(h.ids["body-lanes"], "lane").length, 13);
   assert.equal(cntText(h.ids), "8,1,2,1,1");
@@ -457,7 +457,7 @@ test("sse: agent_removed keeps the row 8 s (dimmed, age done), collapses, then r
   assert.equal(cls(h.ids["body-wall"], "tile").length, 12);
   assert.equal(cls(h.ids["body-lanes"], "lane").length, 12);
   assert.equal(cntText(h.ids), "7,1,2,1,1", "leaves the counts after the collapse");
-  assert.match(text(h.ids["body-strips"]), /2 trades · 3 live subagents/);
+  assert.match(text(h.ids["body-strips"]), /2 rooms · 3 live subagents/);
 });
 
 test("sse: tool_call adds a Lanes tick drawn fresh (class new) for 3 s, then settled", async () => {
@@ -1229,7 +1229,7 @@ function weekDoc(url) {
     usage: { points: pts, burn_pts: burn, burn_pct_per_h_3h: 0.6, used_pts: 90.1 },
     agents: [{ id: "vault", kind: "core", model: "Opus", calls: vault, flags: e(), usage_pts: 48, segments: [] },
              { id: "orchestrator", kind: "core", model: "Opus", calls: orch, flags: of, usage_pts: 22.3, segments: [] },
-             { id: "pipeworks", kind: "trade", model: "Sonnet", calls: pipe, flags: e(), usage_pts: 3, segments: [] },
+             { id: "pipeworks", kind: "room", model: "Sonnet", calls: pipe, flags: e(), usage_pts: 3, segments: [] },
              { id: "trove", kind: "memory", model: "Sonnet", calls: trunkC, flags: tf, usage_pts: 0.1, segments: [] }],
     specialists: [{ parent: "pipeworks", name: "gmail_ingest", runs: 61, calls: z().map(() => 2), flags: e(), usage_pts: 1 },
                   { parent: "pipeworks", name: "attachment_store", runs: 79, calls: z().map((_, i) => (i === 5 ? 300 : 1)), flags: e(), usage_pts: 1.4 }],
@@ -1294,10 +1294,10 @@ test("stage 4: History is the fifth tab; it reads 7 d at 60-minute bins by defau
   assert.equal(cls(hb(h.ids), "hbb").filter((b) => hasCls(b, "peak")).length, 1);
 });
 
-test("stage 4: heatmap sections, levels against the busiest cell on screen, flags, shares; trades expand by type and it is remembered", async () => {
+test("stage 4: heatmap sections, levels against the busiest cell on screen, flags, shares; rooms expand by type and it is remembered", async () => {
   const store = memStore();
   const h = await bootHistory({ storage: store });
-  assert.deepEqual(htext(h.ids, "hsec"), ["Core", "Trades", "Memory"]);
+  assert.deepEqual(htext(h.ids, "hsec"), ["Core", "Rooms", "Memory"]);
   const rows = () => cls(hb(h.ids), "hm");
   assert.deepEqual(rows().map((r) => cls(r, "hnm")[0].textContent), ["vault", "orchestrator", "pipeworks", "trove"]);
   const vault = rows()[0], cells = cls(vault, "hc");
@@ -1731,7 +1731,7 @@ test("Board from the record (screens 9): Unplanned shows what the planner found 
   assert.ok(box, "the found box is drawn");
   assert.match(text(box), /^Also found this phase \(phase 2\)/);
   assert.deepEqual(cls(box, "wk-tile").map((t) => text(t)), ["1requirement already true in the code",
-    "1requirement that could not be tested as written", "1task split across trades", "1order replaced after denials"]);
+    "1requirement that could not be tested as written", "1task split across rooms", "1order replaced after denials"]);
 });
 
 test("Health from the record (screens 2): the top line names each order, with its action, linked to its task", async () => {

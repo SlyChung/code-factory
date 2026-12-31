@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """v18 (K1): the catch-up the first factory runs, as a test, shaped as it stands before it installs v18.
 
-A toy factory on v17: a vault, an orchestrator, an inspector, a millwright and six trades at `context = 150000` (three
+A toy factory on v17: a vault, an orchestrator, an inspector, a millwright and six rooms at `context = 150000` (three
 with a `kind`); no `context` for the vault, the orchestrator or the inspector; no [watch], [fresh] or [fence] table; no
 monitor.public_host. Every agent's settings and record as `factory apply settings` left them at v17 (dated 11-09), an
 installs record holding v16 and v17, the agents' pages with no kit block yet, and the kit checkout left at v17. The kit
@@ -25,10 +25,10 @@ import test_fleetkit as T  # noqa: E402
 POINTS = ["v2.17.%d" % n for n in range(1, 12)]
 WALK = POINTS + ["v2.18.0"]
 NO_MANIFEST = ("v2.17.2", "v2.17.11")
-TRADES = ["builders", "readers", "carvers", "weavers", "smiths", "tanners"]
+ROOMS = ["builders", "readers", "carvers", "weavers", "smiths", "tanners"]
 KINDS = {"carvers": "memory", "weavers": "memory", "tanners": "daemon"}
 CORE = {"keeper": "vault", "conductor": "orchestrator", "assessor": "inspector", "wright": "millwright"}
-TYPES = dict(CORE, **{t: "trade" for t in TRADES})
+TYPES = dict(CORE, **{t: "room" for t in ROOMS})
 # v19.3 (K1): the kit reads an orchestrator's table as retired (factory_config.RETIRED_TYPES): it writes nothing for it,
 # so the window, the settings and the pages are the other agents'
 LIVE = {s: k for s, k in TYPES.items() if k != "orchestrator"}
@@ -45,17 +45,17 @@ class CatchUpV18(T.Kit):
             text = h.read()
         text = text.replace('[agents.wright]\ntype = "millwright"\ndir = "kit"', '[agents.wright]\ntype = "millwright"\ndir = "wright"')
         for stem in ("builders", "readers"):
-            text = text.replace('[agents.%s]\ntype = "trade"\ndir = "%s"\n' % (stem, stem),
-                                '[agents.%s]\ntype = "trade"\ndir = "%s"\ncontext = 150000\n' % (stem, stem))
-        for stem in TRADES[2:]:
-            text += '\n[agents.%s]\ntype = "trade"\ndir = "%s"\ncontext = 150000\n' % (stem, stem)
+            text = text.replace('[agents.%s]\ntype = "room"\ndir = "%s"\n' % (stem, stem),
+                                '[agents.%s]\ntype = "room"\ndir = "%s"\ncontext = 150000\n' % (stem, stem))
+        for stem in ROOMS[2:]:
+            text += '\n[agents.%s]\ntype = "room"\ndir = "%s"\ncontext = 150000\n' % (stem, stem)
             if stem in KINDS:
                 text += 'kind = "%s"\n' % KINDS[stem]
         text += '\n[agents.conductor]\ntype = "orchestrator"\ndir = "conductor"\n'
         text += '\n[agents.assessor]\ntype = "inspector"\ndir = "assessor"\n'
         with open(self.toml, "w") as h:
             h.write(text)
-        for d in ("wright", "conductor", "assessor") + tuple(TRADES):
+        for d in ("wright", "conductor", "assessor") + tuple(ROOMS):
             os.makedirs(self.P(d), exist_ok=True)
         for part in ("method", "mail"):                  # the pages a skill or a page block renders from
             shutil.copytree(os.path.join(T.KIT, part), os.path.join(self.kit, part),
@@ -88,7 +88,7 @@ class CatchUpV18(T.Kit):
                 h.write(json.dumps(line) + "\n")
 
     def v17_files(self):
-        """Each agent as v17 left it: its one import, settings without what v17.6 to v17.9 add (a trade at 150000), and
+        """Each agent as v17 left it: its one import, settings without what v17.6 to v17.9 add (a room at 150000), and
         a page with the project's own table but no kit block."""
         for stem, kind in TYPES.items():
             d = self.P("vault" if stem == "keeper" else stem)
@@ -96,7 +96,7 @@ class CatchUpV18(T.Kit):
             with open(os.path.join(d, "CLAUDE.md"), "w") as h:
                 h.write("@%s/%s.md\n" % (self.P("vault/_roots"), stem))
             data = json.loads(json.dumps(V17_SETTINGS))
-            if kind == "trade":
+            if kind == "room":
                 data["autoCompactWindow"] = 150000
             with open(os.path.join(d, ".claude", "settings.json"), "w") as h:
                 json.dump(data, h, indent=2)
@@ -167,11 +167,11 @@ class CatchUpV18(T.Kit):
             self.assertIn("compaction window, 200000", got, stem)
             self.assertIn("PreCompact", got, stem)
             self.assertIn("PostCompact", got, stem)
-        for stem in TRADES:
+        for stem in ROOMS:
             got = " | ".join(settings(stem))
             for item in ("PreCompact", "PostCompact", "scout"):
                 self.assertIn(item, got, stem + ": " + item)
-            self.assertNotIn("window", got, "no release in the walk changes a trade's window: it stays at 150,000")
+            self.assertNotIn("window", got, "no release in the walk changes a room's window: it stays at 150,000")
         self.assertIn("PostCompact", " | ".join(settings("wright")))
         self.assertNotIn("PreCompact", " | ".join(settings("wright")), "the millwright has none, by v2.17.8's design")
         for stem, path in (("keeper", "vault/.claude/agents/reader.md"), ("keeper", "vault/.claude/agents/second-reader.md"),
@@ -243,10 +243,10 @@ class CatchUpV18(T.Kit):
         files = {"vault": [("agents/vault/reader.md", ".claude/agents/reader.md"),
                            ("agents/vault/second-reader.md", ".claude/agents/second-reader.md"),
                            ("agents/vault/skills/gap-hunt/SKILL.md", ".claude/skills/gap-hunt/SKILL.md")],
-                 "trade": [("agents/trade/scout.md", ".claude/agents/scout.md"),
-                           ("agents/trade/test-maker.md", ".claude/agents/test-maker.md"),
-                           ("agents/trade/skills/tests-stage/SKILL.md", ".claude/skills/tests-stage/SKILL.md")],
-                 "inspector": [("agents/trade/scout.md", ".claude/agents/scout.md")]}
+                 "room": [("agents/room/scout.md", ".claude/agents/scout.md"),
+                           ("agents/room/test-maker.md", ".claude/agents/test-maker.md"),
+                           ("agents/room/skills/tests-stage/SKILL.md", ".claude/skills/tests-stage/SKILL.md")],
+                 "inspector": [("agents/room/scout.md", ".claude/agents/scout.md")]}
         for stem, kind in TYPES.items():
             for src, dest in files.get(kind, []):
                 d = os.path.join(self.P("vault" if stem == "keeper" else stem), dest)
@@ -279,7 +279,7 @@ class CatchUpV18(T.Kit):
                 data = json.load(h)
             commands = [x["command"] for e in data["hooks"].get("PostCompact", []) for x in e["hooks"]]
             self.assertTrue(any("compact_record/record.py" in c for c in commands), stem)
-            want = {"trade": 150000, "inspector": 200000}.get(kind)
+            want = {"room": 150000, "inspector": 200000}.get(kind)
             if want:
                 self.assertEqual(data["autoCompactWindow"], want, stem)
 

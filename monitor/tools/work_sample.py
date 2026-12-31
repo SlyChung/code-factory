@@ -226,7 +226,7 @@ def lists_log():
 
 def lists_costs():
     def row(order, agent, picked, o, ended=None):
-        return {"order": order, "agent": agent, "type": "trade", "model": "Sonnet", "sessions": ["s-%s" % order],
+        return {"order": order, "agent": agent, "type": "room", "model": "Sonnet", "sessions": ["s-%s" % order],
                 "start_sizes": [40000], "picked": picked, "ended": ended, "how": "done" if ended else None,
                 "sessions_on_record": True, "calls": 30, "input": 1500, "output": o, "cache_read": 200000,
                 "cache_write": 12000, "subagents": []}
@@ -250,15 +250,15 @@ def costs():
     sub = lambda name, model, i, o, cr, cw, start: {"name": name, "model": model, "start_size": start, "calls": 9,   # noqa
                                                     "input": i, "output": o, "cache_read": cr, "cache_write": cw}
     return [
-        row("p1-t1-wo1-store-the-piece", "builders", "trade", "Sonnet", NOW - 21 * DAY, 2000, 9000, 400000, 30000, ended=NOW - 20 * DAY),
-        row("p1-t1-wo2-store-the-piece", "builders", "trade", "Sonnet", NOW - 22 * DAY, 3000, 14000, 900000, 50000, ended=NOW - 19 * DAY),
-        row("p1-t1501-wo3-store-the-piece-tests", "builders", "trade", "Sonnet", NOW - 3 * DAY, 1500, 8000, 300000, 20000, ended=NOW - 2 * DAY),
-        row("p1-t1501-wo4-store-the-piece", "builders", "trade", "Sonnet", NOW - 3 * H, 1000, 6000, 250000, 15000, how=None, subagents=(
+        row("p1-t1-wo1-store-the-piece", "builders", "room", "Sonnet", NOW - 21 * DAY, 2000, 9000, 400000, 30000, ended=NOW - 20 * DAY),
+        row("p1-t1-wo2-store-the-piece", "builders", "room", "Sonnet", NOW - 22 * DAY, 3000, 14000, 900000, 50000, ended=NOW - 19 * DAY),
+        row("p1-t1501-wo3-store-the-piece-tests", "builders", "room", "Sonnet", NOW - 3 * DAY, 1500, 8000, 300000, 20000, ended=NOW - 2 * DAY),
+        row("p1-t1501-wo4-store-the-piece", "builders", "room", "Sonnet", NOW - 3 * H, 1000, 6000, 250000, 15000, how=None, subagents=(
             sub("scout", "Haiku", 500, 2000, 60000, 8000, 21000),
             sub("scout", "Haiku", 400, 1500, 40000, 6000, 19000),
             sub("review", "Sonnet", 300, 2500, 50000, 7000, 30000))),
         row("wo14-merge", "inspector", "inspector", "Opus", NOW - 1 * H, 400, 1200, 30000, 3000, how=None, starts=(25000,)),
-        row("p1-t1302-wo10-store-the-piece", "gauges", "trade", "Sonnet", NOW - 44 * H, 1200, 7000, 280000, 18000, how="withdrawn",
+        row("p1-t1302-wo10-store-the-piece", "gauges", "room", "Sonnet", NOW - 44 * H, 1200, 7000, 280000, 18000, how="withdrawn",
             ended=NOW - 26 * H),
     ]
 
@@ -278,19 +278,19 @@ def live():
         return datetime.datetime.fromtimestamp(NOW - n * DAY, datetime.timezone.utc).strftime("%Y-%m-%d")
     return {"pace": {"used": 41.6, "line": 52.0, "ceiling": 87.0, "holding": False, "resumes_at": None,
                      "words": "running under the pace: 42 points of the week used, the line at 52, the ceiling 87"},
-            "models": [{"type": "trade", "agent": "gauges", "session": "s-p1-t1302-wo12-store-the-piece", "from": "Sonnet", "to": "Opus",
+            "models": [{"type": "room", "agent": "gauges", "session": "s-p1-t1302-wo12-store-the-piece", "from": "Sonnet", "to": "Opus",
                         "t": NOW - 4 * H}],
             "subagents": {"unmeasured": ["planner/diff-reader", "vault/mail-clerk"],
-                          "over": [{"definition": "trade/review", "start": 30000, "probe": False}], "warn": 28000},
+                          "over": [{"definition": "room/review", "start": 30000, "probe": False}], "warn": 28000},
             "subagent_days": [{"day": day(1), "name": "scout", "runs": 3, "tokens": 98000, "served": 98000},
                               {"day": day(1), "name": "reader", "runs": 2, "tokens": 41000, "served": 0},
                               {"day": day(0), "name": "scout", "runs": 2, "tokens": 116500, "served": 116500},
                               {"day": day(0), "name": "review", "runs": 1, "tokens": 59800, "served": 59800}]}
 
 
-AGENTS = [{"name": "builders", "type": "trade", "model": "Sonnet", "doing": "working"},
-          {"name": "gauges", "type": "trade", "model": "Sonnet", "doing": "idle"},
-          {"name": "ops", "type": "trade", "model": "Haiku", "doing": "waiting"},
+AGENTS = [{"name": "builders", "type": "room", "model": "Sonnet", "doing": "working"},
+          {"name": "gauges", "type": "room", "model": "Sonnet", "doing": "idle"},
+          {"name": "ops", "type": "room", "model": "Haiku", "doing": "waiting"},
           {"name": "inspector", "type": "inspector", "model": "Opus", "doing": "working"},
           {"name": "keeper", "type": "vault", "model": "Opus", "doing": "idle"},
           {"name": "planner", "type": "planner", "model": "Opus", "doing": "offline"}]
@@ -301,14 +301,14 @@ CHANGE_ORDERS = [{"name": "Board/Changes/co-0.md", "commit": "c0ffee000000", "t"
                  {"name": "Board/Changes/co-2.md", "commit": "c0ffee000002", "t": NOW - 4 * DAY, "from": "design"}]
 UPGRADES = [{"version": "v2.0.0", "day": "2026-11-15"}]
 HOUSEKEEPING = {"every_days": 7, "runs": {      # bin/housekeep.py's record: one late, one that returned a finding
-    "crew/store": {"trade": "builders", "started": NOW - 9 * DAY, "head": "a" * 40, "deadline": NOW - 9 * DAY + 1200,
+    "crew/store": {"room": "builders", "started": NOW - 9 * DAY, "head": "a" * 40, "deadline": NOW - 9 * DAY + 1200,
                    "outcome": "returned", "ended": NOW - 9 * DAY + 900,
                    "returned": {"fixed": ["a stale import"], "behaviour": [], "security": [], "gaps": []}},
-    "crew/gauge": {"trade": "gauges", "started": NOW - 2 * DAY, "head": "b" * 40, "deadline": NOW - 2 * DAY + 1200,
+    "crew/gauge": {"room": "gauges", "started": NOW - 2 * DAY, "head": "b" * 40, "deadline": NOW - 2 * DAY + 1200,
                    "outcome": "returned", "ended": NOW - 2 * DAY + 600,
                    "returned": {"fixed": [], "behaviour": ["gauge.py:12 reads the wall clock"], "security": [],
                                 "gaps": ["gap9"]}},
-    "crew/relay": {"trade": "ops", "started": NOW - 1 * DAY, "head": "c" * 40, "deadline": NOW - 1 * DAY + 1200,
+    "crew/relay": {"room": "ops", "started": NOW - 1 * DAY, "head": "c" * 40, "deadline": NOW - 1 * DAY + 1200,
                    "outcome": "stopped", "ended": NOW - 1 * DAY + 1300, "returned": None}}}
 PATH = os.path.join(os.path.dirname(HERE), "samples", "fleet-monitor-work", "sample-work.json")
 

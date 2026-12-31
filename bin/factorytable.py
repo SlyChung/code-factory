@@ -2,7 +2,7 @@
 file (method/generated-files.md). Standard library only.
 
     factory table make <page>#^<id> --into <package folder>    the orchestrator: the file, into an unsent package
-    factory table install <file in the package> <destination>  a trade: the file, byte for byte, into its repository
+    factory table install <file in the package> <destination>  a room: the file, byte for byte, into its repository
     factory table check <installed file>                       the inspector: untouched, from the spec, current
 
 Exit codes as the vault check's: 0 done, 1 the table or the file is not what it should be, 2 refused (nothing changed).

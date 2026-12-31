@@ -46,7 +46,7 @@ class EfficiencySource:
     def __init__(self, vault, mail, runs, roster, owner, crew, kit, tz, store, clock=time.time, week_start=None,
                  goals=None, upgrades=None, trials=None, export_dir=None, capacity=None, wait=None, checks=None,
                  merged=None, rulings=None, names=None):
-        """roster: {stem: type}; crew: {repository: trade}; names: {repository: its space}; week_start(): this week's start (the meter's), or None;
+        """roster: {stem: type}; crew: {repository: room}; names: {repository: its space}; week_start(): this week's start (the meter's), or None;
         goals() and upgrades(): the Roadmap's goals and Health's upgrades, for the timeline; trials(): K6's."""
         self.args = dict(vault=vault, mail=mail, runs=runs, roster=roster, owner=owner, crew=crew, kit=kit, tz=tz, names=names)
         self.tz, self.store, self.clock = tz, store, clock

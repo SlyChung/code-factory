@@ -19,7 +19,7 @@ have no tool that writes or runs a command. You have no mailbox, and you end whe
 
 ## How you read
 
-Read `Specs/` as a trade would before the work opens: by state lines, block IDs and the pages' purposes, then the
+Read `Specs/` as a room would before the work opens: by state lines, block IDs and the pages' purposes, then the
 sections' text. **A section counts only if it says what the question needs;** a heading that sounds right does not.
 
 ## Reporting

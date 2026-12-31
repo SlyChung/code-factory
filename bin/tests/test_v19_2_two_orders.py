@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v19.2 (K4): tests and code are two linked orders. For each trade's piece of a task the orchestrator writes two
+"""v19.2 (K4): tests and code are two linked orders. For each room's piece of a task the orchestrator writes two
 orders, tests then code, the second linked after the first. The tests order is done when the inspector accepts the
 tests, which freezes them onto the code order; the code order's done report names the commit at which they pass.
 `board.tests_and_code = "one"` keeps a single order that reports tests, then code, as today.
@@ -15,7 +15,7 @@ sys.path.insert(0, HERE)
 import test_v19_1_commands as C  # noqa: E402
 
 MAY = ('\n[agents.inspector]\ntype = "inspector"\ndir = "inspector"\n'
-       '\n[board.may]\ntrade = ["pick", "done", "stuck", "ask", "run", "wait", "idle"]\ninspector = ["rule"]\n')
+       '\n[board.may]\nroom = ["pick", "done", "stuck", "ask", "run", "wait", "idle"]\ninspector = ["rule"]\n')
 
 
 class Two(C.Board):
@@ -55,7 +55,7 @@ class TwoOrders(Two):
     def test_the_order_s_text_is_written_with_it_and_shown(self):
         """K7 retired the work-order letter: the grounding (the repository, the paths, the sequence, how each
         requirement is verified) is the orders' text, given with --text and shown by `factory board show`."""
-        text = "In the store repository: src/clock.py; prove r1 by a test of one commit per tick."
+        text = "In the store repository: the clock; prove r1 by a test of one commit per tick."
         r = self.add_order("--covers", "t2-r1", "--text", text, stem="builders")
         self.assertEqual(r.returncode, 0, r.stderr)
         tests, code = r.stdout.split()[:2]

@@ -18,7 +18,7 @@ flowchart LR
       vault[vault]
       plan[planner]
       insp[inspector]
-      trades[trades<br/>each answering for its crew of repositories]
+      rooms[rooms<br/>each answering for its crew of repositories]
       crews[subagents<br/>test-maker, implementation, review, triage]
     end
     subgraph kit[the kit]
@@ -34,9 +34,9 @@ flowchart LR
   design -- reads --> mcp
   owner -- runs --> bin
   owner -- watches --> monitor
-  mail <--> vault & plan & insp & trades
-  vault -- the spec --> plan -- the board and work orders --> trades --> crews
-  trades -- done reports, on the board --> insp
+  mail <--> vault & plan & insp & rooms
+  vault -- the spec --> plan -- the board and work orders --> rooms --> crews
+  rooms -- done reports, on the board --> insp
   insp -- done or not --> vault
   vault --- vaultdir
   charters -. imported by every agent's overlay .-> vaultdir

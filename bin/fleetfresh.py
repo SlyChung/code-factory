@@ -1,9 +1,9 @@
-"""fleetfresh.py -- v16.7 (K3): `factory fresh`, a trade starts fresh when it is idle and its context is large.
+"""fleetfresh.py -- v16.7 (K3): `factory fresh`, a room starts fresh when it is idle and its context is large.
 Standard library only. An owner-side watcher: never the agent, never the monitor's collector.
 
-A trade's context is a cache of files: tasks and orders are on the board, letters in its mailbox, code and tests in its
+A room's context is a cache of files: tasks and orders are on the board, letters in its mailbox, code and tests in its
 repositories, requests in the queue. So when its main session has gone quiet with a large context, a fresh session
-costs less than the next call on the old one. The rule, for each agent fresh.agents names (every trade by default):
+costs less than the next call on the old one. The rule, for each agent fresh.agents names (every room by default):
 
   idle         no tool call for fresh.idle_minutes (5)
   large        its context over fresh.threshold (80,000 tokens)
@@ -152,11 +152,11 @@ def running_requests(config, stem):
     return out
 
 
-COVERED = ("trade", "vault", "inspector")     # v17.8 (K2): the millwright is never restarted fresh; v19.3: nor the planner
+COVERED = ("room", "vault", "inspector")     # v17.8 (K2): the millwright is never restarted fresh; v19.3: nor the planner
 
 
 def agents(config):
-    """fresh.agents, else every trade, the vault and the inspector (v17.8, K2; v19.3: the planner never), in factory.toml's
+    """fresh.agents, else every room, the vault and the inspector (v17.8, K2; v19.3: the planner never), in factory.toml's
     order."""
     named = config.fresh.get("agents")
     if named is not None:

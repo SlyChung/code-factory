@@ -55,7 +55,7 @@ DESCRIPTIONS = {
               "(period: 48h, 30d, 13w, or 2026-11-01..2026-11-20; the last 13 weeks are kept), in the factory's zone, "
               "split by one of its groups when asked (by). figure: usage (weighted tokens, by agent, worker, model "
               "or activity), letters (by sender or mailbox), reads, replies (by agent), orders (entering a stage; by "
-              "stage, trade or goal), requests, runs, rulings (by agent or goal), tasks (done; by goal). At most 400 "
+              "stage, room or goal), requests, runs, rulings (by agent or goal), tasks (done; by goal). At most 400 "
               "points and 8 KB; past that the smaller groups are summed as other. For usage, incomplete names the "
               "buckets holding an hour whose use was lost: a low value there is not a quiet time.",
 }
@@ -245,8 +245,8 @@ def status(doc, now=None):
         "release": current[0] if current else None,
         "gate": {"shut": gate.get("shut"), "used_pct": usage.get("used_pct"), "target_pct": usage.get("target_pct"),
                  "resets": usage.get("reset_at")},
-        "up": sorted(a["id"] for a in agents if a.get("state") not in DOWN and a.get("kind") in ("core", "trade")),
-        "down": sorted(a["id"] for a in agents if a.get("state") in DOWN and a.get("kind") in ("core", "trade")),
+        "up": sorted(a["id"] for a in agents if a.get("state") not in DOWN and a.get("kind") in ("core", "room")),
+        "down": sorted(a["id"] for a in agents if a.get("state") in DOWN and a.get("kind") in ("core", "room")),
         "waiting_on_owner": {"requests": _get(board, "queue_counts", "waiting"),
                              "held": _get(board, "queue_counts", "held")},
     }
@@ -255,7 +255,7 @@ def status(doc, now=None):
         extra["oldest_stuck"] = {k: stuck[0].get(k) for k in ("agent", "since", "pokes")}
     rows = [{"order": o.get("order") or o.get("number"), "task": o.get("task"), "stage": o.get("stage"),
              "waits_on": o.get("waits_on")} for o in _orders(doc) if o.get("stage") not in ("code done", "withdrawn")]
-    return answer(doc, rows, "orders(stage=..., trade=...)", extra, limit=STATUS_BYTES, now=now,
+    return answer(doc, rows, "orders(stage=..., room=...)", extra, limit=STATUS_BYTES, now=now,
                   sources=("snapshot", "efficiency", "board", "health"))
 
 
@@ -454,9 +454,9 @@ def _grouped(parts):
 PARTS_SHOWN = 12        # an order's parts shown apart, its own session's besides (the review of #47, 10f)
 
 
-def orders(doc, status=None, agent=None, held=None, stage=None, trade=None, now=None):
+def orders(doc, status=None, agent=None, held=None, stage=None, room=None, now=None):
     """v19.5 (K1): from the work document (the record's orders, as the Board shows them); figures from before it,
-    from the board's tasks by stage and trade."""
+    from the board's tasks by stage and room."""
     work = _work(doc)
     if work is not None:
         found = work.get("orders") or []
@@ -475,10 +475,10 @@ def orders(doc, status=None, agent=None, held=None, stage=None, trade=None, now=
                       now=now, sources=("work",))
     found = _orders(doc)
     rows = [{"order": o.get("order") or o.get("number"), "task": o.get("task"), "stage": o.get("stage"),
-             "trade": o.get("trade"), "waits_on": o.get("waits_on"), "held": (o.get("held") or {}).get("who")}
-            for o in found if (not stage or o.get("stage") == stage) and (not trade or o.get("trade") == trade)]
+             "room": o.get("room"), "waits_on": o.get("waits_on"), "held": (o.get("held") or {}).get("who")}
+            for o in found if (not stage or o.get("stage") == stage) and (not room or o.get("room") == room)]
     floor = (doc.get("health") or {}).get("floor") or {}
-    return answer(doc, rows, "orders(stage=..., trade=...)", {"by_stage": counts(found, "stage"),
+    return answer(doc, rows, "orders(stage=..., room=...)", {"by_stage": counts(found, "stage"),
                                                               "stalled": len(floor.get("stuck") or []),
                                                               "held": len(floor.get("held") or [])},
                   now=now, sources=("board", "health"))

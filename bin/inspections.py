@@ -225,10 +225,10 @@ def _from_the_top(config, rec, o, what, f):
 
 
 def _where_to_look(config, o):
-    """For a repository the kit cannot tell: the folders of the trade that reported, where its commit is."""
+    """For a repository the kit cannot tell: the folders of the room that reported, where its commit is."""
     agent = config.agents.get(o.get("agent")) or {}
     dirs = [config.at_root(d) for d in [agent.get("dir")] + list(agent.get("also_dirs") or []) if d]
-    return ": find the one that holds the commit, in %s" % (" or ".join(dirs) or "the trades' folders")
+    return ": find the one that holds the commit, in %s" % (" or ".join(dirs) or "the rooms' folders")
 
 
 def _names(path, *args):
@@ -1014,6 +1014,8 @@ def brief(config, oid, now=None, start=False):
         out += may_lines(rec, spec, o, asked)
     if o.get("text"):
         out.append("the order's text: %s" % o["text"])
+    if o.get("traps"):                                    # v2.0.0 (part 4, K2)
+        out.append("known traps: %s" % o["traps"])
     if why:
         out.append("strict: %s. Judge it by the strict column; `touches` holds %s" % (
             "; ".join(w for _, w in why), ", ".join(sorted({r for r, _ in why if r})) or "any of the three it touches"))
@@ -1099,6 +1101,8 @@ def work_brief(config, rec, o):
     out += may_lines(rec, spec, o, asked)
     if o.get("text"):
         out.append("the order's text: %s" % o["text"])
+    if o.get("traps"):
+        out.append("known traps: %s" % o["traps"])
     for n in o.get("notes") or []:
         out.append("denied before: %s" % n)
     out += page_lines(config, rec, o)

@@ -635,7 +635,7 @@
  "kit:hooks/capcheck/tests/test_capcheck.py": 1.2,
  "kit:hooks/drain_inbox/tests/test_drain_inbox.py": 13.1,
  "kit:hooks/drain_inbox/tests/test_v19_2_endings.py": 10.4,
- "kit:hooks/read_fence/tests/test_read_fence.py::hooks_read_fence_tests_test_read_fence.ATradeReadsOnlyItsOwnOverlay": 1.2,
+ "kit:hooks/read_fence/tests/test_read_fence.py::hooks_read_fence_tests_test_read_fence.ARoomReadsOnlyItsOwnOverlay": 1.2,
  "kit:hooks/read_fence/tests/test_read_fence.py::hooks_read_fence_tests_test_read_fence.FailsClosed": 0.3,
  "kit:hooks/read_fence/tests/test_read_fence.py::hooks_read_fence_tests_test_read_fence.Managed": 0.4,
  "kit:hooks/read_fence/tests/test_read_fence.py::hooks_read_fence_tests_test_read_fence.MillwrightReadLimits": 1.3,

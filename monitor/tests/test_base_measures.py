@@ -94,7 +94,7 @@ class FullList(unittest.TestCase):
     def test_work_orders_by_stage(self):
         self.assertEqual((self.n(1, "work orders.issued"), self.n(1, "work orders.tests stage released")), (1, 1))
         self.assertEqual((self.n(2, "work orders.issued"), self.n(2, "work orders.code stage released")), (0, 1))
-        self.assertEqual(self.n(3, "work orders.reported done"), 1, "the trade's first letter after its code stage")
+        self.assertEqual(self.n(3, "work orders.reported done"), 1, "the room's first letter after its code stage")
         self.assertEqual(self.n(3, "work orders.issued"), 1, "a work package with no stage named is issued")
 
     def test_the_inspector_s_tests_accepted_and_merges_rerun(self):
@@ -226,7 +226,7 @@ class Store(Toy):
     def test_the_ledger_s_first_start_copies_the_history_s_usage_weighted_only(self):
         self.store.close()
         con = sqlite3.connect(self.path)
-        con.execute("INSERT INTO agents(id, kind, parent, name, model) VALUES ('pipeworks', 'trade', NULL, 'pipeworks', 'Sonnet')")
+        con.execute("INSERT INTO agents(id, kind, parent, name, model) VALUES ('pipeworks', 'room', NULL, 'pipeworks', 'Sonnet')")
         con.execute("INSERT INTO usage(minute, agent, w) VALUES (?, 'pipeworks', 900)", (int((T0 + 9 * DAY) // 60),))
         con.execute("DELETE FROM meta WHERE k = 'ledger_backfilled'")
         con.commit()

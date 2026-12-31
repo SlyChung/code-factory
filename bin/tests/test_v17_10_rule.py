@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v17.10 (K5): the agents' rule. One sentence in the trade's, the inspector's and the millwright's charters and in the
+"""v17.10 (K5): the agents' rule. One sentence in the room's, the inspector's and the millwright's charters and in the
 template: steps that must run in order are separate requests, each naming the one before it in `after:`; an order is
 never left to a letter, and two purposes are never one request. The fence's note at filing (v17.9, K8) names the
 sender's waiting requests for the task as candidates for `after:` too.
@@ -27,7 +27,7 @@ def flat(*parts):
 class Rule(unittest.TestCase):
     def test_each_charter_s_sentence_and_its_count(self):
         # v19.2 (K2): the run form's --after, and two purposes are never one request
-        for kind, line in (("trade", "each naming the one before it in --after; two purposes are never one request"),
+        for kind, line in (("room", "each naming the one before it in --after; two purposes are never one request"),
                            ("inspector", "--after orders steps, and two purposes are never one request"),
                            ("millwright", "--after orders steps, and two purposes are never one request")):
             with self.subTest(charter=kind):

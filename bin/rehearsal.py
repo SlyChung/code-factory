@@ -52,7 +52,7 @@ DEFAULT_PREFIX = "rehearsal-"
 DEFAULT_PORT = 8776
 DEFAULT_RELEASE = "v2.0.0"
 CHEAPEST = "haiku"
-TRADE = "workshop"
+ROOM = "workshop"
 V19_7_SIGNED = os.path.join(KIT, "docs", "build", "v19.7", "files.sha256")   # the charters v19.7 signed, by hash
 CLEAR_SESSION_SECONDS = 600          # a clear took when its agent's next session began within this long (the loop's
                                      # own check, theloop.CLEAR_CHECK_MINUTES)
@@ -274,13 +274,13 @@ def settings_text(prefix, port, dispatch_dir, default_dispatch):
     return "\n".join(lines)
 
 
-def trade_models(text):
-    """The trade's table in factory.toml, with the cheapest model for it and its subagents."""
+def room_models(text):
+    """The room's table in factory.toml, with the cheapest model for it and its subagents."""
     import factory_config
-    subs = factory_config.subagents_of("trade")
-    head = "[agents.%s]\n" % TRADE
+    subs = factory_config.subagents_of("room")
+    head = "[agents.%s]\n" % ROOM
     if head not in text:
-        raise Refused("factory.toml has no [agents.%s] table after `factory new trade`" % TRADE)
+        raise Refused("factory.toml has no [agents.%s] table after `factory new room`" % ROOM)
     table = text.split(head, 1)[1].split("\n[", 1)[0]
     add = ([] if re.search(r"^model = ", table, re.M) else ['model = "%s"' % CHEAPEST]) + (
         ["subagent_models = { %s }" % ", ".join('%s = "%s"' % (s, CHEAPEST) for s in subs)] if subs else [])
@@ -290,7 +290,7 @@ def trade_models(text):
 def plan(root, prefix, port, release, start, dispatch_dir=None):
     steps = ["copy the kit's sample project (examples/toy-factory) to %s; a git repository for each component" % root,
              "factory init --yes, there (its name: %s)" % os.path.basename(root),
-             "factory new trade --yes --apply --model %s, in %s/%s" % (CHEAPEST, root, TRADE),
+             "factory new room --yes --apply --model %s, in %s/%s" % (CHEAPEST, root, ROOM),
              "factory.toml: sessions %s<agent>, the monitor on port %d, the factory MCP server on %d, %s for every "
              "agent and subagent" % (prefix, port, port + 1, CHEAPEST),
              "the vault a git repository; the board: one goal, two tasks, four small orders",
@@ -374,22 +374,22 @@ def make(root, prefix, port, release, dispatch_dir, start, run=subprocess.run, n
     with open(os.path.join(root, MARKER), "w", encoding="utf-8") as h:    # first: a make stopped part way is removed
         json.dump(marker, h, indent=1, sort_keys=True)
     for repo in ("widgets", "gadgets"):
-        path = os.path.join(root, TRADE, repo)
+        path = os.path.join(root, ROOM, repo)
         git(path, "init", "-q", "-b", "main")
         git(path, "add", ".")
         git(path, "commit", "-q", "-m", "first commit")
     factory(["init", "--yes"], root, env, run=run)
-    factory(["new", "trade", "--yes", "--apply", "--model", CHEAPEST], os.path.join(root, TRADE), env, run=run)
+    factory(["new", "room", "--yes", "--apply", "--model", CHEAPEST], os.path.join(root, ROOM), env, run=run)
     with open(toml, encoding="utf-8") as h:
         text = h.read()
     text = re.sub(r"(?m)^\[spaces\..*\]$", r'\g<0>\ntest = "python3 -m pytest -q -p factory_req"', text)      # v2.0.0 (part 3): nothing is merged untested
-    text = trade_models(text) + settings_text(prefix, port, dispatch_dir, factory_config.DEFAULTS["ops"]["dispatch_dir"])
+    text = room_models(text) + settings_text(prefix, port, dispatch_dir, factory_config.DEFAULTS["ops"]["dispatch_dir"])
     with open(toml, "w", encoding="utf-8") as h:
         h.write(text)
     config = factory_config.load(toml)
     import versions
     with open(versions.list_path(config), "w", encoding="utf-8") as h:      # what its rooms' first environments are built from
-        h.write(versions.list_text(dict(versions.empty(), libraries={"pytest": PYTEST}, rooms={TRADE: ["pytest"]})))
+        h.write(versions.list_text(dict(versions.empty(), libraries={"pytest": PYTEST}, rooms={ROOM: ["pytest"]})))
     vault = config.vault_dir
     if not os.path.isdir(os.path.join(vault, ".git")):
         git(vault, "init", "-q")

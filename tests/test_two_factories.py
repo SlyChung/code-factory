@@ -1,7 +1,7 @@
 """Two factories on one machine (M7c): each with its own sessions, its own registry entry and its own pinned fence.
 
 One throwaway kit (the tracked files of this repository) is tagged twice: v9 as it is, v10 with one rule text marked, so
-a refusal says which release's fence wrote it. Two projects, alpha and beta, each run `factory init --yes`, add a trade
+a refusal says which release's fence wrote it. Two projects, alpha and beta, each run `factory init --yes`, add a room
 from a folder named `shop` (the same stem in both), take a release (alpha v9, beta v10) and start. Everything runs with
 its own HOME and fakes first on PATH: `sudo` installs as a plain copy into the test's folders, `tmux` keeps its sessions
 in a file, `conda` knows no environments. The managed settings, the dispatcher and the registry live in the test's
@@ -135,8 +135,8 @@ class TwoFactories(unittest.TestCase):
             cls.roots[slug] = root
             os.makedirs(os.path.join(root, "shop"))
             cls.check(cls.run_factory(root, "init", "--yes"))
-            cls.check(cls.run_factory(os.path.join(root, "shop"), "new", "trade", "--yes", "--apply"))
-            # the trade's crew is one repository, and the vault is a repository too: only the first gets the trigger
+            cls.check(cls.run_factory(os.path.join(root, "shop"), "new", "room", "--yes", "--apply"))
+            # the room's crew is one repository, and the vault is a repository too: only the first gets the trigger
             for repo in (os.path.join(root, "shop"), os.path.join(root, "vault")):
                 cls.check(sh("git", "init", "-q", "-b", "main", repo, env=env))
                 cls.check(sh("git", "-C", repo, "-c", "user.name=Owner", "-c", "user.email=owner@example.invalid",
@@ -173,7 +173,7 @@ class TwoFactories(unittest.TestCase):
 
     @classmethod
     def run_factory(cls, cwd, *args):
-        mine = [slug for slug, root in getattr(cls, "roots", {}).items()     # a factory's root or its trade's folder
+        mine = [slug for slug, root in getattr(cls, "roots", {}).items()     # a factory's root or its room's folder
                 if os.path.realpath(cwd) in (os.path.realpath(root), os.path.realpath(os.path.join(root, "shop")))]
         return sh(cls.factories[mine[0] if mine else "other"], *args, cwd=cwd, env=cls.env)
 
@@ -277,7 +277,7 @@ class TwoFactories(unittest.TestCase):
 
     # ------------------------------------------------------------ the fence
 
-    def test_alphas_trade_cannot_write_into_beta_even_after_cd(self):
+    def test_alphas_room_cannot_write_into_beta_even_after_cd(self):
         shop, theirs = os.path.join(self.roots["alpha"], "shop"), os.path.join(self.roots["beta"], "shop")
         ok = self.fence(shop, "Write", {"file_path": os.path.join(shop, "notes.md")})
         self.assertEqual(ok.returncode, 0, ok.stderr)
@@ -314,7 +314,7 @@ class TwoFactories(unittest.TestCase):
         self.assertEqual(r.returncode, 2, r.stderr)
         self.assertIn("[VAULT_BASH]", r.stderr)
 
-    def test_a_trade_reads_its_own_overlay_only_through_the_dispatcher(self):
+    def test_a_room_reads_its_own_overlay_only_through_the_dispatcher(self):
         root = self.roots["beta"]
         shop, roots = os.path.join(root, "shop"), os.path.join(root, "vault", "_roots")
         ok = self.fence(shop, "Read", {"file_path": os.path.join(roots, "shop.md")})

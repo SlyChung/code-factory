@@ -125,7 +125,7 @@ class WhoMayRun(Board):
         self.assertIn("`priority` is not the planner's (board.may): the planner may run add goal", r.stderr)
         self.assertEqual(self.front()["rank"], "2")
         r = self.run_board("sign", "1", "open", where="builders")
-        self.assertIn("`sign` is not the trade's", r.stderr)
+        self.assertIn("`sign` is not the room's", r.stderr)
 
     def test_reading_is_anyone_s(self):
         for where in ("builders", "planner", "vault"):          # v19.3 (K1): the planner where the orchestrator was
@@ -184,10 +184,10 @@ class TheFloorAndTheGate(Board):
         oid = r.stdout.split()[0]
         import floor
         o = floor.orders(self.config())[oid]
-        self.assertEqual((o["stage"], o["trade"], o["task"]), ("issued", "builders", "p1-t2-builders"))
+        self.assertEqual((o["stage"], o["room"], o["task"]), ("issued", "builders", "p1-t2-builders"))
         self.assertEqual(self.board.load(self.vault).orders[oid]["status"], "open")
 
-    def test_an_order_for_no_trade_is_refused(self):
+    def test_an_order_for_no_room_is_refused(self):
         r = self.run_board("add", "order", "p1-t2-builders", "store-the-piece", "--agent", "keeper", where="planner")
         self.assertEqual(r.returncode, 2)
         self.assertIn("is of a task of its own", r.stderr)
@@ -247,10 +247,10 @@ class EditALine(Board):
         self.assertIn("block ID", r.stderr)
 
     def test_edit_is_the_vault_s_and_the_planner_s(self):
-        # v19.3 (K4): the planner may `edit` as well; a trade still may not
+        # v19.3 (K4): the planner may `edit` as well; a room still may not
         r = self.run_board("edit", "p1-clock1", "reviewed:: 2026-10-19", "reviewed:: 2026-10-20", where="builders")
         self.assertEqual(r.returncode, 2)
-        self.assertIn("`edit` is not the trade's", r.stderr)
+        self.assertIn("`edit` is not the room's", r.stderr)
         r = self.run_board("edit", "p1-clock1", "reviewed:: 2026-10-19", "reviewed:: 2026-10-20", where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
 

@@ -50,11 +50,11 @@ type = "planner"
 dir = "planner"
 
 [agents.builders]
-type = "trade"
+type = "room"
 dir = "builders"
 
 [agents.readers]
-type = "trade"
+type = "room"
 dir = "readers"
 {extra}"""
 

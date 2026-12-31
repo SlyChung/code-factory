@@ -590,9 +590,7 @@
    "unit": "hour"
   }
  },
- "stopped": null,
- "stripe_minutes": 10,
- "trades": [
+ "rooms": [
   {
    "agent": "weavers",
    "could": 4,
@@ -668,6 +666,8 @@
    ]
   }
  ],
+ "stopped": null,
+ "stripe_minutes": 10,
  "turning": true,
  "why": "The week is 86 points short of the ceiling, so the target is 8 extra places"
 }

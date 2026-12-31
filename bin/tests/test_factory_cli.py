@@ -180,11 +180,11 @@ class InitTests(Project):
         self.assertIn("kept %s" % self.P("mail", "everybody"), out)
         self.assertEqual(self.toml()["project"]["name"], "Toyworks")
 
-    def test_init_gives_a_listed_trade_its_four_subagents(self):
+    def test_init_gives_a_listed_room_its_four_subagents(self):
         self.assertEqual(self.run_factory("init", "--yes")[0], 0)
         os.makedirs(self.P("shop"))
         with open(self.P("factory", "factory.toml"), "a") as h:
-            h.write('\n[agents.shop]\ntype = "trade"\ndir = "shop"\n')
+            h.write('\n[agents.shop]\ntype = "room"\ndir = "shop"\n')
         code, out = self.run_factory("init", "--yes")
         self.assertEqual(code, 0, out)
         for name in ("test-maker", "implementation", "review", "triage"):

@@ -2,7 +2,7 @@
 """v17.8 (K3): smaller windows for the two on Sonnet, and a compaction that keeps what matters.
 
   windows   TYPE_DEFAULTS: the orchestrator and the inspector compact at 200,000; the vault and the millwright stay at
-            400,000, a trade at 150,000; a factory's own `context` still wins; the rendered settings carry the window
+            400,000, a room at 150,000; a factory's own `context` still wins; the rendered settings carry the window
   keep      each type says what a compaction must keep, by the CLI's documented way: a PreCompact hook, whose stdout
             Claude Code uses as the compaction summary's instructions, for `auto` as for `manual` (code.claude.com
             /docs/en/hooks), written in the settings template the kit owns: hooks/compact_keep/keep.py <type>
@@ -23,14 +23,14 @@ KEEP = os.path.join(KIT, "hooks", "compact_keep", "keep.py")
 WANT = {"vault": ("job in hand", "rulings made and not yet written down", "letters read and not yet answered"),
         "planner": ("job in hand", "what is filed", "gaps found"),       # v19.3 (K1): the orchestrator's text retired
         "inspector": ("inspection in hand", "its commit", "what is left to check"),
-        "trade": ("order and stage in hand", "failing test", "what is uncommitted")}
+        "room": ("order and stage in hand", "failing test", "what is uncommitted")}
 
 
 class Windows(unittest.TestCase):
     def test_the_defaults(self):
         import factory_config
         self.assertEqual({k: v[1] for k, v in factory_config.TYPE_DEFAULTS.items()},
-                         {"vault": 400000, "planner": 400000, "inspector": 200000, "trade": 150000,
+                         {"vault": 400000, "planner": 400000, "inspector": 200000, "room": 150000,
                           "millwright": 400000, "desk": 200000})          # v19.3 (K1): the planner in the orchestrator's place
 
 
@@ -43,7 +43,7 @@ class Installed(unittest.TestCase):
 
     def test_the_rendered_settings_carry_the_window_and_the_hook(self):
         import fleetsettings
-        for kind, window in (("planner", 400000), ("inspector", 200000), ("vault", 400000), ("trade", 150000)):  # v19.3
+        for kind, window in (("planner", 400000), ("inspector", 200000), ("vault", 400000), ("room", 150000)):  # v19.3
             want = fleetsettings.desired(self.config(), self.stem_of(kind))
             with self.subTest(kind=kind):
                 self.assertEqual(want["autoCompactWindow"], window)

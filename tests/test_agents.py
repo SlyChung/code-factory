@@ -13,8 +13,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 AGENTS = REPO / "agents"
 
-TYPES = ("vault", "planner", "inspector", "trade", "millwright", "desk")     # v19.3 (K10): the planner in the orchestrator's place
-# A trade's subagents (agents/trade/<name>.md), each spawned per brief; a trade's crew is its repositories.
+TYPES = ("vault", "planner", "inspector", "room", "millwright", "desk")     # v19.3 (K10): the planner in the orchestrator's place
+# A room's subagents (agents/room/<name>.md), each spawned per brief; a room's crew is its repositories.
 SUBAGENTS = ("test-maker", "implementation", "review", "triage")
 IMPORT_LINE = "@{{roots}}/{{stem}}.md"
 
@@ -23,7 +23,7 @@ DEFAULTS = {
     "vault": ("opus", 400000),
     "planner": ("opus", 400000),         # v19.3 (K1)
     "inspector": ("sonnet", 200000),     # v19.7 (C7): the README says what hooks/factory_config.py sets (v17.8)
-    "trade": ("sonnet", 150000),      # v16.7 (K1)
+    "room": ("sonnet", 150000),      # v16.7 (K1)
     "millwright": ("sonnet", 400000),
     "desk": ("haiku", 200000),           # v2.0.0 (part 5, K2): the cheapest
 }
@@ -59,13 +59,13 @@ class TestLayout(unittest.TestCase):
                     self.assertTrue((AGENTS / t / name).is_file())
         for name in SUBAGENTS:
             with self.subTest(subagent=name):
-                self.assertTrue((AGENTS / "trade" / (name + ".md")).is_file())
+                self.assertTrue((AGENTS / "room" / (name + ".md")).is_file())
         self.assertTrue((AGENTS / "component" / "CLAUDE.md").is_file())
 
     def test_no_specialist_type_and_no_crew_subagent(self):
-        # A specialist is a trade whose crew is one repository; "crew" names the repositories, not a subagent.
+        # A specialist is a room whose crew is one repository; "crew" names the repositories, not a subagent.
         self.assertFalse((AGENTS / "specialist").exists())
-        self.assertFalse((AGENTS / "trade" / "crew.md").exists())
+        self.assertFalse((AGENTS / "room" / "crew.md").exists())
         self.assertTrue((AGENTS / "overlay.md").is_file())
 
     def test_agent_claude_md_is_one_import_line(self):
@@ -100,7 +100,7 @@ class TestCharters(unittest.TestCase):
                 self.assertIn(ALARM, text.strip().splitlines()[-2] + text.strip().splitlines()[-1])
 
     def test_no_specialist_and_no_crew_subagent(self):
-        # v10: a specialist is a trade with a crew of one; a crew is a trade's repositories, never a subagent.
+        # v10: a specialist is a room with a crew of one; a crew is a room's repositories, never a subagent.
         for t in TYPES:
             text = (AGENTS / t / "charter.md").read_text()
             with self.subTest(type=t):
@@ -113,12 +113,13 @@ class TestPendingPerTest(unittest.TestCase):
     """v16.8 (K3): pending is a property of the test: one requirement may carry adopted tests that pass and new ones
     that are pending; an ID whose every test is marked existing is not listed."""
 
-    def test_the_testing_page_and_the_trades_charter_say_so(self):
+    def test_the_testing_page_and_the_rooms_charter_say_so(self):
         page = " ".join((REPO / "method" / "testing.md").read_text().split())
         self.assertIn("Pending is per test", page)
         self.assertIn("adoption order", page)
-        charter = " ".join((AGENTS / "trade" / "charter.md").read_text().split())
-        self.assertIn("except an ID whose every test is marked existing", charter)
+        charter = " ".join((AGENTS / "room" / "charter.md").read_text().split())
+        self.assertIn("an ID whose every test is marked existing is never listed", page)      # v2.0.0 (part 4): said once
+        self.assertIn("the new IDs on the pending list (`method/testing.md`)", charter)
 
 
 class TestPassesWhen(unittest.TestCase):
@@ -134,8 +135,8 @@ class TestPassesWhen(unittest.TestCase):
         # v19.2 (K7): the done letter is retired; the line rides the tests commit's message
         self.assertFalse((REPO / "mail" / "templates" / "done.md").exists())
 
-    def test_the_trade_has_it_written(self):
-        self.assertIn("passes when", self.flat(AGENTS / "trade" / "charter.md"))
+    def test_the_room_has_it_written(self):
+        self.assertIn("passes when", self.flat(AGENTS / "room" / "charter.md"))
 
     def test_the_inspector_checks_it_before_accepting(self):
         text = self.flat(AGENTS / "inspector" / "test-inspector.md")       # v19.4 (K1): the checklist moved there
@@ -144,10 +145,10 @@ class TestPassesWhen(unittest.TestCase):
             self.assertIn(phrase, text)
 
     def test_the_orchestrator_passes_the_lines_on(self):
-        # v18.2 (K2, K5): the kit sends the inspection now, with the trade's "passes when" lines exactly
+        # v18.2 (K2, K5): the kit sends the inspection now, with the room's "passes when" lines exactly
         # v19.2 (K7): the lines are in the tests commit's message, which the inspector reads at the commit it rules on
-        self.assertIn("passes when", " ".join((AGENTS / "trade" / "charter.md").read_text().split()))
-        self.assertIn("in the commit message", " ".join((AGENTS / "trade" / "charter.md").read_text().split()))
+        self.assertIn("passes when", " ".join((AGENTS / "room" / "charter.md").read_text().split()))
+        self.assertIn("The commit says of each new test", " ".join((AGENTS / "room" / "charter.md").read_text().split()))
 
     def test_the_testing_page_says_so(self):
         text = self.flat(REPO / "method" / "testing.md")
@@ -182,15 +183,14 @@ class TestStuckInTheDigest(unittest.TestCase):
 
 
 class TestHandoffNote(unittest.TestCase):
-    """v16.7 (K3): a trade's startup reads its handoff note after its rules and before its inbox, and it writes the note
+    """v16.7 (K3): a room's startup reads its handoff note after its rules and before its inbox, and it writes the note
     when `factory fresh` asks, in the words the watcher sends."""
 
-    def test_the_trade_charter_reads_and_writes_the_note(self):
+    def test_the_room_charter_reads_and_writes_the_note(self):
         # v17.8 (K2) changed this test: the rule lives on method/handoff.md, and each charter points there
-        # v19.2 (K6): a trade works from its list and keeps no note: the board holds where each order stopped
-        text = " ".join((AGENTS / "trade" / "charter.md").read_text().split())
+        # v19.2 (K6): a room works from its list and keeps no note: the board holds where each order stopped
+        text = " ".join((AGENTS / "room" / "charter.md").read_text().split())
         self.assertNotIn("`method/handoff.md`", text)
-        self.assertIn("The board holds where each order stopped", text)
         page = " ".join((REPO / "method" / "handoff.md").read_text().replace("**", "").split())
         self.assertIn("`.factory/handoff.md`", page)
         self.assertIn("before its inbox", page)
@@ -219,7 +219,7 @@ class TestDraft3Charters(unittest.TestCase):
     def test_vault_keeps_the_spec_and_the_board(self):
         text = self.charter("vault")
         for needle in ("method/spec-system.md", "board", "requirements", "pending callout",
-                       "you learn what exists from the inspector and the owning trade", "signs each one off"):
+                       "you learn what exists from the inspector and the owning room", "signs each one off"):
             with self.subTest(needle=needle):
                 self.assertIn(needle.lower(), text.lower())
         # R0472, R0514 (v19.7, to code): the read hook keeps the vault out of component code, the fence holds its lanes
@@ -290,10 +290,10 @@ class TestDraft3Charters(unittest.TestCase):
                 with self.subTest(needle=needle):
                     self.assertIn(needle, text)
 
-    def test_trade_answers_for_its_crew_through_four_subagents(self):
-        text = self.charter("trade")
-        for needle in ("crew", "test-maker", "implementation", "review", "triage", "run request", "frozen",
-                       "pending list", "Report the commit SHA by the done form"):     # v19.2 (K2): the form
+    def test_room_answers_for_its_crew_through_four_subagents(self):
+        text = self.charter("room")
+        for needle in ("spaces", "test-maker", "implementation", "review", "triage", "run request", "frozen",
+                       "pending list", "Report by the form"):     # v19.2 (K2): the form
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
         self.assertNotRegex(text, r"(?i)orchestrator(,| and) (the )?vault")
@@ -301,13 +301,13 @@ class TestDraft3Charters(unittest.TestCase):
     def test_tests_follow_the_spec_through_replaces(self):
         # the owner, 2026-10-29 (OPEN Q11)
         # v19.3 (K8): the planner writes a task's `replaces:`; the vault keeps only the spec
-        for t, needles in (("inspector", ("replaces:", "replaced by")), ("trade", ("replaces:",)),
+        for t, needles in (("inspector", ("replaces:", "replaced by")),       # v2.0.0 (part 4): the room's is in its skill, below
                            ("planner", ("replaces:", "A change to built behaviour is a new task that lists the requirements the spec changed or dropped,"))):
             text = self.inspector_rules() if t == "inspector" else self.charter(t)     # v19.4 (K2)
             for needle in needles:
                 with self.subTest(charter=t, needle=needle):
                     self.assertIn(needle, text)
-        maker = (AGENTS / "trade" / "test-maker.md").read_text()
+        maker = (AGENTS / "room" / "test-maker.md").read_text()
         self.assertIn("replaces:", maker)
         self.assertRegex(maker, r"(?i)retire")
 
@@ -404,7 +404,7 @@ class TestGapHunt(unittest.TestCase):
         # v17.4 (K1) changed the first: the millwright's page is the kit's whole
         "Overlays are yours to write, every agent's but your own and the millwright's",
         "its first line imports the kit's charter and stays.",
-        "Each trade reads only its own.", "When you change one, name the agent in your digest as needing a restart:",
+        "Each room reads only its own.", "When you change one, name the agent in your digest as needing a restart:",
         "obeys the page it started with.", "Commit every vault edit, at least once at the end of each task.",
         "Git is the archive:", "no archive copy, no version bump, no changelog section.",
         "Caps, checked by the page-cap hook on every commit:", "**2,000 words**", "**1,500**", "**4,000**", "**400**",
@@ -485,7 +485,7 @@ class TestFilingRule(unittest.TestCase):
 
     def test_each_type_s_charter_carries_it_within_its_cap(self):
         import test_v19_2_pages as V19_2
-        for t in ("trade", "inspector", "vault", "millwright"):     # v19.3: the planner has no mail job (its own test)
+        for t in ("inspector", "vault", "millwright"):     # v19.3: the planner has no mail job (its own test); v2.0.0: the room reads the protocol
             with self.subTest(type=t):
                 text = " ".join((AGENTS / t / "charter.md").read_text().replace("**", "").split())
                 if not V19_2.removed_by_v19_2("agents/%s/charter.md" % t, self.RULE):   # v19.2 (K7): housekeeping
@@ -681,28 +681,28 @@ class TestSettings(unittest.TestCase):
                 self.assertEqual(cmd, "{{hooks}}/drain_inbox/drain-inbox.sh --python {{python}} --config {{config}} {{stem}}")
 
     def test_committers_cannot_commit_all(self):
-        for t in ("trade",):
+        for t in ("room",):
             perms = self.load(t)["permissions"]
             with self.subTest(type=t):
                 self.assertIn("Bash(git commit *)", perms["allow"])
                 self.assertIn("Bash(git commit -a*)", perms["deny"])
                 self.assertIn("Bash(git commit --all*)", perms["deny"])
 
-    def test_a_trade_s_settings_deny_every_other_subagent(self):
-        # the v10 review: an Agent(...) allow restricts nothing; deny rules do, for built-in and custom subagents alike
-        deny = self.load("trade")["permissions"]["deny"]
-        for name in ("crew", "general-purpose", "Explore", "Plan", "claude", "statusline-setup", "claude-code-guide"):
-            with self.subTest(subagent=name):
-                self.assertIn("Agent(%s)" % name, deny)
-        for name in SUBAGENTS:
-            self.assertNotIn("Agent(%s)" % name, deny)
+    def test_a_room_starts_any_kind_of_subagent(self):
+        """v2.0.0 (part 4, K1): which kinds is the room's to decide, so its settings ask nobody and refuse none. The fence
+        holds each of them as it holds the kit's own (hooks/write_fence/tests/run_suite.py, v2_0_0_copies)."""
+        perms = self.load("room")["permissions"]
+        self.assertIn("Agent", perms["allow"])
+        self.assertEqual([a for a in perms["allow"] + perms["deny"] if a.startswith("Agent(")], [])
 
     def test_each_type_spawns_only_its_own_subagents(self):
-        """v17.6 (K1, K2): the trade its five (the scout added), the vault its two readers, the inspector the scout;
-        the orchestrator and the millwright none (was: only the trade, its four)."""
+        """v17.6 (K1, K2): the room its five (the scout added), the vault its two readers, the inspector the scout;
+        the orchestrator and the millwright none (was: only the room, its four)."""
         sys.path.insert(0, str(REPO / "hooks"))
         import factory_config
         for t in TYPES:
+            if t == "room":                               # v2.0.0 (part 4, K1): any
+                continue
             allow = self.load(t)["permissions"]["allow"]
             agents = sorted(a for a in allow if a.startswith("Agent("))
             with self.subTest(type=t):
@@ -738,7 +738,7 @@ class TestReadme(unittest.TestCase):
 class TestSubagents(unittest.TestCase):
     def front(self, name):
         """-> ({key: value} from the front matter, the body)."""
-        text = (AGENTS / "trade" / (name + ".md")).read_text()
+        text = (AGENTS / "room" / (name + ".md")).read_text()
         _, head, body = text.split("---", 2)
         fields = {}
         for line in head.strip().splitlines():
@@ -770,7 +770,7 @@ class TestSubagents(unittest.TestCase):
         for name in ("test-maker", "implementation"):
             fields, _ = self.front(name)
             with self.subTest(subagent=name):
-                self.assertNotIn("tools", fields, "inherits the trade's tools")
+                self.assertNotIn("tools", fields, "inherits the room's tools")
 
     def test_test_maker_tags_every_test(self):
         _, body = self.front("test-maker")

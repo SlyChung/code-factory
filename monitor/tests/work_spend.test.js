@@ -50,7 +50,7 @@ test("each order confirmed is one mark by its tokens, on one scale, with the mid
   assert.deepEqual(c.marks.map((m) => [m.order, m.x]), [["p1-t1-wo1-store-the-piece", 441000 / 789000], ["p1-t1-wo2-store-the-piece", 1], ["p1-t1501-wo3-store-the-piece-tests", 334500 / 789000]]);
   assert.equal(c.marks[0].label, "p1-t1-wo1-store-the-piece · builders · 441k weighted · 1 part");
   assert.deepEqual([c.median.text, c.median.x, c.p85.text], ["middle order 441k", 441000 / 789000, "85 of 100 under 789k"]);
-  assert.deepEqual(c.byType, [{ type: "trade", orders: "3 orders", median: "441k", p85: "789k" }]);
+  assert.deepEqual(c.byType, [{ type: "room", orders: "3 orders", median: "441k", p85: "789k" }]);
 });
 
 test("agents this week, largest first, own session beside subagents, with tokens per requirement and rework", () => {
@@ -71,13 +71,13 @@ test("the figures the series was built to move", () => {
     "Tests orders and code orders this week, in weighted tokens",
     "Denied orders this week, first pass and second, in weighted tokens", "Verdicts denied this week", "Start sizes",
     "Days the ledger holds incomplete"]);
-  assert.equal(f[0].text, "trade 441k");
+  assert.equal(f[0].text, "room 441k");
   assert.equal(f[1].text, "70% of 1.62M (Sonnet 27%, Haiku 3%)");
   assert.equal(f[2].text, "the vault's own session 16% (255k) · the planner's spec and phase jobs 29% (470k) · " +
     "the test-inspector subagent 9% (150k) · the rest of the week 46% (742.5k)");
   assert.equal(f[4].text, "p1-t1302-wo10-store-the-piece (gauges) 170.1k, then 130.5k");      // #49 first (10c): not "no order denied"
   assert.equal(f[5].text, "2 of 3 (67%)");
-  assert.equal(f[6].text, "inspector 25k own · trade 40k own; subagents review 30k, scout 20k");
+  assert.equal(f[6].text, "inspector 25k own · room 40k own; subagents review 30k, scout 20k");
   assert.match(f[7].text, /^2026-11-16: /);
 });
 

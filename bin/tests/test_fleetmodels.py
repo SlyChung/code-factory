@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests for v15's model choices (K6, bin/fleetmodels.py): a setting per subagent, and trials.
 
-`agents.<stem>.subagent_models` sets a trade's subagent's model: `factory apply settings` writes the definition with that
+`agents.<stem>.subagent_models` sets a room's subagent's model: `factory apply settings` writes the definition with that
 one line changed, and `factory verify` checks it against the release's file with that line applied; unset, nothing
 changes. `factory trial <agent>[.<subagent>] <model> <days>` switches one model for a fixed time, asking first; the next
 `factory up`, `restart` or `status` after its end reverts it; `factory trial end ... keep|revert` ends one early. One
@@ -35,7 +35,7 @@ vault = "vault"
 correspondence = "mail"
 
 [agents.builders]
-type = "trade"
+type = "room"
 dir = "builders"
 {extra}"""
 
@@ -128,7 +128,7 @@ class Models(unittest.TestCase):
         self.assertEqual(self.model_line("test-maker"), "model: inherit", "only the one line, of the one subagent")
         self.assertTrue(all(s["state"] == "in line" for s in fleetsettings.report(self.config())))
         # verify reads the release's file with that line applied: the installed definition is what it wants
-        kit_file = os.path.join(os.path.dirname(BIN), "agents", "trade", "review.md")
+        kit_file = os.path.join(os.path.dirname(BIN), "agents", "room", "review.md")
         with open(kit_file, "rb") as h:
             want = fleetkit.wanted_bytes(self.config(), self.P("builders", ".claude", "agents", "review.md"), h.read())
         with open(self.P("builders", ".claude", "agents", "review.md"), "rb") as h:

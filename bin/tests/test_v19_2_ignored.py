@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v19.2 (K6): an agent type that works from a list (trade, inspector, vault, millwright) starts each order clear, so
+"""v19.2 (K6): an agent type that works from a list (room, inspector, vault, millwright) starts each order clear, so
 v16.7's idle-and-large restart (`[fresh]`) and v17.9's idle compaction (`[idle_compaction]`) no longer apply to it.
 Their settings are read, ignored, and named by a bare `factory check`. The orchestrator keeps both.
 
@@ -16,7 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import test_v18_2_floor_pass as F  # noqa: E402
 
-SET = ('\n[fresh.trade]\nthreshold = 90000\n\n[idle_compaction.trade]\nenabled = true\nmin_tokens = 120000\n'
+SET = ('\n[fresh.room]\nthreshold = 90000\n\n[idle_compaction.room]\nenabled = true\nmin_tokens = 120000\n'
        '\n[idle_compaction.planner]\nenabled = true\n')     # v19.3 (K1): the planner's
 
 
@@ -35,9 +35,9 @@ class Ignored(F.Floor):
     def test_idle_compaction_is_not_rendered_for_a_list_working_type(self):
         import fleetsettings
         c = self.config()
-        trade = fleetsettings.desired(c, "builders")
-        self.assertNotIn("idleCompaction", trade)
-        self.assertNotIn("CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS", trade.get("env", {}))
+        room = fleetsettings.desired(c, "builders")
+        self.assertNotIn("idleCompaction", room)
+        self.assertNotIn("CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS", room.get("env", {}))
         self.assertIs(fleetsettings.desired(c, "planner").get("idleCompaction"), True, "the planner keeps it")
 
     def test_a_bare_factory_check_names_each_ignored_setting(self):
@@ -46,8 +46,8 @@ class Ignored(F.Floor):
         out = io.StringIO()
         fleetcheck.main([], out=out, err=io.StringIO())
         text = out.getvalue()
-        self.assertIn("[fresh.trade] is ignored", text)
-        self.assertIn("[idle_compaction.trade] is ignored", text)
+        self.assertIn("[fresh.room] is ignored", text)
+        self.assertIn("[idle_compaction.room] is ignored", text)
         self.assertNotIn("[idle_compaction.planner]", text)
 
 

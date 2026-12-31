@@ -272,109 +272,109 @@ check = "contains"
 expect = "\"Agent(code-checker)\""
 
 [[change]]  # v2.19.4, v2.19.7
-what = "a trade housekeeps with its housekeeper and gives a long output to its log-reader; through its one import; v2.19.7: picking a code order before its tests order is done left the charter: the board refuses it; an import that names a renamed page, or does not resolve, is a letter to `issues`; no letter is edited or deleted, your own included; no subagent re-checks what it wrote; through its one import"
-agents = "type:trade"
+what = "a room housekeeps with its housekeeper and gives a long output to its log-reader; through its one import; v2.19.7: picking a code order before its tests order is done left the charter: the board refuses it; an import that names a renamed page, or does not resolve, is a letter to `issues`; no letter is edited or deleted, your own included; no subagent re-checks what it wrote; through its one import"
+agents = "type:room"
 path = "{dir}/CLAUDE.md"
 check = "first_line"
 expect = "@{roots}/{stem}.md"
 
 [[change]]  # v2.19.2, v2.19.7
 what = "the ask a question skill, rendered from method/the-loop.md; v2.19.7: the ask-a-question skill: a reason to give your default"
-agents = "type:trade"
+agents = "type:room"
 path = "{dir}/.claude/skills/ask-a-question/SKILL.md"
 check = "same_as"
-expect = "agents/trade/skills/ask-a-question/SKILL.md"
+expect = "agents/room/skills/ask-a-question/SKILL.md"
 
 [[change]]  # v2.19.2, v2.19.7
 what = "the file a run request skill, rendered from method/the-loop.md; v2.19.7: the file-a-run-request skill: the console's refusal left: the form holds it"
-agents = "type:trade"
+agents = "type:room"
 path = "{dir}/.claude/skills/file-a-run-request/SKILL.md"
 check = "same_as"
-expect = "agents/trade/skills/file-a-run-request/SKILL.md"
+expect = "agents/room/skills/file-a-run-request/SKILL.md"
 
 [[change]]  # v2.19.4, v2.19.7
-what = "the housekeeping form: a trade starts its housekeeper, rendered from method/the-loop.md; v2.19.7: the housekeeping skill: labels lose their bold"
-agents = "type:trade"
+what = "the housekeeping form: a room starts its housekeeper, rendered from method/the-loop.md; v2.19.7: the housekeeping skill: labels lose their bold"
+agents = "type:room"
 path = "{dir}/.claude/skills/housekeeping/SKILL.md"
 check = "same_as"
-expect = "agents/trade/skills/housekeeping/SKILL.md"
+expect = "agents/room/skills/housekeeping/SKILL.md"
 
 [[change]]  # v2.19.2, v2.19.7
 what = "the report done skill, rendered from method/the-loop.md; v2.19.7: the report-done skill: the verdict wait; a denial past the limit is the planner's to replace"
-agents = "type:trade"
+agents = "type:room"
 path = "{dir}/.claude/skills/report-done/SKILL.md"
 check = "same_as"
-expect = "agents/trade/skills/report-done/SKILL.md"
+expect = "agents/room/skills/report-done/SKILL.md"
 
 [[change]]  # v2.19.2, v2.19.7
 what = "the report stuck skill, rendered from method/the-loop.md; v2.19.7: the report-stuck skill: labels lose their bold"
-agents = "type:trade"
+agents = "type:room"
 path = "{dir}/.claude/skills/report-stuck/SKILL.md"
 check = "same_as"
-expect = "agents/trade/skills/report-stuck/SKILL.md"
+expect = "agents/room/skills/report-stuck/SKILL.md"
 
 [[change]]  # v2.19.2
 what = "the send mail skill, rendered from method/the-loop.md"
-agents = "type:trade"
+agents = "type:room"
 path = "{dir}/.claude/skills/send-mail/SKILL.md"
 check = "same_as"
-expect = "agents/trade/skills/send-mail/SKILL.md"
+expect = "agents/room/skills/send-mail/SKILL.md"
 
 [[change]]  # v2.19.2, v2.19.7
 what = "the tests-stage skill, rendered from method/testing.md's tests order; v2.19.7: the tests-stage skill: a run-as-owner test is marked twice"
-agents = "type:trade"
+agents = "type:room"
 path = "{dir}/.claude/skills/tests-stage/SKILL.md"
 check = "same_as"
-expect = "agents/trade/skills/tests-stage/SKILL.md"
+expect = "agents/room/skills/tests-stage/SKILL.md"
 
 [[change]]  # v2.19.2
 what = "the wait on an order skill, rendered from method/the-loop.md"
-agents = "type:trade"
+agents = "type:room"
 path = "{dir}/.claude/skills/wait-on-an-order/SKILL.md"
 check = "same_as"
-expect = "agents/trade/skills/wait-on-an-order/SKILL.md"
+expect = "agents/room/skills/wait-on-an-order/SKILL.md"
 
 [[change]]  # v2.19.2
 what = "a subagent starts without its parent's conversation: Claude Code's fork mode off"
-agents = "type:trade"
+agents = "type:room"
 path = "{dir}/.claude/settings.json"
 check = "contains"
 expect = "\"CLAUDE_CODE_FORK_SUBAGENT\": \"0\""
 
 [[change]]  # v2.19.3, v2.19.7
-what = "a trade's implementation subagent: the kit, not the retired orchestrator, releases the code stage; v2.19.7: the implementation subagent: the code order; add nothing that was not asked for"
-agents = "type:trade"
+what = "a room's implementation subagent: the kit, not the retired orchestrator, releases the code stage; v2.19.7: the implementation subagent: the code order; add nothing that was not asked for"
+agents = "type:room"
 path = "{dir}/.claude/agents/implementation.md"
 check = "same_as"
-expect = "agents/trade/implementation.md"
+expect = "agents/room/implementation.md"
 
 [[change]]  # v2.19.4, v2.19.7
-what = "a trade's housekeeper subagent: tidies one repository within the kit's limits; v2.19.7: the housekeeper subagent: the kit refuses a housekeeping commit that stages a test; the kit files a behaviour finding as a gap"
-agents = "type:trade"
+what = "a room's housekeeper subagent: tidies one repository within the kit's limits; v2.19.7: the housekeeper subagent: the kit refuses a housekeeping commit that stages a test; the kit files a behaviour finding as a gap"
+agents = "type:room"
 path = "{dir}/.claude/agents/housekeeper.md"
 check = "same_as"
-expect = "agents/trade/housekeeper.md"
+expect = "agents/room/housekeeper.md"
 
 [[change]]  # v2.19.4, v2.19.7
-what = "a trade's log-reader subagent: reads a long output and returns the failing lines; v2.19.7: the log-reader subagent: its no-write line left: its tools hold it; a reason for its report"
-agents = "type:trade"
+what = "a room's log-reader subagent: reads a long output and returns the failing lines; v2.19.7: the log-reader subagent: its no-write line left: its tools hold it; a reason for its report"
+agents = "type:room"
 path = "{dir}/.claude/agents/log-reader.md"
 check = "same_as"
-expect = "agents/trade/log-reader.md"
+expect = "agents/room/log-reader.md"
 
 [[change]]  # v2.19.4
-what = "a trade's settings allow its housekeeper (factory apply settings)"
-agents = "type:trade"
+what = "a room's settings allow its housekeeper (factory apply settings)"
+agents = "type:room"
 path = "{dir}/.claude/settings.json"
 check = "contains"
-expect = "\"Agent(housekeeper)\""
+expect = "\"Agent\""
 
 [[change]]  # v2.19.4
-what = "a trade's settings allow its log-reader (factory apply settings)"
-agents = "type:trade"
+what = "a room's settings allow its log-reader (factory apply settings)"
+agents = "type:room"
 path = "{dir}/.claude/settings.json"
 check = "contains"
-expect = "\"Agent(log-reader)\""
+expect = "\"Agent\""
 
 [[change]]  # v2.19.2, v2.19.7
 what = "each letter in `issues` is one order on the millwright's job list; filing it ends the order, through its one import; v2.19.7: reasons for never working round a refusal and for a report's privacy; no letter is edited or deleted, your own included; the protocol allows your two letters to the owner, the install report and the morning summary of `issues`; through its one import"
@@ -426,39 +426,39 @@ check = "contains"
 expect = "\"CLAUDE_CODE_FORK_SUBAGENT\": \"0\""
 
 [[change]]  # v2.19.7
-what = "the scout subagent: the trade's file: a reason for its report rule"
+what = "the scout subagent: the room's file: a reason for its report rule"
 agents = "type:inspector"
 path = "{dir}/.claude/agents/scout.md"
 check = "same_as"
-expect = "agents/trade/scout.md"
+expect = "agents/room/scout.md"
 
 [[change]]  # v2.19.7
 what = "the review subagent: its no-write line left: its tools hold it"
-agents = "type:trade"
+agents = "type:room"
 path = "{dir}/.claude/agents/review.md"
 check = "same_as"
-expect = "agents/trade/review.md"
+expect = "agents/room/review.md"
 
 [[change]]  # v2.19.7
 what = "the scout subagent: a reason for its report rule"
-agents = "type:trade"
+agents = "type:room"
 path = "{dir}/.claude/agents/scout.md"
 check = "same_as"
-expect = "agents/trade/scout.md"
+expect = "agents/room/scout.md"
 
 [[change]]  # v2.19.7
 what = "the test-maker subagent: the tests order; reasons for its commit, replaces and fixture rules"
-agents = "type:trade"
+agents = "type:room"
 path = "{dir}/.claude/agents/test-maker.md"
 check = "same_as"
-expect = "agents/trade/test-maker.md"
+expect = "agents/room/test-maker.md"
 
 [[change]]  # v2.19.7
 what = "the triage subagent: its no-write line left: its tools hold it"
-agents = "type:trade"
+agents = "type:room"
 path = "{dir}/.claude/agents/triage.md"
 check = "same_as"
-expect = "agents/trade/triage.md"
+expect = "agents/room/triage.md"
 
 [[change]]  # v2.19.7
 what = "the mail-clerk subagent: its no-edit line left: the fence holds it; a reason for never changing a letter's words"

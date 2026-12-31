@@ -43,17 +43,17 @@ class TheTable(unittest.TestCase):
 
     def test_the_design_s_models(self):
         got = {(k, n): m for k, n, m in table()}
-        for kind in ("trade", "inspector"):
+        for kind in ("room", "inspector"):
             self.assertEqual(got[(kind, "scout")], "haiku")
-        self.assertEqual(got[("trade", "triage")], "haiku")
+        self.assertEqual(got[("room", "triage")], "haiku")
         for name in ("test-maker", "implementation", "review"):
-            self.assertEqual(got[("trade", name)], "inherit", "the trade's own model")
+            self.assertEqual(got[("room", name)], "inherit", "the room's own model")
         self.assertEqual((got[("vault", "reader")], got[("vault", "mail-clerk")], got[("vault", "scribe")]),
                          ("haiku", "haiku", "sonnet"))
         self.assertEqual(got[("inspector", "order-inspector")], "inherit", "v22.2: the inspector's own model")
         self.assertEqual(got[("inspector", "phase-checker")], "inherit", "v22.3: and the phase-checker's")
         self.assertEqual((got[("inspector", "test-inspector")], got[("inspector", "test-runner")],
-                          got[("inspector", "code-checker")], got[("trade", "housekeeper")], got[("trade", "log-reader")]),
+                          got[("inspector", "code-checker")], got[("room", "housekeeper")], got[("room", "log-reader")]),
                          ("opus", "haiku", "sonnet", "sonnet", "haiku"))
 
 

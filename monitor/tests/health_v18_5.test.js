@@ -39,10 +39,10 @@ test("a held order's line", () => {
   assert.equal(lines[0].tone, "amber");
 });
 
-// v18.5 (K12): a trade idle with a free order; today's figures per trade
-test("a trade idle with a free order, and today's figures", () => {
-  const lines = H.floorLines({ idle_free: [{ trade: "builders", free: "wo3", hours: 25 }],
-    trades_today: { builders: { idle_free_hours: 3.5, holds_first_hour: 1, holds_later: 2 } } }, "2026-11-25T15:00:00+00:00");
+// v18.5 (K12): a room idle with a free order; today's figures per room
+test("a room idle with a free order, and today's figures", () => {
+  const lines = H.floorLines({ idle_free: [{ room: "builders", free: "wo3", hours: 25 }],
+    rooms_today: { builders: { idle_free_hours: 3.5, holds_first_hour: 1, holds_later: 2 } } }, "2026-11-25T15:00:00+00:00");
   const texts = lines.map((l) => l.text);
   assert.ok(texts.includes("builders: idle 25 h with a free order, wo3"), texts);
   assert.ok(texts.includes("builders today: idle with a free order 3.5 h · holds filed in an order's first hour 1, later 2"), texts);

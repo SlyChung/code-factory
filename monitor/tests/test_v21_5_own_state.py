@@ -1,5 +1,5 @@
 """v21.5 (K1, K3): the monitor says whether a session is at its prompt, whatever its background subagents do; and the
-export and Lanes carry the places a trade could fill.
+export and Lanes carry the places a room could fill.
 
 The board draws an idle session with live subagents as working. The kit's tell of places needs the session's own state,
 so lanes_now keeps it beside the drawn one, and the kit's own reader (bin/fleetfresh.py) reads it back.

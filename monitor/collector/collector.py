@@ -1517,7 +1517,7 @@ def efficiency_of(config, vault_dir, history, app):
     return efficiency_source.EfficiencySource(
         vault=vault_dir, mail=config.correspondence, runs=os.path.join(config.correspondence, config.layout["runs"]),
         roster={s: a["type"] for s, a in config.agents.items()}, owner=config.owner_mailbox,
-        crew={repo: trade for repo, _, trade in fleetkit.crew(config)}, names={s["dir"]: n for n, s in config.spaces.items()}, kit=site.KIT, tz=tz, store=history,
+        crew={repo: room for repo, _, room in fleetkit.crew(config)}, names={s["dir"]: n for n, s in config.spaces.items()}, kit=site.KIT, tz=tz, store=history,
         clock=app.clock, week_start=app.week_start, goals=goals, upgrades=upgrades, trials=trials,
         export_dir=config.at_root(os.path.join(config.layout["tools_dir"], "monitor", "export")),
         capacity=config.at_root(os.path.join(config.layout["tools_dir"], "floor", "capacity.jsonl")),

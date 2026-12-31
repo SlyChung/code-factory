@@ -2801,7 +2801,7 @@ USAGE = """usage: factory board <command> ...      (method/board.md). A name is 
             move <task> --to <a later phase's task> --why "<why>" | carry <phase|task> --to <a later goal>
             (method/closing-a-phase.md)
   orders    add order <task> <what-it-does, 2 to 5 words> [--agent <stem>] [--after <wo>,...] [--covers <requirement>,...] [--risk data,access,contract|none]
-            [--text "<the order's text>"] [--space <space>, for a chore of the owner's] |
+            [--text "<what must be true, never how>"] [--traps "<what goes wrong there>"] [--space <space>, for a chore of the owner's] |
             withdraw <wo> --replaced-by <wo> | withdraw <wo> --why "<why>" (a change of version) |
             add version <library>==<version> ... --why "<why>" [--room <room>,...] [--space <space>] [--after <wo>,...] |
             met <requirement> [--task <task>] --where "<where the code meets it>"
@@ -2850,7 +2850,7 @@ FLAG_OPTIONS = ("--chore", "--run-owner")
 # v19.2's forms (ask, stuck, wait, run, done) and `add order --text`: the fields that are free text, each counted in
 # place; every other field (an id, a path, a user, a yes or no) is kept
 TEXT_FIELDS = ("--question", "--where", "--why", "--default", "--text", "--command", "--changes", "--undo", "--check",
-               "--expect", "--what", "--join", "--no-joins", "--choices")
+               "--expect", "--what", "--join", "--no-joins", "--choices", "--traps")
 FORM_COMMANDS = ("ask", "stuck", "wait", "run", "done", "fault", "merge", "drop", "move", "check")
 
 
@@ -3046,7 +3046,8 @@ def show(rec, nid, config=None):
             ("tests accepted at %s, code next" % item["frozen"].get("commit")) if item.get("frozen") else "",
             ("risk " + (", ".join(item["risk"]) or "none, light")) if item.get("risk") is not None else "",
             ("found strict: " + ", ".join(item["raised"])) if item.get("raised") else "",
-            ("text: " + item["text"]) if item.get("text") else "", _shown_score(rec, nid, config)] if p)
+            ("text: " + item["text"]) if item.get("text") else "",
+            ("traps: " + item["traps"]) if item.get("traps") else "", _shown_score(rec, nid, config)] if p)
     return "%s · %s · %s" % (nid, kind[:-1], json.dumps({k: v for k, v in item.items() if k != "id"}, ensure_ascii=False))
 
 
@@ -3095,7 +3096,7 @@ def form(argv, what, required, optional=(), repeat=()):
 
 
 def _its_own(config, what, component, stem):
-    """The vault's own work and the owner's go by the component: the task is named for no other. A trade's task is in a space of
+    """The vault's own work and the owner's go by the component: the task is named for no other. A room's task is in a space of
     its room (v2.0.0, part 2): the fence lets it write nowhere else. Another agent's names a space of the factory too, where it
     names one: its frozen tests are read there (K4)."""
     import spaces
@@ -3105,7 +3106,7 @@ def _its_own(config, what, component, stem):
             what, component, room, stem, "--component" if what == "add task" else "component=<space>, and owner=<its room> with it: "
             "component=%s owner=%s" % (component, room)))
     if not room and component not in ("vault", "owner") and (
-            component and config.spaces or (config.agents.get(stem) or {}).get("type") == "trade"):
+            component and config.spaces or (config.agents.get(stem) or {}).get("type") == "room"):
         raise Refused("%s: %s" % (what, spaces.why_not(config, component) if component else
                                   "a task of %s's names the space it is in (%s)" % (stem, "--component <space>")))
     if component == "vault" and (config.agents.get(stem) or {}).get("type") != "vault" or component == "owner" and (
@@ -3256,11 +3257,11 @@ def run(argv, config, who, now, out=print):
         if kind == "tasks" and ("owner" in fields or "component" in fields and (
                 who != "owner" or fields["component"] not in ("vault", "owner"))):
             _its_own(config, "set", fields.get("component", item["front"].get("component")), fields.get("owner") or naming.owner(item["id"]))
-        if "owner" in fields and (config.agents.get(fields["owner"]) or {}).get("type") != "trade":
+        if "owner" in fields and (config.agents.get(fields["owner"]) or {}).get("type") != "room":
             theirs = sorted((o["id"] for o in task_orders(load(vault), a[1]) if o.get("agent") == naming.owner(a[1]) and o.get(
                 "status") not in ("done", "withdrawn")), key=naming.sort_key)
             if theirs:
-                raise Refused("owner: %s is no trade, and only a trade takes a work order: %s is not finished" % (
+                raise Refused("owner: %s is no room, and only a room takes a work order: %s is not finished" % (
                     fields["owner"], ", ".join(theirs)))
         item = change(vault, a[1], fields, who, now, why=why)
         out("%s: %s (set by %s)" % (item["id"], ", ".join("%s %s" % kv for kv in fields.items()), who))
@@ -3295,6 +3296,7 @@ def run(argv, config, who, now, out=print):
         a, after = _option(a, "--after")
         a, covers = _option(a, "--covers")
         a, text = _option(a, "--text")             # v19.2 (K7): the order's text, where the work-order letter was
+        a, traps = _option(a, "--traps")           # v2.0.0 (part 4, K2)
         a, risk = _option(a, "--risk")
         a, agent = _option(a, "--agent")
         a, space = _option(a, "--space")
@@ -3304,7 +3306,7 @@ def run(argv, config, who, now, out=print):
         if a[2] not in rec.tasks:
             raise Refused("%s is no task of the board" % a[2])
         out("%s added by %s" % (issue_order(config, a[2], takes_orders(config, rec, a[2], agent), now, who, _names(after),
-                                            _names(covers), text=text, risk=None if risk is None else _risk(risk),
+                                            _names(covers), text=text, traps=traps, risk=None if risk is None else _risk(risk),
                                             what=order_label(config, a[3]), space=space), who))
     elif name == "add version" and len(a) >= 3:       # v2.0.0 (part 2, K2): the kit works it
         import versions
@@ -3355,7 +3357,7 @@ def run(argv, config, who, now, out=print):
         f = form(a, "stuck", ("--where", "--why"))
         where_words(config, f["--where"], out)
         unruled = who != "owner" and (config.agents.get(who) or {}).get("type") == "inspector" and (
-            load(vault).orders.get(f["order"]) or {}).get("status") == "reported"       # v22.2 (K1): a trade's report
+            load(vault).orders.get(f["order"]) or {}).get("status") == "reported"       # v22.2 (K1): a room's report
         if not unruled:
             mine(config, f["order"], who, "stuck")
         stuck(vault, f["order"], f["--why"], who, now, where=f["--where"], unruled=unruled)
@@ -3754,7 +3756,7 @@ def order_label(config, what):
 
 
 def chore_space(config, rec, task, agent, space=None):
-    """v2.0.0 (part 3): the space the tests and code of an owner's chore go in, whose task names none: the trade's only one, or the one said.
+    """v2.0.0 (part 3): the space the tests and code of an owner's chore go in, whose task names none: the room's only one, or the one said.
     None for any other task: it says so itself."""
     if (rec.tasks[task].get("front") or {}).get("component") != "owner":
         if space:
@@ -3769,7 +3771,19 @@ def chore_space(config, rec, task, agent, space=None):
     return space or (mine[0] if mine else None)
 
 
-def issue_order(config, task, agent, now, who, after=(), covers=(), text=None, risk=None, what="work", space=None):
+def short(config, rec, task, covers, said, space=None):
+    """v2.0.0 (part 4, K2): an order says what must be true, never how (bin/shortorders.py)."""
+    import shortorders
+    import specreqs
+    spec, component = specreqs.read(config.vault_dir), (rec.tasks[task].get("front") or {}).get("component")
+    try:
+        shortorders.check(said.get("text"), said.get("traps"), [specreqs.said(r, spec) for r in requirements(rec.tasks[task]) if not covers or r["id"] in covers],
+                          shortorders.folder_of(config, space or component), config.board["order_words"], his=component == "owner")
+    except shortorders.NotShort as problem:
+        raise Refused("add order: %s" % problem)
+
+
+def issue_order(config, task, agent, now, who, after=(), covers=(), text=None, risk=None, what="work", space=None, traps=None):
     """`factory board add order`: the work order the floor moves (floor.issue: its number, its stage `issued`), then
     what it comes after and the requirements it covers, checked as add_order checks them. what: what it does, its name's last
     part. -> its name."""
@@ -3791,8 +3805,9 @@ def issue_order(config, task, agent, now, who, after=(), covers=(), text=None, r
         closing._asked_to_drop(rec, task, "order")
     covers_his_runs(rec, task, covers)
     two = config.board.get("tests_and_code", "two") == "two"
-    said = {"text": " ".join(text.split())} if (text or "").strip() else {}
+    said = {k: " ".join(v.split()) for k, v in (("text", text), ("traps", traps)) if (v or "").strip()}
     space = chore_space(config, rec, task, agent, space)
+    short(config, rec, task, covers, said, space)
     if space:
         said["repo"] = space
     if risk is not None:                 # v22.2 (K3): left out, the order is not marked and its inspection judges it
@@ -3839,7 +3854,7 @@ def board_body(argv, ctx):
 GROUPS = (("picked", True), ("picked", False), ("open", True), ("open", "mail"), ("open", False), ("held", True),
           ("held", False),
           ("reported", True), ("reported", False), ("confirmed", True), ("confirmed", False),
-          ("open", "merge"),        # the review of #46 (6), the owner's ruling: a verdict a trade waits for comes first
+          ("open", "merge"),        # the review of #46 (6), the owner's ruling: a verdict a room waits for comes first
           ("stuck", True), ("stuck", False), ("new", True), ("new", False))
 
 
@@ -3902,7 +3917,7 @@ def jobs(rec, agent, rules=False, config=None, now=None):
                     "rank": _rank(rec, o.get("task")),
                     "linked": link, "waits": [i for _, i in unresolved(rec, o)],
                     # v20, found merging #49: a verdict waits its turn, linked or free, the longest waiting first,
-                    # so a report on a low or a free task is not passed over while the trades keep reporting
+                    # so a report on a low or a free task is not passed over while the rooms keep reporting
                     "key": (GROUPS.index(("reported", True)) if o["status"] == "reported" else
                             GROUPS.index((o["status"], link)) if (o["status"], link) in GROUPS else len(GROUPS),
                             closing.report_key(config, rec, o, now) if o["status"] == "reported" else _rank(rec, o.get("task")),
@@ -3945,7 +3960,7 @@ STAGE_STATUS = {                    # each floor stage maps to exactly one statu
     "issued": "open", "unplaced": "new", "tests out": "picked", "tests with the inspector": "reported",
     "tests returned": "picked", "code out": "picked", "code done": "reported", "withdrawn": "withdrawn",
 }
-FLOOR_ONLY = ("number", "trade")    # the floor's names for the record's id and agent
+FLOOR_ONLY = ("number", "room")    # the floor's names for the record's id and agent
 RECORD_ONLY = ("id", "agent", "status", "since", "after", "links", "covers", "report", "notes", "rulings", "stuck",
                "moves", "denials_from", "risk", "raised", "found_later", "stuck_from", "freed",
                "list", "ended", "asked", "env", "copy", "merge")   # the record's own fields of an order; the rest are the floor's
@@ -4009,7 +4024,7 @@ def floor_orders(vault):
             rel = os.path.join(folder, name)
             o = _parse(_read_kept(kept, os.path.join(top, name), rel)[0], rel)
             if "stage" in o:              # v19.2: a board-only order (a mail order) is not the floor's
-                out[o["id"]] = dict(o, number=o["id"], trade=o.get("agent"))
+                out[o["id"]] = dict(o, number=o["id"], room=o.get("agent"))
     return out
 
 
@@ -4103,7 +4118,7 @@ def put_floor_orders(vault, changed, now, who="kit"):
             old = rec.orders.get(number) or {}
             o = {k: json.loads(json.dumps(v)) for k, v in old.items() if k in RECORD_ONLY}
             o.update({k: v for k, v in fo.items() if k not in FLOOR_ONLY})     # a key the floor dropped is dropped
-            o["id"], o["agent"] = number, fo.get("trade", o.get("agent"))
+            o["id"], o["agent"] = number, fo.get("room", o.get("agent"))
             task = rec.known().now(o.get("task"))
             if task != o.get("task"):                 # v2.0.0 (K2): the floor's copy is from before its task was given away
                 o["agent"] = naming.owner(task) if o["agent"] == naming.owner(o["task"]) else o["agent"]
@@ -4270,7 +4285,7 @@ def record_orders(floor_orders_now, now, tasks=()):
     orders, extra = [], []
     for number, fo in sorted(floor_orders_now.items()):
         o = {k: json.loads(json.dumps(v)) for k, v in fo.items() if k not in FLOOR_ONLY}
-        o.update(id=number, agent=fo.get("trade"), status="new", since=now, after=[], links=[], covers=[])
+        o.update(id=number, agent=fo.get("room"), status="new", since=now, after=[], links=[], covers=[])
         made = sync_order(rec, o, now)
         rec.orders[number] = o
         orders.append(o)

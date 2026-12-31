@@ -2,13 +2,13 @@
 """placelog.py -- v21.7: where every place is, now and in any past hour. The dashboard's Places screen and the record
 behind it. Nothing in the factory reads any of this, and no agent is woken by it. Standard library only.
 
-A place is one order's room in work, from its pick to its verdict: each trade has one of its own, and the factory has
+A place is one order's room in work, from its pick to its verdict: each room has one of its own, and the factory has
 extra places on top (bin/places.py, whose counts these are; nothing is counted a second time here). Every open place is
 in exactly one state:
 
   working   its order is picked (a denial back in work included)
   lent      its order is reported: the inspector has the place until the verdict
-  could     free, and matched to an order a trade could pick now (places.fill, kept by the watcher each turn)
+  could     free, and matched to an order a room could pick now (places.fill, kept by the watcher each turn)
   free      free, with no order that could take it
 
 Records, beside bin/places.py's in <tools_dir>/floor/, never trimmed:
@@ -19,9 +19,9 @@ Records, beside bin/places.py's in <tools_dir>/floor/, never trimmed:
                       (why: halt or gate) says when the watcher's turns stopped, and the places' measure with them
   place-log.json      what the watcher keeps between turns to write it (follow)
 
-An order's own and extra: a pick takes the trade's own place when it is free, else an extra one, and the order keeps it to
+An order's own and extra: a pick takes the room's own place when it is free, else an extra one, and the order keeps it to
 its verdict. The kit itself counts places and not which (places.share), so where that count needs an order counted on its
-trade's own place, it is drawn there (labels).
+room's own place, it is drawn there (labels).
 """
 import datetime
 import json
@@ -37,7 +37,7 @@ LINE_HOLDS = 2 * places.MEASURE_EVERY   # a capacity line stands until the next 
 #                               `gap` it says: a watcher told to turn seldom (fleetwatch.turns_every)
 LINES_BACK = 86400            # how long before a stretch the lines are read from, for one that still stands in it
 TELL_KINDS = ("told", "picked", "reported", "ruling started", "verdict", "released")
-WAITS_SHOWN = 6               # the waiting orders listed for one trade; the rest are counted
+WAITS_SHOWN = 6               # the waiting orders listed for one room; the rest are counted
 RANGES = (("24h", "hour", 24), ("14d", "day", 14))
 
 
@@ -157,7 +157,7 @@ def note_stop(config, now, why):
 
 
 def _entry(rec, oid, held, **extra):
-    """An order taken into the places held: on its trade's own place when that is free, else on an extra one."""
+    """An order taken into the places held: on its room's own place when that is free, else on an extra one."""
     o = rec.orders[oid]
     own = any(h.get("agent") == o.get("agent") and h.get("place") == "own" for h in held.values())
     held[oid] = dict({"agent": o.get("agent"), "repo": places.repo_of(rec, o), "place": "extra" if own else "own",
@@ -167,7 +167,7 @@ def _entry(rec, oid, held, **extra):
 
 def _held_of(config, rec):
     """The orders that hold a place now, by the board: {order id: order}."""
-    return {o["id"]: o for t in places.trades(config) for o in places.in_work(rec, t)}
+    return {o["id"]: o for t in places.rooms(config) for o in places.in_work(rec, t)}
 
 
 def follow(config, st, now):
@@ -184,7 +184,7 @@ def follow(config, st, now):
     with board._shared(vault):                    # the record and its log, one moment
         rec = board.load_cached(vault)
         entries, seen = board.log_since(vault, log.get("log_seen"))
-    trades, events = set(places.trades(config)), []
+    rooms, events = set(places.rooms(config)), []
     first = not isinstance(log.get("held"), dict)
     held, told = ({}, {}) if first else (log["held"], log.get("told") or {})
 
@@ -246,11 +246,11 @@ def follow(config, st, now):
         ends.append((t, "", None))                # ... every offer ends, and the last capacity line
         if not log.get("stopped") or t > (log.get("stopped_at") or 0):       # else said by note_stop, this one
             events.append({"t": t, "event": "stopped", "why": "halt"})
-    tells = sorted([(t, stem, oid) for stem, oid, t in tells if stem in trades] + ends, key=lambda x: x[:2])
+    tells = sorted([(t, stem, oid) for stem, oid, t in tells if stem in rooms] + ends, key=lambda x: x[:2])
     early = []
 
     def tell(until):
-        """The trades' tells up to `until`, and the ends of their offers. A tell stands until its order is picked or its
+        """The rooms' tells up to `until`, and the ends of their offers. A tell stands until its order is picked or its
         offer ends: told again meanwhile (beside another order, after a hold it goes on through), it is one tell. An
         order that holds a place then was not told to be picked, unless it was freed in that turn."""
         while tells and tells[0][0] <= until:
@@ -274,7 +274,7 @@ def follow(config, st, now):
         oid, what, t = e.get("id"), e.get("what"), e.get("t") or now
         tell(t)
         o = rec.orders.get(oid)
-        if e.get("kind") != "order" or o is None or not places.is_work(o) or o.get("agent") not in trades:
+        if e.get("kind") != "order" or o is None or not places.is_work(o) or o.get("agent") not in rooms:
             continue
         status = (e.get("fields") or {}).get("status") if isinstance(e.get("fields"), dict) else None
         if what == "pick":
@@ -298,15 +298,15 @@ def follow(config, st, now):
         o = rec.orders.get(oid) or {}
         if o.get("status") == "done" and held[oid].get("status") == "reported":      # `done accepted`
             ruled(o.get("since") or now, oid, "confirmed")
-        if o.get("status") in ("picked", "reported"):        # not moved: its trade is one of the factory's no longer
-            release(now, oid, "trade retired")
+        if o.get("status") in ("picked", "reported"):        # not moved: its room is one of the factory's no longer
+            release(now, oid, "room retired")
         else:
             release(o.get("since") or now, oid, o.get("status"))
     for oid, o in sorted(work.items()):
         if oid not in held and (o["status"] == "reported" or (o.get("since") or now) < (log.get("t") or 0)):
             _entry(rec, oid, held, picked=o.get("picked_at") if o["status"] == "reported" else o.get("since"),
                    reported=(o.get("report") or {}).get("at") or o.get("since") if o["status"] == "reported" else None)
-            # its trade is one of the factory's again, or for the first time: what came before that is no event of today
+            # its room is one of the factory's again, or for the first time: what came before that is no event of today
         elif oid not in held:
             _entry(rec, oid, held, picked=o.get("since") or now)
             add(o.get("since") or now, "picked", oid)
@@ -361,15 +361,15 @@ def follow(config, st, now):
 
 
 def _aside(config):
-    """The trades that take no order now: the loop's (places.set_aside), and with extra places off, where it sets aside
+    """The rooms that take no order now: the loop's (places.set_aside), and with extra places off, where it sets aside
     none that is down, those too."""
     import theloop
     return set(places.set_aside(config)) | set(theloop.read_state(config).get("absent") or ())
 
 
 def could_take(config, st, rec, now):
-    """{trade: [order ids]}: the orders that could take a free place now. The watcher's own count (places.json's
-    `fillable`), and with no ceiling set, where it keeps none, the order each idle trade could pick."""
+    """{room: [order ids]}: the orders that could take a free place now. The watcher's own count (places.json's
+    `fillable`), and with no ceiling set, where it keeps none, the order each idle room could pick."""
     import fleetwatch
     if places.enabled(config):
         return dict((st.get("fillable") or {}).get("orders") or {})
@@ -380,12 +380,12 @@ def could_take(config, st, rec, now):
 
 # ---------------------------------------------------------------- the places by state
 
-def labels(rec, by_trade, held, ready, extra_open):
-    """{order id: "own" or "extra"} for the orders in work (by_trade: {trade: [order]}) and those that could take a place
-    (ready). Each order keeps the place it was picked on; a trade whose own place is empty has an order of its extra
+def labels(rec, by_room, held, ready, extra_open):
+    """{order id: "own" or "extra"} for the orders in work (by_room: {room: [order]}) and those that could take a place
+    (ready). Each order keeps the place it was picked on; a room whose own place is empty has an order of its extra
     ones drawn on it when the extra places would otherwise not go round, as the kit counts them (places.share)."""
     out = {}
-    for stem, orders in by_trade.items():
+    for stem, orders in by_room.items():
         own = next((o["id"] for o in orders if (held.get(o["id"]) or {}).get("place") == "own"), None)
         for o in orders:
             known = o["id"] in held
@@ -396,16 +396,16 @@ def labels(rec, by_trade, held, ready, extra_open):
     def with_ready():
         got = dict(out)
         for stem, ids in ready.items():
-            free = not any(out[o["id"]] == "own" for o in by_trade.get(stem) or [])
+            free = not any(out[o["id"]] == "own" for o in by_room.get(stem) or [])
             for n, oid in enumerate(ids):
                 got[oid] = "own" if free and n == 0 else "extra"
         return got
 
     got = with_ready()
-    for stem in sorted(by_trade, key=lambda s: (s in ready, s)):
+    for stem in sorted(by_room, key=lambda s: (s in ready, s)):
         if sum(1 for v in got.values() if v == "extra") <= extra_open:
             break
-        orders = by_trade[stem]
+        orders = by_room[stem]
         if orders and not any(out[o["id"]] == "own" for o in orders):
             out[orders[0]["id"]] = "own"
             got = with_ready()
@@ -413,25 +413,25 @@ def labels(rec, by_trade, held, ready, extra_open):
 
 
 def standing(config, rec, held, ready, allowed):
-    """Every open place in its state. -> {own, extra (open), states: {state: n}, split: {state: [own, extra]}, trades:
-    {trade: {state: n}} for those that hold one, place: {order id: own or extra}, by_trade, ready}. An extra place an
+    """Every open place in its state. -> {own, extra (open), states: {state: n}, split: {state: [own, extra]}, rooms:
+    {room: {state: n}} for those that hold one, place: {order id: own or extra}, by_room, ready}. An extra place an
     order still holds is open until its verdict, whatever the pool has come down to."""
-    trades = places.trades(config)
-    by_trade = {t: places.in_work(rec, t) for t in trades}
-    used = sum(max(0, len(v) - 1) for v in by_trade.values())
+    rooms = places.rooms(config)
+    by_room = {t: places.in_work(rec, t) for t in rooms}
+    used = sum(max(0, len(v) - 1) for v in by_room.values())
     extra = max(allowed, used)
     ready = {t: [i for i in ids if (rec.orders.get(i) or {}).get("status") == "open"] for t, ids in ready.items()
-             if t in by_trade}
+             if t in by_room}
     ready = {t: ids for t, ids in ready.items() if ids}
-    place = labels(rec, by_trade, held, ready, extra)
+    place = labels(rec, by_room, held, ready, extra)
     split = {s: [0, 0] for s in STATES}
     held_by = {}
-    for t, orders in by_trade.items():
+    for t, orders in by_room.items():
         for o in orders:
             state = "lent" if o["status"] == "reported" else "working"
             split[state][place[o["id"]] == "extra"] += 1
             held_by.setdefault(t, {"working": 0, "lent": 0})[state] += 1
-    room = [len(trades) - split["working"][0] - split["lent"][0], extra - split["working"][1] - split["lent"][1]]
+    room = [len(rooms) - split["working"][0] - split["lent"][0], extra - split["working"][1] - split["lent"][1]]
     fits = {}
     for t, ids in ready.items():
         for oid in ids:                           # never more than the places free now (picked since the count)
@@ -440,8 +440,8 @@ def standing(config, rec, held, ready, allowed):
                 split["could"][side] += 1
                 fits.setdefault(t, []).append(oid)
     split["free"] = [room[0] - split["could"][0], room[1] - split["could"][1]]
-    return {"own": len(trades), "extra": extra, "states": {s: sum(split[s]) for s in STATES}, "split": split,
-            "trades": held_by, "place": place, "by_trade": by_trade, "ready": fits}
+    return {"own": len(rooms), "extra": extra, "states": {s: sum(split[s]) for s in STATES}, "split": split,
+            "rooms": held_by, "place": place, "by_room": by_room, "ready": fits}
 
 
 def line_parts(config, st, log, rec, now):
@@ -451,7 +451,7 @@ def line_parts(config, st, log, rec, now):
     s = standing(config, rec, log["held"], log["ready"], places.allowed(config, now))
     ruling, _, _ = places.to_rule_now(config, rec)
     seldom = {"gap": places.GAP} if places.GAP > LINE_HOLDS else {}
-    return ({"places": dict(s["states"], own=s["own"], extra=s["extra"]), "held": s["trades"],
+    return ({"places": dict(s["states"], own=s["own"], extra=s["extra"]), "held": s["rooms"],
              "max": places.settings(config)[0], "target": st.get("target") or 0, "ruling": len(ruling),
              "holding": bool(fleetwatch.pace_holds(config, now))},
             dict(seldom, week_used=land.get("used"), week_landing=land.get("landing")))
@@ -512,16 +512,16 @@ def _waits_for(config, rec, stem, o, mine, ready, allowed, holding, aside, unmat
     if holding and not through:
         return "Pace hold", "picks wait for the hold to lift"
     if stem in aside:
-        return "Trade not taking orders", "its session is down, or past its context's threshold"
+        return "Room not taking orders", "its session is down, or past its context's threshold"
     why = places.refusal(config, rec, stem, o["id"], allowed, aside=aside)
     if why is None and through:
-        return "Waits", "its trade can pick it now: the pace hold lets it go on"
+        return "Waits", "its room can pick it now: the pace hold lets it go on"
     if why is None:
         return "Waits", "behind the orders named before it" if ready else "the watcher has not matched it yet"
     if why.startswith("no extra place"):          # places.holds, with a ceiling set or none
-        return "No place free", ("its trade's own place is held, and extra places are off" if not places.enabled(config)
+        return "No place free", ("its room's own place is held, and extra places are off" if not places.enabled(config)
                                  else "every extra place is held" if allowed else
-                                 "its trade's own place is held, and no extra place is open now")
+                                 "its room's own place is held, and no extra place is open now")
     return "Higher order first", why
 
 
@@ -544,7 +544,7 @@ def stopped(config, st, log, now):
 
 
 def view(config, rec, now):
-    """The Places screen's upper half: the five counts, the pool, each trade, the inspector."""
+    """The Places screen's upper half: the five counts, the pool, each room, the inspector."""
     import fleetwatch
     import score
     st, log = places.read_state(config), read_state(config)
@@ -565,16 +565,16 @@ def view(config, rec, now):
     aside = _aside(config)
     scores = score.table(config, rec) if score.on(config) else {}
     stood, ran = log.get("could") or {}, None if log.get("stopped") else log.get("t")
-    lent = sorted((o for v in s["by_trade"].values() for o in v if o["status"] == "reported"),
+    lent = sorted((o for v in s["by_room"].values() for o in v if o["status"] == "reported"),
                   key=lambda o: (o.get("since") or 0, naming.sort_key(o["id"])))
     marks = {o["id"]: n + 1 for n, o in enumerate(lent)}
-    trades, fold, chips = [], [], []
+    rooms, fold, chips = [], [], []
     open_by = {}
     for o in rec.orders.values():
         if o.get("status") == "open" and places.is_work(o):
             open_by.setdefault(o.get("agent"), []).append(o)
-    for stem in places.trades(config):
-        mine, rows = s["by_trade"][stem], []
+    for stem in places.rooms(config):
+        mine, rows = s["by_room"][stem], []
         for o in mine:
             picked, reported, _, denied = _times(o, held.get(o["id"]), log)
             state = "lent" if o["status"] == "reported" else "denied" if places.order_class(rec, o) == 0 else "working"
@@ -598,28 +598,28 @@ def view(config, rec, now):
         for o in left[:WAITS_SHOWN]:
             word, detail = _waits_for(config, rec, stem, o, mine, fits, allowed, holding, aside, unmatched)
             rows.append(_row(rec, o, {"state": "waits", "word": word, "detail": detail}, None, marks))
-        trades.append({"agent": stem, "holds": len(mine), "could": len(fits), "rows": rows,
+        rooms.append({"agent": stem, "holds": len(mine), "could": len(fits), "rows": rows,
                        "more": max(0, len(left) - WAITS_SHOWN)})
-    for t in trades:
+    for t in rooms:
         chips += [dict({k: r.get(k) for k in ("state", "place", "order", "mark", "stripe")}, agent=t["agent"])
                   for r in t["rows"] if r["state"] != "waits"]
     blank = {"state": "free", "order": None}
     side = lambda p: [c for c in chips if c["place"] == p]                                      # noqa: E731
-    could = [r for t in trades for r in t["rows"] if r["state"] == "could"]
+    could = [r for t in rooms for r in t["rows"] if r["state"] == "could"]
     land = st.get("landing") or {}
     return {
         "now": now, "turning": turning, "stopped": still, "behind": behind, "holding": bool(holding), "ceiling": mx, "stripe_minutes": STRIPE_MINUTES,
         "measured_since": log.get("since"),
         "counts": dict(s["states"], open=s["own"] + s["extra"], own=s["own"], extra=s["extra"],
                        free_own=s["split"]["free"][0], free_extra=s["split"]["free"][1],
-                       working_agents=sorted(t for t, h in s["trades"].items() if h["working"]),
+                       working_agents=sorted(t for t, h in s["rooms"].items() if h["working"]),
                        could_since=min((r["at"] for r in could if r["at"]), default=None),
                        could_stripe=any(r["stripe"] for r in could)),
         "why": _short(land, st.get("target") or 0, holding) if mx else None,
         "next": places.next_step(config, st, now) if mx and not still else None,
         "pool": side("extra") + [dict(blank)] * s["split"]["free"][1],
         "own": side("own") + [dict(blank)] * s["split"]["free"][0],
-        "trades": trades,
+        "rooms": rooms,
         "folded": {"agents": fold, "free": len(fold)},
         "inspector": _inspector(config, rec, held, log, marks, now)}
 
@@ -634,12 +634,12 @@ def _row(rec, o, row, place, marks):
 def _inspector(config, rec, held, log, marks, now):
     """One slot for each report it may rule at once, the rest queued, and the longest a report has waited."""
     ruling, _, rest = places.to_rule_now(config, rec)
-    limit, trades = places.rulings_limit(config), set(places.trades(config))
+    limit, rooms = places.rulings_limit(config), set(places.rooms(config))
 
     def part(o):
         _, reported, began, _ = _times(o, held.get(o["id"]), log)
         row = {"agent": o.get("agent"), "reported": reported, "ruling": began}
-        if o.get("agent") not in trades or not places.is_work(o):      # one that holds no place: the record follows the places alone
+        if o.get("agent") not in rooms or not places.is_work(o):      # one that holds no place: the record follows the places alone
             row.update(untracked=True, reported=(o.get("report") or {}).get("at") or o.get("since"))
         return _row(rec, o, row, None, marks)
     waits = [o["since"] for o in ruling + rest if o.get("since")]
@@ -685,8 +685,8 @@ def _day(d, tz):
 
 def totals(lines, bounds, until):
     """The place-seconds of each stretch in `bounds`, from the lines: [{from, to, measured (seconds), working, lent, could,
-    free, ruling, trades: {trade: {working, lent}}}]. ruling is the inspector's: reports in its slots."""
-    out = [dict({s: 0.0 for s in STATES}, **{"from": a, "to": b, "measured": 0.0, "ruling": 0.0, "trades": {}})
+    free, ruling, rooms: {room: {working, lent}}}]. ruling is the inspector's: reports in its slots."""
+    out = [dict({s: 0.0 for s in STATES}, **{"from": a, "to": b, "measured": 0.0, "ruling": 0.0, "rooms": {}})
            for a, b in bounds]
     n = 0
     for line, a, b in spans(lines, until):
@@ -704,7 +704,7 @@ def totals(lines, bounds, until):
             for s in STATES:
                 c[s] += secs * (line["places"].get(s) or 0)
             for stem, h in (line.get("held") or {}).items():
-                mine = c["trades"].setdefault(stem, {"working": 0.0, "lent": 0.0})
+                mine = c["rooms"].setdefault(stem, {"working": 0.0, "lent": 0.0})
                 for s in mine:
                     mine[s] += secs * (h.get(s) or 0)
     return out
@@ -762,7 +762,7 @@ def order_times(events):
 
 def tell_to_pick(events, since):
     """The seconds from a tell to its pick, for each pick since `since` that a tell came before. An order is told again
-    only when the offer was taken back (follow): the last tell is the one its trade could act on."""
+    only when the offer was taken back (follow): the last tell is the one its room could act on."""
     told, out = {}, []
     for e in events:
         if e["event"] == "told":
@@ -855,7 +855,7 @@ def event_rows(events, lo, hi, tz):
 
 
 def hour_rows(lines, lo, hi, tz, unit=3600, until=None):
-    """Place-hours, an hour a stretch (or `unit` seconds): the factory's row (agent empty), one for each trade that held a
+    """Place-hours, an hour a stretch (or `unit` seconds): the factory's row (agent empty), one for each room that held a
     place, and the inspector's (its lent places, and the reports in its slots). Nothing for a stretch not measured."""
     out, bounds, a = [], [], lo
     while a < hi:
@@ -867,7 +867,7 @@ def hour_rows(lines, lo, hi, tz, unit=3600, until=None):
             continue
         at, mins = iso(c["from"], tz), round(c["measured"] / 60.0, 1)
         out.append([at, "", h(sum(c[s] for s in STATES))] + [h(c[s]) for s in STATES] + [h(c["ruling"]), mins])
-        for stem, v in sorted(c["trades"].items()):
+        for stem, v in sorted(c["rooms"].items()):
             out.append([at, stem, h(v["working"] + v["lent"]), h(v["working"]), h(v["lent"]), "", "", "", mins])
         out.append([at, "inspector", h(c["lent"]), "", h(c["lent"]), "", "", h(c["ruling"]), mins])
     return out

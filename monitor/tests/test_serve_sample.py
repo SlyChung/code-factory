@@ -16,7 +16,7 @@ import serve_sample  # noqa: E402
 import factory_site  # noqa: E402  (collector/ is on sys.path via serve_sample)
 
 SNAP = os.path.join(ROOT, "samples", "fleet-monitor-handoff", "sample-snapshot.json")
-S = serve_sample   # the samples' agents by place: S.TRADE_A, S.TRADE_B, S.MEMORY_A, ...
+S = serve_sample   # the samples' agents by place: S.ROOM_A, S.ROOM_B, S.MEMORY_A, ...
 _before = None
 
 
@@ -181,7 +181,7 @@ class EventsTest(unittest.TestCase):
         event, data = parse_event(read_message(f))
         self.assertEqual(event, "tool_call")           # the first step of the script
         self.assertEqual(set(data), {"id", "t", "tool"})
-        self.assertEqual(data["id"], S.TRADE_A + "/gmail_ingest")
+        self.assertEqual(data["id"], S.ROOM_A + "/gmail_ingest")
         sample = serve_sample.load_sample()
         self.assertTrue(data["t"] > sample["now"] or data["t"][:10] == sample["now"][:10])  # sample.now-relative, same offset
         self.assertTrue(data["t"].endswith("-04:00"))
@@ -203,17 +203,17 @@ class EventsTest(unittest.TestCase):
                 by_id.setdefault(d["id"], []).append(d)
         old = {a["id"]: a for a in sample["agents"]}
         # a tool change, task.done incrementing, context_pct crossing 70
-        self.assertNotEqual(by_id[S.TRADE_A + "/gmail_ingest"][0]["tool"], old[S.TRADE_A + "/gmail_ingest"]["tool"])
-        self.assertEqual(by_id[S.TRADE_A + "/attachment_store"][0]["task"]["done"], old[S.TRADE_A + "/attachment_store"]["task"]["done"] + 1)
-        self.assertLess(old[S.TRADE_A]["context_pct"], 70)
-        self.assertGreaterEqual(by_id[S.TRADE_A][0]["context_pct"], 70)
+        self.assertNotEqual(by_id[S.ROOM_A + "/gmail_ingest"][0]["tool"], old[S.ROOM_A + "/gmail_ingest"]["tool"])
+        self.assertEqual(by_id[S.ROOM_A + "/attachment_store"][0]["task"]["done"], old[S.ROOM_A + "/attachment_store"]["task"]["done"] + 1)
+        self.assertLess(old[S.ROOM_A]["context_pct"], 70)
+        self.assertGreaterEqual(by_id[S.ROOM_A][0]["context_pct"], 70)
         # working -> waiting and back
         self.assertEqual([a["state"] for a in by_id["inspector"][:2]], ["waiting", "working"])
-        # a subagent appears under the first trade (new id) and is then removed
+        # a subagent appears under the first room (new id) and is then removed
         new_id = serve_sample.NEW_SUBAGENT_ID
         self.assertNotIn(new_id, old)
         first = by_id[new_id][0]
-        self.assertEqual((first["kind"], first["parent"]), ("subagent", S.TRADE_A))
+        self.assertEqual((first["kind"], first["parent"]), ("subagent", S.ROOM_A))
         names = [n for n, _ in events]
         self.assertLess(names.index("agent"), names.index("agent_removed"))
         self.assertIn(("agent_removed", {"id": new_id}), events)
@@ -224,7 +224,7 @@ class EventsTest(unittest.TestCase):
         self.assertFalse(mail["handled"])
         # the last step restores what the loop changed, so the next loop starts from the sample
         last = {d["id"]: d for n, d in steps[-1](stamp) if n == "agent"}
-        for aid in (S.TRADE_A + "/gmail_ingest", S.TRADE_A + "/attachment_store", S.TRADE_A, "inspector"):
+        for aid in (S.ROOM_A + "/gmail_ingest", S.ROOM_A + "/attachment_store", S.ROOM_A, "inspector"):
             for key in ("tool", "context_pct", "state", "task", "state_since"):
                 self.assertEqual(last[aid][key], old[aid][key], (aid, key))
 
@@ -508,7 +508,7 @@ class HandledPostTest(unittest.TestCase):
 class SubagentScenarioTest(unittest.TestCase):
     """--scenario subagents: the subagent acceptance run, played through the real collector Fleet."""
 
-    SUBS = (S.TRADE_A + "/Explore", S.TRADE_A + "/general-purpose")
+    SUBS = (S.ROOM_A + "/Explore", S.ROOM_A + "/general-purpose")
 
     def serve(self, **kw):
         srv = serve_sample.make_server(0, **kw)
@@ -527,11 +527,11 @@ class SubagentScenarioTest(unittest.TestCase):
         for t, e, d in tl:
             if e == "agent" and d["id"] in self.SUBS:
                 rows.setdefault(d["id"], (t, d))
-        # both rows appear, nested under the first trade, within 1 s of the spawn
+        # both rows appear, nested under the first room, within 1 s of the spawn
         self.assertEqual(sorted(rows), sorted(self.SUBS))
         for t, d in rows.values():
             self.assertLess(t - spawn, 1.0)
-            self.assertEqual((d["kind"], d["parent"], d["state"]), ("subagent", S.TRADE_A, "working"))
+            self.assertEqual((d["kind"], d["parent"], d["state"]), ("subagent", S.ROOM_A, "working"))
         # each row's task, tool and usage update on their own, and Lanes gets its tool ticks
         for sub in self.SUBS:
             mine = [d for t, e, d in tl if e == "agent" and d["id"] == sub]
@@ -542,7 +542,7 @@ class SubagentScenarioTest(unittest.TestCase):
             self.assertGreaterEqual(len(ticks), 2, "Lanes ticks for " + sub)
             self.assertEqual(len(mine[-1]["history"]["tool_calls"]), len(ticks))
         # while its own loop is idle the parent reads working / Agent x2, and its tokens are its own
-        parents = [d for t, e, d in tl if e == "agent" and d["id"] == S.TRADE_A]
+        parents = [d for t, e, d in tl if e == "agent" and d["id"] == S.ROOM_A]
         during = [d for d in parents if d["tool"] == "Agent ×2"]
         self.assertTrue(during and all(d["state"] == "working" for d in during))
         self.assertEqual({json.dumps(d["tokens"]) for d in parents if d.get("tokens")},
@@ -550,8 +550,8 @@ class SubagentScenarioTest(unittest.TestCase):
         # one is interrupted first (the parent drops to Agent), then the other ends and the parent is idle
         removed = [(t, d["id"]) for t, e, d in tl if e == "agent_removed"]
         self.assertEqual(sorted(i for _, i in removed), sorted(self.SUBS))
-        self.assertEqual(removed[0][1], S.TRADE_A + "/general-purpose")
-        between = [d for t, e, d in tl if e == "agent" and d["id"] == S.TRADE_A and removed[0][0] <= t < removed[1][0]]
+        self.assertEqual(removed[0][1], S.ROOM_A + "/general-purpose")
+        between = [d for t, e, d in tl if e == "agent" and d["id"] == S.ROOM_A and removed[0][0] <= t < removed[1][0]]
         self.assertTrue(between and all(d["tool"] == "Agent" and d["state"] == "working" for d in between))
         self.assertEqual(parents[-1]["state"], "idle")
         # the page's 8 s linger is unchanged by this work
@@ -620,8 +620,8 @@ class LongToolScenarioTest(unittest.TestCase):
         before = json.dumps(sample, sort_keys=True)
         tl = serve_sample.build_long_tool_scenario(sample)
         self.assertEqual(json.dumps(sample, sort_keys=True), before)
-        second_trade = [(t, d) for t, e, d in tl if e == "agent" and d["id"] == S.TRADE_B]
-        at_open = [d for t, d in second_trade if t <= 0][-1]
+        second_room = [(t, d) for t, e, d in tl if e == "agent" and d["id"] == S.ROOM_B]
+        at_open = [d for t, d in second_room if t <= 0][-1]
         self.assertEqual(at_open["state"], "working")
         self.assertEqual(at_open["tool_running"]["tool"], "Bash")
         now = datetime.datetime.fromisoformat(sample["now"])
@@ -629,7 +629,7 @@ class LongToolScenarioTest(unittest.TestCase):
         last = datetime.datetime.fromisoformat(at_open["last_update"])
         self.assertEqual((now - since).total_seconds(), 130)
         self.assertGreater((now - last).total_seconds(), 60, "silent for over 60 s when the page opens")
-        after = [d for t, d in second_trade if t > 0]
+        after = [d for t, d in second_room if t > 0]
         self.assertIsNone(after[0]["tool_running"], "the call ends")
         self.assertEqual(after[-1]["state"], "idle")
         self.assertEqual([e for t, e, d in tl if e == "tool_call"], ["tool_call"], "one call, counted once")
@@ -651,7 +651,7 @@ class ContextScenarioTest(unittest.TestCase):
         got = {d["id"]: d for t, e, d in tl if e == "agent"}
         self.assertEqual(sorted(got), sorted(a["id"] for a in sample["agents"]))
         self.assertEqual([got["vault"][k] for k in serve_sample.CONTEXT_KEYS], [64, 256000, 400000, "compaction"])
-        self.assertEqual([got[S.TRADE_B + "/pdf_extract"][k] for k in serve_sample.CONTEXT_KEYS], [71, 284000, 400000, "compaction"])
+        self.assertEqual([got[S.ROOM_B + "/pdf_extract"][k] for k in serve_sample.CONTEXT_KEYS], [71, 284000, 400000, "compaction"])
         self.assertEqual([got[S.MEMORY_A][k] for k in serve_sample.CONTEXT_KEYS], [None, None, 500000, "compaction"])
         for a in sample["agents"]:
             rest = {k: v for k, v in got[a["id"]].items() if k not in serve_sample.CONTEXT_KEYS}
@@ -679,11 +679,11 @@ class LanesScenarioTest(unittest.TestCase):
             rest = {k: v for k, v in got[a["id"]].items() if k != "on"}
             self.assertEqual(rest, a, a["id"])
         on = {i: d["on"] for i, d in got.items()}
-        self.assertEqual((on[S.TRADE_A]["task"], on[S.TRADE_A]["wo"], on[S.TRADE_A]["stage"]), ("p1-t10-builders", "wo16", "code"))
-        self.assertEqual(on[S.TRADE_A]["activity"], "writing code")
-        sub = next(a["id"] for a in sample["agents"] if a.get("parent") == S.TRADE_A)
+        self.assertEqual((on[S.ROOM_A]["task"], on[S.ROOM_A]["wo"], on[S.ROOM_A]["stage"]), ("p1-t10-builders", "wo16", "code"))
+        self.assertEqual(on[S.ROOM_A]["activity"], "writing code")
+        sub = next(a["id"] for a in sample["agents"] if a.get("parent") == S.ROOM_A)
         self.assertEqual(on[sub]["task"], "p1-t10-builders", "a subagent inherits its parent's task")
-        self.assertEqual(on[S.TRADE_B]["letter"], {"slug": "old-test-list", "sender": S.TRADE_A})
+        self.assertEqual(on[S.ROOM_B]["letter"], {"slug": "old-test-list", "sender": S.ROOM_A})
         self.assertEqual(on["inspector"]["task"], "p1-t4-builders")
         self.assertIsNotNone(on[S.MEMORY_A]["idle_since"])
 
@@ -734,7 +734,7 @@ class HistoryEndpointTest(unittest.TestCase):
             self.assertEqual((b["calls"], b["flags"], b["runs"]), (g["calls"], g["flags"], g["runs"]), g["name"])
             self.assertEqual([r["outcome"] for r in b["run_list"]], [r["outcome"] for r in g["run_list"]])
         self.assertEqual(sorted(x["id"] for x in d["live"]),
-                         [S.TRADE_B + "/pdf_extract", S.TRADE_A + "/attachment_store", S.TRADE_A + "/gmail_ingest"],
+                         [S.ROOM_B + "/pdf_extract", S.ROOM_A + "/attachment_store", S.ROOM_A + "/gmail_ingest"],
                          "the snapshot's live subagents")
 
     def test_the_lanes_spans_and_the_week(self):
@@ -961,7 +961,7 @@ class EfficiencyEndpointTest(unittest.TestCase):
         self.assertGreaterEqual(len(d["days"]), 28, "four weeks of bars")
         self.assertIsNotNone(d["headline"]["this"]["per_req"])
         self.assertIsNotNone(d["fit"]["slope"], "enough readings to fit")
-        self.assertTrue(any(a["subs"] for a in d["agents"]), "a trade opens to its subagents")
+        self.assertTrue(any(a["subs"] for a in d["agents"]), "a room opens to its subagents")
         self.assertTrue(d["models"] and d["trials"] and d["startup"])
         self.assertTrue(any(day["by"].get("rework") for day in d["days"]))
         a = {x["agent"]: x for x in d["agents"]}
@@ -1155,13 +1155,13 @@ class HaltedTest(unittest.TestCase):
         self.assertEqual(datetime.datetime.fromisoformat(h["since"]), now - datetime.timedelta(hours=3))
         self.assertEqual(len(h["spans"]), 2)
         self.assertIsNone(h["interrupted"], "H-8: the kit interrupts nothing; the sample shows no interrupted session")
-        self.assertEqual(h["working"]["agents"], [S.TRADE_A], "H-8: the watcher named one session past the grace")
+        self.assertEqual(h["working"]["agents"], [S.ROOM_A], "H-8: the watcher named one session past the grace")
         code, doc = srv.health_doc("")
         self.assertEqual((code, doc["halt"]["halted"]), (200, True))
         self.assertEqual(doc["halt"]["since"], "2026-10-12T09:00:00-04:00", "three hours before the sample's noon")
         w = doc["watch"]
         self.assertTrue(w["alarm"]["held"], "the alarm of 10:30 was raised inside the halt")
-        self.assertEqual({s["agent"]: s.get("held", False) for s in w["silent"]}, {S.TRADE_A: True, S.DAEMON_A: False})
+        self.assertEqual({s["agent"]: s.get("held", False) for s in w["silent"]}, {S.ROOM_A: True, S.DAEMON_A: False})
         self.assertFalse(any(s.get("held") for s in doc["stuck"]), "the stuck letters are older than the halt")
         self.assertFalse(any(f.get("held") for f in doc["floor"]["findings"]), "amber findings are never held")
         self.assertFalse({"halt", "watch"} & set(srv.health), "the sample itself is not written into")

@@ -115,7 +115,7 @@ test("§4.2-4.4 the daily panel: stretches, side numbers, senders, inbox key, op
   assert.deepEqual(["files", "dist", "copy", "words", "median", "over"].map((id) => f(id, st)), ["153", "123", "20%", "64k", "525 words", "49%"]);
   assert.equal(H.chartTop(cols, [(r) => r.files, (r) => r.dist]), 250);
   assert.equal(H.senders(P, W, cols, 100).map((x) => x.short + " " + x.shareText).join(", "),
-    "vault 27%, plan 30%, insp 1%, trades 20%, daemons 10%, design 8%, amelia 4%");
+    "vault 27%, plan 30%, insp 1%, rooms 20%, daemons 10%, design 8%, amelia 4%");
   const ib = H.inbox(P, W);
   assert.equal(ib.key.map((k) => k[1] + " " + k[2]).join(" · "), "all letters to Amelia 141 · hands 34 · decision 74 · awareness 24 · no ask line 9");
   assert.deepEqual([H.fmt(ib.toA, "dec1"), H.fmt(ib.wA, "k1")], ["8.1", "6.3k"]);
@@ -129,7 +129,7 @@ test("§4.2-4.4 the daily panel: stretches, side numbers, senders, inbox key, op
   assert.ok(html.includes('<span class="nw" style="left: 53.226%"><b class="ta">Mon</b><b class="tb">09-28</b></span>'));
 });
 
-test("§4.6 routing: matrix levels, released, orchestrator, plan, trade to trade, inspector, design sessions", () => {
+test("§4.6 routing: matrix levels, released, orchestrator, plan, room to room, inspector, design sessions", () => {
   const r = (k) => { const R = H.routing(P, H.windowOf(P, k)); return [H.fmt(R.orch, "pct"), R.between, H.fmt(R.plan, "pct"), R.t2t, R.insp]; };
   assert.deepEqual(r("30d"), ["61%", 1351, "24%", 26, 54]);
   assert.deepEqual(r("7d"), ["54%", 354, "16%", 17, 40]);

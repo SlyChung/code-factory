@@ -23,11 +23,11 @@ class OneOrder(HO.HeldOrders):
         n = self.first_order_out()
         self.with_holds(waiting=[HO.run_request(n)], now=NOW + 25 * HOUR)   # stalled a day, and held as of now
         self.assertEqual(self.order(n)["held"]["on"], "owner")
-        self.assertEqual(self.to("builders"), [], "held on the owner: its trade is not poked about the stall")
+        self.assertEqual(self.to("builders"), [], "held on the owner: its room is not poked about the stall")
 
 
 class IdleAfterEveryUp(HO.HeldOrders):
-    """The review of #41, item 2: a trade is counted idle with free work only once its session has called since the
+    """The review of #41, item 2: a room is counted idle with free work only once its session has called since the
     later of the kit's placing and the watcher's own start, which `factory up` makes afresh each time."""
 
     def test_a_second_up_days_after_the_install(self):

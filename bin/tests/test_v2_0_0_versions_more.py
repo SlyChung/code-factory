@@ -104,7 +104,7 @@ class ReviewEleven(Made):
         oid = self.board.add_order(self.vault, tid, "builders", NOW, "planner", what="keep-it")
         self.board.settle(self.vault, NOW)
         self.board.pick(self.vault, oid, "builders", NOW, env="x__1")
-        self.board.put_floor_orders(self.vault, {oid: {"trade": "builders", "task": tid, "stage": "tests out"}}, NOW)
+        self.board.put_floor_orders(self.vault, {oid: {"room": "builders", "task": tid, "stage": "tests out"}}, NOW)
         self.assertEqual(self.order(oid).get("env"), "x__1")
 
     def test_a_pass_that_does_not_run_in_a_halt_is_not_failing(self):

@@ -249,7 +249,7 @@ class TheAnswer(Inspected):
     def test_twice_unanswered_it_is_the_owner_s_and_freed_it_is_reported_again(self):
         oid = self.report()
         r = self.run_board("stuck", oid, "--where", "the order-inspector", "--why", "no answer, twice", where="smiths")
-        self.assertNotEqual(r.returncode, 0, "its trade does not take a report from its verdict")
+        self.assertNotEqual(r.returncode, 0, "its room does not take a report from its verdict")
         self.assertNotIn("/clear", self.typed_to("inspector"), "not before")
         r = self.run_board("stuck", oid, "--where", "the order-inspector", "--why", "no answer, twice", where="inspector")
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -257,7 +257,7 @@ class TheAnswer(Inspected):
         self.board.free(self.vault, oid, "owner", NOW + MIN)
         self.assertEqual(self.o(oid)["status"], "reported")
         self.deny(oid, self.fault())
-        self.assertEqual(self.o(oid)["status"], "open", "its trade's session was cleared, and may hold another order")
+        self.assertEqual(self.o(oid)["status"], "open", "its room's session was cleared, and may hold another order")
 
     def test_a_code_order_confirmed_is_proved_or_the_owner_s_to_run(self):
         oid = self.report("code")

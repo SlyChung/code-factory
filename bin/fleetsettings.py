@@ -77,7 +77,7 @@ def diff(old, new, a, b):
 
 def behind_lines(config):
     """v21.5 (K4): for `factory status`: the agents whose settings are behind factory.toml (a ceiling raised since they
-    were written sizes a trade's subagent limit), and the commands that bring them up to date. -> [line], or []."""
+    were written sizes a room's subagent limit), and the commands that bring them up to date. -> [line], or []."""
     late = []
     for stem in sorted(config.agents):
         try:
@@ -217,7 +217,7 @@ def definition_status(config, stem, name, path):
 
 
 def report(config, out=None):
-    """`factory verify`'s part: a WARN and the diff for every agent whose settings (or a trade's subagent definitions,
+    """`factory verify`'s part: a WARN and the diff for every agent whose settings (or a room's subagent definitions,
     v15) are not in line, and a line for each trial running. -> the states."""
     import fleetmodels
     out = out or sys.stdout
@@ -271,7 +271,7 @@ def apply_body(argv, ctx, config):
     if argv not in ([], ["--yes"]):
         lib().refuse("usage: factory apply settings [--yes]")
     yes, changed = argv == ["--yes"], 0
-    for stem, name, path in definitions(config):       # v15 (K6): a trade's subagents' models
+    for stem, name, path in definitions(config):       # v15 (K6): a room's subagents' models
         s = definition_status(config, stem, name, path)
         if s["state"] != "toml":
             if s["state"] == "hand":

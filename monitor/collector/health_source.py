@@ -41,7 +41,7 @@ import names as naming  # noqa: E402  (hooks/, on the path from factory_site)
 # The routing groups, in column order. The last is the owner's mailbox (site.SITE.owner), so groups() builds the tuple.
 CORE_GROUPS = ("vault", "planner", "inspector")
 SUCCEEDED_BY = {"orchestrator": "planner"}   # v19.3: a retired type's letters count in its successor's column
-KIND_GROUP = {"trade": "trades"}   # core agents are groups of their own (by type); any other kind counts with daemons
+KIND_GROUP = {"room": "rooms"}   # core agents are groups of their own (by type); any other kind counts with daemons
 HANDLED = "handled"
 BYTES_PER_WORD = 6.3
 WORKING_DAY_FILES = 20
@@ -141,8 +141,8 @@ def parse_name(name, known, aliases):
 
 
 def groups():
-    """The routing groups in column order: vault, planner, inspector, trades, daemons, design, the owner."""
-    return CORE_GROUPS + ("trades", "daemons", "design", site.SITE.owner)
+    """The routing groups in column order: vault, planner, inspector, rooms, daemons, design, the owner."""
+    return CORE_GROUPS + ("rooms", "daemons", "design", site.SITE.owner)
 
 
 FOUND = {"front matter": "YAML front matter", "other block": "another block", "none": "no header"}   # v17.11 (K4)
@@ -166,7 +166,7 @@ def not_a_group():
 
 
 def group_of(name, roster):
-    """vault | planner | inspector | trades | daemons | design | <owner>: a name that is neither on the roster nor
+    """vault | planner | inspector | rooms | daemons | design | <owner>: a name that is neither on the roster nor
     the owner is a design session. A core agent's group is its type."""
     if name == site.SITE.owner:
         return site.SITE.owner
@@ -382,7 +382,7 @@ def build_days(letters, today, roster=None, opens=None, mailboxes=None, frozen_d
             bad_form += L.bad_form
             if L.wos:
                 wo += 1
-                if r is not None and GROUPS[r] in ("trades", "daemons"):
+                if r is not None and GROUPS[r] in ("rooms", "daemons"):
                     wo_td += 1
                     if L.sender == "orchestrator":
                         wo_orch += 1
@@ -743,7 +743,7 @@ def hold_doc(doc, held):
 
 
 def hold_floor(doc, held):
-    """V20 (H5): the floor's red items (an order stalled, a trade idle with a free order, an order for the owner, an
+    """V20 (H5): the floor's red items (an order stalled, a room idle with a free order, an order for the owner, an
     agent not working) marked `held` when raised inside a halt; the rest as the kit gave them. The board's stuck order
     is never held: it has no start, and a halt never made an order stuck (H-9 of the halt review). Nor is a factory.toml
     not taken up (v21.5): edited while halted, it is as wrong after."""
@@ -989,7 +989,7 @@ class HealthSource:
     def floor_now(self):
         """v18.2 (K4): the floor, read at each request from <tools_dir>/floor through the kit's own reader
         (bin/floor.health_at): the stuck orders, the pass's daily counts and its findings. Names and times only."""
-        empty = {"stuck": [], "held": [], "idle_free": [], "trades_today": {}, "waiting": [], "days": [], "findings": [],
+        empty = {"stuck": [], "held": [], "idle_free": [], "rooms_today": {}, "waiting": [], "days": [], "findings": [],
                  "board": None}
         where = getattr(site.SITE, "floor", None)
         if not where:

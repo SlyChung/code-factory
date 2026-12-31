@@ -44,7 +44,7 @@ class ToCode(C.Board):
 
     def test_no_agent_type_signs_a_phase(self):
         # R0701: a phase opens and closes only by the owner's `sign` (BOARD-MAY, `sign` in no type's list)
-        for where, kind in (("vault", "vault"), ("planner", "planner"), ("checker", "inspector"), ("builders", "trade")):
+        for where, kind in (("vault", "vault"), ("planner", "planner"), ("checker", "inspector"), ("builders", "room")):
             with self.subTest(type=kind):
                 self.assertIn("`sign` is not the %s's" % kind, self.refused(where, "sign", "1", "open"))
 
@@ -57,7 +57,7 @@ class ToCode(C.Board):
         self.assertEqual(sorted(self.board.load(self.vault).orders), before)
 
     def test_a_code_order_is_not_picked_before_its_tests_order_is_done(self):
-        # R0339 (trade) and R0042: BOARD-ADD-ORDER links the pair; BOARD-MOVES picks only an open order
+        # R0339 (room) and R0042: BOARD-ADD-ORDER links the pair; BOARD-MOVES picks only an open order
         self.assertNotEqual(self.order(self.code)["status"], "open")
         self.refused("builders", "pick", self.code)
         self.assertNotEqual(self.order(self.code)["status"], "picked")

@@ -196,7 +196,7 @@ class Copies(Space):
         del self.spaces["gauge"]
         self.write_config(self._extra)
         self.do("pick", old)
-        self.assertEqual(self.o(old)["copy"]["space"], "store", "its trade's only one")
+        self.assertEqual(self.o(old)["copy"]["space"], "store", "its room's only one")
 
     def again(self, oid):
         self.do("stuck", oid, "--why", "it fell over", "--where", "half way")

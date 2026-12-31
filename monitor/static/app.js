@@ -89,7 +89,7 @@
   var pending = [];    // events that arrived before the first snapshot
 
   var STATE_LABEL = { working: "Working", waiting: "Waiting on you", idle: "Idle", stale: "Stale", offline: "Offline" };
-  var KIND_LABEL = { core: "core", trade: "trade", subagent: "sub", daemon: "daemon", memory: "memory" };
+  var KIND_LABEL = { core: "core", room: "room", subagent: "sub", daemon: "daemon", memory: "memory" };
 
   // ---- Theme ----
   var themeBtn = document.getElementById("theme-toggle");
@@ -583,7 +583,7 @@
           head: append(el("div", "sec-h"), [el("h2", null, sec.title), hs]) };
       }
       var nodes = [o.head];
-      if (sec.key === "trades") {
+      if (sec.key === "rooms") {
         var groups = [], loose = [];
         sec.items.forEach(function (it) {
           if (!it.nested && it.agent.kind !== "subagent") groups.push({ top: it.agent, subs: [] });
@@ -1514,7 +1514,7 @@
       o.chevP = svg("path"); o.chev.appendChild(o.chevP);
       o.xc = el("span", "xc");
       append(o.x, [o.chev, o.xc]);
-      o.x.addEventListener("click", function () { toggleTrade(row.id); });
+      o.x.addEventListener("click", function () { toggleRoom(row.id); });
       o.who.appendChild(o.x);
     }
     o.cells = el("div", "hcells");
@@ -1561,7 +1561,7 @@
     setText(o.pct, (row.share * 100).toFixed(1) + "%");
     setText(o.n, thousands(row.total));
   }
-  function toggleTrade(id) {
+  function toggleRoom(id) {
     if (hState.open[id]) delete hState.open[id]; else hState.open[id] = true;
     store(KEY_HOPEN, JSON.stringify(Object.keys(hState.open)));
     renderHistory();

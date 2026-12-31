@@ -108,7 +108,7 @@ class FirstFactory(C.Running):
             self.assertEqual(o["status"], "held" if o.get("held") and want in ("picked", "open") else want, oid)
             self.assertIn(o["agent"], C.TYPES, oid)
             self.assertEqual(rec.orders[oid]["task"], o["task"])
-        for agent in C.TRADES:                  # nothing re-ranked into another agent's hands
+        for agent in C.ROOMS:                  # nothing re-ranked into another agent's hands
             mine = sorted(j["order"] for j in board.jobs(rec, agent))
             self.assertEqual(mine, sorted(i for i, o in rec.orders.items() if o["agent"] == agent and
                                           o["status"] not in ("done", "withdrawn")), agent)
@@ -117,7 +117,7 @@ class FirstFactory(C.Running):
         self.install()
         rec = board.load(self.P("vault"))
         held = [o for o in rec.orders.values() if o["status"] == "held"]
-        self.assertTrue(held, "the fixture holds an order on a trade's question and one on the owner's rerun")
+        self.assertTrue(held, "the fixture holds an order on a room's question and one on the owner's rerun")
         for o in held:
             self.assertTrue([l for l in o["links"] if l["kind"] in ("question", "run")], o["id"])
         self.assertEqual(board.for_owner(rec, time.time() + 3600, 24), [], "the held limit counts from the install")

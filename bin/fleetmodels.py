@@ -1,9 +1,9 @@
-"""fleetmodels.py -- v15 (K6): which model an agent and a trade's subagent run on, and trials. Standard library only.
+"""fleetmodels.py -- v15 (K6): which model an agent and a room's subagent run on, and trials. Standard library only.
 
 The owner's, with his own commands, each undone with one:
 
   agents.<stem>.subagent_models = { review = "haiku" }
-      sets a trade's subagent's model. `factory apply settings` writes the definition (.claude/agents/<name>.md) with that
+      sets a room's subagent's model. `factory apply settings` writes the definition (.claude/agents/<name>.md) with that
       one `model:` line changed, and `factory verify` checks it against the release's file with that line applied.
       Unset, the definitions stay as released.
 
@@ -31,7 +31,7 @@ import sys
 import time
 
 BIN = os.path.dirname(os.path.abspath(__file__))
-SUBAGENTS = ("test-maker", "implementation", "review", "triage", "scout")   # a trade's (v17.6: subagents_of)
+SUBAGENTS = ("test-maker", "implementation", "review", "triage", "scout")   # a room's (v17.6: subagents_of)
 MODELS = ("opus", "sonnet", "haiku", "fable")
 DAY = 86400
 USAGE = ("usage: factory trial <agent>[.<subagent>] <model> <days>  |  factory trial end <agent>[.<subagent>] keep|revert "
@@ -94,7 +94,7 @@ def agent_model(config, stem):
 
 
 def subagent_model(config, stem, name):
-    """The model a trade's subagent's definition names: a running trial's, else subagent_models', else None (as released)."""
+    """The model a room's subagent's definition names: a running trial's, else subagent_models', else None (as released)."""
     t = trial_for(config, stem, name)
     if t:
         return t["during"]
@@ -103,7 +103,7 @@ def subagent_model(config, stem, name):
 
 def definition_model(kind, name):
     """The first review of #49 (figures 1): the `model:` line of the kit's definition of subagent `name`, looked for
-    under its parent's type first, then wherever the kit keeps it (the inspector's scout is the trade's file). None when
+    under its parent's type first, then wherever the kit keeps it (the inspector's scout is the room's file). None when
     there is no such definition or no line."""
     agents = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "agents")
     folders = [kind] + sorted(f for f in (os.listdir(agents) if os.path.isdir(agents) else []) if f != kind)
@@ -197,7 +197,7 @@ def write_agent(config, stem, sub):
     if sub:
         import fleetagent
         path = os.path.join(config.at_root(config.agents[stem]["dir"]), ".claude", "agents", sub + ".md")
-        text = rendered(config, stem, sub, fleetagent.template("trade", sub + ".md"))
+        text = rendered(config, stem, sub, fleetagent.template("room", sub + ".md"))
         with open(path + ".tmp", "w", encoding="utf-8") as h:
             h.write(text)
         os.replace(path + ".tmp", path)

@@ -56,9 +56,9 @@ class Marks(Store):
         self.store.flush()
         got = compactions.marked(self.store, [line(T0 + 3600, inbox=2),                       # idle an hour: idle
                                               line(T0 + 600, inbox=0),                        # idle 10 minutes, clear
-                                              line(T0 + 700, "builders", inbox=0, running=0, kind="trade"),
-                                              line(T0 + 800, "builders", inbox=1, kind="trade"),
-                                              line(T0 + 900, "builders", running=1, kind="trade")])
+                                              line(T0 + 700, "builders", inbox=0, running=0, kind="room"),
+                                              line(T0 + 800, "builders", inbox=1, kind="room"),
+                                              line(T0 + 900, "builders", running=1, kind="room")])
         self.assertEqual([c["mark"] for c in got], ["idle", "between", "between", "mid", "mid"])
 
     def test_the_sizes_before_and_after(self):
@@ -84,7 +84,7 @@ class ByDay(Store):
         self.see(200, state="working", context_tokens=30000)
         self.t[0] = T0 + 7200
         self.store.flush()
-        recs = [line(T0 + 100, inbox=1), line(T0 + 300, inbox=0), line(T0 + 400, "builders", kind="trade", inbox=3)]
+        recs = [line(T0 + 100, inbox=1), line(T0 + 300, inbox=0), line(T0 + 400, "builders", kind="room", inbox=3)]
         fresh = [{"t": T0 + 500, "agent": "vault", "outcome": "restarted"},
                  {"t": T0 + 600, "agent": "vault", "outcome": "cancelled: no note"}]
         rows = compactions.days(self.store, recs, fresh, UTC, now=T0 + 7200)
@@ -165,7 +165,7 @@ class EfficiencyCount(Toy):
         self.spend(1, "builders", 100)
         self.spend(1.1, "builders", 200)
         with open(os.path.join(os.path.dirname(mine.pokes), "compactions.jsonl"), "w") as h:
-            h.write(json.dumps(line(self.t[0], "builders", kind="trade")) + "\n")
+            h.write(json.dumps(line(self.t[0], "builders", kind="room")) + "\n")
         with open(os.path.join(os.path.dirname(mine.pokes), "fresh.jsonl"), "w") as h:
             h.write(json.dumps({"t": self.t[0], "agent": "builders", "outcome": "restarted"}) + "\n")
         self.at(2)
