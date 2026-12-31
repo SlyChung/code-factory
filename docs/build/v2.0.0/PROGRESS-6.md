@@ -400,3 +400,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   wildcard there are seen as beside a plain name; a folder with brackets that a command runs in is no pattern (`reach.pattern_from`); the owner's cron lines are read by the same rule.
 - 2026-12-31 part 6, K2: the merge's ninth review, 5 findings. The text is judged by plain words too where only the home folder or the one it runs in has an odd name; a cron line that names a room is
   judged as a command run there, ports and relative paths included; `$(HOME)` of a Makefile and a `%20` in an address are read.
+- 2026-12-31 part 6, K2: the merge's tenth review, 5 findings. A cron line is read from the home folder, where cron starts it, and names a room by a link or a relative path too; the plain words take in
+  the names of the home folder and of where a command runs; a `file://` address of a plan is read as git reads it; git's name and its address are each filled in where the owner has none.

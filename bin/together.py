@@ -28,6 +28,7 @@ import sys
 import tempfile
 import time
 import tomllib
+import urllib.parse
 
 BIN = os.path.dirname(os.path.realpath(__file__))
 KIT = os.path.dirname(BIN)
@@ -294,7 +295,7 @@ class Plan:
         for n, s in self.data["spaces"].items():
             source = s.get("from")
             if source and source.startswith("file://"):
-                source = source[7:]
+                source = urllib.parse.unquote(source[7:])         # git reads the %20 of such an address
             elif source and re.match(r"[A-Za-z][\w+.-]*://|[^/]*:", source):
                 out[n] = source                           # an address, as git tells one
                 continue
@@ -643,9 +644,11 @@ def run(argv, cwd=None, env=None, quiet=True):
 
 
 def git_as(config, repo, *args):
-    """git with the owner's own name, or the plan's where git has none."""
-    named = subprocess.run(["git", "-C", repo, "config", "user.email"], capture_output=True, text=True).stdout.strip()
-    who = [] if named else ["-c", "user.name=%s" % config.owner, "-c", "user.email=owner@example.invalid"]
+    """git with the owner's own name and address, or the plan's name and none of theirs where git lacks one."""
+    who = []
+    for key, ours in (("user.name", config.owner), ("user.email", "owner@example.invalid")):
+        if not subprocess.run(["git", "-C", repo, "config", key], capture_output=True, text=True).stdout.strip():
+            who += ["-c", "%s=%s" % (key, ours)]
     return run(["git", "-C", repo] + who + list(args))
 
 

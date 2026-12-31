@@ -312,11 +312,12 @@ def look(config, kit=None, home=None, cron=cron_lines):
         for n, line in enumerate(lines or [], 1):
             whole, said = (at_home(re.sub(QUOTES, "", at), home) for at in (line, plainly.text(line)))
             theirs = names(seen.found, whole) or names(plainly.reach, said)
-            of_it = [top for top in tops if re.search(re.escape(re.sub(QUOTES, "", top)) + reaching.END, whole)]
+            named = [os.path.realpath(os.path.join(home, w)) for w in re.split(r"[\s;&|()<>=:]+", whole) if "/" in w and "\0" not in w]     # cron starts it at home
+            of_it = any(re.search(re.escape(re.sub(QUOTES, "", top)) + reaching.END, whole) or any(reaching.under(p, top) for p in named) for top in tops)
             if of_it and theirs:
                 seen.leads.append("the room %s: line %d of the owner's cron lines names it and %s" % (stem, n, plainly.back(theirs[0][1])))
             elif of_it and (seen.found.paths or seen.found.ports):
-                why = reaching.text_refusal(seen.found, re.sub(r"^\s*(?:@\w+\s|(?:\S+\s+){5})", "", line), of_it[:1], home, scanner(of_it[0], home), bash_scan.brace_expand)
+                why = reaching.text_refusal(seen.found, re.sub(r"^\s*(?:@\w+\s|(?:\S+\s+){5})", "", line), [home], home, scanner(home, home), bash_scan.brace_expand)
                 if why:
                     (seen.blind if reaching.UNSURE.search(why) else seen.leads).append("the room %s: line %d of the owner's cron lines: %s" % (stem, n, why))
     for name, s in config.spaces.items():

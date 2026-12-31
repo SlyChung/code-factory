@@ -466,7 +466,7 @@ class ThePlan(Base):
         def source(text):
             return self.plan(spaces='[spaces.store]\nroom = "shop"\nfrom = "%s"\n' % text)
         for text, whole in (("~/a/b", os.path.expanduser("~/a/b")), ("../old/shop", os.path.join(self.tmp, "old", "shop")),
-                            ("file:///srv/x", "/srv/x"), ("git@example.invalid:me/x.git", "git@example.invalid:me/x.git"),
+                            ("file:///srv/x", "/srv/x"), ("file:///srv/my%20store/r.git", "/srv/my store/r.git"), ("git@example.invalid:me/x.git", "git@example.invalid:me/x.git"),
                             ("https://example.invalid/x.git", "https://example.invalid/x.git"), ("host:x", "host:x")):
             self.assertEqual(source(text).sources(), {"store": whole})
         self.assertIn("nothing can be cloned from", " ".join(self.refusals(source("../nowhere"))))
@@ -1275,15 +1275,30 @@ class TheReach(Base):
             self.assertNotIn("abc", led[0], "nothing else of the line, which may hold a key")
             self.assertTrue([b for b in self.found(cron=lambda: None)[1] if "cron lines cannot be read" in b])
 
+    def test_a_git_with_an_address_and_no_name(self):
+        there = os.path.join(self.tmp, "r")
+        for said, who in (({"user.email": "me@example.invalid"}, "Owner <me@example.invalid>"), ({"user.name": "Me"}, "Me <owner@example.invalid>"), ({}, "Owner <owner@example.invalid>")):
+            with self.subTest(said=said), mock.patch.dict(os.environ, HOME=self.tmp, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null"):
+                shutil.rmtree(there, ignore_errors=True)
+                together.run(["git", "init", "-q", there])
+                for key, value in said.items():
+                    together.run(["git", "-C", there, "config", key, value])
+                together.git_as(self.made, there, "commit", "-q", "--allow-empty", "-m", "x")
+                self.assertEqual(together.run(["git", "-C", there, "log", "-1", "--format=%an <%ae>"]).strip(), who)
+
     def test_a_cron_line_that_leads_there_another_way(self):
         room, look = self.shop, reachcheck.reaching.of
+        short, link = os.path.relpath(room, self.tmp), os.path.join(self.tmp, "link")
+        os.symlink(self.root, link)
         def of(*a, **k):
             found = look(*a, **k)
             found.ports[9471] = "the monitor of another factory, pelts"
             return found
         with mock.patch.object(reachcheck.reaching, "of", of):
             for line, n in (("0 3 * * * cd %s && cp ../../old\\ store/a ." % room, 1), ("@daily cd %s && curl http://localhost:9471/x" % room, 1), ("0 3 * * * curl http://localhost:9471/x", 0),
-                            ("0 3 * * * cd %s && cp ../notes . # old" % room, 0), ("*/5 * * * * cd %s && make >> run.log 2>&1" % room, 0)):
+                            ("0 3 * * * cd %s && cp ../notes . # old" % room, 0), ("*/5 * * * * cd %s && make >> run.log 2>&1" % room, 0),
+                            ("0 3 * * * cp old\\ store/a %s/till/" % room, 1), ("0 3 * * * cd %s && cp ../../old\\ store/a ." % short, 1), ("0 3 * * * cp ../../old\\ store/a %s/" % room, 0),
+                            ("0 3 * * * cd %s/shop && cp '%s/a' ." % (link, self.closed), 1), ("0 3 * * * cp '%s/a' /srv/x" % self.closed, 0)):
                 with self.subTest(line=line):
                     self.assertEqual(len(self.found(cron=lambda: [line])[0]), n, self.found(cron=lambda: [line])[0])
 

@@ -318,6 +318,9 @@ class EachCommandInEachSetting(unittest.TestCase):
             self.room = os.path.join(home, "toyworks", "shop")
             os.makedirs(os.path.join(self.room, "till"))
             os.makedirs(os.path.join(home, "other", "shop"))
+            out = os.path.join(os.path.dirname(os.path.dirname(home)), "plainold")
+            os.makedirs(out, exist_ok=True)
+            os.symlink(out, os.path.join(home, "lnk"))
             self.reach.paths = [(os.path.join(home, "other"), "closed")]
             self.top, was = home, self.top
             try:
@@ -325,6 +328,11 @@ class EachCommandInEachSetting(unittest.TestCase):
                                 'D=$PWD; cat "$D/../../other/shop/a.md"'):
                     with self.subTest(command=command, home=name):
                         self.assertIsNotNone(self.judged(command))
+                for command in ('D=$HOME; cat "$D/lnk/a.md"', 'D=~/lnk; cat "$D/a.md"', 'for d in ~/ln*; do cat "$d/a.md"; done'):
+                    self.reach.paths = [(out, "closed")]               # which nothing in the closed path's own name tells of
+                    with self.subTest(command=command, home=name):
+                        self.assertIsNotNone(self.judged(command))
+                self.reach.paths = [(os.path.join(home, "other"), "closed")]
                 for command in ('cat ~/toyworks/shop/till/a.md', 'D=$HOME; cat "$D/toyworks/shop/a.md"', "ls till", 'D=$PWD; ls "$D/till"'):
                     with self.subTest(command=command, home=name):
                         self.assertIsNone(self.judged(command))

@@ -182,8 +182,9 @@ class Plainly:
     """What is closed, and a text, with each closed folder's odd name (my store, s[1], Bob's) written as one plain word: the rules for
     a text read words, and a blank, a bracket or a quote in a name is no part of one. The disk is asked by the real names (Disk)."""
 
-    def __init__(self, reach):
-        parts = {part for p, _ in reach.paths for part in p.split(os.sep) if ODD.search(part)}
+    def __init__(self, reach, folders=()):
+        """folders: those a text may name without a word of theirs, by ~ or $PWD."""
+        parts = {part for p in [p for p, _ in reach.paths] + list(folders) for part in p.split(os.sep) if ODD.search(part)}
         self.signs = {c: chr(PLAIN + n) for n, c in enumerate(sorted({c for part in parts for c in ODD.findall(part)}))}
         self.turned = {ord(s): c for c, s in self.signs.items()}
         self.names = {part: ODD.sub(lambda m: self.signs[m.group(0)], part) for part in parts}
@@ -901,7 +902,7 @@ class Places:
 def text_refusal(reach, command, folders, home, scan=None, expand=None):
     try:
         why = judged(reach, command, folders, home, scan, expand)
-        plainly = Plainly(reach)
+        plainly = Plainly(reach, folders + [home])
         said = plainly.text(command)
         if why or said == command and [plainly.path(f) for f in folders + [home]] == folders + [home]:       # ~ and $PWD say an odd name too
             return why
