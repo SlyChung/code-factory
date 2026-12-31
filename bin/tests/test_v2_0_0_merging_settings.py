@@ -3,13 +3,15 @@
 
     python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_merging_settings.py'
 """
+import glob
 import os
 import sys
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from test_v2_0_0_copies import NOW, TESTED, Space  # noqa: E402
+from test_v2_0_0_copies import NOW, TESTED, Space, git  # noqa: E402
 
 
 class Settings(Space):
@@ -69,6 +71,13 @@ class Settings(Space):
         self.confirmed(a, {"other.py": "p = 'lamp-and-kettle'\n"}, now=NOW + 9)
         self.assertEqual(self.merge(NOW + 10), [(a, "merged")])
 
+    def test_one_git_does_not_ignore_is_in_neither(self):
+        self.space("store", "builders", test="test -e .env && " + TESTED)
+        a = self.picked()
+        self.write(self.repo, {".env": "PORT=1\n"})
+        self.confirmed(a, {"notes.txt": "two\n"})
+        self.assertIn("without this order either", dict(self.merge())[a])
+
     def test_a_red_branch_blames_no_order(self):
         """One rule: where the branch fails without the order, it waits, whatever either run says."""
         self.space("store", "builders", test="echo FAILED $(ls broken own 2>/dev/null); test ! -e broken -a ! -e own && " + TESTED)
@@ -80,6 +89,36 @@ class Settings(Space):
         os.remove(self.repo + "/broken")
         self.commit(self.repo, "put right")
         self.assertIn("sent back: ", dict(self.merge(NOW + 1))[a], "and then its own fault is told")
+
+
+class AnothersFiles(Space):
+    """Files in a copy that git cannot take away, as they are another user's: a run as root, a container's."""
+
+    def test_the_copy_is_set_aside_and_made_again(self):
+        self.write(self.repo, {".gitignore": "built\n"})
+        self.commit(self.repo, "what is ignored")
+        a = self.picked()
+        self.confirmed(a, {"notes.txt": "two\n"})
+        self.write(self.at(a), {"built/x": "1\n", "report/x": "1\n"})
+        for d in ("built", "report"):
+            os.chmod(os.path.join(self.at(a), d), 0o500)
+        with mock.patch.object(self.copies, "opened"):          # as where it is another user's
+            self.assertEqual(self.merge(), [(a, "merged")])
+        aside = glob.glob(self.at(a) + ".broken-*")
+        self.assertEqual(len(aside), 1)
+        self.copies.opened(aside[0])
+
+    def test_they_are_stashed_once(self):
+        self.space("store", "builders", test="mkdir out && echo 1 >out/x && chmod 500 out && " + TESTED)
+        a = self.picked()
+        self.confirmed(a, {"notes.txt": "two\n"})
+        with mock.patch.object(self.copies, "opened"):
+            self.assertEqual(self.merge(), [(a, "merged")])
+            for _ in range(3):
+                self.copies.tidy(self.config(), self.board.load(self.vault))
+        self.assertEqual(len(git(self.repo, "stash", "list").splitlines()), 1)
+        self.assertFalse(os.path.exists(self.at(a)))
+        self.copies.opened(os.path.dirname(self.at(a)))
 
 
 if __name__ == "__main__":

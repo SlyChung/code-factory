@@ -97,19 +97,6 @@ class RedAlready(Space):
         self.confirmed(a, {"bad.txt": "x\n"})
         self.assertIn("sent back: ", dict(self.merge())[a])
 
-    def test_what_git_cannot_clean_is_set_aside_and_made_again(self):
-        self.write(self.repo, {".gitignore": "built\n"})
-        self.commit(self.repo, "what is ignored")
-        a = self.picked()
-        self.confirmed(a, {"notes.txt": "two\n"})
-        self.write(self.at(a), {"built/x": "1\n"})
-        os.chmod(self.at(a) + "/built", 0o500)
-        with mock.patch.object(self.copies, "opened"):          # as where it is another user's
-            self.assertEqual(self.merge(), [(a, "merged")])
-        aside = glob.glob(self.at(a) + ".broken-*")
-        self.assertEqual(len(aside), 1)
-        os.chmod(aside[0] + "/built", 0o700)
-
     def test_the_first_python_of_a_space_in_another_language_holds_up_no_other(self):
         git(self.repo, "rm", "-rq", "src", "tests")
         self.write(self.repo, {"index.js": "1\n"})

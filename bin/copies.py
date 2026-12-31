@@ -411,28 +411,34 @@ def _add(s, folder, c):
     bring_env(s["dir"], folder, ignored=True)
 
 
-def keep(folder, name, space):
-    """What a copy holds that nobody committed, into the space's stash, so that the folder may go. -> what is said of it, or None: nothing."""
-    opened(folder)
+def keep_commits(folder, name, space):
+    """What was committed in a copy and only it holds is kept in the space. -> what is said of it, or None: nothing."""
     for lib in submodule_folders(folder):       # its own store goes with the copy
         path = os.path.relpath(lib, folder)
-        if dirty(lib):
-            raise Refused("%s, a submodule in the copy of %s, holds what is not committed, so the folder stays" % (lib, name))
         if commit(lib) and not git(lib, "for-each-ref", "--contains", "HEAD", "refs/remotes").stdout.strip():
             there = os.path.join(space, path)
             if not os.path.exists(os.path.join(there, ".git")) or git(there, "-c", "protocol.file.allow=always", "fetch", "-q", lib,
                                                                       "HEAD:refs/copies/" + name).returncode:
                 raise Refused("%s, a submodule in the copy of %s, holds a commit that is nowhere else, so the folder stays" % (lib, name))
-    unhide(folder)
-    loose = None
     if commit(folder) and not git(folder, "for-each-ref", "--contains", "HEAD", "refs/heads", "refs/copies").stdout.strip():         # on no branch: nothing else would hold it
         if git(folder, "update-ref", "refs/copies/" + name, "HEAD").returncode:
             raise Refused("the copy of %s holds commits that are on no branch and could not be kept, so the folder stays" % name)
-        loose = "commits it held on no branch are at refs/copies/%s" % name
+        return "commits it held on no branch are at refs/copies/%s" % name
+
+
+def keep(folder, name, space):
+    """What a copy holds that nobody committed, into the space's stash, so that the folder may go. -> what is said of it, or None: nothing."""
+    opened(folder)
+    for lib in submodule_folders(folder):
+        if dirty(lib):
+            raise Refused("%s, a submodule in the copy of %s, holds what is not committed, so the folder stays" % (lib, name))
+    loose = keep_commits(folder, name, space)
+    unhide(folder)
     if not dirty(folder, "--ignore-submodules=all"):
         return loose
+    was = commit(folder, "refs/stash")
     got = git(folder, *ME, "stash", "push", "-q", "--include-untracked", "-m", "factory: left in the copy of %s" % name)
-    if got.returncode or dirty(folder, "--ignore-submodules=all"):
+    if commit(folder, "refs/stash") == was:      # else it is all in there, though git could not take away another user's files (a container's)
         raise Refused("what is not committed in %s could not be stashed (%s), so the folder stays" % (
             folder, " ".join((got.stderr or got.stdout or "git stash").split())[-200:]))
     return "; ".join(filter(None, [loose, "what was not committed there is in the space's stash (`git stash list`)"]))
@@ -751,18 +757,21 @@ def note_env(config, name, there):
             h.write(holds)
 
 
-def bring_env(source, there, ignored=False):
+def bring_env(source, there, ignored=False, only=None):
     """The settings files git does not hold (a .env), brought into another checkout: a suite may need them, and passes in the copy with them.
-    ignored: those git ignores alone, so that the checkout is clean."""
-    for name in env_files(source):
+    ignored: those git ignores alone, so that the checkout is clean; only: those of these paths. -> the paths"""
+    brought = []
+    for name in env_files(source) if only is None else only:
         to = os.path.join(there, name)
         if ignored and git(there, "check-ignore", "-q", "--", name).returncode:
             continue
         home = os.path.dirname(to)
+        brought.append(name)
         if order_copies.under(os.path.realpath(home), os.path.realpath(there)) and not os.path.lexists(to):       # no link leads it out of there
             with contextlib.suppress(OSError):
                 os.makedirs(home, exist_ok=True)     # one git holds nothing of
                 shutil.copy2(os.path.join(source, name), to)
+    return brought
 
 
 @contextlib.contextmanager

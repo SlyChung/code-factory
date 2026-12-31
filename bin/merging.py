@@ -396,7 +396,7 @@ def _copy_at(config, o, commit):
             raise
         try:
             with copies.lock(config):
-                copies.keep(at, c["name"], s["dir"])
+                copies.keep_commits(at, c["name"], s["dir"])         # all else is where it goes
                 os.rename(at, "%s.broken-%d" % (at, time.time()))
                 copies._add(s, at, c)
         except (copies.Refused, OSError) as also:
@@ -571,7 +571,7 @@ def _suites(config, space, o, at, tip):
         """The space's branch without the order, in a clone. -> (its folder, why its suite is not green, or None, or the Waits it raised)"""
         was = os.path.join(tmp, "before", space)
         _clone(space, s["dir"], s["branch"], was, tip)
-        copies.bring_env(s["dir"], was)
+        copies.bring_env(s["dir"], was, only=settings)
         try:
             return was, one(space, was, ())
         except Waits as problem:
@@ -580,7 +580,7 @@ def _suites(config, space, o, at, tip):
     copies.note_env(config, c["name"], at)
     try:
         _put_at(config, o, at, copies.commit(at))    # as a new copy is: nothing git does not hold but the settings files of the space's own folder, as they are now
-        copies.bring_env(s["dir"], at, ignored=True)
+        settings = copies.bring_env(s["dir"], at, ignored=True)
         red, why = False, one(space, at, ())
         if why:
             with copies.scratch_folder("copy", c) as tmp:

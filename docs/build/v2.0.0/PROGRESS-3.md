@@ -205,3 +205,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   copy (round 12 had moved it there for the `.env`, which a clone is given now): what the order built, a submodule it added and a lock its suite
   left are none of the branch's. A copy git cannot clean, as it holds another user's files, is set aside and made again, three times at most. A
   suite may take its own scratch folder away. 4 tests failed on the code before.
+- 2026-12-31, K1 and K2, review 49: three findings, fixed. What another user's files in a copy keep git from cleaning is in the space's stash once,
+  not again at each pass; such a copy is set aside whole, only its commits kept first. The branch's clone has the settings files the order's copy
+  was given, no others. 3 tests failed on the code before.
