@@ -1,0 +1,422 @@
+"""pushing.py -- v2.0.0 (part 3, K3): what the kit merged goes to each space's remote.
+
+After a merge, and whenever a space's branch or a version's tag (bin/projectversion.py) is ahead of what was pushed, the watcher begins
+`pushing.py work`: one space after another through the root-owned helper (bin/fleet-push), which alone can read the key. A failed push stops
+no work: it is tried again, after 5 minutes, then 10, up to an hour, and is red on Health once it has failed for board.push_red_hours. Before
+a push, what no push has carried is scanned as a merge is (merging.scan), so what the owner committed there himself is looked at too; what
+the scan finds is not pushed, and the vault and the owner are told the place and the kind.
+
+    factory push                 each space's remote, what is pushed and what waits, and the key's last day
+    factory push setup           the owner's: the helper, what it may push (spaces.<name>.remote) and its sudoers line, by sudo
+    factory push key [--expires YYYY-MM-DD|never]     the owner's: the same, then the key, asked for and never shown
+
+The key: a fine-grained personal access token of GitHub's, for the repositories chosen, with Contents (and Workflows, where a space has
+any) read and write. GitHub's deploy keys are each for one repository; a token covers many, and lasts up to a year, so the owner says its last
+day here. State: <tools_dir>/pushing/state.json. Standard library only.
+"""
+import contextlib
+import datetime
+import fcntl
+import getpass
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [p for p in (HERE, os.path.join(os.path.dirname(HERE), "hooks")) if p not in sys.path]
+import copies  # noqa: E402
+
+FIRST_RETRY, LAST_RETRY = 300, 3600
+KEY_DAYS = 7                 # the key's last days, on Health
+RUNNING = []
+
+
+def folder(config):
+    return config.at_root(os.path.join(config.layout["tools_dir"], "pushing"))
+
+
+def read_state(config):
+    try:
+        with open(os.path.join(folder(config), "state.json"), encoding="utf-8") as h:
+            data = json.load(h)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def write_state(config, state):
+    os.makedirs(folder(config), exist_ok=True)
+    at = os.path.join(folder(config), "state.json")
+    with open(at + ".tmp", "w", encoding="utf-8") as h:
+        json.dump(state, h, indent=1, sort_keys=True)
+    os.replace(at + ".tmp", at)
+
+
+@contextlib.contextmanager
+def only_one(config):
+    os.makedirs(folder(config), exist_ok=True)
+    with open(os.path.join(folder(config), "lock"), "a") as h:
+        try:
+            fcntl.flock(h, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            yield False
+            return
+        yield True
+
+
+# ---------------------------------------------------------------- what is root's
+
+def push_dir(config):
+    """Root's folder of this factory's pushes: the settings, the key, and a bare repository for each space."""
+    import fleetkit
+    return os.path.join(fleetkit.dispatch_dir(config), "push", config.slug)
+
+
+def wanted(config):
+    """What the helper is to go by, as factory.toml says now: {space: {dir, branch, remote}}."""
+    return {n: {"dir": s["dir"], "branch": s["branch"], "remote": s["remote"]} for n, s in config.spaces.items() if s["remote"]}
+
+
+def installed(config):
+    """What the helper goes by: {"spaces", "key": {"put", "expires"} or None}, or None: not set up."""
+    try:
+        with open(os.path.join(push_dir(config), "settings.json"), encoding="utf-8") as h:
+            data = json.load(h)
+        return data if isinstance(data, dict) and os.path.exists(config.ops["push_bin"]) else None
+    except (OSError, ValueError):
+        return None
+
+
+def helper_text(config):
+    with open(os.path.join(HERE, "fleet-push"), encoding="utf-8") as h:
+        text = h.read()
+    at = push_dir(config)
+    if text.count('PUSH_DIR = "@PUSH_DIR@"') != 1 or not re.match(r"/[A-Za-z0-9._/-]+\Z", at):
+        _lib().refuse("the push helper cannot be filled in with %s" % at)
+    return text.replace('PUSH_DIR = "@PUSH_DIR@"', 'PUSH_DIR = "%s"' % at)
+
+
+def helper_due(config):
+    """The helper's text where one is installed and is not this release's; else None. `factory apply kit` renews it."""
+    import fleetkit
+    now = fleetkit.installed_text(config.ops["push_bin"])
+    text = helper_text(config) if now is not None else None
+    return text if text != now else None
+
+
+def _lib():
+    import fleetlib
+    return fleetlib
+
+
+# ---------------------------------------------------------------- what is owed
+
+def tags(config, repo, tip):
+    """The versions' tags on what the branch holds."""
+    got = copies.git(repo, "for-each-ref", "--format=%(refname:strip=2)", "--merged", tip, "refs/tags/v*")
+    return sorted(t for t in got.stdout.split() if re.match(r"v\d+\.\d+\.\d+\Z", t))
+
+
+def owed(config, state=None):
+    """[(space, the branch's commit, its version tags)] of each space the last push did not carry whole."""
+    state, out = read_state(config) if state is None else state, []
+    for name, s in wanted(config).items():
+        tip = copies.commit(s["dir"], "refs/heads/" + s["branch"])
+        if tip is None:
+            continue
+        mine, had = tags(config, s["dir"], tip), (state.get("spaces") or {}).get(name) or {}
+        if had.get("remote") != s["remote"] or had.get("pushed") != tip or set(mine) - set(had.get("tags") or []):
+            out.append((name, tip, mine))
+    return out
+
+
+def _wait(had):
+    return min(LAST_RETRY, FIRST_RETRY * 2 ** max(0, (had.get("tries") or 1) - 1))
+
+
+def due(config, now, state=None):
+    state = read_state(config) if state is None else state
+    out = []
+    for name, tip, mine in owed(config, state):
+        had = (state.get("spaces") or {}).get(name) or {}
+        if had.get("why") and had.get("tip") == tip and had.get("remote_tried") == config.spaces[name]["remote"] and now - (had.get("tried") or 0) < _wait(had):
+            continue
+        out.append((name, tip, mine))
+    return out
+
+
+def _since(config, name, had):
+    """The newest commit of the space's branch known to be on its remote already, or None."""
+    s = config.spaces[name]
+    for ref in [had.get("pushed") if had.get("remote") == s["remote"] else None, "refs/remotes/origin/" + s["branch"]]:
+        sha = copies.commit(s["dir"], ref) if ref else None
+        if sha and copies.git(s["dir"], "merge-base", "--is-ancestor", sha, "refs/heads/" + s["branch"]).returncode == 0:
+            return sha
+    return None
+
+
+# ---------------------------------------------------------------- the push
+
+def through_helper(config, name):
+    """Run the helper for one space. -> (what it pushed, None) or (None, why not)"""
+    env = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "LANG", "LC_ALL", "USER", "LOGNAME")}
+    try:
+        got = subprocess.run(["sudo", "-n", config.ops["push_bin"], name], stdin=subprocess.DEVNULL, capture_output=True, text=True, env=env,
+                             errors="replace", cwd="/")
+    except OSError as problem:
+        return None, "the helper cannot be run: %s" % problem
+    if got.returncode == 0:
+        with contextlib.suppress(ValueError, IndexError):
+            return json.loads(got.stdout.strip().splitlines()[-1]), None
+    said = [line for line in got.stderr.splitlines() if line.strip()]
+    return None, (said[-1] if said else "the helper ended with %d" % got.returncode).replace("fleet-push: ", "")[:400]
+
+
+def push(config, name, tip, now):
+    """Push one space. -> what became of it."""
+    import merging
+    state = read_state(config)
+    had = (state.get("spaces") or {}).get(name) or {}
+    s, before = config.spaces[name], _since(config, name, had)
+    if before != tip and had.get("scanned") != [before, tip]:
+        try:
+            found = merging.scan(config, name, s["dir"], before, tip)
+        except (merging.Waits, copies.Refused) as problem:
+            return _failed(config, name, tip, str(problem), now)
+        if found:
+            why = "the scan found what must not leave this machine: " + "; ".join("%s: %s" % f for f in found[:5]) + (
+                " and %d more" % (len(found) - 5) if len(found) > 5 else "")
+            if had.get("found") != tip:
+                _tell(config, name, found)
+            return _failed(config, name, tip, why, now, found=tip)
+        had["scanned"] = [before, tip]
+    done, why = through_helper(config, name)
+    if done is None:
+        return _failed(config, name, tip, why, now)
+    state = read_state(config)
+    was = (state.get("spaces") or {}).get(name) or {}
+    known = set(was.get("tags") or []) if was.get("remote") == s["remote"] else set()
+    state.setdefault("spaces", {})[name] = {"remote": s["remote"], "pushed": done["branch"], "at": now,
+                                            "tags": sorted(known | set(tags(config, s["dir"], done["branch"])))}
+    write_state(config, state)
+    return "pushed %s%s" % (done["branch"][:12], " with " + ", ".join(done["tags"]) if done["tags"] else "")
+
+
+def _failed(config, name, tip, why, now, **more):
+    state = read_state(config)
+    had = state.setdefault("spaces", {}).setdefault(name, {})
+    again = had.get("tip") == tip
+    had.update(more, why=why, tip=tip, tried=now, remote_tried=config.spaces[name]["remote"], tries=(had.get("tries") or 0) + 1 if again else 1,
+               failing=had.get("failing") or now)
+    write_state(config, state)
+    return "not pushed: " + why
+
+
+def _tell(config, name, found):
+    import floor
+    with contextlib.suppress(Exception):
+        floor.send(config, config.vault_stem, "push-found.md", "push-found", None, None,
+                   {"vault": config.vault_stem, "space": name, "found": "\n".join("- %s: %s" % f for f in found)}, None)
+
+
+def work(config, now=None, clock=time.time):
+    """Push each space that is due, one after another. -> [(space, what became of it)]"""
+    import halt
+    out = []
+    with only_one(config) as mine:
+        if not mine:
+            return out
+        for name, tip, _ in due(config, clock() if now is None else now):
+            if halt.door(config):
+                break
+            out.append((name, push(config, name, tip, clock() if now is None else now)))
+    return out
+
+
+def start_work(config):
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
+    os.makedirs(folder(config), exist_ok=True)
+    with open(os.path.join(folder(config), "log"), "a", encoding="utf-8") as log:
+        RUNNING.append(subprocess.Popen([sys.executable, os.path.abspath(__file__), "work"], stdin=subprocess.DEVNULL, stdout=log,
+                                        stderr=subprocess.STDOUT, start_new_session=True, env=dict(env, FACTORY_TOML=config.path)))
+
+
+# ---------------------------------------------------------------- the watcher's, and Health
+
+def key_words(config, now, root=None):
+    """(what Health says of the key, whether it is past), or None: it is good, or there is none to speak of."""
+    root = installed(config) if root is None else root
+    last = ((root or {}).get("key") or {}).get("expires")
+    if not last:
+        return None
+    left = (datetime.date.fromisoformat(last) - datetime.datetime.fromtimestamp(now, datetime.timezone.utc).date()).days
+    if left <= 0:
+        return "the key the pushes use ended on %s: `factory push key` with a new one" % last, True
+    return ("the key the pushes use ends on %s, in %d day%s: `factory push key` with a new one" % (last, left, "" if left == 1 else "s"), False) \
+        if left <= KEY_DAYS else None
+
+
+def lines(config, now, state=None):
+    """[(which, red, what)] for Health."""
+    state, out, want, root = read_state(config) if state is None else state, [], wanted(config), installed(config)
+    if not want:
+        return out
+    if root is None or root.get("spaces") != want:
+        out.append(("setup", False, "%s: the owner runs `factory push setup`" % (
+            "spaces have a remote and nothing pushes to it yet" if root is None else "the remotes in factory.toml are not those the push helper goes by")))
+    if root is not None and not root.get("key") and any(s["remote"].startswith("https://") for s in want.values()):
+        out.append(("no key", False, "nothing is pushed: there is no key. The owner runs `factory push key`"))
+    key = key_words(config, now, root)
+    if key:
+        out.append(("key", key[1], key[0]))
+    for name in want:
+        had = (state.get("spaces") or {}).get(name) or {}
+        if had.get("why"):
+            hours = (now - had["failing"]) / 3600
+            out.append(("space " + name, hours >= config.board["push_red_hours"] or bool(had.get("found")), "%s is not pushed to %s since %d hour%s: %s" % (
+                name, config.spaces[name]["remote"], hours, "" if int(hours) == 1 else "s", had["why"])))
+    return out
+
+
+def stands(config, cause, now):
+    return any(which == cause.get("of") and red == (cause["kind"] == "push red") for which, red, _ in lines(config, now))
+
+
+def pushing_pass(config, now, start=start_work):
+    """The watcher's: what is owed goes, by a process of its own, and Health has what does not. -> [(name, what)]"""
+    import floor
+    import halt
+    import merging
+    RUNNING[:] = [p for p in RUNNING if p.poll() is None]
+    state, out = read_state(config), []
+    if not wanted(config):
+        if not state.get("said") and os.path.exists(os.path.join(merging.folder(config), "merged.jsonl")):      # once: a factory works with none
+            floor.find(config, "push", "no space has a remote (spaces.<name>.remote), so what is merged stays on this machine", now,
+                       cause={"kind": "push once", "until": now + 86400})
+            write_state(config, dict(state, said=now))
+        return out
+    for which, red, what in lines(config, now, state):
+        floor.find(config, "push " + which, what, now, cause={"kind": "push red" if red else "push", "of": which})
+    root = installed(config)
+    ready = root is not None and root.get("spaces") == wanted(config)
+    if ready and not halt.door(config) and any(root.get("key") or not config.spaces[n]["remote"].startswith("https://") for n, _, _ in due(config, now, state)):
+        with only_one(config) as mine:
+            pass
+        if mine:
+            start(config)
+            out.append(("push", "begun"))
+    return out
+
+
+# ---------------------------------------------------------------- the owner's commands
+
+def _sudo(args, text=None):
+    got = subprocess.run(["sudo"] + args, input=text, text=True) if text is not None else subprocess.run(["sudo"] + args)
+    if got.returncode:
+        raise _lib().Failed("sudo %s failed (exit %d)" % (args[0], got.returncode))
+
+
+def setup(config, key=None):
+    """Install what is root's: the helper, its settings and its sudoers line, each where it differs. key: {"key", "expires", "put"}, or None."""
+    import fleetkit
+    at, want, had = push_dir(config), wanted(config), installed(config) or {}
+    if not want:
+        _lib().refuse("no space has a remote: write spaces.<name>.remote in %s first" % config.path)
+    user = getpass.getuser()
+    if not re.match(r"[a-z_][a-z0-9_-]*\Z", user) or user == "root":
+        _lib().refuse("run it as the user the factory runs as, not as %r" % user)
+    done = []
+    _sudo(["install", "-d", "-o", "root", "-g", "root", "-m", "0755", os.path.dirname(at), at])
+    text = helper_text(config)
+    if fleetkit.installed_text(config.ops["push_bin"]) != text:
+        fleetkit.sudo_install(text, config.ops["push_bin"], "0755")
+        done.append("the helper %s" % config.ops["push_bin"])
+    said = {"spaces": want, "key": {"put": key["put"], "expires": key["expires"]} if key else had.get("key")}
+    if key:                                            # over a pipe: never in a file of the owner's own
+        _sudo(["install", "-o", "root", "-g", "root", "-m", "0600", "/dev/stdin", os.path.join(at, "key.json")], json.dumps(key))
+        done.append("the key")
+    if said != {k: had.get(k) for k in said} or not had:
+        fleetkit.sudo_install(json.dumps(said, indent=1, sort_keys=True) + "\n", os.path.join(at, "settings.json"), "0644")
+        done.append("what it pushes: " + ", ".join("%s to %s" % (n, s["remote"]) for n, s in want.items()))
+    line = "%s ALL=(root) NOPASSWD: %s [a-z]*\n" % (user, config.ops["push_bin"])
+    rule = os.path.join(config.ops["sudoers_dir"], "code-factory-%s-push" % config.slug)
+    if subprocess.run(["sudo", "grep", "-qxF", line.strip(), rule], capture_output=True).returncode:
+        fleetkit.sudo_install(line, rule, "0440")
+        if subprocess.run(["sudo", "visudo", "-cf", rule], capture_output=True).returncode:
+            _sudo(["rm", "-f", rule])
+            raise _lib().Failed("sudo does not take the line %r, so it was taken out again" % line.strip())
+        done.append("the sudoers line %s" % rule)
+    return done
+
+
+def _last_day(said, today):
+    if said == "never":
+        return None
+    try:
+        day = datetime.date.fromisoformat(said)
+    except ValueError:
+        _lib().refuse("--expires is the key's last day, YYYY-MM-DD, or never, not %r" % said)
+    if day <= today:
+        _lib().refuse("a key that ends on %s is over" % said)
+    return day.isoformat()
+
+
+def show(config, now):
+    state, want, root = read_state(config), wanted(config), installed(config)
+    for name in config.spaces:
+        had = (state.get("spaces") or {}).get(name) or {}
+        print("%-20s %s" % (name, "no remote: what is merged stays on this machine" if name not in want else
+                            "%s, %s" % (want[name]["remote"], "NOT PUSHED: " + had["why"] if had.get("why") else
+                                        "pushed at %s" % had["pushed"][:12] if had.get("pushed") else "nothing pushed yet")))
+    for _, _, what in lines(config, now):
+        print(what)
+    if root and root.get("key") and not key_words(config, now, root):
+        print("the key: put in %s, %s" % (root["key"]["put"], "its last day %s" % root["key"]["expires"] if root["key"]["expires"] else "with no last day"))
+
+
+USAGE = "usage: factory push [show] | setup | key [--expires YYYY-MM-DD|never]"
+
+
+def body(argv, ctx):
+    config, now = _lib().config(), time.time()
+    if argv in ([], ["show"]):
+        show(config, now)
+    elif argv == ["setup"]:
+        done = setup(config)
+        print("\n".join("installed: " + d for d in done) or "nothing to change")
+    elif argv[:1] == ["key"] and (len(argv) == 1 or len(argv) == 3 and argv[1] == "--expires"):
+        if not wanted(config):
+            _lib().refuse("no space has a remote: write spaces.<name>.remote in %s first" % config.path)
+        today = datetime.datetime.fromtimestamp(now, datetime.timezone.utc).date()
+        said = argv[2] if len(argv) == 3 else input("the key's last day (YYYY-MM-DD, or never): ").strip()
+        last = _last_day(said, today)
+        key = getpass.getpass("the key (not shown): ").strip()
+        if not re.match(r"[\x21-\x7e]{20,}\Z", key):
+            _lib().refuse("that is no key: a GitHub token is one word, %d characters or more" % 20)
+        done = setup(config, {"key": key, "expires": last, "put": today.isoformat()})
+        print("\n".join("installed: " + d for d in done))
+        print("the watcher pushes at its next pass; `factory push` says how it went")
+    else:
+        _lib().refuse(USAGE)
+
+
+def main(argv):
+    import versions
+    if argv != ["work"]:
+        print("usage: pushing.py work: the watcher begins it", file=sys.stderr)
+        return 2
+    why = versions.in_a_session()
+    if why:
+        print("pushing.py: refused: %s: the kit pushes" % why, file=sys.stderr)
+        return 2
+    config = _lib().config()
+    for name, what in work(config):
+        print("%s %s: %s" % (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), name, what), flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

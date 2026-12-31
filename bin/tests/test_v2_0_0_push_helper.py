@@ -1,0 +1,248 @@
+"""v2.0.0 (part 3, K3): the root-owned push helper (bin/fleet-push). It takes one space's name; the branch, the remote and the key are root's.
+
+Run here as an ordinary user: the module's checks of who runs it are given (geteuid, agent, owner), and the rest is real: git, a bare remote
+in a folder, and one behind a small web server that asks for the key.
+"""
+import base64
+import contextlib
+import http.server
+import importlib.machinery
+import importlib.util
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KEY = "-".join(["invented"] * 4)
+G = ("-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false")
+
+
+def git(repo, *args, ok=True):
+    got = subprocess.run(["git", "-C", repo, *G, *args], capture_output=True, text=True)
+    if ok and got.returncode:
+        raise AssertionError("git %s: %s" % (" ".join(args), got.stderr))
+    return got.stdout.strip()
+
+
+class Web(http.server.BaseHTTPRequestHandler):
+    """git's own http-backend, behind a key."""
+    asked = []
+
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        path, _, query = self.path.partition("?")
+        self.asked.append(self.headers.get("Authorization"))
+        if self.headers.get("Authorization") != "Basic " + base64.b64encode(("x-access-token:" + KEY).encode()).decode():
+            self.send_response(403)
+            self.end_headers()
+            return
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        env = dict(os.environ, GIT_PROJECT_ROOT=self.server.root, GIT_HTTP_EXPORT_ALL="1", REQUEST_METHOD=self.command, PATH_INFO=path, QUERY_STRING=query,
+                   CONTENT_TYPE=self.headers.get("Content-Type") or "", CONTENT_LENGTH=str(len(body)), REMOTE_USER="t",
+                   GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="http.receivepack", GIT_CONFIG_VALUE_0="true")
+        if self.headers.get("Content-Encoding"):
+            env["HTTP_CONTENT_ENCODING"] = self.headers["Content-Encoding"]
+        out = subprocess.run(["git", "http-backend"], input=body, env=env, capture_output=True).stdout
+        head, _, rest = out.partition(b"\r\n\r\n")
+        fields = [line.split(": ", 1) for line in head.decode().split("\r\n") if ": " in line]
+        self.send_response(int(dict(fields).get("Status", "200").split()[0]))
+        for k, v in fields:
+            if k != "Status":
+                self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(rest)
+
+    do_POST = do_GET
+
+
+class Helper(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = os.path.realpath(tmp.name)
+        loader = importlib.machinery.SourceFileLoader("fleet_push", os.path.join(os.path.dirname(HERE), "fleet-push"))
+        spec = importlib.util.spec_from_loader("fleet_push", loader)
+        self.m = importlib.util.module_from_spec(spec)
+        sys.dont_write_bytecode, was = True, sys.dont_write_bytecode
+        self.addCleanup(setattr, sys, "dont_write_bytecode", was)
+        loader.exec_module(self.m)
+        self.m.PUSH_DIR = os.path.join(self.tmp, "root")
+        os.makedirs(self.m.PUSH_DIR)
+        self.space, self.remote = os.path.join(self.tmp, "room", "store"), os.path.join(self.tmp, "remotes", "store.git")
+        for path, bare in ((self.space, []), (self.remote, ["--bare"])):
+            os.makedirs(path)
+            subprocess.run(["git", "init", "-q", "-b", "main", *bare, path], check=True)
+        self.commit("one")
+        self.settings()
+
+    def commit(self, what):
+        git(self.space, "commit", "-q", "--allow-empty", "-m", what)
+        return git(self.space, "rev-parse", "HEAD")
+
+    def settings(self, mode=0o644, **more):
+        at = os.path.join(self.m.PUSH_DIR, "settings.json")
+        with open(at, "w") as h:
+            json.dump({"spaces": {"store": dict({"dir": self.space, "branch": "main", "remote": self.remote}, **more)}}, h)
+        os.chmod(at, mode)
+
+    def key(self, key=KEY, expires=None, mode=0o600):
+        at = os.path.join(self.m.PUSH_DIR, "key.json")
+        with open(at, "w") as h:
+            json.dump({"key": key, "expires": expires}, h)
+        os.chmod(at, mode)
+
+    def web(self):
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Web)
+        server.root, Web.asked[:] = os.path.dirname(self.remote), []
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.m.WEB = __import__("re").compile(r"http://127\.0\.0\.1:")
+        pattern = self.m.re.match
+        self.addCleanup(setattr, self.m.re, "match", pattern)
+        self.m.re = type("re", (), {"match": staticmethod(lambda p, s: pattern(p.replace("https", "http"), s))})
+        self.settings(remote="http://127.0.0.1:%d/store.git" % server.server_port)
+
+    def run_it(self, *argv, environ=None, **kw):
+        kw = dict({"geteuid": lambda: 0, "agent": lambda: False, "owner": os.getuid(), "today": "2027-03-01"}, **kw)
+        user = __import__("pwd").getpwuid(os.getuid()).pw_name
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = self.m.main(list(argv) or ["store"], {"SUDO_USER": user} if environ is None else environ, **kw)
+        self.assertNotIn(KEY, out.getvalue() + err.getvalue())
+        return code, out.getvalue(), err.getvalue()
+
+    def refused(self, *argv, words="", **kw):
+        code, out, err = self.run_it(*argv, **kw)
+        self.assertEqual((code, out), (2, ""), err)
+        self.assertIn(words, err)
+        self.assertEqual(git(self.remote, "for-each-ref"), "", "nothing was pushed")
+
+
+class WhatItTakes(Helper):
+    def test_a_space_s_name_and_nothing_else(self):
+        for argv in (["store", "other-branch"], ["store", "https://example.invalid/x.git"], [self.space], ["../store"], ["--force"], ["-f", "store"],
+                     ["store:evil"], [""], ["store\n"], ["Store"]):
+            with self.subTest(argv=argv):
+                self.refused(*argv, words="one space's name, and nothing else")
+        self.refused("shelf", words="has no remote in the settings installed")
+
+    def test_who_may(self):
+        self.refused(geteuid=lambda: 1000, words="through sudo")
+        self.refused(agent=lambda: True, words="no agent pushes")
+        self.refused(environ={"SUDO_USER": "root", "CLAUDECODE": "1"}, words="no agent pushes")
+        self.refused(environ={}, words="SUDO_USER")
+        self.m.PUSH_DIR = "@PUSH_DIR@"
+        self.refused(words="never filled in")
+
+    def test_it_sees_a_claude_among_its_callers(self):
+        proc = os.path.join(self.tmp, "proc")
+        for pid, comm, argv, parent in ((50, "sudo", b"sudo\0fleet-push", 40), (40, "bash", b"bash", 30), (30, "node", b"/usr/bin/claude\0-p", 1)):
+            os.makedirs(os.path.join(proc, str(pid)))
+            with open(os.path.join(proc, str(pid), "cmdline"), "wb") as h:
+                h.write(argv)
+            with open(os.path.join(proc, str(pid), "stat"), "w") as h:
+                h.write("%d (%s) S %d 1" % (pid, comm, parent))
+        self.assertTrue(self.m.an_agent(50, proc))
+        with open(os.path.join(proc, "30", "cmdline"), "wb") as h:
+            h.write(b"/usr/bin/cron")
+        self.assertFalse(self.m.an_agent(50, proc))
+
+    def test_settings_or_a_key_that_are_not_root_s_alone(self):
+        self.refused(owner=os.getuid() + 1, words="not root's alone")
+        self.settings(mode=0o666)
+        self.refused(words="not root's alone")
+        self.settings()
+        self.key(mode=0o644)
+        self.refused(words="not root's alone")
+
+    def test_settings_that_name_what_no_push_uses(self):
+        for more in ({"branch": "main:evil"}, {"branch": "-x"}, {"branch": "+main"}, {"remote": "ext::sh -c id"}, {"remote": "--receive-pack=id"},
+                     {"remote": "http://example.invalid/x"}, {"remote": "git@example.invalid:x.git"}, {"dir": "/tmp/../etc"}, {"dir": "store"}):
+            with self.subTest(**more):
+                self.settings(**more)
+                self.refused(words="store is no")
+
+
+class ThePush(Helper):
+    def test_the_branch_and_the_version_tags_and_nothing_more(self):
+        first = git(self.space, "rev-parse", "HEAD")
+        git(self.space, "tag", "-a", "-m", "v", "v0.1.0")
+        git(self.space, "tag", "v0.2.0")
+        git(self.space, "tag", "parts-1.2")
+        git(self.space, "branch", "p1-t2-wo7-keep-old-store")
+        code, out, err = self.run_it()
+        self.assertEqual((code, json.loads(out)), (0, {"space": "store", "branch": first, "tags": ["v0.1.0", "v0.2.0"]}), err)
+        self.assertEqual(git(self.remote, "for-each-ref", "--format=%(refname)").split(), ["refs/heads/main", "refs/tags/v0.1.0", "refs/tags/v0.2.0"])
+        self.assertEqual(git(self.remote, "cat-file", "-t", "v0.1.0"), "tag", "an annotated tag stays one")
+        second = self.commit("two")
+        self.assertEqual(json.loads(self.run_it()[1]), {"space": "store", "branch": second, "tags": []})
+        self.assertEqual(json.loads(self.run_it()[1])["branch"], second, "again, with nothing new")
+
+    def test_a_remote_that_has_moved_on_is_never_forced(self):
+        self.run_it()
+        other = os.path.join(self.tmp, "other")
+        subprocess.run(["git", "clone", "-q", self.remote, other], check=True)
+        git(other, "commit", "-q", "--allow-empty", "-m", "theirs")
+        git(other, "push", "-q", "origin", "main")
+        theirs = git(self.remote, "rev-parse", "main")
+        self.commit("ours")
+        code, _, err = self.run_it()
+        self.assertEqual((code, git(self.remote, "rev-parse", "main")), (1, theirs), err)
+        self.assertIn("rejected", err)
+
+    def test_a_tag_the_remote_has_elsewhere_stays_there(self):
+        git(self.space, "tag", "v0.1.0")
+        self.run_it()
+        was = git(self.remote, "rev-parse", "v0.1.0")
+        self.commit("two")
+        git(self.space, "tag", "-f", "v0.1.0")
+        self.assertEqual((self.run_it()[0], git(self.remote, "rev-parse", "v0.1.0")), (0, was))
+
+    def test_the_space_s_own_git_settings_run_nothing(self):
+        told = os.path.join(self.tmp, "ran")
+        hook = os.path.join(self.space, ".git", "hooks", "pre-push")
+        for path in (hook, os.path.join(self.tmp, "evil")):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as h:
+                h.write("#!/bin/sh\necho ran >> %s\nexit 0\n" % told)
+            os.chmod(path, 0o755)
+        for key in ("core.fsmonitor", "core.sshCommand", "credential.helper", "uploadpack.packObjectsHook"):
+            git(self.space, "config", key, os.path.join(self.tmp, "evil"))
+        git(self.space, "config", "url.%s.insteadOf" % os.path.join(self.tmp, "elsewhere"), "http://")
+        self.web()
+        self.key()
+        code, _, err = self.run_it()
+        self.assertEqual((code, os.path.exists(told)), (0, False), err)
+        self.assertEqual(git(self.remote, "rev-parse", "main"), git(self.space, "rev-parse", "main"))
+
+
+class TheKey(Helper):
+    def test_it_goes_to_the_remote_and_is_never_said(self):
+        self.web()
+        self.key(expires="2027-03-02")
+        code, _, err = self.run_it()
+        self.assertEqual((code, git(self.remote, "rev-parse", "main")), (0, git(self.space, "rev-parse", "main")), err)
+        self.key(key="another-" + KEY)
+        self.commit("two")
+        code, _, err = self.run_it()
+        self.assertEqual(code, 1, err)
+        self.assertNotIn("another", err)
+
+    def test_none_or_one_that_is_over(self):
+        self.web()
+        self.refused(words="there is no key: the owner runs `factory push key`")
+        self.key(expires="2027-03-01")
+        self.refused(words="the key expired on 2027-03-01")
+        self.assertEqual(Web.asked, [], "the remote was never asked")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -50,7 +50,9 @@ SPACE_DEFAULTS = {
     "source": None,              # the folders its modules are imported from, relative to it; unset: found (copies.sources)
     "relies_on": [],             # the spaces it relies on: its suite runs too before an order marked `contract` in one of them is merged
     "scan_allows": [],           # the paths in it the scan before a merge passes over
+    "remote": None,              # v2.0.0 (part 3, K3): where the kit pushes its branch and the versions' tags: an https address, or a folder; unset: nowhere
 }
+REMOTE_RE = re.compile(r"(https://[A-Za-z0-9.-]+(:[0-9]+)?)?/[A-Za-z0-9._~/-]+")      # as bin/fleet-push takes them
 SPACE_RE = re.compile(r"[a-z][a-z0-9_-]{0,63}")
 NO_SPACE = ("vault", "owner")    # a task's component may be these too: the vault's own work, the owner's
 # v19.1 (K3): the `factory board` commands that write; reading (jobs, show) is anyone's
@@ -149,6 +151,7 @@ DEFAULTS = {
         "installer_path": "tools/install_crontab.py",
         "managed_settings": "/etc/claude-code/managed-settings.json",
         "dispatch_dir": "/usr/local/lib/code-factory",
+        "sudoers_dir": "/etc/sudoers.d",     # v2.0.0 (part 3, K3): the line that lets the watcher run the push helper
         "update_window_hours": 2,
     },
     # v2.0.0 (part 2, K2): one set of versions for the project, each room's environment built from it (bin/versions.py)
@@ -291,6 +294,7 @@ DEFAULTS = {
         "own_copies": True,          # v2.0.0 (part 3, K1): each order works in its own copy; false: in the space's folder, one at a time
         "merges_before_stuck": 3,    # v2.0.0 (part 3, K2): the times an order comes back from its merge before it is stuck
         "merge_minutes": 60,         # and how long one space's suite may take there
+        "push_red_hours": 24,        # v2.0.0 (part 3, K3): how long a space's push may fail before Health has it red
         "page_words": 600,           # v2.0.0 (part 2, K3): the words a space's page, its repository's CLAUDE.md, may run to
         "vault_strict": [],          # v2.0.0 (part 2, K1): the paths in the vault that count so; a repository's are its space's
         "second_look_denies": ["loses data", "records something false", "stops for good", "security hole"],
@@ -693,6 +697,11 @@ class Config:
         self.ops.setdefault("seal_root", self.data_dir + "/primary")
         self.ops.setdefault("update_window", self.layout["tools_dir"] + "/fleet/update-window.json")
         self.ops.setdefault("seal_bin", "/usr/local/sbin/fleet-seal-%s" % self.slug)
+        self.ops.setdefault("push_bin", "/usr/local/sbin/fleet-push-%s" % self.slug)      # v2.0.0 (part 3, K3): bin/fleet-push, installed
+        if not re.fullmatch(r"/[A-Za-z0-9._/-]*/fleet-push[A-Za-z0-9_-]*", str(self.ops["push_bin"])) or not re.fullmatch(
+                r"/[A-Za-z0-9._/-]+", str(self.ops["sudoers_dir"])):
+            raise ConfigError("%s: ops.push_bin is an absolute path whose name starts with fleet-push, which the write fence refuses to every agent, and "
+                              "ops.sudoers_dir a folder, not %r and %r" % (self.path, self.ops["push_bin"], self.ops["sudoers_dir"]))
         self.mail = dict(data.get("mail", {}))
         self.timezone = project.get("timezone", "UTC")
         self.questions = self.section(data, "questions")
@@ -1025,7 +1034,7 @@ class Config:
                               "one order in work for each agent), not %r" % (self.path, v))
         if type(self.board.get("own_copies")) is not bool:    # v2.0.0 (part 3, K1)
             raise ConfigError("%s: board.own_copies is true or false, not %r" % (self.path, self.board.get("own_copies")))
-        for key in ("merges_before_stuck", "merge_minutes"):  # v2.0.0 (part 3, K2)
+        for key in ("merges_before_stuck", "merge_minutes", "push_red_hours"):  # v2.0.0 (part 3, K2)
             v = self.board.get(key)
             if type(v) is not int or v < 1:
                 raise ConfigError("%s: board.%s is a whole number, 1 or more, not %r" % (self.path, key, v))
@@ -1388,6 +1397,9 @@ class Config:
                 self.strict_list("spaces.%s.%s" % (name, key), space[key])
             if space["own_copies"] is not None and type(space["own_copies"]) is not bool:
                 raise ConfigError("%s.own_copies is true or false, not %r" % (where, space["own_copies"]))
+            if space["remote"] is not None and (not isinstance(space["remote"], str) or not REMOTE_RE.fullmatch(space["remote"]) or ".." in space["remote"]):
+                raise ConfigError("%s.remote is an https address (https://github.com/<owner>/<repository>.git) or a folder's absolute path, with no "
+                                  "name or key in it, not %r" % (where, space["remote"]))
             source = space["source"]
             if source is not None and (not isinstance(source, list) or not all(
                     isinstance(x, str) and x.strip() and not os.path.isabs(x) and ".." not in x.split("/") for x in source)):

@@ -467,14 +467,16 @@ FINDING_RANK = ("board", "no lanes", "unreadable", "stopped", "untold", "unsent"
                 "planner down", "clear", "clear owed",
                 "hooks",           # v20.6: an agent's hooks write no stamp (its mail unchecked at a turn's end); red
                 "config", "unfilled", "not taken",     # v21.5: a factory.toml not taken up; places no trade fills; red
+                "push red",        # v2.0.0 (part 3, K3): a space not pushed for a day, or held by the scan; a key that is over
                 "grounding", "planner repeat", "planner up", "derive", "write", "note", "holds", "resolutions", "openings held",
                 "versions", "behind", "planner wait", "planner gap", "escalated", "task", "order", "budget", "met wait", "met failing",
                 "merge wait", "merging", "housekeeping", "retired letters", "elsewhere",
+                "push", "push once",      # v2.0.0 (part 3, K3): a push that failed, a key or a setup that is missing; not red
                 "version",         # v2.0.0 (K7): a repository without the tag of a version of the project; not red
                 "clear held",      # v21.4 (K6): an idle clear a letter not read holds; not red
                 "punch list", "lists failing",   # v22.3: a list that holds its phase and does not shrink; not red
                 "repair")          # v20.5: a repair on the kit, or a kit file changed with no record; not red
-RED_FINDINGS = FINDING_RANK[:15]      # v21.8: no claude; v21.5: config, unfilled, not taken; v20.6: hooks; the fourth review of #48 (2): a start refused, red; first-day faults (K3): untold;
+RED_FINDINGS = FINDING_RANK[:16]      # v21.8: no claude; v21.5: config, unfilled, not taken; v20.6: hooks; the fourth review of #48 (2): a start refused, red; first-day faults (K3): untold;
 #                                       v20.3 (K1): a line the kit typed that has not gone in
 
 
@@ -525,7 +527,10 @@ def cause_stands(config, f, now=None):
             return True                                        # nothing to look at: it stands, as before
         return os.path.exists(os.path.join(config.correspondence, legacy_orchestrator(config), f["letter"]))
     kind = c.get("kind")
-    if kind in ("budget", "housekeeping"):                     # the review of #45 (planner 14); v19.4 (K5): a day
+    if kind in ("push", "push red"):                           # v2.0.0 (part 3, K3)
+        import pushing
+        return pushing.stands(config, c, time.time() if now is None else now)
+    if kind in ("budget", "housekeeping", "push once"):                     # the review of #45 (planner 14); v19.4 (K5): a day
         return (time.time() if now is None else now) < float(c.get("until") or 0)
     if kind == "order":                                        # an order still at the stage it was found at
         o = orders(config).get(c["order"])

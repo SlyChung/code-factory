@@ -113,6 +113,28 @@ merge trigger is on it from the next `factory apply kit`.
 - **When the scan stops an order,** the letter to the vault says the place and the kind. `spaces.<name>.scan_allows` passes a path over;
   `factory board free <wo>` gives the order back to its room.
 
+## The push, and its key
+
+`bin/pushing.py` and `bin/fleet-push` (v2.0.0). After a merge the watcher pushes the space's branch, and the versions' tags, to
+`spaces.<name>.remote`. A failed push stops no work: it is tried again after 5 minutes, then 10, up to an hour, and is red on Health after
+`board.push_red_hours`. With no remote set nothing is pushed, and Health says so once.
+
+- **`factory push key --expires <YYYY-MM-DD>`** is the one command, from your own shell: it installs the helper, what it may push and one
+  sudoers line, by sudo, then asks for the key and never shows it. Run it again for a new key. `factory push setup` does the first part alone,
+  after a change of a remote or for remotes that are folders. `factory push` shows how each space stands.
+- **The key is a fine-grained personal access token of GitHub's:** owner of the repositories, only the repositories you choose, Contents read
+  and write, and Workflows read and write if a space has files in `.github/workflows`. GitHub's deploy keys open one repository each and never
+  expire; a token opens many and lasts up to a year, or for as long as you say. The kit cannot read its last day, so you tell it; its last
+  week is on Health.
+- **No agent can read or use it.** Agents run as your own user, so the key is root's (`<ops.dispatch_dir>/push/<slug>/key.json`, mode 0600). The
+  helper takes a space's name and nothing else: the branch, the tags (`v1.2.3` only) and the remote are in a file of root's beside it. It refuses a
+  call with a Claude Code session among its callers, never forces and never deletes. git never opens a space as root, as a repository's own
+  settings can name a program to run: it reads the space as you, and pushes from a bare repository of root's.
+- **What a caller with no session among its parents could still do** is what the watcher does: push what the branch holds. So the kit scans
+  again what no push has carried, your own commits there too, before it asks for a push.
+- **A remote that has moved on** (somebody pushed there) refuses the push. Bring its commits into the space's own folder yourself, on its branch.
+- **GitHub runs no tests for the factory:** switch Actions off for these repositories, or leave them without workflows on a push.
+
 ## The versions, and each room's environment
 
 `bin/versions.py` (v2.0.0). One file, `versions.file`, lists every library of the project at one version and which rooms have it.

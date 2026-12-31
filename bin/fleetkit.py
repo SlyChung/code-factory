@@ -1501,7 +1501,8 @@ def apply_release(argv, ctx, config):
     confirm(yes, "Install %s?" % release)
     # V20 (K5): the way back, before anything changes; each step after it is marked (wayback.step)
     root_files = [(dispatcher_path, "0644"), (registry_path(config), "0644"), (managed_path, "0644"),
-                  (config.ops["seal_bin"], "0755")] + [(os.path.join(trigger_dir(config), n), "0755") for n in hook_files]
+                  (config.ops["seal_bin"], "0755")] + (
+                      [(config.ops["push_bin"], "0755")] if installed_text(config.ops["push_bin"]) is not None else []) + [(os.path.join(trigger_dir(config), n), "0755") for n in hook_files]
     root_dirs = [lib_dir] + ([os.path.dirname(trigger_dir(config)), trigger_dir(config)] if trigger is not None else [])
     try:
         way, way_made = wayback.make_point(config, release, KIT, repos, root_files, root_dirs, hooks_path_of,
@@ -1539,6 +1540,10 @@ def apply_release(argv, ctx, config):
     seal_due = installed_text(config.ops["seal_bin"]) != seal
     if seal_due:
         sudo_install(seal, config.ops["seal_bin"], "0755")
+    import pushing
+    helper = pushing.helper_due(config)            # v2.0.0 (part 3, K3): only where the owner has set it up (`factory push setup`)
+    if helper is not None:
+        sudo_install(helper, config.ops["push_bin"], "0755")
     if trigger is not None:
         if trigger_due:
             sudo_folder(os.path.dirname(trigger_dir(config)))

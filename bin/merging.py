@@ -219,7 +219,7 @@ def _committed(config, path, space, before):
     real = order_copies.in_space(config, real) or real
     for name, s in config.spaces.items():
         if order_copies.under(real, s["dir"]):
-            got = copies.raw(s["dir"], "cat-file", "blob", "%s:%s" % (before if name == space else "refs/heads/" + s["branch"], os.path.relpath(real, s["dir"])))
+            got = copies.raw(s["dir"], "cat-file", "blob", "%s:%s" % (before or NOTHING if name == space else "refs/heads/" + s["branch"], os.path.relpath(real, s["dir"])))
             return got.stdout if got.returncode == 0 else b""
     return b""
 
@@ -228,8 +228,8 @@ NOTHING = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"          # the tree with no
 
 
 def scan(config, space, where, before, after):
-    """[(place, kind)]: what the commits after `before`, to `after`, would bring into git that must not be there. What cannot be read is no
-    pass: raises Waits."""
+    """[(place, kind)]: what the commits after `before` (None: all there are), to `after`, would bring into git that must not be there. What
+    cannot be read is no pass: raises Waits."""
     known = set()
     for path in [p for p, near in outgoing.secret_files(config).items() if near]:
         try:
@@ -241,7 +241,7 @@ def scan(config, space, where, before, after):
             raise Waits("one of the factory's own files of secrets, %s, cannot be read, so nothing shows its values are not in the work: %s" % (
                 path, type(problem).__name__))
     shapes = re.compile(b"|".join([KEY_RE.pattern] + [rb"(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])" % re.escape(v) for v in sorted(known)]))
-    return _scan_in(where, before, after, [before], shapes, config.spaces[space]["scan_allows"], "")
+    return _scan_in(where, before or NOTHING, after, [before] * bool(before), shapes, config.spaces[space]["scan_allows"], "")
 
 
 def _scan_in(where, before, after, since, shapes, allows, top):
@@ -752,6 +752,7 @@ def _done(config, o, before, after, now):
         board._move(x, "done", "merge", now)
         x["merge"] = dict({k: v for k, v in (x.get("merge") or {}).items() if k != "red"}, before=before, commit=after, at=now)
     board._order_change(config.vault_dir, o["id"], "kit", now, "merge", apply)
+    _figure(config, now, "merged", space, order=o["id"], took=now - (o.get("since") or now), back=(o.get("merge") or {}).get("back") or 0)
     copies.take_away(config, o)
     with contextlib.suppress(OSError):
         os.remove(copies.merge_log(config, o))
@@ -773,6 +774,15 @@ def _on_its_branch(config, o):
     copies.git(at, "checkout", "-q", "-f", o["copy"]["name"])
     copies.submodules(at, config.spaces[o["copy"]["space"]]["dir"])
     copies.bring_env(config.spaces[o["copy"]["space"]]["dir"], at, ignored=True)
+
+
+def _figure(config, now, what, space, **more):
+    """A line of what Efficiency shows by space (monitor/collector/merge_figures.py): an order merged, sent back or stuck, and when the space
+    came to hold as many orders as it takes, and no longer did."""
+    with contextlib.suppress(OSError):
+        os.makedirs(folder(config), exist_ok=True)
+        with open(os.path.join(folder(config), "figures.jsonl"), "a", encoding="utf-8") as h:
+            h.write(json.dumps(dict(more, t=now, what=what, space=space), sort_keys=True) + "\n")
 
 
 def _back(config, o, problem, now):
@@ -799,6 +809,7 @@ def _back(config, o, problem, now):
             board._move(x, "open", "merge", now)
         out["said"] = "stuck" if x["status"] == "stuck" else "sent back"
     board._order_change(config.vault_dir, o["id"], "kit", now, "merge back", apply)
+    _figure(config, now, "back", o["copy"]["space"], order=o["id"], kind=problem.kind, stuck=out["said"] == "stuck")
     return "%s: %s" % (out["said"], why)
 
 
@@ -991,6 +1002,26 @@ def _takes_one(rec, x):
         x["copy"] = dict(x["copy"], at_once=1)
 
 
+def _full(config, rec, now):
+    """Write down each space that holds as many orders, from pick to merge, as it takes, when it comes to and when it no longer does."""
+    held = {}
+    for o in rec.orders.values():
+        if o.get("copy") and o.get("status") in ("picked", "reported", "confirmed"):
+            held[o["copy"]["space"]] = held.get(o["copy"]["space"], 0) + 1
+    full = sorted(n for n, k in held.items() if n in config.spaces and k >= config.spaces[n]["orders_at_once"])
+    at = os.path.join(folder(config), "full.json")
+    was = []
+    with contextlib.suppress(OSError, ValueError), open(at, encoding="utf-8") as h:
+        was = json.load(h)
+    if full != was:
+        for n in sorted(set(full) ^ set(was)):
+            _figure(config, now, "full", n, on=n in full)
+        os.makedirs(folder(config), exist_ok=True)
+        with open(at + ".tmp", "w", encoding="utf-8") as h:
+            json.dump(full, h)
+        os.replace(at + ".tmp", at)
+
+
 def merging_pass(config, now, start=start_work):
     """The watcher's: each space with a confirmed order has it merged, by a process of its own; the copies of orders that are over go.
     -> [(name, what)]"""
@@ -1019,6 +1050,7 @@ def merging_pass(config, now, start=start_work):
         if run.get("outcome") == "merging" and run.get("space") not in config.spaces:
             floor.find(config, "merging", "what housekeeping committed in %s (%s) waits to be merged into %s, which is no space of factory.toml now: put its entry back" % (
                 repo, run["branch"], run["space"]), now, cause={"kind": "merging", "space": run["space"], "order": run["branch"]})
+    _full(config, rec, now)
     for space in config.spaces:
         todo, stopped = waiting(rec, space), read_state(config, space).get("waits") or {}
         todo = todo or [housekeep.as_order(run) for _, run in housekeep.to_merge(config, space)]

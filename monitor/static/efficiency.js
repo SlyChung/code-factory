@@ -627,6 +627,13 @@
     if (!t.rows.length) return [el("p", "ef-note", "No ruling recorded in this window: each is, from v22.2.")];
     return [append(el("div", "ef-scroll"), [plainTable(t)]), t.questions ? el("p", "ef-small", t.questions) : null];
   }
+  // v2.0.0 (part 3, K4): the kit's merges by space
+  function mergesNode(d) {
+    var t = E.merges(d);
+    if (!t.rows.length) return [el("p", "ef-note", "Nothing merged by the kit in this window.")];
+    return [append(el("div", "ef-scroll"), [plainTable(t)]),
+      el("p", "ef-small", "Full: the space held as many orders, from pick to merge, as its orders_at_once.")];
+  }
   function plainTable(t) {
     var table = el("table", "ef-table");
     var hr = el("tr");
@@ -798,7 +805,8 @@
         S.mode === "lines" ? linesNode(d) : barsNode(d), S.activity ? drillNode(d) : null]),
     ].concat(S.work && W ? spendNodes(d) : [], [
       section("By release", [releaseNode(d), taskLineNode(d), vaultWorkNode(d)]),
-      section("Inspections", inspectionsNode(d))
+      section("Inspections", inspectionsNode(d)),
+      section("Merges by space", mergesNode(d))
     ], S.work ? [section("Places", [capacityNode()])] : [], fold(S.work && W, [
       section("Agents", [tableNode(d)]),
       section("Model changes and trials", modelsNode(d)),

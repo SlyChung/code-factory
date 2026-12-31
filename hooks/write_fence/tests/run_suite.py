@@ -479,6 +479,8 @@ def rulings_48_owner_only():
         "factory versions back",                # v2.0.0, part 2: wherever the text has it, as the machine's settings do
         "factory versions",
         "python3 -X dev %s/bin/factory versions back" % os.path.dirname(KIT_HOOKS),
+        "factory push key --expires never",     # v2.0.0, part 3
+        "sudo -n /usr/local/sbin/fleet-push-toyworks store",
     ]
     for agent in AGENTS:
         for cmd in run:
@@ -486,6 +488,7 @@ def rulings_48_owner_only():
     B("rulings 48: a back.py of another folder is not the way back", "builders",
       "python3 %s/tools/back.py" % P(AGENTS["builders"]), 0)
     B("v2.0.0: reading what the command does passes", "millwright", "timeout 20 cat %s/bin/versions.py" % os.path.dirname(KIT_HOOKS), 0)
+    B("v2.0.0: reading what the push helper does passes", "millwright", "timeout 20 cat %s/bin/fleet-push" % os.path.dirname(KIT_HOOKS), 0)
     B("rulings 48: grep for the word passes", "builders", "grep -rn rehearsal %s" % P(AGENTS["builders"]), 0)
     B("rulings 48: reading the way back passes", "millwright", "cat %s" % P("way-back/back.py"), 0)
     B("rulings 48: reading the rehearsal passes", "millwright", "sed -n 1,20p %s/bin/rehearsal.py" % P(AGENTS["millwright"]), 0)

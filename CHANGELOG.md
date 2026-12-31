@@ -155,7 +155,20 @@ and work that was denied was already on the branch.
   tells the vault and the owner the place and the kind.
 - **The kit's own merges make no merge order.** A commit nobody ruled on (the owner's, a housekeeper's) still does.
 - **A trade's housekeeper works in a copy too,** and the kit merges what the trade commits there.
-- **A space takes two orders at once,** from pick to merge, where the factory has a place free for the second.
+- **A space takes two orders at once,** from pick to merge, where the factory has a place free for the second. The inspector may rule on
+  two reports of one space at once, each in a throwaway copy; the planner links two orders of a task that change the same part.
+- **Efficiency shows by space** what was merged, what came back and why, the time from confirmed to merged, and how long the space held as
+  many orders as it takes, so you can see whether two is right.
+
+### The push (part 3, K3)
+
+- **What is merged goes to the space's remote,** `spaces.<name>.remote`, with the versions' tags. A failed push stops no work; it is tried
+  again, and is red on Health after a day.
+- **No agent can read or use the key.** A root-owned helper (`fleet-push`) holds it: it takes a space's name and nothing else, never forces, never
+  deletes, and refuses a caller with a Claude Code session among its parents. `docs/fleet-ops.md` says what that does not stop.
+- **`factory push key` is the one command,** the owner's: the helper, what it may push, one sudoers line, then the key.
+- **What no push has carried is scanned first,** the owner's own commits too. What the scan finds is told as a place and a kind.
+- **With no remote or no key the factory works,** and Health says so.
 
 **Defaults one edit can undo**
 
@@ -169,6 +182,9 @@ and work that was denied was already on the branch.
 | What the scan looks for | `bin/merging.py`, `DATA_NAMES`, `KEY_RE`, `MOST_BYTES` | keys by their shape and name, the factory's own secrets, databases and dumps, 5 MB |
 | Whose suites a `contract` order runs too | `spaces.<name>.relies_on` | none |
 | How often a merge that waits is tried again | `bin/merging.py`, `RETRY_SECONDS` | 5 minutes |
+| How long a push may fail before it is red | `board.push_red_hours` | 24 |
+| How often a failed push is tried again | `bin/pushing.py`, `FIRST_RETRY`, `LAST_RETRY` | 5 minutes, doubling to an hour |
+| When Health names a key about to end | `bin/pushing.py`, `KEY_DAYS` | its last 7 days |
 | The ports of an order's tests | `bin/copies.py`, `FIRST_PORT`, `PORTS` | from 21000, 20 each |
 
 ### Substantial completion

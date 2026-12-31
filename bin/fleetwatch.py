@@ -1518,6 +1518,15 @@ def turn(config, now):
         changed = [("*", "what waits to be merged cannot be worked out: %s" % type(problem).__name__)]
     if changed:
         yield "merging", changed
+    try:                                  # v2.0.0 (part 3, K3): what was merged is pushed
+        import pushing
+        changed = pushing.pushing_pass(config, now)
+        own_failure("pushing")
+    except Exception as problem:
+        own_failure("pushing", problem)
+        changed = [("*", "what waits to be pushed cannot be worked out: %s" % type(problem).__name__)]
+    if changed:
+        yield "pushing", changed
     if not config.floor["enabled"]:       # v21.5: the floor pass, which clears each finding once its cause is gone, is off
         import floor
         floor.clear_findings(config, now)
@@ -1532,7 +1541,7 @@ def status_written(config, now, failed=None):
     try:
         import statusfile
         if halt.read(config) is not None or gate_is_shut(config, now):
-            for part in ("pace", "places", "places-record", "pokes", "check", "versions", "merging"):          # they do not run now: whether they would is not known
+            for part in ("pace", "places", "places-record", "pokes", "check", "versions", "merging", "pushing"):          # they do not run now: whether they would is not known
                 own_failure(part)
         parts = ([failed] if failed else []) + ["%s %s" % x for x in sorted(FAILING.items())]
         statusfile.write(config, now, failed=", ".join(parts) or None)

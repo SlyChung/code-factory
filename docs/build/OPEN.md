@@ -509,6 +509,16 @@ K1 and K2, own copies and the merge:
 - **A housekeeping commit that conflicts or is red is not put back to the trade.** It stays on its branch, Health names it, and the
   next housekeeping starts afresh: it is tidying, and nobody waits for it.
 - **The witness of what a run loaded is for Python.** Another language's suite counts by its exit code (`source = []`).
+
+K3 and K4, the push and two at once:
+
+- **The push helper is a new root-owned piece** (the brief's own third choice), with one sudoers line that asks for no password. It is not
+  installed by `factory apply kit`: only `factory push key`, or `setup`, puts it there, and later installs renew it.
+- **The key is a fine-grained token,** not a deploy key (one repository each) nor a GitHub App (an hour's tokens, and a key to mint them
+  with). You say its last day, as the kit cannot read it.
+- **Remotes are https addresses or folders.** An ssh address is refused: the key would be another kind.
+- **A remote that is a folder needs no key,** and is written as you, not as root.
+- **A halt stops the pushes too.**
 - **The board never quotes what a program printed,** as it is in git and a failing test may print a password: it says how a suite or a
   build ended and where its log is. Part 2's reasons, which quoted the last lines, changed with it.
 - **A red branch blames no order, and takes in only what makes it green.** Where a commit made by hand broke the branch, what is confirmed
