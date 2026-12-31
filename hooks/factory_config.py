@@ -267,6 +267,7 @@ DEFAULTS = {
         "inspection": 2,
         "claim_minutes": 5,
         "silent_minutes": 30,
+        "move_minutes": 10,      # v2.0.0 (part 4, K5): the number of places moves by one, at most this often (bin/supply.py)
     },
     "board": {
         "held_limit_hours": 24,
@@ -281,13 +282,8 @@ DEFAULTS = {
         "order_words": 120,      # v2.0.0 (part 4, K2): an order's own text and traps, its requirements apart
         "text_words": 300,       # the second review of #43: a free-text field past this many words is refused
         "order_budget": None,    # v19.3 (K4): {kind of order: tokens}; an order that ended over it is a line on Health
-        # v21 (K1), v2.0.0 (part 4): the places past the baselines ([places]). Each pass the kit sets them from where the week will
-        # land: one for each place_step points by which the landing (the reading now, plus the burn over the last burn_hours carried
-        # to the reset) falls short of the pace's ceiling, never past places.most; up by one a pass once the shortfall has held
-        # shortfall_minutes, down at once
-        "place_step": 10,
+        # v21 (K1): the stretch the week's burn is read over, for the landing the screens show
         "burn_hours": 6,
-        "shortfall_minutes": 30,
         # v21.2 (K1): which order goes next. Every work order that can be picked now has a total, worked out when read
         # (bin/score.py): its kind (finishes a chain, continues one, a single order, starts one), score_idle_agent for
         # each idle room it frees an order of at once, score_frees_now for each order it frees at once and
@@ -1061,13 +1057,10 @@ class Config:
             v = self.board.get(key)
             if type(v) is not int or v < 1:
                 raise ConfigError("%s: board.%s is a whole number, 1 or more, not %r" % (self.path, key, v))
-        for key in ("place_step", "burn_hours"):
+        for key in ("burn_hours",):
             v = self.board.get(key)
             if type(v) not in (int, float) or v <= 0:
                 raise ConfigError("%s: board.%s is a number above 0, not %r" % (self.path, key, v))
-        v = self.board.get("shortfall_minutes")
-        if type(v) is not int or v < 0:
-            raise ConfigError("%s: board.shortfall_minutes is a whole number, 0 or more, not %r" % (self.path, v))
         if type(self.board.get("score")) is not bool:         # v21.2 (K1)
             raise ConfigError("%s: board.score is true or false (false: v21's job list and refusals), not %r" % (
                 self.path, self.board.get("score")))

@@ -155,7 +155,7 @@ def settings_json(config, stem, kind, values):
         concurrent = limits["concurrent"]
         if kind in ("room", "inspector"):               # v2.0.0 (part 4, K3): the count of the places says how many run
             import places                               # (hooks/place_count), so Claude Code's own limit is the most there may be
-            most = places.settings(config)[0]
+            most = places.most(config)
             # a parent that waits lends its helper the place, and Claude Code counts both: twice the places, for a helper each
             concurrent = min(2 * most, _fc().cli_subagents()) or concurrent + (kind == "inspector")       # v22.2 (K1): a ruling is one order-inspector and its helpers
         env["CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS"] = str(concurrent)

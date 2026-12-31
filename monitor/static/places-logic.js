@@ -27,6 +27,11 @@
   }
   function n(k, one, many) { return k + " " + (k === 1 ? one : many || one + "s"); }
 
+  // what one place costs in an hour, in points of the week (bin/supply.py); an estimated number of places says so
+  function price(d) {
+    return d.cost ? " · each costs " + d.cost.toFixed(3) + " points of the week an hour" : d.estimating ? " · an estimate until a week is measured" : "";
+  }
+
   // the five counts, in order
   function counts(d) {
     var c = d.counts;
@@ -34,7 +39,7 @@
       return [["open", "Places open", c.open, c.baseline + " of the rooms' own · at most " + d.most], ["own", "Running"], ["borrowed", "Lent"], ["kept", "Waiting"],
         ["free", "Free"]].map(function (t) { return { key: t[0], label: t[1], n: t[2] == null ? "–" : t[2], note: t[3] || "cannot be counted" }; });
     return [
-      { key: "open", label: "Places open", n: c.open, note: c.baseline + " of the rooms' own · at most " + d.most },
+      { key: "open", label: "Places open", n: c.open, note: c.baseline + " of the rooms' own · at most " + d.most + price(d) },
       { key: "own", label: "Running", n: c.running, note: c.running ? c.own + " on own places · " + c.borrowed + " borrowed" : "no subagent runs" },
       { key: "borrowed", label: "Lent", n: c.lent, note: "own places others run on" },
       { key: "kept", label: "Waiting", n: c.in_line,

@@ -104,9 +104,8 @@ def fleetwatch_gate():
 def places_part(config, now):
     import places
     st = places.read_state(config)
-    since = st.get("short_since")
     return {"places": places.allowed(config, now), "target": st.get("target"),
-            "short_since": _iso(config, since) if since else None}
+            "moved": _iso(config, st["moved"]) if st.get("moved") else None, "estimating": bool(st.get("estimating"))}
 
 
 def counts(config, rec, now):

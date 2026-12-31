@@ -1,0 +1,236 @@
+#!/usr/bin/env python3
+"""v2.0.0 (part 4, K5): how many places there are, from what a place costs (bin/supply.py).
+
+    python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_supply.py'
+
+The replay's week is fixtures/v2.0.0/a-week.json: for each hour, what a running subagent cost and how many the factory had work for. The shape is a
+real week's (nights, a day of nothing, dear mornings), the values are invented. `python3 bin/tests/test_v2_0_0_supply.py --replay` prints it.
+"""
+import json
+import os
+import sqlite3
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.dirname(os.path.dirname(HERE))
+sys.path[:0] = [HERE, os.path.dirname(HERE)]
+import test_v2_0_0_places as S  # noqa: E402
+import test_v21_places as P  # noqa: E402
+
+NOW, MIN, HOUR = S.NOW, S.MIN, 3600.0
+BASE, MOST, CEILING = 6, 24, 87.0
+
+
+def todays_rule(st, land, now):
+    """v21's: one for each 10 points the landing is short of the ceiling; up by one a turn once that has held 30 min, down at once."""
+    want = BASE
+    if land is not None and not land["holding"] and land["used"] < land["line"]:
+        want = min(MOST, BASE + max(0, int((CEILING - land["landing"]) // 10)))
+    have = st.setdefault("places", BASE)
+    if want < have:
+        st.update(places=want, short=None)
+    elif want > have:
+        if st.get("short") is None:
+            st["short"] = now
+        if now - st["short"] >= 30 * MIN:
+            st["places"] = have + 1
+    else:
+        st["short"] = None
+    return st["places"]
+
+
+def replay(rule, week, start=0.0, hours=168):
+    """The week again, a turn every two minutes, with `rule` ("today" or "cost") giving the places. What a place costs and what there was to do are the
+    record's; what runs is the least of the two, and the meter shows whole points. -> the figures said beside each other."""
+    import supply
+    used, st, shown, ran, moves, jumps, held, lost, at = start, {}, [], [], 0, 0, 0.0, 0.0, []
+    have, holding = BASE, False
+    turn = 2 * MIN
+    for n in range(int(hours * HOUR / turn)):
+        t = n * turn
+        h = week[int(t // HOUR) % len(week)]
+        meter, line, left = float(int(used)), CEILING * min(1.0, t / HOUR / 168 + 1 / 14), 168 - t / HOUR
+        holding = meter >= line or holding and meter > line - 2
+        shown = [s for s in shown if s[0] >= t - 6 * HOUR] + [(t, meter)]
+        land = None
+        if t - shown[0][0] >= HOUR:
+            burn = (meter - shown[0][1]) / ((t - shown[0][0]) / HOUR)
+            land = {"used": meter, "line": line, "holding": holding, "landing": meter + burn * left}
+        if rule == "today":
+            now = todays_rule(st, land, t)
+        else:
+            if t - st.get("read", -HOUR) >= 10 * MIN:
+                hours_, spent, k = 0.0, 0.0, len(ran)
+                while k and hours_ < supply.RECENT:
+                    k -= 1
+                    hours_, spent = hours_ + ran[k][0], spent + ran[k][1]
+                st.update(read=t, cost=spent / hours_ if hours_ else 0.08)
+            due = t - st.get("moved", -HOUR) >= 10 * MIN
+            now = supply.move(have, int(supply.wanted(meter, CEILING, left, st["cost"])), BASE, MOST, due)
+            if now != have:
+                st["moved"] = t
+        moves, jumps = moves + (now != have), max(jumps, abs(now - have))
+        have = now
+        work = min(have, h["work"])
+        running = 0 if holding else work
+        spent = (h["other"] + running * h["cost"]) * turn / HOUR
+        used += spent
+        ran.append((running * turn / HOUR, spent))
+        held += turn / HOUR if holding else 0
+        lost += (h["work"] - running) * turn / HOUR
+        at.append(have)
+    return {"used": round(used, 1), "moves": moves, "jump": jumps, "held": round(held, 1), "undone": round(lost), "mean": round(sum(at) / len(at), 1)}
+
+
+def a_week():
+    with open(os.path.join(HERE, "fixtures", "v2.0.0", "a-week.json")) as h:
+        return json.load(h)["hours"]
+
+
+class TheReplay(unittest.TestCase):
+    def test_a_recorded_week_today_s_rule_beside_this_one(self):
+        old, new = replay("today", a_week()), replay("cost", a_week())
+        said = "today %s; by cost %s" % (old, new)
+        self.assertGreater(new["used"], old["used"], said)
+        self.assertLessEqual(new["used"], CEILING, said)
+        self.assertLess(new["undone"], old["undone"], said)
+        self.assertEqual(new["jump"], 1, said)
+        self.assertGreater(old["jump"], 1, said)
+
+    def test_a_week_nearly_spent(self):
+        got = replay("cost", a_week(), start=80.0)
+        self.assertLess(got["mean"], 8, got)
+
+
+class TheMove(unittest.TestCase):
+    def test_by_one_when_more_than_one_away(self):
+        import supply
+        move = lambda have, want, due=True: supply.move(have, want, 6, 24, due)              # noqa: E731
+        self.assertEqual([move(10, w) for w in (8, 9, 10, 11, 12, 40, 0)], [9, 10, 10, 10, 11, 11, 9])
+        self.assertEqual((move(10, 20, False), move(24, 40), move(6, 0), move(3, 3), move(30, 30)), (10, 24, 6, 6, 24))
+
+    def test_the_formula(self):
+        import supply
+        self.assertAlmostEqual(supply.wanted(47, 87, 80, 0.05), 10)
+        self.assertEqual(supply.wanted(90, 87, 80, 0.05), 0)
+
+
+class Measured(S.Seats):
+    """The real figures: the monitor's database, the capacity record and the count's log."""
+    DAYS = 8
+
+    def setUp(self):
+        super().setUp()
+        self.write_config(S.V.Wd.CONFIG + S.V.EXTRA + "\n[places]\nmost = 24\n")
+        self.db = self.config().monitor["history_db"]
+        sys.path[:0] = [os.path.join(KIT, "monitor", "collector")]
+        import history_store
+        history_store.HistoryStore(self.db, str).db.close()
+        import supply
+        self.supply = supply
+
+    def record(self, running=4, until=NOW, days=DAYS, tokens=1000, points=0.5, silent=0):
+        """`days` of it to `until`: so many subagents running, tokens a minute from each, points the week moves in an hour."""
+        import placelog
+        t0, lines = until - days * 86400, []
+        placelog._write_state(self.config(), {"t": until, "since": t0})
+        t = t0
+        while t < until:
+            lines.append({"t": t, "gap": 600, "places": {"own": running, "borrowed": 0, "kept": 0, "free": 2}, "held": {"builders": {"own": running, "borrowed": 0}}})
+            t += 600
+        with open(self.places.capacity_path(self.config()), "w") as h:
+            h.writelines(json.dumps(x) + "\n" for x in lines)
+        con = sqlite3.connect(self.db)
+        con.executemany("INSERT OR REPLACE INTO ledger(minute, agent, sub, model, activity, task, input, calls) VALUES (?, 'builders', 's', 'sonnet', 'code', '', ?, 1)",
+                        [(m, tokens * running) for m in range(int(t0 // 60), int((until - silent) // 60))])
+        for n in range(int(days * 24)):
+            at = t0 + n * HOUR
+            con.execute("INSERT OR REPLACE INTO usage_samples VALUES (?, ?, 'x', ?)", (at, float(int(n * points) % 80), at // (160 * HOUR) * 160 * HOUR))
+        con.commit()
+        con.close()
+
+    def turn_at(self, used, now=NOW, **st):
+        P.write_meter(self.config(), used, now)
+        self.places._write_state(self.config(), dict(self.places.read_state(self.config()), **st))
+        got = self.shipped(self.config(), now)
+        return self.places.read_state(self.config()), str(got)
+
+    def test_the_cost_is_the_ledger_s_by_the_week_s_meter(self):
+        self.record(running=4, points=0.5)
+        got = self.supply.figures(self.config(), NOW)
+        self.assertAlmostEqual(got["cost"], 0.5 / 4, delta=0.01)
+        self.record(running=4, points=0.5, tokens=1000)
+        con = sqlite3.connect(self.db)
+        con.execute("UPDATE ledger SET input = input * 2 WHERE minute >= ?", (int((NOW - 13 * HOUR) // 60),))
+        con.commit()
+        self.assertGreater(self.supply.figures(self.config(), NOW)["cost"], 0.2, "dearer today, and it is seen the same day")
+
+    def test_the_places_by_it_one_at_a_time_every_ten_minutes(self):
+        self.record(running=4, points=0.5)                         # 84 hours left: (87 - 20) / 84 / 0.125 = 6.4
+        st, said = self.turn_at(20, places=9, moved=NOW - 5 * MIN)
+        self.assertEqual((st["places"], st["target"], st["estimating"]), (9, 6, False), said)
+        st, said = self.turn_at(20, NOW + 5 * MIN)
+        self.assertEqual((st["places"], st["moved"]), (8, NOW + 5 * MIN), said)
+        st, _ = self.turn_at(20, NOW + 7 * MIN)
+        self.assertEqual(st["places"], 8)
+        self.assertIn("a place costs 0.12", self.places.read_state(self.config())["why"])
+
+    def test_a_first_week_estimates_and_says_so(self):
+        import placelog
+        self.record(days=2)
+        st, said = self.turn_at(20, places=6)
+        self.assertEqual((st["places"], st["estimating"]), (7, True), said)
+        self.assertIn("an estimate, as it has 2 days of its own figures yet", st["why"])
+        self.assertIn("behind its pace line", st["why"])
+        self.assertIs(placelog.view(self.config(), self.board.load(self.vault), NOW)["estimating"], True)
+        st, _ = self.turn_at(20, NOW + 5 * MIN)
+        self.assertEqual(st["places"], 7, "one each ten minutes")
+        st, said = self.turn_at(70, NOW + 11 * MIN)
+        self.assertEqual(st["places"], 6, "not behind its line: %s" % said)
+        st, said = self.turn_at(70, NOW + 30 * MIN)
+        self.assertEqual(st["places"], 6, "the baselines at least")
+
+    def test_a_new_factory_with_no_record_at_all(self):
+        st, said = self.turn_at(20)
+        self.assertEqual((st["places"], st["estimating"]), (7, True), said)
+
+    def test_the_ledger_silent_for_an_hour(self):
+        self.record(silent=61 * MIN)
+        st, said = self.turn_at(20, places=11, moved=NOW - HOUR)
+        self.assertEqual((st["places"], st["target"], st["estimating"]), (11, 11, False), said)
+        self.assertIn("the token ledger has said nothing for 6", st["why"])
+
+    def test_a_reset_is_seen_on_its_turn(self):
+        self.record(running=4, points=0.5)
+        self.assertEqual(self.turn_at(80, places=6)[0]["target"], 6)
+        st, said = self.turn_at(0, NOW + 10 * MIN)
+        self.assertEqual((st["target"], st["places"]), (8, 7), said)
+
+    def test_no_weekly_reading_is_the_baselines(self):
+        self.record()
+        os.path.exists(self.config().at_root(self.config().gate["meter_file"])) and os.remove(self.config().at_root(self.config().gate["meter_file"]))
+        self.places._write_state(self.config(), dict(self.places.read_state(self.config()), places=9))
+        self.shipped(self.config(), NOW)
+        st = self.places.read_state(self.config())
+        self.assertEqual((st["places"], st["target"]), (8, 6), st["why"])
+
+    def test_the_places_an_order_takes(self):
+        log = []
+        for n, (oid, parent) in enumerate((("wo1", None), ("wo1", None), ("wo1", None), ("wo2", None))):
+            e = {"id": "i%d" % n, "stem": "builders", "order": oid, "agent": None, "parent": parent}
+            log += [{"t": NOW - 10 * HOUR, "event": "taken", "id": e["id"], "stem": "builders", "order": oid, "entry": e},
+                    {"t": NOW - 10 * HOUR, "event": "started", "id": e["id"], "stem": "builders", "order": oid, "agent": "a%d" % n},
+                    {"t": NOW - 8 * HOUR, "event": "ended", "id": e["id"], "stem": "builders", "order": oid, "agent": "a%d" % n}]
+        self.assertEqual(self.supply.an_order_takes(self.config(), NOW), 1.0)
+        os.makedirs(os.path.dirname(self.count.log_path(self.config())), exist_ok=True)
+        with open(self.count.log_path(self.config()), "w") as h:
+            h.writelines(json.dumps(e) + "\n" for e in log)
+        self.assertEqual(self.supply.an_order_takes(self.config(), NOW), 2.0, "three on one, one on the other")
+
+
+if __name__ == "__main__":
+    if "--replay" in sys.argv:
+        print("today's rule  %s\nby the cost    %s" % (replay("today", a_week()), replay("cost", a_week())))
+        sys.exit()
+    unittest.main()

@@ -21,7 +21,7 @@
 
 ## Several orders at once
 
-**A place is one running subagent.** The factory has so many, moved each pass from where the week will land and `places.most`
+**A place is one running subagent.** The factory has so many, moved by one at a time from what a place costs of the week, `places.most`
 (24) at most; each room has one of its own and the inspection two (`places.room`, `places.inspection`), and what an agent does not need
 is lent. So a room or the inspector may hold more than one order in work:
 

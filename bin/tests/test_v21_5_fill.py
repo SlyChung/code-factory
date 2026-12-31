@@ -27,7 +27,7 @@ NUMBER = re.compile(r"(?<![\w-])(?:p\d+b?-t\d+-)?wo\d+(?:-[a-z0-9]+)+")
 
 class Fill(V.Several):
     """builders has the toy board's order in work, in the store."""
-    board_set = "place_step = 10\n"
+    board_set = "burn_hours = 10\n"
 
     def setUp(self):
         import places
@@ -443,11 +443,11 @@ class ReviewOne(Fill):
         self.stood()
         line = self.places.status_line(self.config(), now=NOW)
         self.assertIn("could fill, 40 minutes", line)
-        self.assertIn("more to come", line)
+        self.assertIn("one more", line)
         self.assertTrue(self.places.unfilled(self.config(), now=NOW))
         line = self.places.status_line(self.config(), now=NOW + 11 * MIN)
         self.assertNotIn("could fill", line)
-        self.assertNotIn("more to come", line)
+        self.assertNotIn("one more", line)
         self.assertFalse(self.places.unfilled(self.config(), now=NOW + 11 * MIN))
 
     def test_a_step_that_raised_leaves_none_either(self):
@@ -1954,42 +1954,42 @@ class ASettingChanged(Fill):
         os.utime(self.toml, (at, at))
 
     def test_a_raised_ceiling_is_in_force_one_pass_later(self):
-        self.write("place_step = 3\n", time.time() - 60)
-        self.assertEqual(self.fleetwatch.take_config(NOW).board["place_step"], 3)
-        self.write("place_step = 8\n", time.time() - 30)
-        self.assertEqual(self.fleetwatch.take_config(NOW + MIN).board["place_step"], 8)
+        self.write("burn_hours = 3\n", time.time() - 60)
+        self.assertEqual(self.fleetwatch.take_config(NOW).board["burn_hours"], 3)
+        self.write("burn_hours = 8\n", time.time() - 30)
+        self.assertEqual(self.fleetwatch.take_config(NOW + MIN).board["burn_hours"], 8)
 
     def test_a_broken_file_keeps_the_old_ceiling_and_raises_the_item_until_it_is_put_right(self):
         import floor
         good = time.time() - 90
-        self.write("place_step = 3\n", good)
+        self.write("burn_hours = 3\n", good)
         self.fleetwatch.take_config(NOW)
-        for n, bad in enumerate(('place_step = "eight"\n', "place_step = \n")):
+        for n, bad in enumerate(('burn_hours = "eight"\n', "burn_hours = \n")):
             self.write(bad, good + 10 * (n + 1))
             for k in range(2):
                 config = self.fleetwatch.take_config(NOW + (n + 1 + k) * MIN)
-                self.assertEqual(config.board["place_step"], 3)
+                self.assertEqual(config.board["burn_hours"], 3)
                 said = [f for f in floor.findings(config) if floor.finding_kind(f) == "config"]
                 self.assertEqual(len(said), 1, said)
             floor.clear_findings(config, NOW)
             self.assertEqual(len([f for f in floor.findings(config) if floor.finding_kind(f) == "config"]), 1)
         self.assertIn("the watcher keeps the settings it had", said[0]["what"])
         self.assertIn("config", floor.RED_FINDINGS)
-        self.write("place_step = 5\n", good + 60)
+        self.write("burn_hours = 5\n", good + 60)
         config = self.fleetwatch.take_config(NOW + 9 * MIN)
-        self.assertEqual(config.board["place_step"], 5)
+        self.assertEqual(config.board["burn_hours"], 5)
         self.assertEqual([f for f in floor.findings(config) if floor.finding_kind(f) == "config"], [])
 
     def test_a_setting_the_running_sessions_were_started_with_is_not_taken_up_under_them(self):
         import floor
         good = time.time() - 90
-        self.write("place_step = 3\n", good)
+        self.write("burn_hours = 3\n", good)
         was = self.fleetwatch.take_config(NOW).session("builders")
-        self.write("place_step = 8\n", good + 10)
+        self.write("burn_hours = 8\n", good + 10)
         with open(self.toml, "a") as h:
             h.write('\n[launcher]\nsession_prefix = "other-"\n')
         config = self.fleetwatch.take_config(NOW + MIN)
-        self.assertEqual((config.session("builders"), config.board["place_step"]), (was, 3))
+        self.assertEqual((config.session("builders"), config.board["burn_hours"]), (was, 3))
         said = [f["what"] for f in floor.findings(config) if floor.finding_kind(f) == "config"]
         self.assertEqual(len(said), 1)
         self.assertIn("launcher.session_prefix", said[0])
@@ -1997,7 +1997,7 @@ class ASettingChanged(Fill):
 
     def test_the_monitor_s_database_and_session_stay_the_running_one_s(self):
         good = time.time() - 90
-        self.write("place_step = 3\n", good)
+        self.write("burn_hours = 3\n", good)
         was = self.fleetwatch.take_config(NOW).monitor
         with open(self.toml) as h:
             whole = h.read()
@@ -2014,7 +2014,7 @@ class ASettingChanged(Fill):
         """Review 25: an agent restarted on its new folder, and the monitor on its new database, are not behind."""
         import fleetagent
         good, name = time.time() - 90, self.config().session("smiths")
-        self.write("place_step = 3\n", good)
+        self.write("burn_hours = 3\n", good)
         held = self.fleetwatch.take_config(NOW)
         with open(self.toml) as h:
             whole = re.sub(r'(?m)^dir = "smiths"$', 'dir = "elsewhere"', h.read())
@@ -2037,20 +2037,20 @@ class ASettingChanged(Fill):
         """Review 34: the file is looked at by the path given, not by where a link of that name led at the start."""
         import factory_config
         import fleetlib
-        self.write("place_step = 3\n", time.time() - 90)
+        self.write("burn_hours = 3\n", time.time() - 90)
         os.rename(self.toml, self.toml + ".a")
         os.symlink(self.toml + ".a", self.toml)
         fleetlib._CONFIG, fleetlib._LOOKED = factory_config.load(self.toml), None
-        self.assertEqual(self.fleetwatch.take_config(NOW).board["place_step"], 3)
+        self.assertEqual(self.fleetwatch.take_config(NOW).board["burn_hours"], 3)
         with open(self.toml + ".a") as h, open(self.toml + ".b", "w") as new:
-            new.write(h.read().replace("place_step = 3", "place_step = 8"))
+            new.write(h.read().replace("burn_hours = 3", "burn_hours = 8"))
         os.remove(self.toml)
         os.symlink(self.toml + ".b", self.toml)
-        self.assertEqual(self.fleetwatch.take_config(NOW + MIN).board["place_step"], 8)
+        self.assertEqual(self.fleetwatch.take_config(NOW + MIN).board["burn_hours"], 8)
 
     def test_with_the_monitor_off_and_down_its_settings_hold_nothing_back(self):
         """Review 36: nothing runs on the old value."""
-        self.write("place_step = 3\n", time.time() - 90)
+        self.write("burn_hours = 3\n", time.time() - 90)
         with open(self.toml) as h:
             text = re.sub(r"(?m)^(tmux_session|enabled) = .*\n", "", h.read())
         parts = text.split("[monitor]\n") if "[monitor]\n" in text else [text + "\n", ""]
@@ -2058,19 +2058,19 @@ class ASettingChanged(Fill):
         def put(name, places):
             with open(self.toml, "w") as h:
                 h.write((parts[0] + '[monitor]\nenabled = false\ntmux_session = "%s"\n' % name + parts[1]).replace(
-                    "place_step = 3", "place_step = %d" % places))
+                    "burn_hours = 3", "burn_hours = %d" % places))
         import fleetlib
         put("toy-a", 3)
         fleetlib._CONFIG, fleetlib._LOOKED = self.config(), None
         self.fleetwatch.take_config(NOW)
         put("toy-bb", 8)
         self.assertEqual(self.config().monitor["enabled"], False)
-        self.assertEqual(self.fleetwatch.take_config(NOW + MIN).board["place_step"], 8)
+        self.assertEqual(self.fleetwatch.take_config(NOW + MIN).board["burn_hours"], 8)
 
     def test_a_session_made_in_the_second_of_the_change_is_new(self):
         """Review 38: tmux says when in whole seconds, the file in parts of one."""
         import fleetagent
-        self.write("place_step = 3\n", time.time() - 90)
+        self.write("burn_hours = 3\n", time.time() - 90)
         self.fleetwatch.take_config(NOW)
         with open(self.toml) as h:
             whole = re.sub(r'(?m)^dir = "smiths"$', 'dir = "elsewhere"', h.read())
@@ -2085,7 +2085,7 @@ class ASettingChanged(Fill):
         """Review 28: a draft saved before the session's start keeps its older time as it is moved into place."""
         import fleetagent
         now, name = time.time(), self.config().session("smiths")
-        self.write("place_step = 3\n", now - 900)
+        self.write("burn_hours = 3\n", now - 900)
         self.fleetwatch.take_config(NOW)
         with open(self.toml) as h:
             draft = re.sub(r'(?m)^dir = "smiths"$', 'dir = "elsewhere"', h.read())
@@ -2101,7 +2101,7 @@ class ASettingChanged(Fill):
         """Review 29: its start is held against when its own setting changed, not against the file's last change."""
         import fleetagent
         import floor
-        self.write("place_step = 3\n", time.time() - 90)
+        self.write("burn_hours = 3\n", time.time() - 90)
         self.fleetwatch.take_config(NOW)
         name, up, made = self.config().session("smiths"), fleetagent.tmux_sessions(), {}
         self.addCleanup(setattr, fleetagent, "tmux_created", fleetagent.tmux_created)
@@ -2120,7 +2120,7 @@ class ASettingChanged(Fill):
 
     def test_an_agent_s_own_setting_says_to_restart_that_agent(self):
         import floor
-        self.write("place_step = 3\n", time.time() - 90)
+        self.write("burn_hours = 3\n", time.time() - 90)
         self.fleetwatch.take_config(NOW)
         with open(self.toml) as h:
             whole = re.sub(r'(?m)^dir = "smiths"$', 'dir = "elsewhere"', h.read())
@@ -2133,7 +2133,7 @@ class ASettingChanged(Fill):
     def test_a_monitor_setting_s_fault_says_to_end_the_monitor_too(self):
         """Review 16: factory down leaves the monitor running, and factory up starts it only when its session is gone."""
         import floor
-        self.write("place_step = 3\n", time.time() - 90)
+        self.write("burn_hours = 3\n", time.time() - 90)
         held = self.fleetwatch.take_config(NOW).monitor["tmux_session"]
         with open(self.toml) as h:
             whole = re.sub(r"(?m)^tmux_session = .*\n", "", h.read())
@@ -2149,9 +2149,9 @@ class ASettingChanged(Fill):
         import floor
         self.addCleanup(self.fleetwatch.FAILING.pop, "settings", None)
         self.addCleanup(setattr, floor, "find", floor.find)
-        self.write("place_step = 3\n", time.time() - 90)
+        self.write("burn_hours = 3\n", time.time() - 90)
         self.fleetwatch.take_config(NOW)
-        self.write("place_step = \n", time.time() - 60)
+        self.write("burn_hours = \n", time.time() - 60)
         find, floor.find = floor.find, lambda *a, **k: 1 / 0
         self.fleetwatch.take_config(NOW + MIN)
         self.assertEqual(self.fleetwatch.FAILING.get("settings"), "ZeroDivisionError")
@@ -2161,7 +2161,7 @@ class ASettingChanged(Fill):
 
     def test_a_moved_folder_is_not_taken_up_and_a_new_agent_is(self):
         good = time.time() - 90
-        self.write("place_step = 3\n", good)
+        self.write("burn_hours = 3\n", good)
         was = self.fleetwatch.take_config(NOW).correspondence
         with open(self.toml) as h:
             whole = h.read()
@@ -2179,7 +2179,7 @@ class ASettingChanged(Fill):
     def test_a_time_zone_changed_is_taken_up_by_every_record(self):
         import localtime
         self.addCleanup(localtime._ZONE.__setitem__, 0, localtime._ZONE[0])
-        self.write("place_step = 3\n", time.time() - 90)
+        self.write("burn_hours = 3\n", time.time() - 90)
         self.fleetwatch.take_config(NOW)
         with open(self.toml) as h:
             whole = re.sub(r"(?m)^timezone = .*\n", "", h.read())
@@ -2190,7 +2190,7 @@ class ASettingChanged(Fill):
 
     def test_a_time_zone_that_is_none_is_a_fault(self):
         import floor
-        self.write("place_step = 3\n", time.time() - 90)
+        self.write("burn_hours = 3\n", time.time() - 90)
         held = self.fleetwatch.take_config(NOW).timezone
         with open(self.toml) as h:
             whole = re.sub(r"(?m)^timezone = .*\n", "", h.read())
@@ -2205,7 +2205,7 @@ class ASettingChanged(Fill):
 
     def test_an_agent_retired_with_its_session_down_is_taken_up(self):
         import floor
-        self.write("place_step = 3\n", time.time() - 90)
+        self.write("burn_hours = 3\n", time.time() - 90)
         self.fleetwatch.take_config(NOW)
         self.up = [s for s in self.up if s != "smiths"]
         self.sessions_up()
@@ -2223,7 +2223,7 @@ class ASettingChanged(Fill):
 
     def test_an_agent_gone_or_of_another_type_is_not_taken_up_under_its_session(self):
         import floor
-        self.write("place_step = 3\n", time.time() - 90)
+        self.write("burn_hours = 3\n", time.time() - 90)
         self.fleetwatch.take_config(NOW)
         with open(self.toml) as h:
             whole = h.read()
@@ -2242,18 +2242,18 @@ class ASettingChanged(Fill):
 
     def test_a_fault_put_right_outside_the_file_is_seen_at_the_next_pass(self):
         import factory_config
-        self.write("place_step = 3\n", time.time() - 90)
+        self.write("burn_hours = 3\n", time.time() - 90)
         self.fleetwatch.take_config(NOW)
-        self.write("place_step = 8\n", time.time() - 60)
+        self.write("burn_hours = 8\n", time.time() - 60)
         old = factory_config.load
         self.addCleanup(lambda: setattr(factory_config, "load", old))
 
         def missing(*a, **k):
             raise factory_config.ConfigError("a folder it names is not there")
         factory_config.load = missing
-        self.assertEqual(self.fleetwatch.take_config(NOW + MIN).board["place_step"], 3)
+        self.assertEqual(self.fleetwatch.take_config(NOW + MIN).board["burn_hours"], 3)
         factory_config.load = old                                  # the folder made, the file untouched
-        self.assertEqual(self.fleetwatch.take_config(NOW + 2 * MIN).board["place_step"], 8)
+        self.assertEqual(self.fleetwatch.take_config(NOW + 2 * MIN).board["burn_hours"], 8)
 
     def test_an_agent_with_the_old_subagent_limit_is_listed_until_its_settings_are_remade(self):
         import fleetsettings
@@ -2280,13 +2280,13 @@ class ASettingChanged(Fill):
 
     def test_the_places_line_says_what_the_next_step_waits_for(self):
         config = self.config()
-        st = {"places": 0, "target": 3, "short_since": NOW - 18 * MIN, "t": NOW, "max": 8}
+        st = {"places": 5, "target": 8, "moved": NOW - 4 * MIN, "t": NOW, "max": 8}
         self.places._write_state(config, st)
-        self.assertIn("3 more to come, the first in 12 min", self.places.status_line(config, now=NOW))
-        self.places._write_state(config, dict(st, places=1, short_since=NOW - 32 * MIN))
-        self.assertIn("2 more to come, one a pass", self.places.status_line(config, now=NOW))
-        self.places._write_state(config, dict(st, places=3))
-        self.assertNotIn("more to come", self.places.status_line(config, now=NOW))
+        self.assertIn("; one more in 6 min;", self.places.status_line(config, now=NOW))
+        self.places._write_state(config, dict(st, places=11, moved=NOW - 32 * MIN))
+        self.assertIn("; one less at the next pass;", self.places.status_line(config, now=NOW))
+        self.places._write_state(config, dict(st, places=7))
+        self.assertNotIn("one more", self.places.status_line(config, now=NOW))
 
     def test_lanes_go_by_the_ceiling_the_watcher_goes_by(self):
         """The monitor reads factory.toml at its own start: the watcher's newer ceiling is in the places' state."""

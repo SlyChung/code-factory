@@ -6,11 +6,11 @@ holds none by itself: one picked needs one place at least from its pick to its r
 needs none.
 
   baseline   the places each room (places.room, agents.<room>.places), and the inspection (places.inspection), has of its own
-  places     the whole factory's, moved each turn by the watcher: the baselines, and one more for each board.place_step points by which the
-             week's landing falls short of the pace's ceiling, never past places.most, nor what Claude Code runs at once
+  places     the whole factory's, moved by the watcher: the burn the week still wants over what a place costs (bin/supply.py), never under the
+             baselines, never past places.most, nor what Claude Code runs at once
   landing    where the week will land: the weekly reading now, plus the burn over the last board.burn_hours carried to the reset
 
-They move gently: up by one a turn at most, and only once the target has stood above them for board.shortfall_minutes; down at once. Nothing
+They move gently: by one, at most every places.move_minutes, and only when the answer is more than one away. Nothing
 running is stopped: with fewer places than run, nothing new starts until enough have ended.
 
 A room picks an order on a place of its own baseline whoever has it now: it is the next to have one that frees. Past its baseline it picks on a
@@ -20,11 +20,11 @@ go to the higher order (score.py), goal work before the punch list, a denial fir
 places.most = 0: nothing is counted and nothing lent; each agent has one order in work, from its pick to its verdict.
 
 Records, beside the loop's in <tools_dir>/floor/:
-  places.json     the state: places, since when the target has stood above them, the readings kept; for the hook, whether the factory
+  places.json     the state: places, their target and why, when they last moved, what a place costs, the readings kept; for the hook, whether the factory
                   holds and how the orders rank
   subagents.json, subagents.jsonl   the count's own (hooks/place_count/count.py)
   places.jsonl    one line at each change of places: t, places, was, used, line, ceiling, burn (points an hour),
-                  landing, why; the owner tunes board.place_step and board.burn_hours from it
+                  landing, the cost of a place, why
   place-events.jsonl  when a halt or a shut gate stopped the watcher's turns (bin/placelog.py)
   capacity.jsonl  K5: one line at each change and at least every MEASURE_EVERY seconds: places allowed and in use, the
                   agents with an order in work, idle with work on their list, idle with none, the reports waiting
@@ -57,12 +57,11 @@ CLASSES = ("a denied order back on its list", "a code order whose tests are conf
 
 # ---------------------------------------------------------------- settings and records
 
-def settings(config):
-    """(the most places, place_step, burn_hours, shortfall_minutes)."""
+def most(config):
+    """The most places: places.most, and never past what Claude Code runs at once."""
     import factory_config
-    b, most = config.board, (getattr(config, "places", None) or {}).get("most") or 0
-    return (min(most, factory_config.cli_subagents()) if most else 0, b.get("place_step", 10), b.get("burn_hours", 6),
-            b.get("shortfall_minutes", 30))
+    n = (getattr(config, "places", None) or {}).get("most") or 0
+    return min(n, factory_config.cli_subagents()) if n else 0
 
 
 def enabled(config):
@@ -72,7 +71,7 @@ def enabled(config):
 
 def baselines(config):
     """The places the rooms and the inspection have of their own, together: never past the most there are."""
-    return min(settings(config)[0], sum(config.baseline(s) for s in config.agents))
+    return min(most(config), sum(config.baseline(s) for s in config.agents))
 
 
 def multi(config, stem):
@@ -170,7 +169,7 @@ def read_lines(path, since=None):
 def allowed(config, now=None):
     """The places the factory has now: the watcher's last turn's, never over the most. Enforcement fails closed: places the
     watcher has not worked out in STATE_STALE seconds (it stopped, or its step keeps raising) are the baselines, and none is lent (lends)."""
-    mx = settings(config)[0]
+    mx = most(config)
     if not mx:
         return 0
     now = time.time() if now is None else now
@@ -285,7 +284,7 @@ def points_a_second(window, seen, used):
 def keep_reading(config, st, now):
     """One reading a turn into the state's samples [[seen, used, resets_at, responded_at]] (_seen;
     responded_at None where it does not say), of this week only, the last board.burn_hours (and an hour more) kept."""
-    hours = settings(config)[2]
+    hours = config.board["burn_hours"]
     week = _week(config, now)
     samples = [s for s in st.get("samples") or [] if isinstance(s, list) and len(s) in (3, 4)]
     if week is not None:
@@ -299,19 +298,27 @@ def keep_reading(config, st, now):
     return samples
 
 
-def landing(config, now, samples=None):
-    """-> ({used, line, ceiling, holding, burn (points an hour), landing, hours_left}, None) or (None, why)."""
+def reading(config, now):
+    """The week as it stands: {used, line, ceiling, holding, hours_left, age}, or None with no weekly reading."""
     week = _week(config, now)
     if week is None:
-        return None, "no weekly reading"
+        return None
     import fleetwatch
     try:
         pace = fleetwatch.pace_now(config, now)
     except Exception:
         pace = {"line": None, "holding": False,
                 "ceiling": config.gate["threshold"] - config.gate.get("owner_reserve", 0)}
-    hours = settings(config)[2]
-    ug = _gate()
+    return {"used": week["used_percentage"], "line": pace.get("line"), "ceiling": pace.get("ceiling"), "holding": bool(pace.get("holding")),
+            "hours_left": max(0.0, week["resets_at"] - now) / 3600, "age": max(0.0, now - _seen(config, week, now))}
+
+
+def landing(config, now, samples=None):
+    """-> ({used, line, ceiling, holding, burn (points an hour), landing, hours_left}, None) or (None, why)."""
+    week = _week(config, now)
+    if week is None:
+        return None, "no weekly reading"
+    hours, ug = config.board["burn_hours"], _gate()
     seen, used = _seen(config, week, now), week["used_percentage"]
     window = [s for s in (samples if samples is not None else read_state(config).get("samples") or [])
               if ug.same_window(s[2], week["resets_at"]) and now - hours * 3600 <= s[0] <= seen]
@@ -319,19 +326,7 @@ def landing(config, now, samples=None):
         return None, "no burn to go by yet (the readings span under %d min)" % (BURN_MIN_SPAN // 60)
     burn = points_a_second(sorted(window, key=lambda s: s[0]), seen, used)
     left = max(0.0, week["resets_at"] - now)
-    return {"used": used, "line": pace.get("line"), "ceiling": pace.get("ceiling"), "holding": bool(pace.get("holding")),
-            "burn": round(burn * 3600, 3), "landing": round(used + burn * left, 2),
-            "hours_left": round(left / 3600, 1)}, None
-
-
-def target(config, land):
-    """The places the landing gives, before the gentle move: the baselines with no landing, at or over the weekly line, or in a
-    hold (which starts nothing); else one more for each board.place_step points short of the ceiling, never over the most."""
-    mx, step, _, _ = settings(config)
-    base = baselines(config)
-    if not mx or land is None or land["holding"] or land["line"] is not None and land["used"] >= land["line"]:
-        return base
-    return min(mx, base + max(0, int(((land["ceiling"] or 0) - land["landing"]) // step)))
+    return dict(reading(config, now), burn=round(burn * 3600, 3), landing=round(used + burn * left, 2), hours_left=round(left / 3600, 1)), None
 
 
 def _read(config, rec):
@@ -339,11 +334,11 @@ def _read(config, rec):
     return board.load(config.vault_dir) if rec is None and board.exists(config.vault_dir) else rec
 
 
-def _demand(config, rec):
+def _demand(config, rec, takes=1.0):
     """v22.3 (K2): -> (the record read, the places goal work could fill now, or None: no phase has lists)."""
     import closing
     rec = _read(config, rec)
-    more = None if rec is None else closing.demand(config, rec)
+    more = None if rec is None else closing.demand(config, rec, takes)
     return rec, None if more is None else baselines(config) + more
 
 
@@ -360,7 +355,7 @@ def _ranked(config, st, rec, places, now):
 
 
 def waited(config, since, now):
-    """The seconds a shortfall has stood, the halted spans left out (the rulings of 2026-12-10 evening, 2: a clock that
+    """The seconds a clock has stood, the halted spans left out (the rulings of 2026-12-10 evening, 2: a clock that
     waits reads halt.elapsed); the wall clock where the halt record cannot be read."""
     try:
         import halt
@@ -373,44 +368,33 @@ def step(config, now=None, rec=None):
     """The watcher's turn: keep a reading, work out the landing and move the places. -> [(stem, what)], a line when
     the places changed ("not: ..." otherwise). Writes the K5 measure too."""
     now = time.time() if now is None else now
-    mx, _, _, hold = settings(config)
+    import supply
+    mx, base = most(config), baselines(config)
     st = read_state(config)
     samples = keep_reading(config, st, now)
     land, why = landing(config, now, samples)
-    want = target(config, land)
-
-    def kept(name):
-        try:
-            return max(min(baselines(config), mx), min(int(st[name]), mx))       # never under them: they are nobody's to climb to
-        except (KeyError, TypeError, ValueError):
-            return baselines(config)                  # none kept: the first turn
-    held_to, before, cap = want, kept("places"), None
-    was = kept("paced") if "paced" in st else before
-    new = was
-    if want < was:
-        new, st["short_since"] = want, None                       # down at once
-    elif want > was:
-        since = st.get("short_since")
-        if since is None or since > now:
-            since = st["short_since"] = now
-        if waited(config, since, now) >= hold * 60:               # a halt is no shortfall held (halt.elapsed)
-            new = was + 1                                         # up by one a turn, once the shortfall has held
-    else:
-        st["short_since"] = None
-    import seats
+    before, cap = max(0, min(st["places"], mx)) if type(st.get("places")) is int else base, None
+    if type(st.get("paced")) is int:
+        st["places"] = st["paced"]
     st["uncounted"] = None
-    if mx:                                                        # v22.3 (K2): and no more than goal work could fill now
+    if mx:
+        import seats
         rec = _read(config, rec)
         st["uncounted"] = seats.turn(config, now, rec)            # v2.0.0 (part 4, K3): why the count cannot be read; what ended is freed first
         if rec is not None:
             rec._seats = None
-        rec, cap = _demand(config, rec)
+        new, want, because = supply.turn(config, st, reading(config, now), base, mx, now)
+        rec, cap = _demand(config, rec, st.get("takes") or 1.0)   # v22.3 (K2): and no more than goal work could fill now
+    else:
+        new = want = 0
+        because = "nothing is counted"
     st.pop("paced", None)
     st.pop("faulted", None)
     if cap is not None:
         st["paced"], new, want = new, min(new, cap), min(want, cap)
+        because = "goal work could fill %d" % cap if new < st["paced"] or want == cap else because
     st["demand"] = cap
-    st["places"], st["t"], st["gap"] = new, now, GAP
+    st["places"], st["t"], st["gap"], st["why"] = new, now, GAP, because
     st["landing"] = land if land is not None else {"why": why}
     st["target"], st["max"] = want, mx                            # v21.5 (K4): the ceiling the watcher goes by now
     st["board"] = {k: v for k, v in config.board.items()          # v21.7: and the board's other settings, but board.may
@@ -434,16 +418,13 @@ def step(config, now=None, rec=None):
     if RECORD_FAILED[0] is not None:
         out.append(("*", "the places' record failed: %s" % type(RECORD_FAILED[0]).__name__))
     if new != before:
-        line = {"t": now, "places": new, "was": before, "target": want, "why": why if land is None else (
-            "goal work could fill %d" % cap if cap is not None and new == cap < st["paced"] else "the landing reaches the ceiling" if held_to <= baselines(config) and land else "the landing short by %s points" % round(
-                (land["ceiling"] or 0) - land["landing"], 1))}
+        line = {"t": now, "places": new, "was": before, "target": want, "why": because, "cost": (st.get("cost") or {}).get("cost")}
         for k in ("used", "line", "ceiling", "burn", "landing", "hours_left"):
             line[k] = (land or {}).get(k)
         _append(record_path(config), _beside(config, line))
         out.append(("*", "places %d -> %d (%s)" % (before, new, line["why"])))
     elif mx:
-        out.append(("*", "not: places %d (target %d%s)" % (new, want, "; " + why if not land else
-                                                                 "; goal work could fill %d" % cap if want < held_to else "")))
+        out.append(("*", "not: places %d (target %d; %s)" % (new, want, because)))
     try:
         measure(config, now, rec, new, changed=new != before or resumed)
     except Exception:
@@ -1015,20 +996,17 @@ def _name_unfilled(config, st, now):
 
 
 def next_step(config, st, now):
-    """v21.5 (K4): what the next place waits for, in words, or None when none is to come: the minutes left of the
-    first wait (board.shortfall_minutes), or one a pass once that has run. None once the watcher stopped turning."""
+    """v21.5 (K4): when the next place comes or goes, in words, or None when none is to. None once the watcher stopped turning."""
     if not turning(st, now):
         return None
     try:
         want, have = int(st.get("target") or 0), int(st.get("places") or 0)
-        if want <= have:
+        if abs(want - have) <= (0 if st.get("estimating") else 1):
             return None
-        left = settings(config)[3] * 60 - (waited(config, st["short_since"], now) if st.get("short_since") else 0)
+        left = config.places["move_minutes"] * 60 - (now - st["moved"]) if st.get("moved") else 0
     except (TypeError, ValueError):
         return None
-    if left > 0:
-        return "%d more to come, the first in %d min" % (want - have, -(-left // 60))
-    return "%d more to come, one a pass" % (want - have)
+    return "one %s %s" % ("more" if want > have else "less", "in %d min" % -(-left // 60) if left > 0 else "at the next pass")
 
 
 def holds(config, rec, sh=None, now=None):
@@ -1091,7 +1069,7 @@ def measure(config, now, rec=None, places=None, changed=False):
         else:
             got = placelog.standing(config, runs, waits, places, now, bool(st.get("holding")))
             line.update(places=got["states"], held=got["held"], in_line=got["in_line"], in_use=got["running"])
-        line.update(max=settings(config)[0], target=st.get("target") or 0,
+        line.update(max=most(config), target=st.get("target") or 0,
                     holding=bool(st.get("holding")))
         moving = dict({"gap": GAP} if GAP > placelog.LINE_HOLDS else {}, week_used=land.get("used"), week_landing=land.get("landing"))
     else:
@@ -1209,7 +1187,7 @@ def lanes_view(config, rec=None, now=None, follow=False):
     rec = rec or (board.load(config.vault_dir) if board.exists(config.vault_dir) else None)
     st = read_state(config)
     config = as_watched(config, st, now) if follow else config
-    mx = settings(config)[0]
+    mx = most(config)
     n = allowed(config, now)                  # review 2 of #57: at the caller's time, not the wall clock
     free, minutes = fillable(st, now) if mx else (0, 0)
     runs, waits, unread = seats.counted(config) if mx else ([], [], None)

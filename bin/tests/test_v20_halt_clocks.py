@@ -105,6 +105,26 @@ WALL = {
     ("bin/places.py", "waited", "now - since"): "the wall clock where the halt record cannot be read",
     ("bin/places.py", "_seen", "now - drawn"): "whether any status line is drawn now: a meter nothing writes says nothing",
     ("bin/places.py", "turning", "now - float(st['t'])"): "the places' freshness: a watcher that stopped gives none",
+    ("bin/places.py", "next_step", "now - st['moved']"):
+        "v2.0.0 (part 4, K5): the spacing of two moves of the number of places, shown",
+    ("bin/places.py", "reading", "now - _seen(config, week, now)"):
+        "how old the week's meter is, against the clock that wrote it",
+    ("bin/supply.py", "turn", "now - (cost.get('t') or 0)"):
+        "how often the cost is read again: real time",
+    ("bin/supply.py", "turn", "now - st['moved']"):
+        "the spacing of two moves; after a halt one may come at once",
+    ("bin/supply.py", "an_order_takes", "now - WEEK"):
+        "the week of the record that is read",
+    ("bin/supply.py", "figures", "now - since"):
+        "how many days the record has",
+    ("bin/supply.py", "figures", "now - WEEK"):
+        "the week of the record that is read",
+    ("bin/supply.py", "figures", "now - HOUR * (n + 1)"):
+        "the record's hours; a halted one has no place in it",
+    ("bin/supply.py", "figures", "now - HOUR * n"):
+        "the record's hours",
+    ("bin/supply.py", "figures", "now - newest"):
+        "whether the monitor's ledger is written now",
     ("bin/placelog.py", "history", "now - c['from']"): "v21.7: the part of the hour under way that has passed",
     ("bin/places.py", "stopped", "now - last"): "v21.5: whether the watcher itself stood still, a halt among the causes",
     ("bin/places.py", "why_idle", "now - (o.get('since') or now)"):

@@ -533,9 +533,7 @@ into it, with the factory down.
 | `denials_before_stuck` | 1 | v19.2 (A1): how many of an order's denials go back to its agent; the next one makes the order stuck, with its notes as why. v19.3 (K4): stuck so, it is the planner's job, which writes its replacement and withdraws it (`factory board withdraw <wo> --replaced-by <wo>`); one stuck by the stuck form stays the owner's. Counted again from the owner's `free`. A whole number, 1 or more. |
 | `order_budget` | none | v19.3 (K4): tokens by kind of order, a table of `tests`, `code` and `single` to a whole number above 0 (`[board.order_budget]`, `tests = 200000`). An order that ended over its kind's budget is one line on Health, from the monitor's record of each order's cost (input, output, cache reads and cache writes together); nothing is refused or stopped. The planner splits an order it expects to exceed it. None set: nothing is flagged. |
 | `tests_and_code` | `"two"` | v19.2: `"two"`: `factory board add order` writes two linked orders for a room's piece, tests then code; the code order opens once the tests order is confirmed, which freezes its tests. `"one"`: one order that reports tests, then code. An order in flight at the install finishes as one. |
-| `place_step` | 10 | v21 (K1): one place past the agents' own for each this many points by which the landing (the weekly reading plus the burn carried to the reset) falls short of the pace's ceiling (`gate.threshold` less `gate.owner_reserve`). |
-| `burn_hours` | 6 | v21 (K1): the stretch the burn is read over, from the readings the watcher keeps one a turn; readings spanning under an hour give no landing and no place. |
-| `shortfall_minutes` | 30 | v21 (K1): how long the landing must give more places than there are before the places go up, by one a turn; they go down at once. |
+| `burn_hours` | 6 | v21 (K1): the stretch the week's burn is read over, for where the week lands, which the screens show. A number above 0. |
 | `unfilled_minutes` | 30 | v21.5 (K3): places a room could fill (a free place and an order it could pick, one to a repository), standing unfilled this long, are a red item on Health until there are none. A stretch with no watcher turn (a halt, a shut gate) is not counted; in a hold there are none. |
 | `told_pick_minutes` | 15 | v21.5: a room told of orders it has places for that picks none of them in this long is a red item on Health while that holds. It is not told the same set again. |
 | `finish_before_clear` | true | v21.5 (K2): a room past its context's threshold (`fresh.<type>.threshold`) with orders in work is named no new order; those it holds reach their verdicts, it is cleared, and it is told again. false: v21's rule, cleared there with orders in work and its new session told each. |
@@ -582,8 +580,10 @@ millwright = ["pick", "stuck", "ask", "run", "idle", "answer"]
 
 ## `[places]` (one place, one running subagent, v2.0.0)
 
-A place is one running subagent (part 4, K3 and K4). The factory has the sum of its agents' own places, and more as the week's landing allows
-(`board.place_step`), moved by the watcher each turn; a hook refuses a start past them, in one line, and the kit tells the agent when one frees.
+A place is one running subagent (part 4, K3 to K5). A hook refuses a start past the places there are, in one line, and the kit tells the agent when one
+frees. **How many there are is the burn the week still wants over what a place costs:** the points left to the pace's ceiling, an hour, over what a
+running subagent's hour has cost lately, read from the monitor's token ledger. A factory without a week of its own figures estimates, and says so: one
+place more each time while the week runs behind its pace line. While the ledger is silent with subagents running, the number stays.
 What an agent does not need of its own is lent, and it has the very next one that frees when it does.
 
 | Key | Default | Meaning |
@@ -592,6 +592,7 @@ What an agent does not need of its own is lent, and it has the very next one tha
 | `room` | 1 | The places each room has of its own; `places` in `[agents.<stem>]` gives one room another number. A whole number, 1 or more. |
 | `inspection` | 2 | The places the inspection has of its own, kept for it while reports wait. A whole number, 1 or more. |
 | `claim_minutes` | 5 | How long a place is kept for an agent told it is free. A number above 0. |
+| `move_minutes` | 10 | The number of places moves by one, at most this often, and only when the answer is more than one away. A whole number, 1 or more. |
 | `silent_minutes` | 30 | A subagent whose transcript has said nothing this long, or whose end never came, holds its place no longer. A number above 0. |
 
 ## `[planner]` (v19.3)

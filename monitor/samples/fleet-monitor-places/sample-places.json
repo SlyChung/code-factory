@@ -119,6 +119,7 @@
    "waiting": []
   }
  ],
+ "cost": 0.058,
  "counts": {
   "baseline": 8,
   "borrowed": 2,
@@ -131,6 +132,7 @@
   "running": 6,
   "waiting_since": 1797966332.0
  },
+ "estimating": false,
  "folded": {
   "agents": [
    "carders",
@@ -603,7 +605,8 @@
   "why": "the inspection has 2 places now"
  },
  "stopped": null,
+ "target": 10,
  "turning": true,
  "uncounted": null,
- "why": "The week is 20 points short of the ceiling, so the target is 10 places"
+ "why": "The week has 0.60 points an hour left to use, and a place costs 0.058"
 }

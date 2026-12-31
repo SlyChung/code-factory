@@ -449,14 +449,16 @@ def unbegun(config, rec, mine, goal_only=False):
     return max(0, min(len(ready), most - len(under))) + max(0, min(open_items(rec), most) - looked)
 
 
-def demand(config, rec):
+def demand(config, rec, takes=1.0):
     """K2: the places past the baselines that must-finish work could fill now, or None when no open phase has lists (nothing caps them): for
     each room its goal work ready, one to a repository, beside all it has in hand (a punch-list order in work keeps its place) and the
     subagents refused for want of a place, less its baseline; the reports to rule; and the items of a phase check still to run. Less the places
-    of their own that the others have nothing for: they are lent."""
+    of their own that the others have nothing for: they are lent. takes: the places an order holds while its
+    subagents run (bin/supply.py)."""
     st = of(rec)
     if not any(is_live(st.phases[n]) for n in st.on) and not any(st.left_over(t) and not st.done(t) for t in rec.tasks):
         return None
+    import math
     import places
     import seats
     total, idle = 0, 0
@@ -471,7 +473,9 @@ def demand(config, rec):
         for o in left:
             if places.clash(rec, o, places.in_work(rec, t) + ready) is None:
                 ready.append(places.begun(config, rec, o))
-        need, own = places.load(config, rec, t) + refused(t) + len(ready), config.baseline(t) if counted else 1
+        picked = [o for o in places.in_work(rec, t) if o["status"] == "picked"]
+        need = max(places.load(config, rec, t) + refused(t), math.ceil(takes * len(picked))) + math.ceil(takes * len(ready))
+        own = config.baseline(t) if counted else 1
         total += max(0, need - own)
         idle += lent(own, need, wants.get(t, own))
     eyes = places.inspectors(config)

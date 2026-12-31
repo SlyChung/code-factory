@@ -15,8 +15,10 @@ const rd = (f) => fs.readFileSync(path.join(__dirname, "..", "static", f), "utf8
 test("the five counts, and the places by state add up to those open", () => {
   const d = doc(), c = P.counts(d);
   assert.deepEqual(c.map((t) => [t.label, t.n, t.note]), [
-    ["Places open", 10, "8 of the rooms' own · at most 12"], ["Running", 6, "4 on own places · 2 borrowed"],
+    ["Places open", 10, "8 of the rooms' own · at most 12 · each costs 0.058 points of the week an hour"], ["Running", 6, "4 on own places · 2 borrowed"],
     ["Lent", 0, "own places others run on"], ["Waiting", 1, "the longest 5 min · 1 place kept"], ["Free", 3, "nobody needs them now"]]);
+  assert.match(P.counts(Object.assign(doc(), { cost: null, estimating: true }))[0].note, /at most 12 · an estimate until a week is measured$/);
+  assert.match(P.counts(Object.assign(doc(), { cost: null }))[0].note, /at most 12$/);
   assert.equal(P.squares(d).length, d.counts.open);
   assert.equal(P.tally(d), "4 on an own place · 2 borrowed · 1 kept for one in line · 3 free");
   assert.equal(P.counts(Object.assign(d, { holding: true }))[4].note, "none starts in the pace's hold");
