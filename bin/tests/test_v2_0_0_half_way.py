@@ -258,9 +258,10 @@ class HalfWay(R.Base):
             self.assertEqual((restarts.requests(config)[0]["state"], ran), ("asked", []))
             self.assertEqual(restarts.start_agent(config, "builders", ""), fleetfresh.BUILDS)
         with mock.patch.object(restarts, "factory_up", lambda *a, **k: ran.append(a) or (0, "")), mock.patch.object(
-                fleetfresh, "no_environment", lambda *a: "the change waits: no such version"):
-            restarts.do(config, r)
-        self.assertEqual((restarts.requests(config)[0]["state"], ran), ("failed", []))
+                fleetfresh, "no_environment", lambda *a: "the change waits: no such version"), mock.patch.object(repair, "tell_owner") as told:
+            for _ in range(2):
+                self.assertIn("waits: the change waits", restarts.do(config, restarts.requests(config)[0])[0])
+        self.assertEqual((restarts.requests(config)[0]["state"], ran, told.call_count), ("asked", [], 1), "it goes on once it is built")
         self.assertEqual(sum(repair.tried(config, [restarts.cause("builders")]).values()), 0, "nothing was started")
 
     def test_an_order_under_way_ends_on_the_environment_it_began_on(self):
@@ -276,6 +277,8 @@ class HalfWay(R.Base):
             os.makedirs(os.path.dirname(versions.python(config, "old__1")))
             open(versions.python(config, "old__1"), "w").close()
             self.assertIsNone(fleetfresh.no_environment(config, "builders"))
+            with mock.patch("board.load", side_effect=ValueError("a record is damaged")):
+                self.assertEqual(fleetfresh.no_environment(config, "builders"), fleetfresh.BUILDS)
 
 
 if __name__ == "__main__":

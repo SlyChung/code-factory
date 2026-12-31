@@ -29,11 +29,11 @@ SHAPES = (
     ("an e-mail address", re.compile(r"[\w.+-]+@(?!example\.|[\w-]+\.invalid\b|localhost\b)[\w-]+\.[\w.-]+")),
     ("a network address", re.compile(r"\b(?!127\.0\.0\.1\b|0\.0\.0\.0\b)(?:\d{1,3}\.){3}\d{1,3}\b"
                                      r"|://(?!localhost\b|127\.0\.0\.1\b|example\.|[\w.-]*\.invalid\b)\w", re.I)),
-    ("a path outside the kit", re.compile(r"(?<![\w./*-])/(?:home|Users|mnt|media|srv|Volumes)/\w|\b[A-Za-z]:\\(?i:users)\\")),
+    ("a path outside the kit", re.compile(r"(?<![\w.-])/(?:home|Users)/[^\s/]|(?<![\w./*-])/(?:mnt|media|srv|Volumes)/\w|\b[A-Za-z]:\\(?i:users)\\")),
 )
 # ... and these, but where the public kit itself writes the very same one
 UNLESS_THE_KITS = (
-    ("a path outside the kit", re.compile(r"(?<![\w/])~\w+/[\w./@+-]*|(?<![\w/.])/root(?:/[\w./@+-]+|(?![\w-]))")),
+    ("a path outside the kit", re.compile(r"(?<!\w)~\w+/[\w./@+-]*|(?<![\w.])/root(?:/[\w./@+-]+|(?![\w-]))")),
     ("a path outside the kit", re.compile(r"(?<![\w./~$}*<>:%)-])(?:~|/[\w@+-][\w.@+-]*)(?:/[\w.@+-]+)*(?<![.])")),
     ("a machine's name", re.compile(r"[\w.+-]+@[A-Za-z][\w.-]*\w|(?<![\w./-])(?:[a-z0-9-]+\.)+(?:com|net|org|io|dev|app|cloud|ai|co|us|uk|"
                                     r"de|eu|info|biz|internal|intranet|local|localdomain|lan|corp|home|arpa)(?![\w(-]|\.\w)", re.I)),
@@ -144,6 +144,18 @@ def not_the_kits(lines, kit=KIT):
     return out
 
 
+def no_code(lines, said):
+    """What is said, without a diff's hunks of code, where arguments part by commas: a list in a .json or a page may be somebody's data."""
+    out, code = [], False
+    for ln, words in zip(lines, said):
+        if ln.startswith("+++ "):
+            code = ln.endswith((".py", ".js"))
+        elif code and ln[:1] not in ("+", "-", " ", "@", "\\", ""):       # past the diff
+            code = False
+        out.append("" if code else words)
+    return out
+
+
 def refusal(config, text, kit=KIT):
     """None when the text may go to the public kit; else one line saying what kind of thing is in it, and its line. The
     thing itself is said only where it is a name, which the writer needs to find it. In a diff, a line that stands in the
@@ -171,6 +183,8 @@ def refusal(config, text, kit=KIT):
         raise CannotTell(why)
     if why:
         return why
+    if outgoing.rows("\n".join(no_code(text.split("\n"), lines))):
+        return "it holds rows of data"
     for n, line in enumerate(lines, 1):
         for what, shape in SHAPES:
             if shape.search(line):

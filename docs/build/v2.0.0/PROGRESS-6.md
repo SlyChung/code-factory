@@ -155,3 +155,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31 part 6, K1: the merge's second review, 6 findings, all fixed, each with its test: paths into another's home folder and the project's own libraries leave in no
   report; a repair names none of the modules parts 2 and 5 brought that no repair may touch; an agent with an order under way starts on the environment it began on; one whose
   environment is still being built as the whole factory starts comes up by the kit's own request after it; a start that had nothing to start on costs no try.
+- 2026-12-31 part 6, K1: the merge's third review, 5 findings, all fixed, each with its test. A restart that has nothing to start on waits, whether the build goes on or failed: the
+  build is tried again by itself, the owner is told once, no try is counted. A board that cannot be read keeps no agent down. A report's rows of data are looked for outside hunks of code.

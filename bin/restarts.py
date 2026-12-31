@@ -746,13 +746,14 @@ def do(config, r, now=None):
         return finish(config, r, "refused", str(problem), now)
     import fleetfresh
     lacks = no_environment(config, target) if target in config.agents else None
-    if lacks == fleetfresh.BUILDS:                # its session is not ended for that, and no try is counted
+    if lacks:                                     # its session is not ended for that, and no try is counted: started once there is something to start on
+        if lacks != fleetfresh.BUILDS and not r.get("told"):         # a build that failed is tried again by itself, every so often
+            repair.tell_owner(config, "no-environment-%s" % r["id"], "%s has no environment to start on" % target, "%s was to be started again (%s), "
+                              "and there is nothing to start it on: %s.\n\nThe kit goes on trying to build it, and starts %s once it is there." % (
+                                  target, r["why"], lacks, target))
+            r["told"] = True
+            save(config, r)
         return ["%s waits: %s" % (r["id"], lacks)]
-    if lacks:                                     # the build failed: what runs is left as it is, and that is no try either
-        if r.get("by") == "kit":                  # the rest of a whole restart: nobody else hears of it
-            repair.tell_owner(config, "no-environment-%s" % target, "%s has no environment to start on" % target, "The factory was started again, "
-                              "and %s is still down: %s. Once that is put right, `factory up` starts it." % (target, lacks))
-        return finish(config, r, "failed", lacks, now)
     r["state"] = "doing"
     save(config, r)
     if r.get("by") != "kit" and target != "factory":       # that one counts once its sessions are ended (go_on)

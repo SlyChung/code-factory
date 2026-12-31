@@ -1591,7 +1591,10 @@ def there_for(config, stem):
     if config.agents[stem]["env"] != "auto":
         return prefix(config, config.env_name(stem))
     import board
-    rec = board.load(config.vault_dir) if board.exists(config.vault_dir) else None
+    try:
+        rec = board.load(config.vault_dir) if board.exists(config.vault_dir) else None
+    except Exception:                                         # a board that cannot be read keeps no agent down
+        rec = None
     for o in sorted(rec.orders.values(), key=lambda o: o.get("picked_at") or 0) if rec else ():
         if o.get("agent") == stem and o.get("env") and begun(o) and os.path.isfile(python(config, o["env"])):
             return prefix(config, o["env"])                   # an order under way ends on the environment it began on

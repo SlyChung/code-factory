@@ -73,7 +73,7 @@ class TheWhole(R.Base):
         import fleetfresh
         import restarts
         config = self.config()
-        for built, state, letters in ((None, "done", 0), ("the change waits: no such version", "failed", 1)):
+        for built, state, letters in ((None, "done", 0), ("the change waits: no such version", "asked", 1)):
             with self.subTest(built=built), World(self) as w, mock.patch.object(restarts, "factory_up", w.run), mock.patch.object(
                     repair, "tell_owner") as told:
                 there = {"builders": fleetfresh.BUILDS}
