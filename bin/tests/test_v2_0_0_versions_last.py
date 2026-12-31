@@ -130,6 +130,24 @@ class ReviewSeven(Made):
         self.assertEqual(at, oid)
         self.assertIn("waits: PermissionError", said)
 
+    def test_what_a_failing_build_prints_stays_off_the_board(self):
+        key = "ghp_" + "a1" * 18
+        there = self.files("gauge", {"back.py": "raise SystemExit('no answer with %s from https://a:lamp-and-kettle@index.test')\n" % key,
+                                     "pyproject.toml": '[build-system]\nrequires = []\nbuild-backend = "back"\nbackend-path = ["."]\n'})
+        got = {"libraries": {"gears": "1.0"}, "own": {"gears": "gauge"}, "rooms": {"builders": ["gears"]}, "brought": {}}
+        os.makedirs(self.envs, exist_ok=True)
+        config, log = self.config(), os.path.join(self.root, "log")
+        with self.assertRaises(versions.Red) as why:
+            versions.build(config, "x__1", "builders", got, {}, {"gears": git(there, "rev-parse", "HEAD")}, log, config.naming["python"])
+        with open(log) as h:
+            self.assertIn(key, h.read(), "the log says it")
+        with open(log, "a") as h:
+            h.write("no answer with %s from https://a:lamp-and-kettle@index.test\n" % key)
+        for said in (str(why.exception), versions.tail(log, config)):
+            self.assertNotIn(key, said)
+            self.assertNotIn("kettle", said)
+        self.assertIn("with <a secret> from https://a:<a secret>@index.test", said)
+
     def test_a_build_that_hangs(self):
         with mock.patch.object(versions, "BUILD_SECONDS", 1):
             with open(os.path.join(self.kept, "bin", "conda")) as h:

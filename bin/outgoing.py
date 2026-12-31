@@ -163,7 +163,8 @@ def hidden(config, text):
         except OSError:
             if must:
                 return "(left out, as one of the factory's files of secrets cannot be read, so nothing shows it holds none of them)"
-    return re.sub("|".join([KEYS] + [re.escape(v) for v in sorted(known, key=len, reverse=True)]), "<a secret>", text)
+    text = re.sub("|".join([KEYS] + [re.escape(v) for v in sorted(known, key=len, reverse=True)]), "<a secret>", text)
+    return re.sub(r"(://[^\s/:@]*:)[^\s/@]+@", r"\1<a secret>@", text)         # an address with its password in it, whoever's
 
 
 def _values(path, named=False):

@@ -556,7 +556,7 @@ def _suites(config, space, o, at, tip):
             raise _after_a_run(WaitsAlone(got.why))
         if got.code == 124:
             return "it was stopped after %d minutes (board.merge_minutes)" % minutes
-        return "it failed (exit %d): %s" % (got.code, versions.tail(log, config=config)) if got.code else got.why and "it does not count: " + got.why
+        return "it failed (exit %d): %s" % (got.code, versions.tail(log, config)) if got.code else got.why and "it does not count: " + got.why
 
     if not s["test"]:
         raise Waits("it has no test command (spaces.%s.test), so nothing shows a merge leaves it working: the owner writes one" % space)

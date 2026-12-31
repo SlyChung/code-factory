@@ -222,3 +222,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31, K1 and K2, review 53: one finding, fixed. What a suite's last lines say goes onto the board, which the vault keeps in git: the values
   of the factory's files of secrets, and what has a key's shape, are left out of them (`outgoing.hidden`), for a merge and for a change of version.
   1 test failed on the code before.
+- 2026-12-31, K1 and K2, review 54: one finding, in part 2's code, fixed. What a failing build of a library prints goes onto the board without
+  secrets as well, a password in an address too. `test_v2_0_0_submodules.py` is cut in two and the times are recorded. 1 test failed on the code before.
