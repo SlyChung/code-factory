@@ -436,3 +436,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31 K2 and K4, the fifth review of that merge: 1 finding, real and fixed. A library's version is written with a v in the line, as
   a bare one of four parts reads as a host's address and kept the whole line off the tracker. 1 test with such versions, failing on
   the code before. Desk 76, all passed.
+- 2026-12-31 K2 and K4, the sixth review of that merge: clear. What is left is the full run on this commit; its counts are in the pull
+  request.
