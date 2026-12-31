@@ -137,6 +137,12 @@ class ThePlan(Base):
             plan = self.plan(rooms="[rooms.shop]\n[rooms.%s]\n" % name)
             self.assertIn(words, " ".join(plan.wrong or self.refusals(plan)))
 
+    def test_a_tools_folder_the_timer_could_not_find(self):
+        with mock.patch.dict(os.environ, WORK=self.tmp):
+            for tools, wrong in (("$WORK/tools", True), (self.tmp + "/tools", False)):
+                said = " ".join(self.refusals(self.plan(rooms='[rooms.shop]\n[rooms.dock]\n[folders]\ntools = "%s"\n' % tools)))
+                self.assertEqual("write the path out" in said, wrong, said)
+
     def test_the_factory_s_own_folders_are_apart(self):
         for folders in ('tools = "vault"', 'tools = "vault/_tools"', 'mail = "vault"', 'factory = "vault"', 'vault = "mail/v"', 'tools = "factory/millwright/t"'):
             said = " ".join(self.refusals(self.plan(rooms="[rooms.shop]\n[rooms.dock]\n[folders]\n%s\n" % folders)))
@@ -780,24 +786,40 @@ class TheList(Base):
     def environments(self, config, made, built):
         """step_environments with a stand-in for factory-up (made: {room: what its making ends with}) and for `versions.py built`."""
         import restarts
-        ran = []
-        with mock.patch.object(restarts, "factory_up", lambda c, args, env=None: ran.append(args) or made.get(args[-1], (0, ""))), \
+        self.ran = ran = []
+        with mock.patch.object(restarts, "factory_up", lambda c, args, env=None, seconds=None: ran.append((args, seconds)) or made.get(args[-1], (0, ""))), \
                 mock.patch.object(together.subprocess, "run", lambda args, **k: mock.Mock(returncode=0 if args[-1] in built else 1, stdout="")):
             try:
-                return ran, together.step_environments(config)
+                return together.step_environments(config)
             except together.Wrong as problem:
-                return ran, str(problem)
+                return str(problem)
 
     def test_each_room_s_environment_is_made_and_read_back(self):
+        import fleetagent
         config = self.config(rooms='[rooms.shop]\n[rooms.dock]\nenv = "mine"\n')
-        ran, said = self.environments(config, {}, ("shop", "dock"))
-        self.assertEqual(ran, [["envs", "--create", "shop"], ["envs", "--create", "dock"]], "each has the time of one agent's start")
-        self.assertIn("(shop)", said[0])
-        self.assertIn("environment of shop is not whole", self.environments(config, {}, ("dock",))[1])
+        elsewhere = os.path.join(self.tmp, "miniforge", "mine")
+        with mock.patch.object(fleetagent, "conda_folders", lambda: {"mine": elsewhere}):
+            self.assertIn("environment of dock is not whole", self.environments(config, {}, ("shop",)))
+            os.makedirs(os.path.join(elsewhere, "bin"))
+            open(os.path.join(elsewhere, "bin", "python"), "w").close()
+            self.assertIn("(shop)", self.environments(config, {}, ("shop",))[0], "one the owner named is where conda has it")
+            self.assertEqual([a for a, _ in self.ran], [["envs", "--create", "shop"], ["envs", "--create", "dock"]])
+            self.assertIn("environment of shop is not whole", self.environments(config, {}, ()))
+
+    def test_the_first_room_has_the_time_of_all_that_lack_one(self):
+        import restarts
+        import versions
+        config, has = self.config(), set()
+        with mock.patch.object(versions, "has_its_own", lambda c, s: s in has):
+            self.environments(config, {}, ("shop", "dock"))
+            self.assertEqual([s for _, s in self.ran], [2 * restarts.UP_SECONDS] * 2)
+            has.add("shop")
+            self.environments(config, {}, ("shop", "dock"))
+            self.assertEqual([s for _, s in self.ran], [restarts.UP_SECONDS] * 2)
 
     def test_what_a_room_s_environment_failed_on_is_said(self):
         for built in ((), ("shop", "dock")):
-            self.assertRegex(self.environments(self.config(), {"shop": (124, "did not end")}, built)[1], "not whole: shop: did not end")
+            self.assertRegex(self.environments(self.config(), {"shop": (124, "did not end")}, built), "not whole: shop: did not end")
 
     def test_a_page_that_came_with_a_folder_loads_the_rules(self):
         import fleetagent

@@ -474,7 +474,7 @@ def refusals(plan, sessions=None, free=None, envs=None, kit=KIT):
             out.append("the environment %s, which %s would have, is there already%s: name another in its room's `env`" % (
                 env, stem, ", another factory's (%s)" % theirs[env] if env in theirs else ""))
         elif env and env in there:
-            python = os.path.join(fleetagent.conda_folders().get(env) or os.path.join(config.at_root(config.ops["conda_envs_dir"]), env), "bin", "python")
+            python = named_python(config, env)
             if not os.path.isfile(python):
                 out.append("the environment %s, which the room %s names, has no Python in it (%s): no agent could work there" % (env, stem, python))
     ports = {}
@@ -522,12 +522,21 @@ def closed_ports(config):
     return {port: "another factory's, %s" % slug for slug, entry in reach.others(config) for _, port in reach.served(reach.settings_of(entry))}
 
 
+def named_python(config, env):
+    """The Python of an environment that a room names: where conda has it, which may be past `ops.conda_envs_dir`."""
+    import fleetagent
+    return os.path.join(fleetagent.conda_folders().get(env) or os.path.join(config.at_root(config.ops["conda_envs_dir"]), env), "bin", "python")
+
+
 def folder_refusals(plan):
     """What is wrong with where the plan puts things. A hook, a timer's line and an import each end a path at a space."""
     import fleetagent
     config = plan.config
     tools = config.at_root(config.layout["tools_dir"])
     out = []
+    if "$" in config.layout["tools_dir"]:        # the timer's shell has no such variable, and what others it needs is written there
+        out.append("the tools folder is written %s: write the path out, as the timer that does the millwright's steps does not know that variable" % (
+            config.layout["tools_dir"]))
     for what, path in [("the vault", config.vault_dir), ("the mail", config.correspondence), ("factory.toml", plan.toml),
                        ("the tools folder", tools), ("ops.system_python", config.ops["system_python"])] + [
                            ("the folder of %s" % s, config.at_root(d)) for s, a in config.agents.items() for d in [a["dir"]] + a["also_dirs"]]:
@@ -827,7 +836,7 @@ def parts(plan, config, yes, out):
 
     def begin():
         now = time.time()
-        env = {k: os.environ[k] for k in restarts.ENV_KEPT if os.environ.get(k)}
+        env = {k: os.environ[k] for k in restarts.env_kept(config) if os.environ.get(k)}
         write_state(config, dict(read_state(config) or {}, begun=st.get("begun") or now, env=env, release=plan.release))
 
     def the_spaces():
@@ -1017,9 +1026,10 @@ def step_fences(config):
     asked = 0
     for stem, a in config.agents.items():
         own = os.path.join(config.at_root(a["dir"]), ".factory", "probe.md")
-        code, said = ask_fence(config, stem, "Read", {"file_path": own})
+        may = ("Bash", {"command": "factory desk jobs"}, "its own command") if a["type"] == "desk" else ("Read", {"file_path": own}, "a file in its own folder")
+        code, said = ask_fence(config, stem, *may[:2])
         if code:
-            raise Wrong("the fence refuses %s a file in its own folder: %s" % (stem, " ".join(said.split())[:300]))
+            raise Wrong("the fence refuses %s %s: %s" % (stem, may[2], " ".join(said.split())[:300]))
         for tool, path in [("Write", config.path)] + [(t, os.path.join(p, "probe.md")) for p, _ in closed.paths for t in ("Read", "Write")]:
             code, said = ask_fence(config, stem, tool, {"file_path": path, "content": ""})
             asked += 1
@@ -1030,16 +1040,20 @@ def step_fences(config):
 
 def step_environments(config):
     import restarts
+    import versions
     rooms = [s for s in config.agents if config.env_name(s)]
     if not rooms:
         return ["no room has one"]
-    failed = {}
-    for stem in rooms:                             # one at a time: each has the time of one agent's start; one half made is built again
-        code, said = restarts.factory_up(config, ["envs", "--create", stem])
+    failed, bad, auto = {}, [], [s for s in rooms if config.agents[s]["env"] == "auto"]
+    for stem in rooms:                             # the first to ask has all that lack one built with its own (versions.first): an agent's start of time for each
+        lack = [s for s in auto if not versions.has_its_own(config, s)]
+        code, said = restarts.factory_up(config, ["envs", "--create", stem], seconds=restarts.UP_SECONDS * max(1, len(lack)))
         if code:
             failed[stem] = said
-    bad = []
     for stem in rooms:                             # read back, whatever its making said
+        if stem not in auto:
+            bad += [] if os.path.isfile(named_python(config, config.env_name(stem))) else [stem]
+            continue
         r = subprocess.run([sys.executable, os.path.join(BIN, "versions.py"), "built", stem], capture_output=True, text=True, stdin=subprocess.DEVNULL,
                            env=dict(os.environ, FACTORY_TOML=config.path))
         if r.returncode:
