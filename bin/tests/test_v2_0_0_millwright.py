@@ -81,7 +81,7 @@ class TheList(R.Base):
                       "os.environ.pop('CLAUDECODE')", "import repair", "return self._signed_in()",
                      "if not self._allowed_host():", "self._unauthorized()", "given = secret(config)", "if may_act_as(config, who):",
                      "may_run(config, kind, name)", "return lib.run_script(name, argv, body)", "allowed = config.board[\"may\"].get(kind, [])", "why = None if x else theloop.pick_refused(c, s, o)",
-                     "MOVES['x'] = 1", "MOVED_BY = {}", "_move(o, 'x')", "board._order_change(v, o, w, n, f)", "got = orders_done(rec)", "o['status'] = 'confirmed'", "copies.on = lambda c, n: False", "setattr(copies, 'on', x)", "s['scan_allows'].append('./')", "order_copies.WHERE = 1", "import versions", "import merging", "pushing.push(config, name, tip, now)", "import tracker, outgoing", "desk.answer(config, did, True, now)", "import owneranswers", "import letterfile", "fleetagent.file_letter(config, v, 'ruling', s, a, b)", "lib.owner_sender(config)", "import devices", "who = config.owner", "import presence; presence.poke_agent(config, stem, now, True)", "standing.approve(config, cid)", "from fleetruns import run_one", "order[\"owners\"] = True", "letterfile.write(c, o, [v], s, a, b, n)", "board.answer(v, 'q1', 'yes', 'owner', now)",
+                     "MOVES['x'] = 1", "MOVED_BY = {}", "_move(o, 'x')", "board._order_change(v, o, w, n, f)", "got = orders_done(rec)", "changeorder.spec_pages = x", "o['status'] = 'confirmed'", "copies.on = lambda c, n: False", "setattr(copies, 'on', x)", "s['scan_allows'].append('./')", "order_copies.WHERE = 1", "import versions", "import merging", "pushing.push(config, name, tip, now)", "import tracker, outgoing", "desk.answer(config, did, True, now)", "import owneranswers", "import letterfile", "fleetagent.file_letter(config, v, 'ruling', s, a, b)", "lib.owner_sender(config)", "import devices", "who = config.owner", "import presence; presence.poke_agent(config, stem, now, True)", "standing.approve(config, cid)", "from fleetruns import run_one", "order[\"owners\"] = True", "letterfile.write(c, o, [v], s, a, b, n)", "board.answer(v, 'q1', 'yes', 'owner', now)",
                      "sender = config.owner_mailbox", "closing.reads_as_secret(text)", "closing.PATH_RE = None", "versions.go_back(config)", "outgoing.refusal = lambda *a: None", "tracker.key_of(config)",
                      "subprocess.run(['sudo', 'x'])"):
             with self.subTest(line=line):
@@ -103,9 +103,10 @@ class TheList(R.Base):
 
     def test_what_the_merges_and_the_pushes_go_by_is_off_limits_or_is_named_here(self):
         # what is still a repair's to mend: the board and the floor, whose functions that answer for the owner are found by their words; the inspector's
-        # loop, which makes an order of a merge; a factory's own tables; and which order goes next
-        open_ = {"board", "floor", "theloop", "factorytable", "closing", "score"}
-        for name in ("merging", "pushing", "copies", "inspections", "housekeep"):
+        # loop, which makes an order of a merge; a factory's own tables; and which order goes next;
+        # and the change orders, but for the list of the spec's pages
+        open_ = {"board", "floor", "theloop", "factorytable", "closing", "score", "changeorder"}
+        for name in ("merging", "pushing", "copies", "inspections", "housekeep", "testtags", "specreqs"):
             with open(os.path.join(KIT, "bin", name + ".py"), encoding="utf-8") as h:
                 asked = {a.name for node in ast.walk(ast.parse(h.read())) if isinstance(node, ast.Import) for a in node.names}
             for stem in asked - open_:

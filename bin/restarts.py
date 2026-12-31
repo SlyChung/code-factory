@@ -109,8 +109,8 @@ def read_whole(config, name):
     try:
         why = _read_whole(config, name)
     except Exception as problem:
-        repair.write_json(note, {"why": "%s: %s" % (type(problem).__name__, problem)})
-        return str(problem)
+        why = "%s: %s" % (type(problem).__name__, problem)
+        repair.write_json(note, {"why": why})
     if why is None:
         with contextlib.suppress(FileNotFoundError):
             os.remove(note)
@@ -134,7 +134,7 @@ def tell_not_read(config, now):
     import floor
     why = not_read(config)
     if why:
-        floor.find(config, "kit not read", "nothing is merged or pushed: %s" % why, now, cause={"kind": "kit not read"})
+        floor.find(config, "pushes and merges", "nothing is merged or pushed: %s" % why, now, cause={"kind": "kit not read"})
     return why
 
 
@@ -159,7 +159,8 @@ def _read_whole(config, name):
             if path is None or stem in seen:
                 continue
             seen.add(stem)
-            if os.stat(path).st_ctime > began - 5:             # changed since this process began, which had read some before it came here
+            # changed since this process began, which had read some before it came here; a time still to come is a clock that was put back
+            if began - 5 < os.stat(path).st_ctime < began + 60:
                 return why
             importlib.import_module(stem)
             with open(path, encoding="utf-8") as h:

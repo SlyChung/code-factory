@@ -162,8 +162,10 @@ class Settings(Space):
                 repair.write_json(repair.applying_path(config), {"repair": "x"})
                 self.assertFalse(begun(), "one stopped half way")
                 os.remove(repair.applying_path(config))
-                long_ago = 0.0
+                long_ago = os.stat(module.__file__).st_ctime
                 self.assertFalse(begun(), "a file is newer than the process")
+                long_ago = 0.0
+                self.assertTrue(begun(), "the machine's clock was put back")
                 long_ago = time.time() + 3600
 
     def test_a_kit_that_cannot_be_made_whole_is_on_health_for_the_merges_and_the_pushes(self):
@@ -181,8 +183,8 @@ class Settings(Space):
                     mock.patch.object(pushing, "lines", return_value=[]):
                 self.merging.merging_pass(config, time.time(), start=lambda *w: begun.append("merge"))
                 pushing.pushing_pass(config, time.time(), start=lambda *w: begun.append("push"))
-            floor.clear_findings(config, time.time())
-            return list(begun), [f["what"] for f in floor.findings(config) if f["letter"] == "kit not read"]
+            floor.clear_findings(config, time.time(), only="push")          # as under a shut gate, where no other pass clears any
+            return list(begun), [f["what"] for f in floor.findings(config) if f["letter"] == "pushes and merges"]
         for path in whole:
             repair.write_json(path, {"repair": "x"})
         got, [said] = passes()
@@ -191,9 +193,9 @@ class Settings(Space):
         for path in whole:
             os.remove(path)
         self.assertEqual(passes(), (["merge", "push"], []), "the owner installed the release again")
-        with mock.patch.object(restarts, "_read_whole", side_effect=ImportError("no halt")):
-            self.assertEqual(restarts.read_whole(config, "merging"), "no halt")
-        self.assertEqual(passes(), (["merge", "push"], ["nothing is merged or pushed: ImportError: no halt"]), "it is tried at each pass, and said")
+        with mock.patch.object(restarts, "_read_whole", side_effect=MemoryError()):
+            self.assertEqual(restarts.read_whole(config, "merging"), "MemoryError: ", "one with no words is no leave to begin")
+        self.assertEqual(passes(), (["merge", "push"], ["nothing is merged or pushed: MemoryError: "]), "it is tried at each pass, and said")
         with mock.patch.object(restarts, "_read_whole", return_value=None):
             restarts.read_whole(config, "merging")
         self.assertEqual(passes()[1], [])
