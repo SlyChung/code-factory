@@ -215,6 +215,39 @@ class ThePush(Pushing):
         git(self.repo, "branch", "-m", "master", "main")
         self.assertIn("pushed", self.pushing.work(self.config(), NOW + 26 * HOUR)[0][1])
 
+    def test_a_vault_with_no_record_yet_holds_no_push(self):
+        self.to()
+        self.setup()
+        with mock.patch.object(self.board, "exists", return_value=False), mock.patch.object(self.board, "load", side_effect=OSError("no record")):
+            self.assertRegex(self.pushing.work(self.config(), NOW)[0][1], "^pushed")
+
+    def test_a_whole_history_is_scanned_once(self):
+        import merging
+        self.to()
+        far = os.path.join(self.root, "remotes", "parts.git")
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", far], check=True)
+        self.parts(far)
+        self.setup()
+        with mock.patch.object(merging, "scan", wraps=merging.scan) as scan, mock.patch.object(self.pushing, "through_helper", return_value=(None, "no way there")):
+            self.pushing.work(self.config(), NOW)
+            self.assertEqual([c.args[1] for c in scan.call_args_list], ["store", "parts"])
+            self.pushing.work(self.config(), NOW + HOUR)
+            self.assertEqual(scan.call_count, 2, "found clean, and the push failed")
+            self.planted()
+            self.pushing.work(self.config(), NOW + 2 * HOUR)
+            self.merged({"notes.txt": "two\n"}, NOW + 2 * HOUR)
+            self.pushing.work(self.config(), NOW + 2 * HOUR + 60)
+            self.assertEqual([c.args[1] for c in scan.call_args_list[2:]].count("store"), 2, "the merge's own and one before the push: what was found is not looked for at each commit")
+        at = os.path.join(self.root, "builders", "parts")
+        self.write(at, {"parts.txt": "y\n"})
+        self.commit(at)
+        self.assertEqual([x[0] for x in self.pushing.due(self.config(), NOW + 9 * HOUR)], ["store", "parts"])
+        state = self.pushing.read_state(self.config())
+        del state["spaces"]["parts"]["why"]
+        self.assertEqual([x[0] for x in self.pushing.due(self.config(), NOW + 9 * HOUR, state)], ["parts", "store"], "what failed goes last")
+        self.to(scan_allows=["conf.py"])
+        self.assertRegex(dict(self.pushing.work(self.config(), NOW + 2 * HOUR + 90))["store"], "^pushed", "allowed: tried at once")
+
     def test_another_remote_has_no_failure_of_the_last_one_s(self):
         self.to()
         self.setup()

@@ -37,6 +37,7 @@ PLACE = re.compile(r"/[A-Za-z0-9._~/-]+\Z")
 FOLDER = re.compile(r"/[^\x00-\x1f\x7f]+\Z")           # a space's own, whatever the owner named it: git is handed it as one word, and quotes it
 VERSION = re.compile(r"refs/tags/v[0-9]+\.[0-9]+\.[0-9]+\Z")
 SECONDS = 900
+PUSH_SECONDS = 6 * 3600          # a first push carries a whole history, and git begins it again each time; a line that is dead ends it sooner (below)
 PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
 
@@ -118,20 +119,21 @@ def as_user(program, user, home, own=False):
 NOTHING_RUN = "git -c core.hooksPath=/dev/null -c core.alternateRefsCommand=true -c receive.autogc=false -c receive.denyCurrentBranch=refuse -c core.fsmonitor=false "
 
 
-def git(args, env, hide=()):
+def git(args, env, hide=(), seconds=None):
     """Run git. -> what it says, or Failed with why."""
+    what = args[2] if args[0] == "--git-dir" else args[0]
     try:
         got = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "protocol.ext.allow=never"] + args, env=env, cwd="/", capture_output=True,
-                             stdin=subprocess.DEVNULL, text=True, errors="replace", timeout=SECONDS)
+                             stdin=subprocess.DEVNULL, text=True, errors="replace", timeout=seconds or SECONDS)
     except subprocess.TimeoutExpired:
-        raise Failed("git %s was stopped after %d minutes" % (args[0], SECONDS // 60))
+        raise Failed("git %s was stopped after %d minutes" % (what, (seconds or SECONDS) // 60))
     except OSError as problem:
         raise Failed("git cannot be run: %s" % problem)
     if got.returncode:
         said = " ".join((got.stderr or got.stdout).split())
         for word in hide:                              # before it is cut: half a key is none of the words
             said = said.replace(word, "(the key)")
-        raise Failed(said[-400:] or "git %s failed (exit %d)" % (args[0], got.returncode))
+        raise Failed(said[-400:] or "git %s failed (exit %d)" % (what, got.returncode))
     return got.stdout
 
 
@@ -165,9 +167,10 @@ def push(name, settings, key, user, home, today):
             raise Refused("the key expired on %s: the owner runs `factory push key` with a new one" % expires)
         secret = base64.b64encode(("x-access-token:" + token).encode()).decode()
         hide = (secret, token)
-        env.update(GIT_CONFIG_COUNT="3", GIT_CONFIG_KEY_0="http.%s.extraHeader" % re.match(r"https://[^/]+/", remote).group(0),
+        env.update(GIT_CONFIG_COUNT="5", GIT_CONFIG_KEY_0="http.%s.extraHeader" % re.match(r"https://[^/]+/", remote).group(0),
                    GIT_CONFIG_VALUE_0="Authorization: Basic " + secret, GIT_CONFIG_KEY_1="http.followRedirects", GIT_CONFIG_VALUE_1="false",
-                   GIT_CONFIG_KEY_2="credential.helper", GIT_CONFIG_VALUE_2="")
+                   GIT_CONFIG_KEY_2="credential.helper", GIT_CONFIG_VALUE_2="", GIT_CONFIG_KEY_3="http.lowSpeedLimit", GIT_CONFIG_VALUE_3="1000",
+                   GIT_CONFIG_KEY_4="http.lowSpeedTime", GIT_CONFIG_VALUE_4="600")
     else:
         reads, writes = ["--upload-pack", as_user(NOTHING_RUN + "upload-pack", user, home, True)], ["--receive-pack", as_user(NOTHING_RUN + "receive-pack", user, home, True)]
     said = ["--git-dir", handed_over(name, folder, branch, user, home)]
@@ -176,7 +179,7 @@ def push(name, settings, key, user, home, today):
         raise Failed("the branch %s holds the scanned commit %s no more" % (branch, tip[:12]))
     there = dict(reversed(line.split("\t", 1)) for line in git(said + ["ls-remote", "--heads", "--tags"] + reads + [remote], env, hide).splitlines() if "\t" in line)
     if there.get("refs/heads/" + branch) != tip:
-        git(said + ["push", "-q", "--no-follow-tags", "--no-verify"] + writes + [remote, "%s:refs/heads/%s" % (tip, branch)], env, hide)
+        git(said + ["push", "-q", "--no-follow-tags", "--no-verify"] + writes + [remote, "%s:refs/heads/%s" % (tip, branch)], env, hide, PUSH_SECONDS)
     mine = git(said + ["for-each-ref", "--format=%(refname) %(objectname)", "--merged", tip, GIVEN + "tags"], env, hide).splitlines()
     mine = {"refs/" + ref[len(GIVEN):]: sha for ref, sha in (line.split() for line in mine)}
     tags = [t for t in mine if VERSION.match(t) and t not in there]

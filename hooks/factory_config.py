@@ -53,6 +53,14 @@ SPACE_DEFAULTS = {
     "remote": None,              # v2.0.0 (part 3, K3): where the kit pushes its branch and the versions' tags: an https address, or a folder; unset: nowhere
 }
 REMOTE_RE = re.compile(r"(https://[A-Za-z0-9.-]+(:[0-9]+)?)?/[A-Za-z0-9._~/-]+")      # as bin/fleet-push takes them
+
+
+def _place(remote):
+    """Which repository an address names, however it is written."""
+    at = re.sub(r"(\.git)?/*\Z", "", re.sub(r"(?<!:)/+", "/", remote))
+    return at.lower() if at.startswith("https:") else at
+
+
 SPACE_RE = re.compile(r"[a-z][a-z0-9_-]{0,63}")
 NO_SPACE = ("vault", "owner")    # a task's component may be these too: the vault's own work, the owner's
 # v19.1 (K3): the `factory board` commands that write; reading (jobs, show) is anyone's
@@ -1400,6 +1408,9 @@ class Config:
             if space["remote"] is not None and (not isinstance(space["remote"], str) or not REMOTE_RE.fullmatch(space["remote"]) or ".." in space["remote"]):
                 raise ConfigError("%s.remote is an https address (https://github.com/<owner>/<repository>.git) or a folder's absolute path, with no "
                                   "name or key in it, not %r" % (where, space["remote"]))
+            same = next((n for n, x in out.items() if space["remote"] and x["remote"] and _place(x["remote"]) == _place(space["remote"])), None)
+            if same:
+                raise ConfigError("%s.remote is that of the space %s too, %s: each has a repository of its own" % (where, same, space["remote"]))
             source = space["source"]
             if source is not None and (not isinstance(source, list) or not all(
                     isinstance(x, str) and x.strip() and not os.path.isabs(x) and ".." not in x.split("/") for x in source)):

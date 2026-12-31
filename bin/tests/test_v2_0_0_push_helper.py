@@ -332,6 +332,24 @@ class ThePush(Helper):
         self.assertEqual(self.run_it()[0], 0)
         self.assertEqual((code, git(self.remote, "rev-parse", "main"), os.path.exists(told)), (0, git(self.space, "rev-parse", "main"), False), err)
 
+    def test_a_long_first_push_is_not_cut_off_and_a_dead_line_is(self):
+        self.key(host="example.invalid")
+        run, seen = subprocess.run, {}
+
+        def ran(args, **kw):
+            if "push" in args or "ls-remote" in args:
+                seen["push" if "push" in args else "ls-remote"] = (kw["timeout"], {kw["env"].get("GIT_CONFIG_KEY_%d" % n): kw["env"].get("GIT_CONFIG_VALUE_%d" % n) for n in range(5)})
+                if "push" in args:
+                    raise subprocess.TimeoutExpired(args, kw["timeout"])
+                return subprocess.CompletedProcess(args, 0, "", "")
+            return run(args, **kw)
+        self.settings(remote="https://example.invalid/toys/store.git")
+        with mock.patch.object(self.m.subprocess, "run", ran):
+            code, _, err = self.run_it()
+        self.assertEqual((code, "git push was stopped after 360 minutes" in err), (1, True), err)
+        self.assertEqual((seen["ls-remote"][0], seen["push"][0]), (900, 6 * 3600))
+        self.assertEqual(seen["push"][1]["http.lowSpeedTime"], "600")
+
     def test_a_lock_left_by_one_that_was_killed(self):
         self.run_it()
         left = os.path.join(self.m.PUSH_DIR, "repositories", "store.git", "refs", "push", "branch.lock")

@@ -55,7 +55,7 @@ class WhatIsFound(P.Pushing):
         self.assertIn("the scan found", self.pushing.work(self.config(), P.NOW + 1)[0][1])
         self.assertEqual(self.there(), tip)
         P.git(self.repo, "reset", "-q", "--hard", tip)
-        self.assertIn("with v0.1.0, v0.2.0", self.pushing.work(self.config(), P.NOW + 2)[0][1], "a tag made during the push goes with the next")
+        self.assertIn("with v0.1.0, v0.2.0", self.pushing.work(self.config(), P.NOW + P.HOUR)[0][1], "a tag made during the push goes with the next")
 
     def test_what_is_put_back_is_no_failure_any_more(self):
         self.to()
@@ -115,10 +115,10 @@ class WhatIsFound(P.Pushing):
         self.to()
         self.setup()
         self.planted()
-        for shut, name in ((True, "one.py"), (False, "two.py")):
+        for n, (shut, name) in enumerate(((True, "one.py"), (False, "two.py"))):
             self.planted(name)
             with mock.patch.object(fleetwatch, "gate_is_shut", lambda *a, shut=shut: shut), mock.patch.object(fleetagent, "poke") as poke:
-                self.pushing.work(self.config(), P.NOW + P.HOUR)
+                self.pushing.work(self.config(), P.NOW + n * P.HOUR)
             self.assertEqual(poke.called, not shut)
         self.assertEqual(len(self.letters()), 2)
 
@@ -211,6 +211,12 @@ class WhatIsFound(P.Pushing):
         said = dict(self.pushing.work(self.config(), P.NOW))
         self.assertIn("a file that holds secrets", said["parts"])
         self.assertIn("notes.txt:1 (commit", said["store"])
+        self.write(self.repo, {"notes.txt": "two\n"})
+        self.commit(self.repo)
+        oid = self.picked()
+        self.confirmed(oid, {"more.txt": "kettle-and-lamp\n"})
+        self.merge(P.NOW)
+        self.assertEqual(self.o(oid)["status"], "stuck", "the merge asks as the push will")
 
     def test_messages_git_cannot_list_are_no_pass(self):
         self.to()

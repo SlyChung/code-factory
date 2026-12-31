@@ -109,6 +109,8 @@ def _begun_there(config, names):
         return {}
     import board
     import places
+    if not board.exists(config.vault_dir):              # not converted yet: no order was ever picked from it
+        return {}
     rec, out = board.load(config.vault_dir), {}
     for o in rec.orders.values():
         if not o.get("picked_at") or o.get("copy") or not places.is_work(o):
@@ -218,20 +220,31 @@ def due(config, now, state=None):
         had = (state.get("spaces") or {}).get(name) or {}
         if name not in ready:
             continue
-        if had.get("why") and had.get("tip") == tip and had.get("remote_tried") == config.spaces[name]["remote"] and \
+        # what the scan found is not looked for again at each commit: the whole history may be scanned each time
+        if had.get("why") and (had.get("tip") == tip or had.get("found") and had.get("allows") == config.spaces[name]["scan_allows"]) and had.get("remote_tried") == config.spaces[name]["remote"] and \
                 since <= (had.get("tried") or 0) and now - (had.get("tried") or 0) < _wait(had):
             continue
         out.append((name, tip, mine))
     begun = _begun_there(config, [n for n, _, _ in out])
-    return [x for x in out if x[0] not in begun]
+    return sorted((x for x in out if x[0] not in begun), key=lambda x: bool(((state.get("spaces") or {}).get(x[0]) or {}).get("why")))     # what failed last
+
+
+def pushed(config):
+    """{space: the commit its remote has}: what of the spaces is out."""
+    return {n: had["pushed"] for n, had in (read_state(config).get("spaces") or {}).items() if had.get("pushed")}
 
 
 def _since(config, name, had):
-    """The commit the kit pushed there last, where the branch still holds it, or None: then all of it is scanned. What the repository says of
+    """The commit scanned last for that remote and found clean, or else the one pushed there last, where the branch still holds it; None: then
+    all of it is scanned. What the repository says of
     `origin` is not asked: that may be old, and anything that runs in a copy can write it."""
     s = config.spaces[name]
-    sha = copies.commit(s["dir"], had["pushed"]) if had.get("pushed") and had.get("remote") == s["remote"] else None
-    return sha if sha and copies.git(s["dir"], "merge-base", "--is-ancestor", sha, "refs/heads/" + s["branch"]).returncode == 0 else None
+    clean = had.get("clean") or {}
+    for said in (clean.get("at") if clean.get("for") == s["remote"] else None, had.get("pushed") if had.get("remote") == s["remote"] else None):
+        sha = copies.commit(s["dir"], said) if said else None
+        if sha and copies.git(s["dir"], "merge-base", "--is-ancestor", sha, "refs/heads/" + s["branch"]).returncode == 0:
+            return sha
+    return None
 
 
 # ---------------------------------------------------------------- the push
@@ -265,10 +278,9 @@ def push(config, name, tip, now):
     known = dict(had.get("tags") or {}) if had.get("remote") == s["remote"] else {}
     new = dict(mine.items() - known.items())
     if before != tip or new:
-        out = {n: had["pushed"] for n, had in (state.get("spaces") or {}).items() if had.get("pushed")}
         try:
-            found = [] if before == tip else merging.scan(config, name, s["dir"], before, tip, libraries=False, pushed=out)      # a submodule's own commits go with no push of the space's
-            found += _in_tags(config, name, new, tip, out)
+            found = [] if before == tip else merging.scan(config, name, s["dir"], before, tip, libraries=False, pushed=pushed(config))      # a submodule's own commits go with no push of the space's
+            found += _in_tags(config, name, new, tip, pushed(config))
         except (merging.Waits, copies.Refused) as problem:
             return _failed(config, name, tip, str(problem), now)
         found = [(merging._printable(place), kind) for place, kind in found]
@@ -280,6 +292,10 @@ def push(config, name, tip, now):
             if unsaid and _tell(config, name, unsaid):
                 told |= set(unsaid[:MOST_TOLD])          # the rest are named in the next letter
             return _failed(config, name, tip, why, now, found=True, told=sorted(told))
+    if before != tip:                                  # a push that fails now is tried again without another scan
+        state = read_state(config)
+        state.setdefault("spaces", {}).setdefault(name, {})["clean"] = {"at": tip, "for": s["remote"]}
+        write_state(config, state)
     if halt.door(config):                              # said while it was scanned: it stays owed, and nothing failed
         return "not pushed: the factory is halted"
     why = _hand_over(s["dir"], tip, mine)
@@ -331,8 +347,8 @@ def _in_tags(config, name, mine, tip, pushed):
 def _failed(config, name, tip, why, now, found=False, **more):
     state = read_state(config)
     had = state.setdefault("spaces", {}).setdefault(name, {})
-    again = had.get("tip") == tip
-    had.update(more, why=why, found=found, tip=tip, tried=now, remote_tried=config.spaces[name]["remote"], tries=(had.get("tries") or 0) + 1 if again else 1,
+    again = had.get("tip") == tip or had.get("found") and found
+    had.update(more, why=why, found=found, tip=tip, allows=config.spaces[name]["scan_allows"], tried=now, remote_tried=config.spaces[name]["remote"], tries=(had.get("tries") or 0) + 1 if again else 1,
                failing=had.get("failing") or now)
     write_state(config, state)
     return "not pushed: " + why
@@ -531,7 +547,8 @@ def setup(config, key=None):
         open_at = _others_could_change(path)
         if open_at:
             _lib().refuse("%s is %s, and %s is not root's alone: anyone who can write there could have root run his own program, or read the key. "
-                          "Set it in a folder that only root can write in, as /usr/local/sbin and /usr/local/lib are" % (what, config.ops[what[4:]], open_at))
+                          "Set it in a folder that only root can write in, or where this one is root's and a group may write in it, `sudo chmod g-w,o-w %s`" % (
+                              what, config.ops[what[4:]], open_at, open_at))
     done = []
     _sudo(["install", "-d", "-o", "root", "-g", "root", "-m", "0755", os.path.dirname(at), at])
     text = helper_text(config)

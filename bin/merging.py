@@ -674,7 +674,9 @@ def _merge(config, o, now, stop):
             raise Back("submodule", lost)
         at = _copy_at(config, o, confirmed)
         result = _bring_in(config, space, o, at, tip)
-        found = scan(config, space, at, tip, result)
+        import pushing
+        # as the push will ask, where there is one: what only git holds here is no secret told yet
+        found = scan(config, space, at, tip, result, pushed=pushing.pushed(config) if config.spaces[space]["remote"] else None)
         if found:
             raise Found(found)
         relied = {}

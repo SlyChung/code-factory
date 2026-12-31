@@ -303,3 +303,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   written to but not woken under a shut gate; the sudoers file has the factory's name. 1 new test and 2 longer, all failed before.
 - 2026-12-31, K3 and K4, review 15: four findings, fixed. "Stood full" goes by what the picks go by; a failure belongs to the remote it was at; an install that
   only renews the push helper is one; the scan reads a signed tag kept in a merge commit. 3 new tests and 1 longer, all failed before.
+- 2026-12-31, K3 and K4, review 16: six findings, fixed. A history found clean is scanned once, and one with something in it not again at each commit; a
+  first push may take six hours, and a dead line ends in ten minutes; the merge asks of a secret as the push will; two spaces have two remotes; a
+  vault with no record holds nothing up; what setup refuses it says how to put right. 4 new tests and 1 longer, each failed on the code before.

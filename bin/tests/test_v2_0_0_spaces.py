@@ -56,6 +56,13 @@ class Table(Wd.Board):
     def test_two_spaces_of_one_name(self):
         self.refused(table("parts-list", "builders") + table("parts_list", "readers"), "are one name to a reader")
 
+    def test_two_spaces_with_one_remote(self):
+        far = "https://example.invalid/toys/parts"
+        for one, other in ((far + ".git", "https://example.invalid/Toys/parts/"), ("/srv/git/parts", "/srv//git/parts.git")):
+            self.refused(table("parts", "builders", remote=one) + table("nuts", "builders", remote=other), "each has a repository of its own")
+        self.write_config(table("parts", "builders", remote="/srv/git/parts") + table("nuts", "builders", remote="/srv/git/Parts"))
+        self.assertEqual(self.config().spaces["nuts"]["remote"], "/srv/git/Parts")
+
     def test_a_space_in_no_room(self):
         self.refused('\n[spaces.parts]\ntest = "make"\n', "is in no room")
         self.refused(table("parts", "nobody"), "is in no room")
