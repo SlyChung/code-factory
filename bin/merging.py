@@ -264,7 +264,7 @@ def scan(config, space, where, before, after):
 
     out = []
     for sha in copies.git(where, "rev-list", after, "^" + before).stdout.split():
-        text = _cat(where, "commit", sha, stdin=subprocess.DEVNULL)
+        text = _cat(where, "commit", sha, stdin=subprocess.DEVNULL).partition(b"\n\n")[2]           # what it says, not whose it is
         if shapes.search(text):
             out.append(("the message of commit %s" % sha[:12], "a key, or a value of one of the factory's secret files"))
     for path, blob, size, sha in blobs:
@@ -522,7 +522,7 @@ def _suites(config, space, o, at, tip):
                 if space not in other["relies_on"]:
                     continue
                 with copies.scratch_folder("copy", c) as tmp:
-                    there, was = os.path.join(tmp, name), os.path.join(tmp, "before", space)
+                    there, was = os.path.join(tmp, "relies", name), os.path.join(tmp, "before", space)
                     _clone(name, other["dir"], other["branch"], there)
                     copies.bring_env(other["dir"], there)
                     why = one(name, there, [(space, at)])

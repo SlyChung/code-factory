@@ -416,10 +416,10 @@ def step(config, now=None, rec=None):
 # ---------------------------------------------------------------- what is in work (K2, K3)
 
 def repo_of(rec, o):
-    """The repository an order works in: a merge order's `repo`, else its task's `component`; None: not known, which
-    counts as every repository."""
-    if o.get("repo"):
-        return o["repo"]
+    """The repository an order works in: its `repo` (a merge order's, or one of an owner's chore), else that of its copy, else its
+    task's `component`; None: not known, which counts as every repository."""
+    if o.get("repo") or o.get("copy"):
+        return o.get("repo") or o["copy"]["space"]
     t = rec.tasks.get(o.get("task") or "") or {}
     name = (t.get("front") or {}).get("component")
     return None if name == "owner" else name or None         # v2.0.0: an owner's chore, whose run a trade asks for

@@ -239,6 +239,9 @@ def for_pick(config, rec, oid, now):
     o = rec.orders.get(oid) or {}
     import places
     name = places.repo_of(rec, o)
+    if name is None and o.get("task") in rec.tasks and o.get("status") == "open" and places.is_work(o):         # written before an owner's chore named one
+        import board
+        name = board.chore_space(config, rec, o["task"], o.get("agent"))
     beside = next((x["id"] for x in rec.orders.values() if x["id"] != oid and x.get("status") in ("picked", "reported", "confirmed")
                    and (x.get("copy") or {}).get("space") == name and not (x.get("merge") or {}).get("red")), None) if name in config.spaces and not on(config, name) else None
     if beside and o.get("status") == "open" and places.is_work(o) and not o.get("copy"):

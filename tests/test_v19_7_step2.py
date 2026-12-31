@@ -352,7 +352,7 @@ for page, more in (("agents/planner/order-writer", 12),
                    ("method/README", 25),
                    ("method/housekeeping", 29),
                    ("method/inspection", 67),
-                   ("method/planning", 10),
+                   ("method/planning", 27),
                    ("method/testing", 18),
                    ("method/the-loop", 34)):
     LATER_WORDS.setdefault(page + ".md", []).append(("v2.0.0 part 3", more))

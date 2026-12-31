@@ -2773,7 +2773,7 @@ USAGE = """usage: factory board <command> ...      (method/board.md). A name is 
             move <task> --to <a later phase's task> --why "<why>" | carry <phase|task> --to <a later goal>
             (method/closing-a-phase.md)
   orders    add order <task> <what-it-does, 2 to 5 words> [--agent <stem>] [--after <wo>,...] [--covers <requirement>,...] [--risk data,access,contract|none]
-            [--text "<the order's text>"] |
+            [--text "<the order's text>"] [--space <space>, for a chore of the owner's] |
             withdraw <wo> --replaced-by <wo> | withdraw <wo> --why "<why>" (a change of version) |
             add version <library>==<version> ... --why "<why>" [--room <room>,...] [--space <space>] [--after <wo>,...] |
             met <requirement> [--task <task>] --where "<where the code meets it>"
@@ -3258,6 +3258,7 @@ def run(argv, config, who, now, out=print):
         a, text = _option(a, "--text")             # v19.2 (K7): the order's text, where the work-order letter was
         a, risk = _option(a, "--risk")
         a, agent = _option(a, "--agent")
+        a, space = _option(a, "--space")
         if len(a) != 4:
             raise Refused(USAGE)
         rec = load(vault)
@@ -3265,7 +3266,7 @@ def run(argv, config, who, now, out=print):
             raise Refused("%s is no task of the board" % a[2])
         out("%s added by %s" % (issue_order(config, a[2], takes_orders(config, rec, a[2], agent), now, who, _names(after),
                                             _names(covers), text=text, risk=None if risk is None else _risk(risk),
-                                            what=order_label(config, a[3])), who))
+                                            what=order_label(config, a[3]), space=space), who))
     elif name == "add version" and len(a) >= 3:       # v2.0.0 (part 2, K2): the kit works it
         import versions
         a, after = _option(a, "--after")
@@ -3703,7 +3704,23 @@ def order_label(config, what):
         raise Refused("add order: %s%s" % (e, "; its tests order's name takes `-tests` more" if two else ""))
 
 
-def issue_order(config, task, agent, now, who, after=(), covers=(), text=None, risk=None, what="work"):
+def chore_space(config, rec, task, agent, space=None):
+    """v2.0.0 (part 3): the space the tests and code of an owner's chore go in, whose task names none: the trade's only one, or the one said.
+    None for any other task: it says so itself."""
+    if (rec.tasks[task].get("front") or {}).get("component") != "owner":
+        if space:
+            raise Refused("add order: %s names its own space: --space is for an order of a chore of the owner's" % task)
+        return None
+    mine = sorted(n for n, s in config.spaces.items() if s["room"] == agent)
+    if space and space not in mine:
+        raise Refused("add order: %s is no space of %s's (%s)" % (space, agent, ", ".join(mine) or "it has none"))
+    if not space and len(mine) > 1:
+        raise Refused("add order: %s has more than one space, and a chore of the owner's names none: say where its tests and code go, --space %s" % (
+            agent, "|".join(mine)))
+    return space or (mine[0] if mine else None)
+
+
+def issue_order(config, task, agent, now, who, after=(), covers=(), text=None, risk=None, what="work", space=None):
     """`factory board add order`: the work order the floor moves (floor.issue: its number, its stage `issued`), then
     what it comes after and the requirements it covers, checked as add_order checks them. what: what it does, its name's last
     part. -> its name."""
@@ -3726,6 +3743,9 @@ def issue_order(config, task, agent, now, who, after=(), covers=(), text=None, r
     covers_his_runs(rec, task, covers)
     two = config.board.get("tests_and_code", "two") == "two"
     said = {"text": " ".join(text.split())} if (text or "").strip() else {}
+    space = chore_space(config, rec, task, agent, space)
+    if space:
+        said["repo"] = space
     if risk is not None:                 # v22.2 (K3): left out, the order is not marked and its inspection judges it
         said["risk"] = list(risk)
     try:     # what it comes after goes in with it (extra), before its status is first worked out (the second

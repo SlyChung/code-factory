@@ -12,7 +12,7 @@ from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from test_v2_0_0_copies import NOW, TESTED, Space, git  # noqa: E402
+from test_v2_0_0_copies import CLOCK, NOW, TEST, TESTED, Space, git  # noqa: E402
 
 
 class Runs(Space):
@@ -370,8 +370,8 @@ class Runs(Space):
         self.board.rule(self.vault, a, "deny", "another fault", "inspector", NOW + 4)
         self.assertNotIn("came back from its merge", "\n".join(inspections.brief(self.config(), a)))
 
-    def shop(self):
-        repo = os.path.join(os.path.realpath(self.root), "builders", "shop")
+    def shop(self, name="shop"):
+        repo = os.path.join(os.path.realpath(self.root), "builders", name)
         shutil.rmtree(repo, ignore_errors=True)
         os.makedirs(repo)
         git(repo, "init", "-q", "-b", "main")
@@ -404,6 +404,13 @@ class Runs(Space):
             self.assertEqual(self.merge(NOW + 1), [(a, "merged")])
             self.assertEqual(os.listdir(tmp), [])
         self.assertFalse(os.path.exists(self.at(a)))
+
+    def test_a_space_may_have_the_name_before(self):
+        self.space("before", "builders", test="python3 -c 'import clock; assert clock.hour() == 1'", relies_on=["store"], source=[])
+        self.shop("before")
+        a = self.picked(risk=["contract"])
+        self.confirmed(a, {"src/clock/__init__.py": CLOCK % 2, "tests/test_clock.py": TEST % 2})
+        self.assertIn("sent back: the suite of before, which relies on store", self.merge(NOW + 1)[0][1])
 
     def test_the_hour_begins_when_the_suites_answered(self):
         a, clock, ran = self.picked(), [0], []

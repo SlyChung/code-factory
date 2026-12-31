@@ -351,6 +351,18 @@ class Scan(Space):
         self.board.rule(self.vault, oid, "confirm", "", "inspector", NOW)
         self.assertIn("the message of commit " + sha[:12], self.merge()[0][1])
 
+    def test_whose_a_commit_is_says_nothing_of_a_secret(self):
+        self.write(self.repo, {".gitignore": "__pycache__/\n.env\n"})
+        self.commit(self.repo, "the owner's own")
+        self.write(self.repo, {".env": "AUTH_DOMAIN=example.invalid\n"})          # as the test's own commits are signed
+        self.assertEqual(self.said({"b.py": "x = 1\n"}), "merged")
+        oid = self.picked("another-thing")
+        self.write(self.at(oid), {"c.py": "x = 1\n"})
+        sha = self.commit(self.at(oid), "seen\n\nit asks example.invalid")
+        self.do("done", oid, "--commit", sha)
+        self.board.rule(self.vault, oid, "confirm", "", "inspector", NOW)
+        self.assertIn("the message of commit " + sha[:12], self.merge()[0][1])
+
     def test_one_file_s_contents_under_two_names(self):
         for allows in ("*/fixtures/", "**/fixtures/", "./tests/"):
             self.assertTrue(self.merging._allowed("tests/fixtures/keys.txt", [allows]), allows)

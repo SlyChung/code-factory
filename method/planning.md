@@ -93,6 +93,7 @@ missing and where you looked; stop at the first "no" for that part of the phase.
   why="<why>"`; in a phase with lists, `factory board drop <task> --why "<why>"`.
 - **A chore of the owner's with a `run:: owner` requirement needs an agent to ask for the run.** Write its orders for the
   trade whose work the run is for: the first files the run request (`factory board run`), and its text says what it runs.
+  For a trade with more than one space, `--space <space>` says where its tests and code go.
   One he ran already is recorded met, not ordered. A step he takes himself is a chore of its own: beside it, the run is
   asked for only once that step is recorded met.
 - **`order-writer` drafts; you check each draft against the table before you file it.**

@@ -141,3 +141,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31, K1 and K2: `v2-dev` with part 2's pull requests (79 and 85) taken in. Review 30: one finding, fixed. On a second look a line
   counts as the order's own only where it differs from what the space's branch holds too, so a fault on a line another order wrote can be filed
   for later. Test first: 1 of 1 failed.
+- 2026-12-31, K1 and K2, review 31: three findings, fixed. The orders of an owner's chore name the space their tests and code go in (`repo`):
+  the trade's only one, or `--space`, so they have a copy as any other. The scan reads what a commit says and no longer whose it is, so a
+  setting that holds the domain of a committer's address stops nothing. A space may be called `before`. Tests first: 3 of 3 failed.

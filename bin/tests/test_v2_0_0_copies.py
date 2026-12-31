@@ -175,6 +175,28 @@ class Copies(Space):
         git(self.at(oid), "merge", "-q", "main")
         self.assertNotIn("moved on", self.again(oid))
 
+    def test_an_owner_s_chore_says_where_its_tests_and_code_go(self):
+        self.board.add_task(self.vault, "p1-t60-builders", "p1-clock1", "the clock's first start", "planner", NOW, component="owner", kind="chore")
+        rid = self.board.add_requirement(self.vault, "p1-t60-builders", "The clock starts", "planner", NOW, run_owner=True)
+        add = ("add", "order", "p1-t60-builders", "start-the-clock", "--agent", "builders", "--covers", rid)
+        self.refused("say where its tests and code go, --space gauge|store", *add)
+        self.do(*add, "--space", "store")
+        made = [o for o in self.board.load(self.vault).orders.values() if o.get("task") == "p1-t60-builders"]
+        self.assertEqual([o["repo"] for o in made], ["store", "store"])
+        tests = next(o["id"] for o in made if o["kind"] == "tests")
+        self.board._order_change(self.vault, tests, "kit", NOW, "test", lambda rec, o: o.update(status="open"))
+        self.do("pick", tests)
+        self.assertEqual(self.o(tests)["copy"]["space"], "store")
+        self.refused("shelf is no space of builders's", *add, "--space", "shelf")
+        self.refused("names its own space", "add", "order", self.task, "one-thing", "--space", "store")
+        old = self.order("an-old-one")
+        self.board._order_change(self.vault, old, "kit", NOW, "test", lambda rec, o: o.update(task="p1-t60-builders"))
+        self.refused("say where its tests and code go", "pick", old)
+        del self.spaces["gauge"]
+        self.write_config(self._extra)
+        self.do("pick", old)
+        self.assertEqual(self.o(old)["copy"]["space"], "store", "its trade's only one")
+
     def again(self, oid):
         self.do("stuck", oid, "--why", "it fell over", "--where", "half way")
         self.do("free", oid)
