@@ -59,6 +59,15 @@ class Relied(Space):
                 self.board._order_change(self.vault, a, "kit", NOW, "withdraw", lambda rec, o: o.update(status="withdrawn"))
 
 
+    def test_a_clone_runs_no_hook_of_the_user_s(self):
+        hooks = os.path.join(self.root, "hooks")
+        self.write(hooks, {"post-checkout": "#!/bin/sh\ntouch %s/ran\n" % self.root})
+        os.chmod(hooks + "/post-checkout", 0o755)
+        with mock.patch.dict(os.environ, GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="core.hooksPath", GIT_CONFIG_VALUE_0=hooks):
+            self.merging._clone("store", self.repo, "main", os.path.join(self.root, "a", "clone"))
+        self.assertTrue(os.path.isfile(self.root + "/a/clone/notes.txt"))
+        self.assertFalse(os.path.exists(self.root + "/ran"))
+
     def test_what_its_own_suite_builds_is_there_for_the_other_s(self):
         shop = os.path.join(self.root, "builders", "shop")
         os.makedirs(shop, exist_ok=True)

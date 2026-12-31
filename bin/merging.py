@@ -466,7 +466,7 @@ def _surroundings(config, space):
 
 
 def _clone(space, source, branch, there, commit=None):
-    got = subprocess.run(["git", "clone", "-q", "--shared", "--branch", branch, source, there], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    got = copies.git(source, "clone", "-q", "--shared", "--branch", branch, source, there)
     if not got.returncode and commit:
         got = copies.git(there, "checkout", "-q", "--detach", commit)
     if got.returncode:
@@ -485,8 +485,27 @@ def _seen(config, o, tip, confirmed):
     import versions
     return json.loads(json.dumps({"tip": tip, "commit": confirmed, "libraries": versions.read_state(config).get("now"),
                                   "minutes": config.board["merge_minutes"], "spaces": {
-        n: [config.agents[s["room"]]["env"], s["test"], s["source"], s["relies_on"], None if n == o["copy"]["space"] else copies.commit(s["dir"], "refs/heads/" + s["branch"])]
+        n: [_env_now(s["dir"]), config.agents[s["room"]]["env"], s["test"], s["source"], s["relies_on"], None if n == o["copy"]["space"] else copies.commit(s["dir"], "refs/heads/" + s["branch"])]
         for n, s in config.spaces.items()}}))
+
+
+def _env_now(folder):
+    """Its settings files as they are, by size and time: what they hold is written down nowhere."""
+    out = []
+    for name in copies.env_files(folder):
+        with contextlib.suppress(OSError):
+            is_ = os.stat(os.path.join(folder, name))
+            out.append([name, is_.st_size, is_.st_mtime_ns])
+    return out
+
+
+FAILING = re.compile(r"^(?:(?:FAILED|ERROR) (\S+\.py\S*)|(?:FAIL|ERROR): (\w+ \(\S+?\))|\s*not ok \d+ (?:- )?(.+))", re.MULTILINE)
+
+
+def _failing(said):
+    """The tests a run names as failing: pytest's, unittest's and node's words."""
+    import versions
+    return {next(filter(None, m.groups())).strip() for m in FAILING.finditer(versions.PAINT.sub("", said))}
 
 
 def _tried(config, space):
@@ -517,9 +536,15 @@ def _suites(config, space, o, at, tip):
     log = _file(config, space, ".log")
     open(log, "w").close()                           # it holds the last merge tried, no more
 
+    failed = []                                      # of each run, the tests it names as failing
+
     def one(name, where, others):
+        since = os.path.getsize(log)
         with open(log, "a", encoding="utf-8") as out:
             got = copies.tests(config, c, where, config.spaces[name]["test"], _surroundings(config, name), out, minutes=minutes, others=others, of=name)
+        with open(log, encoding="utf-8", errors="replace") as h:
+            h.seek(since)
+            failed.append(_failing(h.read()))
         if got.code:
             versions.filled_up(log, tempfile.gettempdir(), at)
         none = copies.NONE_LOADED in (got.why or "")
@@ -547,6 +572,10 @@ def _suites(config, space, o, at, tip):
                 before = one(space, at, ())
             except Waits:                            # nothing it says can be told
                 before = None
+            own = {t for t in failed[0] - failed[1] if t.split("::")[0] not in failed[1]} if before and len(failed) == 2 else set()
+            if own:
+                raise Back("suite", "the suite of %s, with the newest %s in it: %s. The branch is red without it too, but not in %s" % (
+                    space, s["branch"], why, ", ".join(sorted(own)[:3])))
             if before and len({w.startswith("it does not count") for w in (before, why)}) == 1 and copies.NONE_LOADED not in why:        # no order to blame: one that puts it right is merged, as its suite is green
                 if o.get("kind") == "tests":         # nor does one of tests alone put it right: the code order that does begins from it
                     copies.git(at, "checkout", "-q", "-f", "--detach", mine)
@@ -629,7 +658,8 @@ def _merge(config, o, now, stop):
                 raise {"Red": Red, "WaitsAlone": WaitsAlone}.get(had["kind"], Waits)(had["why"])
             began = time.monotonic()
             try:
-                _suites(config, space, o, at, tip)
+                with copies.env_of(s["dir"], at):
+                    _suites(config, space, o, at, tip)
             except Back as problem:
                 problem.result = result
                 raise

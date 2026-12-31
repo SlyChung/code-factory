@@ -178,3 +178,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31, K1 and K2, review 41: two findings, fixed. A submodule is checked out at the commit its space has it at, whatever `.gitmodules` says of
   its updates, and one left elsewhere is said. A merge killed while it moved the branch is taken back in files whose line ends git writes itself.
   Tests first: 2 of 2 failed.
+- 2026-12-31, K1 and K2, review 42: three findings, fixed. On a red branch an order whose suite names a failing test the branch's does not is sent
+  back, naming it: until now a tests order went in and a code order waited. The clone a contract order's suites run in is made as the kit makes
+  every other. A merge's suites run with the space's own settings files as they are now; the copy's are put back. Tests first: 3 of 3 failed.

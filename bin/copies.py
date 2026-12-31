@@ -17,6 +17,7 @@ Standard library only.
 """
 import contextlib
 import fcntl
+import filecmp
 import os
 import re
 import shlex
@@ -716,16 +717,42 @@ def throwaway(config, o):
         os.close(mine)
 
 
+def env_files(folder):
+    """The settings files git does not hold (a .env) in a checkout, by their paths in it."""
+    import outgoing
+    held = git(folder, "ls-files", "--others", "-z", "--", *(":(glob,icase)**/" + n for n in outgoing.ENV_FILES)).stdout.split("\0")
+    return [n for n in held if n and not set(outgoing.NOT_OURS) & set(n.split("/"))]
+
+
+@contextlib.contextmanager
+def env_of(source, there):
+    """Meanwhile a checkout's settings files are as they are in another: the owner may have put one right since. Its own are put back."""
+    was = []
+    with tempfile.TemporaryDirectory(prefix="env-") as kept:
+        try:
+            for n, name in enumerate(env_files(source)):
+                new, old = os.path.join(source, name), os.path.join(there, name)
+                with contextlib.suppress(OSError):
+                    if os.path.lexists(old) and not (os.path.isfile(old) and filecmp.cmp(new, old, shallow=False)):
+                        shutil.move(old, os.path.join(kept, str(n)))
+                        was.append((os.path.join(kept, str(n)), old))
+            bring_env(source, there, ignored=True)
+            yield
+        finally:
+            for mine, old in was:
+                with contextlib.suppress(FileNotFoundError):
+                    os.remove(old)
+                shutil.move(mine, old)
+
+
 def bring_env(source, there, ignored=False):
     """The settings files git does not hold (a .env), brought into another checkout: a suite may need them, and passes in the copy with them.
     ignored: those git ignores alone, so that the checkout is clean."""
-    import outgoing
-    held = git(source, "ls-files", "--others", "-z", "--", *(":(glob,icase)**/" + n for n in outgoing.ENV_FILES)).stdout.split("\0")
-    for name in filter(None, held):
+    for name in env_files(source):
         to = os.path.join(there, name)
         if ignored and git(there, "check-ignore", "-q", "--", name).returncode:
             continue
-        if not set(outgoing.NOT_OURS) & set(name.split("/")) and os.path.isdir(os.path.dirname(to)) and not os.path.lexists(to):
+        if os.path.isdir(os.path.dirname(to)) and not os.path.lexists(to):
             with contextlib.suppress(OSError):
                 shutil.copy2(os.path.join(source, name), to)
 
