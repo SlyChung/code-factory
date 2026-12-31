@@ -103,7 +103,7 @@ class Pushing(Space):
             return [json.loads(line) for line in h]
 
     def health(self, now=NOW):
-        self.pushing.pushing_pass(self.config(), now, start=lambda c: None)
+        self.pushing.pushing_pass(self.config(), now, start=lambda *a: None)
         self.floor.clear_findings(self.config(), now)
         return [(self.floor.finding_kind(f), f["what"]) for f in self.floor.findings(self.config()) if str(f["letter"]).startswith("push")]
 
@@ -116,10 +116,10 @@ class ThePush(Pushing):
         self.assertEqual(self.health(), [])
         self.merged({"notes.txt": "two\n"})
         begun = []
-        self.assertEqual(self.pushing.pushing_pass(self.config(), NOW, start=begun.append), [("push", "begun")])
+        self.assertEqual(self.pushing.pushing_pass(self.config(), NOW, start=lambda *a: begun.append(a[1])), [("store", "its push begun")])
         self.assertEqual(self.pushing.work(self.config(), NOW), [("store", "pushed %s" % self.main()[:12])])
         self.assertEqual(self.there(), self.main())
-        self.assertEqual((self.pushing.work(self.config(), NOW), self.pushing.pushing_pass(self.config(), NOW, start=begun.append)), ([], []))
+        self.assertEqual((self.pushing.work(self.config(), NOW), self.pushing.pushing_pass(self.config(), NOW, start=lambda *a: begun.append(a[1]))), ([], []))
         self.assertEqual(len(begun), 1)
 
     def test_a_version_s_tag_made_later_goes_too(self):
@@ -130,23 +130,6 @@ class ThePush(Pushing):
         git(self.repo, "tag", "parts-2.0")
         self.assertEqual(self.pushing.work(self.config(), NOW + 1)[0][1], "pushed %s with v0.1.0" % self.main()[:12])
         self.assertEqual((bool(self.there("v0.1.0")), self.there("parts-2.0")), (True, None))
-
-    def test_a_push_that_fails_is_tried_again_later_and_red_after_a_day(self):
-        self.to(os.path.join(self.root, "remotes", "gone.git"))
-        self.setup()
-        self.assertIn("not pushed: failed: ", self.pushing.work(self.config(), NOW)[0][1])
-        self.merged({"notes.txt": "two\n"}, NOW + 1)
-        self.assertEqual(len(self.pushing.work(self.config(), NOW + 2)), 1, "a new commit is tried at once")
-        for now, tried in ((NOW + 200, 0), (NOW + 303, 1), (NOW + 800, 0), (NOW + 910, 1), (NOW + 2000, 0), (NOW + 2120, 1)):
-            self.assertEqual(len(self.pushing.work(self.config(), now)), tried, now - NOW)
-        self.assertEqual([k for k, _ in self.health(NOW + 23 * HOUR)], ["push"])
-        kind, what = self.health(NOW + 24 * HOUR)[0]
-        self.assertEqual((kind, "since 24 hours" in what), ("push red", True), what)
-        self.assertEqual(len(self.health(NOW + 25 * HOUR)), 1)
-        self.assertIn("push red", self.floor.RED_FINDINGS)
-        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", os.path.join(self.root, "remotes", "gone.git")], check=True)
-        self.assertRegex(self.pushing.work(self.config(), NOW + 26 * HOUR)[0][1], "^pushed")
-        self.assertEqual(self.health(NOW + 26 * HOUR), [])
 
     def test_a_remote_that_has_moved_on(self):
         self.to()
@@ -214,68 +197,6 @@ class ThePush(Pushing):
         self.assertEqual([k for k, w in self.health(NOW + 25 * HOUR) if "since 25 hours" in w], ["push red"])
         git(self.repo, "branch", "-m", "master", "main")
         self.assertIn("pushed", self.pushing.work(self.config(), NOW + 26 * HOUR)[0][1])
-
-    def test_a_vault_with_no_record_yet_holds_no_push(self):
-        self.to()
-        self.setup()
-        with mock.patch.object(self.board, "exists", return_value=False), mock.patch.object(self.board, "load", side_effect=OSError("no record")):
-            self.assertRegex(self.pushing.work(self.config(), NOW)[0][1], "^pushed")
-
-    def test_a_whole_history_is_scanned_once(self):
-        import merging
-        self.to()
-        far = os.path.join(self.root, "remotes", "parts.git")
-        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", far], check=True)
-        self.parts(far)
-        self.setup()
-        with mock.patch.object(merging, "scan", wraps=merging.scan) as scan, mock.patch.object(self.pushing, "through_helper", return_value=(None, "no way there")):
-            self.pushing.work(self.config(), NOW)
-            self.assertEqual([c.args[1] for c in scan.call_args_list], ["store", "parts"])
-            self.pushing.work(self.config(), NOW + HOUR)
-            self.assertEqual(scan.call_count, 2, "found clean, and the push failed")
-            self.planted()
-            self.pushing.work(self.config(), NOW + 2 * HOUR)
-            self.merged({"notes.txt": "two\n"}, NOW + 2 * HOUR)
-            self.pushing.work(self.config(), NOW + 2 * HOUR + 60)
-            self.assertEqual([c.args[1] for c in scan.call_args_list[2:]].count("store"), 2, "the merge's own and one before the push: what was found is not looked for at each commit")
-        at = os.path.join(self.root, "builders", "parts")
-        self.write(at, {"parts.txt": "y\n"})
-        self.commit(at)
-        self.assertEqual([x[0] for x in self.pushing.due(self.config(), NOW + 9 * HOUR)], ["store", "parts"])
-        state = self.pushing.read_state(self.config())
-        del state["spaces"]["parts"]["why"]
-        self.assertEqual([x[0] for x in self.pushing.due(self.config(), NOW + 9 * HOUR, state)], ["parts", "store"], "what failed goes last")
-        self.pushing.work(self.config(), NOW + 9 * HOUR)
-        self.to(scan_allows=["conf.py"])
-        self.assertRegex(dict(self.pushing.work(self.config(), NOW + 9 * HOUR + 90))["store"], "^pushed", "allowed: tried at once")
-
-    def test_a_try_that_was_killed_is_a_failed_one(self):
-        self.to()
-        self.setup()
-
-        class Killed(BaseException):
-            pass
-        for n in (0, 1):
-            with mock.patch.object(self.pushing, "through_helper", side_effect=Killed), self.assertRaises(Killed):
-                self.pushing.work(self.config(), NOW + n * HOUR)
-            self.assertIn("ended before it could say how", self.health(NOW + n * HOUR + 60)[0][1])
-            self.assertEqual(self.pushing.due(self.config(), NOW + n * HOUR + 60), [], "it waits as another would")
-        self.assertEqual(self.health(NOW + 25 * HOUR)[0][0], "push red")
-        self.assertRegex(self.pushing.work(self.config(), NOW + 25 * HOUR)[0][1], "^pushed")
-        self.assertEqual(self.health(NOW + 25 * HOUR), [])
-
-    def test_another_remote_has_no_failure_of_the_last_one_s(self):
-        self.to()
-        self.setup()
-        with mock.patch.object(self.pushing, "through_helper", return_value=(None, "no way there")):
-            self.pushing.work(self.config(), NOW)
-            self.space("store", "builders", **self.more)
-            self.health(NOW + 30 * HOUR)
-            self.to()
-            self.assertEqual(self.health(NOW + 60 * HOUR), [], "taken out and put back: nothing was tried since")
-            self.pushing.work(self.config(), NOW + 60 * HOUR)
-            self.to(self.remote + "-2")
-            self.assertFalse([w for _, w in self.health(NOW + 90 * HOUR) if "no way there" in w])
 
     def test_an_order_begun_in_the_space_s_own_folder_is_waited_for(self):
         self.space("store", "builders", **dict(self.more, own_copies=False))
@@ -370,7 +291,7 @@ class ThePush(Pushing):
         import halt
         with mock.patch.object(halt, "door", return_value="halted"):
             self.assertEqual(self.pushing.work(self.config(), NOW), [])
-            self.assertEqual(self.pushing.pushing_pass(self.config(), NOW, start=lambda c: self.fail("halted")), [])
+            self.assertEqual(self.pushing.pushing_pass(self.config(), NOW, start=lambda *a: self.fail("halted")), [])
         with mock.patch.object(halt, "door", side_effect=[None, "halted while it scanned"]):
             self.assertEqual(self.pushing.work(self.config(), NOW), [("store", "not pushed: the factory is halted")])
         self.assertEqual((self.there(), self.health()), (None, []))

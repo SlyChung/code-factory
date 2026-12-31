@@ -221,7 +221,7 @@ def main(argv=None, environ=None, geteuid=os.geteuid, agent=an_agent, owner=0, t
             key = None
         except (OSError, ValueError) as problem:
             raise Refused("the key cannot be read (%s): the owner runs `factory push key`" % type(problem).__name__)
-        with open(os.path.join(PUSH_DIR, "lock"), "a") as lock:
+        with open(os.path.join(PUSH_DIR, "lock-" + argv[0]), "a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             print(json.dumps(push(argv[0], settings, key, (record.pw_uid, record.pw_gid), record.pw_dir,
                                   today or datetime.datetime.now(datetime.timezone.utc).date().isoformat())))

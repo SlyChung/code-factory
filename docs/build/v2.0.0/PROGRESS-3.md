@@ -309,3 +309,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31, K3 and K4, review 17: four findings and a small one, fixed. A history cut short is refused before the scan; what the owner allows is tried at
   once; a try that was killed counts as a failed one; the copy to root's repository has the push's six hours; the fence refuses `pushing.py` as it does
   `merging.py`. 2 new tests, 1 longer and 1 check of the fence's (3,936), all failed before.
+- 2026-12-31, K3 and K4, review 18: three findings, fixed. Each space has a push of its own, so a slow one holds no other back; the wait after a long try is
+  from its end; a space that uses Git LFS is said not to be pushed. 3 new tests, all failed before. The tries' tests have a file of their own.

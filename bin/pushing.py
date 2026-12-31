@@ -1,7 +1,7 @@
 """pushing.py -- v2.0.0 (part 3, K3): what the kit merged goes to each space's remote.
 
 After a merge, and whenever a space's branch or a version's tag (bin/projectversion.py) is ahead of what was pushed, the watcher begins
-`pushing.py work`: one space after another through the root-owned helper (bin/fleet-push), which alone can read the key. A failed push stops
+`pushing.py work <space>` for each space, through the root-owned helper (bin/fleet-push), which alone can read the key. A failed push stops
 no work: it is tried again, after 5 minutes, then 10, up to an hour, and is red on Health once it has failed for board.push_red_hours. Before
 a push, what no push has carried is scanned as a merge is (merging.scan), so what the owner committed there himself is looked at too; what
 the scan finds is not pushed, and the vault and the owner are told the place and the kind.
@@ -60,9 +60,27 @@ def write_state(config, state):
 
 
 @contextlib.contextmanager
-def only_one(config):
+def changed(config):
+    """The state, to be changed: written when it is left. Each space has a process of its own, and they share this file."""
     os.makedirs(folder(config), exist_ok=True)
-    with open(os.path.join(folder(config), "lock"), "a") as h:
+    with open(os.path.join(folder(config), "state.lock"), "a") as h:
+        fcntl.flock(h, fcntl.LOCK_EX)
+        state = read_state(config)
+        before = json.dumps(state, sort_keys=True)
+        yield state
+        if json.dumps(state, sort_keys=True) != before:
+            write_state(config, state)
+
+
+def _of(state, name):
+    return state.setdefault("spaces", {}).setdefault(name, {})
+
+
+@contextlib.contextmanager
+def only_one(config, name):
+    """Yields whether this space's push is ours: a slow one holds no other space's back."""
+    os.makedirs(folder(config), exist_ok=True)
+    with open(os.path.join(folder(config), "space-%s.lock" % name), "a") as h:
         try:
             fcntl.flock(h, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
@@ -223,11 +241,11 @@ def due(config, now, state=None):
             continue
         # what the scan found is not looked for again at each commit: the whole history may be scanned each time
         if had.get("why") and (had.get("allows") == config.spaces[name]["scan_allows"] if had.get("found") else had.get("tip") == tip) and had.get("remote_tried") == config.spaces[name]["remote"] and \
-                since <= (had.get("tried") or 0) and now - (had.get("tried") or 0) < _wait(had):
+                since <= (had.get("tried") or 0) and now - (had.get("ended") or had.get("tried") or 0) < _wait(had):
             continue
         out.append((name, tip, mine))
     begun = _begun_there(config, [n for n, _, _ in out])
-    return sorted((x for x in out if x[0] not in begun), key=lambda x: bool(((state.get("spaces") or {}).get(x[0]) or {}).get("why")))     # what failed last
+    return [x for x in out if x[0] not in begun]
 
 
 def pushed(config):
@@ -277,6 +295,10 @@ def push(config, name, tip, now):
     if copies.git(s["dir"], "rev-parse", "--is-shallow-repository").stdout.strip() != "false":           # what is cut off would be scanned by nobody
         return _failed(config, name, tip, "%s holds its history cut short, or git cannot say: `git -C %s fetch --unshallow`" % (s["dir"], shlex.quote(s["dir"])), now)
     before = _since(config, name, had)
+    lfs = copies.git(s["dir"], "grep", "-qE", r"(^|\s)filter=lfs(\s|$)", tip, "--", ".gitattributes", "*/.gitattributes")
+    if lfs.returncode != 1:
+        return _failed(config, name, tip, "it keeps files in Git LFS, which the kit's push does not carry: push it yourself, and take its remote out" if lfs.returncode == 0 else
+                       "git cannot read %s: %s" % (s["dir"], lfs.stderr.strip()[-200:]), now)
     mine = tags(config, s["dir"], tip)                 # before the helper reads them: one made meanwhile goes with the next push
     known = dict(had.get("tags") or {}) if had.get("remote") == s["remote"] else {}
     new = dict(mine.items() - known.items())
@@ -296,9 +318,8 @@ def push(config, name, tip, now):
                 told |= set(unsaid[:MOST_TOLD])          # the rest are named in the next letter
             return _failed(config, name, tip, why, now, found=True, told=sorted(told))
     if before != tip:                                  # a push that fails now is tried again without another scan
-        state = read_state(config)
-        state.setdefault("spaces", {}).setdefault(name, {})["clean"] = {"at": tip, "for": s["remote"]}
-        write_state(config, state)
+        with changed(config) as state:
+            _of(state, name)["clean"] = {"at": tip, "for": s["remote"]}
     if halt.door(config):                              # said while it was scanned: it stays owed, and nothing failed
         return "not pushed: the factory is halted"
     why = _hand_over(s["dir"], tip, mine)
@@ -307,11 +328,10 @@ def push(config, name, tip, now):
         done, why = None, "the helper pushed %s, not what was scanned" % done["branch"][:12]
     if done is None:
         return _failed(config, name, tip, why, now)
-    state = read_state(config)
     still = {k: had[k] for k in ("failing", "tip", "tries") if k in had} if done["elsewhere"] else {}          # it goes on failing
-    state.setdefault("spaces", {})[name] = {"remote": s["remote"], "pushed": done["branch"], "at": now, **still,
-                                            "tags": {t: sha for t, sha in dict(known, **mine).items() if t not in done["elsewhere"]}}
-    write_state(config, state)
+    with changed(config) as state:
+        state["spaces"][name] = {"remote": s["remote"], "pushed": done["branch"], "at": now, **still,
+                                 "tags": {t: sha for t, sha in dict(known, **mine).items() if t not in done["elsewhere"]}}
     if done["elsewhere"]:
         return _failed(config, name, tip, "its branch is pushed, but its remote has %s on something else, and nothing is forced: delete the wrong one, "
                        "there or in %s" % (", ".join(done["elsewhere"]), s["dir"]), now)
@@ -348,13 +368,13 @@ def _in_tags(config, name, mine, tip, pushed):
 
 
 def _failed(config, name, tip, why, now, found=False, **more):
-    state = read_state(config)
-    had = state.setdefault("spaces", {}).setdefault(name, {})
-    again = had.get("tip") == tip or had.get("found") and found
-    had.update(more, why=why, found=found, tip=tip, allows=config.spaces[name]["scan_allows"], tried=now, remote_tried=config.spaces[name]["remote"], tries=(had.get("tries") or 0) + 1 if again else 1,
-               failing=had.get("failing") or now)
-    had.pop("begun", None)
-    write_state(config, state)
+    with changed(config) as state:
+        had = _of(state, name)
+        again = had.get("tip") == tip or had.get("found") and found
+        had.update(more, why=why, found=found, tip=tip, allows=config.spaces[name]["scan_allows"], tried=now, remote_tried=config.spaces[name]["remote"],
+                   tries=(had.get("tries") or 0) + 1 if again else 1, failing=had.get("failing") or now)
+        for k in ("begun", "ended"):
+            had.pop(k, None)
     return "not pushed: " + why
 
 
@@ -375,58 +395,52 @@ def _tell(config, name, found):
     return True
 
 
-def _settle(config):
-    """Only with only_one's lock: a try that began and never said how it ended was killed, and has failed. A space that owes nothing now (its branch put back to what was pushed) has no failure to show, and one whose remote is another now, or
-    gone, has none there yet."""
-    for name, had in (read_state(config).get("spaces") or {}).items():
-        if had.get("begun") and name in config.spaces:
-            _failed(config, name, had["begun"]["tip"], "the last try ended before it could say how: see %s" % os.path.join(folder(config), "log"), had["begun"]["at"])
+def _settle(config, name):
+    """Only with only_one's lock: a try that began and never said how it ended was killed, and has failed. A space that owes nothing now (its
+    branch put back to what was pushed) has no failure to show, and one whose remote is another now, or gone, has none there yet."""
+    had = (read_state(config).get("spaces") or {}).get(name) or {}
+    if had.get("begun"):
+        _failed(config, name, had["begun"]["tip"], "the last try ended before it could say how: see %s" % os.path.join(folder(config), "log"), had["begun"]["at"])
     state = read_state(config)
-    owing = {n for n, _, _ in owed(config, state)}
-    over = [n for n, had in (state.get("spaces") or {}).items() if had.get("why") and (
-        n not in owing or had.get("remote_tried") != config.spaces[n]["remote"])]
-    for name in over:
-        state["spaces"][name] = {k: v for k, v in state["spaces"][name].items() if k in ("remote", "pushed", "at", "tags")}
-    if over:
-        write_state(config, state)
+    had = (state.get("spaces") or {}).get(name) or {}
+    if had.get("why") and (had.get("remote_tried") != config.spaces[name]["remote"] or name not in [n for n, _, _ in owed(config, state)]):
+        with changed(config) as state:
+            state["spaces"][name] = {k: v for k, v in _of(state, name).items() if k in ("remote", "pushed", "at", "tags")}
 
 
-def _begins(config, name, what):
-    """Write down that a try begins, or that it is over."""
-    state = read_state(config)
-    had = state.setdefault("spaces", {}).setdefault(name, {})
-    if what or "begun" in had:
-        had.pop("begun", None)
-        had.update({"begun": what} if what else {})
-        write_state(config, state)
-
-
-def work(config, now=None, clock=time.time):
-    """Push each space that is due, one after another. -> [(space, what became of it)]"""
+def work(config, now=None, clock=time.time, only=None):
+    """Push each space that is due, or that one, one after another. -> [(space, what became of it)]"""
     import halt
     out = []
-    with only_one(config) as mine:
-        if not mine:
-            return out
-        _settle(config)
-        for name, tip, _ in due(config, clock() if now is None else now):
-            if halt.door(config):
-                break
+    for name in [only] if only else list(wanted(config)):
+        with only_one(config, name) as mine:
+            if not mine:
+                continue
+            _settle(config, name)
             at = clock() if now is None else now
+            tip = next(([tip] for n, tip, _ in due(config, at) if n == name), None)
+            if tip is None or halt.door(config):
+                continue
+            with changed(config) as state:
+                _of(state, name)["begun"] = {"at": at, "tip": tip[0]}
+            began = time.monotonic()
             try:
-                _begins(config, name, {"at": at, "tip": tip})
-                out.append((name, push(config, name, tip, at)))
+                out.append((name, push(config, name, tip[0], at)))
             except Exception as problem:             # one space's trouble keeps no other from its push, and Health has it
-                out.append((name, _failed(config, name, tip, "%s: %s" % (type(problem).__name__, problem), at)))
-            _begins(config, name, None)
+                out.append((name, _failed(config, name, tip[0], "%s: %s" % (type(problem).__name__, problem), at)))
+            took = time.monotonic() - began
+            with changed(config) as state:
+                _of(state, name).pop("begun", None)
+                if took > FIRST_RETRY / 5:             # a long try: the wait to the next is from its end
+                    _of(state, name)["ended"] = at + took
     return out
 
 
-def start_work(config):
+def start_work(config, name):
     env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
     os.makedirs(folder(config), exist_ok=True)
     with open(os.path.join(folder(config), "log"), "a", encoding="utf-8") as log:
-        RUNNING.append(subprocess.Popen([sys.executable, os.path.abspath(__file__), "work"], stdin=subprocess.DEVNULL, stdout=log,
+        RUNNING.append(subprocess.Popen([sys.executable, os.path.abspath(__file__), "work", name], stdin=subprocess.DEVNULL, stdout=log,
                                         stderr=subprocess.STDOUT, start_new_session=True, env=dict(env, FACTORY_TOML=config.path)))
 
 
@@ -490,24 +504,26 @@ def pushing_pass(config, now, start=None):
     import halt
     import merging
     RUNNING[:] = [p for p in RUNNING if p.poll() is None]
-    with only_one(config) as mine:
-        if mine:
-            _settle(config)
+    for name in config.spaces:
+        with only_one(config, name) as mine:
+            if mine:
+                _settle(config, name)
     state, out = read_state(config), []
     if not wanted(config) and not _kept_back(config):
         if not state.get("said") and os.path.exists(os.path.join(merging.folder(config), "merged.jsonl")):      # once: a factory works with none
             floor.find(config, "push", "no space has a remote (spaces.<name>.remote), so what is merged stays on this machine", now,
                        cause={"kind": "push once", "until": now + 86400})
-            write_state(config, dict(state, said=now))
+            with changed(config) as state:
+                state["said"] = now
         return out
     for which, red, what in lines(config, now, state):
         floor.find(config, "push " + which, what, now, cause={"kind": "push red" if red else "push", "of": which})
-    if not halt.door(config) and due(config, now, state):
-        with only_one(config) as mine:
+    for name, _, _ in due(config, now, state) if not halt.door(config) else ():
+        with only_one(config, name) as mine:
             pass
         if mine:
-            (start or start_work)(config)
-            out.append(("push", "begun"))
+            (start or start_work)(config, name)
+            out.append((name, "its push begun"))
     return out
 
 
@@ -671,15 +687,17 @@ def body(argv, ctx):
 
 def main(argv):
     import versions
-    if argv != ["work"]:
-        print("usage: pushing.py work: the watcher begins it", file=sys.stderr)
+    if len(argv) != 2 or argv[0] != "work":
+        print("usage: pushing.py work <space>: the watcher begins it", file=sys.stderr)
         return 2
     why = versions.in_a_session()
     if why:
         print("pushing.py: refused: %s: the kit pushes" % why, file=sys.stderr)
         return 2
     config = _lib().config()
-    for name, what in work(config):
+    if argv[1] not in wanted(config):
+        return 0
+    for name, what in work(config, only=argv[1]):
         print("%s %s: %s" % (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), name, what), flush=True)
     return 0
 

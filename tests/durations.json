@@ -503,6 +503,7 @@
  "bin:bin/tests/test_v2_0_0_push_helper.py": 9.6,
  "bin:bin/tests/test_v2_0_0_push_key.py": 15.0,
  "bin:bin/tests/test_v2_0_0_push_scan.py": 16.0,
+ "bin:bin/tests/test_v2_0_0_push_tries.py": 12.0,
  "bin:bin/tests/test_v2_0_0_pushing.py": 16.0,
  "bin:bin/tests/test_v2_0_0_spaces.py": 4.1,
  "bin:bin/tests/test_v2_0_0_spec_old_tags.py": 8.6,

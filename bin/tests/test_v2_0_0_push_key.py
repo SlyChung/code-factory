@@ -33,7 +33,7 @@ class TheKey(P.Pushing):
         self.to(self.WEB)
         self.setup()
         self.assertEqual(self.health(), [("push", "nothing is pushed to example.invalid: there is no key for it. The owner runs `factory push key`")])
-        self.assertEqual(self.pushing.pushing_pass(self.config(), NOW, start=lambda c: self.fail("with no key")), [])
+        self.assertEqual(self.pushing.pushing_pass(self.config(), NOW, start=lambda *a: self.fail("with no key")), [])
 
     def key(self, *more, key=KEY):
         out = io.StringIO()
@@ -266,7 +266,7 @@ class TheKey(P.Pushing):
         self.setup()
         self.to(self.WEB)
         self.assertIn("the push helper does not go by what factory.toml says of it yet", self.health()[0][1])
-        self.assertEqual(self.pushing.pushing_pass(self.config(), NOW, start=lambda c: self.fail("not set up")), [])
+        self.assertEqual(self.pushing.pushing_pass(self.config(), NOW, start=lambda *a: self.fail("not set up")), [])
 
 
 if __name__ == "__main__":
