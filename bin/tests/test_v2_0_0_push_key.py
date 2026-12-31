@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+"""v2.0.0 (part 3, K3): what the owner sets up for the pushes: the helper, its key and its sudoers line, and what Health says of them.
+
+    python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_push_key.py'
+"""
+import contextlib
+import datetime
+import io
+import json
+import os
+import sys
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import test_v2_0_0_pushing as P  # noqa: E402
+
+HOUR, KEY, NOW = P.HOUR, P.KEY, P.NOW
+
+
+class TheKey(P.Pushing):
+    WEB = "https://example.invalid/toys/store.git"
+
+    def test_no_remote_is_said_once(self):
+        self.assertEqual(self.health(), [])
+        self.merged({"notes.txt": "two\n"})
+        self.assertEqual([k for k, _ in self.health()], ["push once"])
+        self.assertEqual(self.health(NOW + 25 * HOUR), [])
+        self.assertEqual(self.pushing.work(self.config(), NOW), [])
+
+    def test_no_key(self):
+        self.to(self.WEB)
+        self.setup()
+        self.assertEqual(self.health(), [("push", "nothing is pushed to an https address: there is no key. The owner runs `factory push key`")])
+        self.assertEqual(self.pushing.pushing_pass(self.config(), NOW, start=lambda c: self.fail("with no key")), [])
+
+    def key(self, *more, key=KEY):
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, FACTORY_TOML=self.toml), mock.patch.object(self.pushing.getpass, "getpass", return_value=key), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(out), mock.patch.object(self.pushing.time, "time", return_value=NOW):
+            try:
+                self.pushing.body(["key", *more], None)
+            except Exception as problem:  # noqa: BLE001
+                out.write(str(problem))
+        self.assertNotIn(KEY, out.getvalue())
+        return out.getvalue()
+
+    def day(self, n):
+        return (datetime.datetime.fromtimestamp(NOW, datetime.timezone.utc).date() + datetime.timedelta(days=n)).isoformat()
+
+    def test_one_command_puts_the_key_in_where_only_root_reads_it(self):
+        self.to(self.WEB)
+        said = self.key("--expires", self.day(90))
+        at = os.path.join(self.lib, "push", "toyworks")
+        self.assertIn("installed: the key", said)
+        self.assertEqual(os.stat(os.path.join(at, "key.json")).st_mode & 0o777, 0o600)
+        with open(os.path.join(at, "key.json")) as h:
+            self.assertEqual(json.load(h)["key"], KEY)
+        with open(os.path.join(at, "settings.json")) as h:
+            text = h.read()
+        self.assertNotIn(KEY, text)
+        self.assertEqual(json.loads(text)["key"]["expires"], self.day(90))
+        with open(os.path.join(self.sudoers, "code-factory-fleet-push-toyworks")) as h:
+            self.assertRegex(h.read(), r"^\w+ ALL=\(root\) NOPASSWD: \S+/fleet-push-toyworks \[a-z\]\*\n$")
+        self.assertEqual(self.health(), [])
+        self.assertEqual(self.setup(), [], "again: nothing to change, and the key stays")
+        for root, _, names in os.walk(self.root):
+            for name in names:
+                if (root, name) != (at, "key.json"):
+                    with open(os.path.join(root, name), "rb") as h:
+                        self.assertNotIn(KEY.encode(), h.read(), os.path.join(root, name))
+
+    def test_a_setup_after_the_helper_is_gone_keeps_the_key(self):
+        self.to(self.WEB)
+        self.key("--expires", self.day(90))
+        os.remove(self.config().ops["push_bin"])
+        self.assertTrue(any("helper" in d for d in self.setup()))
+        self.assertEqual(self.health(), [])
+
+    def test_with_no_key_a_folder_is_pushed_and_the_rest_is_no_failure(self):
+        self.to()
+        self.parts(self.WEB)
+        self.setup()
+        self.assertEqual([n for n, _ in self.pushing.work(self.config(), NOW)], ["store"])
+        self.assertEqual([k for k, _ in self.health(NOW + 48 * HOUR)], ["push"])
+
+    def test_a_new_key_is_tried_at_once(self):
+        self.to(self.WEB)
+        self.key("--expires", "never")
+        with mock.patch.object(self.pushing, "through_helper", return_value=(None, "the key expired")):
+            for n in range(5):
+                self.pushing.work(self.config(), NOW + n * HOUR)
+            self.assertEqual(self.pushing.work(self.config(), NOW + 4 * HOUR + 60), [])
+            at = os.path.join(self.lib, "push", "toyworks", "key.json")
+            os.utime(at, (NOW + 4 * HOUR + 30,) * 2)
+            self.assertEqual(len(self.pushing.work(self.config(), NOW + 4 * HOUR + 60)), 1)
+
+    def test_a_helper_that_is_another_factory_s(self):
+        self.to()
+        config = self.config()
+        import fleetkit
+        at = fleetkit.registry_path(config)
+        os.makedirs(os.path.dirname(at), exist_ok=True)
+        entry = dict(fleetkit.registry_entry(config, "v2.0.0", True), root="/srv/other", seal_bin="/usr/local/sbin/fleet-seal-other")
+        with open(at, "w") as h:
+            json.dump({"factories": {"other": entry}}, h)
+        with self.assertRaisesRegex(Exception, "push helper is .* too: set ops.push_bin"):
+            self.setup()
+        with open(at, "w") as h:
+            json.dump({"factories": {"other": dict(entry, push_bin="/x/fleet-push-other")}}, h)
+        self.assertTrue(self.setup())
+        with mock.patch.object(self.pushing, "folder_name", return_value="the-same"), self.assertRaisesRegex(Exception, "key for pushing would be this factory's too"):
+            self.setup()
+
+    def test_a_rehearsal_removed_leaves_nothing_of_it(self):
+        self.to(self.WEB)
+        self.key("--expires", "never")
+        import rehearsal
+        got = rehearsal.machine(self.config(), {"slug": "toyworks", "dispatch_dir": self.lib})
+        self.assertEqual({a[1] for _, a in got if a[0] == "rm"} >= {self.config().ops["push_bin"], os.path.join(self.lib, "push", "toyworks"),
+                                                                  os.path.join(self.sudoers, "code-factory-fleet-push-toyworks")}, True, got)
+
+    def test_a_project_s_name_that_is_no_file_s(self):
+        with open(self.toml) as h:
+            text = h.read()
+        with open(self.toml, "w") as h:
+            h.write(__import__("re").sub(r'(?m)^name = .*$', 'name = "Toy.works"', text, count=1).replace("push_bin", "#push_bin", 1))
+        config = self.config()
+        self.assertEqual((config.ops["push_bin"], os.path.basename(self.pushing.push_dir(config))), ("/usr/local/sbin/fleet-push-toy-works", "toy-works"))
+        with open(self.toml, "w") as h:
+            h.write(text.replace("fleet-push-toyworks", "fleet-push", 1))
+        with self.assertRaisesRegex(Exception, "starts with fleet-push-"):
+            self.config()
+
+    def test_its_last_week_and_its_end(self):
+        self.to(self.WEB)
+        self.key("--expires", self.day(30))
+        self.assertEqual(self.health(NOW + 22 * 24 * HOUR), [])
+        self.assertEqual(self.health(NOW + 23 * 24 * HOUR), [("push", "the key the pushes use ends on %s, in 7 days: `factory push key` with a new one" % self.day(30))])
+        self.assertEqual(self.health(NOW + 30 * 24 * HOUR)[0][0], "push red")
+
+    def test_what_is_no_key_or_no_day(self):
+        self.to(self.WEB)
+        self.assertIn("is over", self.key("--expires", self.day(0)))
+        self.assertIn("YYYY-MM-DD", self.key("--expires", "soon"))
+        self.assertIn("that is no key", self.key("--expires", "never", key="two words"))
+        self.assertFalse(os.path.exists(os.path.join(self.lib, "push")))
+
+    def test_a_sudoers_line_sudo_does_not_take_is_taken_out(self):
+        self.to(self.WEB)
+        open(os.path.join(self.sudoers, "refuse"), "w").close()
+        self.assertIn("sudo does not take the line", self.key("--expires", "never"))
+        self.assertEqual(os.listdir(self.sudoers), ["refuse"])
+        self.assertNotIn("rm", [a[0] for a in self.asked()])
+        self.assertFalse([a for a in self.asked() if a[0] == "install" and a[-1].startswith(self.sudoers)], "never where sudo reads it")
+
+    def test_with_no_remote_left_what_is_root_s_goes(self):
+        self.to(self.WEB)
+        self.key("--expires", "never")
+        self.space("store", "builders", **self.more)
+        self.assertIn("taken away", self.setup()[0])
+        self.assertEqual((os.listdir(self.sudoers), os.path.exists(self.config().ops["push_bin"]), os.listdir(os.path.join(self.lib, "push"))), ([], False, []))
+        with self.assertRaisesRegex(Exception, "no space has a remote"):
+            self.setup()
+
+    def test_remotes_changed_since_are_named(self):
+        self.to()
+        self.setup()
+        self.to(self.WEB)
+        self.assertIn("the push helper does not go by what factory.toml says of it yet", self.health()[0][1])
+        self.assertEqual(self.pushing.pushing_pass(self.config(), NOW, start=lambda c: self.fail("not set up")), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

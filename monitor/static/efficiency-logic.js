@@ -189,9 +189,9 @@
   // v2.0.0 (part 3, K4): by space, what was merged, what came back from its merge and how long the space stood full
   function merges(doc) {
     var rows = ((doc && doc.merges) || {}).spaces || [], none = "\u2014";
-    return { head: ["Space", "Merged", "Sent back: conflict", "Sent back: red suite", "Stuck for it", "Confirmed to merged", "Stood full"],
+    return { head: ["Space", "Merged", "Sent back: conflict", "Sent back: red suite", "Sent back: other", "Stuck for it", "Confirmed to merged", "Stood full"],
       rows: rows.map(function (r) {
-        return [r.space, String(r.merged), String(r.conflicts), String(r.red), String(r.stuck),
+        return [r.space, String(r.merged), String(r.conflicts), String(r.red), String(r.other || 0), String(r.stuck),
           r.took === null || r.took === undefined ? none : Math.round(r.took) + " min", r.full + " h (" + Math.round(100 * r.share) + "%)"]; }) };
   }
   function taskLine(doc) {

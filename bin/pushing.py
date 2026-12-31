@@ -23,6 +23,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -128,13 +129,13 @@ def _lib():
 # ---------------------------------------------------------------- what is owed
 
 def tags(config, repo, tip):
-    """The versions' tags on what the branch holds."""
-    got = copies.git(repo, "for-each-ref", "--format=%(refname:strip=2)", "--merged", tip, "refs/tags/v*")
-    return sorted(t for t in got.stdout.split() if re.match(r"v\d+\.\d+\.\d+\Z", t))
+    """The versions' tags on what the branch holds: {its name: the object it is}."""
+    got = copies.git(repo, "for-each-ref", "--format=%(refname:strip=2) %(objectname)", "--merged", tip, "refs/tags/v*")
+    return {t: sha for t, sha in (line.split() for line in got.stdout.splitlines()) if re.match(r"v\d+\.\d+\.\d+\Z", t)}
 
 
 def owed(config, state=None):
-    """[(space, the branch's commit, its version tags)] of each space the last push did not carry whole."""
+    """[(space, the branch's commit, its version tags, {name: object})] of each space the last push did not carry whole."""
     state, out = read_state(config) if state is None else state, []
     for name, s in wanted(config).items():
         tip = copies.commit(s["dir"], "refs/heads/" + s["branch"])
@@ -218,7 +219,7 @@ def push(config, name, tip, now):
     if before != tip or set(mine) - known:
         try:
             found = [] if before == tip else merging.scan(config, name, s["dir"], before, tip, libraries=False)      # a submodule's own commits go with no push of the space's
-            found += _in_tags(config, name, sorted(set(mine) - known), tip)
+            found += _in_tags(config, name, mine, tip)
         except (merging.Waits, copies.Refused) as problem:
             return _failed(config, name, tip, str(problem), now)
         if found:
@@ -228,10 +229,10 @@ def push(config, name, tip, now):
             if set(said) - told and _tell(config, name, said):
                 told |= set(said)
             return _failed(config, name, tip, why, now, found=True, told=sorted(told))
-    ref = copies.git(s["dir"], "update-ref", "refs/push/scanned", tip)
-    if ref.returncode:
-        return _failed(config, name, tip, "git cannot write in %s: %s" % (s["dir"], ref.stderr.strip()[-200:]), now)
-    done, why = through_helper(config, name)
+    why = _hand_over(s["dir"], tip, mine)
+    done, why = (None, why) if why else through_helper(config, name)
+    if done is not None and done["branch"] != tip:
+        done, why = None, "the helper pushed %s, not what was scanned" % done["branch"][:12]
     if done is None:
         return _failed(config, name, tip, why, now)
     state = read_state(config)
@@ -241,12 +242,22 @@ def push(config, name, tip, now):
     return "pushed %s%s" % (done["branch"][:12], " with " + ", ".join(done["tags"]) if done["tags"] else "")
 
 
-def _in_tags(config, name, new, tip):
+def _hand_over(repo, tip, mine):
+    """Say to the helper what was scanned, and nothing else: refs/push/scanned/branch, and a ref for each tag's object. -> why not, or None"""
+    had = copies.git(repo, "for-each-ref", "--format=%(refname)", "refs/push/").stdout.split()
+    want = dict({"refs/push/scanned/tags/" + t: sha for t, sha in mine.items()}, **{"refs/push/scanned/branch": tip})
+    got = copies.git(repo, "update-ref", "--stdin", input="".join(["delete %s\n" % r for r in had if r not in want] + ["update %s %s\n" % w for w in want.items()]))
+    return "git cannot write in %s: %s" % (repo, got.stderr.strip()[-200:]) if got.returncode else None
+
+
+def _in_tags(config, name, mine, tip):
     """[(place, kind)] of each version tag with a message of its own that holds what must not leave: the tag is pushed whole."""
     import merging
-    where, shapes, out = config.spaces[name]["dir"], merging.shapes_of(config, name, tip) if new else None, []
-    for tag in new:
-        got = copies.raw(where, "cat-file", "tag", "refs/tags/" + tag)       # one with no message is no object of its own, and this says nothing
+    where, shapes, out = config.spaces[name]["dir"], merging.shapes_of(config, name, tip) if mine else None, []
+    for tag, sha in sorted(mine.items()):
+        if "tag/" + tag in config.spaces[name]["scan_allows"]:
+            continue
+        got = copies.raw(where, "cat-file", "tag", sha)       # one with no message is no object of its own, and this says nothing
         if got.returncode == 0 and shapes.search(got.stdout.partition(b"\n\n")[2]):
             out.append(("the message of the tag " + tag, "a key, or a value of one of the factory's secret files"))
     return out
@@ -397,7 +408,7 @@ def setup(config, key=None):
     import fleetkit
     at, want, had = push_dir(config), wanted(config), put_there(config)
     if not want:
-        _lib().refuse("no space has a remote: write spaces.<name>.remote in %s first" % config.path)
+        return _taken_away(config)
     user = getpass.getuser()
     if not re.match(r"[a-z_][a-z0-9_-]*\Z", user) or user == "root":
         _lib().refuse("run it as the user the factory runs as, not as %r" % user)
@@ -418,12 +429,24 @@ def setup(config, key=None):
     line = "%s ALL=(root) NOPASSWD: %s [a-z]*\n" % (user, config.ops["push_bin"])
     rule = sudoers_file(config)
     if subprocess.run(["sudo", "grep", "-qxF", line.strip(), rule], capture_output=True).returncode:
+        with tempfile.NamedTemporaryFile("w", prefix="push-sudoers-") as h:      # looked at before it is where sudo reads it
+            h.write(line)
+            h.flush()
+            if subprocess.run(["sudo", "visudo", "-cf", h.name], capture_output=True).returncode:
+                raise _lib().Failed("sudo does not take the line %r, so it was not put in" % line.strip())
         fleetkit.sudo_install(line, rule, "0440")
-        if subprocess.run(["sudo", "visudo", "-cf", rule], capture_output=True).returncode:
-            _sudo(["rm", "-f", rule])
-            raise _lib().Failed("sudo does not take the line %r, so it was taken out again" % line.strip())
         done.append("the sudoers line %s" % rule)
     return done
+
+
+def _taken_away(config):
+    """No space has a remote any more: what is root's goes, the key first."""
+    at = push_dir(config)
+    there = [p for p in (at, sudoers_file(config), config.ops["push_bin"]) if os.path.lexists(p)]
+    if not there:
+        _lib().refuse("no space has a remote: write spaces.<name>.remote in %s first" % config.path)
+    _sudo(["rm", "-rf", "--"] + there)
+    return ["nothing: no space has a remote, so the key, the helper and its sudoers line are taken away"]
 
 
 def _last_day(said, today):

@@ -182,7 +182,7 @@ and `a_b` are one name).
 | `source` | found | the folders in it its modules are imported from, like `["src"]`; found: `src` where it holds a module, and the top. `[]`: it has none, so a run of its tests counts by its exit code alone |
 | `relies_on` | `[]` | the spaces it relies on. Its suite runs too before an order marked `contract` in one of them is merged |
 | `remote` | none | v2.0.0 (part 3, K3): where the kit pushes its branch and the versions' tags after a merge: `https://github.com/<owner>/<repository>.git`, or a folder's absolute path. After a change, `factory push setup` |
-| `scan_allows` | `[]` | the paths in it the scan before a merge passes over, as `strict` writes them: invented keys in tests, a small sample |
+| `scan_allows` | `[]` | the paths in it the scan before a merge passes over, as `strict` writes them: invented keys in tests, a small sample; for a message that names one, `commit/<its first twelve signs>` or `tag/<name>` |
 | `strict` | `[]` | the paths in it that make an order strict whatever its mark: `["store/", "*.sql"]`. A path ending in `/` is a folder; any other is matched as a file pattern (v22.2; it was `board.strict_paths`, which is refused now; the vault's own are `board.vault_strict`) |
 
 **A bare `factory check` names** each repository in a room's folder with no entry (`space.unlisted`), each space whose

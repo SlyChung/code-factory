@@ -1302,7 +1302,7 @@ file under `docs/build/v2.0.0/`.
 
 - [x] K1, an order's own copy (`bin/copies.py`, `hooks/order_copies.py`, the write fence's COPIES, `bin/tests/test_v2_0_0_copies.py`).
 - [x] K2, the merge (`bin/merging.py`, `method/merging.md`, `bin/tests/test_v2_0_0_merging.py`).
-- [x] K3, the push (`bin/pushing.py`, `bin/fleet-push`, `bin/tests/test_v2_0_0_pushing.py`, `test_v2_0_0_push_helper.py`).
+- [x] K3, the push (`bin/pushing.py`, `bin/fleet-push`, `bin/tests/test_v2_0_0_pushing.py`, `test_v2_0_0_push_key.py`, `test_v2_0_0_push_helper.py`).
 - [x] K4, two at once (`monitor/collector/merge_figures.py`, `bin/tests/test_v2_0_0_two_at_once.py`, `test_v2_0_0_pick_to_push.py`).
 
 ### Part 5, the front desk ([V2.0.0-5-FRONT-DESK.md](v2.0.0/V2.0.0-5-FRONT-DESK.md))

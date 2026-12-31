@@ -4,13 +4,14 @@
 Runs as root, through one sudoers line for its absolute path. Its installed copy is root-owned, mode 0755. It imports nothing from the kit,
 and PUSH_DIR below is filled in when the owner installs it (`factory push setup`); this template refuses every call.
 
-It takes a space's name and nothing else, and pushes what the kit has scanned: the commit at refs/push/scanned in the space, which has to
-be one its branch holds. Where the space is, its branch and its remote are in PUSH_DIR/settings.json, and the key is in
+It takes a space's name and nothing else, and pushes what the kit has scanned: refs/push/scanned/branch in the space, which has to
+be a commit its branch holds, and refs/push/scanned/tags/. Where the space is, its branch and its remote are in PUSH_DIR/settings.json, and the key is in
 PUSH_DIR/key.json: both root's, written by the owner's own commands, never read from factory.toml. An agent runs as the owner's own user, so
 a file that only that user can read would be no wall.
 
 A repository an agent can write is never opened by git as root: its own settings can name a program to run. So git reads the space as the
-user who called, and hands its commits over a pipe to a bare repository here that is root's; the push with the key goes out from there.
+user who called, and hands its commits over a pipe to a bare repository here that is root's; every push goes out from there. A remote that is
+a folder is written the same way round: git's receiving end runs as that user, with his groups, as his own push would.
 Nothing is ever forced and nothing is deleted: a remote that has moved on refuses the push, and that is said.
 Prints one line of JSON. Exit 0 pushed, or nothing to push; 2 refused; 1 the push failed.
 """
@@ -31,6 +32,7 @@ PUSH_DIR = "@PUSH_DIR@"
 SPACE = re.compile(r"[a-z][a-z0-9_-]{0,63}\Z")
 BRANCH = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]*\Z")
 WEB = re.compile(r"https://[A-Za-z0-9.-]+(:[0-9]+)?/[A-Za-z0-9._~/-]+\Z")
+GIVEN = "refs/push/scanned/"
 PLACE = re.compile(r"/[A-Za-z0-9._/-]+\Z")
 FOLDER = re.compile(r"/[^\x00-\x1f\x7f]+\Z")           # a space's own, whatever the owner named it: git is handed it as one word, and quotes it
 VERSION = re.compile(r"refs/tags/v[0-9]+\.[0-9]+\.[0-9]+\Z")
@@ -97,12 +99,22 @@ def surroundings(home, more=None):
                 **(more or {}))
 
 
-def git(args, env, hide=(), user=None):
-    """Run git. user: (uid, gid) it runs as, where it opens what is not root's. -> what it says, or Failed with why."""
-    who = {} if user is None or os.geteuid() != 0 else {"user": user[0], "group": user[1], "extra_groups": []}
+def as_user(program, user, home, own=False):
+    """The command that runs one end of git as the user who called. own: with his own settings, as the end that writes in his folder has."""
+    if os.geteuid() != 0:
+        return "umask 022; " + program
+    setpriv = shutil.which("setpriv", path=PATH)
+    if setpriv is None:
+        raise Failed("setpriv is not installed, so git cannot run as the space's own user")
+    return "umask 022; %s --reuid=%d --regid=%d --init-groups env %sHOME=%s %s" % (
+        setpriv, user[0], user[1], "-u GIT_CONFIG_NOSYSTEM -u GIT_CONFIG_GLOBAL " if own else "", shlex.quote(home), program)
+
+
+def git(args, env, hide=()):
+    """Run git. -> what it says, or Failed with why."""
     try:
         got = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "protocol.ext.allow=never"] + args, env=env, cwd="/", capture_output=True,
-                             stdin=subprocess.DEVNULL, text=True, errors="replace", timeout=SECONDS, **who)
+                             stdin=subprocess.DEVNULL, text=True, errors="replace", timeout=SECONDS)
     except subprocess.TimeoutExpired:
         raise Failed("git %s was stopped after %d minutes" % (args[0], SECONDS // 60))
     except OSError as problem:
@@ -118,25 +130,19 @@ def git(args, env, hide=(), user=None):
 def handed_over(name, folder, branch, user, home):
     """Bring what the space's branch is to be pushed at, and its version tags, into the bare repository here, root's. -> its folder."""
     mirror = os.path.join(PUSH_DIR, "repositories", name + ".git")
-    if not os.path.isdir(mirror):
-        os.makedirs(os.path.dirname(mirror), mode=0o700, exist_ok=True)
-        git(["init", "-q", "--bare", mirror], surroundings(PUSH_DIR))
-    reader = "git-upload-pack"
-    if os.geteuid() == 0:
-        setpriv = shutil.which("setpriv", path=PATH)
-        if setpriv is None:
-            raise Failed("setpriv is not installed, so git cannot read %s as its own user" % folder)
-        reader = "%s --reuid=%d --regid=%d --clear-groups env HOME=%s git-upload-pack" % (setpriv, user[0], user[1], shlex.quote(home))
-    git(["--git-dir", mirror, "fetch", "-q", "--no-tags", "--prune", "--no-write-fetch-head", "--upload-pack", reader, folder,
-         "+refs/push/scanned:refs/push/scanned", "+refs/heads/%s:refs/push/branch" % branch, "+refs/tags/v*:refs/tags/v*"],
-        surroundings(PUSH_DIR))
+    if os.path.lexists(os.path.join(folder, ".git", "shallow")):
+        raise Failed("%s holds its history cut short, which git hands to nobody: `git -C %s fetch --unshallow`" % (folder, shlex.quote(folder)))
+    os.makedirs(os.path.dirname(mirror), mode=0o700, exist_ok=True)
+    git(["init", "-q", "--bare", mirror], surroundings(PUSH_DIR))                  # again each time: one half made is put right
+    git(["--git-dir", mirror, "fetch", "-q", "--no-tags", "--prune", "--no-write-fetch-head", "--upload-pack", as_user("git-upload-pack", user, home), folder,
+         "+%s*:%s*" % (GIVEN, GIVEN), "+refs/heads/%s:refs/push/branch" % branch], surroundings(PUSH_DIR))
     return mirror
 
 
 def push(name, settings, key, user, home, today):
     """-> {"space", "branch": the commit pushed, "tags": those pushed now}"""
     folder, branch, remote = the_space(settings, name)
-    env, hide, who = surroundings(PUSH_DIR), (), None
+    env, hide, reads, writes = surroundings(PUSH_DIR), (), [], []
     if WEB.match(remote):
         token, expires = (key or {}).get("key"), (key or {}).get("expires")
         if not token:
@@ -148,20 +154,19 @@ def push(name, settings, key, user, home, today):
         env.update(GIT_CONFIG_COUNT="3", GIT_CONFIG_KEY_0="http.%s.extraHeader" % re.match(r"https://[^/]+/", remote).group(0),
                    GIT_CONFIG_VALUE_0="Authorization: Basic " + secret, GIT_CONFIG_KEY_1="http.followRedirects", GIT_CONFIG_VALUE_1="false",
                    GIT_CONFIG_KEY_2="credential.helper", GIT_CONFIG_VALUE_2="")
-    mirror, now = handed_over(name, folder, branch, user, home), "refs/push/branch"
-    if not WEB.match(remote):                          # a folder: no key is needed, so the user's own hands do it
-        mirror, now, who, env = os.path.join(folder, ".git"), "refs/heads/" + branch, user, surroundings(home)
-    said = ["--git-dir", mirror]
-    tip = git(said + ["rev-parse", "--verify", "refs/push/scanned^{commit}"], env, hide, who).strip()
-    if git(said + ["rev-list", "--max-count=1", tip, "^" + now], env, hide, who).strip():
+    else:
+        reads, writes = ["--upload-pack", as_user("git-upload-pack", user, home, True)], ["--receive-pack", as_user("git-receive-pack", user, home, True)]
+    said = ["--git-dir", handed_over(name, folder, branch, user, home)]
+    tip = git(said + ["rev-parse", "--verify", GIVEN + "branch^{commit}"], env, hide).strip()
+    if git(said + ["rev-list", "--max-count=1", tip, "^refs/push/branch"], env, hide).strip():
         raise Failed("the branch %s holds the scanned commit %s no more" % (branch, tip[:12]))
-    there = dict(reversed(line.split("\t", 1)) for line in git(said + ["ls-remote", "--heads", "--tags", remote], env, hide, who).splitlines() if "\t" in line)
+    there = dict(reversed(line.split("\t", 1)) for line in git(said + ["ls-remote", "--heads", "--tags"] + reads + [remote], env, hide).splitlines() if "\t" in line)
     if there.get("refs/heads/" + branch) != tip:
-        git(said + ["push", "-q", "--no-follow-tags", "--no-verify", remote, "%s:refs/heads/%s" % (tip, branch)], env, hide, who)
-    mine = git(said + ["for-each-ref", "--format=%(refname)", "--merged", tip, "refs/tags"], env, hide, who).split()
-    tags = [t for t in mine if VERSION.match(t) and t not in there]
+        git(said + ["push", "-q", "--no-follow-tags", "--no-verify"] + writes + [remote, "%s:refs/heads/%s" % (tip, branch)], env, hide)
+    mine = git(said + ["for-each-ref", "--format=%(refname)", "--merged", tip, GIVEN + "tags"], env, hide).split()
+    tags = [t for t in ("refs/" + m[len(GIVEN):] for m in mine) if VERSION.match(t) and t not in there]
     if tags:
-        git(said + ["push", "-q", "--no-verify", remote] + ["%s:%s" % (t, t) for t in tags], env, hide, who)
+        git(said + ["push", "-q", "--no-verify"] + writes + [remote] + ["%s%s:%s" % (GIVEN, t[len("refs/"):], t) for t in tags], env, hide)
     return {"space": name, "branch": tip, "tags": [t[len("refs/tags/"):] for t in tags]}
 
 

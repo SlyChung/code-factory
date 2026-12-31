@@ -260,3 +260,9 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   root's own account, takes a space's folder of any name, and keeps no ref named after a branch. Two projects whose names differ in their signs
   alone never share a key, and a rehearsal removed takes its helper, its sudoers line and its key with it. 8 new tests and 2 longer, all failed on
   the code before.
+- 2026-12-31, K3 and K4, review 3: ten findings, fixed, most by one simpler rule: the kit writes what it scanned as refs of its own
+  (`refs/push/scanned/`, the branch and each tag's object), and the helper sends those from root's repository, to a folder as to an address, so no
+  setting of the space's is obeyed. The far end in a folder runs as the owner, with his groups and an ordinary file mode. A message can be allowed by its
+  name (`commit/...`, `tag/...`); the sudoers line is looked at before it is put in; with no remote left, `factory push setup` takes the key, the helper
+  and the line away; Efficiency counts what came back for any other reason. Tried once as real root, with a remote only a group may write. 6 new tests and
+  3 longer, all failed on the code before. The owner's setup has a test file of its own.

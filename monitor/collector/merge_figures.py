@@ -1,9 +1,9 @@
 """v2.0.0 (part 3, K4): the Efficiency screen's merges by space, from the record bin/merging.py keeps (<tools_dir>/merging/figures.jsonl):
 whether two orders at once is right for a space.
 
-  {since, spaces: [{space, merged, conflicts, red, stuck, took, full, share}]}
+  {since, spaces: [{space, merged, conflicts, red, other, stuck, took, full, share}]}
 
-conflicts, red: orders sent back from their merge, by what sent them; stuck: those that were stuck for it. took: the middle order's minutes
+conflicts, red, other: orders sent back from their merge, by what sent them; stuck: those that were stuck for it. took: the middle order's minutes
 from confirmed to merged, null where none was. full: the hours the space held as many orders as it takes, a halt's time left out; share: of
 the window's. Counts and times only. Standard library only.
 """
@@ -31,7 +31,8 @@ def figures(lines, now, halts=(), frm=None, to=None):
                     full += halt_source.waited(halts, a, b) if halts else b - a
                 since = None
         out.append({"space": space, "merged": len(done), "conflicts": sum(l.get("kind") == "conflict" for l in back),
-                    "red": sum(l.get("kind") == "suite" for l in back), "stuck": sum(bool(l.get("stuck")) for l in back),
+                    "red": sum(l.get("kind") == "suite" for l in back),
+                    "other": sum(l.get("kind") not in ("conflict", "suite") for l in back), "stuck": sum(bool(l.get("stuck")) for l in back),
                     "took": round(statistics.median(took) / 60.0, 1) if took else None, "full": round(full / 3600.0, 1),
                     "share": round(full / (hi - lo), 3) if hi > lo else 0.0})
     return {"since": min((l["t"] for l in lines), default=None), "spaces": out}

@@ -110,7 +110,8 @@ merge trigger is on it from the next `factory apply kit`.
 - **A space's own folder is the kit's to write:** keep it on its branch with nothing uncommitted, or its merges wait and Health says so.
   A change of yours: commit it there, on its branch; the next merge takes it in, and the inspector gets a merge order for it.
 - **A space needs `spaces.<name>.test`.** With none its merges wait.
-- **When the scan stops an order,** the letter to the vault says the place and the kind. `spaces.<name>.scan_allows` passes a path over;
+- **When the scan stops an order,** the letter to the vault says the place and the kind. `spaces.<name>.scan_allows` passes a path over
+  (a message: `commit/<its number in the letter>`);
   `factory board free <wo>` gives the order back to its room.
 
 ## The push, and its key

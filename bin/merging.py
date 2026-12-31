@@ -280,6 +280,8 @@ def _scan_in(where, before, after, since, shapes, allows, top, libraries=True):
 
     out = []
     for sha in copies.git(where, "rev-list", after, "--not", *since).stdout.split():
+        if "commit/" + sha[:12] in allows:
+            continue
         text = _cat(where, "commit", sha, stdin=subprocess.DEVNULL).partition(b"\n\n")[2]           # what it says, not whose it is
         if shapes.search(text):
             out.append(("the message of commit %s%s" % (sha[:12], " in " + top.rstrip("/") if top else ""), "a key, or a value of one of the factory's secret files"))

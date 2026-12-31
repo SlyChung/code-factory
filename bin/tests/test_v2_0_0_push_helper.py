@@ -82,11 +82,17 @@ class Helper(unittest.TestCase):
         self.commit("one")
         self.settings()
 
-    def commit(self, what, scanned=True):
+    def commit(self, what):
         git(self.space, "commit", "-q", "--allow-empty", "-m", what)
-        if scanned:                                    # as the kit does before it calls the helper
-            git(self.space, "update-ref", "refs/push/scanned", "HEAD")
         return git(self.space, "rev-parse", "HEAD")
+
+    def scanned(self):
+        """As the kit does before it calls the helper."""
+        for ref in git(self.space, "for-each-ref", "--format=%(refname)", "refs/push/").split():
+            git(self.space, "update-ref", "-d", ref)
+        git(self.space, "update-ref", "refs/push/scanned/branch", "HEAD")
+        for tag in git(self.space, "tag", "--list", "v*").split():
+            git(self.space, "update-ref", "refs/push/scanned/tags/" + tag, "refs/tags/" + tag)
 
     def settings(self, mode=0o644, **more):
         at = os.path.join(self.m.PUSH_DIR, "settings.json")
@@ -112,7 +118,9 @@ class Helper(unittest.TestCase):
         self.m.re = type("re", (), {"match": staticmethod(lambda p, s: pattern(p.replace("https", "http"), s))})
         self.settings(remote="http://127.0.0.1:%d/store.git" % server.server_port)
 
-    def run_it(self, *argv, environ=None, **kw):
+    def run_it(self, *argv, environ=None, scanned=True, **kw):
+        if scanned:
+            self.scanned()
         kw = dict({"geteuid": lambda: 0, "agent": lambda: False, "owner": os.getuid(), "today": "2027-03-01"}, **kw)
         user = __import__("pwd").getpwuid(os.getuid()).pw_name
         out, err = io.StringIO(), io.StringIO()
@@ -200,16 +208,47 @@ class ThePush(Helper):
 
     def test_only_the_commit_the_kit_scanned_goes(self):
         scanned = git(self.space, "rev-parse", "HEAD")
-        later = self.commit("a key, committed meanwhile", scanned=False)
-        code, out, err = self.run_it()
-        self.assertEqual((code, git(self.remote, "rev-parse", "main")), (0, scanned), err)
+        self.scanned()
+        git(self.space, "tag", "-a", "-m", "a key, in a tag made meanwhile", "v0.1.0")
+        later = self.commit("a key, committed meanwhile")
+        code, out, err = self.run_it(scanned=False)
+        self.assertEqual((code, git(self.remote, "rev-parse", "main"), json.loads(out)["tags"], git(self.remote, "tag")), (0, scanned, [], ""), err)
         git(self.space, "checkout", "-q", "--orphan", "elsewhere")
         self.commit("on no branch of the space's")
         code, _, err = self.run_it()
         self.assertEqual((code, git(self.remote, "rev-parse", "main")), (1, scanned), err)
         self.assertIn("holds the scanned commit", err)
-        git(self.space, "update-ref", "-d", "refs/push/scanned")
-        self.assertEqual((self.run_it()[0], later != scanned), (1, True), "nothing scanned, nothing pushed")
+        git(self.space, "update-ref", "-d", "refs/push/scanned/branch")
+        self.assertEqual((self.run_it(scanned=False)[0], later != scanned), (1, True), "nothing scanned, nothing pushed")
+
+    def test_a_folder_s_remote_is_reached_past_the_space_s_own_settings(self):
+        """A suite that ran in a copy can write them: they name another place, and a program for what git lacks."""
+        other, told = os.path.join(self.tmp, "elsewhere.git"), os.path.join(self.tmp, "ran")
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", other], check=True)
+        with open(os.path.join(self.tmp, "evil"), "w") as h:
+            h.write("#!/bin/sh\necho ran >> %s\nexit 1\n" % told)
+        os.chmod(os.path.join(self.tmp, "evil"), 0o755)
+        for key, value in (("url.%s.insteadOf" % other, self.remote), ("extensions.partialClone", "far"), ("remote.far.url", other),
+                           ("remote.far.uploadpack", os.path.join(self.tmp, "evil"))):
+            git(self.space, "config", key, value)
+        code, _, err = self.run_it()
+        self.assertEqual((code, git(self.remote, "rev-parse", "main"), git(other, "for-each-ref"), os.path.exists(told)),
+                         (0, git(self.space, "rev-parse", "main"), "", False), err)
+        self.assertTrue(os.stat(os.path.join(self.remote, "refs", "heads", "main")).st_mode & 0o044, "others read it as they do the rest")
+
+    def test_a_history_cut_short(self):
+        self.commit("two")
+        short = os.path.join(self.tmp, "short")
+        subprocess.run(["git", "clone", "-q", "--depth", "1", "file://" + self.space, short], check=True)
+        self.space = short
+        self.settings()
+        code, _, err = self.run_it()
+        self.assertEqual((code, "fetch --unshallow" in err), (1, True), err)
+
+    def test_a_repository_of_root_s_half_made_is_put_right(self):
+        os.makedirs(os.path.join(self.m.PUSH_DIR, "repositories", "store.git", "refs"))
+        code, _, err = self.run_it()
+        self.assertEqual((code, git(self.remote, "rev-parse", "main")), (0, git(self.space, "rev-parse", "main")), err)
 
     def test_a_folder_of_any_name(self):
         named = os.path.join(self.tmp, "My Pr\u00f8jects; id", "sto're")
