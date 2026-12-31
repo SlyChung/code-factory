@@ -208,3 +208,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31, K1 and K2, review 49: three findings, fixed. What another user's files in a copy keep git from cleaning is in the space's stash once,
   not again at each pass; such a copy is set aside whole, only its commits kept first. The branch's clone has the settings files the order's copy
   was given, no others. 3 tests failed on the code before.
+- 2026-12-31, K1 and K2, review 50: five findings, fixed. A repository of its own that nobody committed keeps a copy from being taken away: git stashes
+  none and says nothing. Each commit kept from a copy has a ref of its own, `refs/copies/<order>/<commit>`. Files hidden from git are shown in a
+  submodule too. What a copy's settings files hold is noted before the scan, so one clean, with no exception, does for the scan and the suites. The
+  branch's clone has what the branch itself ignores too, so an order that stops ignoring a settings file is told so. 5 tests failed on the code before.

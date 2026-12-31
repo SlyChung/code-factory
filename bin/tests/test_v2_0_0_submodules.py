@@ -68,7 +68,27 @@ class Submodules(WithOne):
         os.remove(at + "/lib/three.txt")
         self.copies.tidy(self.config(), self.board.load(self.vault))
         self.assertFalse(os.path.exists(at))
-        self.assertEqual(git(self.repo + "/lib", "rev-parse", "refs/copies/" + oid), two)
+        self.assertEqual(git(self.repo + "/lib", "rev-parse", "refs/copies/%s/%s" % (oid, two)), two)
+
+    def test_a_commit_of_it_kept_before_and_made_again(self):
+        oid = self.picked()
+        lib = os.path.join(self.at(oid), "lib")
+        kept = [self.bump(oid)]
+        self.copies.keep_commits(self.at(oid), oid, self.repo)
+        git(lib, "commit", "-q", "--amend", "-m", "another")
+        kept.append(git(lib, "rev-parse", "HEAD"))
+        self.copies.keep_commits(self.at(oid), oid, self.repo)
+        for sha in kept:
+            self.assertEqual(git(self.repo + "/lib", "rev-parse", "refs/copies/%s/%s" % (oid, sha)), sha)
+
+    def test_what_git_was_told_to_say_nothing_of_in_it(self):
+        oid = self.picked()
+        git(self.at(oid) + "/lib", "update-index", "--skip-worktree", "one.txt")
+        self.write(self.at(oid), {"lib/one.txt": "mine\n", "notes.txt": "two\n"})
+        git(self.at(oid), "commit", "-qm", "x", "notes.txt")
+        self.refused("lib", "done", oid, "--commit", git(self.at(oid), "rev-parse", "HEAD"))
+        with self.assertRaises(self.copies.Refused):
+            self.copies.keep(self.at(oid), oid, self.repo)
 
     def test_it_is_clean_too_before_the_suite_and_after(self):
         self.space("store", "builders", test="test ! -e lib/built && echo x > lib/left && grep -qx one notes.txt")

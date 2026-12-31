@@ -78,6 +78,16 @@ class Settings(Space):
         self.confirmed(a, {"notes.txt": "two\n"})
         self.assertIn("without this order either", dict(self.merge())[a])
 
+    def test_an_order_that_ignores_it_no_more(self):
+        self.write(self.repo, {".gitignore": ".env\n"})
+        self.commit(self.repo, "what is ignored")
+        self.write(self.repo, {".env": "PORT=1\n"})
+        self.space("store", "builders", test="test -e .env && " + TESTED)
+        a = self.picked()
+        os.remove(self.at(a) + "/.env")
+        self.confirmed(a, {".gitignore": "x\n"})
+        self.assertIn("sent back: ", dict(self.merge())[a])
+
     def test_a_red_branch_blames_no_order(self):
         """One rule: where the branch fails without the order, it waits, whatever either run says."""
         self.space("store", "builders", test="echo FAILED $(ls broken own 2>/dev/null); test ! -e broken -a ! -e own && " + TESTED)
@@ -107,6 +117,25 @@ class AnothersFiles(Space):
         aside = glob.glob(self.at(a) + ".broken-*")
         self.assertEqual(len(aside), 1)
         self.copies.opened(aside[0])
+
+    def test_a_settings_file_among_them(self):
+        self.write(self.repo, {".gitignore": "run\n"})
+        self.commit(self.repo, "what is ignored")
+        a = self.picked()
+        self.confirmed(a, {"notes.txt": "two\n"})
+        self.write(self.at(a), {"run/.env": "A=1\n"})
+        os.chmod(self.at(a) + "/run", 0o500)
+        with mock.patch.object(self.copies, "opened"):
+            self.assertEqual(self.merge(), [(a, "merged")])
+        self.copies.opened(os.path.dirname(self.at(a)))
+
+    def test_a_repository_in_a_copy_is_no_stash_s(self):
+        oid = self.picked()
+        self.write(self.at(oid), {"tool/a.txt": "1\n", "b.txt": "1\n"})
+        git(self.at(oid) + "/tool", "init", "-q")
+        with self.assertRaisesRegex(self.copies.Refused, "tool/ in the copy"):
+            self.copies.keep(self.at(oid), oid, self.repo)
+        self.assertEqual(git(self.repo, "stash", "list"), "")
 
     def test_they_are_stashed_once(self):
         self.space("store", "builders", test="mkdir out && echo 1 >out/x && chmod 500 out && " + TESTED)

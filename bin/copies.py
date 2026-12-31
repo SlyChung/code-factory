@@ -121,11 +121,12 @@ def dirty(folder, *more):
 
 def unhide(folder):
     """A file marked so that git says nothing of what is changed in it (update-index --skip-worktree, --assume-unchanged) is marked no more: a copy
-    is what git says it is."""
-    marked = [line[2:] for line in git(folder, "ls-files", "-vz").stdout.split("\0") if line[:1] == "S" or line[:1].islower()]
-    for n in range(0, len(marked), 500):
-        for flag in ("--no-skip-worktree", "--no-assume-unchanged"):
-            git(folder, "update-index", flag, "--", *marked[n:n + 500])
+    is what git says it is, and each submodule in it."""
+    for at in [folder] + list(submodule_folders(folder)):
+        marked = [line[2:] for line in git(at, "ls-files", "-vz").stdout.split("\0") if line[:1] == "S" or line[:1].islower()]
+        for n in range(0, len(marked), 500):
+            for flag in ("--no-skip-worktree", "--no-assume-unchanged"):
+                git(at, "update-index", flag, "--", *marked[n:n + 500])
 
 
 def opened(folder):
@@ -411,6 +412,9 @@ def _add(s, folder, c):
     bring_env(s["dir"], folder, ignored=True)
 
 
+KEPT = "refs/copies/%s"                               # what copies held on no branch, each commit by itself: a later one may not come from it
+
+
 def keep_commits(folder, name, space):
     """What was committed in a copy and only it holds is kept in the space. -> what is said of it, or None: nothing."""
     for lib in submodule_folders(folder):       # its own store goes with the copy
@@ -418,24 +422,28 @@ def keep_commits(folder, name, space):
         if commit(lib) and not git(lib, "for-each-ref", "--contains", "HEAD", "refs/remotes").stdout.strip():
             there = os.path.join(space, path)
             if not os.path.exists(os.path.join(there, ".git")) or git(there, "-c", "protocol.file.allow=always", "fetch", "-q", lib,
-                                                                      "HEAD:refs/copies/" + name).returncode:
+                                                                      "HEAD:%s/%s" % (KEPT % name, commit(lib))).returncode:
                 raise Refused("%s, a submodule in the copy of %s, holds a commit that is nowhere else, so the folder stays" % (lib, name))
     if commit(folder) and not git(folder, "for-each-ref", "--contains", "HEAD", "refs/heads", "refs/copies").stdout.strip():         # on no branch: nothing else would hold it
-        if git(folder, "update-ref", "refs/copies/" + name, "HEAD").returncode:
+        at = "%s/%s" % (KEPT % name, commit(folder))
+        if git(folder, "update-ref", at, "HEAD").returncode:
             raise Refused("the copy of %s holds commits that are on no branch and could not be kept, so the folder stays" % name)
-        return "commits it held on no branch are at refs/copies/%s" % name
+        return "commits it held on no branch are at %s" % at
 
 
 def keep(folder, name, space):
     """What a copy holds that nobody committed, into the space's stash, so that the folder may go. -> what is said of it, or None: nothing."""
     opened(folder)
+    unhide(folder)
     for lib in submodule_folders(folder):
         if dirty(lib):
             raise Refused("%s, a submodule in the copy of %s, holds what is not committed, so the folder stays" % (lib, name))
     loose = keep_commits(folder, name, space)
-    unhide(folder)
     if not dirty(folder, "--ignore-submodules=all"):
         return loose
+    own = [n for n in git(folder, "ls-files", "--others", "--exclude-standard", "-z").stdout.split("\0") if n.endswith("/")]
+    if own:                                      # git stashes none, and says nothing of it
+        raise Refused("%s in the copy of %s is a repository of its own that nobody committed, so the folder stays" % (own[0], name))
     was = commit(folder, "refs/stash")
     got = git(folder, *ME, "stash", "push", "-q", "--include-untracked", "-m", "factory: left in the copy of %s" % name)
     if commit(folder, "refs/stash") == was:      # else it is all in there, though git could not take away another user's files (a container's)

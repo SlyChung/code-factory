@@ -377,8 +377,7 @@ def _undo_half(config, space):
 
 
 def _copy_at(config, o, commit):
-    """The order's copy at that commit, as _put_at. A file of secrets stays: the scan looks for what it holds."""
-    import outgoing
+    """The order's copy at that commit, as _put_at."""
     c, s = o["copy"], config.spaces[o["copy"]["space"]]
     at = copies.path(config, o)
     with copies.lock(config):
@@ -389,8 +388,9 @@ def _copy_at(config, o, commit):
                 copies._add(s, at, c)
             except copies.Refused as problem:
                 raise WaitsAlone(str(problem)) from None
+    copies.note_env(config, c["name"], at)
     try:
-        _put_at(config, o, at, commit, outgoing.ENV_FILES)
+        _put_at(config, o, at, commit)
     except NotPut as problem:                         # another user's file in it, say (a run as root, a container): it is set aside, and made again
         if len(glob.glob(glob.escape(at) + ".broken-*")) >= MOST_ASIDE:
             raise
@@ -401,31 +401,30 @@ def _copy_at(config, o, commit):
                 copies._add(s, at, c)
         except (copies.Refused, OSError) as also:
             raise WaitsAlone("%s; and it could not be made again: %s" % (problem, also)) from None
-        _put_at(config, o, at, commit, outgoing.ENV_FILES)
+        _put_at(config, o, at, commit)
     return at
 
 
-def _put_at(config, o, at, commit, kept=()):
-    """A copy at that commit, on no branch, and as a fresh one would be: what git ignores is gone too, but the files so named, or the space's
-    branch could lack what only this copy has."""
+def _put_at(config, o, at, commit):
+    """A copy at that commit, on no branch, and as a fresh one would be: what git ignores is gone too, or the space's branch could lack
+    what only this copy has. What its settings files held is noted before (copies.note_env)."""
     c = o["copy"]
     free = _no_lock(at)                               # of a merge or a suite that was killed: nobody else writes here now
     copies.unhide(at)
     copies.opened(at)
-    for args in (("merge", "--abort"), ("checkout", "-q", "-f", "--detach", commit), ("clean", "-qffdx", *("--exclude=" + n for n in kept))):
+    for args in (("merge", "--abort"), ("checkout", "-q", "-f", "--detach", commit), ("clean", "-qffdx")):
         got = copies.git(at, *args)
         if got.returncode and args[0] != "merge":
             raise (NotPut if free else WaitsAlone)("the copy of %s cannot be put at %s: %s" % (o["id"], commit[:12], " ".join(got.stderr.split())[:200]))
-    _clean_submodules(at, "-qffdx", kept)
+    _clean_submodules(at, "-qffdx")
     _its_submodules(c["space"], at, config.spaces[c["space"]]["dir"], WaitsAlone)
 
 
-def _clean_submodules(at, how, kept=()):
+def _clean_submodules(at, how):
     """git cleans a work tree and never the submodules in it."""
     for lib in copies.submodule_folders(at):
-        copies.unhide(lib)
         copies.git(lib, "reset", "-q", "--hard")
-        copies.git(lib, "clean", how, *("--exclude=" + n for n in kept))
+        copies.git(lib, "clean", how)
 
 
 PENDING = "pending-requirements.txt"                  # testing/factory_req.py's list: every tests order adds to it, every code order takes from it
@@ -572,14 +571,13 @@ def _suites(config, space, o, at, tip):
         was = os.path.join(tmp, "before", space)
         _clone(space, s["dir"], s["branch"], was, tip)
         copies.bring_env(s["dir"], was, only=settings)
+        copies.bring_env(s["dir"], was, ignored=True)          # and what the branch ignores and the order no more
         try:
             return was, one(space, was, ())
         except Waits as problem:
             return was, problem
 
-    copies.note_env(config, c["name"], at)
-    try:
-        _put_at(config, o, at, copies.commit(at))    # as a new copy is: nothing git does not hold but the settings files of the space's own folder, as they are now
+    try:                                             # in the copy is nothing git does not hold (_copy_at), but the settings files of the space's own folder as they are now
         settings = copies.bring_env(s["dir"], at, ignored=True)
         red, why = False, one(space, at, ())
         if why:

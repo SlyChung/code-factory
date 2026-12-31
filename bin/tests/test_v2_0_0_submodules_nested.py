@@ -42,7 +42,7 @@ class Nested(WithOne):
         self.commit(self.at(a) + "/lib")
         self.commit(self.at(a))
         self.copies.keep(self.at(a), a, self.repo)
-        self.assertEqual(git(self.repo + "/lib/nest", "rev-parse", "refs/copies/" + a), two)
+        self.assertEqual(git(self.repo + "/lib/nest", "rev-parse", "refs/copies/%s/%s" % (a, two)), two)
 
     def test_it_is_where_the_commit_has_it_whatever_the_settings_say(self):
         first = git(self.lib, "rev-parse", "HEAD")
