@@ -68,8 +68,8 @@ SEED = [
     ["add", "requirement", "t2", "gadgets.total(parts) returns the sum of the parts' prices, 0 for an empty list."],
 ]
 ORDERS = [                           # each is two orders, its tests and then its code (v19.2, K4)
-    ("t1", "light-parts", "--covers", "t1-r1", "--text", "widgets.lighter_than, in widgets/widgets.py."),
-    ("t2", "price-totals", "--covers", "t2-r1", "--text", "gadgets.total, in gadgets/gadgets.py."),
+    ("t1", "light-parts", "--covers", "t1-r1", "--text", "The parts lighter than a weight."),
+    ("t2", "price-totals", "--covers", "t2-r1", "--text", "One price for the whole list."),
 ]
 
 ROWS = (
