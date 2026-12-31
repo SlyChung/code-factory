@@ -258,10 +258,11 @@ def closed(rec, done, got):
 
 
 def followed(vault, rec, items):
-    """The files that change with it where a task that takes one up leaves its list, or is closed with no order, by this write (board._save, _save_many): the page says
+    """The files that change with it where a task that takes one up leaves its list, or changes its state, by this write (board._save, _save_many): the page says
     where the item went, and what a dropped one held is judged by its tests. {} else."""
     now = {i["id"]: i for kind, i in items if kind == "tasks"}
-    if not any(i.get("takes_up") and (i.get("left") or ended(rec, i)) for i in now.values()):
+    state = lambda i: (i.get("front") or {}).get("state")          # noqa: E731
+    if not any(i.get("takes_up") and (i.get("left") or state(i) != state(rec.tasks.get(t) or {})) for t, i in now.items()):
         return {}
     done = before(vault)
     if not done:

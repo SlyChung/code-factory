@@ -678,6 +678,7 @@ class WhatIsSorted(Base):
                 got, pile = self.pile(tasks=self.BUILT["tasks"] + [dict(third, front=dict(third["front"], state=state))], more=self.BUILT["more"] + more)
                 r = got.requirements["clock-store-r1"]
                 self.assertIn(want, r.get("why") or r["state"])
+                self.assertEqual(r.get("changed"), {"planned": "a change of the spec waits to be built"}.get(state, r.get("why")), "beside the task about it too")
                 self.assertEqual(list(pile), {"proven": [], "says otherwise": ["clock-t3", "clock-store"]}.get(want, ["clock-store"]))
                 self.assertEqual([v["task"] for v in got.vault if "in a callout" in v["why"]], ["clock-t3"] if state == "done" else [])
                 self.assertNotIn("waits", got.requirements["clock-store-r2"] if state == "done" else {})

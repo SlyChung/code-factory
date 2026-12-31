@@ -534,9 +534,10 @@ def taken_in(vault, rid, now=None):
 
 
 def left_all(rec, got):
-    """Whether each task that lists a requirement has left the board, none built it and none is to: it stands as it did before them
+    """Whether each task that lists a requirement has left the board, or was closed with no order: none built it and none is to, so it stands as it did before them
     (taken_in). One moved is still to be built, by the task it went to."""
     import closing
+    import sorting
     st = closing.of(rec)
 
     def over(t):
@@ -544,7 +545,7 @@ def left_all(rec, got):
         while t not in seen and (rec.tasks.get(t) or {}).get("left"):
             seen.add(t)
             t = rec.tasks[t]["left"].get("to")
-        return not t or bool(seen) and st.done(t)
+        return not t or bool(seen) and st.done(t) or t in rec.tasks and sorting.ended(rec, rec.tasks[t]) is not None
     return got["state"] == "not proven" and not got["open"] and all(over(t) for t in got["tasks"])
 
 

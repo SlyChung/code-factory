@@ -463,3 +463,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31 part 6, K3 and K4 together, review 5: 4 findings, all fixed, 5 tests failing on the code before. A suite sorted once is asked of again only where its run ends another way, not where its last lines
   differ; a change closed frees its requirements as an older task does; an item whose task was closed with no order is shown as closed; the vault has one letter of what only it can settle, and
   `factory board before` lists it.
+- 2026-12-31 part 6, K3 and K4 together, review 6: 4 findings, all fixed, 4 tests failing on the code before. One rule for what a closed item leaves: a requirement is proven by its tests here only where the spec
+  keeps no unbuilt change of it, and else is on the list by itself if the older factory had it proven, a test here says why not, or its change went with the task; a task closed with no order proves and
+  disproves nothing; a task taken up again is shown so.

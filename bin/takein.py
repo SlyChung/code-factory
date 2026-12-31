@@ -622,21 +622,28 @@ class Intake:
                 entry["why"] = "%s says otherwise" % ", ".join(self.touched[rid]) if rid in self.touched else "; ".join(bad) or (
                     "a change that is built took it out" if rid in folded and self.spec[rid].how == "removed" else NO_TEST)
                 entry["open"] = self.touched.get(rid, [])
+                if change:                                 # said also where an unfinished task is about it: its tests are of the words before
+                    entry["changed"] = "its words were changed by hand, in no commit" if rid in self.reworded else (
+                        "%s built a change of it, and nothing proves the new words" % ", ".join(folded[rid])) if unproven else "a change of the spec waits to be built"
+                if good and not bad and not change:
+                    entry["had"] = True                    # proven there, but for the task that names it
             if proven and all(o in checked for o, _, _ in good):
                 entry["check"] = True                                  # by the vault's own check: no test carries its tag
             if change and rid not in self.touched:
-                entry["why"], entry["waits"] = "its words were changed by hand, in no commit" if rid in self.reworded else (
-                    "%s built a change of it, and nothing proves the new words" % ", ".join(folded[rid])) if unproven else "a change of the spec waits to be built", True
+                entry["why"], entry["waits"] = entry["changed"], True
                 waits.setdefault(re.sub(r"-r[0-9]+$", "", rid), []).append(rid)
             elif rid not in self.touched and any(row.get("result") in OWED and over for _, _, row, over in got):
                 self.pile.append(requirement_item(rid, entry["why"]))
             self.requirements[rid] = entry
         for (page, block), state in self.sections.items():       # one whose change is prose: it says of no requirement what it does to it
             mine = [i for i, x in self.spec.items() if x.page == page and re.sub(r"-r[0-9]+$", "", i) == block]
+            for i in mine if state == "pending" else ():
+                if i in self.touched:
+                    self.requirements[i].setdefault("changed", "a change of the spec waits to be built")
             if state == "pending" and block not in waits and not any(i in self.touched or self.spec[i].how for i in mine) and (page, block) not in self.about:
                 waits[block] = mine
                 for i in mine:
-                    self.requirements[i].update(state="not proven", why="a change of the spec waits to be built", waits=True)
+                    self.requirements[i].update(state="not proven", why="a change of the spec waits to be built", changed="a change of the spec waits to be built", waits=True)
                     self.requirements[i].pop("check", None)
                 self.paged[block] = page
         for block, rids in waits.items():
@@ -1230,7 +1237,8 @@ def judge(config, done):
         else:
             why = None
         if r.get("open") or r.get("waits"):       # an older task, or a change of the spec, is on the list for it already, and says so
-            r["then"], r["owed"] = why or ("the run did not come to its tests" if there else NO_TEST), "failed" in said or bool(there)          # once those are closed (set_aside)
+            why = why or ("the run did not come to its tests" if there else "no test that ran here carries its tag" if r.get("had") else None)
+            r["then"], r["owed"] = why or NO_TEST, bool(why)                # once those are closed (set_aside)
             on = [x for x in pile if rid in x["requirements"] and x["kind"] not in ("requirement", "suite")]
             if "failed" in said:
                 r["why"] = "%s; %s" % (r["why"], why) if r.get("why") else why
@@ -1267,8 +1275,9 @@ def judge(config, done):
 
 def set_aside(done, closed):
     """closed: the names of the items of the pile that nobody works. A requirement that only older tasks, or a change of the spec, held
-    not proven, each closed since, is what its tests here say: proven, or, where one fails or was not run, on the list by itself. Once the
-    owner puts one of those back, it is held again. -> whether anything changed."""
+    not proven, each closed since, is what its tests here say: proven, or on the list by itself, where the older factory
+    had it proven or a test here says why not. While the spec keeps a change of it that nobody built, it is never proven by this: its tests are of
+    the words before. Once the owner puts one of those back, it is held again. -> whether anything changed."""
     changed, pile = False, done["pile"]
     changes = {}
     for x in pile:
@@ -1280,13 +1289,13 @@ def set_aside(done, closed):
         free = bool(on) and on <= closed
         if free and not r.get("held") and (r.get("here") or r.get("then")):
             r["held"] = {k: r[k] for k in ("state", "why", "tests") if k in r}
-            if r.get("here"):
+            if r.get("here") and not r.get("changed"):
                 r.update(state="proven", tests=sorted(t.split(": ", 1)[1] for t in r["here"]))
                 r.pop("why", None)
             else:
-                r["why"] = r["then"]
-                if r.get("owed") and not any((x["kind"], x["id"]) == ("requirement", rid) for x in pile):
-                    pile.append(requirement_item(rid, r["then"]))
+                r["why"] = "; ".join(w for w in (r.get("changed"), r.get("then") if r.get("owed") or not r.get("changed") else None) if w)
+                if (r.get("owed") or r.get("open") and r.get("changed")) and not any((x["kind"], x["id"]) == ("requirement", rid) for x in pile):
+                    pile.append(requirement_item(rid, r["why"]))
                     r["held"]["added"] = True
             changed = True
         elif not free and r.get("held"):

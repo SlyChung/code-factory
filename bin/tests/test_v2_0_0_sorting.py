@@ -215,6 +215,9 @@ class WhatBecomesOfTheTask(Sorted):
         rec = board.load(self.vault)
         rec.tasks[self.t]["left"].update(how="moved", to=self.other)          # that one is still to build it
         self.assertEqual(specreqs.show(rec, rid, spec, vault=self.vault)[0], "%s · not proven" % rid)
+        rec.tasks[self.t].pop("left")
+        rec.tasks[self.t].update(front=dict(rec.tasks[self.t]["front"], state="done"), log=["01-01 closed with no order: no fault"])
+        self.assertEqual(specreqs.show(rec, rid, spec, vault=self.vault)[0], "%s · proven" % rid)
         self.assertIn("tasks: %s" % self.t, say())
         self.cfg.version_one = [rid]
         import projectversion
@@ -224,6 +227,8 @@ class WhatBecomesOfTheTask(Sorted):
         self.run_("set", self.t, "state=done", "why=no fault", who="owner")
         self.assertIn("| `clock-t3` | The task clock-t3 | %s was closed with no order: no fault |" % self.t, self.text().split("## Taken up")[0])
         self.assertIn("(1 closed)", self.run_("sort"))
+        board.change(self.vault, self.t, {"state": "open"}, "owner", 5700.0)
+        self.assertIn("| `clock-t3` | The task clock-t3 | [[%s]] |" % self.t, self.text(), "it is worked again")
 
     def test_a_renaming_reaches_the_record_and_the_page_of_it(self):
         board.change(self.vault, self.t, {"owner": "planner"}, "planner", 5600.0)
