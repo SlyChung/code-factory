@@ -23,18 +23,19 @@ BIN = os.path.dirname(os.path.abspath(__file__))
 KIT = (os.environ.get("FACTORY_KIT_HANDOVER") and os.environ.get("FACTORY_KIT_CHECKOUT")) or os.path.dirname(BIN)
 AGAIN_SECONDS = 600            # a report the tracker did not take is tried again after this long, then twice as long, ...
 AGAIN_MOST = 6 * 3600
+DATA = (".json", ".jsonl", ".csv", ".tsv", ".md", ".txt", ".toml")
 SHORTEST = 3                  # a name shorter than this says nothing by itself
 
 SHAPES = (
     ("an e-mail address", re.compile(r"[\w.+-]+@(?!example\.|[\w-]+\.invalid\b|localhost\b)[\w-]+\.[\w.-]+")),
     ("a network address", re.compile(r"\b(?!127\.0\.0\.1\b|0\.0\.0\.0\b)(?:\d{1,3}\.){3}\d{1,3}\b"
                                      r"|://(?!localhost\b|127\.0\.0\.1\b|example\.|[\w.-]*\.invalid\b)\w", re.I)),
-    ("a path outside the kit", re.compile(r"(?<![\w.-])/(?:home|Users)/[^\s/]|(?<![\w./*-])/(?:mnt|media|srv|Volumes)/\w|\b[A-Za-z]:\\(?i:users)\\")),
+    ("a path outside the kit", re.compile(r"(?<![\w.-])/(?:home|Users|mnt|media|srv|Volumes)/[^\s/]|\b[A-Za-z]:\\(?i:users)\\")),
 )
 # ... and these, but where the public kit itself writes the very same one
 UNLESS_THE_KITS = (
-    ("a path outside the kit", re.compile(r"(?<!\w)~\w+/[\w./@+-]*|(?<![\w.])/root(?:/[\w./@+-]+|(?![\w-]))")),
-    ("a path outside the kit", re.compile(r"(?<![\w./~$}*<>:%)-])(?:~|/[\w@+-][\w.@+-]*)(?:/[\w.@+-]+)*(?<![.])")),
+    ("a path outside the kit", re.compile(r"(?<!\w)~\w[\w.-]*/[\w./@+-]*|(?<![\w.])/root(?:/[\w./@+-]+|(?![\w-]))")),
+    ("a path outside the kit", re.compile(r"(?:(?<=://)|(?<![\w./~$}*<>%)-]))(?:~|/[\w@+-][\w.@+-]*)(?:/[\w.@+-]+)*(?<![.])")),
     ("a machine's name", re.compile(r"[\w.+-]+@[A-Za-z][\w.-]*\w|(?<![\w./-])(?:[a-z0-9-]+\.)+(?:com|net|org|io|dev|app|cloud|ai|co|us|uk|"
                                     r"de|eu|info|biz|internal|intranet|local|localdomain|lan|corp|home|arpa)(?![\w(-]|\.\w)", re.I)),
 )
@@ -64,11 +65,15 @@ def names(config):
         for word in (name, os.path.basename(os.path.normpath(s["dir"]))):
             out.setdefault(word.lower(), "a space's name")
     try:
+        import board
         import versions
-        for name in versions.in_use(config)["own"]:       # built from a space, and named as the project likes
+        own = list(versions.in_use(config)["own"])       # built from a space, and named as the project likes; and those asked for, made or not
+        for o in board.load(config.vault_dir).orders.values() if board.exists(config.vault_dir) else ():
+            own += list((o.get("change") or {}).get("libraries") or ()) if (o.get("change") or {}).get("space") else []
+        for name in own:
             out.setdefault(name.lower(), "a library of the project's own")
     except Exception as problem:
-        raise CannotTell("the project's list of versions cannot be read (%s)" % type(problem).__name__) from None
+        raise CannotTell("the project's own libraries cannot be read (%s)" % type(problem).__name__) from None
     try:
         import spaces
         for repo, _ in spaces.unlisted(config):
@@ -145,11 +150,11 @@ def not_the_kits(lines, kit=KIT):
 
 
 def no_code(lines, said):
-    """What is said, without a diff's hunks of code, where arguments part by commas: a list in a .json or a page may be somebody's data."""
+    """What is said, without a diff's hunks of code, where arguments part by commas: a list in a file of DATA may be somebody's data."""
     out, code = [], False
     for ln, words in zip(lines, said):
         if ln.startswith("+++ "):
-            code = ln.endswith((".py", ".js"))
+            code = not ln.endswith(DATA)
         elif code and ln[:1] not in ("+", "-", " ", "@", "\\", ""):       # past the diff
             code = False
         out.append("" if code else words)

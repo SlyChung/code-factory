@@ -339,6 +339,9 @@ def finish(config, r, state, said, now):
     r["state"], r["said"], r["ended_at"] = state, said, now
     save(config, r)
     if r.get("by") == "kit":
+        if state == "failed" and r["target"] in config.agents and r["target"] != repair.millwright(config):       # keep_millwright tells of that one
+            repair.tell_owner(config, "start-failed-%s" % r["id"], "%s did not start" % r["target"], "%s. The kit was to start it: %s. "
+                              "It is still down: `factory up` starts it, and `factory repair status` says more." % (said, r["why"]))
         return ["%s: %s %s: %s" % (r["id"], r["target"], state, said)]
     repair.tell_millwright(config, "restart-%s" % r["id"], "Restart of %s: %s" % (r["target"], state),
                            "You asked for %s to be started again (%s). %s: %s.\n\nCheck it on the real factory. What brought it down "
@@ -603,7 +606,6 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep, j=None):
     """The whole restart written down, from the step it is at. -> (state, said) once it is over, or None: a halt holds it, and
     it goes on after the resume."""
     import fleetagent
-    import fleetfresh
     run, wait, j = run or factory_up, wait or wait_for, j or under_way(config)
     marks = j["asked"]
     if j.get("over"):                             # the kit stopped before it was said
@@ -666,11 +668,12 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep, j=None):
         if stem not in config.agents or stem in left or stopped(config, stem):
             continue
         late = time.time() - first > WHOLE_SECONDS
+        if not late and not halt.door(config) and no_environment(config, stem):          # it is being built, or was tried and is tried again
+            builds.append(stem)
+            continue
         why = "not started: the starts before it took over %d minutes" % (WHOLE_SECONDS // 60) if late else \
             start_agent(config, stem, j["asked"], run)
-        if why == fleetfresh.BUILDS:
-            builds.append(stem)
-        elif why:
+        if why:
             failed.append("%s: %s" % (stem, why))
     for stem in builds:                           # started by a request of the kit's own once there is something to start it on
         with contextlib.suppress(repair.Refused):

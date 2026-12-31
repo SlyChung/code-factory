@@ -73,10 +73,11 @@ class TheWhole(R.Base):
         import fleetfresh
         import restarts
         config = self.config()
-        for built, state, letters in ((None, "done", 0), ("the change waits: no such version", "asked", 1)):
-            with self.subTest(built=built), World(self) as w, mock.patch.object(restarts, "factory_up", w.run), mock.patch.object(
+        waits = "the change waits: no such version"
+        for before, built, state, letters in ((fleetfresh.BUILDS, None, "done", 0), (waits, waits, "asked", 1), (waits, None, "failed", 1)):
+            with self.subTest(before=before, built=built), World(self) as w, mock.patch.object(restarts, "factory_up", w.run), mock.patch.object(
                     repair, "tell_owner") as told:
-                there = {"builders": fleetfresh.BUILDS}
+                there = {"builders": before}
                 with mock.patch.object(fleetfresh, "no_environment", lambda c, s, *a: there.get(s)):
                     restarts.begin(config, "settle", ["wright", "builders", "readers"])
                     got = self.go(w)
@@ -85,7 +86,7 @@ class TheWhole(R.Base):
                     r = restarts.requests(config)[-1]
                     self.assertEqual((r["target"], r["by"], r["state"]), ("builders", "kit", "asked"))
                     os.remove(restarts.restart_path(config)) if os.path.exists(restarts.restart_path(config)) else None
-                    there["builders"] = built
+                    there["builders"], w.code = built, int(state == "failed")
                     restarts.do(config, r)
                 self.assertEqual((restarts.requests(config)[-1]["state"], told.call_count), (state, letters))
 

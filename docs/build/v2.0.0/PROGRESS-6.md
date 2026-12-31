@@ -157,3 +157,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   environment is still being built as the whole factory starts comes up by the kit's own request after it; a start that had nothing to start on costs no try.
 - 2026-12-31 part 6, K1: the merge's third review, 5 findings, all fixed, each with its test. A restart that has nothing to start on waits, whether the build goes on or failed: the
   build is tried again by itself, the owner is told once, no try is counted. A board that cannot be read keeps no agent down. A report's rows of data are looked for outside hunks of code.
+- 2026-12-31 part 6, K1: the merge's fourth review, 5 findings, all fixed, each with its test: after a whole restart every agent with no environment is waited for, whether its build
+  goes on or failed, and one that then does not start is told to the owner; a report names no path after `file://` or a colon, no user with a hyphen, and no library
+  asked for from a space, built or not; only a file of data (`kitreport.DATA`) is read for rows.

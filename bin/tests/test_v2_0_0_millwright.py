@@ -729,7 +729,8 @@ class TheReport(R.Base):
                      "wo27\u2011pelts waits", "p3_t4-invoices", "def test_p3_pelt_ledger",
                      "t07-invoices", "p03-invoices", "p3-invoice-pelt-R2",
                      "ledger-t2-rows-r1", "the drain skips 2026-12-30-vault-p3-pelt-ledger.md",
-                     "in '/root/bigclient/x'", "see ~quillwort/notes/plan", "file:///%s/quillwort/notes" % "home", "**/%s/quillwort/a" % "home", "-v data:/root/quillwort/x", "ask on box.bigclient.com.", "see ssh://db7/x"):
+                     "in '/root/bigclient/x'", "see ~quillwort/notes/plan", "file:///%s/quillwort/notes" % "home", "**/%s/quillwort/a" % "home", "see ~quill-wort/notes/plan",
+                     "file:///mnt/quillwort/x", "file:///opt/quillwort/x", "**/mnt/quillwort/a", "-v data:/opt/quillwort/x", "-v data:/root/quillwort/x", "ask on box.bigclient.com.", "see ssh://db7/x"):
             with self.subTest(said=said):
                 self.assertIsNotNone(self.refusal(said))
         for said in ("t4-r2 of wo7 is met twice, p3 stays open", "took = t1_end - t1_start", "at 2026-12-30-14", "on 2026-12-30T14:05Z", "bin/toy.py:2 answers 41 where 42 is due", "at 10:20:30 and/or x[1::2], os.path.join(a, b)",
@@ -739,7 +740,7 @@ class TheReport(R.Base):
         diff = "--- a/bin/toy.py\n+++ b/bin/toy.py\n" + "\n".join("+    call(%d, a, b, c, [\"x\"])" % n for n in range(4)) + '\n+    {"a": 1}\n+    {"b": 2}'
         self.assertIsNone(self.refusal(diff), "arguments are no rows of data")
         rows = "\n".join("+10%d,Someone,1971-03-0%d,Leeds" % (n, n) for n in range(1, 5))
-        for name, passes in (("bin/tests/rows.json", False), ("bin/toy.py", True)):
+        for name, passes in (("bin/tests/rows.json", False), ("bin/toy.py", True), ("monitor/static/app.css", True), ("bin/toy", True)):
             said = self.refusal("--- /dev/null\n+++ b/%s\n@@ -0,0 +1,4 @@\n%s" % (name, rows))
             self.assertEqual(said, None if passes else "it holds rows of data")
         for said in ('+    host = "127.0.0.1"', "+    path = '~/.claude/settings.json'"):
@@ -758,6 +759,10 @@ class TheReport(R.Base):
         import versions
         with mock.patch.object(versions, "in_use", lambda c: {"own": {"quillwort-gears": "store"}}):
             self.assertIn("library", self.refusal("the change to quillwort-gears 0.3.0 waits") or "")
+        import board
+        asked = mock.Mock(orders={"wo7": {"kind": "version", "change": {"libraries": {"quillwort-gears": "0.1.0"}, "space": "store"}}})
+        with mock.patch.object(board, "exists", lambda v: True), mock.patch.object(board, "load", lambda v: asked):
+            self.assertIn("library", self.refusal("the change to quillwort-gears 0.1.0 waits") or "", "not built yet")
         with mock.patch.object(versions, "in_use", side_effect=ValueError("no list")), self.assertRaises(kitreport.CannotTell):
             self.refusal("bin/toy.py answers 41")
 
