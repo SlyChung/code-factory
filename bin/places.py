@@ -213,7 +213,12 @@ def close(config, now=None):
             st.pop("measured", None)              # ... and the next turn that works writes one
         base = baselines(config)
         st.update(places=base, target=base, fillable={}, t=now, gap=GAP, landing={"why": "the places cannot be worked out"},
-                  faulted=st.get("faulted") or now)
+                  faulted=st.get("faulted") or now, holding=False)
+        try:
+            import fleetwatch
+            st["holding"] = bool(fleetwatch.pace_holds(config, now))      # the hook goes by it, and a hold may have lifted
+        except Exception:
+            pass
         _write_state(config, st)
     except Exception:
         pass
@@ -575,7 +580,8 @@ def share(config, rec, places=None, now=None, aside=None):
 
 
 def _wants(config, rec, now, aside):
-    waiting, loads, wants = to_rule(rec), {}, {}
+    import seats
+    waiting, loads, wants, line = to_rule(rec), {}, {}, seats.waiting(config) if enabled(config) else []
     for t in rooms(config):
         loads[t] = n = load(config, rec, t)
         base = config.baseline(t)
@@ -583,6 +589,9 @@ def _wants(config, rec, now, aside):
     for s in inspectors(config):
         loads[s] = n = load(config, rec, s)
         wants[s] = max(n, min(config.baseline(s), len(waiting)))
+    for s in loads if line else ():               # a place is kept for a subagent in line: it is no order's to pick on
+        if s not in aside:
+            wants[s] = max(wants[s], loads[s] + seats.refused(config, rec, s, _runs(config, rec), line))
     return waiting, loads, wants
 
 

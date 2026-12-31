@@ -147,9 +147,11 @@ class EveryPlace(V.Several):
         env = lambda: fleetsettings.desired(self.config(), "inspector")["env"]
         got = lambda: (env()["CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS"], env()["CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH"])
         self.board_set("")
-        self.assertEqual(got(), ("24", "2"), "v2.0.0 (part 4): the most places there may be")
+        import factory_config
+        most = str(min(48, factory_config.cli_subagents()))
+        self.assertEqual(got(), (most, "2"), "v2.0.0 (part 4): the most places there may be, and a helper on each")
         self.board_set("inspector_rulings = 4\n")
-        self.assertEqual(got(), ("24", "2"))
+        self.assertEqual(got(), (most, "2"))
         self.write_config(V.Wd.CONFIG + V.EXTRA)
         self.assertEqual(got(), ("4", "2"), "none counted: one ruling and its three helpers")
         self.write_config(V.Wd.CONFIG + V.EXTRA + "\n[subagents]\ndepth = 1\n")

@@ -20,3 +20,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   watcher included; a helper's start answers no claim; an agent that cannot be told for 5 minutes keeps no place empty; the places begin at the
   baselines. Found beside them: the count knows an order by its number and the board by its whole name, so no order ranked and Places named no
   task; the kit's side now looks it up by number, and the tests give it as the hook does.
+- 2026-12-31, the second review of K3 and K4: 15 findings, all fixed, 21 tests failing first. The count's own tests were in no suite; a room in
+  line may end its turn; a place told of is kept from a newcomer; who waits is on the log; the hook's settings refuse where it cannot run. A
+  hold starts no subagent but a parent's first helper (OPEN.md, Q47). The simulated day counts no places, as its agents start no subagent.

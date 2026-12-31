@@ -1146,6 +1146,7 @@ class ToldOnlyWhenStarted(Wd.Watched):
         import floor
         import theloop
         self.test_an_order_whose_start_failed_is_offered_again()
+        self.write_config(Wd.CONFIG + "\n[places]\nmost = 24\n")        # a place is kept for a room only where they are counted
         r = self.add_order()
         self.assertEqual(r.returncode, 0, r.stderr)
         self.board.settle(self.vault, NOW)

@@ -556,8 +556,11 @@ K3 and K4, places:
 - **The places may be fewer than all the baselines together only where `places.most` is set lower.**
 - **With the watcher silent nothing is lent:** each agent has its own places, as when the count cannot be read.
 - **A message that starts an ended subagent again asks for a place,** as a new one does.
-- **A room's subagents may start their own, one level down,** as the inspector's could; Claude Code's own limit in a session is set to `places.most`.
+- **A room's subagents may start their own, one level down,** as the inspector's could; Claude Code's own limit in a session is twice `places.most`, as it counts a waiting parent too.
 - **The old record of which order sat on which place is not carried over:** a day recorded before is "not measured".
+- **In a pace hold no new subagent starts, an order's in work neither** (the brief: "no new subagent starts past a hold"). What runs goes on, and so
+  does a parent's first helper, on its parent's place. An order picked before the hold therefore waits where its next subagent would start, and is told
+  when the hold lifts. The other way, orders in work go on to their end, is `may_start` in `hooks/place_count/count.py`.
 
 ## Closed
 

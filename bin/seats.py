@@ -60,6 +60,21 @@ def turn(config, now, rec=None):
         return str(problem)
 
 
+def refused(config, rec, stem, runs, line, goal_only=False):
+    """The subagents of this agent's that stand in line past what it holds: an order picked with nothing running has a place in its room's
+    load already (places.load). goal_only: must-finish work's (closing.demand)."""
+    import closing
+    import places
+    busy, orders, total = {r.get("order") for r in runs}, by_number(rec), 0
+    for c in line:
+        o = orders.get(c.get("order"))
+        if c["stem"] != stem or goal_only and (o is None or closing.tier(rec, o)):
+            continue
+        idle = o is not None and o.get("agent") == stem and o.get("status") == "picked" and c["order"] not in busy and stem not in places.inspectors(config)
+        total += max(0, (c.get("n") or 1) - idle)
+    return total
+
+
 def ranks(config, rec):
     """{order, by its number: [0 goal work or 1 punch list, less its score]}: how the hook orders those that wait for a place."""
     import closing
@@ -81,7 +96,7 @@ def in_front(config, now=None):
     except (count.Unreadable, OSError):
         return []
     free = st["places"] - count.load(state["running"])
-    return [c for _, c in count.in_line(state["waiting"], state["running"], config) if count.keeps(c, config, now)][:max(0, free)]
+    return [c for _, c in count.in_line(state["waiting"], state["running"], config, st) if count.keeps(c, config, now)][:max(0, free)]
 
 
 def said(config, claim, now, told=True):

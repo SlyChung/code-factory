@@ -143,6 +143,17 @@ class TheTell(Seats):
         self.seats.turn(self.config(), NOW, rec)
         self.assertEqual(self.waits(), [])
 
+    def test_a_housekeeper_refused_a_place_is_told(self):
+        import housekeep
+        import theloop
+        self.places_now(1)
+        self.line("smiths", None, NOW - MIN)
+        got = lambda: theloop.place_tells(self.config(), {}, {}, lambda s: True, lambda: False,              # noqa: E731
+                                          lambda s, t: ("submitted", ""), (), NOW)
+        with mock.patch.object(housekeep, "open_run", return_value={"repo": "gamma"}), \
+                mock.patch("fleetwatch.own_turn_over", return_value=True):
+            self.assertIn("told a place is free", got()[0][1])
+
     def test_nobody_is_told_in_a_hold_or_while_the_watcher_s_figure_is_old(self):
         self.line("smiths", None, NOW - 5 * MIN)
         self.places_now(3, holding=True)
@@ -248,6 +259,24 @@ class ThePick(Seats):
         self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         self.assertIsNone(self.refusal(mine, None))
 
+    def test_a_place_kept_for_a_subagent_in_line_is_no_order_s_to_pick_on(self):
+        """The second review: builders was given an order on the place kept for another's second subagent, and could start nobody."""
+        two = self.order("alpha", "smiths")
+        self.pick(two)
+        self.run_("smiths", two, "b1")
+        before = self.share(12)
+        self.line("smiths", two, NOW)
+        after = self.share(12)
+        self.assertEqual((after["wants"]["smiths"], after["free"]), (before["wants"]["smiths"] + 1, before["free"] - 1))
+        self.end("b1")
+        self.assertEqual(self.share(12)["wants"]["smiths"], 1, "a picked order with nothing running has its one already")
+
+    def test_a_step_that_fails_forgets_a_hold_that_lifted(self):
+        self.places_now(9, holding=True)
+        with mock.patch("fleetwatch.pace_holds", return_value=False):
+            self.places.close(self.config(), NOW)
+        self.assertIs(self.places.read_state(self.config())["holding"], False)
+
     def test_the_places_begin_at_the_baselines(self):
         """The first review of K3 and K4: turned on, or a room's own raised, the factory stood under them for half an hour."""
         self.places_now(0)
@@ -265,8 +294,8 @@ class ThePick(Seats):
             before = need()
             self.line("builders", self.wo, NOW)
             self.assertEqual(need(), before + 1)
-            self.line("masons", self.wo, NOW, tier=1)
-            self.assertEqual(need(), before + 1, "punch-list work opens none")
+            self.line("masons", None, NOW)
+            self.assertEqual(need(), before + 1, "one of no must-finish order opens none")
             for n in range(3):
                 self.line("inspector", self.wo, NOW + n)
             self.assertEqual(need(), before + 2, "the inspection has two of its own")

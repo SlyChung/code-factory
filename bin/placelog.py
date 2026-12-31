@@ -371,6 +371,7 @@ def count_rows(lines):
     for e in lines:
         if e.get("event") == "taken":
             kinds[e.get("id")] = (e.get("entry") or {}).get("type")
+        if e.get("event") in ("taken", "line"):
             continue                              # it is on the record when the subagent starts
         out.append({"t": e["t"], "event": e["event"], "agent": e.get("stem"), "order": e.get("order"), "subagent": e.get("agent"),
                     "type": e.get("type") or kinds.get(e.get("id")), "why": e.get("why")})

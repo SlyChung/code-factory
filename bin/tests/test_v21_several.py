@@ -439,7 +439,7 @@ class TheSubagentLimit(Several):
     def test_a_room_and_the_inspector_may_run_subagents_for_every_place_they_may_hold(self):
         import factory_config
         import fleetsettings
-        most = str(min(24, factory_config.cli_subagents()))
+        most = str(min(48, factory_config.cli_subagents()))         # a waiting parent and its helper are one place, and two to it
         limit = lambda stem: fleetsettings.desired(self.config(), stem)["env"]["CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS"]
         self.assertEqual({s: limit(s) for s in ("builders", "inspector", "keeper")},
                          {"builders": most, "inspector": most, "keeper": "3"}, "v2.0.0 (part 4): the count of the places says how many run")

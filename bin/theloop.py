@@ -1351,6 +1351,7 @@ def place_tells(config, state, lanes, running, gate_shut, send, busy_now, now, b
     if not places.enabled(config) or gate_shut():
         return []
 
+    keeper = {c["stem"] for c in seats.waiting(config) if not c.get("order")}      # the run's own housekeeper may be what waits
     def may(stem):
         """Why it cannot be told in this pass, or None."""
         if not running(stem):
@@ -1361,7 +1362,7 @@ def place_tells(config, state, lanes, running, gate_shut, send, busy_now, now, b
             return "its turn is not over"
         if not (boxes or {}).get(stem, True):
             return "its input box cannot be read"
-        return "its housekeeping runs" if housekeep.open_run(config, stem) else None
+        return "its housekeeping runs" if stem not in keeper and housekeep.open_run(config, stem) else None
     return seats.tells(config, now, send, may)
 
 

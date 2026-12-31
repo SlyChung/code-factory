@@ -60,6 +60,17 @@ class Endings(D.DrainCase):
         self.board(f, "picked", kind="code")
         self.assertNotIn("in the background", f.run("s1")[1], "none counted: as v19.2")
 
+    def test_a_room_in_line_for_a_place_may_end_its_turn(self):
+        """v2.0.0 (part 4): it was told to; asked for an ending it filed a healthy order stuck."""
+        f = self.factory(mail=False, extra_toml="\n[places]\nmost = 24\n")
+        self.board(f, "picked", kind="code")
+        floor = os.path.join(f.root, factory_config.load(f.toml).layout["tools_dir"], "floor")
+        os.makedirs(floor, exist_ok=True)
+        for stem, code in ((D.AGENT, 0), ("somebody", 2)):
+            with open(os.path.join(floor, "subagents.json"), "w") as h:
+                json.dump({"running": [], "waiting": [{"stem": stem, "order": "wo1"}], "ended": []}, h)
+            self.assertEqual(f.run("s1")[0], code)
+
     def test_orders_given_under_a_ceiling_since_taken_away_are_several_still(self):
         """Review 12 of v21.5: the loop follows them as several until they end, so the hook asks for no ending either."""
         for waited, several in (([], True), ([ORDER], False)):

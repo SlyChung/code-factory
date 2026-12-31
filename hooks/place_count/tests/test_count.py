@@ -123,8 +123,8 @@ class TheLine(Factory):
         self.assertIn("kept for wo3", self.ask("builders", "wo9"))
         self.stop("builders", "a1")
         state = count.read(self.config)
-        order = [(k[0], c["order"]) for k, c in count.in_line(state["waiting"], state["running"], self.config)]
-        self.assertEqual(order, [(0, "wo3"), (1, "wo4"), (1, "wo5"), (1, "wo9")])
+        order = [(k[0], c["order"]) for k, c in count.in_line(state["waiting"], state["running"], self.config, None)]
+        self.assertEqual(order, [(0, "wo3"), (2, "wo4"), (2, "wo5"), (2, "wo9")])
         self.watcher(4, ranks={"wo9": [0, 0]})
         self.assertIsNone(self.ask("builders", "wo9"), "its goal work goes before the weavers' punch list")
 
@@ -134,10 +134,71 @@ class TheLine(Factory):
         self.stop("builders", "a1")
         self.assertIsNone(self.hook("builders", "PreToolUse", tool_name="SendMessage", tool_use_id="m1", tool_input={"to": "a1", "message": "go on"}))
         e = count.read(self.config)["running"][0]
-        self.assertEqual((e["order"], e["type"], e["tier"], e["score"]), ("wo1", "general-purpose", 0, -7))
+        self.assertEqual((e["order"], e["type"]), ("wo1", "general-purpose"))
         os.remove(count.state_path(self.config))
         self.hook("builders", "SubagentStart", agent_id="a1", agent_type="general-purpose")
         self.assertEqual([(r["agent"], r["order"]) for r in count.read(self.config)["running"]], [("a1", "wo1")])
+
+
+    # the second review of K3 and K4
+
+    def test_two_starts_of_one_order_are_two_in_line(self):
+        self.watcher(1)
+        self.start("weavers", "b1", "wo9")
+        self.ask("builders", "wo1")
+        self.ask("builders", "wo1")
+        self.assertEqual([c["n"] for c in count.read(self.config)["waiting"]], [2])
+        self.watcher(3)
+        self.tell("builders", "wo1")
+        self.start("builders", "a1", "wo1")
+        c = count.read(self.config)["waiting"][0]
+        self.assertEqual((c["n"], "told" in c), (1, False), "the second is told of the next one")
+        self.start("builders", "a2", "wo1")
+        self.assertEqual(self.waits(), [])
+        self.watcher(1)
+        for _ in range(9):
+            self.ask("builders", "wo1")
+        self.assertEqual(count.read(self.config)["waiting"][0]["n"], count.CLAIM_MOST)
+
+    def test_a_place_told_of_is_kept_from_a_newcomer_with_a_higher_score_and_not_from_an_owner(self):
+        self.watcher(2, ranks={"wo2": [0, -90], "wo5": [0, -5]})
+        self.start("builders", "a1", "wo1")
+        self.start("dyers", "c1", "wo4")
+        self.ask("dyers", "wo5")
+        self.tell("dyers", "wo5")
+        self.watcher(3, ranks={"wo2": [0, -90], "wo5": [0, -5]})
+        self.assertIn("kept for wo5", self.ask("builders", "wo2"))
+        self.assertIsNone(self.ask("weavers", "wo8"), "it has none of its own yet")
+
+    def test_a_claim_ranks_as_its_order_does_now(self):
+        self.watcher(1)
+        self.start("builders", "a1", "wo1")
+        self.start("builders", "h1", "wo1", parent="a1")
+        os.remove(os.path.join(self.floor, "places.json"))
+        self.assertIn("silent", self.ask("builders", "wo2"))
+        self.watcher(1, ranks={"wo2": [0, -9]})
+        state, st = count.read(self.config), count.watched(self.config, time.time())
+        self.assertEqual(count.in_line(state["waiting"], state["running"], self.config, st)[0][0][:3], (2, 0, -9))
+
+    def test_who_waits_is_read_back_from_the_log(self):
+        self.watcher(1)
+        self.start("builders", "a1", "wo1")
+        self.ask("weavers", "wo3")
+        self.ask("dyers", "wo4")
+        self.tell("weavers", "wo3")
+        with open(count.state_path(self.config), "w") as h:
+            h.write('{"running": [')
+        got = count.read(self.config)["waiting"]
+        self.assertEqual([(c["stem"], "told" in c) for c in got], [("weavers", True), ("dyers", False)])
+
+    def test_a_hold_lets_a_parent_s_helper_run(self):
+        """Its place is lent already, and without its helper the parent could not finish."""
+        self.watcher(4)
+        self.start("builders", "a1", "wo1")
+        self.watcher(4, holding=True)
+        self.assertIsNone(self.ask("builders", "wo1", parent="a1"))
+        self.hook("builders", "SubagentStart", agent_id="h1", agent_type="general-purpose")
+        self.assertIn("holds", self.ask("builders", "wo1", parent="a1"), "a second one costs a place")
 
 
 class TheLimit(Factory):
@@ -362,6 +423,19 @@ class NoneIsLost(Factory):
         self.assertIn("REFUSED", self.ask("weavers"))
         self.assertEqual({r["agent"] for r in count.read(self.config)["running"]}, {"a1", "h1"})
 
+    def test_a_parent_whose_helper_has_just_ended_is_not_silent(self):
+        self.watcher(1)
+        self.start("builders", "a1")
+        self.start("builders", "h1", parent="a1")
+        state = count.read(self.config)
+        for r in state["running"]:
+            r["since"] -= 3600
+        count.write(self.config, state)
+        os.utime(self.folder("builders", "a1") + ".jsonl", (time.time() - 1900, time.time() - 1900))
+        self.stop("builders", "h1")
+        self.assertEqual([r["agent"] for r in count.read(self.config)["running"]], ["a1"])
+        self.assertIn("REFUSED", self.ask("weavers"))
+
     def test_a_start_another_hook_refused_gives_its_place_back(self):
         self.watcher(1)
         self.assertIsNone(self.ask("builders"))
@@ -379,6 +453,10 @@ class NoneIsLost(Factory):
         send = lambda to: self.hook("builders", "PreToolUse", tool_name="SendMessage", tool_use_id="m1", tool_input={"to": to, "message": "go on"})  # noqa: E731
         self.assertIsNone(send("inspector"), "a letter to a session starts nothing")
         self.assertIn("REFUSED", send("a1"))
+        state = count.read(self.config)
+        state["ended"][0]["name"] = "wo1-tests"
+        count.write(self.config, state)
+        self.assertIn("REFUSED", send("wo1-tests"), "by the name it was given")
         self.stop("weavers", "b1")
         self.assertIsNone(send("a1"))
         self.hook("builders", "SubagentStart", agent_id="a1", agent_type="general-purpose")
@@ -425,6 +503,13 @@ class WhenItCannotBeRead(Factory):
         self.assertIn("cannot be read", why)
         self.assertIn("1 of its own 1 run", why)
         self.assertIsNone(self.ask("builders", parent="a1"), "its first helper runs on its place")
+        with open(os.path.join(where, "agent-a2.meta.json"), "w") as h:
+            json.dump({"agentType": "general-purpose", "finished": True, "name": "wo1-tests"}, h)
+        send = lambda to: self.hook("builders", "PreToolUse", tool_name="SendMessage", tool_use_id="m1", tool_input={"to": to, "message": "go on"})  # noqa: E731
+        for to in ("a2", "wo1-tests"):
+            self.assertIn("REFUSED", send(to), "it would start again")
+        for to in ("a1", "inspector"):
+            self.assertIsNone(send(to), "a letter")
 
     def test_a_hook_that_fails_starts_nothing_and_lets_everything_end(self):
         with open(self.toml, "a") as h:
@@ -433,6 +518,17 @@ class WhenItCannotBeRead(Factory):
             r = subprocess.run([sys.executable, HOOK, "--config", self.toml, "builders"], capture_output=True, text=True,
                                input=json.dumps({"hook_event_name": event, "tool_name": "Agent", "tool_input": {}}))
             self.assertEqual(r.returncode, code, event + r.stderr)
+
+
+    def test_the_settings_refuse_where_the_hook_does_not_run(self):
+        """Claude Code lets a call go on when its hook times out or exits with anything but 2."""
+        for kind in ("room", "inspector"):
+            with open(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(HOOK))), "agents", kind, "settings.template.json")) as h:
+                line = next(e for e in json.load(h)["hooks"]["PreToolUse"] if "Agent" in e["matcher"])["hooks"][0]["command"]
+            for python, code in (("true", 0), ("/no/such/python", 2), ("false", 2)):
+                r = subprocess.run(line.replace("{{python}}", python), shell=True, capture_output=True, text=True)
+                self.assertEqual(r.returncode, code, r.stderr)
+                self.assertEqual("REFUSED: the count of the places did not run" in r.stderr, bool(code))
 
 
 class Settings(Factory):

@@ -435,11 +435,9 @@ def demand(config, rec):
     total = 0
     counted = places.enabled(config)
     runs, line = (seats.running(config), seats.waiting(config)) if counted else ([], [])
-    busy = {r.get("order") for r in runs}         # an order picked with no subagent has a place in its room's load already
 
     def refused(stem):
-        return sum(1 for c in line if c["stem"] == stem and not c.get("tier")
-                   and (c.get("order") in busy or c["order"] is None or stem in places.inspectors(config)))
+        return seats.refused(config, rec, stem, runs, line, goal_only=True) if line else 0
     for t in places.rooms(config):
         ready, left = [], [o for o in places.pickable(rec, t) if not tier(rec, o) and not waits(config, rec, o)]
         for o in left:

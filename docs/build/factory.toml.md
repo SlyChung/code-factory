@@ -588,7 +588,7 @@ What an agent does not need of its own is lent, and it has the very next one tha
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `most` | 24 | The most places the factory ever has, however far behind its pace it is; never past what Claude Code runs at once. It is each session's own limit too. 0: nothing is counted, and each agent has one order in work at a time. A whole number, 0 or more. |
+| `most` | 24 | The most places the factory ever has, however far behind its pace it is; never past what Claude Code runs at once. Each session's own limit is twice that, as Claude Code counts a parent that waits for its helper too. 0: nothing is counted, and each agent has one order in work at a time. A whole number, 0 or more. |
 | `room` | 1 | The places each room has of its own; `places` in `[agents.<stem>]` gives one room another number. A whole number, 1 or more. |
 | `inspection` | 2 | The places the inspection has of its own, kept for it while reports wait. A whole number, 1 or more. |
 | `claim_minutes` | 5 | How long a place is kept for an agent told it is free. A number above 0. |

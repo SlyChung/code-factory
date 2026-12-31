@@ -136,6 +136,9 @@ if [ -n "${VAULT:-}" ]; then
   PICKED_LINE="$("$PY" "$HERE/picked_order.py" "$VAULT" "$AGENT" "${CORR:-}" 2>/dev/null || true)"
   PICKED="${PICKED_LINE%% *}"
   if [ -n "$PICKED" ]; then
+    # v2.0.0 (part 4, K3): a subagent of its own was refused a place and stands in line. It was told to end its turn, and the kit tells it
+    # when a place frees, so nothing is to be filed
+    [ "${IN_LINE:-0}" = 1 ] && exit 0
     TOLD="$STATE_DIR/${AGENT}.${SESSION_ID}.endings-${PICKED}"
     if [ -e "$TOLD" ]; then
       exit 0
