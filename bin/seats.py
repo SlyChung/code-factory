@@ -37,11 +37,14 @@ def by_number(rec):
     return {naming.short(i): o for i, o in rec.orders.items()}
 
 
-def answered(c, orders):
-    """Whether a claim's order needs its agent's subagent no more: its own is neither open nor picked, one it rules is ruled."""
+def answered(config, c, orders):
+    """Whether a claim's order needs its agent's subagent no more: its own is neither open nor picked, one the inspector rules is ruled. Another
+    agent's order that a room's subagent only names (a scout's "see how wo12 stores it") says nothing of it."""
     o = orders.get(c.get("order"))
     own = o is not None and o.get("agent") == c["stem"] and o.get("kind") != "met"      # a `met` check is the inspector's to rule, in its own name
-    return o is not None and o.get("status") not in (("open", "picked") if own else ("reported",))
+    if o is None or not own and (config.agents.get(c["stem"]) or {}).get("type") != "inspector":
+        return False
+    return o.get("status") not in (("open", "picked") if own else ("reported",))
 
 
 def turn(config, now, rec=None):
@@ -57,7 +60,7 @@ def turn(config, now, rec=None):
                 c.pop("told", None)
             events = count.sweep(config, state, now)
             orders = by_number(rec) if rec is not None and state["waiting"] else {}
-            for c in [c for c in state["waiting"] if answered(c, orders)]:
+            for c in [c for c in state["waiting"] if answered(config, c, orders)]:
                 state["waiting"].remove(c)
                 events.append({"event": "dropped", "stem": c["stem"], "order": c.get("order"), "why": "its order needs none now"})
             if events or stood or state.get("read_back"):

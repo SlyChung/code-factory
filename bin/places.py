@@ -837,7 +837,7 @@ def fill(config, rec, now=None, places=None, skip=(), later=()):
         barred.add(no[-1])
     for t in [t for t in out if t in later]:      # what its picks would take from those before it is not named to it,
         ids, before = list(out[t]), set(refused(kept))     # but for those its own places hold
-        own = max(0, (config.baseline(t) if enabled(config) else 1) - load(config, rec, t))
+        own = max(0 if in_work(rec, t) else 1, (config.baseline(t) if enabled(config) else 1) - load(config, rec, t))
         while len(ids) > own and set(refused(dict(kept, **{t: ids}))) - before:
             ids.pop()
         if ids:

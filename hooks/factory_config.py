@@ -1042,6 +1042,9 @@ class Config:
         if type(self.repair.get("window_minutes")) is not int or self.repair["window_minutes"] <= 0:
             raise ConfigError("%s: repair.window_minutes is a whole number above 0" % self.path)
         self.board = self.section(data, "board")             # v19.1 (K3)
+        if "extra_places_max" in self.board:                 # v2.0.0 (part 4, K3): a limit that stopped working is never passed over
+            raise ConfigError("%s: board.extra_places_max is gone: a place is one running subagent now, and places.most is the most there ever are "
+                              "(24; 0 for one order in work an agent). Take the line out" % path)
         for key in ("held_limit_hours", "denial_note_words", "where_stopped_words", "verdict_wait_minutes",
                     "clear_owed_minutes", "stopped_minutes", "told_minutes", "text_words", "order_words",
                     "unfilled_minutes", "told_pick_minutes"):

@@ -444,14 +444,12 @@ def demand(config, rec):
             if places.clash(rec, o, places.in_work(rec, t) + ready) is None:
                 ready.append(places.begun(config, rec, o))
         total += max(0, places.load(config, rec, t) + refused(t) + len(ready) - (config.baseline(t) if places.enabled(config) else 1))
-    checks, eyes = 0, places.inspectors(config)
-    own = sum(config.baseline(s) for s in eyes) if counted else 1
-    for n in st.on:
-        c = st.phases[n].get("check") or {}
-        if is_live(st.phases[n]) and c.get("state") == "open":
-            checks += max(0, len(next_items(c)) - own)
-    reports = sum(1 for o in places.to_rule(rec) if not tier(rec, o))
-    return total + max([checks] + [max(reports, sum(seats.count.load(runs, s) + refused(s) for s in eyes)) - own] * counted)
+    eyes = places.inspectors(config)
+    items = sum(len(next_items(c)) for c in (st.phases[n].get("check") or {} for n in st.on if is_live(st.phases[n])) if c.get("state") == "open")
+    if not counted:
+        return total + max(0, items - 1)
+    reports = sum(1 for o in places.to_rule(rec) if not tier(rec, o))          # beside the check's items: a subagent each
+    return total + max(0, max(items + reports, sum(seats.count.load(runs, s) + refused(s) for s in eyes)) - sum(config.baseline(s) for s in eyes))
 
 
 # ---------------------------------------------------------------- setting the lists (K1)

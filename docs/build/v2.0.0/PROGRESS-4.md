@@ -27,3 +27,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   starts are kept two places, a second session ends no wait of the first, no order past a room's own while the count cannot be read.
 - 2026-12-31, the fourth review of K3 and K4: eight findings, all fixed, eight tests failing first. A subagent's own file says which call started it, so
   two started together cannot have each other's place; a place told of before a halt is told again after it; a step that fails lends nothing.
+- 2026-12-31, the fifth review of K3 and K4: six findings, all fixed, five tests failing first: `board.extra_places_max` is refused and names
+  `places.most`; a start nobody heard is found by Claude Code's own file; a full run's ten failures were older tests' numbers and lists, brought up
+  to date. The new files' times are recorded, and `test_v21_7_placelog.py`, 50 s before, takes 4.

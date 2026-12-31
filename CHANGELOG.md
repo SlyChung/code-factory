@@ -230,6 +230,8 @@ A place used to be an order in work, so an order with one subagent and one with 
 - **When the count cannot be read, or the watcher is silent,** an agent has its own places and no more, and Health says so.
 - **The vault's, the planner's, the millwright's and the desk's subagents hold no place.** What they use is part of what a place costs.
 - **`places.most` at 0 counts nothing:** each agent has one order in work, as a factory without extra places had.
+- **Gone:** `board.extra_places_max`; a `factory.toml` that has it is refused, and told of `places.most`.
+- **In a pace hold no new subagent starts,** but a parent's first helper on its parent's place. What runs goes on, and who was refused is told when it lifts.
 - **The Places screen** shows each running subagent, its order and since when, and who waits. The days recorded the old way are "not measured".
 - **A limit:** the count goes by what Claude Code tells its hooks. A subagent it starts without telling them is not seen.
 

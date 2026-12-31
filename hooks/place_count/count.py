@@ -36,6 +36,9 @@ import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [p for p in (os.path.dirname(HERE),) if p not in sys.path]
+import names as naming  # noqa: E402  (hooks/)
+
 STARTS = ("Agent", "Task")
 LOCK_SECONDS = 4              # the hook has ten; a lock held longer than this is a count that cannot be read
 UNSTARTED_SECONDS = 60        # a place taken for a start that never came (another hook or a rule refused it)
@@ -44,7 +47,6 @@ STALE = 600                   # as places.STATE_STALE: the watcher's figure olde
 ENDED_KEPT = 200              # the ended subagents remembered, for a message that starts one again
 REMEMBERED = ("stem", "agent", "name", "order", "type")
 CLAIM_MOST = 4                # the starts one claim stands for: an agent that asks again and again is not in line for more
-ORDER = re.compile(r"\bwo\d+\b")
 
 
 class Unreadable(Exception):
@@ -230,6 +232,10 @@ def sweep(config, state, now):
     out, silent = [], config.places["silent_minutes"]
     waits = {r.get("parent") for r in state["running"] if r.get("parent")}
     for e in list(state["running"]):
+        if not e.get("agent") and now - (e.get("since") or 0) > UNSTARTED_SECONDS:       # its SubagentStart may not have been heard
+            e["agent"] = started_as(e, {r.get("agent") for r in state["running"]})
+            if e["agent"]:
+                out.append({"event": "started", "id": e["id"], "agent": e["agent"], "stem": e["stem"], "order": e.get("order")})
         why = gone(e, now, silent)
         if why and why.startswith("silent") and e.get("agent") in waits:
             continue                              # it waits on a helper of its own that still runs
@@ -244,6 +250,23 @@ def sweep(config, state, now):
             state["waiting"].remove(c)
             out.append({"event": "dropped", "stem": c["stem"], "order": c.get("order"), "why": "not taken up" if told else "its session is gone"})
     return out
+
+
+def started_as(e, known):
+    """The subagent this place's call started, by Claude Code's own file of it, or None: none did."""
+    try:
+        names = [n for n in os.listdir(e.get("folder") or "") if n.startswith("agent-") and n.endswith(".meta.json")]
+    except OSError:
+        return None
+    for name in names:
+        agent = name[len("agent-"):-len(".meta.json")]
+        try:
+            with open(os.path.join(e["folder"], name), encoding="utf-8") as h:
+                if agent not in known and json.load(h).get("toolUseId") == e["id"]:
+                    return agent
+        except (OSError, ValueError, AttributeError):
+            continue
+    return None
 
 
 def righted(state, now):
@@ -388,7 +411,7 @@ def from_folder(where):
     except OSError as problem:
         raise Unreadable(str(problem))
     for name in names:
-        m = re.fullmatch(r"agent-(\w+)\.meta\.json", name)
+        m = re.fullmatch(r"agent-(.+)\.meta\.json", name)
         if not m:
             continue
         try:
@@ -403,11 +426,16 @@ def from_folder(where):
 
 # ---------------------------------------------------------------- the hook
 
+def named(text):
+    """The first order a description names, by its number (wo27), or None."""
+    return next((naming.short(w) for w in re.findall(r"[\w-]+", str(text or "")[:200]) if naming.number_in("orders", w) is not None), None)
+
+
 def entry(payload, stem, now, running, before=None):
     """The place this start would take. before: what it was, for one that ended and is started again."""
     said = payload.get("tool_input") if isinstance(payload.get("tool_input"), dict) else {}
     parent = payload.get("agent_id") or None
-    order = (before or {}).get("order") or next(iter(ORDER.findall(str(said.get("description") or "")[:200])), None)
+    order = (before or {}).get("order") or named(said.get("description"))
     if order is None and parent:
         order = next((r.get("order") for r in running if r.get("agent") == parent), None)
     path = str(payload.get("transcript_path") or "")
@@ -524,7 +552,6 @@ def main(argv, text, now=None):
     if len(argv) != 3 or argv[0] != "--config":
         raise SystemExit("usage: count.py --config <factory.toml> <stem>")
     payload = json.loads(text)
-    sys.path[:0] = [p for p in (os.path.dirname(HERE),) if p not in sys.path]
     import factory_config
     config = factory_config.load(argv[1])
     stem = argv[2]

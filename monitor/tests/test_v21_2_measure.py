@@ -55,7 +55,7 @@ class TheExport(unittest.TestCase):
         cols = base_export.CAPACITY_COLS
         old, new = (dict(zip(cols, r)) for r in rows)
         self.assertEqual({k: old[k] for k in NEW}, dict.fromkeys(NEW, ""), "not measured, never zero")
-        self.assertEqual([new[k] for k in NEW], [1, 0, 0, 2, 1, 0, 2, 1, 12.5, 1, 0, 2, 3, 1])
+        self.assertEqual([new[k] for k in NEW], [1, 0, 0, 2, 1, 0, 1, 12.5, 1, 0, 2, 3, 1])
 
         class Store:
             def ledger_rows(self, lo, hi, marked=False):
@@ -69,7 +69,7 @@ class TheExport(unittest.TestCase):
             got = list(csv.reader(h))
         self.assertEqual(tuple(got[0]), cols)
         self.assertEqual(got[1][cols.index("rooms_verdict")], "")
-        self.assertEqual(got[2][cols.index("queued")], "0")
+        self.assertEqual(got[2][cols.index("queued")], "1")
 
 
 class TheWorkDocument(unittest.TestCase):

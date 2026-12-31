@@ -53,7 +53,7 @@ class TheReset(V.Places):
         self.a_morning(per_hour=6.9 / 40)
         st = self.state()
         self.assertAlmostEqual(st["landing"]["landing"], 82.9, places=0)
-        self.assertEqual((st["target"], st.get("short_since")), (0, None))
+        self.assertEqual((st["target"], st.get("short_since")), (self.places.baselines(self.config()), None))
         write_told(self.config(), 0, NOW)
         self.places.step(self.config(), NOW)
         st = self.state()
@@ -146,7 +146,7 @@ class TheReset(V.Places):
         self.a_morning()
         for n in range(48):
             self.places.step(self.config(), NOW + n * 10 * MIN)
-        self.assertEqual((self.state()["places"], self.state()["landing"].get("landing")), (0, None))
+        self.assertEqual((self.state()["places"], self.state()["landing"].get("landing")), (self.places.baselines(self.config()), None))
 
 
 if __name__ == "__main__":

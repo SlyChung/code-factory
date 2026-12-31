@@ -142,6 +142,10 @@ class TheTell(Seats):
         rec.orders[self.wo]["status"] = "done"
         self.seats.turn(self.config(), NOW, rec)
         self.assertEqual(self.waits(), [])
+        self.line("smiths", self.wo, NOW)
+        self.seats.turn(self.config(), NOW, rec)
+        self.assertEqual([c["stem"] for c in self.waits()], ["smiths"], "its scout reads how another's order was done")
+        self.change(lambda s: s.update(waiting=[]))
         rec.orders[self.wo].update(status="reported", kind="met", agent="inspector")
         self.line("inspector", self.wo, NOW - MIN)
         self.seats.turn(self.config(), NOW, rec)
@@ -318,6 +322,10 @@ class ThePick(Seats):
             before = closing.demand(self.config(), rec)
             with mock.patch.object(self.places, "to_rule", return_value=[{"tier": 0}] * 4 + [{"tier": 1}] * 3):
                 self.assertEqual(closing.demand(self.config(), rec), before + 2, "four, on the inspection's two")
+        check = mock.Mock(on=["1"], phases={"1": {"check": {"state": "open"}}}, left_over=lambda t: False)
+        with live, mock.patch.object(self.places, "pickable", return_value=[]), mock.patch.object(closing, "of", lambda rec: check), \
+                mock.patch.object(closing, "next_items", return_value=["a"] * 6), mock.patch.object(self.places, "to_rule", return_value=[{"tier": 0}] * 4):
+            self.assertEqual(closing.demand(self.config(), rec), before + 8, "a phase check's six items beside them")
 
     def test_a_step_that_fails_forgets_a_hold_that_lifted(self):
         self.places_now(9, holding=True)

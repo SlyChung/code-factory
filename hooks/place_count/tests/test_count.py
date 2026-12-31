@@ -255,6 +255,28 @@ class TheLine(Factory):
         self.assertIn("the watcher failing", self.ask("builders", "wo2"))
         self.assertIsNone(self.ask("weavers", "wo3"))
 
+    # the fifth review
+
+    def test_one_whose_start_was_not_heard_is_found_by_its_file(self):
+        self.watcher(1)
+        self.assertIsNone(self.hook("builders", "PreToolUse", tool_name="Agent", tool_use_id="c7", tool_input={"description": "wo7", "subagent_type": "scout"}))
+        where = os.path.join(self.sb, "projects", "builders", "s-builders", "subagents")
+        os.makedirs(where)
+        with open(os.path.join(where, "agent-named-b7.meta.json"), "w") as h:
+            json.dump({"agentType": "scout", "toolUseId": "c7"}, h)
+        with open(os.path.join(where, "agent-named-b7.jsonl"), "w"):
+            pass
+        state = count.read(self.config)
+        state["running"][0]["since"] -= 61
+        count.write(self.config, state)
+        self.assertIn("REFUSED", self.ask("weavers"))
+        self.assertEqual(count.read(self.config)["running"][0]["agent"], "named-b7")
+        self.assertEqual([r["agent"] for r in count.from_folder(where)], ["named-b7"], "an ID may have a hyphen")
+
+    def test_the_order_is_the_first_a_description_names(self):
+        for said, want in (("wo27: the code", "wo27"), ("tests for (wo27), after wo3", "wo27"), ("p1-t3-wo27-keep-old it", "wo27"), ("two27 wo27x", None), (None, None)):
+            self.assertEqual(count.named(said), want, said)
+
     def test_a_hold_lets_a_parent_s_helper_run(self):
         """Its place is lent already, and without its helper the parent could not finish."""
         self.watcher(4)
@@ -596,6 +618,12 @@ class WhenItCannotBeRead(Factory):
 
 
 class Settings(Factory):
+    def test_the_old_limit_is_refused_and_named(self):
+        with open(self.toml, "a") as h:
+            h.write("\n[board]\nextra_places_max = 0\n")
+        with self.assertRaisesRegex(factory_config.ConfigError, "places.most"):
+            factory_config.load(self.toml)
+
     def test_the_baselines(self):
         self.assertEqual([self.config.baseline(s) for s in ("builders", "inspector", "vault")], [1, 2, 0])
         self.settle("room = 2", agents="places = 5")
