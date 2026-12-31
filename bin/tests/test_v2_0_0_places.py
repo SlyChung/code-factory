@@ -105,6 +105,21 @@ class TheTell(Seats):
         self.assertEqual(len(self.seats.in_front(self.config(), NOW)), 1)
         self.assertEqual(self.seats.in_front(self.config(), NOW + 11 * MIN), [])
 
+    def test_a_room_in_line_for_a_place_has_not_stopped(self):
+        """Its turn over with an order picked and no subagent: it was refused one, so nothing tells it to go on."""
+        self.lane("builders", ctx=20000)
+        self.places_now(1)
+        self.run_("smiths", None, "a1")
+        self.line("builders", self.wo, NOW - MIN)
+        stopped = lambda: [l for l in self.typed_to("builders") if "ended" in l and self.wo in l]      # noqa: E731
+        for n in range(0, 26, 5):
+            self.turn(NOW + n * MIN)
+        self.assertEqual(stopped(), [])
+        self.change(lambda s: s.update(waiting=[]))
+        for n in range(30, 46, 5):
+            self.turn(NOW + n * MIN)
+        self.assertEqual(len(stopped()), 1)
+
 
 class TheWatcher(Seats):
     def step(self, now=NOW):
