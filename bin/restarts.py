@@ -62,6 +62,18 @@ ENV_KEPT = ("PATH", "LANG", "LC_ALL", "LC_CTYPE", "TMUX_TMPDIR", "CLAUDE_CONFIG_
             "XDG_RUNTIME_DIR", "TMPDIR")
 
 
+def env_kept(config):
+    """The names of what the timer's own shell lacks: ENV_KEPT, and what the paths of factory.toml begin with ($WORK/tools). None that stands
+    elsewhere in a text, as in a command: it may be a password, and is kept nowhere."""
+    def begun(value):
+        if isinstance(value, dict):
+            value = list(value.values())
+        if isinstance(value, list):
+            return [name for one in value for name in begun(one)]
+        return re.findall(r"^\$(?:\{(\w+)\}|(\w+))/", value) if isinstance(value, str) else []
+    return ENV_KEPT + tuple(sorted({a or b for a, b in begun(config.raw)}))
+
+
 def at(config, *names):
     return os.path.join(repair.folder(config), *names)
 
@@ -150,7 +162,7 @@ def note_running(config, now, sessions=None, loop=True):
     before = was_running(config) or {}
     want = {s for s in config.agents if config.session(s) in sessions} | set(before.get("agents") or [])
     want = sorted(s for s in want if s in config.agents and s not in config.on_demand() and not stopped(config, s))
-    now_env = {k: os.environ[k] for k in ENV_KEPT if os.environ.get(k)}
+    now_env = {k: os.environ[k] for k in env_kept(config) if os.environ.get(k)}
     new = {"agents": want, "boot": boot_id(), "env": now_env, "pid": os.getpid()}
     if loop and {k: before.get(k) for k in new} != new:
         repair.write_json(running_path(config), dict(new, since=now))
@@ -489,6 +501,9 @@ def no_environment(config, stem):
         return "%s (%s: %s)" % (wrong, type(problem).__name__, problem)
 
 
+CLOSED = "the owner's factory down closed it"
+
+
 def start_agent(config, stem, marks, run=None):
     """-> None, or why it is not up. marks: `asked` as the restart began, so a down typed since ends this start too."""
     why = halt.door(config) or no_environment(config, stem)          # a start for a job, as the door has it: nothing in a halt
@@ -502,7 +517,7 @@ def start_agent(config, stem, marks, run=None):
     code, said = (run or factory_up)(config, command[1:], env)
     if code == 3 and agentup.states().get(config.session(stem)) != agentup.CLAUDE:       # up already, or another start of it goes on
         return "another start of it had not ended after a minute, and no claude runs in its session: %s" % (said or "factory-up exit 3")
-    return None if code in (0, 3) else "the owner's factory down closed it" if code == 5 else said or "factory-up exit %d" % code
+    return None if code in (0, 3) else CLOSED if code == 5 else said or "factory-up exit %d" % code
 
 
 def wait_for(check, seconds=COMES_UP, every=LOOK_EVERY):
@@ -742,7 +757,7 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep, j=None):
             j["left"].update({s: said for s in others & there})
             to("start")
     cut, left = j["cut"], j.get("left") or {}
-    builds = []
+    builds, closed = [], []
     failed, first = ["%s: %s%s" % (s, NOT_ENDED, " (%s)" % said if said else "")
                      for s, said in sorted(left.items())], time.time()
     for stem in j["agents"]:
@@ -757,7 +772,9 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep, j=None):
             continue
         why = "not started: the starts before it took over %d minutes" % (WHOLE_SECONDS // 60) if late else \
             start_agent(config, stem, j["asked"], run)
-        if why:
+        if why == CLOSED:                         # as the owner has it
+            closed.append(stem)
+        elif why:
             failed.append("%s: %s" % (stem, why))
     for stem in builds:                           # started by a request of the kit's own once there is something to start it on
         with contextlib.suppress(repair.Refused):
@@ -781,7 +798,7 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep, j=None):
             None if (watcher_beat(config) or 0) >= began else "it began no turn"))
         if why:
             failed.append("the watcher: %s" % why)
-    up = len(j["agents"]) - len(builds) - len([f for f in failed if f.split(":")[0] in j["agents"]])
+    up = len(j["agents"]) - len(builds) - len(closed) - len([f for f in failed if f.split(":")[0] in j["agents"]])
     said = "%d agent%s up" % (up, "" if up == 1 else "s") + ("; %s once the environment for it is built" % ", ".join(builds) if builds else "")
     if cut:
         said += ("; still in a turn after %d minutes, and ended in it: %s" if j.get("read", True) else "; the monitor could not say "
@@ -894,7 +911,7 @@ def do(config, r, now=None):
         r["state"] = "asked"
         save(config, r)
         return ["%s waits for the resume" % r["id"]]
-    return finish(config, r, "failed" if wrong else "done", wrong or "it is up again", time.time())
+    return finish(config, r, "ended" if wrong == CLOSED else "failed" if wrong else "done", wrong or "it is up again", time.time())
 
 
 def whole(config):

@@ -205,3 +205,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   monitor's title and a sender's name before its `*` are now too, with their test.
 - 2026-12-31 part 6, K1: the merge's twenty-fifth review, 4 findings, all fixed, each with its test: each word of a text in the settings is looked for, and the tasks where the board
   keeps them; no session is ended while conda does not answer; a whole restart that waited for an environment is not dropped because somebody types once the turns have ended.
+- 2026-12-31 part 6, K1: the merge's twenty-sixth review, 2 findings, both fixed, each with its test: an agent the owner stops while it is started again is no failure and no letter,
+  and the variables that a path of `factory.toml` begins with are kept for the start after the machine's.

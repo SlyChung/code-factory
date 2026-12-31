@@ -38,7 +38,7 @@ def state_path(config):
 def take_env(config):
     """The search path and places the watcher ran with: a timer's own are bare, and an agent's environment needs conda."""
     for k, v in ((restarts.was_running(config) or {}).get("env") or {}).items():
-        if k in restarts.ENV_KEPT and isinstance(v, str):
+        if k in restarts.env_kept(config) and isinstance(v, str):
             os.environ[k] = v
 
 
@@ -124,6 +124,9 @@ def main(argv):
         return 2
     try:
         config = fleetlib.config()
+        tools = config.at_root(config.layout["tools_dir"])
+        if "$" in tools:                          # what was running is written down there, the variable too
+            raise ValueError("layout.tools_dir is %s, and that variable is not set in the timer's shell: write the path out in factory.toml" % tools)
         take_env(config)
         with restarts.worker(config, "lookout") as got:
             lines = look(config) if got else []

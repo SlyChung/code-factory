@@ -510,6 +510,8 @@ K1, what the millwright may do:
   a person's) the kit cannot know, and the second reader is what stops it.
 - **After the machine's start the kit builds an environment with pip's and conda's own settings files,** not with what a shell's variables said
   (`PIP_INDEX_URL`, a proxy), which may hold a password and so are kept nowhere: say them in `pip.conf` and `.condarc`.
+- **What brings the factory back after the machine's start keeps the variables that a path of `factory.toml` begins with** (`$WORK/envs`), and no other of
+  the settings': one in a command may be a password. `layout.tools_dir`, where they are kept, has to be written out: the timer's log says so if not.
 - **An agent whose room has no environment is not started, and its session is not ended:** its restart waits for the build, the owner is told once
   when that fails, and no try is counted.
 

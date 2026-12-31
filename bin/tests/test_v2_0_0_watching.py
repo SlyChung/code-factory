@@ -7,6 +7,8 @@ of test_v2_0_0_millwright.py.
 
     python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_watching.py'
 """
+import contextlib
+import io
 import os
 import shutil
 import sys
@@ -80,6 +82,35 @@ class TheWhole(R.Base):
                 restarts.save(config, r)
                 restarts.do(config, r)
                 self.assertEqual((restarts.requests(config)[0]["state"], w.said(), restarts.under_way(config)), (state, [], None))
+
+    def test_an_agent_the_owner_stops_meanwhile_is_no_failure(self):
+        import restarts
+        with World(self) as w, mock.patch.object(restarts, "start_agent", lambda c, s, *a: restarts.CLOSED if s == "builders" else w.run(c, ["up", s])[0] or None):
+            state, said = self.go(w, phase="start")
+            self.assertEqual((state, said.split(";")[0]), ("done", "2 agents up"))
+            r = {"id": "r1", "target": "builders", "why": "it hangs", "by": "wright", "at": 1, "state": "asked"}
+            w.up.clear()
+            with mock.patch.object(restarts, "judge", lambda *a: None), mock.patch.object(repair, "tell_millwright"):
+                self.assertIn("ended: the owner's factory down", restarts.do(self.config(), r)[0])
+
+    def test_the_variables_the_settings_paths_begin_with_are_kept(self):
+        import lookout
+        import restarts
+        config = self.config()
+        config.raw = dict(config.raw, ops={"conda_envs_dir": "$QUILL_CONDA/envs", "x": ["${QUILL_WORK}/a"]}, watch={"alarm_cmd": "curl -H $QUILL_KEY /x"})
+        self.assertEqual(set(restarts.env_kept(config)) - set(restarts.ENV_KEPT), {"QUILL_CONDA", "QUILL_WORK"})
+        with mock.patch.dict(os.environ, QUILL_CONDA="/opt/c", QUILL_KEY="k"):
+            restarts.note_running(config, time.time(), sessions=set())
+        self.assertNotIn("QUILL_KEY", restarts.was_running(config)["env"])
+        with mock.patch.dict(os.environ):
+            lookout.take_env(config)
+            self.assertEqual(os.environ["QUILL_CONDA"], "/opt/c")
+        config.layout["tools_dir"] = "$QUILL_NONE/tools"
+        with mock.patch("fleetlib.config", lambda: config), mock.patch("fleetlib.owner_shell_refusal", lambda: None), mock.patch.dict(os.environ), \
+                contextlib.redirect_stderr(io.StringIO()) as err:
+            os.environ.pop("CLAUDECODE", None)
+            self.assertEqual(lookout.main(["lookout.py", "--config", self.toml][1:]), 1)
+        self.assertIn("write the path out", err.getvalue())
 
     def test_a_stop_before_it_is_on_record_leaves_no_old_reason(self):
         import restarts
