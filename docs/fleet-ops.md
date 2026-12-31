@@ -131,6 +131,7 @@ merge trigger is on it from the next `factory apply kit`.
   helper takes a space's name and nothing else: the branch, the tags (`v1.2.3` only) and the remote are in a file of root's beside it. It refuses a
   call with a Claude Code session among its callers, never forces and never deletes. git never opens a space as root, as a repository's own
   settings can name a program to run: it reads the space as you, and pushes from a bare repository of root's.
+- **A space whose orders have no copies (`own_copies` off) is not pushed:** what is on its branch may be unconfirmed. Push it yourself.
 - **What a caller with no session among its parents could still do** is what the watcher does: push what the branch holds. So the kit scans
   again what no push has carried, your own commits there too, before it asks for a push.
 - **A remote that has moved on** (somebody pushed there) refuses the push. Bring its commits into the space's own folder yourself, on its branch.

@@ -227,7 +227,7 @@ def run(command, argv, prog=None):
         return fleetagent.main(prog or "factory probe", fleetprobe.probe_body, argv)
     if command == "push":                # v2.0.0 (part 3, K3): the owner's
         import pushing
-        return fleetagent.main(prog or "factory push", pushing.body, argv)
+        return fleetagent.main(prog or "factory push", pushing.body, argv, log_args=pushing.log_args)
     if command == "versions":            # v2.0.0 (part 2, K2): the owner's
         import versions
         return fleetagent.main(prog or "factory versions", versions.body, argv)

@@ -167,6 +167,16 @@ class WhatItTakes(Helper):
             h.write(b"/usr/bin/cron")
         self.assertFalse(self.m.an_agent(50, proc))
 
+    def test_a_space_s_own_code_is_an_agent_s(self):
+        proc = os.path.join(self.tmp, "proc")
+        for pid, comm, argv, parent in ((50, "python3", b"python3\0-m\0unittest", 40), (40, "python3", b"/usr/bin/python3\0-I\0/x/bin/spacecode.py\0pytest", 1)):
+            os.makedirs(os.path.join(proc, str(pid)))
+            with open(os.path.join(proc, str(pid), "cmdline"), "wb") as h:
+                h.write(argv)
+            with open(os.path.join(proc, str(pid), "stat"), "w") as h:
+                h.write("%d (%s) S %d 1" % (pid, comm, parent))
+        self.assertTrue(self.m.an_agent(50, proc), "the kit runs what an agent wrote there")
+
     def test_callers_it_cannot_tell_are_refused(self):
         proc = os.path.join(self.tmp, "proc")
         self.refused(agent=lambda: self.m.an_agent(50, proc), words="who calls it cannot be told")

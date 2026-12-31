@@ -49,19 +49,23 @@ class Failed(Exception):
 
 
 def an_agent(pid=None, proc="/proc"):
-    """Whether a Claude Code process is among the callers: no agent pushes. Refused where that cannot be told."""
+    """Whether a Claude Code process is among the callers, or the one the kit runs a space's own code under (bin/spacecode.py): no agent
+    pushes, and nothing an agent wrote. Refused where that cannot be told."""
     pid = os.getppid() if pid is None else pid
     for _ in range(1024):
         if pid <= 1:
             return False
         try:
             with open(os.path.join(proc, str(pid), "cmdline"), "rb") as h:
-                argv = [a.decode("utf-8", "replace") for a in h.read().split(b"\0")[:2]]
+                argv = [a.decode("utf-8", "replace") for a in h.read().split(b"\0")[:3]]
             with open(os.path.join(proc, str(pid), "stat"), encoding="utf-8", errors="replace") as h:
                 text = h.read()
         except OSError as problem:
             raise Refused("who calls it cannot be told: process %d cannot be read (%s)" % (pid, type(problem).__name__))
         comm, rest = text[text.index("(") + 1:text.rindex(")")], text[text.rindex(")") + 1:].split()
+        if "spacecode.py" in [os.path.basename(a) for a in argv]:
+            return True
+        argv = argv[:2]
         if "claude" in [comm] + [os.path.basename(a) for a in argv] or any("@anthropic-ai/claude-code" in a for a in argv):
             return True
         pid = int(rest[1])

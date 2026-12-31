@@ -85,8 +85,24 @@ def sudoers_file(config):
 
 
 def wanted(config):
-    """What the helper is to go by, as factory.toml says now: {space: {dir, branch, remote}}."""
-    return {n: {"dir": s["dir"], "branch": s["branch"], "remote": s["remote"]} for n, s in config.spaces.items() if s["remote"]}
+    """What the helper is to go by, as factory.toml says now: {space: {dir, branch, remote}}. Only a space whose orders have copies: in
+    any other the branch holds what nobody has confirmed yet."""
+    return {n: {"dir": s["dir"], "branch": s["branch"], "remote": s["remote"]} for n, s in config.spaces.items() if s["remote"] and copies.on(config, n)}
+
+
+def _kept_back(config):
+    return [n for n, s in config.spaces.items() if s["remote"] and not copies.on(config, n)]
+
+
+def _begun_there(config, names):
+    """{space: an order in work in its own folder}, begun before copies were on: what is on the branch may be half done, so it waits."""
+    if not names:
+        return {}
+    import board
+    import places
+    rec = board.load(config.vault_dir)
+    return {places.repo_of(rec, o): o["id"] for o in rec.orders.values() if o.get("picked_at") and not o.get("copy") and places.is_work(o)
+            and o.get("status") in ("open", "picked", "reported", "confirmed", "stuck") and places.repo_of(rec, o) in names}
 
 
 def put_there(config):
@@ -148,11 +164,9 @@ def owed(config, state=None):
     """[(space, the branch's commit, its version tags, {name: object})] of each space the last push did not carry whole."""
     state, out = read_state(config) if state is None else state, []
     for name, s in wanted(config).items():
-        tip = copies.commit(s["dir"], "refs/heads/" + s["branch"])
-        if tip is None:
-            continue
-        mine, had = tags(config, s["dir"], tip), (state.get("spaces") or {}).get(name) or {}
-        if had.get("remote") != s["remote"] or had.get("pushed") != tip or mine.items() - (had.get("tags") or {}).items():
+        tip = copies.commit(s["dir"], "refs/heads/" + s["branch"])               # None: it cannot be read, and the push says so
+        mine, had = tags(config, s["dir"], tip) if tip else {}, (state.get("spaces") or {}).get(name) or {}
+        if tip is None or had.get("remote") != s["remote"] or had.get("pushed") != tip or mine.items() - (had.get("tags") or {}).items():
             out.append((name, tip, mine))
     return out
 
@@ -187,7 +201,8 @@ def due(config, now, state=None):
                 since <= (had.get("tried") or 0) and now - (had.get("tried") or 0) < _wait(had):
             continue
         out.append((name, tip, mine))
-    return out
+    begun = _begun_there(config, [n for n, _, _ in out])
+    return [x for x in out if x[0] not in begun]
 
 
 def _since(config, name, had):
@@ -223,7 +238,10 @@ def push(config, name, tip, now):
     import merging
     state = read_state(config)
     had = (state.get("spaces") or {}).get(name) or {}
-    s, before = config.spaces[name], _since(config, name, had)
+    s = config.spaces[name]
+    if tip is None:
+        return _failed(config, name, tip, "its branch %s cannot be read in %s: `branch` in factory.toml is wrong, or git cannot open the folder" % (s["branch"], s["dir"]), now)
+    before = _since(config, name, had)
     mine = tags(config, s["dir"], tip)                 # before the helper reads them: one made meanwhile goes with the next push
     known = dict(had.get("tags") or {}) if had.get("remote") == s["remote"] else {}
     if before != tip or mine.items() - known.items():
@@ -247,7 +265,8 @@ def push(config, name, tip, now):
     if done is None:
         return _failed(config, name, tip, why, now)
     state = read_state(config)
-    state.setdefault("spaces", {})[name] = {"remote": s["remote"], "pushed": done["branch"], "at": now,
+    still = {k: had[k] for k in ("failing", "tip", "tries") if k in had} if done["elsewhere"] else {}          # it goes on failing
+    state.setdefault("spaces", {})[name] = {"remote": s["remote"], "pushed": done["branch"], "at": now, **still,
                                             "tags": {t: sha for t, sha in dict(known, **mine).items() if t not in done["elsewhere"]}}
     write_state(config, state)
     if done["elsewhere"]:
@@ -344,10 +363,16 @@ def start_work(config):
 
 # ---------------------------------------------------------------- the watcher's, and Health
 
+def _in_use(config, root):
+    """The key put in, where a space's remote is on its host; else None: how long one lasts that nothing uses matters to nobody."""
+    key = (root or {}).get("key")
+    return key if key and key.get("host") in {_host(s["remote"]) for s in wanted(config).values()} else None
+
+
 def key_words(config, now, root=None):
     """(what Health says of the key, whether it is past), or None: it is good, or there is none to speak of."""
-    root = installed(config) if root is None else root
-    last = ((root or {}).get("key") or {}).get("expires")
+    key = _in_use(config, installed(config) if root is None else root)
+    last = (key or {}).get("expires")
     if not last:
         return None
     left = (datetime.date.fromisoformat(last) - datetime.datetime.fromtimestamp(now, datetime.timezone.utc).date()).days
@@ -361,8 +386,12 @@ def lines(config, now, state=None):
     """[(which, red, what)] for Health."""
     import halt
     state, out, want, root = read_state(config) if state is None else state, [], wanted(config), installed(config)
+    out += [("kept " + n, False, "%s is not pushed: its orders work in its own folder (own_copies is off), so its branch holds what nobody has confirmed. "
+             "Push it yourself, or take its remote out" % n) for n in _kept_back(config)]
     if not want:
         return out
+    out += [("begun " + n, False, "%s is not pushed until %s is over: it began in the space's own folder, before orders had copies" % (n, o))
+            for n, o in sorted(_begun_there(config, [n for n, _, _ in owed(config, state)]).items())]
     unset = [n for n, s in want.items() if ((root or {}).get("spaces") or {}).get(n) != s]
     if unset:
         out.append(("setup", False, "nothing of %s is pushed: the push helper does not go by what factory.toml says of it yet: the owner runs `factory push setup`" % (
@@ -393,7 +422,7 @@ def pushing_pass(config, now, start=start_work):
     import merging
     RUNNING[:] = [p for p in RUNNING if p.poll() is None]
     state, out = read_state(config), []
-    if not wanted(config):
+    if not wanted(config) and not _kept_back(config):
         if not state.get("said") and os.path.exists(os.path.join(merging.folder(config), "merged.jsonl")):      # once: a factory works with none
             floor.find(config, "push", "no space has a remote (spaces.<name>.remote), so what is merged stays on this machine", now,
                        cause={"kind": "push once", "until": now + 86400})
@@ -431,7 +460,10 @@ def setup(config, key=None):
     hosts = sorted({_host(s["remote"]) for s in want.values()} - {None})
     if len(hosts) > 1:
         _lib().refuse("the spaces' remotes are on %s: there is one key, and it is shown to one host only" % " and ".join(hosts))
-    key = dict(key, host=hosts[0] if hosts else None) if key else None
+    if key and not hosts:
+        _lib().refuse("no space's remote takes a key: each is a folder, and `factory push setup` is enough")
+    key = dict(key, host=hosts[0]) if key else None
+    kept = _in_use(config, had)
     user = getpass.getuser()
     if not re.match(r"[a-z_][a-z0-9_-]*\Z", user) or user == "root":
         _lib().refuse("run it as the user the factory runs as, not as %r" % user)
@@ -442,7 +474,10 @@ def setup(config, key=None):
     if fleetkit.installed_text(config.ops["push_bin"]) != text:
         fleetkit.sudo_install(text, config.ops["push_bin"], "0755")
         done.append("the helper %s" % config.ops["push_bin"])
-    said = {"spaces": want, "key": {k: key[k] for k in ("put", "expires", "host")} if key else had.get("key")}
+    said = {"spaces": want, "key": {k: key[k] for k in ("put", "expires", "host")} if key else kept}
+    if had.get("key") and not kept and not key:
+        _sudo(["rm", "-f", "--", os.path.join(at, "key.json")])
+        done.append("nothing for the key: no space's remote is on %s any more, so it is taken away" % had["key"].get("host"))
     if key:                                            # over a pipe: never in a file of the owner's own
         _sudo(["install", "-o", "root", "-g", "root", "-m", "0600", "/dev/stdin", os.path.join(at, "key.json")], json.dumps(key))
         done.append("the key")
@@ -462,11 +497,17 @@ def setup(config, key=None):
     return done
 
 
+def _no_remote(config):
+    off = _kept_back(config)
+    return "%s is not pushed by the kit: its orders work in its own folder (own_copies is off)" % ", ".join(off) if off else \
+        "no space has a remote: write spaces.<name>.remote in %s first" % config.path
+
+
 def _taken_away(config):
     """No space has a remote any more: what is root's goes, the key first."""
     at = push_dir(config)
     if not os.path.lexists(at) and not os.path.lexists(config.ops["push_bin"]):
-        _lib().refuse("no space has a remote: write spaces.<name>.remote in %s first" % config.path)
+        _lib().refuse(_no_remote(config))
     _sudo(["rm", "-rf", "--", at, sudoers_file(config), config.ops["push_bin"]])         # his own eyes may not see into sudo's folder
     return ["nothing: no space has a remote, so the key, the helper and its sudoers line are taken away"]
 
@@ -477,7 +518,7 @@ def _last_day(said, today):
     try:
         day = datetime.date.fromisoformat(said)
     except ValueError:
-        _lib().refuse("--expires is the key's last day, YYYY-MM-DD, or never, not %r" % said)
+        _lib().refuse("--expires is the key's last day, YYYY-MM-DD, or never")           # not what was typed: it may be the key, and refusals are logged
     if day <= today:
         _lib().refuse("a key that ends on %s is over" % said)
     return day.isoformat()
@@ -485,20 +526,26 @@ def _last_day(said, today):
 
 def show(config, now):
     state, want, root = read_state(config), wanted(config), installed(config)
-    waits = {name for name, _, _ in owed(config, state)}
+    waits, off = {name for name, _, _ in owed(config, state)}, _kept_back(config)
     for name in config.spaces:
         had = (state.get("spaces") or {}).get(name) or {}
         done = had.get("pushed") if name in want and had.get("remote") == want[name]["remote"] else None
-        print("%-20s %s" % (name, "no remote: what is merged stays on this machine" if name not in want else "%s, %s%s" % (
+        print("%-20s %s" % (name, "not pushed by the kit: own_copies is off there" if name in off else "no remote: what is merged stays on this machine" if name not in want else "%s, %s%s" % (
             want[name]["remote"], "pushed at %s" % done[:12] if done else "nothing pushed yet",
             "" if name not in waits else "; NOT PUSHED since: " + had["why"] if had.get("why") else "; more waits for the next push")))
     for _, _, what in lines(config, now):
         print(what)
-    if root and root.get("key") and not key_words(config, now, root):
+    if _in_use(config, root) and not key_words(config, now, root):
         print("the key: put in %s, %s" % (root["key"]["put"], "its last day %s" % root["key"]["expires"] if root["key"]["expires"] else "with no last day"))
 
 
 USAGE = "usage: factory push [show] | setup | key [--expires YYYY-MM-DD|never]"
+
+
+def log_args(argv):
+    """What of a command the factory's log keeps: a key typed there by mistake is not in it."""
+    known = ("show", "setup", "key", "--expires", "never")
+    return [a if a in known or re.match(r"\d{4}-\d\d-\d\d\Z", a) else "(not kept)" for a in argv]
 
 
 def body(argv, ctx):
@@ -510,7 +557,7 @@ def body(argv, ctx):
         print("\n".join("installed: " + d for d in done) or "nothing to change")
     elif argv[:1] == ["key"] and (len(argv) == 1 or len(argv) == 3 and argv[1] == "--expires"):
         if not wanted(config):
-            _lib().refuse("no space has a remote: write spaces.<name>.remote in %s first" % config.path)
+            _lib().refuse(_no_remote(config))
         today = datetime.datetime.fromtimestamp(now, datetime.timezone.utc).date()
         said = argv[2] if len(argv) == 3 else input("the key's last day (YYYY-MM-DD, or never): ").strip()
         last = _last_day(said, today)

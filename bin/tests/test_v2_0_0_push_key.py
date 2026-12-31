@@ -37,7 +37,8 @@ class TheKey(P.Pushing):
 
     def key(self, *more, key=KEY):
         out = io.StringIO()
-        with mock.patch.dict(os.environ, FACTORY_TOML=self.toml), mock.patch.object(self.pushing.getpass, "getpass", return_value=key), \
+        import fleetlib
+        with mock.patch.dict(os.environ, FACTORY_TOML=self.toml), mock.patch.object(fleetlib, "_CONFIG", None), mock.patch.object(self.pushing.getpass, "getpass", return_value=key), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(out), mock.patch.object(self.pushing.time, "time", return_value=NOW):
             try:
                 self.pushing.body(["key", *more], None)
@@ -169,6 +170,38 @@ class TheKey(P.Pushing):
             self.assertIn("taken away", self.setup()[0], "sudo's folder may be closed to him")
         self.assertEqual((os.listdir(self.sudoers), os.path.exists(self.config().ops["push_bin"]), os.listdir(os.path.join(self.lib, "push"))), ([], False, []))
         with self.assertRaisesRegex(Exception, "no space has a remote"):
+            self.setup()
+
+    def test_a_key_no_remote_uses_any_more(self):
+        self.to(self.WEB)
+        self.key("--expires", self.day(30))
+        self.to()
+        self.assertEqual([w for _, w in self.health(NOW + 31 * 24 * HOUR) if "the key" in w], [], "whose end nobody needs to know")
+        self.assertIn("nothing for the key: no space's remote is on example.invalid any more, so it is taken away", self.setup())
+        self.assertFalse(os.path.exists(os.path.join(self.lib, "push", "toyworks", "key.json")))
+        self.assertIsNone(self.pushing.put_there(self.config())["key"])
+        self.assertIn("no space's remote takes a key", self.key("--expires", "never"))
+
+    def test_a_key_typed_with_the_command_is_not_kept(self):
+        self.to(self.WEB)
+        import factorycli
+        import fleetlib
+        with mock.patch.dict(os.environ, FACTORY_TOML=self.toml), mock.patch.object(fleetlib, "_CONFIG", None), contextlib.redirect_stderr(io.StringIO()) as said, contextlib.redirect_stdout(said):
+            os.environ.pop("CLAUDECODE", None)
+            for argv in (["key", KEY], ["key", "--expires", KEY], [KEY]):
+                self.assertNotEqual(factorycli.main(["push"] + argv), 0)
+        log = self.config().at_root(self.config().ops["run_log"])
+        with open(log) as h:
+            text = h.read()
+        self.assertIn("push", text)
+        self.assertNotIn(KEY, text + said.getvalue())
+
+    def test_a_space_whose_orders_have_no_copies(self):
+        self.to(own_copies=False)
+        self.assertRegex(self.health()[0][1], "^store is not pushed: its orders work in its own folder")
+        self.assertEqual(len(self.health()), 1)
+        self.assertEqual(self.pushing.work(self.config(), NOW), [])
+        with self.assertRaisesRegex(Exception, "own_copies is off"):
             self.setup()
 
     def test_remotes_changed_since_are_named(self):

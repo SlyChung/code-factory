@@ -272,3 +272,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   tests and 6 longer, all failed on the code before. The scan's tests have a file of their own.
 - 2026-12-31, K1 and K2, the whole suite on 94b89e1b: 12,141 passed, 1 failed, 5 skipped. The one: the recorded times still named a test file the
   front desk took away, kept by the merge. Its line is gone.
+- 2026-12-31, K3 and K4, review 5: seven findings, fixed. A version the remote has on something else goes red like any failure; a branch that cannot be
+  read is said; a key no remote uses is taken away and no longer spoken of; a key typed with the command is in no log; the helper refuses a
+  space's own code; a space with `own_copies` off is not pushed, and one with an order begun there waits for it; a space may be named `full`.
+  7 new tests and 1 longer, all failed on the code before.

@@ -169,6 +169,7 @@ and work that was denied was already on the branch.
 - **`factory push key` is the one command,** the owner's: the helper, what it may push, one sudoers line, then the key.
 - **What no push has carried is scanned first,** the owner's own commits too. What the scan finds is told as a place and a kind.
 - **With no remote or no key the factory works,** and Health says so.
+- **A space with `own_copies` off is not pushed:** its branch holds what nobody has confirmed. Health says so.
 
 **Defaults one edit can undo**
 

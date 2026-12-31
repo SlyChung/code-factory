@@ -1017,7 +1017,7 @@ def _full(config, rec, now):
         if o.get("copy") and o.get("status") in ("picked", "reported", "confirmed"):
             held[o["copy"]["space"]] = held.get(o["copy"]["space"], 0) + 1
     full = sorted(n for n, k in held.items() if n in config.spaces and k >= config.spaces[n]["orders_at_once"])
-    at = os.path.join(folder(config), "full.json")
+    at = os.path.join(folder(config), "spaces.full")          # a name no space's own state can have
     was = []
     with contextlib.suppress(OSError, ValueError), open(at, encoding="utf-8") as h:
         was = json.load(h)

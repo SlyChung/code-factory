@@ -190,9 +190,41 @@ class ThePush(Pushing):
         self.assertIn("its remote has v0.1.0 on something else", self.pushing.work(self.config(), NOW)[0][1])
         self.assertEqual(self.there(), self.main(), "the branch is pushed")
         self.assertIn("v0.1.0", self.health()[0][1])
+        for hours in range(1, 26):
+            self.assertEqual(len(self.pushing.work(self.config(), NOW + hours * HOUR)), 1)
+        self.assertEqual(self.pushing.work(self.config(), NOW + 25 * HOUR + 1800), [], "an hour apart by then")
+        self.assertRegex(self.health(NOW + 25 * HOUR)[0][1], "since 25 hours: .*v0.1.0")
+        self.assertEqual(self.health(NOW + 25 * HOUR)[0][0], "push red")
         git(self.remote, "tag", "-d", "v0.1.0")
-        self.assertIn("with v0.1.0", self.pushing.work(self.config(), NOW + HOUR)[0][1])
+        self.assertIn("with v0.1.0", self.pushing.work(self.config(), NOW + 27 * HOUR)[0][1])
         self.assertEqual(self.health(), [])
+
+    def test_a_branch_that_cannot_be_read_is_said(self):
+        self.to()
+        self.setup()
+        with mock.patch.object(self.pushing, "through_helper", return_value=(None, "no way there")):
+            self.pushing.work(self.config(), NOW)
+        git(self.repo, "branch", "-m", "main", "master")
+        self.assertIn("no way there", self.health(NOW + HOUR)[0][1], "what failed is not forgotten")
+        self.assertIn("its branch main cannot be read", self.pushing.work(self.config(), NOW + 2 * HOUR)[0][1])
+        self.assertEqual([k for k, w in self.health(NOW + 25 * HOUR) if "since 25 hours" in w], ["push red"])
+        git(self.repo, "branch", "-m", "master", "main")
+        self.assertIn("pushed", self.pushing.work(self.config(), NOW + 26 * HOUR)[0][1])
+
+    def test_an_order_begun_in_the_space_s_own_folder_is_waited_for(self):
+        self.space("store", "builders", **dict(self.more, own_copies=False))
+        oid = self.picked()
+        self.assertIsNone(self.o(oid).get("copy"))
+        self.write(self.repo, {"half.txt": "x\n"})
+        self.commit(self.repo)
+        self.to()
+        self.setup()
+        self.assertEqual(self.pushing.work(self.config(), NOW), [])
+        self.assertIn("store is not pushed until %s is over" % oid, self.health()[0][1])
+        rec = self.board.load(self.vault)
+        rec.orders[oid]["status"] = "done"
+        with mock.patch.object(self.board, "load", return_value=rec):
+            self.assertRegex(self.pushing.work(self.config(), NOW)[0][1], "^pushed")
 
     def shown(self):
         out = io.StringIO()

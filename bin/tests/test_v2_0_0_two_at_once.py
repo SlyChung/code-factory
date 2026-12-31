@@ -78,6 +78,14 @@ class TwoAtOnce(Space):
             {"t": NOW + 70, "what": "back", "space": "store", "order": b, "kind": "conflict", "stuck": False},
             {"t": NOW + 71, "what": "full", "space": "store", "on": False}])
 
+    def test_a_space_named_full_keeps_its_own_state(self):
+        self.picked("one-thing"), self.picked("another-thing")
+        self.space("full", "builders", **self.more)
+        self.merging.write_state(self.config(), "full", {"before": "x", "order": "y"})
+        self.merging.merging_pass(self.config(), NOW + 1, start=lambda *x: None)
+        self.assertEqual(self.merging.read_state(self.config(), "full")["order"], "y")
+        self.assertEqual([(f["space"], f["on"]) for f in self.figures()], [("store", True)])
+
     def test_what_the_scan_stops_counts_and_a_halt_does_not(self):
         import halt
         a, b = self.picked("one-thing"), self.picked("another-thing")
