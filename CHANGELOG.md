@@ -365,6 +365,39 @@ anywhere else.
   before.
 - **An asker offers choices** with `--choices "<one> | <another>"` on `ask` and `gap escalate` (two to six, 200 characters each).
 
+### The desk (part 5, K2)
+
+- **What waits on the owner is a notice on his tracker,** one for each thing, and taken down once it is settled: a run request, a
+  question, a gap raised to him, an open question of the vault's that no default settles, a document from someone else. It
+  says what is wanted and why, what it holds up, the choices with the asker's default, and where to answer. One settled
+  within two minutes never goes up. With no tracker, all of it goes to his mailbox.
+- **A line of progress once a day, and when a goal or a phase finishes:** what finished, each library new to the project with who asked and why, what is under way, what is next, and the
+  phase's figures from the board. None without a tracker.
+- **A new type of agent, `desk`, words them** (`agents/desk/`). A factory has one when its `factory.toml` names it, like the
+  millwright. The kit starts it when there is something to word, on the cheapest model, and stops it after; it has no mail
+  and no standing session. It sees the board's facts and nothing else (`factory desk jobs`).
+- **The kit holds it to that.** The read hook lets it open no file and run only `factory desk jobs | notice | progress | idle`; the
+  fence lets it write none, and gives it no tool but Bash, whatever servers its session has. Its words are refused when they hold a number the board does not, or anything `bin/outgoing.py`
+  keeps in. What a notice holds up, its choices, where to answer and the phase's figures are the kit's lines, never its.
+- **Without a desk the kit's own words go out,** and so they do when it has none within the hour or the usage gate is shut.
+- **Limits.** Whether its sentence is a fair account of the facts is its charter's to keep: the kit checks numbers and secrets, not
+  meaning. Words that others wrote are among those facts, marked as such; the most a text there could do is spoil one notice's wording.
+
+### A document delivered to the vault (part 5, K4)
+
+- **The owner leaves a document on his tracker, and the vault gets it as he posted it,** byte for byte, its digest in the letter's
+  text. The kit does it, not the desk: no agent sees the document before the vault does, and its text gives nobody orders.
+- **Who posted it decides.** A name in `tracker.owners` is his; any other, or none, waits for his word on the Board or by `factory
+  desk accept | decline`. With no names listed every document waits. One changed after he was asked is asked about again.
+- **The vault says it has it** (`factory desk took`, or it files the letter), and the kit closes the task with the day and the change order; or it says what
+  is wrong with its form (`refuse`), and its words go back on the task, which stays open. The same text is not delivered twice;
+  a text he changed after that is a delivery of its own (`d2`), and its letter names the one before.
+- **A change order the vault writes from it counts as the owner's** (`**Delivery:** d1`, `method/change-orders.md`): no limit of
+  sections, and it settles what was escalated to him. One already in the form is applied as it came.
+- **Whole or not at all.** A document the tracker gives in parts, or over 4 MB, is not taken, and he is told.
+- **Limits.** The name is the tracker's word for who posted: whoever can post there as him is him to the factory. Give a tracker
+  that shows no names no list, and answer for each.
+
 ### Caught up with v21.11 (part 1, K1)
 
 - **`main` at v21.11 is merged in.** The two rules on carried tasks are one: a goal of a phase with no lists gives a task on
@@ -462,6 +495,15 @@ Nothing else here reaches a factory: the rest is the kit's own tests.
 | A tracker is tried again, and a lost post looked for | `bin/tracker.py` `RETRY`, `LOOK_AFTER` | 5 and 10 minutes |
 | The tracker's answer is waited for | `tracker.timeout_seconds` | 90 |
 | A notice waiting goes to the owner's mailbox | `tracker.mail_after_minutes` | 30 |
+| The day's line of progress, and its hour | `desk.day_line` | `"18:00"`, the project's time; `""` for none but at a finish |
+| The desk | `[agents.desk]` | none: the kit's own words go out |
+| The desk's model and context | `agents.desk.model`, `.context` | `haiku`, 200,000 |
+| A thing waits this long before the owner is told | `desk.settle_minutes` | 2 |
+| A notice waits this long for the desk's words | `desk.wait_minutes` | 60 |
+| A session of the desk runs at most | `desk.session_minutes` | 15 |
+| Who may post a document for the vault without his word | `tracker.owners` | nobody |
+| The tracker is looked at for documents | `bin/tracker.py` `LOOKS` | every 5 minutes |
+| A close the tracker refuses is tried | `bin/desk.py` `CLOSES` | 5 times, then he is told, and on at every look |
 | The owner's answers on the dashboard | `monitor.handled` (the mail replies' switch) | as it is set |
 | The choices an asker may offer, and an answer's length | `bin/board.py` `CHOICES_MAX`, `CHOICE_CHARS`; `bin/rulings.py` `MAX_ANSWER` | 6 of 200 characters; 8,000 |
 

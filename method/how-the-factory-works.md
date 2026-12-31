@@ -13,6 +13,7 @@ adds what is only that project's; where another page disagrees with these two, t
 | **inspector** | three triggers: a tests order reported done (it confirms or denies; confirmed tests are frozen), every merge (it reruns the repository's tests) and a code order reported done (it rules). The first and the last are on its job list, and it rules on the board. **It alone writes the conformance record, and only the inspector can call a task done.** **It never blocks a merge** |
 | **trades** | each answers for its **crew: the repositories it is responsible for,** one or several. Builds through its subagents (its charter names them). **Answer each other's questions directly**, so a question between trades does not wait on the vault |
 | **millwright** | the factory's maintenance agent, each letter in `issues` an order on its job list: installs a kit release, keeps the references in repositories' `CLAUDE.md` files current (`a rules edit`), diagnoses a fault and reports it. Never on the project's work |
+| **desk** | where `factory.toml` names one: words what waits on the owner and the line of progress for their tracker, started by the kit for those jobs alone. It has no mail, opens no file, plans and decides nothing |
 
 How the spec, the board, requirements and tests are written is `method/spec-system.md`. What no change may
 break is `method/foundations.md`; how the factory works with the owner, design first and one letter a day, is

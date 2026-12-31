@@ -1193,7 +1193,7 @@ class Handler(BaseHTTPRequestHandler):
         return self._json(200, app._asking(msg) if msg else {"id": m.group(1), "handled": True})
 
     def _answer(self):
-        """v2.0.0 (part 5, K3): POST /api/answers {"kind": "question" | "gap" | "vault", "id": "...", "answer": "...", "since": when the
+        """v2.0.0 (part 5, K3): POST /api/answers {"kind": "question" | "gap" | "vault" | "delivery", "id": "...", "answer": "...", "since": when the
         one he read was raised, or null}: the owner's answer to one open question, written as `factory board answer` writes it (bin/owneranswers.py). The checks are
         a mail reply's: the Handled switch, a signed-in device, this host's own origin, a capped body never logged. An
         item settled meanwhile is 409, in the words of what stands, and nothing is written. It runs no command."""
@@ -1598,8 +1598,20 @@ class Answers:
     def __init__(self, config):
         import owneranswers
         import rulings
-        self._mod, self._config = owneranswers, config
+        self._mod, self._read = owneranswers, config
         self.Refused, self.max_chars, self.mail = owneranswers.Refused, rulings.MAX_ANSWER, config.correspondence
+
+    @property
+    def _config(self):
+        """factory.toml as it is now: a tracker set since the start delivers documents he is asked about. One that names another vault
+        or mail folder is for the next start: his answer goes where what he reads is from."""
+        import factory_config
+        try:
+            now = factory_config.load(self._read.path)
+        except (factory_config.ConfigError, OSError):
+            return self._read
+        same = all(os.path.realpath(getattr(now, k)) == os.path.realpath(getattr(self._read, k)) for k in ("vault_dir", "correspondence"))
+        return now if same else self._read
 
     def waiting(self):
         return self._mod.waiting(self._config)

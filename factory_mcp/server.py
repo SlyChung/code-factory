@@ -54,6 +54,7 @@ class Project:
     owner: str = "owner"                     # his mailbox, served whatever a pattern says
     factory: Optional[str] = None            # v18.7 (K1.4): its factory.toml
     figures: Optional[str] = None            # v18.7 (K3): <tools_dir>/monitor/figures.json, the collector's
+    private: Optional[Path] = None           # v2.0.0 (part 5, K4): <tools_dir>/tracker, which no agent reads, nor a chat here
 
     def serves(self, mailbox: str) -> bool:
         """v2.0.0 (part 5, K5): no outside mailbox is served, only the factory's own."""
@@ -99,6 +100,7 @@ def from_factory(name: str, toml_path: str) -> tuple[dict, str]:
         "queue": config.layout["runs"],
         "factory_toml": str(Path(toml_path).expanduser()),
         "figures": config.at_root(os.path.join(config.layout["tools_dir"], "monitor", "figures.json")),
+        "private": os.path.join(config.at_root(config.layout["tools_dir"]), "tracker"),
     }, config.timezone
 
 
@@ -141,6 +143,7 @@ def load_config(path: str, raw: Optional[dict] = None) -> Config:
             file_roots=file_roots,
             factory=p.get("factory_toml"),
             figures=p.get("figures"),
+            private=Path(p["private"]).resolve() if p.get("private") else None,
         )
         gone = [] if p.get("boxes") else sorted(d.name for d in root.iterdir() if d.is_dir() and not projects[name].serves(d.name))
         if gone:                               # one may be the owner's mailbox under another name
@@ -628,6 +631,14 @@ def _never(parts) -> bool:
     return False
 
 
+def _private(real: Path) -> bool:
+    """Whether it is in a factory's tracker folder: its key, the notices, and the documents held for the owner's word. By the
+    factory's settings; and where a project of the old form names none, by what is in the folder."""
+    projects = CONFIG.projects.values()
+    return any(p.private and (real == p.private or p.private in real.parents) for p in projects) or not all(p.private for p in projects) and any(
+        d.name == "tracker" and any((d / n).exists() for n in ("tracker.key", "posts.json", "desk.json")) for d in (real, *real.parents))
+
+
 def _not_found(path: str) -> MailError:
     return MailError(f"no such file or folder: {path!r}")
 
@@ -636,6 +647,8 @@ def _file_root(p: Project, root: str) -> Path:
     base = p.file_roots.get(root)
     if base is None:
         raise MailError(f"project {p.name} serves no file root {root!r}; listed: {sorted(p.file_roots)}")
+    if _private(base):
+        raise MailError(f"{root!r} is the tracker's folder, which is never served")
     return base
 
 
@@ -654,7 +667,7 @@ def _served(base: Path, path: str) -> Path:
     real = (base / "/".join(parts)).resolve()
     if real != base and base not in real.parents:
         raise _not_found(path)
-    if _never(real.relative_to(base).parts) or not real.exists():
+    if _never(real.relative_to(base).parts) or _private(real) or not real.exists():
         raise _not_found(path)
     return real
 
@@ -676,7 +689,7 @@ def _walk(base: Path, under: Path, depth: int = 0):
                 continue
             f = here / name
             real = f.resolve()
-            if (real != base and base not in real.parents) or _never(real.relative_to(base).parts) or not real.exists():
+            if (real != base and base not in real.parents) or _never(real.relative_to(base).parts) or _private(real) or not real.exists():
                 if name in dirs:
                     dirs.remove(name)
                 continue

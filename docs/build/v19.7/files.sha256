@@ -2,8 +2,11 @@
 # tree at 6715c36, unchanged at 00e8734, where the owner's signature of amendment 1 was recorded.
 # tests/test_v19_7_step2.py (TheGuard) compares the tree with this record, byte for byte. A later release changes a
 # file under the three folders by changing this record in the same commit.
-e05de8ee0e59653b4ac164d62ed30bf95cf9d6c9753a0a5835a42f23d2ceb40a  agents/README.md
+46525abd88ac07d1df94b828c7c7d0e38841574376963e05f0138c9be86e40f1  agents/README.md
 496c5c07ae250443370f79947710a0629d89413b366f0e72bfa4b9eadd77a107  agents/component/CLAUDE.md
+c62a63d200d75132371e7ae66396a173c79ba53115dd0b6f99cee06565801af5  agents/desk/CLAUDE.md
+835d3314fd6f2cf9ab0e3306003a36cb8d55001878e38409ad4ab75f8e63b43e  agents/desk/charter.md
+6b9edad81ed93d6db5684504ff9c51385a8ab50255ccc1fd70eaad2b94e0da60  agents/desk/settings.template.json
 c62a63d200d75132371e7ae66396a173c79ba53115dd0b6f99cee06565801af5  agents/inspector/CLAUDE.md
 814a0dd7c30c8f2ce554e849aca70631dba9c5eaad6fa0347963a6f51efcfcb6  agents/inspector/charter.md
 ee400491c1b26719124c9ecafd2c0f692c083856bad000ddad97d07635edcd5a  agents/inspector/code-checker.md
@@ -87,7 +90,7 @@ b9b248e35e6969c46b220b6b75c75d19ba1c38459a59f97e82f7760444f8533e  agents/vault/s
 a006c00f9219fa518de1888f0681dbefc08e9dc781cfc07e1cdd984ea414a7a2  mail/templates/ruling.md
 ba95a31db882dcacfa77d0db5aef51ed31d12eb967838bbe06a4d9b1390f5c49  method/README.md
 b38585671632349f2dfcc143f5edbbe4930a373ee55643226a428ceb630a97c3  method/board.md
-d92317e5fee73e8471346cfebc53d11577b602c6373a10836ae6a50108333011  method/change-orders.md
+3db6cdb93d21418c778799fb8a2e2a22a694a6d8370497700f7923e5ca868a6e  method/change-orders.md
 5783301ee65b7774c86d8f9c94e0dabb1b20874546801c08329e1109249c22a3  method/closing-a-phase.md
 0ff108c84af8f8defa75bb87381c57703df10ccdc6bcc8f3a6ba1ab54ed99b35  method/code-style.md
 9497892124706aa5a857879defd88333fbf1e63dbe63389b0410355e220572eb  method/failure-modes.md
@@ -96,7 +99,7 @@ d8a92ca68578678cac8dc779006aec1b77d57a48f021fcb26e780742b73342b9  method/foundat
 87843f4b9c7b91ce809189c11b72d99ada72de852f4067eb096ef651c3b04f06  method/generated-files.md
 cd334784158b6f5330069a86a572123feac4ac5aa3c35de2daa96d4f8b2acbf3  method/handoff.md
 eb67d140b6157d912ecb2d8a518c5778076d4b4614a4bd59df2b7cdae598d77b  method/housekeeping.md
-4c4cceb06164b699a75d0229eb317bd4295241169cf0507d77e096eccb9b648f  method/how-the-factory-works.md
+d3e099ad128cd4424adc96525e50f96d0e3789d1b0c766e747eb594c5a534dc1  method/how-the-factory-works.md
 c340bf842a0c762ce5da69fe3ddaa82c01b8df2c095be7502d2bafbc522b14f7  method/inspection.md
 20636fffa12bb1f55a281f62aed98cb944876af6000ef90e994ed43c35468248  method/may-do-without-asking.md
 5cb354a67e4a840875fa09c901c4297d5818953109c059645d7a8dc4a99b3264  method/naming.md

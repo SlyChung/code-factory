@@ -23,7 +23,8 @@ import names as naming
 
 KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENV = "FACTORY_TOML"
-TYPES = ("vault", "planner", "inspector", "trade", "millwright")
+TYPES = ("vault", "planner", "inspector", "trade", "millwright", "desk")
+FOR_ONE_JOB = ("planner", "desk")           # started fresh by the kit for one job and stopped after, never standing or typed to
 CORE = ("vault", "planner", "inspector")  # one of each in every factory, named or not
 RETIRED_TYPES = {"orchestrator": "v19.3"}       # v19.3 (K10): read into Config.retired; the kit starts and writes it nothing
 # The vault's layout, the same in every factory (method/spec-system.md): `factory init` makes it, capcheck scopes by it.
@@ -357,6 +358,13 @@ DEFAULTS = {
         "key_value": "Bearer {key}",
         "timeout_seconds": 90,           # an answer is waited for this long
         "mail_after_minutes": 30,        # a notice waiting longer goes to the owner's mailbox instead
+        "owners": [],                    # K4: the names, as the tracker gives them (`by`), whose documents go to the vault
+    },                                   # unasked; anyone else's is held until the owner says so
+    "desk": {                            # v2.0.0 (part 5, K2): the front desk (bin/desk.py)
+        "day_line": "18:00",             # the day's line of progress goes out from then; "" for none
+        "settle_minutes": 2,             # what comes this close together is one session of the desk's
+        "wait_minutes": 60,              # a notice the desk has not worded by then goes out in the kit's own words
+        "session_minutes": 15,           # a desk's session still up after this is stopped
     },
     "repair": {                          # v20.5: the millwright's repair of the installed kit
         "window_minutes": 60,            # a repair window `factory repair open` opens without --minutes closes after this
@@ -479,6 +487,7 @@ TYPE_DEFAULTS = {
     "inspector": ("sonnet", 200000),      # v17.8 (K3)
     "trade": ("sonnet", 150000),      # v16.7 (K1): its main session coordinates; its subagents read
     "millwright": ("sonnet", 400000),
+    "desk": ("haiku", 200000),            # v2.0.0 (part 5, K2): the cheapest; it words notices, and decides nothing
 }
 
 
@@ -890,12 +899,12 @@ class Config:
                 raise ConfigError("%s: agents.%s.subagent_models is not a table of a %s's subagents (%s) to a model (%s)"
                                   % (self.path, stem, kind, ", ".join(names) or "it has none", ", ".join(SUBAGENT_MODELS)))
             # v19.3 (K1): the planner runs on demand, started fresh for one job a session; every other agent is standing
-            standing = entry.get("standing", kind != "planner")
+            standing = entry.get("standing", kind not in FOR_ONE_JOB)
             if not isinstance(standing, bool):
                 raise ConfigError("%s: agents.%s.standing is true or false" % (self.path, stem))
-            if kind == "planner" and standing:
-                raise ConfigError("%s: agents.%s.standing: the planner is started fresh for one job a session and "
-                                  "stopped when its work is filed; it is never a standing session" % (self.path, stem))
+            if kind in FOR_ONE_JOB and standing:
+                raise ConfigError("%s: agents.%s.standing: the %s is started fresh for one job a session and "
+                                  "stopped when its work is filed; it is never a standing session" % (self.path, stem, kind))
             self.agents[stem] = dict(entry, type=kind, dir=directory, also_dirs=list(also), subagent_models=dict(subs),
                                      standing=standing,
                                      kind=entry.get("kind", kind), aliases=list(aliases),
@@ -918,6 +927,17 @@ class Config:
         if len(millwrights) > 1:
             raise ConfigError("%s: more than one millwright (%s); the issues mailbox has one reader" % (self.path, ", ".join(millwrights)))
         self.millwright = millwrights[0] if millwrights else None
+        desks = [s for s, a in self.agents.items() if a["type"] == "desk"]      # v2.0.0 (part 5, K2): at most one too
+        if len(desks) > 1:
+            raise ConfigError("%s: more than one desk (%s); a notice is worded once" % (self.path, ", ".join(desks)))
+        self.desk_stem = desks[0] if desks else None
+        self.desk = self.section(data, "desk")
+        if not (self.desk["day_line"] == "" or re.fullmatch(r"([01][0-9]|2[0-3]):[0-5][0-9]", self.desk["day_line"])):
+            raise ConfigError("%s: desk.day_line is a time of day, HH:MM in the project's time zone (\"18:00\"), or \"\" for "
+                              "no line" % self.path)
+        for key, lo, hi in (("settle_minutes", 0, 60), ("wait_minutes", 0, 1440), ("session_minutes", 1, 240)):
+            if type(self.desk[key]) is not int or not lo <= self.desk[key] <= hi:
+                raise ConfigError("%s: desk.%s is a whole number from %d to %d" % (self.path, key, lo, hi))
         self.fresh = self.section(data, "fresh")             # v16.7 (K3)
         f = self.fresh
         if not isinstance(f.get("enabled"), bool):
@@ -1115,6 +1135,8 @@ class Config:
         for key, least, most in (("timeout_seconds", 1, 600), ("mail_after_minutes", 0, 1440)):
             if not least <= t[key] <= most:
                 no("%s %r is a number from %d to %d" % (key, t[key], least, most))
+        if not all(isinstance(o, str) and o.strip() for o in t["owners"]):
+            no("owners is a list of names, as the tracker gives them")
         if t["key_header"] and not re.fullmatch(r"[A-Za-z0-9!#$%&'*+.^_`|~-]+", t["key_header"]):
             no("key_header is a header name, like Authorization")
         if not (t["key_value"].isascii() and t["key_value"].isprintable()):

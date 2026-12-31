@@ -439,6 +439,19 @@ K5 and K3, the server that only reads and the answers on the board:
   a change order now comes from him, so its refusal has nowhere else to go.
 - **Answering on the board is under the switch the mail replies have** (`monitor.handled`), not one of its own.
 
+K2 and K4, the desk and a document delivered:
+
+- **Another agent's document waits for his word** (the brief's choice 1), and so does every document until `tracker.owners` names him.
+- **The task closes when the vault says it has the document** (choice 2), not when the change order is applied.
+- **The desk is optional,** as the millwright is: `[agents.desk]` in `factory.toml` makes one. Without it the notices go out in the
+  kit's own words, so nothing he is owed waits on an agent.
+- **The desk never sees a delivered document,** its title included. The brief has the desk deliver; filing, closing and sending back
+  need no words, so the kit does them, in the desk's name. A text in a document that gives orders then reaches no agent but
+  the vault, and a delivery goes on while the usage gate is shut.
+- **An open question of the vault's with a default is not on his tracker** while `questions.provisional` is on: the vault settles it.
+- **With no tracker there is no line of progress,** which would be a letter a day to a mailbox; the notices do go there.
+- **A change order the vault writes from a delivered document counts as his,** with no limit of sections.
+
 Until decided: as built.
 
 ### Q44 · Choices made building v2.0.0's part 2 (2026-12-29, for the owner to check)
@@ -470,8 +483,8 @@ K2, one set of versions:
 - **A declaration names a library and leaves its version to the list.** A pinned version makes each change need two steps.
 - **One Python for the product,** `naming.python`. A repository still declares the one it needs, and `factory check` names it where
   that is another.
-- **The day's news has no place in the kit yet.** `factory versions` shows what is new today, from a record the front desk (part 5) can
-  carry.
+- **A library new to the list is told of in the day's line of progress** (part 5, on the owner's tracker), with who asked and why, and
+  `factory versions` shows what is new today; with no tracker that is the one place.
 - **Until the first environments are built the list may be written by hand,** for a project that starts with libraries.
 
 K3, a space's page:

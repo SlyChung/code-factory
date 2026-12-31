@@ -13,7 +13,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 AGENTS = REPO / "agents"
 
-TYPES = ("vault", "planner", "inspector", "trade", "millwright")     # v19.3 (K10): the planner in the orchestrator's place
+TYPES = ("vault", "planner", "inspector", "trade", "millwright", "desk")     # v19.3 (K10): the planner in the orchestrator's place
 # A trade's subagents (agents/trade/<name>.md), each spawned per brief; a trade's crew is its repositories.
 SUBAGENTS = ("test-maker", "implementation", "review", "triage")
 IMPORT_LINE = "@{{roots}}/{{stem}}.md"
@@ -25,6 +25,7 @@ DEFAULTS = {
     "inspector": ("sonnet", 200000),     # v19.7 (C7): the README says what hooks/factory_config.py sets (v17.8)
     "trade": ("sonnet", 150000),      # v16.7 (K1)
     "millwright": ("sonnet", 400000),
+    "desk": ("haiku", 200000),           # v2.0.0 (part 5, K2): the cheapest
 }
 
 CHARTER_WORDS = 1500  # a charter loads at session start
@@ -670,7 +671,8 @@ class TestSettings(unittest.TestCase):
                 self.assertIn("{{hooks}}/usage_gate/statusline_meter.py --config {{config}}", text)
 
     def test_drain_on_every_agent_with_a_mailbox(self):
-        for t in TYPES:
+        self.assertNotIn("drain_inbox", json.dumps(self.load("desk")), "v2.0.0: the desk has no mail to take up")
+        for t in (t for t in TYPES if t != "desk"):
             s = self.load(t)
             with self.subTest(type=t):
                 # v14, K2: the millwright too, a standing session whose mailbox is issues

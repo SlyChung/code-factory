@@ -2286,6 +2286,33 @@ def v2_0_0_tracker():
             B("v2.0.0 nor removed", agent, "rm -f %s" % record, 2)
 
 
+def v2_0_0_desk():
+    """v2.0.0 (part 5, K2): the desk writes no file by any tool, its own folder's included, and nobody writes to it."""
+    toml = P("factory.toml")
+    with open(toml) as h:
+        before = h.read()
+    AGENTS["desk"] = "desk"
+    os.makedirs(P("desk"), exist_ok=True)
+    try:
+        with open(toml, "a") as h:
+            h.write('\n[agents.desk]\ntype = "desk"\ndir = "desk"\n')
+        for path in ("desk/notes.md", "correspondence/vault/2027-01-15-desk-q.md", "correspondence/owner/2027-01-15-desk-q.md",
+                     "builders/x.py", VAULT_DIR + "/Home.md", "_tools/tracker/desk.json"):
+            W("v2.0.0 the desk writes no file: %s" % path, "desk", P(path), 2, "DESK")
+            B("v2.0.0 ... nor by Bash: %s" % path, "desk", "echo x > %s" % P(path), 2, "DESK")
+        W("v2.0.0 ... nor edits its own page", "desk", P("desk/CLAUDE.md"), 2, "DESK", tool="Edit")
+        B("v2.0.0 the desk's words go by its command", "desk", "factory desk notice q4 --title 'Which clock?' --text 'It reads one of two.'", 0)
+        for tool in ("Read", "WebFetch", "Agent", "Skill", "mcp__factory__spec_read"):
+            expect("v2.0.0 ... and has no other tool [%s]" % tool, "desk", tool, {"file_path": P("builders/x.py")}, 2, "DESK")
+        for agent in ("builders", "vault", "inspector"):
+            W("v2.0.0 a letter to the desk reaches nobody [%s]" % agent, agent, P("correspondence/desk/2027-01-15-%s-q.md" % agent), 2,
+              "MAILBOX_NOBODYS")
+    finally:
+        del AGENTS["desk"]
+        with open(toml, "w") as h:
+            h.write(before)
+
+
 def v16_5():
     """v16.5: the run requests' numbers, <tools_dir>/fleet/run-numbers.jsonl, are the owner's: no agent writes them, by
     any tool, the millwright in an open update window included (tools_dir is in no lane)."""
@@ -3309,10 +3336,10 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v19_3_planner, review_45_planner, v19_4_verdict_hint, v19_4_housekeeper, review_46_housekeeper,
           review_46_inspector_subagents, review_49_gate, v20_halt, review_48_halt, review_48b_halt_text,
           review_48b_disguised, review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door,
-          v2_0_0_tracker)
+          v2_0_0_tracker, v2_0_0_desk)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3792
+CHECKS = 3814
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

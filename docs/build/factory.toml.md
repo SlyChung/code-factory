@@ -92,12 +92,12 @@ nothing and writes nothing for it, and its folder and mailbox stay.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `type` | required, except in a table named `vault`, `planner` or `inspector` | `vault`, `planner`, `inspector`, `trade`, `millwright`. `specialist` is refused since v10: write `trade` (a crew of one repository); `orchestrator` is read as retired since v19.3 |
+| `type` | required, except in a table named `vault`, `planner` or `inspector` | `vault`, `planner`, `inspector`, `trade`, `millwright`, `desk` (v2.0.0; at most one, `[desk]` below). `specialist` is refused since v10: write `trade` (a crew of one repository); `orchestrator` is read as retired since v19.3 |
 | `dir` | `"<stem>"`; the core three: as above | working directory and fence lane |
 | `also_dirs` | `[]` | further lanes the agent owns |
 | `env` | `"auto"` for a trade, else `"-"` | `auto` = `<slug>_<stem>`, a trade's alone (v2.0.0): the kit builds it from the list of versions; `-` = none; else that env |
-| `model` | by type (BRIEF) | `opus` for the vault and the planner, `sonnet` otherwise; the planner's model by job is `[planner]`'s |
-| `context` | by type (BRIEF) | 400000 for the vault, the planner (v19.3) and the millwright; 200000 for the inspector (v17.8: the two on Sonnet re-read less each request); 150000 for a trade (v16.7: its main session coordinates, its subagents do the heavy reading). A whole number from 100000 to 1000000 (v15.4: Claude Code ignores any other window) |
+| `model` | by type (BRIEF) | `opus` for the vault and the planner, `haiku` for the desk, `sonnet` otherwise; the planner's model by job is `[planner]`'s |
+| `context` | by type (BRIEF) | 400000 for the vault, the planner (v19.3) and the millwright; 200000 for the desk and the inspector (v17.8: the two on Sonnet re-read less each request); 150000 for a trade (v16.7: its main session coordinates, its subagents do the heavy reading). A whole number from 100000 to 1000000 (v15.4: Claude Code ignores any other window) |
 | `subagent_models` | none (v15): a subagent's model, `{ review = "haiku" }`, for one of its type's subagents: a trade's, the vault's (`reader`, `scribe`, `mail-clerk`), the planner's or the inspector's, each listed with its default in the table below (v19.4); refused for a type with none; `opus`, `sonnet`, `haiku`, `fable` or `inherit`. `factory apply settings` writes the definition with that one `model:` line; `verify` checks it so | none |
 | `all_correspondence` | `true` for vault | may write any mailbox |
 | `poke` | `true` | mailroom may wake it in tmux |
@@ -105,7 +105,7 @@ nothing and writes nothing for it, and its folder and mailbox stay.
 | `aliases` | `[]` | old names the monitor folds in (`vault_agent`, `memory_trunk`, ...) |
 | `fork_subagents` | `false` | v19.2: in the `[agents]` table itself, for every agent. `false`: every type's settings turn Claude Code's fork mode off (env `CLAUDE_CODE_FORK_SUBAGENT=0`), so a subagent starts without its parent's conversation. `true` leaves Claude Code's default (fork mode on). |
 | `start_size_warn` | unset | v19.4 (K6): in the `[agents]` table itself. A whole number of tokens: a bare `factory check` warns of each agent whose own session, and each subagent type whose run, started larger than this within the last 7 days (the monitor's history, read-only), with the count and the largest. Unset: no warning, until the owner sets one from a month of figures (`efficiency(group_by="order")` gives them) |
-| `standing` | `false` for the planner, `true` for every other agent (v18.2; v19.3) | the planner runs on demand: the floor pass starts it fresh for one job a session and stops it once its work is filed; a bare `factory up` leaves it, and `factory status` shows it `on demand`. `true` is refused for the planner. Read only while `floor.enabled` is on | none |
+| `standing` | `false` for the planner and the desk, `true` for every other agent (v18.2; v19.3) | the planner runs on demand: the floor pass starts it fresh for one job a session and stops it once its work is filed; a bare `factory up` leaves it, and `factory status` shows it `on demand`. `true` is refused for both. Read only while `floor.enabled` is on | none |
 | `allow` | `[]` | extra permission allow rules for this agent's settings (ELIOT's inspector: `Edit(<correspondence>/vault/*)`) |
 | `deny` | `[]` | extra deny rules, added to `vault.deny_pages` |
 
@@ -141,7 +141,7 @@ definitions.
 | inspector | `order-inspector` | inherit |
 | inspector | `phase-checker` | inherit |
 
-The millwright has none. A phase check's security items are given the strongest model any agent or subagent of the
+The millwright and the desk have none. A phase check's security items are given the strongest model any agent or subagent of the
 factory has (v22.3).
 
 ELIOT's nine, with today's values (models and contexts as their `settings.json` set them; the BRIEF's
@@ -637,6 +637,18 @@ refused.
 | `key_value` | `Bearer {key}` | What that header says. `{key}` is in it, or in `url`: the key itself is never written here |
 | `timeout_seconds` | 90 | How long an answer is waited for, 1 to 600 |
 | `mail_after_minutes` | 30 | A notice waiting longer goes to the owner's mailbox instead, 0 to 1440 |
+| `owners` | `[]` | The names the tracker shows for the owner, and for a chat signed in as him, word for word. A document one of them posted goes to the vault; anyone else's waits for his word. Empty: every document waits |
+
+## `[desk]` (v2.0.0, what the owner is told)
+
+What goes to the tracker, and when. It holds with or without an agent of type `desk`: without one the kit's own words go out.
+
+| Key | Default | Notes |
+| --- | --- | --- |
+| `day_line` | `"18:00"` | When the day's line of progress goes out, in the project's time zone (HH:MM). `""`: only when a goal or a phase finishes |
+| `settle_minutes` | 2 | A thing that waits on the owner this long is told; one settled sooner never is. 0 to 60 |
+| `wait_minutes` | 60 | How long a notice waits for the desk's words before the kit's own go out, 0 to 1440 |
+| `session_minutes` | 15 | How long one of its sessions runs at most, 1 to 240 |
 
 ## `[trade]` (v19.4)
 

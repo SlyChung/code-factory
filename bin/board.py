@@ -3323,6 +3323,9 @@ def run(argv, config, who, now, out=print):
         of_type = sorted(s for s, ag in config.agents.items() if ag.get("type") == to)
         if to not in config.agents and len(of_type) == 1:  # v19.2 (K9): the vault by its type
             to = of_type[0]
+        if (config.agents.get(to) or {}).get("type") == "desk":        # v2.0.0 (part 5, K2): it answers nobody
+            raise Refused("the desk answers no question: what the owner is to be asked goes --to owner, and the kit puts it on "
+                          "their tracker; what the spec should say goes --to vault")
         out("%s asked; %s held" % (ask(vault, f["order"], to, f["--question"], who, now, where=f["--where"],
                                        default=f.get("--default"), choices=choices_of(f.get("--choices"), "ask")), f["order"]))
     elif name == "run" and len(a) >= 2:

@@ -466,14 +466,31 @@ class TheThirdReview(Base):
         self.assertIsNone(tracker._entry(self.config, "q1"))
 
     def test_an_older_line_never_follows_a_newer_one(self):
-        self.far.before = lambda name: tracker.want_progress(self.config, "day-2", "New.", NOW + 1)
-        self.far.refuse = "no"
+        taken = []
+        self.far.before = lambda name: taken.append(tracker.want_progress(self.config, "day-2", "New.", NOW + 1))
+        self.far.refuse, self.far.unrun = "no", True
         tracker.want_progress(self.config, "day-1", "Old.", NOW)
         self.pass_()
         self.far.refuse = self.far.before = None
         for h in range(1, 4):
             self.pass_(NOW + h * HOUR)
-        self.assertEqual(self.far.lines, ["New."])
+        self.assertEqual((taken[0], self.far.lines), (False, ["Old."]), "one is not taken while another is on its way")
+        self.assertTrue(tracker.want_progress(self.config, "day-2", "New.", NOW + 4 * HOUR))
+        self.pass_(NOW + 5 * HOUR)
+        self.assertEqual(self.far.lines, ["Old.", "New."])
+
+    def test_a_line_whose_sending_was_cut_off_holds_no_other_for_long(self):
+        class Killed(BaseException):
+            pass
+        tracker.want_progress(self.config, "day-1", "Old.", NOW)
+        with mock.patch.object(tracker, "ask", side_effect=Killed()), self.assertRaises(Killed):
+            self.pass_()
+        with tracker.record(self.config) as r:
+            r["posts"]["progress day-1"]["sending"] = NOW      # as a kill leaves it
+        self.assertFalse(tracker.want_progress(self.config, "day-2", "New.", NOW + 60))
+        self.config.tracker["timeout_seconds"] = 600
+        self.assertFalse(tracker.want_progress(self.config, "day-2", "New.", NOW + 599), "the call may take this long")
+        self.assertTrue(tracker.want_progress(self.config, "day-2", "New.", NOW + HOUR))
 
     def test_only_the_tracker_s_own_no_lets_one_go(self):
         self.ask()
@@ -1602,6 +1619,14 @@ class TheTwentyFourthReview(Base):
         self.assertTrue(os.listdir(point["owner_folders"][0]))
         with mock.patch.object(wayback, "_git", lambda *a: subprocess.CompletedProcess(a, 0, "", "")):
             self.assertEqual(wayback.left_open(point, "abc"), [])
+            top = point["owner_folders"][0]
+            os.makedirs(os.path.join(top, "documents"))
+            for n in ("desk.json", "desk.json.lock"):
+                open(os.path.join(top, n), "w").close()
+            self.assertEqual(wayback.left_open(point, "abc"), [], "the record of what was delivered is no key")
+            open(os.path.join(top, "documents", "d1"), "w").close()
+            (line,) = wayback.left_open(point, "abc")
+            self.assertNotIn("revoke", line)
 
 
 class TheTwentyFifthReview(Base):

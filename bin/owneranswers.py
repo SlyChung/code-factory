@@ -12,7 +12,7 @@ import names as naming
 import rulings
 import unplanned
 
-KINDS = ("question", "gap", "vault")
+KINDS = ("question", "gap", "vault", "delivery")
 TEXT_MAX = 4000                         # characters of an item's text shown; the rest is where the item is
 
 
@@ -39,19 +39,20 @@ def _row(kind, nid, text, **more):
     return row
 
 
-def on_board(config):
-    """The board's questions put to the owner and the gaps raised to him, still open, the oldest first."""
+def on_board(config, letters=False):
+    """The board's questions put to the owner and the gaps raised to him, still open, the oldest first. letters: those a letter
+    asks too, which he answers in Mail."""
     if not board.exists(config.vault_dir):
         return []
     rec, out = board.load(config.vault_dir), []
     for qid, q in rec.questions.items():
-        if q.get("answer") or q.get("to") not in _owners(config) or q.get("letter"):      # a letter is answered in Mail
+        if q.get("answer") or q.get("to") not in _owners(config) or q.get("letter") and not letters:      # a letter is answered in Mail
             continue
         its = [rec.orders[i] for i in q.get("orders") or [] if i in rec.orders]
         if its and all(o.get("status") in ("done", "withdrawn") for o in its):      # nothing waits for it any more
             continue
         held = [o for o in (rec.orders.get(i) for i in q.get("orders") or []) if o and o.get("status") == "held"]
-        out.append(_row("question", qid, q.get("asked"), by=q.get("by"), why=q.get("where"), since=q.get("at"),
+        out.append(_row("question", qid, q.get("asked"), letter=q.get("letter"), by=q.get("by"), why=q.get("where"), since=q.get("at"),
                         holds=sorted({x for o in held for x in (o["id"], o.get("task")) if x}, key=naming.sort_key),
                         default=q.get("default"), choices=q.get("choices")))
     sent = rulings.in_his_change_order(config, rec)
@@ -63,16 +64,24 @@ def on_board(config):
     return sorted(out, key=lambda r: (r["since"] or 0, r["id"]))
 
 
-def in_vault(config):
-    """The vault's open question notes that no letter waiting for it answers, by title."""
+def in_vault(config, his=False):
+    """The vault's open question notes that no letter waiting for it answers, by title. his: without those the vault settles
+    itself, by a provisional decision (questions.provisional)."""
     sent = rulings.waiting(config)["questions"]
+    own = his and config.questions["provisional"]
     return [_row("vault", q["title"], q["options"] or q["title"], holds=[q["goal"]] if q["goal"] else [], default=q["default"],
                  why=("undone by: " + q["undo"]) if q["undo"] else None)
-            for q in rulings.questions(config) if not q["settled"] and q["title"] not in sent]
+            for q in rulings.questions(config) if not q["settled"] and q["title"] not in sent and not (own and q["default"] and q["undo"])]
+
+
+def delivered(config):
+    """The documents from someone else that wait for his word before they go to the vault (bin/desk.py, K4)."""
+    import desk
+    return [_row("delivery", d["name"], d["what"], choices=d["choices"], since=d["since"], mark=d["mark"]) for d in desk.held(config)]
 
 
 def waiting(config):
-    return on_board(config) + in_vault(config)
+    return delivered(config) + on_board(config) + in_vault(config)
 
 
 def give(config, kind, nid, text, now, since=None):
@@ -100,6 +109,14 @@ def give(config, kind, nid, text, now, since=None):
             if since is not None and stands is not None and stands != since:
                 raise Refused("%s was raised to you again since: read what it asks now, then answer" % nid)
             unplanned.gap(vault, ["answer", nid, text], "owner", now)
+        elif kind == "delivery":
+            import desk
+            if text.strip() not in (desk.YES, desk.NO):
+                raise Refused("say \"%s\" or \"%s\"" % (desk.YES, desk.NO))
+            try:
+                desk.answer(config, nid, text.strip() == desk.YES, now, since)
+            except desk.Refused as why:
+                raise Refused(str(why))
         elif board.exists(vault):
             with board.locked(vault):             # two windows: the second reads the letter the first filed
                 out.update(rulings.answer_question(config, nid, text))

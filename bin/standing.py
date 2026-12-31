@@ -712,16 +712,40 @@ def note_run(config, name, rid, code, now):
         h.write(json.dumps(entry, sort_keys=True) + "\n")
 
 
-def standing_run(config, e, req, now):
-    """One request by template, run if its template allows it now. -> the outcome, or None when it waits."""
-    import fleetlib
-    import fleetruns
+def approved(config, req, now):
+    """The template that lets a request by template run now, or None."""
     if not config.runs.get("standing", True):
         return None
     t = template(config, req["fields"]["template"])
     if t is None or t.get("suspended") or never(req):
         return None
     if t.get("cap") is not None and runs_today(config, t["name"], now) >= t["cap"]:
+        return None
+    return t
+
+
+def runs_itself(config, path, now=None):
+    """v2.0.0 (part 5, K2): whether a request in the queue runs with no word of the owner's: by a standing approval or an open rerun
+    window, once the gate is open and what it runs after is over."""
+    import fleetruns
+    now = time.time() if now is None else now
+    try:
+        req = fleetruns.parse(config, path)
+    except (fleetruns.Invalid, OSError):
+        return False
+    if fleetruns.held_for_good(config, req):
+        return False
+    if "template" in req["fields"]:
+        return approved(config, req, now) is not None
+    return not never(req, getpass.getuser()) and window_for(open_windows(config, now), req, now) is not None
+
+
+def standing_run(config, e, req, now):
+    """One request by template, run if its template allows it now. -> the outcome, or None when it waits."""
+    import fleetlib
+    import fleetruns
+    t = approved(config, req, now)
+    if t is None:
         return None
     try:
         code = fleetruns.execute(config, req, e["path"], fleetruns.fingerprint(req["raw"]),

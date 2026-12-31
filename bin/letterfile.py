@@ -28,8 +28,8 @@ class WriteError(Exception):
 
 
 def one_line(text, limit=200):
-    """For header fields and pokes: no newlines, no control characters."""
-    t = re.sub(r"[\x00-\x1f\x7f]+", " ", text).strip()
+    """For header fields and pokes: no newlines, whatever a reader takes for one (str.splitlines), no control characters."""
+    t = re.sub("[\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029]+", " ", text).strip()
     return t[:limit]
 
 

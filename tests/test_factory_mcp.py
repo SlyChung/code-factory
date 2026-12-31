@@ -268,6 +268,32 @@ class FileRootTests(Mailroom):
             self.assertNotIn(name, everything, name)
         self.assertEqual(self.m.files_search("toyworks", "kit", "SECRETWORD")["matches"], [])
 
+    def test_a_factorys_tracker_folder_is_served_by_no_root(self):
+        """v2.0.0 (part 5, K4): a document held for the owner's word is there, and who posted it."""
+        for rel in ("_tools/tracker/documents/d1", "_tools/tracker/desk.json", "_tools/notes.md"):
+            path = os.path.join(self.root, rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as h:
+                h.write("HELDWORD\n")
+        os.symlink(os.path.join(self.root, "_tools", "tracker"), os.path.join(self.root, "_tools", "other"))
+        for form in ({"factory": self.toml}, {"root": os.path.join(self.root, "correspondence")}):
+            self.m = self.load({"projects": {"toyworks": dict(form, file_roots={
+                "kit": self.root, "own": os.path.join(self.root, "_tools", "tracker")})}})
+            for rel in ("_tools/tracker", "_tools/tracker/documents/d1", "_tools/tracker/desk.json", "_tools/other/desk.json"):
+                for call in (self.m.files_read, self.m.files_list):
+                    self.assertEqual(self.refused(call, rel), "no such file or folder: %r" % rel)
+            self.assertEqual(self.m.files_search("toyworks", "kit", "HELDWORD")["matches"], ["_tools/notes.md:1: HELDWORD"])
+            self.assertNotIn("desk.json", json.dumps(self.m.files_list("toyworks", "kit", depth=4)))
+            with self.assertRaises(self.m.MailError):
+                self.m.files_list("toyworks", "own")
+
+    def test_a_projects_own_folder_of_that_name_is_served(self):
+        path = os.path.join(self.served, "src", "tracker", "posts.json")
+        os.makedirs(os.path.dirname(path))
+        with open(path, "w") as h:
+            h.write("[]\n")
+        self.assertEqual(self.m.files_read("toyworks", "kit", "src/tracker/posts.json")["text"], "[]")
+
     def test_a_link_out_of_the_root_is_refused(self):
         for rel in ("link.md", "linkdir", "linkdir/away.md"):
             self.assertEqual(self.refused(self.m.files_read, rel), "no such file or folder: %r" % rel)

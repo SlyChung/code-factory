@@ -131,6 +131,7 @@
     box.maxLength = v.max;
     box.setAttribute("aria-label", "Your answer to " + it.id);
     box.setAttribute("placeholder", it.choices.length ? "Pick one above, or write your own" : "Your answer");
+    box.hidden = box.readOnly = it.picks;             // a document is let in or not: no words of his go with it
     var send = el("button", "wk-q-send", busy ? "Sending\u2026" : "Send this answer");
     send.type = "button";
     send.disabled = busy || !box.value.trim();
@@ -139,7 +140,7 @@
       var b = el("button", "wk-q-pick", c.text + (c.mark ? " (" + c.mark + ")" : ""));
       b.type = "button";
       b.disabled = busy;
-      b.addEventListener("click", function () { box.value = c.text; S.drafts[it.key] = { text: c.text, since: it.since }; keepDrafts(); send.disabled = false; });
+      b.addEventListener("click", function () { box.value = c.text; S.drafts[it.key] = { text: c.text, since: it.since }; keepDrafts(); send.disabled = false; if (it.picks) send.textContent = "Send: " + c.text; });
       picks.appendChild(b);
     });
     box.addEventListener("input", function () { S.drafts[it.key] = { text: box.value, since: it.since }; keepDrafts(); send.disabled = !box.value.trim(); });
@@ -147,6 +148,7 @@
     card.addEventListener("focusout", settle);
     card.addEventListener("pointerdown", function (e) { if (!e || !e.button) S.pressed = true; });
     send.addEventListener("click", function () { sendAnswer(it, box.value); });
+    if (it.picks) send.textContent = busy ? "Sending\u2026" : box.value ? "Send: " + box.value : "Pick one above";
     append(card, [it.choices.length ? picks : null, box, append(el("div", "reply-row"), [send,
       S.notes[it.key] ? el("span", "note" + (S.notes[it.key].bad ? " bad" : ""), S.notes[it.key].text) : null])]);
     return card;
