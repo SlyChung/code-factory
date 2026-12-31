@@ -176,3 +176,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   restart that waits for an environment is looked at every 5 minutes, not at each turn.
 - 2026-12-31 part 6, K1: the merge's tenth review, 2 findings, both fixed with a test: where `bin/versions.py` or `bin/spaces.py` does not load, a report waits to be judged and the
   millwright's commands go on.
+- 2026-12-31 part 6, K1: the merge's eleventh review, 3 findings, all fixed, each with its test: a restart of the whole factory waits for an environment as an agent's does and the
+  owner is told, a build that is not done after 12 looks (an hour) is told to the owner, and lines of a stylesheet are no rows of data.

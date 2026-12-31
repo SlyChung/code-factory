@@ -266,6 +266,19 @@ class HalfWay(R.Base):
         self.assertEqual((restarts.requests(config)[0]["state"], ran, told.call_count), ("asked", [], 1), "it goes on once it is built")
         self.assertEqual(sum(repair.tried(config, [restarts.cause("builders")]).values()), 0, "nothing was started")
 
+    def test_the_owner_hears_of_a_build_that_never_ends(self):
+        import restarts
+        config = self.config()
+        restarts.ask(config, "builders", "it hangs", by="wright")
+        with mock.patch.object(restarts, "no_environment", lambda *a: restarts.BUILDS), mock.patch.object(repair, "tell_owner") as told:
+            for _ in range(restarts.BUILD_LOOKS):
+                restarts.do(config, restarts.requests(config)[0])
+            self.assertEqual(told.call_count, 0)
+            for _ in range(2):
+                restarts.do(config, restarts.requests(config)[0])
+        self.assertEqual(told.call_count, 1)
+        self.assertIn("work.log", told.call_args.args[3])
+
     def test_a_damaged_record_of_the_versions_keeps_nobody_down(self):
         import restarts
         import versions

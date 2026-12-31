@@ -156,10 +156,9 @@ def _values(path):
                     yield urllib.parse.unquote(inside.group(1))
 
 
-def rows(text, code=False):
-    """Three lines running that read as rows of data: the same three or more separators in each, and a digit. In code, commas and brackets say
-    nothing."""
-    for mark in "|\t;" if code else "|\t;,":
+def rows(text):
+    """Three lines running that read as rows of data: the same three or more separators in each, and a digit."""
+    for mark in "|\t;,":
         run, last = 0, None
         for line in text.splitlines():
             n = line.count(mark) if any(c.isdigit() for c in line) else 0
@@ -167,7 +166,7 @@ def rows(text, code=False):
             last = n
             if run >= 3:
                 return True
-    return not code and len(re.findall(r'^\s*[\[{]\s*"', text, re.M)) >= 2
+    return len(re.findall(r'^\s*[\[{]\s*"', text, re.M)) >= 2
 
 
 def _ipv6(text):
@@ -215,6 +214,6 @@ def refusal(config, text, code=False):
     if not code and HOME_RE.search(text) or any(len(f) > 3 and f in text for f in folders) or not data.startswith("..") and data != "." and (
             re.search(r"(?:(?<![\w./-])|(?<![\w.])\./)%s/[\w.-]" % re.escape(data), text)):       # as the project's own paths go
         return "a path into this machine's folders"
-    if rows(text, code):
+    if not code and rows(text):
         return "rows of data"
     return None

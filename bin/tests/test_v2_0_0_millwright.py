@@ -745,7 +745,7 @@ class TheReport(R.Base):
             self.assertEqual(said, None if passes else "it holds rows of data")
         rows = "\n".join('+["Someone %d", "1971-03-01", "Leeds", 41],' % n for n in range(4))
         self.assertEqual(self.refusal("--- /dev/null\n+++ b/bin/tests/rows.json\t2026-12-31 10:00:00 +0000\n@@ -0,0 +1,4 @@\n" + rows), "it holds rows of data")
-        for name, line in (("monitor/static/app.css", "+  color: rgba(1,2,3,.%d);"), ("bin/toy", "+    call(%d, a, b, c)"), ("bin/toy.py", "+             %d, a, b, c,")):
+        for name, line in (("monitor/static/app.css", "+  color: rgba(1,2,3,.%d);"), ("monitor/static/more.css", "+.lg-%d { width: 2px; height: 12px; color: red; }"), ("bin/toy", "+    call(%d, a, b, c)"), ("bin/toy.py", "+             %d, a, b, c,")):
             self.assertIsNone(self.refusal("--- a/%s\n+++ b/%s\n@@ -0,0 +1,4 @@\n%s" % (name, name, "\n".join(line % n for n in range(1, 5)))), name)
         for said in ('+    x = "</div><b>/<i>"', '+    host = "127.0.0.1"', "+    path = '~/.claude/settings.json'"):
             self.assertIsNone(self.refusal(said), said)

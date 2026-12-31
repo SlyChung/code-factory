@@ -86,7 +86,10 @@ class TheWhole(R.Base):
                     self.assertEqual((self.go(w)[0], w.said()), ("failed", []))
                     r = {"id": "r9", "target": "factory", "why": "it hangs", "by": "wright", "at": 1, "state": "asked"}
                     with mock.patch.object(restarts, "judge", lambda *a: None), mock.patch.object(repair, "tell_millwright"):
-                        self.assertIn("nothing was ended", restarts.do(config, r)[0], "and before anybody waits")
+                        told.reset_mock()
+                        self.assertIn("r9 waits: ", restarts.do(config, r)[0], "and before anybody waits")
+                        self.assertEqual((r["state"], told.call_count, w.said()), ("asked", int(before == waits), []))
+                    told.reset_mock()
                     w.up.clear()                                 # but after the machine's start
                     restarts.begin(config, "start", ["wright", "builders", "readers"])
                     got = self.go(w)

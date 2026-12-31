@@ -50,6 +50,7 @@ WHOLE_SECONDS = 3600           # the starts of a whole restart at most: nothing 
 WHOLE_TRIES = 3                # how often one that fails for a fault of the kit's own is gone on with
 WATCHER_LATE = 1800            # a watcher whose last turn began longer ago is stuck: a start it waits on is covered for 900
 LOOK_AGAIN = 300               # a restart that waits for an environment is looked at again after this long
+BUILD_LOOKS = 12               # and the owner told of a build that is not done after this many looks: an hour, as versions.BUILD_SECONDS
 DOWN_SECONDS = 300             # an agent down this long is a letter to the millwright
 AGAIN_SECONDS = 300            # the millwright's own starts: twice, this far apart, then the owner, then every two hours
 SELDOM_SECONDS = 7200
@@ -406,12 +407,12 @@ def go_on_prompt(config, stem):
 
 
 def cannot_start_again(config):
-    """Of a restart of the whole factory: an agent at work now that could not be started again, or None. Nothing is ended for it."""
+    """Of a restart of the whole factory: (an agent at work now that could not be started again, why), or None. Nothing is ended for it."""
     up = up_now()
     for stem in config.agents:
         lacks = no_environment(config, stem) if config.session(stem) in up and stem not in config.on_demand() else None
         if lacks:
-            return "nothing was ended, as %s could not be started again: %s" % (stem, lacks)
+            return stem, lacks
     return None
 
 
@@ -657,7 +658,7 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep, j=None):
         if j["phase"] == "settle":                # looked at here alone: from the next step on, sessions may be ended already
             stays = cannot_start_again(config) if ended() is None else None
             if stays:
-                return over(config, ("failed", stays))
+                return over(config, ("failed", "nothing was ended, as %s could not be started again: %s" % stays))
             to("stop")
         if j["phase"] == "stop":
             how = ended()
@@ -759,6 +760,24 @@ def over(config, how):
     return how
 
 
+def wait_for_environment(config, r, stem, lacks, now):
+    """A request that waits for an agent's environment. The owner is told once: where the build failed or the record cannot be read, and where it is
+    not there after BUILD_LOOKS looks, as of a build that ends each time before it can say why. -> lines."""
+    r["looks"] = r.get("looks", 0) + 1
+    if not r.get("told") and (lacks != BUILDS or r["looks"] > BUILD_LOOKS):         # a build that failed is tried again by itself, every so often
+        more = "That record is yours to put right, or to put away: it is under the factory's tools folder, in versions/." if lacks.startswith(UNREAD) \
+            else "The kit goes on trying to build it." if lacks != BUILDS else "It was not there at %d looks, %d minutes apart. The last lines of versions/work.log, " \
+            "under the factory's tools folder, say how far it comes." % (r["looks"], LOOK_AGAIN // 60)
+        repair.tell_owner(config, "no-environment-%s" % r["id"], "%s has no environment to start on" % stem, "%s was to be started again (%s), "
+                          "and there is nothing to start %s on: %s.\n\n%s The kit starts %s once there is an environment." % (
+                              "The whole factory" if r["target"] == "factory" else stem, r["why"], stem, lacks, more,
+                              "the factory again" if r["target"] == "factory" else stem))
+        r["told"] = True
+    r["next"] = now + LOOK_AGAIN                  # not a worker, and a build begun, at each turn of the watcher
+    save(config, r)
+    return ["%s waits: %s" % (r["id"], lacks)]
+
+
 def do(config, r, now=None):
     """One request, checked again and carried out. -> lines."""
     now = time.time() if now is None else now
@@ -770,20 +789,12 @@ def do(config, r, now=None):
         judge(config, r, now)
     except repair.Refused as problem:
         return finish(config, r, "refused", str(problem), now)
-    lacks = no_environment(config, target) if target in config.agents else None
-    if lacks:                                     # its session is not ended for that, and no try is counted: started once there is something to start on
-        if lacks != BUILDS and not r.get("told"):         # a build that failed is tried again by itself, every so often
-            repair.tell_owner(config, "no-environment-%s" % r["id"], "%s has no environment to start on" % target, "%s was to be started again (%s), "
-                              "and there is nothing to start it on: %s.\n\n%s The kit starts %s once there is an environment." % (
-                                  target, r["why"], lacks, "That record is yours to put right, or to put away: it is under the factory's tools "
-                                  "folder, in versions/." if lacks.startswith(UNREAD) else "The kit goes on trying to build it.", target))
-            r["told"] = True
-        r["next"] = now + LOOK_AGAIN              # not a worker, and a build begun, at each turn of the watcher
-        save(config, r)
-        return ["%s waits: %s" % (r["id"], lacks)]
-    stays = cannot_start_again(config) if target == "factory" else None
-    if stays:                                     # said before anybody waits for the turns to end
-        return finish(config, r, "failed", stays, now)
+    if target == "factory":                       # looked at before anybody waits for the turns to end
+        stem, lacks = cannot_start_again(config) or (None, None)
+    else:
+        stem, lacks = target, no_environment(config, target) if target in config.agents else None
+    if lacks:                                     # no session is ended for that, and no try is counted: started once there is something to start on
+        return wait_for_environment(config, r, stem, lacks, now)
     r["state"] = "doing"
     save(config, r)
     if r.get("by") != "kit" and target != "factory":       # that one counts once its sessions are ended (go_on)
