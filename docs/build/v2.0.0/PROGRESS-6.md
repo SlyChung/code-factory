@@ -381,3 +381,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31 part 6, K2: the merge's second review, 5 findings, all fixed, each test failing first: a closed path, or a neighbouring factory's folder, behind a variable that is not
   set here is an error and no folder of that name, and a plan is refused beside such a neighbour; an environment another factory built is known by its number too; one that a room names is
   asked for as a start asks for it; the timer keeps the variables of `[reach]`.
+- 2026-12-31 part 6, K2: the merge's third review, 2 findings and a limit. A plan writes out every folder of its own, since no neighbour's fence could tell where one behind a variable is; a room's
+  environment has the time `bin/versions.py` gives it. The limit, now said in OPEN Q45: of a neighbour whose `factory.toml` does not parse only the folder is closed.

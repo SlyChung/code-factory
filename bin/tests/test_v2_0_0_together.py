@@ -186,10 +186,11 @@ class ThePlan(Base):
             plan = self.plan(rooms="[rooms.shop]\n[rooms.%s]\n" % name)
             self.assertIn(words, " ".join(plan.wrong or self.refusals(plan)))
 
-    def test_a_tools_folder_the_timer_could_not_find(self):
+    def test_a_folder_the_timer_and_the_neighbours_could_not_find(self):
         with mock.patch.dict(os.environ, WORK=self.tmp):
-            for tools, wrong in (("$WORK/tools", True), (self.tmp + "/tools", False)):
-                said = " ".join(self.refusals(self.plan(rooms='[rooms.shop]\n[rooms.dock]\n[folders]\ntools = "%s"\n' % tools)))
+            for more, wrong in (('[folders]\ntools = "$WORK/tools"\n', True), ('[folders]\nvault = "$WORK/vault"\n', True), ('dir = "$WORK/toyworks/dock"\n', True),
+                                ('[folders]\ntools = "%s/tools"\n' % self.tmp, False)):
+                said = " ".join(self.refusals(self.plan(rooms="[rooms.shop]\n[rooms.dock]\n" + more)))
                 self.assertEqual("write the path out" in said, wrong, said)
 
     def test_the_factory_s_own_folders_are_apart(self):
@@ -861,15 +862,14 @@ class TheList(Base):
             self.assertIn("dock: mine: conda has none of that name", self.environments(config, {}, ("shop",)), "as a start asks it")
 
     def test_the_first_room_has_the_time_of_all_that_lack_one(self):
-        import restarts
         import versions
         config, has = self.config(), set()
         with mock.patch.object(versions, "has_its_own", lambda c, s: s in has):
             self.environments(config, {}, ("shop", "dock"))
-            self.assertEqual([s for _, s in self.ran], [2 * restarts.UP_SECONDS] * 2)
+            self.assertEqual([s for _, s in self.ran], [4 * versions.BUILD_SECONDS] * 2, "as long as versions.py gives a Python, and its libraries")
             has.add("shop")
             self.environments(config, {}, ("shop", "dock"))
-            self.assertEqual([s for _, s in self.ran], [restarts.UP_SECONDS] * 2)
+            self.assertEqual([s for _, s in self.ran], [2 * versions.BUILD_SECONDS] * 2)
 
     def test_what_a_room_s_environment_failed_on_is_said(self):
         for built in ((), ("shop", "dock")):

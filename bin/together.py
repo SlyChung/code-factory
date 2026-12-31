@@ -544,12 +544,13 @@ def named_wrong(config, env):
 def folder_refusals(plan):
     """What is wrong with where the plan puts things. A hook, a timer's line and an import each end a path at a space."""
     import fleetagent
+    import reach
     config = plan.config
     tools = config.at_root(config.layout["tools_dir"])
     out = []
-    if "$" in config.layout["tools_dir"]:        # the timer's shell has no such variable, and what others it needs is written there
-        out.append("the tools folder is written %s: write the path out, as the timer that does the millwright's steps does not know that variable" % (
-            config.layout["tools_dir"]))
+    named = [f for f in reach.named_folders(config.raw) if "$" in f]
+    if named:                                    # nor does an agent's session, or the fence of another factory, which then lets nothing through
+        out.append("the plan names %s: write the path out, as the timer that does the millwright's steps does not know that variable" % ", ".join(named))
     for what, path in [("the vault", config.vault_dir), ("the mail", config.correspondence), ("factory.toml", plan.toml),
                        ("the tools folder", tools), ("ops.system_python", config.ops["system_python"])] + [
                            ("the folder of %s" % s, config.at_root(d)) for s, a in config.agents.items() for d in [a["dir"]] + a["also_dirs"]]:
@@ -1058,9 +1059,9 @@ def step_environments(config):
     if not rooms:
         return ["no room has one"]
     failed, bad, auto = {}, [], [s for s in rooms if config.agents[s]["env"] == "auto"]
-    for stem in rooms:                             # the first to ask has all that lack one built with its own (versions.first): an agent's start of time for each
+    for stem in rooms:                             # the first to ask has all that lack one built with its own (versions.first): the time of a build for each
         lack = [s for s in auto if not versions.has_its_own(config, s)]
-        code, said = restarts.factory_up(config, ["envs", "--create", stem], seconds=restarts.UP_SECONDS * max(1, len(lack)))
+        code, said = restarts.factory_up(config, ["envs", "--create", stem], seconds=2 * versions.BUILD_SECONDS * max(1, len(lack)))      # its Python, then its libraries
         if code:
             failed[stem] = said
     for stem in rooms:                             # read back, whatever its making said

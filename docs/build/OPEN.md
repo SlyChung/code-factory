@@ -548,7 +548,8 @@ K2, putting a factory together:
 - **The kit does the millwright's steps, by the timer,** as it does his repairs: he asks, waits, and reads what came. So no agent
   gets a right it lacks once the factory runs.
 - **Every other factory on the machine is closed,** unlisted: its folder, mail, ports and sessions. One whose settings cannot be
-  read refuses a new factory beside it, and, once there, closes its folder whole.
+  read refuses a new factory beside it, and, once there, closes its folder whole. Only its folder: what it has outside, its
+  ports and its sessions are not known until the file can be read again.
 - **A step that does not pass twice is one letter to the owner.** The list waits; `factory step` shows it.
 - **A list that lies still 15 minutes is a letter to the millwright,** its line typed again each hour, eight times in all, so one that ran into
   a usage limit goes on after it. The second time the owner is told too.
