@@ -272,25 +272,12 @@ class HalfWay(R.Base):
         os.makedirs(versions.folder(config), exist_ok=True)
         with open(os.path.join(versions.folder(config), "state.json"), "w") as h:
             h.write("{")
-        self.assertIsNone(restarts.start_agent(config, "builders", "", lambda *a, **k: (0, "")))
-
-    def test_where_the_packages_come_from_outlives_the_machine_s_start(self):
-        import lookout
-        import restarts
-        import versions
-        self.assertLessEqual(versions.PIP_KEEPS, set(restarts.ENV_APART))
-        config, said = self.config(), {"PIP_INDEX_URL": "https://index.invalid/simple", "HTTPS_PROXY": "http://127.0.0.1:1"}
-        with mock.patch.dict(os.environ, said):
-            restarts.note_running(config, 1, sessions=set())
-        path = restarts.apart_path(config)
-        self.assertEqual(os.stat(path).st_mode & 0o077, 0)
-        with open(restarts.running_path(config)) as h:
-            self.assertNotIn("index.invalid", h.read())
-        with mock.patch.dict(os.environ):
-            for k in said:
-                os.environ.pop(k, None)
-            lookout.take_env(config)
-            self.assertEqual({k: os.environ.get(k) for k in said}, said)
+        self.assertIn("cannot be read", restarts.start_agent(config, "builders", ""))
+        ran = []
+        restarts.ask(config, "builders", "it hangs", by="wright")
+        with mock.patch.object(restarts, "factory_up", lambda *a, **k: ran.append(a) or (0, "")):
+            self.assertIn("waits: what its environment is cannot be read", restarts.do(config, restarts.requests(config)[0])[0])
+        self.assertEqual(ran, [], "the session there is not ended")
 
     def test_an_order_under_way_ends_on_the_environment_it_began_on(self):
         import fleetfresh

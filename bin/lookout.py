@@ -37,7 +37,9 @@ def state_path(config):
 
 def take_env(config):
     """The search path and places the watcher ran with: a timer's own are bare, and an agent's environment needs conda."""
-    os.environ.update(restarts.kept_env(config))
+    for k, v in ((restarts.was_running(config) or {}).get("env") or {}).items():
+        if k in restarts.ENV_KEPT and isinstance(v, str):
+            os.environ[k] = v
 
 
 def nothing_there(config, ran, sessions):

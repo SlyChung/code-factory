@@ -505,6 +505,11 @@ K1, what the millwright may do:
   answer rests on a note the write fence leaves in the factory's own folder: a program that forged the note would pass too.
 - **A report to kit development is refused for the project's own names for its work** (a goal's, a task's, an order's, a requirement's, a letter's
   file). One written with no hyphen (`wo27/pelts`, `ledger_r2`) is not seen; the second reader and part 5's own scan stand behind it.
+  Nor is a row of somebody's data written as code, or a path glued to a flag (`-I/opt/x`): the second reader reads the diff for what the public may not see.
+- **After the machine's start the kit builds an environment with pip's and conda's own settings files,** not with what a shell's variables said
+  (`PIP_INDEX_URL`, a proxy), which may hold a password and so are kept nowhere: say them in `pip.conf` and `.condarc`.
+- **An agent whose room has no environment is not started, and its session is not ended:** its restart waits for the build, the owner is told once
+  when that fails, and no try is counted.
 
 Until decided: as built.
 
