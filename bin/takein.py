@@ -1194,6 +1194,7 @@ def judge(config, done):
         pile.append(suite_item(name, why))
         if not told(got):
             short.append(pile[-1])
+    fell = {}                                      # {an item's place in the pile: the requirements it is about that a test here fails}
     for rid, r in done["requirements"].items():
         was, said = r["state"], how.get(rid, set())
         # the spaces with a test of it that was not run: past the end of a run that broke off, left out by the command, or in a run never begun
@@ -1224,8 +1225,16 @@ def judge(config, done):
             why = "no test that ran here carries its tag"
         else:
             why = None
-        if r.get("open") or r.get("waits"):
-            continue                              # an older task, or a change of the spec, is on the list for it already
+        if r.get("open") or r.get("waits"):       # an older task, or a change of the spec, is on the list for it already, and says so
+            r["then"], r["owed"] = why or ("the run did not come to its tests" if there else NO_TEST), "failed" in said or bool(there)          # once those are closed (set_aside)
+            on = [n for n, x in enumerate(pile) if rid in x["requirements"] and x["kind"] not in ("requirement", "suite")]
+            if "failed" in said:
+                r["why"] = "%s; %s" % (r["why"], why) if r.get("why") else why
+                for n in on:
+                    fell.setdefault(n, []).append(rid)
+                if not on:
+                    pile.append(requirement_item(rid, why))
+            continue
         if why:
             r["why"] = why
         at = next((x for x in pile if (x["kind"], x["id"]) == ("requirement", rid)), None)
@@ -1245,23 +1254,35 @@ def judge(config, done):
                 x["requirements"].append(rid)
         elif was == "proven":
             pile.append(requirement_item(rid, why))
+    for n, rids in fell.items():
+        pile[n]["why"] += "; a test fails here of %s%s" % (", ".join(rids[:3]), " and %d more" % (len(rids) - 3) if rids[3:] else "")
+    import board
     import sorting
-    set_aside(done, sorting.closed_tasks(sorting.read(new)))
+    set_aside(done, sorting.closed_tasks(board.load(new), sorting.read(new)))
 
 
 def set_aside(done, closed):
-    """A requirement that only older tasks held not proven, each closed since by the planner, is what its tests here say; once the owner
-    puts one of those back, it is held again. -> whether anything changed."""
-    changed = False
-    for r in done["requirements"].values():
-        free = bool(r.get("open")) and set(r["open"]) <= closed
-        if free and r.get("here") and not r.get("waits") and r["state"] != "proven":
+    """A requirement that only older tasks held not proven, each closed since, is what its tests here say: proven, or, where one fails or
+    was not run, on the list by itself. Once the owner puts one of those tasks back, it is held again. -> whether anything changed."""
+    changed, pile = False, done["pile"]
+    for rid, r in done["requirements"].items():
+        free = bool(r.get("open")) and set(r["open"]) <= closed and not r.get("waits")
+        if free and not r.get("held") and (r.get("here") or r.get("then")):
             r["held"] = {k: r[k] for k in ("state", "why", "tests") if k in r}
-            r.update(state="proven", tests=sorted(t.split(": ", 1)[1] for t in r["here"]))
-            r.pop("why", None)
+            if r.get("here"):
+                r.update(state="proven", tests=sorted(t.split(": ", 1)[1] for t in r["here"]))
+                r.pop("why", None)
+            else:
+                r["why"] = r["then"]
+                if r.get("owed") and not any((x["kind"], x["id"]) == ("requirement", rid) for x in pile):
+                    pile.append(requirement_item(rid, r["then"]))
+                    r["held"]["added"] = True
             changed = True
         elif not free and r.get("held"):
-            r.update(r.pop("held"))
+            was = r.pop("held")
+            if was.pop("added", None):
+                pile[:] = [x for x in pile if (x["kind"], x["id"]) != ("requirement", rid)]
+            r.update(was)
             changed = True
     return changed
 

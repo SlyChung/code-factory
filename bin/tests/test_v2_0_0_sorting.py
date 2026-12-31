@@ -186,6 +186,33 @@ class WhatBecomesOfTheTask(Sorted):
         with mock.patch("reachcheck.look", return_value=([], [])):
             self.assertIn("read what was closed", "\n".join(startcheck.page(self.cfg)["Yours to do"]))
 
+    def test_a_task_dropped_holds_no_requirement_of_what_it_took_up(self):
+        done, rid = takein.read(self.vault), "clock-store-r1"
+        done["requirements"][rid].update(state="not proven", why="clock-t3 says otherwise", open=["clock-t3"], here=["store: test_store.py::test_one"], tests=[])
+        put(self.vault, takein.BEFORE, done)
+        git(self.vault, "commit", "-qam", "x")
+        self.left_by("dropped")
+        self.assertEqual(takein.read(self.vault)["requirements"][rid]["state"], "proven")
+        self.assertEqual(git(self.vault, "status", "--porcelain"), "")
+
+    def test_a_requirement_proven_there_stays_so_when_the_task_that_listed_it_is_dropped(self):
+        import specreqs
+        done, rid = takein.read(self.vault), "clock-store-r1"
+        spec = specreqs.read(self.vault)
+        done["requirements"][rid].update(state="proven", tests=["test_store.py::test_one"], says=specreqs.digest(spec[rid]))
+        done["requirements"][rid].pop("why", None)
+        put(self.vault, takein.BEFORE, done)
+        git(self.vault, "commit", "-qam", "x")
+        self.run_("add", "requirement", self.t, "--spec", rid)
+        say = lambda: specreqs.show(board.load(self.vault), rid, spec, vault=self.vault)          # noqa: E731
+        self.assertIn("not proven: open on %s" % self.t, say()[0])
+        self.left_by("dropped")
+        self.assertEqual(say()[0], "%s · proven" % rid)
+        self.assertIn("tasks: %s" % self.t, say())
+        self.cfg.version_one = [rid]
+        import projectversion
+        self.assertEqual([p for _, _, p in projectversion.needs(self.cfg, board.load(self.vault))], [True])
+
     def test_a_renaming_reaches_the_record_and_the_page_of_it(self):
         board.change(self.vault, self.t, {"owner": "planner"}, "planner", 5600.0)
         new = [t for t in board.load(self.vault).tasks if t.endswith("planner")][0]

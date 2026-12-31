@@ -257,6 +257,26 @@ class TheSuites(K.Base):
         takein.suites(config)
         self.assertEqual(takein.read(config.vault_dir)["requirements"]["clock-store-r1"]["state"], "proven")
 
+    def test_a_test_that_fails_is_told_beside_the_older_task_and_stays_when_that_is_closed(self):
+        import board
+        import sorting
+        config, _, got = self.ran(body="import pytest\n@pytest.mark.req('clock-t2-r1')\ndef test_one():\n    assert 0\n", tasks=[
+            task("clock-t%d" % n, "clock-g1", state="ready", reqs=[("One commit.", ["clock-store-r1"])]) for n in (3, 4)])
+        vault, rid = config.vault_dir, "clock-store-r1"
+        ids = lambda: [sorting.key(x) for x in sorting.left(vault)]          # noqa: E731
+        why = {x["id"]: x["why"] for x in got["pile"]}
+        self.assertIn("; a test fails here of clock-store-r1", why["clock-t3"])
+        self.assertIn("a test of it fails here", got["requirements"][rid]["why"])
+        self.assertNotIn("requirement " + rid, ids())
+        sorting.settle(vault, ["clock-t3", "clock-t4"], "planner", 5.0, close="built and proven")
+        self.assertIn("requirement " + rid, ids())
+        self.assertEqual(takein.read(vault)["requirements"][rid]["why"], "a test of it fails here")
+        with self.assertRaises(board.Refused):
+            sorting.refuse_opening(vault, "p2")
+        sorting.back(vault, "clock-t3", "it is not", "owner", 6.0)
+        self.assertNotIn("requirement " + rid, ids())
+        self.assertIn("clock-t3, clock-t4 says otherwise", takein.read(vault)["requirements"][rid]["why"])
+
     def test_a_folder_that_is_not_its_branch_as_committed(self):
         self.older(**self.BUILT)
         config = self.config('[spaces.store]\nroom = "shop"\ntest = "touch ran"\n')

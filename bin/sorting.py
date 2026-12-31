@@ -135,7 +135,7 @@ def settle(vault, words, who, now, into=(), close=None):
         how = {"to": tasks} if tasks else {"closed": " ".join(close.split())}
         for x in items:
             got["items"][key(x)] = dict(how, at=now, by=who, said=x.get("why"))
-        again = takein.set_aside(done, closed_tasks(got))
+        again = takein.set_aside(done, closed_tasks(rec, got))
         n = len(left(vault, done, got))
         _write(vault, rec, done, got, writes, who, now, "sort", {"items": [key(x) for x in items], **how, "left": n}, again)
         out = ["%s: %s; %d left" % (", ".join(x["id"] for x in items), said(rec, dict(how, by=who)), n)]
@@ -165,15 +165,15 @@ def back(vault, word, why, who, now):
                 task["takes_up"] = [k for k in task.get("takes_up") or [] if k != key(x)]
                 closing._said(task, now, "the owner put %s back to be sorted" % x["id"])
                 writes.append(("tasks", task))
-        again = takein.set_aside(done, closed_tasks(got))
+        again = takein.set_aside(done, closed_tasks(rec, got))
         n = len(left(vault, done, got))
         _write(vault, rec, done, got, writes, who, now, "sort back", {"items": [key(x)], "left": n}, again)
         return ["%s is to be sorted again; %d left. It was: %s" % (x["id"], n, said(rec, was))]
 
 
-def closed_tasks(got):
-    """The older tasks the planner closed: what one said of a requirement holds it no more (takein.set_aside)."""
-    return {k[len("task "):] for k, s in got["items"].items() if k.startswith("task ") and "closed" in s}
+def closed_tasks(rec, got):
+    """The older tasks nobody works: what one said of a requirement holds it no more (takein.set_aside)."""
+    return {k[len("task "):] for k, s in got["items"].items() if k.startswith("task ") and not where(rec, s)[0]}
 
 
 def _write(vault, rec, done, got, writes, who, now, what, fields, again=False):
@@ -241,8 +241,8 @@ def closed(rec, done, got):
 
 
 def followed(vault, rec, items):
-    """{PAGE: its text} where a task that takes one up leaves its list with this write (board._save_many): the page says where the item
-    went. {} else."""
+    """The files that change with it where a task that takes one up leaves its list with this write (board._save_many): the page says
+    where the item went, and what a dropped one held is judged by its tests. {} else."""
     now = {i["id"]: i for kind, i in items if kind == "tasks"}
     if not any(i.get("takes_up") and i.get("left") for i in now.values()):
         return {}
@@ -251,7 +251,9 @@ def followed(vault, rec, items):
         return {}
     then = copy.copy(rec)
     then.tasks = dict(rec.tasks, **now)
-    return {PAGE: page(then, done, read(vault))}
+    got = read(vault)
+    again = takein.set_aside(done, closed_tasks(then, got))
+    return dict({PAGE: page(then, done, got)}, **({takein.BEFORE: takein._dump(done)} if again else {}))
 
 
 # ---------------------------------------------------------------- what is shown

@@ -533,11 +533,24 @@ def taken_in(vault, rid, now=None):
             "commit": ", ".join(r["commits"]) or None}
 
 
+def left_all(rec, got):
+    """Whether each task that lists a requirement has left the board and none built it: it stands as it did before them (taken_in)."""
+    return got["state"] == "not proven" and not got["open"] and all(rec.tasks[t].get("left") for t in got["tasks"])
+
+
+def stands_now(rec, vault, rid, spec, conf=None, before=()):
+    """`record`, or what a project taken in says where the board has nothing of its own to say."""
+    got = record(rec, rid, spec, conf, before)
+    if got is None or left_all(rec, got):
+        came = taken_in(vault, rid, spec.get(rid))
+        return got if came is None else dict(came, tasks=got["tasks"]) if got else came
+    return got
+
+
 def show(rec, rid, spec, conf=None, before=(), vault=None):
     """`factory board show <requirement>`: its state, its words, its tests and what touched it, [lines]; [] for none known."""
     import board
-    got, now = record(rec, rid, spec, conf, before), spec.get(rid)
-    got = got or taken_in(vault, rid, now)
+    got, now = stands_now(rec, vault, rid, spec, conf, before), spec.get(rid)
     if got is None and now is None:
         return []
     got = got or {"state": "on no task", "tests": [], "tasks": [], "open": [], "orders": [], "commit": None}

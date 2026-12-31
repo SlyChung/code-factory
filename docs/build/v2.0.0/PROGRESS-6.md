@@ -456,3 +456,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31 part 6, K3 and K4 together, review 2: 6 findings, all fixed, 8 new tests failing on the code before. A goal that a spec job, or a session cut short, planned stays planned when something is sorted
   into its task, and a task carried in from a closed phase counts for the phase it is in; nothing goes into a task the vault is asked to drop; once every older task that held a requirement is closed, its tests
   here say whether it is proven (put back, it is held again); `Board/Sorted.md` holds no links of older titles; a suite whose folder went to another commit, or was changed while the factory runs, proves nothing.
+- 2026-12-31 part 6, K3 and K4 together, review 3: 3 findings, all fixed, 3 new tests failing on the code before. A test that fails here is told beside the older task that names its requirement too, and the
+  requirement joins the list by itself once that task is closed; a task dropped holds no requirement of what it took up; a requirement proven at the take-in stays so when the only task that listed it is dropped.
