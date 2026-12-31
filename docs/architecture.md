@@ -31,7 +31,7 @@ flowchart LR
     managed[[managed settings<br/>root-owned]]
   end
 
-  design -- letters --> mcp --> mail
+  design -- reads --> mcp
   owner -- runs --> bin
   owner -- watches --> monitor
   mail <--> vault & plan & insp & trades
@@ -73,6 +73,7 @@ settings, which no agent can edit, so it binds every session on the machine.
 | The owner's command | `bin/factory` (`install.sh` links it onto PATH); the scripts behind it in `bin/` | when the owner runs it; never inside a session | `factory.toml`, the registry |
 | Launcher | `bin/factory-up`, as `factory up`, `down`, `status` | when the owner runs it | `[agents.*]`, `[launcher]` |
 | The factory's MCP server | `factory_mcp/` | in tmux, started by `factory up` | `[mcp]` in `factory.toml`, the figures the collector writes |
+| The owner's tracker | `bin/desk.py`, `bin/tracker.py`, in a process of its own beside the watcher | when something waits on the owner, and every five minutes for his documents | `[tracker]` and `[desk]` in `factory.toml`, the board ([tracker.md](tracker.md)) |
 | Monitor | `monitor/` | a collector in tmux, a page in a browser, a mod in each session | `factory.toml`, the mail, the meter, the mod's events |
 
 ## A kit release

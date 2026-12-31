@@ -77,7 +77,7 @@ def _edges(rec, o):
             continue
         t = _target(rec, nid)
         if t is None:
-            blocked = True
+            blocked = blocked or not board._resolved(rec, kind, nid)        # a change of version given up holds up nothing
         elif rec.orders[t].get("status") != "done":
             out.append(t)
     return out, blocked

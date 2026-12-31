@@ -31,7 +31,7 @@ class Windows(unittest.TestCase):
         import factory_config
         self.assertEqual({k: v[1] for k, v in factory_config.TYPE_DEFAULTS.items()},
                          {"vault": 400000, "planner": 400000, "inspector": 200000, "trade": 150000,
-                          "millwright": 400000})          # v19.3 (K1): the planner in the orchestrator's place
+                          "millwright": 400000, "desk": 200000})          # v19.3 (K1): the planner in the orchestrator's place
 
 
 class Installed(unittest.TestCase):

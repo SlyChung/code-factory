@@ -1,19 +1,15 @@
-"""The factory's MCP server (the mailroom until v18.7): a remote MCP server for a factory's file-based mail.
+"""The factory's MCP server (the mailroom until v18.7): a remote MCP server that reads a factory, and only reads it.
 
-Gives a claude.ai session (or anything else that speaks MCP) the factory's correspondence, following the protocol in
-mail/PROTOCOL.md, its vault and listed folders read-only, and (v18.7) the dashboard's figures as small tools:
-
-  * a letter is YYYY-MM-DD-<sender>[-<t212 or wo27>]-<slug>.md with the bold header block (hooks/mailnames.py)
-  * <sender> is always the signer's own name; the server builds the name itself
-  * nothing is ever edited, overwritten or deleted
-  * moving a letter into your OWN handled/ is the only change a recipient makes
-  * a package (folder) travels with its cover letter of the same name
-  * every letter is followed by the kit's poke, held while the usage gate is shut
+Gives a claude.ai session (or anything else that speaks MCP) the factory's mail, its vault and listed folders, and (v18.7)
+the dashboard's figures and the board's state as small tools. v2.0.0 (part 5, K5): no tool writes a file, files or moves a
+letter, or pokes anyone; tests/test_v2_0_0_mcp_reads.py lists every tool and proves it. A change is sent as a document, a
+delivery on the owner's tracker (docs/tracker.md), or by the owner. The one file the server itself writes is its record of
+calls, <tools_dir>/mcp/calls.jsonl.
 
 Settings: FACTORY_TOML, the factory's own server: [mcp] in its factory.toml (`factory up` starts it). The old settings
           file (MAILROOM_CONFIG, default ./mailroom.json) is still read this release, with a line: its projects are
-          {"factory": "<path to factory.toml>"} or the explicit form {"root", "senders", "poke", "vault",
-          "vault_exclude"}, each with "file_roots" optional.
+          {"factory": "<path to factory.toml>"} or the explicit form {"root", "vault", "vault_exclude"}, each with
+          "file_roots" optional.
 Secret:   FACTORY_MCP_SECRET (MAILROOM_SECRET still read, with a line), from the environment or [mcp] secret_file: the
           first URL path segment, /<secret>/mcp
 Logs:     (V20) no access log, and <secret> in place of the value in all the server writes: nothing says the secret
@@ -26,53 +22,21 @@ import json
 import logging
 import os
 import re
-import shutil
-import subprocess
+import sys
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Optional, Union
+from typing import Optional
 from zoneinfo import ZoneInfo
 
-import sys
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))     # the writer beside it (letterfile.py)
-import letterfile  # noqa: E402  the one writer of a letter, shared with the monitor's Reply (v17.1, K5)
+sys.path.insert(0, str(Path(__file__).resolve().parent))     # the tools beside it
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 
-# ---------------------------------------------------------------- protocol
-
-ASKING_FOR_STEMS = (
-    "a fix in your repo",
-    "a decision",
-    "awareness, no action",
-    "a reply",
-    "a vault update",
-    "a work package",
-    "an inspection",
-    "a rules edit",
-    "a fix in the kit",
-    "an emergency",
-)
-# Stems this connector never sends: retired stems (v19.2): work and inspections are board orders.
-FORBIDDEN_STEMS = ("a work package", "an inspection")
-# v14: a stale rule and a fault in the kit go to the millwright's mailbox only (K2); an emergency is the vault's one letter
-# to the owner outside its daily digest, and the vault's only other letter to the owner on a day (K3)
-ISSUES_ONLY = ("a rules edit", "a fix in the kit")
-ISSUES = "issues"
-EMERGENCY = "an emergency"
-
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_]*$")
-# A letter's name: the kit's own rules, hooks/mailnames.py, the one copy (v18.7, K1.4): the task's
-# or the work order's number after the sender, then a slug.
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "hooks"))
-import mailnames  # noqa: E402
-import names  # noqa: E402
-MAX_BODY = 64 * 1024        # "No large output. Link to a path instead."
 MAX_READ = 256 * 1024
 HEADER_LINES = 8            # what the Stop hook quotes; enough to triage
 
@@ -81,24 +45,22 @@ HEADER_LINES = 8            # what the Stop hook quotes; enough to triage
 class Project:
     name: str
     root: Path
-    senders: list[str]                       # glob patterns: mailboxes this connector may sign as / handle
-    poke_map: dict[str, str] = field(default_factory=dict)   # mailbox -> tmux target
-    no_poke: list[str] = field(default_factory=list)          # glob patterns: never poke (claude.ai sessions, the owner)
     vault: Optional[Path] = None             # read-only; None = no vault tools for this project
     vault_exclude: list[str] = field(default_factory=list)  # glob patterns on vault-relative paths
     file_roots: dict[str, Path] = field(default_factory=dict)  # name -> folder the files_* tools read; none unless listed
     queue: str = "runs"                      # the run-request queue's folder (layout.runs): not a mailbox, never written here
-    vault_stem: str = "vault"                # the vault: its letters to the owner are one a day, but an emergency (v14)
-    owner: Optional[str] = None              # the owner's mailbox; None in an explicit project that names none
-    old_names: dict[str, str] = field(default_factory=dict)  # v17.3 (K4): an agent's old name -> the mailbox to use
-    factory: Optional[str] = None            # v18.7 (K1.4): its factory.toml; its pokes are the kit's (the usage gate's)
+    boxes: Optional[frozenset] = None        # v2.0.0 (part 5, K5): the factory's own mailboxes, the ones served; None:
+    outside: list[str] = field(default_factory=list)   # every folder but these patterns' (an explicit project's old senders)
+    owner: str = "owner"                     # his mailbox, served whatever a pattern says
+    factory: Optional[str] = None            # v18.7 (K1.4): its factory.toml
     figures: Optional[str] = None            # v18.7 (K3): <tools_dir>/monitor/figures.json, the collector's
+    private: Optional[Path] = None           # v2.0.0 (part 5, K4): <tools_dir>/tracker, which no agent reads, nor a chat here
 
-    def may_act_as(self, mailbox: str) -> bool:
-        return any(fnmatch.fnmatchcase(mailbox, p) for p in self.senders)
-
-    def skips_poke(self, mailbox: str) -> bool:
-        return any(fnmatch.fnmatchcase(mailbox, p) for p in self.no_poke)
+    def serves(self, mailbox: str) -> bool:
+        """v2.0.0 (part 5, K5): no outside mailbox is served, only the factory's own."""
+        if self.boxes is not None:
+            return mailbox in self.boxes
+        return mailbox == self.owner or not any(fnmatch.fnmatchcase(mailbox, p) for p in self.outside)
 
 
 @dataclass
@@ -108,7 +70,6 @@ class Config:
     public_hosts: list[str]
     timezone: str
     projects: dict[str, Project]
-    tmux_bin: str = "tmux"
     record: Optional[str] = None            # v18.7 (K1.5): <tools_dir>/mcp/calls.jsonl, a factory's own server only
 
 
@@ -116,11 +77,9 @@ KIT = Path(__file__).resolve().parent.parent
 
 
 def from_factory(name: str, toml_path: str) -> tuple[dict, str]:
-    """A project entry in the explicit form, read from a factory's factory.toml; and that factory's timezone.
-    The settings: layout.correspondence (root), layout.vault, [mcp] senders / poke_skip / vault_exclude, and
-    every agent with poke = false added to the skip list. An agent's mailbox is poked at its tmux session,
-    launcher.session_prefix + its name, so two factories' agents of one name are never confused."""
-    import sys
+    """A project entry in the explicit form, read from a factory's factory.toml: layout.correspondence (root),
+    layout.vault, [mcp] vault_exclude, and the mailboxes that are the factory's own; and that
+    factory's timezone."""
     hooks = str(KIT / "hooks")
     if hooks not in sys.path:
         sys.path.insert(0, hooks)
@@ -133,22 +92,15 @@ def from_factory(name: str, toml_path: str) -> tuple[dict, str]:
         raise SystemExit(f"project {name}: {e}")
     m = config.mcp
     RENAMED.extend(line for line in config.renamed if line not in RENAMED)     # v18.7 (K1.1): the old names, one line each
-    # v17.6 (K5): a mailbox resolves to the session of the agent that owns it (config.mailbox() read backwards), so
-    # `issues` reaches the millwright's session; a mailbox no agent owns has no entry (and a design session's is skipped)
-    quiet = [config.mailbox(stem) for stem, a in config.agents.items() if not a["poke"]]
-    pokes = {config.mailbox(stem): config.session(stem) for stem in config.agents}
     return {
         "root": config.correspondence,
-        "senders": list(m["senders"]),
-        "poke": {"skip": list(m["poke_skip"]) + quiet, "map": pokes},
-        "vault_stem": config.vault_stem,
-        "owner": config.owner_mailbox,
+        "boxes": config.own_mailboxes(),
         "vault": config.vault_dir,
         "vault_exclude": list(m["vault_exclude"]),
         "queue": config.layout["runs"],
-        "old_names": config.old_names(),
         "factory_toml": str(Path(toml_path).expanduser()),
         "figures": config.at_root(os.path.join(config.layout["tools_dir"], "monitor", "figures.json")),
+        "private": os.path.join(config.at_root(config.layout["tools_dir"]), "tracker"),
     }, config.timezone
 
 
@@ -170,40 +122,39 @@ def load_config(path: str, raw: Optional[dict] = None) -> Config:
                 raise SystemExit(f"project {name}: a factory project takes its settings from factory.toml only")
             p, zone = from_factory(name, p["factory"])
             zones.append(zone)
-        if "senders" not in p:
-            raise SystemExit(f"project {name}: no senders (the mailboxes this connector may sign as)")
         root = Path(p["root"]).expanduser().resolve()
         if not root.is_dir():
             raise SystemExit(f"project {name}: root {root} is not a directory")
-        poke = p.get("poke", {})
         vault = None
         if p.get("vault"):
             vault = Path(p["vault"]).expanduser().resolve()
             if not vault.is_dir():
                 raise SystemExit(f"project {name}: vault {vault} is not a directory")
+        owner = p.get("owner", "owner")
+        outside = [s for s in p.get("senders") or ["claude_*"] if NAME_RE.match(s[:1])]      # a bare wildcard names no session
         projects[name] = Project(
             name=name,
             root=root,
-            senders=list(p["senders"]),
-            poke_map=dict(poke.get("map", {})),
-            no_poke=list(poke.get("skip", p["senders"])),
             vault=vault,
             vault_exclude=list(p.get("vault_exclude", [])),
             queue=str(p.get("queue", "runs")),
-            vault_stem=str(p.get("vault_stem", "vault")),
-            owner=p.get("owner"),
+            boxes=frozenset(p["boxes"]) if p.get("boxes") else None,
+            outside=outside, owner=owner,
             file_roots=file_roots,
-            old_names={str(k): str(v) for k, v in (p.get("old_names") or {}).items()},
             factory=p.get("factory_toml"),
             figures=p.get("figures"),
+            private=Path(p["private"]).resolve() if p.get("private") else None,
         )
+        gone = [] if p.get("boxes") else sorted(d.name for d in root.iterdir() if d.is_dir() and not projects[name].serves(d.name))
+        if gone:                               # one may be the owner's mailbox under another name
+            RENAMED.append(f"project {name}: the mailboxes its old `senders` name are served no more: {', '.join(gone)}; "
+                           "if one is the owner's own, say so with `\"owner\": \"<mailbox>\"`")
     return Config(
         host=raw.get("host", "127.0.0.1"),
         port=int(raw.get("port", 8765)),
         public_hosts=list(raw.get("public_hosts", [])),
         timezone=raw.get("timezone", zones[0] if zones else "UTC"),
         projects=projects,
-        tmux_bin=raw.get("tmux_bin", "tmux"),
     )
 
 
@@ -288,8 +239,7 @@ def _mtime(path: Optional[str]) -> Optional[int]:
         return None
 
 
-# the review of #40, item 8: a factory's settings are read again when its factory.toml changes, so a name
-# `factory mailbox new` adds to [mcp] senders may sign without a restart
+# the review of #40, item 8: a factory's settings are read again when its factory.toml changes
 _READ_AT = {name: _mtime(p.factory) for name, p in CONFIG.projects.items() if p.factory}
 
 
@@ -320,10 +270,11 @@ def _inside(base: Path, target: Path) -> Path:
 
 
 def _mailboxes(p: Project) -> list[str]:
-    """`ls` is the authority (README, Layout). Underscore and dot dirs, and the run-request queue, are not mailboxes."""
+    """The factory's own mailboxes that are there. Underscore and dot dirs, and the run-request queue, are none."""
     return sorted(
         d.name for d in p.root.iterdir()
         if d.is_dir() and not d.name.startswith(("_", ".")) and NAME_RE.match(d.name) and d.name != p.queue
+        and p.serves(d.name)
     )
 
 
@@ -331,21 +282,11 @@ def _mailbox_dir(p: Project, mailbox: str) -> Path:
     if not NAME_RE.match(mailbox):
         raise MailError(f"bad mailbox name {mailbox!r}")
     if mailbox == p.queue:
-        raise MailError(f"{mailbox}/ is the run-request queue, not a mailbox: only a trade or the inspector files a "
-                        "run request, and never through the MCP server")
+        raise MailError(f"{mailbox}/ is the run-request queue, not a mailbox")
     d = p.root / mailbox
-    if not d.is_dir():
-        raise MailError(f"no mailbox {mailbox!r} in project {p.name}; ls shows: {_mailboxes(p)}")
+    if not d.is_dir() or not p.serves(mailbox):
+        raise MailError(f"no mailbox {mailbox!r} in project {p.name}; there are: {_mailboxes(p)}")
     return _inside(p.root, d)
-
-
-_slugify = letterfile.slugify
-
-
-def _one_line(text: str, limit: int = 200) -> str:
-    """For header fields and pokes: no newlines, no control characters."""
-    t = re.sub(r"[\x00-\x1f\x7f]+", " ", text).strip()
-    return t[:limit]
 
 
 def _head(path: Path, n: int = HEADER_LINES) -> list[str]:
@@ -375,81 +316,33 @@ def _named_now(p: Project, name: str) -> str:
     return board.names_now(str(p.vault)).now(name) if p.vault else name
 
 
-def _kit_poke(p: Project, mailbox: str, text: str) -> str:
-    """v18.7 (K1.4): a factory project's poke is the kit's own (bin/fleetagent.poke), so the usage gate holds it as it
-    holds every other poke: while the gate is shut the letter is filed and the poke waits for the watcher."""
-    kit_bin = str(KIT / "bin")
-    if kit_bin not in sys.path:
-        sys.path.insert(0, kit_bin)
-    import factory_config
-    import fleetagent
-    import fleetwatch
-    import halt
-    config = _FACTORIES.get(p.factory)
-    if config is None:
-        config = _FACTORIES[p.factory] = factory_config.load(p.factory)
-    stems = [stem for stem in config.agents if config.mailbox(stem) == mailbox]
-    if not stems:
-        return "not poked: no agent reads the mailbox %s" % mailbox
-    refused = halt.door(config)       # V20, the halt (H2): the letter is filed; nothing is typed until the resume
-    if refused:
-        return "POKE OWED: " + refused
-    if fleetwatch.gate_is_shut(config):
-        return "POKE OWED: the usage gate is shut; the watcher pokes about waiting mail once it opens"
-    said = fleetagent.poke(config, stems[0], None, None, line=text)
-    return "POKE OWED: " + said if said.startswith("poke owed") else said
-
-
-def _poke(p: Project, mailbox: str, text: str) -> str:
-    if p.skips_poke(mailbox):
-        return "not poked: this mailbox is read by a person or a claude.ai session, not a tmux agent"
-    if p.factory:
-        return _kit_poke(p, mailbox, text)
-    # the explicit project form keeps its own poke this release
-    target = p.poke_map.get(mailbox, mailbox)
-    tmux = CONFIG.tmux_bin
-    try:
-        has = subprocess.run([tmux, "has-session", "-t", f"={target.split(':')[0]}"],
-                             capture_output=True, timeout=5)
-        if has.returncode != 0:
-            return f"POKE OWED: no tmux session {target!r} is running; poke when it next starts"
-        sys.path[:0] = [p for p in (str(KIT / "bin"),) if p not in sys.path]
-        import typist     # v20.3 (K1): the kit's one sender: text, a pause, Enter, the box read back
-        outcome, detail = typist.line(tmux, target, target.split(":")[0], text, pause=0.5, tries=3)
-        if outcome != typist.SUBMITTED:
-            return f"POKE OWED: the line did not go in ({outcome}); poke {target!r} by hand"
-        return f"poked tmux:{target}"
-    except (OSError, subprocess.SubprocessError) as e:
-        return f"POKE OWED: tmux failed ({e.__class__.__name__}); poke {target!r} by hand"
-
-
 # ---------------------------------------------------------------- server
 
 INSTRUCTIONS = """\
-The factory's MCP server: a factory's mail, its vault and listed folders read-only, its figures, and tools for a
-design session. Every tool takes `project` (call list_projects). Call status first: where things stand, in under 2 KB.
-Mail, by the factory's protocol (mail/PROTOCOL.md):
-- Sign as YOUR OWN name (`sender`), one [mcp] senders allows. Never as another agent. A new name gets a mailbox from
-  the owner (`factory mailbox new`); no tool makes one.
-- `asking_for` must begin with one of: a fix in your repo | a decision |
-  awareness, no action | a reply | a vault update (to vault only).
-  Work packages and inspections are never sent from here.
-- Say what you want the reader to do near the top; anchor claims with path:line.
-- A reply goes in the ORIGINAL SENDER's mailbox, with in_reply_to = mailbox/filename.
-- Letters are never edited or deleted. A correction is a new letter.
-- handled() moves a letter from YOUR inbox to your handled/ ONLY after you have acted on it.
-  Reply first if a reply was asked for. Never file a letter just to empty the inbox.
-- No secrets, credentials or personal data in letters.
-Read beyond your own mail only what your work needs. This is a rule, not a check: nothing here asks who you are.
-Vault and files: read-only, live; lists and searches answer 20 at a time (offset pages, count_only gives the total).
-Only the vault agent changes the vault; if a page is wrong, write to vault, or send a ruling or a package (rule,
-propose), which the vault applies as written. Secrets, keys and .git are never served.
-The unplanned board (unplanned): every open gap, who has it and since when, and the kit's coverage rows.
+{name}: this server reads one code factory, and only reads it. No tool here changes a file, files a letter or answers a
+question. A change is sent as a document instead: a delivery on the owner's tracker, whole, saying what it is, which
+the factory takes to its vault; with no tracker, give the document to the owner.
+Every tool takes `project` (call list_projects). Call status first: where things stand, in under 2 KB.
+Mail (list_mailboxes, list_mail, read_letter): the factory's own, by mail/PROTOCOL.md. Read only what your work needs.
+Vault and files: live; lists and searches answer 20 at a time (offset pages, count_only gives the total). Secrets, keys
+and .git are never served. If a page is wrong, say so in a document.
+The board: goal, plan, unplanned (every open gap, who has it and since when, and the kit's coverage rows) and questions
+(what is open, the decisions to confirm, the gaps the owner has). The owner answers on his dashboard, or in a document.
 Figures (status, usage, efficiency, agents, mail_flow, tasks, orders, runs, times): small answers from the figures
 the dashboard shows; each says when it was taken, and when it is cut, which filter narrows it.
 """
 
-mcp = MCPServer("factory", instructions=INSTRUCTIONS, version="0.1.0")
+
+def server_name() -> str:
+    """v2.0.0 (part 5, K5): the name a client shows, `<project> factory` from [project]; the old settings file, which may
+    serve several, says each it serves."""
+    names = [FACTORY.name] if FACTORY is not None else sorted(CONFIG.projects)
+    return "%s factory" % ", ".join(names)
+
+
+NAME = server_name()
+INSTRUCTIONS = INSTRUCTIONS.format(name=NAME)
+mcp = MCPServer(NAME, title=NAME, instructions=INSTRUCTIONS, version="0.2.0")
 
 
 def tool():
@@ -483,11 +376,16 @@ def tool():
 
 @tool()
 def list_projects() -> dict:
-    """List the factories this server serves, and which mailboxes this connector may sign as."""
-    return {
-        name: {"senders_allowed": p.senders, "mailboxes": _mailboxes(p), "file_roots": sorted(p.file_roots)}
-        for name, p in CONFIG.projects.items()
-    }
+    """List the factories this server serves: each one's mailboxes and file roots."""
+    out = {}
+    for name in list(CONFIG.projects):
+        try:
+            p = _project(name)                 # as its factory.toml says now
+        except MailError as e:
+            out[name] = {"refused": str(e)}
+            continue
+        out[name] = {"mailboxes": _mailboxes(p), "file_roots": sorted(p.file_roots)}
+    return out
 
 
 @tool()
@@ -583,152 +481,6 @@ def read_letter(project: str, mailbox: str, name: str) -> dict:
         "truncated": len(data) > MAX_READ,
         "text": data[:MAX_READ].decode("utf-8", errors="replace"),
     }
-
-
-@tool()
-def send_letter(
-    project: str,
-    sender: str,
-    to: Union[str, list[str]],
-    subject: str,
-    asking_for: str,
-    body: str,
-    component: Optional[str] = None,
-    in_reply_to: Optional[str] = None,
-    wo: Optional[int] = None,
-    slug: Optional[str] = None,
-    poke: bool = True,
-    task: Optional[str] = None,
-) -> dict:
-    """File a letter in one or more inboxes, then poke each recipient.
-
-    sender:      your own session name (must have a mailbox, e.g. claude_design).
-    to:          a mailbox, or a list (one letter filed in each, e.g. ["planner", "vault"]).
-                 A trade's components are addressed through the trade; name the part in `component`.
-    asking_for:  begins with a README stem, prose may follow ("a reply, by Friday").
-    in_reply_to: mailbox/filename of the letter you are answering.
-    task:        the board's task the letter is about (t212, or its full name); its number goes in the filename after the
-                 sender, its name in a Task: line, so a hold on the board traces to this file. A goal's name works too.
-    wo:          the work order's number (27): it goes in the filename in the task's place, for the order says its task.
-    slug:        optional filename slug; otherwise built from the subject.
-    body:        markdown, no header block (the server writes it). Keep it short; link paths.
-    """
-    p = _project(project)
-
-    # --- who is signing
-    if not NAME_RE.match(sender) or not p.may_act_as(sender):
-        raise MailError(f"{sender!r} is not a name this connector may sign as; allowed: {p.senders}")
-    _mailbox_dir(p, sender)   # replies come back here, so it must exist
-
-    # --- recipients
-    recipients = [to] if isinstance(to, str) else list(to)
-    recipients = list(dict.fromkeys(r.strip() for r in recipients if r.strip()))
-    if not recipients:
-        raise MailError("no recipient")
-    for r in recipients:
-        if r == "everybody":
-            raise MailError("everybody/ holds edit-in-place broadcasts, not letters; not sent from here")
-        if r in p.old_names:                     # v17.3 (K4): nothing delivers an old name's folder
-            raise MailError(f"{r!r} is an old name: nothing delivers its folder; send to {p.old_names[r]!r} instead")
-        _mailbox_dir(p, r)
-
-    # --- fields
-    subject = _one_line(subject)
-    asking_for = _one_line(asking_for, 300)
-    if not subject:
-        raise MailError("subject is required")
-    stem = next((s for s in ASKING_FOR_STEMS if asking_for.lower().startswith(s)), None)
-    if stem is None:
-        raise MailError(f"asking_for must begin with one of: {list(ASKING_FOR_STEMS)}")
-    if stem in FORBIDDEN_STEMS:
-        raise MailError(f"'{stem}' is never sent from a design session; send the goal to vault instead")
-    if stem == "a vault update" and recipients != ["vault"]:
-        raise MailError("'a vault update' goes to vault only")
-    if stem in ISSUES_ONLY and recipients != [ISSUES]:
-        raise MailError(f"'{stem}' goes to {ISSUES} only, the millwright's mailbox")
-    if stem == EMERGENCY and (sender != p.vault_stem or recipients != [p.owner]):
-        raise MailError("'an emergency' is the vault's alone, to the owner; a design session's goes to the vault")
-    if sender == p.vault_stem and p.owner in recipients and stem != EMERGENCY:
-        today = datetime.now(TZ).strftime("%Y-%m-%d")
-        box = p.root / p.owner
-        prefix = f"{today}-{sender}-"
-        sent = [n for d in (box, box / "handled") if d.is_dir() for n in os.listdir(d) if n.startswith(prefix) and n.endswith(".md")]
-        if sent:
-            raise MailError(f"the vault sends the owner one letter a day, its digest ({sent[0]}), unless it asks 'an emergency'")
-    if len(body.encode()) > MAX_BODY:
-        raise MailError(f"body over {MAX_BODY // 1024} KB; put large output in a repo and link the path")
-    if in_reply_to:
-        in_reply_to = _one_line(in_reply_to, 300)
-        _inside(p.root, p.root / in_reply_to)
-    if component:
-        component = _one_line(component, 80)
-    if task is not None and names.kind_of(task) not in ("tasks", "goals"):
-        raise MailError(f"task {task!r} is not a task or a goal of the board (like t212, p3-t212-work_room or p3-clock)")
-    if task is not None:
-        task = _named_now(p, task)
-    if wo is not None and (isinstance(wo, bool) or not isinstance(wo, int) or wo < 1):
-        raise MailError(f"wo {wo!r} is not a work-order number")
-
-    # --- file it: letterfile.write names it (hooks/mailnames.py), exclusive create, never overwrites (v17.1, K5: the one writer, which the monitor's Reply uses too)
-    try:
-        written = letterfile.write(str(p.root), sender, recipients, subject, asking_for, body, datetime.now(TZ),
-                                   component=component, in_reply_to=in_reply_to, task=task, wo=wo, slug=slug)
-    except letterfile.WriteError as e:
-        raise MailError(str(e))
-    filed = []
-    for r, name in written:
-        entry = {"mailbox": r, "file": f"{r}/{name}"}
-        if poke:
-            # the path only: every part of it is the server's own (folder, mailbox name, slug), so nothing the caller
-            # wrote is typed into a terminal; the subject stays in the letter
-            entry["poke"] = _poke(p, r, f"New mail: {p.root / r / name}")
-        else:
-            entry["poke"] = "POKE OWED: poke=False was passed"
-        filed.append(entry)
-
-    return {"filed": filed, "name": written[0][1]}
-
-
-@tool()
-def handled(project: str, mailbox: str, letter: str) -> dict:
-    """Move a letter you have ACTED ON from your inbox to your own handled/ folder.
-
-    mailbox: your own mailbox (the one you sign as). Only your own inbox can be handled.
-    letter:  the filename at the mailbox root. If a package folder of the same name sits beside
-             it, the folder moves with it. Never edits, never overwrites. Reply first if one was asked.
-    """
-    p = _project(project)
-    if not p.may_act_as(mailbox):
-        raise MailError(f"you may only handle your own inbox; this connector acts as {p.senders}")
-    d = _mailbox_dir(p, mailbox)
-
-    letter = letter.strip().rstrip("/")
-    if "/" in letter or "\\" in letter:
-        raise MailError("give the filename at the mailbox root, not a path")
-    if not letter.endswith(".md"):
-        letter += ".md"
-    if letter == "README.md":
-        raise MailError("README.md is not a letter")
-    src = _inside(d, d / letter)
-    if not src.is_file():
-        raise MailError(f"{mailbox}/{letter} is not outstanding (already handled, or misspelt)")
-
-    hd = d / "handled"
-    hd.mkdir(exist_ok=True)          # every inbox has a handled/ (README, Layout)
-    moves = [(src, hd / letter)]
-    pkg = d / src.stem
-    if pkg.is_dir():
-        moves.append((_inside(d, pkg), hd / src.stem))
-
-    clash = [str(dst.relative_to(p.root)) for _, dst in moves if dst.exists()]
-    if clash:
-        raise MailError(f"already present in handled/, nothing moved: {clash}")
-
-    done = []
-    for s_, dst in moves:
-        os.rename(s_, dst)           # same filesystem: atomic, no copy
-        done.append(f"{mailbox}/handled/{dst.name}{'/' if dst.is_dir() else ''}")
-    return {"moved": done}
 
 
 # ---------------------------------------------------------------- vault (read-only)
@@ -879,6 +631,14 @@ def _never(parts) -> bool:
     return False
 
 
+def _private(real: Path) -> bool:
+    """Whether it is in a factory's tracker folder: its key, the notices, and the documents held for the owner's word. By the
+    factory's settings; and where a project of the old form names none, by what is in the folder."""
+    projects = CONFIG.projects.values()
+    return any(p.private and (real == p.private or p.private in real.parents) for p in projects) or not all(p.private for p in projects) and any(
+        d.name == "tracker" and any((d / n).exists() for n in ("tracker.key", "posts.json", "desk.json")) for d in (real, *real.parents))
+
+
 def _not_found(path: str) -> MailError:
     return MailError(f"no such file or folder: {path!r}")
 
@@ -887,6 +647,8 @@ def _file_root(p: Project, root: str) -> Path:
     base = p.file_roots.get(root)
     if base is None:
         raise MailError(f"project {p.name} serves no file root {root!r}; listed: {sorted(p.file_roots)}")
+    if _private(base):
+        raise MailError(f"{root!r} is the tracker's folder, which is never served")
     return base
 
 
@@ -905,7 +667,7 @@ def _served(base: Path, path: str) -> Path:
     real = (base / "/".join(parts)).resolve()
     if real != base and base not in real.parents:
         raise _not_found(path)
-    if _never(real.relative_to(base).parts) or not real.exists():
+    if _never(real.relative_to(base).parts) or _private(real) or not real.exists():
         raise _not_found(path)
     return real
 
@@ -927,7 +689,7 @@ def _walk(base: Path, under: Path, depth: int = 0):
                 continue
             f = here / name
             real = f.resolve()
-            if (real != base and base not in real.parents) or _never(real.relative_to(base).parts) or not real.exists():
+            if (real != base and base not in real.parents) or _never(real.relative_to(base).parts) or _private(real) or not real.exists():
                 if name in dirs:
                     dirs.remove(name)
                 continue
@@ -1152,13 +914,6 @@ def _FACTORY_CONFIG(p: Project):
     return config
 
 
-def _poked(project: str, sent: dict) -> dict:
-    """A letter a design tool filed is poked as any letter is (the kit's poke, held while the gate is shut)."""
-    p = _project(project)
-    box, name = sent["file"].split("/", 1)
-    return dict(sent, poke=_poke(p, box, f"New mail: {p.root / box / name}"))
-
-
 @tool()
 def goal(project: str, goal: str) -> dict:
     """One goal's state and, read from the unplanned board, what holds it from opening (the goals it comes after, its
@@ -1182,31 +937,13 @@ def plan(project: str, goal: str) -> dict:
 
 
 @tool()
-def questions(project: str, sender: str, goal: Optional[str] = None, offset: int = 0) -> dict:
-    """Every open question in the vault you (sender) have not yet ruled on, of one goal when named, 20 at a time
-    (offset pages; total says how many), each as one packet (the question, its options, the vault's default, what it
-    touches, what undoing it costs); the provisional decisions you are to confirm; and the gaps escalated to the owner
-    (escalated: what is missing, what it holds), which a ruling settles. At most 4 KB an answer."""
-    return _design(project, design_tools.questions, sender, goal=_named_now(_project(project), goal), offset=offset)
-
-
-@tool()
-def rule(project: str, sender: str, question: Optional[str] = None, confirm: Optional[list[str]] = None,
-         overturn: Optional[str] = None, answer: Optional[str] = None) -> dict:
-    """Answer one question (question + answer), confirm a list of provisional decisions (confirm), or overturn one
-    with a ruling (overturn + answer): one letter to the vault in the form it applies as written."""
-    return _poked(project, _design(project, design_tools.rule, sender, question=question, confirm=confirm,
-                                   overturn=overturn, answer=answer))
-
-
-@tool()
-def propose(project: str, sender: str, subject: str, cover: str, changes: Optional[list[dict]] = None,
-            sections: Optional[list[dict]] = None) -> dict:
-    """Changes to vault pages as one package with its cover letter, to the vault: changes is [{page, text}], each a
-    page's whole new text. It arrives whole or not at all; the vault applies it. A spec page that exists changes by a
-    change order instead: sections is [{page, block, new, heading, added, changed: [{old, new}], removed,
-    prose: [{old, new}]}], each requirement a list item ending in its ID (method/change-orders.md)."""
-    return _poked(project, _design(project, design_tools.propose, sender, subject, cover, changes, sections=sections))
+def questions(project: str, goal: Optional[str] = None, offset: int = 0, only: Optional[str] = None) -> dict:
+    """Every open question in the vault no answer is on its way for, of one goal when named, 20 at a time (offset pages;
+    total says how many), each as one packet (the question, its options, the vault's default, what it touches, what
+    undoing it costs); the provisional decisions to confirm, each with who is to; and the gaps escalated to the owner
+    (escalated: what is missing, what it holds). At most 4 KB an answer: `more` names a list cut short, and only="provisional"
+    or "escalated" gives that one alone, paged by offset."""
+    return _design(project, design_tools.questions, goal=_named_now(_project(project), goal), offset=offset, only=only)
 
 
 ACCESS_LOG = "uvicorn.access"        # the web server's access log: one line a request, with its path

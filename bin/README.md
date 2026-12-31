@@ -33,9 +33,9 @@ below; their old names keep working as aliases until a factory is converted.
 | `apply kit vN`, `verify` | `fleet-apply kit vN`, `fleet-apply kit verify` | Install a kit release (`vN` or `vN.M`, ordered by part: v14 < v14.2 < v14.10; v14.2), and every tagged release between this factory's and it, in order (v14: their manifests merged into one window, one letter to the vault per release; `--downgrade` to go back, applying only vN; [docs/upgrade-toml.md](../docs/upgrade-toml.md)): check out the tag, pin its hooks into the factory's `<tools_dir>/hooks`, install by sudo whatever changed of the dispatcher, the registry of factories (this factory's entry only), the managed settings (one entry for every factory on the machine), the seal command and the merge trigger (post-commit and post-merge in `<dispatch_dir>/githooks/<slug>/`, made `core.hooksPath` of every crew repository, never the vault's, and read back; a repository with git hooks of its own is refused), set `project.kit_release` (for a new release, a letter to the vault carrying the upgrade's `factory:` line, from the release's CHANGELOG, for its decision note), and open an update window for the millwright when the release's manifest lists changes. `verify` reads every change and every crew repository's hook path back and closes the window. A repository added after `apply` gets the trigger at the next `apply`. `fleetkit.py`; [docs/upgrade-toml.md](../docs/upgrade-toml.md) |
 | `usage check` | — | v21.6: one usage check now, by the small session `factory up` starts (`<launcher.session_prefix>usage-check`): prints the week's figure, when it was read, and the tokens the check used. Refused (`2`) while the factory is halted; `1` when no reading came within `gate.check_wait_seconds`. The watcher runs the same check by itself before a hold lifts on the clock. `usagecheck.py` |
 | `repo-new` | `fleet-repo-new` | Make new spaces in a room: a repository with an empty first commit, and its `[spaces.<name>]` |
-| `env-promote` | `fleet-env-promote` | Replace a live conda environment with a rebuilt one, or roll back |
+| `versions` | `versions.py` | Every library's one version and each room's environment; `versions back` puts the set before in use again |
 
-The managed settings refuse `factory apply`, `verify`, `repo-new` and `env-promote` to every agent, as they
+The managed settings refuse `factory apply`, `verify`, `repo-new` and `versions` to every agent, as they
 refuse the old names.
 
 ### The run console's keys
@@ -57,8 +57,8 @@ refuse the old names.
 Run leaves the full screen and runs in the ordinary terminal, so sudo can ask for a password and Ctrl-C interrupts;
 it prints `exit N; log …` and waits for Enter.
 
-**Batches (v14).** Every request names its `batch:`: `<goal>-open` (the environments a goal's setup lists, filed
-when it opens), `<goal>-close` (the installs, once its tasks are done) or `fix`. The list shows each goal's batch as a
+**Batches (v14).** Every request names its `batch:`: `<goal>-open` (what its tasks need before they start,
+filed when it opens), `<goal>-close` (the installs, once its tasks are done) or `fix`. The list shows each goal's batch as a
 row of its own, `BATCH <name>  N requests`, its requests straight after it; a `fix` request stands alone. Enter on a
 batch row shows every request in it, one after another, verbatim with its fingerprint; `Run all N` runs them in
 order, out of the full screen, and stops at the first that exits non-zero or is refused. A request that runs as

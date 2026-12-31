@@ -74,7 +74,7 @@ and nothing is installed over a factory that runs one.
 | --- | --- |
 | the agent's directory, its room | `<stem>`; its spaces, one repository each, are at any depth inside it |
 | tmux session · `claude -n` name (the `SendMessage` address) | `<launcher.session_prefix><stem>`; its mailbox `<stem>` |
-| conda environment | `<prefix><stem>`, the factory's `naming.env_prefix`, so every environment says which project it belongs to. **An agent with no code has no environment,** and gets one only when it has code and a declaration |
+| conda environment | `<prefix><stem>`, the factory's `naming.env_prefix`: the room's one in use, a link to `<prefix><stem>__<n>`. **An agent with no code has no environment,** the vault or the planner |
 | fence lane | the agent's directory. **A lane never covers another agent's repository:** the fence matches by prefix, so a shared parent folder takes one lane per repository |
 
 A stem is short: lowercase letters, digits and underscores, starting with a letter
@@ -86,13 +86,17 @@ store has already recorded.
 **New agents get their names from `factory new`,** which refuses a stem already taken in any
 namespace: mailboxes, tmux sessions, environments, fence lanes.
 
-## The Python floor for agents' environments
+## One set of versions
 
-**Every new environment is created at the factory's floor, `naming.python`.** Nothing existing is
-migrated to reach it; an environment above the floor stays as it is, and is noted.
+**The whole product agrees on its versions.** One list has every library, the project's own shared ones too, each at one version,
+and each room's environment is built from it. **Every new environment is created at the factory's floor, `naming.python`.** The kit
+writes the list and the environments; no agent installs into one.
 
-**Each repository's declaration states its own Python version beside its dependencies,** and a rebuild
-reads it. A rebuild that assumed the factory's floor would downgrade a repository that runs above it.
+**A change of version is an order of its own,** `factory board add version`: the kit tests every space of the rooms that have the
+library, and changes all of them or none. An order ends on the environment it began on.
+
+**Each repository's declaration states its own Python version beside its dependencies,** and leaves the libraries' versions to the
+list. What it does state has to allow `naming.python` and the list, or `factory check` names it.
 
 **The kit's own tools are separate.** Hooks, commands, the collector and the MCP server need Python 3.11 or
 later and never run inside an agent's environment.

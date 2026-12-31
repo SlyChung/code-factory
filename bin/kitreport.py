@@ -10,6 +10,7 @@ kit itself uses names nobody, so it passes.
 A report is kept first (<tools_dir>/repair/reports/<key>.json) and sent after, by the kit's worker (`send`), once: bin/tracker.py
 posts one notice a key. With no tracker, or one that does not answer, it waits there, and `factory repair status` says so.
 """
+import glob
 import ipaddress
 import json
 import os
@@ -17,27 +18,89 @@ import re
 import socket
 import subprocess
 import time
+import urllib.parse
 
 BIN = os.path.dirname(os.path.abspath(__file__))
 # an install runs from its release's code in a temporary folder with no git (fleetkit.py's HANDOVER): the checkout, then, as there
 KIT = (os.environ.get("FACTORY_KIT_HANDOVER") and os.environ.get("FACTORY_KIT_CHECKOUT")) or os.path.dirname(BIN)
 AGAIN_SECONDS = 600            # a report the tracker did not take is tried again after this long, then twice as long, ...
 AGAIN_MOST = 6 * 3600
+DATA = (".json", ".jsonl", ".csv", ".tsv", ".md", ".txt", ".toml")
 SHORTEST = 3                  # a name shorter than this says nothing by itself
 
+# a string's own escape, whose letter would pass for the start of the word after it: "at\\n10.2.3.4"
+ESCAPE = re.compile(r"\\+(?:x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|[0-7]{1,3}|[abfnrtv])")
+HARMLESS = r"(?:localhost|127\.0\.0\.1|(?:[\w-]+\.)*example(?:\.(?:com|org|net))?|[\w.-]*\.invalid)(?![\w-]|\.\w)"
+
 SHAPES = (
-    ("an e-mail address", re.compile(r"[\w.+-]+@(?!example\.|[\w-]+\.invalid\b|localhost\b)[\w-]+\.[\w.-]+")),
+    ("an e-mail address", re.compile(r"[\w.+-]+@(?!" + HARMLESS + r")[\w-]+\.[\w.-]+")),
     ("a network address", re.compile(r"\b(?!127\.0\.0\.1\b|0\.0\.0\.0\b)(?:\d{1,3}\.){3}\d{1,3}\b"
-                                     r"|://(?!localhost\b|127\.0\.0\.1\b|example\.|[\w.-]*\.invalid\b)\w", re.I)),
-    ("a path outside the kit", re.compile(r"(?<![\w./*-])/(?:home|Users|mnt|media|srv|Volumes)/\w")),
+                                     r"|://(?!" + HARMLESS + r")\w", re.I)),
+    ("a path outside the kit", re.compile(r"(?<![\w.-])/(?:home|Users|mnt|media|srv|Volumes)/[^\s/]|\b[A-Za-z]:\\+(?i:users)\\|\b[A-Z]:\\+[A-Za-z]{2}"
+                                          r"|(?<![%\w\\])[a-z]:(?:\\\\+|\\[\w.-]+\\)[\w.-]{2}")),              # not "%s:\nfor" or \d:\d\d
+    ("a path outside the kit", re.compile(r"(?<![\\\w])\\\\[A-Za-z0-9][\w.-]{2,}\\[\w$][\w.$-]+"          # \\host\share, and as code writes it: not \\npass\\n
+                                          r"|(?<![\\\w])\\{4}[A-Za-z0-9][\w.-]{2,}\\{2}[\w$][\w.$-]+")),
 )
 # ... and these, but where the public kit itself writes the very same one
 UNLESS_THE_KITS = (
-    ("a path outside the kit", re.compile(r"(?<![\w./~$}*<>:%)-])(?:~|/[\w@+-][\w.@+-]*)(?:/[\w.@+-]+)*(?<![.])")),
+    ("a path outside the kit", re.compile(r"(?<!\w)~\w[\w.-]*/[\w./@+-]*|(?<![\w.])/root(?:/[\w./@+-]+|(?![\w-]))")),
+    ("a path outside the kit", re.compile(r"(?:(?<=://)|(?<![\w./~$}*<>%)-]))(?:~|/[\w@+-][\w.@+-]*)(?:/[\w.@+-]+)*(?<![.])")),
+    ("a path outside the kit", re.compile(r"(?<=[<>])/[\w@+-][\w.@+-]*(?:/[\w.@+-]+)+")),          # after a tag's sign one word says nothing: </div>
     ("a machine's name", re.compile(r"[\w.+-]+@[A-Za-z][\w.-]*\w|(?<![\w./-])(?:[a-z0-9-]+\.)+(?:com|net|org|io|dev|app|cloud|ai|co|us|uk|"
                                     r"de|eu|info|biz|internal|intranet|local|localdomain|lan|corp|home|arpa)(?![\w(-]|\.\w)", re.I)),
 )
 IPV6 = re.compile(r"(?<![\w:.])[0-9A-Fa-f:]*:[0-9A-Fa-f:]*:[0-9A-Fa-f:.]*")
+
+
+def own_libraries(config):
+    """The project's own libraries in use, built from a space and named as it likes, and those spaces, which the settings may name no more."""
+    try:
+        import versions
+        own = versions.in_use(config)["own"]
+    except Exception:
+        try:
+            own = versions.read_list(versions.list_path(config))["own"]
+        except Exception as problem:
+            raise CannotTell("the project's list of versions cannot be read (%s)" % type(problem).__name__) from None
+    return list(own) + [str(space) for space in own.values()]
+
+
+def on_the_board(config):
+    """(a word, what it names) of the board's own files: agents and repositories the settings may name no more (`factory retire`), and libraries
+    asked for, made or not. A file that cannot be read is passed over: it may be the very fault that a report tells."""
+    record = os.path.join(glob.escape(config.vault_dir), "Board", "record")
+    for path in [p for kind in ("orders", "tasks", "versions") for p in glob.glob(os.path.join(record, kind, "**", "*.json"), recursive=True)]:
+        try:
+            with open(path, encoding="utf-8") as h:
+                item = json.load(h)
+            change = item.get("change")
+            for name in list(change["libraries"]) if change and change.get("space") else ():
+                yield name, "a library of the project's own"
+            yield (change or {}).get("space"), "a space's name"
+            yield item.get("agent"), "an agent's name"
+            yield os.path.basename(str(item.get("repo") or "")), "a repository's name"
+            for repo in item.get("repositories") or ():         # a signed version's
+                for folder in str(repo["path"]).split("/"):
+                    yield folder, "a repository's name"
+            yield str((item.get("front") or {}).get("component") or "").strip("[]"), "a repository's name"
+        except (OSError, ValueError, AttributeError, KeyError, TypeError):
+            continue
+
+
+HOST = "the address of one of the project's servers"
+
+
+def in_the_settings(value):
+    """Every key and every text of factory.toml, a path's folders each by itself."""
+    if isinstance(value, dict):
+        for key, inside in value.items():
+            yield key
+            yield from in_the_settings(inside)
+    elif isinstance(value, list):
+        for inside in value:
+            yield from in_the_settings(inside)
+    elif isinstance(value, str):
+        yield from (word for word in [value.strip()] + value.split("/") if re.search(r"[^\W\d]", word))
 
 
 def names(config):
@@ -45,44 +108,87 @@ def names(config):
     out = {}
 
     def add(value, what):
-        for word in [str(value or "")] + re.split(r"[\s_/-]+", str(value or "")):
-            if len(word.strip()) >= SHORTEST and not word.strip().isdigit():
-                out.setdefault(word.strip().lower(), what)
+        for word in [str(value or "")] + re.split(r"[\W_]+", str(value or "")):
+            word = re.sub(r"^[\W_]+|[\W_]+$", "", word)       # a prefix, store_: the word alone is what is looked for, here and in the kit
+            if len(word) >= SHORTEST and not word.isdigit():
+                out.setdefault(word.lower(), what)
+
+    def folders(d, what):
+        """Each folder on the way from the project's own: a path from there needs no / in front to be told by."""
+        for word in os.path.relpath(config.at_root(d), config.root).split(os.sep):
+            out.setdefault(word.lower(), what)
     types = {a["type"] for a in config.agents.values()}
     add(config.name, "the project's name")
     add(config.slug, "the project's name")
+    add(config.mcp.get("name"), "a name the project goes by")         # FLEET, by itself: a word of the kit's
+    add(config.monitor.get("title"), "a name the project goes by")
     add(os.path.basename(config.root), "the project's folder")
     add(config.owner, "the owner's name")
     add(config.owner_mailbox, "the owner's name")
     for stem, a in config.agents.items():
         if stem not in types:
             out.setdefault(stem.lower(), "an agent's name")
+        for old in [a.get("mailbox")] + list(a.get("aliases") or []):
+            add(old, "an agent's name")
         for d in [a["dir"]] + list(a.get("also_dirs") or []):
-            out.setdefault(os.path.basename(os.path.normpath(d)).lower(), "a repository's name")
+            folders(d, "a repository's name")
+        if a["env"] not in ("", "-", "auto"):
+            add(a["env"], "an environment of the project's own")
+    for stem, a in config.retired.items():
+        folders(a.get("dir") or stem, "a repository's name")
+        for old in [stem, a.get("mailbox")] + list(a.get("aliases") or []):
+            add(old, "an agent's name")
+    add(config.naming["env_prefix"], "the project's name")
+    add(config.launcher["session_prefix"], "the project's name")
+    for name, s in config.spaces.items():         # v2.0.0 (part 2): a space's name is the project's own, and need not be its folder's
+        out.setdefault(name.lower(), "a space's name")
+        folders(s["dir"], "a space's name")
+    for at in [urllib.parse.urlsplit(str(config.tracker.get("url") or "")).hostname, config.monitor.get("public_host")] + list(
+            config.mcp.get("public_hosts") or ()):
+        at = re.sub(r":(?:\d+|\*)$", "", str(at or "")).lower()
+        if re.search(r"(?:^|\.)[a-z][\w-]*$", at):          # an address in numbers is one of SHAPES
+            for host in (at, at.split(".", 1)[1]) if at.count(".") > 1 else (at,):         # and its domain, whatever it ends in
+                out.setdefault(host, HOST)
+    for name in own_libraries(config):
+        out.setdefault(name.lower(), "a library of the project's own")
+    for name, what in on_the_board(config):       # whole: a word of one, "export", says nothing by itself
+        out.setdefault(str(name or "").lower(), what)
+    frozen = os.path.join(config.correspondence, config.layout["frozen"])
+    for box in os.listdir(frozen) if os.path.isdir(frozen) else ():      # of the agents retired
+        out.setdefault(box.lower(), "an agent's name")
+    try:
+        import spaces
+        for repo, _ in spaces.unlisted(config):       # the settings name none of these
+            out.setdefault(os.path.basename(repo).lower(), "a repository's name")
+    except Exception as problem:
+        raise CannotTell("the repositories no space names cannot be looked up (%s)" % type(problem).__name__) from None
     try:
         import fleetkit
         for repo, _ in fleetkit.crew_repositories(config):
             out.setdefault(os.path.basename(repo).lower(), "a repository's name")
     except Exception:
         pass                                      # the settings name them above; a folder not there holds no more
+    for word in in_the_settings(config.raw):      # whatever else is written there: a title, a folder served, what the tracker is asked with
+        add(word, "a word of the project's settings")
     for word, what in ((os.path.basename(os.path.expanduser("~")), "a person's name"), (socket.gethostname(), "the machine's name")):
         out.setdefault(word.split(".")[0].lower(), what)
     return {w: what for w, what in out.items() if len(w) >= SHORTEST}
 
 
-def inside_another(word, text):
-    """The longer words of the text that hold this one."""
-    return {w.lower() for w in re.findall(r"[A-Za-z0-9]+", text) if word in w.lower() and word != w.lower()}
+def inside_another(word, longer):
+    """Of the text's words, in small letters, those that hold this one and more: PeltsImport, peltsdb."""
+    word = re.sub(r"[\W_]+", "", word)
+    return {w for w in longer if word in w and word != w}
 
 
 class CannotTell(Exception):
     """The text could not be judged now: it does not go, and is judged again later."""
 
 
-def says_it(word, text):
-    """Whether the text names it, its words parted by whatever sign, or by none."""
-    parts = [re.escape(x) for x in re.split(r"[\s_-]+", word) if x]
-    return bool(parts) and re.search(r"(?<![A-Za-z0-9])%s(?![A-Za-z0-9])" % r"[\s_-]*".join(parts), text, re.I) is not None
+def says_it(word, text, exactly=False):
+    """Whether the text names it, its words parted by whatever sign, or by none; exactly: as it is written."""
+    parts = [re.escape(word)] if exactly else [re.escape(x) for x in re.split(r"[\s._-]+", word) if x]
+    return bool(parts) and re.search(r"(?<![A-Za-z0-9])%s(?![A-Za-z0-9])" % r"[\s._-]*".join(parts), text, re.I) is not None
 
 
 def ipv6(line):
@@ -116,7 +222,7 @@ def not_the_kits(lines, kit=KIT):
     """The lines, each line of a diff that the release's own file holds emptied, and the others without the diff's sign."""
     out, own, inside = [], (), False
     for ln in lines:
-        named = re.match(r"^--- a/(\S+)$", ln)
+        named = re.match(r"^--- a/(\S+)$", ln.split("\t")[0])         # diff -u puts the time after a tab
         if named:
             own = set(release_text(named.group(1), kit).split("\n"))
         section = re.match(r"^@@ [-+,\d ]+ @@ ?(.*)$", ln)
@@ -131,6 +237,19 @@ def not_the_kits(lines, kit=KIT):
     return out
 
 
+def no_code(lines, said):
+    """What is said, without the lines of code in a diff's hunks, where arguments part by commas. A line there with none of code's own signs, as in a
+    test's long string, may be somebody's data, and so may any in a file of DATA."""
+    out, code = [], False
+    for ln, words in zip(lines, said):
+        if ln.startswith("+++ "):
+            code = not ln.split("\t")[0].rstrip().endswith(DATA)         # diff -u puts the time after a tab
+        elif code and ln[:1] not in ("+", "-", " ", "@", "\\", ""):       # past the diff
+            code = False
+        out.append("" if code and re.search(r"[()\[\]{}=]|,\s*$", words) else words)
+    return out
+
+
 def refusal(config, text, kit=KIT):
     """None when the text may go to the public kit; else one line saying what kind of thing is in it, and its line. The
     thing itself is said only where it is a name, which the writer needs to find it. In a diff, a line that stands in the
@@ -138,27 +257,31 @@ def refusal(config, text, kit=KIT):
     if subprocess.run(["git", "-C", kit, "cat-file", "-e", "HEAD^{commit}"], capture_output=True).returncode:
         raise CannotTell("git cannot say what the release holds")
     lines = not_the_kits(text.split("\n"), kit)
-    said = "\n".join(lines)
     try:
         import closing
         import names as shapes                    # hooks/names.py: beside closing's, on its path
     except Exception as problem:                  # a fault in what it reads is the very one that is to be told
         raise CannotTell("the kit's own shapes of a secret cannot be loaded (%s)" % type(problem).__name__)
-    outgoing = None                               # v2.0.0's part 5 brings it: until then the checks below stand alone
-    if os.path.exists(os.path.join(BIN, "outgoing.py")):
-        try:
-            import outgoing
-        except Exception as problem:
-            raise CannotTell("the factory's own scan of what leaves it cannot be loaded (%s)" % type(problem).__name__)
+    try:
+        import outgoing
+    except Exception as problem:
+        raise CannotTell("the factory's own scan of what leaves it cannot be loaded (%s)" % type(problem).__name__)
+    # each line as it stands, and once more with its strings' escapes read as the signs between words that they are
+    twice = [(n, form) for n, line in enumerate(lines, 1) for form in dict.fromkeys((line, ESCAPE.sub(" ", line)))]
+    said = "\n".join(form for _, form in twice)
     if closing.SECRET_RE.search(said):
         return "it holds what looks like a password, a key or a token"
     try:
-        why = outgoing.refusal(config, said) if outgoing else None
+        why = outgoing.refusal(config, said, code=True)
     except Exception as problem:
         raise CannotTell("the factory's own scan of what leaves it failed (%s)" % type(problem).__name__)
+    if isinstance(why, outgoing.Unread):          # perhaps not by the next time
+        raise CannotTell(why)
     if why:
         return why
-    for n, line in enumerate(lines, 1):
+    if outgoing.rows("\n".join(no_code(text.split("\n"), lines))):
+        return "it holds rows of data"
+    for n, line in twice:
         for what, shape in SHAPES:
             if shape.search(line):
                 return "line %d holds %s" % (n, what)
@@ -171,10 +294,15 @@ def refusal(config, text, kit=KIT):
         for name in shapes.labelled(line):
             if not of_the_kit(name, kit):
                 return "line %d holds the project's own name for a part of its work, %r" % (n, name)
-    for word, what in sorted(names(config).items()):
-        if says_it(word, said) and not of_the_kit(word, kit):
+    words = {w.lower() for w in re.findall(r"[^\W_]+", said)}
+    known = sorted(names(config).items(), key=lambda known: (-len(known[0]), known))         # the whole name before one word of it
+    for word, what in known:
+        if says_it(word, said, what == HOST) and not of_the_kit(word, kit):
             return "it holds %s, %r" % (what, word)
-        longer = sorted(w for w in inside_another(word, said) if not of_the_kit(w, kit)) if what == "the project's name" else []
+    for word, what in known:
+        own = what == "the project's name"        # another's is looked for in a longer word where the kit has no such word itself
+        longer = inside_another(word, words) if own or what != HOST and len(word) > SHORTEST else ()
+        longer = sorted(w for w in longer if not of_the_kit(w, kit)) if longer and (own or not of_the_kit(word, kit)) else ()
         if longer:
             return "it holds %s, in %r" % (what, longer[0])
     return None
@@ -272,6 +400,14 @@ def put(config, key, title, text, now=None):
                              "state": state, "why": why})
 
 
+def lost(config, key):
+    try:
+        import tracker
+        return tracker.lost(config, key)
+    except Exception:
+        return False
+
+
 def send(config, now=None, notice=None):
     """The reports waiting, to the tracker. Called by the worker, never inside a watcher's turn: a tracker may take a minute
     to answer. -> lines."""
@@ -301,10 +437,12 @@ def send(config, now=None, notice=None):
             took = not unsure and notice(config, r["key"], r["title"], r["text"], to="kit") is True
         except Exception as problem:
             took, r["why"] = False, type(problem).__name__
+        if not took and not unsure and lost(config, r["key"]):
+            r["why"] = "it was sent, and no answer came: it may be there already"
         r.update({"state": "sent", "sent_at": now, "why": None} if took else {"next": now + min(
             AGAIN_MOST, AGAIN_SECONDS * 2 ** min(r["tries"] - 1, 10))})
         repair.write_json(os.path.join(folder(config), r["key"] + ".json"), r)
-        out.append("the report %s %s" % (r["key"], "went to kit development" if took else "waits: " + (unsure or "the tracker did not take it")))
+        out.append("the report %s %s" % (r["key"], "went to kit development" if took else "waits: " + (r["why"] or "the tracker did not take it")))
     return out
 
 
@@ -315,6 +453,6 @@ def due(config, now=None):
 
 def status_lines(config):
     left = [r for r in kept(config) if r.get("state") != "sent"]
-    waits = [r["key"] for r in left if r.get("state") == "waiting"]
-    return (["reports to kit development waiting for the tracker: %s" % ", ".join(waits)] if waits else []) + [
+    waits = ["%s (%s)" % (r["key"], r.get("why") or "for the tracker") for r in left if r.get("state") == "waiting"]
+    return (["reports to kit development that wait: %s" % ", ".join(waits)] if waits else []) + [
         "the report %s does not go to kit development: %s" % (r["key"], r.get("why")) for r in left if r.get("state") == "held"]

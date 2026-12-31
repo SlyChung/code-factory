@@ -468,7 +468,7 @@ FINDING_RANK = ("board", "no lanes", "unreadable", "stopped", "untold", "unsent"
                 "hooks",           # v20.6: an agent's hooks write no stamp (its mail unchecked at a turn's end); red
                 "config", "unfilled", "not taken",     # v21.5: a factory.toml not taken up; places no trade fills; red
                 "grounding", "planner repeat", "planner up", "derive", "write", "note", "holds", "resolutions", "openings held",
-                "planner wait", "planner gap", "escalated", "task", "order", "budget", "met wait", "met failing",
+                "versions", "behind", "planner wait", "planner gap", "escalated", "task", "order", "budget", "met wait", "met failing",
                 "merge wait", "housekeeping", "retired letters", "elsewhere",
                 "version",         # v2.0.0 (K7): a repository without the tag of a version of the project; not red
                 "clear held",      # v21.4 (K6): an idle clear a letter not read holds; not red
@@ -540,6 +540,12 @@ def cause_stands(config, f, now=None):
         return bool(left_elsewhere(config))
     if kind == "grounding":                                    # v19.3 (K1): the planner started, silent, not yet stopped
         return bool((own(config).get("planner") or {}).get("told"))
+    if kind == "versions":                                     # v2.0.0 (part 2, K2): a change of version that waits
+        import versions
+        return bool(versions.read_state(config).get("waits"))
+    if kind == "behind":                                       # a session on the environment of before
+        import versions
+        return c.get("agent") in config.agents and versions.behind(config, c["agent"])
     if kind == "resolutions":                                  # v19.3 (K8): the resolution doc not yet written
         return bool(own(config).get("resolutions_failed"))
     if kind == "planner down":                                 # the review of #45: a job its session ended before filing
@@ -1461,6 +1467,11 @@ PLANNER_PROMPTS = {
               "task %(task)s is stuck by denials%(failed)s%(ran)s. Read the inspector's notes (factory board show %(order)s) and write "
               "its replacement as method/planning.md says. When your work is filed, `factory board idle %(stem)s`: you "
               "are stopped, and started fresh for the next job."),
+    "version": ("The kit started you for one job on your list (factory board jobs %(stem)s): %(id)s, the %(version)s was not made, and "
+                "nothing changed. Read why (factory board show %(order)s): it names each space that failed. Write the orders that make "
+                "those spaces work on both versions, then ask again after them, `factory board add version ... --why \"<why>\" --after "
+                "<wo>,...`, which takes its place; or give it up, `factory board withdraw %(order)s --why \"<why>\"`. When your work is "
+                "filed, `factory board idle %(stem)s`: you are stopped, and started fresh for the next job."),
     "question": ("The kit started you for one job on your list (factory board jobs %(stem)s): %(id)s, a question %(by)s put to "
                  "you, which holds %(orders)s. Read it (factory board show %(question)s) and answer it, `factory board "
                  "answer %(question)s \"<answer>\"`; what only the vault or the owner can decide is a gap, and the answer names "
@@ -1850,21 +1861,23 @@ def planner_gaps(config, now):
 
 
 def escalated_gaps(config, now):
-    """The review of #45 (spec 6): each gap escalated to the owner, one line on Health until it closes; the design tool
-    `questions` lists them too. The kit writes nothing for it."""
+    """The review of #45 (spec 6): each gap escalated to the owner, one line on Health until he answers or it closes; the design
+    tool `questions` lists them too. The kit writes nothing for it."""
     import unplanned
     b = _board(config)
     rec = b.load(config.vault_dir) if b else None
     if rec is None:
         return []
-    rows = [r for r in unplanned.gap_rows(rec) if r["who"] == "owner"]
+    import rulings
+    sent = rulings.in_his_change_order(config, rec)
+    rows = [r for r in unplanned.gap_rows(rec) if r["who"] == "owner" and r["gap"] not in sent]
     with Locked(config, orders=False) as data:
         data["escalated"] = [r["gap"] for r in rows]
     out = []
     for r in rows:
-        find(config, r["gap"], "%s (%s, holds %s): %s; escalated to the owner: rule on it in a design session (the "
-             "design tool `questions`), and the vault closes it with the change order" % (
-                 r["gap"], r["level"], ", ".join(r["holds"]) or "nothing", r["missing"]),
+        find(config, r["gap"], "%s (%s, holds %s): %s; escalated to the owner: answer it on the dashboard's Board, "
+             "or `factory board gap answer %s \"<answer>\"`, and the vault closes it with the change order" % (
+                 r["gap"], r["level"], ", ".join(r["holds"]) or "nothing", r["missing"], r["gap"]),
              now, cause={"kind": "escalated", "gap": r["gap"]})
         out.append((r["gap"], "escalated"))
     return out
@@ -1883,9 +1896,10 @@ def stuck_jobs(rec, config=None):
     import closing
     return [{"id": "stuck@" + o["id"], "kind": "stuck", "order": o["id"], "task": o.get("task"),
              "failed": list(((o.get("rulings") or [{}])[-1]).get("failed") or []),       # v19.4 (K3)
-             **first_fix(config, rec, o.get("task"))}
+             **({"version": closing.board.subject(o)} if o.get("kind") == "version" else {}), **first_fix(config, rec, o.get("task"))}
             for o in sorted(rec.orders.values(), key=lambda o: _by_number(o["id"]))
-            if closing.denied_out(o) and not closing.in_question(rec, o) and not closing.drop_asked(rec, o.get("task"))
+            if o.get("kind") == "version" and o.get("status") == "stuck" or          # v2.0.0 (part 2, K2): a change of version
+            closing.denied_out(o) and not closing.in_question(rec, o) and not closing.drop_asked(rec, o.get("task"))
             and not held_on_others(config, rec, o.get("task"))]
 
 
@@ -2386,7 +2400,7 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
     model = config.planner_settings["spec_model" if job["kind"] in ("spec", "phase", "sorting") else "orders_model"]
     n = len(job.get("commits") or [])
     carried = job.get("carried") or {}
-    prompt = PLANNER_PROMPTS[job["kind"]] % dict(
+    prompt = PLANNER_PROMPTS["version" if job.get("version") else job["kind"]] % dict(
         job, stem=stem, n=n, ran=ran_words(job), asks=asks_words(job), s="" if n == 1 else "s", names=", ".join(job.get("names") or []) or "-",
         moved=moved_words(job, carried), failed=" (failed %s)" % ", ".join(job["failed"]) if job.get("failed") else "")
     # v21.8: on record before the start, which waits for claude: a watcher ended meanwhile leaves the planner at work, and
@@ -2828,6 +2842,9 @@ def reopen_gap(config, gid, title, now):
         new = dict(g, closed=None, closed_by=None, opened=now, reopened_by=title,
                    was_closed_by=g.get("closed_by"))
         new.pop("settled_by", None)
+        if new.get("answered"):                        # v2.0.0 (part 5, K3): his answer went with the decision overturned
+            for k in ("answer", "answered", "answered_by", "default", "choices", "escalated", "escalated_why"):
+                new.pop(k, None)
         b._save(config.vault_dir, rec, "gaps", new, "kit", now, "gap reopen",
                 {"reopened_by": title, "was_closed_by": g.get("closed_by")})
     return True

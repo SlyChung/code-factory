@@ -111,9 +111,10 @@ async function boot(mutate, opts) {
     setTimeout(f, ms) { const id = nextId++; timeouts.push({ id, f, due: perf.t + (ms || 0) }); return id; },
     clearTimeout(id) { const i = timeouts.findIndex((t) => t.id === id); if (i !== -1) timeouts.splice(i, 1); },
     console, performance: perf,
-    fetch: (url, init) => { fetches.push(url); if (opts.work && url.startsWith("/api/work")) return opts.work(url, init); if (opts.snap && url === "/api/snapshot") return opts.snap(url, init); if (opts.history && url.startsWith("/api/history")) return opts.history(url, init); if (url.startsWith("/api/health")) return opts.health ? opts.health(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(healthSample()) }); if (url.startsWith("/api/runs/")) return opts.runs ? opts.runs(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(runSample(url)) }); if (url.startsWith("/api/roadmap")) return opts.roadmap ? opts.roadmap(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(roadmapSample()) }); if (url.startsWith("/api/board")) return opts.board ? opts.board(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(boardSample()) }); if (opts.get && url.startsWith("/api/mail/")) return opts.get(url, init); if (init && init.method === "POST") { posts.push({ url, init }); return opts.post ? opts.post(url, init) : Promise.reject(new Error("no POST handler")); } return Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(sandbox.nextSnap || snap))) }); },
+    fetch: (url, init) => { fetches.push(url); if (opts.answers && url === "/api/answers" && !init.method) return opts.answers(url, init); if (opts.work && url.startsWith("/api/work")) return opts.work(url, init); if (opts.snap && url === "/api/snapshot") return opts.snap(url, init); if (opts.history && url.startsWith("/api/history")) return opts.history(url, init); if (url.startsWith("/api/health")) return opts.health ? opts.health(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(healthSample()) }); if (url.startsWith("/api/runs/")) return opts.runs ? opts.runs(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(runSample(url)) }); if (url.startsWith("/api/roadmap")) return opts.roadmap ? opts.roadmap(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(roadmapSample()) }); if (url.startsWith("/api/board")) return opts.board ? opts.board(url, init) : Promise.resolve({ ok: true, json: () => Promise.resolve(boardSample()) }); if (opts.get && url.startsWith("/api/mail/")) return opts.get(url, init); if (init && init.method === "POST") { posts.push({ url, init }); return opts.post ? opts.post(url, init) : Promise.reject(new Error("no POST handler")); } return Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(JSON.stringify(sandbox.nextSnap || snap))) }); },
   };
   if (opts.nav !== undefined) sandbox.navigator = opts.nav;
+  if (opts.session) sandbox.sessionStorage = opts.session;           // v2.0.0 (part 5, K3): his unsent answers
   if (opts.es) { FakeEventSource.all = []; sandbox.EventSource = FakeEventSource; }
   if (opts.reduced !== undefined) sandbox.matchMedia = (q) => ({ matches: !!opts.reduced && /reduce/.test(q) });
   if (opts.width !== undefined) sandbox.innerWidth = opts.width;      // v17.5 (K3): the mail graph's list under 720 px
@@ -1686,7 +1687,7 @@ test("Board from the record (screens 6): what needs the owner sits on top, above
   assert.deepEqual(p.all((n) => n.tag === "a").map((a) => a.attrs.href), ["#/board/p1-t1503-builders", "#/board/p1-t1502-builders",
     "#/board/:unplanned", "#/board/:unplanned", "#/board/p1-t1302-builders"]);
   assert.match(text(p), /p1-t1503-wo6-store-the-piece · p1-t1503-builders · run request run4 · 1d 6h · factory run run4/);
-  assert.match(text(p), /gap1 · gap: p1-t1501-builders and p1-t1504-builders both name the reading's key · 2d · rule it in a design session/);
+  assert.match(text(p), /gap1 · gap: p1-t1501-builders and p1-t1504-builders both name the reading's key · 2d · factory board gap answer gap1 "<your answer>"/);
   assert.match(text(p), /Counts every order held on you or stuck, the kit's own too, and each gap with you\./);
   assert.match(text(cls(bd(ids), "wk-goal")[0]), /Counts the phase's work orders only; the kit's own orders/);
 });
@@ -2687,4 +2688,247 @@ test("v20 port: the stream and its reconnect use the page's own origin, on a pub
   await h.settle();
   assert.ok(h.fetches.length > 0);
   for (const url of h.fetches) assert.match(url, /^\/(?!\/)/, url);
+});
+
+// ---------------------------------------------------------------- v2.0.0 (part 5, K3): the owner answers on the board
+const askedSample = (items) => ({ now: 2000000, enabled: true, max_chars: 8000, items: items || [
+  { kind: "question", id: "q1", text: "Which clock does the store read?", why: "the first read", by: "builders", holds: ["p1-t2-wo1-store"],
+    since: 1996400, default: "the tick clock", choices: ["the tick clock", "the wall clock"] },
+  { kind: "gap", id: "gap7", text: "Within a second, or within a tick?", why: "no line says", by: "vault", holds: [], since: null, default: null, choices: [] }] });
+const answerJson = (doc, status) => Promise.resolve({ ok: !status || status < 400, status: status || 200, json: () => Promise.resolve(doc) });
+const askCards = (ids) => cls(bd(ids), "wk-q");
+const askBtn = (n, re) => n.all((x) => x.tag === "button" && re.test(x.textContent))[0];
+const clickOn = (n) => (n.listeners.click || []).forEach((f) => f({ preventDefault() {} }));
+
+test("Board: a question shows what is asked, what it holds, the choices with the asker's own marked, and a box", async () => {
+  const { ids, settle } = await boot(null, { hash: "#/board", work: okWork(), answers: () => answerJson(askedSample()) });
+  await settle();
+  const [q, gap] = askCards(ids);
+  assert.match(text(q), /q1 · Question, from builders · 1h.*Which clock does the store read\?.*the first read.*Holds up p1-t2-wo1-store/);
+  assert.deepEqual(cls(q, "wk-q-pick").map((b) => b.textContent), ["the tick clock (the asker's own)", "the wall clock"]);
+  assert.equal(askBtn(q, /Send this answer/).disabled, true, "nothing to send yet");
+  assert.match(text(gap), /gap7 · Gap raised to you, from vault.*Holds nothing up/);
+  assert.equal(cls(gap, "wk-q-pick").length, 0);
+});
+
+test("Board: he picks a choice and sends it, once", async () => {
+  let open = askedSample();
+  const h = await boot(null, { hash: "#/board", work: okWork(), answers: () => answerJson(open),
+    post: () => { open = askedSample(open.items.slice(1)); return answerJson({ answered: "the wall clock" }); } });
+  await h.settle();
+  clickOn(cls(askCards(h.ids)[0], "wk-q-pick")[1]);
+  const send = askBtn(askCards(h.ids)[0], /Send this answer/);
+  assert.equal(send.disabled, false);
+  clickOn(send); clickOn(send);
+  await h.settle();
+  const posts = h.posts.filter((p) => p.url === "/api/answers");
+  assert.equal(posts.length, 1, "two clicks, one answer");
+  assert.deepEqual(JSON.parse(posts[0].init.body), { kind: "question", id: "q1", answer: "the wall clock", since: askedSample().items[0].since || null });
+  assert.deepEqual(askCards(h.ids).map((c) => c.attrs["aria-label"]), ["gap7"], "the answered one leaves");
+  assert.match(text(bd(h.ids)), /q1: Answered: the wall clock/);
+});
+
+test("Board: signed out half way, his words stay in the tab; settled elsewhere, the page says what stands", async () => {
+  const saved = {}, session = { getItem: (k) => (k in saved ? saved[k] : null), setItem: (k, v) => { saved[k] = String(v); } };
+  let reply = () => answerJson({ error: "unauthorized" }, 401);
+  const h = await boot(null, { hash: "#/board", work: okWork(), answers: () => answerJson(askedSample()), session, post: () => reply() });
+  await h.settle();
+  const write = (words) => { const box = cls(askCards(h.ids)[1], "wk-q-own")[0]; box.value = words; box.listeners.input.forEach((f) => f({}));
+    clickOn(askBtn(askCards(h.ids)[1], /Send this answer/)); };
+  write("Within a tick, always.");
+  await h.settle();
+  assert.match(text(askCards(h.ids)[1]), /You are signed out\. Sign in again: your words are kept here\./);
+  assert.deepEqual(JSON.parse(saved["fleet.answers"]), { "gap:gap7": { text: "Within a tick, always.", since: 0 } });
+  const again = await boot(null, { hash: "#/board", work: okWork(), answers: () => answerJson(askedSample()), session });
+  await again.settle();
+  assert.equal(cls(askCards(again.ids)[1], "wk-q-own")[0].value, "Within a tick, always.");
+  reply = () => answerJson({ error: "gap7 is settled already, by owner: a second" }, 409);
+  write("Within a tick, always.");
+  await h.settle();
+  assert.match(text(askCards(h.ids)[1]), /Not written: gap7 is settled already, by owner: a second/);
+});
+
+test("Board: a card he is in is not drawn again under him, by a refresh or by another answer coming back", async () => {
+  let back;
+  const h = await boot(null, { hash: "#/board", work: okWork(), answers: () => answerJson(askedSample()),
+    post: () => new Promise((r) => { back = () => r({ ok: true, status: 200, json: () => Promise.resolve({ answered: "the tick clock" }) }); }) });
+  await h.settle();
+  const box = (n) => cls(askCards(h.ids)[n], "wk-q-own")[0];
+  clickOn(cls(askCards(h.ids)[0], "wk-q-pick")[0]);
+  clickOn(askBtn(askCards(h.ids)[0], /Send this answer/));
+  const mine = box(1);
+  h.documentStub.activeElement = mine;             // he writes the next answer while the first is on its way
+  back();
+  await h.settle();
+  h.sandbox.FleetBoard.redraw();
+  assert.ok(box(1) === mine, "the same box, and his cursor in it");
+  const send = askBtn(askCards(h.ids)[1], /Send this answer/);
+  h.documentStub.activeElement = send;             // he tabs to Send: still in the card
+  askCards(h.ids)[1].fire("focusout");
+  h.advance(1);
+  assert.ok(box(1) === mine, "the button he is on stays");
+  askCards(h.ids)[1].fire("pointerdown");          // a press held on it, in a browser that gives a button no focus
+  h.documentStub.activeElement = null;
+  askCards(h.ids)[1].fire("focusout");
+  h.advance(1);
+  assert.ok(box(1) === mine, "nor under a press");
+  h.sandbox.FleetBoard.redraw();
+  assert.ok(box(1) === mine, "nor by a refresh that lands under it");
+  h.sandbox.winListeners.pointerup.forEach((f) => f({}));
+  h.advance(1);
+  assert.ok(box(1) !== mine, "drawn once he left it");
+  assert.match(text(bd(h.ids)), /Answered: the tick clock/);
+  h.sandbox.FleetBoard.redraw();
+  assert.ok(box(1), "and it goes on being drawn");
+});
+
+test("Board: questions that cannot be read are said to be, first or later; the last list stays", async () => {
+  const down = () => answerJson({ error: "the questions could not be read (OSError)" }, 503);
+  const first = await boot(null, { hash: "#/board", work: okWork(), answers: down });
+  await first.settle();
+  assert.match(text(bd(first.ids)), /Questions could not be read: the questions could not be read \(OSError\)/);
+  let answers = () => answerJson(askedSample());
+  const h = await boot(null, { hash: "#/board", work: okWork(), answers: () => answers() });
+  await h.settle();
+  answers = down;
+  h.advance(61);
+  await h.settle();
+  assert.equal(askCards(h.ids).length, 2);
+  assert.match(text(bd(h.ids)), /could not be read \(OSError\)\. These are from the last read\./);
+});
+
+test("Board: a gap raised to him again does not carry the answer he gave the first time", async () => {
+  const gap = (since) => askedSample([{ kind: "gap", id: "gap7", text: "Which tick?", holds: [], since, choices: ["the next"] }]);
+  let list = gap(1000);
+  const h = await boot(null, { hash: "#/board", work: okWork(), answers: () => answerJson(list),
+    post: () => { list = askedSample([]); return answerJson({ answered: "the next" }); } });
+  await h.settle();
+  clickOn(cls(askCards(h.ids)[0], "wk-q-pick")[0]);
+  clickOn(askBtn(askCards(h.ids)[0], /Send this answer/));
+  await h.settle();
+  assert.match(text(bd(h.ids)), /gap7: Answered: the next/);
+  list = gap(5000);
+  h.advance(61);
+  await h.settle();
+  assert.equal(askCards(h.ids).length, 1);
+  assert.doesNotMatch(text(bd(h.ids)), /Answered:/);
+});
+
+test("Board: a refused answer's words and refusal do not come back when the gap is raised to him again", async () => {
+  const gap = (since) => askedSample([{ kind: "gap", id: "gap7", text: "Which tick?", holds: [], since, choices: ["the next"] }]);
+  let list = gap(1000);
+  const h = await boot(null, { hash: "#/board", work: okWork(), answers: () => answerJson(list),
+    post: () => { list = askedSample([]); return answerJson({ error: "gap7 is settled already, by owner: a second" }, 409); } });
+  await h.settle();
+  clickOn(cls(askCards(h.ids)[0], "wk-q-pick")[0]);
+  clickOn(askBtn(askCards(h.ids)[0], /Send this answer/));
+  await h.settle();
+  assert.match(text(bd(h.ids)), /gap7: Not written: gap7 is settled already/, "said, though the card is gone");
+  list = gap(5000);
+  h.advance(61);
+  await h.settle();
+  assert.equal(cls(askCards(h.ids)[0], "wk-q-own")[0].value, "");
+  assert.doesNotMatch(text(bd(h.ids)), /Not written/);
+});
+
+test("Board: a send no answer came back for is told by the next read: written, or his words kept", async () => {
+  let list = askedSample(), lost = () => Promise.reject(new Error("Failed to fetch"));
+  const h = await boot(null, { hash: "#/board", work: okWork(), answers: () => answerJson(list), post: () => lost() });
+  await h.settle();
+  const sendIt = () => { clickOn(cls(askCards(h.ids)[0], "wk-q-pick")[0]); clickOn(askBtn(askCards(h.ids)[0], /Send this answer/)); };
+  sendIt();                                        // it never arrived: the question still waits
+  await h.settle();
+  assert.match(text(askCards(h.ids)[0]), /Not written: no answer came back\. Your words are kept: send them again\./);
+  assert.equal(cls(askCards(h.ids)[0], "wk-q-own")[0].value, "the tick clock");
+  lost = () => { list = askedSample(list.items.slice(1)); return Promise.resolve({ ok: false, status: 502, json: () => Promise.reject(new Error("html")) }); };
+  sendIt();                                        // it was written, and the answer was lost on the way back
+  await h.settle();
+  assert.equal(askCards(h.ids).length, 1);
+  assert.match(text(bd(h.ids)), /q1: No longer waiting as you read it: your answer was written, or it was settled elsewhere\..*You wrote: the tick clock/);
+  assert.doesNotMatch(text(bd(h.ids)), /q1: Not (sent|written)/);
+});
+
+test("Board: words typed for a gap's first raising are not in the box of its second", async () => {
+  const gap = (since) => askedSample([{ kind: "gap", id: "gap7", text: "Which tick?", holds: [], since, choices: ["the next"] }]);
+  let list = gap(1000);
+  const h = await boot(null, { hash: "#/board", work: okWork(), answers: () => answerJson(list) });
+  await h.settle();
+  const box = cls(askCards(h.ids)[0], "wk-q-own")[0];
+  const type = (v) => { box.value = v; (box.listeners.input || []).forEach((f) => f({})); };
+  h.documentStub.activeElement = box;
+  type("Within a");
+  list = gap(5000);
+  h.advance(61);
+  await h.settle();
+  type("Within a tick.");                          // the card he is in is still the first raising's
+  h.documentStub.activeElement = null;
+  h.sandbox.FleetBoard.redraw();
+  assert.equal(cls(askCards(h.ids)[0], "wk-q-own")[0].value, "");
+  assert.equal(askBtn(askCards(h.ids)[0], /Send this answer/).disabled, true);
+});
+
+test("Board: an answer refused because the gap was raised again is told on the new card, his words with it", async () => {
+  const gap = (since) => askedSample([{ kind: "gap", id: "gap7", text: "Which tick?", holds: [], since, choices: ["the next"] }]);
+  const refused = () => answerJson({ error: "gap7 was raised to you again since: read what it asks now, then answer" }, 409);
+  for (const [post, re] of [[refused, /Not written: gap7 was raised to you again since.*You wrote: the next/],
+    [() => Promise.reject(new Error("lost")), /No longer waiting as you read it: your answer was written.*You wrote: the next/]]) {
+    let list = gap(1000);
+    const h = await boot(null, { hash: "#/board", work: okWork(), answers: () => answerJson(list), post });
+    await h.settle();
+    clickOn(cls(askCards(h.ids)[0], "wk-q-pick")[0]);
+    list = gap(5000);
+    clickOn(askBtn(askCards(h.ids)[0], /Send this answer/));
+    await h.settle();
+    assert.match(text(askCards(h.ids)[0]), re);
+    assert.equal(cls(askCards(h.ids)[0], "wk-q-own")[0].value, "");
+    list = gap(9000);
+    h.advance(61);
+    await h.settle();
+    assert.doesNotMatch(text(bd(h.ids)), /You wrote/, "and gone with the next raising");
+  }
+});
+
+test("Board: what became of a lost send is told though he left the screen before a read came back", async () => {
+  let list = askedSample(), up = true;
+  const h = await boot(null, { hash: "#/board", work: okWork(), answers: () => (up ? answerJson(list) : Promise.reject(new Error("off"))),
+    post: () => { up = false; return Promise.reject(new Error("off")); } });
+  await h.settle();
+  clickOn(cls(askCards(h.ids)[0], "wk-q-pick")[0]);
+  clickOn(askBtn(askCards(h.ids)[0], /Send this answer/));
+  await h.settle();
+  h.sandbox.FleetBoard.hide();
+  up = true;
+  list = askedSample(list.items.slice(1));
+  h.advance(61);
+  await h.settle();
+  assert.match(text(bd(h.ids)), /q1: No longer waiting as you read it.*You wrote: the tick clock/);
+  h.sandbox.FleetBoard.hide();
+  h.sandbox.FleetBoard.redraw();
+  assert.doesNotMatch(text(bd(h.ids)), /You wrote/, "told once");
+});
+
+test("Board: an older read of the questions, back late, changes nothing", async () => {
+  const waiting = [];
+  const h = await boot(null, { hash: "#/board", work: okWork(), answers: () => new Promise((r) => waiting.push(r)) });
+  await h.settle();
+  h.advance(61);
+  await h.settle();
+  const say = (n, doc, ok) => waiting[n]({ ok, status: ok ? 200 : 503, json: () => Promise.resolve(doc) });
+  const last = waiting.length - 1;
+  assert.ok(last >= 1);
+  say(last, askedSample([]), true);
+  await h.settle();
+  say(0, askedSample(), true);
+  await h.settle();
+  assert.equal(askCards(h.ids).length, 0);
+});
+
+test("Board: with answering switched off the questions show and nothing can be sent; an unreadable list keeps the last", async () => {
+  const h = await boot(null, { hash: "#/board", work: okWork(), answers: () => answerJson(Object.assign(askedSample(), { enabled: false })) });
+  await h.settle();
+  assert.equal(askCards(h.ids).length, 2);
+  assert.equal(cls(bd(h.ids), "wk-q-own").length, 0);
+  assert.match(text(bd(h.ids)), /Answering here is off \(monitor\.handled\): each one says how to answer it\./);
+  assert.match(text(askCards(h.ids)[0]), /factory board answer q1 "<your answer>"/);
+  assert.match(text(askCards(h.ids)[1]), /factory board gap answer gap7 "<your answer>"/);
 });

@@ -53,6 +53,7 @@ QUESTIONS = {
     "passes": ((CODE,), False, "a test that fails, or that did not run"),
     "matches": ((CODE,), False, "code that does not do what the requirement says"),
     "generated file": ((TESTS, CODE), False, "a generated file `factory table check` refuses"),
+    "page false": ((TESTS, CODE), False, "the space's page says what this commit made untrue; one that could say more is no fault, nor is a change that waits on a filed `a rules edit`"),
     "met": ((MET,), False, "the place named does not meet the requirement"),
     "failed write": ((TESTS, CODE), True, "a write that fails half way"),
     "two at once": ((TESTS, CODE), True, "two of them at once"),
@@ -918,8 +919,10 @@ def brief(config, oid, now=None, start=False):
     o = rec.orders.get(oid)
     if o is None:
         raise board.Refused("%s is no work order of the board" % oid)
+    if o.get("status") == "picked" and _is_work(o):
+        return work_brief(config, rec, o)
     if o.get("status") != "reported":
-        raise board.Refused("brief: %s is %s: only a reported order is inspected" % (oid, o.get("status")))
+        raise board.Refused("brief: %s is %s: only an order in work, or a reported one, has a brief" % (oid, o.get("status")))
     if start:
         began(config, oid, o, time.time() if now is None else now)
     asked, n, why = kind_of(o), look(o), strict_why(config, rec, o)
@@ -929,6 +932,9 @@ def brief(config, oid, now=None, start=False):
     out = ["%s: %s order of %s, reported by %s, look %d" % (
         oid, {MET: "a check", TESTS: "a tests", CODE: "a code"}[asked], o.get("task") or "no task", o.get("agent"), n),
         "repository: %s%s" % (name or "not named", " at %s" % path if path else _where_to_look(config, o))]
+    if o.get("env"):                                      # v2.0.0 (part 2, K2): the versions it was built and tested on
+        import versions
+        out.append("environment: %s (run its tests with PYTHONNOUSERSITE=1 %s)" % (o["env"], versions.python(config, o["env"])))
     if report.get("commit"):
         out.append("commit: %s" % report["commit"])
     else:                                                 # a check order's: the kit made it, and reported no commit
@@ -957,6 +963,7 @@ def brief(config, oid, now=None, start=False):
     if not may:
         out.append("- none: a chore; its text is what it is judged by")
         out += _said(task or {})
+    out += page_lines(config, rec, o, report.get("commit"))
     if report.get("commit") and path and asked != MET:
         out += tests_wrong(config, rec, o, asked, report["commit"], path)[0]
     else:
@@ -982,6 +989,71 @@ def brief(config, oid, now=None, start=False):
             "answer: write this JSON to %s, at most %d words, then run `factory board brief %s --check <that file>` and "
             "put right what it refuses:" % (answer_path(config, oid, n), config.board["answer_words"], oid),
             FORM % {"risks": ", ".join('"%s"' % r for r in RISKS), "results": " or ".join('"%s"' % r for r in RESULTS)}]
+    return out
+
+
+def _is_work(o):
+    import places
+    return places.is_work(o)
+
+
+def page_lines(config, rec, o, commit=None):
+    """v2.0.0 (part 2, K3): the page of the order's space, whole, as the commit has it: [lines]; [] for work in no space."""
+    import spaces
+    name, _ = repository(config, rec, o)
+    if name not in config.spaces:
+        return []
+    text = spaces.page(config, name, commit)
+    if text is None:
+        return ["its page: none: say so in your report"]
+    return ["its page, %s%s, between the two lines:" % (spaces.PAGE, " at %s" % commit if commit else ""), "-" * 20] + text.split("\n") + [
+        "-" * 20]
+
+
+def work_brief(config, rec, o):
+    """v2.0.0 (part 2, K3): what a subagent sent to work an order is given, [lines]: the order, its requirements with where each
+    one's section is, and its space's page. It needs nothing from the agent that sends it."""
+    task = rec.tasks.get(o.get("task") or "")
+    name, path = repository(config, rec, o)
+    space = config.spaces.get(name) or {}
+    frozen = o.get("frozen") or {}
+    asked = kind_of(o)
+    out = ["%s: %s order of %s, in work by %s" % (o["id"], {MET: "a check", TESTS: "a tests", CODE: "a code"}[asked],
+                                                  o.get("task") or "no task", o.get("agent")),
+           "repository: %s%s" % (name or "not named", " at %s" % path if path else "")]
+    if space:
+        out.append("branch: %s. Its tests: %s" % (space["branch"], space["test"] or "as its page says"))
+    if o.get("env"):
+        import versions
+        out.append("environment: %s (run its tests with PYTHONNOUSERSITE=1 %s); install nothing" % (o["env"], versions.python(config, o["env"])))
+    may, tests, spec = set(board.coverable(rec, o)), frozen.get("tests") or {}, specreqs.read(config.vault_dir)
+    out.append("requirements:")
+    for r in board.requirements(task) if task else []:
+        if r["id"] in may:
+            if specreqs.is_removed(r) and asked != TESTS and not specreqs.settled(r):
+                out.append("- ^%s %s" % (r["id"], specreqs.NO_ROW))
+                continue
+            out.append("- ^%s %s%s" % (r["id"], specreqs.said(r, spec), " [test: %s]" % tests[r["id"]] if tests.get(r["id"]) else ""))
+            if specreqs.is_removed(r):
+                continue
+            if asked == CODE and specreqs.judged_by_its_tests(rec, o, r["id"], spec):
+                out.append("  the spec changed it since its tests were accepted: build to those tests; its task owes an order for the rest")
+            out += ["  " + l for l in specreqs.under(r, spec)] + _section(config, r, spec)
+            for line in _marks(r, TESTS):
+                out.append(line.replace("nobody here runs its test", "its test is marked `run=\"owner\"`, and nobody here runs it"))
+    if not may:
+        out.append("- none: a chore; its text is what it is judged by")
+        out += _said(task or {})
+    if frozen.get("commit"):
+        out.append("tests accepted at: %s. They are frozen: nobody edits them" % frozen["commit"])
+    out += may_lines(rec, spec, o, asked)
+    if o.get("text"):
+        out.append("the order's text: %s" % o["text"])
+    for n in o.get("notes") or []:
+        out.append("denied before: %s" % n)
+    out += page_lines(config, rec, o)
+    if space:
+        out.append("What you change that the page states, change on the page in the same commit; add nothing else to it.")
     return out
 
 

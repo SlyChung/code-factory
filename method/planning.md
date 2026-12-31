@@ -99,6 +99,9 @@ missing and where you looked; stop at the first "no" for that part of the phase.
   the pick. **Never in a letter.**
 - **Every requirement of the task is covered by exactly one order, or recorded as already true.** The kit's coverage
   rows on the unplanned board name one that is not, and an order that covers none.
+- **A library the project lacks, or another version of one, is an order of its own,** which the kit works: `factory board add version
+  <library>==<version> --why "<why>" [--room <room>]`, with `--space <space>` for one a space here builds; the orders that need it come `--after` it (`method/naming.md`). One that failed
+  names the spaces that did: order their work first, then ask again.
 - A budget: where `board.order_budget` names a kind of order, split an order you expect to exceed it. One that ends
   over it is a line on Health; nothing is refused or stopped.
 - **A task headed "Found by the inspector" is a fault a second look found in a part that had not changed.** Give it its

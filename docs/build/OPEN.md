@@ -413,6 +413,45 @@ K7, the project's version:
 - **The fence refuses the commands that name a tag or take all of them;** what goes past it by a program or a setting, the watcher's pass
   puts right.
 
+### Q43 · Choices made building v2.0.0's part 5 (2026-12-29, for the owner to check)
+
+K1, the tracker:
+
+- **A tracker down sends the notices to his factory mailbox** (the brief's choice 3), half an hour after each was wanted, in
+  one letter. What was mailed is not posted as well when the tracker is back.
+- **A post whose answer was lost is never just sent again.** It is looked for if the settings say how; else he is told
+  it may be up.
+- **A changed notice is the old one taken down and a new one put up,** as every tracker can do both and few edit alike.
+- **A text the scan refuses goes to his mailbox,** which says what kind of thing was found.
+- **The read hook closes the tracker's folder to every agent,** so a command that names it, or a pattern like `_tools/*`
+  that takes it in, is refused; and the page every agent reads gained one rule: the owner's keys and records are never opened.
+- **Nothing is posted during a halt.** While only the usage gate is shut it is: it uses no tokens.
+
+K5 and K3, the server that only reads and the answers on the board:
+
+- **The mail tools that read stay,** for the factory's own mailboxes only. A design session's old mailbox is served no more;
+  its letters are left where they are, and `factory check mail` says so.
+- **A provisional decision is confirmed through the owner** (his ruling, a change order, and from K4 a delivered document), as
+  the tool `rule` is gone. The digest's list takes the place of the vault's daily letter to each design session.
+- **An answer stands.** Until now `factory board answer` wrote over an earlier one; it now refuses, for the agents too.
+- **A gap he answered goes back to the vault,** which writes it into the spec; it can raise the gap to him again.
+- **The vault may send the owner a reply besides its one letter a day,** to a letter of his still in its mailbox, one for each:
+  a change order now comes from him, so its refusal has nowhere else to go.
+- **Answering on the board is under the switch the mail replies have** (`monitor.handled`), not one of its own.
+
+K2 and K4, the desk and a document delivered:
+
+- **Another agent's document waits for his word** (the brief's choice 1), and so does every document until `tracker.owners` names him.
+- **The task closes when the vault says it has the document** (choice 2), not when the change order is applied.
+- **The desk is optional,** as the millwright is: `[agents.desk]` in `factory.toml` makes one. Without it the notices go out in the
+  kit's own words, so nothing he is owed waits on an agent.
+- **The desk never sees a delivered document,** its title included. The brief has the desk deliver; filing, closing and sending back
+  need no words, so the kit does them, in the desk's name. A text in a document that gives orders then reaches no agent but
+  the vault, and a delivery goes on while the usage gate is shut.
+- **An open question of the vault's with a default is not on his tracker** while `questions.provisional` is on: the vault settles it.
+- **With no tracker there is no line of progress,** which would be a letter a day to a mailbox; the notices do go there.
+- **A change order the vault writes from a delivered document counts as his,** with no limit of sections.
+
 Until decided: as built.
 
 ### Q44 · Choices made building v2.0.0's part 2 (2026-12-29, for the owner to check)
@@ -429,6 +468,32 @@ K1, a space's settings:
 - **A space's folder may be the room's own folder,** for a room that is one repository. Part 4 may end that.
 - **No upgrade writes the entries:** v2.0.0 is a fresh install.
 
+K2, one set of versions:
+
+- **A trade may ask for a library too, for its own room only.** The brief says "who asked"; a change to a library another room has is
+  still tested there.
+- **A room waits for the new environment with nothing new in hand:** once the versions change it takes no new order until what it
+  began is done. The other way, two environments in one session, would let an order change its own under way.
+- **"Work under way" is an order picked and not yet done with.** One put down to wait, or sent back to its list, goes on on the versions
+  of the day it is picked again. Holding the old ones for it stopped its agent for as long as it waited, and two that waited on each
+  other for good.
+- **What only conda has** (a database, a video tool) is no part of the list, which holds what pip installs: `factory check` names it,
+  the owner installs it on the machine, and it stops no change.
+- **A space with files and no `test` makes a change red:** nothing would show that it still works. An empty one is passed over.
+- **A declaration names a library and leaves its version to the list.** A pinned version makes each change need two steps.
+- **One Python for the product,** `naming.python`. A repository still declares the one it needs, and `factory check` names it where
+  that is another.
+- **A library new to the list is told of in the day's line of progress** (part 5, on the owner's tracker), with who asked and why, and
+  `factory versions` shows what is new today; with no tracker that is the one place.
+- **Until the first environments are built the list may be written by hand,** for a project that starts with libraries.
+
+K3, a space's page:
+
+- **The page is the repository's `CLAUDE.md`,** and a missing or long one stops nothing: `factory check` names it.
+- **A trade changes its own repositories' pages itself,** in the commit that makes the change; the millwright's upkeep of references stays.
+
+Until decided: as built.
+
 ### Q45 · Choices made building v2.0.0's part 6 (2026-12-29, for the owner to check)
 
 K1, what the millwright may do:
@@ -439,7 +504,9 @@ K1, what the millwright may do:
 - **What no repair may touch, past the brief's list:** the watcher's whole file, as it holds the usage limits and runs the
   millwright's requests; whatever starts an agent or says who the owner is; the installer; the tracker's way out; what judges a
   repair (`run_tests.py`). In any other file a change is refused inside a function that asks the limits, the halt or who
-  the owner is. A repair takes no line out of a test there already.
+  the owner is, one that acts in the owner's name (it says "owner", or writes a letter by itself)
+  included. So are the dashboard's pages, whole, as they run in the owner's own browser, signed in as them,
+  and what takes the owner's word there (`monitor/collector/collector.py`). A fault there is told to kit development. A repair takes no line out of a test there already.
 - **The second reader is a subagent of the millwright's,** `repair-reader`, on opus. It is given the repair's number and nothing
   else, and files its own answer: the fence lets nobody else file it, the session that wrote the repair least of all.
 - **A repair's `undo` command is the owner's.** The millwright's way back is `factory repair report --not-fixed`, for a repair just
@@ -457,14 +524,22 @@ K1, what the millwright may do:
   public kit itself uses is not taken for a name.
 - **A repair makes no new folder,** and no file under the name of a module there already. A new test, or a new file beside others, it
   may.
-- **Limits:** the kit's checks read a diff's text, so a repair could still reach a limit by a road no name shows; the second
-  reader looks for that. The fence reads command text, so a program of the millwright's own that wrote the kit's files would be
-  named on Health as a change with no record, not stopped. A page's script (`.js`) is
-  looked at by its changed lines alone. On a Mac a repair's test that leaves its parents is found only by its
+- **Limits:** the kit's checks read a diff's text, so a repair could still reach a limit, or act in the owner's name, by a
+  road no name on its list shows: the list stops the plain ways, and the second reader looks for the rest. The fence reads command text, so a program of the millwright's own that wrote the kit's files would be
+  named on Health as a change with no record, not stopped. On a Mac a repair's test that leaves its parents is found only by its
   own words. The second reader's
   answer rests on a note the write fence leaves in the factory's own folder: a program that forged the note would pass too.
 - **A report to kit development is refused for the project's own names for its work** (a goal's, a task's, an order's, a requirement's, a letter's
   file). One written with no hyphen (`wo27/pelts`, `ledger_r2`) is not seen; the second reader and part 5's own scan stand behind it.
+  Nor is a row of somebody's data written as code, a path glued to a flag (`-I/opt/x`), or a file told by its name alone: the second reader reads the diff for what the public may not see.
+  The names looked for are those that the settings, the list of versions, the board and the frozen mailboxes hold; one that stands nowhere there (a customer's,
+  a person's) the kit cannot know, and the second reader is what stops it.
+- **After the machine's start the kit builds an environment with pip's and conda's own settings files,** not with what a shell's variables said
+  (`PIP_INDEX_URL`, a proxy), which may hold a password and so are kept nowhere: say them in `pip.conf` and `.condarc`.
+- **What brings the factory back after the machine's start keeps the variables that a path of `factory.toml` begins with, or is** (`$WORK/envs`, `$VAULT`), and no other of
+  the settings': one in a command may be a password. `layout.tools_dir`, where they are kept, has to be written out: the timer's log says so if not.
+- **An agent whose room has no environment is not started, and its session is not ended:** its restart waits for the build, the owner is told once
+  when that fails, and no try is counted.
 
 K2, putting a factory together:
 

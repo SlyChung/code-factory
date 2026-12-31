@@ -233,6 +233,16 @@ class OwnerOnly(unittest.TestCase):
             r = subprocess.run(["sh", "-c", refusal], input=payload, capture_output=True, text=True, timeout=30)
             self.assertEqual(r.returncode, want, "%s: %s" % (command, r.stderr))
 
+    def test_the_machine_s_managed_settings_are_word_for_word_v21_11_s(self):
+        """One file for the whole machine: an older factory on it reads the file back against its own release's text."""
+        import hashlib
+        import types
+        sys.path.insert(0, os.path.join(KIT, "bin"))
+        import fleetkit
+        text = json.dumps(fleetkit.managed_settings(types.SimpleNamespace(ops={"dispatch_dir": "/usr/local/lib/factory"})), indent=2)
+        self.assertEqual(hashlib.sha256(text.encode()).hexdigest(),
+                         "f7fd705e12381f9268fffd61b012281cc61186e4a90caa5e60004b2161f64c45")
+
     def test_the_owner_s_shell_reaches_the_way_back(self):
         r = self.run_it([sys.executable, self.back], under=False)
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)

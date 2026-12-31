@@ -1291,7 +1291,7 @@ def _resolved(rec, kind, nid, seen=None):
                 return False
             seen.add(nid)
             return _resolved(rec, "order", o["replaced_by"], seen)
-        return o.get("status") == "done"
+        return o.get("status") == "done" or o.get("kind") == "version" and o.get("status") == "withdrawn"    # v2.0.0: given up
     if kind == "question":
         return bool((rec.questions.get(nid) or {}).get("answer"))
     if kind == "run":
@@ -1337,7 +1337,7 @@ def _check_orders(rec, names, what):
             raise Refused("%s: %s ended with no replacement (%s): an order after it would wait for ever" % (what, n, o["ended"]))
 
 
-LIST_KINDS = ("mail", "issue", "question", "gap", "merge", "phase")  # v19.2 (K7, K9): orders the kit makes and closes; never
+LIST_KINDS = ("mail", "issue", "question", "gap", "merge", "phase", "version")  # v19.2 (K7, K9): orders the kit makes and closes; never
                                         # reported done. v19.3 (K8): a gap the vault has, done when it closes. v19.4
                                         # (K4): a merge the inspector has not checked, done when it records the commit
                                         # v22.3 (K6): a phase's one check, done by `check end` (bin/closing.py)
@@ -1351,6 +1351,11 @@ def subject(o):
         return "merge of %s at %s" % (o.get("repo"), str(o.get("commit") or "")[:12])
     if o.get("kind") == "phase":
         return "check of phase %s" % o.get("of_phase")
+    if o.get("kind") == "gap" and o.get("answered"):       # v2.0.0 (part 5, K3): never raised to him a second time for the same
+        return "%s, answered by the owner: write his answer in" % o.get("gap")
+    if o.get("kind") == "version":
+        import versions
+        return "change of version: %s" % versions.subject(o)
     return o.get("task") or o.get("letter") or o.get("question") or o.get("gap")
 
 
@@ -1369,11 +1374,13 @@ def add_question_order(vault, agent, qid, number, now, who="kit"):
                                  "status": "open", "since": now, "after": [], "links": [], "covers": []}, who, now)["id"]
 
 
-def add_gap_order(vault, agent, gid, number, now, who="kit"):
+def add_gap_order(vault, agent, gid, number, now, who="kit", answered=None):
     """v19.3 (K8): a gap that needs the spec's words is one gap order on the vault's list; done by the kit on the pass
-    after the gap closes (a change order that names it) or is escalated (the owner's)."""
+    after the gap closes (a change order that names it) or is escalated (the owner's). answered: when he answered the gap,
+    for the order that says so; another answer makes another order."""
     return add(vault, "orders", {"id": number, "kind": "gap", "agent": agent, "task": None, "gap": gid,
-                                 "status": "open", "since": now, "after": [], "links": [], "covers": []}, who, now)["id"]
+                                 "status": "open", "since": now, "after": [], "links": [], "covers": [],
+                                 **({"answered": answered} if answered else {})}, who, now)["id"]
 
 
 def add_merge_order(vault, agent, repo, commit, since_checked, number, now, who="kit"):
@@ -1446,9 +1453,13 @@ def add_order(vault, task, agent, now, who="orchestrator", after=(), covers=(), 
         return oid
 
 
-def pick(vault, oid, who, now):
+def pick(vault, oid, who, now, env=None):
+    """env (v2.0.0, part 2): the environment the agent's session runs on, which the order ends on."""
     def apply(rec, o):
         _move(o, "picked", "pick", now)
+        o.pop("env", None)                      # an earlier pick's: what it stands for may be gone
+        if env:
+            o["env"] = env
         before = o.get("picked_at")
         o.setdefault("picked_at", now)          # v19.3 (K1): picked once, so the task after it nears opening
         if o.get("task") and not before and "list" not in o:   # v22.3 (K8): the list its task is on, kept from its first pick
@@ -1485,16 +1496,30 @@ def _link(vault, oid, who, now, what, kind, nid, make=None, where=None):
     return taken["id"]
 
 
-def ask(vault, oid, to, text, who, now, where=None, default=None):
+CHOICES_MAX, CHOICE_CHARS = 6, 200       # v2.0.0 (part 5, K3): the answers a question offers, to pick one from
+
+
+def choices_of(text, what):
+    """`--choices "<one> | <another>"`: the answers offered, each one line. None given: []."""
+    out = [" ".join(c.split()) for c in str(text or "").split("|")]
+    out = list(dict.fromkeys(c for c in out if c))
+    if text and len(out) < 2 or len(out) > CHOICES_MAX or any(len(c) > CHOICE_CHARS for c in out):
+        raise Refused("%s: --choices is 2 to %d answers of at most %d characters, with | between them"
+                      % (what, CHOICES_MAX, CHOICE_CHARS))
+    return out
+
+
+def ask(vault, oid, to, text, who, now, where=None, default=None, choices=()):
     """A question filed against a picked order, which it holds: -> the question's number. where: where the order
-    stopped; default: the asker's own answer, if it has one (v19.2, K2)."""
+    stopped; default: the asker's own answer, if it has one (v19.2, K2); choices: the answers it offers (v2.0.0)."""
     if not (text or "").strip():
         raise Refused("ask: the question's text")
     return _link(vault, oid, who, now, "ask", "question", lambda rec: _next(rec, "questions", rec.orders[oid].get("task")),
                  make=lambda rec, qid: ("questions", {"id": qid, "asked": text.strip(), "by": who, "to": to,
                                                       "answer": None, "orders": [oid], "at": now,
                                                       "default": (default or "").strip() or None,
-                                                      "where": (where or "").strip() or None}),
+                                                      "where": (where or "").strip() or None,
+                                                      **({"choices": list(choices)} if choices else {})}),
                  where=where)
 
 
@@ -2036,6 +2061,14 @@ def free(vault, oid, who, now):
     _order_change(vault, oid, who, now, "free", apply)
 
 
+class Settled(Refused):
+    """A second answer (v2.0.0, part 5, K3): the refusal quotes what stands; the run log keeps no word of it."""
+
+    def __init__(self, nid, by, text):
+        super().__init__("%s is settled already, by %s: %s" % (nid, by or "-", text))
+        self.log_reason = "%s is settled already" % nid
+
+
 def answer(vault, qid, text, who, now):
     with locked(vault):
         rec = load(vault)
@@ -2043,6 +2076,8 @@ def answer(vault, qid, text, who, now):
             raise Refused("%s is no question of the board" % qid)
         if not (text or "").strip():
             raise Refused("answer: the answer's text")
+        if rec.questions[qid].get("answer"):              # v2.0.0 (part 5, K3): an answer stands, a withdrawal's too
+            raise Settled(qid, rec.questions[qid].get("answered_by"), rec.questions[qid]["answer"])
         to = rec.questions[qid].get("to")
         if to and who not in (to, "owner", "kit"):        # v19.2 (K9)
             raise Refused("%s was put to %s: only it, or the owner, answers it" % (qid, to))
@@ -2359,13 +2394,14 @@ def derived(rec, hold=None):
 
 
 def for_owner(rec, now, limit_hours=HELD_LIMIT_HOURS, config=None):
-    """Every order held longer than the limit, and every stuck order. -> [{"order", "agent", "why"}]. config (the
+    """Every order held longer than the limit, and every stuck order but a change of version. -> [{"order", "agent", "why"}]. config (the
     factory's, or its halt folder): V20, the halt (H4): the limit counts no time the factory was halted."""
     import halt                     # inside the function, as board's other kit imports: its top stays standard library
     out = []
     for oid, o in sorted(rec.orders.items(), key=naming.first_filed):
         if o["status"] == "stuck":
-            out.append({"order": oid, "agent": o.get("agent"), "why": "stuck"})
+            if o.get("kind") != "version":                  # v2.0.0 (part 2, K2): the planner's to ask again or give up
+                out.append({"order": oid, "agent": o.get("agent"), "why": "stuck"})
         elif o["status"] == "held" and (
                 halt.elapsed(config, o.get("since") or now, now) if config is not None else now - (o.get("since") or now)
         ) > limit_hours * 3600:
@@ -2687,7 +2723,7 @@ def sign(vault, number, what, who, now, limit=10, confirm=False, today=None, con
                     raise Refused("sign: phase %s does not close yet: %s" % (p["number"], "; ".join(left)))
                 if not confirm:
                     version = projectversion.at_close(config, rec, p, who, now)
-                    return closing.shown(rec, p) + ([projectversion.said(version)] if version else []) + [
+                    return closing.shown(rec, p) + ([projectversion.said(config, version)] if version else []) + [
                         "nothing is signed yet: factory board sign %s close --confirm" % p["number"]]
                 p = json.loads(json.dumps(p))
                 more = closing.closing_items(rec, p, who, now, today or day)
@@ -2750,10 +2786,12 @@ USAGE = """usage: factory board <command> ...      (method/board.md). A name is 
   sorting   sort <item>[,<item>...] --into <task>[,<task>...] | sort <item>[,<item>...] --close "<why>"        (what an older factory left unfinished)
   orders    add order <task> <what-it-does, 2 to 5 words> [--agent <stem>] [--after <wo>,...] [--covers <requirement>,...] [--risk data,access,contract|none]
             [--text "<the order's text>"] |
-            withdraw <wo> --replaced-by <wo> | met <requirement> [--task <task>] --where "<where the code meets it>"
+            withdraw <wo> --replaced-by <wo> | withdraw <wo> --why "<why>" (a change of version) |
+            add version <library>==<version> ... --why "<why>" [--room <room>,...] [--space <space>] [--after <wo>,...] |
+            met <requirement> [--task <task>] --where "<where the code meets it>"
   status    pick <wo> | done <wo> --commit <commit> [--test <requirement>=<test> ...] |
             stuck <wo> --where "<where it stopped>" --why "<what was tried>" |
-            ask <wo> --to <agent> --question "<question>" --where "<where it stopped>" [--default "<answer>"] |
+            ask <wo> --to <agent> --question "<question>" --where "<where it stopped>" [--default "<answer>"] [--choices "<one> | <another>"] |
             wait <wo> --on <wo> --where "<where it stopped>" | run <wo> --command "<command>" --why --where --cwd
             --user --changes --undo --batch ... | rule <wo> --answer <the order-inspector's file> |
             fault <wo> [--requirement <requirement>] --where "<path:line>" --what "<the fault>" | checked <wo> <commit> |
@@ -2798,7 +2836,7 @@ FLAG_OPTIONS = ("--chore", "--run-owner")
 # v19.2's forms (ask, stuck, wait, run, done) and `add order --text`: the fields that are free text, each counted in
 # place; every other field (an id, a path, a user, a yes or no) is kept
 TEXT_FIELDS = ("--question", "--where", "--why", "--default", "--text", "--command", "--changes", "--undo", "--check",
-               "--expect", "--what", "--join", "--no-joins", "--close")
+               "--expect", "--what", "--join", "--no-joins", "--choices", "--close")
 FORM_COMMANDS = ("ask", "stuck", "wait", "run", "done", "fault", "merge", "drop", "move", "check", "sort")
 
 
@@ -2811,7 +2849,9 @@ def _summary(argv):
     another command's positional words as one, after its options; a form's text fields in place)."""
     argv = list(argv)
     name = command_name(argv)
-    if name in FORM_COMMANDS or name == "add order":
+    if name == "gap" and argv[1:2] == ["answer"]:           # v2.0.0 (part 5, K3): the owner's words
+        return argv[:3] + ([_Text(" ".join(argv[3:]))] if argv[3:] else [])
+    if name in FORM_COMMANDS or name in ("add order", "add version", "withdraw") or name == "gap" and argv[1:2] == ["escalate"]:
         out, i = [], 0
         while i < len(argv):
             if argv[i] in TEXT_FIELDS and i + 1 < len(argv):
@@ -2852,6 +2892,8 @@ def refuse_options(argv):
     """v21.11 (K4): a word that reads as an option, in a command whose words are joined into one text, was taken into the text:
     `rule <wo> confirm --help` confirmed the order. It is refused; a quoted text that only mentions one passes."""
     name = command_name(argv)
+    if argv[:2] == ["gap", "answer"]:                          # v2.0.0 (part 5, K3): an answer stands, so none is taken in by a slip
+        name, argv = "answer", argv[1:]
     if name not in OPTIONS_OF:
         return
     words = argv[5:] if name == "rule" and argv[3:4] == ["--failed"] else argv[FREE_FROM[name]:]
@@ -2971,8 +3013,11 @@ def show(rec, nid, config=None):
         return " · ".join(parts)
     if kind == "orders":
         left = unresolved(rec, item)
+        import versions
         return " · ".join(p for p in [
+            "%s · change of version: %s" % (nid, versions.subject(item)) if item.get("kind") == "version" else
             "%s · order of %s for %s" % (nid, item.get("task"), item.get("agent")), item["status"],
+            (item["stuck"] if item["status"] == "stuck" and item.get("stuck") else ""),
             ("after " + ", ".join(item["after"])) if item.get("after") else "free",
             ("waits on " + ", ".join(i for _, i in left)) if left else "",
             ("covers " + ", ".join(item["covers"])) if item.get("covers") else "",
@@ -3078,7 +3123,7 @@ def named_now(rec, argv, runs=None):
     commas, `field=value`, `requirement=test`. Free text stands as it was given: a line of a note, a question, a command.
     runs: {number: request id} (bin/runnumbers.py), as the board knows a run request by its file's name."""
     known, name = rec.known(), command_name(argv)
-    start = None if name == "gap" and argv[1:2] != ["add"] else 2 if name == "rename" else FREE_FROM.get(name)
+    start = 3 if argv[:2] == ["gap", "answer"] else None if name == "gap" and argv[1:2] != ["add"] else 2 if name == "rename" else FREE_FROM.get(name)
 
     def free(i):
         before = argv[i - 1]
@@ -3169,7 +3214,8 @@ def run(argv, config, who, now, out=print):
                     j["moved"]) if j["moved"] else ""),
                 "phase": lambda: ("phase %s, not yet open, has no goals: plan it" % j["phase"]) if not j.get("goals")
                 else "phase %s: %s with no task: plan them" % (j["phase"], ", ".join(j["goals"])),  # the review of #45
-                "stuck": lambda: "%s of %s stuck by denials%s: write its replacement" % (
+                "stuck": lambda: ("%s, a %s, was not made: put right what it names (`factory board show`) and ask again, or give it up" % (
+                    j["order"], j["version"])) if j.get("version") else "%s of %s stuck by denials%s: write its replacement" % (
                     j["order"], j["task"], " (failed %s)" % ", ".join(j["failed"]) if j.get("failed") else ""),
                 "list": lambda: j["what"],                        # v22.3: what the two lists ask of it
                 "sorting": lambda: j["what"] + " (method/planning.md, Sorting)",       # v2.0.0 (part 6, K4)
@@ -3254,6 +3300,15 @@ def run(argv, config, who, now, out=print):
         out("%s added by %s" % (issue_order(config, a[2], takes_orders(config, rec, a[2], agent), now, who, _names(after),
                                             _names(covers), text=text, risk=None if risk is None else _risk(risk),
                                             what=order_label(config, a[3])), who))
+    elif name == "add version" and len(a) >= 3:       # v2.0.0 (part 2, K2): the kit works it
+        import versions
+        a, after = _option(a, "--after")
+        a, why = _option(a, "--why")
+        a, room = _option(a, "--room")
+        a, space = _option(a, "--space")
+        oid, replaced = versions.ask(config, who, a[2:], why, now, room=room, space=space, after=_names(after))
+        out("%s added by %s%s: the kit makes the change; wait for it with `factory board wait <wo> --on %s`" % (
+            oid, who, ", in place of " + ", ".join(replaced) if replaced else "", oid))
     elif name == "add phase" and len(a) == 3:
         out("%s added by %s" % (add_phase(vault, a[2], who, now), who))
     elif name == "pick" and len(a) == 2:
@@ -3263,7 +3318,8 @@ def run(argv, config, who, now, out=print):
             why = theloop.pick_refused(config, who, a[1])
             if why:
                 raise Refused(why)
-        pick(vault, a[1], who, now)
+        import versions
+        pick(vault, a[1], who, now, env=versions.session_env(config, who) if who != "owner" else None)
         out("%s picked by %s" % (a[1], who))
     elif name == "done" and len(a) >= 2:
         f = form(a, "done", ("--commit",), repeat=("--test",))
@@ -3286,15 +3342,18 @@ def run(argv, config, who, now, out=print):
         stuck(vault, f["order"], f["--why"], who, now, where=f["--where"], unruled=unruled)
         out("%s stuck (%s): on the owner's list" % (f["order"], who))
     elif name == "ask" and len(a) >= 2:
-        f = form(a, "ask", ("--to", "--question", "--where"), optional=("--default",))
+        f = form(a, "ask", ("--to", "--question", "--where"), optional=("--default", "--choices"))
         where_words(config, f["--where"], out)
         mine(config, f["order"], who, "ask")
         to = f["--to"]
         of_type = sorted(s for s, ag in config.agents.items() if ag.get("type") == to)
         if to not in config.agents and len(of_type) == 1:  # v19.2 (K9): the vault by its type
             to = of_type[0]
+        if (config.agents.get(to) or {}).get("type") == "desk":        # v2.0.0 (part 5, K2): it answers nobody
+            raise Refused("the desk answers no question: what the owner is to be asked goes --to owner, and the kit puts it on "
+                          "their tracker; what the spec should say goes --to vault")
         out("%s asked; %s held" % (ask(vault, f["order"], to, f["--question"], who, now, where=f["--where"],
-                                       default=f.get("--default")), f["order"]))
+                                       default=f.get("--default"), choices=choices_of(f.get("--choices"), "ask")), f["order"]))
     elif name == "run" and len(a) >= 2:
         f = form(a, "run", RUN_FORM, optional=RUN_FORM_OPTIONAL + (RUN_FORM_TASK,))
         where_words(config, f["--where"], out)
@@ -3392,7 +3451,13 @@ def run(argv, config, who, now, out=print):
             out(line)
     elif name == "withdraw" and len(a) >= 2:
         a, by = _option(a, "--replaced-by")
-        if len(a) != 2 or not by:
+        a, why = _option(a, "--why")
+        if why is not None and len(a) == 2 and not by:       # v2.0.0 (part 2, K2)
+            import versions
+            versions.give_up(config, a[1], why, who, now)
+            out("%s withdrawn (%s)" % (a[1], who))
+            return
+        if len(a) != 2 or not by or why is not None:
             raise Refused("usage: factory board withdraw <wo> --replaced-by <wo>")
         for w in withdraw(vault, a[1], by, who, now):
             out("warning: " + w)
@@ -3430,6 +3495,13 @@ def run(argv, config, who, now, out=print):
     elif name == "gap" and len(a) >= 2:
         if a[1] == "escalate" and who != "owner" and (config.agents.get(who) or {}).get("type") != "vault":
             raise Refused("gap escalate is the vault's: it hands the owner a gap it has (method/board.md)")
+        if a[1] == "answer" and who != "owner":      # v2.0.0 (part 5, K3)
+            raise Refused("gap answer is the owner's: the gap was raised to him (method/board.md)")
+        if a[1] == "answer":
+            import rulings
+            rec = load(vault)
+            if rec.known().now(a[2] if len(a) > 2 else "") in rulings.in_his_change_order(config, rec):
+                raise Refused("%s is in your change order already, which waits for the vault" % a[2])
         out("%s (%s)" % (gap(vault, a[1:], who, now), who))
     elif name == "idle" and len(a) == 2:
         import theloop                             # the second review of #44 (F3): idle with nothing open or picked
@@ -3716,7 +3788,7 @@ def board_body(argv, ctx):
             may_run(config, kind, command_name(argv) or "")
         run(argv, config, who, time.time())
     except (Refused, Unreadable) as problem:
-        fleetlib.refuse(str(problem))
+        fleetlib.refuse(str(problem), getattr(problem, "log_reason", None))
 
 
 # ---------------------------------------------------------------- K4: a ranked job list for every agent
@@ -3833,7 +3905,7 @@ STAGE_STATUS = {                    # each floor stage maps to exactly one statu
 FLOOR_ONLY = ("number", "trade")    # the floor's names for the record's id and agent
 RECORD_ONLY = ("id", "agent", "status", "since", "after", "links", "covers", "report", "notes", "rulings", "stuck",
                "moves", "denials_from", "risk", "raised", "found_later", "stuck_from", "freed",
-               "list", "ended", "asked")   # the record's own fields of an order; the rest are the floor's
+               "list", "ended", "asked", "env")   # the record's own fields of an order; the rest are the floor's
 
 
 def order_ids(vault):

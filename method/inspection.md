@@ -43,7 +43,9 @@ it;** the verdict says which it was and why.
 | Code order | one `code-checker` for the order | one for each requirement |
 
 **Both keep:** every requirement tagged and tested, each test failing on the current code and able to pass, frozen tests
-unchanged, nothing left on the pending list, drift reported.
+unchanged, nothing left on the pending list, drift reported, **the space's page still true:** `factory board brief`
+prints it as the commit has it. One the commit made untrue is denied (`page false`); one that could merely say more is
+no fault, nor is one whose change the permission classifier refused, with its `issues` letter asking `a rules edit` filed.
 
 ## Every fault, and the second look
 

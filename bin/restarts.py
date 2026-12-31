@@ -49,6 +49,8 @@ UP_SECONDS = 1800              # one agent's start at most, its environment made
 WHOLE_SECONDS = 3600           # the starts of a whole restart at most: nothing is picked or told meanwhile
 WHOLE_TRIES = 3                # how often one that fails for a fault of the kit's own is gone on with
 WATCHER_LATE = 1800            # a watcher whose last turn began longer ago is stuck: a start it waits on is covered for 900
+LOOK_AGAIN = 300               # a restart that waits for an environment is looked at again after this long
+BUILD_LOOKS = 12               # and the owner told of a build that is not done after this many looks: an hour, as versions.BUILD_SECONDS
 DOWN_SECONDS = 300             # an agent down this long is a letter to the millwright
 AGAIN_SECONDS = 300            # the millwright's own starts: twice, this far apart, then the owner, then every two hours
 SELDOM_SECONDS = 7200
@@ -58,6 +60,22 @@ GO_ON = ("Your session was started again by the kit. %s is still picked by you. 
          "show %s` has it, and what was not committed is in your working copy. End it one of the ways method/the-loop.md names.")
 ENV_KEPT = ("PATH", "LANG", "LC_ALL", "LC_CTYPE", "TMUX_TMPDIR", "CLAUDE_CONFIG_DIR", "SHELL", "XDG_STATE_HOME",
             "XDG_RUNTIME_DIR", "TMPDIR")
+
+
+PATHS = ("layout", "agents", "spaces", "ops", "versions", "fence", "gate", "file_roots")      # tables of factory.toml whose texts are paths
+
+
+def env_kept(config):
+    """The names of what the timer's own shell lacks: ENV_KEPT, and what the paths of factory.toml begin with ($WORK/tools), or are ($VAULT, in a
+    table of paths). None that stands elsewhere in a text, as in a command: it may be a password, and is kept nowhere."""
+    def begun(value, paths=False):
+        if isinstance(value, dict):
+            return [name for key, one in value.items() for name in begun(
+                one, paths or key in PATHS or key.endswith(("_dir", "_dirs", "_file", "_root", "_bin", "_db", "python", "socket")))]
+        if isinstance(value, list):
+            return [name for one in value for name in begun(one, paths)]
+        return re.findall(r"^\$(?:\{(\w+)\}|(\w+))%s" % ("(?:/|$)" if paths else "/"), value) if isinstance(value, str) else []
+    return ENV_KEPT + tuple(sorted({a or b for a, b in begun(config.raw)}))
 
 
 def at(config, *names):
@@ -157,8 +175,8 @@ def note_running(config, now, sessions=None, loop=True):
     sessions = up_now() if sessions is None else sessions
     before = was_running(config) or {}
     want = {s for s in config.agents if config.session(s) in sessions} | set(before.get("agents") or [])
-    want = sorted(s for s in want if s in config.agents and s not in config.on_demand() and not stopped(config, s))
-    now_env = {k: os.environ[k] for k in ENV_KEPT if os.environ.get(k)}
+    want = sorted(s for s in want if s in config.agents and s not in config.for_one_job() and not stopped(config, s))
+    now_env = {k: os.environ[k] for k in env_kept(config) if os.environ.get(k)}
     new = {"agents": want, "boot": boot_id(), "env": now_env, "pid": os.getpid()}
     if loop and {k: before.get(k) for k in new} != new:
         repair.write_json(running_path(config), dict(new, since=now))
@@ -211,10 +229,23 @@ def monitor_down(config, now):
     import monitorwatch
     if not monitorwatch.running(config):
         return "its session is gone"
-    beat, _ = monitorwatch.heartbeat(config)
-    if beat is None or now - beat > monitorwatch.bound():
+    try:
+        beat, _ = monitorwatch.heartbeat(config)
+        late = beat is None or now - beat > monitorwatch.bound()
+    except Exception as problem:                  # what reads it (a repair may touch it) does not load
+        return "its heartbeat cannot be read (%s)" % type(problem).__name__
+    if late:
         return "it has no heartbeat"
     return None
+
+
+def lanes_now(config, now):
+    """What the monitor says of each agent's session, or {}: it says nothing now, or what reads it (a repair may touch it) does not load."""
+    try:
+        import fleetfresh
+        return fleetfresh.read_lanes(config, now) or {}
+    except Exception:
+        return {}
 
 
 def agent_down(config, stem, now):
@@ -228,12 +259,13 @@ def agent_down(config, stem, now):
         return "no claude runs in its session", False
     if state in (agentup.OTHER, agentup.STOPPED):
         return "no claude answers in its session", True
-    import fleetfresh
+    if not lanes_now(config, now):                # no monitor to say what it does, and all look silent
+        return None, False
     import fleetwatch
     import theloop
     import typist
-    if not fleetfresh.read_lanes(config, now) or typist.turn_state(config, stem, now) == "working":
-        return None, False                        # no monitor to say what it does, and all look silent; or it is at work
+    if typist.turn_state(config, stem, now) == "working":
+        return None, False
     if stem in fleetwatch.silent_agents(config, now):
         return "it does not answer", False
     if stem in (theloop.read_state(config).get("stopped_found") or {}):
@@ -273,13 +305,17 @@ def cause(target):
     return "restart:" + target
 
 
+class Busy(repair.Refused):
+    """What passes: somebody is at a session now, or nothing says what the agent does."""
+
+
 def judge(config, r, now):
     """Whether the request may be carried out now. Raises Refused saying why not. -> what is wrong with what it names."""
     target = r["target"]
     import typist
     if target not in SERVICES and target not in config.agents:
         raise repair.Refused("%r is neither an agent of factory.toml nor monitor, watcher or factory" % target)
-    if target in config.on_demand():
+    if target in config.for_one_job():
         raise repair.Refused("%s has no session of its own to start: the kit starts it for each job" % target)
     import together
     if (together.going(config) or together.read_state(config) is not None and watcher_on(config)) and was_running(config) is None and target not in ("monitor", repair.millwright(config)):
@@ -294,17 +330,22 @@ def judge(config, r, now):
         wrong = "asked for"
         theirs = in_use(config)
         if theirs:
-            raise repair.Refused(theirs)
+            raise Busy(theirs)
     elif target == "watcher":
         wrong = watcher_down(config, now) if watcher_on(config) else None
     elif target == "monitor":
         wrong = monitor_down(config, now) if config.monitor.get("enabled") else None
     else:
-        wrong, theirs = agent_down(config, target, now)
+        try:
+            wrong, theirs = agent_down(config, target, now)
+        except Exception as problem:              # what reads its turn does not load
+            raise Busy("%s is not down as far as can be told: %s: %s" % (target, type(problem).__name__, problem)) from None
         if theirs:
-            raise repair.Refused("something of the owner's is in %s's session: factory attach %s shows it" % (target, target))
+            raise Busy("something of the owner's is in %s's session: factory attach %s shows it" % (target, target))
         if wrong and typist.typing("tmux", "=" + config.session(target)):
-            raise repair.Refused("somebody is typing in %s's session" % target)
+            raise Busy("somebody is typing in %s's session" % target)
+    if not wrong and target in config.agents and config.monitor.get("enabled") and not lanes_now(config, now):
+        raise Busy("%s is not down as far as can be told: the monitor says nothing now" % target)
     if not wrong:
         raise repair.Refused("%s is not down: only what is down is started again" % target)
     if r.get("by") != "kit":                      # the kit's own starts of the millwright are counted by themselves
@@ -353,6 +394,9 @@ def finish(config, r, state, said, now):
     r["state"], r["said"], r["ended_at"] = state, said, now
     save(config, r)
     if r.get("by") == "kit":
+        if state == "failed" and r["target"] in config.agents and r["target"] != repair.millwright(config):       # keep_millwright tells of that one
+            repair.tell_owner(config, "start-failed-%s" % r["id"], "%s did not start" % r["target"], "%s. The kit was to start it: %s. "
+                              "It is still down: `factory up` starts it, and `factory repair status` says more." % (said, r["why"]))
         return ["%s: %s %s: %s" % (r["id"], r["target"], state, said)]
     repair.tell_millwright(config, "restart-%s" % r["id"], "Restart of %s: %s" % (r["target"], state),
                            "You asked for %s to be started again (%s). %s: %s.\n\nCheck it on the real factory. What brought it down "
@@ -414,15 +458,86 @@ def go_on_prompt(config, stem):
     check = next((i for i in picked if rec.orders[i].get("kind") == "phase"), None)       # its own ending, as theloop.resume_tells has it
     rest = [i for i in picked if i != check]
     if check:
-        import theloop
-        return " ".join(["Your session was started again by the kit. " + theloop.CHECK_LINE % (check, check, check)] + (
-            [GO_ON % (", ".join(rest), rest[0])] if rest else []))
+        try:
+            import theloop
+            return " ".join(["Your session was started again by the kit. " + theloop.CHECK_LINE % (check, check, check)] + (
+                [GO_ON % (", ".join(rest), rest[0])] if rest else []))
+        except Exception as problem:              # it does not load: told as any order is, and started
+            print("the words for %s's phase check cannot be read: %s" % (stem, problem), file=sys.stderr)
     return GO_ON % (", ".join(picked), picked[0]) if picked else None
+
+
+def cannot_start_again(config):
+    """Of a restart of the whole factory: (an agent at work now that could not be started again, why), or None. Nothing is ended for it."""
+    up = up_now()
+    for stem in config.agents:
+        lacks = no_environment(config, stem) if config.session(stem) in up and stem not in config.for_one_job() else None
+        if lacks:
+            return stem, lacks
+    return None
+
+
+BUILDS = "its environment is being built"
+UNREAD = "what its environment is cannot be read"
+NAMED_GONE = "no conda environment of that name, and factory.toml names it"
+
+
+def no_conda():
+    """Why no environment can be started at all, whoever built it, or None: factory-up's conda_sh, which it asks after the close."""
+    try:
+        p = subprocess.run(["conda", "info", "--base"], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as problem:
+        return "conda does not answer (%s), and every environment is started by it" % type(problem).__name__
+    if p.returncode or not os.path.isfile(os.path.join(p.stdout.strip(), "etc", "profile.d", "conda.sh")):
+        return "conda does not say where it is (%s), and every environment is started by it" % (
+            " ".join((p.stderr or p.stdout).split())[-300:] or "exit %d" % p.returncode)
+    return None
+
+
+def named_environment(env):
+    """Of an environment that factory.toml names: why no session can be started on it, or None. As factory-up has it, which looks after the close."""
+    try:
+        p = subprocess.run(["conda", "env", "list"], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as problem:
+        return "%s: conda does not say whether it is there (%s)" % (env, type(problem).__name__)
+    if p.returncode:
+        return "%s: conda does not say whether it is there (%s)" % (env, " ".join((p.stderr or p.stdout or "exit %d" % p.returncode).split())[-300:])
+    return None if env in [ln.split()[0] for ln in p.stdout.splitlines() if ln.strip()] else "%s: %s" % (env, NAMED_GONE)
+
+
+def no_environment(config, stem):
+    """v2.0.0 (part 2): why there is nothing to start an agent on, or None. What is lacking is built by a process of its own (BUILDS): a build
+    takes longer than a start may. What fails here is said of this agent alone: the others start."""
+    if stem not in config.agents:              # retired since it was asked for: factory-up says so
+        return None
+    env = config.agents[stem]["env"]
+    if env != "auto":
+        return None if env in ("", "-") else no_conda() or named_environment(env)
+    wrong = "bin/versions.py does not load"
+    try:
+        import versions
+        wrong = UNREAD
+        if versions.there_for(config, stem):
+            return no_conda()
+        versions.read_state(config)
+        wrong = "the building of its environment could not be begun"
+        return versions.begin(config) or BUILDS
+    except Exception as problem:
+        return "%s (%s: %s)" % (wrong, type(problem).__name__, problem)
+
+
+CLOSED = "the owner's factory down closed it"
+
+
+def owners_down(config, marks, target, why):
+    """Whether what was not started is so because the owner stopped it since marks were read, whichever step met it."""
+    mine = [target] if target in config.agents else []
+    return why == CLOSED or any(stopped(config, name) for name in [EVERYONE] + mine) or down_since(config, marks, EVERYONE, *mine)
 
 
 def start_agent(config, stem, marks, run=None):
     """-> None, or why it is not up. marks: `asked` as the restart began, so a down typed since ends this start too."""
-    why = halt.door(config)                       # a start for a job, as the door has it: nothing in a halt
+    why = halt.door(config) or no_environment(config, stem)          # a start for a job, as the door has it: nothing in a halt
     if why:
         return why
     prompt = go_on_prompt(config, stem)
@@ -433,7 +548,7 @@ def start_agent(config, stem, marks, run=None):
     code, said = (run or factory_up)(config, command[1:], env)
     if code == 3 and agentup.states().get(config.session(stem)) != agentup.CLAUDE:       # up already, or another start of it goes on
         return "another start of it had not ended after a minute, and no claude runs in its session: %s" % (said or "factory-up exit 3")
-    return None if code in (0, 3) else "the owner's factory down closed it" if code == 5 else said or "factory-up exit %d" % code
+    return None if code in (0, 3) else CLOSED if code == 5 else said or "factory-up exit %d" % code
 
 
 def wait_for(check, seconds=COMES_UP, every=LOOK_EVERY):
@@ -502,7 +617,7 @@ def after_repair(config, files):
             repair.write_json(repair.applying_path(config), dict(j, ran=sorted(up), boot=boot_id()))
         if stopped(config):                       # the rest is down: the owner's next start reads the new files
             up = {s for s in up if s == config.monitor["tmux_session"]}
-        if config.monitor.get("enabled") and config.monitor["tmux_session"] in up:         # it writes a reply by factory_mcp/letterfile.py
+        if config.monitor.get("enabled") and config.monitor["tmux_session"] in up and tops & {"bin", "monitor"}:
             wrong.append(("the monitor", restart_monitor(config)))
         if config.mcp["enabled"] and config.mcp["tmux_session"] in up and tops & {"bin", "factory_mcp"}:
             wrong.append(("the MCP server", restart_mcp(config, marks)))
@@ -548,29 +663,44 @@ def quiet(config):
     return under_way(config) is not None and not stopped(config)
 
 
-def begin(config, phase, agents, request=None, now=None):
-    j = {"phase": phase, "agents": sorted(agents), "asked": asked(config), "at": time.time() if now is None else now,
+def begin(config, phase, agents, request=None, now=None, marks=None):
+    """marks: `asked` as the request was looked at, where that was earlier: a down typed since ends the restart."""
+    j = {"phase": phase, "agents": sorted(agents), "asked": asked(config) if marks is None else marks, "at": time.time() if now is None else now,
          "request": request}
     repair.write_json(restart_path(config), j)
     return j
 
 
+def with_desk(config, lanes, now):
+    """The lanes, with the desk's: the monitor has none of it, and its Stop hook leaves no mark. Its one job types and prints all along, so a
+    pane that has printed nothing for a while is a turn that is over."""
+    import fleetwatch
+    import theloop
+    out = dict(lanes)
+    for stem, a in config.agents.items():
+        if a["type"] == "desk" and not out.get(stem):
+            t = fleetwatch.session_activity(config, stem)
+            if t is not None:
+                out[stem] = {"state": "idle" if now - t >= theloop.PANE_QUIET_SECONDS else "working", "last_call": t, "subs_running": 0, "pane": True}
+    return out
+
+
 def working_now(config):
     """-> (the agents in a turn, whether that could be read). With no monitor beating nobody can say whose turn is over: every
     agent that is up counts as in one."""
-    import fleetfresh
-    import fleetwatch
     now = time.time()
     try:
-        lanes = fleetfresh.read_lanes(config, now)
-    except Exception:
-        lanes = None
-    if lanes:                                     # one the monitor has no word of may be in its first turn: it counts as in one
-        lanes = fleetwatch.with_millwright_lanes(config, lanes, None, now)
-        found = halt.sessions(config, now, lanes)
-        return sorted(found["working"] + [s for s in found["idle"] if not fleetwatch.has_lane(lanes.get(s))
-                                          and (lanes.get(s) or {}).get("state") is None]), True
-    return sorted(s for s in config.agents if fleetfresh.is_running(config, s)), False
+        import fleetwatch
+        lanes = lanes_now(config, now)
+        if lanes:                                 # one the monitor has no word of may be in its first turn: it counts as in one
+            lanes = with_desk(config, fleetwatch.with_millwright_lanes(config, lanes, None, now), now)
+            found = halt.sessions(config, now, lanes)
+            return sorted(found["working"] + [s for s in found["idle"] if not fleetwatch.has_lane(lanes.get(s))
+                                              and (lanes.get(s) or {}).get("state") is None]), True
+    except Exception as problem:                  # what reads a turn (a repair may touch it) does not load
+        print("whose turn is over cannot be read: %s: %s" % (type(problem).__name__, problem), file=sys.stderr)
+    up = up_now()
+    return sorted(s for s in config.agents if config.session(s) in up), False
 
 
 LONG_TURN = "the watcher's turn did not end within %d minutes" % (TURN_SECONDS // 60)
@@ -643,7 +773,11 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep, j=None):
         how = settled(config, j, ended, working, turn, pause)
         if how:
             return over(config, how)
-        if j["phase"] == "settle":
+        if j["phase"] == "settle":                # looked at here alone: from the next step on, sessions may be ended already
+            stays = cannot_start_again(config) if ended() is None else None
+            if stays:
+                j["stays"] = list(stays)          # whole() has the request wait for it; on record with how it ended, or not at all
+                return over(config, ("failed", "nothing was ended, as %s could not be started again: %s" % stays), stays=list(stays))
             to("stop")
         if j["phase"] == "stop":
             how = ended()
@@ -651,11 +785,12 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep, j=None):
             if how == "held":                     # nothing is ended yet: after the resume the turns under way end first again
                 to("settle")
             if how or theirs:
-                return over(config, how or ("failed", theirs))
+                j["busy"] = None if how else theirs             # and whole() has one that waited for an environment go on waiting
+                return over(config, how or ("failed", theirs), busy=j["busy"])
             j["asked"] = marks = asked(config)    # an agent the owner stopped and started while the turns ended is started too
             j["mcp"] = config.mcp["tmux_session"] in fleetagent.tmux_sessions()
             up = up_now()                         # and one the owner started meanwhile, which is closed with the others
-            j["agents"] = sorted(set(j["agents"]) | {s for s in config.agents if config.session(s) in up and s not in config.on_demand()})
+            j["agents"] = sorted(set(j["agents"]) | {s for s in config.agents if config.session(s) in up and s not in config.for_one_job()})
             repair.write_json(restart_path(config), j)
             for r in requests(config):
                 if r["id"] == j.get("request") and r.get("by") != "kit":
@@ -667,6 +802,7 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep, j=None):
             j["left"].update({s: said for s in others & there})
             to("start")
     cut, left = j["cut"], j.get("left") or {}
+    builds, closed = [], []
     failed, first = ["%s: %s%s" % (s, NOT_ENDED, " (%s)" % said if said else "")
                      for s, said in sorted(left.items())], time.time()
     for stem in j["agents"]:
@@ -676,10 +812,18 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep, j=None):
         if stem not in config.agents or stem in left or stopped(config, stem):
             continue
         late = time.time() - first > WHOLE_SECONDS
+        if not late and not halt.door(config) and no_environment(config, stem):          # it is being built, or was tried and is tried again
+            builds.append(stem)
+            continue
         why = "not started: the starts before it took over %d minutes" % (WHOLE_SECONDS // 60) if late else \
             start_agent(config, stem, j["asked"], run)
-        if why:
+        if why and owners_down(config, j["asked"], stem, why):
+            closed.append(stem)
+        elif why:
             failed.append("%s: %s" % (stem, why))
+    for stem in builds:                           # started by a request of the kit's own once there is something to start it on
+        with contextlib.suppress(repair.Refused):
+            ask(config, stem, "its environment was being built as the factory was started again", by="kit")
     how = ended()
     if how:
         return over(config, how)
@@ -699,8 +843,8 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep, j=None):
             None if (watcher_beat(config) or 0) >= began else "it began no turn"))
         if why:
             failed.append("the watcher: %s" % why)
-    up = len(j["agents"]) - len([f for f in failed if f.split(":")[0] in j["agents"]])
-    said = "%d agent%s up" % (up, "" if up == 1 else "s")
+    up = len(j["agents"]) - len(builds) - len(closed) - len([f for f in failed if f.split(":")[0] in j["agents"]])
+    said = "%d agent%s up" % (up, "" if up == 1 else "s") + ("; %s once the environment for it is built" % ", ".join(builds) if builds else "")
     if cut:
         said += ("; still in a turn after %d minutes, and ended in it: %s" if j.get("read", True) else "; the monitor could not say "
                  "whose turn was over, so after %d minutes these were ended, in a turn or not: %s") % (
@@ -726,16 +870,48 @@ def held_up(config):
     return bool(halt.door(config) or stopped(config))
 
 
-def over(config, how):
+def over(config, how, **more):
     """One that was asked for stays on the record, with how it ended, until its request is finished (whole)."""
     if how == "held":
         return None
     j = under_way(config) or {}
     if j.get("request"):
-        repair.write_json(restart_path(config), dict(j, over=list(how)))
+        repair.write_json(restart_path(config), dict(j, over=list(how), **more))
     else:
         os.remove(restart_path(config))
     return how
+
+
+def look_again(config, r, why, now):
+    """Not a worker, and a build begun, at each turn of the watcher. -> lines."""
+    r["state"], r["next"] = "asked", now + LOOK_AGAIN
+    save(config, r)
+    return ["%s waits: %s" % (r["id"], why)]
+
+
+def wait_for_environment(config, r, stem, lacks, now):
+    """A request that waits for an agent's environment. The owner is told once: where the build failed or the record cannot be read, and where it is
+    not there after BUILD_LOOKS looks, as of a build that ends each time before it can say why; and once more where it is another agent's, or
+    another of these reasons. -> lines."""
+    kind = next((k for k in (UNREAD, NAMED_GONE, BUILDS) if k in lacks), "failed")
+    r["looks"] = r.get("looks", 0) + 1
+    told = r.setdefault("told", [])
+    if [stem, kind] not in told and (lacks != BUILDS or r["looks"] > BUILD_LOOKS):         # a build that failed is tried again by itself, every so often
+        if lacks.startswith(UNREAD):
+            more = "That record is yours to put right, or to put away: it is under the factory's tools folder, in versions/."
+        elif lacks.endswith(NAMED_GONE):
+            more = "Make that environment, or name another in factory.toml."
+        elif lacks != BUILDS:
+            more = "The kit goes on trying."
+        else:
+            more = "It was not there at %d looks, %d minutes apart. The last lines of versions/work.log, under the factory's tools folder, say how " \
+                "far it comes." % (r["looks"], LOOK_AGAIN // 60)
+        repair.tell_owner(config, "no-environment-%s-%d" % (r["id"], len(told) + 1), "%s has no environment to start on" % stem, "%s was to be started again (%s), "
+                          "and there is nothing to start %s on: %s.\n\n%s The kit starts %s once there is an environment." % (
+                              "The whole factory" if r["target"] == "factory" else stem, r["why"], stem, lacks, more,
+                              "the factory again" if r["target"] == "factory" else stem))
+        told.append([stem, kind])
+    return look_again(config, r, lacks, now)
 
 
 def do(config, r, now=None):
@@ -748,14 +924,22 @@ def do(config, r, now=None):
     try:
         judge(config, r, now)
     except repair.Refused as problem:
+        if isinstance(problem, Busy) and r.get("looks"):       # it waits for an environment, and the owner may have been told that it does
+            return look_again(config, r, str(problem), now)
         return finish(config, r, "refused", str(problem), now)
+    if target == "factory":                       # looked at before anybody waits for the turns to end
+        stem, lacks = cannot_start_again(config) or (None, None)
+    else:
+        stem, lacks = target, no_environment(config, target) if target in config.agents else None
+    if lacks:                                     # no session is ended for that, and no try is counted: started once there is something to start on
+        return wait_for_environment(config, r, stem, lacks, now)
     r["state"] = "doing"
     save(config, r)
     if r.get("by") != "kit" and target != "factory":       # that one counts once its sessions are ended (go_on)
         repair.note_try(config, "restart", [cause(target)], r["id"], now)
     if target == "factory":
         begin(config, "settle", (was_running(config) or {}).get("agents") or [
-            s for s in config.agents if config.session(s) in up_now() and s not in config.on_demand()], r["id"], now)
+            s for s in config.agents if config.session(s) in up_now() and s not in config.for_one_job()], r["id"], now, marks)
         return whole(config)
     if target == "watcher":
         wrong = restart_watcher(config, marks)
@@ -772,6 +956,8 @@ def do(config, r, now=None):
         r["state"] = "asked"
         save(config, r)
         return ["%s waits for the resume" % r["id"]]
+    if wrong and target != "monitor" and owners_down(config, marks, target, wrong):
+        return finish(config, r, "ended", CLOSED, time.time())
     return finish(config, r, "failed" if wrong else "done", wrong or "it is up again", time.time())
 
 
@@ -797,9 +983,20 @@ def whole(config):
     failed, lines = None, ["the factory was brought back: %s: %s" % tuple(got)]
     if mine:
         try:
-            lines = finish(config, mine[0], got[0], got[1], time.time())
+            now, lacks, busy = time.time(), (j or {}).get("stays"), (j or {}).get("busy") or got[1] == LONG_TURN and LONG_TURN
+            if lacks:
+                lines = wait_for_environment(config, mine[0], *lacks, now)
+            elif busy and mine[0].get("looks"):
+                lines = look_again(config, mine[0], busy, now)
+            else:
+                lines = finish(config, mine[0], got[0], got[1], now)
         except Exception as problem:              # off the record all the same: while it is on it, nobody works
             failed = problem
+    if (j or {}).get("phase") == "start" and got[0] in ("done", "failed"):       # one that waited for an environment is done with it
+        for r in requests(config):
+            if r["target"] == "factory" and r["state"] == "asked" and r["at"] <= j["at"]:
+                with contextlib.suppress(OSError):
+                    lines += finish(config, r, got[0], "the whole factory was started again meanwhile: %s" % got[1], time.time())
     with contextlib.suppress(FileNotFoundError):
         os.remove(restart_path(config))
     if failed:
@@ -821,7 +1018,8 @@ def pending(config, now=None):
             p.get("state") == "undo" or p.get("state") == "read" and not halted and not repair.half_installed(config)
             for p in repair.filed(config)):
         out.append("repairs")
-    if not halted and not installing and (quiet(config) or any(r["state"] in ("asked", "doing") for r in requests(config))):
+    if not halted and not installing and (quiet(config) or any(
+            r["state"] == "doing" or r["state"] == "asked" and (r.get("next") or 0) <= now for r in requests(config))):
         out.append("restarts")
     import together
     if not halted and not installing and together.waiting(config):
@@ -842,7 +1040,7 @@ def spawn(config, kind):
         if not got:
             return False
     log = at(config, "work.log")
-    env = {k: v for k, v in os.environ.items() if k not in ("TMUX", "TMUX_PANE", "CLAUDE_ARGS")}
+    env = {k: v for k, v in os.environ.items() if k not in ("TMUX", "TMUX_PANE", "CLAUDE_ARGS", "CLAUDECODE")}         # the last from tmux's server
     env["FACTORY_TOML"] = config.path
     with open(log, "a", encoding="utf-8") as h:
         subprocess.Popen([sys.executable, "-B", os.path.abspath(__file__), "work", kind], stdout=h, stderr=h,
@@ -954,7 +1152,7 @@ def work(config, kind):
             for r in requests(config):
                 if r["state"] == "doing" and not quiet(config):       # the machine stopped in the middle of it: asked again
                     r["state"] = "asked"
-                if r["state"] == "asked":
+                if r["state"] == "asked" and (r.get("next") or 0) <= time.time():
                     try:
                         out += do(config, r)
                     except Exception as problem:  # this one's: the others go on

@@ -94,7 +94,7 @@ carries a status:** the kit reads where an order stands only from the board.
 - **Fix anything,** a test or the code, since you would then be ruling on your own fix. A failure goes to the vault.
 - **Commission work.** You don't brief a trade and you send no orders.
 - **Change a requirement or the spec.** If a requirement can't be tested as written, tell the vault.
-- **Install anything:** an install is a run request for the owner.
+- **Install anything:** an install is a run request for the owner. A library is a letter to the planner.
 - **Fix the factory.** A fault in the hooks, the fence or the kit is an `issues` letter.
 
 ## What being a peer means

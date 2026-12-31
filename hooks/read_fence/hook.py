@@ -29,6 +29,8 @@ The dispatcher runs it after the write fence has allowed a Read, Grep, Glob, LS 
   path in one (INSPECTOR_OWN), but a listing (`ls`, LS, Glob), `git` that reads what changed and never the code
   (GIT_META, but `git log`'s flags that print a commit's content: PRINTS_CODE) and the kit's own `factory`; command text it cannot read that names a crew is refused. Its subagents read
   and run as before. What a script opens without naming it is not seen: its charter carries that part.
+- **The desk** (v2.0.0, part 5) reads no file, searches no folder and runs one command, `factory desk jobs | notice |
+  progress | idle`, as it stands: what it words comes from the kit, so no text in a document or a letter reaches it.
 - **No agent** reads the monitor's remembered devices, <tools_dir>/monitor/devices.json (v16.4, OWNER_FILE), nor its
   front door's secret, monitor.front_door_secret_file (v21.1, K1; <tools_dir>/monitor/front-door.key by default): not by
   a read tool, not a search of a folder that holds it, not a command whose text names it.
@@ -67,8 +69,10 @@ RULES = {
     "OWNER_FILE": "the monitor's remembered devices (<tools_dir>/monitor/devices.json), its front door's secret (monitor.front_door_secret_file) and the watcher's records (<tools_dir>/watch/) are the owner's: no agent reads them",
     "MILLWRIGHT_READS": "the millwright reads nothing under project.data_dir, no session transcript (~/.claude/projects/) and no secret (the never-served names): its charter's limits, held by the hook (v17.4; fence.millwright_read_limits = false turns it off)",
     "HANDOFF": "an agent's handoff note (<agent dir>/.factory/handoff.md) is its own: no other agent reads it",
+    "DESK": "the desk reads what `factory desk jobs` shows it and nothing else: no file, no folder, no other command (v2.0.0)",
     "INSPECTOR_OWN": "the inspector reads no repository's code or tests and runs nothing in one in its own session: its subagents do (v19.4)",
 }
+DESK_COMMANDS = ("jobs", "notice", "progress", "idle")
 HANDOFF_NOTE = os.path.join(".factory", "handoff.md")     # v16.7 (K3), as bin/fleetfresh.py writes it
 OWNER_FILES = ("monitor/devices.json", "watch/reads.jsonl", "watch/pokes.jsonl",      # below tools_dir (v16.4, v16.8)
                "watch/permission-refusals.jsonl", "watch/at-prompt.json",         # v18.5 (K4)
@@ -76,11 +80,20 @@ OWNER_FILES = ("monitor/devices.json", "watch/reads.jsonl", "watch/pokes.jsonl",
                "watch/config-fault",                                              # v21.5 (K4)
                "mcp/calls.jsonl", "mcp/secret.env", "mcp/server.log",             # v18.7 (K1.5, K3)
                "monitor/figures.json",
-               "monitor/front-door.key")                                         # v21.1 (K1), and wherever the setting puts it
+               "monitor/front-door.key",                                         # v21.1 (K1), and wherever the setting puts it
+               "tracker/tracker.key", "tracker/posts.json")                      # v2.0.0 (part 5, K1), the same
 OWNER_LINES = re.compile(r"lines-\d{4}-\d\d-\d\d\.log")    # v21.4 (K5): the watcher's printed lines, one file a day, in watch/
 # ... named, or their folder, in a text whose rest is worked out as it runs
 NAMES_LINES = re.compile(r"(?<![\w-])lines-(?=\d{4}-|(?:20\d{0,2})?(?:[$*?`\[]|\{\d))")      # in the text with its quotes out
 NAMES_WATCH = re.compile(r"/watch(?![\w.-])|(?<![\w.-])watch/|\b(?:cd|pushd)\s+[\"']?watch(?![\w.-])")
+# v2.0.0: the folder of the tracker's key, where a text goes on from the tools folder: a path that begins there (`tracker/x`,
+# `$D/tracker`), the word alone, or a text of its own put together with another
+LEADS_TO_TRACKER = re.compile(r"(?<![\w./-])(?:\./+)*tracker/|(?:\$\{?\w+\}?|[+`)%])\s*/+tracker(?![\w.-])")
+BARE_TRACKER = re.compile(r"(?<![\w./-])tracker(?![\w./-])")
+JOINS_TRACKER = re.compile(r"[,+]\s*(['\"])/*tracker/*\1|(['\"])/*tracker/*\2\s*[,+]")
+ENTERS = re.compile(r"(?<!\S)(?:cd|pushd|-C\S*|--directory|--chdir)(?![\w.-])")
+CLOSED = ("the command names, or takes in, a folder of the tracker's, where its key is: it is the owner's, and no agent "
+          "opens it")
 LETTER_READERS = {"cat", "head", "tail", "less", "more", "bat", "sed", "awk", "grep", "nl", "view"}   # print a file
 READS = os.path.join("watch", "reads.jsonl")      # v16.8 (K2): a letter's first read, by the agent whose mailbox holds it
 READ_TOOLS = ("Read", "Grep", "Glob", "LS", "Bash")
@@ -240,6 +253,23 @@ TRADE_READERS = frozenset(("cat", "head", "tail", "less", "more", "grep", "egrep
                            "strings", "base64", "file", "paste", "join", "fold", "fmt", "column", "bat", "view"))
 
 
+def works_out(command):
+    """v2.0.0 (part 5, K2): whether a shell would work out any of a command's text, or it holds what could hide that: outside
+    quotes a variable, a file name pattern, a comment, or a backslash but the one of an apostrophe, \\'; in double quotes a $,
+    a ` or a backslash; a quote that never closes."""
+    n, quote = 0, None
+    while n < len(command):
+        c = command[n]
+        if quote is None and c == "\\" and command[n + 1:n + 2] == "'":
+            n += 1
+        elif c in ("'", '"') and quote in (None, c):
+            quote = None if quote else c
+        elif quote is None and c in "*?[{~$`\\#" or quote == '"' and c in "$`\\":
+            return True
+        n += 1
+    return quote is not None
+
+
 class Unrecognised(Exception):
     """An option the allow-list does not hold."""
 
@@ -382,6 +412,7 @@ class Reader:
             door = os.path.realpath(config.at_root(door))
             if door not in self.owner_files:
                 self.owner_files.append(door)
+        self.tools, self.closed = tools, os.path.join(tools, "tracker")     # v2.0.0: closed whole, to every agent
         self.handoffs = sorted(os.path.join(os.path.realpath(config.at_root(a["dir"])), HANDOFF_NOTE)
                                for stem, a in config.agents.items() if stem != agent)
         self.inbox = os.path.realpath(os.path.join(config.correspondence, config.mailbox(agent)))
@@ -424,6 +455,9 @@ class Reader:
                 raise Refusal("OWNER_FILE", "%s is the watcher's own lines, an owner's record" % path)
             if content and recursive and (path == self.watch or under(self.watch, path)) and self.holds_lines():
                 raise Refusal("OWNER_FILE", "%s holds the watcher's own lines, an owner's record" % path)
+            if under(path, self.closed) or content and recursive and under(self.closed, path) and os.path.isdir(self.closed):
+                raise Refusal("OWNER_FILE", "%s %s %s, where the tracker's key is: it is the owner's" % (
+                    path, "is in" if under(path, self.closed) else "holds", self.closed))
             for owned in self.owner_files:             # v16.4: every agent, whatever its kind
                 if path == owned or (content and recursive and under(owned, path) and os.path.exists(owned)):
                     raise Refusal("OWNER_FILE", "%s %s %s, an owner's record" % (
@@ -559,6 +593,8 @@ class Reader:
             return
         if not isinstance(inp, dict):
             raise Refusal("FAIL_CLOSED", "tool_input of a %s call is not an object" % tool)
+        if self.kind == "desk" and tool != "Bash":
+            raise Refusal("DESK", "the desk opens no file and searches none: `factory desk jobs` shows it what there is to say")
         if tool == "Read":
             literal, real = self.resolve(inp.get("file_path"))
             self.judge_path(literal, real, recursive=False)
@@ -569,9 +605,12 @@ class Reader:
             literal, real = self.resolve(inp.get("path") or self.cwd)
             self.judge_path(literal, real, recursive=os.path.isdir(real))
         elif tool == "Glob":
+            pattern = inp.get("pattern")
+            base = inp.get("path") if isinstance(inp.get("path"), str) else ""
+            if isinstance(pattern, str) and self.names_closed("%s %s" % (pattern, os.path.join(base, pattern))):
+                raise Refusal("OWNER_FILE", CLOSED)
             if self.kind != "vault":       # a name in a listing is not the file's text
                 return  # a trade may see an overlay's name; only its text is refused
-            pattern = inp.get("pattern")
             if not isinstance(pattern, str) or not pattern:
                 raise Refusal("FAIL_CLOSED", "a Glob call carries no pattern")
             fixed = []
@@ -588,6 +627,8 @@ class Reader:
             self.judge_bash(inp["command"], scanner)
 
     def judge_bash(self, command, bs):
+        if self.names_closed(command):
+            raise Refusal("OWNER_FILE", CLOSED)
         try:
             scan = bs.scan_command(command, self.cwd, self.home, self.tmp)
         except bs.Unparsable as problem:
@@ -596,12 +637,25 @@ class Reader:
                               "transcript or a secret. Do not read it: report the fault as needing that read" % problem)
             if self.kind == "vault":
                 raise Refusal("VAULT_BASH", "the command text could not be read (%s)" % problem)
+            if self.kind == "desk":
+                raise Refusal("DESK", "the command text could not be read (%s)" % problem)
             if self.kind == "inspector" and self.own and any(c in command for c in self.crews):
                 raise Refusal("INSPECTOR_OWN", "the command text could not be read (%s) and names a repository in a "
                               "trade's crew: brief a subagent (test-runner, code-checker) instead" % problem)
             if any(os.path.basename(f) in command for f in self.owner_files) or self.near_watch(command):
                 raise Refusal("OWNER_FILE", "the command names an owner's record (the monitor's devices or its front "
                               "door's secret) and its text could not be read (%s)" % problem)
+            return
+        if self.names_closed(command, [seen.cwd for seen in scan.commands]):
+            raise Refusal("OWNER_FILE", CLOSED)
+        if self.kind == "desk":
+            for seen in scan.commands:
+                self.judge_desk_command(seen)
+            if works_out(command):
+                raise Refusal("DESK", "the shell would work part of this out: write the text in single quotes, with no $, ` or \\, and an apostrophe as '\\''")
+            # an unknown command's operands are "maybe_read": they are the words above, never opened
+            if scan.unresolved or any(a.operation != "maybe_read" for a in scan.accesses) or not scan.commands:
+                raise Refusal("DESK", "the desk runs `factory desk` alone: no redirection, no pipe to a file, nothing worked out")
             return
         if self.kind not in ("vault", "trade"):    # v16.4: the planner, the inspector, the millwright: only that file
             if self.kind == "inspector" and self.own:
@@ -628,6 +682,40 @@ class Reader:
             literal = os.path.normpath(access.path)
             self.judge_path(literal, os.path.realpath(literal), recursive, content)
         self.saw(scan, bs.brace_expand)
+
+    def names_closed(self, command, cwds=()):
+        """v2.0.0: whether a command's text names the tracker's folder (its key, its record) and the tools folder, however
+        the two are joined, or runs in it, or has a pattern that takes it in. Asked only where there is such a folder."""
+        if not os.path.isdir(self.closed):
+            return False
+        text = re.sub(r"[\"'\\]", "", command)
+        cwds = {os.path.realpath(c) for c in (self.cwd, *cwds) if c}
+        if any(under(c, self.closed) for c in cwds):
+            return True
+        inside = {c for c in cwds if under(c, self.tools)}
+        tools = r"(?<![\w.-])(?:%s)(?![\w.-])" % "|".join(map(re.escape, sorted(self.tools_names)))
+        for word in re.split(r"[\s=;|&()<>@,:]+", text):         # a path that leads there, from the tools folder or out of one in it
+            m = re.search(tools + r"(/.*)", word)
+            paths = [self.tools + m.group(1)] if m else [os.path.join(c, word) for c in inside] if word.startswith("../") else []
+            if any(under(os.path.normpath(path), self.closed) for path in paths):
+                return True
+        if re.search(tools + r"/+(?:[^\s/`]*\$[\w{(]|`\w)", text) or re.search(tools + r"/+[^\s\w./-]", text) and BARE_TRACKER.search(text):
+            return True                                          # `_tools/$d`, `echo tracker | xargs -I% cat _tools/%`
+        # the tools folder itself, not one in it: the rest of the text may go on from there
+        if self.tools in cwds or re.search(tools + r"/*(?![\w./-])", text):
+            if LEADS_TO_TRACKER.search(text) or BARE_TRACKER.search(text) and (
+                    ENTERS.search(text) or re.search(r"[$`]", text)) or JOINS_TRACKER.search(command):
+                return True
+        words = [w for w in re.split(r"[\s=;|&()<>@,]+", text) if re.search(r"[*?\[{]", w)]
+        paths = [os.path.join(self.tools, m.group(1)) for w in words for m in re.finditer(tools + r"/+(.*)", w)]
+        paths += [os.path.join(c, w) for w in words for c in inside]
+        whole = self.closed.split(os.sep)
+        for path in paths:
+            parts = os.path.normpath(re.sub(r"\{[^}]*\}?", "*", path)).split(os.sep)
+            parts = parts[:parts.index("**")] if "**" in parts else parts if len(parts) >= len(whole) else [""]
+            if all(fnmatch.fnmatchcase(f, part) for f, part in zip(whole, parts)):
+                return True
+        return False
 
     def near_watch(self, command, cwds=()):
         """Whether a command's text names the watcher's own files: a `lines-` file by its day, or watch/ with the tools
@@ -699,6 +787,15 @@ class Reader:
                               "(test-runner runs tests, code-checker reads code; method/inspection.md)" % (
                                   seen.name, "runs in" if where else "names", (where or named)[0]))
 
+    def judge_desk_command(self, seen):
+        """v2.0.0 (part 5, K2): `factory desk ...`, whole as it is written."""
+        if seen.word not in self.factory and seen.name not in self.factory or "/" in (seen.word or "") and seen.word not in self.factory:
+            raise Refusal("DESK", "`%s`: the desk runs `factory desk` and nothing else" % (seen.word or seen.name or "an assignment"))
+        if seen.args[:1] != ["desk"] or len(seen.args) < 2 or seen.args[1] not in DESK_COMMANDS:
+            raise Refusal("DESK", "`factory %s`: the desk runs `factory desk %s`" % (" ".join(seen.args[:2]), "`, `factory desk ".join(DESK_COMMANDS)))
+        if seen.assigned or seen.expanded:
+            raise Refusal("DESK", "a word of the command is worked out as it runs: write the text in single quotes, with no $, ` or \\, and an apostrophe as '\\''")
+
     def judge_vault_command(self, seen):
         name, args = seen.name, seen.args
         if not name:
@@ -736,6 +833,8 @@ class Reader:
         order a bare name or a path inside the mail folder. Nothing else of `factory`."""
         if seen.args[:1] == ["board"] and len(seen.args) > 1:
             return
+        if seen.args[:1] == ["desk"] and seen.args[1:2] in (["jobs"], ["took"], ["refuse"]):       # v2.0.0 (part 5, K4)
+            return
         if seen.args[:2] == ["spec", "apply"]:
             rest = [a for a in seen.args[2:] if a != "--dry-run"]
             if len(rest) != 1 or rest[0].startswith("-"):
@@ -748,8 +847,8 @@ class Reader:
                     raise Refusal("VAULT_BASH", "`factory spec apply %s`: a change order is in the mail folder" % name)
             return
         if seen.args[:2] != ["check", "vault"]:
-            raise Refusal("VAULT_BASH", "`factory %s`: the vault runs `factory check vault`, `factory board` and "
-                          "`factory spec apply`, and no other factory command" % " ".join(seen.args[:2]))
+            raise Refusal("VAULT_BASH", "`factory %s`: the vault runs `factory check vault`, `factory board`, "
+                          "`factory desk took` or `refuse`, and `factory spec apply`, and no other factory command" % " ".join(seen.args[:2]))
         if seen.args[2:] == ["--provisional"]:   # the rulings of 2026-12-08 (evening), 8: working-with-the-owner.md
             return                               # tells the vault to run it; each design session's list, read-only
         if "--provisional" in seen.args[2:]:     # the rulings of 2026-12-10 (5): fleetcheck takes it alone
