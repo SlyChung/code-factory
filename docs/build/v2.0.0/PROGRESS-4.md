@@ -53,3 +53,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   the places it stands in line for.
 - 2026-12-31, the twelfth review of K3 and K4: three findings, all fixed, three tests failing first: one line a pass goes to the inspector; an
   agent refused after it was told of a place is told again; a merge order's subagent is no report being ruled.
+- 2026-12-31, the thirteenth review of K3 and K4: two findings, both fixed, two tests failing first: starts asked for in one message have the
+  baseline and no more while the count cannot be read (each is kept beside the session's subagents until it starts); a subagent freed as silent
+  that goes on is counted again.

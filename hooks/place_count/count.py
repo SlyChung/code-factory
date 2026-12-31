@@ -150,8 +150,9 @@ def replay(config, now=None):
                 if r.get("id") == e.get("id"):
                     r.update({k: e[k] for k in ("agent", "order", "parent") if k in e})
         elif e.get("event") == "ended":
+            its = next((r for r in running if r.get("id") == e.get("id")), None)
             running = [r for r in running if r.get("id") != e.get("id")]
-            ended.append({k: e.get(k) for k in REMEMBERED})
+            ended.append(remembered(e, its, e.get("why"), e.get("t")))
         elif e.get("event") == "line":
             waiting = [c for c in e.get("waiting") or [] if isinstance(c, dict) and c.get("stem")]
     return {"running": running, "waiting": waiting, "ended": [e for e in ended if e["agent"]][-ENDED_KEPT:]}
@@ -242,6 +243,7 @@ def sweep(config, state, now):
             continue                              # it waits on a helper of its own that still runs
         if why:
             out.append(_end(state, e, why, now))
+    out += heard_again(state, now, silent)
     out += righted(state, now)
     out += [e for r in state["running"] if str(r.get("id")).startswith("start-") and r.get("order") is None and r.get("folder") and not r.get("sure")
             for e in [came_late(config, r, state["running"])] if e]
@@ -324,16 +326,43 @@ def righted(state, now):
     return out
 
 
+def remembered(e, its, why, now):
+    """What is kept of one that ended; of one freed as silent, its whole entry: it may go on yet (heard_again)."""
+    got = {k: e.get(k) for k in REMEMBERED}
+    return dict(got, silent=now, entry=dict(its)) if its and str(why or "").startswith("silent") else got
+
+
+def heard_again(state, now, silent):
+    """One freed as silent whose transcript goes on (a question was answered after an hour): nothing starts it again, so it is counted again
+    here. -> the events."""
+    out, last = [], {x.get("agent"): x for x in state["ended"]}
+    for agent, x in last.items():
+        if not x.get("entry") or any(ident(r) == agent for r in state["running"]):
+            continue
+        try:
+            said = os.path.getmtime(os.path.join(x["entry"].get("folder") or "", "agent-%s.jsonl" % agent))
+        except OSError:
+            continue
+        if said <= x["silent"]:
+            continue
+        e = x.pop("entry")
+        if gone(e, now, silent) is None:
+            rejoin(state["running"], agent).append(e)
+            out.append({"event": "taken", "id": e["id"], "stem": e["stem"], "order": e.get("order"), "entry": e})
+    return out
+
+
 def _end(state, e, why=None, now=None):
+    now = time.time() if now is None else now
     state["running"] = [r for r in state["running"] if r is not e]
     for r in state["running"]:                    # a helper left behind holds a place of its own
         if e.get("agent") and r.get("parent") == e["agent"]:
             r["parent"], r["above"] = e.get("parent"), (r.get("above") or []) + [e["agent"]]      # its again, if that one goes on (rejoin)
     if e.get("agent"):
-        state["ended"] = (state["ended"] + [{k: e.get(k) for k in REMEMBERED}])[-ENDED_KEPT:]
+        state["ended"] = (state["ended"] + [remembered(e, e, why, now)])[-ENDED_KEPT:]
     for r in state["running"]:                    # it goes on now: its silence is counted from here
         if e.get("parent") and r.get("agent") == e["parent"]:
-            r["woke"] = time.time() if now is None else now
+            r["woke"] = now
     return dict({"event": "ended", "id": e.get("id"), "agent": e.get("agent"), "stem": e["stem"], "order": e.get("order"), "type": e.get("type"), "name": e.get("name"),
                  "parent": e.get("parent")}, **({"why": why} if why else {}))
 
@@ -598,6 +627,35 @@ def ask(config, stem, payload, now):
         return by_baseline(config, stem, payload, now, problem, bool((st or {}).get("holding")))
 
 
+def let_start(new, now):
+    """The starts let through while the count cannot be read, this one among them, are kept beside the session's own subagents until Claude Code
+    has a file of theirs: several asked for in one message are asked about before any has started. -> (this one's file, those before it)."""
+    mark = os.path.join(new["folder"], "place-%s.json" % re.sub(r"[^\w.-]", "_", new["id"]))
+    try:
+        os.makedirs(new["folder"], exist_ok=True)
+        with open(mark, "w", encoding="utf-8") as h:
+            json.dump({"id": new["id"], "parent": new["parent"]}, h)
+        mine, calls, before = (os.stat(mark).st_mtime_ns, os.path.basename(mark)), set(), []
+        for name in os.listdir(new["folder"]):
+            path = os.path.join(new["folder"], name)
+            try:
+                if name.startswith("agent-") and name.endswith(".meta.json"):
+                    with open(path, encoding="utf-8") as h:
+                        calls.add(json.load(h).get("toolUseId"))
+                elif name.startswith("place-") and name.endswith(".json"):
+                    at = os.stat(path).st_mtime_ns
+                    if now - at / 1e9 > UNSTARTED_SECONDS:
+                        os.remove(path)
+                    elif (at, name) < mine:
+                        with open(path, encoding="utf-8") as h:
+                            before.append(json.load(h))
+            except (OSError, ValueError, AttributeError):
+                continue
+    except OSError as problem:
+        raise Unreadable("the start cannot be kept: %s" % problem)
+    return mark, [{"stem": "", "agent": None, "parent": b.get("parent")} for b in before if b.get("id") not in calls]
+
+
 def by_baseline(config, stem, payload, now, problem, holding=False):
     """The count cannot be read or written: the agent's own subagents, by its session's folder, up to its baseline; none more in a hold."""
     new = entry(payload, stem, now, [])
@@ -607,9 +665,15 @@ def by_baseline(config, stem, payload, now, problem, holding=False):
         if payload.get("tool_name") == "SendMessage" and not ended_in(new["folder"], str((payload.get("tool_input") or {}).get("to") or "")):
             return None                           # a letter to a session, or to a subagent that runs: no start
         running = from_folder(new["folder"], now, config.places["silent_minutes"])
+        mark, before = let_start(new, now)
+        running += before
         mine, then = load(running), load(running + [dict(new, stem="")])
         if then <= (mine if holding else max(mine, config.baseline(stem))):
             return None
+        try:
+            os.remove(mark)                       # refused: it holds nothing up
+        except OSError:
+            pass
         why = "the factory holds at its pace line" if holding else "%d of its own %d run" % (mine, config.baseline(stem))
     except Unreadable as more:
         why = str(more)
@@ -638,6 +702,9 @@ def follow(config, stem, payload, now):
             rejoin(state["running"], agent)
             events.append({"event": "started", "id": taken["id"], "agent": agent, "stem": stem, "order": taken["order"]})
         elif event == "SubagentStop" and agent:
+            for x in state["ended"]:              # one freed as silent has ended now
+                if x.get("agent") == agent:
+                    x.pop("entry", None)
             events += [_end(state, r, None, now) for r in state["running"] if r.get("agent") == agent]
         elif event in ("SessionStart", "SessionEnd"):
             here = session_process()

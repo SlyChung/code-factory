@@ -470,6 +470,46 @@ class TheLine(Factory):
         self.assertIn("in line", self.ask("weavers", "wo2"))
         self.assertEqual([(c["order"], c.get("told")) for c in count.read(self.config)["waiting"]], [("wo1", None), ("wo2", None)])
 
+    # the thirteenth review
+
+    def test_starts_asked_for_at_once_have_the_baseline_while_the_count_cannot_be_read(self):
+        self.settle(agents="places = 2")
+        self.watcher(9)
+        os.mkdir(os.path.join(self.floor, "subagents.lock"))
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            got = list(pool.map(lambda n: self.hook("builders", "PreToolUse", tool_name="Agent", tool_use_id="c%d" % n,
+                                                    tool_input={"description": "wo1", "subagent_type": "scout"}), range(4)))
+        self.assertEqual(sum(g is None for g in got), 2, got)
+        with open(os.path.join(self.files(), "agent-a1.meta.json"), "w") as h:
+            json.dump({"agentType": "scout", "toolUseId": "c%d" % got.index(None)}, h)
+        self.assertIn("2 of its own 2 run", self.ask("builders"), "one of them has started, and is counted once")
+
+    def test_one_silent_that_goes_on_is_counted_again(self):
+        self.watcher(1)
+        self.start("builders", "a1", "wo7")
+        path = os.path.join(self.files(), "agent-a1.jsonl")
+        with open(path, "w"):
+            pass
+        for by_log in (False, True):
+            old = time.time() - 3600
+            os.utime(path, (old, old))
+            state = count.read(self.config)
+            state["running"][0].update(since=old, woke=None)
+            count.write(self.config, state)
+            self.start("weavers", "b%d" % by_log, "wo8")
+            self.stop("weavers", "b%d" % by_log)
+            self.assertEqual(self.running(), 0)
+            if by_log:
+                os.remove(count.state_path(self.config))
+            os.utime(path, (time.time() + 1, time.time() + 1))
+            self.assertIn("REFUSED", self.ask("weavers"))
+            self.assertEqual([(r["agent"], r["order"]) for r in count.read(self.config)["running"]], [("a1", "wo7")])
+            self.hook("weavers", "SessionEnd")
+        self.stop("builders", "a1")
+        os.utime(path, (time.time() + 5, time.time() + 5))
+        self.start("weavers", "b9")
+        self.assertEqual(self.running(), 1, "it has ended")
+
     def test_a_hold_lets_a_parent_s_helper_run(self):
         """Its place is lent already, and without its helper the parent could not finish."""
         self.watcher(4)
@@ -801,6 +841,9 @@ class WhenItCannotBeRead(Factory):
         for to in ("a1", "inspector"):
             self.assertIsNone(send(to), "a letter")
         old = time.time() - 25 * 3600
+        for name in os.listdir(where):            # the helper let start above never came, a minute ago
+            if name.startswith("place-"):
+                os.utime(os.path.join(where, name), (old, old))
         with open(os.path.join(where, "agent-a1.jsonl"), "w"):
             pass
         os.utime(os.path.join(where, "agent-a1.jsonl"), (old, old))
