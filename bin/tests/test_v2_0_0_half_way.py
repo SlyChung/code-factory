@@ -275,9 +275,10 @@ class HalfWay(R.Base):
         self.assertIn("cannot be read", restarts.start_agent(config, "builders", ""))
         ran = []
         restarts.ask(config, "builders", "it hangs", by="wright")
-        with mock.patch.object(restarts, "factory_up", lambda *a, **k: ran.append(a) or (0, "")):
+        with mock.patch.object(restarts, "factory_up", lambda *a, **k: ran.append(a) or (0, "")), mock.patch.object(repair, "tell_owner") as told:
             self.assertIn("waits: what its environment is cannot be read", restarts.do(config, restarts.requests(config)[0])[0])
         self.assertEqual(ran, [], "the session there is not ended")
+        self.assertIn("yours to put right", told.call_args.args[3])
 
     def test_an_order_under_way_ends_on_the_environment_it_began_on(self):
         import fleetfresh

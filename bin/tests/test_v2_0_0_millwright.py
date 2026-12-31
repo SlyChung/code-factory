@@ -743,6 +743,8 @@ class TheReport(R.Base):
         for name, passes in (("bin/tests/rows.json", False), ("bin/tests/test_x.py", False)):
             said = self.refusal("--- /dev/null\n+++ b/%s\n@@ -0,0 +1,4 @@\n%s" % (name, rows))
             self.assertEqual(said, None if passes else "it holds rows of data")
+        rows = "\n".join('+["Someone %d", "1971-03-01", "Leeds", 41],' % n for n in range(4))
+        self.assertEqual(self.refusal("--- /dev/null\n+++ b/bin/tests/rows.json\t2026-12-31 10:00:00 +0000\n@@ -0,0 +1,4 @@\n" + rows), "it holds rows of data")
         for name, line in (("monitor/static/app.css", "+  color: rgba(1,2,3,.%d);"), ("bin/toy", "+    call(%d, a, b, c)"), ("bin/toy.py", "+             %d, a, b, c,")):
             self.assertIsNone(self.refusal("--- a/%s\n+++ b/%s\n@@ -0,0 +1,4 @@\n%s" % (name, name, "\n".join(line % n for n in range(1, 5)))), name)
         for said in ('+    x = "</div><b>/<i>"', '+    host = "127.0.0.1"', "+    path = '~/.claude/settings.json'"):
@@ -761,11 +763,18 @@ class TheReport(R.Base):
         import versions
         with mock.patch.object(versions, "in_use", lambda c: {"own": {"quillwort-gears": "store"}}):
             self.assertIn("library", self.refusal("the change to quillwort-gears 0.3.0 waits") or "")
-        import board
-        asked = mock.Mock(orders={"wo7": {"kind": "version", "change": {"libraries": {"quillwort-gears": "0.1.0"}, "space": "store"}}})
-        with mock.patch.object(board, "exists", lambda v: True), mock.patch.object(board, "load", lambda v: asked):
-            self.assertIn("library", self.refusal("the change to quillwort-gears 0.1.0 waits") or "", "not built yet")
-        with mock.patch.object(versions, "in_use", side_effect=ValueError("no list")), self.assertRaises(kitreport.CannotTell):
+        orders = os.path.join(self.config().vault_dir, "Board", "record", "orders")
+        os.makedirs(orders, exist_ok=True)
+        with open(os.path.join(orders, "a.json"), "w") as h:
+            json.dump({"kind": "version", "change": {"libraries": {"quillwort-gears": "0.1.0"}, "space": "store"}}, h)
+        with open(os.path.join(orders, "b.json"), "w") as h:
+            h.write("{")
+        for more in ({}, {"side_effect": ValueError("damaged")}):
+            with mock.patch.object(versions, "in_use", **more or {"wraps": versions.in_use}):
+                self.assertIn("library", self.refusal("the change to quillwort-gears 0.1.0 waits") or "", "not built yet, and one order is damaged")
+                self.assertIsNone(self.refusal("versions.py stops at a damaged record"))
+        with mock.patch.object(versions, "in_use", side_effect=ValueError("no list")), mock.patch.object(versions, "read_list", side_effect=ValueError("no list")), \
+                self.assertRaises(kitreport.CannotTell):
             self.refusal("bin/toy.py answers 41")
 
     def test_no_key_and_nothing_while_the_factory_s_own_scan_cannot_be_loaded(self):

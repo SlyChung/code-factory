@@ -166,3 +166,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31 part 6, K1: the merge's sixth review, 6 findings. `watcher.env` of the fifth is out again: a password in one more place was four of the six, and pip's own settings file does
   it (a limit in OPEN Q45). An agent whose record of versions cannot be read waits, its session open. The rest are limits of a scan that reads text: the second reader is now told
   to look for what the public may not see.
+- 2026-12-31 part 6, K1: the merge's seventh review, 4 findings, all fixed, each with its test: a restart of the whole factory ends nothing while an agent at work could not be started
+  again; the owner is told when a record is theirs to put right; a damaged board or record of versions holds no report back, and the status says why one waits; a
+  data file is known by its name though a diff puts the time after it.

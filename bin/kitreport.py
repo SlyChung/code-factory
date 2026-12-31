@@ -10,6 +10,7 @@ kit itself uses names nobody, so it passes.
 A report is kept first (<tools_dir>/repair/reports/<key>.json) and sent after, by the kit's worker (`send`), once: bin/tracker.py
 posts one notice a key. With no tracker, or one that does not answer, it waits there, and `factory repair status` says so.
 """
+import glob
 import ipaddress
 import json
 import os
@@ -43,6 +44,27 @@ UNLESS_THE_KITS = (
 IPV6 = re.compile(r"(?<![\w:.])[0-9A-Fa-f:]*:[0-9A-Fa-f:]*:[0-9A-Fa-f:.]*")
 
 
+def own_libraries(config):
+    """The project's own libraries, built from a space and named as it likes: those in use, and those asked for, made or not. What cannot be read is
+    passed over where the rest can say it: the damage may be the very fault a report tells."""
+    import versions
+    try:
+        own = list(versions.in_use(config)["own"])
+    except Exception:
+        try:
+            own = list(versions.read_list(versions.list_path(config))["own"])
+        except Exception as problem:
+            raise CannotTell("the project's list of versions cannot be read (%s)" % type(problem).__name__) from None
+    for path in glob.glob(os.path.join(glob.escape(config.vault_dir), "Board", "record", "orders", "*.json")):
+        try:
+            with open(path, encoding="utf-8") as h:
+                change = json.load(h).get("change")
+            own += list(change["libraries"]) if change and change.get("space") else []
+        except (OSError, ValueError, AttributeError, KeyError, TypeError):
+            continue
+    return own
+
+
 def names(config):
     """{a word that would name this factory: what it is}."""
     out = {}
@@ -65,16 +87,8 @@ def names(config):
     for name, s in config.spaces.items():         # v2.0.0 (part 2): a space's name is the project's own, and need not be its folder's
         for word in (name, os.path.basename(os.path.normpath(s["dir"]))):
             out.setdefault(word.lower(), "a space's name")
-    try:
-        import board
-        import versions
-        own = list(versions.in_use(config)["own"])       # built from a space, and named as the project likes; and those asked for, made or not
-        for o in board.load(config.vault_dir).orders.values() if board.exists(config.vault_dir) else ():
-            own += list((o.get("change") or {}).get("libraries") or ()) if (o.get("change") or {}).get("space") else []
-        for name in own:
-            out.setdefault(name.lower(), "a library of the project's own")
-    except Exception as problem:
-        raise CannotTell("the project's own libraries cannot be read (%s)" % type(problem).__name__) from None
+    for name in own_libraries(config):
+        out.setdefault(name.lower(), "a library of the project's own")
     try:
         import spaces
         for repo, _ in spaces.unlisted(config):
@@ -156,7 +170,7 @@ def no_code(lines, said):
     out, code = [], False
     for ln, words in zip(lines, said):
         if ln.startswith("+++ "):
-            code = not ln.endswith(DATA)
+            code = not ln.split("\t")[0].rstrip().endswith(DATA)         # diff -u puts the time after a tab
         elif code and ln[:1] not in ("+", "-", " ", "@", "\\", ""):       # past the diff
             code = False
         out.append("" if code and re.search(r"[()\[\]{}=]|,\s*$", words) else words)
@@ -349,6 +363,6 @@ def due(config, now=None):
 
 def status_lines(config):
     left = [r for r in kept(config) if r.get("state") != "sent"]
-    waits = [r["key"] for r in left if r.get("state") == "waiting"]
-    return (["reports to kit development waiting for the tracker: %s" % ", ".join(waits)] if waits else []) + [
+    waits = ["%s (%s)" % (r["key"], r.get("why") or "for the tracker") for r in left if r.get("state") == "waiting"]
+    return (["reports to kit development that wait: %s" % ", ".join(waits)] if waits else []) + [
         "the report %s does not go to kit development: %s" % (r["key"], r.get("why")) for r in left if r.get("state") == "held"]

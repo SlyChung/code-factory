@@ -81,6 +81,11 @@ class TheWhole(R.Base):
                 with mock.patch.object(fleetfresh, "no_environment", lambda c, s, *a: there.get(s)):
                     restarts.begin(config, "settle", ["wright", "builders", "readers"])
                     got = self.go(w)
+                    self.assertEqual((got[0], w.said()), ("failed", []), "it works on: nothing is ended")
+                    self.assertIn("nothing was ended, as builders could not be started again", got[1])
+                    w.up.clear()                                 # but after the machine's start
+                    restarts.begin(config, "start", ["wright", "builders", "readers"])
+                    got = self.go(w)
                     self.assertEqual(got[0], "done")
                     self.assertIn("2 agents up; builders once the environment for it is built", got[1])
                     r = restarts.requests(config)[-1]

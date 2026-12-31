@@ -404,6 +404,9 @@ def go_on_prompt(config, stem):
     return GO_ON % (", ".join(picked), picked[0]) if picked else None
 
 
+UNREAD = "what its environment is cannot be read"
+
+
 def no_environment(config, stem):
     """v2.0.0 (part 2): why there is nothing to start an agent on, or None. What is lacking is built by a process of its own (fleetfresh.BUILDS): a build
     takes longer than a start may."""
@@ -411,7 +414,7 @@ def no_environment(config, stem):
     try:
         return fleetfresh.no_environment(config, stem)
     except Exception as problem:                  # of this agent alone: the others start
-        return "what its environment is cannot be read (%s: %s)" % (type(problem).__name__, problem)
+        return "%s (%s: %s)" % (UNREAD, type(problem).__name__, problem)
 
 
 def start_agent(config, stem, marks, run=None):
@@ -642,6 +645,11 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep, j=None):
         if j["phase"] == "stop":
             how = ended()
             theirs = in_use(config)               # looked at again: the turns took up to settle_minutes to end
+            for stem in [s for s in j["agents"] if not how and not theirs and s in config.agents and config.session(s) in up_now()]:
+                lacks = no_environment(config, stem)
+                if lacks:                         # it works on, and could not be started again
+                    theirs = "nothing was ended, as %s could not be started again: %s" % (stem, lacks)
+                    break
             if how == "held":                     # nothing is ended yet: after the resume the turns under way end first again
                 to("settle")
             if how or theirs:
@@ -755,8 +763,9 @@ def do(config, r, now=None):
     if lacks:                                     # its session is not ended for that, and no try is counted: started once there is something to start on
         if lacks != fleetfresh.BUILDS and not r.get("told"):         # a build that failed is tried again by itself, every so often
             repair.tell_owner(config, "no-environment-%s" % r["id"], "%s has no environment to start on" % target, "%s was to be started again (%s), "
-                              "and there is nothing to start it on: %s.\n\nThe kit goes on trying to build it, and starts %s once it is there." % (
-                                  target, r["why"], lacks, target))
+                              "and there is nothing to start it on: %s.\n\n%s The kit starts %s once there is an environment." % (
+                                  target, r["why"], lacks, "That record is yours to put right, or to put away: it is under the factory's tools "
+                                  "folder, in versions/." if lacks.startswith(UNREAD) else "The kit goes on trying to build it.", target))
             r["told"] = True
             save(config, r)
         return ["%s waits: %s" % (r["id"], lacks)]
