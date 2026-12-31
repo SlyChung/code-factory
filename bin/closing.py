@@ -424,9 +424,9 @@ def refusal(config, rec, stem, o, now=None):
 
 
 def demand(config, rec):
-    """K2: the extra places must-finish work could fill now, or None when no open phase has lists (nothing caps them): for
+    """K2: the places past the baselines that must-finish work could fill now, or None when no open phase has lists (nothing caps them): for
     each room its goal work ready, one to a repository, beside all it has in hand (a punch-list order in work keeps its place),
-    less the one that needs no extra place; and the items of a phase check still to run."""
+    less its baseline; and the items of a phase check still to run."""
     st = of(rec)
     if not any(is_live(st.phases[n]) for n in st.on) and not any(st.left_over(t) and not st.done(t) for t in rec.tasks):
         return None
@@ -437,11 +437,11 @@ def demand(config, rec):
         for o in left:
             if places.clash(rec, o, places.in_work(rec, t) + ready) is None:
                 ready.append(places.begun(config, rec, o))
-        total += max(0, len(places.in_work(rec, t)) + len(ready) - 1)
+        total += max(0, places.load(config, rec, t) + len(ready) - (config.baseline(t) if places.enabled(config) else 1))
     for n in st.on:
         c = st.phases[n].get("check") or {}
         if is_live(st.phases[n]) and c.get("state") == "open":
-            total += max(0, len(next_items(c)) - 1)
+            total += max(0, len(next_items(c)) - (sum(config.baseline(s) for s in places.inspectors(config)) if places.enabled(config) else 1))
     return total
 
 
@@ -1278,14 +1278,12 @@ def next_items(c):
 
 
 def at_once(config, rec, now=None):
-    """How many items run side by side: the inspector's own place and the extra places nobody fills, within what one session
+    """How many items run side by side: the inspection's places and those nobody needs, within what one session
     may run."""
     import places
-    most = places.rulings_cap(config)[0]
     if not places.enabled(config):
         return 1
-    sh = places.share(config, rec, now=now)
-    return max(1, min(most, 1 + sh["places"] - sh["rooms_used"]))
+    return max(1, min(places.rulings_cap(config, now)[0], sum(places.inspection_has(config, rec, s, now=now) for s in places.inspectors(config))))
 
 
 def strongest(config):

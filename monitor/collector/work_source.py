@@ -1191,7 +1191,7 @@ class WorkSource:
         return now, (200, fold(doc))
 
     def places(self, rec, now):
-        """v21 (K5): the extra places now (places.lanes_view: allowed, in use, the landing that set them, each agent's
+        """v21 (K5): the places now (places.lanes_view: allowed, in use, the landing that set them, each agent's
         orders in work), for Lanes; and the capacity record over the last CAPACITY_DAYS, by the hour (the most allowed
         and the most used in each hour, and how often agents sat idle with work on their list), for Efficiency."""
         try:

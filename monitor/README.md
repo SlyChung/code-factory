@@ -385,9 +385,9 @@ codes void the code outstanding.
 
 ## Places (v21.7, `GET /api/places`)
 
-The tab after Lanes: how many places are open, who holds each and on which order, which are lent to the inspector, which
-could be filled now, and the last 24 hours or 14 days. Purple is working, a purple outline is lent, and red stripes are a
-place that has stood empty 10 minutes with an order ready for it. `tools/places_sample.py --write` writes its sample.
+The tab after Lanes: how many places are open, each running subagent with its order, whose places are lent, who waits in line, and
+the last 24 hours or 14 days. A place is one running subagent. Purple is one on its room's own place, a purple outline a borrowed
+one, a dashed square one kept for the next in line. `tools/places_sample.py --write` writes its sample.
 
 ## Behind your sign-in proxy (v21.1)
 

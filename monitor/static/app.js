@@ -703,7 +703,7 @@
     l.halt = el("p", "lanes-halt");      // V20 (H5): "Halted by the owner since <time>", with the reason
     l.halt.hidden = true;
     attr(l.halt, "role", "status");
-    l.places = el("a", "lanes-places");  // v21 (K5): the extra places, in use, and the landing that set them
+    l.places = el("a", "lanes-places");  // v21 (K5): the places, in use, and the landing that set them
     attr(l.places, "href", "#/places");  // v21.7: opens the Places screen
     l.places.hidden = true;
     append(body, [l.halt, hd, l.places, l.attn, l.host]);

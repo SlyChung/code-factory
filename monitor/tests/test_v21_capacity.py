@@ -89,14 +89,16 @@ class TheExport(unittest.TestCase):
 class TheWorkDocument(unittest.TestCase):
     def test_places_and_capacity_by_the_hour(self):
         sys.path.insert(0, os.path.join(os.path.dirname(REPO), "bin", "tests"))
+        import factory_config
         import work_source
         d = tempfile.mkdtemp(prefix="fm-v21w-")
 
         class Config:
-            board = {"extra_places_max": 2}
+            board, places = {}, dict(factory_config.DEFAULTS["places"], most=2)
+            baseline = factory_config.Config.baseline
             gate = {"threshold": 87, "meter_file": os.path.join(d, "meter.json")}
             agents = {"builders": {"type": "room"}}
-            vault_dir = d
+            vault_dir, layout = d, {"tools_dir": d}
 
             def at_root(self, p):
                 return os.path.join(d, p)

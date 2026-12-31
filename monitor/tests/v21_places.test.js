@@ -1,4 +1,4 @@
-// v21 (K5): Lanes shows each agent's orders in work and the extra places with the landing that set them; Efficiency
+// v21 (K5): Lanes shows each agent's orders in work and the places with the landing that set them; Efficiency
 // draws places allowed against places used, each release marked, and says what held the factory back.
 'use strict';
 const test = require('node:test');
@@ -7,7 +7,7 @@ const W = require('../static/work-logic.js');
 const O1 = 'wo-' + 1, O2 = 'wo-' + 2;     // built: no concrete order number in a fixture
 const E = require('../static/efficiency-logic.js');
 
-const doc = { places: { max: 3, places: 2, used: 1, inspector: 1, landing: { landing: 54.2, ceiling: 87 },
+const doc = { places: { max: 3, places: 2, used: 1, borrowed: 1, in_line: 2, landing: { landing: 54.2, ceiling: 87 },
   agents: { builders: [{ order: O1, status: 'picked', repo: 'store' }, { order: O2, status: 'reported', repo: 'gauge' }] } },
   agents: [{ name: 'builders', jobs: [{ order: O1, status: 'picked' }] }] };
 
@@ -20,9 +20,9 @@ test('Lanes: every order in work, with its repository', () => {
 });
 
 test('Lanes: the places line', () => {
-  assert.equal(W.placesLine(doc), 'Extra places 2 of 3 · 1 in use (1 for verdicts) · the week lands at 54.2 of 87');
+  assert.equal(W.placesLine(doc), 'Places 2, 3 at most · 1 in use · 1 borrowed · 2 in line · the week lands at 54.2 of 87');
   assert.equal(W.placesLine({ places: { max: 2, places: 0, used: 0, landing: { why: 'no weekly reading' } } }),
-    'Extra places 0 of 2 · 0 in use · no weekly reading');
+    'Places 0, 2 at most · 0 in use · no weekly reading');
   assert.equal(W.placesLine({ places: { max: 0 } }), null);
   assert.equal(W.placesLine({}), null);
 });
@@ -36,6 +36,6 @@ test('Efficiency: allowed against used, a release marked, and a day of places wi
   assert.equal(c.points.length, 25);
   assert.deepEqual(c.marks.map((m) => m.release), ['v21']);
   assert.equal(c.top, 3);
-  assert.equal(c.text, 'Extra places allowed in 25 hours of 25 hours. The limit held work back in 1 hour; a lack of work left places unused in 24 hours.');
+  assert.equal(c.text, 'Places allowed in 25 hours of 25 hours. The limit held work back in 1 hour; a lack of work left places unused in 24 hours.');
   assert.deepEqual(E.capacity({}).points, []);
 });

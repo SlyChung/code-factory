@@ -1,4 +1,4 @@
-// v21.2 (K1, K3): Lanes shows the places lent and the reports queued beside the places, and each idle agent's reason;
+// v21.2 (K1, K3): Lanes shows the places borrowed and the reports queued beside the places, and each idle agent's reason;
 // Efficiency draws the hours in each idle class, an hour before v21.2 not measured; Health makes a report waiting past
 // the verdict wait a red item; the Board shows each ready order's score.
 'use strict';
@@ -8,12 +8,12 @@ const W = require('../static/work-logic.js');
 const E = require('../static/efficiency-logic.js');
 const O1 = 'wo-' + 1, O2 = 'wo-' + 2;     // built: no concrete order number in a fixture
 
-test('Lanes: the places lent and the reports queued, beside the places', () => {
-  const p = { max: 3, places: 2, used: 1, inspector: 0, lent: 2, queued: 1, landing: { landing: 54.2, ceiling: 87 } };
+test('Lanes: the places borrowed and the reports queued, beside the places', () => {
+  const p = { max: 3, places: 2, used: 1, borrowed: 2, in_line: 0, queued: 1, landing: { landing: 54.2, ceiling: 87 } };
   assert.equal(W.placesLine({ places: p }),
-    'Extra places 2 of 3 · 1 in use · 2 lent to the inspector · 1 report queued · the week lands at 54.2 of 87');
-  assert.equal(W.placesLine({ places: Object.assign({}, p, { queued: 0, lent: 0 }) }),
-    'Extra places 2 of 3 · 1 in use · 0 lent to the inspector · the week lands at 54.2 of 87');
+    'Places 2, 3 at most · 1 in use · 2 borrowed · 1 report queued · the week lands at 54.2 of 87');
+  assert.equal(W.placesLine({ places: Object.assign({}, p, { queued: 0, borrowed: 0 }) }),
+    'Places 2, 3 at most · 1 in use · the week lands at 54.2 of 87');
 });
 
 test("Lanes: an idle room's reason in words", () => {

@@ -228,7 +228,7 @@
     }).filter(function (m) { return m.t >= t0 && m.t <= t1; });
     var n = function (k) { return k + (k === 1 ? " hour" : " hours"); };
     return { points: points, marks: marks, top: top,
-      text: "Extra places allowed in " + n(allowedHours) + " of " + n(points.length) + ". The limit held work back in " +
+      text: "Places allowed in " + n(allowedHours) + " of " + n(points.length) + ". The limit held work back in " +
         n(limit) + "; a lack of work left places unused in " + n(nowork) + ".", idle: idleClasses(hours, x) };
   }
   // v21.2 (K3): the room-hours in each idle class, an hour a point; an hour whose lines predate v21.2 is not measured

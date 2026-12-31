@@ -1,57 +1,147 @@
 {
- "behind": null,
- "ceiling": 8,
+ "agents": [
+  {
+   "agent": "dyers",
+   "baseline": 1,
+   "borrowed": 0,
+   "inspection": false,
+   "own": 1,
+   "picked": [],
+   "rows": [
+    {
+     "helper": false,
+     "order": "wo44",
+     "repo": "heddle_lib",
+     "since": 1797966152.0,
+     "task": "p1-t1844-builders",
+     "type": "builder",
+     "waits": false
+    }
+   ],
+   "waiting": [
+    {
+     "order": "wo44",
+     "since": 1797966332.0,
+     "task": "p1-t1844-builders",
+     "told": null
+    }
+   ]
+  },
+  {
+   "agent": "spinners",
+   "baseline": 1,
+   "borrowed": 0,
+   "inspection": false,
+   "own": 0,
+   "picked": [
+    {
+     "order": "wo45",
+     "task": "p1-t1845-builders"
+    }
+   ],
+   "rows": [],
+   "waiting": []
+  },
+  {
+   "agent": "weavers",
+   "baseline": 1,
+   "borrowed": 2,
+   "inspection": false,
+   "own": 1,
+   "picked": [],
+   "rows": [
+    {
+     "helper": false,
+     "order": "wo41",
+     "repo": "shuttle_lib",
+     "since": 1797965312.0,
+     "task": "p1-t1841-builders",
+     "type": "builder",
+     "waits": true
+    },
+    {
+     "helper": false,
+     "order": "wo43",
+     "repo": "reed_lib",
+     "since": 1797965792.0,
+     "task": "p1-t1843-builders",
+     "type": "builder",
+     "waits": false
+    },
+    {
+     "helper": true,
+     "order": "wo41",
+     "repo": "shuttle_lib",
+     "since": 1797966392.0,
+     "task": "p1-t1841-builders",
+     "type": "scout",
+     "waits": false
+    },
+    {
+     "helper": false,
+     "order": "wo43",
+     "repo": "reed_lib",
+     "since": 1797966512.0,
+     "task": "p1-t1843-builders",
+     "type": "reviewer",
+     "waits": false
+    }
+   ],
+   "waiting": []
+  },
+  {
+   "agent": "inspector",
+   "baseline": 2,
+   "borrowed": 0,
+   "inspection": true,
+   "own": 2,
+   "picked": [],
+   "rows": [
+    {
+     "helper": false,
+     "order": "wo42",
+     "repo": "warp_lib",
+     "since": 1797966272.0,
+     "task": "p1-t1842-builders",
+     "type": "order-inspector",
+     "waits": false
+    },
+    {
+     "helper": false,
+     "order": "wo42",
+     "repo": "warp_lib",
+     "since": 1797966452.0,
+     "task": "p1-t1842-builders",
+     "type": "code-checker",
+     "waits": false
+    }
+   ],
+   "waiting": []
+  }
+ ],
  "counts": {
-  "could": 4,
-  "could_since": 1797962012.0,
-  "could_stripe": true,
-  "extra": 8,
-  "free": 8,
-  "free_extra": 3,
-  "free_own": 5,
-  "lent": 1,
-  "open": 14,
-  "own": 6,
-  "working": 1,
-  "working_agents": [
-   "weavers"
-  ]
+  "baseline": 8,
+  "borrowed": 2,
+  "free": 3,
+  "in_line": 1,
+  "kept": 1,
+  "lent": 0,
+  "open": 10,
+  "own": 4,
+  "running": 6,
+  "waiting_since": 1797966332.0
  },
  "folded": {
   "agents": [
    "carders",
-   "dyers",
    "finishers",
-   "fullers",
-   "spinners"
+   "fullers"
   ],
-  "free": 5
+  "places": 3
  },
  "holding": false,
- "inspector": {
-  "cap": 4,
-  "limit": 4,
-  "longest_since": 1797965912.0,
-  "names": [
-   "inspector"
-  ],
-  "queue": [],
-  "ruling": 1,
-  "slots": [
-   {
-    "agent": "weavers",
-    "mark": 1,
-    "order": "wo42",
-    "place": null,
-    "repo": "warp_lib",
-    "reported": 1797965912.0,
-    "ruling": 1797966272.0,
-    "task": "p1-t1842-builders"
-   }
-  ],
-  "why": "board.inspector_rulings is 4"
- },
  "measured_since": 1796929832.0,
+ "most": 12,
  "next": null,
  "now": 1797966632.0,
  "now_iso": "2026-12-22T14:10:32-05:00",
@@ -60,90 +150,6 @@
    1763406632,
    -18000
   ]
- ],
- "own": [
-  {
-   "agent": "weavers",
-   "mark": null,
-   "order": "wo41",
-   "place": "own",
-   "state": "working",
-   "stripe": null
-  },
-  {
-   "order": null,
-   "state": "free"
-  },
-  {
-   "order": null,
-   "state": "free"
-  },
-  {
-   "order": null,
-   "state": "free"
-  },
-  {
-   "order": null,
-   "state": "free"
-  },
-  {
-   "order": null,
-   "state": "free"
-  }
- ],
- "pool": [
-  {
-   "agent": "weavers",
-   "mark": 1,
-   "order": "wo42",
-   "place": "extra",
-   "state": "lent",
-   "stripe": null
-  },
-  {
-   "agent": "weavers",
-   "mark": null,
-   "order": "wo43",
-   "place": "extra",
-   "state": "could",
-   "stripe": true
-  },
-  {
-   "agent": "weavers",
-   "mark": null,
-   "order": "wo44",
-   "place": "extra",
-   "state": "could",
-   "stripe": true
-  },
-  {
-   "agent": "weavers",
-   "mark": null,
-   "order": "wo45",
-   "place": "extra",
-   "state": "could",
-   "stripe": true
-  },
-  {
-   "agent": "weavers",
-   "mark": null,
-   "order": "wo46",
-   "place": "extra",
-   "state": "could",
-   "stripe": true
-  },
-  {
-   "order": null,
-   "state": "free"
-  },
-  {
-   "order": null,
-   "state": "free"
-  },
-  {
-   "order": null,
-   "state": "free"
-  }
  ],
  "ranges": {
   "14d": {
@@ -157,130 +163,130 @@
      "at": "2026-12-10T00:00:00-05:00",
      "measured": 0.375,
      "places": {
-      "could": 0.0,
-      "free": 2.67,
-      "lent": 0.78,
-      "working": 2.56
+      "borrowed": 1.11,
+      "free": 3.33,
+      "kept": 0.0,
+      "own": 3.56
      }
     },
     {
      "at": "2026-12-11T00:00:00-05:00",
      "measured": 1.0,
      "places": {
-      "could": 0.0,
-      "free": 2.71,
-      "lent": 0.67,
-      "working": 2.62
+      "borrowed": 0.96,
+      "free": 3.46,
+      "kept": 0.0,
+      "own": 3.58
      }
     },
     {
      "at": "2026-12-12T00:00:00-05:00",
      "measured": 1.0,
      "places": {
-      "could": 0.0,
-      "free": 2.67,
-      "lent": 0.71,
-      "working": 2.62
+      "borrowed": 1.04,
+      "free": 3.42,
+      "kept": 0.0,
+      "own": 3.54
      }
     },
     {
      "at": "2026-12-13T00:00:00-05:00",
      "measured": 1.0,
      "places": {
-      "could": 0.0,
-      "free": 2.71,
-      "lent": 0.67,
-      "working": 2.62
+      "borrowed": 0.96,
+      "free": 3.46,
+      "kept": 0.0,
+      "own": 3.58
      }
     },
     {
      "at": "2026-12-14T00:00:00-05:00",
      "measured": 1.0,
      "places": {
-      "could": 0.0,
-      "free": 2.67,
-      "lent": 0.71,
-      "working": 2.62
+      "borrowed": 1.04,
+      "free": 3.42,
+      "kept": 0.0,
+      "own": 3.54
      }
     },
     {
      "at": "2026-12-15T00:00:00-05:00",
      "measured": 1.0,
      "places": {
-      "could": 0.0,
-      "free": 2.71,
-      "lent": 0.67,
-      "working": 2.62
+      "borrowed": 0.96,
+      "free": 3.46,
+      "kept": 0.0,
+      "own": 3.58
      }
     },
     {
      "at": "2026-12-16T00:00:00-05:00",
      "measured": 1.0,
      "places": {
-      "could": 0.0,
-      "free": 2.67,
-      "lent": 0.71,
-      "working": 2.62
+      "borrowed": 1.04,
+      "free": 3.42,
+      "kept": 0.0,
+      "own": 3.54
      }
     },
     {
      "at": "2026-12-17T00:00:00-05:00",
      "measured": 1.0,
      "places": {
-      "could": 0.0,
-      "free": 2.71,
-      "lent": 0.67,
-      "working": 2.62
+      "borrowed": 0.96,
+      "free": 3.46,
+      "kept": 0.0,
+      "own": 3.58
      }
     },
     {
      "at": "2026-12-18T00:00:00-05:00",
      "measured": 1.0,
      "places": {
-      "could": 0.0,
-      "free": 2.67,
-      "lent": 0.71,
-      "working": 2.62
+      "borrowed": 1.04,
+      "free": 3.42,
+      "kept": 0.0,
+      "own": 3.54
      }
     },
     {
      "at": "2026-12-19T00:00:00-05:00",
      "measured": 1.0,
      "places": {
-      "could": 0.0,
-      "free": 2.71,
-      "lent": 0.67,
-      "working": 2.62
+      "borrowed": 0.96,
+      "free": 3.46,
+      "kept": 0.0,
+      "own": 3.58
      }
     },
     {
      "at": "2026-12-20T00:00:00-05:00",
      "measured": 1.0,
      "places": {
-      "could": 0.0,
-      "free": 2.67,
-      "lent": 0.71,
-      "working": 2.62
+      "borrowed": 1.04,
+      "free": 3.42,
+      "kept": 0.0,
+      "own": 3.54
      }
     },
     {
      "at": "2026-12-21T00:00:00-05:00",
      "measured": 1.0,
      "places": {
-      "could": 0.0,
-      "free": 2.71,
-      "lent": 0.67,
-      "working": 2.62
+      "borrowed": 0.96,
+      "free": 3.46,
+      "kept": 0.0,
+      "own": 3.58
      }
     },
     {
      "at": "2026-12-22T00:00:00-05:00",
      "measured": 1.0,
      "places": {
-      "could": 0.4,
-      "free": 4.19,
-      "lent": 0.58,
-      "working": 1.71
+      "borrowed": 0.87,
+      "free": 4.55,
+      "kept": 0.15,
+      "own": 2.66
      }
     }
    ],
@@ -295,23 +301,23 @@
     },
     {
      "at": "2026-12-22T12:50:00-05:00",
-     "text": "ceiling raised to 8"
+     "text": "the most places raised to 12"
     },
     {
-     "at": "2026-12-22T13:36:32-05:00",
-     "text": "extra places 0 to 8"
+     "at": "2026-12-22T13:24:32-05:00",
+     "text": "places 8 to 10"
     }
    ],
    "totals": {
-    "could": 5.7,
-    "lent": 196.2,
-    "lent_share": 11,
+    "borrowed": 285.4,
+    "free": 1002.5,
+    "kept": 2.2,
     "measured": true,
-    "open": 1735.5,
-    "picks": 6,
-    "tell_minutes": 14.0,
-    "working": 740.2,
-    "working_share": 43
+    "open": 2300.8,
+    "own": 1010.7,
+    "refused": 3,
+    "running_share": 56,
+    "started": 12
    },
    "unit": "day"
   },
@@ -321,240 +327,240 @@
      "at": "2026-12-21T15:00:00-05:00",
      "measured": 1.0,
      "places": {
-      "could": 0.0,
+      "borrowed": 2.0,
       "free": 2.0,
-      "lent": 1.0,
-      "working": 3.0
+      "kept": 0.0,
+      "own": 4.0
      }
     },
     {
      "at": "2026-12-21T16:00:00-05:00",
      "measured": 1.0,
      "places": {
-      "could": 0.0,
-      "free": 3.0,
-      "lent": 0.0,
-      "working": 3.0
+      "borrowed": 0.0,
+      "free": 5.0,
+      "kept": 0.0,
+      "own": 3.0
      }
     },
     {
      "at": "2026-12-21T17:00:00-05:00",
      "measured": 1.0,
      "places": {
-      "could": 0.0,
+      "borrowed": 1.0,
       "free": 3.0,
-      "lent": 1.0,
-      "working": 2.0
+      "kept": 0.0,
+      "own": 4.0
      }
     },
     {
      "at": "2026-12-21T18:00:00-05:00",
      "measured": 1.0,
      "places": {
-      "could": 0.0,
+      "borrowed": 2.0,
       "free": 2.0,
-      "lent": 1.0,
-      "working": 3.0
+      "kept": 0.0,
+      "own": 4.0
      }
     },
     {
      "at": "2026-12-21T19:00:00-05:00",
      "measured": 1.0,
      "places": {
-      "could": 0.0,
-      "free": 3.0,
-      "lent": 0.0,
-      "working": 3.0
+      "borrowed": 0.0,
+      "free": 5.0,
+      "kept": 0.0,
+      "own": 3.0
      }
     },
     {
      "at": "2026-12-21T20:00:00-05:00",
      "measured": 1.0,
      "places": {
-      "could": 0.0,
+      "borrowed": 1.0,
       "free": 3.0,
-      "lent": 1.0,
-      "working": 2.0
+      "kept": 0.0,
+      "own": 4.0
      }
     },
     {
      "at": "2026-12-21T21:00:00-05:00",
      "measured": 1.0,
      "places": {
-      "could": 0.0,
+      "borrowed": 2.0,
       "free": 2.0,
-      "lent": 1.0,
-      "working": 3.0
+      "kept": 0.0,
+      "own": 4.0
      }
     },
     {
      "at": "2026-12-21T22:00:00-05:00",
      "measured": 1.0,
      "places": {
-      "could": 0.0,
-      "free": 3.0,
-      "lent": 0.0,
-      "working": 3.0
+      "borrowed": 0.0,
+      "free": 5.0,
+      "kept": 0.0,
+      "own": 3.0
      }
     },
     {
      "at": "2026-12-21T23:00:00-05:00",
      "measured": 1.0,
      "places": {
-      "could": 0.0,
+      "borrowed": 1.0,
       "free": 3.0,
-      "lent": 1.0,
-      "working": 2.0
+      "kept": 0.0,
+      "own": 4.0
      }
     },
     {
      "at": "2026-12-22T00:00:00-05:00",
      "measured": 1.0,
      "places": {
-      "could": 0.0,
+      "borrowed": 2.0,
       "free": 2.0,
-      "lent": 1.0,
-      "working": 3.0
+      "kept": 0.0,
+      "own": 4.0
      }
     },
     {
      "at": "2026-12-22T01:00:00-05:00",
      "measured": 1.0,
      "places": {
-      "could": 0.0,
-      "free": 3.0,
-      "lent": 0.0,
-      "working": 3.0
+      "borrowed": 0.0,
+      "free": 5.0,
+      "kept": 0.0,
+      "own": 3.0
      }
     },
     {
      "at": "2026-12-22T02:00:00-05:00",
      "measured": 1.0,
      "places": {
-      "could": 0.0,
+      "borrowed": 1.0,
       "free": 3.0,
-      "lent": 1.0,
-      "working": 2.0
+      "kept": 0.0,
+      "own": 4.0
      }
     },
     {
      "at": "2026-12-22T03:00:00-05:00",
      "measured": 1.0,
      "places": {
-      "could": 0.0,
+      "borrowed": 2.0,
       "free": 2.0,
-      "lent": 1.0,
-      "working": 3.0
+      "kept": 0.0,
+      "own": 4.0
      }
     },
     {
      "at": "2026-12-22T04:00:00-05:00",
      "measured": 1.0,
      "places": {
-      "could": 0.0,
-      "free": 3.0,
-      "lent": 0.0,
-      "working": 3.0
+      "borrowed": 0.0,
+      "free": 5.0,
+      "kept": 0.0,
+      "own": 3.0
      }
     },
     {
      "at": "2026-12-22T05:00:00-05:00",
      "measured": 1.0,
      "places": {
-      "could": 0.0,
+      "borrowed": 1.0,
       "free": 3.0,
-      "lent": 1.0,
-      "working": 2.0
+      "kept": 0.0,
+      "own": 4.0
      }
     },
     {
      "at": "2026-12-22T06:00:00-05:00",
      "measured": 1.0,
      "places": {
-      "could": 0.0,
-      "free": 3.0,
-      "lent": 1.0,
-      "working": 2.0
+      "borrowed": 1.0,
+      "free": 5.0,
+      "kept": 0.0,
+      "own": 2.0
      }
     },
     {
      "at": "2026-12-22T07:00:00-05:00",
      "measured": 1.0,
      "places": {
-      "could": 0.0,
-      "free": 5.0,
-      "lent": 0.0,
-      "working": 1.0
+      "borrowed": 0.0,
+      "free": 7.0,
+      "kept": 0.0,
+      "own": 1.0
      }
     },
     {
      "at": "2026-12-22T08:00:00-05:00",
      "measured": 1.0,
      "places": {
-      "could": 0.0,
-      "free": 6.0,
-      "lent": 0.0,
-      "working": 0.0
+      "borrowed": 0.0,
+      "free": 8.0,
+      "kept": 0.0,
+      "own": 0.0
      }
     },
     {
      "at": "2026-12-22T09:00:00-05:00",
      "measured": 1.0,
      "places": {
-      "could": 0.0,
-      "free": 6.0,
-      "lent": 0.0,
-      "working": 0.0
+      "borrowed": 0.0,
+      "free": 8.0,
+      "kept": 0.0,
+      "own": 0.0
      }
     },
     {
      "at": "2026-12-22T10:00:00-05:00",
      "measured": 1.0,
      "places": {
-      "could": 0.0,
-      "free": 6.0,
-      "lent": 0.0,
-      "working": 0.0
+      "borrowed": 0.0,
+      "free": 8.0,
+      "kept": 0.0,
+      "own": 0.0
      }
     },
     {
      "at": "2026-12-22T11:00:00-05:00",
      "measured": 1.0,
      "places": {
-      "could": 0.0,
-      "free": 3.0,
-      "lent": 1.0,
-      "working": 2.0
+      "borrowed": 1.0,
+      "free": 4.0,
+      "kept": 0.0,
+      "own": 3.0
      }
     },
     {
      "at": "2026-12-22T12:00:00-05:00",
      "measured": 1.0,
      "places": {
-      "could": 1.0,
-      "free": 5.0,
-      "lent": 1.0,
-      "working": 2.0
+      "borrowed": 1.0,
+      "free": 3.0,
+      "kept": 1.0,
+      "own": 4.0
      }
     },
     {
      "at": "2026-12-22T13:00:00-05:00",
      "measured": 1.0,
      "places": {
-      "could": 4.0,
-      "free": 8.0,
-      "lent": 1.0,
-      "working": 1.0
+      "borrowed": 3.0,
+      "free": 1.0,
+      "kept": 1.0,
+      "own": 5.0
      }
     },
     {
      "at": "2026-12-22T14:00:00-05:00",
      "measured": 1.0,
      "places": {
-      "could": 4.0,
-      "free": 8.0,
-      "lent": 1.0,
-      "working": 1.0
+      "borrowed": 2.0,
+      "free": 3.0,
+      "kept": 1.0,
+      "own": 4.0
      }
     }
    ],
@@ -569,105 +575,35 @@
     },
     {
      "at": "2026-12-22T12:50:00-05:00",
-     "text": "ceiling raised to 8"
+     "text": "the most places raised to 12"
     },
     {
-     "at": "2026-12-22T13:36:32-05:00",
-     "text": "extra places 0 to 8"
+     "at": "2026-12-22T13:24:32-05:00",
+     "text": "places 8 to 10"
     }
    ],
    "totals": {
-    "could": 5.7,
-    "lent": 14.2,
-    "lent_share": 9,
+    "borrowed": 21.4,
+    "free": 94.5,
+    "kept": 2.2,
     "measured": true,
-    "open": 151.5,
-    "picks": 6,
-    "tell_minutes": 14.0,
-    "working": 48.2,
-    "working_share": 32
+    "open": 188.8,
+    "own": 70.7,
+    "refused": 3,
+    "running_share": 49,
+    "started": 12
    },
    "unit": "hour"
   }
  },
- "rooms": [
-  {
-   "agent": "weavers",
-   "could": 4,
-   "holds": 2,
-   "more": 0,
-   "rows": [
-    {
-     "at": 1797966032.0,
-     "order": "wo41",
-     "place": "own",
-     "repo": "shuttle_lib",
-     "state": "working",
-     "task": "p1-t1841-builders"
-    },
-    {
-     "at": 1797965912.0,
-     "mark": 1,
-     "order": "wo42",
-     "place": "extra",
-     "repo": "warp_lib",
-     "state": "lent",
-     "task": "p1-t1842-builders"
-    },
-    {
-     "at": 1797962012.0,
-     "order": "wo43",
-     "place": "extra",
-     "repo": "reed_lib",
-     "score": "score 5: a single order 5",
-     "state": "could",
-     "stripe": true,
-     "task": "p1-t1843-builders"
-    },
-    {
-     "at": 1797962012.0,
-     "order": "wo44",
-     "place": "extra",
-     "repo": "heddle_lib",
-     "score": "score 5: a single order 5",
-     "state": "could",
-     "stripe": true,
-     "task": "p1-t1844-builders"
-    },
-    {
-     "at": 1797962072.0,
-     "order": "wo45",
-     "place": "extra",
-     "repo": "beam_lib",
-     "score": "score 5: a single order 5",
-     "state": "could",
-     "stripe": true,
-     "task": "p1-t1845-builders"
-    },
-    {
-     "at": 1797962192.0,
-     "order": "wo46",
-     "place": "extra",
-     "repo": "treadle_lib",
-     "score": "score 5: a single order 5",
-     "state": "could",
-     "stripe": true,
-     "task": "p1-t1846-builders"
-    },
-    {
-     "detail": "behind wo41",
-     "order": "wo47",
-     "place": null,
-     "repo": "shuttle_lib",
-     "state": "waits",
-     "task": "p1-t1847-builders",
-     "word": "Repository in use"
-    }
-   ]
-  }
- ],
+ "reports": {
+  "longest_since": 1797965912.0,
+  "queued": 0,
+  "ruling": 1,
+  "why": "the inspection has 2 places now"
+ },
  "stopped": null,
- "stripe_minutes": 10,
  "turning": true,
- "why": "The week is 86 points short of the ceiling, so the target is 8 extra places"
+ "uncounted": null,
+ "why": "The week is 20 points short of the ceiling, so the target is 10 places"
 }

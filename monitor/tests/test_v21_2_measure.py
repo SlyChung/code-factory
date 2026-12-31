@@ -2,7 +2,7 @@
 
   - the export's new columns, empty on a line written before v21.2 (not measured, never zero)
   - Efficiency's hours carry the room-hours in each idle class, None for an hour of v21 lines
-  - Lanes' places carry the places lent, the reports queued and each idle room's reason
+  - Lanes' places carry the reports waiting, the reports queued and each idle room's reason
   - the work document gives each ready order its score, and names each report waiting past the verdict wait
 
     python3 -m unittest discover -s tests -p 'test_v21_2_measure.py'     (in monitor/)
@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(REPO), "bin", "tests"))
 sys.path.insert(0, os.path.join(os.path.dirname(REPO), "bin"))
 
 NEW = ("rooms_working", "rooms_verdict", "rooms_can_pick", "rooms_behind", "rooms_question", "rooms_no_work",
-       "lent", "queued", "longest_wait_minutes", "ready_finishes", "ready_continues", "ready_single", "ready_starts",
+       "queued", "longest_wait_minutes", "ready_finishes", "ready_continues", "ready_single", "ready_starts",
        "ready_idle")
 
 
@@ -68,17 +68,19 @@ class TheExport(unittest.TestCase):
         with open(os.path.join(out, "capacity-%s.csv" % day.isoformat())) as h:
             got = list(csv.reader(h))
         self.assertEqual(tuple(got[0]), cols)
-        self.assertEqual(got[1][cols.index("lent")], "")
-        self.assertEqual(got[2][cols.index("lent")], "2")
+        self.assertEqual(got[1][cols.index("rooms_verdict")], "")
+        self.assertEqual(got[2][cols.index("queued")], "0")
 
 
 class TheWorkDocument(unittest.TestCase):
     def source(self, d, now, lines):
         import places
+        import factory_config
         import work_source
 
         class Config:
-            board = {"extra_places_max": 2}
+            board, places = {}, dict(factory_config.DEFAULTS["places"], most=2)
+            baseline = factory_config.Config.baseline
             gate = {"threshold": 87, "meter_file": os.path.join(d, "meter.json")}
             agents = {"builders": {"type": "room"}, "readers": {"type": "room"}}
             vault_dir = d
@@ -110,7 +112,7 @@ class TheWorkDocument(unittest.TestCase):
         self.assertEqual(cap["hours"][1]["classes"], {"can pick": 0.0, "behind": 1.5, "question": 1.0,
                                                       "no work": 0.5})
         self.assertEqual(cap["classes"], ["can pick", "behind", "question", "no work"])
-        for k in ("lent", "queued", "longest_wait", "idle"):
+        for k in ("waiting", "queued", "longest_wait", "idle"):
             self.assertIn(k, view)
 
     def test_an_hour_s_classes_are_by_time_and_not_by_the_number_of_lines(self):
@@ -148,9 +150,10 @@ class TheWorkDocument(unittest.TestCase):
         b.o(W(3), "builders", "reported", repo="r9", since=now - 600)
         view, _ = src.places(b.rec, now)
         self.assertEqual(view["idle"], {"readers": "idle, held behind another agent's order"})
-        self.assertEqual((view["lent"], view["longest_wait"]), (1, 10.0))
+        self.assertEqual((view["waiting"], view["longest_wait"]), (1, 10.0))
 
     def test_each_ready_order_s_score_and_the_late_verdicts(self):
+        import factory_config
         import work_source
         import test_v21_2_score as S
         W = S.W

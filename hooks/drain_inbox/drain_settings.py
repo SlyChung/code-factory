@@ -32,11 +32,11 @@ def today(config):
 
 
 def several(config, agent):
-    """v21.5: whether a room holds its orders as several: under a ceiling of extra places, or given under one since
+    """v21.5: whether a room holds its orders as several: where its subagents are counted (places.most), or given so and since
     taken away and followed by the loop until they end (bin/theloop.py, winding_down)."""
     if config.agents.get(agent, {}).get("type") != "room":
         return False
-    if config.board.get("extra_places_max"):
+    if config.places["most"]:
         return True
     try:
         with open(config.at_root(os.path.join(config.layout["tools_dir"], "floor", "loop.json")), encoding="utf-8") as h:
@@ -78,7 +78,7 @@ def settings(config, agent):
         # v17.1 (K4): the letters at the top of the inbox it may file at once: about a closed task (the board), or a
         # notice older than drain.notice_days
         "VAULT": config.vault_dir,
-        # v21.5: a room with extra places hands its orders to background subagents and ends its turn
+        # v21.5: a room that may hold several hands its orders to background subagents and ends its turn
         "SEVERAL": 1 if several(config, agent) else 0,
         "NOTICE_DAYS": float(drain["notice_days"]),
     }

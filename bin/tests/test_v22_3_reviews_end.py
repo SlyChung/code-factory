@@ -18,8 +18,8 @@ NOW, MIN, R1 = P.NOW, P.MIN, P.R1
 
 
 class TheCheck(C.Checking):
-    def test_with_no_extra_places_each_report_that_comes_in_beside_it_is_told(self):
-        self.write_config(P.CONFIG.replace("extra_places_max", "#extra_places_max"))
+    def test_with_none_counted_each_report_that_comes_in_beside_it_is_told(self):
+        self.write_config(P.NONE)
         self.under_way()
         self.lane("inspector", ctx=20000)
         self.turn(NOW)
@@ -36,9 +36,9 @@ class TheCheck(C.Checking):
         self.assertEqual(told, [True, True])
         self.assertNotIn("/clear", self.typed_to("inspector"), "its check goes on in the session it has")
 
-    def test_with_no_extra_places_a_merge_order_is_picked_beside_it(self):
+    def test_with_none_counted_a_merge_order_is_picked_beside_it(self):
         import theloop
-        self.write_config(P.CONFIG.replace("extra_places_max", "#extra_places_max"))
+        self.write_config(P.NONE)
         self.under_way()
         n = self.floor.reserve_number(self.config(), "merge")
         self.board.add_merge_order(self.vault, "inspector", "alpha", "abc1234", None, n, NOW)
@@ -73,7 +73,7 @@ class TheCheck(C.Checking):
 
     def beside(self, *repos):
         """The check under way with no extra places, the loop's state its own, and a merge order for each repository."""
-        self.write_config(P.CONFIG.replace("extra_places_max", "#extra_places_max"))
+        self.write_config(P.NONE)
         self.under_way()
         self.lane("inspector", ctx=20000)
         self.turn(NOW)
@@ -120,14 +120,14 @@ class TheCheck(C.Checking):
         self.assertEqual(self.lines(merge), 2)
 
     def test_a_merge_order_that_comes_in_beside_it_is_told_once(self):
-        for places in ("extra_places_max", "#extra_places_max"):
+        for places in ("counted", "none"):
             with self.subTest(places):
-                self.write_config(P.CONFIG.replace("extra_places_max", places))
-                if places[0] != "#":
+                self.write_config(P.CONFIG if places == "counted" else P.NONE)
+                if places == "counted":
                     self.under_way()
                     self.lane("inspector", ctx=20000)
                     self.turn(NOW)
-                n, at = self.floor.reserve_number(self.config(), "merge"), NOW + (20 if places[0] == "#" else 5) * MIN
+                n, at = self.floor.reserve_number(self.config(), "merge"), NOW + (20 if places == "none" else 5) * MIN
                 self.board.add_merge_order(self.vault, "inspector", "alpha", "abc1234", None, n, at)
                 for i in range(4):
                     self.turn(at + i * MIN)

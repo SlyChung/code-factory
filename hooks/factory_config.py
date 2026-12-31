@@ -281,12 +281,10 @@ DEFAULTS = {
         "order_words": 120,      # v2.0.0 (part 4, K2): an order's own text and traps, its requirements apart
         "text_words": 300,       # the second review of #43: a free-text field past this many words is refused
         "order_budget": None,    # v19.3 (K4): {kind of order: tokens}; an order that ended over it is a line on Health
-        # v21 (K1): extra places, for the whole factory, on top of one order in work for each room and the inspector.
-        # Unset or 0: none, as v20.6. Each pass the kit sets them from where the week will land: one for each
-        # place_step points by which the landing (the reading now, plus the burn over the last burn_hours carried to
-        # the reset) falls short of the pace's ceiling, never over extra_places_max; up by one a pass once the
-        # shortfall has held shortfall_minutes, down at once
-        "extra_places_max": None,
+        # v21 (K1), v2.0.0 (part 4): the places past the baselines ([places]). Each pass the kit sets them from where the week will
+        # land: one for each place_step points by which the landing (the reading now, plus the burn over the last burn_hours carried
+        # to the reset) falls short of the pace's ceiling, never past places.most; up by one a pass once the shortfall has held
+        # shortfall_minutes, down at once
         "place_step": 10,
         "burn_hours": 6,
         "shortfall_minutes": 30,
@@ -304,7 +302,7 @@ DEFAULTS = {
         "score_frees_now": 3,
         "score_frees_later": 1,
         # v21.2 (K2): the reports the inspector rules at once, as many to a space as it takes orders, the longest waiting first, on the
-        # place each report's order already holds (a factory with extra places; unset ceiling: one at a time, as v20.6)
+        # place each report's order already holds (where subagents are counted; one at a time where they are not, as v20.6)
         # v22.2 (K2): unset, every place holding a report is ruled on at once, up to the CLI's own limit on subagents
         # (cli_subagents); a number written here caps it
         "inspector_rulings": None,
@@ -440,7 +438,7 @@ WHEN_SET = {
     ("fence", "bash_scan_sha256_prefix"): str, ("caps", "letter_cutoff"): str, ("caps", "spec_tier"): str,
     ("monitor", "status_cmd"): str, ("monitor", "public_host"): str,
     ("fresh", "agents"): list, ("watch", "alarm_cmd"): list, ("board", "order_budget"): dict,
-    ("board", "extra_places_max"): int, ("board", "inspector_rulings"): int,
+    ("board", "inspector_rulings"): int,
     ("board", "phase_check_where"): str,
     ("runs", "notice_cmd"): list,
     ("tracker", "adapter"): str, ("tracker", "url"): str,
@@ -545,11 +543,8 @@ SUBAGENT_LIMITS = {"concurrent": 3, "depth": 1}
 # v22.2 (K1): one subagent inspects each report and starts its own helpers, one layer deeper. Subagents start subagents
 # from Claude Code 2.1.172, and the depth variable is read from 2.1.217 (code.claude.com/docs/en/sub-agents and its
 # CHANGELOG, read 2026-12-24); on an older one the order-inspector has no Agent tool and does its helpers' work itself
-TYPE_SUBAGENT_LIMITS = {"inspector": {"depth": 2}}
-# v21 (K3): a session may hold 1 + board.extra_places_max orders, each through its own subagents: a room's or the
-# inspector's concurrent limit is multiplied by that, never past the CLI's own default of 20 at once
-# (code.claude.com/docs/en/sub-agents: "By default, at least 20 subagents can run at once in a session")
-CLI_SUBAGENTS = 20
+# v2.0.0 (part 4, K3): a room's too: a subagent that waits on a helper lends it its place. How many run at once is places.most's
+TYPE_SUBAGENT_LIMITS = {"inspector": {"depth": 2}, "room": {"depth": 2}}
 # v22.2 (K2): the CLI's own default since 2.1.349, by the machine's memory: 64 at once, 32 at 4 GB or less
 # (code.claude.com/docs/en/env-vars, read 2026-12-24). The inspector's session is sized to it, its rulings' helpers
 # counted. From 2.1.217 the CLI takes the number the kit writes; one older has no such limit to pass
@@ -1057,10 +1052,6 @@ class Config:
         if type(v) is not int or v < 1:                      # the second review of #44 (F12)
             raise ConfigError("%s: board.denials_before_stuck is a whole number, 1 or more: how many denials go back to "
                               "the agent before the next makes the order stuck (not %r)" % (self.path, v))
-        v = self.board.get("extra_places_max")               # v21 (K1)
-        if v is not None and (type(v) is not int or v < 0):
-            raise ConfigError("%s: board.extra_places_max is a whole number, 0 or more (unset or 0: no extra places, "
-                              "one order in work for each agent), not %r" % (self.path, v))
         if type(self.board.get("own_copies")) is not bool:    # v2.0.0 (part 3, K1)
             raise ConfigError("%s: board.own_copies is true or false, not %r" % (self.path, self.board.get("own_copies")))
         for key in ("merges_before_stuck", "merge_minutes", "push_red_hours"):  # v2.0.0 (part 3, K2)

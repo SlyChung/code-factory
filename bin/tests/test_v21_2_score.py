@@ -282,7 +282,7 @@ class ThePick(V.Several):
         self.picked(high, "smiths")
 
     def test_the_switch_off_gives_v21_s_refusals(self):
-        self.write_config(V.Wd.CONFIG + V.EXTRA + "\n[board]\nextra_places_max = 3\nscore = false\n")
+        self.write_config(V.Wd.CONFIG + V.EXTRA + "\n[places]\nmost = 24\n\n[board]\nscore = false\n")
         self.repo("epsilon")
         low = self.order("alpha", "smiths")
         high = self.order("beta", "smiths")
@@ -294,9 +294,8 @@ class ThePick(V.Several):
         self.refused(tests, "%s comes first: a code order whose tests are confirmed" % code, stem="smiths")
         self.refused(high, "%s comes first: a code order whose tests are confirmed" % code, stem="smiths")
 
-    def test_a_free_extra_place_is_kept_for_the_highest_order_across_the_factory(self):
+    def test_a_free_place_is_kept_for_the_highest_order_across_the_factory(self):
         self.repo("epsilon")
-        self.give(1)
         mine = self.order("alpha", "smiths")
         self.picked(mine, "smiths")
         readers_first = self.order("beta", agent="readers")
@@ -304,7 +303,8 @@ class ThePick(V.Several):
         readers_high = self.order("gamma", agent="readers")       # wakes masons: 23
         self.chain("delta", "masons", [readers_high])
         low = self.order("epsilon", "smiths")                      # 5
-        why = self.refused(low, "the 1 free extra place is kept for %s (score 23: idle agent 20, frees 3, on readers's "
+        self.give(1)
+        why = self.refused(low, "the 1 free place is kept for %s (score 23: idle agent 20, frees 3, on readers's "
                                 "list)" % readers_high, stem="smiths")
         self.assertEqual(why.count("\n"), 1)
 

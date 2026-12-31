@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""v2.0.0 (part 4, K3 and K4): a place is one running subagent, on the kit's side of the count (bin/seats.py, bin/places.py). The hook's own
+tests are hooks/place_count/tests.
+
+K3  An agent refused for want of a place is told, at its own prompt, when one is free, once; while the count cannot be read no
+    place is lent and Health says so; the watcher's turn frees what a dead session held.
+K4  A room picks an order on a place of its own whoever has it now; past its own only on one nobody needs. The inspection has what
+    nobody needs, and never less than its own while reports wait.
+
+    python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_places.py'
+"""
+import json
+import os
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.dirname(HERE)]
+import test_v21_several as V  # noqa: E402
+
+NOW, MIN = V.NOW, V.MIN
+
+
+class Seats(V.Several):
+    """builders, masons, smiths and readers have one place of their own each, the inspection two."""
+
+    def setUp(self):
+        import places
+        self.shipped = places.step
+        super().setUp()
+        import seats
+        self.seats, self.count = seats, seats.count
+        for stem in ("masons", "smiths"):
+            self.up.add(stem) if isinstance(self.up, set) else self.up.append(stem)
+            self.lane(stem, ctx=20000)
+
+    def change(self, f):
+        with self.count.locked(self.config()):
+            state = self.count.read(self.config())
+            f(state)
+            self.count.write(self.config(), state, [], NOW)
+        rec = getattr(self, "_rec", None)
+        if rec is not None:
+            rec._seats = None
+
+    def run_(self, stem, order, agent, parent=None, **more):
+        self.change(lambda s: s["running"].append(dict({"id": "i" + agent, "stem": stem, "agent": agent, "parent": parent, "order": order,
+                                                          "type": "builder", "since": NOW}, **more)))
+
+    def end(self, agent):
+        self.change(lambda s: s.update(running=[r for r in s["running"] if r["agent"] != agent]))
+
+    def line(self, stem, order, since, **more):
+        self.change(lambda s: s["waiting"].append(dict({"stem": stem, "order": order, "since": since, "tier": 0, "score": 0}, **more)))
+
+    def waits(self):
+        return self.count.read(self.config())["waiting"]
+
+    def places_now(self, n, holding=False):
+        st = self.places.read_state(self.config())
+        st.update(places=n, t=NOW, holding=holding)
+        self.places._write_state(self.config(), st)
+
+
+class TheTell(Seats):
+    LINE = "A place is free for"
+
+    def said(self, stem):
+        return [l for l in self.typed_to(stem) if self.LINE in l]
+
+    def test_it_is_told_at_its_prompt_once_and_the_first_in_line_alone(self):
+        self.places_now(1)
+        one = self.order("alpha", "smiths")
+        self.run_("builders", self.wo, "a1")
+        self.line("smiths", one, NOW - 5 * MIN)
+        self.line("masons", None, NOW - 3 * MIN)
+        self.turn(NOW)
+        self.assertEqual((self.said("smiths"), self.said("masons")), ([], []), "none is free")
+        self.end("a1")
+        self.lane("smiths", state="working", ctx=20000)
+        self.turn(NOW + MIN)
+        self.assertEqual(self.said("smiths"), [], "its own turn runs")
+        self.lane("smiths", state="working", own="idle", subs=2, ctx=20000)
+        self.turn(NOW + 2 * MIN)
+        self.assertEqual(self.said("smiths"), ["A place is free for %s: start its subagent now. It is kept for you for 5 minutes." % one])
+        self.turn(NOW + 3 * MIN)
+        self.assertEqual((len(self.said("smiths")), self.said("masons")), (1, []))
+        self.assertEqual(self.waits()[0]["told"], NOW + 2 * MIN)
+
+    def test_a_line_that_does_not_go_in_is_said_again_and_nothing_is_kept_as_told(self):
+        self.places_now(1)
+        self.line("smiths", None, NOW - 5 * MIN)
+        sent = []
+        got = self.seats.tells(self.config(), NOW, lambda s, t: sent.append(s) or ("waits", "text in its box"), lambda s: None)
+        self.assertIn("did not go in", got[0][1])
+        self.assertNotIn("told", self.waits()[0])
+        got = self.seats.tells(self.config(), NOW, lambda s, t: sent.append(s) or ("submitted", ""), lambda s: None)
+        self.assertEqual((sent, self.waits()[0]["told"]), (["smiths", "smiths"], NOW))
+
+    def test_nobody_is_told_in_a_hold_or_while_the_watcher_s_figure_is_old(self):
+        self.line("smiths", None, NOW - 5 * MIN)
+        self.places_now(3, holding=True)
+        self.assertEqual(self.seats.in_front(self.config(), NOW), [])
+        self.places_now(3)
+        self.assertEqual(len(self.seats.in_front(self.config(), NOW)), 1)
+        self.assertEqual(self.seats.in_front(self.config(), NOW + 11 * MIN), [])
+
+
+class TheWatcher(Seats):
+    def step(self, now=NOW):
+        import test_v21_places as P
+        P.write_meter(self.config(), 20, now)
+        return self.shipped(self.config(), now)
+
+    def test_a_count_that_cannot_be_read_is_on_health_and_goes_when_it_can(self):
+        import floor
+        self.run_("builders", self.wo, "a1")
+        for path in (self.count.state_path(self.config()), self.count.log_path(self.config())):
+            if os.path.exists(path):
+                os.remove(path)
+            os.makedirs(path)
+        self.assertIn("cannot be counted", str(self.step()))
+        said = [f["what"] for f in floor.findings(self.config()) if floor.finding_kind(f) == "uncounted"]
+        self.assertEqual(len(said), 1)
+        self.assertIn("each room has its own places and no more", said[0])
+        for path in (self.count.state_path(self.config()), self.count.log_path(self.config())):
+            os.rmdir(path)
+        self.assertNotIn("cannot be counted", str(self.step(NOW + 2 * MIN)))
+
+    def test_a_turn_frees_what_nobody_holds_any_more(self):
+        self.run_("builders", self.wo, "a1", process=[999999, "1"])
+        self.step()
+        self.assertEqual(self.count.read(self.config())["running"], [])
+
+    def test_the_hook_reads_how_the_orders_rank_and_whether_the_factory_holds(self):
+        low = self.order("alpha", "smiths")
+        self.step()
+        st = self.count.watched(self.config(), NOW)
+        self.assertIs(st["holding"], False)
+        self.assertEqual(sorted(st["ranks"]), sorted([low, self.wo] + [i for i in st["ranks"] if i not in (low, self.wo)]))
+        self.assertEqual(st["ranks"][low], [0, -5], "goal work, a single order")
+
+
+class ThePick(Seats):
+    def share(self, places):
+        return self.places.share(self.config(), self.board.load(self.vault), places, NOW)
+
+    def refusal(self, oid, places, stem="builders"):
+        return self.places.refusal(self.config(), self.board.load(self.vault), stem, oid, places, NOW)
+
+    def test_an_order_picked_takes_one_place_at_least_and_what_its_subagents_take(self):
+        self.assertEqual(self.share(6)["loads"]["builders"], 1, "it starts one soon")
+        self.run_("builders", self.wo, "a1")
+        self.run_("builders", self.wo, "a2", parent="a1")
+        self.assertEqual(self.share(6)["loads"]["builders"], 1, "a parent that waits lends its helper the place")
+        self.run_("builders", self.wo, "a3")
+        self.run_("builders", None, "a4")
+        self.assertEqual(self.share(6)["loads"]["builders"], 3, "and one that names no order")
+
+    def test_a_room_picks_on_its_own_place_whoever_has_it(self):
+        for n in range(6):
+            self.run_("builders", self.wo, "a%d" % n)
+        theirs, mine = self.order("alpha", "smiths"), self.order("beta")
+        self.assertIsNone(self.refusal(theirs, 6, "smiths"), "it has the very next one that frees")
+        self.assertIn("no place free: 6 now", self.refusal(mine, 6))
+
+    def test_what_a_room_or_the_inspection_needs_is_not_lent_past(self):
+        mine = self.order("delta")
+        self.assertIsNone(self.refusal(mine, 2))
+        self.order("alpha", "smiths")
+        self.assertIn("held or wanted by builders 1, smiths 1", self.refusal(mine, 2))
+        self.assertIsNone(self.refusal(mine, 3))
+        self.reported("beta")
+        self.assertIn("inspector 1", self.refusal(mine, 3), "a report waits: the inspection's own place is kept")
+        self.assertIsNone(self.refusal(mine, 4))
+
+    def test_the_inspection_has_what_nobody_needs_and_its_own_always(self):
+        for repo in ("alpha", "beta", "gamma"):
+            self.reported(repo)
+        has = lambda n: self.places.inspection_has(self.config(), self.board.load(self.vault), "inspector", n, NOW)     # noqa: E731
+        self.assertEqual([has(n) for n in (0, 3, 4, 6)], [2, 2, 3, 5])
+
+    def test_with_the_watcher_silent_a_room_has_its_own_and_none_is_lent(self):
+        mine = self.order("delta")
+        self.assertIn("no place is lent while the watcher does not turn", self.refusal(mine, None))
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
+        self.assertIsNone(self.refusal(mine, None))
+
+    def test_an_agent_s_own_number_of_places(self):
+        self.write_config(V.Wd.CONFIG + V.EXTRA.replace('dir = "smiths"', 'dir = "smiths"\nplaces = 3') + "\n[places]\nmost = 24\n")
+        self.assertEqual((self.config().baseline("smiths"), self.places.baselines(self.config())), (3, 8))
+
+
+class TheSettings(Seats):
+    def test_a_wrong_kind_is_refused(self):
+        import factory_config
+        for bad in ("most = -1", "room = 0", 'inspection = "two"', "claim_minutes = 0"):
+            self.write_config(V.Wd.CONFIG + "\n[places]\n" + bad + "\n")
+            with self.assertRaises(factory_config.ConfigError, msg=bad):
+                factory_config.load(self.toml)
+
+
+if __name__ == "__main__":
+    unittest.main()

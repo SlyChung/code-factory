@@ -153,12 +153,10 @@ def settings_json(config, stem, kind, values):
     if limits:
         env = data.setdefault("env", {})
         concurrent = limits["concurrent"]
-        extra = (getattr(config, "board", None) or {}).get("extra_places_max") or 0
-        if extra and kind == "room":                   # v21 (K3): the places a session may hold, inside the CLI's own
-            concurrent = min(_fc().CLI_SUBAGENTS, concurrent * (1 + extra))
-        elif kind == "inspector":                       # v22.2 (K1, K2): each ruling is one order-inspector and its
-            import places                               # helpers; places.rulings_cap keeps them inside the CLI's own
-            concurrent = (1 + concurrent) * places.rulings_limit(config)
+        if kind in ("room", "inspector"):               # v2.0.0 (part 4, K3): the count of the places says how many run
+            import places                               # (hooks/place_count), so Claude Code's own limit is the most there may be
+            most = places.settings(config)[0]
+            concurrent = most or concurrent + (kind == "inspector")       # v22.2 (K1): a ruling is one order-inspector and its helpers
         env["CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS"] = str(concurrent)
         env["CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH"] = str(limits["depth"])
     # v19.6 (K1): who resumes after a usage limit is the gate's decision, never the CLI's own

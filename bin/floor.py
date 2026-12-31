@@ -466,6 +466,7 @@ FINDING_RANK = ("board", "no lanes", "unreadable", "stopped", "untold", "unsent"
                 "no claude",       # v21.8: an agent's session with no claude in it; red
                 "planner down", "clear", "clear owed",
                 "hooks",           # v20.6: an agent's hooks write no stamp (its mail unchecked at a turn's end); red
+                "uncounted",       # v2.0.0 (part 4, K3): the running subagents cannot be counted; red
                 "config", "unfilled", "not taken",     # v21.5: a factory.toml not taken up; places no room fills; red
                 "push red",        # v2.0.0 (part 3, K3): a space not pushed for a day, or held by the scan; a key that is over
                 "grounding", "planner repeat", "planner up", "derive", "write", "note", "holds", "resolutions", "openings held",
@@ -476,7 +477,7 @@ FINDING_RANK = ("board", "no lanes", "unreadable", "stopped", "untold", "unsent"
                 "clear held",      # v21.4 (K6): an idle clear a letter not read holds; not red
                 "punch list", "lists failing",   # v22.3: a list that holds its phase and does not shrink; not red
                 "repair")          # v20.5: a repair on the kit, or a kit file changed with no record; not red
-RED_FINDINGS = FINDING_RANK[:16]      # v21.8: no claude; v21.5: config, unfilled, not taken; v20.6: hooks; the fourth review of #48 (2): a start refused, red; first-day faults (K3): untold;
+RED_FINDINGS = FINDING_RANK[:17]      # v21.8: no claude; v21.5: config, unfilled, not taken; v20.6: hooks; the fourth review of #48 (2): a start refused, red; first-day faults (K3): untold;
 #                                       v20.3 (K1): a line the kit typed that has not gone in
 
 
@@ -630,6 +631,9 @@ def cause_stands(config, f, now=None):
     if kind == "unfilled":                                     # v21.5 (K3): places a room could fill still stand
         import places
         return places.unfilled(config, now=now)
+    if kind == "uncounted":                                    # v2.0.0 (part 4, K3): the count still cannot be read
+        import places
+        return bool(places.read_state(config).get("uncounted"))
     if kind == "not taken":                                    # v21.5: told of orders, none picked, still so
         import theloop
         t = (theloop.read_state(config).get("places_told") or {}).get(c.get("agent")) or {}
@@ -2650,7 +2654,7 @@ def health_at(where, stall_hours, tz, now, vault=None, held_limit=24):
     import places
     if not places.turning(load("places.json", {}), now):       # v21.5 (K3): a watcher that stopped clears no finding, and
         found = [f for f in (found if isinstance(found, list) else [])      # these two are of its own last turn
-                 if not (isinstance(f, dict) and finding_kind(f) in ("unfilled", "not taken"))]
+                 if not (isinstance(f, dict) and finding_kind(f) in ("unfilled", "uncounted", "not taken"))]
     idle_free = []                                    # v18.5 (K12): a room idle past stall_hours with a free order
     for room, st in sorted((load("orders.json", {}).get("idle_free") or {}).items()):
         idle_for = halt.elapsed(halt.beside(where), st["since"], now) if isinstance(st, dict) and isinstance(
