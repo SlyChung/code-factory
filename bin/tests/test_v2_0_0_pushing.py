@@ -281,11 +281,26 @@ class ThePush(Pushing):
                     F.main(args)
             self.assertRegex(out.getvalue(), r"pushing +push +begun", args)
 
-    def test_a_tag_nobody_scanned_is_said(self):
+    def test_health_under_a_shut_gate_follows_the_pushes(self):
+        import fleetwatch as F
+        import halt
         self.to()
         self.setup()
-        with mock.patch.object(self.pushing, "through_helper", return_value=({"branch": self.main(), "tags": ["v9.9.9"], "elsewhere": []}, None)):
-            self.assertIn("pushed v9.9.9, which nobody scanned", self.pushing.work(self.config(), NOW)[0][1])
+        with mock.patch.object(self.pushing, "through_helper", return_value=(None, "no way there")):
+            self.pushing.work(self.config(), NOW)
+        self.floor.find(self.config(), "another", "not a push's", NOW, cause={"kind": "push once", "until": NOW - 1})
+        with mock.patch.object(self.pushing, "start_work"), mock.patch.object(F, "gate_is_shut", lambda *a: True):
+            list(F.pushes(self.config(), NOW + 1))
+            self.assertIn("push space store", [f["letter"] for f in self.floor.findings(self.config())])
+            self.pushing.work(self.config(), NOW + HOUR)
+            list(F.pushes(self.config(), NOW + HOUR))
+            self.assertEqual([f["letter"] for f in self.floor.findings(self.config())], ["another"])
+            with mock.patch.object(self.pushing, "pushing_pass", side_effect=OSError("full")):
+                list(F.pushes(self.config(), NOW + HOUR))
+            for halted, there in ((None, True), ({"since": NOW}, False)):
+                with mock.patch.object(halt, "read", return_value=halted):
+                    F.status_written(self.config(), NOW + HOUR)
+                self.assertEqual("pushing" in F.FAILING, there)
 
     def test_a_halt_stops_it(self):
         self.to()

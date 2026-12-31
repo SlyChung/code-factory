@@ -665,10 +665,10 @@ def cause_stands(config, f, now=None):
     return True
 
 
-def clear_findings(config, now=None):
-    """Each finding whose cause is gone, cleared: the end of every pass."""
+def clear_findings(config, now=None, only=""):
+    """Each finding whose cause is gone, cleared: the end of every pass. only: those whose letter begins so."""
     have = findings(config)
-    keep = [f for f in have if cause_stands(config, f, now)]
+    keep = [f for f in have if not str(f.get("letter")).startswith(only) or cause_stands(config, f, now)]
     if len(keep) != len(have):
         write_findings(config, keep)
 

@@ -286,8 +286,6 @@ def push(config, name, tip, now):
     done, why = (None, why) if why else through_helper(config, name)
     if done is not None and done["branch"] != tip:
         done, why = None, "the helper pushed %s, not what was scanned" % done["branch"][:12]
-    if done is not None and set(done["tags"]) - set(mine):
-        done, why = None, "the helper pushed %s, which nobody scanned: look at it there" % ", ".join(sorted(set(done["tags"]) - set(mine)))
     if done is None:
         return _failed(config, name, tip, why, now)
     state = read_state(config)
@@ -446,7 +444,7 @@ def stands(config, cause, now):
     return any(which == cause.get("of") and red == (cause["kind"] == "push red") for which, red, _ in lines(config, now))
 
 
-def pushing_pass(config, now, start=start_work):
+def pushing_pass(config, now, start=None):
     """The watcher's: what is owed goes, by a process of its own, and Health has what does not. -> [(name, what)]"""
     import floor
     import halt
@@ -469,7 +467,7 @@ def pushing_pass(config, now, start=start_work):
         with only_one(config) as mine:
             pass
         if mine:
-            start(config)
+            (start or start_work)(config)
             out.append(("push", "begun"))
     return out
 

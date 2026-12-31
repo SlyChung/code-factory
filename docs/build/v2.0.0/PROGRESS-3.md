@@ -296,3 +296,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   inspector's pages no longer say one report to a repository; going back to a release with no pushes names the key and what else stays. 2 new tests,
   one of them for review 11's that never went through the loop, both failed before. The first whole run showed five failures, all in what tests list or
   stand on: the poke's callers, the clocks, the registry's entry, and folders a group may write in.
+- 2026-12-31, K3 and K4, review 13: three findings and a small one, fixed. Under a shut gate Health and the status file follow the pushes. The check for a
+  tag nobody scanned is out again: who can write that ref can call the helper himself, so it guarded nothing; the docs say what such a caller can do.
+  1 new test, failed before.

@@ -132,7 +132,8 @@ merge trigger is on it from the next `factory apply kit`.
   call with a Claude Code session among its callers, never forces and never deletes. git never opens a space as root, as a repository's own
   settings can name a program to run: it reads the space as you, and pushes from a bare repository of root's.
 - **A space whose orders have no copies (`own_copies` off) is not pushed:** what is on its branch may be unconfirmed. Push it yourself.
-- **What a caller with no session among its parents could still do** is what the watcher does: push what the branch holds. So the kit scans
+- **What a caller with no session among its parents could still do** is what the watcher does: push what the branch holds, a version's tag
+  it wrote itself among it, unscanned. No agent's session can, and a space's own code run by the kit cannot. So the kit scans
   again what no push has carried, your own commits there too, before it asks for a push.
 - **The first push scans the whole history,** as the kit believes no local record of what a remote has. What an old commit holds, and is long
   known or dead, you allow by its place in `spaces.<name>.scan_allows`; take it out again once the first push is through.
