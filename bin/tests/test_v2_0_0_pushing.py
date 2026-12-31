@@ -44,7 +44,7 @@ class Pushing(Space):
         import floor
         import pushing
         self.pushing, self.floor = pushing, floor
-        patch = mock.patch.object(pushing, "ROOT", os.getuid(), create=True)
+        patch = mock.patch.object(pushing, "ROOT", (os.getuid(), os.getgid()), create=True)
         patch.start()
         self.addCleanup(patch.stop)
         self.root = os.path.realpath(self.root)
@@ -262,10 +262,24 @@ class ThePush(Pushing):
             self.assertEqual([k for k, _ in self.health(NOW + 48 * HOUR)], ["push"])
 
     def test_a_shut_gate_does_not_stop_it(self):
-        import fleetwatch
-        with mock.patch.object(fleetwatch, "gate_is_shut", lambda config, now: True), mock.patch.object(fleetwatch, "shut_letter"), \
-                mock.patch.object(fleetwatch, "offers_back"), mock.patch.object(self.pushing, "pushing_pass", return_value=[("push", "begun")]):
-            self.assertEqual(list(fleetwatch.turn(self.config(), NOW)), [("pushing", [("push", "begun")])])
+        import fleetwatch as F
+        lib = type("L", (), {"config": staticmethod(self.config)})
+        stands = dict(lib=lambda: lib, gate_is_shut=lambda *a: True, take_config=lambda now: self.config())
+        stands.update({n: lambda *a, **k: [] for n in ("monitor_pass", "repair_pass", "desk_pass", "tracker_pass")})
+        stands.update({n: lambda *a, **k: None for n in ("shut_letter", "offers_back", "status_written", "beat", "mark_loop_started", "keep_line")})
+
+        class Over(Exception):
+            pass
+        for args in (["--once"], []):
+            out = io.StringIO()
+            with contextlib.ExitStack() as also, contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                for name, stand in stands.items():
+                    also.enter_context(mock.patch.object(F, name, stand))
+                also.enter_context(mock.patch.object(F.time, "sleep", side_effect=Over))
+                also.enter_context(mock.patch.object(self.pushing, "pushing_pass", return_value=[("push", "begun")]))
+                with contextlib.suppress(Over):
+                    F.main(args)
+            self.assertRegex(out.getvalue(), r"pushing +push +begun", args)
 
     def test_a_tag_nobody_scanned_is_said(self):
         self.to()

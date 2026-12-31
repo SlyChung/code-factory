@@ -172,7 +172,7 @@ class TheKey(P.Pushing):
 
     def test_a_place_that_is_not_root_s_alone(self):
         self.to()
-        with mock.patch.object(self.pushing, "ROOT", 0, create=True), self.assertRaisesRegex(Exception, "ops.push_bin is .* is not root's alone"):
+        with mock.patch.object(self.pushing, "ROOT", (0, 0), create=True), self.assertRaisesRegex(Exception, "ops.push_bin is .* is not root's alone"):
             self.setup()
         theirs = os.path.join(self.root, "theirs")
         os.makedirs(theirs)
@@ -186,6 +186,20 @@ class TheKey(P.Pushing):
         with self.assertRaisesRegex(Exception, "ops.dispatch_dir is .* is not root's alone"):
             self.setup()
         self.assertEqual(os.listdir(self.lib) + os.listdir(self.sudoers), [])
+
+    def test_going_back_to_a_release_with_no_pushes_names_what_stays(self):
+        import subprocess
+        import wayback
+        self.to(self.WEB)
+        point = {"kit": self.root, "push": self.pushing.places(self.config())}
+        for has, there, lines in ((1, False, 0), (1, True, 1), (0, True, 0)):
+            if there:
+                self.key("--expires", "never")
+            with mock.patch.object(wayback, "_git", lambda *a: subprocess.CompletedProcess(a, has if a[1] == "cat-file" else 0, "", "")):
+                got = wayback.left_open(point, "abc")
+            self.assertEqual(len(got), lines, got)
+            for path in point["push"] if lines else ():
+                self.assertIn(path, got[0])
 
     def test_a_user_s_name_with_a_dot(self):
         self.to()

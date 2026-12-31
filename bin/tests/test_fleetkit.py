@@ -587,7 +587,7 @@ class ApplyTests(Kit):
         self.assertEqual(registry["dispatcher"], "v2.1.0")
         self.assertEqual(registry["factories"]["toyworks"], {
             "root": self.root, "config": self.toml, "fence": self.P("_tools/hooks"), "kit": self.kit,
-            "python": sys.executable, "timeout": 5, "seal_bin": self.P("sbin/fleet-seal"), "release": "v2.1.0", "read": True})
+            "python": sys.executable, "timeout": 5, "seal_bin": self.P("sbin/fleet-seal"), "push_bin": "/usr/local/sbin/fleet-push-toyworks", "release": "v2.1.0", "read": True})
         self.assertTrue(os.path.isfile(self.P("_tools/hooks/read_fence/hook.py")), "the read hook is pinned with the fence")
         self.assertFalse(os.path.exists(self.P("_tools/hooks/read_fence/tests")))
         with open(os.path.join(self.kit, "hooks", "write_fence", "hook.py"), "rb") as h, \

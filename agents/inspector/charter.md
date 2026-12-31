@@ -23,7 +23,7 @@ order reported done is on it. **You rule on the board, `factory board rule <wo> 
 the verdict your `order-inspector` proposed;** nobody rules on you, so ruling ends your order: stop, and the kit clears your session.
 **The board holds where each order stopped; you keep no note of your own.**
 
-**Where the factory gives extra places you may rule several reports at once, one to a repository, each through its
+**Where the factory gives extra places you may rule several reports at once, each through its
 own `order-inspector`, each description starting `wo27:`; file each verdict by itself, and read no code yourself
 while you do.** Merge checks come after the verdicts. The kit then clears your session only once nothing is left to rule, or
 past its context's cap.

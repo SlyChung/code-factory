@@ -292,3 +292,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31, K3 and K4, review 11: four findings and a small one, fixed. What setup gives root goes over a pipe, never by a file an agent could change on
   the way; a folder that is a remote runs none of its hooks; a push goes on while the usage gate is shut; the registry is looked at before anything
   is taken away; a tag pushed that nobody scanned is said. 3 new tests and 2 longer, all failed before.
+- 2026-12-31, K3 and K4, review 12: two findings and a small one, fixed. The watcher's own loop pushes under a shut gate too (its turn never ran then); the
+  inspector's pages no longer say one report to a repository; going back to a release with no pushes names the key and what else stays. 2 new tests,
+  one of them for review 11's that never went through the loop, both failed before. The first whole run showed five failures, all in what tests list or
+  stand on: the poke's callers, the clocks, the registry's entry, and folders a group may write in.

@@ -81,6 +81,7 @@ EXEMPT = {
 POKE_CALLERS = {"bin/floor.py", "bin/fleetkit.py", "bin/fleetruns.py", "bin/presence.py", "bin/fleetwatch.py",
                 "bin/fleetagent.py", "monitor/collector/collector.py",
                 "bin/merging.py",         # v2.0.0: the vault's letter of what a scan found
+                "bin/pushing.py",         # v2.0.0: the same, before a push
                 "bin/repair.py"}          # v20.5: a repair window's order, poked through the poke's door
 
 

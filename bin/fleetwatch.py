@@ -1474,7 +1474,6 @@ def turn(config, now):
     if gate_is_shut(config, now):
         shut_letter(config, now)          # V20, the owner's decision on #49 (gate 2): one letter for a five-hour shut
         offers_back(config, now)
-        yield from pushes(config, now)    # they cost no tokens
         return
     try:                                  # v19.6 (K1): the pace, kept once a turn; its line in the turn's record,
         got = pace_now(config, now, write=True)       # said when a hold starts or lifts ("not:" lines are not printed)
@@ -1608,6 +1607,16 @@ def turns_every(every):
     places.GAP = max(places.GAP, 2 * every)
 
 
+def gated(config, now):
+    """One turn while the usage gate is shut."""
+    print("the usage gate is shut: no pass runs")
+    offers_back(config, now)
+    for name, done in pushes(config, now):
+        for stem, outcome in done:
+            print("%-6s %-14s %s" % (name, stem, outcome))
+    status_written(config, now)
+
+
 def main(argv):
     args = list(argv)
     dry = "--dry-run" in args
@@ -1629,9 +1638,7 @@ def main(argv):
         if not (dry or halted):           # a desk's start, and the tracker, are waited for
             now, halted = time.time(), halt.read(config) is not None
         if not halted and not dry and gate_is_shut(config, now):     # as the loop: a shut gate runs no pass
-            print("the usage gate is shut: no pass runs")
-            offers_back(config, now)
-            status_written(config, now)
+            gated(config, now)
             return 0
         if not dry:                       # v21.6: a dry run sends no check, so it is no sign of a watcher that will
             beat(config, now, FRESH_EVERY)
@@ -1643,9 +1650,7 @@ def main(argv):
             status_written(config, now)
             return 0
         if lines and gate_is_shut(config, now):      # what the check read may shut it
-            print("the usage gate is shut: no pass runs")
-            offers_back(config, now)
-            status_written(config, now)
+            gated(config, now)
             return 0
         done = [] if halted else fresh().pass_once(config, now, dry_run=dry, silent=silent_agents(config, now))
         for stem, outcome in done:
@@ -1699,6 +1704,10 @@ def main(argv):
             elif not halted and gate_is_shut(config, now):
                 shut_letter(config, now)  # V20, the owner's decision on #49 (gate 2): one letter for a five-hour shut
                 offers_back(config, now)
+                if now - last_mail >= every:      # what was merged costs no tokens to push
+                    last_mail = now
+                    for name, done in pushes(config, now):
+                        said(name, done)
                 failed = None
             else:
                 if not halted:

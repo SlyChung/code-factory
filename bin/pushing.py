@@ -32,7 +32,7 @@ import copies  # noqa: E402
 
 FIRST_RETRY, LAST_RETRY = 300, 3600
 KEY_DAYS = 7                 # the key's last days, on Health
-ROOT = 0
+ROOT = 0, 0                  # its user and its group
 MOST_TOLD = 50               # places named in one letter
 RUNNING = []
 
@@ -84,6 +84,11 @@ def folder_name(slug):
 
 def sudoers_file(config):
     return os.path.join(config.ops["sudoers_dir"], "code-factory-" + os.path.basename(config.ops["push_bin"]))
+
+
+def places(config):
+    """Where all that setup makes stands."""
+    return [push_dir(config), config.ops["push_bin"], sudoers_file(config)]
 
 
 def wanted(config):
@@ -488,7 +493,8 @@ def _others_could_change(path):
                 look.append(os.path.join(os.path.normpath(os.path.join(os.path.dirname(at), os.readlink(at))), "x"))
             with contextlib.suppress(FileNotFoundError):              # one not there yet is made by root
                 info = os.stat(at)
-                if info.st_uid not in (0, ROOT) or info.st_mode & 0o022 and not info.st_mode & stat.S_ISVTX:
+                if info.st_uid not in (0, ROOT[0]) or not info.st_mode & stat.S_ISVTX and (
+                        info.st_mode & 0o002 or info.st_mode & 0o020 and info.st_gid not in (0, ROOT[1])):
                     return at
             at = os.path.dirname(at)
     return None
