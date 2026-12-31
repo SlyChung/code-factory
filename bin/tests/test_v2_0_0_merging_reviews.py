@@ -146,13 +146,13 @@ class Settings(Space):
         import repair
         import restarts
         import versions
-        config, long_ago = self.config(), time.time() + 3600
+        config, at = self.config(), time.time() + 3600
         for module in (self.merging, pushing):
-            def begun(*at):
+            def begun(*lock, now=None):
                 with mock.patch.dict(os.environ, FACTORY_TOML=config.path), mock.patch.object(versions, "in_a_session", return_value=None), \
                         mock.patch.object(module, "work", return_value=[]) as work, \
                         mock.patch.object(pushing, "wanted", return_value={"store": {}}), contextlib.redirect_stdout(io.StringIO()) as out, \
-                        mock.patch.object(restarts.time, "time", return_value=long_ago), mock.patch.object(restarts.agentup, "lock", *at or [restarts.agentup.lock]):
+                        mock.patch.object(module, "BEGAN", at), mock.patch.object(restarts.time, "time", return_value=now or at + 20), mock.patch.object(restarts.agentup, "lock", *lock or [restarts.agentup.lock]):
                     self.assertEqual(module.main(["work", "store"]), 0)
                 self.assertEqual("not begun" in out.getvalue(), not work.called)
                 return work.called
@@ -162,11 +162,11 @@ class Settings(Space):
                 repair.write_json(repair.applying_path(config), {"repair": "x"})
                 self.assertFalse(begun(), "one stopped half way")
                 os.remove(repair.applying_path(config))
-                long_ago = os.stat(module.__file__).st_ctime
-                self.assertFalse(begun(), "a file is newer than the process")
-                long_ago = 0.0
-                self.assertTrue(begun(), "the machine's clock was put back")
-                long_ago = time.time() + 3600
+                at = os.stat(module.__file__).st_ctime - 9
+                self.assertFalse(begun(), "a file changed since the process began, which had read some of them by the time it came here")
+                at = 0.0
+                self.assertTrue(begun(now=20.0), "the machine's clock was put back")
+                at = time.time() + 3600
 
     def test_a_kit_that_cannot_be_made_whole_is_on_health_for_the_merges_and_the_pushes(self):
         import floor
@@ -194,10 +194,10 @@ class Settings(Space):
             os.remove(path)
         self.assertEqual(passes(), (["merge", "push"], []), "the owner installed the release again")
         with mock.patch.object(restarts, "_read_whole", side_effect=MemoryError()):
-            self.assertEqual(restarts.read_whole(config, "merging"), "MemoryError: ", "one with no words is no leave to begin")
+            self.assertEqual(restarts.read_whole(config, "merging", time.time()), "MemoryError: ", "one with no words is no leave to begin")
         self.assertEqual(passes(), (["merge", "push"], ["nothing is merged or pushed: MemoryError: "]), "it is tried at each pass, and said")
         with mock.patch.object(restarts, "_read_whole", return_value=None):
-            restarts.read_whole(config, "merging")
+            restarts.read_whole(config, "merging", time.time())
         self.assertEqual(passes()[1], [])
 
     def test_what_a_merge_and_a_push_run_on_is_all_read_as_they_begin(self):
@@ -207,8 +207,8 @@ class Settings(Space):
         names = [os.path.basename(p) for p in files]
         self.assertEqual({n for n in names if names.count(n) > 1} - {"hook.py", "record.py"}, set(), "a module's name is one file's alone")
         for name in ("merging", "pushing"):
-            got = subprocess.run([sys.executable, "-c", "import sys, time; sys.path[:0] = %r; import restarts; at = time.time; restarts.time.time = lambda: at() + 3600; import fleetlib\n"
-                                  "print(restarts.read_whole(fleetlib.config(), %r)); had = set(sys.modules)\n"
+            got = subprocess.run([sys.executable, "-c", "import sys, time; sys.path[:0] = %r; import restarts; import fleetlib\n"
+                                  "print(restarts.read_whole(fleetlib.config(), %r, time.time() + 3600)); had = set(sys.modules)\n"
                                   "import board, closing, floor, halt, housekeep, inspections, merging, pushing, theloop, versions; import fleetwatch, taskholds, places, theloop, statusfile\n"
                                   "sys.path += [%r + x for x in ('/hooks/usage_gate', '/hooks/drain_inbox', '/hooks/capcheck', '/monitor/collector')]\n"
                                   "import usage_gate, readings, drain_settings, reqform, letters_source, factory_site, health_source; print(sorted(set(sys.modules) - had))" % (

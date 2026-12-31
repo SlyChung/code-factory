@@ -100,14 +100,14 @@ def worker(config, kind="repairs", wait=0):
                     fcntl.flock(h, fcntl.LOCK_UN)
 
 
-def read_whole(config, name):
-    """For work that goes on for hours beside repairs and installs, a merge or a push: every module of the kit it could come to is read now, while
+def read_whole(config, name, began):
+    """began: when this process did, before it read any of the kit. For work that goes on for hours beside repairs and installs, a merge or a push: every module of the kit it could come to is read now, while
     nobody changes the kit's files, so it runs on no file that is still being tested, and on none that changed half way. What it starts as a process
     of its own (bin/spacecode.py, bin/witness, a suite's plugin) is read as that starts: no repair may touch those. -> why not now, or None. What
     another look would say again is written down for Health (not_read)."""
     note = at(config, "not-read.json")
     try:
-        why = _read_whole(config, name)
+        why = _read_whole(config, name, began)
     except Exception as problem:
         why = "%s: %s" % (type(problem).__name__, problem)
         repair.write_json(note, {"why": why})
@@ -138,11 +138,11 @@ def tell_not_read(config, now):
     return why
 
 
-def _read_whole(config, name):
+def _read_whole(config, name, began):
     import ast
     import glob
     import importlib
-    why, began = "the kit's files are being changed, or something is started again", time.time()
+    why = "the kit's files are being changed, or something is started again"
     with worker(config, "restarts", wait=15) as alone:         # a repair and an install hold it; an undo says so in applying.json
         if alone and repair.not_whole(config):
             return "the installed kit is not whole"
@@ -160,7 +160,7 @@ def _read_whole(config, name):
                 continue
             seen.add(stem)
             # changed since this process began, which had read some before it came here; a time still to come is a clock that was put back
-            if began - 5 < os.stat(path).st_ctime < began + 60:
+            if began - 1 < os.stat(path).st_ctime < time.time() + 60:
                 return why
             importlib.import_module(stem)
             with open(path, encoding="utf-8") as h:

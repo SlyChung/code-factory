@@ -28,6 +28,8 @@ import subprocess
 import sys
 import time
 
+BEGAN = time.time()             # before any file of the kit is read (restarts.read_whole)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [p for p in (HERE, os.path.join(os.path.dirname(HERE), "hooks")) if p not in sys.path]
 import copies  # noqa: E402
@@ -725,7 +727,7 @@ def main(argv):
     if argv[1] not in wanted(config):
         return 0
     import restarts
-    why = restarts.read_whole(config, "pushing")
+    why = restarts.read_whole(config, "pushing", BEGAN)
     if why:
         print("pushing.py: not begun: %s; the watcher begins it again" % why, flush=True)
         return 0
