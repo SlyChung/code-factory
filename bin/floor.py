@@ -1858,21 +1858,23 @@ def planner_gaps(config, now):
 
 
 def escalated_gaps(config, now):
-    """The review of #45 (spec 6): each gap escalated to the owner, one line on Health until it closes; the design tool
-    `questions` lists them too. The kit writes nothing for it."""
+    """The review of #45 (spec 6): each gap escalated to the owner, one line on Health until he answers or it closes; the design
+    tool `questions` lists them too. The kit writes nothing for it."""
     import unplanned
     b = _board(config)
     rec = b.load(config.vault_dir) if b else None
     if rec is None:
         return []
-    rows = [r for r in unplanned.gap_rows(rec) if r["who"] == "owner"]
+    import rulings
+    sent = rulings.in_his_change_order(config, rec)
+    rows = [r for r in unplanned.gap_rows(rec) if r["who"] == "owner" and r["gap"] not in sent]
     with Locked(config, orders=False) as data:
         data["escalated"] = [r["gap"] for r in rows]
     out = []
     for r in rows:
-        find(config, r["gap"], "%s (%s, holds %s): %s; escalated to the owner: rule on it in a design session (the "
-             "design tool `questions`), and the vault closes it with the change order" % (
-                 r["gap"], r["level"], ", ".join(r["holds"]) or "nothing", r["missing"]),
+        find(config, r["gap"], "%s (%s, holds %s): %s; escalated to the owner: answer it on the dashboard's Board, "
+             "or `factory board gap answer %s \"<answer>\"`, and the vault closes it with the change order" % (
+                 r["gap"], r["level"], ", ".join(r["holds"]) or "nothing", r["missing"], r["gap"]),
              now, cause={"kind": "escalated", "gap": r["gap"]})
         out.append((r["gap"], "escalated"))
     return out
@@ -2822,6 +2824,9 @@ def reopen_gap(config, gid, title, now):
         new = dict(g, closed=None, closed_by=None, opened=now, reopened_by=title,
                    was_closed_by=g.get("closed_by"))
         new.pop("settled_by", None)
+        if new.get("answered"):                        # v2.0.0 (part 5, K3): his answer went with the decision overturned
+            for k in ("answer", "answered", "answered_by", "default", "choices", "escalated", "escalated_why"):
+                new.pop(k, None)
         b._save(config.vault_dir, rec, "gaps", new, "kit", now, "gap reopen",
                 {"reopened_by": title, "was_closed_by": g.get("closed_by")})
     return True

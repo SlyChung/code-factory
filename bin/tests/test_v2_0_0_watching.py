@@ -22,6 +22,7 @@ KIT = os.path.dirname(BIN)
 sys.path[:0] = [HERE, BIN, os.path.join(KIT, "hooks")]
 import test_v2_0_0_millwright as M  # noqa: E402
 import test_v20_5_repair as R  # noqa: E402
+import fleetwatch  # noqa: E402
 import repair  # noqa: E402
 
 World = M.World
@@ -715,12 +716,21 @@ class WhoWatchesIt(R.Base):
             self.assertIsNone(restarts.after_repair(self.config(), files))
         return got
 
+    def test_no_desk_is_started_while_the_whole_factory_is_started_again(self):
+        import desk
+        import restarts
+        with mock.patch.object(desk, "desk_pass", side_effect=lambda c, now: [("desk", "started")]):
+            with mock.patch.object(restarts, "quiet", return_value=True):
+                self.assertEqual(fleetwatch.desk_pass(self.config(), time.time()), [])
+            self.assertEqual(fleetwatch.desk_pass(self.config(), time.time()), [("desk", "started")])
+
     def test_what_runs_a_repair_s_files_is_what_is_started_again(self):
         with World(self) as w:
             w.up.add(self.config().monitor["tmux_session"])
             self.assertEqual(self.after(w, ["monitor/collector/letters_source.py"]), ["monitor", "watcher"])
             self.assertEqual(self.after(w, ["monitor/collector/x.py"], down=True), ["monitor"], "a down leaves it running")
-            self.assertEqual(self.after(w, ["factory_mcp/letterfile.py"]), ["monitor"], "which writes the dashboard's replies by it")
+            self.assertEqual(self.after(w, ["bin/letterfile.py"]), ["monitor", "watcher"], "the monitor writes its replies by it")
+            self.assertEqual(self.after(w, ["factory_mcp/design_tools.py"]), [], "the MCP server's alone, and it is not up")
             w.up.discard(w.watch)
             self.after(w, ["bin/theloop.py"], by_hand=True)
         self.assertIn("within a minute the kit starts one", self.letter("owner", "watch-again"))

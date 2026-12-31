@@ -460,8 +460,9 @@ def poke(config, to, subject, path, line=None, plain=False, now=None):
     refused = halt.door(config)
     if refused:
         return "not poked: " + refused
-    if (config.agents.get(to) or {}).get("type") == "planner":
-        return "not poked: the planner is never typed to (one job a session, started by the kit: method/planning.md)"
+    if (config.agents.get(to) or {}).get("type") in ("planner", "desk"):
+        return "not poked: the %s is never typed to (one job a session, started by the kit%s)" % (
+            config.agents[to]["type"], ": method/planning.md" if config.agents[to]["type"] == "planner" else "")
     import restarts                           # v2.0.0 (part 6, K1): a turn begun now would be ended half way
     if restarts.quiet(config):
         return ("%s: not sent: %s" if plain else "poke owed to %s (%s)") % (to, "the kit is starting the whole factory again")
@@ -907,8 +908,9 @@ def plan_init(config):
         for name in _fc().skills_of(kind):        # v17.6 (K3): the type's skills
             file_step("%s: .claude/skills/%s/SKILL.md" % (stem, name),
                       os.path.join(directory, ".claude", "skills", name, "SKILL.md"), template(kind, "skills", name, "SKILL.md"))
-        folder_step("%s: mailbox %s with %s/" % (stem, config.mailbox(stem), config.layout["handled"]),
-                    os.path.join(config.correspondence, config.mailbox(stem), config.layout["handled"]))
+        if kind != "desk":                        # v2.0.0: nobody writes to the desk
+            folder_step("%s: mailbox %s with %s/" % (stem, config.mailbox(stem), config.layout["handled"]),
+                        os.path.join(config.correspondence, config.mailbox(stem), config.layout["handled"]))
         file_step("%s: overlay" % stem, os.path.join(config.roots, stem + ".md"), fill_text(overlay_template(kind), values))
     return steps, kept
 

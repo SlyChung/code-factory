@@ -23,7 +23,8 @@ import names as naming
 
 KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENV = "FACTORY_TOML"
-TYPES = ("vault", "planner", "inspector", "trade", "millwright")
+TYPES = ("vault", "planner", "inspector", "trade", "millwright", "desk")
+FOR_ONE_JOB = ("planner", "desk")           # started fresh by the kit for one job and stopped after, never standing or typed to
 CORE = ("vault", "planner", "inspector")  # one of each in every factory, named or not
 RETIRED_TYPES = {"orchestrator": "v19.3"}       # v19.3 (K10): read into Config.retired; the kit starts and writes it nothing
 # The vault's layout, the same in every factory (method/spec-system.md): `factory init` makes it, capcheck scopes by it.
@@ -357,6 +358,13 @@ DEFAULTS = {
         "key_value": "Bearer {key}",
         "timeout_seconds": 90,           # an answer is waited for this long
         "mail_after_minutes": 30,        # a notice waiting longer goes to the owner's mailbox instead
+        "owners": [],                    # K4: the names, as the tracker gives them (`by`), whose documents go to the vault
+    },                                   # unasked; anyone else's is held until the owner says so
+    "desk": {                            # v2.0.0 (part 5, K2): the front desk (bin/desk.py)
+        "day_line": "18:00",             # the day's line of progress goes out from then; "" for none
+        "settle_minutes": 2,             # what comes this close together is one session of the desk's
+        "wait_minutes": 60,              # a notice the desk has not worded by then goes out in the kit's own words
+        "session_minutes": 15,           # a desk's session still up after this is stopped
     },
     "repair": {                          # v2.0.0 (part 6, K1): what the kit does for the millwright, without waiting
         "tries": 2,                      # how often one fault is repaired, or one thing started again, before the owner is
@@ -482,6 +490,7 @@ TYPE_DEFAULTS = {
     "inspector": ("sonnet", 200000),      # v17.8 (K3)
     "trade": ("sonnet", 150000),      # v16.7 (K1): its main session coordinates; its subagents read
     "millwright": ("sonnet", 400000),
+    "desk": ("haiku", 200000),            # v2.0.0 (part 5, K2): the cheapest; it words notices, and decides nothing
 }
 
 
@@ -716,10 +725,16 @@ class Config:
         table = data.get("mcp", data.get("mailroom"))
         if table is not None and not isinstance(table, dict):
             raise ConfigError("%s: [mcp] is a table" % self.path)
-        self.mcp = self.section({"mcp": table or {}}, "mcp")
-        self.mcp.setdefault("enabled", table is not None)
-        self.mcp.setdefault("senders", [self.owner_mailbox, "claude_*"])
-        self.mcp.setdefault("poke_skip", list(self.mcp["senders"]))
+        served = table is not None
+        # v2.0.0 (part 5, K5): the server only reads: no name signs through it, and it wakes nobody
+        table = dict(table or {})
+        for key in ("senders", "poke_skip"):
+            if key in table:
+                del table[key]
+                self.renamed.append("%s: mcp.%s is read by nothing since v2.0.0, for the MCP server only reads: take it out"
+                                    % (self.path, key))
+        self.mcp = self.section({"mcp": table}, "mcp")
+        self.mcp.setdefault("enabled", served)
         self.mcp.setdefault("secret_file", self.layout["tools_dir"] + "/mcp/secret.env")
         self.mcp.setdefault("tmux_session", self.launcher["session_prefix"] + "mcp")
         # v19 (K1): the name the server serves this factory under, the one its chats call it by; the slug unless set
@@ -731,7 +746,7 @@ class Config:
             raise ConfigError("%s: mcp.port is a whole number from 1 to 65535" % self.path)
         if not isinstance(m["host"], str) or not m["host"].strip():
             raise ConfigError("%s: mcp.host is an address to listen on (127.0.0.1 unless you mean otherwise)" % self.path)
-        for key in ("public_hosts", "senders", "poke_skip", "vault_exclude"):
+        for key in ("public_hosts", "vault_exclude"):
             if not isinstance(m[key], list) or not all(isinstance(v, str) and v for v in m[key]):
                 raise ConfigError("%s: mcp.%s is a list of names" % (self.path, key))
         if not isinstance(m["file_roots"], dict) or not all(
@@ -888,12 +903,12 @@ class Config:
                 raise ConfigError("%s: agents.%s.subagent_models is not a table of a %s's subagents (%s) to a model (%s)"
                                   % (self.path, stem, kind, ", ".join(names) or "it has none", ", ".join(SUBAGENT_MODELS)))
             # v19.3 (K1): the planner runs on demand, started fresh for one job a session; every other agent is standing
-            standing = entry.get("standing", kind != "planner")
+            standing = entry.get("standing", kind not in FOR_ONE_JOB)
             if not isinstance(standing, bool):
                 raise ConfigError("%s: agents.%s.standing is true or false" % (self.path, stem))
-            if kind == "planner" and standing:
-                raise ConfigError("%s: agents.%s.standing: the planner is started fresh for one job a session and "
-                                  "stopped when its work is filed; it is never a standing session" % (self.path, stem))
+            if kind in FOR_ONE_JOB and standing:
+                raise ConfigError("%s: agents.%s.standing: the %s is started fresh for one job a session and "
+                                  "stopped when its work is filed; it is never a standing session" % (self.path, stem, kind))
             self.agents[stem] = dict(entry, type=kind, dir=directory, also_dirs=list(also), subagent_models=dict(subs),
                                      standing=standing,
                                      kind=entry.get("kind", kind), aliases=list(aliases),
@@ -916,6 +931,17 @@ class Config:
         if len(millwrights) > 1:
             raise ConfigError("%s: more than one millwright (%s); the issues mailbox has one reader" % (self.path, ", ".join(millwrights)))
         self.millwright = millwrights[0] if millwrights else None
+        desks = [s for s, a in self.agents.items() if a["type"] == "desk"]      # v2.0.0 (part 5, K2): at most one too
+        if len(desks) > 1:
+            raise ConfigError("%s: more than one desk (%s); a notice is worded once" % (self.path, ", ".join(desks)))
+        self.desk_stem = desks[0] if desks else None
+        self.desk = self.section(data, "desk")
+        if not (self.desk["day_line"] == "" or re.fullmatch(r"([01][0-9]|2[0-3]):[0-5][0-9]", self.desk["day_line"])):
+            raise ConfigError("%s: desk.day_line is a time of day, HH:MM in the project's time zone (\"18:00\"), or \"\" for "
+                              "no line" % self.path)
+        for key, lo, hi in (("settle_minutes", 0, 60), ("wait_minutes", 0, 1440), ("session_minutes", 1, 240)):
+            if type(self.desk[key]) is not int or not lo <= self.desk[key] <= hi:
+                raise ConfigError("%s: desk.%s is a whole number from %d to %d" % (self.path, key, lo, hi))
         self.fresh = self.section(data, "fresh")             # v16.7 (K3)
         f = self.fresh
         if not isinstance(f.get("enabled"), bool):
@@ -1114,6 +1140,8 @@ class Config:
         for key, least, most in (("timeout_seconds", 1, 600), ("mail_after_minutes", 0, 1440)):
             if not least <= t[key] <= most:
                 no("%s %r is a number from %d to %d" % (key, t[key], least, most))
+        if not all(isinstance(o, str) and o.strip() for o in t["owners"]):
+            no("owners is a list of names, as the tracker gives them")
         if t["key_header"] and not re.fullmatch(r"[A-Za-z0-9!#$%&'*+.^_`|~-]+", t["key_header"]):
             no("key_header is a header name, like Authorization")
         if not (t["key_value"].isascii() and t["key_value"].isprintable()):
@@ -1512,6 +1540,12 @@ class Config:
     def mailbox(self, stem):
         """An agent's own mailbox: its stem, but the millwright's is `issues` (v14, K2)."""
         return ISSUES if self.agents.get(stem, {}).get("type") == "millwright" else stem
+
+    def own_mailboxes(self):
+        """v2.0.0 (part 5, K5): the factory's own mailboxes, by folder name: its agents', the retired and old names'
+        among them, the owner's, issues and the broadcast folder. Any other is an outside one."""
+        return ({self.mailbox(s) for s in self.agents} | set(self.old_names())
+                | {self.owner_mailbox, ISSUES, self.layout["broadcast"]})
 
     def old_names(self):
         """v17.3 (K4): {folder: the mailbox to use} for every name a letter may still be sent to by habit and that nothing

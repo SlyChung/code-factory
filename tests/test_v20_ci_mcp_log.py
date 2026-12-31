@@ -75,6 +75,29 @@ class TheStep(unittest.TestCase):
         self.assertRegex(run, r"python -m unittest -v tests\.test_v20_mcp_log\b", "verbosely, by name")
 
 
+class EveryTestThatNeedsMcp(unittest.TestCase):
+    """v2.0.0: a test that skips without the mcp package is allowed to in the run that has none, and runs in the step that has it."""
+
+    def test_is_run_where_the_package_is(self):
+        with open(CI, encoding="utf-8") as h:
+            text = h.read()
+        found = []
+        for folder in ("tests", "bin/tests"):
+            for name in sorted(os.listdir(os.path.join(REPO, folder))):
+                if name.startswith("test_") and name.endswith(".py") and name != os.path.basename(__file__):
+                    with open(os.path.join(REPO, folder, name), encoding="utf-8") as h:
+                        if re.search(r"the `?mcp`? package (?:\(with uvicorn\) )?is not installed", h.read()):
+                            found.append(name[:-3])
+        self.assertEqual(len(found), 3, found)
+        for job in ("quick", "tests"):
+            part = re.search(r"^  %s:\n(.*?)(?=^  [a-z][\w-]*:\n|\Z)" % job, text, re.S | re.M).group(1)
+            step = [s for s in steps(part) if "pip install \"mcp==" in s]
+            for name in found:
+                with self.subTest(job=job, test=name):
+                    self.assertRegex(part, r'--allow-skip "%s\.[^"]*=no mcp in this step' % name)
+                    self.assertRegex(step[0], r"unittest [^\n]*\b%s\b" % name)
+
+
 class TheStepFails(unittest.TestCase):
     """Its run block, run as GitHub runs one (bash -eo pipefail), with a stand-in `python` first on PATH."""
 

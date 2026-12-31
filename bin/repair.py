@@ -72,6 +72,9 @@ NEVER = (
     ("bin/runnumbers.py", "what the write fence reads a run request with"),
     ("bin/mailclosed.py", "what the hooks read the mail with"),
     ("bin/tracker.py", "the way out to the owner's tracker"),
+    ("bin/desk.py", "what goes out to the owner's tracker, and what comes in from it"),
+    ("bin/owneranswers.py", "what gives the owner's answers"),
+    ("bin/rulings.py", "what writes a ruling in the owner's name"),
     ("bin/spaces.py", "what says which repositories are the project's, by which a report is kept free of their names"),
     ("bin/spacecode.py", "what keeps a space's own code from passing for the owner"),
     ("bin/trackermcp.py", "the way out to the owner's tracker"),
@@ -124,10 +127,10 @@ SENSITIVE = re.compile(r"\b(?:gate_is_shut|gate_shut|usage_gate|starts_held|pace
                        r"owners_alone|may_run|run_script|owner_restart\w*|agents_run_it|session_agent|never_served|sudo|_signed_in|_cookie|_cookie_ok|_origin_ok|"
                        r"_guard|_login|_allowed_host|_public|_origins|_secure|_protected|"
                        r"_unauthorized|secret|_never|_served|may_act_as|compare_digest|\w+_refused|\w+_refusal|_device_post|token_matches|cookie_values|announce_login|devices_path|front_door|FrontDoor)\b|\b(?:may_sign|resolve_static|SECRET_RE|reads_as_secret|LONG_RE|ADDRESS_RE)\b|\bclosing\.[A-Z_]+\s*=|\bdef\s+(?:mine|caller|may_\w+|refus\w+)\b|CLAUDECODE|CLAUDE_CODE_|"
-                       r"\bconfig\.(?:gate|halt|repair|tracker|versions)\b|\bspaces\.\w+\s*=(?!=)|\bsetattr\(\s*spaces\b|\[[\"']may[\"']\]|\bfrom\s+(?:halt|repair|restarts|lookout|projectversion|versions|tracker|trackermcp|outgoing|spacecode|kitreport)\s+import\b|"
-                       r"\bimport\s+(?:[\w.]+(?:\s+as\s+\w+)?\s*,\s*)*(?:halt|repair|restarts|lookout|projectversion|versions|tracker|trackermcp|outgoing|spacecode|kitreport)\b|"
-                       r"\b(?:import_module|__import__)\s*\(\s*[\"'](?:halt|repair|restarts|lookout|projectversion|versions|tracker|trackermcp|outgoing|spacecode|kitreport)\b|"
-                       r"\b(?:halt|repair|restarts|lookout|projectversion)\.\w|(?<![\w.])(?:versions|tracker|trackermcp|outgoing|spacecode|kitreport)\.\w")
+                       r"\bconfig\.(?:gate|halt|repair|tracker|versions)\b|\bspaces\.\w+\s*=(?!=)|\bsetattr\(\s*spaces\b|\[[\"']may[\"']\]|\bfrom\s+(?:halt|repair|restarts|lookout|projectversion|versions|tracker|trackermcp|desk|owneranswers|rulings|outgoing|spacecode|kitreport)\s+import\b|"
+                       r"\bimport\s+(?:[\w.]+(?:\s+as\s+\w+)?\s*,\s*)*(?:halt|repair|restarts|lookout|projectversion|versions|tracker|trackermcp|desk|owneranswers|rulings|outgoing|spacecode|kitreport)\b|"
+                       r"\b(?:import_module|__import__)\s*\(\s*[\"'](?:halt|repair|restarts|lookout|projectversion|versions|tracker|trackermcp|desk|owneranswers|rulings|outgoing|spacecode|kitreport)\b|"
+                       r"\b(?:halt|repair|restarts|lookout|projectversion)\.\w|(?<![\w.])(?:versions|tracker|trackermcp|desk|owneranswers|rulings|outgoing|spacecode|kitreport)\.\w")
 
 
 NEW_FILES = (".py", ".js", ".css", ".html", ".md", ".json")

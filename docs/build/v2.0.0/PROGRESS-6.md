@@ -213,3 +213,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   brought it all back, every table of paths has its variables kept, and a monitor that fails to start is told as that whatever the owner stops meanwhile.
 - 2026-12-31 part 6, K1: the merge's twenty-ninth review, 4 findings, all fixed, each with its test: the timer has its variables before it asks who calls it, a request that waited
   ends as the machine's start did, an agent the owner stops in a whole restart is no failure whatever its start says, and the monitor's socket is a path too.
+- 2026-12-31 part 6, K1: `v2-dev` taken in with part 5 (pull requests 83 and 86). No desk is started while the kit starts the whole factory again; the desk, the owner's
+  answers and the rulings (bin/desk.py, bin/owneranswers.py, bin/rulings.py) are off limits to a repair; a repair in factory_mcp/ starts the MCP server alone again, as the
+  monitor reads nothing there now; a notice's uncut text is read beside a report's own, stricter reading. The full run on the commit before (277312ef): 11,738 run, 1 error
+  (a start of an agent the settings do not name), 5 skipped; the error is mended.

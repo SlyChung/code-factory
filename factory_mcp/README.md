@@ -2,9 +2,9 @@
 
 An MCP server that gives a claude.ai session (or anything that speaks MCP) the factory: its mail by the protocol in
 `mail/PROTOCOL.md`, its vault and listed folders read-only, the figures the dashboard shows as small tools, and tools
-for a design session to see a phase and rule on it. Nothing is ever edited, overwritten or deleted; everything a
-session sends is a letter, followed by the kit's poke (held while the usage gate is shut). Until v18.7 it was the
-mailroom.
+for a design session to see a phase, its plan and what is open. **It only reads (v2.0.0):** no tool changes a file, files a
+letter or answers a question; tests/test_v2_0_0_mcp_reads.py runs every one and proves it. A client shows it as
+`<project> factory`, from `[project] name`. Until v18.7 it was the mailroom.
 
 ## Running it
 
@@ -16,7 +16,7 @@ named by `[mcp] name` (its slug unless set). An address already taken is said in
 ## Settings (`[mcp]` in factory.toml)
 
 `host` (127.0.0.1), `port` (8765, the mailroom's, so a connector keeps its address), `public_hosts` (the names a tunnel
-or proxy serves it under), `senders` (the names that may sign; `[owner, "claude_*"]`), `poke_skip`, `vault_exclude`,
+or proxy serves it under), `vault_exclude`,
 `file_roots` (name = folder, read by the files tools; none unless listed), `secret_file`, `python` (an interpreter with
 the `mcp` package), `name` (the project's name in the server, the one the chats call it by; the factory's slug unless
 set). docs/build/factory.toml.md has each.
@@ -34,7 +34,7 @@ the server. Both tables at once is refused.
 
 ## The tools
 
-- **Mail:** `list_projects`, `list_mailboxes`, `list_mail`, `read_letter`, `send_letter`, `handled`.
+- **Mail:** `list_projects`, `list_mailboxes`, `list_mail`, `read_letter`: the factory's own mailboxes and no other.
 - **The vault and file roots, read-only:** `vault_list`, `vault_read`, `vault_search`, `files_list`, `files_read`,
   `files_search`. A list or search answers 20 at a time (`offset` pages, `count_only` gives the total alone).
 - **The figures** (`figures_tools.py`), from `<tools_dir>/monitor/figures.json`, which the collector writes each poll:
@@ -45,14 +45,13 @@ the server. Both tables at once is refused.
   status, agent and what holds them; `gaps` by level and holder; `phases` with their counts and gaps per requirement;
   `order_cost`, an order's own part and each subagent run's; `resolution`, what the vault settled that waits for a
   design session.
-- **A design session** (`design_tools.py`): `goal`, `unplanned` (v19.3: the unplanned board), `plan`, `questions`,
-  `rule`, `propose`. A ruling is one letter in
-  the form of `mail/templates/ruling.md`; a package arrives whole or not at all. `questions` answers every open
-  question the caller has not ruled on, 20 at a time and 4 KB at most; an answer, a page and a package each have a
-  cap (`design_tools.py`), refused with its number.
+- **A design session** (`design_tools.py`): `goal`, `unplanned` (v19.3: the unplanned board), `plan`, `questions`.
+  `questions` gives what is open and no letter waiting for the vault settles: the vault's question notes, the decisions to
+  confirm and the gaps the owner has, 20 at a time and 4 KB at most.
 
-A session cannot make itself a mailbox: the owner runs `factory mailbox new <name>`. The server reads factory.toml
-again when it changes, so the new name may sign at once; a factory.toml that no longer reads is refused until it does.
+The owner answers on his dashboard (the board page, "To answer") or with `factory board answer` (a
+gap: `factory board gap answer`). The server reads
+factory.toml again when it changes; one that no longer reads is refused until it does.
 
 ## The record
 
@@ -62,8 +61,8 @@ root and path. Health shows it: up or down and since when, the last call, calls 
 ## Tests
 
 `python3 -m unittest discover -s tests -p 'test_factory_mcp*.py'` from the kit root (also in the kit's one test
-command). The `mcp` package is replaced by a stand-in, so the tests need only the standard library. The one
-exception, `tests/test_v20_mcp_log.py`, starts the real server and sends it requests: it needs the `mcp` package for
-the interpreter that runs it, and is skipped, by name, without it. The version it is held against is pinned:
-`mcp==2.3.0`. CI installs that version on one Python (3.12) and runs `tests/test_v20_mcp_log.py` there, red if
-it skips.
+command). The `mcp` package is replaced by a stand-in, so the tests need only the standard library. Two
+exceptions need the `mcp` package for the interpreter that runs them, and are skipped, by name, without it:
+`tests/test_v20_mcp_log.py` starts the real server and sends it requests, and one test of
+`tests/test_v2_0_0_mcp_reads.py` asks the real package for the server's name and tools. The version they are held
+against is pinned: `mcp==2.3.0`. CI installs that version on one Python (3.12) and runs them there, red if one skips.

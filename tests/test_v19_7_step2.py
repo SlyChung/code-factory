@@ -294,7 +294,8 @@ LATER_WORDS.setdefault("method/planning.md", []).append(("v22.3", 47))
 LATER_WORDS.setdefault("method/the-loop.md", []).append(("v22.3", 16))
 LATER_WORDS.setdefault("method/vault-layout.md", []).append(("v22.3", 27))
 # Files a later release adds to the three folders
-ADDED_FILES = {"agents/inspector/order-inspector.md": "v22.2", "agents/inspector/phase-checker.md": "v22.3",
+ADDED_FILES = {"agents/desk/CLAUDE.md": "v2.0.0", "agents/desk/charter.md": "v2.0.0", "agents/desk/settings.template.json": "v2.0.0",
+               "agents/inspector/order-inspector.md": "v22.2", "agents/inspector/phase-checker.md": "v22.3",
                "method/closing-a-phase.md": "v22.3", "agents/millwright/repair-reader.md": "v2.0.0"}
 # v21.11 (K2, K3): a question put to the planner is a job, and what comes first in its list; the pending list's names
 LATER_WORDS["method/planning.md"].append(("v21.11", 81))
@@ -347,10 +348,19 @@ LATER_WORDS["agents/inspector/charter.md"].append(("v2.0.0 part 2, K2", 8))
 LATER_WORDS["method/inspection.md"].append(("v2.0.0 part 2, K3", 18))
 # v2.0.0 (part 5, K1): the owner's keys and records are never opened, where the read hook cannot see it either
 LATER_WORDS["method/how-the-factory-works.md"].append(("v2.0.0", 39))
+# v2.0.0 (part 5, K5 and K3): the MCP server only reads; the owner's answers, with the asker's choices
+for _page, _n in (("agents/vault/charter.md", 4), ("mail/PROTOCOL.md", 5), ("mail/README.md", 6), ("method/board.md", 0),
+                  ("method/change-orders.md", 50), ("method/how-the-factory-works.md", 9), ("method/the-loop.md", 4),
+                  ("method/working-with-the-owner.md", 37)):
+    LATER_WORDS.setdefault(_page, []).append(("v2.0.0", _n))
+# v2.0.0 (part 5, K2 and K4): the desk among the types; a document the owner delivers
+LATER_WORDS["method/change-orders.md"].append(("v2.0.0", 246))
+LATER_WORDS["method/how-the-factory-works.md"].append(("v2.0.0", 41))
 # Files a later release changes outside the signed table's rows, with the release: v20.6 renders every hook command under
 # the factory's own interpreter ({{python}}), so every type's settings template changes.
 LATER_FILES = {"agents/%s/settings.template.json" % t: "v20.6"
                for t in ("inspector", "millwright", "planner", "trade", "vault")}
+LATER_FILES["mail/templates/ruling.md"] = "v2.0.0"        # part 5, K5: the owner's form; no design session signs
 LATER_FILES.update({"agents/vault/skeleton/%s.md" % n: "v2.0.0" for n in ("Components", "Home")})    # part 2, K1: the spaces, whose rooms factory.toml says
 # Amendment 1 to the signed table (docs/build/v19.7/amendment-1.md, signed 2026-12-11): a "to code" row it marks R keeps
 # its words, bold included.
@@ -549,6 +559,12 @@ def applied_edit(e, t):
     return e["mark"] == "A" and e["file"] not in STOPPED_FILES
 
 
+# v2.0.0 (part 5, K5): two label rows, and a correction, of a server that filed letters and poked: their words are gone.
+# K3: the board's page made room for `gap answer`: C92's list of who is asked is "the agent asked"
+LATER_LABELS = ("R0656", "R0657")
+LATER_EDITS = ("C84", "C92")
+
+
 def bold_off(r):
     """A label row whose own note says its bold comes off (table.md, line 9; signed A by the block mark)."""
     return (r["proposal"] == "label" and "bold off" in r["why"] and "(has none)" not in r["why"]
@@ -630,7 +646,7 @@ class EverySignedRowIsWhereTheTableSays(unittest.TestCase):
     def test_each_correction_signed_a_is_written_and_its_old_words_gone(self):
         wrong = []
         for e in self.t["edits"]:
-            if not applied_edit(e, self.t) or e["id"] in ("C72", "C82"):
+            if not applied_edit(e, self.t) or e["id"] in ("C72", "C82") + LATER_EDITS:
                 continue
             text = flat(e["file"]) + " " + whole(e["file"])         # a description is in the front matter
             if e["new"] != "—" and words(as_named_now(e["new"])) not in text:
@@ -779,7 +795,7 @@ REWRITTEN = {
     "R0034": ("C20",), "R0048": ("C17",), "R0072": ("C22",), "R0073": ("C22",), "R0181": ("C25",), "R0203": ("C23",),
     "R0212": ("C26",), "R0232": ("C16",), "R0295": ("C89",), "R0352": ("C1",), "R1464": ("C90",), "R0470": ("C10",),
     "R0508": ("C88",), "R1483": ("C87",), "R1485": ("C91",), "R0550": ("C1",), "R0605": ("C83",), "R1497": ("C78",),
-    "R0649": ("C76",), "R0668": ("C73",), "R0679": ("C79",), "R0682": ("C77",), "R1503": ("C84",), "R1510": ("C85",),
+    "R0649": ("C76",), "R0668": ("C73",), "R0679": ("C79",), "R0682": ("C77",), "R1510": ("C85",),
     "R0688": ("C34",), "R0786": ("C36",), "R0818": ("C43",), "R0844": ("C31",), "R1550": ("C31",), "R1553": ("C41",),
     "R0863": ("C39",), "R1560": ("C19",), "R1561": ("C19",), "R0949": ("C32",), "R0950": ("C33",), "R1575": ("C31",),
     "R1594": ("C50",), "R1603": ("C54",), "R1163": ("C55",), "R1167": ("C52",), "R1168": ("C56",), "R1193": ("C53",),
@@ -828,6 +844,15 @@ RELEASED = {
     "R1598": ("v2.0.0", "| Does it touch more than one trade? | a task for each trade, this one its own part | one task |"),
     "R1169": ("v2.0.0", "id: p1-clock1 phase: 1"),
     "R1181": ("v2.0.0", "id: p1-t2-builders goal: \"[[p1-clock1]]\""),
+    # v2.0.0 (part 5, K5): the MCP server only reads: no design session signs a letter, and the ruling's form is the owner's
+    "R0478": ("v2.0.0", "If two decisions collide, say so in your digest."),
+    "R1493": ("v2.0.0", "vault/ planner/ inspector/ issues/ <trade>/ runs/"),
+    "R0637": ("v2.0.0", "The owner sends decisions and goals to the vault under any stem but a work package, an inspection or an emergency."),
+    "R1503": ("v2.0.0", "ruling.md shows the body of a ruling."),
+    "R1504": ("v2.0.0", "| ruling.md | the owner's answer to an open question, which the dashboard files (v2.0.0), or a ruling of his by letter |"),
+    "R0718": ("v2.0.0", "A design session writes one with the owner,"),
+    "R1381": ("v2.0.0", "The digest lists what waits to be confirmed"),
+    "R1385": ("v2.0.0", "A ruling of the owner's reaches you as one letter,"),
     # v2.0.0 (part 1, K4): a task lists the spec's own requirements, and their tests change with them
     "R1424": ("v2.0.0", 'The brief names the requirements the spec changed or dropped, or the task `replaces:`.'),
     "R0078": ("v2.0.0", '**A changed or deleted frozen test is accepted only if every requirement tagged on it is one of those;**'),
@@ -1088,6 +1113,9 @@ class TheLabelRows(unittest.TestCase):
         self.assertEqual(len(rows), 308)
         for r in rows:
             with self.subTest(row=r["id"], file=r["file"]):
+                if r["id"] in LATER_LABELS:
+                    self.assertNotIn(words(label_span(r)), flat(r["file"]))
+                    continue
                 self.assertIn(words(label_span(r)), flat(r["file"]))
                 self.assertIsNone(bold_span(label_span(r)).search(read(r["file"])))
 

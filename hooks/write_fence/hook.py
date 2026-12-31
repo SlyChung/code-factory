@@ -101,6 +101,7 @@ RULES = {
     "MAILBOX_LETTER_ONLY": "in another agent's mailbox a file may only be CREATED, directly at <mail folder>/<agent>/<name>.md",
     "MAILBOX_HANDLED": "nothing is written below another agent's handled/",
     "MAILBOX_OLD_NAME": "nothing is written into a folder that is an agent's old name (its aliases, the millwright's stem): nothing delivers it; the refusal names the mailbox to use (v17.3)",
+    "MAILBOX_NOBODYS": "nothing is written into a mail folder that is no mailbox of the factory's: no agent reads it, and no chat has one (v2.0.0)",
     "BROADCAST_DELETE": "the broadcast folder may be written and edited, never deleted from",
     "UNRESOLVED": "a Bash write whose target the command text does not fix is refused (Bash sees text, not what a script opens)",
     "NO_AGENT": "a session under a factory's root that is none of its agents writes nothing",
@@ -134,8 +135,9 @@ RULES = {
     "REPAIR": "`factory repair file`, `report`, `tell` and `restart` are the millwright's: every other agent is refused them; `read`, a second reader's answer on a repair, is run by the millwright's subagent repair-reader alone, named in the hook input's agent_type, and its agent_id, never by the session that filed it or a session started as it (`claude --agent`); `undo`, `scout` and `again` are the owner's alone, refused to every agent (OWNER_ONLY), and the command refuses a Claude Code caller itself; `show` and `status` only read (v20.5; v2.0.0)",
     "WINDOW_CHECK": "`factory window check`, the read-back of an open update window, is the millwright's: every other agent is refused it; `factory verify` stays the owner's (v18.1)",
     "RULES_UPKEEP": "the millwright writes a crew repository's CLAUDE.md below its first import line, with the Write and Edit tools, and adds no import line; the import line stays the update window's: an open window that lists the file lets the millwright change it whole, with the Write or Edit tool, never by a shell write (v18.1), and no other agent changes it at all",
-    "OWNER_MAIL": "the vault writes the owner one letter a day, by the Write tool, in its own name and dated today; a second only when it asks `an emergency`",
+    "OWNER_MAIL": "the vault writes the owner one letter a day, by the Write tool, in its own name and dated today; a second only when it asks `an emergency` or replies to a letter of theirs still in its mailbox",
     "HALT": "the halt's record (<tools_dir>/halt/: halt.json, spans.jsonl, interrupted.json) is the owner's, written and removed by `factory halt` and `factory resume` alone: no agent writes, edits, moves or deletes it, by any tool, the millwright in an update window included, nor runs either command, read in the command text (a program that writes the file itself is past what the fence reads; the command refuses a Claude Code caller itself); a halt changes nothing else this fence judges (V20, the halt addendum; the rulings of 2026-12-10 evening, 4)",
+    "DESK": "the desk writes no file, by any tool: its words go out by `factory desk`, which the kit reads first (v2.0.0)",
     "DECISION_BY": "every decision note says who decided: the vault's Write of a new note in <vault>/Decisions/ carries `by:` in its front matter, and no Write or Edit removes it (a Bash write is not judged on its content: the vault's charter carries the rule)",
 }
 BOARD = ("Board/Goals", "Board/Tasks")   # v14: the board notes the fence reads (READY, TASK_NOTE)
@@ -393,6 +395,8 @@ class Fence:
             if any(self.under(x, record) for x in (literal, real)) or (op == "delete" and self.under(record, real)):
                 raise Refusal("HALT", "%s is the halt's record, the owner's: `factory halt` and `factory resume` alone write "
                               "it; lane missed: none" % real)
+        if op in WRITE_OPS and getattr(self, "kind", None) == "desk":       # v2.0.0 (part 5, K2)
+            raise Refusal("DESK", "%s: the desk writes no file; lane missed: `factory desk notice` and `progress`" % real)
         # 0. weekly usage: a gated factory writes letters and nothing else (checked first, even for the orchestrator)
         info = self.gate()
         if info and not self.is_new_letter(literal, real, op, makes_directory):
@@ -495,6 +499,18 @@ class Fence:
                 raise Refusal("MAILBOX_OLD_NAME", "%s is in %s/%s/, an old name of %s's mailbox: no hook, drain or poke "
                               "delivers it; lane missed: send it to %s/%s/<name>.md" % (real, self.corr, parts[0], old_box,
                                                                                         self.corr, old_box))
+            # v2.0.0 (part 5, K5): a chat outside the factory has no mailbox, so a letter there reaches nobody
+            if op in ("write", "create") and len(parts) >= 2 and parts[0] not in self.config.own_mailboxes():
+                raise Refusal("MAILBOX_NOBODYS", "%s: %s is no mailbox of this factory's, and nobody reads it; lane missed: an "
+                              "agent's mailbox, or the vault's, which tells the owner (its digest) what a chat of the owner's needs to "
+                              "know" % (real, parts[0]))
+            if op in ("write", "create") and self.config.agents.get(parts[0], {}).get("type") == "desk":       # K2
+                raise Refusal("MAILBOX_NOBODYS", "%s: the desk reads no mail; lane missed: what the owner is to be asked is "
+                              "`factory board ask`, a gap raised to the owner, or the vault's digest" % real)
+            # v2.0.0 (part 5, K3): an Edit of a file that is not there makes it, and so do patch, ex and truncate
+            if op == "modify" and not os.path.lexists(real):
+                raise Refusal("MAILBOX_LETTER_ONLY", "%s is not there, and this would make it; lane missed: a new letter is made "
+                              "whole, with the Write tool, which the fence reads" % real)
             # the third review of #35: a file in a handled/ folder is trusted as a letter already judged, so nothing is
             # created there but by the move of a letter already in the mail folder (its name kept)
             # (another agent's handled/ stays MAILBOX_HANDLED's: refused whatever the write)
@@ -717,6 +733,8 @@ class Fence:
             self.judge_bash(inp["command"])
             if self.answer is not None:
                 self.let_answer(self.answer)
+        elif getattr(self, "kind", None) == "desk":          # v2.0.0 (part 5, K2): whatever tools a server or a setting gives it
+            raise Refusal("DESK", "the desk has one tool, Bash, for its command; lane missed: `factory desk`")
 
     def scan_writes(self, inp):
         """(scan, the accesses that write, whether any unresolved access writes) for a Bash call's command text."""
@@ -2204,9 +2222,67 @@ class Fence:
             except OSError:
                 continue
         sent = [n for n in sent if n != name]
+        # v2.0.0 (part 5, K3): a reply to a letter of the owner's still in the vault's mailbox (a change order refused, a
+        # ruling that cannot be placed) is no second letter, one for each; and it does not take the digest's place. The first
+        # to each of the owner's letters, whatever its day, is that reply; any other is a day's letter
+        replied = {}
+        for n in self.vault_letters(box, stem):
+            his = self.owner_letter_answered(self.letter_text(box, n) or "", waiting=False) if n != name else None
+            if his is not None:
+                replied.setdefault(his, n)
+        days = [n for n in sent if n not in replied.values()]
+        theirs = self.owner_letter_answered(inp["content"])
+        if theirs and theirs not in replied:
+            return
+        if theirs is None and self.owner_letter_answered(inp["content"], waiting=False) is None:
+            sent = days                      # a reply to a letter filed already is the day's letter, after nothing else
         if sent:
             raise Refusal("OWNER_MAIL", "%s: the vault has written the owner today already (%s); lane missed: one letter a "
-                          "day, its digest, and a second only when it asks `%s`" % (real, sent[0], EMERGENCY))
+                          "day, its digest, and a second only when it asks `%s`, or is the one reply (`**In reply to:** %s/<file>`) "
+                          "to a letter of theirs not filed yet" % (real, sent[0], EMERGENCY, self.own_box))
+
+    def vault_letters(self, box, stem):
+        """The names of the letters the vault ever sent the owner, the oldest day first."""
+        import mailnames
+        out = set()
+        for folder in (box, os.path.join(box, self.handled)):
+            try:
+                out.update(n for n in os.listdir(folder) if n.endswith(".md") and (mailnames.parse(n) or {}).get("sender") == stem)
+            except OSError:
+                continue
+        return sorted(out)
+
+    def letter_text(self, box, name):
+        for folder in (box, os.path.join(box, self.handled)):
+            try:
+                with open(os.path.join(folder, name), encoding="utf-8", errors="replace") as handle:
+                    return handle.read()
+            except OSError:
+                continue
+        return None
+
+    def owner_letter_answered(self, content, waiting=True):
+        """The owner's letter in the vault's mailbox that content's `In reply to:` header names, or None."""
+        named = next((l.split("**In reply to:**", 1)[1].strip().strip("`") for l in content.splitlines()[:12]
+                      if l.startswith("**In reply to:**")), "")
+        parts = named.split("/")
+        if len(parts) != 2 or parts[0] != self.own_box or not parts[1].endswith(".md") or parts[1].startswith("."):
+            return None
+        import mailnames
+        his = ("owner", self.config.owner_mailbox.lower())
+        if (mailnames.parse(parts[1]) or {}).get("sender") not in his:      # its name says who wrote it; From: alone does not
+            return None
+        box = os.path.join(self.corr, self.own_box)
+        for folder in (box,) if waiting else (box, os.path.join(box, self.handled)):
+            try:
+                with open(os.path.join(folder, parts[1]), encoding="utf-8", errors="replace") as handle:
+                    head = handle.read(4096).splitlines()[:12]
+            except OSError:
+                continue
+            author = next((l.split("**From:**", 1)[1].strip().strip("`").lower() for l in head if l.startswith("**From:**")), "")
+            if author in his:
+                return parts[1]
+        return None
 
     def judge_task_note(self, tool, inp, real):
         """v18.2 (K3.4): the kit writes an existing task note's `state`, `orders`, `holds` and log; the vault's write

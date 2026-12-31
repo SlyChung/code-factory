@@ -6,12 +6,14 @@ into a home or data folder, rows of data. It reads shapes and known values: a se
 named in a sentence, passes. What must not leave is best not written in a task or a question at all.
 """
 import codecs
+import contextlib
 import fnmatch
 import ipaddress
 import os
 import re
 import shlex
 import stat
+import threading
 import urllib.parse
 
 import closing
@@ -182,18 +184,45 @@ def _ipv6(text):
     return False
 
 
+_LOOK = threading.local()
+
+
+@contextlib.contextmanager
+def one_look():
+    """The factory's files of secrets are found and read once for every text judged in here: a room may be large."""
+    _LOOK.kept = {}
+    try:
+        yield
+    finally:
+        del _LOOK.kept
+
+
+def _known(config):
+    """[(a file of secrets, its values, or None where what it holds must be known and is not)]."""
+    kept = getattr(_LOOK, "kept", None)
+    if kept is not None and config.root in kept:
+        return kept[config.root]
+    found = []
+    for path, must in secret_files(config).items():
+        try:
+            found.append((path, set(_values(path))))
+        except FileNotFoundError:
+            continue
+        except OSError:                           # what it holds is not known, so neither is whether a text does
+            if must:
+                found.append((path, None))
+    if kept is not None:
+        kept[config.root] = found
+    return found
+
+
 def refusal(config, text, code=False):
     """code: the text is the kit's code, or about it, for bin/kitreport.py, which reads addresses, of mail or of a host, and paths itself, by what
     the public kit may say: 127.0.0.1, or ~/.claude. There three lines of arguments are no rows either."""
-    for path, must in secret_files(config).items():
-        try:
-            if any(value in text for value in _values(path)):
-                return "a value kept in one of the factory's secret files"
-        except FileNotFoundError:
-            continue
-        except OSError:                           # what it holds is not known, so neither is whether the text does
-            if not must:
-                continue
+    for path, values in _known(config):
+        if values is not None and any(value in text for value in values):
+            return "a value kept in one of the factory's secret files"
+        if values is None:
             return Unread("what may be a secret, as one of the factory's secret files cannot be read (%s)"
                           % os.path.relpath(path, config.root))
     if not code and EMAIL_RE.search(text):

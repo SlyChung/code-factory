@@ -65,7 +65,8 @@ args = { id = "{id}" }
 
 **Before you point the kit at another tracker,** take down what is up on the old one: the kit forgets those notices, and
 puts the ones still wanted up on the new one. It tells a tracker by its `url` alone. For another account or project at the
-same address: `factory halt`, change the key or the `args`, `factory tracker afresh`, `factory resume`. Without the halt a
+same address: `factory halt`, change the key or the `args`, `factory tracker afresh`, `factory resume`. A document the vault was sent already is known by its
+text, and not sent again: the same text posted by somebody who is not in `owners`, and did not post it before, waits for you. Without the halt a
 pass between two of these would use what it knows of the old account on the new one.
 
 `find` says how to look for a notice whose answer was lost. What it finds must show the reference (`{key}`), as the notes do
@@ -73,6 +74,56 @@ here: the kit takes only the one that does, and never another task. A search ref
 in your mailbox says it may be up.
 
 The other settings, with their defaults, are in [the settings reference](build/factory.toml.md).
+
+## What goes up
+
+- **A notice for each thing that waits on you:** a run request, a question put to you, a gap the vault raised, an open question
+  of the vault's, a document from someone else. It says what is wanted and why, what it holds up, the choices with the asker's
+  own default, and where to answer. **One for each thing:** changed, it is replaced; settled, it is taken down. One settled
+  within `desk.settle_minutes` never goes up.
+- **A line of progress,** once a day at `desk.day_line` and when a goal or a phase finishes: what finished, each library new to the project with who asked and why, what is under
+  way, what is next, and how the phase stands in the board's own figures. A day on which nothing moved says so.
+
+## Give it a desk
+
+**Without one, the notices are in the kit's own words,** plain and complete. A desk is an agent that puts them for a person: the
+kit starts it when there is something to word, on the cheapest model, and stops it after. It sees the board's facts and
+nothing else, and can run only the command that takes its words.
+
+1. Add to `factory.toml`:
+
+   ```toml
+   [agents.desk]
+   type = "desk"
+   ```
+
+2. `factory init` makes its folder and settings, as for any agent the file names.
+
+`model` in that table changes what it runs on; taking the table out ends it. Its words are checked before they go: a number the board
+does not hold is refused, and so is all that "What leaves the factory" names. When it has none within `desk.wait_minutes`, or the
+usage gate is shut, the kit's own go out.
+
+## Send the vault a document
+
+With the three delivery tables set, leave a task with a document on the tracker, where `[tracker.deliveries]` looks: a label or a
+project of its own, for whatever that list holds is taken for a document (the kit's own notices aside). The kit looks every
+5 minutes, and the vault gets it as you posted it, byte for byte. Its task is closed when the vault says it has it, with the day
+and the change order it became. If its form cannot be used, the vault's words go on the task (`[tracker.refuse]`, best a tool
+that comments and leaves the text as it is; else a notice) and it stays open: change the document there, and it is delivered again.
+
+**Who posted it decides.** `tracker.owners` lists the names your tracker shows for you:
+
+```toml
+[tracker]
+owners = ["Sam Doe"]
+```
+
+A document from any other name, or none, waits for your word: a notice, and the Board's "To answer", or the command the notice names,
+`factory desk accept d1 <mark>` or `decline`; the mark stands for the text you were asked about, so a yes never lets in another. **With no names every document waits.** The name is the tracker's word: whoever can post there as you is
+you to the factory. `factory desk jobs` lists them all.
+
+**Whole or not at all:** a document of any size up to 4 MB arrives whole. One the tracker cuts or gives in parts is not taken, and
+a notice says so; where the vault has an earlier text of it, its task stays open, and the notice says that.
 
 ## What it does on a bad day
 

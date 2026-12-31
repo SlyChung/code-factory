@@ -1302,11 +1302,13 @@ file under `docs/build/v2.0.0/`.
 
 - [x] K1, the tracker is a setting (`bin/tracker.py`, `bin/trackermcp.py`, `bin/outgoing.py`, `docs/tracker.md`;
   `bin/tests/test_v2_0_0_tracker.py`, `test_v2_0_0_tracker_reviews.py`).
-- [ ] K2, the desk.
-- [ ] K3, questions answered on the board.
-- [ ] K4, a document delivered to the vault.
-- [ ] K5, the MCP server only reads.
-- [ ] Release: a run against an invented tracker, the defaults, a full run, the pull requests into `v2-dev`.
+- [x] K2, the desk (`bin/desk.py`, `agents/desk/`, the DESK rule of both hooks; `bin/tests/test_v2_0_0_desk.py`,
+  `hooks/read_fence/tests/test_v2_0_0_desk.py`, `hooks/tests/test_v2_0_0_desk_config.py`).
+- [x] K3, questions answered on the board (`bin/owneranswers.py`, `bin/rulings.py`, the collector's `/api/answers`, the Board page;
+  `bin/tests/test_v2_0_0_answers.py`, `monitor/tests/test_v2_0_0_answer_routes.py`).
+- [x] K4, a document delivered to the vault (`bin/desk.py`, `method/change-orders.md`; `bin/tests/test_v2_0_0_deliveries.py`).
+- [x] K5, the MCP server only reads (`factory_mcp/`; `tests/test_v2_0_0_mcp_reads.py`).
+- [x] Release: a run against an invented tracker, the defaults, a full run, the pull requests into `v2-dev`.
 
 ### Part 6, start-up ([V2.0.0-6-START-UP.md](v2.0.0/V2.0.0-6-START-UP.md)); its log is [PROGRESS-6.md](v2.0.0/PROGRESS-6.md)
 

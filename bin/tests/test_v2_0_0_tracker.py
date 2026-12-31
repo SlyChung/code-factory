@@ -93,6 +93,22 @@ class UpAndDown(Base):
             self.pass_()
         self.assertEqual(self.far.lines, ["Two orders finished."])
 
+    def test_a_post_whose_record_cannot_be_written_is_sent_at_the_next_pass(self):
+        tracker.want_progress(self.config, "day-0", "None yet.", NOW - 1)
+        self.pass_()
+        for what in ("progress", "notice"):
+            with self.subTest(what=what):
+                if what == "progress":
+                    tracker.want_progress(self.config, "day-1", "Two orders finished.", NOW)
+                else:
+                    self.ask()
+                with mock.patch.object(tracker, "_ours", side_effect=OSError("no space")):
+                    self.pass_(NOW + 1)
+                self.assertEqual((len(self.far.lines), self.far.tasks), (1 + (what == "notice"), []))
+                self.pass_(NOW + 11 * 60)
+                self.assertEqual((len(self.far.lines), len(self.far.tasks)), (2, what == "notice"))
+                self.assertFalse(self.letters())
+
     def test_a_newer_line_takes_the_place_of_one_waiting(self):
         tracker.want_progress(self.config, "day-1", "One.", NOW)
         tracker.want_progress(self.config, "day-2", "Two.", NOW + 1)

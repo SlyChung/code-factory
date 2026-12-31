@@ -30,7 +30,8 @@ RULES = ("uncovered", "covers nothing", "untested", "no orders", "no must-finish
 WORK = ("tests", "code", "one", None)       # a task's work orders by kind; mail, issue, question and built are not
 BY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:#/-]{0,79}$")
 USAGE = ("usage: factory board gap add <phase> <level> \"<what is missing>\" [--kind <kind>] [--holds <id>,...] | "
-         "gap close <gap> --by <change order or board change> | gap escalate <gap> --why \"<why the owner>\"")
+         "gap close <gap> --by <change order or board change> | gap escalate <gap> --why \"<why the owner>\" "
+         "[--default \"<yours>\"] [--choices \"<one> | <another>\"] | gap answer <gap> \"<the owner's answer>\"")
 
 
 # ---------------------------------------------------------------- the gap commands
@@ -43,7 +44,7 @@ def _phase(text):
 
 
 def gap(vault, args, who, now):
-    """`gap add`, `gap close --by`, `gap escalate`. -> the gap's ID."""
+    """`gap add`, `gap close --by`, `gap escalate`, `gap answer`. -> the gap's ID."""
     if args[:1] == ["close"]:
         rest, by = board._option(list(args), "--by")
         if len(rest) != 2:
@@ -56,6 +57,9 @@ def gap(vault, args, who, now):
             g, closed=now, closed_by=by, settled_by="owner" if g.get("escalated") else who))
     if args[:1] == ["escalate"]:
         args, why = board._option(list(args), "--why")
+        args, default = board._option(args, "--default")
+        args, choices = board._option(args, "--choices")
+        choices = board.choices_of(choices, "gap escalate")
         if len(args) != 2:
             raise board.Refused(USAGE)
         why = " ".join(str(why or "").split())      # the second review of #47, the owner's ruling: a reason, shown
@@ -63,13 +67,27 @@ def gap(vault, args, who, now):
             raise board.Refused("gap escalate: say why it is the owner's, --why \"<reason>\" (method/board.md)")
 
         def escalate(g):
-            if g.get("escalated"):
+            if g.get("escalated") and not g.get("answered"):
                 raise board.Refused("gap escalate: %s is the owner's already" % g["id"])
             if g.get("level") == "order":
                 raise board.Refused("gap escalate: %s is a work-order gap, the planner's; the vault escalates a gap that "
                                     "needs words in the spec" % g["id"])
-            return dict(g, escalated=now, escalated_why=why[:400])
+            # v2.0.0 (part 5, K3): raised again after his answer, it waits on him again; the log keeps the answer
+            g = {k: v for k, v in g.items() if k not in ("answer", "answered", "answered_by", "default", "choices")}
+            return dict(g, escalated=now, escalated_why=why[:400], **({"default": " ".join(default.split())} if default else {}),
+                        **({"choices": choices} if choices else {}))
         return _settle(vault, args[1], who, now, "gap escalate", escalate)
+    if args[:1] == ["answer"]:                      # v2.0.0 (part 5, K3): the owner's; the gap is the vault's again, his
+        if len(args) < 3 or not " ".join(args[2:]).strip():          # words on it, and a change order closes it
+            raise board.Refused(USAGE)
+
+        def answered(g):
+            if not g.get("escalated"):
+                raise board.Refused("gap answer: %s was not raised to the owner" % g["id"])
+            if g.get("answered"):
+                raise board.Settled(g["id"], g.get("answered_by"), g["answer"])
+            return dict(g, answer=" ".join(args[2:]).strip(), answered=now, answered_by=who)
+        return _settle(vault, args[1], who, now, "gap answer", answered)
     args, holds = board._option(list(args), "--holds")
     args, kind = board._option(args, "--kind")
     if args[:1] != ["add"] or len(args) != 4:
@@ -124,8 +142,10 @@ def _added(log):
 
 
 def holder(g, added=None):
-    """-> (who has the gap, since when): the owner from its escalation; the planner (a work-order gap) or the vault
-    from its filing."""
+    """-> (who has the gap, since when): the owner from its escalation, the vault again from his answer; the planner (a
+    work-order gap) or the vault from its filing."""
+    if g.get("answered"):
+        return "vault", g["answered"]
     if g.get("escalated"):
         return "owner", g["escalated"]
     since = g.get("opened") if g.get("opened") is not None else (added or {}).get(g["id"])
@@ -142,7 +162,7 @@ def gap_rows(rec, log=None, closed=False):
         out.append({"gap": gid, "rule": None, "level": g.get("level"), "phase": g.get("phase"),
                     "kind": g.get("kind") or "other", "missing": g.get("missing"), "holds": list(g.get("holds") or []),
                     "who": who, "since": since, "closed": g.get("closed"), "closed_by": g.get("closed_by"),
-                    "why": g.get("escalated_why")})
+                    "why": g.get("escalated_why"), "answer": g.get("answer")})
     return out
 
 
@@ -243,6 +263,8 @@ def lines(rows):
         parts.append(r["missing"] or "")
         if r.get("why"):
             parts.append("why: " + r["why"])
+        if r.get("answer"):
+            parts.append("the owner answered: " + " ".join(r["answer"].split()))
         if r["closed"]:
             parts.append("closed by %s, %s" % (r["closed_by"] or "-", when(r["closed"])))
         out.append(" · ".join(parts))
@@ -267,6 +289,16 @@ def holding(rec, goal):
         if (holds & ({goal} | tasks)) or (not holds and phase and str(gap_.get("phase")) == phase):
             out.append(gid)
     return out
+
+
+def held_by(rec, gid):
+    """What an open gap holds: what it names, or, naming nothing at goal or task level, each planned goal of its phase."""
+    gap_ = rec.gaps[gid]
+    named = list(gap_.get("holds") or [])
+    if named or gap_.get("closed") or gap_.get("level") not in OPENING:
+        return named
+    return sorted((g for g, v in rec.goals.items() if v["front"].get("state") == "planned" and gid in holding(rec, g)),
+                  key=naming.sort_key)
 
 
 def why_not(rec, goal):
