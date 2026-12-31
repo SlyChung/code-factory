@@ -395,7 +395,7 @@ class OneNoticeAThing(Desk):
         q, why = self.wo, "not merged: the scan found what must not enter git: conf.py:2 (commit 0a1b2c3d4e5f): a key, by its shape"
 
         def stop(rec, o):
-            o.update(status="stuck", stuck=why, stuck_by="scan")
+            o.update(status="stuck", stuck=why, stuck_by="scan", copy={"space": "store", "name": q})
         board._order_change(self.config().vault_dir, q, "kit", NOW, "test", stop)
         self.turn()
         self.turn(NOW + 3 * MIN)
@@ -407,6 +407,15 @@ class OneNoticeAThing(Desk):
         board.free(self.config().vault_dir, q, "owner", NOW)
         self.turn(NOW + 4 * MIN)
         self.assertEqual(self.cards(), [])
+        log = "%s/_copies/store/%s.log" % (self.config().root, q)
+
+        def red(rec, o):
+            o.update(status="stuck", copy={"space": "store", "name": q}, stuck_by="merge",
+                     stuck="came back from its merge 3 times; the last: the suite of store: it failed (exit 1), as %s says" % log)
+        board._order_change(self.config().vault_dir, q, "kit", NOW, "test", red)
+        self.turn(NOW + 5 * MIN)
+        self.turn(NOW + 8 * MIN)
+        self.assertIn("it failed (exit 1), as its merge's log says", self.cards()[0][1])
 
     def test_a_run_request_that_waits(self):
         row = {"id": "2027-01-01-builders-t2-soak", "path": "/nowhere.md", "running": None, "problem": None, "number": 5, "purpose": "soak the store for a night",

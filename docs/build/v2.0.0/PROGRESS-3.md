@@ -237,3 +237,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31, review 58, of how the two parts fit: three findings, fixed. An order its merge stopped is a notice to the owner as well, in the kit's own
   words; a run held behind one is not one that runs by itself; the MCP server serves nothing of the orders' own copies, nor of the merges' logs beside them.
   2 new tests and one longer, all failed on the code before.
+- 2026-12-31, review 59: three findings, fixed. That notice names no path of this machine, which would have kept it in; the MCP server also leaves out
+  the logs of a build or a merge under the tools folder, for a project of the old form too. 2 tests longer, both failed on the code before.
