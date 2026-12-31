@@ -174,3 +174,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   whose answer was lost says so.
 - 2026-12-31 part 6, K1: the merge's ninth review, 3 findings, all fixed, each with its test: neither a `board.py` nor a `fleetfresh.py` that does not load keeps anybody down, and a
   restart that waits for an environment is looked at every 5 minutes, not at each turn.
+- 2026-12-31 part 6, K1: the merge's tenth review, 2 findings, both fixed with a test: where `bin/versions.py` or `bin/spaces.py` does not load, a report waits to be judged and the
+  millwright's commands go on.

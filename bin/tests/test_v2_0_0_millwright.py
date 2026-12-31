@@ -794,6 +794,11 @@ class TheReport(R.Base):
         import kitreport
         import restarts
         self.proposal()                                                  # asked the same while it answers
+        for name in ("versions", "spaces"):
+            with mock.patch.dict(sys.modules, {name: None}):
+                with self.assertRaises(kitreport.CannotTell):
+                    self.refusal("bin/%s.py does not load" % name)
+                self.assertIsNone(kitreport.refusal_now(self.config(), "bin/%s.py does not load" % name, self.kit))
         with mock.patch.dict(sys.modules, {"board": None, "closing": None}), World(self) as w:       # broken: the fault to tell
             self.assertIsNone(kitreport.refusal_now(self.config(), "bin/board.py does not load", self.kit))
             self.assertIsNone(restarts.start_agent(self.config(), "builders", "", w.run))

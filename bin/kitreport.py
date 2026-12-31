@@ -47,8 +47,8 @@ IPV6 = re.compile(r"(?<![\w:.])[0-9A-Fa-f:]*:[0-9A-Fa-f:]*:[0-9A-Fa-f:.]*")
 def own_libraries(config):
     """The project's own libraries, built from a space and named as it likes: those in use, and those asked for, made or not. What cannot be read is
     passed over where the rest can say it: the damage may be the very fault a report tells."""
-    import versions
     try:
+        import versions
         own = list(versions.in_use(config)["own"])
     except Exception:
         try:
@@ -91,8 +91,11 @@ def names(config):
         out.setdefault(name.lower(), "a library of the project's own")
     try:
         import spaces
-        for repo, _ in spaces.unlisted(config):
+        for repo, _ in spaces.unlisted(config):       # the settings name none of these
             out.setdefault(os.path.basename(repo).lower(), "a repository's name")
+    except Exception as problem:
+        raise CannotTell("the repositories no space names cannot be looked up (%s)" % type(problem).__name__) from None
+    try:
         import fleetkit
         for repo, _ in fleetkit.crew_repositories(config):
             out.setdefault(os.path.basename(repo).lower(), "a repository's name")
