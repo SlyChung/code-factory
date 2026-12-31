@@ -203,8 +203,12 @@ def monitor_down(config, now):
     import monitorwatch
     if not monitorwatch.running(config):
         return "its session is gone"
-    beat, _ = monitorwatch.heartbeat(config)
-    if beat is None or now - beat > monitorwatch.bound():
+    try:
+        beat, _ = monitorwatch.heartbeat(config)
+        late = beat is None or now - beat > monitorwatch.bound()
+    except Exception as problem:                  # what reads it (a repair may touch it) does not load
+        return "its heartbeat cannot be read (%s)" % type(problem).__name__
+    if late:
         return "it has no heartbeat"
     return None
 
@@ -302,7 +306,10 @@ def judge(config, r, now):
     elif target == "monitor":
         wrong = monitor_down(config, now) if config.monitor.get("enabled") else None
     else:
-        wrong, theirs = agent_down(config, target, now)
+        try:
+            wrong, theirs = agent_down(config, target, now)
+        except Exception as problem:              # what reads its turn does not load
+            raise Busy("%s is not down as far as can be told: %s: %s" % (target, type(problem).__name__, problem)) from None
         if theirs:
             raise Busy("something of the owner's is in %s's session: factory attach %s shows it" % (target, target))
         if wrong and typist.typing("tmux", "=" + config.session(target)):
@@ -604,13 +611,16 @@ def working_now(config):
     """-> (the agents in a turn, whether that could be read). With no monitor beating nobody can say whose turn is over: every
     agent that is up counts as in one."""
     now = time.time()
-    lanes = lanes_now(config, now)
-    if lanes:                                     # one the monitor has no word of may be in its first turn: it counts as in one
+    try:
         import fleetwatch
-        lanes = fleetwatch.with_millwright_lanes(config, lanes, None, now)
-        found = halt.sessions(config, now, lanes)
-        return sorted(found["working"] + [s for s in found["idle"] if not fleetwatch.has_lane(lanes.get(s))
-                                          and (lanes.get(s) or {}).get("state") is None]), True
+        lanes = lanes_now(config, now)
+        if lanes:                                 # one the monitor has no word of may be in its first turn: it counts as in one
+            lanes = fleetwatch.with_millwright_lanes(config, lanes, None, now)
+            found = halt.sessions(config, now, lanes)
+            return sorted(found["working"] + [s for s in found["idle"] if not fleetwatch.has_lane(lanes.get(s))
+                                              and (lanes.get(s) or {}).get("state") is None]), True
+    except Exception as problem:                  # what reads a turn (a repair may touch it) does not load
+        print("whose turn is over cannot be read: %s: %s" % (type(problem).__name__, problem), file=sys.stderr)
     up = up_now()
     return sorted(s for s in config.agents if config.session(s) in up), False
 

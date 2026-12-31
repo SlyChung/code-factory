@@ -309,6 +309,14 @@ class HalfWay(R.Base):
             self.assertEqual(restarts.working_now(config), (["builders"], False))
             with self.assertRaisesRegex(repair.Refused, "as far as can be told"):
                 restarts.ask(config, "builders", "it hangs", by="wright")
+            with mock.patch("monitorwatch.running", lambda c: True):
+                self.assertIn("cannot be read", restarts.monitor_down(config, time.time()))
+        with mock.patch.dict(sys.modules, {"theloop": None}), mock.patch.object(restarts, "lanes_now", lambda *a: {"builders": {"state": "idle"}}), \
+                mock.patch("fleetagent.tmux_sessions", lambda: up), mock.patch("fleetagent.agents_up", lambda *a: up), mock.patch(
+                "agentup.states", lambda **k: {s: "claude" for s in up}):
+            self.assertEqual(restarts.working_now(config), (["builders"], False))
+            with self.assertRaisesRegex(repair.Refused, "as far as can be told"):
+                restarts.ask(config, "builders", "it hangs", by="wright")
 
     def test_a_damaged_record_of_the_versions_keeps_nobody_down(self):
         import restarts
