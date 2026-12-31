@@ -809,7 +809,7 @@ def text_refusal(reach, command, folders, home, scan=None, expand=None):
 
 def written_out(text, home):
     """A command's text without its quotes, each ~ and $HOME as the folder it is, and a bare cd as the one home it is."""
-    text = re.sub(r"['\"\\]", "", text)
+    text = re.sub(r"['\"\\]", "", re.sub(r"(?<![\w$])\$(?=['\"][^'\"])", "", text))         # $'a/b' is a/b
     text = re.sub(r"(?:(?<=^)|(?<=[;&|(\n])|(?<=\bdo )|(?<=\bthen ))(\s*)cd(?=\s*(?:$|[;&|)\n]))", lambda m: "%scd %s" % (m.group(1), home), text)
     text = re.sub(r"(?<![\w$])~(?=/|\s|$|[;&|)])|\$\{HOME\}|\$HOME\b", lambda m: home, text)
     text = re.sub(r"(?<![\w$/.~])~([+-])(?=/|\s|$|[;&|)])", lambda m: "$PWD" if m.group(1) == "+" else "$OLDPWD", text)

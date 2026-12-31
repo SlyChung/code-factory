@@ -177,7 +177,10 @@ class ThePlan(Base):
             os.environ.pop("OLD", None)
             with self.assertRaisesRegex(factory_config.ConfigError, "that variable is not set here"):
                 factory_config.Config(plan.config.raw, plan.toml)
-        for closed in ("/srv/old-*", "/srv/old-?", "/srv/[a-z]"):
+        factory_config.Config(dict(plan.config.raw, reach={"closed": ["/mnt/nas/store [2019]"]}), plan.toml)       # not there now: unmounted
+        with self.assertRaisesRegex(factory_config.ConfigError, "in the mail folder"):
+            factory_config.Config(dict(plan.config.raw, reach={"closed": [os.path.join(plan.config.correspondence, "owner", "private")]}), plan.toml)
+        for closed in ("/srv/old-*", "/srv/old-?"):
             with self.assertRaisesRegex(factory_config.ConfigError, "no wildcard"):
                 factory_config.Config(dict(plan.config.raw, reach={"closed": [closed]}), plan.toml)
         for served, fits in (("/srv/old/store", False), ("/srv/old", False), ("/srv", True), ("/srv/older", True)):
@@ -233,6 +236,13 @@ class ThePlan(Base):
         said = " ".join(self.refusals(plan))
         self.assertIn("the fence needs Python 3.11 or newer, and /nowhere/python3 is not", said)
         self.assertIn("this machine's fence runs /elsewhere/dispatch.py", said)
+        for more, words in (("seal_bin = '/usr/local/sbin/seal'", "must start with fleet-seal"),
+                            ("[settings.fence]\ntimeout_seconds = 30", "fence.timeout_seconds must be under"), ("seal_bin = '/usr/local/sbin/fleet-seal-pelts'", "pelts's seal command is")):
+            plan = self.plan(more=more + "\n")
+            with mock.patch.object(reach, "others", lambda c: [("pelts", {"root": "/srv/pelts", "seal_bin": "/usr/local/sbin/fleet-seal-pelts"})]):
+                self.assertIn(words, " ".join(self.refusals(plan)), plan.wrong)
+        self.lib = os.path.join(self.tmp, "a b")
+        self.assertIn("ops.dispatch_dir must be an absolute path", " ".join(self.refusals(self.plan())))
 
     def test_a_hook_changed_since_is_installed_again(self):
         import fleetkit
@@ -880,6 +890,15 @@ class TheList(Base):
     def test_what_a_room_s_environment_failed_on_is_said(self):
         for built in ((), ("shop", "dock")):
             self.assertRegex(self.environments(self.config(), {"shop": (124, "did not end")}, built), "not whole: shop: did not end")
+
+    def test_an_environment_two_folders_have_the_name_of(self):
+        import fleetagent
+        says = {"env": {"envs": ["/me/conda", "/me/conda/envs/dev", "/me/more/dev", "/me/old/dev"]}, "config": {"envs_dirs": ["/me/conda/envs", "/me/more"]}}
+        with mock.patch.object(fleetagent.shutil, "which", lambda name: name), mock.patch.object(
+                fleetagent.subprocess, "run", lambda args, **k: mock.Mock(stdout=json.dumps(says[args[1]]))):
+            self.assertEqual(fleetagent.conda_folders(), {"conda": "/me/conda", "dev": "/me/conda/envs/dev"})
+            says["config"] = []
+            self.assertEqual(set(fleetagent.conda_folders()), {"conda", "dev"})
 
     def test_a_room_built_by_a_later_one_s_ask_is_whole(self):
         import restarts

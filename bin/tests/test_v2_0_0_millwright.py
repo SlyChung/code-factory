@@ -784,16 +784,22 @@ class TheReport(R.Base):
         c, there = self.config(), os.path.join(self.root, "..", "furriers")
         os.makedirs(there)
         with open(os.path.join(there, "factory.toml"), "w") as h:
-            h.write('[project]\nname = "Quillon Hides"\n\n[launcher]\nsession_prefix = "brakk-"\n\n[agents.marrowmen]\ntype = "trade"\ndir = "bucklers"\n')
+            h.write('[project]\nname = "Quillon Hides"\n\n[launcher]\nsession_prefix = "brakk-"\n\n[agents.marrowmen]\ntype = "trade"\ndir = "bucklers"\nenv = "tanninglab"\nmailbox = "hidebuyer"\n')
         c.ops["dispatch_dir"] = os.path.join(self.root, "dispatch")
         os.makedirs(c.ops["dispatch_dir"], exist_ok=True)
         registry = os.path.join(c.ops["dispatch_dir"], "factories.json")
         with open(registry, "w") as h:
             json.dump({"factories": {"pelts": {"root": there, "config": os.path.join(there, "factory.toml")}}}, h)
-        for said in ("it is in the folder of another factory, pelts", "in furriers", "quillon", "brakk-planner is up", "marrowmen", "the folder bucklers"):
+        for said in ("it is in the folder of another factory, pelts", "in furriers", "quillon", "brakk-planner is up", "marrowmen", "the folder bucklers",
+                     "the environment tanninglab", "hidebuyer has a letter"):
             with self.subTest(said=said):
                 self.assertIsNotNone(kitreport.refusal(c, said, self.kit))
         self.assertIsNone(kitreport.refusal(c, "the planner of another factory is up", self.kit))
+        with open(os.path.join(there, "factory.toml"), "a") as h:
+            h.write("[")
+        self.assertRaises(kitreport.CannotTell, kitreport.refusal, c, "brakk-planner is up", self.kit)
+        shutil.rmtree(there)
+        self.assertIsNone(kitreport.refusal(c, "the planner of another factory is up", self.kit), "one gone from the disk holds no report up for ever")
         with open(registry, "w") as h:
             h.write("{")
         self.assertRaises(kitreport.CannotTell, kitreport.refusal, c, "the planner is up", self.kit)

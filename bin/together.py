@@ -512,6 +512,8 @@ def refusals(plan, sessions=None, free=None, envs=None, kit=KIT):
     import fleetkit
     if not fleetkit.python_ok(python):
         out.append("the fence needs Python 3.11 or newer, and %s is not: name one that is, as system_python in [settings.ops]" % python)
+    out += fleetkit.settings_refusals(config)
+    out += [why for why in [fleetkit.same_seal({"factories": dict(reach.others(config))}, config)] if why]
     text = fleetkit.installed_text(config.ops["managed_settings"])
     other = fleetkit.foreign_dispatcher(text, os.path.join(fleetkit.dispatch_dir(config), "dispatch.py")) if text else None
     if other:

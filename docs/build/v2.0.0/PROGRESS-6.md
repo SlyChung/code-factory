@@ -386,3 +386,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31 part 6, K2: the merge's fourth review, 5 findings. A repair asks whether a step is at work before its suites, not only after; a report is held against the names of the machine's
   other factories; a room whose environment a later room's ask built is asked once more before the step fails; the MCP server serves nothing that `[reach] closed` holds, in a file root or the
   vault, and a root inside one is refused; a closed path with a wildcard is refused, unless a folder has that very name.
+- 2026-12-31 part 6, K2: the merge's fifth review, 9 findings. The MCP server asks `hooks/reach.py` at each call what is closed to the project it is asked about, other factories included, and serves
+  no file while that cannot be told; nothing in the mail folder can be closed; `*` and `?` are refused in a closed path, brackets are letters. A report is held against every text of a neighbour's
+  settings, and waits while they cannot be read. `$'...'` is read as the path in it. Of two environments of one name the one conda would take is looked at. A plan is asked what the installer refuses
+  in the settings (`fleetkit.settings_refusals`, `same_seal`).

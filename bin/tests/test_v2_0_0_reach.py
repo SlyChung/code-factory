@@ -144,6 +144,7 @@ SEARCHES = (                              # all of the room
     'rg -tvue foo', 'rg -ttf foo', 'ack -tmake foo',                              # the 42nd: a type's last letter is no option
 )
 OPENED = SEARCHES + (
+    "cat $'../../other/shop/a.md'", 'cat $"../../other/shop/a.md"',             # the merge's fifth: the shell's other quotes
     'python3 -c "import glob; print(glob.glob(\'**/*.py\', recursive=True))"', 'node -e "glob(\'**/*.ts\')"', 'D=$(echo ../../other); ls $D',
     'F=$(echo ../../other/shop/a.md); cat $F', 'cat $(echo ../../other/shop/a.md)',
     "for f in $(printf '%s\\n' ../../other/shop/a.md); do cat $f; done", 'python3 manage.py runserver 9471', 'npx serve -l 9471 till',

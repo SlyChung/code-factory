@@ -55,7 +55,7 @@ class Project:
     factory: Optional[str] = None            # v18.7 (K1.4): its factory.toml
     figures: Optional[str] = None            # v18.7 (K3): <tools_dir>/monitor/figures.json, the collector's
     private: Optional[Path] = None           # v2.0.0 (part 5, K4): <tools_dir>/tracker, which no agent reads, nor a chat here
-    closed: tuple = ()                       # v2.0.0 (part 6, K2): [reach] closed, which no agent reads, nor a chat here
+    reach: object = None                     # v2.0.0 (part 6, K2): what is closed to its agents (hooks/reach.py), and to a chat here
 
     def serves(self, mailbox: str) -> bool:
         """v2.0.0 (part 5, K5): no outside mailbox is served, only the factory's own."""
@@ -102,7 +102,6 @@ def from_factory(name: str, toml_path: str) -> tuple[dict, str]:
         "factory_toml": str(Path(toml_path).expanduser()),
         "figures": config.at_root(os.path.join(config.layout["tools_dir"], "monitor", "figures.json")),
         "private": os.path.join(config.at_root(config.layout["tools_dir"]), "tracker"),
-        "closed": list(config.closed),
     }, config.timezone
 
 
@@ -146,7 +145,6 @@ def load_config(path: str, raw: Optional[dict] = None) -> Config:
             factory=p.get("factory_toml"),
             figures=p.get("figures"),
             private=Path(p["private"]).resolve() if p.get("private") else None,
-            closed=tuple(Path(c).resolve() for c in p.get("closed") or ()),
         )
         gone = [] if p.get("boxes") else sorted(d.name for d in root.iterdir() if d.is_dir() and not projects[name].serves(d.name))
         if gone:                               # one may be the owner's mailbox under another name
@@ -260,6 +258,13 @@ def _project(name: str) -> Project:
         CONFIG.projects[name] = p = fresh
         _FACTORIES.pop(p.factory, None)
         _READ_AT[name] = _mtime(p.factory)
+    if p.factory:                            # at each call: another factory may be installed, or change its settings, while this runs
+        config = _FACTORY_CONFIG(p)
+        import reach
+        try:
+            p.reach = reach.of(config, str(KIT))
+        except Exception as e:               # what is closed cannot be told: _closed serves no file then
+            p.reach = MailError(f"project {name}: what is closed to it cannot be told ({e}); no file is served until it can")
     return p
 
 
@@ -503,7 +508,7 @@ def _hidden(v: Path, f: Path, p: Project) -> bool:
     if any(part.startswith(".") for part in rel.parts):     # .obsidian, .git, .trash
         return True
     r = rel.as_posix()
-    return any(fnmatch.fnmatchcase(r, g) for g in p.vault_exclude) or bool(p.closed) and _closed(f.resolve())
+    return any(fnmatch.fnmatchcase(r, g) for g in p.vault_exclude) or _closed(p, f.resolve())
 
 
 def _vault_files(v: Path, p: Project, under: Path):
@@ -634,16 +639,18 @@ def _never(parts) -> bool:
     return False
 
 
-def _closed(real: Path) -> bool:
-    """Whether a factory's [reach] closed holds it."""
-    return any(real == c or c in real.parents for p in CONFIG.projects.values() for c in p.closed)
+def _closed(p: Project, real: Path) -> bool:
+    """Whether it is closed to the project's own agents: in [reach] closed, or another factory's on this machine."""
+    if isinstance(p.reach, MailError):
+        raise p.reach
+    return p.reach is not None and p.reach.holding(str(real)) is not None
 
 
 def _private(real: Path) -> bool:
     """Whether it is in a factory's tracker folder: its key, the notices, and the documents held for the owner's word. By the
-    factory's settings; and where a project of the old form names none, by what is in the folder. What a factory has closed is no more served."""
+    factory's settings; and where a project of the old form names none, by what is in the folder."""
     projects = CONFIG.projects.values()
-    return _closed(real) or any(p.private and (real == p.private or p.private in real.parents) for p in projects) or not all(p.private for p in projects) and any(
+    return any(p.private and (real == p.private or p.private in real.parents) for p in projects) or not all(p.private for p in projects) and any(
         d.name == "tracker" and any((d / n).exists() for n in ("tracker.key", "posts.json", "desk.json")) for d in (real, *real.parents))
 
 
@@ -655,14 +662,14 @@ def _file_root(p: Project, root: str) -> Path:
     base = p.file_roots.get(root)
     if base is None:
         raise MailError(f"project {p.name} serves no file root {root!r}; listed: {sorted(p.file_roots)}")
-    if _closed(base):
+    if _closed(p, base):
         raise MailError(f"{root!r} is in a folder that is closed to the factory")
     if _private(base):
         raise MailError(f"{root!r} is the tracker's folder, which is never served")
     return base
 
 
-def _served(base: Path, path: str) -> Path:
+def _served(p: Project, base: Path, path: str) -> Path:
     """The real path of `path` under the root, or a refusal. `..` is refused outright; a path that is never served, or
     whose real path (links followed) leaves the root or is never served, is answered as missing."""
     if not path or path in (".", "/"):
@@ -677,7 +684,7 @@ def _served(base: Path, path: str) -> Path:
     real = (base / "/".join(parts)).resolve()
     if real != base and base not in real.parents:
         raise _not_found(path)
-    if _never(real.relative_to(base).parts) or _private(real) or not real.exists():
+    if _never(real.relative_to(base).parts) or _private(real) or _closed(p, real) or not real.exists():
         raise _not_found(path)
     return real
 
@@ -687,7 +694,7 @@ def _binary(f: Path) -> bool:
         return b"\x00" in h.read(8192)
 
 
-def _walk(base: Path, under: Path, depth: int = 0):
+def _walk(p: Project, base: Path, under: Path, depth: int = 0):
     """(path, real path, is folder) for everything served below `under`, `depth` levels at most (0: no limit). Never
     descends into a link; skips a link that leaves the root or lands on something never served."""
     for top, dirs, files in os.walk(under, followlinks=False):
@@ -699,7 +706,8 @@ def _walk(base: Path, under: Path, depth: int = 0):
                 continue
             f = here / name
             real = f.resolve()
-            if (real != base and base not in real.parents) or _never(real.relative_to(base).parts) or _private(real) or not real.exists():
+            if (real != base and base not in real.parents) or _never(real.relative_to(base).parts) or _private(real) or _closed(
+                    p, real) or not real.exists():
                 if name in dirs:
                     dirs.remove(name)
                 continue
@@ -720,11 +728,11 @@ def files_list(project: str, root: str, path: str = "", depth: int = 2, limit: i
     last-modified time, 20 at a time: `offset` pages, `count_only` gives the total alone."""
     p = _project(project)
     base = _file_root(p, root)
-    folder = _served(base, path)
+    folder = _served(p, base, path)
     if not folder.is_dir():
         raise MailError(f"not a folder: {path!r}; read it with files_read")
     out = []
-    for f, real, is_dir in _walk(base, folder, max(1, min(depth, 4))):
+    for f, real, is_dir in _walk(p, base, folder, max(1, min(depth, 4))):
         rel = f.relative_to(folder).as_posix()
         if is_dir:
             out.append(rel + "/")
@@ -743,7 +751,7 @@ def files_read(project: str, root: str, path: str, start_line: int = 1, max_line
     Binary files are refused."""
     p = _project(project)
     base = _file_root(p, root)
-    f = _served(base, path)
+    f = _served(p, base, path)
     if f.is_dir():
         raise MailError(f"a folder: {path!r}; browse it with files_list")
     if not f.is_file():
@@ -775,13 +783,13 @@ def files_search(project: str, root: str, query: str, path: str = "", regex: boo
     for a regular expression. Binary files are skipped."""
     p = _project(project)
     base = _file_root(p, root)
-    under = _served(base, path)
+    under = _served(p, base, path)
     try:
         pat = re.compile(query if regex else re.escape(query), re.IGNORECASE)
     except re.error as e:
         raise MailError(f"bad regex: {e}")
     hits, files_hit = [], set()
-    found = [(under, under, False)] if under.is_file() else _walk(base, under)
+    found = [(under, under, False)] if under.is_file() else _walk(p, base, under)
     for f, real, is_dir in found:
         if is_dir or not real.is_file() or len(hits) >= COUNT_CAP:
             continue

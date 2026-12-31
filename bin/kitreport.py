@@ -113,18 +113,13 @@ def another_s(config, add, out):
     what = "a name of another factory on this machine"
     for slug, entry in there:
         data = reach.settings_of(entry)
+        if not data and os.path.isdir(entry["root"]):         # its names are in there: perhaps it can be read by the next time
+            raise CannotTell("the settings of another factory on this machine cannot be read")
         prefix, sessions = reach.session_names(slug, data)
-        own = [reach.table(data, "project").get("name"), reach.service_of(data, "mcp").get("name"), reach.table(data, "monitor").get("title")]
-        for name in [slug, os.path.basename(os.path.normpath(entry["root"])), prefix] + own:
-            add(name if isinstance(name, str) else "", what)
+        for word in [slug, os.path.basename(os.path.normpath(entry["root"])), prefix] + list(in_the_settings(data)):
+            add(word, what)
         for s in sessions:                        # whole: the last word of most is a word of the kit's
             out.setdefault(s.lower(), what)
-        for f in reach.named_folders(data):
-            out.setdefault(os.path.basename(os.path.normpath(f)).lower(), what)
-        for name in ("agents", "spaces"):
-            for stem, one in reach.table(data, name).items():
-                if not (name == "agents" and isinstance(one, dict) and one.get("type") == stem):
-                    out.setdefault(stem.lower(), what)
 
 
 def names(config):

@@ -414,7 +414,7 @@ anywhere else.
   owner types `factory up`.
 - **Closed paths:** `[reach] closed` in `factory.toml` names folders no agent reads, writes or runs in. So is every other factory on the machine, its
   ports and its sessions, unasked. `factory check reach` looks through each room, its environment, its clones and the crontab for what leads
-  there, and lists what it cannot prove. The factory's MCP server serves none of it, and the settings refuse a file root inside one.
+  there, and lists what it cannot prove. The factory's MCP server serves no file of it, and the settings refuse a file root inside a closed path.
 - **Another factory on the machine is left as it was,** the machine-wide settings its own `factory verify` reads included.
 - **Limit: the fence reads a command's text.** A path a program works out as it runs is not seen, and a spelling the rule does not know may be judged
   wrongly either way. `method/how-the-factory-works.md`, which every charter has its agent read, carries the rule for the rest.
