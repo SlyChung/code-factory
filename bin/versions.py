@@ -615,13 +615,18 @@ def _run(argv, log, cwd=None, env=None, timeout=None):
 PAINT = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|[ -/]*[0-~])|[^\S\r\n\t ]|[\x00-\x08\x0e-\x1f\x7f-\x9f]")
 
 
-def tail(log, lines=3):
+def tail(log, lines=3, config=None):
+    """Its last lines; config: with none of the factory's secrets in them, as a space's own programs may print one of its settings."""
     try:
         with open(log, encoding="utf-8", errors="replace") as h:
             got = [l.strip() for l in PAINT.sub("", h.read()).splitlines() if l.strip()]
     except OSError:
         return ""
-    return " / ".join(got[-lines:])[-400:]
+    said = "\n".join(got[-lines:])
+    if config is not None:
+        import outgoing
+        said = outgoing.hidden(config, said)
+    return " / ".join(said.splitlines())[-400:]
 
 
 def conflict(log, since):
@@ -934,7 +939,7 @@ def suite(config, name, env, log, minutes):
         if code:
             filled_up(log, tempfile.gettempdir(), envs_dir(config))
             no_answer(log, since, code)
-            return "%s: its submodules could not be copied: %s" % (name, tail(log))
+            return "%s: its submodules could not be copied: %s" % (name, tail(log, config=config))
         c = {"space": name, "name": "versions"}                                # its own ports, names and scratch folder, as in an order's copy
         with copies.scratch_folder("copy", c) as scratch:                      # but no folder of the checkout first on its path: what is tried is the environment
             try:
@@ -949,7 +954,7 @@ def suite(config, name, env, log, minutes):
                 filled_up(log, tempfile.gettempdir(), envs_dir(config))
     if code == 124:
         return "%s: its suite was stopped after %d minutes (versions.test_minutes)" % (name, minutes)
-    return "%s: its suite failed (exit %d): %s" % (name, code, tail(log)) if code else None
+    return "%s: its suite failed (exit %d): %s" % (name, code, tail(log, config=config)) if code else None
 
 
 def room_on_disk(config, touched, now):

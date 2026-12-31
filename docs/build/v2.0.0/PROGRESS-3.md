@@ -219,3 +219,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31, K1 and K2, review 52: three findings, fixed. What is set aside as `.broken-<time>` is no work tree any more, as git run in it would
   change the copy made in its place. A merge of a contract order is tried again where a space that relies on its own moved while its suite ran.
   `factory board show` says why an order came back and where its copy is. 3 tests failed on the code before.
+- 2026-12-31, K1 and K2, review 53: one finding, fixed. What a suite's last lines say goes onto the board, which the vault keeps in git: the values
+  of the factory's files of secrets, and what has a key's shape, are left out of them (`outgoing.hidden`), for a merge and for a change of version.
+  1 test failed on the code before.

@@ -148,6 +148,24 @@ def secrets(path):
     return [v for v in _values(path, named=True) if len(v) >= 8 and not PLAIN.fullmatch(v) and not (v.isalpha() and len(v) < 16)]
 
 
+KEYS = (r"-----BEGIN (?:[A-Z]+ )*PRIVATE KEY(?: BLOCK)?-----|\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{40,}|"
+        r"\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{32,}|\bxox[abprs]-[A-Za-z0-9-]{20,}|\bAIza[0-9A-Za-z_-]{35}\b|\bglpat-[A-Za-z0-9_-]{20,}")       # by their shape
+
+
+def hidden(config, text):
+    """What a program said, for the board, which the vault keeps in git: with none of the factory's secrets in it, nor what has a key's shape."""
+    known = set()
+    for path, must in secret_files(config).items():
+        try:
+            known |= {line for v in secrets(path) for line in [v] + v.splitlines() if len(line) >= 6}
+        except FileNotFoundError:
+            continue
+        except OSError:
+            if must:
+                return "(left out, as one of the factory's files of secrets cannot be read, so nothing shows it holds none of them)"
+    return re.sub("|".join([KEYS] + [re.escape(v) for v in sorted(known, key=len, reverse=True)]), "<a secret>", text)
+
+
 def _values(path, named=False):
     """The values in one such file worth looking for: each of a setting named like a secret, else a long mixed one; a
     file of one bare line is that line. named: no value of a setting named otherwise. OSError when it cannot be read."""

@@ -36,6 +36,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [p for p in (HERE, os.path.join(os.path.dirname(HERE), "hooks")) if p not in sys.path]
 import copies  # noqa: E402
 import names as naming  # noqa: E402
+import outgoing  # noqa: E402
 
 RED_SECONDS = 3600           # one that waits for what a suite said is not tried again sooner where nothing has changed
 RETRY_SECONDS = 300          # after a merge that could not go on
@@ -175,8 +176,7 @@ DATA_STARTS = (b"SQLite format 3\0", b"PAR1", b"PGDMP")
 MOST_ASIDE = 3                            # copies of one order that git could not clean, set aside
 HALF_SECONDS = 60                         # a git lock younger than this may be somebody's at work
 MOST_BYTES = 5 * 1024 * 1024
-KEY_RE = re.compile(rb"-----BEGIN (?:[A-Z]+ )*PRIVATE KEY(?: BLOCK)?-----|\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{40,}|"
-                    rb"\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{32,}|\bxox[abprs]-[A-Za-z0-9-]{20,}|\bAIza[0-9A-Za-z_-]{35}\b|\bglpat-[A-Za-z0-9_-]{20,}")
+KEY_RE = re.compile(outgoing.KEYS.encode())
 
 
 def _allowed(path, allows):
@@ -228,7 +228,6 @@ NOTHING = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"          # the tree with no
 def scan(config, space, where, before, after):
     """[(place, kind)]: what the commits after `before`, to `after`, would bring into git that must not be there. What cannot be read is no
     pass: raises Waits."""
-    import outgoing
     known = set()
     for path in [p for p, near in outgoing.secret_files(config).items() if near]:
         try:
@@ -246,7 +245,6 @@ def scan(config, space, where, before, after):
 def _scan_in(where, before, after, since, shapes, allows, top):
     """scan(), in one repository, and in each submodule there that moves on. top: where it is in the space."""
     import never_served
-    import outgoing
     new = {}
     for path, blob, sha in _brought(where, since, after):
         new[path, blob] = sha                         # the oldest commit that has it so
@@ -558,7 +556,7 @@ def _suites(config, space, o, at, tip):
             raise _after_a_run(WaitsAlone(got.why))
         if got.code == 124:
             return "it was stopped after %d minutes (board.merge_minutes)" % minutes
-        return "it failed (exit %d): %s" % (got.code, versions.tail(log)) if got.code else got.why and "it does not count: " + got.why
+        return "it failed (exit %d): %s" % (got.code, versions.tail(log, config=config)) if got.code else got.why and "it does not count: " + got.why
 
     if not s["test"]:
         raise Waits("it has no test command (spaces.%s.test), so nothing shows a merge leaves it working: the owner writes one" % space)

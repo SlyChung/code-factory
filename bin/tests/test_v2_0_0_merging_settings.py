@@ -4,6 +4,7 @@
     python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_merging_settings.py'
 """
 import glob
+import json
 import os
 import shutil
 import sys
@@ -111,6 +112,24 @@ class Settings(Space):
         shutil.rmtree(self.at(a))
         with self.copies.throwaway(self.config(), self.o(a)) as at:
             self.assertTrue(os.path.exists(at + "/.env"))
+
+    def test_what_a_failing_test_prints_of_it_stays_off_the_board(self):
+        self.write(self.repo, {".gitignore": ".env\n"})
+        self.commit(self.repo, "what is ignored")
+        self.write(self.repo, {".env": "STORE_DSN=postgres://app:kettle-and-lamp@db/store\n"})
+        key = "ghp_" + "a1" * 18
+        test = "if [ -e bad.txt ]; then echo no answer from $(cat .env) with %s; exit 1; fi; " % key + TESTED
+        self.space("store", "builders", test=test)
+        a = self.picked()
+        self.confirmed(a, {"bad.txt": "x\n"})
+        said = dict(self.merge())[a]
+        self.assertIn("no answer from STORE_DSN=<a secret> with <a secret>", said)
+        self.assertNotIn("kettle", json.dumps(self.o(a)))
+        config = self.config()
+        import versions
+        config.spaces["store"]["test"] = test.replace("[ -e bad.txt ]", "true").replace(".env", self.repo + "/.env")
+        why = versions.suite(config, "store", "none", os.path.join(self.root, "log"), 1)
+        self.assertIn("no answer from STORE_DSN=<a secret>", why)
 
     def test_an_order_that_ignores_it_no_more(self):
         self.write(self.repo, {".gitignore": ".env\n"})
