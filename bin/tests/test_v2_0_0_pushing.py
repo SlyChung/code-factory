@@ -245,8 +245,24 @@ class ThePush(Pushing):
         state = self.pushing.read_state(self.config())
         del state["spaces"]["parts"]["why"]
         self.assertEqual([x[0] for x in self.pushing.due(self.config(), NOW + 9 * HOUR, state)], ["parts", "store"], "what failed goes last")
+        self.pushing.work(self.config(), NOW + 9 * HOUR)
         self.to(scan_allows=["conf.py"])
-        self.assertRegex(dict(self.pushing.work(self.config(), NOW + 2 * HOUR + 90))["store"], "^pushed", "allowed: tried at once")
+        self.assertRegex(dict(self.pushing.work(self.config(), NOW + 9 * HOUR + 90))["store"], "^pushed", "allowed: tried at once")
+
+    def test_a_try_that_was_killed_is_a_failed_one(self):
+        self.to()
+        self.setup()
+
+        class Killed(BaseException):
+            pass
+        for n in (0, 1):
+            with mock.patch.object(self.pushing, "through_helper", side_effect=Killed), self.assertRaises(Killed):
+                self.pushing.work(self.config(), NOW + n * HOUR)
+            self.assertIn("ended before it could say how", self.health(NOW + n * HOUR + 60)[0][1])
+            self.assertEqual(self.pushing.due(self.config(), NOW + n * HOUR + 60), [], "it waits as another would")
+        self.assertEqual(self.health(NOW + 25 * HOUR)[0][0], "push red")
+        self.assertRegex(self.pushing.work(self.config(), NOW + 25 * HOUR)[0][1], "^pushed")
+        self.assertEqual(self.health(NOW + 25 * HOUR), [])
 
     def test_another_remote_has_no_failure_of_the_last_one_s(self):
         self.to()

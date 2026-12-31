@@ -21,6 +21,7 @@ import getpass
 import json
 import os
 import re
+import shlex
 import stat
 import subprocess
 import sys
@@ -221,7 +222,7 @@ def due(config, now, state=None):
         if name not in ready:
             continue
         # what the scan found is not looked for again at each commit: the whole history may be scanned each time
-        if had.get("why") and (had.get("tip") == tip or had.get("found") and had.get("allows") == config.spaces[name]["scan_allows"]) and had.get("remote_tried") == config.spaces[name]["remote"] and \
+        if had.get("why") and (had.get("allows") == config.spaces[name]["scan_allows"] if had.get("found") else had.get("tip") == tip) and had.get("remote_tried") == config.spaces[name]["remote"] and \
                 since <= (had.get("tried") or 0) and now - (had.get("tried") or 0) < _wait(had):
             continue
         out.append((name, tip, mine))
@@ -273,6 +274,8 @@ def push(config, name, tip, now):
     s = config.spaces[name]
     if tip is None:
         return _failed(config, name, tip, "its branch %s cannot be read in %s: `branch` in factory.toml is wrong, or git cannot open the folder" % (s["branch"], s["dir"]), now)
+    if copies.git(s["dir"], "rev-parse", "--is-shallow-repository").stdout.strip() != "false":           # what is cut off would be scanned by nobody
+        return _failed(config, name, tip, "%s holds its history cut short, or git cannot say: `git -C %s fetch --unshallow`" % (s["dir"], shlex.quote(s["dir"])), now)
     before = _since(config, name, had)
     mine = tags(config, s["dir"], tip)                 # before the helper reads them: one made meanwhile goes with the next push
     known = dict(had.get("tags") or {}) if had.get("remote") == s["remote"] else {}
@@ -350,6 +353,7 @@ def _failed(config, name, tip, why, now, found=False, **more):
     again = had.get("tip") == tip or had.get("found") and found
     had.update(more, why=why, found=found, tip=tip, allows=config.spaces[name]["scan_allows"], tried=now, remote_tried=config.spaces[name]["remote"], tries=(had.get("tries") or 0) + 1 if again else 1,
                failing=had.get("failing") or now)
+    had.pop("begun", None)
     write_state(config, state)
     return "not pushed: " + why
 
@@ -372,8 +376,11 @@ def _tell(config, name, found):
 
 
 def _settle(config):
-    """A space that owes nothing now (its branch put back to what was pushed) has no failure to show, and one whose remote is another now, or
+    """Only with only_one's lock: a try that began and never said how it ended was killed, and has failed. A space that owes nothing now (its branch put back to what was pushed) has no failure to show, and one whose remote is another now, or
     gone, has none there yet."""
+    for name, had in (read_state(config).get("spaces") or {}).items():
+        if had.get("begun") and name in config.spaces:
+            _failed(config, name, had["begun"]["tip"], "the last try ended before it could say how: see %s" % os.path.join(folder(config), "log"), had["begun"]["at"])
     state = read_state(config)
     owing = {n for n, _, _ in owed(config, state)}
     over = [n for n, had in (state.get("spaces") or {}).items() if had.get("why") and (
@@ -384,6 +391,16 @@ def _settle(config):
         write_state(config, state)
 
 
+def _begins(config, name, what):
+    """Write down that a try begins, or that it is over."""
+    state = read_state(config)
+    had = state.setdefault("spaces", {}).setdefault(name, {})
+    if what or "begun" in had:
+        had.pop("begun", None)
+        had.update({"begun": what} if what else {})
+        write_state(config, state)
+
+
 def work(config, now=None, clock=time.time):
     """Push each space that is due, one after another. -> [(space, what became of it)]"""
     import halt
@@ -391,14 +408,17 @@ def work(config, now=None, clock=time.time):
     with only_one(config) as mine:
         if not mine:
             return out
+        _settle(config)
         for name, tip, _ in due(config, clock() if now is None else now):
             if halt.door(config):
                 break
             at = clock() if now is None else now
             try:
+                _begins(config, name, {"at": at, "tip": tip})
                 out.append((name, push(config, name, tip, at)))
             except Exception as problem:             # one space's trouble keeps no other from its push, and Health has it
                 out.append((name, _failed(config, name, tip, "%s: %s" % (type(problem).__name__, problem), at)))
+            _begins(config, name, None)
     return out
 
 

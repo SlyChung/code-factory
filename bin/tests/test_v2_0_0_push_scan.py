@@ -134,6 +134,19 @@ class WhatIsFound(P.Pushing):
         P.git(self.repo, "merge", "-q", "--no-ff", "-m", "theirs", "theirs")
         self.assertIn("the message of commit %s: a key" % self.main()[:12], self.pushing.work(self.config(), P.NOW + 1)[0][1])
 
+    def test_a_history_cut_short_is_not_scanned_for_the_whole(self):
+        self.planted()
+        P.git(self.repo, "rm", "-q", "conf.py")
+        P.git(self.repo, "commit", "-q", "-m", "without it")
+        tip = self.main()
+        with open(os.path.join(self.repo, ".git", "shallow"), "w") as h:
+            h.write(tip + "\n")
+        self.to()
+        self.setup()
+        self.assertIn("fetch --unshallow", self.pushing.work(self.config(), P.NOW)[0][1])
+        os.remove(os.path.join(self.repo, ".git", "shallow"))
+        self.assertIn("the scan found", self.pushing.work(self.config(), P.NOW + P.HOUR)[0][1])
+
     def test_what_is_scanned_is_what_goes(self):
         self.planted()
         blob = P.git(self.repo, "rev-parse", "HEAD:conf.py")

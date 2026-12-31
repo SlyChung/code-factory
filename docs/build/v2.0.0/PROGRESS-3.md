@@ -306,3 +306,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31, K3 and K4, review 16: six findings, fixed. A history found clean is scanned once, and one with something in it not again at each commit; a
   first push may take six hours, and a dead line ends in ten minutes; the merge asks of a secret as the push will; two spaces have two remotes; a
   vault with no record holds nothing up; what setup refuses it says how to put right. 4 new tests and 1 longer, each failed on the code before.
+- 2026-12-31, K3 and K4, review 17: four findings and a small one, fixed. A history cut short is refused before the scan; what the owner allows is tried at
+  once; a try that was killed counts as a failed one; the copy to root's repository has the push's six hours; the fence refuses `pushing.py` as it does
+  `merging.py`. 2 new tests, 1 longer and 1 check of the fence's (3,936), all failed before.

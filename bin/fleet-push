@@ -149,7 +149,7 @@ def handed_over(name, folder, branch, user, home):
                 os.remove(os.path.join(at, left))
     git(["init", "-q", "--bare", mirror], surroundings(PUSH_DIR))                  # again each time: one half made is put right
     git(["--git-dir", mirror, "fetch", "-q", "--no-tags", "--prune", "--no-write-fetch-head", "--upload-pack", as_user("git-upload-pack", user, home), folder,
-         "+%s*:%s*" % (GIVEN, GIVEN), "+refs/heads/%s:refs/push/branch" % branch], surroundings(PUSH_DIR))
+         "+%s*:%s*" % (GIVEN, GIVEN), "+refs/heads/%s:refs/push/branch" % branch], surroundings(PUSH_DIR), seconds=PUSH_SECONDS)
     return mirror
 
 
