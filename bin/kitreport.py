@@ -121,8 +121,8 @@ def names(config):
     types = {a["type"] for a in config.agents.values()}
     add(config.name, "the project's name")
     add(config.slug, "the project's name")
-    add(config.mcp.get("name"), "the project's name")
-    add(config.monitor.get("title"), "the project's name")
+    add(config.mcp.get("name"), "a name the project goes by")         # FLEET, by itself: a word of the kit's
+    add(config.monitor.get("title"), "a name the project goes by")
     add(os.path.basename(config.root), "the project's folder")
     add(config.owner, "the owner's name")
     add(config.owner_mailbox, "the owner's name")
