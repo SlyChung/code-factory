@@ -90,12 +90,23 @@ class TheList(R.Base):
                 self.assertIn("no repair may touch that", str(got.exception))
 
     def test_every_module_no_repair_touches_is_called_by_none_or_said_to_be_read_everywhere(self):
-        read_everywhere = {"agentup", "fleetagent", "fleetlib", "fleetwatch", "mailclosed", "places", "runnumbers", "spaces", "vaultnotes"}
+        read_everywhere = {"agentup", "fleetagent", "fleetlib", "fleetwatch", "mailclosed", "monitorwatch", "places", "runnumbers", "spaces", "vaultnotes"}
         for rel, _ in repair.NEVER:
             stem = os.path.basename(rel)[:-3]
             if rel.startswith(("bin/", "monitor/collector/")) and rel.endswith(".py") and stem not in read_everywhere:
                 for line in ("import board, %s", "from %s import x", "importlib.import_module('%s')", "x = %s.y(config)"):
+                    if stem in ("collector", "standing") and line.startswith("x"):
+                        continue                  # told by its import, and a standing by what is asked of it: the word is another's too
                     self.assertRegex(line % stem, repair.SENSITIVE)
+
+    def test_an_ordinary_function_is_open_whatever_it_shares_a_word_with(self):
+        for rel, names in (("monitor/collector/history_store.py", ("HistoryStore.observe", "HistoryStore._settle", "HistoryStore.add_checks")),
+                           ("monitor/collector/work_lists.py", ("kind_of", "counted", "of_goal", "of_phase"))):
+            with open(os.path.join(KIT, rel), encoding="utf-8") as h:
+                bodies = {name: body for _, _, name, body in repair.functions(h.read())}
+            for name in names:
+                with self.subTest(function="%s:%s" % (rel, name)):
+                    self.assertNotRegex(bodies[name], repair.SENSITIVE)
 
     def test_every_function_that_keeps_the_owner_s_answer_is_off_limits(self):
         for rel, names in (("bin/board.py", ("answer",)), ("bin/unplanned.py", ("gap", "_settle")), ("bin/changeorder.py", ("gap_check", "close_gaps"))):
@@ -109,7 +120,7 @@ class TheList(R.Base):
         self.assertRegex(asks, repair.SENSITIVE)
 
     def test_nothing_that_runs_in_the_owner_s_browser_or_takes_their_word_is_open(self):
-        for rel in ("monitor/static/places.js", "monitor/static/app.js", "monitor/static/a-new-one.js", "monitor/static/index.html", "monitor/tools/start-collector.sh", "monitor/collector/collector.py",
+        for rel in ("monitor/static/places.js", "monitor/static/app.js", "monitor/static/a-new-one.js", "monitor/static/index.html", "monitor/tools/start-collector.sh", "bin/monitorwatch.py", "monitor/collector/collector.py",
                     "monitor/collector/mail_source.py", "bin/presence.py"):
             self.assertIsNotNone(repair.never(rel, KIT), rel)
         self.assertIsNone(repair.never("monitor/collector/places_source.py", KIT), "it reads alone")

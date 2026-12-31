@@ -233,3 +233,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   files the owner's letters, and what starts the monitor (monitor/tools/) are off limits to a repair; with the floor pass off a trade that does not stand is kept up as before.
 - 2026-12-31 part 6, K1: the seventh review of that merge, 1 finding, fixed with its test: what a bare `factory up` starts is what a restart brings back, by one rule for both; with
   the floor pass off that is every agent but the desk, which `factory up` no longer starts with nothing to do.
+- 2026-12-31 part 6, K1: the eighth review of that merge, 2 findings, both fixed, each with its test: bin/monitorwatch.py, which starts the monitor, is off limits to a repair; and
+  an ordinary function is no longer refused for a word it shares with the list (the monitor's history, a file named in a comment).
