@@ -265,6 +265,10 @@ def cause(target):
     return "restart:" + target
 
 
+class Busy(repair.Refused):
+    """Somebody is at a session now: that passes."""
+
+
 def judge(config, r, now):
     """Whether the request may be carried out now. Raises Refused saying why not. -> what is wrong with what it names."""
     target = r["target"]
@@ -282,7 +286,7 @@ def judge(config, r, now):
         wrong = "asked for"
         theirs = in_use(config)
         if theirs:
-            raise repair.Refused(theirs)
+            raise Busy(theirs)
     elif target == "watcher":
         wrong = watcher_down(config, now) if watcher_on(config) else None
     elif target == "monitor":
@@ -290,9 +294,9 @@ def judge(config, r, now):
     else:
         wrong, theirs = agent_down(config, target, now)
         if theirs:
-            raise repair.Refused("something of the owner's is in %s's session: factory attach %s shows it" % (target, target))
+            raise Busy("something of the owner's is in %s's session: factory attach %s shows it" % (target, target))
         if wrong and typist.typing("tmux", "=" + config.session(target)):
-            raise repair.Refused("somebody is typing in %s's session" % target)
+            raise Busy("somebody is typing in %s's session" % target)
     if not wrong:
         raise repair.Refused("%s is not down: only what is down is started again" % target)
     if r.get("by") != "kit":                      # the kit's own starts of the millwright are counted by themselves
@@ -788,6 +792,10 @@ def do(config, r, now=None):
     try:
         judge(config, r, now)
     except repair.Refused as problem:
+        if isinstance(problem, Busy) and r.get("looks"):       # it waits for an environment, and the owner may have been told that it does
+            r["next"] = now + LOOK_AGAIN
+            save(config, r)
+            return ["%s waits: %s" % (r["id"], problem)]
         return finish(config, r, "refused", str(problem), now)
     if target == "factory":                       # looked at before anybody waits for the turns to end
         stem, lacks = cannot_start_again(config) or (None, None)

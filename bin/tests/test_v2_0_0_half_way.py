@@ -278,6 +278,14 @@ class HalfWay(R.Base):
                 restarts.do(config, restarts.requests(config)[0])
         self.assertEqual(told.call_count, 1)
         self.assertIn("work.log", told.call_args.args[3])
+        waiting = restarts.requests(config)[0]
+        for target in ("builders", "factory"):                 # somebody looks into a session meanwhile
+            r = dict(waiting, target=target, next=0)
+            with mock.patch("typist.typing", lambda *a: True), mock.patch.object(restarts, "in_use", lambda c: "somebody is typing"), \
+                    mock.patch.object(repair, "tell_millwright"):
+                self.assertIn("waits: somebody is typing", restarts.do(config, r)[0])
+                self.assertEqual((r["state"], restarts.pending(config)), ("asked", []))
+                self.assertIn("refused", restarts.do(config, {k: v for k, v in r.items() if k != "looks"})[0])
 
     def test_a_damaged_record_of_the_versions_keeps_nobody_down(self):
         import restarts

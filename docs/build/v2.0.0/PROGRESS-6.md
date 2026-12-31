@@ -178,3 +178,4 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   millwright's commands go on.
 - 2026-12-31 part 6, K1: the merge's eleventh review, 3 findings, all fixed, each with its test: a restart of the whole factory waits for an environment as an agent's does and the
   owner is told, a build that is not done after 12 looks (an hour) is told to the owner, and lines of a stylesheet are no rows of data.
+- 2026-12-31 part 6, K1: the merge's twelfth review, 1 finding, fixed with its test: a restart that waits for an environment is not dropped because somebody types at one of its looks.
