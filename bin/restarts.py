@@ -165,7 +165,7 @@ def note_running(config, now, sessions=None, loop=True):
     sessions = up_now() if sessions is None else sessions
     before = was_running(config) or {}
     want = {s for s in config.agents if config.session(s) in sessions} | set(before.get("agents") or [])
-    want = sorted(s for s in want if s in config.agents and s not in for_one_job(config) and not stopped(config, s))
+    want = sorted(s for s in want if s in config.agents and s not in config.for_one_job() and not stopped(config, s))
     now_env = {k: os.environ[k] for k in env_kept(config) if os.environ.get(k)}
     new = {"agents": want, "boot": boot_id(), "env": now_env, "pid": os.getpid()}
     if loop and {k: before.get(k) for k in new} != new:
@@ -305,7 +305,7 @@ def judge(config, r, now):
     import typist
     if target not in SERVICES and target not in config.agents:
         raise repair.Refused("%r is neither an agent of factory.toml nor monitor, watcher or factory" % target)
-    if target in for_one_job(config):
+    if target in config.for_one_job():
         raise repair.Refused("%s has no session of its own to start: the kit starts it for each job" % target)
     why = no_start(config, target if target in config.agents else None) or repair.installing(config, now)
     if why:
@@ -452,7 +452,7 @@ def cannot_start_again(config):
     """Of a restart of the whole factory: (an agent at work now that could not be started again, why), or None. Nothing is ended for it."""
     up = up_now()
     for stem in config.agents:
-        lacks = no_environment(config, stem) if config.session(stem) in up and stem not in for_one_job(config) else None
+        lacks = no_environment(config, stem) if config.session(stem) in up and stem not in config.for_one_job() else None
         if lacks:
             return stem, lacks
     return None
@@ -652,14 +652,6 @@ def begin(config, phase, agents, request=None, now=None, marks=None):
     return j
 
 
-def for_one_job(config):
-    """The agents the kit starts for one job and stops after: none is kept up. A desk or a planner is one with the floor pass off too; a trade
-    is then one of the agents `factory up` starts."""
-    from factory_config import FOR_ONE_JOB
-    mine = config.on_demand()
-    return [s for s, a in config.agents.items() if s in mine or a["type"] in FOR_ONE_JOB]
-
-
 def with_desk(config, lanes, now):
     """The lanes, with the desk's: the monitor has none of it, and its Stop hook leaves no mark. Its one job types and prints all along, so a
     pane that has printed nothing for a while is a turn that is over."""
@@ -779,7 +771,7 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep, j=None):
             j["asked"] = marks = asked(config)    # an agent the owner stopped and started while the turns ended is started too
             j["mcp"] = config.mcp["tmux_session"] in fleetagent.tmux_sessions()
             up = up_now()                         # and one the owner started meanwhile, which is closed with the others
-            j["agents"] = sorted(set(j["agents"]) | {s for s in config.agents if config.session(s) in up and s not in for_one_job(config)})
+            j["agents"] = sorted(set(j["agents"]) | {s for s in config.agents if config.session(s) in up and s not in config.for_one_job()})
             repair.write_json(restart_path(config), j)
             for r in requests(config):
                 if r["id"] == j.get("request") and r.get("by") != "kit":
@@ -928,7 +920,7 @@ def do(config, r, now=None):
         repair.note_try(config, "restart", [cause(target)], r["id"], now)
     if target == "factory":
         begin(config, "settle", (was_running(config) or {}).get("agents") or [
-            s for s in config.agents if config.session(s) in up_now() and s not in for_one_job(config)], r["id"], now, marks)
+            s for s in config.agents if config.session(s) in up_now() and s not in config.for_one_job()], r["id"], now, marks)
         return whole(config)
     if target == "watcher":
         wrong = restart_watcher(config, marks)

@@ -1533,6 +1533,12 @@ class Config:
         """v18.2 (K7): the agents the floor pass starts and stops (not standing), while the pass is on."""
         return [s for s, a in self.agents.items() if not a.get("standing", True)] if self.floor.get("enabled") else []
 
+    def for_one_job(self):
+        """v2.0.0: the agents no bare start brings up and nothing keeps up: those the floor pass starts and stops, while it is on, and the desk
+        always, which has nothing to do but its jobs. With the pass off any other is one that `factory up` starts."""
+        mine = self.on_demand()
+        return [s for s, a in self.agents.items() if s in mine or a["type"] == "desk"]
+
     def session(self, stem):
         """The tmux session (and `claude -n` name) of an agent: launcher.session_prefix + stem."""
         return self.launcher["session_prefix"] + stem

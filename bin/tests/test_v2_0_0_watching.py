@@ -716,18 +716,22 @@ class WhoWatchesIt(R.Base):
             self.assertIsNone(restarts.after_repair(self.config(), files))
         return got
 
-    def test_an_agent_for_one_job_is_never_kept_up_with_the_floor_pass_off_either(self):
+    def test_what_a_bare_factory_up_starts_is_what_is_kept_up(self):
+        import factory_up_settings
         import restarts
         config = self.config()
-        config.agents["desk"] = dict(config.agents["builders"], type="desk", standing=False)
-        config.agents["menders"] = dict(config.agents["builders"], standing=False)
-        up = {config.session(s) for s in ("builders", "desk", "menders")}
-        for on, kept in ((True, ["builders"]), (False, ["builders", "menders"])):
+        for stem, kind in (("desk", "desk"), ("menders", "trade")):
+            config.agents[stem] = dict(config.agents["builders"], type=kind, standing=False)
+        mine = ["builders", "desk", "menders", "planner"]
+        for on, kept in ((True, ["builders"]), (False, ["builders", "menders", "planner"])):
             config.floor["enabled"] = on
             with self.subTest(floor=on):
-                self.assertEqual(restarts.note_running(config, time.time(), set(up)), kept)
-                with self.assertRaisesRegex(repair.Refused, "starts it for each job"):
-                    restarts.judge(config, {"target": "desk"}, time.time())
+                self.assertEqual(restarts.note_running(config, time.time(), {config.session(s) for s in mine}), kept)
+                self.assertEqual(sorted(dict(factory_up_settings.settings(config))["ON_DEMAND"].split()), [s for s in mine if s not in kept])
+                for stem in mine:
+                    if stem not in kept:
+                        with self.assertRaisesRegex(repair.Refused, "starts it for each job"):
+                            restarts.judge(config, {"target": stem}, time.time())
 
     def test_while_the_whole_factory_is_started_again_the_desk_is_ended_and_none_is_started(self):
         import desk
