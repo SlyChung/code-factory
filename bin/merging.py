@@ -17,8 +17,8 @@ A process of its own does it, one for each space, begun by the watcher; the reco
   <space>.json   what is under way: {"order", "before", "result"} written before the branch moves, and {"waits"} when it cannot go on
   <space>.lock   held by the process that works; it goes with it
   <space>.log    what the program that merges there said
-  <order>.log    what the suites said at its last merge; gone with its copy
   merged.jsonl   a line for each merge: the commits before and after, so the inspector gets no merge order for what it ruled on
+What the suites said at an order's last merge is beside its copy, <copies_dir>/<space>/<order>.log.
 Stopped anywhere and begun again, it does the steps over, and the last one only if the branch has not moved to the result.
 Standard library only.
 """
@@ -545,7 +545,7 @@ def _suites(config, space, o, at, tip):
     rooms = any(re.search(r"(^|/)(tests?/.*|test_[^/]*|[^/]*_test)\.py$", p) for p in changed)      # its own change of a test may be what is wrong
     import versions
     minutes, s, c = config.board["merge_minutes"], config.spaces[space], o["copy"]
-    log = copies.merge_log(config, c["name"])
+    log = copies.merge_log(config, o)
     open(log, "w").close()                           # it holds the last merge tried, no more. The board is in git and never quotes it: what a program prints may be a secret
 
     def one(name, where, others):
@@ -753,6 +753,8 @@ def _done(config, o, before, after, now):
         x["merge"] = dict({k: v for k, v in (x.get("merge") or {}).items() if k != "red"}, before=before, commit=after, at=now)
     board._order_change(config.vault_dir, o["id"], "kit", now, "merge", apply)
     copies.take_away(config, o)
+    with contextlib.suppress(OSError):
+        os.remove(copies.merge_log(config, o))
 
 
 def _is_red(rec, x):

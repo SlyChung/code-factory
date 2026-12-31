@@ -18,7 +18,7 @@ class After(Space):
         self.space("store", "builders", test="echo new; test ! -e bad.txt && " + TESTED)
         a = self.picked()
         self.confirmed(a, {"bad.txt": "x\n"})
-        log = self.copies.merge_log(self.config(), a)
+        log = self.copies.merge_log(self.config(), self.o(a))
         self.write(os.path.dirname(log), {os.path.basename(log): "old\n" * 99})
         self.assertIn("it failed (exit 1), as %s says" % log, dict(self.merge())[a])
         with open(log) as h:

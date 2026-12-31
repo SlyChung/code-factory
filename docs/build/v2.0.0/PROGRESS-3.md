@@ -227,3 +227,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31, K1 and K2, review 55: four findings, all in rounds 53 and 54's masking of secrets in what a program printed. It is taken out for one
   rule: **the board, which is in git, never quotes what a program printed; it says how the program ended and where its log is.** Each order's merge
   has a log of its own, gone with its copy. Pip's own words of which library asks for what stay. 3 tests changed with it, 2 failed on the code before.
+- 2026-12-31, K1 and K2, review 56: three findings, fixed, all of round 55's logs. An order's merge log is beside its copy, where its room may read;
+  it goes with the merge, and that of one not merged stays a week after the copy. What an environment's Python prints as it fails to start is in the
+  log of the change that built it. 2 tests failed on the code before.

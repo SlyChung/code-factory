@@ -691,13 +691,16 @@ def what_is_in(config, env):
         p.stderr.close()
 
 
-def installed(config, env):
+def installed(config, env, log=None):
     """{library: version} an environment holds, those it is made with aside; raises Red when it cannot say, or one is installed
-    from a working folder."""
-    said, _ = what_is_in(config, env)
+    from a working folder. log: gets what its Python prints as it fails."""
+    said, wrong = what_is_in(config, env)
     try:
         got = json.loads(said)
     except ValueError:
+        if log:
+            with open(log, "a", encoding="utf-8") as h:
+                h.write(wrong)
         raise Red("the environment %s does not say what it holds: something in it fails as its Python starts" % env)
     for name, _, link in got:
         if (link.get("dir_info") or {}).get("editable"):
@@ -874,7 +877,7 @@ def build(config, env, room, got, brought, commits, log, python_, gone=()):
             no_answer(log, since, code)
             raise Red("%s's libraries do not install together%s: %s (the whole of it: %s)" % (
                 room, " without %s, the project's own" % ", ".join(sorted(gone)) if gone else "", conflict(log, since) or "pip ended with exit %d" % code, log))
-    have = installed(config, env)
+    have = installed(config, env, log)
     for name in names:
         if name not in have or not is_it(have[name], got["libraries"][name]):
             raise Red("%s asks for %s %s and got %s%s" % (

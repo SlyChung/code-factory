@@ -4,6 +4,7 @@
     python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_merging.py'
 """
 import os
+import re
 import sys
 import unittest
 from unittest import mock
@@ -288,7 +289,15 @@ class Housekeeping(Space):
         self.assertEqual((self.main(), git(self.repo, "rev-parse", branch)), (was, sha))
         self.assertEqual(floor.findings(self.config()), [], "the watcher's to write, which rewrites them")
         self.merging.merging_pass(self.config(), NOW + 62, start=lambda *w: self.fail("it is over"))
-        self.assertIn("what housekeeping committed in %s is not merged" % self.repo, floor.findings(self.config())[0]["what"])
+        [found] = floor.findings(self.config())
+        self.assertIn("what housekeeping committed in %s is not merged" % self.repo, found["what"])
+        log = re.search(r"as (\S+\.log) says", found["what"]).group(1)
+        self.assertTrue(log.startswith(self.copies.top(self.config()) + os.sep), "where a room may read")
+        self.assertTrue(os.path.isfile(log))
+        self.assertEqual(self.copies.unowned(self.config(), self.board.load(self.vault)), [])
+        os.utime(log, (NOW - 10**9,) * 2)
+        self.copies.tidy(self.config(), self.board.load(self.vault))
+        self.assertFalse(os.path.exists(log))
         self.assertEqual(self.merge(NOW + 62), [])
 
     def test_nothing_committed_or_past_its_time(self):

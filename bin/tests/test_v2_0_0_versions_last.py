@@ -145,6 +145,13 @@ class ReviewSeven(Made):
             self.assertNotIn(x, str(why.exception))
         self.assertIn(log, str(why.exception))
 
+    def test_why_an_environment_s_python_does_not_start_is_in_the_log(self):
+        log = os.path.join(self.root, "log")
+        with mock.patch.object(versions, "what_is_in", return_value=("", "it is gears' fault")), self.assertRaises(versions.Red):
+            versions.installed(self.config(), "x__1", log)
+        with open(log) as h:
+            self.assertIn("it is gears' fault", h.read())
+
     def test_a_build_that_hangs(self):
         with mock.patch.object(versions, "BUILD_SECONDS", 1):
             with open(os.path.join(self.kept, "bin", "conda")) as h:

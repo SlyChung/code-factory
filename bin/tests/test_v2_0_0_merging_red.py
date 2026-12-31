@@ -64,7 +64,7 @@ class RedAlready(Space):
         self.confirmed(a, {"notes.txt": "two\n"})
         with mock.patch.object(copies, "tests", lambda *w, **k: real(*w, **dict(k, minutes=0.01))):
             self.assertIn("without this order either: it was stopped", self.merge()[0][1])
-        self.assertLess(os.path.getsize(copies.merge_log(self.config(), a)), 2000)
+        self.assertLess(os.path.getsize(copies.merge_log(self.config(), self.o(a))), 2000)
 
     def test_a_suite_that_needs_what_git_ignores_is_told_the_same_way(self):
         self.write(self.repo, {".gitignore": ".env\n"})

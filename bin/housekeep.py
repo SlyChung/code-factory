@@ -192,6 +192,9 @@ def merged(config, repo, now, why=None):
     with _locked(config) as runs:
         run = runs[repo] = dict(runs[repo], outcome="returned", **({"not_merged": why, "untold": why} if why else {}))
     said = copies.take_away(config, as_order(run))
+    if not why:
+        with contextlib.suppress(OSError):
+            os.remove(copies.merge_log(config, as_order(run)))
     if why and said:
         with _locked(config) as runs:
             runs[repo] = dict(runs[repo], untold="%s; %s" % (why, said))

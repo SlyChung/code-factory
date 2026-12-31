@@ -18,6 +18,7 @@ Standard library only.
 import contextlib
 import fcntl
 import fnmatch
+import glob
 import hashlib
 import os
 import re
@@ -489,9 +490,8 @@ def take_away(config, o):
             if got.returncode:
                 clear(folder)
         git(s["dir"], "worktree", "prune")
-        for its in (os.path.join(config.at_root(config.layout["tools_dir"]), "copies", c["name"] + ".lock"), merge_log(config, c["name"])):
-            with contextlib.suppress(OSError):
-                os.remove(its)
+        with contextlib.suppress(OSError):
+            os.remove(os.path.join(config.at_root(config.layout["tools_dir"]), "copies", c["name"] + ".lock"))
         shutil.rmtree(_env_seen(config, c["name"]), ignore_errors=True)
         branch = "refs/heads/" + c["name"]
         if commit(s["dir"], branch) is None:
@@ -514,6 +514,11 @@ def tidy(config, rec):
         for pin in os.scandir(order_copies.pins(config)):          # which copy a subagent wrote to: it is long over
             if pin.stat().st_mtime < old:
                 os.unlink(pin.path)
+    over = {merge_log(config, o) for o in rec.orders.values() if o.get("copy") and o.get("status") in ("done", "withdrawn")}
+    for log in glob.glob(os.path.join(glob.escape(top(config)), "*", "*.log")):
+        with contextlib.suppress(OSError):                         # the merges' own process may take one away
+            if log in over or os.stat(log).st_mtime < old and not os.path.isdir(log.removesuffix(".log")):
+                os.unlink(log)
     return out
 
 
@@ -526,7 +531,7 @@ def unowned(config, rec):
     for space in sorted(os.listdir(top(config))) if os.path.isdir(top(config)) else []:
         folder = os.path.join(top(config), space)
         for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else [""]:
-            if os.path.join(folder, name) not in mine:
+            if os.path.join(folder, name) not in mine and not name.endswith(".log"):
                 out.append((os.path.join(folder, name).rstrip("/"),
                             "set aside as broken" if ".broken-" in name else "no order in work owns it"))
     return out
@@ -761,9 +766,10 @@ def env_files(folder):
     return [n for n in held if n and not set(outgoing.NOT_OURS) & set(n.split("/")) and any(fnmatch.fnmatchcase(os.path.basename(n).lower(), p) for p in outgoing.ENV_FILES)]
 
 
-def merge_log(config, name):
-    """What the suites said at an order's last merge (bin/merging.py)."""
-    return os.path.join(config.at_root(config.layout["tools_dir"]), "merging", name.replace("/", "-") + ".log")
+def merge_log(config, o):
+    """What the suites said at an order's last merge (bin/merging.py): beside its copy, where its room may read. It goes with the merge; that
+    of one not merged stays a while after the copy (tidy)."""
+    return path(config, o) + ".log"
 
 
 def _env_seen(config, name):
