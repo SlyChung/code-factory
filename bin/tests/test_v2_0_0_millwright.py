@@ -758,6 +758,12 @@ class TheReport(R.Base):
         c = R.Base.config(self)
         c.tracker["url"] = "https://hutch01:8443/mcp"
         self.assertIsNotNone(kitreport.refusal(c, "the pass on hutch01 is refused", self.kit))
+        c.mcp["public_hosts"] = ["box:*"]
+        import outgoing
+        for text in ("+    path = mailbox(stem)", "a box of letters"):       # a word of the kit's own, or in one
+            self.assertIsNone(kitreport.refusal(c, text, self.kit), text)
+        self.assertIsNone(outgoing.refusal(c, "the mailbox is full"))
+        self.assertIsNotNone(outgoing.refusal(c, "see http://box/x"))
         c.tracker["url"] = "http://10.0.0.5/mcp"
         self.assertIsNone(kitreport.refusal(c, "+    time.sleep(0.05)", self.kit))
         self.assertIsNone(self.refusal(r'+    x = "try:\\npass\\nprint(1)"'))

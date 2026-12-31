@@ -202,9 +202,9 @@ def refusal(config, text, code=False):
         return "something that reads as a key, a token or a password"
     if not code and (IPV4_RE.search(text) or _ipv6(text)):
         return "a host's address"
-    for host in [config.monitor.get("public_host")] + list(config.mcp.get("public_hosts") or ()):
+    for host in [] if code else [config.monitor.get("public_host")] + list(config.mcp.get("public_hosts") or ()):       # kitreport.names has them
         host = re.sub(r":(?:\d+|\*)$", "", host) if isinstance(host, str) else ""
-        if host and host.lower() in text.lower():
+        if host and (host.lower() in text.lower() if "." in host else re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(host), text, re.I)):
             return "the address of one of the factory's own servers"
     if PHONE_RE.search(text):
         return "a phone number"
