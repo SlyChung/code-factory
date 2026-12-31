@@ -712,10 +712,16 @@ class Config:
         table = data.get("mcp", data.get("mailroom"))
         if table is not None and not isinstance(table, dict):
             raise ConfigError("%s: [mcp] is a table" % self.path)
-        self.mcp = self.section({"mcp": table or {}}, "mcp")
-        self.mcp.setdefault("enabled", table is not None)
-        self.mcp.setdefault("senders", [self.owner_mailbox, "claude_*"])
-        self.mcp.setdefault("poke_skip", list(self.mcp["senders"]))
+        served = table is not None
+        # v2.0.0 (part 5, K5): the server only reads: no name signs through it, and it wakes nobody
+        table = dict(table or {})
+        for key in ("senders", "poke_skip"):
+            if key in table:
+                del table[key]
+                self.renamed.append("%s: mcp.%s is read by nothing since v2.0.0, for the MCP server only reads: take it out"
+                                    % (self.path, key))
+        self.mcp = self.section({"mcp": table}, "mcp")
+        self.mcp.setdefault("enabled", served)
         self.mcp.setdefault("secret_file", self.layout["tools_dir"] + "/mcp/secret.env")
         self.mcp.setdefault("tmux_session", self.launcher["session_prefix"] + "mcp")
         # v19 (K1): the name the server serves this factory under, the one its chats call it by; the slug unless set
@@ -727,7 +733,7 @@ class Config:
             raise ConfigError("%s: mcp.port is a whole number from 1 to 65535" % self.path)
         if not isinstance(m["host"], str) or not m["host"].strip():
             raise ConfigError("%s: mcp.host is an address to listen on (127.0.0.1 unless you mean otherwise)" % self.path)
-        for key in ("public_hosts", "senders", "poke_skip", "vault_exclude"):
+        for key in ("public_hosts", "vault_exclude"):
             if not isinstance(m[key], list) or not all(isinstance(v, str) and v for v in m[key]):
                 raise ConfigError("%s: mcp.%s is a list of names" % (self.path, key))
         if not isinstance(m["file_roots"], dict) or not all(
@@ -1507,6 +1513,12 @@ class Config:
     def mailbox(self, stem):
         """An agent's own mailbox: its stem, but the millwright's is `issues` (v14, K2)."""
         return ISSUES if self.agents.get(stem, {}).get("type") == "millwright" else stem
+
+    def own_mailboxes(self):
+        """v2.0.0 (part 5, K5): the factory's own mailboxes, by folder name: its agents', the retired and old names'
+        among them, the owner's, issues and the broadcast folder. Any other is an outside one."""
+        return ({self.mailbox(s) for s in self.agents} | set(self.old_names())
+                | {self.owner_mailbox, ISSUES, self.layout["broadcast"]})
 
     def old_names(self):
         """v17.3 (K4): {folder: the mailbox to use} for every name a letter may still be sent to by habit and that nothing

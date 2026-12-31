@@ -469,7 +469,7 @@ def restart_lines(files):
     if any(f.startswith("factory_mcp/") for f in files):
         out.append("the factory's MCP server: factory down, factory up")
     if any(f.startswith("bin/") for f in files):
-        out.append("the watcher, which runs the kit's bin/ code: restart its tmux session, or factory down, factory up")
+        out.append("the watcher, the monitor and the factory's MCP server, which all run the kit's bin/ code: factory down, factory up")
     return out or ["nothing runs these files as a service: the next command that reads them reads the new ones"]
 
 

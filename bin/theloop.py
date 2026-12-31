@@ -99,7 +99,7 @@ def unread(config, stem):
         if (stem, name) in reads or name.lower().startswith("readme") or (named is not None and named["sender"] == stem):
             continue
         brd = mailclosed.board(config.vault_dir) if brd is None else brd
-        if mailclosed.closed(name, mailclosed.head(os.path.join(box, name)), brd):
+        if mailclosed.closed(name, mailclosed.head(os.path.join(box, name)), brd, config.owner_mailbox):
             continue
         out.append(name)
     return out
@@ -381,8 +381,14 @@ def gap_orders(config, rec, now):
         mine = sorted(live.get(gid, []), key=lambda o: (
             o["status"] != "picked", not any(l["kind"] in ("question", "run") for l in o.get("links") or []),
             floor.number_of(o["id"]) or 0))
+        if vaults and g.get("answered"):          # v2.0.0 (part 5, K3): the order it had when it raised the gap does not say
+            for o in [o for o in mine if o.get("answered") != g["answered"]]:      # that he answered, nor one of an earlier answer: a new one does
+                board.close_mail_order(config.vault_dir, o["id"], now)
+                out.append((keeper, "gap order %s done: %s answered" % (o["id"], gid)))
+            mine = [o for o in mine if o.get("answered") == g["answered"]]
         if vaults and not mine:
-            number = board.add_gap_order(config.vault_dir, keeper, gid, floor.reserve_number(config, "gap"), now)
+            number = board.add_gap_order(config.vault_dir, keeper, gid, floor.reserve_number(config, "gap"), now,
+                                         answered=g.get("answered"))
             out.append((keeper, "gap order %s: %s" % (number, gid)))
         for o in mine[1:] if vaults else mine:
             board.close_mail_order(config.vault_dir, o["id"], now)
@@ -492,10 +498,10 @@ PACE_REFUSED = ("the factory holds to its pace (%s); an order picked before the 
 def goes_on(o):
     """v19.6 (K1): what a hold lets go on: an order picked before it (its verdict, its fix after a denial), one waiting
     for its verdict, and a merge order (an accepted order's merge). The owner's decision on #49 (V20): an answer order
-    (a question put to the agent), and an order made from the owner's own letter. Anything else is new work, and
+    (a question put to the agent), and an order made from the owner's own letter, or from his answer to a gap (v2.0.0). Anything else is new work, and
     waits."""
     return (bool(o.get("picked_at")) or o.get("status") in ("picked", "reported")
-            or o.get("kind") in ("merge", "question") or bool(o.get("owner")))
+            or o.get("kind") in ("merge", "question") or bool(o.get("owner") or o.get("answered")))
 
 
 def pace_refused(config, oid, now=None):

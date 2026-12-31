@@ -77,14 +77,14 @@ A factory lives in your project, never in the kit. `factory init` asks seven que
 | `watch`, `fresh` | the loop `factory up` starts: the floor, each agent's list, mail |
 | `board <command>` | the board: read it; each change is one command |
 | `check vault` | check the spec and the board; read-only |
-| `order`, `floor`, `standing`, `here`, `poke`, `trial`, `repo-new`, `versions`, `spec apply`, `housekeep`, `ledger repair`, `rehearsal`, `probe`, `halt`, `resume`, `monitor devices`, `monitor front-door`, `mailbox new`, `mcp settings`, `usage check`, `tracker`, `help` | the rest: `factory help` |
+| `order`, `floor`, `standing`, `here`, `poke`, `trial`, `repo-new`, `versions`, `spec apply`, `housekeep`, `ledger repair`, `rehearsal`, `probe`, `halt`, `resume`, `monitor devices`, `monitor front-door`, `mcp settings`, `usage check`, `tracker`, `help` | the rest: `factory help` |
 | `mail sweep`, `mail sweep --old-names` | file finished letters; deliver those left under an old name |
 | `table make`, `table install`, `table check` | a marked spec table as a generated file |
 
 Each prints what it will do first, and refuses inside a Claude Code session.
 
 Two parts are optional: the **monitor**, a live dashboard ([monitor/](monitor/)), and the factory's **MCP
-server**, so a chat session can read and send its mail ([factory_mcp/](factory_mcp/)). Both listen on `127.0.0.1`
+server**, so a chat session can read its spec, board and mail ([factory_mcp/](factory_mcp/)). Both listen on `127.0.0.1`
 unless a setting says otherwise, with no default password: the
 [field guide](docs/field-guide.md#what-keeps-it-safe) names the settings.
 

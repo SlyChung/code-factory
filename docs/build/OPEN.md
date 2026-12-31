@@ -427,6 +427,18 @@ K1, the tracker:
   that takes it in, is refused; and the page every agent reads gained one rule: the owner's keys and records are never opened.
 - **Nothing is posted during a halt.** While only the usage gate is shut it is: it uses no tokens.
 
+K5 and K3, the server that only reads and the answers on the board:
+
+- **The mail tools that read stay,** for the factory's own mailboxes only. A design session's old mailbox is served no more;
+  its letters are left where they are, and `factory check mail` says so.
+- **A provisional decision is confirmed through the owner** (his ruling, a change order, and from K4 a delivered document), as
+  the tool `rule` is gone. The digest's list takes the place of the vault's daily letter to each design session.
+- **An answer stands.** Until now `factory board answer` wrote over an earlier one; it now refuses, for the agents too.
+- **A gap he answered goes back to the vault,** which writes it into the spec; it can raise the gap to him again.
+- **The vault may send the owner a reply besides its one letter a day,** to a letter of his still in its mailbox, one for each:
+  a change order now comes from him, so its refusal has nowhere else to go.
+- **Answering on the board is under the switch the mail replies have** (`monitor.handled`), not one of its own.
+
 Until decided: as built.
 
 ### Q44 · Choices made building v2.0.0's part 2 (2026-12-29, for the owner to check)

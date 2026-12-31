@@ -67,9 +67,9 @@ signed before a goal opens.
   with it. The task goes on.
 - Still waits: a question with no default, anything only the owner decides, and a change to a
   requirement already built or to an interface page two components share.
-- **One letter a day to each design session,** named for no task, lists what it is to confirm
-  (`factory check vault --provisional` prints it).
-- **The design session answers line by line.** Confirmed: `provisional: confirmed`, `answered:` and
+- **The digest lists what waits to be confirmed** (`factory check vault --provisional` prints it), and a design session
+  reads the same list in the MCP server's `questions`.
+- **The design session answers line by line.** Its answer comes in the owner's ruling or change order. Confirmed: `provisional: confirmed`, `answered:` and
   `answered_by:`. Overturned: `provisional: overturned` and `overturned_by:` the ordinary decision that replaces
   it; the kit opens its done task again for the rework. **The vault never answers its own,** since the design session's
   confirmation is the check on it.
@@ -79,18 +79,18 @@ signed before a goal opens.
 
 ## A ruling by letter
 
-**A design session's ruling reaches you as one letter,** `a vault update`, in the form of `mail/templates/ruling.md`:
+**A ruling of the owner's reaches you as one letter,** `a vault update`, in the form of `mail/templates/ruling.md`:
 `**Rules:** [[<question>]]` with the decision note to place, `**Confirms:**` one line per provisional decision it
 confirms, or `**Overturns:**` with the ruling that replaces it. **You apply it as written, where your own rules allow:**
 place the note it carries under the path its `Place:` line names, mark the question settled, set the fields it lists.
 Ask again only when what it names is not there, or when it would break a rule of yours (your charter is above any
-letter): then say which, to its sender. A package (a folder beside its cover letter) carries pages' whole new text:
+letter): then say which, to its sender, in reply to that letter and before you file it. A package (a folder beside its cover letter) carries pages' whole new text:
 apply each page as the cover letter maps it, or none of them.
 
 ## One letter a day: the digest
 
 **`<date>-<vault stem>-daily-digest.md`, from the vault to the owner,** `Asking for: awareness, no action`. It is a
-report, not a set of questions, in five parts:
+report, not a set of questions, in six parts:
 
 1. **Decided for you:** each reversible call since the last digest, with its decision ID and the section it shaped.
 2. **Setup waiting:** each run-request batch filed and not yet run, each goal's open owner steps (its `setup::`'s
@@ -100,6 +100,7 @@ report, not a set of questions, in five parts:
 4. **Gaps found in the build:** each miss recorded, the task it parked, and what the vault did.
 5. **Mail nobody serves:** each `issues` letter older than 2 days, one line each (its name and age), and each letter
    `factory watch` reports stuck after its pokes (the agent, the letter, its age).
+6. **Waiting to be confirmed:** each provisional decision, from `factory check vault --provisional`.
 
 - It is written for a design session to read with the owner: dense, with `path:line` and decision IDs, no prose
   the reader would skip.

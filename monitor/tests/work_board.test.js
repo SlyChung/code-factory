@@ -130,9 +130,9 @@ test("what needs you counts the gaps with you, each with what is missing, its ag
   const gaps = v.items.filter((i) => i.kind === "gap");
   assert.deepEqual(gaps.map((i) => [i.order, i.href, i.tone, i.what, i.age, i.action]), [
     ["gap1", "#/board/:unplanned", "you", "gap: p1-t1501-builders and p1-t1504-builders both name the reading's key", "2d",
-      "rule it in a design session"],
+      'factory board gap answer gap1 "<your answer>"'],
     ["gap7", "#/board/:unplanned", "you", "gap: forward within a second, or within a tick?", "20h",
-      "rule it in a design session"]]);
+      'factory board gap answer gap7 "<your answer>"']]);
   const d = doc();
   d.orders.forEach((o) => { o.hold = null; o.status = o.status === "stuck" ? "picked" : o.status; });
   const none = W.ownerView(d);
@@ -217,4 +217,69 @@ test("each screen says what it counts", () => {
     "Counts the phase's work orders only; the kit's own orders (merge, mail, answer, gap) are counted on Health.");
   assert.equal(W.ownerView(doc()).counts, "Counts every order held on you or stuck, the kit's own too, and each gap with you.");
   assert.equal(W.healthView(doc()).top.counts, "Counts every order, the kit's own (merge, mail, answer, gap) too.");
+});
+
+// v2.0.0 (part 5, K3): the questions the owner answers on the board
+test("a gap with no card to answer it on is not said to be answered here", () => {
+  const off = W.ownerView(doc(), { enabled: false, items: [{ kind: "gap", id: "gap7" }, { kind: "vault", id: "Which clock" }] });
+  assert.equal(off.items.find((i) => i.order === "gap7").action, 'factory board gap answer gap7 "<your answer>"');
+  assert.match(W.answersView({ enabled: false, items: [{ kind: "vault", id: "Which clock" }] }).items[0].hand, /^No command answers a note.*monitor\.handled/);
+  const said = (asked) => W.ownerView(doc(), asked).items.find((i) => i.order === "gap1").action;
+  const command = 'factory board gap answer gap1 "<your answer>"';
+  const raised = doc().unplanned.with_you.find((r) => r.gap === "gap1").since;
+  assert.equal(said({ enabled: true, now: raised - 5, items: [] }), command, "raised after that read");
+  assert.match(said({ enabled: true, now: raised + 5, items: [] }), /^with the vault/);
+  assert.equal(said({ enabled: true }), command, "the last read failed");
+  assert.equal(said(null), command, "no list was ever read: no card on the page answers it");
+  const gaps = W.ownerView(doc(), { enabled: true, items: [{ kind: "gap", id: "gap7" }] }).items.filter((i) => i.kind === "gap");
+  assert.deepEqual(gaps.map((g) => [g.order, g.action]), [["gap1", "with the vault: your answer or change order waits for it"], ["gap7", "answer it here"]]);
+});
+
+test("a question he answered is needed no more, though the record's document was built before", () => {
+  const w = doc(), hold = w.orders.find((o) => o.hold && o.hold.kind === "you").hold;
+  const asks = (asked) => W.ownerView(w, asked).items.some((i) => i.kind === "you");
+  const read = (now, ...ids) => ({ enabled: true, now, items: ids.map((id) => ({ kind: "question", id })) });
+  assert.equal(asks(read(hold.since + 5)), false);
+  assert.equal(asks(read(hold.since + 5, hold.question)), true);
+  assert.equal(asks(read(hold.since - 5)), true, "asked after that read");
+  assert.equal(asks(null), true);
+  hold.letter = "owner/2026-12-29-vault-q.md";
+  assert.equal(asks(read(hold.since + 5)), true, "sent as a letter: answered in Mail");
+});
+
+test("an answer's request and what each status says: his words are dropped only once one stands", () => {
+  const it = W.answersView({ now: 10, enabled: true, items: [{ kind: "vault", id: "Which clock rings", text: "?", holds: ["p1-clock1"] }] }).items[0];
+  assert.deepEqual([it.key, it.head, it.holds, it.choices, it.age], ["vault:Which clock rings", "Open question in the vault", "Holds up p1-clock1", [], ""]);
+  assert.deepEqual(W.answerRequest(it, "Yes."), { url: "/api/answers", method: "POST",
+    body: '{"kind":"vault","id":"Which clock rings","answer":"Yes.","since":null}' }, "a note has no time it was raised");
+  assert.equal(JSON.parse(W.answerRequest({ kind: "gap", id: "gap7", since: 12.5 }, "x").body).since, 12.5);
+  assert.deepEqual(W.answerResult(200, { answered: "Yes.", file: "keeper/x.md" }), { settled: true, bad: false, text: "Answered: Yes. · sent to the vault" });
+  for (const [st, j, re] of [[401, null, /signed out/], [409, { error: "settled already" }, /Not written: settled already/], [500, null, /No answer came back/]]) {
+    const r = W.answerResult(st, j);
+    assert.equal(r.settled, false);
+    assert.match(r.text, re);
+  }
+  assert.deepEqual(W.answersView(null).items, []);
+});
+
+test("a send's note after each read: its words are in it once the card holds them no more, and it is told once", () => {
+  const sent = (st, j) => Object.assign(W.answerResult(st, j), { since: 5, words: "Yes.", fresh: true });
+  const refused = sent(409, { error: "q1 is settled already" }), lost = sent(0, null), out = sent(401, null), done = sent(200, { answered: "Yes." });
+  const reads = (n, ...since) => since.reduce((m, s) => m && W.answerNote(m, s), n);
+  for (const n of [refused, lost, out, done]) assert.equal(reads(n, 5).fresh, false);
+  assert.match(reads(lost, 5).text, /^Not written: no answer came back\. Your words are kept/);
+  assert.equal(reads(refused, 5).text, refused.text);
+  for (const later of [[undefined], [5, undefined], [5, 5, undefined, undefined]]) {
+    assert.equal(reads(refused, ...later).text, "Not written: q1 is settled already. You wrote: Yes.");
+    assert.match(reads(lost, ...later).text, /^No longer waiting as you read it: .* You wrote: Yes\.$/);
+    assert.equal(reads(out, ...later).text, "Not written: you were signed out. You wrote: Yes.");
+    assert.equal(reads(done, ...later).text, "Answered: Yes.");
+  }
+  for (const n of [refused, lost, out]) {
+    assert.match(reads(n, 9).text, /You wrote: Yes\.$/);
+    assert.equal(reads(n, 9, 9).text, reads(n, 9).text, "it stays on the card of the second raising");
+    assert.equal(reads(n, 9, 12), null);
+    assert.equal(reads(n, undefined, 9), null, "not on the card of one that came back");
+  }
+  assert.equal(reads(done, 9), null);
 });

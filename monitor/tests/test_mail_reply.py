@@ -1,6 +1,5 @@
 """v17.1 (K5): Reply from the dashboard. POST /api/mail/{id}/reply {"body", "asking", "handled"} writes a protocol letter
-into the sender's mailbox with the mailroom's own writer (factory_mcp/letterfile.py, which the mailroom's send_letter calls
-too): From the owner, In reply to <owner mailbox>/<name>, Subject Re: <subject>. It then pokes the recipient
+into the sender's mailbox with the kit's one writer (bin/letterfile.py, which the owner's rulings go through too): From the owner, In reply to <owner mailbox>/<name>, Subject Re: <subject>. It then pokes the recipient
 (bin/fleetagent.poke, injected here) and, when asked (the box's default), files the original. One POST does all three;
 a failure says which step, and the original is never filed without its reply written.
 
@@ -79,6 +78,16 @@ class Reply(MailBase):
         self.assertEqual((st, doc["handled"]), (200, "left"))
         self.assertIn("2026-10-08-relabel.md", os.listdir(self.mail))
 
+    def test_a_sender_outside_the_factory_is_not_answered_by_letter(self):
+        # v2.0.0 (part 5, K5): an old design session's mailbox is read by nothing
+        h = Http(self.make(mailboxes=lambda: {"amelia", "issues"}))
+        self.addCleanup(h.close)
+        st, doc = self.post({"body": "Go ahead.", "handled": True}, h=h)
+        self.assertEqual((st, doc["step"]), (409, "write"))
+        self.assertIn("reads no mail", doc["error"])
+        self.assertEqual(self.written(), [])
+        self.assertIn("2026-10-08-relabel.md", os.listdir(self.mail))
+
     def test_a_failed_write_files_nothing(self):
         os.rename(self.box, self.box + "-gone")
         st, doc = self.post({"body": "Go ahead.", "handled": True})
@@ -141,9 +150,9 @@ class Reply(MailBase):
         self.assertEqual(self.post({"body": "x"}, mid="2026-10-08-nothing")[0], 404)
 
     def test_one_writer(self):
-        # the mailroom's send_letter and this route both file through factory_mcp/letterfile.write; neither keeps a copy
+        # the owner's rulings and this route both file through bin/letterfile.write; neither keeps a copy
         here = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        with open(os.path.join(here, "factory_mcp", "server.py")) as h:
+        with open(os.path.join(here, "bin", "rulings.py")) as h:
             room = h.read()
         with open(os.path.join(here, "monitor", "collector", "collector.py")) as h:
             coll = h.read()

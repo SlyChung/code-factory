@@ -31,7 +31,7 @@ flowchart LR
     managed[[managed settings<br/>root-owned]]
   end
 
-  design -- letters --> mcp --> mail
+  design -- reads --> mcp
   owner -- runs --> bin
   owner -- watches --> monitor
   mail <--> vault & plan & insp & trades

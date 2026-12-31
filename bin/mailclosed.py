@@ -16,7 +16,7 @@ it is filed once read (mail/PROTOCOL.md, "Finishing with a letter").
 Only a letter's header block is read (the lines before its first blank line), never its body. Standard library and
 the kit's own vaultnotes and mailnames.
 
-    mailclosed.py list <folder> --vault <dir> [--notice-days 1] [--skip-sender <stem>]
+    mailclosed.py list <folder> --vault <dir> [--notice-days 1] [--skip-sender <stem>] [--owner <mailbox>]
         one line per finished letter at the folder's top: <rule><TAB><name><TAB><reason>; exit 0 (nothing, or an
         unreadable vault, prints nothing)
 """
@@ -142,10 +142,20 @@ def head(path):
 SPEC_REQ_RE = re.compile(r"(?<![A-Za-z0-9_-])[a-z0-9]+(?:-[a-z0-9]+)*-r[0-9]+(?![A-Za-z0-9_-])")
 
 
-def named(name, hd):
+def settles(hd, owner=None):
+    """v2.0.0 (part 5, K3): a ruling, or a vault update of the owner's (a change order): it settles something, so it is never
+    finished before the vault applied it, whatever done task its subject names. owner: his mailbox's name."""
+    ask = _bare(hd.get("asking for", "")).lower()
+    return ask.startswith("a vault update: ruling:") or (ask.startswith("a vault update")
+                                                         and _bare(hd.get("from", "")).lower() in ("owner", (owner or "owner").lower()))
+
+
+def named(name, hd, owner=None):
     """-> (the tasks by number and the goals by name, the work orders' numbers) a letter names: its Task header, its name, its
     subject; a requirement of the spec's as ^clock-store-commits-r2. A goal the letter's name may begin with is said as p3-clock-ready*: which goal it is, if any, only the board says."""
     ids, wos = set(), set()
+    if settles(hd, owner):
+        return ids, wos
     parsed = mailnames.parse(name) or {}
     said = re.sub(r"[A-Za-z0-9]+", lambda m: m.group(0).lower() if names.kind_of(m.group(0).lower()) == "orders" else m.group(0),
                   _bare(hd.get("subject", "")))                   # a subject's WO7 is an order; its T1 is no task, but a part or a type
@@ -164,10 +174,10 @@ def named(name, hd):
     return ids, wos
 
 
-def closed(name, hd, brd):
+def closed(name, hd, brd, owner=None):
     """-> why a letter is about a closed task ("p1-t2-builders done", "p1-t2-wo7-keep-old-store done"), or None: it names nothing,
     names something open, or something the board does not know."""
-    ids, wos = named(name, hd)
+    ids, wos = named(name, hd, owner)
     return closed_named(ids, wos, brd)
 
 
@@ -221,10 +231,10 @@ def is_notice(ask):
     return not any(asks(c) for c in [first[len(o):] for o in NOTICE_OPENINGS if first.startswith(o)][:1] + clauses[1:])
 
 
-def finished(path, brd, notice_seconds, now=None):
+def finished(path, brd, notice_seconds, now=None, owner=None):
     """-> ("closed task", why) at any age; ("notice", its ask) once its file is older than notice_seconds; else None."""
     hd = head(path)
-    why = closed(os.path.basename(path), hd, brd)
+    why = closed(os.path.basename(path), hd, brd, owner)
     if why:
         return ("closed task", why)
     if is_notice(hd.get("asking for")):
@@ -276,6 +286,7 @@ def main(argv):
     ls.add_argument("--vault", required=True)
     ls.add_argument("--notice-days", type=float, default=1.0)
     ls.add_argument("--skip-sender", default="")
+    ls.add_argument("--owner", default="", help="the owner's mailbox: what a vault update of his settles is never finished")
     a = p.parse_args(argv)
     brd = board(a.vault)
     for name, path in letters(a.folder):
@@ -284,7 +295,7 @@ def main(argv):
         parsed = mailnames.parse(name)
         if a.skip_sender and parsed and parsed["sender"] == a.skip_sender:
             continue
-        got = finished(path, brd, a.notice_days * 86400)
+        got = finished(path, brd, a.notice_days * 86400, owner=a.owner)
         if got:
             print("%s\t%s\t%s" % (got[0], name, " ".join(got[1].split())[:120]))
     return 0

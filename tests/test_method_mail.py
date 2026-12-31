@@ -4,7 +4,6 @@ The method pages are imported by path from every charter, so a missing or rename
 breaks an agent silently; the protocol's stems must match what the mailroom enforces.
 """
 
-import ast
 import re
 import sys
 import unittest
@@ -49,15 +48,11 @@ def protocol_stems():
     return re.findall(r"^\| `([^`]+)` \|", table, re.MULTILINE)
 
 
-def mailroom_stems():
-    """ASKING_FOR_STEMS as the mailroom defines it, read from its syntax tree."""
-    tree = ast.parse((REPO / "factory_mcp" / "server.py").read_text())
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Assign) and any(
-            isinstance(t, ast.Name) and t.id == "ASKING_FOR_STEMS" for t in node.targets
-        ):
-            return [e.value for e in node.value.elts]
-    raise AssertionError("factory_mcp/server.py defines no ASKING_FOR_STEMS")
+def reply_openings():
+    """The openings a person's letter may begin with, as the kit's one writer has them."""
+    sys.path.insert(0, str(REPO / "bin"))
+    import letterfile
+    return letterfile.OPENINGS
 
 
 class TestMethod(unittest.TestCase):
@@ -472,8 +467,9 @@ class TestSetup(unittest.TestCase):
 
 
 class TestProtocol(unittest.TestCase):
-    def test_stems_match_the_mailroom(self):
-        self.assertEqual(protocol_stems(), mailroom_stems())
+    def test_the_openings_a_reply_offers_are_stems(self):
+        stems = protocol_stems()
+        self.assertEqual([o for o in reply_openings() if o not in stems], [])
 
     def test_stem_count_is_stated_correctly(self):
         text = (MAIL / "PROTOCOL.md").read_text()

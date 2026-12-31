@@ -15,7 +15,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.dirname(os.path.dirname(HERE))
-sys.path[:0] = [HERE, os.path.join(KIT, "factory_mcp"), os.path.join(KIT, "hooks", "capcheck")]
+sys.path[:0] = [HERE, os.path.join(KIT, "hooks", "capcheck")]
 import test_v19_1_commands as C  # noqa: E402
 import test_v19_2_loop as L  # noqa: E402
 
@@ -298,33 +298,6 @@ class TheCommand(ChangeOrders):
         r = self.run_spec("apply", path)
         self.assertEqual(r.returncode, 2)
         self.assertIn("mail folder", r.stderr)
-
-
-class Propose(ChangeOrders):
-    def test_propose_takes_the_same_form_and_the_vault_applies_it(self):
-        import design_tools as D
-        sent = D.propose(self.config(), SENDER, "The store reads first", "Why: a restart must not lose a tick.", [],
-                         sections=[{"page": "The Tick Clock", "block": "clock-store-commits", "added": [ADDED],
-                                    "changed": [{"old": R1, "new": R1_NEW}], "removed": [R2]}])
-        with open(os.path.join(self.root, "mail", sent["file"])) as h:
-            text = h.read()
-        self.assertTrue(CO().is_change_order(text))
-        got = CO().apply(self.config(), sent["file"], now=W.NOW)
-        self.assertEqual(got["moved"], ["clock-store-commits-r1", "clock-store-commits-r2", "clock-store-commits-r4"])
-
-    def test_a_whole_spec_page_is_refused_and_points_at_the_form(self):
-        import design_tools as D
-        with self.assertRaises(D.Refused) as got:
-            D.propose(self.config(), SENDER, "Bell", "x", [{"page": PAGE_REL, "text": "The bell rings."}])
-        self.assertIn("change order", str(got.exception))
-
-    def test_a_malformed_change_order_is_refused_before_anything_is_filed(self):
-        import design_tools as D
-        box = os.path.join(self.root, "mail", "keeper")
-        before = sorted(os.listdir(box))
-        with self.assertRaises(D.Refused):
-            D.propose(self.config(), SENDER, "Nothing", "x", [], sections=[{"page": "The Tick Clock"}])
-        self.assertEqual(sorted(os.listdir(box)), before)
 
 
 class LongerThanALetter(ChangeOrders):

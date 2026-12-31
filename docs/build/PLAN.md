@@ -1303,7 +1303,8 @@ file under `docs/build/v2.0.0/`.
 - [x] K1, the tracker is a setting (`bin/tracker.py`, `bin/trackermcp.py`, `bin/outgoing.py`, `docs/tracker.md`;
   `bin/tests/test_v2_0_0_tracker.py`, `test_v2_0_0_tracker_reviews.py`).
 - [ ] K2, the desk.
-- [ ] K3, questions answered on the board.
+- [x] K3, questions answered on the board (`bin/owneranswers.py`, `bin/rulings.py`, the collector's `/api/answers`, the Board page;
+  `bin/tests/test_v2_0_0_answers.py`, `monitor/tests/test_v2_0_0_answer_routes.py`).
 - [ ] K4, a document delivered to the vault.
-- [ ] K5, the MCP server only reads.
+- [x] K5, the MCP server only reads (`factory_mcp/`; `tests/test_v2_0_0_mcp_reads.py`).
 - [ ] Release: a run against an invented tracker, the defaults, a full run, the pull requests into `v2-dev`.

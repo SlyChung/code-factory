@@ -7,7 +7,7 @@ Every default comes from the factory's factory.toml ([monitor], [gate], [owner],
 the kit's hooks/factory_config.py: --config, else $FACTORY_TOML, else factory.toml beside the kit. Flags override it.
 
 Binds monitor.bind, 127.0.0.1 by default. GET only (plus POST /api/mail/{id}/handled and, v17.1, /api/mail/{id}/reply, both under
-monitor.handled; a reply is filed with the MCP server's own writer, factory_mcp/letterfile.py). Writes nothing but its
+monitor.handled; a reply is filed with the kit's own writer, bin/letterfile.py). Writes nothing but its
 own Unix socket file, the history database (--history-db, metadata only, mode 0600, outside the repository; off with
 --no-history) and, if --series-file is given, that file. Standard library only. See collector/README.md.
 
@@ -132,7 +132,7 @@ class App:
                  mail_dir=None, token=None, history=None, letters_dir=None, awaiting_mailboxes=None, health_dir=None, vault_dir=None,
                  threshold=None, status_cwd=None, board=None, kit_status=None, efficiency=None, citations=None,
                  devices_path=None, public_host=None, public_port=443, device_days=90, reply_poke=None, reply_max_chars=REPLY_MAX_CHARS,
-                 presence=None, actions_log=None, front_door=None):
+                 presence=None, actions_log=None, front_door=None, answers=None, mailboxes=None):
         # The login token lives in this object only. A restart builds a new App and so a new token.
         self.token = token or secrets.token_urlsafe(32)
         self.clock = clock
@@ -157,6 +157,8 @@ class App:
         # v18.4 (K6-K8): "I'm here" and the poke, the dashboard's only actions on the factory (bin/presence.py through
         # presence_of(); None: both answer 503), and the log of each one done: {t, device, action}
         self.presence = presence
+        self.mailboxes = mailboxes    # v2.0.0 (part 5, K5): () -> the factory's own mailboxes; None: any folder there
+        self.answers = answers        # v2.0.0 (part 5, K3): Answers(config), or None: both routes answer 503
         self.actions_log = actions_log
         self.usage_src = usage_source.UsageSource(meter_path, threshold_path, series_file, clock=clock, history=history,
                                                   threshold=threshold)
@@ -382,6 +384,16 @@ class App:
             doc = dict(doc, goals=[dict(g, estimate=costs[g["id"]]) if g.get("id") in costs else g for g in doc.get("goals") or []])
         return code, doc
 
+    def answers_doc(self):
+        """GET /api/answers (v2.0.0, part 5, K3): what waits for the owner's answer. -> (status, body)."""
+        if self.answers is None:
+            return 503, {"error": "not available"}
+        try:
+            rows = self.answers.waiting()
+        except Exception as e:
+            return 503, {"error": "the questions could not be read (%s)" % type(e).__name__}
+        return 200, {"now": self.clock(), "enabled": bool(self.handled_enabled), "max_chars": self.answers.max_chars, "items": rows}
+
     def work_doc(self):
         """GET /api/work (v19.5, K1). -> (status, body)."""
         if self.work is None:
@@ -532,6 +544,25 @@ class App:
         return {"enabled": bool(self.handled_enabled and self.mail is not None), "max_chars": self.reply_max_chars,
                 "openings": list(lf.OPENINGS), "default": "awareness, no action"}
 
+    def answer(self, kind, nid, text, since=None):
+        """v2.0.0 (part 5, K3): the owner's answer to one open question. -> (status, answer). A letter it files is poked as
+        a reply is; the answer stands whatever the poke does."""
+        try:
+            out = self.answers.give(kind, nid, text, self.clock(), since)
+        except self.answers.Refused as why:
+            return 409, {"error": str(why)}
+        if out.get("file"):
+            box, _ = out["file"].split("/", 1)
+            try:
+                if self.answers.gate_is_shut():          # nothing starts a turn past the gate: the watcher tells the vault
+                    out["poke"] = "poke owed: the usage gate is shut; the watcher pokes about waiting mail once it opens"
+                    return 200, out
+                out["poke"] = (self.reply_poke(box, os.path.join(self.answers.mail, out["file"])) if self.reply_poke
+                               else "poke owed: no poke configured")
+            except Exception as e:
+                out["poke"] = "failed: %s" % type(e).__name__
+        return 200, out
+
     def reply(self, mid, body, asking, file_it):
         """v17.1 (K5): one reply from the owner to the sender of his letter <mid>: written, poked, and the original
         filed when asked, in that order. -> (status, answer). The original is never filed unless its reply is written."""
@@ -547,6 +578,8 @@ class App:
         if not re.fullmatch(r"[a-z0-9][a-z0-9_]*", box or "") or box == owner or os.path.islink(os.path.join(root, box)) \
                 or not os.path.isdir(os.path.join(root, box)):
             return 409, {"error": "the sender has no mailbox to reply to", "step": "write"}
+        if self.mailboxes is not None and box not in self.mailboxes():      # an old design session's: nothing reads it now
+            return 409, {"error": "%s is outside the factory and reads no mail: tell it yourself" % box, "step": "write"}
         subject = msg.get("subject") or ""
         subject = subject if subject.lower().startswith("re:") else "Re: " + subject
         now = datetime.datetime.fromtimestamp(self.clock(), self.usage_src.tz)
@@ -1017,6 +1050,9 @@ class Handler(BaseHTTPRequestHandler):
             code, doc = (base_export.base_doc(app.history, q) if path == "/api/base"
                          else base_export.ledger_doc(app.history, q, app.usage_src.tz))
             return self._json(code, doc)
+        if path == "/api/answers":                    # v2.0.0 (part 5, K3)
+            code, doc = app.answers_doc()
+            return self._json(code, doc)
         if path == "/api/work":                       # v19.5 (K1)
             code, doc = app.work_doc()
             return self._json(code, doc)
@@ -1115,6 +1151,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._device_post(raw)
         if raw in ("/api/here", "/api/poke"):        # v18.4 (K8): the dashboard's two actions on the factory
             return self._action(raw)
+        if raw == "/api/answers":                    # v2.0.0 (part 5, K3): the owner's answer to one question
+            return self._answer()
         r = REPLY_ROUTE.match(unquote(raw)) if "%2f" not in raw.lower() and "%5c" not in raw.lower() else None
         if r:
             return self._reply(r.group(1))
@@ -1153,6 +1191,44 @@ class Handler(BaseHTTPRequestHandler):
         app.poll_mail()
         msg = app.mail.message(m.group(1))
         return self._json(200, app._asking(msg) if msg else {"id": m.group(1), "handled": True})
+
+    def _answer(self):
+        """v2.0.0 (part 5, K3): POST /api/answers {"kind": "question" | "gap" | "vault", "id": "...", "answer": "...", "since": when the
+        one he read was raised, or null}: the owner's answer to one open question, written as `factory board answer` writes it (bin/owneranswers.py). The checks are
+        a mail reply's: the Handled switch, a signed-in device, this host's own origin, a capped body never logged. An
+        item settled meanwhile is 409, in the words of what stands, and nothing is written. It runs no command."""
+        self.close_connection = True
+        app = self.server.app
+        if not app.handled_enabled:
+            return self._json(403, {"error": "answers are off (monitor.handled)"})
+        if app.answers is None:
+            return self._json(503, {"error": "not available"})
+        if self._public() and getattr(self, "_device", None) is None and getattr(self, "_door", None) is None:
+            return self._json(401, {"error": "unauthorized"})
+        if not self._origin_ok():
+            return self._json(403, {"error": "cross-origin request refused"})
+        most = app.answers.max_chars
+        cl = (self.headers.get("Content-Length") or "").strip()
+        n = int(cl) if cl.isascii() and cl.isdigit() else -1
+        if n < 0 or n > most * 6 + 4096:              # a character is at most six bytes of JSON
+            return self._json(413 if n > 0 else 400, {"error": "an answer is at most %d characters" % most})
+        try:
+            doc = json.loads(self.rfile.read(n).decode("utf-8")) if n else None
+        except (ValueError, RecursionError):
+            doc = None
+        since = doc.pop("since", None) if isinstance(doc, dict) else None
+        if not isinstance(doc, dict) or set(doc) != {"kind", "id", "answer"} or not all(isinstance(v, str) for v in doc.values()) \
+                or not (since is None or type(since) in (int, float)):
+            return self._json(400, {"error": 'the body is {"kind": "...", "id": "...", "answer": "...", "since": a time or null}'})
+        sys.stderr.write("answer %d chars\n" % len(doc["answer"]))
+        if len(doc["answer"]) > most:
+            return self._json(413, {"error": "an answer is at most %d characters" % most})
+        if not doc["answer"].strip():
+            return self._json(400, {"error": "the answer is empty"})
+        status, out = app.answer(doc["kind"], doc["id"], doc["answer"], since)
+        if status == 200:
+            self._log_action("answer %s" % doc["kind"])      # which kind, never a title or a word of it
+        return self._json(status, out)
 
     def _reply(self, mid):
         """v17.1 (K5): POST /api/mail/{id}/reply {"body": "...", "asking": "<an opening>", "handled": true}. Only under
@@ -1462,8 +1538,8 @@ def thread_dump_path(history, config):
 
 
 def letterfile():
-    """The MCP server's one writer of a letter (factory_mcp/letterfile.py, standard library only), v17.1 (K5)."""
-    room = os.path.join(site.KIT, "factory_mcp")
+    """The kit's one writer of a letter (bin/letterfile.py, standard library only), v17.1 (K5)."""
+    room = os.path.join(site.KIT, "bin")
     if room not in sys.path:
         sys.path.insert(0, room)
     import letterfile as lf
@@ -1514,6 +1590,46 @@ class Presence:
 
     def state(self):
         return self._p().state(self.config, time.time())
+
+
+class Answers:
+    """v2.0.0 (part 5, K3): bin/owneranswers.py for the dashboard: what waits for the owner, and his answer written."""
+
+    def __init__(self, config):
+        import owneranswers
+        import rulings
+        self._mod, self._config = owneranswers, config
+        self.Refused, self.max_chars, self.mail = owneranswers.Refused, rulings.MAX_ANSWER, config.correspondence
+
+    def waiting(self):
+        return self._mod.waiting(self._config)
+
+    def give(self, kind, nid, text, now, since=None):
+        return self._mod.give(self._config, kind, nid, text, now, since)
+
+    def gate_is_shut(self):
+        import fleetwatch
+        return fleetwatch.gate_is_shut(self._config)
+
+
+def answers_of(args, config):
+    """The answers, or None when this monitor was started on another vault or mail folder than factory.toml's: it would show
+    one and write his answer into the other."""
+    for given, own in ((args.vault, config.vault_dir), (args.correspondence, config.correspondence)):
+        if given and os.path.realpath(given) != os.path.realpath(own):
+            return None
+    return Answers(config)
+
+
+def mailboxes_of(config):
+    """v2.0.0 (part 5, K5): the factory's own mailboxes as factory.toml has them now: an agent made since the start is one."""
+    def now():
+        import factory_config
+        try:
+            return factory_config.load(config.path).own_mailboxes()
+        except (factory_config.ConfigError, OSError):
+            return config.own_mailboxes()
+    return now
 
 
 def reply_poke_of(config):
@@ -1702,7 +1818,7 @@ def main(argv=None):
               public_host=mon.get("public_host"), public_port=mon.get("public_port", 443),
               device_days=mon.get("device_days", 90),
               reply_poke=reply_poke_of(config), reply_max_chars=mon.get("reply_max_chars", REPLY_MAX_CHARS),
-              presence=Presence(config), front_door=front_door_of(config), actions_log=config.at_root(os.path.join(config.layout["tools_dir"], "watch",
+              presence=Presence(config), answers=answers_of(args, config), mailboxes=mailboxes_of(config), front_door=front_door_of(config), actions_log=config.at_root(os.path.join(config.layout["tools_dir"], "watch",
                                                                                  "dashboard-actions.jsonl")),
               board=None if args.no_board else board_source.BoardSource(
                   vault_dir, usage_source.UsageSource(meter).tz, queue=os.path.join(config.correspondence, config.layout["runs"]),

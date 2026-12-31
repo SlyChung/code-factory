@@ -69,8 +69,9 @@ def tool_texts():
         if isinstance(node, ast.FunctionDef) and any(
                 isinstance(d, ast.Call) and getattr(d.func, "id", None) == "tool" for d in node.decorator_list):
             out[node.name] = ast.get_docstring(node) or ""
-        if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == "INSTRUCTIONS" for t in node.targets):
-            out["INSTRUCTIONS"] = ast.literal_eval(node.value) if isinstance(node.value, ast.Constant) else ""
+        if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == "INSTRUCTIONS" for t in node.targets) \
+                and isinstance(node.value, ast.Constant):                   # not the line that puts the name in
+            out["INSTRUCTIONS"] = ast.literal_eval(node.value)
     sys.path.insert(0, str(ROOT / "factory_mcp"))
     import figures_tools
     for name, text in figures_tools.DESCRIPTIONS.items():

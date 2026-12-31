@@ -124,5 +124,89 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   names only a key as a key to revoke, and never the kit's own lock.
 - 2026-12-29 K1, the twenty-eighth review: clear, at 5aae16d9. The full run is of the commit that ticks K1's box; its counts are
   on the pull request.
+- 2026-12-29 K5: the MCP server only reads. Its four writing tools, its senders and `factory mailbox new` are gone, its one letter
+  writer moved to `bin/`, its name is `<project> factory`. On the code before, its new tests: 12 run, 8 failures.
+- 2026-12-29 K3: the owner's answers. `bin/owneranswers.py` lists what waits for him and writes his answer; the dashboard shows and
+  sends it. On the code before: 17 run, 3 failures and 12 errors (the kit's); 11 run, 11 errors (the routes); 8 of 171 failed (the
+  page's). Each passes now. The kit's pages say what changed, inside their caps.
+- 2026-12-29 K3 and K5, the first review: 10 findings, all real, fixed (nine tests failing on the commit before: seven of the
+  kit's, one of the routes, one of the page). A gap he answered closes as settled by him, its order says he answered it, and
+  the vault's charter has it written in. No word of an answer is in the run log. A page of the server's `questions` or
+  `unplanned` always moves on. The Board never redraws the answer he is writing. A reply to an old design session's mailbox is
+  refused.
+- 2026-12-29 K3 and K5, the second review: 5 findings, all real, fixed (five tests failing on the commit before). Questions that
+  cannot be read are said to be. A gap raised to him again carries nothing of his first answer, on the page or the record, and the
+  vault's order for an answered gap always says so. A gap his own change order closes is not asked of him.
+- 2026-12-29 K3 and K5, the third review: 5 findings, all real, fixed (six tests failing on the commit before). The dashboard, Health,
+  the owner's command and the server's `questions` leave out the same gaps; `questions` pages each of its lists; a refused answer
+  leaves nothing behind for the next question, and an older read, back late, changes nothing.
+- 2026-12-29 K3 and K5, the fourth review: 5 findings, all real, fixed (five tests failing on the commit before). Only the owner's own
+  letters take a question off his list, signed as he signs; a refused second answer leaves no word in the run log; an agent made
+  since the monitor's start can be replied to; the old settings file without its `senders` line serves no outside mailbox.
+- 2026-12-29 K3: a quick run over what changed found `bin/answers.py` hiding the tests' own `answers.py` (17 tests failed): it is
+  `bin/owneranswers.py`.
+- 2026-12-29 K3 and K5, the fifth review: 4 findings, all real, fixed (four tests failing on the commit before). A broken character
+  and an option typed by a slip are refused with nothing written; two open questions of one title are not guessed between; a repair
+  to `bin/` names every service that runs its code.
+- 2026-12-29 K3 and K5, the sixth review: 5 findings, all real, fixed (on the commit before, 3 tests, 1 page test and 3 fence checks
+  fail). A gap that names nothing says which goals it holds; a blank field of a question note is blank; a dashboard on a copy
+  takes no answers; no redraw under a press; the fence lets the vault reply once to a letter of the owner's that waits (3,239
+  checks). The second quick run's log: 52 failures of the name clash (a stale file in the copy) and 2 real, both fixed: the protocol
+  2 words over its cap, and `rulings` not among the modules `bin/board.py` may import inside a command.
+- 2026-12-29 K3 and K5, the seventh review: 4 findings, all real, fixed. Of the fence's exception only the first reply to each of his
+  letters is outside the day's count; an answer carries when its gap was raised, so words for the first raising are refused after
+  a second; a letter's name in the mailbox's handled/ is taken, so an answer given again the same day is work again; a ruling or a
+  change order of the owner's is never "finished" because it names a done task.
+- 2026-12-29 K3 and K5, the eighth review: 3 findings, all real, fixed (3 tests and 1 fence check fail on the commit before). A letter
+  is the owner's by its name and its `From:` both, wherever one takes a question off his list or earns a reply; his mailbox's own
+  name counts in the "finished" test; the digest gained a sixth part, what waits to be confirmed, so a day with one sends it.
+- 2026-12-29 K3 and K5, the ninth review: 4 findings, all real, fixed (2 tests, 1 page test and 1 fence check fail on the commit
+  before). One reply to each of his letters whatever the day; words typed for a gap's first raising never
+  fill the box of its second; the old settings file's server says which mailboxes it serves no more, and how to name the
+  owner's; a question whose orders have all ended is asked no longer.
+- 2026-12-29 K3 and K5, the tenth review: 1 finding, real, fixed (2 page tests fail on the commit before). With answering on the
+  dashboard off, each card says how it is answered instead: the command for its kind, and for a note of the vault's that none does.
+- 2026-12-29 K3 and K5, the eleventh review: 1 finding, real, fixed (2 page tests fail on the commit before). A send whose answer
+  was lost says so, and the next read of the list says what became of it: it still waits and his words are kept, or it waits no more.
+- 2026-12-29 K3 and K5, the twelfth review: 4 findings, all real, fixed (each with a test that fails on the commit before). A gap is "with
+  the vault" only by a read made after it was raised; `list_projects` reads a changed factory.toml; his answer to a gap goes on in a
+  pace hold; an answer on its way is found under the title a renaming gave its question.
+- 2026-12-29 K3 and K5, the thirteenth review: 3 findings, all real, fixed (each with a test that fails on the commit before). A
+  question's title is matched as written and as renamed; an answer pokes nobody while the usage gate is shut; a letter the disk had
+  no room for leaves no half of itself.
+- 2026-12-29 K3 and K5, the fourteenth review: 2 findings, both real, fixed (3 tests fail on the commit before). Each answer to a gap
+  is an order of its own, by its time; a question note in `Questions/Later/` holds no goal.
+- 2026-12-29 K3 and K5, the fifteenth review: 1 finding, real, fixed (1 page test fails on the commit before). An answer refused
+  because its gap was raised again is told on the new card, with his words.
+- 2026-12-29 K3 and K5, the sixteenth review: 2 findings, both real. Three rounds had found holes in the same note, so it is one rule
+  now, `answerNote` in `monitor/static/work-logic.js`, tested read by read: his words are in it once the card holds them no more.
+- 2026-12-29 K3 and K5, the seventeenth review: 1 finding, real, fixed (3 page tests fail on the commit before). "Answer it here" is said of
+  a gap only when its card is on the page; else the row gives the command.
+- 2026-12-29 K3 and K5, the eighteenth review: 1 finding, real, fixed (3 fence checks fail on the commit before). The fence refuses a
+  letter to a folder that is no mailbox of the factory's: since v17.3 it had let one through for the design sessions' (3,243 checks).
+- 2026-12-29 K3 and K5, the nineteenth review: 1 finding, real, fixed (2 tests fail on the commit before). What a waiting letter of his
+  settles is read from its form alone: a change order's headers as the vault's command reads them, a ruling's lines outside its note.
+- 2026-12-29 K3 and K5, the twentieth review: 1 finding, real, fixed (1 test fails on the commit before). The old settings file's server
+  hides what a session's name or pattern matches, never the owner's mailbox nor everything for `*`, and names each folder it hides.
+- 2026-12-29 K3 and K5, the twenty-first review: 2 findings, one cause, fixed (4 fence checks fail on the commit before). An Edit of a
+  file that is not there makes it, and the fence now judges it so: the vault could sign a letter in its own mailbox with the
+  owner's name that way, an older hole the answers now lean on (3,247 checks, 0 failed).
+- 2026-12-29 K3 and K5, the twenty-second review: 2 findings, both real, fixed (4 fence checks and 1 test fail on the commit before). In
+  the mail folder a new file is made by the Write tool alone, in place of round 21's reading of an Edit as a create, which had let one
+  past the checks that read a Write; one unreadable question note hides no other (3,249 checks, 0 failed).
+- 2026-12-29 K3 and K5, the twenty-third review: 1 finding, real, fixed (3 fence checks for it fail on the commit before). The refusal of
+  round 22 covers the commands that make the file they change, too; the CHANGELOG says what a hook that reads text cannot see (3,252 checks, 0 failed).
+- 2026-12-29 K3 and K5, the twenty-fourth review: 1 finding, real, fixed (1 page test fails on the commit before). "Needs you" drops a
+  question the newer read of the answers no longer lists.
+- 2026-12-29 K3 and K5, the twenty-fifth review: clear, at 13f65d67. What is left is the full run on the commit to merge.
 - 2026-12-30 K1: `v2-dev` at 77436b38 (part 1 whole) merged in: conflicts in the CHANGELOG (the tracker's section now stands under v2.0.0),
   the config's checks (both kept), the fence's count (3,358), the pages' digests and words, and the recorded times.
+- 2026-12-30 K3 and K5: K1's branch as it is now, `v2-dev` at 77436b38 in it, merged in: the same files' records and lists, both sides kept
+  (the fence's count is 3,378), and `bin/mailclosed.py`, where each side had added to one place. `method/board.md` was 2 words over its cap with both, and lost 3.
+- 2026-12-30 K3 and K5: `v2-dev` with PR 81 in it taken in; the review of the merge before it found nothing important. GitHub's
+  quick check was red on a skip it did not know: the one test that asks the real `mcp` package for the server's name. CI now runs
+  it in the step that has the package, and a kit test holds that for every such test (2 of its 2 cases failed before).
+- 2026-12-31 K3 and K5, `v2-dev` with part 2 (PRs 79 and 85) taken in on PR 83: seven files in conflict, both sides kept in each.
+  `mailbox new` and `env-promote` are both gone, `versions` is there; the fence makes 3,792 checks (3,772 and this branch's 20);
+  `method/board.md` is at 1,999 words. The kit's suite found 1 page test and 1 word count to bring up; the fence, the answers,
+  the tracker and the halt clocks pass.
