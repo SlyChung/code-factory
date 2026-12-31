@@ -212,6 +212,8 @@ def install(argv):
     if os.path.isdir(dest):
         raise Refused("%s is a folder: name the file's path in the repository" % argv[1])
     parent = os.path.dirname(dest)
+    while not os.path.lexists(parent):          # v2.0.0 (part 4, K1): a room makes no folder itself: one that is not there yet is made below
+        parent = os.path.dirname(parent)
     r = subprocess.run(["git", "-C", parent, "rev-parse", "--show-toplevel"], capture_output=True, text=True) \
         if os.path.isdir(parent) else None
     if r is None or r.returncode != 0:
@@ -230,6 +232,7 @@ def install(argv):
         "at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "repository": repository,
         "path": dest, "file": os.path.basename(src), "source_page": doc["source_page"],
         "source_version": doc["source_version"], "source_digest": doc["source_digest"]})
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
     tmp = "%s.install-%d" % (dest, os.getpid())
     with open(tmp, "wb") as h:
         h.write(raw)

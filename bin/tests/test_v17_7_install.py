@@ -145,6 +145,12 @@ class Install(InstallFixture):
         self.assertEqual(code, 2, out)
         self.assertIn("repository", out)
 
+    def test_a_folder_that_is_not_there_yet_is_made(self):
+        """v2.0.0 (part 4, K1): the room that installs it makes no folder itself."""
+        dest = os.path.join(self.repo, "src", "data", "new", "names.json")
+        code, out = self.install(dest=dest)
+        self.assertEqual((code, os.path.isfile(dest)), (0, True), out)
+
     def test_a_replacing_install_keeps_the_history(self):
         self.assertEqual(self.install()[0], 0)
         self.edit(M.SPEC, "| store | job |  |", "| store | job | hourly |")

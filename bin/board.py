@@ -3777,7 +3777,8 @@ def short(config, rec, task, covers, said, space=None):
     import specreqs
     spec, component = specreqs.read(config.vault_dir), (rec.tasks[task].get("front") or {}).get("component")
     try:
-        shortorders.check(said.get("text"), said.get("traps"), [specreqs.said(r, spec) for r in requirements(rec.tasks[task]) if not covers or r["id"] in covers],
+        shortorders.check(said.get("text"), said.get("traps"),
+                          [w.lstrip("-* ") for r in requirements(rec.tasks[task]) if not covers or r["id"] in covers for w in [specreqs.said(r, spec)] + specreqs.under(r, spec)],
                           shortorders.folder_of(config, space or component), config.board["order_words"], his=component == "owner")
     except shortorders.NotShort as problem:
         raise Refused("add order: %s" % problem)

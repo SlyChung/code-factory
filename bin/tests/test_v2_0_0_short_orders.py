@@ -31,6 +31,8 @@ class WhatItMaySay(unittest.TestCase):
         for text in ("The fault is at line 40.", "Look at lines 12 to 30", "See clock.py:88", "It is at L120", "as in the page#L9 says"):
             self.no("names a line", text)
             self.no("a trap names a line", "", text)
+        self.no("names a line (line 40)", "See line 3 and line 40", quoted=["the text on line 3 is kept"])
+        self.no("names a line (line 4)", "See line 4", quoted=["the text on line 40 is kept"])
 
     def test_a_function(self):
         for text in ("Change parse_row() to skip blanks", "parse(x) drops the zero", "Store.load(path) reads twice", "the function parse_row is wrong",
@@ -39,14 +41,17 @@ class WhatItMaySay(unittest.TestCase):
             self.no("a trap names a function", "", text)
 
     def test_a_file(self):
-        for text in ("The work lands in src/clock.py", "Beside `store.json`", "tests/test_clock.py proves it"):
+        for text in ("The work lands in src/clock.py", "Beside `store.json`", "tests/test_clock.py proves it", "It lands in src/clock.test.js", "types.d.ts says it",
+                     "as settings.template.json has it"):
             self.no("names a file", text)
             self.yes("The clock keeps its hour.", text)
 
     def test_plain_words_pass(self):
         for text in ("The clock keeps its hour over a restart, and says so.", "The order(s) of a day are counted once; class sizes too.",
                      "A tick is 1.5 s; 40 lines a page at most.", "It is served by Node.js as before.", "e.g. a clock with no hands", "", None,
-                     "Method: none. The function of the bell is to ring.", "`board.order_words` is 60 there."):
+                     "Method: none. The function of the bell is to ring.", "`board.order_words` is 60 there.",
+                     "A sign-in by the OpenID method works", "Every class e.g. small is counted", "The page is served over HTTP(S) only",
+                     "The JavaScript function is gone"):
             self.yes(text)
 
     def test_what_a_requirement_quotes_passes(self):
@@ -54,6 +59,8 @@ class WhatItMaySay(unittest.TestCase):
         self.no("names a", "parse_row() in src/clock.py is asked for by name")
         self.yes("It is asked for by name: parse_row() in src/clock.py, line 3 too.", quoted=[said])
         self.no("names a function (load_row)", "parse_row() and load_row() alike", quoted=[said])
+        self.yes("clock.py is asked for by name", quoted=[said])
+        self.no("names a file (lock.py)", "lock.py is not", quoted=[said])
 
     def test_the_words_are_counted_together(self):
         self.yes("a " * 60, "b " * 60)
@@ -62,7 +69,9 @@ class WhatItMaySay(unittest.TestCase):
 
     def test_a_chore_of_the_owner_s_says_what_he_runs(self):
         self.yes("He runs deploy.sh in the shop's folder.", his=True)
+        self.yes("He runs: psql shop -c \"select count(*) from sales\"", his=True)
         self.no("names a line", "He runs line 4 of it", his=True)
+        self.no("a trap names a function", "He runs deploy.sh.", "rebuild_all() empties it", his=True)
 
     def test_a_name_the_space_s_code_defines(self):
         with tempfile.TemporaryDirectory() as d:
@@ -76,6 +85,18 @@ class WhatItMaySay(unittest.TestCase):
             self.no("names a function (keep_hour)", "The value of keep_hour is off by one", folder=d)
             self.no("names a function (tick)", "The value of `tick` is off", folder=d)
             self.yes("The day_rate column is off by one, and a tick is lost", folder=d)
+            for path, code, name in (("a.js", "const parse_row = (x) => x\n", "parse_row"), ("b.js", "class S {\n  load_all() {\n  }\n}\n", "load_all"),
+                                     ("c.go", "func (s *T) KeepHour() int {\n", "KeepHour"), ("d.kt", "fun keepDay(x: Int) = x\n", "keepDay"),
+                                     ("e.c", "int hour_rate(int x) {\n", "hour_rate"), ("f.js", "exports.one = async word_of => 1\nlet keepWeek = function () {}\n", "keepWeek"),
+                                     ("g.py", "SQL = \"insert into daily_sales(day) values (1)\"\nshop_rate = 3\n", None),
+                                     ("h.md", "call old_name(x) for it\n", None)):
+                with open(os.path.join(d, path), "w") as h:
+                    h.write(code)
+                git("add", path)
+                git("commit", "-qm", path)
+                if name:
+                    self.no("names a function (%s)" % name, "Change `%s` to skip blanks" % name, folder=d)
+            self.yes("The `daily_sales` table, its shop_rate and the old_name are kept", folder=d)
             self.yes("The keep_hour column is off by one", folder=os.path.join(d, "nowhere"))
 
 
@@ -93,6 +114,17 @@ class Filed(Wd.Board):
             self.assertIn("traps: store.json", self.run_board("show", oid, where="builders").stdout)
             import inspections
             self.assertIn("known traps: store.json is read by the shelf too", inspections.work_brief(self.config(), rec, rec.orders[oid]))
+
+    def test_the_lines_under_a_requirement_are_its_words_too(self):
+        import specreqs
+        from unittest import mock
+        from types import SimpleNamespace as N
+        spec = {"clock-r1": N(text="Every column is kept.", lines=["  - `parse_row()` in src/clock.py returns every column"])}
+        rec = N(tasks={"t": {"front": {}, "requirements": [{"id": "clock-r1"}]}})
+        with mock.patch.object(specreqs, "read", return_value=spec), mock.patch.object(self.board, "requirements", return_value=[{"id": "clock-r1", "spec": True}]):
+            self.board.short(self.config(), rec, "t", ["clock-r1"], {"text": "`parse_row()` in src/clock.py returns every column"})
+            with self.assertRaises(self.board.Refused):
+                self.board.short(self.config(), rec, "t", ["clock-r1"], {"text": "`load_row()` returns every column"})
 
     def test_the_setting(self):
         self.assertEqual(self.config().board["order_words"], 120)
