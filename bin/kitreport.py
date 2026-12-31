@@ -121,6 +121,8 @@ def names(config):
     types = {a["type"] for a in config.agents.values()}
     add(config.name, "the project's name")
     add(config.slug, "the project's name")
+    add(config.mcp.get("name"), "the project's name")
+    add(config.monitor.get("title"), "the project's name")
     add(os.path.basename(config.root), "the project's folder")
     add(config.owner, "the owner's name")
     add(config.owner_mailbox, "the owner's name")
@@ -168,7 +170,7 @@ def names(config):
     except Exception:
         pass                                      # the settings name them above; a folder not there holds no more
     for word in in_the_settings(config.raw):      # whatever else is written there: a title, a folder served, what the tracker is asked with
-        out.setdefault(word.lower(), "a word of the project's settings")
+        out.setdefault(re.sub(r"^[\W_]+|[\W_]+$", "", word).lower(), "a word of the project's settings")         # quell_*: a sender's
     for word, what in ((os.path.basename(os.path.expanduser("~")), "a person's name"), (socket.gethostname(), "the machine's name")):
         out.setdefault(word.split(".")[0].lower(), what)
     return {w: what for w, what in out.items() if len(w) >= SHORTEST}
