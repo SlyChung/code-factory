@@ -242,3 +242,10 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31, review 60: two findings. The notice says how often an order came back and names the command that shows why, as a suite's reason
   names folders of this machine; 1 test failed on the code before. Left as it is: a project of the MCP server's old form, which has no settings to
   read, is protected by the folders' default names only; a factory's own entry goes by its settings.
+- 2026-12-31, K3, the push. `bin/pushing.py` sends each space's branch and version tags after a merge, from the watcher's turn; `bin/fleet-push` is
+  the root-owned helper, which takes a space's name and nothing else, never forces and never deletes. The owner puts the key in with
+  `factory push key`; the fence refuses `factory push` and the helper to every agent. Before a push, everything it would send is scanned.
+- 2026-12-31, K4, two at once. A space's orders count from pick to merge, those waiting for their merge too; Efficiency shows by space what
+  merged, conflicted and went back, the time from confirmed to merged, and the time a space stood full. The real run the brief asks for, two orders
+  with a planted conflict from pick to push against a local bare remote, is `test_v2_0_0_pick_to_push.py`. K3 and K4: 28 of 29 new tests
+  failed on the code before (the other says a thing that must stay so).
